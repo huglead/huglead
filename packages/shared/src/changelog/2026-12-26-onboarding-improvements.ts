@@ -5,7 +5,7 @@ export const onboardingImprovementsEntry: ChangelogItem = {
   title: "A clearer setup",
   description:
     "Set up an organization in shorter steps, and correct who your competitors are while you do.",
-  version: "0.1.11",
+  version: "0.1.9",
   date: "2026-12-26",
   body: `Setting up a new organization now takes less reading and is easier to correct.
 
