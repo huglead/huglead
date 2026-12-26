@@ -1,0 +1,25 @@
+apps/web/src/components/organizations/targeting/CompetitorsField.tsx
+  s_c8ce0f90135e56::t_cc85ece0a670e3 9,17-21,42,45,48,50-52,88,101,128,130,132
+apps/web/src/lib/competitors.ts
+  s_c8ce0f90135e56::t_1c0e6d396d831b 96-111
+apps/web/tests/unit/competitors.test.ts
+  s_c8ce0f90135e56::t_1bdccb515e2229 6,35-50
+apps/web/tests/unit/onboarding-targeting-steps.test.ts
+  s_c8ce0f90135e56::t_f198a816c2a09a 668-702
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "113443e57cf6389f1d841bb399c20afd4b78b2f5",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
