@@ -7,7 +7,13 @@ export const SIGNED_IN_ATTRIBUTE = "data-signed-in";
 export const signedInScript = prePaintFlagScript(storageKeys.signedIn, SIGNED_IN_ATTRIBUTE);
 
 export function saveSignedIn(isSignedIn: boolean): void {
-  document.documentElement.toggleAttribute(SIGNED_IN_ATTRIBUTE, isSignedIn);
+  const root = document.documentElement;
+
+  if (!isSignedIn && !root.hasAttribute(SIGNED_IN_ATTRIBUTE)) {
+    return;
+  }
+
+  root.toggleAttribute(SIGNED_IN_ATTRIBUTE, isSignedIn);
 
   if (isSignedIn) {
     safeSetItem(storageKeys.signedIn, SAVED_FLAG);

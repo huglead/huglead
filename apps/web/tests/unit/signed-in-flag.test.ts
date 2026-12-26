@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import fc from "fast-check";
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { reportError } from "../../src/lib/error-reporting";
 import { saveSignedIn, SIGNED_IN_ATTRIBUTE, signedInScript } from "../../src/lib/signed-in-flag";
+
+vi.mock("../../src/lib/error-reporting");
 
 const root = document.documentElement;
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   localStorage.clear();
   root.removeAttribute(SIGNED_IN_ATTRIBUTE);
 });
@@ -24,5 +28,17 @@ describe("the signed-in flag", () => {
         expect(root.hasAttribute(SIGNED_IN_ATTRIBUTE)).toBe(isSignedIn);
       }),
     );
+  });
+
+  it("reports nothing for a signed-out visitor whose browser blocks storage", () => {
+    vi.stubGlobal("localStorage", {
+      removeItem: () => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+
+    saveSignedIn(false);
+
+    expect(reportError).not.toHaveBeenCalled();
   });
 });

@@ -494,6 +494,12 @@ test.describe("public pages, signed in", () => {
       await expect(
         header.getByRole("link", { name: /^(?:log in|sign in|sign up|get started)$/iu }),
       ).toHaveCount(0);
+
+      await test.step("reload without an answer about the session", async () => {
+        await page.route("**/api/auth/get-session*", (route) => route.abort());
+        await page.reload();
+        await expect(header.getByRole("link", { name: "Account" })).toBeVisible();
+      });
     });
   }
 });
