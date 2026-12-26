@@ -30,6 +30,7 @@ interface LeadListProps {
   list: LeadListDto;
   onChanged: (lead: LeadDetailsDto) => void;
   onOpenLead: (leadId: string) => void;
+  onPickStatus: (leadId: string) => void;
   onShow: (change: Partial<Omit<LeadsView, "leadId" | "page">>) => void;
   onShowAll: () => void;
   organizationId: string;
@@ -74,6 +75,7 @@ export function LeadList({
   list,
   onChanged,
   onOpenLead,
+  onPickStatus,
   onShow,
   onShowAll,
   organizationId,
@@ -156,6 +158,7 @@ export function LeadList({
                     lead={lead}
                     onChanged={onChanged}
                     onOpen={onOpenLead}
+                    onPickStatus={onPickStatus}
                     organizationId={organizationId}
                   />
                 ))}

@@ -51,6 +51,7 @@ const { prisma, repositories } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
 const PAGE_SIZE = 25;
+const LOGO_URL = "https://cdn.huglead.com/companies/orbit/logo.png";
 const PHOTO_URL = "https://cdn.huglead.com/people/robin/photo.jpg";
 const LEAD_CALLS: readonly LeadCall[] = [
   { method: "GET", rest: "" },
@@ -61,6 +62,9 @@ const LEAD_CALLS: readonly LeadCall[] = [
   { method: "DELETE", rest: "/sent" },
   { body: { reason: null }, method: "PUT", rest: "/rejection" },
   { method: "DELETE", rest: "/rejection" },
+  { body: { status: "contacted" }, method: "PUT", rest: "/status" },
+  { body: { status: "ready" }, method: "PUT", rest: "/status" },
+  { body: { status: "rejected" }, method: "PUT", rest: "/status" },
 ];
 const NO_LEADS: Record<LeadStatus, number> = {
   new: 0,
@@ -178,7 +182,12 @@ afterAll(async () => {
 describe("listing an organization's leads (integration)", () => {
   it("gives any member the leads best first, with what is known about each", async () => {
     const orbit = await prisma.company.create({
-      data: { domain: `${randomUUID()}.example`, name: "Orbit Labs", enrichedAt: new Date() },
+      data: {
+        domain: `${randomUUID()}.example`,
+        enrichedAt: new Date(),
+        logoUrl: LOGO_URL,
+        name: "Orbit Labs",
+      },
     });
     const best = await seedLead(product, {
       lead: { topScore: 95, status: "ready" },
@@ -230,7 +239,8 @@ describe("listing an organization's leads (integration)", () => {
           photoUrl: PHOTO_URL,
           role: "Head of Ops",
           company: "Orbit Labs",
-          lacksContact: false,
+          companyLogoUrl: LOGO_URL,
+          hasPerson: true,
           whyNow: "Their tool lost data",
           rejectionCode: null,
           lacksMessage: false,
@@ -246,7 +256,8 @@ describe("listing an organization's leads (integration)", () => {
           photoUrl: null,
           role: null,
           company: null,
-          lacksContact: false,
+          companyLogoUrl: null,
+          hasPerson: false,
           whyNow: null,
           rejectionCode: null,
           lacksMessage: false,
@@ -291,21 +302,28 @@ describe("listing an organization's leads (integration)", () => {
       name: "Page on news.orbit.example",
       signal: { source: "web", url: "https://www.news.orbit.example/opening" },
       personKey: "https://news.orbit.example/opening",
-      lacksContact: true,
+      hasPerson: false,
     },
     {
       known: "a company's website",
       name: "nova.example",
       signal: { companyDomain: "nova.example", kind: "job_change", source: "web" },
       personKey: "nova.example",
-      lacksContact: true,
+      hasPerson: false,
+    },
+    {
+      known: "a LinkedIn job of a company nobody could look up",
+      name: "Nova",
+      signal: { companyName: "Nova", kind: "hiring", source: "linkedin" },
+      personKey: "signal:7d1c2a5e-3f0b-4a86-9a51-0c6de1f2b7a4",
+      hasPerson: false,
     },
     {
       known: "a post without an author",
       name: "Someone on Reddit",
       signal: { source: "reddit" },
       personKey: "a post nobody signed",
-      lacksContact: false,
+      hasPerson: true,
     },
   ] as const)("calls a lead $name when all it has is $known", async (lead) => {
     await seedLead(product, {
@@ -314,7 +332,7 @@ describe("listing an organization's leads (integration)", () => {
     });
 
     await expect(readList()).resolves.toMatchObject({
-      leads: [{ name: lead.name, lacksContact: lead.lacksContact }],
+      leads: [{ name: lead.name, hasPerson: lead.hasPerson }],
     });
   });
 
@@ -501,7 +519,8 @@ describe("one lead (integration)", () => {
       photoUrl: null,
       role: lead.topSignal?.authorHeadline ?? null,
       company: "Orbit",
-      lacksContact: false,
+      companyLogoUrl: null,
+      hasPerson: true,
       whyNow: "Their tool lost data",
       rejectionCode: null,
       companyIndustry: null,
@@ -560,14 +579,20 @@ describe("one lead (integration)", () => {
         personKey: "https://linkedin.com/company/orbit",
         status: "ready",
       },
-      signal: { authorHeadline: null, authorName: null, companyName: "Orbit", kind: "hiring" },
+      signal: {
+        authorHeadline: null,
+        authorName: null,
+        companyName: "Orbit",
+        kind: "hiring",
+        source: "linkedin",
+      },
     });
 
     await expect(readLead(id)).resolves.toMatchObject({
       name: "Orbit",
       role: null,
       company: "Orbit",
-      lacksContact: true,
+      hasPerson: false,
       profileUrl: "https://linkedin.com/company/orbit",
       messages: [{ channel: "direct", sendTo: null, text: "Hi there" }],
     });

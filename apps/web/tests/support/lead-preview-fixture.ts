@@ -3,11 +3,12 @@ import type { LeadDetailsDto, LeadPreviewDto, PreviewLeadDto } from "@huglead/sh
 export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewLeadDto {
   return {
     company: "Orbit Studio",
+    companyLogoUrl: null,
     foundAt: "2026-06-01T08:00:00.000Z",
+    hasPerson: true,
     id: "5b0f2c1e-2f0f-4a7b-8f55-0c3f1f1a7d10",
     industry: "Design Services",
     location: "Lisbon, Portugal",
-    lacksContact: false,
     lacksMessage: false,
     name: "Robin Orbit",
     photoUrl: null,

@@ -31,6 +31,14 @@ export function leadPosition(lead: PositionedLead): string | null {
   return namesCompany(role, company) ? role : `${role}\u00a0\u00b7 ${company}`;
 }
 
+export function missingPosition({ hasPerson }: Pick<LeadHeadDto, "hasPerson">): string {
+  return hasPerson ? "No position found" : "No contact person yet";
+}
+
+export function missingPositionAndCompany({ hasPerson }: Pick<LeadHeadDto, "hasPerson">): string {
+  return hasPerson ? "No position or company found" : "No person or company found";
+}
+
 export function noRecipientNote({ company }: Pick<LeadHeadDto, "company">): string {
   const next =
     company === null

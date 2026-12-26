@@ -2,8 +2,9 @@
 
 import type { LeadDetailsDto, LeadListDto, LeadSummaryDto } from "@huglead/shared/dtos";
 import { useState } from "react";
-import { addChangedLead, type ChangedLead, withChangedLeads } from "../lib/changed-leads";
+import { addChangedLead, type ChangedLead } from "../lib/changed-leads";
 import { leadsHref, type LeadsView } from "../lib/leads-view";
+import { withPickedLeads } from "../lib/picked-leads";
 
 interface FetchedLeads {
   data: LeadListDto | undefined;
@@ -14,11 +15,13 @@ interface FetchedLeads {
 interface UseShownLeads {
   answeredView: LeadsView;
   onChanged: (lead: LeadDetailsDto) => void;
+  onPickStatus: (leadId: string) => void;
   shown: LeadSummaryDto[];
 }
 
 interface ViewChanges {
   changed: ChangedLead[];
+  pickedIds: string[];
   viewKey: string;
 }
 
@@ -32,17 +35,26 @@ export function useShownLeads(
 ): UseShownLeads {
   const viewKey = viewKeyOf(view);
   const [answeredView, setAnsweredView] = useState(view);
-  const [changes, setChanges] = useState<ViewChanges>({ changed: [], viewKey });
+  const [changes, setChanges] = useState<ViewChanges>({
+    changed: [],
+    pickedIds: [],
+    viewKey,
+  });
 
   if (changes.viewKey !== viewKey) {
-    setChanges({ changed: [], viewKey });
+    setChanges({ changed: [], pickedIds: [], viewKey });
   }
 
   if (list !== undefined && !isPlaceholderData && viewKeyOf(answeredView) !== viewKey) {
     setAnsweredView(view);
   }
 
-  const shown = withChangedLeads(list?.leads ?? [], changes.changed, dataUpdatedAt);
+  const shown = withPickedLeads(
+    list?.leads ?? [],
+    changes.changed,
+    changes.pickedIds,
+    dataUpdatedAt,
+  );
 
   return {
     answeredView,
@@ -51,9 +63,12 @@ export function useShownLeads(
 
       setChanges((current) =>
         current.viewKey === viewKey && !isPlaceholderData
-          ? { changed: addChangedLead(current.changed, shown, lead, changedAt), viewKey }
+          ? { ...current, changed: addChangedLead(current.changed, shown, lead, changedAt) }
           : current,
       );
+    },
+    onPickStatus: (leadId) => {
+      setChanges((current) => ({ ...current, pickedIds: [...current.pickedIds, leadId] }));
     },
     shown,
   };

@@ -35,6 +35,7 @@ function Panel() {
     leadId,
     onChanged: vi.fn(),
     onClose: vi.fn(),
+    onPickStatus: vi.fn(),
     organizationId: ORGANIZATION_ID,
     summary: undefined,
   });

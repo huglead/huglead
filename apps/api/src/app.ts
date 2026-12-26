@@ -78,6 +78,8 @@ import {
   organizationLeadsOpenedRoute,
   organizationLeadsRejectHandler,
   organizationLeadsRejectRoute,
+  organizationLeadsStatusHandler,
+  organizationLeadsStatusRoute,
   organizationLeadsUndoRejectionHandler,
   organizationLeadsUndoRejectionRoute,
   organizationLeadsUndoSentHandler,
@@ -335,6 +337,7 @@ export const app = baseApp
   .openapi(organizationLeadsRejectRoute, organizationLeadsRejectHandler)
   .openapi(organizationLeadsUndoRejectionRoute, organizationLeadsUndoRejectionHandler)
   .openapi(organizationLeadsUndoSentRoute, organizationLeadsUndoSentHandler)
+  .openapi(organizationLeadsStatusRoute, organizationLeadsStatusHandler)
   .openapi(organizationMessageStyleGetRoute, organizationMessageStyleGetHandler)
   .openapi(organizationMessageStyleSaveRoute, organizationMessageStyleSaveHandler)
   .openapi(organizationMessagePreviewRoute, organizationMessagePreviewHandler)

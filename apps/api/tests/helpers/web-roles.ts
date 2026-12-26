@@ -49,6 +49,7 @@ export const leastWebRoles: Readonly<Record<string, Role>> = {
   [`PUT ${ORGANIZATION_PATH}/billing/address`]: "admin",
   [`PUT ${ORGANIZATION_PATH}/leads/{leadId}/rejection`]: "member",
   [`PUT ${ORGANIZATION_PATH}/leads/{leadId}/sent`]: "member",
+  [`PUT ${ORGANIZATION_PATH}/leads/{leadId}/status`]: "member",
   [`PUT ${ORGANIZATION_PATH}/messages`]: "admin",
   [`PUT ${ORGANIZATION_PATH}/onboarding-step`]: "owner",
 };
@@ -68,7 +69,11 @@ export const webCounterparts = {
   get_lead: [`GET ${LEADS}/{leadId}`, `POST ${LEADS}/{leadId}/opened`],
   get_templates: [`GET ${ORGANIZATION_PATH}/messages`],
   update_template: [`PUT ${ORGANIZATION_PATH}/messages`],
-  record_outcomes: [`PUT ${LEADS}/{leadId}/sent`, `PUT ${LEADS}/{leadId}/rejection`],
+  record_outcomes: [
+    `PUT ${LEADS}/{leadId}/sent`,
+    `PUT ${LEADS}/{leadId}/rejection`,
+    `PUT ${LEADS}/{leadId}/status`,
+  ],
   get_report: [`GET ${LEADS}`],
   get_playbook: [],
 } as const satisfies Record<ToolName, readonly string[]>;

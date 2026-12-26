@@ -21,6 +21,7 @@ interface LeadPanelProps {
   leadId: string;
   onChanged: (lead: LeadDetailsDto) => void;
   onClose: () => void;
+  onPickStatus: (leadId: string) => void;
   organizationId: string;
   summary: LeadHeadDto | undefined;
 }
@@ -29,6 +30,7 @@ export function LeadPanel({
   leadId,
   onChanged,
   onClose,
+  onPickStatus,
   organizationId,
   summary,
 }: Readonly<LeadPanelProps>) {
@@ -39,7 +41,13 @@ export function LeadPanel({
 
   return (
     <Drawer labelledBy={titleId} onClose={onClose}>
-      <LeadPanelHeader lead={lead ?? summary} onClose={onClose} titleId={titleId} />
+      <LeadPanelHeader
+        changeLead={changeLead}
+        lead={lead ?? summary}
+        onClose={onClose}
+        onPickStatus={onPickStatus}
+        titleId={titleId}
+      />
 
       {lead === undefined || isMissing(error) ? (
         <LeadPanelPlaceholder error={error} onRetry={() => void refetch()} />

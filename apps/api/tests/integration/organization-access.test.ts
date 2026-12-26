@@ -60,7 +60,7 @@ async function seedTarget() {
     },
   });
   const [{ id: leadId }, { id: inviteId }] = await Promise.all([
-    seedLead(product, { signal: null }),
+    seedLead(product, { lead: { status: "ready" }, signal: null }),
     prisma.organizationInvite.create({
       data: {
         organizationId,

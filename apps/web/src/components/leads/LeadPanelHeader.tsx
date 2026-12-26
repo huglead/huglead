@@ -1,17 +1,26 @@
 import type { LeadHeadDto } from "@huglead/shared/dtos";
 import { CloseButton, Heading, Text } from "@huglead/ui";
+import type { ChangeLead } from "../../hooks/useChangeLead";
 import { leadPosition } from "../../lib/lead-position";
 import { HumanDate } from "../HumanDate";
 import { LeadPhoto } from "./LeadPhoto";
-import { LeadStatusChip } from "./LeadStatusChip";
+import { LeadStatusMenu } from "./LeadStatusMenu";
 
 interface LeadPanelHeaderProps {
+  changeLead: ChangeLead;
   lead: LeadHeadDto | undefined;
   onClose: () => void;
+  onPickStatus: (leadId: string) => void;
   titleId: string;
 }
 
-export function LeadPanelHeader({ lead, onClose, titleId }: Readonly<LeadPanelHeaderProps>) {
+export function LeadPanelHeader({
+  changeLead,
+  lead,
+  onClose,
+  onPickStatus,
+  titleId,
+}: Readonly<LeadPanelHeaderProps>) {
   const position = lead === undefined ? null : leadPosition(lead);
 
   return (
@@ -32,8 +41,13 @@ export function LeadPanelHeader({ lead, onClose, titleId }: Readonly<LeadPanelHe
               <Text className="mt-0.5 wrap-anywhere text-fg-soft">{position}</Text>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-dense/4.75 text-fg-muted">
-              <LeadStatusChip lead={lead} />
-              <span className="tabular-nums">Score {lead.score}</span>
+              <LeadStatusMenu
+                align="start"
+                changeLead={changeLead}
+                lead={lead}
+                onPick={onPickStatus}
+              />
+              <span className="tabular-nums">AI score {lead.score}</span>
               <span>
                 Found <HumanDate format="past" hintPrefix="Found" value={lead.foundAt} />
               </span>

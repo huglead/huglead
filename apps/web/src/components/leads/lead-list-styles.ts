@@ -1,6 +1,6 @@
 import { cn } from "@huglead/ui";
 
-export const LEAD_PANEL_CLASS = cn("overflow-clip rounded-panel bg-bg shadow-panel");
+export const LEAD_PANEL_CLASS = cn("@container overflow-clip rounded-panel bg-bg shadow-panel");
 
 export const LEAD_SORT_CLASS = cn(
   "relative mb-px flex shrink-0 items-center border-b border-border bg-bg pr-2.5 md:pr-3.5",
@@ -9,8 +9,11 @@ export const LEAD_SORT_CLASS = cn(
 );
 
 export const LEAD_GRID_CLASS = cn(
-  "md:grid md:gap-x-4",
-  "md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,1.75fr)_auto_auto_auto_auto]",
+  "md:grid md:gap-x-3 @4xl:gap-x-4",
+  "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_4.25rem_6rem_5rem]",
+  "@4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.75fr)_minmax(0,1.25fr)_4.25rem_6rem_5rem]",
+  "@lead-line:grid-cols-[minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_4.25rem_6rem_5rem]",
+  "@7xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.65fr)_minmax(0,2.15fr)_4.25rem_6rem_5rem]",
 );
 
 const LEAD_SUBGRID_CLASS = cn("md:col-span-full md:grid md:grid-cols-subgrid");
@@ -23,32 +26,42 @@ export const LEAD_HEAD_CLASS = cn(
   LEAD_SUBGRID_CLASS,
 );
 
+export const LEAD_WIDE_CLASS = cn("md:@max-4xl:hidden");
+
+export const LEAD_NARROW_CLASS = cn("hidden md:@max-4xl:block");
+
+export const LEAD_MISSING_CLASS = cn("truncate text-chip text-fg-subtle");
+
 export const LEAD_ROW_CLASS = cn(
   "relative grid min-h-16 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3.5",
-  "border-t border-border first:border-t-0 md:gap-x-4 md:px-5 md:py-2.5",
+  "border-t border-border first:border-t-0 md:px-5 md:py-2.5 @4xl:gap-x-4",
   LEAD_SUBGRID_CLASS,
 );
 
-export const LEAD_CONTACT_CLASS = cn("flex min-w-0 items-center gap-3 max-md:col-span-2");
+export const LEAD_CONTACT_CLASS = cn("flex min-w-0 items-center gap-3 max-md:col-span-full");
 
 export const LEAD_COMPANY_CLASS = cn(
-  "flex min-w-0 text-dense/4.75 text-fg-soft max-md:order-1 max-md:col-span-3 max-md:pl-12",
-  "md:text-sm/5",
+  "flex min-w-0 items-center gap-2 text-sm/5 text-fg-soft",
+  "max-md:order-1 max-md:col-span-full max-md:mt-1.5 max-md:pl-12",
+  LEAD_WIDE_CLASS,
 );
 
-export const LEAD_REASON_CLASS = cn(
-  "flex min-w-0 flex-col gap-0.5 max-md:order-2 max-md:col-span-3 max-md:mt-2",
+export const LEAD_SIGNAL_CLASS = cn(
+  "flex min-w-0 flex-col text-sm/5 @lead-line:flex-row @lead-line:items-center @lead-line:gap-x-1",
+  "max-md:order-2 max-md:col-span-full max-md:mt-2 max-md:pl-12",
 );
+
+export const LEAD_SIGNAL_KIND_CLASS = cn("flex min-w-0 items-center gap-2 @lead-line:shrink-0");
+
+export const LEAD_SIGNAL_WHY_CLASS = cn("flex min-w-0 items-center gap-2");
 
 export const LEAD_SCORE_CLASS = cn(
-  "text-dense/4.75 text-fg-soft tabular-nums max-md:order-3 max-md:mt-2",
-  "md:text-right md:text-sm/5 md:font-medium md:text-fg",
+  "flex items-center gap-1.5 text-dense/4.75 text-fg-muted max-md:order-3 max-md:mt-2.5",
+  "max-md:pl-12",
 );
 
-export const LEAD_FOUND_CLASS = cn(
-  "text-dense/4.75 whitespace-nowrap text-fg-muted max-md:order-4 max-md:mt-2",
-);
+export const LEAD_STATUS_CLASS = cn("flex max-md:order-4 max-md:mt-2.5");
 
-export const LEAD_ACTION_CLASS = cn("-mr-3 flex justify-end max-md:order-5 max-md:mt-2");
+export const LEAD_ACTION_CLASS = cn("-mr-3 flex justify-end max-md:order-5 max-md:mt-2.5");
 
-export const LEAD_ANSWER_CLASS = cn("relative z-10 col-span-full mt-2.5 max-md:order-6");
+export const LEAD_ANSWER_CLASS = cn("relative z-10 col-span-full mt-2.5 max-md:order-6 md:pl-12");

@@ -5,7 +5,6 @@ import {
   type Signal,
   type SignalGradeWithSignal,
 } from "@huglead/db";
-import { leadChannels } from "./drafting/channels.js";
 import { plainBio } from "./enrichment/bio.js";
 import { knownCompanyOf } from "./enrichment/company.js";
 import { sourceNames } from "./source-names.js";
@@ -48,23 +47,24 @@ export function leadCompanyOf(
   return cleanUntrustedField(name ?? company?.name ?? domain);
 }
 
-export function leadTitleOf(lead: TitledLead, company: Pick<Company, "name"> | undefined): string {
-  const { person, topSignal } = lead;
+function personNameOf({ person, topSignal }: TitledLead): string | null {
   const names = [person?.name, topSignal?.authorName, topSignal?.authorHandle];
+  return names.map(cleanUntrustedField).find((name) => name !== null) ?? null;
+}
 
-  return (
-    names.map(cleanUntrustedField).find((name) => name !== null) ??
-    leadCompanyOf(lead, company) ??
-    placeOf(topSignal)
-  );
+export function leadTitleOf(lead: TitledLead, company: Pick<Company, "name"> | undefined): string {
+  return personNameOf(lead) ?? leadCompanyOf(lead, company) ?? placeOf(lead.topSignal);
+}
+
+export function hasPerson(lead: TitledLead): boolean {
+  const { person, topSignal } = lead;
+  const isPost = topSignal?.source === "reddit" || topSignal?.source === "x";
+
+  return person !== null || personNameOf(lead) !== null || isPost;
 }
 
 export function leadPositionOf({ person, topSignal }: LeadWithContext): string | null {
   return plainBio(person?.role ?? person?.headline ?? topSignal?.authorHeadline);
-}
-
-export function lacksContact(lead: LeadWithContext): boolean {
-  return leadChannels(lead).every(({ sendTo }) => sendTo === null);
 }
 
 export function profileUrlOf({

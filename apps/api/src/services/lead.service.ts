@@ -26,6 +26,7 @@ import type {
   LeadSummaryDto,
   MarkLeadSentBody,
   OpenLeadBody,
+  SettableLeadStatus,
   SortDirection,
 } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
@@ -33,7 +34,7 @@ import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draf
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
 import { companiesOf, knownCompanyOf } from "../engine/enrichment/company.js";
 import {
-  lacksContact,
+  hasPerson,
   leadCompanyOf,
   leadPositionOf,
   leadTitleOf,
@@ -46,6 +47,7 @@ import { type MessagesInUse, messagesInUse } from "../engine/lead-messages.js";
 import { recordOutcome, rejectLead, undoOutcome } from "../engine/outcomes.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { areFirstSearchesRunning } from "../engine/profile/searches.js";
+import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
 import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
 import { parseWebUrl } from "../engine/web-url.js";
@@ -106,7 +108,8 @@ function toLeadHead(
     photoUrl: person?.avatarUrl ?? null,
     role: leadPositionOf(lead),
     company: leadCompanyOf(lead, company),
-    lacksContact: lacksContact(lead),
+    companyLogoUrl: company?.logoUrl ?? null,
+    hasPerson: hasPerson(lead),
     whyNow: whyNowOf(lead, grades),
     rejectionCode: lead.rejectionCode,
   };
@@ -297,6 +300,20 @@ export class LeadService {
 
   public async undoSent(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
     await undoOutcome(organizationId, leadId, "contacted");
+    return this.find(organizationId, leadId);
+  }
+
+  public async setStatus(
+    organizationId: string,
+    leadId: string,
+    status: SettableLeadStatus,
+  ): Promise<LeadDetailsDto> {
+    await this.storedLead(organizationId, leadId);
+
+    if (!(await setLeadStatus(organizationId, leadId, status))) {
+      throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+    }
+
     return this.find(organizationId, leadId);
   }
 

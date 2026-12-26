@@ -75,6 +75,10 @@ export {
   organizationLeadsRejectRoute,
 } from "./organization-leads-reject.route.js";
 export {
+  organizationLeadsStatusHandler,
+  organizationLeadsStatusRoute,
+} from "./organization-leads-status.route.js";
+export {
   organizationLeadsUndoRejectionHandler,
   organizationLeadsUndoRejectionRoute,
   organizationLeadsUndoSentHandler,

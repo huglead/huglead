@@ -7,7 +7,6 @@ export {
   formatDatetime,
   formatExactDatetime,
   formatRelativeDate,
-  formatRelativeTimeShort,
 } from "./datetime.util.js";
 export type { DatetimeStyle } from "./datetime.util.js";
 export { delay } from "./delay.util.js";

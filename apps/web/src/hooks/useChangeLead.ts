@@ -1,7 +1,12 @@
 "use client";
 
 import { queryKeys } from "@huglead/shared/constants";
-import type { LeadDetailsDto, MarkLeadSentBody, RejectionCode } from "@huglead/shared/dtos";
+import type {
+  LeadDetailsDto,
+  MarkLeadSentBody,
+  RejectionCode,
+  SettableLeadStatus,
+} from "@huglead/shared/dtos";
 import type { ButtonStatus } from "@huglead/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
@@ -15,6 +20,7 @@ export interface LeadRef {
 
 export type LeadChange =
   | { reason: RejectionCode | null; type: "reject" }
+  | { status: SettableLeadStatus; type: "set_status" }
   | { type: "undo_rejection" }
   | { message: MarkLeadSentBody; type: "mark_sent" }
   | { type: "undo_sent" };
@@ -22,6 +28,7 @@ export type LeadChange =
 const FAILURES: Record<LeadChange["type"], string> = {
   mark_sent: "Failed to mark the lead as sent",
   reject: "Failed to reject the lead",
+  set_status: "Couldn't change the status. Please try again.",
   undo_rejection: "Failed to undo the rejection",
   undo_sent: "Failed to undo the sent mark",
 };
@@ -41,6 +48,8 @@ export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
         return lead.sent.$delete({ param });
       case "reject":
         return lead.rejection.$put({ json: { reason: change.reason }, param });
+      case "set_status":
+        return lead.status.$put({ json: { status: change.status }, param });
       case "undo_rejection":
         return lead.rejection.$delete({ param });
     }

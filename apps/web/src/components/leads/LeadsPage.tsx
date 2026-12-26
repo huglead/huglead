@@ -20,7 +20,7 @@ function OpenLeads() {
   const { closeLead, openLead, search, show, view } = useLeadsView(slug);
   const query = useLeads(id, view);
   const { data: list, isError, isPlaceholderData, refetch } = query;
-  const { answeredView, onChanged, shown } = useShownLeads(query, view);
+  const { answeredView, onChanged, onPickStatus, shown } = useShownLeads(query, view);
   const { keepFocus, ref } = useKeepFocus<HTMLElement>();
   const hasToolbar =
     list === undefined || hasLeads(list) || view.search !== "" || countLeadFilters(view) > 0;
@@ -49,6 +49,7 @@ function OpenLeads() {
             list={list}
             onChanged={onChanged}
             onOpenLead={openLead}
+            onPickStatus={onPickStatus}
             onShow={show}
             onShowAll={() => {
               show({ ...clearedLeadFilters, search: "" });
@@ -68,6 +69,7 @@ function OpenLeads() {
             leadId={view.leadId}
             onChanged={onChanged}
             onClose={closeLead}
+            onPickStatus={onPickStatus}
             organizationId={id}
             summary={shown.find((lead) => lead.id === view.leadId)}
           />

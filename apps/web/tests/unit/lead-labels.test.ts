@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   messageLink,
+  shortSignalLabels,
   signalLabel,
   sourceLinkLabel,
   sourceNameList,
@@ -10,6 +11,17 @@ describe("signalLabel", () => {
   it("names the place of what a person wrote, and not of an event", () => {
     expect(signalLabel({ kind: "asking", source: "x" })).toBe("Asked on X");
     expect(signalLabel({ kind: "hiring", source: "linkedin" })).toBe("Hiring");
+  });
+});
+
+describe("shortSignalLabels", () => {
+  it("leaves room for the reason in a list, and still tells every kind of signal apart", () => {
+    const labels = Object.values(shortSignalLabels);
+
+    expect(shortSignalLabels.engaging).toBe("Engaged");
+    expect(shortSignalLabels.engaging_own).toBe("Engaged with you");
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(Math.max(...labels.map(({ length }) => length))).toBeLessThanOrEqual(16);
   });
 });
 

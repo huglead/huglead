@@ -60,6 +60,14 @@ const signalKindLabels: Record<SignalKind, string> = {
   job_change: "Started a new role",
 };
 
+export const shortSignalLabels: Record<SignalKind, string> = {
+  ...signalKindLabels,
+  describing: "Shared a problem",
+  engaging: "Engaged",
+  launch: "Launched",
+  job_change: "New role",
+};
+
 const WRITTEN_KINDS: ReadonlySet<SignalKind> = new Set(["asking", "complaining", "describing"]);
 
 const nameList = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });

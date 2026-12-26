@@ -9,7 +9,7 @@ const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 
-test("finds a lead by source and search, rejects one, takes it back, copies its message and marks it as sent", async ({
+test("finds a lead by source and search, changes its status, rejects it, takes it back, copies its message and marks it as sent", async ({
   apiRequest,
   context,
   page,
@@ -63,6 +63,19 @@ test("finds a lead by source and search, rejects one, takes it back, copies its 
 
       await expect(repliedLead).toHaveCount(0);
       await expect(readyLead).toBeVisible();
+    });
+
+    await test.step("changes the status in the row, which stays in its place, and back", async () => {
+      const row = page.getByRole("row").filter({ has: readyLead });
+      await row.getByRole("button", { name: "Status: Ready" }).click();
+      await page.getByRole("menuitemradio", { name: "Meeting" }).click();
+      await expect(page.getByRole("tab", { name: "Meeting" })).toBeVisible();
+      await expect(panel).toHaveCount(0);
+
+      await row.getByRole("button", { name: "Status: Meeting" }).click();
+      await page.getByRole("menuitemradio", { name: "Ready" }).click();
+      await expect(page.getByRole("tab", { name: "Meeting" })).toHaveCount(0);
+      await expect(row.getByRole("button", { name: "Status: Ready" })).toBeVisible();
     });
 
     await test.step("rejects the lead in one click and says why", async () => {

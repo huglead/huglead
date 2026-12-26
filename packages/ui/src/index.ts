@@ -76,6 +76,9 @@ export { Presence, usePresence } from "./components/Presence.js";
 export { Chip } from "./components/Chip.js";
 export type { ChipProps } from "./components/Chip.js";
 
+export { ChipMenu } from "./components/ChipMenu.js";
+export type { ChipMenuOption, ChipMenuProps } from "./components/ChipMenu.js";
+
 export { ToggleChip } from "./components/ToggleChip.js";
 export type { ToggleChipProps } from "./components/ToggleChip.js";
 

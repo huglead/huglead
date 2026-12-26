@@ -14,9 +14,10 @@ const AFTER = 3;
 function lead(id: string, status: LeadStatus = "ready"): LeadSummaryDto {
   return {
     company: null,
+    companyLogoUrl: null,
     foundAt: "2026-12-25T08:00:00.000Z",
+    hasPerson: true,
     id,
-    lacksContact: false,
     lacksMessage: false,
     name: id,
     photoUrl: null,

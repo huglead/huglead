@@ -5,7 +5,12 @@ import { Button, cn } from "@huglead/ui";
 import type { AriaAttributes, ReactNode } from "react";
 import { nextLeadOrder } from "../../lib/lead-order";
 import type { LeadOrder } from "../../lib/leads-view";
-import { LEAD_GRID_CLASS, LEAD_HEAD_CLASS, LEAD_LIST_CLASS } from "./lead-list-styles";
+import {
+  LEAD_GRID_CLASS,
+  LEAD_HEAD_CLASS,
+  LEAD_LIST_CLASS,
+  LEAD_WIDE_CLASS,
+} from "./lead-list-styles";
 
 interface LeadSorting {
   onSort: (order: LeadOrder) => void;
@@ -19,7 +24,7 @@ interface LeadListPanelProps {
 }
 
 interface LeadColumnHeadProps {
-  atEnd?: boolean;
+  className?: string;
   label: string;
   sort: LeadSort;
   sorting: LeadSorting | undefined;
@@ -30,10 +35,10 @@ const ariaSorts: Record<SortDirection, AriaAttributes["aria-sort"]> = {
   desc: "descending",
 };
 
-function LeadColumnHead({ atEnd = false, label, sort, sorting }: Readonly<LeadColumnHeadProps>) {
+function LeadColumnHead({ className, label, sort, sorting }: Readonly<LeadColumnHeadProps>) {
   if (sorting === undefined) {
     return (
-      <div className={cn(atEnd ? "text-right" : "")} role="columnheader">
+      <div className={className} role="columnheader">
         {label}
       </div>
     );
@@ -47,11 +52,11 @@ function LeadColumnHead({ atEnd = false, label, sort, sorting }: Readonly<LeadCo
   return (
     <div
       aria-sort={isShown ? ariaSorts[direction] : "none"}
-      className={cn("flex", atEnd ? "justify-end" : "")}
+      className={cn("flex", className)}
       role="columnheader"
     >
       <Button
-        className={cn("group/sort gap-1", atEnd ? "flex-row-reverse" : "")}
+        className="group/sort gap-1"
         color={isShown ? "strong" : "neutral"}
         onClick={() => onSort(nextLeadOrder(order, sort))}
         size="sm"
@@ -84,11 +89,15 @@ export function LeadListPanel({ children, dimmed = false, sorting }: Readonly<Le
     >
       <div className={LEAD_HEAD_CLASS} role="row">
         <LeadColumnHead label="Contact" sort="contact" sorting={sorting} />
-        <LeadColumnHead label="Company" sort="company" sorting={sorting} />
+        <LeadColumnHead
+          className={LEAD_WIDE_CLASS}
+          label="Company"
+          sort="company"
+          sorting={sorting}
+        />
         <LeadColumnHead label="Signal" sort="signal" sorting={sorting} />
-        <LeadColumnHead atEnd label="AI score" sort="score" sorting={sorting} />
+        <LeadColumnHead label="AI score" sort="score" sorting={sorting} />
         <LeadColumnHead label="Status" sort="status" sorting={sorting} />
-        <div role="columnheader">Found</div>
         <div role="columnheader">
           <span className="sr-only">Actions</span>
         </div>

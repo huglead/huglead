@@ -48,7 +48,8 @@ const LeadHeadSchema = z.object({
   photoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
   role: z.string().nullable(),
   company: z.string().nullable(),
-  lacksContact: z.boolean(),
+  companyLogoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
+  hasPerson: z.boolean().describe("Whether a person is known, not only a company or a page"),
   whyNow: z.string().nullable(),
   rejectionCode: RejectionCodeSchema.nullable(),
 });
@@ -218,6 +219,12 @@ export const OpenLeadSchema = z.object({
 });
 
 export type OpenLeadBody = z.infer<typeof OpenLeadSchema>;
+
+export const SettableLeadStatusSchema = LeadStatusSchema.exclude(["new", "hidden"]);
+
+export type SettableLeadStatus = z.infer<typeof SettableLeadStatusSchema>;
+
+export const SetLeadStatusSchema = z.object({ status: SettableLeadStatusSchema });
 
 export const RejectLeadSchema = z.object({ reason: RejectionCodeSchema.nullable() });
 

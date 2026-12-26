@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { leadPosition, noRecipientNote } from "../../src/lib/lead-position";
+import {
+  leadPosition,
+  missingPosition,
+  missingPositionAndCompany,
+  noRecipientNote,
+} from "../../src/lib/lead-position";
 
 describe("leadPosition", () => {
   it.each([
@@ -21,6 +26,20 @@ describe("leadPosition", () => {
     [{ company: "Orbit", name: "Orbit", role: "Tools for studios" }, "Tools for studios"],
   ])("says once who %o is", (lead, position) => {
     expect(leadPosition(lead)).toBe(position);
+  });
+});
+
+describe("missingPosition", () => {
+  it("tells a person without a position from a company without a person", () => {
+    expect(missingPosition({ hasPerson: true })).toBe("No position found");
+    expect(missingPosition({ hasPerson: false })).toBe("No contact person yet");
+  });
+});
+
+describe("missingPositionAndCompany", () => {
+  it("says in one phrase what is missing, for a person and for a page nobody signed", () => {
+    expect(missingPositionAndCompany({ hasPerson: true })).toBe("No position or company found");
+    expect(missingPositionAndCompany({ hasPerson: false })).toBe("No person or company found");
   });
 });
 

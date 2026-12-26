@@ -3,7 +3,7 @@ import { cn, touchTarget } from "../utils.js";
 import { pressMotion } from "./button-styles.js";
 import { trimToCap } from "./cap-trim.js";
 
-type ChipColor = "neutral" | "accent" | "danger" | "success" | "warning";
+export type ChipColor = "neutral" | "accent" | "danger" | "success" | "warning";
 
 interface BaseChipProps {
   children: ReactNode;
@@ -38,6 +38,17 @@ const colorStyles: Record<ChipColor, string> = {
   warning: cn("bg-warning-tint text-warning-ink"),
 };
 
+export function chipButtonStyles(color: ChipColor): string {
+  return cn(
+    BASE_STYLES,
+    "h-6 cursor-pointer hover:brightness-97",
+    pressMotion,
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+    touchTarget,
+    colorStyles[color],
+  );
+}
+
 export function Chip(props: Readonly<ChipProps>) {
   const color = props.color ?? "neutral";
 
@@ -53,15 +64,7 @@ export function Chip(props: Readonly<ChipProps>) {
 
   return (
     <button
-      className={cn(
-        BASE_STYLES,
-        "h-6 cursor-pointer hover:brightness-97",
-        pressMotion,
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        touchTarget,
-        colorStyles[color],
-        className,
-      )}
+      className={cn(chipButtonStyles(color), className)}
       onClick={onClick}
       ref={ref}
       type={type ?? "button"}
