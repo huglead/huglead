@@ -1,0 +1,37 @@
+apps/web/src/components/organizations/targeting/CompetitorDialog.tsx
+  s_c8ce0f90135e56::t_e9e5a295e90a05 16,64,67,80,86,90
+apps/web/src/components/organizations/targeting/CompetitorsField.tsx
+  s_c8ce0f90135e56::t_be0a02e4d4c211 9-10,18,45,47-48,51-52,129,131
+apps/web/src/hooks/useTargetingDraft.ts
+  s_c8ce0f90135e56::t_e25ac803eea524 103
+apps/web/src/lib/competitor-draft.ts
+  s_c8ce0f90135e56::t_a3852790652eee 23-26,28-29,49-53,57,60,66-70,76-78,107,110-112,115-123,125,127-128
+apps/web/src/lib/competitor-merge.ts
+  s_c8ce0f90135e56::t_755411a6579420 1-58
+apps/web/src/lib/targeting-draft.ts
+  s_c8ce0f90135e56::t_1823d1a4b8252f 11,49,88-91,101-104,179-183,185-191,216-217,222-225,235,252
+apps/web/tests/unit/competitor-draft.test.ts
+  s_c8ce0f90135e56::t_031897b162797a 14,146-233
+apps/web/tests/unit/competitor-merge.test.ts
+  s_c8ce0f90135e56::t_d92d78f6088565 1-128
+apps/web/tests/unit/targeting-draft.test.ts
+  s_c8ce0f90135e56::t_914fd4b0a2ca1f 201-205,215,219
+apps/web/tests/unit/use-targeting-draft.test.ts
+  s_c8ce0f90135e56::t_c847bce5b0a559 14-23,125-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b4567894b2cca3c6a44b34c3ff8aaac352f4179",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
