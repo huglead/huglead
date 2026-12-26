@@ -19,6 +19,7 @@ interface TextListFieldProps {
   onChange: (items: string[]) => void;
   placeholder: string;
   ref?: Ref<HTMLInputElement>;
+  required?: boolean;
 }
 
 export function TextListField({
@@ -31,6 +32,7 @@ export function TextListField({
   onChange,
   placeholder,
   ref,
+  required = false,
 }: Readonly<TextListFieldProps>) {
   const listRef = useRef<HTMLUListElement>(null);
   const errorId = `${id}-error`;
@@ -64,7 +66,7 @@ export function TextListField({
   };
 
   return (
-    <LabeledField error={error} errorId={errorId} htmlFor={id} label={label}>
+    <LabeledField error={error} errorId={errorId} htmlFor={id} label={label} required={required}>
       <ul className="flex flex-col gap-2" ref={listRef}>
         {rows.map((item, index) => {
           const isDraft = index === items.length;
@@ -75,6 +77,7 @@ export function TextListField({
               <Field className="min-w-0 flex-1" invalid={error !== undefined && isDraft}>
                 <Input
                   aria-describedby={error === undefined ? undefined : errorId}
+                  aria-required={required && index === 0}
                   aria-label={isDraft ? `Add ${itemName}` : `Edit ${itemName} ${position}`}
                   id={index === 0 ? id : `${id}-${position}`}
                   maxLength={limits.ITEM_MAX_LENGTH}

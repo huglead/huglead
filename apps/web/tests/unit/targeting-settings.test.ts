@@ -743,11 +743,7 @@ describe("a member without rights", () => {
   };
 
   it.each<[string, Form, string[]]>([
-    [
-      "targeting",
-      TargetingPageForm,
-      ["Owner", "All industries", "1\u201310", "Nobody is skipped."],
-    ],
+    ["targeting", TargetingPageForm, ["Owner", "All industries", "1\u201310", "None"]],
     ["signals and keywords", SignalsForm, ["late invoice"]],
     ["competitors", CompetitorsForm, ["Globex", "globex.example"]],
   ])("reads %s, and has nothing to press or type in", (_page, form, texts) => {
