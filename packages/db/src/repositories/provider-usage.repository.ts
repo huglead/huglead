@@ -25,6 +25,7 @@ interface RunCap extends SpendCap {
 export interface CostReservation {
   day: SpendCap;
   kind: UnpaidRunKind;
+  leadId?: string;
   maxCostMicros: number;
   now: Date;
   operation: string;
@@ -58,6 +59,10 @@ const unpaidUsage = {
 
 function ofKindSql(kind: UnpaidRunKind): Prisma.Sql {
   return Prisma.sql`u."operation" GLOB ${`${operationPrefix(kind)}*`}`;
+}
+
+function existingLeadSql(leadId: string | null = null): Prisma.Sql {
+  return Prisma.sql`(SELECT "id" FROM "lead" WHERE "id" = ${leadId})`;
 }
 
 function costSinceSql(since: Date, ofUsage: Prisma.Sql): Prisma.Sql {
@@ -95,6 +100,7 @@ function openRunSql({ kind, now, productId }: OpenRunInput): Prisma.Sql {
 export interface OrganizationCostReservation {
   capMicros: number;
   id: string;
+  leadId?: string;
   maxCostMicros: number;
   now: Date;
   operation: string;
@@ -129,6 +135,7 @@ export class ProviderUsageRepository {
     {
       costMicros,
       createdAt = new Date(),
+      leadId,
       operation,
       productId = null,
       provider,
@@ -139,11 +146,13 @@ export class ProviderUsageRepository {
   ): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
       INSERT INTO "provider_usage" (
-        "id", "provider", "operation", "units", "costMicros", "queryId", "productId", "createdAt"
+        "id", "provider", "operation", "units", "costMicros", "queryId", "productId",
+        "leadId", "createdAt"
       )
       VALUES (
         ${crypto.randomUUID()}, ${provider}, ${operation}, ${units}, ${costMicros}, ${queryId},
-        (SELECT "id" FROM "product" WHERE "id" = ${productId}), ${createdAt}
+        (SELECT "id" FROM "product" WHERE "id" = ${productId}), ${existingLeadSql(leadId)},
+        ${createdAt}
       )
     `);
   }
@@ -159,6 +168,7 @@ export class ProviderUsageRepository {
     {
       day,
       kind,
+      leadId,
       maxCostMicros,
       now,
       operation,
@@ -177,10 +187,11 @@ export class ProviderUsageRepository {
     const ofRun = Prisma.sql`u."productId" = ${productId} AND ${ofKindSql(kind)} ${unanswered}`;
     const reserved = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "provider_usage" (
-        "id", "provider", "operation", "units", "costMicros", "queryId", "productId", "createdAt"
+        "id", "provider", "operation", "units", "costMicros", "queryId", "productId",
+        "leadId", "createdAt"
       )
       SELECT ${id}, ${provider}, ${`${operationPrefix(kind)}${operation}`}, 0, ${maxCostMicros},
-        ${queryId ?? null}, p."id", ${now}
+        ${queryId ?? null}, p."id", ${existingLeadSql(leadId)}, ${now}
       ${openRunSql({ kind, now, productId })}
         AND ${costSinceSql(run.since, ofRun)} + ${maxCostMicros} <= ${run.capMicros}
         AND ${unpaidCostSinceSql(day.since)} + ${maxCostMicros} <= ${day.capMicros}
@@ -233,6 +244,7 @@ export class ProviderUsageRepository {
     {
       capMicros,
       id,
+      leadId,
       maxCostMicros,
       now,
       operation,
@@ -245,9 +257,11 @@ export class ProviderUsageRepository {
   ): Promise<boolean> {
     const reserved = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "provider_usage" (
-        "id", "provider", "operation", "units", "costMicros", "queryId", "productId", "createdAt"
+        "id", "provider", "operation", "units", "costMicros", "queryId", "productId",
+        "leadId", "createdAt"
       )
-      SELECT ${id}, ${provider}, ${operation}, 0, ${maxCostMicros}, ${queryId ?? null}, p."id", ${now}
+      SELECT ${id}, ${provider}, ${operation}, 0, ${maxCostMicros}, ${queryId ?? null}, p."id",
+        ${existingLeadSql(leadId)}, ${now}
       FROM "product" p
       WHERE p."id" = ${productId}
         AND ${maxCostMicros} + (

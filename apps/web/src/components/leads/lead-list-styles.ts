@@ -23,10 +23,11 @@ export const LEAD_ROW_CLASS = cn(
   LEAD_SUBGRID_CLASS,
 );
 
-export const LEAD_CONTACT_CLASS = cn("flex min-w-0 flex-col max-md:col-span-2");
+export const LEAD_CONTACT_CLASS = cn("flex min-w-0 items-center gap-3 max-md:col-span-2");
 
 export const LEAD_COMPANY_CLASS = cn(
-  "flex min-w-0 text-dense/4.75 text-fg-soft max-md:order-1 max-md:col-span-3 md:text-sm/5",
+  "flex min-w-0 text-dense/4.75 text-fg-soft max-md:order-1 max-md:col-span-3 max-md:pl-12",
+  "md:text-sm/5",
 );
 
 export const LEAD_REASON_CLASS = cn(

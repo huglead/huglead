@@ -6,8 +6,8 @@ import type { StorageService } from "../../../src/services/storage.service.js";
 
 vi.mock("../../../src/env.js", () => ({ env: { CDN_URL: "https://cdn.test/" } }));
 
-const { publicImageUrl, PublicImages } =
-  await import("../../../src/services/public-images.service.js");
+const { publicImageUrl } = await import("../../../src/lib/web/public-image-url.js");
+const { PublicImages } = await import("../../../src/services/public-images.service.js");
 
 function imagesIn(path: string): InstanceType<typeof PublicImages> {
   return new PublicImages(mockDeep<StorageService>(), { path, deleteReport: {} });

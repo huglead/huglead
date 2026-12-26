@@ -24,6 +24,7 @@ import type {
 } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
+import { plainBio } from "../engine/enrichment/bio.js";
 import { companiesOf, knownCompanyOf } from "../engine/enrichment/company.js";
 import {
   lacksContact,
@@ -82,13 +83,16 @@ function toLeadHead(
   grades: readonly SignalGradeWithSignal[],
   company: Company | undefined,
 ): LeadHeadDto {
+  const { person } = lead;
+
   return {
     id: lead.id,
     status: lead.status,
     score: lead.topScore,
     foundAt: lead.createdAt.toISOString(),
     name: leadTitleOf(lead, company),
-    role: cleanUntrustedField(lead.person?.role ?? lead.topSignal?.authorHeadline),
+    photoUrl: person?.avatarUrl ?? null,
+    role: plainBio(person?.role ?? person?.headline ?? lead.topSignal?.authorHeadline),
     company: leadCompanyOf(lead, company),
     lacksContact: lacksContact(lead),
     whyNow: whyNowOf(lead, grades),

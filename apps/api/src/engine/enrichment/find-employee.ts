@@ -46,11 +46,11 @@ async function listReachable(employees: readonly EmployeeResult[]): Promise<Reac
 }
 
 export async function findEmployee(
-  { productId }: LeadWithContext,
+  { id: leadId, productId }: LeadWithContext,
   companyDomain: string,
 ): Promise<string | null> {
   const employees = await listReachable(
-    await searchEmployees(companyDomain, usageRecorder({ productId })),
+    await searchEmployees(companyDomain, usageRecorder({ leadId, productId })),
   );
   const product = await repositories.product.findById(productId);
   const best = product === null ? undefined : bestEmployee(employees, product.icp);

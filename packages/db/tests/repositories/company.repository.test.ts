@@ -44,6 +44,16 @@ describe("CompanyRepository on D1", () => {
     },
   );
 
+  it("keeps the logo a company has", async () => {
+    const { id } = await companies().findOrCreate({ linkedinUrl: PAGE });
+
+    await expect(companies().setLogoIfNone(id, "https://cdn.example/1.png")).resolves.toBe(true);
+    await expect(companies().setLogoIfNone(id, "https://cdn.example/2.png")).resolves.toBe(false);
+    await expect(companies().findById(id)).resolves.toMatchObject({
+      logoUrl: "https://cdn.example/1.png",
+    });
+  });
+
   it("keeps a lookup under both the website and the LinkedIn page", async () => {
     const { id } = await companies().findOrCreate({ linkedinUrl: PAGE });
 

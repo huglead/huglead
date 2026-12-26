@@ -1,0 +1,73 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { plainBio, resolvedBio } from "../../../../src/engine/enrichment/bio.js";
+
+const TARGETS: Record<string, string | null> = {
+  "https://t.co/seven": "https://www.sevenhillshq.com/",
+  "https://t.co/path": "https://orbit.example/about/?ref=x",
+  "t.co/bare": "http://bare.example",
+  "https://t.co/dead": null,
+};
+
+async function resolve(link: string): Promise<string | null> {
+  return TARGETS[link] ?? null;
+}
+
+describe("resolvedBio", () => {
+  it.each([
+    {
+      links: "one short link",
+      bio: "Building https://t.co/seven We build products in parallel",
+      expected: "Building sevenhillshq.com We build products in parallel",
+    },
+    {
+      links: "several, one of them twice",
+      bio: "https://t.co/seven, t.co/bare and https://t.co/path (https://t.co/seven)",
+      expected: "sevenhillshq.com, bare.example and orbit.example/about/?ref=x (sevenhillshq.com)",
+    },
+    {
+      links: "one that cannot be resolved",
+      bio: "Founder https://t.co/dead of Orbit",
+      expected: "Founder of Orbit",
+    },
+    { links: "nothing else", bio: "https://t.co/dead", expected: null },
+    {
+      links: "a full link",
+      bio: "See http://www.Orbit.example/Team/.",
+      expected: "See Orbit.example/Team.",
+    },
+    {
+      links: "a word that only looks like one",
+      bio: "Runs best.co/abc and wwwizard",
+      expected: "Runs best.co/abc and wwwizard",
+    },
+    { links: "none", bio: "  Head of\n Ops\u200B at Orbit ", expected: "Head of Ops at Orbit" },
+    { links: "no text", bio: null, expected: null },
+  ])("writes a bio with $links as plain text", async ({ bio, expected }) => {
+    await expect(resolvedBio(bio, resolve)).resolves.toBe(expected);
+  });
+});
+
+describe("plainBio", () => {
+  it("leaves no short link, protocol or www in whatever is put together", () => {
+    const part = fc.constantFrom(
+      "https://t.co/abc123",
+      "t.co/xyz",
+      "http://orbit.example/",
+      "https://www.nova.example/a",
+      "www.tern.example",
+      "Founder",
+      "at",
+      ",",
+    );
+
+    fc.assert(
+      fc.property(fc.array(part), (parts) => {
+        const bio = plainBio(parts.join(" ")) ?? "";
+
+        expect(bio).not.toMatch(/t\.co\/|https?:|www\./);
+        expect(plainBio(bio) ?? "").toBe(bio);
+      }),
+    );
+  });
+});

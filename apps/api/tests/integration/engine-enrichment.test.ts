@@ -1,11 +1,14 @@
-import { prisma, repositories } from "@huglead/db";
+import { type Person, prisma, repositories, type SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import type { EngineMessageOf } from "../../src/engine/messages.js";
 import { personKey, profileHash, removePerson } from "../../src/engine/person.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { env } from "../../src/env.js";
+import { storageService } from "../../src/services/storage.service.js";
 import { sentJobs, env as workerEnv } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import {
@@ -15,6 +18,20 @@ import {
   type Subscriber,
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import {
+  answerLinkedIn,
+  answerNoPersonSearch,
+  COMPANY_URL,
+  LINKEDIN_URL,
+  linkedInAnswer,
+  linkedInProfileCall,
+  MEMBER_URL,
+  PROFILE_OPERATION,
+  REDDIT_URL,
+  X_URL,
+} from "../helpers/person-lookups.js";
+import { answerImage, answerPage, clearPages } from "../helpers/pinned-pages.js";
+import { SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockReportError: vi.fn(),
@@ -27,67 +44,105 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   reportMessage: mockReportMessage,
 }));
 
-const ENRICH_URL = "https://api.context.dev/v1/people/enrich";
-const SEARCH_URL = "https://api.context.dev/v1/people/search";
-const LINKEDIN_URL = "https://linkedin.com/in/robin-orbit";
-const X_URL = "https://x.com/robin_orbit";
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../helpers/pinned-pages.js")).createPageAgent,
+}));
+
+const { linkedin, reddit } = engineConstants.profileLookups;
 const NINETY_DAYS = 3 * time.THIRTY_DAYS;
+const PHOTO = "https://media.licdn.com/dms/image/robin";
+const LOGO = "https://media.licdn.com/dms/image/orbit";
+const X_PHOTO = "https://pbs.twimg.com/profile_images/1/robin_200x200.jpg";
+const REDDIT_PHOTO = "https://styles.redditmedia.com/robin.png";
+const COMPANY_PAGE = "https://linkedin.com/company/orbit";
+const COMPANY_SEARCH = "https://treg.to/call/harvestapi.linkedin.company.search";
 
 const ROBIN = {
+  id: "ACoAAExampleRobin",
+  publicIdentifier: "Robin-Orbit",
+  firstName: "Robin\u200B",
+  lastName: "Orbit",
+  headline: "Operations at Orbit, see https://www.orbit.example/",
+  photo: PHOTO,
+  location: { linkedinText: "Greater Lisbon", parsed: { text: "Lisbon, Portugal" } },
+  currentPosition: [
+    {
+      position: "Operations Director",
+      companyName: "Orbit",
+      companyUniversalName: "orbit",
+      companyLogo: { url: LOGO },
+    },
+    { position: "Mentor", companyName: "Elsewhere" },
+  ],
+};
+const STORED_ROBIN = {
   name: "Robin Orbit",
   role: "Operations Director",
   company: "Orbit",
+  headline: "Operations at Orbit, see orbit.example",
   location: "Lisbon, Portugal",
-  email: "robin@orbit.example",
-};
-const FOUND = {
-  name: { full: "Robin\u200B Orbit" },
-  email: ROBIN.email,
-  location: { display: ROBIN.location, city: "Porto" },
-  current_role: { title: ROBIN.role, organization: { name: ROBIN.company } },
-  bio: "Invented bio",
-};
-const EMPLOYEE = {
-  name: ROBIN.name,
-  profiles: [X_URL, "https://www.linkedin.com/in/Robin-Orbit/"],
-  location: { city: "Lisbon", region: null, country_code: "PT" },
-  role: { title: ROBIN.role, company: { name: ROBIN.company, domain: "orbit.example" } },
-  is_founder: null,
-};
-const SEARCHED = {
-  name: ROBIN.name,
-  role: ROBIN.role,
-  company: ROBIN.company,
-  location: "Lisbon, Portugal",
-  email: null,
+  linkedinUrl: LINKEDIN_URL,
 };
 
 let product: Subscriber;
+let personSearches: Request[][];
 
-function candidate(score: number, person: unknown = FOUND) {
-  return { status: "candidate", score, person };
+function redditAnswer(parsed: unknown): Response {
+  return Response.json({ parsed }, { headers: { "X-Credits-Used": "1" } });
 }
 
-function matchResponse(match: unknown, credits = 20): Response {
-  return Response.json({ match }, { headers: { "X-Credits-Used": String(credits) } });
+function answerReddit(user: object = { avatar_url: REDDIT_PHOTO, bio: "Fixes bikes" }): Request[] {
+  return answerFetch(SCRAPE_URL, () => redditAnswer({ success: true, data: { user } }));
 }
 
-function answerLookup(match: unknown = candidate(80)): Request[] {
-  return answerFetch(ENRICH_URL, () => matchResponse(match));
-}
+const NETWORKS = {
+  LinkedIn: {
+    source: "linkedin",
+    profileUrl: LINKEDIN_URL,
+    operation: PROFILE_OPERATION,
+    monthlyMaxMicros: linkedin.monthlyMaxMicros,
+    maxCostMicros: linkedin.maxCostMicros,
+    provider: "treg",
+    key: "TREG_TOKEN",
+    url: linkedInProfileCall(),
+    find: () => answerLinkedIn({ ...ROBIN, currentPosition: [] }),
+    miss: () => linkedInAnswer(null),
+    failCode: null,
+    fail: () =>
+      Response.json(
+        {},
+        { headers: { "X-Treg-Cost-Micro": "4000", "X-Treg-Upstream-Failed": "true" } },
+      ),
+  },
+  Reddit: {
+    source: "reddit",
+    profileUrl: REDDIT_URL,
+    operation: reddit.operation,
+    monthlyMaxMicros: reddit.monthlyMaxMicros,
+    maxCostMicros: reddit.maxCostMicros,
+    provider: "context_dev",
+    key: "CONTEXT_DEV_API_KEY",
+    url: SCRAPE_URL,
+    find: () => answerReddit(),
+    miss: () => redditAnswer({ success: false, error_code: "NOT_FOUND" }),
+    failCode: "INPUT_VALIDATION_ERROR",
+    fail: () => redditAnswer({ success: false, error_code: "INPUT_VALIDATION_ERROR" }),
+  },
+} as const;
+const networks = Object.entries(NETWORKS).map(([network, data]) => ({ network, ...data }));
 
-function answerSearch(results: unknown[]): Request[] {
-  return answerFetch(SEARCH_URL, () =>
-    Response.json(
-      { results },
-      { headers: { "X-Credits-Used": String(results.length === 0 ? 0 : 10) } },
-    ),
-  );
-}
-
-async function seedLead(signal: Partial<NewSignal>, owner = product) {
+async function seedLead(
+  source: SignalSource,
+  signal: Partial<NewSignal>,
+  owner: Subscriber = product,
+) {
   const topSignal = await prisma.signal.create({
-    data: { ...newSignal(randomUUID(), signal), source: "web" },
+    data: { ...newSignal(randomUUID(), signal), source },
   });
 
   return prisma.lead.create({
@@ -102,506 +157,779 @@ async function seedLead(signal: Partial<NewSignal>, owner = product) {
   });
 }
 
-async function seedLeadOfAnotherProduct(signal: Partial<NewSignal>) {
-  return seedLead(signal, await seedSubscriber("enrichment"));
+async function seedLeadOfAnotherProduct(source: SignalSource, signal: Partial<NewSignal>) {
+  return seedLead(source, signal, await seedSubscriber("enrichment"));
 }
 
-async function enrichLead(leadId: string, attempt = 1, isRepeat?: boolean) {
+async function enrich(
+  { id: leadId }: { id: string },
+  { attempt = 1, ...data }: Partial<EngineMessageOf<"lead.enrich">> & { attempt?: number } = {},
+) {
   const id = randomUUID();
-  const message = { type: "lead.enrich", leadId, isRepeat };
-  await consumeEngineBatch(batchOf(delivery(id, message, attempt)));
+  await consumeEngineBatch(
+    batchOf(delivery(id, { type: "lead.enrich", leadId, ...data }, attempt)),
+  );
   return outcomes.get(id);
 }
 
-async function storedLead(id: string) {
-  return prisma.lead.findUniqueOrThrow({ where: { id }, include: { person: true } });
+async function stored({ id }: { id: string }) {
+  return prisma.lead.findUniqueOrThrow({
+    where: { id },
+    include: { person: { include: { employer: true } } },
+  });
+}
+
+async function storePerson(profileUrl: string, data: Partial<Person>): Promise<void> {
+  await prisma.person.create({ data: { profileUrl, ...data } });
 }
 
 function draftOf({ id }: { id: string }) {
   return { type: "lead.draft", leadId: id };
 }
 
+function refusal(status: number): () => Response {
+  return () => new Response(null, { status });
+}
+
 beforeEach(async () => {
   mockReportError.mockClear();
   mockReportMessage.mockClear();
   env.CONTEXT_DEV_API_KEY = "context-test-key";
+  env.TREG_TOKEN = "treg-test-token";
   installFetchRoutes();
+  clearPages();
   await resetEngine();
-  product = await seedSubscriber("enrichment");
-  await prisma.product.update({
-    where: { id: product.id },
-    data: { icp: "Operations leads in small teams" },
+  await prisma.company.deleteMany();
+  personSearches = answerNoPersonSearch();
+  answerFetch(COMPANY_URL, () => Response.json({ output: {} }));
+  ["Orbit", "Orbit+Labs"].forEach((name) => {
+    answerFetch(`${COMPANY_SEARCH}?search=${name}&page=1`, () => Response.json({ elements: [] }));
   });
+  [PHOTO, LOGO, X_PHOTO, REDDIT_PHOTO].forEach((url) => answerImage(url));
+  product = await seedSubscriber("enrichment");
 });
 
 afterEach(() => {
+  expect(personSearches).toEqual([[], []]);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 afterAll(async () => {
   await resetEngine();
+  await prisma.company.deleteMany();
   await prisma.$disconnect();
 });
 
-describe("looking up the person behind a lead on D1 (integration)", () => {
+describe("looking up the person behind a lead of a paying organization on D1 (integration)", () => {
   it.each([
-    {
-      profile: "LinkedIn",
-      signal: { authorProfileUrl: LINKEDIN_URL, companyDomain: "www.orbit.example" },
-      body: { social_urls: [LINKEDIN_URL], company: { domain: "orbit.example" } },
-    },
-    {
-      profile: "X",
-      signal: { authorProfileUrl: X_URL, authorName: "Robin" },
-      body: { social_urls: [X_URL] },
-    },
-  ])("stores a match of 80 for a lead with a $profile profile", async ({ body, signal }) => {
-    const requests = answerLookup();
-    const lead = await seedLead(signal);
+    { address: "public handle", profileUrl: LINKEDIN_URL },
+    { address: "member id", profileUrl: MEMBER_URL },
+  ])("asks LinkedIn once for a person known by $address", async ({ profileUrl }) => {
+    const requests = answerLinkedIn(ROBIN, profileUrl);
+    const lead = await seedLead("linkedin", {
+      authorProfileUrl: profileUrl,
+      authorHeadline: "An older headline",
+    });
 
-    await expect(enrichLead(lead.id)).resolves.toBe("acknowledged");
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
 
     expect(requests).toHaveLength(1);
-    await expect(requests[0]?.json()).resolves.toEqual(body);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      personKey: signal.authorProfileUrl,
-      status: "new",
-      person: {
-        ...ROBIN,
-        profileUrl: signal.authorProfileUrl,
-        enrichedAt: expect.any(Date),
-      },
+    expect(requests[0]?.headers.get("X-Treg-Route-Max-Cost")).toBe("0.005");
+    const { person, personKey: key, status } = await stored(lead);
+    expect({ key, status }).toEqual({ key: profileUrl, status: "new" });
+    expect(person).toMatchObject({
+      ...STORED_ROBIN,
+      profileUrl,
+      xUrl: null,
+      email: null,
+      enrichedAt: expect.any(Date),
+      contactCheckedAt: null,
+      employer: { linkedinUrl: COMPANY_PAGE },
     });
+    expect(person?.avatarUrl).toMatch(
+      new RegExp(`^${env.CDN_URL}/people/${String(person?.id)}/[\\w-]+\\.jpg$`),
+    );
+    expect(person?.employer?.logoUrl).toMatch(
+      new RegExp(`^${env.CDN_URL}/companies/${String(person?.companyId)}/[\\w-]+\\.jpg$`),
+    );
+    await expect(
+      prisma.providerUsage.findMany({ where: { operation: PROFILE_OPERATION } }),
+    ).resolves.toMatchObject([
+      { provider: "treg", productId: product.id, leadId: lead.id, units: 1, costMicros: 4_000 },
+    ]);
+    await expect(prisma.providerUsage.count({ where: { leadId: null } })).resolves.toBe(0);
+    expect(sentJobs).toEqual([draftOf(lead)]);
+  });
+
+  it("asks Reddit once for the picture and the bio", async () => {
+    const requests = answerReddit();
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL, authorName: "robin" });
+
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
+
+    expect(requests).toHaveLength(1);
+    await expect(requests[0]?.json()).resolves.toEqual({
+      url: REDDIT_URL,
+      formats: { parse: true },
+      parseParams: { type: "prebuilt", parser: "reddit-user", limit: 1 },
+    });
+    const { person } = await stored(lead);
+    expect(person).toMatchObject({
+      headline: "Fixes bikes",
+      linkedinUrl: null,
+      xUrl: null,
+      enrichedAt: expect.any(Date),
+      contactCheckedAt: null,
+    });
+    expect(person?.avatarUrl).toMatch(`${env.CDN_URL}/people/${String(person?.id)}/`);
     await expect(prisma.providerUsage.findMany()).resolves.toMatchObject([
       {
         provider: "context_dev",
-        operation: "people.enrich",
+        operation: "lead.reddit_profile",
         productId: product.id,
-        units: 20,
-        costMicros: 40_000,
+        leadId: lead.id,
+        units: 1,
+        costMicros: 2_000,
       },
     ]);
     expect(sentJobs).toEqual([draftOf(lead)]);
   });
 
-  it("asks about a person again only after 90 days, and keeps what the new answer leaves out", async () => {
-    await repositories.person.upsert(LINKEDIN_URL, {
-      ...ROBIN,
-      enrichedAt: new Date(Date.now() - NINETY_DAYS + time.ONE_MINUTE),
-    });
-    const requests = answerLookup(
-      candidate(100, {
-        name: { full: "x".repeat(301) },
-        email: "robin at orbit",
-        location: { city: "Porto", region: null, country: "Portugal" },
-      }),
+  it("takes the picture and the bio of an X lead from the post, at no cost", async () => {
+    answerPage("https://t.co/abc123", () =>
+      Response.redirect("https://www.sevenhillshq.com/", httpStatus.MOVED_PERMANENTLY),
     );
-    const first = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    const second = await seedLeadOfAnotherProduct({ authorProfileUrl: LINKEDIN_URL });
-
-    await enrichLead(first.id);
-
-    expect(requests).toEqual([]);
-    await expect(storedLead(first.id)).resolves.toMatchObject({ person: ROBIN });
-
-    await prisma.person.updateMany({ data: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } });
-    await enrichLead(second.id);
-
-    expect(requests).toHaveLength(1);
-    await expect(storedLead(second.id)).resolves.toMatchObject({
-      person: { ...ROBIN, name: "x".repeat(300), location: "Porto, Portugal" },
+    const lead = await seedLead("x", {
+      authorProfileUrl: X_URL,
+      authorName: "Robin",
+      authorHeadline: "Building https://t.co/abc123 We build products",
+      authorAvatarUrl: X_PHOTO,
     });
-    expect(sentJobs).toEqual([draftOf(first), draftOf(second)]);
+
+    await enrich(lead);
+
+    const { person } = await stored(lead);
+    expect(person).toMatchObject({
+      name: "Robin",
+      headline: "Building sevenhillshq.com We build products",
+      xUrl: X_URL,
+      linkedinUrl: null,
+      enrichedAt: expect.any(Date),
+    });
+    expect(person?.avatarUrl).toMatch(`${env.CDN_URL}/people/${String(person?.id)}/`);
+    await expect(prisma.providerUsage.count()).resolves.toBe(0);
+    expect(sentJobs).toEqual([draftOf(lead)]);
   });
 
   it.each([
-    [{ city: "Porto", region: null, country: "PT" }, "Porto, Portugal"],
-    [{ city: "Porto", region: "Norte", country: "Portugal" }, "Porto, Norte, Portugal"],
-    [{ display: "Porto, PT", city: "Porto", country: "PT" }, "Porto, PT"],
-  ])("stores the place %j as %j", async (location, expected) => {
-    answerLookup(candidate(100, { ...FOUND, location }));
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
+    { link: "does not answer", answer: null, reports: 1 },
+    { link: "leads nowhere", answer: () => new Response("Hello"), reports: 0 },
+    {
+      link: "leads to no web page",
+      answer: () =>
+        new Response(null, {
+          status: httpStatus.FOUND,
+          headers: { Location: "mailto:robin@orbit.example" },
+        }),
+      reports: 0,
+    },
+  ])("leaves a short link out of the bio when it $link", async ({ answer, reports }) => {
+    const authorHeadline = "Building https://t.co/abc123 with friends";
+    const lead = await seedLead("x", { authorProfileUrl: X_URL, authorHeadline });
 
-    await enrichLead(lead.id);
+    if (answer !== null) {
+      answerPage("https://t.co/abc123", answer);
+    }
 
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ person: { location: expected } });
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
+
+    expect((await stored(lead)).person?.headline).toBe("Building with friends");
+    expect(mockReportError).toHaveBeenCalledTimes(reports);
+  });
+
+  it.each([
+    { author: "a page elsewhere", signal: { authorProfileUrl: "https://robin.example/me" } },
+    { author: "a handle", signal: { authorHandle: "robin" } },
+    { author: "a company page", signal: { authorProfileUrl: COMPANY_PAGE } },
+    { author: "nobody", signal: {} },
+  ])("looks nobody up for a lead with $author", async ({ signal }) => {
+    const lead = await seedLead("web", { companyDomain: "orbit.example", ...signal });
+
+    await enrich(lead);
+
+    await expect(prisma.person.count()).resolves.toBe(0);
+    expect(sentJobs).toEqual([draftOf(lead)]);
+  });
+
+  it.each(networks)(
+    "pays $network once for a person in 90 days, for every organization",
+    async ({ find, profileUrl, source }) => {
+      const requests = find();
+      const signal = { authorProfileUrl: profileUrl };
+      const first = await seedLead(source, signal);
+      const second = await seedLeadOfAnotherProduct(source, signal);
+
+      await enrich(first);
+      await enrich(second);
+
+      expect(requests).toHaveLength(1);
+      expect((await stored(second)).personId).toBe((await stored(first)).personId);
+
+      await prisma.person.updateMany({ data: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } });
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + time.ONE_DAY);
+      await enrich(second);
+
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it.each(networks)(
+    "remembers for 90 days that $network knows nobody, and keeps what the post says",
+    async ({ miss, profileUrl, source, url }) => {
+      const requests = answerFetch(url, miss);
+      const signal = {
+        authorProfileUrl: profileUrl,
+        authorName: "robin.o",
+        authorHeadline: "Says hello",
+        companyName: "Orbit Labs",
+      };
+      const first = await seedLead(source, signal);
+      const second = await seedLeadOfAnotherProduct(source, signal);
+
+      await enrich(first);
+      await enrich(second);
+
+      expect(requests).toHaveLength(1);
+      await expect(prisma.person.findMany()).resolves.toMatchObject([
+        {
+          name: "robin.o",
+          headline: "Says hello",
+          company: "Orbit Labs",
+          avatarUrl: null,
+          enrichedAt: expect.any(Date),
+        },
+      ]);
+      expect((await stored(second)).personId).not.toBeNull();
+      expect(mockReportError).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(
+    networks.flatMap((data) => [
+      { ...data, answer: "a failure", failure: data.fail, code: data.failCode },
+      {
+        ...data,
+        answer: "something unreadable",
+        failure: () => (data.source === "reddit" ? redditAnswer("robin") : linkedInAnswer("robin")),
+        code: "invalid_response",
+      },
+    ]),
+  )(
+    "never buys $answer from $network again for one person, and reports it",
+    async ({ code, failure, profileUrl, source, url }) => {
+      const requests = answerFetch(url, failure);
+      const signal = { authorProfileUrl: profileUrl, authorName: "robin.o" };
+      const lead = await seedLead(source, signal);
+
+      await expect(enrich(lead)).resolves.toBe("acknowledged");
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + time.THIRTY_DAYS);
+      await enrich(lead, { factsOnly: true });
+
+      expect(requests).toHaveLength(1);
+      await expect(stored(lead)).resolves.toMatchObject({
+        person: { name: "robin.o", enrichedAt: expect.any(Date) },
+      });
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ name: "VendorError", code }),
+        { extra: { leadId: lead.id, phase: "profile_lookup" } },
+      );
+    },
+  );
+
+  it.each(networks)(
+    "makes no $network call over the month's ceiling of an organization, and at once for another",
+    async ({ find, maxCostMicros, monthlyMaxMicros, operation, profileUrl, provider, source }) => {
+      const requests = find();
+      const costMicros = monthlyMaxMicros - maxCostMicros + 1;
+      await prisma.providerUsage.create({
+        data: { provider, operation, productId: product.id, units: 1, costMicros },
+      });
+      const signal = { authorProfileUrl: profileUrl, authorName: "robin.o" };
+      const lead = await seedLead(source, signal);
+
+      await enrich(lead);
+
+      expect(requests).toEqual([]);
+      await expect(stored(lead)).resolves.toMatchObject({
+        person: { name: "robin.o", enrichedAt: null },
+        status: "new",
+      });
+      expect(mockReportError).not.toHaveBeenCalled();
+      expect(sentJobs).toEqual([draftOf(lead)]);
+
+      await enrich(await seedLeadOfAnotherProduct(source, signal));
+
+      expect(requests).toHaveLength(1);
+      expect((await stored(lead)).person?.enrichedAt).toEqual(expect.any(Date));
+    },
+  );
+
+  it.each(networks)(
+    "moves on without a key for $network, and warns once a day",
+    async ({ find, key, profileUrl, source }) => {
+      env[key] = undefined;
+      const requests = find();
+      const first = await seedLead(source, { authorProfileUrl: profileUrl });
+      const second = await seedLeadOfAnotherProduct(source, { authorProfileUrl: profileUrl });
+
+      await enrich(first);
+      await enrich(second);
+
+      expect(requests).toEqual([]);
+      expect((await stored(second)).person?.enrichedAt).toBeNull();
+      expect(sentJobs).toEqual([draftOf(first), draftOf(second)]);
+      expect(mockReportError).not.toHaveBeenCalled();
+      expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
+        extra: { missing: [key] },
+      });
+    },
+  );
+
+  it("keeps the email, and what a new answer leaves out", async () => {
+    const known = { ...STORED_ROBIN, email: "robin@orbit.example" };
+    await storePerson(LINKEDIN_URL, known);
+    answerLinkedIn({ publicIdentifier: null, location: "Lisbon", profilePicture: "none" });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { ...known, enrichedAt: expect.any(Date) },
+    });
+  });
+
+  it("keeps the stored company while the employer has the same name, and follows a new one", async () => {
+    const { id: companyId } = await repositories.company.findOrCreate({ domain: "orbit.example" });
+    await storePerson(LINKEDIN_URL, { company: "Orbit, Inc.", companyId });
+    answerLinkedIn(ROBIN);
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({ person: { companyId } });
+
+    await prisma.person.updateMany({ data: { enrichedAt: null } });
+    answerLinkedIn({
+      ...ROBIN,
+      currentPosition: [
+        {
+          position: "Founder",
+          companyName: "Nova",
+          companyLinkedinUrl: "https://www.linkedin.com/company/Nova/about",
+        },
+      ],
+    });
+    await enrich(lead, { factsOnly: true });
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { company: "Nova", employer: { linkedinUrl: "https://linkedin.com/company/nova" } },
+    });
+  });
+
+  it("names an employer that has no page of its own", async () => {
+    const position = { companyName: "Orbit", companyUniversalName: "not a / page" };
+    answerLinkedIn({ ...ROBIN, currentPosition: [position] });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { company: "Orbit", companyId: null, role: null },
+    });
   });
 
   it("pays once for two leads of one person at the same moment", async () => {
     const send = vi.spyOn(workerEnv.JOBS, "send");
-    const first = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    const second = await seedLeadOfAnotherProduct({ authorProfileUrl: LINKEDIN_URL });
+    const signal = { authorProfileUrl: LINKEDIN_URL };
+    const first = await seedLead("linkedin", signal);
+    const second = await seedLeadOfAnotherProduct("linkedin", signal);
     let lookups = 0;
-    routeFetch(ENRICH_URL, async () => {
+    routeFetch(linkedInProfileCall(), async () => {
       lookups += 1;
-      await enrichLead(second.id);
-      return matchResponse(candidate(80));
+      await enrich(second);
+      return linkedInAnswer({ ...ROBIN, currentPosition: [] });
     });
 
-    await enrichLead(first.id);
+    await enrich(first);
 
     const waiting = { type: "lead.enrich", leadId: second.id };
     expect(send).toHaveBeenCalledWith(waiting, { delaySeconds: 60 });
     expect(sentJobs).toEqual([waiting, draftOf(first)]);
 
-    await enrichLead(second.id);
+    await enrich(second);
 
     expect(lookups).toBe(1);
-    expect(sentJobs).toEqual([waiting, draftOf(first), draftOf(second)]);
-    await expect(storedLead(second.id)).resolves.toMatchObject({ person: ROBIN });
-  });
-
-  it("uses the answer another lead got just before this one could ask", async () => {
-    const requests = answerLookup();
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    await repositories.person.upsert(LINKEDIN_URL, { ...ROBIN, enrichedAt: new Date() });
-    vi.spyOn(repositories.person, "findByProfileUrl").mockResolvedValueOnce(null);
-
-    await enrichLead(lead.id);
-
-    expect(requests).toEqual([]);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
-  });
-
-  it.each([
-    {
-      answer: "a match of 79",
-      match: candidate(79),
-      signal: { authorName: "robin.o", companyName: "Orbit Labs" },
-      known: { name: "robin.o", company: "Orbit Labs" },
-    },
-    {
-      answer: "nobody",
-      match: { status: "not_found", score: null, person: null },
-      signal: {},
-      known: { name: null, company: null },
-    },
-  ])("stores nothing the vendor said after $answer, for 90 days", async (miss) => {
-    const requests = answerLookup(miss.match);
-    const signal = { ...miss.signal, authorProfileUrl: LINKEDIN_URL };
-    const first = await seedLead(signal);
-    const second = await seedLeadOfAnotherProduct(signal);
-
-    await enrichLead(first.id);
-    await enrichLead(second.id);
-
-    expect(requests).toHaveLength(1);
-    const people = await prisma.person.findMany();
-    expect(people).toMatchObject([
-      { ...miss.known, role: null, location: null, email: null, enrichedAt: expect.any(Date) },
-    ]);
-    await expect(storedLead(second.id)).resolves.toMatchObject({ personId: people[0]?.id });
-    expect(sentJobs).toEqual([draftOf(first), draftOf(second)]);
-  });
-
-  it("keeps what another lead stored about the person while the vendor answers", async () => {
-    const lead = await seedLead({
-      authorProfileUrl: LINKEDIN_URL,
-      authorName: "robin.o",
-      companyName: "Orbit Labs",
-    });
-    routeFetch(ENRICH_URL, async () => {
-      await repositories.person.createIfMissing(LINKEDIN_URL, { ...SEARCHED, enrichedAt: null });
-      return matchResponse({ status: "not_found", score: null, person: null });
-    });
-
-    await enrichLead(lead.id);
-
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      person: { ...SEARCHED, enrichedAt: expect.any(Date) },
-    });
-  });
-
-  it.each([
-    { author: "a Reddit user", signal: { authorProfileUrl: "https://reddit.com/user/robin" } },
-    { author: "a page elsewhere", signal: { authorProfileUrl: "https://robin.example/me" } },
-    { author: "a handle", signal: { authorHandle: "robin" } },
-    { author: "a company page without a domain", signal: {}, page: true },
-    { author: "nothing", signal: { companyDomain: null } },
-  ])("looks nobody up for a lead with $author", async ({ page, signal }) => {
-    const requests = [answerLookup(), answerSearch([EMPLOYEE])];
-    const lead = await seedLead({
-      companyDomain: page ? null : "orbit.example",
-      authorProfileUrl: page ? "https://linkedin.com/company/orbit" : null,
-      ...signal,
-    });
-
-    await enrichLead(lead.id);
-
-    expect(requests).toEqual([[], []]);
-    await expect(prisma.person.count()).resolves.toBe(0);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect((await stored(second)).person?.name).toBe("Robin Orbit");
   });
 
   it("does nothing for a lead that is gone or no longer new", async () => {
-    const requests = answerLookup();
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
     await prisma.lead.update({ where: { id: lead.id }, data: { status: "ready" } });
 
-    await expect(enrichLead(lead.id)).resolves.toBe("acknowledged");
-    await expect(enrichLead("gone")).resolves.toBe("acknowledged");
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
+    await expect(enrich({ id: "gone" })).resolves.toBe("acknowledged");
 
-    expect(requests).toEqual([]);
     expect(sentJobs).toEqual([]);
     await expect(prisma.person.count()).resolves.toBe(0);
   });
 });
 
-describe("finding a person at a lead's company on D1 (integration)", () => {
-  const PAGE_URL = "https://linkedin.com/company/orbit";
-  const other = (slug: string, title: string) => ({
-    ...EMPLOYEE,
-    name: slug,
-    profiles: [`https://linkedin.com/in/${slug}`],
-    role: { title, company: null },
+describe("a person lookup that fails on D1 (integration)", () => {
+  it.each(networks)(
+    "keeps the person of the post after a refusal by $network, and asks again later",
+    async ({ find, operation, profileUrl, source, url }) => {
+      answerFetch(url, refusal(httpStatus.PAYMENT_REQUIRED));
+      const lead = await seedLead(source, { authorProfileUrl: profileUrl, authorName: "robin.o" });
+
+      await expect(enrich(lead)).resolves.toBe("acknowledged");
+
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ name: "VendorError", status: httpStatus.PAYMENT_REQUIRED }),
+        { extra: { leadId: lead.id, phase: "lead_enrich" } },
+      );
+      await expect(stored(lead)).resolves.toMatchObject({
+        person: { name: "robin.o", enrichedAt: null },
+      });
+      await expect(prisma.providerUsage.findMany({ where: { operation } })).resolves.toMatchObject([
+        { costMicros: 0 },
+      ]);
+      expect(sentJobs).toEqual([draftOf(lead)]);
+      await enrich(lead, { factsOnly: true });
+      await enrich(lead, { factsOnly: true });
+
+      const requests = find();
+      await enrich(lead, { factsOnly: true });
+
+      expect(requests).toHaveLength(1);
+      expect((await stored(lead)).person?.enrichedAt).toEqual(expect.any(Date));
+    },
+  );
+
+  it("asks at most twice a week about a person whose lookup keeps failing at a cost", async () => {
+    const requests = answerFetch(SCRAPE_URL, () =>
+      redditAnswer({ success: false, error_code: "WEBSITE_ACCESS_ERROR" }),
+    );
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+    await expect(enrich(lead)).resolves.toEqual({ retryAfterSeconds: expect.any(Number) });
+    await expect(enrich(lead, { attempt: 2 })).resolves.toBe("acknowledged");
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + time.ONE_DAY);
+    await expect(enrich(lead, { factsOnly: true })).resolves.toBe("acknowledged");
+    expect(requests).toHaveLength(2);
+
+    clock.mockReturnValue(now + time.ONE_WEEK);
+    await enrich(lead, { factsOnly: true });
+    expect(requests).toHaveLength(3);
   });
 
-  it.each([
-    { named: "domain", signal: {}, key: "company:orbit.example" },
-    { named: "LinkedIn page", signal: { authorProfileUrl: PAGE_URL }, key: PAGE_URL },
-  ])("takes the best-fitting person of a company known by its $named", async ({ key, signal }) => {
-    const searches = answerSearch([
-      { ...EMPLOYEE, profiles: ["https://robin.example", "not a link"] },
-      other("opted-out", "Operations leads"),
-      { ...other("founder", "Founder"), is_founder: true, location: null },
-      EMPLOYEE,
-    ]);
-    const lookups = answerLookup({ status: "not_found", score: null, person: null });
-    await repositories.removedPerson.add(profileHash("https://linkedin.com/in/opted-out"));
-    const lead = await seedLead({ companyDomain: "orbit.example", ...signal });
+  it.each(networks)(
+    "counts the full price of a $network call whose answer never came",
+    async ({ maxCostMicros, operation, profileUrl, source, url }) => {
+      routeFetch(url, async () => {
+        throw new TypeError("connection lost");
+      });
 
-    await enrichLead(lead.id);
+      await enrich(await seedLead(source, { authorProfileUrl: profileUrl }));
 
-    expect(searches).toHaveLength(1);
-    await expect(searches[0]?.json()).resolves.toEqual({
-      type: "explicit",
-      company_domains: ["orbit.example"],
-      seniorities: ["executive", "director"],
-    });
-    expect(lookups).toHaveLength(1);
-    await expect(lookups[0]?.json()).resolves.toEqual({
-      social_urls: [LINKEDIN_URL],
-      company: { domain: "orbit.example" },
-    });
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      personKey: key,
-      person: { ...SEARCHED, profileUrl: LINKEDIN_URL, enrichedAt: expect.any(Date) },
-    });
-    await expect(
-      prisma.providerUsage.findFirst({ where: { operation: "people.search" } }),
-    ).resolves.toMatchObject({ units: 10, costMicros: 20_000, productId: product.id });
-    expect(sentJobs).toEqual([draftOf(lead)]);
-  });
+      await expect(prisma.providerUsage.findMany({ where: { operation } })).resolves.toMatchObject([
+        { costMicros: maxCostMicros },
+      ]);
+    },
+  );
 
-  it("pays for no second search when a lead comes round again without a message", async () => {
-    const searches = answerSearch([EMPLOYEE]);
-    const lead = await seedLead({ companyDomain: "orbit.example" });
-
-    await enrichLead(lead.id, 1, true);
-
-    expect(searches).toEqual([]);
-    expect(sentJobs).toEqual([draftOf(lead)]);
-  });
-
-  it.each([
-    [{ city: "Toronto", region: "Ontario", country_code: "CA" }, "Toronto, Ontario, Canada"],
-    [{ city: "Munich", region: "Bavaria", country_code: " de " }, "Munich, Bavaria, Germany"],
-    [{ city: "Tbilisi", region: null, country_code: "GE" }, "Tbilisi, Georgia"],
-    [{ city: "Springfield", region: null, country_code: "XX" }, "Springfield, XX"],
-    [{ city: "San Francisco", region: "CA", country_code: null }, "San Francisco, CA"],
-    [{ city: null, region: null, country_code: null }, null],
-  ])("writes the country of %j by its name", async (location, expected) => {
-    answerSearch([{ ...EMPLOYEE, location }]);
-    answerLookup({ status: "not_found", score: null, person: null });
-    const lead = await seedLead({ companyDomain: "orbit.example" });
-
-    await enrichLead(lead.id);
-
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ person: { location: expected } });
-  });
-
-  it("keeps a person it already knows as they are", async () => {
-    answerSearch([{ ...EMPLOYEE, name: "Someone Else", profiles: [X_URL] }]);
-    const lookups = answerLookup();
-    await repositories.person.upsert(X_URL, { ...ROBIN, enrichedAt: new Date() });
-    const lead = await seedLead({ companyDomain: "orbit.example" });
-
-    await enrichLead(lead.id);
-
-    expect(lookups).toEqual([]);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      person: { ...ROBIN, profileUrl: X_URL },
-    });
-  });
-
-  it("moves on without a person when it finds none", async () => {
-    answerSearch([]);
-    const lookups = answerLookup();
-    const lead = await seedLead({ companyDomain: "orbit.example" });
-
-    await enrichLead(lead.id);
-
-    expect(lookups).toEqual([]);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ person: null });
-    expect(sentJobs).toEqual([draftOf(lead)]);
-  });
-
-  it("stores and looks up nobody for a product deleted meanwhile", async () => {
-    const lookups = answerLookup();
-    const lead = await seedLead({ companyDomain: "orbit.example" });
-    routeFetch(SEARCH_URL, async () => {
-      await prisma.product.delete({ where: { id: product.id } });
-      return Response.json({ results: [EMPLOYEE] });
-    });
-
-    await expect(enrichLead(lead.id)).resolves.toBe("acknowledged");
-
-    expect(lookups).toEqual([]);
-    await expect(prisma.person.count()).resolves.toBe(0);
-  });
-});
-
-describe("enriching a lead when something fails on D1 (integration)", () => {
-  it("tries again once after an outage, then moves on with the person the search found", async () => {
-    const searches = answerSearch([EMPLOYEE]);
-    const lookups = answerFetch(
-      ENRICH_URL,
+  it("tries again once after an outage, then moves on", async () => {
+    const requests = answerFetch(
+      SCRAPE_URL,
       () =>
         new Response(null, {
           status: httpStatus.SERVICE_UNAVAILABLE,
           headers: { "Retry-After": "90" },
         }),
     );
-    const lead = await seedLead({ companyDomain: "orbit.example" });
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
 
-    await expect(enrichLead(lead.id)).resolves.toEqual({ retryAfterSeconds: 90 });
-
+    await expect(enrich(lead)).resolves.toEqual({ retryAfterSeconds: 90 });
     expect(sentJobs).toEqual([]);
 
-    await expect(enrichLead(lead.id, 2)).resolves.toBe("acknowledged");
+    await expect(enrich(lead, { attempt: 2 })).resolves.toBe("acknowledged");
 
-    expect(sentJobs).toEqual([draftOf(lead)]);
-    expect(searches).toHaveLength(1);
-    expect(lookups).toHaveLength(2);
-    expect(mockReportError).toHaveBeenCalledTimes(2);
-    expect(mockReportError).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "VendorError", status: httpStatus.SERVICE_UNAVAILABLE }),
-      { extra: { leadId: lead.id, phase: "lead_enrich" } },
-    );
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      person: { ...SEARCHED, enrichedAt: null },
-    });
-
-    answerLookup();
-    const later = await seedLeadOfAnotherProduct({ authorProfileUrl: LINKEDIN_URL });
-    await enrichLead(later.id);
-
-    await expect(storedLead(later.id)).resolves.toMatchObject({ person: ROBIN });
-  });
-
-  it.each([
-    {
-      failure: "a 402",
-      answer: () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }),
-    },
-    { failure: "an unusable answer", answer: () => Response.json({ match: "Robin Orbit" }) },
-  ])("reports $failure and moves on at once", async ({ answer }) => {
-    answerFetch(ENRICH_URL, answer);
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-
-    await expect(enrichLead(lead.id)).resolves.toBe("acknowledged");
-
-    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ name: "VendorError", retryable: false }),
-      expect.anything(),
-    );
-    await expect(prisma.person.count()).resolves.toBe(0);
+    expect(requests).toHaveLength(2);
     expect(sentJobs).toEqual([draftOf(lead)]);
   });
 
   it.each([
-    {
-      stored: "found today and never looked up",
-      enrichedDaysAgo: null,
-      foundDaysAgo: 0,
-      used: true,
-    },
-    { stored: "looked up 90 days ago", enrichedDaysAgo: 90, foundDaysAgo: 200, used: false },
-    {
-      stored: "found 90 days ago and never looked up",
-      enrichedDaysAgo: null,
-      foundDaysAgo: 90,
-      used: false,
-    },
-  ])(
-    "after a failed lookup, uses a person $stored: $used",
-    async ({ enrichedDaysAgo, foundDaysAgo, used }) => {
-      const daysAgo = (days: number) => new Date(Date.now() - days * time.ONE_DAY);
-      await prisma.person.create({
-        data: {
-          ...SEARCHED,
-          profileUrl: LINKEDIN_URL,
-          enrichedAt: enrichedDaysAgo === null ? null : daysAgo(enrichedDaysAgo),
-          createdAt: daysAgo(foundDaysAgo),
-        },
+    { code: "WEBSITE_ACCESS_ERROR", outcome: { retryAfterSeconds: expect.any(Number) } },
+    { code: "INPUT_VALIDATION_ERROR", outcome: "acknowledged" },
+    { code: null, outcome: "acknowledged" },
+  ])("settles a Reddit profile that could not be read: $code", async ({ code, outcome }) => {
+    answerFetch(SCRAPE_URL, () => redditAnswer({ success: false, error_code: code }));
+
+    await expect(
+      enrich(await seedLead("reddit", { authorProfileUrl: REDDIT_URL })),
+    ).resolves.toEqual(outcome);
+  });
+
+  it("runs again when the person could not be stored, without paying twice", async () => {
+    const requests = answerLinkedIn({ ...ROBIN, currentPosition: [] });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+    vi.spyOn(repositories.person, "upsert").mockRejectedValueOnce(new Error("D1 is down"));
+
+    await expect(enrich(lead)).resolves.toEqual({ retryAfterSeconds: 30 });
+    expect(sentJobs).toEqual([]);
+
+    await expect(enrich(lead, { attempt: 2 })).resolves.toBe("acknowledged");
+
+    const keys = requests.map(({ headers }) => headers.get("Idempotency-Key"));
+    expect(keys).toEqual([expect.any(String), keys[0]]);
+    await expect(
+      prisma.providerUsage.count({ where: { operation: PROFILE_OPERATION } }),
+    ).resolves.toBe(1);
+    expect((await stored(lead)).person?.name).toBe("Robin Orbit");
+  });
+});
+
+describe("filling in the facts of a lead found before on D1 (integration)", () => {
+  it.each(["ready", "contacted", "won"] as const)(
+    "adds what is missing to a %s lead without a change of status, a draft or a new email",
+    async (status) => {
+      await storePerson(LINKEDIN_URL, { name: "Robin", email: "robin@orbit.example" });
+      const requests = answerLinkedIn(ROBIN);
+      const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+      await prisma.lead.update({ where: { id: lead.id }, data: { status } });
+
+      await enrich(lead, { factsOnly: true });
+
+      expect(requests).toHaveLength(1);
+      await expect(stored(lead)).resolves.toMatchObject({
+        status,
+        statusChangedAt: lead.statusChangedAt,
+        person: { ...STORED_ROBIN, email: "robin@orbit.example" },
       });
-      answerFetch(ENRICH_URL, () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }));
-      answerSearch([EMPLOYEE]);
-      const byProfile = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-      const byCompany = await seedLead({ companyDomain: "orbit.example" });
-
-      for (const { id } of [byProfile, byCompany]) {
-        await expect(enrichLead(id)).resolves.toBe("acknowledged");
-
-        const { person } = await storedLead(id);
-        expect(person?.name).toBe(used ? SEARCHED.name : undefined);
-      }
-
-      expect(sentJobs).toEqual([draftOf(byProfile), draftOf(byCompany)]);
+      expect(sentJobs).toEqual([]);
     },
   );
 
-  it("moves on without a key and warns once a day", async () => {
-    env.CONTEXT_DEV_API_KEY = undefined;
-    const requests = [answerLookup(), answerSearch([EMPLOYEE])];
-    const byProfile = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    const byCompany = await seedLead({ companyDomain: "orbit.example" });
+  it.each(["rejected", "hidden"] as const)("leaves a %s lead alone", async (status) => {
+    const requests = answerLinkedIn(ROBIN);
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+    await prisma.lead.update({ where: { id: lead.id }, data: { status } });
 
-    await enrichLead(byProfile.id);
-    await enrichLead(byCompany.id);
+    await enrich(lead, { factsOnly: true });
 
-    expect(requests).toEqual([[], []]);
-    expect(sentJobs).toEqual([draftOf(byProfile), draftOf(byCompany)]);
-    expect(mockReportError).not.toHaveBeenCalled();
-    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
-      extra: { missing: ["CONTEXT_DEV_API_KEY"] },
+    expect(requests).toEqual([]);
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("does nothing for a lead without a personal profile", async () => {
+    const lead = await seedLead("web", { companyDomain: "orbit.example" });
+
+    await expect(enrich(lead, { factsOnly: true })).resolves.toBe("acknowledged");
+
+    expect(sentJobs).toEqual([]);
+    expect((await stored(lead)).personId).toBeNull();
+  });
+
+  it("deletes the lead of a person removed meanwhile, without a lookup", async () => {
+    const requests = answerLinkedIn(ROBIN);
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+    await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
+
+    await enrich(lead, { factsOnly: true });
+
+    expect(requests).toEqual([]);
+    await expect(prisma.lead.count()).resolves.toBe(0);
+  });
+});
+
+describe("the picture of a lead on D1 (integration)", () => {
+  async function pictureOf(picture: Partial<NewSignal>) {
+    const lead = await seedLead("x", { authorProfileUrl: X_URL, ...picture });
+    const outcome = await enrich(lead);
+    const { person } = await stored(lead);
+
+    return { avatarUrl: person?.avatarUrl, lead, outcome, personId: person?.id };
+  }
+
+  it("is stored in the folder of the person, under a new name each time", async () => {
+    const put = vi.spyOn(storageService, "putPublicObject");
+
+    const { avatarUrl, personId } = await pictureOf({ authorAvatarUrl: X_PHOTO });
+
+    const key = String(avatarUrl).replace(`${env.CDN_URL}/`, "");
+    expect(put).toHaveBeenCalledExactlyOnceWith(key, expect.any(Uint8Array), "image/jpeg");
+    expect(key).toMatch(`people/${String(personId)}/`);
+  });
+
+  it.each([
+    { picture: "on a private host", url: "https://127.0.0.1/robin.jpg", answer: null },
+    {
+      picture: "over 1 MB",
+      url: "https://pbs.twimg.com/large.jpg",
+      answer: () =>
+        new Response(new Uint8Array(1024 * 1024 + 1), {
+          headers: { "Content-Type": "image/jpeg" },
+        }),
+    },
+    {
+      picture: "that is no image",
+      url: "https://pbs.twimg.com/page",
+      answer: () => new Response("<html>", { headers: { "Content-Type": "text/html" } }),
+    },
+    {
+      picture: "that is an SVG",
+      url: "https://pbs.twimg.com/robin.svg",
+      answer: () => new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } }),
+    },
+    {
+      picture: "that is gone",
+      url: "https://pbs.twimg.com/gone.jpg",
+      answer: refusal(httpStatus.NOT_FOUND),
+    },
+  ])("is left out when it is one $picture, and the lead goes on", async ({ answer, url }) => {
+    const put = vi.spyOn(storageService, "putPublicObject");
+    const requests = answer === null ? [] : answerPage(url, answer);
+
+    const { avatarUrl, lead, outcome, personId } = await pictureOf({ authorAvatarUrl: url });
+
+    expect({ avatarUrl, outcome }).toEqual({ avatarUrl: null, outcome: "acknowledged" });
+    expect(put).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(answer === null ? 0 : 1);
+    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
+      "A picture was not copied",
+      "warning",
+      { extra: { personId, reason: expect.any(String) } },
+    );
+    expect(sentJobs).toEqual([draftOf(lead)]);
+  });
+
+  it("is not looked for when it is the network's default picture", async () => {
+    const { avatarUrl } = await pictureOf({
+      authorAvatarUrl: "https://abs.twimg.com/sticky/default_profile_images/default_200x200.png",
     });
+
+    expect(avatarUrl).toBeNull();
+    expect(mockReportMessage).not.toHaveBeenCalled();
+    expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      failure: "the host does not answer",
+      url: "https://pbs.twimg.com/silent.jpg",
+      fail: () => undefined,
+      deleted: 0,
+    },
+    {
+      failure: "storage does not take it",
+      url: X_PHOTO,
+      fail: () => {
+        vi.spyOn(storageService, "putPublicObject").mockRejectedValueOnce(new Error("R2 is down"));
+      },
+      deleted: 1,
+    },
+    {
+      failure: "its address cannot be stored",
+      url: X_PHOTO,
+      fail: () => {
+        vi.spyOn(repositories.person, "replaceAvatar").mockRejectedValueOnce(
+          new Error("D1 is down"),
+        );
+      },
+      deleted: 1,
+    },
+  ])("is reported and left out when $failure", async ({ deleted, fail, url }) => {
+    const remove = vi.spyOn(storageService, "deletePublicObject");
+    fail();
+
+    const { avatarUrl, lead, outcome, personId } = await pictureOf({ authorAvatarUrl: url });
+
+    expect({ avatarUrl, outcome }).toEqual({ avatarUrl: null, outcome: "acknowledged" });
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { personId, phase: "copy_picture" },
+    });
+    expect(remove).toHaveBeenCalledTimes(deleted);
+    expect(sentJobs).toEqual([draftOf(lead)]);
+  });
+
+  it("replaces the one before, whose file is deleted", async () => {
+    const remove = vi.spyOn(storageService, "deletePublicObject");
+    const first = await pictureOf({ authorAvatarUrl: X_PHOTO });
+    expect(remove).not.toHaveBeenCalled();
+    await prisma.person.updateMany({ data: { enrichedAt: null } });
+
+    await enrich(first.lead, { factsOnly: true });
+
+    const { person } = await stored(first.lead);
+    expect(person?.avatarUrl).toMatch(`${env.CDN_URL}/people/${String(person?.id)}/`);
+    expect(person?.avatarUrl).not.toBe(first.avatarUrl);
+    expect(remove).toHaveBeenCalledExactlyOnceWith(
+      String(first.avatarUrl).replace(`${env.CDN_URL}/`, ""),
+    );
+  });
+
+  it("is copied once while the person cannot be looked up", async () => {
+    env.TREG_TOKEN = undefined;
+    const put = vi.spyOn(storageService, "putPublicObject");
+    const lead = await seedLead("linkedin", {
+      authorProfileUrl: LINKEDIN_URL,
+      authorAvatarUrl: PHOTO,
+    });
+    await enrich(lead);
+    const { person } = await stored(lead);
+    expect(person?.avatarUrl).toEqual(expect.any(String));
+
+    await enrich(lead, { factsOnly: true });
+
+    expect(put).toHaveBeenCalledOnce();
+    expect((await stored(lead)).person?.avatarUrl).toBe(person?.avatarUrl);
+  });
+
+  it("is deleted again when the person is removed while it is copied", async () => {
+    const put = vi.spyOn(storageService, "putPublicObject");
+    const remove = vi.spyOn(storageService, "deletePublicObject");
+    const lead = await seedLead("x", { authorProfileUrl: X_URL, authorAvatarUrl: X_PHOTO });
+    put.mockImplementationOnce(async () => {
+      await removePerson(X_URL);
+    });
+
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
+
+    expect(remove).toHaveBeenCalledExactlyOnceWith(put.mock.calls[0]?.[0]);
     await expect(prisma.person.count()).resolves.toBe(0);
   });
 
-  it("retries after a database error, and the retry can look the person up", async () => {
-    answerLookup();
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    vi.spyOn(repositories.person, "upsert").mockRejectedValueOnce(
-      new Error("database unavailable"),
+  it("of a company is stored once", async () => {
+    const put = vi.spyOn(storageService, "putPublicObject");
+    answerLinkedIn({ ...ROBIN, photo: null, profilePicture: { url: null } });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+    await prisma.person.updateMany({ data: { enrichedAt: null } });
+    await enrich(lead, { factsOnly: true });
+
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^companies\//),
+      expect.any(Uint8Array),
+      "image/jpeg",
     );
-
-    await expect(enrichLead(lead.id)).resolves.toEqual({ retryAfterSeconds: 30 });
-    expect(sentJobs).toEqual([]);
-
-    await expect(enrichLead(lead.id, 2)).resolves.toBe("acknowledged");
-
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
-    expect(sentJobs).toEqual([draftOf(lead)]);
   });
 });
 
 describe("enriching the lead of a removed person on D1 (integration)", () => {
   async function expectNothingLeft(): Promise<void> {
-    await expect(
-      prisma.lead.count({ where: { organizationId: product.organizationId } }),
-    ).resolves.toBe(0);
+    await expect(prisma.lead.count()).resolves.toBe(0);
     await expect(prisma.person.count()).resolves.toBe(0);
     expect(sentJobs).toEqual([]);
   }
@@ -610,63 +938,60 @@ describe("enriching the lead of a removed person on D1 (integration)", () => {
     { known: "the profile in its key", signal: { authorProfileUrl: LINKEDIN_URL } },
     { known: "a linked person", signal: { companyDomain: "orbit.example" }, linked: true },
   ])("looks up nobody and deletes the lead, known by $known", async ({ linked, signal }) => {
-    const requests = [answerLookup(), answerSearch([EMPLOYEE])];
-    const lead = await seedLead(signal);
+    const requests = answerLinkedIn(ROBIN);
+    const lead = await seedLead("linkedin", signal);
 
     if (linked) {
-      const { id } = await repositories.person.upsert(LINKEDIN_URL, { ...ROBIN, enrichedAt: null });
+      const { id } = await prisma.person.create({ data: { profileUrl: LINKEDIN_URL } });
       await prisma.lead.update({ where: { id: lead.id }, data: { personId: id } });
     }
 
     await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
 
-    await enrichLead(lead.id);
+    await enrich(lead);
 
-    expect(requests).toEqual([[], []]);
+    expect(requests).toEqual([]);
     await expectNothingLeft();
   });
 
   it.each([
-    { result: "a match", answer: () => matchResponse(candidate(80)) },
-    {
-      result: "a refusal",
-      answer: () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }),
-    },
-  ])("leaves nothing of a person removed while the vendor answers $result", async ({ answer }) => {
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    routeFetch(ENRICH_URL, async () => {
+    { result: "an answer", answer: () => linkedInAnswer(ROBIN) },
+    { result: "a refusal", answer: refusal(httpStatus.PAYMENT_REQUIRED) },
+  ])("leaves nothing of a person removed while the vendor gives $result", async ({ answer }) => {
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+    routeFetch(linkedInProfileCall(), async () => {
       await removePerson(LINKEDIN_URL);
       return answer();
     });
 
-    await expect(enrichLead(lead.id)).resolves.toBe("acknowledged");
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
 
     await expectNothingLeft();
   });
 
-  it("leaves nothing of a person whose other link, named by the vendor, was removed", async () => {
-    const memberUrl = "https://linkedin.com/in/ACoAAExampleRobin";
-    const socialUrls = ["not a link", "https://www.linkedin.com/in/Robin-Orbit/"];
-    answerLookup(candidate(80, { ...FOUND, social_urls: socialUrls }));
+  it("stores nothing of a person when only the handle the vendor returns is on the list", async () => {
+    answerLinkedIn(ROBIN, MEMBER_URL);
+    const put = vi.spyOn(storageService, "putPublicObject");
     await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
-    const lead = await seedLead({ authorProfileUrl: memberUrl });
+    const lead = await seedLead("linkedin", { authorProfileUrl: MEMBER_URL });
 
-    await expect(enrichLead(lead.id)).resolves.toBe("acknowledged");
+    await expect(enrich(lead)).resolves.toBe("acknowledged");
 
     await expectNothingLeft();
-    const hash = profileHash(memberUrl);
+    expect(put).not.toHaveBeenCalled();
+    const hash = profileHash(MEMBER_URL);
     await expect(repositories.removedPerson.findExisting([hash])).resolves.toEqual(new Set([hash]));
   });
 
   it("leaves nothing of a person removed while linking them fails", async () => {
-    answerLookup();
-    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
+    answerLinkedIn({ ...ROBIN, currentPosition: [] });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
     vi.spyOn(repositories.lead, "updateIfStatus").mockImplementationOnce(async () => {
       await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
       throw new Error("database unavailable");
     });
 
-    await expect(enrichLead(lead.id)).resolves.toEqual({ retryAfterSeconds: 30 });
+    await expect(enrich(lead)).resolves.toEqual({ retryAfterSeconds: 30 });
 
     await expectNothingLeft();
   });

@@ -20,9 +20,12 @@ export function LeadsSkeleton() {
       <LeadListPanel>
         {Array.from({ length: ROW_COUNT }, (_, index) => (
           <li className={LEAD_ROW_CLASS} key={index}>
-            <div className={cn(LEAD_CONTACT_CLASS, "gap-1.5")}>
-              <span className={cn(BAR, "w-32")} />
-              <span className={cn(BAR, "h-3 w-24")} />
+            <div className={LEAD_CONTACT_CLASS}>
+              <span className="skeleton size-9 flex-shrink-0 rounded-full" />
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className={cn(BAR, "w-32")} />
+                <span className={cn(BAR, "h-3 w-24")} />
+              </div>
             </div>
             <div className={cn(LEAD_COMPANY_CLASS, "max-md:mt-1.5")}>
               <span className={cn(BAR, "w-20")} />

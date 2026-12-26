@@ -55,6 +55,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("lead.enrich"),
     leadId: IdSchema,
     companyWaits: z.int().nonnegative().optional(),
+    factsOnly: z.boolean().optional(),
     isRepeat: z.boolean().optional(),
   }),
   z.object({

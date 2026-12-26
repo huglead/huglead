@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { engineConstants } from "./constants.js";
 import { isSameSearch } from "./fingerprint.js";
 import { hasUsableKey, reportMissingKey } from "./missing-key.js";
+import { reserveMonthly, settledRead } from "./monthly-cap.js";
 import { ownSearches, type OwnSpec } from "./profile/own-searches.js";
-import { reportFailure } from "./report-failure.js";
 import { reservedTreg } from "./reserved-treg.js";
-import type { ProviderUsageInput, RecordUsage } from "./usage.js";
+import type { RecordUsage } from "./usage.js";
 import { VendorError } from "./vendor-error.js";
 import { COST_MICROS_PER_USD, type TregCaller } from "./vendors/treg.js";
 
@@ -75,42 +75,21 @@ export async function ownRead<T>(
   read: (recordUsage: RecordUsage) => Promise<T>,
 ): Promise<T> {
   const id = `own:${queryId}:${randomUUID()}`;
-  const now = new Date();
-  const isReserved = await repositories.providerUsage.reserveOrganizationCost({
-    capMicros: monthlyMaxMicros,
+  const isReserved = await reserveMonthly({
     id,
     maxCostMicros,
-    now,
+    monthlyMaxMicros,
     operation,
     productId: spec.productId,
     provider,
     queryId,
-    since: new Date(now.getTime() - engineConstants.budgetWindowMs),
   });
 
   if (!isReserved) {
     throw ceilingError();
   }
 
-  let cost: Pick<ProviderUsageInput, "costMicros" | "units"> | null = { costMicros: 0, units: 0 };
-
-  try {
-    return await read(async ({ costMicros, units }) => {
-      cost = { costMicros, units };
-    });
-  } catch (err) {
-    if (err instanceof VendorError && err.code === "unreachable") {
-      cost = null;
-    }
-
-    throw err;
-  } finally {
-    await reportFailure("own_read_cost", async () => {
-      if (cost !== null) {
-        await repositories.providerUsage.settleCost(id, cost);
-      }
-    });
-  }
+  return settledRead(id, "own_read_cost", read);
 }
 
 export async function noneIfOptedOut<T>(read: () => Promise<T[]>): Promise<T[]> {

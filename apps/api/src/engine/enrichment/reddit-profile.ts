@@ -1,0 +1,91 @@
+import { randomUUID } from "node:crypto";
+import * as z from "zod";
+import { engineConstants } from "../constants.js";
+import { hasUsableKey, reportMissingKey } from "../missing-key.js";
+import { reserveMonthly, settledRead } from "../monthly-cap.js";
+import type { RecordUsage } from "../usage.js";
+import { VendorError } from "../vendor-error.js";
+import { contextDevClient, RETRYABLE_PARSE_ERRORS } from "../vendors/context-dev.js";
+import { OptionalTextSchema } from "../vendors/vendor-answer.js";
+import type { ProfileAnswer, ProfileClues } from "./lead-profile.js";
+import { NOTHING_FOUND } from "./people.js";
+
+const { maxCostMicros, monthlyMaxMicros, operation } = engineConstants.profileLookups.reddit;
+const NO_SUCH_ACCOUNT = "NOT_FOUND";
+
+const UserAnswerSchema = z.object({
+  parsed: z.discriminatedUnion("success", [
+    z.object({
+      success: z.literal(true),
+      data: z.object({
+        user: z.object({ avatar_url: OptionalTextSchema, bio: OptionalTextSchema }),
+      }),
+    }),
+    z.object({ success: z.literal(false), error_code: z.string().nullish() }),
+  ]),
+});
+
+async function readProfile(profileUrl: string, recordUsage: RecordUsage): Promise<ProfileAnswer> {
+  let isFree = true;
+  const client = contextDevClient(async (usage) => {
+    isFree = usage.costMicros === 0;
+    await recordUsage(usage);
+  });
+  const { parsed } = await client.request({
+    operation,
+    method: "POST",
+    path: "/web/scrape",
+    body: {
+      url: profileUrl,
+      formats: { parse: true },
+      parseParams: { type: "prebuilt", parser: "reddit-user", limit: 1 },
+    },
+    schema: UserAnswerSchema,
+  });
+
+  if (parsed.success) {
+    const { avatar_url: avatarUrl, bio: headline } = parsed.data.user;
+    return { ...NOTHING_FOUND, avatarUrl, headline };
+  }
+
+  const { error_code: code } = parsed;
+
+  if (code === NO_SUCH_ACCOUNT) {
+    return "no_match";
+  }
+
+  throw new VendorError(`context_dev ${operation} could not read Reddit: ${code ?? "no code"}`, {
+    provider: "context_dev",
+    retryable: RETRYABLE_PARSE_ERRORS.has(code),
+    isFree,
+    code,
+  });
+}
+
+export async function lookUpRedditProfile({
+  leadId,
+  productId,
+  profileUrl,
+}: ProfileClues): Promise<ProfileAnswer> {
+  if (!hasUsableKey("CONTEXT_DEV_API_KEY")) {
+    await reportMissingKey("CONTEXT_DEV_API_KEY");
+    return "not_asked";
+  }
+
+  const id = `person:${randomUUID()}`;
+  const isReserved = await reserveMonthly({
+    id,
+    leadId,
+    maxCostMicros,
+    monthlyMaxMicros,
+    operation,
+    productId,
+    provider: "context_dev",
+  });
+
+  return isReserved
+    ? settledRead(id, "reddit_profile_cost", async (recordUsage) =>
+        readProfile(profileUrl, recordUsage),
+      )
+    : "not_asked";
+}

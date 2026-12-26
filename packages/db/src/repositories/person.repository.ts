@@ -1,7 +1,7 @@
 import type { Person } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { collectChunked } from "../d1-columns.js";
+import { chunkBoundParameters, collectChunked } from "../d1-columns.js";
 import { isSameName, sameNamePattern } from "./name-match.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -9,8 +9,22 @@ export type PersonData = Pick<
   Person,
   "company" | "email" | "enrichedAt" | "location" | "name" | "role"
 > &
-  Partial<Pick<Person, "companyId">>;
+  Partial<Pick<Person, "companyId" | "contactCheckedAt" | "headline" | "linkedinUrl" | "xUrl">>;
 
+export type PersonPicture = z.infer<typeof PictureRowSchema>;
+
+interface ReplaceAvatarInput {
+  avatarUrl: string;
+  replaced: string | null;
+}
+
+interface WithoutLeadInput {
+  after: string;
+  limit: number;
+  updatedBefore: Date;
+}
+
+const PictureRowSchema = IdRowSchema.extend({ avatarUrl: z.string().nullable() });
 const ProfileUrlRowSchema = z.object({ profileUrl: z.string() });
 const NamedProfileRowSchema = ProfileUrlRowSchema.extend({ name: z.string() });
 
@@ -23,14 +37,23 @@ export interface PersonDelegate {
     update: Prisma.PersonUncheckedUpdateManyInput;
   }): Promise<Person>;
   updateMany(args: {
-    where: { profileUrl: string; companyId: null };
-    data: { companyId: string };
+    where: Prisma.PersonWhereInput;
+    data: Prisma.PersonUncheckedUpdateManyInput;
   }): Promise<Prisma.BatchPayload>;
 }
 
 export interface PersonRepositoryParams {
   person: PersonDelegate;
+  $executeRaw(query: Prisma.Sql): Promise<number>;
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
+}
+
+function hasNoLeadSql(updatedBefore: Date): Prisma.Sql {
+  return Prisma.sql`
+    "person"."updatedAt" < ${updatedBefore}
+    AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."personId" = "person"."id")
+    AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."personKey" = "person"."profileUrl")
+  `;
 }
 
 export class PersonRepository {
@@ -84,6 +107,19 @@ export class PersonRepository {
     await tx.person.updateMany({ where: { profileUrl, companyId: null }, data: { companyId } });
   }
 
+  public async replaceAvatar(
+    id: string,
+    { avatarUrl, replaced }: ReplaceAvatarInput,
+    tx: PersonRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.person.updateMany({
+      where: { id, avatarUrl: replaced },
+      data: { avatarUrl },
+    });
+
+    return count > 0;
+  }
+
   public async listProfileUrlsByName(
     name: string,
     tx: PersonRepositoryParams = this.prisma,
@@ -103,7 +139,13 @@ export class PersonRepository {
     tx: PersonRepositoryParams = this.prisma,
   ): Promise<string[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT "profileUrl" FROM "person" WHERE "profileUrl" > ${after}
+      SELECT "profileUrl" FROM (
+        SELECT "profileUrl" FROM "person" WHERE "profileUrl" > ${after}
+        UNION
+        SELECT "linkedinUrl" FROM "person" WHERE "linkedinUrl" > ${after}
+        UNION
+        SELECT "xUrl" FROM "person" WHERE "xUrl" > ${after}
+      )
       UNION
       SELECT "personKey" FROM "lead"
       WHERE "personKey" > ${after} AND "personKey" GLOB 'https://*'
@@ -123,31 +165,38 @@ export class PersonRepository {
   public async deleteByProfileUrl(
     profileUrl: string,
     tx: PersonRepositoryParams = this.prisma,
-  ): Promise<number> {
+  ): Promise<PersonPicture[]> {
     const deleted = await tx.$queryRaw(Prisma.sql`
-      DELETE FROM "person" WHERE "profileUrl" = ${profileUrl} RETURNING "id"
+      DELETE FROM "person" WHERE "profileUrl" = ${profileUrl} RETURNING "id", "avatarUrl"
     `);
 
-    return parseRawRows("deleteByProfileUrl", IdRowSchema, deleted).length;
+    return parseRawRows("deleteByProfileUrl", PictureRowSchema, deleted);
+  }
+
+  public async listWithoutLead(
+    { after, limit, updatedBefore }: WithoutLeadInput,
+    tx: PersonRepositoryParams = this.prisma,
+  ): Promise<PersonPicture[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "id", "avatarUrl" FROM "person"
+      WHERE "id" > ${after} AND ${hasNoLeadSql(updatedBefore)}
+      ORDER BY "id"
+      LIMIT ${limit}
+    `);
+
+    return parseRawRows("listWithoutLead", PictureRowSchema, rows);
   }
 
   public async deleteWithoutLead(
+    ids: readonly string[],
     updatedBefore: Date,
-    limit: number,
     tx: PersonRepositoryParams = this.prisma,
-  ): Promise<number> {
-    const deleted = await tx.$queryRaw(Prisma.sql`
-      DELETE FROM "person" WHERE "id" IN (
-        SELECT p."id" FROM "person" p
-        WHERE p."updatedAt" < ${updatedBefore}
-          AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."personId" = p."id")
-          AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."personKey" = p."profileUrl")
-        ORDER BY p."updatedAt" ASC
-        LIMIT ${limit}
-      )
-      RETURNING "id"
-    `);
-
-    return parseRawRows("deleteWithoutLead", IdRowSchema, deleted).length;
+  ): Promise<void> {
+    for (const chunk of chunkBoundParameters(ids)) {
+      await tx.$executeRaw(Prisma.sql`
+        DELETE FROM "person"
+        WHERE "id" IN (${Prisma.join(chunk)}) AND ${hasNoLeadSql(updatedBefore)}
+      `);
+    }
   }
 }

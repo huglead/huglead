@@ -1,14 +1,13 @@
 import { settledValue } from "@huglead/async-utils";
-import { LeadStatus, type LeadWithContext, type Person, repositories } from "@huglead/db";
+import { foundLeadStatuses, LeadStatus, type LeadWithContext, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
-import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import { COMPANY_CLAIM_MS, type CompanyLookup, lookUpCompany } from "../enrichment/company.js";
 import { findEmployee } from "../enrichment/find-employee.js";
-import { companyDomainOf, employerToAsk } from "../enrichment/lead-profile.js";
-import { type FoundPerson, lookUpPerson, type PersonDetails } from "../enrichment/people.js";
+import { linkPerson, type LookupOutcome, storePerson } from "../enrichment/lead-person.js";
+import { employerToAsk } from "../enrichment/lead-profile.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighLead } from "../grading/weigh-grades.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -16,7 +15,7 @@ import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import {
   canonicalProfileUrl,
   isPersonProfile,
-  profileHash,
+  isRedditPerson,
   removedProfilesOf,
   removePerson,
 } from "../person.js";
@@ -25,27 +24,17 @@ import { enqueuePreviewLeads } from "../preview/resume-paid-work.js";
 import {
   BudgetRefusedError,
   currentUnpaidRun,
+  inRunOfLead,
   reportBudgetRefusal,
 } from "../preview/unpaid-run.js";
 import { hideMismatch } from "../targeting/hidden-leads.js";
 import { hasTargets } from "../targeting/targets.js";
-import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 
 const ASKING = "asking";
 
-type LookupOutcome = "linked" | "paid_by_another_lead" | "removed";
-
 const PAID_BY_ANOTHER_LEAD_DELAY_SECONDS = time.ONE_MINUTE / time.ONE_SECOND;
 const MAX_COMPANY_WAITS = COMPANY_CLAIM_MS / time.ONE_MINUTE + 1;
-
-const NO_DETAILS: PersonDetails = {
-  company: null,
-  email: null,
-  location: null,
-  name: null,
-  role: null,
-};
 
 async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
   const removed = (await removedProfilesOf([profileUrl])).size > 0;
@@ -83,10 +72,6 @@ async function findEmployeeOnce(
   lead: LeadWithContext,
   companyDomain: string,
 ): Promise<string | null> {
-  if (currentUnpaidRun() === undefined) {
-    return findEmployee(lead, companyDomain);
-  }
-
   const claimKey = `engine:preview-employee:${lead.id}`;
 
   if (!(await claimOnce(claimKey, previewConstants.windowMs, ASKING))) {
@@ -125,99 +110,33 @@ async function findProfile(
     return personKey;
   }
 
+  if (currentUnpaidRun() === undefined) {
+    return isRedditPerson(personKey) ? personKey : null;
+  }
+
   const companyDomain = isRepeat ? null : employerToAsk(lead);
   return companyDomain === null ? null : findEmployeeOnce(lead, companyDomain);
 }
 
-function isFresh(person: Person | null): person is Person {
-  const enrichedAt = person?.enrichedAt?.getTime() ?? 0;
-  return Date.now() - enrichedAt < engineConstants.personRefreshMs;
+async function linkOrKeep(
+  lead: LeadWithContext,
+  profileUrl: string,
+): Promise<LookupOutcome | null> {
+  const outcome = await skipOnVendorFailure(lead.id, () => linkPerson(lead, profileUrl));
+
+  if (outcome === null && currentUnpaidRun() === undefined) {
+    await storePerson(lead, profileUrl, "not_asked");
+  }
+
+  return outcome;
 }
 
-function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
-  return Date.now() - (enrichedAt ?? createdAt).getTime() < engineConstants.personRefreshMs;
-}
+async function addPerson(lead: LeadWithContext, profileUrl: string): Promise<LookupOutcome | null> {
+  const [lookup] = await Promise.allSettled([linkOrKeep(lead, profileUrl)]);
+  const isRemoved = await deleteIfRemoved(profileUrl);
+  const outcome = settledValue(lookup);
 
-function authorOf({ topSignal }: LeadWithContext): PersonDetails {
-  return {
-    ...NO_DETAILS,
-    company: topSignal?.companyName ?? null,
-    name: topSignal?.authorName ?? null,
-  };
-}
-
-async function linkTo({ id: leadId }: LeadWithContext, { id: personId }: Person): Promise<void> {
-  await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { personId });
-}
-
-async function employerIdOf({
-  company,
-  companyDomain,
-}: FoundPerson): Promise<string | null | undefined> {
-  if (companyDomain !== null) {
-    return (await repositories.company.findOrCreate({ domain: companyDomain })).id;
-  }
-
-  return company === null ? undefined : null;
-}
-
-async function refreshPerson(lead: LeadWithContext, profileUrl: string): Promise<LookupOutcome> {
-  const stored = await repositories.person.findByProfileUrl(profileUrl);
-
-  if (isFresh(stored)) {
-    await linkTo(lead, stored);
-    return "linked";
-  }
-
-  const found = await lookUpPerson(
-    { companyDomain: companyDomainOf(lead), profileUrl },
-    usageRecorder({ productId: lead.productId }),
-  );
-
-  if (found !== null && (await removedProfilesOf(found.profileUrls)).size > 0) {
-    await removePerson(profileUrl);
-    return "removed";
-  }
-
-  const employerId = found === null ? undefined : await employerIdOf(found);
-  const current = await repositories.person.findByProfileUrl(profileUrl);
-  const known = current ?? (found === null ? authorOf(lead) : NO_DETAILS);
-  const person = await repositories.person.upsert(profileUrl, {
-    company: employerId === undefined ? known.company : (found?.company ?? null),
-    companyId: employerId,
-    email: found?.email ?? known.email,
-    enrichedAt: new Date(),
-    location: found?.location ?? known.location,
-    name: found?.name ?? known.name,
-    role: found?.role ?? known.role,
-  });
-
-  await linkTo(lead, person);
-  return "linked";
-}
-
-async function linkPerson(lead: LeadWithContext, profileUrl: string): Promise<LookupOutcome> {
-  const stored = await repositories.person.findByProfileUrl(profileUrl);
-
-  if (stored !== null && areDetailsCurrent(stored)) {
-    await linkTo(lead, stored);
-  }
-
-  if (isFresh(stored)) {
-    return "linked";
-  }
-
-  const claimKey = `engine:enrich:${profileHash(profileUrl)}`;
-
-  if (!(await claimOnce(claimKey, time.FIVE_MINUTES))) {
-    return "paid_by_another_lead";
-  }
-
-  try {
-    return await refreshPerson(lead, profileUrl);
-  } finally {
-    await releaseClaim(claimKey);
-  }
+  return isRemoved ? "removed" : outcome;
 }
 
 async function lookUpEmployer(leadId: string): Promise<CompanyLookup> {
@@ -271,9 +190,27 @@ async function weighWithDetails(leadId: string): Promise<void> {
   }
 }
 
-export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Promise<void> {
-  const { companyWaits = 0, leadId } = message;
+async function addMissingFacts(
+  lead: LeadWithContext,
+  message: EngineMessageOf<"lead.enrich">,
+): Promise<void> {
+  const profileUrl = foundLeadStatuses.includes(lead.status)
+    ? await findProfile(lead, message)
+    : null;
+
+  if (profileUrl !== null && !(await deleteIfRemoved(profileUrl))) {
+    await addPerson(lead, profileUrl);
+  }
+}
+
+async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void> {
+  const { companyWaits = 0, factsOnly = false, leadId } = message;
   const lead = await repositories.lead.findById(leadId);
+
+  if (lead !== null && factsOnly) {
+    await addMissingFacts(lead, message);
+    return;
+  }
 
   if (lead?.status === LeadStatus.hidden && currentUnpaidRun() !== undefined) {
     await enqueuePreviewLeads(lead.productId);
@@ -290,22 +227,15 @@ export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Pr
   }
 
   const profileUrl = await skipOnVendorFailure(leadId, () => findProfile(lead, message));
+  const outcome = profileUrl === null ? null : await addPerson(lead, profileUrl);
 
-  if (profileUrl !== null) {
-    const [lookup] = await Promise.allSettled([
-      skipOnVendorFailure(leadId, () => linkPerson(lead, profileUrl)),
-    ]);
-    const removed = await deleteIfRemoved(profileUrl);
-    const outcome = settledValue(lookup);
+  if (outcome === "removed") {
+    return;
+  }
 
-    if (removed) {
-      return;
-    }
-
-    if (outcome === "paid_by_another_lead") {
-      await enqueue(message, { delaySeconds: PAID_BY_ANOTHER_LEAD_DELAY_SECONDS });
-      return;
-    }
+  if (outcome === "paid_by_another_lead") {
+    await enqueue(message, { delaySeconds: PAID_BY_ANOTHER_LEAD_DELAY_SECONDS });
+    return;
   }
 
   const lookup = await lookUpEmployer(leadId);
@@ -330,4 +260,8 @@ export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Pr
   } else if (currentUnpaidRun() !== undefined) {
     await enqueuePreviewLeads(lead.productId);
   }
+}
+
+export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Promise<void> {
+  await inRunOfLead(message.leadId, async () => enrichLead(message));
 }

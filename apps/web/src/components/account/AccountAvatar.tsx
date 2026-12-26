@@ -10,6 +10,7 @@ interface AccountAvatarProps {
   decorative?: boolean;
   image: string | null | undefined;
   name: string;
+  onError?: () => void;
   shape?: "round";
 }
 
@@ -18,6 +19,7 @@ export function AccountAvatar({
   decorative = false,
   image,
   name,
+  onError,
   shape,
 }: Readonly<AccountAvatarProps>) {
   const initials = initialsOf(name);
@@ -34,6 +36,7 @@ export function AccountAvatar({
           className,
         )}
         height={56}
+        onError={onError}
         src={src}
         unoptimized
         width={56}

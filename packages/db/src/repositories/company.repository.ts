@@ -72,6 +72,19 @@ export class CompanyRepository {
     });
   }
 
+  public async setLogoIfNone(
+    id: string,
+    logoUrl: string,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.company.updateMany({
+      where: { id, logoUrl: null },
+      data: { logoUrl },
+    });
+
+    return count > 0;
+  }
+
   public async listByKeys(
     { domains, ids, linkedinUrls }: CompanyKeys,
     tx: CompanyRepositoryParams = this.prisma,

@@ -14,6 +14,7 @@ import { acmePlan, deliverJobs } from "../helpers/engine-profile.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import { completion, CompletionRequestSchema, COMPLETIONS_URL } from "../helpers/openrouter.js";
+import { answerLinkedIn, COMPANY_URL } from "../helpers/person-lookups.js";
 import { previewTimes, seedUnpaid } from "../helpers/preview.js";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
@@ -21,8 +22,6 @@ const PRODUCT_ID = "product-recorded";
 const ORGANIZATION_ID = "organization-recorded";
 const PEOPLE_URL = "https://treg.to/call/contactout.people.search";
 const JOBS_URL = "https://treg.to/call/harvestapi.linkedin.search.jobs";
-const PERSON_URL = "https://api.context.dev/v1/people/enrich";
-const COMPANY_URL = "https://treg.to/call/treg.companies.enrich";
 
 const EVENT_PLAN = {
   titles: ["Studio Owner", "Creative Director"],
@@ -422,21 +421,15 @@ describe("a product without targeting on D1 (integration)", () => {
         messages: {},
       },
     });
-    answerFetch(PERSON_URL, () =>
-      Response.json({
-        match: {
-          status: "candidate",
-          score: 95,
-          person: {
-            name: { full: "Robin Orbit" },
-            location: { display: "Tokyo, Japan" },
-            current_role: {
-              title: "Head of Ops",
-              organization: { name: "Orbit", domain: "excluded.example" },
-            },
-          },
-        },
-      }),
+    answerLinkedIn(
+      {
+        firstName: "Robin",
+        location: { linkedinText: "Tokyo, Japan" },
+        currentPosition: [
+          { position: "Head of Ops", companyName: "Orbit", companyUniversalName: "orbit" },
+        ],
+      },
+      "https://linkedin.com/in/robin",
     );
     answerFetch(COMPANY_URL, () =>
       Response.json({

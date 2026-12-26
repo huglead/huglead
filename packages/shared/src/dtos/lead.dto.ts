@@ -40,6 +40,7 @@ const LeadHeadSchema = z.object({
   score: z.int(),
   foundAt: z.iso.datetime(),
   name: z.string(),
+  photoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
   role: z.string().nullable(),
   company: z.string().nullable(),
   lacksContact: z.boolean(),

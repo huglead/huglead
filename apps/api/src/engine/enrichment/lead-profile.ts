@@ -1,6 +1,15 @@
 import type { LeadWithContext } from "@huglead/db";
 import { competitorDomain } from "../fingerprint.js";
 import { isCompanyKey, isPersonProfile } from "../person.js";
+import type { FoundPerson } from "./people.js";
+
+export interface ProfileClues {
+  leadId: string;
+  productId: string;
+  profileUrl: string;
+}
+
+export type ProfileAnswer = FoundPerson | "no_match" | "not_asked";
 
 type LeadAuthor = Pick<LeadWithContext, "personKey" | "topSignal">;
 

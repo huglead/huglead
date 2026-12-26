@@ -8,11 +8,13 @@ import {
   LeadResponseSchema,
 } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { previewConstants } from "../../src/engine/preview/constants.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { memorySource, phraseQuery, resetEngine } from "../helpers/engine-source.js";
+import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
 import {
   endPlan,
   type OrganizationRoster,
@@ -20,7 +22,9 @@ import {
   seedPaidOrganization,
   seedUser,
 } from "../helpers/organization-roster.js";
-import { endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
+import { PEOPLE_ENRICH_URL } from "../helpers/person-lookups.js";
+import { answerImage } from "../helpers/pinned-pages.js";
+import { costRows, endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
@@ -36,7 +40,17 @@ vi.mock("../../src/lib/auth.js", () => ({
   },
 }));
 
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../helpers/pinned-pages.js")).createPageAgent,
+}));
+
 const { app } = await import("../../src/app.js");
+const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
 
@@ -418,6 +432,103 @@ describe("reading a preview (integration)", () => {
       httpStatus.PAYMENT_REQUIRED,
       errors.ORGANIZATION_ACCESS_RESTRICTED,
     );
+  });
+});
+
+describe("looking up the people of a preview (integration)", () => {
+  const PHOTO = "https://media.context.dev/robin.png";
+
+  function answerLookups(): Request[] {
+    installFetchRoutes();
+    answerImage(PHOTO);
+    return answerFetch(PEOPLE_ENRICH_URL, () =>
+      Response.json(
+        {
+          match: {
+            status: "candidate",
+            score: 95,
+            person: {
+              name: { full: "Robin Orbit" },
+              avatar_url: PHOTO,
+              location: { display: "Porto, Portugal" },
+              current_role: { title: "Studio owner" },
+            },
+          },
+        },
+        { headers: { "X-Credits-Used": "20" } },
+      ),
+    );
+  }
+
+  async function seedNetworkLead(product: SeededProduct, profileUrl: string) {
+    const isLinkedIn = profileUrl.startsWith("https://linkedin.com/");
+    const data = { authorProfileUrl: profileUrl, source: isLinkedIn ? "linkedin" : "x" } as const;
+    return seedLead(product, { lead: { personKey: profileUrl }, signal: data });
+  }
+
+  async function enrichAll(leads: ReadonlyArray<{ id: string }>): Promise<void> {
+    await deliverJobs(leads.map(({ id: leadId }) => ({ type: "lead.enrich", leadId })));
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks once about each of the first five, and shows their place and picture", async () => {
+    const requests = answerLookups();
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const leads = [];
+
+    for (const host of ["linkedin.com/in", "x.com"]) {
+      for (const name of ["robin", "sam", "kim"]) {
+        leads.push(await seedNetworkLead(product, `https://${host}/${name}`));
+      }
+    }
+
+    await enrichAll(leads);
+
+    expect(requests).toHaveLength(5);
+    const preview = await read();
+    expect(preview?.status).toBe("done");
+    expect(preview?.leads.map(({ id }) => id)).toEqual(leads.slice(0, 5).map(({ id }) => id));
+
+    for (const lead of preview?.leads ?? []) {
+      expect(lead).toMatchObject({ location: "Porto, Portugal", role: "Studio owner" });
+      expect(lead.photoUrl).toMatch(`${env.CDN_URL}/people/`);
+    }
+
+    const sixth = await repositories.lead.findById(leads[5]?.id ?? "");
+    expect(sixth?.personId).toBeNull();
+  });
+
+  it("asks nothing once the preview has spent its money, and still ends", async () => {
+    const requests = answerLookups();
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    await prisma.providerUsage.create({
+      data: {
+        provider: "context_dev",
+        operation: "preview:people.enrich",
+        productId: product.id,
+        units: 20,
+        costMicros: previewConstants.runCapMicros,
+      },
+    });
+    const lead = await seedNetworkLead(product, "https://linkedin.com/in/robin");
+
+    await enrichAll([lead]);
+
+    expect(requests).toEqual([]);
+    await expect(costRows(product.id)).resolves.toHaveLength(1);
+
+    const longAgo = new Date(Date.now() - time.ONE_MINUTE);
+    await prisma.lead.updateMany({ data: { createdAt: longAgo } });
+    await prisma.signalGrade.updateMany({ data: { gradedAt: new Date() } });
+    await expect(read()).resolves.toMatchObject({
+      leads: [{ id: lead.id, photoUrl: null }],
+      status: "done",
+    });
   });
 });
 

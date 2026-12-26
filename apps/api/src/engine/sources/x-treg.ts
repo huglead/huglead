@@ -26,6 +26,7 @@ const PostSchema = z
     handle: post.authorUsername,
     name: post.authorName,
     bio: post.authorBio,
+    avatarUrl: null,
     text: post.text,
     parentId: post.inReplyToId,
     parentHandle: null,

@@ -47,6 +47,7 @@ const PersonSchema = z.object({
   full_name: z.string().trim().min(1),
   headline: OptionalTextSchema,
   location: OptionalTextSchema,
+  profile_picture_url: OptionalTextSchema,
   company: CompanySchema.nullable().catch(null),
   experience: z.array(RoleSchema).catch([]),
 });
@@ -137,6 +138,7 @@ function toRoleSignal([profileUrl, person]: FoundPerson, readAt: Date): NewSigna
       authorHandle: person.li_vanity,
       authorProfileUrl: profileUrl,
       authorHeadline: person.headline || `${title} at ${company}`,
+      authorAvatarUrl: person.profile_picture_url,
       companyName: company,
       companyDomain: role.companyDomain ?? employer?.domain ?? null,
       text: [

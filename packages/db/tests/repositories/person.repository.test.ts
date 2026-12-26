@@ -85,6 +85,27 @@ describe("PersonRepository on D1", () => {
     });
   });
 
+  it("replaces a picture only over the one it was meant for", async () => {
+    const { id } = await people().upsert(ADA, MATCH);
+    const first = "https://cdn.example/people/ada/1.jpg";
+    const second = "https://cdn.example/people/ada/2.jpg";
+
+    await expect(people().replaceAvatar(id, { avatarUrl: first, replaced: null })).resolves.toBe(
+      true,
+    );
+    await expect(people().replaceAvatar(id, { avatarUrl: second, replaced: null })).resolves.toBe(
+      false,
+    );
+    await expect(people().findByProfileUrl(ADA)).resolves.toMatchObject({ avatarUrl: first });
+    await expect(people().replaceAvatar(id, { avatarUrl: second, replaced: first })).resolves.toBe(
+      true,
+    );
+    await expect(people().upsert(ADA, NO_MATCH)).resolves.toMatchObject({ avatarUrl: second });
+    await expect(
+      people().replaceAvatar("deleted", { avatarUrl: first, replaced: null }),
+    ).resolves.toBe(false);
+  });
+
   it("finds the profiles stored under a name in any letter case, and no other name", async () => {
     const long = `Zoë ${"Invented".repeat(10)}`;
     await seedPerson(d1.client, "ada", { name: "Ada Ígnea" });
@@ -110,7 +131,11 @@ describe("PersonRepository on D1", () => {
     const owner = { organizationId: "t_1", productId: "p_1" };
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1");
-    await seedPerson(d1.client, "both", { profileUrl: "https://x.com/both" });
+    await seedPerson(d1.client, "both", {
+      profileUrl: "https://x.com/both",
+      linkedinUrl: "https://linkedin.com/in/ada",
+      xUrl: "https://x.com/other",
+    });
     await seedLead(d1.client, "l_1", owner, { personKey: "https://x.com/both" });
     await seedLead(d1.client, "l_2", owner, { personKey: "https://x.com/lead" });
     await seedLead(d1.client, "l_3", owner, { personKey: "company:acme.example" });
@@ -129,14 +154,15 @@ describe("PersonRepository on D1", () => {
     expect(pages).toEqual([
       ["https://linkedin.com/in/ACoAAAda", "https://linkedin.com/in/ada"],
       ["https://x.com/both", "https://x.com/lead"],
-      [],
+      ["https://x.com/other"],
     ]);
   });
 
   it("deletes one person, safe to repeat, and leaves their lead without a person", async () => {
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1");
-    await seedPerson(d1.client, "ada", { profileUrl: ADA });
+    const avatarUrl = "https://cdn.example/people/ada/1.jpg";
+    await seedPerson(d1.client, "ada", { avatarUrl, profileUrl: ADA });
     await seedPerson(d1.client, "bo");
     await seedLead(
       d1.client,
@@ -152,8 +178,8 @@ describe("PersonRepository on D1", () => {
       { personId: "ada" },
     );
 
-    await expect(people().deleteByProfileUrl(ADA)).resolves.toBe(1);
-    await expect(people().deleteByProfileUrl(ADA)).resolves.toBe(0);
+    await expect(people().deleteByProfileUrl(ADA)).resolves.toEqual([{ id: "ada", avatarUrl }]);
+    await expect(people().deleteByProfileUrl(ADA)).resolves.toEqual([]);
 
     await expect(d1.client.person.findMany()).resolves.toMatchObject([{ id: "bo" }]);
     await expect(d1.client.lead.findUniqueOrThrow({ where: { id: "l_1" } })).resolves.toMatchObject(
@@ -180,8 +206,9 @@ describe("PersonRepository on D1", () => {
       return stored.map(({ id }) => id);
     }
 
-    it("deletes only who is old and behind no lead of any organization, oldest first", async () => {
-      await seedPerson(d1.client, "older", { updatedAt: new Date(OLD.getTime() - 1) });
+    it("finds and deletes only who is old and behind no lead of any organization", async () => {
+      const avatarUrl = "https://cdn.example/people/older/1.jpg";
+      await seedPerson(d1.client, "older", { avatarUrl, updatedAt: new Date(OLD.getTime() - 1) });
       await seedPerson(d1.client, "old", { ...MATCH, updatedAt: OLD });
       await seedPerson(d1.client, "young", { updatedAt: CUTOFF });
       await seedPerson(d1.client, "linked", { updatedAt: OLD });
@@ -194,15 +221,25 @@ describe("PersonRepository on D1", () => {
       await seedLead(d1.client, "l_3", first, { personId: "shared" });
       await seedLead(d1.client, "l_4", second, { personId: "shared", status: "hidden" });
 
-      await expect(people().deleteWithoutLead(CUTOFF, 1)).resolves.toBe(1);
-      await expect(storedIds()).resolves.toEqual(["keyed", "linked", "old", "shared", "young"]);
-      await expect(people().deleteWithoutLead(CUTOFF, 10)).resolves.toBe(1);
+      const page = { after: "", limit: 1, updatedBefore: CUTOFF };
+      await expect(people().listWithoutLead(page)).resolves.toEqual([
+        { id: "old", avatarUrl: null },
+      ]);
+      await expect(people().listWithoutLead({ ...page, after: "old", limit: 10 })).resolves.toEqual(
+        [{ id: "older", avatarUrl }],
+      );
+
+      await people().deleteWithoutLead(await storedIds(), CUTOFF);
       await expect(storedIds()).resolves.toEqual(["keyed", "linked", "shared", "young"]);
 
       await d1.client.organization.delete({ where: { id: "t_1" } });
 
-      await expect(people().deleteWithoutLead(CUTOFF, 10)).resolves.toBe(2);
-      await expect(storedIds()).resolves.toEqual(["shared", "young"]);
+      await expect(people().listWithoutLead({ ...page, limit: 10 })).resolves.toMatchObject([
+        { id: "keyed" },
+        { id: "linked" },
+      ]);
+      await people().deleteWithoutLead(["keyed"], CUTOFF);
+      await expect(storedIds()).resolves.toEqual(["linked", "shared", "young"]);
       await expect(
         d1.client.lead.findMany({ select: { id: true, personId: true } }),
       ).resolves.toEqual([{ id: "l_4", personId: "shared" }]);
@@ -212,8 +249,9 @@ describe("PersonRepository on D1", () => {
       await seedPerson(d1.client, "ada", { profileUrl: ADA, updatedAt: OLD });
 
       await people().createIfMissing(ADA, NO_MATCH);
+      await people().deleteWithoutLead(["ada"], CUTOFF);
 
-      await expect(people().deleteWithoutLead(CUTOFF, 10)).resolves.toBe(0);
+      await expect(storedIds()).resolves.toEqual(["ada"]);
     });
 
     it(
@@ -266,7 +304,13 @@ describe("PersonRepository on D1", () => {
                     ({ personId, personKey }) => personId === id || personKey === urlOf(id),
                   ),
               );
-              await people().deleteWithoutLead(CUTOFF, 10);
+              const found = await people().listWithoutLead({
+                after: "",
+                limit: 10,
+                updatedBefore: CUTOFF,
+              });
+              expect(found.map(({ id }) => id)).toEqual(ids.filter((id) => !kept.includes(id)));
+              await people().deleteWithoutLead(ids, CUTOFF);
 
               await expect(storedIds()).resolves.toEqual(kept);
               await expect(d1.client.lead.count()).resolves.toBe(leads.length);

@@ -41,6 +41,7 @@ function follower(slug: string, data: object = {}) {
     title: "Operations lead",
     companyName: "Tern Labs",
     location: "Porto, Portugal",
+    profilePictureUrl: "https://media.licdn.com/kim",
     isPremium: false,
     ...data,
   };
@@ -206,6 +207,7 @@ describe("the followers of an own LinkedIn page on D1 (integration)", () => {
           kind: "engaging_own",
           source: "linkedin",
           authorHeadline: "Operations lead at Tern Labs",
+          authorAvatarUrl: "https://media.licdn.com/kim",
           authorName: "Kim Example",
           companyName: "Tern Labs",
           text: "Follows your company page on LinkedIn\n\nBased in Porto, Portugal.",

@@ -121,7 +121,7 @@ export {
   type UnfinishedDeletion,
 } from "./organization.repository.js";
 export { PaddleAddressRepository, type PaddleAddress } from "./paddle-address.repository.js";
-export { PersonRepository, type PersonData } from "./person.repository.js";
+export { PersonRepository, type PersonData, type PersonPicture } from "./person.repository.js";
 export {
   ProductQueryRepository,
   type BuyerSearch,
@@ -140,6 +140,7 @@ export { ProviderHealthRepository } from "./provider-health.repository.js";
 export {
   ProviderUsageRepository,
   type CostReservation,
+  type OrganizationCostReservation,
   type UnpaidRunCost,
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";

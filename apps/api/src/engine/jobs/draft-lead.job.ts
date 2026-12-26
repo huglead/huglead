@@ -59,7 +59,7 @@ export async function draftLeadJob(message: DraftMessage): Promise<UnfinishedJob
   const ids: DraftIds = { leadId: draft.lead.id, productId: draft.product.id };
   const askedAt = new Date();
   const written = await writeInTurn(draft, {
-    recordUsage: usageRecorder({ productId: ids.productId }),
+    recordUsage: usageRecorder(ids),
     timeoutMs: writerTimeoutMs,
     tries: writerTries,
   });

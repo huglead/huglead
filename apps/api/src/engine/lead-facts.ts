@@ -66,7 +66,8 @@ export function profileUrlOf({
   person,
   personKey,
 }: Pick<LeadWithContext, "person" | "personKey">): string | null {
-  return person?.profileUrl ?? (parseWebUrl(personKey) === null ? null : personKey);
+  const known = person?.linkedinUrl ?? person?.profileUrl;
+  return known ?? (parseWebUrl(personKey) === null ? null : personKey);
 }
 
 export function topGradeOf(

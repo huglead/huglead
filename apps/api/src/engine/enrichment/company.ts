@@ -45,6 +45,7 @@ interface NamedEmployer {
 
 interface PaidLookup {
   attempt: Pick<SignalQuery, "id" | "nextRunAt">;
+  leadId: string;
   maxCostMicros: number;
   productId: string;
   reservation: string;
@@ -208,22 +209,31 @@ async function usableAnswer<T>(company: Company, ask: () => Promise<T>): Promise
   }
 }
 
-async function lookupClient({ productId, ...call }: PaidLookup): Promise<TregClient | null> {
+async function lookupClient({
+  leadId,
+  productId,
+  ...call
+}: PaidLookup): Promise<TregClient | null> {
   return currentUnpaidRun() === undefined
     ? reservedTreg({
         ...call,
         calls: 1,
+        leadId,
         monthlyMaxMicros: engineConstants.companyLookup.monthlyMaxMicros,
         operation: ENDPOINT,
         productId,
       })
-    : tregClient(call.attempt, usageRecorder({ productId }));
+    : tregClient(call.attempt, usageRecorder({ leadId, productId }));
 }
 
-async function askAbout(company: Company, productId: string): Promise<void> {
+async function askAbout(
+  company: Company,
+  { id: leadId, productId }: LeadWithContext,
+): Promise<void> {
   const { maxCostMicros } = engineConstants.companyLookup;
   const treg = await lookupClient({
     attempt: { id: company.id, nextRunAt: company.createdAt },
+    leadId,
     maxCostMicros,
     productId,
     reservation: `company:${company.id}:${productId}`,
@@ -272,12 +282,13 @@ export function namedEmployerOf(lead: LeadWithContext): NamedEmployer | null {
 }
 
 async function companyNamed(
-  { productId }: LeadWithContext,
+  { id: leadId, productId }: LeadWithContext,
   { id, name, profileUrl }: NamedEmployer,
 ): Promise<Company | null> {
   const day = Math.floor(Date.now() / time.ONE_DAY);
   const treg = await lookupClient({
     attempt: { id, nextRunAt: new Date(day * time.ONE_DAY) },
+    leadId,
     maxCostMicros: companySearchMaxMicros,
     productId,
     reservation: `company-name:${id}:${String(day)}`,
@@ -325,13 +336,13 @@ async function inTurnFor(
   }
 }
 
-async function lookUpFacts(company: Company | null, productId: string): Promise<CompanyLookup> {
+async function lookUpFacts(company: Company | null, lead: LeadWithContext): Promise<CompanyLookup> {
   if (company === null || company.enrichedAt !== null) {
     return "settled";
   }
 
   return inTurnFor(`engine:company:${company.id}`, "asked_by_another_lead", async () => {
-    await askAbout(company, productId);
+    await askAbout(company, lead);
     return "settled";
   });
 }
@@ -358,8 +369,8 @@ export async function lookUpCompany(lead: LeadWithContext): Promise<CompanyLooku
   }
 
   return employer === null
-    ? lookUpFacts(stored, lead.productId)
+    ? lookUpFacts(stored, lead)
     : inTurnFor(`engine:company-name:${employer.id}`, "named_by_another_lead", async () =>
-        lookUpFacts(await companyNamed(lead, employer), lead.productId),
+        lookUpFacts(await companyNamed(lead, employer), lead),
       );
 }

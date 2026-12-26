@@ -23,6 +23,8 @@ import {
   answerModel,
   answerScrape,
   deliverBuildJobs,
+  deliverJobs,
+  takeJobs,
 } from "../helpers/engine-profile.js";
 import {
   deliverGradeJobs,
@@ -32,8 +34,9 @@ import {
   pollResult,
   resetEngine,
 } from "../helpers/engine-source.js";
-import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
+import { LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "../helpers/person-lookups.js";
 import {
   costRows,
   endWhenStartedAgo,
@@ -433,6 +436,44 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     expect(sentJobs).toEqual([{ type: "lead.enrich", leadId }]);
     await expect(stored(product)).resolves.toMatchObject({ status: "ready" });
+  });
+
+  it("pays for nobody again who was looked up in the preview", async () => {
+    const product = await seedUnpaid({ previewEndsAt: previewTimes.searching() });
+    const lookups = answerFetch(PEOPLE_ENRICH_URL, () =>
+      Response.json({ match: { status: "not_found" } }, { headers: { "X-Credits-Used": "20" } }),
+    );
+    const leadIds = [];
+
+    for (const [source, profileUrl] of [
+      ["linkedin", LINKEDIN_URL],
+      ["x", X_URL],
+    ] as const) {
+      const signal = { authorProfileUrl: profileUrl, source };
+      const { id } = await seedLead(product, { lead: { personKey: profileUrl }, signal });
+      leadIds.push(id);
+    }
+
+    await deliverJobs(leadIds.map((leadId) => ({ type: "lead.enrich", leadId })));
+    expect(lookups).toHaveLength(2);
+    await subscribePaying(product.organizationId);
+    sentJobs.length = 0;
+    answerProfile();
+    await resumePaidWork(product.organizationId);
+    await deliverBuildJobs({
+      "profile.build": async () => (message) => buildProfileJob(message, memorySource().sources),
+    });
+    const spent = await costRows(product.id);
+    const jobs = takeJobs("lead.enrich");
+    expect(jobs).toHaveLength(2);
+    sentJobs.length = 0;
+
+    await deliverJobs(jobs);
+
+    expect(lookups).toHaveLength(2);
+    await expect(costRows(product.id)).resolves.toEqual(spent);
+    expect(sentJobs).toHaveLength(2);
+    expect(sentTypes()).toEqual(["lead.draft"]);
   });
 
   it.each([

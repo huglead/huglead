@@ -2,6 +2,7 @@ import type { LeadHeadDto } from "@huglead/shared/dtos";
 import { CloseButton, Heading, Text } from "@huglead/ui";
 import { leadPosition } from "../../lib/lead-position";
 import { HumanDate } from "../HumanDate";
+import { LeadPhoto } from "./LeadPhoto";
 import { LeadStatusChip } from "./LeadStatusChip";
 
 interface LeadPanelHeaderProps {
@@ -15,6 +16,11 @@ export function LeadPanelHeader({ lead, onClose, titleId }: Readonly<LeadPanelHe
 
   return (
     <header className="flex items-start gap-3 px-4 pt-4.5 pb-5 sm:px-5">
+      {lead === undefined ? (
+        <span aria-hidden="true" className="skeleton size-12 flex-shrink-0 rounded-full" />
+      ) : (
+        <LeadPhoto className="size-12 text-base" lead={lead} />
+      )}
       <div className="min-w-0 flex-1">
         <Heading className="text-lead/6 wrap-anywhere" id={titleId} level={2}>
           {lead?.name ?? "Lead"}

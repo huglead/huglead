@@ -10,6 +10,7 @@ export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewL
     lacksContact: false,
     lacksMessage: false,
     name: "Robin Orbit",
+    photoUrl: null,
     rejectionCode: null,
     role: "Studio owner",
     score: 82,

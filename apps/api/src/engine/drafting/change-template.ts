@@ -94,7 +94,7 @@ export async function rewriteNow(leadId: string): Promise<void> {
 
   const { id: productId } = draft.product;
   const written = await writeInTurn(draft, {
-    recordUsage: usageRecorder({ productId }),
+    recordUsage: usageRecorder({ leadId, productId }),
     timeoutMs: previewTimeoutMs,
     tries: 1,
   });

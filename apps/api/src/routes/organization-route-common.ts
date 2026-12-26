@@ -8,13 +8,13 @@ import {
 } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { addRequestLineFields } from "../lib/request-timing.js";
+import { publicImageUrl } from "../lib/web/public-image-url.js";
 import {
   organizationNeedsOnboarding,
   organizationPlanService,
 } from "../services/organization-plan.service.js";
 import { resolveViewerRole } from "../services/organization.service.js";
 import type { AnalysisOutcome } from "../services/preview.service.js";
-import { publicImageUrl } from "../services/public-images.service.js";
 
 export const OrganizationIdParamsSchema = z.object({
   organizationId: z.uuid(),

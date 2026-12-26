@@ -1,11 +1,14 @@
 import { type Prisma, prisma, repositories, type SignalQuery } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findStoredPerson, removableProfileUrl } from "../../src/engine/person-lookup.js";
 import { profileHash, removePerson } from "../../src/engine/person.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import { env } from "../../src/env.js";
+import { storageService } from "../../src/services/storage.service.js";
 import {
   gradeJobsOf,
   memorySource,
@@ -114,6 +117,7 @@ describe("storing signals on D1 (integration)", () => {
           authorName: `\u2066Robin\u2069 ${"n".repeat(400)}`,
           authorHandle: "\uFEFFrobin",
           authorHeadline: "\u200B",
+          authorAvatarUrl: "javascript:alert(1)",
           authorProfileUrl: "https://www.reddit.com/u/Robin/?utm_source=share",
           companyName: "Orbit\u0000 Labs",
           companyDomain: "orbit.example",
@@ -121,6 +125,7 @@ describe("storing signals on D1 (integration)", () => {
         }),
         newSignal("b", {
           authorProfileUrl: "mailto:robin@orbit.example",
+          authorAvatarUrl: "https://pbs.twimg.com/robin.jpg",
           parentUrl: "https://forum.example/posts/parent",
         }),
       ],
@@ -133,12 +138,14 @@ describe("storing signals on D1 (integration)", () => {
       authorName: `Robin ${"n".repeat(400)}`.slice(0, 300),
       authorHandle: "robin",
       authorHeadline: null,
+      authorAvatarUrl: null,
       authorProfileUrl: "https://reddit.com/user/robin",
       companyName: "Orbit Labs",
       companyDomain: "orbit.example",
       parentUrl: null,
     });
     expect(second).toMatchObject({
+      authorAvatarUrl: "https://pbs.twimg.com/robin.jpg",
       authorProfileUrl: null,
       parentUrl: "https://forum.example/posts/parent",
     });
@@ -512,6 +519,85 @@ describe("removing a person on D1 (integration)", () => {
       await expect(removableProfileUrl(link)).resolves.toBe(profileUrl);
     },
   );
+
+  it("finds a person by every address a lookup stored, and deletes their picture and all of it", async () => {
+    const addresses = { linkedinUrl: ROBIN_LINKEDIN, profileUrl: ROBIN_MEMBER, xUrl: ROBIN };
+    const links = Object.values(addresses);
+    const removeFolder = vi.spyOn(storageService, "deletePublicFolder");
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...links),
+        fc.constantFrom(...links),
+        fc.boolean(),
+        async (askedFor, personKey, hasPicture) => {
+          removeFolder.mockClear();
+          const { id } = await prisma.person.create({ data: addresses });
+          const avatarUrl = hasPicture ? `${env.CDN_URL}/people/${id}/photo.jpg` : null;
+          await prisma.person.update({ where: { id }, data: { avatarUrl } });
+          await seedLeadOf(product, personKey);
+          await seedLeadOf(product, "company:orbit.example", { personId: id });
+
+          const { linkedProfiles, records } = await findStoredPerson(askedFor, "");
+          expect([askedFor, ...linkedProfiles].toSorted()).toEqual(links.toSorted());
+          expect(records).toEqual({ leads: 2, people: 1, signals: 0 });
+          await expect(removePerson(askedFor)).resolves.toEqual(records);
+
+          await expect(prisma.person.count()).resolves.toBe(0);
+          await expect(storedPersonKeys()).resolves.toEqual([]);
+          await expect(removedLinks(links)).resolves.toEqual(links);
+          expect(new Set(removeFolder.mock.calls.flat())).toEqual(
+            new Set(hasPicture ? [`people/${id}`] : []),
+          );
+          await prisma.removedPerson.deleteMany();
+        },
+      ),
+      {
+        examples: [
+          [ROBIN_LINKEDIN, ROBIN_MEMBER, true],
+          [ROBIN_MEMBER, ROBIN, true],
+          [ROBIN, ROBIN_LINKEDIN, false],
+        ],
+        numRuns: 6,
+      },
+    );
+  });
+
+  it("keeps the person until their picture is deleted, so that the removal can be run again", async () => {
+    const { id } = await prisma.person.create({ data: { profileUrl: ROBIN } });
+    const avatarUrl = `${env.CDN_URL}/people/${id}/photo.jpg`;
+    await prisma.person.update({ where: { id }, data: { avatarUrl } });
+    vi.spyOn(storageService, "deletePublicFolder").mockRejectedValueOnce(new Error("R2 is down"));
+
+    await expect(removePerson(ROBIN)).rejects.toThrow("R2 is down");
+    await expect(prisma.person.count()).resolves.toBe(1);
+
+    await expect(removePerson(ROBIN)).resolves.toMatchObject({ people: 1 });
+  });
+
+  it("deletes a picture stored while the person is removed", async () => {
+    const { id } = await prisma.person.create({ data: { profileUrl: ROBIN } });
+    const removeFolder = vi.spyOn(storageService, "deletePublicFolder");
+    const listByProfileUrls = repositories.person.listByProfileUrls.bind(repositories.person);
+    vi.spyOn(repositories.person, "listByProfileUrls").mockImplementationOnce(async (urls) => {
+      const stored = await listByProfileUrls(urls);
+      const avatarUrl = `${env.CDN_URL}/people/${id}/photo.jpg`;
+      await repositories.person.replaceAvatar(id, { avatarUrl, replaced: null });
+      return stored;
+    });
+
+    await removePerson(ROBIN);
+
+    expect(removeFolder).toHaveBeenCalledExactlyOnceWith(`people/${id}`);
+  });
+
+  it("does not finish while the picture is stored somewhere this script cannot reach", async () => {
+    const avatarUrl = "https://cdn.elsewhere.example/people/robin/photo.jpg";
+    await prisma.person.create({ data: { profileUrl: ROBIN, avatarUrl } });
+
+    await expect(removePerson(ROBIN)).rejects.toThrow("not stored under this CDN_URL");
+    await expect(prisma.person.count()).resolves.toBe(1);
+  });
 
   it("refuses a URL that is not http or https", async () => {
     await expect(removePerson("mailto:robin@orbit.example")).rejects.toThrow("http or https");

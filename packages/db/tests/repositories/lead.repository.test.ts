@@ -13,6 +13,7 @@ import {
   seedSignal,
   seedSubscription,
 } from "../helpers/d1-fixtures.js";
+import { readPlans } from "../helpers/query-plan.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
@@ -419,6 +420,71 @@ describe("LeadRepository.takeWithoutMessage on D1", () => {
     await expect(takeOne()).resolves.toMatchObject({ id: "l_oldest" });
     await expect(takeOne()).resolves.toMatchObject({ id: "l_best" });
     await expect(takeOne()).resolves.toBeNull();
+  });
+});
+
+describe("LeadRepository.listIdsWithoutFacts on D1", () => {
+  const now = new Date("2026-03-01T12:00:00.000Z");
+  const hoursAgo = (hours: number): Date => new Date(now.getTime() - hours * 3_600_000);
+  const list = async (limit = 20): Promise<string[]> =>
+    leads().listIdsWithoutFacts({ createdBefore: hoursAgo(1), limit, triedBefore: hoursAgo(6) });
+  const profile = (id: string): string => `https://linkedin.com/in/${id}`;
+
+  async function seedKnown(
+    id: string,
+    person: Partial<Prisma.PersonUncheckedCreateInput>,
+    lead: Partial<Prisma.LeadUncheckedCreateInput> = {},
+  ): Promise<void> {
+    await seedPerson(d1.client, id, { profileUrl: profile(id), updatedAt: hoursAgo(7), ...person });
+    await seedOwnLead(id, {
+      createdAt: hoursAgo(2),
+      personId: id,
+      personKey: profile(id),
+      ...lead,
+    });
+  }
+
+  beforeEach(async () => {
+    await seedSubscription(d1.client, "t_1", { status: "active" });
+  });
+
+  it("lists paid leads with a personal profile nobody looked up yet, in any open status", async () => {
+    const old = { createdAt: hoursAgo(2) };
+    await seedOwnLead("linkedin", { ...old, personKey: profile("a") });
+    await seedOwnLead("x", { ...old, personKey: "https://x.com/a", status: "contacted" });
+    await seedOwnLead("reddit", { ...old, personKey: "https://reddit.com/user/a", status: "won" });
+    await seedOwnLead("company", { ...old, personKey: "https://linkedin.com/company/a" });
+    await seedOwnLead("handle", { ...old, personKey: "linkedin:a" });
+    await seedOwnLead("rejected", { ...old, personKey: profile("b"), status: "rejected" });
+    await seedOwnLead("hidden", { ...old, personKey: profile("c"), status: "hidden" });
+    await seedOwnLead("fresh", { createdAt: hoursAgo(0.5), personKey: profile("d") });
+    await seedLead(
+      d1.client,
+      "unpaid",
+      { organizationId: "t_2", productId: "p_2" },
+      { ...old, personKey: profile("a") },
+    );
+
+    expect((await list()).toSorted()).toEqual(["linkedin", "reddit", "x"]);
+    await expect(list(2)).resolves.toHaveLength(2);
+  });
+
+  it("lists a known person again only while no lookup answered, and not right after a try", async () => {
+    const enriched = { enrichedAt: hoursAgo(48) };
+    await seedKnown("never", {});
+    await seedKnown("tried", { updatedAt: hoursAgo(5) });
+    await seedKnown("done", enriched);
+    await seedKnown("unlinked", enriched, { personId: null });
+    await seedKnown("employee", {}, { personKey: "company:orbit.example" });
+
+    expect((await list()).toSorted()).toEqual(["employee", "never", "unlinked"]);
+  });
+
+  it("finds the person of each lead by index", async () => {
+    const plans = await readPlans(d1, list);
+
+    expect(plans).toHaveLength(1);
+    expect(plans.flat().filter((step) => /^SCAN p\b/.test(step))).toEqual([]);
   });
 });
 

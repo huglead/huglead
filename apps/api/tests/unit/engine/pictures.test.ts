@@ -1,0 +1,159 @@
+import type { Person } from "@huglead/db";
+import { httpStatus } from "@huglead/shared/constants";
+import fc from "fast-check";
+import type { LookupAddress } from "node:dns";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { answerPage, clearPages } from "../../helpers/pinned-pages.js";
+
+const PRIVATE_ADDRESSES = ["10.0.0.8", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"];
+const MAX_BYTES = 1024 * 1024;
+
+const { mockRepositories, mockStorage } = vi.hoisted(() => ({
+  mockRepositories: { person: { replaceAvatar: vi.fn() } },
+  mockStorage: { deletePublicObject: vi.fn(), putPublicObject: vi.fn() },
+}));
+
+vi.mock("node:dns/promises", () => ({
+  lookup: async (hostname: string): Promise<LookupAddress[]> => {
+    const [kind, index] = hostname.split(".");
+    const address =
+      kind === "private" ? (PRIVATE_ADDRESSES[Number(index)] ?? "10.0.0.1") : "93.184.216.34";
+
+    return [{ address, family: address.includes(":") ? 6 : 4 }];
+  },
+}));
+
+vi.mock("@huglead/db", () => ({ repositories: mockRepositories }));
+
+vi.mock("../../../src/env.js", () => ({ env: { CDN_URL: "https://cdn.test/" } }));
+
+vi.mock("../../../src/lib/error-reporting.js", () => ({
+  reportError: vi.fn(),
+  reportMessage: vi.fn(),
+}));
+
+vi.mock("../../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../../helpers/pinned-pages.js")).createPageAgent,
+}));
+
+vi.mock("../../../src/services/storage.service.js", () => ({ storageService: mockStorage }));
+
+const { copyPhoto, isDefaultPicture } = await import("../../../src/engine/pictures.js");
+
+const PERSON: Person = {
+  id: "person-1",
+  avatarUrl: null,
+  company: null,
+  companyId: null,
+  contactCheckedAt: null,
+  createdAt: new Date(),
+  email: null,
+  enrichedAt: null,
+  headline: null,
+  linkedinUrl: null,
+  location: null,
+  name: null,
+  profileUrl: "https://x.com/robin",
+  role: null,
+  updatedAt: new Date(),
+  xUrl: null,
+};
+
+function redirectTo(url: string): Response {
+  return new Response(null, { status: httpStatus.FOUND, headers: { Location: url } });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearPages();
+  mockRepositories.person.replaceAvatar.mockResolvedValue(true);
+});
+
+describe("isDefaultPicture", () => {
+  it.each([
+    ["https://www.redditstatic.com/avatars/defaults/v2/avatar_default_3.png", true],
+    ["https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png", true],
+    ["https://static.licdn.com/aero-v1/sc/h/9c8pery4andzj6ohjkjp54ma2", true],
+    ["https://www.linkedin.com/images/ghosts/person.png", true],
+    ["https://styles.redditmedia.com/t5_abc/styles/profileIcon_robin.png", false],
+    ["https://pbs.twimg.com/profile_images/1/robin_200x200.jpg", false],
+    ["https://media.licdn.com/dms/image/v2/robin/profile-displayphoto-shrink_200_200", false],
+  ])("says of %s: %s", (url, expected) => {
+    expect(isDefaultPicture(url)).toBe(expected);
+  });
+});
+
+describe("copyPhoto", () => {
+  it("takes the first picture that is not a default one", async () => {
+    const taken = answerPage("https://media.example/robin.png", () => redirectTo("not a url"));
+
+    await copyPhoto(
+      PERSON,
+      [
+        null,
+        undefined,
+        "https://www.redditstatic.com/avatars/x.png",
+        "https://media.example/robin.png",
+      ],
+      1_000,
+    );
+
+    expect(taken).toHaveLength(1);
+  });
+
+  it("reads only public addresses, keeps at most 1 MB, and serves it from our own CDN", async () => {
+    const host = fc.oneof(
+      {
+        weight: 4,
+        arbitrary: fc.nat(5).map((index) => ({ isPublic: true, name: `public.${String(index)}` })),
+      },
+      fc
+        .nat(PRIVATE_ADDRESSES.length - 1)
+        .map((index) => ({ isPublic: false, name: `private.${String(index)}` })),
+    );
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(host, { minLength: 1, maxLength: 5 }),
+        fc.constantFrom(0, 3, MAX_BYTES, MAX_BYTES + 1),
+        fc.constantFrom("image/jpeg", "image/png", "image/webp", "image/svg+xml", "text/html"),
+        async (hosts, bytes, mediaType) => {
+          vi.clearAllMocks();
+          const urls = hosts.map(({ name }, hop) => `https://${name}.example/${String(hop)}`);
+          const requests = urls.map((url, hop) => {
+            const next = urls[hop + 1];
+
+            return answerPage(url, () =>
+              next === undefined
+                ? new Response(new Uint8Array(bytes), { headers: { "Content-Type": mediaType } })
+                : redirectTo(next),
+            );
+          });
+
+          await copyPhoto(PERSON, [urls[0]], 1_000);
+
+          const isAllowed =
+            hosts.every(({ isPublic }) => isPublic) &&
+            hosts.length <= 4 &&
+            bytes <= MAX_BYTES &&
+            ["image/jpeg", "image/png", "image/webp"].includes(mediaType);
+          expect(mockStorage.putPublicObject).toHaveBeenCalledTimes(isAllowed ? 1 : 0);
+          expect(mockRepositories.person.replaceAvatar).toHaveBeenCalledTimes(isAllowed ? 1 : 0);
+
+          for (const [hop, asked] of requests.entries()) {
+            expect(hosts[hop]?.isPublic === true || asked.length === 0).toBe(true);
+          }
+
+          for (const [id, { avatarUrl }] of mockRepositories.person.replaceAvatar.mock.calls) {
+            const [key, body] = mockStorage.putPublicObject.mock.calls[0] ?? [];
+            expect(id).toBe(PERSON.id);
+            expect(avatarUrl).toBe(`https://cdn.test/${String(key)}`);
+            expect(key).toMatch(/^people\/person-1\/[\w-]+\.(?:jpg|png|webp)$/);
+            expect(body).toHaveLength(bytes);
+          }
+        },
+      ),
+    );
+  });
+});

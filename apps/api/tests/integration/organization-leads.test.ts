@@ -47,6 +47,7 @@ const { prisma, repositories } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
 const PAGE_SIZE = 25;
+const PHOTO_URL = "https://cdn.huglead.com/people/robin/photo.jpg";
 const LEAD_CALLS: readonly LeadCall[] = [
   { method: "GET", rest: "" },
   { body: { channel: "direct" }, method: "PUT", rest: "/sent" },
@@ -170,7 +171,12 @@ describe("listing an organization's leads (integration)", () => {
     });
     const best = await seedLead(product, {
       lead: { topScore: 95, status: "ready" },
-      person: { name: "Robin Orbit", role: "Head of Ops", companyId: orbit.id },
+      person: {
+        avatarUrl: PHOTO_URL,
+        companyId: orbit.id,
+        name: "Robin Orbit",
+        role: "Head of Ops",
+      },
       grade: { kind: "complaining", whyNow: "Their tool lost data" },
     });
     await prisma.signalGrade.create({
@@ -209,6 +215,7 @@ describe("listing an organization's leads (integration)", () => {
           score: 95,
           foundAt: best.createdAt.toISOString(),
           name: "Robin Orbit",
+          photoUrl: PHOTO_URL,
           role: "Head of Ops",
           company: "Orbit Labs",
           lacksContact: false,
@@ -224,6 +231,7 @@ describe("listing an organization's leads (integration)", () => {
           score: 80,
           foundAt: unknown.createdAt.toISOString(),
           name: "Unnamed lead",
+          photoUrl: null,
           role: null,
           company: null,
           lacksContact: false,
@@ -246,6 +254,23 @@ describe("listing an organization's leads (integration)", () => {
     const { leads } = await readList();
 
     expect(leads).toMatchObject([{ name: "robin_o", role: "Ops at a studio", company: null }]);
+  });
+
+  it.each([
+    [
+      "the bio when no position is known",
+      { headline: "Builds orbit.example" },
+      "Builds orbit.example",
+    ],
+    ["the position before the bio", { headline: "A bio", role: "Head of Ops" }, "Head of Ops"],
+    ["what the post says without its short link", {}, "Ops at a studio"],
+  ])("puts under a name %s", async (_case, person, role) => {
+    await seedLead(product, {
+      person,
+      signal: { authorHeadline: "Ops at https://t.co/abc123 a studio" },
+    });
+
+    await expect(readList()).resolves.toMatchObject({ leads: [{ role }] });
   });
 
   it.each([
@@ -395,6 +420,22 @@ describe("listing an organization's leads (integration)", () => {
 });
 
 describe("one lead (integration)", () => {
+  it.each([
+    ["the readable address once it is known", "https://linkedin.com/in/michael-k-davies"],
+    ["the address it was found by until then", null],
+  ])("links a LinkedIn lead to %s", async (_case, linkedinUrl) => {
+    const profileUrl = `https://linkedin.com/in/ACoAA${randomUUID()}`;
+    const lead = await seedLead(product, {
+      lead: { personKey: profileUrl },
+      person: { linkedinUrl, profileUrl },
+      signal: { authorProfileUrl: profileUrl, source: "linkedin" },
+    });
+
+    await expect(readLead(lead.id)).resolves.toMatchObject({
+      profileUrl: linkedinUrl ?? profileUrl,
+    });
+  });
+
   it("tells why it was found, every signal, what is known about the company, and what to write", async () => {
     const orbit = await prisma.company.create({
       data: {
@@ -445,6 +486,7 @@ describe("one lead (integration)", () => {
       score: 80,
       foundAt: lead.createdAt.toISOString(),
       name: "Robin Orbit",
+      photoUrl: null,
       role: lead.topSignal?.authorHeadline ?? null,
       company: "Orbit",
       lacksContact: false,

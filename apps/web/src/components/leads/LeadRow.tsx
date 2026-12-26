@@ -18,6 +18,7 @@ import {
   LEAD_ROW_CLASS,
   LEAD_SCORE_CLASS,
 } from "./lead-list-styles";
+import { LeadPhoto } from "./LeadPhoto";
 import { LeadStatusChip } from "./LeadStatusChip";
 import { RejectButton } from "./RejectButton";
 import { RejectionAnswer } from "./RejectionAnswer";
@@ -70,25 +71,28 @@ export function LeadRow({ href, lead, onChanged, onOpen, organizationId }: Reado
       tabIndex={-1}
     >
       <div className={LEAD_CONTACT_CLASS}>
-        <Link
-          className={cn(
-            "truncate text-row/5.25 font-medium text-fg outline-none hover:no-underline md:text-sm/5",
-            "after:absolute after:inset-0 focus-visible:after:outline-2",
-            "focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent",
+        <LeadPhoto className="size-9" lead={lead} />
+        <div className="flex min-w-0 flex-col">
+          <Link
+            className={cn(
+              "truncate text-row/5.25 font-medium text-fg outline-none hover:no-underline md:text-sm/5",
+              "after:absolute after:inset-0 focus-visible:after:outline-2",
+              "focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent",
+            )}
+            href={href}
+            onNavigate={(event) => {
+              event.preventDefault();
+              onOpen(id);
+            }}
+            prefetch={false}
+            scroll={false}
+          >
+            {name}
+          </Link>
+          {subtitle === null ? null : (
+            <span className="truncate text-dense/4.75 text-fg-muted">{subtitle}</span>
           )}
-          href={href}
-          onNavigate={(event) => {
-            event.preventDefault();
-            onOpen(id);
-          }}
-          prefetch={false}
-          scroll={false}
-        >
-          {name}
-        </Link>
-        {subtitle === null ? null : (
-          <span className="truncate text-dense/4.75 text-fg-muted">{subtitle}</span>
-        )}
+        </div>
       </div>
 
       <div className={LEAD_COMPANY_CLASS}>

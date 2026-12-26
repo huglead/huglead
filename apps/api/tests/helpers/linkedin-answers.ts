@@ -21,6 +21,7 @@ export function person(name: string, data: object = {}) {
     name: `${name} Example`,
     linkedinUrl: `https://www.linkedin.com/in/${name}-example`,
     position: "Operations lead at Example Works",
+    pictureUrl: `https://media.licdn.com/${name}`,
     ...data,
   };
 }

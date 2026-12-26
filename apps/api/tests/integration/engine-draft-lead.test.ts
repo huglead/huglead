@@ -745,8 +745,8 @@ describe("leads left without a message on D1 (integration)", () => {
     expect(sentJobs).toHaveLength(2);
     expect(sentJobs).toEqual(
       expect.arrayContaining([
-        { type: "lead.enrich", leadId: person.id, isRepeat: true },
-        { type: "lead.enrich", leadId: company.id, isRepeat: true },
+        { type: "lead.enrich", leadId: person.id },
+        { type: "lead.enrich", leadId: company.id },
       ]),
     );
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
@@ -802,8 +802,8 @@ describe("leads left without a message on D1 (integration)", () => {
     expect(others).toHaveLength(2);
     expect(others).toEqual(
       expect.arrayContaining([
-        { type: "lead.enrich", leadId: first.id, isRepeat: true },
-        { type: "lead.enrich", leadId: second.id, isRepeat: true },
+        { type: "lead.enrich", leadId: first.id },
+        { type: "lead.enrich", leadId: second.id },
       ]),
     );
     await expect(sentAfter(15)).resolves.toEqual([]);

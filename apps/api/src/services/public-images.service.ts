@@ -9,8 +9,9 @@ import {
 import type { AvatarPresignBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
-import { env } from "../env.js";
 import { reportError } from "../lib/error-reporting.js";
+import { parseMediaType } from "../lib/web/public-fetch.js";
+import { publicImageUrl } from "../lib/web/public-image-url.js";
 import type { StorageService } from "./storage.service.js";
 
 export interface PresignedImage {
@@ -24,18 +25,6 @@ export interface PublicImageFolder {
 }
 
 const FILE_NAME = /^[\w-]+\.[a-z]+$/;
-
-export function publicImagePrefix(): string {
-  return `${env.CDN_URL.replace(/\/+$/, "")}/`;
-}
-
-export function publicImageUrl(key: string): string {
-  return `${publicImagePrefix()}${key}`;
-}
-
-export function parseMediaType(header: string | null): string | null {
-  return header?.split(";")[0]?.trim().toLowerCase() || null;
-}
 
 export class PublicImages {
   public constructor(

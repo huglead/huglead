@@ -1,19 +1,26 @@
 model Person {
-  id         String    @id @default(uuid())
-  profileUrl String    @unique
-  name       String?
-  role       String?
-  company    String?
-  companyId  String?
-  location   String?
-  email      String?
-  enrichedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id               String    @id @default(uuid())
+  profileUrl       String    @unique
+  linkedinUrl      String?
+  xUrl             String?
+  name             String?
+  headline         String?
+  role             String?
+  company          String?
+  companyId        String?
+  location         String?
+  email            String?
+  avatarUrl        String?
+  enrichedAt       DateTime?
+  contactCheckedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   employer Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   leads    Lead[]
 
   @@index([companyId])
+  @@index([linkedinUrl])
+  @@index([xUrl])
   @@map("person")
 }

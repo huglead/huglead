@@ -6,12 +6,15 @@ model ProviderUsage {
   costMicros Int
   queryId    String?
   productId  String?
+  leadId     String?
   createdAt  DateTime      @default(now())
 
+  lead    Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
   product Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
   query   SignalQuery? @relation(fields: [queryId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
+  @@index([leadId])
   @@index([productId, createdAt])
   @@index([queryId, createdAt])
   @@map("provider_usage")

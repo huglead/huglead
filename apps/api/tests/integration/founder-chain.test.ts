@@ -15,7 +15,6 @@ import {
 } from "../helpers/engine-profile.js";
 import { deliverGradeJobs, resetEngine } from "../helpers/engine-source.js";
 import {
-  answerFetch,
   type FetchRoute,
   fetchRouteFor,
   installFetchRoutes,
@@ -47,7 +46,6 @@ const { app } = await import("../../src/app.js");
 const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 
-const ENRICH_URL = "https://api.context.dev/v1/people/enrich";
 const TEST_EMAIL_DOMAIN = "@founder-chain.test";
 const EXPECTED_LEADS = 4;
 const POSTS_PER_PHRASE = 2;
@@ -80,7 +78,7 @@ function postsFor({ reddit }: typeof acmePlan | typeof FURTHER_PLAN): RedditPost
 
 const ScrapeRequestSchema = z.object({
   url: z.url(),
-  parseParams: z.object({ parser: z.literal("reddit-search") }).optional(),
+  parseParams: z.object({ parser: z.enum(["reddit-search", "reddit-user"]) }).optional(),
 });
 
 const NamedCompletionSchema = z.object({
@@ -119,6 +117,10 @@ function answerScrapes(published: readonly RedditPost[]): void {
 
     if (parseParams === undefined) {
       return Response.json(acmePage);
+    }
+
+    if (parseParams.parser === "reddit-user") {
+      return Response.json({ parsed: { success: true, data: { user: { bio: "Owns a studio" } } } });
     }
 
     const phrase = z.string().parse(new URL(url).searchParams.get("q"));
@@ -206,7 +208,6 @@ beforeEach(async () => {
   await resetEngine();
   installFetchRoutes();
   answerBrands({ "rival.example": { linkedin: "https://www.linkedin.com/company/rival" } });
-  answerFetch(ENRICH_URL, () => Response.json({ match: { status: "not_found" } }));
   ({ answer } = await connectFounder());
 });
 

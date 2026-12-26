@@ -46,7 +46,5 @@ export async function sendLeadsWithoutMessage(now: Date = new Date()): Promise<v
       oldest: new Date(Math.min(...leads.map(({ createdAt }) => createdAt.getTime()))),
     },
   });
-  await enqueueAll(
-    leads.map(({ id: leadId }) => ({ type: "lead.enrich", leadId, isRepeat: true })),
-  );
+  await enqueueAll(leads.map(({ id: leadId }) => ({ type: "lead.enrich", leadId })));
 }

@@ -7,13 +7,36 @@ import { countryName } from "../targeting/countries.js";
 import { cleanUntrustedField, cleanUntrustedText, FIELD_MAX_LENGTH } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { contextDevClient, maxCredits } from "../vendors/context-dev.js";
+import { OptionalTextSchema } from "../vendors/vendor-answer.js";
 
-export type PersonDetails = Omit<PersonData, "enrichedAt">;
+export type PersonDetails = Pick<PersonData, "company" | "email" | "location" | "name" | "role">;
 
 export interface FoundPerson extends PersonDetails {
+  avatarUrl: string | null;
   companyDomain: string | null;
+  companyLinkedinUrl: string | null;
+  companyLogoUrl: string | null;
+  headline: string | null;
   profileUrls: string[];
 }
+
+export const NO_DETAILS: PersonDetails = {
+  company: null,
+  email: null,
+  location: null,
+  name: null,
+  role: null,
+};
+
+export const NOTHING_FOUND: FoundPerson = {
+  ...NO_DETAILS,
+  avatarUrl: null,
+  companyDomain: null,
+  companyLinkedinUrl: null,
+  companyLogoUrl: null,
+  headline: null,
+  profileUrls: [],
+};
 
 export interface PersonClues {
   companyDomain: string | null;
@@ -68,6 +91,7 @@ const EnrichAnswerSchema = z.object({
       score: z.number(),
       person: z.object({
         name: z.object({ full: TextSchema }).nullish(),
+        avatar_url: OptionalTextSchema,
         email: EmailSchema,
         location: z
           .object({
@@ -166,15 +190,17 @@ export async function lookUpPerson(
     return null;
   }
 
-  const { current_role: role, email, location, name, social_urls: socialUrls } = match.person;
+  const { avatar_url: avatarUrl, current_role: role, email, location, name } = match.person;
 
   return {
+    ...NOTHING_FOUND,
+    avatarUrl,
     company: cleanUntrustedField(role?.organization?.name),
     companyDomain: publicCompetitorDomain(role?.organization?.domain ?? ""),
     email,
     location: cleanUntrustedField(location?.display) ?? placeName(location ?? {}),
     name: cleanUntrustedField(name?.full),
-    profileUrls: personProfiles(socialUrls),
+    profileUrls: personProfiles(match.person.social_urls),
     role: cleanUntrustedField(role?.title),
   };
 }

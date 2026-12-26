@@ -13,6 +13,12 @@ import {
 const BASE_URL = "https://api.context.dev/v1";
 export const COST_MICROS_PER_CREDIT = 2000;
 export const maxCredits = { brand: 20, peopleEnrich: 40, peopleSearch: 20, scrape: 4 } as const;
+export const RETRYABLE_PARSE_ERRORS: ReadonlySet<string | null | undefined> = new Set([
+  "INTERNAL_ERROR",
+  "REQUEST_TIMEOUT",
+  "WEBSITE_ACCESS_ERROR",
+  "WEBSITE_BLOCKED",
+]);
 const DEFAULT_TIMEOUT_MS = time.TWO_MINUTES + time.TEN_SECONDS;
 
 const CreditsBodySchema = z.object({
@@ -91,7 +97,8 @@ export function contextDevClient(recordUsage: RecordUsage): ContextDevClient {
 
       if (!answer.ok) {
         const { error_code: code, request_id: requestId } = ErrorBodySchema.parse(answer.body);
-        throw statusError(call, answer, { code, requestId });
+        const isFree = (creditsUsed(answer) ?? 0) === 0;
+        throw statusError(call, answer, { code, isFree, requestId });
       }
 
       const parsed = schema.safeParse(answer.body);

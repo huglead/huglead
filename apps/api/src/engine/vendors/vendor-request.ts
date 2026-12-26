@@ -38,6 +38,7 @@ export interface VendorAnswer {
 
 export interface VendorStatusDetails {
   code?: string;
+  isFree?: boolean;
   requestId?: string;
   retryable?: boolean;
 }
@@ -165,7 +166,7 @@ export function numericHeader(headers: Headers, name: string): number | null {
 export function statusError(
   { provider, operation }: VendorCall,
   { headers, status }: VendorAnswer,
-  { code, requestId, retryable = false }: VendorStatusDetails,
+  { code, isFree, requestId, retryable = false }: VendorStatusDetails,
 ): VendorError {
   const labels = [
     `HTTP ${String(status)}`,
@@ -181,6 +182,7 @@ export function statusError(
       status === httpStatus.TOO_MANY_REQUESTS ||
       status >= httpStatus.INTERNAL_SERVER_ERROR ||
       headers.has(RETRY_AFTER_HEADER),
+    isFree,
     code,
     status,
     retryAfterSeconds: numericHeader(headers, RETRY_AFTER_HEADER),

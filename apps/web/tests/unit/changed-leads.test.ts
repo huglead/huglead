@@ -19,6 +19,7 @@ function lead(id: string, status: LeadStatus = "ready"): LeadSummaryDto {
     lacksContact: false,
     lacksMessage: false,
     name: id,
+    photoUrl: null,
     rejectionCode: null,
     role: null,
     score: 80,

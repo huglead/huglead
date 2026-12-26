@@ -3,10 +3,12 @@ import { SignalRepository, type SignalCreate } from "../../src/repositories/sign
 import {
   seedLead,
   seedOrganization,
+  seedPerson,
   seedProduct,
   seedQuery,
   seedSignal,
 } from "../helpers/d1-fixtures.js";
+import { readPlans } from "../helpers/query-plan.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
@@ -23,6 +25,7 @@ const FULL_SIGNAL = {
   authorProfileUrl: "https://forum.example/user/ada",
   authorMemberUrl: "https://forum.example/member/1",
   authorHeadline: "Founder at Acme",
+  authorAvatarUrl: "https://media.example/ada.jpg?e=1&t=2",
   companyName: "Acme",
   companyDomain: "acme.example",
   text: 'Invented "complaint"\nwith a second line \u{1F600}',
@@ -79,6 +82,7 @@ describe("SignalRepository on D1", () => {
       authorProfileUrl: null,
       authorMemberUrl: null,
       authorHeadline: null,
+      authorAvatarUrl: null,
       companyName: null,
       companyDomain: null,
       parentUrl: null,
@@ -160,6 +164,36 @@ describe("SignalRepository on D1", () => {
     await expect(signals().listConnectedProfileUrls("https://x.com/ada")).resolves.toEqual([
       "https://x.com/ada",
     ]);
+  });
+
+  it("also connects a profile through every address of a stored person", async () => {
+    const member = "https://linkedin.com/in/ACoAAAda";
+    const readable = "https://linkedin.com/in/ada";
+    const comment = "https://linkedin.com/in/ada-old";
+    const x = "https://x.com/ada";
+    await seedPerson(d1.client, "ada", { profileUrl: member, linkedinUrl: readable, xUrl: x });
+    await seedPerson(d1.client, "bo", { profileUrl: "https://x.com/bo" });
+    await seedSignal(d1.client, "s_1", { authorProfileUrl: comment, authorMemberUrl: member });
+
+    for (const link of [member, readable, comment, x]) {
+      const connected = await signals().listConnectedProfileUrls(link);
+      expect(connected.toSorted()).toEqual([member, readable, comment, x].toSorted());
+    }
+
+    await expect(signals().listConnectedProfileUrls("https://x.com/bo")).resolves.toEqual([
+      "https://x.com/bo",
+    ]);
+  });
+
+  it("finds each connected profile by index, not by reading every person", async () => {
+    const plans = await readPlans(
+      d1,
+      async () => signals().listConnectedProfileUrls("https://x.com/ada"),
+      "WITH",
+    );
+
+    expect(plans).toHaveLength(1);
+    expect(plans.flat().filter((step) => /^SCAN (?:p|s)\b/.test(step))).toEqual([]);
   });
 
   it("finds and deletes the authors under one profile, and those of a source without a link", async () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import type { UsageContext } from "../../src/engine/usage.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 
 const { mockReportError } = vi.hoisted(() => {
@@ -31,7 +32,7 @@ const operation = `scrape-${tag}`;
 
 const PageSchema = z.object({ markdown: z.string() });
 
-function scrape(context: { productId?: string; queryId?: string }) {
+function scrape(context: UsageContext) {
   return contextDevClient(usageRecorder(context)).request({
     operation,
     method: "POST",
@@ -148,6 +149,29 @@ describe("vendor usage on D1 (integration)", () => {
       { provider: "context_dev", units: 3, costMicros: 6000, queryId: null, productId: null },
     ]);
     expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it("stores what a call for a lead cost, also when the lead is deleted before it ends", async () => {
+    const seedLead = async (personKey: string) =>
+      prisma.lead.create({
+        data: { messages: {}, organizationId, personKey, productId, topScore: 80 },
+      });
+    const [kept, deleted] = [await seedLead("kept"), await seedLead("deleted")];
+    answerScrape(1);
+    await scrape({ leadId: kept.id, productId });
+    routeFetch(SCRAPE_URL, async () => {
+      await prisma.lead.delete({ where: { id: deleted.id } });
+      return scrapeAnswer(3);
+    });
+
+    await scrape({ leadId: deleted.id, productId });
+
+    await expect(
+      prisma.providerUsage.findMany({ where: { operation }, orderBy: { units: "asc" } }),
+    ).resolves.toMatchObject([
+      { units: 1, leadId: kept.id, productId },
+      { units: 3, leadId: null, productId },
+    ]);
   });
 
   it("stores nothing for a free call", async () => {

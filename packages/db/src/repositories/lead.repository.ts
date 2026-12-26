@@ -93,6 +93,12 @@ interface WithoutMessageInput {
   untouchedSince: Date;
 }
 
+interface WithoutFactsInput {
+  createdBefore: Date;
+  limit: number;
+  triedBefore: Date;
+}
+
 interface TakenLeads {
   isDue: Prisma.Sql;
   limit: number;
@@ -176,6 +182,11 @@ const LeadTextRowSchema = z.object({
 });
 
 export type LeadText = z.infer<typeof LeadTextRowSchema>;
+
+const personalKeySql = Prisma.sql`(
+  l."personKey" GLOB 'https://linkedin.com/in/*' OR l."personKey" GLOB 'https://x.com/*'
+  OR l."personKey" GLOB 'https://reddit.com/user/*'
+)`;
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
@@ -601,6 +612,28 @@ export class LeadRepository {
     `);
 
     return parseRawRows("takeWithoutMessage", WithoutMessageRowSchema, taken);
+  }
+
+  public async listIdsWithoutFacts(
+    { createdBefore, limit, triedBefore }: WithoutFactsInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      JOIN "organization" o ON o."id" = l."organizationId" AND o."deletedAt" IS NULL
+      LEFT JOIN "person" p
+        ON p."id" = l."personId" OR (l."personId" IS NULL AND p."profileUrl" = l."personKey")
+      WHERE l."status" IN (${Prisma.join(foundLeadStatuses)}) AND l."createdAt" < ${createdBefore}
+        AND ${paysSql}
+        AND CASE WHEN p."id" IS NULL THEN ${personalKeySql}
+          ELSE (l."personId" IS NULL OR p."enrichedAt" IS NULL) AND p."updatedAt" < ${triedBefore}
+        END
+      -- Random, so leads whose lookup keeps failing never hold back the others.
+      ORDER BY random()
+      LIMIT ${limit}
+    `);
+
+    return parseRawRows("listIdsWithoutFacts", IdRowSchema, rows).map(({ id }) => id);
   }
 
   public async updateIfOutcomeUnchanged(

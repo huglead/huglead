@@ -18,12 +18,13 @@ model Lead {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  person       Person?       @relation(fields: [personId], references: [id], onDelete: SetNull)
-  product      Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  topSignal    Signal?       @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
+  person       Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  topSignal    Signal?         @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
   events       LeadEvent[]
   grades       SignalGrade[]
+  usage        ProviderUsage[]
 
   @@unique([productId, personKey])
   @@index([organizationId, createdAt])
