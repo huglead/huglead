@@ -30,13 +30,13 @@ test.describe("landing page", () => {
       "href",
       "https://context.dev",
     );
-    for (const name of [
-      "One prompt to set up",
-      "One flat price, nothing to compare",
-      "Someone is asking for what you sell",
-    ]) {
-      const section = main.getByRole("region", { name });
-      await expect(section.getByRole("link", { name: "Get started" })).toHaveAttribute(
+    for (const [region, button] of [
+      ["See who is asking before you pay", "Find my first leads"],
+      ["One plan, no limit on leads", "Get started"],
+      ["See who is asking for what you sell", "Find my first leads"],
+    ] as const) {
+      const section = main.getByRole("region", { name: region });
+      await expect(section.getByRole("link", { name: button })).toHaveAttribute(
         "href",
         routes.signup,
       );
@@ -47,29 +47,68 @@ test.describe("landing page", () => {
     );
   });
 
+  test("names the outreach section as something that comes soon", async ({ page }) => {
+    await page.goto(routes.home);
+
+    await expect(
+      page.getByRole("region", { name: "Soon: Your agent reaches out on LinkedIn, X and email" }),
+    ).toBeVisible();
+  });
+
   test("a tapped question joins the chat with its answer and leaves the row below", async ({
     page,
   }) => {
     await page.goto(routes.home);
 
-    const faq = page.getByRole("region", { name: "Good questions, short answers" });
+    const faq = page.getByRole("region", { name: "Questions to ask before you sign up" });
     const chat = faq.getByRole("list").first();
-    const setup = faq.getByRole("button", { name: "How long does setup take?" });
-    const cost = faq.getByRole("button", { name: "What does it cost?" });
+    const preview = faq.getByRole("button", { name: "Can I see leads before I pay?" });
+    const assistants = faq.getByRole("button", { name: "Which assistants can I use?" });
     await expect(chat.getByRole("heading")).toHaveCount(3);
-    await expectHydrated(setup, "the first question to ask");
+    await expectHydrated(preview, "the first question to ask");
 
-    await setup.click();
+    await preview.click();
     await expect(chat.getByRole("heading")).toHaveCount(4);
-    await expect(chat.getByRole("heading").last()).toHaveText("How long does setup take?");
-    await expect(chat.getByText("A few minutes.")).toBeVisible();
-    await expect(setup).toHaveCount(0);
-    await expect(cost).toBeFocused();
+    await expect(chat.getByRole("heading").last()).toHaveText("Can I see leads before I pay?");
+    await expect(chat.getByText("You get one free search")).toBeVisible();
+    await expect(preview).toHaveCount(0);
+    await expect(assistants).toBeFocused();
 
     await page.keyboard.press("Enter");
-    await expect(chat.getByRole("heading").last()).toHaveText("What does it cost?");
-    await expect(faq.getByRole("button", { name: "Is Huglead open source?" })).toBeFocused();
+    await expect(chat.getByRole("heading").last()).toHaveText("Which assistants can I use?");
+    await expect(faq.getByRole("button", { name: "What does it cost?" })).toBeFocused();
   });
+
+  test("gives every element its own id, so each logo finds its own mask", async ({ page }) => {
+    await page.goto(routes.home);
+    await expect(heroConnectButton(page)).toBeVisible();
+
+    const repeated = await page.locator("[id]").evaluateAll((elements) => {
+      const ids = elements.map(({ id }) => id);
+
+      return ids.filter((id, index) => ids.indexOf(id) !== index);
+    });
+    expect(repeated).toEqual([]);
+  });
+
+  for (const width of [430, 600]) {
+    test(`the closing photo reaches both edges of a ${width}px screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(routes.home);
+
+      const closing = page.getByRole("region", { name: "See who is asking for what you sell" });
+      const { left, right } = await closing
+        .getByRole("img")
+        .first()
+        .evaluate((photo) => {
+          const box = photo.getBoundingClientRect();
+
+          return { left: box.left, right: box.right };
+        });
+      expect(left).toBeLessThanOrEqual(0);
+      expect(right).toBeGreaterThanOrEqual(width);
+    });
+  }
 
   test("links the header to pricing, connect, the changelog, GitHub and the auth pages", async ({
     page,
@@ -107,29 +146,36 @@ test.describe("landing page", () => {
     );
   });
 
-  test("the header keeps only the home and auth links once the page scrolls", async ({ page }) => {
+  test("the header keeps only the home, pricing and auth links once the page scrolls", async ({
+    page,
+  }) => {
     await page.goto(routes.home);
 
     const header = page.getByRole("navigation", { name: "Primary" });
     const pricing = header.getByRole("link", { name: "Pricing" });
+    const connect = header.getByRole("link", { name: "Connect" });
     const stars = header.getByRole("link", { name: "Star Huglead on GitHub" });
-    await expect(pricing).toBeVisible();
-    await expectHydrated(pricing, "the header");
-    await pricing.focus();
+    await expect(connect).toBeVisible();
+    await expectHydrated(connect, "the header");
+    await connect.focus();
 
     await test.step("scroll down", async () => {
       await page.mouse.wheel(0, 600);
-      await expect(pricing).toHaveCount(0);
+      await expect(connect).toHaveCount(0);
       await expect(stars).toHaveCount(0);
       await expect(header.getByRole("link", { name: "Huglead home" })).toBeFocused();
+      await expect(pricing).toHaveCount(1);
+      await expect(pricing).toBeVisible();
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
     });
 
     await test.step("scroll back to the top", async () => {
+      await pricing.focus();
       await page.mouse.wheel(0, -600);
-      await expect(pricing).toBeVisible();
+      await expect(connect).toBeVisible();
       await expect(stars).toBeVisible();
+      await expect(header.getByRole("link", { name: "Huglead home" })).toBeFocused();
     });
   });
 
@@ -157,7 +203,7 @@ test.describe("landing page", () => {
     await expect(menuButton).toBeFocused();
 
     await menuButton.click();
-    await page.getByRole("main").getByRole("paragraph").first().click();
+    await page.getByRole("main").getByText("five real leads free").first().click();
     await expect(pricing).toHaveCount(0);
     await expect(menuButton).toBeFocused();
 
@@ -273,7 +319,7 @@ test.describe("landing page", () => {
   test("sends the hero call to action to the signup page", async ({ page }) => {
     await page.goto(routes.home);
 
-    await page.getByRole("main").getByRole("link", { name: "Get started" }).first().click();
+    await page.getByRole("main").getByRole("link", { name: "Find my first leads" }).first().click();
 
     await expect(page).toHaveURL(routes.signup);
   });
@@ -299,7 +345,7 @@ test.describe("landing page without JavaScript", () => {
   test("shows every question with its answer", async ({ page }) => {
     await page.goto(routes.home);
 
-    const faq = page.getByRole("region", { name: "Good questions, short answers" });
+    const faq = page.getByRole("region", { name: "Questions to ask before you sign up" });
     const answered = faq.getByRole("listitem").filter({ has: page.getByRole("heading") });
     await expect(answered).toHaveCount(7);
     for (const entry of await answered.all()) {
