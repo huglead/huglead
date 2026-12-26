@@ -490,43 +490,83 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     });
 
     await test.step("go back, and add competitors although the search doesn't work", async () => {
+      const linkedinUrl = "https://linkedin.com/company/vandelay-imports";
       const searches: (string | null)[] = [];
+      const lookups: (string | null)[] = [];
+      const found = {
+        companies: [{ description: "Latex imports", linkedinUrl, logoUrl: null, name: "Vandelay" }],
+        status: "found",
+      };
+      const details = {
+        domain: "vandelay.example",
+        linkedinUrl,
+        logoUrl: null,
+        xHandle: "vandelay",
+      };
       await page.route(`**/api/organizations/${organization.id}/companies?*`, async (route) => {
         searches.push(new URL(route.request().url()).searchParams.get("query"));
-        await route.fulfill(
-          searches.length === 1
-            ? {
-                headers: CORS_HEADERS,
-                json: { data: { reason: "limit_reached", status: "refused" }, success: true },
-              }
-            : {
-                headers: CORS_HEADERS,
-                json: { error: errors.TOO_MANY_REQUESTS, success: false },
-                status: httpStatus.TOO_MANY_REQUESTS,
-              },
-        );
+
+        if (searches.length === 2) {
+          await route.fulfill({
+            headers: CORS_HEADERS,
+            json: { error: errors.TOO_MANY_REQUESTS, success: false },
+            status: httpStatus.TOO_MANY_REQUESTS,
+          });
+          return;
+        }
+
+        const data = searches.length === 1 ? { reason: "limit_reached", status: "refused" } : found;
+        await route.fulfill({ headers: CORS_HEADERS, json: { data, success: true } });
       });
+      await page.route(
+        `**/api/organizations/${organization.id}/companies/details?*`,
+        async (route) => {
+          lookups.push(new URL(route.request().url()).searchParams.get("linkedinUrl"));
+          const data = { details, status: "found" };
+          await route.fulfill({ headers: CORS_HEADERS, json: { data, success: true } });
+        },
+      );
 
       for (const heading of [addressHeading(page), reviewHeading(page), competitorsHeading(page)]) {
         await page.getByRole("button", { name: "Back", exact: true }).click();
         await expect(heading).toBeVisible();
       }
 
-      const field = page.getByRole("combobox", { name: "Company name, website or LinkedIn page" });
-      await field.fill("Initech, Inc.");
-      await expect(page.getByRole("status").filter({ hasText: "search limit" })).toBeAttached();
-      await page.getByRole("option", { name: 'Add "Initech, Inc."', exact: true }).click();
-      await field.fill("Hooli Print");
-      await expect(page.getByRole("status").filter({ hasText: "isn't working" })).toBeAttached();
-      await field.press("Enter");
-      await field.fill("https://www.globex.example/about");
-      await field.press("Enter");
-      await field.fill("linkedin.com/company/vandelay-imports/");
-      await field.press("Enter");
-      await expect(removeButton(page, "vandelay imports")).toBeVisible();
+      const dialog = page.getByRole("dialog");
+      const name = dialog.getByRole("combobox", { name: "Name" });
+      const openDialog = () => page.getByRole("button", { name: "Add competitor" }).click();
+      const add = async () => {
+        await dialog.getByRole("button", { name: "Add", exact: true }).click();
+        await expect(dialog).toBeHidden();
+      };
+
+      await openDialog();
+      await name.fill("Initech, Inc.");
+      await expect(dialog.getByRole("status").filter({ hasText: "search limit" })).toBeAttached();
+      await add();
+      await openDialog();
+      await name.fill("Hooli Print");
+      await expect(dialog.getByRole("status").filter({ hasText: "isn't working" })).toBeAttached();
+      await add();
+      await openDialog();
+      await name.fill("https://www.globex.example/about");
+      await add();
+      await openDialog();
+      await name.fill("vandelay");
+      await dialog.getByRole("option", { name: /^V?Vandelay/u }).click();
+      await expect(dialog.getByRole("textbox", { name: "Website" })).toHaveValue(
+        "vandelay.example",
+      );
+      await add();
+
+      await page.getByRole("button", { name: "Edit Hooli Print", exact: true }).click();
+      await dialog.getByRole("textbox", { name: "X", exact: true }).fill("@hooliprint");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("link", { name: "@hooliprint" })).toBeVisible();
       await continueOnboarding(page);
       await expect(reviewHeading(page)).toBeVisible();
-      expect(searches).toEqual(["initech, inc.", "hooli print"]);
+      expect(searches).toEqual(["initech, inc.", "hooli print", "vandelay"]);
+      expect(lookups).toEqual([linkedinUrl]);
     });
 
     await test.step("reload, change two rows of the review, and get back to the payment", async () => {
@@ -544,12 +584,13 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
         competitors: [
           { ...competitor, name: "Initech, Inc." },
-          { ...competitor, name: "Hooli Print" },
+          { ...competitor, name: "Hooli Print", xHandle: "hooliprint" },
           { ...competitor, domain: "globex.example", name: "globex.example" },
           {
-            ...competitor,
+            domain: "vandelay.example",
             linkedinUrl: "https://linkedin.com/company/vandelay-imports",
-            name: "vandelay imports",
+            name: "Vandelay",
+            xHandle: "vandelay",
           },
         ],
         keywords: ["clients pay late", "unpaid invoices", idea],

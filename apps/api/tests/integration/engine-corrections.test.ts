@@ -48,7 +48,13 @@ function competitor(
   linkedinUrl: string | null = companyPage(name),
   xHandle: string | null = null,
 ): Competitor {
-  return { name, domain: `${name.toLowerCase()}.example`, linkedinUrl, xHandle };
+  return {
+    name,
+    domain: `${name.toLowerCase()}.example`,
+    linkedinUrl,
+    xHandle,
+    logoUrl: null,
+  };
 }
 
 function companyPage(name: string): string {

@@ -275,6 +275,7 @@ function withKnown(found: Competitor, known: Competitor | undefined): Competitor
     name: known.name,
     domain: competitorKey(known) === found.domain ? found.domain : known.domain,
     linkedinUrl: known.linkedinUrl ?? found.linkedinUrl,
+    logoUrl: known.logoUrl ?? found.logoUrl,
     xHandle: known.xHandle ?? found.xHandle,
   };
 }

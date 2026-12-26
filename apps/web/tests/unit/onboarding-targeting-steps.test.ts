@@ -15,6 +15,7 @@ import {
   click,
   endPointer,
   inputNamed,
+  labelledInput,
   mount,
   press,
   pressPointer,
@@ -31,10 +32,10 @@ vi.mock("../../src/env/client", () => ({
 const ASK = "POST keyword-suggestions";
 const SAVE = "PATCH product";
 const SEARCH = "GET companies";
-const SEARCH_LABEL = "Company name, website or LinkedIn page";
 const GLOBEX = {
   domain: "globex.example",
   linkedinUrl: null,
+  logoUrl: null,
   name: "Globex",
   xHandle: null,
 };
@@ -91,6 +92,7 @@ function openStep(
 
   return {
     ...api,
+    paid: () => api.names().filter((name) => name === SEARCH || name === "GET details"),
     asks: (name: string) => api.names().filter((called) => called === name).length,
     saves: () => api.calls.filter(({ name }) => name === SAVE).map(({ body }) => body),
   };
@@ -126,9 +128,15 @@ function suggested(): string[] {
   return [...document.querySelectorAll("[data-suggestion]")].map(({ textContent }) => textContent);
 }
 
-function addCompetitor(text: string): void {
-  typeInto(inputNamed(SEARCH_LABEL), text);
-  press("Enter");
+async function leaveDialog(name: string): Promise<void> {
+  click(buttonNamed(name, document.querySelector('[role="dialog"]') ?? undefined));
+  await settle(200);
+}
+
+async function addCompetitor(text: string): Promise<void> {
+  click(buttonNamed("Add competitor"));
+  typeInto(labelledInput("Name"), text);
+  await leaveDialog("Add");
 }
 
 afterEach(() => {
@@ -292,241 +300,392 @@ describe("a full list of keywords", () => {
 
 describe("the competitors step", () => {
   const HOSTILE = "<img src=x onerror=alert(1)>";
-  const FOUND = {
-    companies: [
-      {
-        description: "Signs for cafes",
-        linkedinUrl: "https://linkedin.com/company/initech",
-        name: "Initech",
-      },
-      {
-        description: "<a href='https://evil.example'>Free</a>",
-        linkedinUrl: "https://linkedin.com/company/initech-2",
-        name: `Initech ${HOSTILE}`,
-      },
-    ],
-    status: "found",
+  const DETAILS = "GET details";
+  const PAGE = "https://linkedin.com/company/initech";
+  const LOGO = "https://media.brand.dev/initech.png";
+  const EMPTY = { domain: null, linkedinUrl: null, logoUrl: null, name: "", xHandle: null };
+  const INITECH = {
+    domain: "initech.example",
+    linkedinUrl: PAGE,
+    logoUrl: LOGO,
+    name: "Initech",
+    xHandle: "initechhq",
   };
+  const COMPANIES = [
+    {
+      description: "Signs for cafes",
+      linkedinUrl: PAGE,
+      logoUrl: "https://media.licdn.com/initech.png",
+      name: "Initech",
+    },
+    {
+      description: "<a href='https://evil.example'>Free</a>",
+      linkedinUrl: "https://linkedin.com/company/initech-2",
+      logoUrl: "https://evil.example/track.png",
+      name: `Initech ${HOSTILE}`,
+    },
+  ];
+  const { name: _name, ...FOUND_DETAILS } = INITECH;
 
-  it("adds a name, a website and a LinkedIn page without any search", async () => {
-    const api = openStep(OnboardingCompetitorsStep, WRITTEN);
+  function paying(details: unknown = { details: FOUND_DETAILS, status: "found" }) {
+    return {
+      [DETAILS]: () => Promise.resolve(details),
+      [SEARCH]: () => Promise.resolve({ companies: COMPANIES, status: "found" }),
+    };
+  }
 
-    addCompetitor("Acme, Inc.");
-    addCompetitor("https://www.globex.example/about");
-    addCompetitor("linkedin.com/company/vandelay-imports");
-    expect(chosen()).toEqual(["Acme, Inc.", "globex.example", "vandelay imports"]);
-    expect(document.activeElement).toBe(inputNamed(SEARCH_LABEL));
-    click(buttonNamed("Remove globex.example"));
+  function fields(): string[] {
+    return ["Name", "Website", "LinkedIn", "X"].map((label) => labelledInput(label).value);
+  }
 
-    await submit();
-
-    expect(api.asks(SEARCH)).toBe(0);
-    expect(api.saves()).toEqual([
-      {
-        competitors: [
-          { domain: null, linkedinUrl: null, name: "Acme, Inc.", xHandle: null },
-          {
-            domain: null,
-            linkedinUrl: "https://linkedin.com/company/vandelay-imports",
-            name: "vandelay imports",
-            xHandle: null,
-          },
-        ],
-      },
-    ]);
-  });
-
-  it("keeps the LinkedIn page of a company chosen from the results, which are only text", async () => {
-    const api = openStep(OnboardingCompetitorsStep, WRITTEN, {
-      [SEARCH]: () => Promise.resolve(FOUND),
-    });
-
-    typeInto(inputNamed(SEARCH_LABEL), "initech");
+  async function searchFor(text: string): Promise<void> {
+    typeInto(labelledInput("Name"), text);
     await searchSettles();
-    expect(byRole("option")).toEqual([
-      "InitechSigns for cafes",
-      `Initech ${HOSTILE}<a href='https://evil.example'>Free</a>`,
-      'Add "initech"',
-    ]);
-    expect(document.querySelector("img[src='x'], a[href*='evil']")).toBeNull();
+  }
 
+  async function pick(): Promise<void> {
     press("ArrowDown");
     press("Enter");
+    await settle();
+  }
+
+  it("adds what is typed without anything the plan pays for, and saves it with the step only", async () => {
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN);
+
+    await addCompetitor("Acme, Inc.");
+    await addCompetitor("https://www.globex.example/about");
+    expect(chosen()).toEqual(["Acme, Inc.", "globex.example"]);
+    expect(byRole("status")).toContain("Added globex.example");
+    expect(document.activeElement).toBe(buttonNamed("Add competitor"));
+    expect(api.paid()).toEqual([]);
+    expect(onSaved).not.toHaveBeenCalled();
+
+    click(buttonNamed("Remove globex.example"));
+    expect(byRole("status")).toContain("Removed globex.example");
+    await submit();
+
+    expect(api.paid()).toEqual([]);
+    expect(api.saves()).toEqual([{ competitors: [{ ...EMPTY, name: "Acme, Inc." }] }]);
+  });
+
+  it("searches once and looks up once for a picked company, and fills in the rest", async () => {
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN, paying());
+    click(buttonNamed("Add competitor"));
+    expect(document.activeElement).toBe(labelledInput("Name"));
+
+    await searchFor("initech");
+    expect(api.paid()).toEqual([SEARCH]);
+    await pick();
+    expect(api.paid()).toEqual([SEARCH, DETAILS]);
+    expect(fields()).toEqual([
+      "Initech",
+      "initech.example",
+      "linkedin.com/company/initech",
+      "@initechhq",
+    ]);
+    expect(byRole("listbox")).toEqual([]);
+    await leaveDialog("Add");
+    await submit();
+
+    expect(api.paid()).toEqual([SEARCH, DETAILS]);
+    expect(api.saves()).toEqual([{ competitors: [INITECH] }]);
+  });
+
+  it("asks nothing again for the same company", async () => {
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN, paying());
+
+    for (const _time of [1, 2]) {
+      click(buttonNamed("Add competitor"));
+      await searchFor("initech");
+      await pick();
+      await leaveDialog("Cancel");
+    }
+
+    expect(api.paid()).toEqual([SEARCH, DETAILS]);
+    expect(chosen()).toEqual([]);
+  });
+
+  it("shows found companies as text, with pictures of known hosts only", async () => {
+    openStep(OnboardingCompetitorsStep, WRITTEN, paying());
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+
+    expect(byRole("option")).toEqual([
+      "InitechSigns for cafes",
+      `IInitech ${HOSTILE}<a href='https://evil.example'>Free</a>`,
+    ]);
+    expect([...document.querySelectorAll("img")].map(({ src }) => src)).toEqual([
+      "https://media.licdn.com/initech.png",
+    ]);
+    expect(document.querySelector("a[href*='evil']")).toBeNull();
+    expect(byRole("status")).toContain("2 found on LinkedIn");
+  });
+
+  it("closes the results first, and then the dialog, on Escape", async () => {
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN, paying());
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+
+    press("Escape");
+    expect(byRole("listbox")).toEqual([]);
+    expect(labelledInput("Name").value).toBe("initech");
+    press("Escape");
+    await settle(200);
+
+    expect(byRole("dialog")).toEqual([]);
+    expect(chosen()).toEqual([]);
+    expect(document.activeElement).toBe(buttonNamed("Add competitor"));
+    expect(api.paid()).toEqual([SEARCH]);
+  });
+
+  it("lets a late answer fill only the fields that nobody typed in", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    openStep(OnboardingCompetitorsStep, WRITTEN, {
+      ...paying(),
+      [DETAILS]: () => new Promise((resolve) => (answer = resolve)),
+    });
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+    await pick();
+    expect(labelledInput("Website").placeholder).toBe("Looking\u2026");
+    expect(labelledInput("X").placeholder).toBe("Looking\u2026");
+    typeInto(labelledInput("Website"), "initech.test");
+
+    answer({ details: FOUND_DETAILS, status: "found" });
+    await settle();
+
+    expect(fields().slice(1)).toEqual([
+      "initech.test",
+      "linkedin.com/company/initech",
+      "@initechhq",
+    ]);
+    expect(document.activeElement).toBe(labelledInput("Website"));
+  });
+
+  it("does not let an answer change what was added before it came", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN, {
+      ...paying(),
+      [DETAILS]: () => new Promise((resolve) => (answer = resolve)),
+    });
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+    await pick();
+    await leaveDialog("Add");
+    answer({ details: FOUND_DETAILS, status: "found" });
+    await settle();
+
     await submit();
 
     expect(api.saves()).toEqual([
-      {
-        competitors: [
-          {
-            domain: null,
-            linkedinUrl: "https://linkedin.com/company/initech",
-            name: "Initech",
-            xHandle: null,
-          },
-        ],
-      },
+      { competitors: [{ ...EMPTY, linkedinUrl: PAGE, name: "Initech" }] },
     ]);
-  });
-
-  it("adds the typed text on Enter, although results are shown", async () => {
-    openStep(OnboardingCompetitorsStep, WRITTEN, { [SEARCH]: () => Promise.resolve(FOUND) });
-
-    typeInto(inputNamed(SEARCH_LABEL), "initech");
-    await searchSettles();
-    press("Enter");
-
-    expect(chosen()).toEqual(["initech"]);
-    expect(byRole("listbox")).toEqual([]);
-    expect(byRole("status")).toContain("Added initech");
-  });
-
-  it("offers the typed text with the reason when the search is refused, and closes on Escape", async () => {
-    openStep(OnboardingCompetitorsStep, WRITTEN, {
-      [SEARCH]: () => Promise.resolve({ reason: "limit_reached", status: "refused" }),
-    });
-
-    typeInto(inputNamed(SEARCH_LABEL), "initech");
-    expect(byRole("option")).toEqual(['Add "initech"']);
-    await searchSettles();
-    expect(byRole("status")).toContain("You've reached the search limit. You can still add it.");
-
-    press("Escape");
-    expect(byRole("option")).toEqual([]);
-    expect(inputNamed(SEARCH_LABEL).value).toBe("initech");
-
-    press("ArrowUp");
-    press("ArrowUp");
-    press("Enter");
-    expect(chosen()).toEqual(["initech"]);
-  });
-
-  it("says why a company is not added, and keeps the text", () => {
-    openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors: [GLOBEX] });
-
-    addCompetitor("GLOBEX Ltd");
-
-    expect(chosen()).toEqual(["Globex"]);
-    expect(byRole("status")).toContain('You already have "Globex".');
-    expect(inputNamed(SEARCH_LABEL).value).toBe("GLOBEX Ltd");
-    typeInto(inputNamed(SEARCH_LABEL), "GLOBE");
-    expect(byRole("status")).not.toContain('You already have "Globex".');
-  });
-
-  it("closes the field at six, keeps the focus, and opens it again after a removal", () => {
-    const names = ["A", "B", "C", "D", "E"];
-    const competitors = names.map((name) => ({ ...GLOBEX, domain: null, name }));
-    openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors });
-
-    addCompetitor("F");
-    expect(chosen()).toEqual([...names, "F"]);
-    expect(document.querySelector('[role="combobox"]')).toBeNull();
-    expect(document.body.textContent).toContain("6 is the most you can add.");
-    expect(document.activeElement).not.toBe(document.body);
-
-    click(buttonNamed("Remove F"));
-    expect(document.activeElement).toBe(buttonNamed("Remove E"));
-    expect(inputNamed(SEARCH_LABEL).value).toBe("");
-  });
-
-  it("keeps what is typed in a row, and the focus, when the row above it goes", async () => {
-    const competitors = ["Initech", "Hooli"].map((name) => ({ ...GLOBEX, domain: null, name }));
-    openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors });
-    click(buttonNamed("Find the X account of Hooli"));
-    await settle();
-    click(buttonNamed("Type the X account of Hooli"));
-    typeInto(inputNamed("X account of Hooli"), "@hoo");
-
-    click(buttonNamed("Remove Initech"));
-
-    expect(inputNamed("X account of Hooli").value).toBe("@hoo");
-    expect(document.activeElement).toBe(buttonNamed("Remove Hooli"));
-  });
-
-  it("keeps what is typed in a row when its LinkedIn page is added", async () => {
-    openStep(OnboardingCompetitorsStep, {
-      ...WRITTEN,
-      competitors: [{ ...GLOBEX, domain: null }],
-    });
-    for (const link of ["LinkedIn page", "X account"]) {
-      click(buttonNamed(`Find the ${link} of Globex`));
-      await searchSettles();
-    }
-    click(buttonNamed("Type the X account of Globex"));
-    typeInto(inputNamed("X account of Globex"), "@glo");
-    typeInto(inputNamed("LinkedIn page of Globex"), "linkedin.com/company/globex");
-
-    click(buttonNamed("Add the LinkedIn page of Globex"));
-
-    expect(document.querySelector("input[aria-label='LinkedIn page of Globex']")).toBeNull();
-    expect(inputNamed("X account of Globex").value).toBe("@glo");
   });
 
   it.each([
-    ["a personal page", "linkedin.com/in/jane-doe", "Use the company's own website"],
-    ["a profile on X", "x.com/rival", "Use the company's own website"],
-    ["a page in a directory", "https://www.crunchbase.com/organization/rival", "Use the company's"],
-    ["a repeat", "Globex Ltd", 'You already have "Globex".'],
-    ["the own website", "fernstudio.example", "That's your own company."],
-  ])("does not go on while %s is typed, and says why", async (_case, text, reason) => {
+    [
+      "finds nothing",
+      { details: { ...EMPTY, name: undefined }, status: "found" },
+      "No website or X account found.",
+    ],
+    [
+      "is refused",
+      { reason: "limit_reached", status: "refused" },
+      "You've reached the search limit. You can fill in the rest yourself.",
+    ],
+    ["fails", undefined, "Search isn't working right now. You can fill in the rest yourself."],
+  ])("says so when the lookup %s, and still adds the company", async (_case, answer, text) => {
+    openStep(OnboardingCompetitorsStep, WRITTEN, {
+      ...paying(),
+      [DETAILS]: () => Promise.resolve(answer),
+    });
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+    await pick();
+    expect(byRole("status")).toContain(text);
+
+    typeInto(labelledInput("X"), "@initech");
+    await leaveDialog("Add");
+
+    expect(chosen()).toEqual(["Initech"]);
+  });
+
+  it("still adds a name while the search is refused", async () => {
+    openStep(OnboardingCompetitorsStep, WRITTEN, {
+      [SEARCH]: () => Promise.resolve({ reason: "limit_reached", status: "refused" }),
+    });
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+    expect(byRole("status")).toContain(
+      "You've reached the search limit. You can fill it in yourself.",
+    );
+
+    press("Enter");
+    expect(byRole("dialog")).toHaveLength(1);
+    await leaveDialog("Add");
+
+    expect(chosen()).toEqual(["initech"]);
+  });
+
+  it("refuses a company that can't be added before it is looked up", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      { ...WRITTEN, competitors: [{ ...INITECH, name: "Initech Group" }] },
+      paying(),
+    );
+    click(buttonNamed("Add competitor"));
+    await searchFor("initech");
+    await pick();
+
+    expect(document.body.textContent).toContain('You already have "Initech Group".');
+    expect(api.paid()).toEqual([SEARCH]);
+  });
+
+  it("puts a pasted LinkedIn page in its field, and looks the company up once", async () => {
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN, paying());
+    click(buttonNamed("Add competitor"));
+    typeInto(labelledInput("Name"), "https://www.linkedin.com/company/Initech/about");
+    expect(byRole("option")).toEqual(["Use https://www.linkedin.com/company/Initech/about"]);
+
+    press("Enter");
+    await settle();
+
+    expect(fields().slice(0, 3)).toEqual([
+      "initech",
+      "initech.example",
+      "linkedin.com/company/initech",
+    ]);
+    expect(api.paid()).toEqual([DETAILS]);
+  });
+
+  it("edits a stored company without any search or lookup, and keeps its logo", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      { ...WRITTEN, competitors: [GLOBEX, INITECH] },
+      paying(),
+    );
+    click(buttonNamed("Edit Initech"));
+    expect(byRole("dialog")[0]).toContain("Edit Initech");
+    expect(document.querySelector("a[href='https://x.com/initechhq']")).not.toBeNull();
+    act(() => labelledInput("Name").click());
+    typeInto(labelledInput("X"), "https://x.com/InitechNews");
+    await searchSettles();
+    typeInto(labelledInput("Name"), "Initech Ltd");
+    await leaveDialog("Save");
+
+    expect(chosen()).toEqual(["Globex", "Initech Ltd"]);
+    expect(byRole("status")).toContain("Changed Initech Ltd");
+    expect(document.activeElement).toBe(buttonNamed("Edit Initech Ltd"));
+    expect(api.paid()).toEqual([]);
+
+    await submit();
+    expect(api.saves()).toEqual([
+      { competitors: [GLOBEX, { ...INITECH, name: "Initech Ltd", xHandle: "InitechNews" }] },
+    ]);
+  });
+
+  it("drops the logo with the website it belonged to, and looks no pasted page up in an edit", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      { ...WRITTEN, competitors: [INITECH] },
+      paying(),
+    );
+    click(buttonNamed("Edit Initech"));
+    typeInto(labelledInput("Name"), "linkedin.com/company/hooli");
+    press("Enter");
+    typeInto(labelledInput("Website"), "hooli.example");
+    await leaveDialog("Save");
+    await submit();
+
+    expect(api.paid()).toEqual([]);
+    expect(api.saves()).toEqual([
+      {
+        competitors: [
+          {
+            ...INITECH,
+            domain: "hooli.example",
+            linkedinUrl: "https://linkedin.com/company/hooli",
+            logoUrl: null,
+            name: "hooli",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    ["Name", "linkedin.com/in/jane-doe", "Use the company's own website"],
+    ["Name", "Globex Ltd", 'You already have "Globex".'],
+    ["Name", "  ", "Enter the company's name"],
+    ["Website", "fernstudio.example", "That's your own company."],
+    ["Website", "not a website", "Use a website, such as acme.com"],
+    ["LinkedIn", "linkedin.com/in/jane-doe", "Use a company page"],
+    ["X", "globex.example/about", "Use a handle, such as @acme"],
+  ])("explains at %s why %j can't be added, and keeps it", async (label, text, reason) => {
     const product = {
       ...WRITTEN,
       competitors: [GLOBEX],
       website: "https://fernstudio.example",
     };
-    const api = openStep(OnboardingCompetitorsStep, product);
-    typeInto(inputNamed(SEARCH_LABEL), text);
+    openStep(OnboardingCompetitorsStep, product);
+    click(buttonNamed("Add competitor"));
+    typeInto(labelledInput("Name"), "Rival");
+    typeInto(labelledInput(label), text);
 
-    await submit();
+    await leaveDialog("Add");
 
-    const field = inputNamed(SEARCH_LABEL);
-    expect(onSaved).not.toHaveBeenCalled();
-    expect(api.saves()).toEqual([]);
+    const field = labelledInput(label);
+    expect(chosen()).toEqual(["Globex"]);
     expect(field.value).toBe(text);
     expect(document.activeElement).toBe(field);
     expect(field.getAttribute("aria-invalid")).toBe("true");
     const description = document.getElementById(field.getAttribute("aria-describedby") ?? "");
     expect(description?.textContent).toContain(reason);
-    expect(byRole("listbox")).toEqual([]);
 
     typeInto(field, "");
     expect(document.body.textContent).not.toContain(reason);
-    await submit();
-    expect(onSaved).toHaveBeenCalledOnce();
   });
 
-  it("keeps a typed company when the list fills up elsewhere, and does not search for it", async () => {
-    const six = ["A", "B", "C", "D", "E", "F"].map((name) => ({ ...GLOBEX, domain: null, name }));
-    const api = openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors: six.slice(1) });
-    typeInto(inputNamed(SEARCH_LABEL), "Initech");
-    await api.store({ ...WRITTEN, competitors: six });
-    await searchSettles();
+  it("offers no seventh company, until one is removed", async () => {
+    const names = ["A", "B", "C", "D", "E"];
+    const competitors = names.map((name) => ({ ...EMPTY, name }));
+    openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors });
 
-    await submit();
-
-    expect(onSaved).not.toHaveBeenCalled();
-    expect(inputNamed(SEARCH_LABEL).value).toBe("Initech");
-    expect(document.activeElement).toBe(inputNamed(SEARCH_LABEL));
+    await addCompetitor("F");
+    expect(chosen()).toEqual([...names, "F"]);
     expect(document.body.textContent).toContain("6 is the most you can add.");
-    expect(api.asks(SEARCH)).toBe(0);
+    const button = buttonNamed("Add competitor");
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    click(button);
+    expect(byRole("dialog")).toEqual([]);
 
-    typeInto(inputNamed(SEARCH_LABEL), "");
-    expect(document.querySelector('[role="combobox"]')).toBeNull();
-    expect(document.activeElement).not.toBe(document.body);
-    await submit();
-    expect(onSaved).toHaveBeenCalledOnce();
+    click(buttonNamed("Remove F"));
+    expect(document.activeElement).toBe(buttonNamed("Remove E"));
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
   });
 
-  it("saves what was typed but not added", async () => {
-    const api = openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors: [GLOBEX] });
-    typeInto(inputNamed(SEARCH_LABEL), "Initech");
+  it("moves the focus to the button when the last company is removed", () => {
+    openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors: [GLOBEX] });
 
-    await submit();
+    click(buttonNamed("Remove Globex"));
 
-    expect(api.saves()).toEqual([
-      {
-        competitors: [GLOBEX, { domain: null, linkedinUrl: null, name: "Initech", xHandle: null }],
-      },
-    ]);
+    expect(document.activeElement).toBe(buttonNamed("Add competitor"));
+  });
+
+  it("asks for a page of a company that nothing else will find", async () => {
+    const hint = "Add its LinkedIn or X so we can watch it";
+    const competitors = [GLOBEX, { ...EMPTY, name: "Hooli" }];
+    const product = { ...WRITTEN, competitors, onboardingStep: "competitors" } as const;
+    openStep(OnboardingCompetitorsStep, product);
+
+    click(buttonNamed(hint));
+    expect(byRole("dialog")[0]).toContain("Edit Hooli");
+    typeInto(labelledInput("X"), "hooli");
+    await leaveDialog("Save");
+
+    expect(() => buttonNamed(hint)).toThrow();
+    expect(document.querySelector("a[href='https://x.com/hooli']")?.textContent).toBe("X:@hooli");
   });
 });
 
@@ -601,36 +760,30 @@ describe("the review step", () => {
     expect(onSaved).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    ["Competitors", SEARCH_LABEL, "x.com/rival"],
-    ["Keywords", "Add keyword", "?!"],
-  ])(
-    "opens the row of %s again when something typed there can't be added",
-    async (name, label, text) => {
-      const api = openStep(ReviewStep, WRITTEN);
-      click(row(name));
-      typeInto(inputNamed(label), text);
-      click(row(name));
-      expect(panelOf(name)?.hidden).toBe(true);
+  it("opens the row of the keywords again when something typed there can't be added", async () => {
+    const api = openStep(ReviewStep, WRITTEN);
+    click(row("Keywords"));
+    typeInto(inputNamed("Add keyword"), "?!");
+    click(row("Keywords"));
+    expect(panelOf("Keywords")?.hidden).toBe(true);
 
-      await submit(CONFIRM);
+    await submit(CONFIRM);
 
-      expect(onSaved).not.toHaveBeenCalled();
-      expect(api.saves()).toEqual([]);
-      expect(panelOf(name)?.hidden).toBe(false);
-      expect(document.activeElement).toBe(inputNamed(label));
-      expect(inputNamed(label).value).toBe(text);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(api.saves()).toEqual([]);
+    expect(panelOf("Keywords")?.hidden).toBe(false);
+    expect(document.activeElement).toBe(inputNamed("Add keyword"));
+    expect(inputNamed("Add keyword").value).toBe("?!");
 
-      click(row(name));
-      await submit(CONFIRM);
-      expect(panelOf(name)?.hidden).toBe(false);
+    click(row("Keywords"));
+    await submit(CONFIRM);
+    expect(panelOf("Keywords")?.hidden).toBe(false);
 
-      typeInto(inputNamed(label), "");
-      expect(panelOf(name)?.hidden).toBe(false);
-      await submit(CONFIRM);
-      expect(onSaved).toHaveBeenCalledOnce();
-    },
-  );
+    typeInto(inputNamed("Add keyword"), "");
+    expect(panelOf("Keywords")?.hidden).toBe(false);
+    await submit(CONFIRM);
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
 
   it("offers no second preview", async () => {
     openStep(ReviewStep, { ...WRITTEN, preview: "started" });
@@ -643,7 +796,7 @@ describe("the review step", () => {
   it("stays with everything that was changed when the save fails", async () => {
     openStep(ReviewStep, WRITTEN, { [SAVE]: () => Promise.resolve(undefined) });
     click(row("Competitors"));
-    addCompetitor("Initech");
+    await addCompetitor("Initech");
 
     await submit(CONFIRM);
 

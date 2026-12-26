@@ -111,7 +111,6 @@ export function OnboardingReviewStep({
         <ReviewRow
           icon={FlagIcon}
           name="Competitors"
-          problem={problemOf("competitors")}
           summary={targetingSummary(values, "competitors")}
         >
           <CompetitorsField

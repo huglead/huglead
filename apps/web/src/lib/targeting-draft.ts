@@ -8,7 +8,6 @@ import {
 import type { ProductDto } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import { buyingEvents } from "./buying-moments";
-import { typedCompetitorProblem, withTypedCompetitor } from "./competitors";
 import { addTypedValues, withTypedValues, type ValueLimits } from "./typed-values";
 
 export const targetFields = [
@@ -41,7 +40,7 @@ export const typedFieldLimits = {
   targetTitles: productLimits.targetTitles,
 } as const satisfies Partial<Record<TargetingField, ValueLimits>>;
 
-const typedFields = ["competitors", "exclusions", "keywords", "targetTitles"] as const;
+const typedFields = ["exclusions", "keywords", "targetTitles"] as const;
 
 export type TypedField = (typeof typedFields)[number];
 
@@ -98,16 +97,11 @@ export function draftedTargeting(stored: Targeting, { values }: TargetingDraft):
   };
 }
 
-function withTyped(
-  targeting: Targeting,
-  { typed }: TargetingDraft,
-  product: ProductDto | null,
-): Targeting {
+function withTyped(targeting: Targeting, { typed }: TargetingDraft): Targeting {
   const { exclusions, keywords, targetTitles } = typedFieldLimits;
 
   return {
     ...targeting,
-    competitors: withTypedCompetitor(targeting.competitors, typed.competitors ?? "", product),
     exclusions: withTypedValues(targeting.exclusions, typed.exclusions ?? "", exclusions),
     keywords: withTypedValues(targeting.keywords, typed.keywords ?? "", keywords),
     targetTitles: withTypedValues(targeting.targetTitles, typed.targetTitles ?? "", targetTitles),
@@ -125,7 +119,7 @@ export function targetingChanges(
   alwaysSaved: readonly TargetingField[] = [],
 ): TargetingChanges | null {
   const stored = storedTargeting(product);
-  const wanted = withTyped(draftedTargeting(stored, draft), draft, product);
+  const wanted = withTyped(draftedTargeting(stored, draft), draft);
   const changed = new Set(
     fields.filter((field) => alwaysSaved.includes(field) || !isSame(wanted[field], stored[field])),
   );
@@ -151,16 +145,7 @@ export function hasTypedText(
   return fields.some((field) => isTypedField(field) && (typed[field] ?? "").trim() !== "");
 }
 
-function problemOf(
-  field: TypedField,
-  text: string,
-  targeting: Targeting,
-  product: ProductDto | null,
-): string | null {
-  if (field === "competitors") {
-    return typedCompetitorProblem(targeting.competitors, text, product);
-  }
-
+function problemOf(field: TypedField, text: string, targeting: Targeting): string | null {
   const { notice, rest } = addTypedValues(targeting[field], text, typedFieldLimits[field]);
   return rest === "" ? null : notice;
 }
@@ -173,7 +158,7 @@ export function typedProblem(
   const targeting = draftedTargeting(storedTargeting(product), draft);
 
   for (const field of fields.filter(isTypedField)) {
-    const text = problemOf(field, draft.typed[field] ?? "", targeting, product);
+    const text = problemOf(field, draft.typed[field] ?? "", targeting);
 
     if (text !== null) {
       return { field, text };

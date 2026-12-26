@@ -7,11 +7,24 @@ import { productFixture } from "../support/product-fixture";
 const WATCHED = {
   domain: null,
   linkedinUrl: "https://linkedin.com/company/globex",
+  logoUrl: null,
   name: "Globex",
   xHandle: null,
 };
-const FOLLOWED = { domain: null, linkedinUrl: null, name: "Hooli", xHandle: "hooli" };
-const UNKNOWN = { domain: "initech.example", linkedinUrl: null, name: "Initech", xHandle: null };
+const FOLLOWED = {
+  domain: null,
+  linkedinUrl: null,
+  logoUrl: null,
+  name: "Hooli",
+  xHandle: "hooli",
+};
+const UNKNOWN = {
+  domain: "initech.example",
+  linkedinUrl: null,
+  logoUrl: null,
+  name: "Initech",
+  xHandle: null,
+};
 
 const OLD_ONBOARDING = productFixture({
   offer: "Reminds late payers",

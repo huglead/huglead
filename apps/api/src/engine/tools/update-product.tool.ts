@@ -7,7 +7,7 @@ import {
   targetLocations,
 } from "@huglead/shared/constants";
 import { CampaignGoalSchema, MessageToneSchema } from "@huglead/shared/dtos";
-import { publicHostName } from "@huglead/shared/utils";
+import { keptLogo, linkedinCompanyUrl, publicHostName } from "@huglead/shared/utils";
 import {
   type UpdateProductBody,
   UpdateProductBodySchema,
@@ -150,10 +150,16 @@ function withKnownDetails(
       : competitor.domain === host,
   );
 
-  return {
-    name,
+  const links = {
     domain: domain === undefined ? (stored?.domain ?? null) : host,
     linkedinUrl: linkedinUrl === undefined ? (stored?.linkedinUrl ?? null) : linkedinUrl,
+  };
+  const page = links.linkedinUrl === null ? null : linkedinCompanyUrl(links.linkedinUrl);
+
+  return {
+    ...links,
+    name,
+    logoUrl: stored === undefined ? null : keptLogo(stored, { ...links, linkedinUrl: page }),
     xHandle: xHandle === undefined ? (stored?.xHandle ?? null) : xHandle,
   };
 }

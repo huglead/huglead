@@ -1,13 +1,14 @@
 import { time } from "@huglead/shared/constants";
 import {
+  type CompanyDetailsAnswerDto,
+  CompanyDetailsSchema,
   type CompanyMatchDto,
   CompanyMatchSchema,
   type CompanySearchDto,
-  type CompanyXAccountDto,
 } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { hashOf } from "../engine/preview/limit-keys.js";
-import type { CompanyIdentity } from "../engine/profile/competitors.js";
+import type { CompanyIdentity, CompanyLookup } from "../engine/profile/competitors.js";
 import { reportFailure } from "../engine/report-failure.js";
 import type { VendorSecret } from "../engine/sources/registry.js";
 import { claimOnce, readClaim, releaseClaim } from "../lib/claims.js";
@@ -16,14 +17,14 @@ import { JsonTextSchema } from "../lib/json-text.js";
 import { askVendor, findSetup, type SetupRefusal, type SetupRequest } from "./setup-request.js";
 
 export interface CompanySearchServiceDeps {
-  lookUpXAccount: (company: CompanyIdentity, productId: string) => Promise<string | null>;
+  lookUpCompanyDetails: (company: CompanyIdentity, productId: string) => Promise<CompanyLookup>;
   searchCompanies: (query: string, productId: string) => Promise<CompanyMatchDto[]>;
 }
 
 interface Lookup<Answer> {
   ask: (productId: string) => Promise<Answer>;
   cacheKey: string;
-  isEmpty: (answer: Answer) => boolean;
+  isComplete: (answer: Answer) => boolean;
   schema: z.ZodType<Answer>;
   secret: VendorSecret;
 }
@@ -36,7 +37,7 @@ const CACHE_PHASE = "company_search_cache";
 const MAX_COMPANIES = 8;
 
 const CompaniesSchema = z.array(CompanyMatchSchema).max(MAX_COMPANIES);
-const XAccountSchema = z.string().nullable();
+const CompanyLookupSchema = z.object({ details: CompanyDetailsSchema, isComplete: z.boolean() });
 
 async function readCache(key: string): Promise<string | null> {
   try {
@@ -62,7 +63,7 @@ async function writeCache(
 
 async function lookUp<Answer>(
   request: SetupRequest,
-  { ask, cacheKey, isEmpty, schema, secret }: Lookup<Answer>,
+  { ask, cacheKey, isComplete, schema, secret }: Lookup<Answer>,
 ): Promise<LookupOutcome<Answer>> {
   const setup = await findSetup(request);
 
@@ -85,7 +86,7 @@ async function lookUp<Answer>(
 
   if (outcome.status === "answered") {
     const { answer } = outcome;
-    const lifetimeMs = isEmpty(answer) ? time.ONE_DAY : time.ONE_WEEK;
+    const lifetimeMs = isComplete(answer) ? time.ONE_WEEK : time.ONE_DAY;
     await reportFailure(CACHE_PHASE, () => writeCache(cacheKey, stored, answer, lifetimeMs));
   }
 
@@ -99,8 +100,8 @@ export class CompanySearchService {
     const outcome = await lookUp(request, {
       ask: async (productId) =>
         (await this.deps.searchCompanies(query, productId)).slice(0, MAX_COMPANIES),
-      cacheKey: `onboarding:company-search:${hashOf(query)}`,
-      isEmpty: (companies) => companies.length === 0,
+      cacheKey: `onboarding:company-matches:${hashOf(query)}`,
+      isComplete: (companies) => companies.length > 0,
       schema: CompaniesSchema,
       secret: "TREG_TOKEN",
     });
@@ -108,19 +109,21 @@ export class CompanySearchService {
     return outcome.status === "refused" ? outcome : { companies: outcome.answer, status: "found" };
   }
 
-  public async findXAccount(
+  public async findDetails(
     request: SetupRequest,
     company: CompanyIdentity,
-  ): Promise<CompanyXAccountDto> {
+  ): Promise<CompanyDetailsAnswerDto> {
     const { domain, linkedinUrl, name } = company;
     const outcome = await lookUp(request, {
-      ask: async (productId) => this.deps.lookUpXAccount(company, productId),
-      cacheKey: `onboarding:x-account:${hashOf(JSON.stringify([name.toLowerCase(), domain, linkedinUrl]))}`,
-      isEmpty: (handle) => handle === null,
-      schema: XAccountSchema,
+      ask: async (productId) => this.deps.lookUpCompanyDetails(company, productId),
+      cacheKey: `onboarding:company-details:${hashOf(JSON.stringify([name.toLowerCase(), domain, linkedinUrl]))}`,
+      isComplete: ({ isComplete }) => isComplete,
+      schema: CompanyLookupSchema,
       secret: "CONTEXT_DEV_API_KEY",
     });
 
-    return outcome.status === "refused" ? outcome : { status: "found", xHandle: outcome.answer };
+    return outcome.status === "refused"
+      ? outcome
+      : { details: outcome.answer.details, status: "found" };
   }
 }

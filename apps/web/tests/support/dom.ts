@@ -23,8 +23,8 @@ export function unmountAll(): void {
   document.body.replaceChildren();
 }
 
-export function buttonNamed(name: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll("button")].find(
+export function buttonNamed(name: string, within: ParentNode = document): HTMLButtonElement {
+  const found = [...within.querySelectorAll("button")].find(
     (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,
   );
 
@@ -40,6 +40,18 @@ export function inputNamed(name: string): HTMLInputElement {
 
   if (found === null) {
     throw new Error(`No input "${name}"`);
+  }
+
+  return found;
+}
+
+export function labelledInput(label: string): HTMLInputElement {
+  const found = [...document.querySelectorAll("input")].find((input) =>
+    [...(input.labels ?? [])].some(({ textContent }) => textContent.replace("*", "") === label),
+  );
+
+  if (found === undefined) {
+    throw new Error(`No input labelled "${label}"`);
   }
 
   return found;

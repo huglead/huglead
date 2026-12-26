@@ -1,48 +1,34 @@
 "use client";
 
-import { TrashIcon } from "@heroicons/react/24/outline";
-import type { CompanyMatchDto, ProductDto } from "@huglead/shared/dtos";
-import { ButtonIcon, cn, Text } from "@huglead/ui";
+import { PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
+import type { ProductDto } from "@huglead/shared/dtos";
+import { Button, ButtonIcon, Text } from "@huglead/ui";
 import { useId } from "react";
 import { useRemovableItems } from "../../../hooks/useRemovableItems";
 import {
-  competitorAddress,
   competitorKeys,
-  missingLinks,
-  missingLinkText,
+  competitorLinks,
+  isUnwatched,
   type Competitor,
 } from "../../../lib/competitors";
-import { CompetitorPage } from "./CompetitorPage";
-import { CompetitorXAccount } from "./CompetitorXAccount";
+import { signalSourceIcons } from "../../leads/signal-source-icons";
+import { CompanyLogo } from "./CompanyLogo";
 
 interface CompetitorListProps {
-  canSearch: boolean;
   competitors: readonly Competitor[];
   isReadOnly: boolean;
-  isXAccountWanted: (competitor: Competitor) => boolean;
-  onAddXAccount: (competitor: Competitor, xHandle: string) => void;
-  onChoosePage: (
-    competitor: Competitor,
-    company: Pick<CompanyMatchDto, "linkedinUrl" | "name">,
-  ) => void;
+  onEdit: (index: number) => void;
   onLastRemoved: () => void;
   onRemove: (index: number) => void;
-  onTypeXAccount: (competitor: Competitor) => void;
-  organizationId: string;
   product: ProductDto | null;
 }
 
 export function CompetitorList({
-  canSearch,
   competitors,
   isReadOnly,
-  isXAccountWanted,
-  onAddXAccount,
-  onChoosePage,
+  onEdit,
   onLastRemoved,
   onRemove,
-  onTypeXAccount,
-  organizationId,
   product,
 }: Readonly<CompetitorListProps>) {
   const listId = useId();
@@ -56,62 +42,76 @@ export function CompetitorList({
   return (
     <ul className="flex flex-col divide-y divide-border" ref={listRef}>
       {competitors.map((competitor, index) => {
-        const { name, xHandle } = competitor;
-        const address = competitorAddress(competitor);
-        const isDescribed = address !== null || xHandle !== null;
-        const addressId = `${listId}-${String(index)}`;
-        const missing = missingLinks(competitor, product);
+        const { logoUrl, name } = competitor;
+        const links = competitorLinks(competitor);
+        const nameId = `${listId}-${String(index)}`;
 
         return (
-          <li className="flex min-h-14 items-center gap-3 py-2" key={keys[index]}>
-            <div className="min-w-0 flex-1">
-              <Text className="font-medium wrap-anywhere">{name}</Text>
-              {isDescribed ? (
-                <Text className="flex gap-2 text-dense/4.5 text-fg-muted" id={addressId}>
-                  {address === null ? null : <span className="truncate">{address}</span>}
-                  {xHandle === null ? null : <span className="shrink-0">@{xHandle}</span>}
-                </Text>
-              ) : null}
-              {missing.length === 0 ? null : isReadOnly ? (
-                <Text className="text-dense/4.5 text-fg-muted">
-                  {missing.map((link) => missingLinkText[link]).join(" ")}
-                </Text>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {missing.includes("linkedin") ? (
-                    <CompetitorPage
-                      canSearch={canSearch}
-                      competitor={competitor}
-                      onChoose={(company) => onChoosePage(competitor, company)}
-                      organizationId={organizationId}
-                    />
-                  ) : null}
-                  {missing.includes("x") ? (
-                    <CompetitorXAccount
-                      canSearch={canSearch}
-                      competitor={competitor}
-                      isWanted={isXAccountWanted(competitor)}
-                      onAdd={(handle) => onAddXAccount(competitor, handle)}
-                      onTypeIn={() => onTypeXAccount(competitor)}
-                      organizationId={organizationId}
-                    />
-                  ) : null}
-                </div>
+          <li
+            className="grid min-h-16 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5"
+            key={keys[index]}
+          >
+            <CompanyLogo className="row-span-2" logoUrl={logoUrl} name={name} />
+            <Text className="truncate font-medium" id={nameId} title={name}>
+              {name}
+            </Text>
+            {isReadOnly ? null : (
+              <div className="flex shrink-0 sm:row-span-2">
+                <ButtonIcon
+                  aria-label={`Edit ${name}`}
+                  data-edit=""
+                  onClick={() => onEdit(index)}
+                  size="md"
+                >
+                  <PencilSquareIcon />
+                </ButtonIcon>
+                <ButtonIcon
+                  aria-label={`Remove ${name}`}
+                  data-remove=""
+                  onClick={() => remove(index)}
+                  size="md"
+                  variant="danger-hover"
+                >
+                  <TrashIcon />
+                </ButtonIcon>
+              </div>
+            )}
+            <div className="col-start-2 flex min-w-0 flex-col gap-0.5 max-sm:col-end-4">
+              {links.length === 0 ? null : (
+                <ul className="flex min-w-0 gap-3 text-dense/4.5 text-fg-muted">
+                  {links.map(({ href, label, source, text }) => {
+                    const Icon = signalSourceIcons[source];
+
+                    return (
+                      <li className="min-w-0" key={source}>
+                        <a
+                          className="flex min-w-0 items-center gap-1 hover:text-fg hover:underline"
+                          href={href}
+                          rel="noreferrer"
+                          target="_blank"
+                          title={text}
+                        >
+                          <Icon className="size-3.5 shrink-0" />
+                          <span className="sr-only">{label}:</span>
+                          <span className="truncate">{text}</span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {isReadOnly || !isUnwatched(competitor, product) ? null : (
+                <Button
+                  aria-describedby={nameId}
+                  className="self-start text-left"
+                  onClick={() => onEdit(index)}
+                  size="sm"
+                  variant="link"
+                >
+                  Add its LinkedIn or X so we can watch it
+                </Button>
               )}
             </div>
-            {isReadOnly ? null : (
-              <ButtonIcon
-                aria-describedby={isDescribed ? addressId : undefined}
-                aria-label={`Remove ${name}`}
-                className={cn(missing.length === 0 ? null : "self-start")}
-                data-remove=""
-                onClick={() => remove(index)}
-                size="md"
-                variant="danger-hover"
-              >
-                <TrashIcon />
-              </ButtonIcon>
-            )}
           </li>
         );
       })}
