@@ -201,7 +201,7 @@ export function OnboardingSteps({
     case "website":
       return (
         <OnboardingWebsiteStep
-          heading="Start with your website"
+          heading={start.startedHere ? "Start a new organization" : "Start with your website"}
           onContinue={handleWebsiteRead}
           organizationId={organizationId}
           product={product}

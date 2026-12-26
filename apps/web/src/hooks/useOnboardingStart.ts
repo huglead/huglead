@@ -50,6 +50,8 @@ export interface OnboardingStart {
   handOver: (onFailed: () => void) => void;
   pending: boolean;
   refusal: OnboardingRefusal | null;
+  setTypedWebsite: (text: string) => void;
+  startedHere: boolean;
   website: string | null;
 }
 
@@ -109,6 +111,7 @@ export function useOnboardingStart({
   const userId = useSessionUser()?.id ?? null;
   const [newOrganizationId] = useState(() => crypto.randomUUID());
   const [handedOver, setHandedOver] = useState(false);
+  const [typedWebsite, setTypedWebsite] = useState("");
 
   const { data, isPending, mutate, status, submittedAt, variables } = useMutation<
     StartOutcome,
@@ -229,6 +232,8 @@ export function useOnboardingStart({
   const request = isCurrent ? variables?.request : undefined;
   const refusal = isCurrent ? (data?.refusal ?? null) : null;
 
+  // Handing over moves the page to the created organization, where the typed website is still wanted.
+  const website = request?.kind === "agent" ? typedWebsite : (request?.website ?? null);
   const isFilledIn = status !== "error" && refusal === null && request?.kind === "manual";
 
   return {
@@ -241,6 +246,8 @@ export function useOnboardingStart({
     handOver,
     pending: isPending,
     refusal,
-    website: request === undefined || request.kind === "agent" ? null : (request.website ?? null),
+    setTypedWebsite,
+    startedHere: currentId === newOrganizationId,
+    website,
   };
 }

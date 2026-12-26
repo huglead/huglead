@@ -70,6 +70,8 @@ const START: OnboardingStart = {
   handOver: vi.fn(),
   pending: false,
   refusal: null,
+  setTypedWebsite: vi.fn(),
+  startedHere: false,
   website: null,
 };
 

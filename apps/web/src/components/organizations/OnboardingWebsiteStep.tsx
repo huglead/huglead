@@ -71,7 +71,10 @@ export function OnboardingWebsiteStep({
       ) : (
         <OnboardingWebsiteForm
           onContinue={onContinue}
-          onTextChange={setText}
+          onTextChange={(typed) => {
+            setText(typed);
+            start.setTypedWebsite(typed);
+          }}
           organizationId={organizationId}
           product={product}
           start={start}

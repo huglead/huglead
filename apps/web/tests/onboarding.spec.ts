@@ -740,9 +740,12 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   test("hands a second company to an AI agent, which gets told which one it is", async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const first = await createSubjectOrganization(founder, founder.tag, { label: "First" });
+    const newHeading = page.getByRole("heading", { name: "Start a new organization", exact: true });
+    const websiteField = page.getByLabel("Website", { exact: true });
     await page.goto(routes.onboardingNewOrganization);
+    await expect(websiteField).toHaveValue("");
+    await websiteField.fill("fern.example");
     await handToAgent(page).click();
-    await expect(websiteHeading(page)).toBeVisible();
     const prompt = await copySetupPrompt(page);
 
     const organizations = await listOrganizations(founder.apiRequest);
@@ -753,6 +756,9 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       `Set up Untitled (${started?.slug}) on Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
     );
     await expectOnboardingStep(page, startedId, "website");
+    await expect(newHeading).toBeVisible();
+    await expect(websiteField).toHaveValue("fern.example");
+    expect(await productOf(founder.apiRequest, startedId)).toBeNull();
 
     await test.step("follow the agent to the profile, and find the menu closed on the way back", async () => {
       await seedProductViaApi(founder.apiRequest, startedId, "analyzing");
