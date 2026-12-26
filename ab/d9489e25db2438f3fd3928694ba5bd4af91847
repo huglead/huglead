@@ -1,0 +1,43 @@
+apps/api/scripts/compare-graders.ts
+  s_c8ce0f90135e56::t_cf20c3b5715a3b 19,105-107
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_859364596026c4 58
+apps/api/src/engine/grading/grader.ts
+  s_c8ce0f90135e56::t_fee3c4d347bcbe 9-14,137,172,223
+apps/api/src/engine/sources/engagement.ts
+  s_c8ce0f90135e56::t_68411f0aae70d2 3,54
+apps/api/src/engine/untrusted-text.ts
+  s_c8ce0f90135e56::t_b4a6445a1792a0 16-23
+apps/api/tests/integration/engine-grading.test.ts
+  s_c8ce0f90135e56::t_c0b1db47aaeb4e 199
+apps/api/tests/recorded/signals-grade-stated-facts.txt
+  s_c8ce0f90135e56::t_54a1e5c7f43017 1
+apps/api/tests/recorded/signals-grade.txt
+  s_c8ce0f90135e56::t_c2438b71879a44 1
+apps/api/tests/unit/engine/grading/grader.test.ts
+  s_c8ce0f90135e56::t_38f8d4168e79e1 476-478
+apps/web/src/components/leads/PreviewLeadRow.tsx
+  s_c8ce0f90135e56::t_1f37fbc66f6628 3,8,10,14,22-38,46-69,72,75,80
+apps/web/src/lib/initials.ts
+  s_c8ce0f90135e56::t_5439755fecc79e 3,9-10,17-19
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_04e616be70298c 642
+apps/web/tests/unit/initials.test.ts
+  s_c8ce0f90135e56::t_5f4e844cc8e04d 13-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "abd9489e25db2438f3fd3928694ba5bd4af91847",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
