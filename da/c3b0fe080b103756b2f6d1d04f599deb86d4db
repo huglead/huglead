@@ -1,0 +1,27 @@
+apps/web/src/components/organizations/OnboardingSteps.tsx
+  s_c8ce0f90135e56::t_27af348415742a 204
+apps/web/src/components/organizations/OnboardingWebsiteStep.tsx
+  s_c8ce0f90135e56::t_72abfbe874e6b5 74-77
+apps/web/src/hooks/useOnboardingStart.ts
+  s_c8ce0f90135e56::t_31b7cf8046706f 53-54,114,235-236,249-251
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_82ad3b0b5eaf39 743-744,746-747,759-761
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  s_c8ce0f90135e56::t_df373a698445d3 73-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dac3b0fe080b103756b2f6d1d04f599deb86d4db",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
