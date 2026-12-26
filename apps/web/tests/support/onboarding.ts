@@ -15,8 +15,12 @@ export function websiteHeading(page: Page): Locator {
   return page.getByRole("heading", { name: "Start with your website", exact: true });
 }
 
+export function accountsHeading(page: Page): Locator {
+  return page.getByRole("heading", { name: "Add your social accounts", exact: true });
+}
+
 export function goalsHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: "Goals", exact: true });
+  return page.getByRole("heading", { name: "What do you want from your leads?", exact: true });
 }
 
 export function titlesHeading(page: Page): Locator {
@@ -24,7 +28,7 @@ export function titlesHeading(page: Page): Locator {
 }
 
 export function companiesHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: "Which companies fit?", exact: true });
+  return page.getByRole("heading", { name: "Which companies do you sell to?", exact: true });
 }
 
 export function competitorsHeading(page: Page): Locator {
@@ -54,6 +58,8 @@ export async function describeCompany(page: Page): Promise<void> {
   await page.getByRole("option", { name: TYPED_COMPANY.industry, exact: true }).click();
   await page.getByLabel("Description and value proposition").fill(TYPED_COMPANY.description);
   await page.getByLabel("Add key feature", { exact: true }).fill(TYPED_COMPANY.feature);
+  await continueOnboarding(page);
+  await expect(accountsHeading(page)).toBeVisible();
   await continueOnboarding(page);
 }
 

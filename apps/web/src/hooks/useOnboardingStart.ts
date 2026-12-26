@@ -45,7 +45,7 @@ export interface OnboardingStart {
   analyzing: boolean;
   endHandOver: () => void;
   fillIn: (website?: string | null) => void;
-  filledIn: boolean;
+  filledInAt: number | null;
   handedOver: boolean;
   handOver: (onFailed: () => void) => void;
   pending: boolean;
@@ -110,7 +110,7 @@ export function useOnboardingStart({
   const [newOrganizationId] = useState(() => crypto.randomUUID());
   const [handedOver, setHandedOver] = useState(false);
 
-  const { data, isPending, mutate, status, variables } = useMutation<
+  const { data, isPending, mutate, status, submittedAt, variables } = useMutation<
     StartOutcome,
     Error,
     StartVars
@@ -229,12 +229,14 @@ export function useOnboardingStart({
   const request = isCurrent ? variables?.request : undefined;
   const refusal = isCurrent ? (data?.refusal ?? null) : null;
 
+  const isFilledIn = status !== "error" && refusal === null && request?.kind === "manual";
+
   return {
     analyze,
     analyzing: isPending && request?.kind === "analysis",
     endHandOver,
     fillIn,
-    filledIn: status !== "error" && request?.kind === "manual",
+    filledInAt: isFilledIn ? submittedAt : null,
     handedOver,
     handOver,
     pending: isPending,

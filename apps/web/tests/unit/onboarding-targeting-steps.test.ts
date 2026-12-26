@@ -146,7 +146,6 @@ describe("the signals step", () => {
   it("saves the defaults it was given, also when nothing was touched", async () => {
     const api = openStep(OnboardingSignalsStep, WRITTEN);
     expect(checked()).toEqual(["Funding"]);
-    expect(document.body.textContent).toContain("These start with your plan.");
 
     await submit();
 

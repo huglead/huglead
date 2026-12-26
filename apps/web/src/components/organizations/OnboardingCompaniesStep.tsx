@@ -13,9 +13,9 @@ export function OnboardingCompaniesStep(props: Readonly<OnboardingTargetingStepP
   return (
     <OnboardingTargetingStep
       {...props}
-      description="Leave a group on All when it doesn't matter."
+      description="Choose their industries, locations, types and sizes. Leave a group on All if it doesn't matter."
       fields={["targetIndustries", "targetLocations", "targetCompanyTypes", "targetCompanySizes"]}
-      heading="Which companies fit?"
+      heading="Which companies do you sell to?"
       step="companies"
     >
       <TargetIndustriesField targeting={targeting} />

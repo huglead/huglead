@@ -45,16 +45,17 @@ const COPY: Readonly<Record<PreviewOutcome, StepCopy>> = {
   },
   found: {
     description:
-      "Reject anyone who isn't a fit, and we'll learn from it. Subscribe to get a message for each of the others.",
+      "Reject anyone who isn't a fit, and we'll learn from it. When you subscribe, we write a message for each of the others.",
     heading: YOUR_LEADS,
   },
   none: {
     description:
-      "Nobody fit in the first few minutes. The full search starts once you subscribe, with any changes you make now.",
+      "We didn't find anyone who fits in the first few minutes. The full search starts when you subscribe.",
     heading: "No leads yet",
   },
   searching: {
-    description: "Each person shows up here once we find them.",
+    description:
+      "We're searching social media for people who match your choices. They show up here as we find them.",
     heading: "Looking for your first leads",
   },
 };

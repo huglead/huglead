@@ -69,7 +69,7 @@ export function OnboardingStepShell({
         <Text
           className={cn(
             "mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-fg-soft",
-            "text-pretty max-sm:px-2.5 sm:mb-7 sm:text-base/6 sm:tracking-snug",
+            "text-balance max-sm:px-2.5 sm:mb-7 sm:text-base/6 sm:tracking-snug",
             wide ? "max-w-full" : null,
           )}
         >

@@ -36,8 +36,9 @@ export const SocialAccountsFormSchema = z.object({
 });
 
 export type SocialAccountsFormValues = z.input<typeof SocialAccountsFormSchema>;
+export type SavedSocialAccounts = z.output<typeof SocialAccountsFormSchema>;
 
-export const EMPTY_ACCOUNTS: SocialAccountsFormValues = {
+const EMPTY_ACCOUNTS: SocialAccountsFormValues = {
   companyLinkedinUrl: "",
   companyXHandle: "",
   personalLinkedinUrl: "",
@@ -77,13 +78,17 @@ function writtenPage(url: string | null): string {
   return (url ?? "").replace("https://", "");
 }
 
-export function writtenAccounts(accounts: SocialAccounts): SocialAccountsFormValues {
+function writtenAccounts(accounts: SocialAccounts): SocialAccountsFormValues {
   return {
     companyLinkedinUrl: writtenPage(accounts.companyLinkedinUrl),
     companyXHandle: accounts.companyXHandle ?? "",
     personalLinkedinUrl: writtenPage(accounts.personalLinkedinUrl),
     personalXHandle: accounts.personalXHandle ?? "",
   };
+}
+
+export function toFoundAccountsFormValues(product: ProductDto | null): SocialAccountsFormValues {
+  return product === null ? EMPTY_ACCOUNTS : writtenAccounts(product.ownAccounts);
 }
 
 export function toSocialAccountsFormValues({

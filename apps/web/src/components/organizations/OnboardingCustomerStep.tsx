@@ -49,17 +49,20 @@ export function OnboardingCustomerStep({
     retry();
   };
 
+  const waitingText = isOnTime
+    ? "We're using your company profile to decide who to look for. You can check it next."
+    : "This is taking longer than usual. You can keep waiting, or fill it in yourself.";
+  const description =
+    problem === null
+      ? waitingText
+      : "You can choose the job titles, companies and keywords yourself.";
+
   return (
     <OnboardingStepShell
       back={{ label: "Back", onClick: onBack }}
-      description={
-        <span role="status">
-          {problem === null && !isOnTime
-            ? "This is taking longer than usual. You can keep waiting, or fill it in yourself."
-            : "We turn your company profile into who to look for. You check it next."}
-        </span>
-      }
-      heading="Working out your ideal customer"
+      description={<span role="status">{description}</span>}
+      heading={problem === null ? "Working out your ideal customer" : "Your ideal customer"}
+      wide
     >
       <div className="flex flex-col gap-6 outline-none" ref={ref} tabIndex={-1}>
         <div aria-live="polite">

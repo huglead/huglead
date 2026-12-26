@@ -27,7 +27,7 @@ function Screen() {
   return null;
 }
 
-function openForms(product: ProductDto = PRODUCT) {
+function openForms(product: ProductDto | null = PRODUCT) {
   const api = createProductApi(product, {});
   mount(createElement(api.Provider, null, createElement(Screen)));
 
@@ -38,6 +38,13 @@ function typeDescription(description: string): void {
   act(() => {
     forms.profile.form.register("description");
     forms.profile.form.setValue("description", description, { shouldDirty: true });
+  });
+}
+
+function typeCompanyHandle(handle: string): void {
+  act(() => {
+    forms.accounts.form.register("companyXHandle");
+    forms.accounts.form.setValue("companyXHandle", handle, { shouldDirty: true });
   });
 }
 
@@ -72,17 +79,37 @@ describe("useOnboardingForms", () => {
     expect(forms.profile.form.getValues("description")).toBe("Chases invoices");
   });
 
+  it("starts empty before anything is stored", () => {
+    openForms(null);
+
+    expect(forms.accounts.form.getValues()).toEqual({
+      companyLinkedinUrl: "",
+      companyXHandle: "",
+      personalLinkedinUrl: "",
+      personalXHandle: "",
+    });
+  });
+
   it("drops what was typed about a company whose website is replaced", async () => {
     const api = openForms();
     typeDescription("Reminds late payers kindly");
+    typeCompanyHandle("late_payers");
+    expect(forms.accounts.isEdited).toBe(true);
 
     await api.store({ ...PRODUCT, description: null, industry: null, status: "building" });
-    await api.store({ ...PRODUCT, description: "We draw logos", name: "Fern & Co" });
+    await api.store({
+      ...PRODUCT,
+      description: "We draw logos",
+      name: "Fern & Co",
+      ownAccounts: { ...PRODUCT.ownAccounts, companyXHandle: "fern" },
+    });
 
     expect(forms.profile.form.getValues()).toMatchObject({
       description: "We draw logos",
       name: "Fern & Co",
     });
     expect(forms.profile.isEdited).toBe(false);
+    expect(forms.accounts.form.getValues("companyXHandle")).toBe("fern");
+    expect(forms.accounts.isEdited).toBe(false);
   });
 });

@@ -5,7 +5,8 @@ import { queryKeys } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { useForm, useFormState, type UseFormReturn } from "react-hook-form";
+import { useForm, useFormState, type FieldValues, type UseFormReturn } from "react-hook-form";
+import type * as z from "zod";
 import {
   CompanyGoalsFormSchema,
   toCompanyGoalsFormValues,
@@ -19,6 +20,12 @@ import {
   type CompanyProfileFormValues,
 } from "../lib/company-profile-form";
 import { isReadingWebsite } from "../lib/onboarding-steps";
+import {
+  SocialAccountsFormSchema,
+  toFoundAccountsFormValues,
+  type SavedSocialAccounts,
+  type SocialAccountsFormValues,
+} from "../lib/social-accounts-form";
 
 const KEEP_EDITS = { keepDirtyValues: true, keepErrors: true } as const;
 const DROP_EDITS = { keepDirtyValues: false, keepErrors: false } as const;
@@ -28,60 +35,74 @@ interface UseOnboardingFormsOptions {
   product: ProductDto | null;
 }
 
-interface OnboardingForm<Values extends object, Saved> {
+interface UseOnboardingFormOptions<
+  Values extends FieldValues,
+  Saved,
+> extends UseOnboardingFormsOptions {
+  schema: z.ZodType<Saved, Values>;
+  toValues: (product: ProductDto | null) => Values;
+}
+
+interface OnboardingForm<Values extends FieldValues, Saved> {
   form: UseFormReturn<Values, unknown, Saved>;
   isEdited: boolean;
   takeSaved: () => void;
 }
 
 export interface OnboardingForms {
+  accounts: OnboardingForm<SocialAccountsFormValues, SavedSocialAccounts>;
   goals: OnboardingForm<CompanyGoalsFormValues, CompanyGoals>;
   profile: OnboardingForm<CompanyProfileFormValues, CompanyProfile>;
 }
 
-export function useOnboardingForms({
+function useOnboardingForm<Values extends FieldValues, Saved>({
   organizationId,
   product,
-}: UseOnboardingFormsOptions): OnboardingForms {
+  schema,
+  toValues,
+}: UseOnboardingFormOptions<Values, Saved>): OnboardingForm<Values, Saved> {
   const queryClient = useQueryClient();
   const isReplaced = isReadingWebsite(product);
-
-  const profile = useForm<CompanyProfileFormValues, unknown, CompanyProfile>({
+  const form = useForm<Values, unknown, Saved>({
     resetOptions: KEEP_EDITS,
-    resolver: zodResolver(CompanyProfileFormSchema),
-    values: useMemo(() => toCompanyProfileFormValues(product), [product]),
+    resolver: useMemo(() => zodResolver(schema), [schema]),
+    values: useMemo(() => toValues(product), [product, toValues]),
   });
-  const goals = useForm<CompanyGoalsFormValues, unknown, CompanyGoals>({
-    resetOptions: KEEP_EDITS,
-    resolver: zodResolver(CompanyGoalsFormSchema),
-    values: useMemo(() => toCompanyGoalsFormValues(product), [product]),
-  });
-  const { dirtyFields: profileEdits } = useFormState({ control: profile.control });
-  const { dirtyFields: goalsEdits } = useFormState({ control: goals.control });
-  const { reset: resetProfile } = profile;
-  const { reset: resetGoals } = goals;
+  const { control, reset } = form;
+  const { dirtyFields } = useFormState({ control });
 
   useEffect(() => {
     if (isReplaced) {
-      resetProfile(toCompanyProfileFormValues(product), DROP_EDITS);
-      resetGoals(toCompanyGoalsFormValues(product), DROP_EDITS);
+      reset(toValues(product), DROP_EDITS);
     }
-  }, [isReplaced, product, resetGoals, resetProfile]);
-
-  const savedProduct = () =>
-    queryClient.getQueryData<ProductDto | null>(queryKeys.organizationProduct(organizationId)) ??
-    null;
+  }, [isReplaced, product, reset, toValues]);
 
   return {
-    goals: {
-      form: goals,
-      isEdited: Object.keys(goalsEdits).length > 0,
-      takeSaved: () => resetGoals(toCompanyGoalsFormValues(savedProduct()), DROP_EDITS),
+    form,
+    isEdited: Object.keys(dirtyFields).length > 0,
+    takeSaved: () => {
+      const queryKey = queryKeys.organizationProduct(organizationId);
+      reset(toValues(queryClient.getQueryData<ProductDto | null>(queryKey) ?? null), DROP_EDITS);
     },
-    profile: {
-      form: profile,
-      isEdited: Object.keys(profileEdits).length > 0,
-      takeSaved: () => resetProfile(toCompanyProfileFormValues(savedProduct()), DROP_EDITS),
-    },
+  };
+}
+
+export function useOnboardingForms(options: UseOnboardingFormsOptions): OnboardingForms {
+  return {
+    accounts: useOnboardingForm({
+      ...options,
+      schema: SocialAccountsFormSchema,
+      toValues: toFoundAccountsFormValues,
+    }),
+    goals: useOnboardingForm({
+      ...options,
+      schema: CompanyGoalsFormSchema,
+      toValues: toCompanyGoalsFormValues,
+    }),
+    profile: useOnboardingForm({
+      ...options,
+      schema: CompanyProfileFormSchema,
+      toValues: toCompanyProfileFormValues,
+    }),
   };
 }

@@ -27,6 +27,7 @@ import { CORS_HEADERS } from "./support/cors";
 import { expectLeadsPage, seedLeadsViaApi } from "./support/leads-page";
 import { latestEmailLink } from "./support/mail-outbox";
 import {
+  accountsHeading,
   answerPreviewStart,
   chooseGoals,
   companiesHeading,
@@ -94,11 +95,11 @@ const CONFIRMATION_DELAYED = /^This is taking longer than usual\./u;
 const ACCOUNT_CHECKOUT = `${routes.onboarding}?next=${encodeURIComponent(routes.account)}`;
 
 function addressHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: "Billing address", exact: true });
+  return page.getByRole("heading", { name: "Your billing address", exact: true });
 }
 
 function paymentHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: "Pay $99 a month", exact: true });
+  return page.getByRole("heading", { name: "Start your subscription", exact: true });
 }
 
 function confirmingHeading(page: Page): Locator {
@@ -294,10 +295,9 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     });
 
     const named =
-      await test.step("continue to the address, which names the organization", async () => {
+      await test.step("continue to the address, with the organization named after the company", async () => {
         await continueFromTitles(page);
         await expect(addressHeading(page)).toBeVisible();
-        await expect(page.getByText(`For ${TYPED_COMPANY.name}.`)).toBeVisible();
         await expect(page.getByRole("note")).toContainText("starts looking once you subscribe");
         const renamed = await onlyOrganization(founder.apiRequest);
         expect(renamed.name).toBe(TYPED_COMPANY.name);
@@ -404,8 +404,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await test.step("change it, save it, and find it again after Back and a reload", async () => {
         await nameField.fill("Edited product");
         await continueOnboarding(page);
-        await expect(goalsHeading(page)).toBeFocused();
-        await expectSavedStep(founder.apiRequest, organization.id, "goals");
+        await expect(accountsHeading(page)).toBeFocused();
+        await expectSavedStep(founder.apiRequest, organization.id, "accounts");
 
         await page.goBack();
         await expect(nameField).toHaveValue("Edited product");
@@ -413,6 +413,19 @@ test.describe("Paying for a new account (throwaway founder)", () => {
         await page.reload();
         await expect(nameField).toHaveValue("Edited product");
         await continueOnboarding(page);
+      });
+
+      await test.step("add one social account, and leave the others empty", async () => {
+        await page.getByLabel("Company X", { exact: true }).fill("@seeded");
+        await continueOnboarding(page);
+        await expect(goalsHeading(page)).toBeVisible();
+        await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
+          ownAccounts: {
+            companyLinkedinUrl: null,
+            companyXHandle: "seeded",
+            confirmed: ["companyXHandle"],
+          },
+        });
       });
 
       await test.step("choose goals, and pass the address that was already saved", async () => {
@@ -461,6 +474,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await page.reload();
       await continueOnboarding(page);
       await expect(page.getByLabel("Company name", { exact: true })).toHaveValue("Seeded product");
+      await continueOnboarding(page);
+      await expect(accountsHeading(page)).toBeVisible();
       await continueOnboarding(page);
       await chooseGoals(page);
       await expect(removeButton(page, "Studio owner")).toBeVisible();
@@ -584,7 +599,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(page.getByRole("listitem").filter({ hasText: "Sam Hollis" })).toBeVisible();
       await expect(page.getByText("We're still looking.")).toBeVisible();
       await seedProductViaApi(founder.apiRequest, organization.id, "previewed");
-      await expect(page.getByText("Subscribe to get a message")).toBeVisible();
+      await expect(page.getByText("When you subscribe, we write a message")).toBeVisible();
     });
 
     await test.step("reject one with a reason, find it after a reload, and take it back", async () => {

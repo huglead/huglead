@@ -8,7 +8,7 @@ export function OnboardingExclusionsStep(props: Readonly<OnboardingTargetingStep
   return (
     <OnboardingTargetingStep
       {...props}
-      description="We skip posts and people that mention these companies or words."
+      description="Add companies or words you want to avoid. We skip people and posts that mention them."
       fields={["exclusions"]}
       heading="Who should we skip?"
       step="exclusions"

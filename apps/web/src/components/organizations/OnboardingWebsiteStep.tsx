@@ -40,17 +40,19 @@ export function OnboardingWebsiteStep({
   );
   const isBuilding = isReadingWebsite(product);
   const wasBuilding = useRef(isBuilding);
+  const [filledInBefore] = useState(start.filledInAt);
+  const isFilledIn = start.filledInAt !== null && start.filledInAt !== filledInBefore;
   const isAnalyzing = isBuilding || start.analyzing;
 
   useOnboardingStepViewed("website", organizationId);
 
   useEffect(() => {
-    if (wasBuilding.current && !isBuilding && !start.filledIn) {
+    if (wasBuilding.current && !isBuilding && !isFilledIn) {
       onContinue?.();
     }
 
     wasBuilding.current = isBuilding;
-  }, [isBuilding, onContinue, start.filledIn]);
+  }, [isBuilding, isFilledIn, onContinue]);
 
   return (
     <OnboardingStepShell

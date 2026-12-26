@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
+import { UpdateProductBodySchema } from "@huglead/shared/validators";
+import { useSearchParams } from "next/navigation";
 import { act, createElement, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OnboardingSteps } from "../../src/components/organizations/OnboardingSteps";
-import type { OnboardingStart } from "../../src/hooks/useOnboardingStart";
-import { buttonNamed, click, mount, unmountAll } from "../support/dom";
+import { useOnboardingStart, type OnboardingStart } from "../../src/hooks/useOnboardingStart";
+import { buttonNamed, click, mount, typeInto, unmountAll } from "../support/dom";
 import { leadPreviewFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
@@ -62,7 +64,7 @@ const START: OnboardingStart = {
   analyze: vi.fn(),
   analyzing: false,
   fillIn: vi.fn(),
-  filledIn: false,
+  filledInAt: null,
   endHandOver: vi.fn(),
   handedOver: false,
   handOver: vi.fn(),
@@ -71,15 +73,27 @@ const START: OnboardingStart = {
   website: null,
 };
 
-function Page() {
+interface PageProps {
+  start?: OnboardingStart;
+}
+
+function Page({ start = START }: Readonly<PageProps>) {
+  // The real page reads the address above the product, so a new address always meets a fresh product.
+  useSearchParams();
+
   return createElement(OnboardingSteps, {
     address: null,
     onActivationPending: vi.fn(),
     organization: ORGANIZATION,
     product: useStoredProduct(),
     returnPath: null,
-    start: START,
+    start,
   });
+}
+
+function PageWithStart() {
+  const start = useOnboardingStart({ organizationId: ORGANIZATION_ID, returnPath: null });
+  return createElement(Page, { start });
 }
 
 function openPage(product: ProductDto, startPreview: () => Promise<unknown>) {
@@ -128,7 +142,7 @@ describe("the notice that there are no leads before paying", () => {
   it("goes away once the start that seemed to fail turns out to have worked", async () => {
     const api = openPage(REVIEWED, () => Promise.resolve(undefined));
     await choose("Confirm and preview leads");
-    expect(heading()).toBe("Billing address");
+    expect(heading()).toBe("Your billing address");
     expect(document.body.textContent).toContain(NO_PREVIEW);
 
     await api.store(PREVIEWED);
@@ -136,7 +150,7 @@ describe("the notice that there are no leads before paying", () => {
     expect(heading()).toBe("We couldn't search for leads");
     await choose("Continue to payment");
 
-    expect(heading()).toBe("Billing address");
+    expect(heading()).toBe("Your billing address");
     expect(document.body.textContent).not.toContain(NO_PREVIEW);
   });
 
@@ -145,7 +159,7 @@ describe("the notice that there are no leads before paying", () => {
     await settle();
     await choose("Try again");
 
-    expect(heading()).toBe("Billing address");
+    expect(heading()).toBe("Your billing address");
     expect(document.body.textContent).toContain(NO_PREVIEW);
   });
 });
@@ -159,9 +173,178 @@ describe("the progress bar", () => {
 
   it("says how far the setup is, and moves on with the step", async () => {
     openPage(REVIEWED, () => Promise.resolve({ status: "refused" }));
-    expect(shownProgress()).toEqual(["Onboarding progress", "10", "13"]);
+    expect(shownProgress()).toEqual(["Onboarding progress", "11", "14"]);
 
     await choose("Confirm and preview leads");
-    expect(shownProgress()).toEqual(["Onboarding progress", "12", "13"]);
+    expect(shownProgress()).toEqual(["Onboarding progress", "13", "14"]);
+  });
+});
+
+describe("the company profile and the social accounts", () => {
+  const FOUND = {
+    companyLinkedinUrl: "https://linkedin.com/company/acme",
+    companyXHandle: "acme",
+    personalLinkedinUrl: null,
+    personalXHandle: null,
+  };
+  const ANALYZED: ProductDto = {
+    ...productFixture({
+      description: "Reminds late payers",
+      industry: "Software",
+      keyFeatures: ["Automatic reminders"],
+      name: "Acme",
+      ownAccounts: { ...FOUND, confirmed: [] },
+      status: "ready",
+      website: "https://acme.example",
+    }),
+    onboardingStep: "profile",
+  };
+
+  function field(id: string): HTMLInputElement {
+    const found = document.getElementById(id);
+
+    if (!(found instanceof HTMLInputElement)) {
+      throw new Error(`No field "${id}"`);
+    }
+
+    return found;
+  }
+
+  function openForms(product: ProductDto = ANALYZED) {
+    let stored = product;
+    window.history.replaceState(null, "", "/onboarding?step=profile");
+    const api = createProductApi(product, {
+      "PATCH product": (body) => {
+        const { ownAccounts, ...changes } = UpdateProductBodySchema.parse(body);
+        stored = {
+          ...stored,
+          ...changes,
+          ownAccounts: { ...stored.ownAccounts, ...ownAccounts },
+        };
+        return Promise.resolve(stored);
+      },
+    });
+    mount(createElement(api.Provider, null, createElement(Page)));
+
+    return {
+      saves: () => api.calls.filter(({ name }) => name === "PATCH product").map(({ body }) => body),
+    };
+  }
+
+  it("saves found accounts only from their own step, never with the profile", async () => {
+    const api = openForms();
+    expect(heading()).toBe("Check your company profile");
+    await choose("Continue");
+
+    expect(api.saves()).toHaveLength(1);
+    expect(api.saves()[0]).not.toHaveProperty("ownAccounts");
+    expect(heading()).toBe("Add your social accounts");
+    expect(field("company-companyXHandle").value).toBe("acme");
+
+    typeInto(field("company-companyXHandle"), " ");
+    typeInto(field("company-personalXHandle"), "@jane");
+    await choose("Continue");
+
+    expect(api.saves()[1]).toEqual({
+      ownAccounts: { ...FOUND, companyXHandle: null, personalXHandle: "jane" },
+    });
+    expect(heading()).toBe("What do you want from your leads?");
+  });
+
+  it("keeps a typed account on the way back to the profile, and refuses one it can't read", async () => {
+    const api = openForms();
+    await choose("Continue");
+    typeInto(field("company-personalLinkedinUrl"), "https://linkedin.com/company/acme");
+    await choose("Back");
+    await choose("Continue");
+    expect(field("company-personalLinkedinUrl").value).toBe("https://linkedin.com/company/acme");
+
+    await choose("Continue");
+
+    expect(heading()).toBe("Add your social accounts");
+    expect(document.body.textContent).toContain("Use a profile");
+    expect(api.saves().filter((body) => JSON.stringify(body).includes("ownAccounts"))).toEqual([]);
+  });
+
+  it("says a profile was found on the website, unless the person typed it", async () => {
+    openForms();
+    expect(document.body.textContent).toContain("what we found on your website");
+    unmountAll();
+
+    openForms({ ...ANALYZED, description: null });
+    const description = document.querySelector("textarea");
+
+    if (description === null) {
+      throw new Error("No description field");
+    }
+
+    typeInto(description, "We chase late payers");
+    await choose("Continue");
+    await choose("Back");
+
+    expect(heading()).toBe("Check your company profile");
+    expect(document.body.textContent).not.toContain("what we found on your website");
+  });
+
+  it("marks a required field for the eye and for a screen reader, outside its name", () => {
+    openForms();
+    const [name] = field("company-name").labels ?? [];
+
+    expect(name?.textContent).toBe("Company name");
+    expect(name?.parentElement?.querySelector("[aria-hidden]")?.textContent).toBe("*");
+    expect(field("company-name").getAttribute("aria-required")).toBe("true");
+    expect(field("company-social-proof").getAttribute("aria-required")).not.toBe("true");
+    expect(document.body.textContent).not.toContain("Optional");
+  });
+});
+
+describe("an agent's analysis of the website", () => {
+  const BY_HAND = productFixture({ onboardingStep: "profile" });
+  const READING: ProductDto = {
+    ...BY_HAND,
+    onboardingStep: "website",
+    status: "building",
+    website: "https://acme.example",
+  };
+  const READ: ProductDto = {
+    ...READING,
+    description: "Reminds late payers",
+    industry: "Software",
+    keyFeatures: ["Automatic reminders"],
+    name: "Acme",
+    status: "ready",
+  };
+
+  async function openWebsite(product: ProductDto) {
+    window.history.replaceState(null, "", "/onboarding?step=website");
+    const api = createProductApi(product, { "POST manual": () => Promise.resolve(BY_HAND) });
+    mount(createElement(api.Provider, null, createElement(PageWithStart)));
+    await settle();
+
+    return api;
+  }
+
+  it("leads to the profile, also after the person had first gone on without a website", async () => {
+    const api = await openWebsite(productFixture({ onboardingStep: "website" }));
+    await choose("I don't have a website");
+    expect(heading()).toBe("Describe your company");
+    await choose("Back");
+    expect(heading()).toBe("Start with your website");
+
+    await api.store(READING);
+    await settle();
+    expect(document.body.textContent).toContain("Analyzing acme.example");
+    await api.store(READ);
+    await settle();
+
+    expect(heading()).toBe("Check your company profile");
+  });
+
+  it("is not called a failure when the person fills in the profile instead of waiting", async () => {
+    await openWebsite(READING);
+    await choose("Fill it in yourself");
+
+    expect(heading()).toBe("Describe your company");
+    expect(document.querySelector("[role=alert]")).toBeNull();
   });
 });
