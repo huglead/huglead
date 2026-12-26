@@ -55,29 +55,31 @@ test.describe("landing page", () => {
     ).toBeVisible();
   });
 
-  test("a tapped question joins the chat with its answer and leaves the row below", async ({
-    page,
-  }) => {
-    await page.goto(routes.home);
+  test(
+    "a tapped question joins the chat with its answer and leaves the row below",
+    { tag: "@browsers" },
+    async ({ page }) => {
+      await page.goto(routes.home);
 
-    const faq = page.getByRole("region", { name: "Questions to ask before you sign up" });
-    const chat = faq.getByRole("list").first();
-    const assistants = faq.getByRole("button", { name: "Which assistants can I use?" });
-    const cost = faq.getByRole("button", { name: "What does it cost?" });
-    await expect(chat.getByRole("heading")).toHaveCount(3);
-    await expectHydrated(assistants, "the first question to ask");
+      const faq = page.getByRole("region", { name: "Questions to ask before you sign up" });
+      const chat = faq.getByRole("list").first();
+      const assistants = faq.getByRole("button", { name: "Which assistants can I use?" });
+      const cost = faq.getByRole("button", { name: "What does it cost?" });
+      await expect(chat.getByRole("heading")).toHaveCount(3);
+      await expectHydrated(assistants, "the first question to ask");
 
-    await assistants.click();
-    await expect(chat.getByRole("heading")).toHaveCount(4);
-    await expect(chat.getByRole("heading").last()).toHaveText("Which assistants can I use?");
-    await expect(chat.getByText("Claude, ChatGPT, the Gemini app")).toBeVisible();
-    await expect(assistants).toHaveCount(0);
-    await expect(cost).toBeFocused();
+      await assistants.click();
+      await expect(chat.getByRole("heading")).toHaveCount(4);
+      await expect(chat.getByRole("heading").last()).toHaveText("Which assistants can I use?");
+      await expect(chat.getByText("Claude, ChatGPT, the Gemini app")).toBeVisible();
+      await expect(assistants).toHaveCount(0);
+      await expect(cost).toBeFocused();
 
-    await page.keyboard.press("Enter");
-    await expect(chat.getByRole("heading").last()).toHaveText("What does it cost?");
-    await expect(faq.getByRole("button", { name: "Is Huglead open source?" })).toBeFocused();
-  });
+      await page.keyboard.press("Enter");
+      await expect(chat.getByRole("heading").last()).toHaveText("What does it cost?");
+      await expect(faq.getByRole("button", { name: "Is Huglead open source?" })).toBeFocused();
+    },
+  );
 
   test("gives every element its own id, so each logo finds its own mask", async ({ page }) => {
     await page.goto(routes.home);
@@ -207,39 +209,41 @@ test.describe("landing page", () => {
     },
   );
 
-  test("the connect menu answers the keyboard and leads to an assistant's steps", async ({
-    page,
-  }) => {
-    await page.goto(routes.home);
+  test(
+    "the connect menu answers the keyboard and leads to an assistant's steps",
+    { tag: "@browsers" },
+    async ({ page }) => {
+      await page.goto(routes.home);
 
-    const button = heroConnectButton(page);
-    const menu = page.getByRole("menu", { name: "Connect Huglead" });
-    const row = (name: string) => menu.getByRole("menuitem", { name });
+      const button = heroConnectButton(page);
+      const menu = page.getByRole("menu", { name: "Connect Huglead" });
+      const row = (name: string) => menu.getByRole("menuitem", { name });
 
-    await test.step("open it with the down arrow and close it with Escape", async () => {
-      await button.press("ArrowDown");
-      await expect(row("Claude")).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(menu).toHaveCount(0);
-      await expect(button).toBeFocused();
-    });
+      await test.step("open it with the down arrow and close it with Escape", async () => {
+        await button.press("ArrowDown");
+        await expect(row("Claude")).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+        await expect(button).toBeFocused();
+      });
 
-    await test.step("move through the rows", async () => {
-      await page.keyboard.press("Enter");
-      await expect(row("Claude")).toBeFocused();
-      await page.keyboard.press("ArrowUp");
-      await expect(row("Copy prompt for another agent")).toBeFocused();
-      await page.keyboard.press("Home");
-      await page.keyboard.press("ArrowDown");
-      await expect(row("ChatGPT")).toBeFocused();
-    });
+      await test.step("move through the rows", async () => {
+        await page.keyboard.press("Enter");
+        await expect(row("Claude")).toBeFocused();
+        await page.keyboard.press("ArrowUp");
+        await expect(row("Copy prompt for another agent")).toBeFocused();
+        await page.keyboard.press("Home");
+        await page.keyboard.press("ArrowDown");
+        await expect(row("ChatGPT")).toBeFocused();
+      });
 
-    await test.step("choose ChatGPT", async () => {
-      await page.keyboard.press("Enter");
-      await expect(page).toHaveURL(`${routes.connect}#chatgpt`);
-      await expect(tabPanel(page, "ChatGPT")).toBeVisible();
-    });
-  });
+      await test.step("choose ChatGPT", async () => {
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(`${routes.connect}#chatgpt`);
+        await expect(tabPanel(page, "ChatGPT")).toBeVisible();
+      });
+    },
+  );
 
   test("the connect menu copies a prompt for an agent that is not on the list", async ({
     context,
@@ -490,6 +494,12 @@ test.describe("public pages, signed in", () => {
       await expect(
         header.getByRole("link", { name: /^(?:log in|sign in|sign up|get started)$/iu }),
       ).toHaveCount(0);
+
+      await test.step("reload without an answer about the session", async () => {
+        await page.route("**/api/auth/get-session*", (route) => route.abort());
+        await page.reload();
+        await expect(header.getByRole("link", { name: "Account" })).toBeVisible();
+      });
     });
   }
 });

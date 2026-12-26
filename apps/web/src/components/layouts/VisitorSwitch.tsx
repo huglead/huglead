@@ -9,7 +9,12 @@ interface VisitorSwitchProps {
 }
 
 export function VisitorSwitch({ signedIn, signedOut }: Readonly<VisitorSwitchProps>) {
-  const { isAuthenticated } = useVisitorSession();
+  useVisitorSession();
 
-  return isAuthenticated ? signedIn : signedOut;
+  return (
+    <>
+      <span className="contents in-data-signed-in:hidden">{signedOut}</span>
+      <span className="hidden in-data-signed-in:contents">{signedIn}</span>
+    </>
+  );
 }
