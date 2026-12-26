@@ -1,0 +1,25 @@
+apps/web/src/lib/competitor-draft.ts
+  s_c8ce0f90135e56::t_fec69d948e1f49 59-61,64,66-67
+apps/web/tests/unit/competitor-draft.test.ts
+  s_c8ce0f90135e56::t_b09260c5e91707 28,97-99,101-119,121-122,146-156
+packages/shared/src/utils/competitor-logo.util.ts
+  s_c8ce0f90135e56::t_182980cb0e4bf2 5-6,11-14,16
+packages/shared/tests/utils/competitor-logo.util.test.ts
+  s_c8ce0f90135e56::t_e61fbf39d80e4a 11-13,20-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62dcd838d8630e91307f7cbf35a63bd9c73a9e82",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
