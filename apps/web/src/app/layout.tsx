@@ -7,6 +7,7 @@ import { InlineScript } from "../components/InlineScript";
 import { clientEnv } from "../env/client";
 import { brandDescription, brandTitle } from "../lib/brand";
 import { sidebarCollapsedScript } from "../lib/sidebar-collapsed";
+import { signedInScript } from "../lib/signed-in-flag";
 import { openGraphImages } from "../lib/site-url";
 import { geistSans } from "./fonts";
 import "./globals.css";
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <InlineScript html={sidebarCollapsedScript} />
+        <InlineScript html={signedInScript} />
       </head>
 
       <body>
