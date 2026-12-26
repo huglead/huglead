@@ -1,0 +1,37 @@
+apps/web/src/app/layout.tsx
+  s_c8ce0f90135e56::t_d2c7733c95bc35 10,42
+apps/web/src/components/layouts/VisitorSwitch.tsx
+  s_c8ce0f90135e56::t_38cdd595981918 12,14-19
+apps/web/src/hooks/useVisitorSession.ts
+  s_c8ce0f90135e56::t_23ae567a1ac9a4 7,14,23-25,34,42
+apps/web/src/lib/pre-paint-flag.ts
+  s_c8ce0f90135e56::t_eab15814afa7dc 1-9
+apps/web/src/lib/sidebar-collapsed.ts
+  s_c8ce0f90135e56::t_2df419448e0ccd 1,6-9
+apps/web/src/lib/signed-in-flag.ts
+  s_c8ce0f90135e56::t_9a89bae3fbe427 1-17
+apps/web/src/lib/storage-keys.ts
+  s_c8ce0f90135e56::t_e102133366f71e 6
+apps/web/tests/landing.spec.ts
+  s_c8ce0f90135e56::t_b5066826c724f2 58-62,64-82,212-216,218-246
+apps/web/tests/unit/signed-in-flag.test.ts
+  s_c8ce0f90135e56::t_f6c6a023ab4730 1-28
+packages/shared/src/changelog/2026-12-25-onboarding-lead-preview.ts
+  s_c8ce0f90135e56::t_ca6eb0909616fa 5,7,10,14,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ec1905ed7e3c1807083150d6d494f48d86a45da",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
