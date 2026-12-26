@@ -11,6 +11,16 @@ vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
+function rival(name: string) {
+  return {
+    domain: `${name.toLowerCase()}.example`,
+    linkedinUrl: null,
+    logoUrl: null,
+    name,
+    xHandle: null,
+  };
+}
+
 const PRODUCT = productFixture({ status: "ready", targetTitles: ["Owner"] });
 
 let form: TargetingForm;
@@ -110,6 +120,37 @@ describe("useTargetingDraft", () => {
       { targetTitles: ["Baker", "Chef"] },
     ]);
     expect(form.values.targetTitles).toEqual(["Baker", "Chef"]);
+  });
+
+  it("sends an edited competitor along with what an agent did to the others since", async () => {
+    const [acme, globex, hooli] = [rival("Acme"), rival("Globex"), rival("Hooli")];
+    const edited = { ...acme, xHandle: "acme" };
+    const moved = { ...globex, linkedinUrl: "https://linkedin.com/company/globex" };
+    const api = openForm(saved);
+    await api.store({ ...PRODUCT, competitors: [acme, globex, hooli] });
+
+    act(() => form.change({ competitors: [edited, globex, hooli] }));
+    await api.store({ ...PRODUCT, competitors: [acme, moved, rival("Initech")] });
+    expect(form.values.competitors).toEqual([edited, moved, rival("Initech")]);
+    act(() => form.change({ competitors: [...form.values.competitors, rival("Umbrella")] }));
+    await act(() => form.save(["competitors"]));
+
+    expect(api.calls.map(({ body }) => body)).toEqual([
+      { competitors: [edited, moved, rival("Initech"), rival("Umbrella")] },
+    ]);
+  });
+
+  it("lets go of an edited competitor once an agent stored the same", async () => {
+    const edited = { ...rival("Acme"), xHandle: "acme" };
+    const api = openForm(saved);
+    await api.store({ ...PRODUCT, competitors: [rival("Acme"), rival("Globex")] });
+
+    act(() => form.change({ competitors: [edited, rival("Globex")] }));
+    await api.store({ ...PRODUCT, competitors: [edited, rival("Hooli")] });
+    await api.store({ ...PRODUCT, competitors: [rival("Acme")] });
+
+    expect(form.isEdited).toBe(false);
+    expect(form.values.competitors).toEqual([rival("Acme")]);
   });
 
   it("sends a field that is always saved, also when nothing was changed", async () => {

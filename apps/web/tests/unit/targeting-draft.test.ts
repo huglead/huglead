@@ -198,7 +198,11 @@ describe("a suggestion in the draft", () => {
   });
 
   it("keeps other changes when it is taken back", () => {
-    const changed = withChanges(suggested, { exclusions: [], targetTitles: ["Chef", "Baker"] });
+    const changed = withChanges(
+      suggested,
+      { exclusions: [], targetTitles: ["Chef", "Baker"] },
+      STORED,
+    );
 
     expect(withoutSuggestion(changed)).toEqual({
       typed: held.typed,
@@ -208,11 +212,11 @@ describe("a suggestion in the draft", () => {
 
   it("is forgotten once it was saved, or once nothing of it is left", () => {
     const saved = withoutSaved(suggested, suggested, ["targetIndustries", "targetTitles"]);
-    const emptied = withChanges(suggested, { targetIndustries: [], targetTitles: [] });
+    const emptied = withChanges(suggested, { targetIndustries: [], targetTitles: [] }, STORED);
 
     expect(saved.replaced).toBeUndefined();
     expect(emptied.replaced).toBeUndefined();
-    expect(withChanges(emptied, { targetTitles: ["Lawyer"] }).replaced).toBeUndefined();
+    expect(withChanges(emptied, { targetTitles: ["Lawyer"] }, STORED).replaced).toBeUndefined();
   });
 });
 

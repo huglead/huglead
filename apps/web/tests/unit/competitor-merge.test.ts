@@ -1,0 +1,128 @@
+import { productLimits } from "@huglead/shared/constants";
+import { UpdateProductBodySchema } from "@huglead/shared/validators";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { mergedCompetitors, openedIndex } from "../../src/lib/competitor-merge";
+import { NO_COMPETITOR, type Competitor } from "../../src/lib/competitors";
+
+function company(name: string): Competitor {
+  const key = name.toLowerCase();
+  return {
+    domain: `${key}.example`,
+    linkedinUrl: `https://linkedin.com/company/${key}`,
+    logoUrl: null,
+    name,
+    xHandle: null,
+  };
+}
+
+const NAMED: Competitor = {
+  ...NO_COMPETITOR,
+  linkedinUrl: "https://linkedin.com/company/globex",
+  name: "Globex",
+};
+const NAMESAKE: Competitor = {
+  ...NO_COMPETITOR,
+  linkedinUrl: "https://linkedin.com/company/globex-print",
+  name: "Globex",
+};
+
+describe("openedIndex", () => {
+  const opened = { among: [NAMED, NAMESAKE], stored: NAMED };
+
+  it("finds the row by its link when it was renamed and moved elsewhere", () => {
+    expect(openedIndex([NAMESAKE, { ...NAMED, name: "Globex Corp" }], opened)).toBe(1);
+  });
+
+  it("finds the row when its only link was corrected elsewhere", () => {
+    const corrected = { ...NAMED, linkedinUrl: "https://linkedin.com/company/globex-hq" };
+
+    expect(openedIndex([NAMESAKE, corrected], opened)).toBe(1);
+  });
+
+  it("finds no row when it was removed, even if another has its name", () => {
+    const unlinked = { ...NO_COMPETITOR, name: "Globex" };
+
+    expect(openedIndex([NAMESAKE], opened)).toBe(-1);
+    expect(openedIndex([unlinked], { among: [NAMED, unlinked], stored: NAMED })).toBe(-1);
+  });
+
+  it("finds no row for a new competitor", () => {
+    expect(openedIndex([NAMED], { among: [], stored: null })).toBe(-1);
+  });
+});
+
+describe("mergedCompetitors", () => {
+  const BEFORE = [company("Acme"), company("Globex"), company("Hooli")];
+  const action = fc.constantFrom("change", "keep", "remove");
+  const side = fc.record({
+    actions: fc.tuple(action, action, action),
+    adds: fc.boolean(),
+  });
+
+  function done(
+    row: Competitor,
+    chosen: "change" | "keep" | "remove",
+    changes: Partial<Competitor>,
+  ): Competitor[] {
+    return chosen === "remove" ? [] : [chosen === "change" ? { ...row, ...changes } : row];
+  }
+
+  it("keeps what each side did, and the person's word on the rows they touched", () => {
+    fc.assert(
+      fc.property(side, side, (person, agent) => {
+        const mine = (row: Competitor, index: number) =>
+          done(row, person.actions[index] ?? "keep", { name: `${row.name} by hand` });
+        const theirs = (row: Competitor, index: number) =>
+          done(row, agent.actions[index] ?? "keep", { domain: null, xHandle: "agent" });
+        const typed = person.adds ? [company("Initech")] : [];
+        const sent = agent.adds ? [company("Umbrella")] : [];
+        const isKept = (index: number) => person.actions[index] === "keep";
+
+        const merged = mergedCompetitors([...BEFORE.flatMap(mine), ...typed], BEFORE, [
+          ...BEFORE.flatMap(theirs),
+          ...sent,
+        ]);
+
+        expect(merged).toEqual([
+          ...BEFORE.flatMap((row, index) =>
+            isKept(index) ? theirs(row, index) : mine(row, index),
+          ),
+          ...typed,
+          ...sent,
+        ]);
+      }),
+    );
+  });
+
+  it("keeps one row of a company that both added or moved to, as the person has it", () => {
+    const [acme, globex] = [company("Acme"), company("Globex")];
+    const typed = { ...company("Initech"), xHandle: "initech" };
+    const moved = { ...globex, domain: "initech.example" };
+
+    expect(mergedCompetitors([acme, typed], [acme], [acme, company("Initech")])).toEqual([
+      acme,
+      typed,
+    ]);
+    expect(mergedCompetitors([globex, typed], [globex], [moved])).toEqual([typed]);
+  });
+
+  it("does not bring a removed row back under a namesake", () => {
+    const unlinked = { ...NO_COMPETITOR, name: "Globex" };
+    const typed = company("Initech");
+
+    expect(mergedCompetitors([NAMED, unlinked, typed], [NAMED, unlinked], [unlinked])).toEqual([
+      unlinked,
+      typed,
+    ]);
+  });
+
+  it("can always be saved, and never drops a row of the person to fit", () => {
+    const max = productLimits.competitors.MAX_ITEMS;
+    const mine = ["One", "Two", "Three", "Four", "Five", "Six"].slice(0, max).map(company);
+    const merged = mergedCompetitors(mine, mine.slice(1), [...mine.slice(1), company("Seven")]);
+
+    expect(merged).toEqual(mine);
+    expect(UpdateProductBodySchema.safeParse({ competitors: merged }).success).toBe(true);
+  });
+});

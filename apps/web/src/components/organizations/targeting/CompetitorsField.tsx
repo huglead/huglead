@@ -6,7 +6,8 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import { Button, Presence, Text } from "@huglead/ui";
 import { useId, useRef, useState } from "react";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
-import { competitorIndex, type Competitor } from "../../../lib/competitors";
+import { openedIndex, type OpenedCompetitor } from "../../../lib/competitor-merge";
+import type { Competitor } from "../../../lib/competitors";
 import { limitNotice } from "../../../lib/typed-values";
 import { LabeledGroup } from "../../forms/LabeledGroup";
 import { CompetitorDialog } from "./CompetitorDialog";
@@ -14,9 +15,8 @@ import { CompetitorList } from "./CompetitorList";
 
 const { MAX_ITEMS } = productLimits.competitors;
 
-interface OpenedDialog {
+interface OpenedDialog extends OpenedCompetitor {
   id: number;
-  stored: Competitor | null;
 }
 
 interface CompetitorsFieldProps {
@@ -42,13 +42,14 @@ export function CompetitorsField({
   const [opened, setOpened] = useState<OpenedDialog | null>(null);
   const [notice, setNotice] = useState("");
   const isFull = competitors.length >= MAX_ITEMS;
-  const openedIndex = opened?.stored == null ? -1 : competitorIndex(competitors, opened.stored);
+  const editedIndex = opened === null ? -1 : openedIndex(competitors, opened);
 
-  const open = (stored: Competitor | null) => setOpened({ id: (lastId.current += 1), stored });
+  const open = (stored: Competitor | null) =>
+    setOpened({ among: competitors, id: (lastId.current += 1), stored });
 
   const handleSave = (competitor: Competitor) => {
-    const isNew = openedIndex === -1;
-    const index = isNew ? competitors.length : openedIndex;
+    const isNew = editedIndex === -1;
+    const index = isNew ? competitors.length : editedIndex;
     change({ competitors: competitors.toSpliced(index, 1, competitor) });
     saved.current = { index, notice: `${isNew ? "Added" : "Changed"} ${competitor.name}` };
     setOpened(null);
@@ -125,9 +126,9 @@ export function CompetitorsField({
             onClosed={handleClosed}
             onSave={handleSave}
             organizationId={organizationId}
-            others={competitors.filter((_competitor, index) => index !== openedIndex)}
+            others={competitors.filter((_competitor, index) => index !== editedIndex)}
             own={product}
-            stored={opened.stored}
+            stored={competitors[editedIndex] ?? opened.stored}
           />
         )}
       </Presence>

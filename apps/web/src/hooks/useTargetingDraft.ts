@@ -100,7 +100,7 @@ export function useTargetingDraft({
   return {
     change: (changes) => {
       setProblem(null);
-      setDraft((current) => withChanges(current, changes));
+      setDraft((current) => withChanges(current, changes, stored));
     },
     clear,
     draft,
