@@ -1,0 +1,25 @@
+apps/web/src/components/organizations/targeting/KeywordsField.tsx
+  s_c8ce0f90135e56::t_a3a349c88326c2 35
+apps/web/src/components/organizations/targeting/TargetTitlesField.tsx
+  s_c8ce0f90135e56::t_ad09bad4979274 14
+apps/web/tests/organization-settings.spec.ts
+  s_c8ce0f90135e56::t_278e0267b5fd0e 585
+apps/web/tests/unit/targeting-settings.test.ts
+  s_c8ce0f90135e56::t_9f77e9f6fa1060 537
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c869777a29adee1edd28926f16c6173fdfca1be5",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
