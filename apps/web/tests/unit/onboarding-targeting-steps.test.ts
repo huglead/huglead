@@ -665,6 +665,41 @@ describe("the competitors step", () => {
     expect(button.getAttribute("aria-disabled")).not.toBe("true");
   });
 
+  it("saves to the opened company, wherever an agent's changes moved it to", async () => {
+    const product = { ...WRITTEN, competitors: [GLOBEX, INITECH] };
+    const hooli = { ...EMPTY, name: "Hooli" };
+    const api = openStep(OnboardingCompetitorsStep, product);
+    click(buttonNamed("Edit Globex"));
+    typeInto(labelledInput("X"), "@globex");
+
+    await api.store({ ...product, competitors: [hooli, INITECH, GLOBEX] });
+    expect(byRole("dialog")[0]).toContain("Edit Globex");
+    await leaveDialog("Save");
+    expect(chosen()).toEqual(["Hooli", "Initech", "Globex"]);
+    await submit();
+
+    expect(api.saves()).toEqual([
+      { competitors: [hooli, INITECH, { ...GLOBEX, xHandle: "globex" }] },
+    ]);
+  });
+
+  it("adds after what an agent added in the meantime, also when the opened one is gone", async () => {
+    const product = { ...WRITTEN, competitors: [GLOBEX] };
+    const api = openStep(OnboardingCompetitorsStep, product);
+    click(buttonNamed("Add competitor"));
+    typeInto(labelledInput("Name"), "Hooli");
+    await api.store({ ...product, competitors: [GLOBEX, INITECH] });
+    await leaveDialog("Add");
+    expect(chosen()).toEqual(["Globex", "Initech", "Hooli"]);
+    await submit();
+
+    click(buttonNamed("Edit Globex"));
+    await api.store({ ...product, competitors: [INITECH] });
+    await leaveDialog("Save");
+
+    expect(chosen()).toEqual(["Initech", "Globex"]);
+  });
+
   it("moves the focus to the button when the last company is removed", () => {
     openStep(OnboardingCompetitorsStep, { ...WRITTEN, competitors: [GLOBEX] });
 

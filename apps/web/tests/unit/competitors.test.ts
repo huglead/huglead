@@ -3,6 +3,7 @@ import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  competitorIndex,
   competitorKeys,
   competitorLinks,
   competitorProblems,
@@ -30,6 +31,22 @@ const OWN: OwnCompany = {
   },
   website: "https://www.fernstudio.example/",
 };
+
+describe("competitorIndex", () => {
+  const GROUP: Competitor = { ...EMPTY, name: "Initech", domain: "initech.example" };
+  const LISTED = [GLOBEX, GROUP, INITECH, { ...EMPTY, name: "Hooli" }];
+
+  it.each<[string, Competitor, number]>([
+    ["itself before a namesake", INITECH, 2],
+    ["its page under a new name", { ...INITECH, domain: "initech.test", name: "ITC" }, 2],
+    ["its website under a new name", { ...GLOBEX, name: "Globex Group" }, 0],
+    ["its name once it has a page", { ...EMPTY, name: "Hooli Inc.", xHandle: "hooli" }, 3],
+    ["nothing for a namesake elsewhere", { ...GLOBEX, domain: "globex.test" }, -1],
+    ["nothing for another company", { ...EMPTY, name: "Acme" }, -1],
+  ])("finds %s", (_case, competitor, index) => {
+    expect(competitorIndex(LISTED, competitor)).toBe(index);
+  });
+});
 
 describe("typedCompetitor", () => {
   it.each<[string, Partial<Competitor>]>([

@@ -6,13 +6,18 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import { Button, Presence, Text } from "@huglead/ui";
 import { useId, useRef, useState } from "react";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
-import type { Competitor } from "../../../lib/competitors";
+import { competitorIndex, type Competitor } from "../../../lib/competitors";
 import { limitNotice } from "../../../lib/typed-values";
 import { LabeledGroup } from "../../forms/LabeledGroup";
 import { CompetitorDialog } from "./CompetitorDialog";
 import { CompetitorList } from "./CompetitorList";
 
 const { MAX_ITEMS } = productLimits.competitors;
+
+interface OpenedDialog {
+  id: number;
+  stored: Competitor | null;
+}
 
 interface CompetitorsFieldProps {
   canSearch?: boolean;
@@ -34,15 +39,17 @@ export function CompetitorsField({
   const groupRef = useRef<HTMLDivElement>(null);
   const lastId = useRef(0);
   const saved = useRef<{ index: number; notice: string } | null>(null);
-  const [opened, setOpened] = useState<{ id: number; index: number } | null>(null);
+  const [opened, setOpened] = useState<OpenedDialog | null>(null);
   const [notice, setNotice] = useState("");
   const isFull = competitors.length >= MAX_ITEMS;
+  const openedIndex = opened?.stored == null ? -1 : competitorIndex(competitors, opened.stored);
 
   // A dialog that is still closing never passes its text on to the next one.
-  const open = (index: number) => setOpened({ id: (lastId.current += 1), index });
+  const open = (stored: Competitor | null) => setOpened({ id: (lastId.current += 1), stored });
 
-  const handleSave = (index: number, competitor: Competitor) => {
-    const isNew = index >= competitors.length;
+  const handleSave = (competitor: Competitor) => {
+    const isNew = openedIndex === -1;
+    const index = isNew ? competitors.length : openedIndex;
     change({ competitors: competitors.toSpliced(index, 1, competitor) });
     saved.current = { index, notice: `${isNew ? "Added" : "Changed"} ${competitor.name}` };
     setOpened(null);
@@ -78,7 +85,7 @@ export function CompetitorsField({
         <CompetitorList
           competitors={competitors}
           isReadOnly={isReadOnly}
-          onEdit={open}
+          onEdit={(index) => open(competitors[index] ?? null)}
           onLastRemoved={() => addRef.current?.focus()}
           onRemove={handleRemove}
           product={product}
@@ -91,7 +98,7 @@ export function CompetitorsField({
             color="neutral"
             onClick={() => {
               if (!isFull) {
-                open(competitors.length);
+                open(null);
               }
             }}
             ref={addRef}
@@ -118,11 +125,11 @@ export function CompetitorsField({
             key={opened.id}
             onClose={() => setOpened(null)}
             onClosed={handleClosed}
-            onSave={(competitor) => handleSave(opened.index, competitor)}
+            onSave={handleSave}
             organizationId={organizationId}
-            others={competitors.toSpliced(opened.index, 1)}
+            others={competitors.filter((_competitor, index) => index !== openedIndex)}
             own={product}
-            stored={competitors[opened.index] ?? null}
+            stored={opened.stored}
           />
         )}
       </Presence>

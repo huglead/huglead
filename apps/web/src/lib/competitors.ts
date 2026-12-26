@@ -93,6 +93,22 @@ function isOnlyNamedLike(left: Competitor, right: Competitor): boolean {
   );
 }
 
+// Where a competitor is now, in a list that an agent may have changed since it was read.
+export function competitorIndex(
+  competitors: readonly Competitor[],
+  competitor: Competitor,
+): number {
+  const { domain, linkedinUrl, name } = competitor;
+  const checks: ((known: Competitor) => boolean)[] = [
+    (known) => known.domain === domain && known.linkedinUrl === linkedinUrl && known.name === name,
+    (known) => isSame(linkedinUrl, known.linkedinUrl),
+    (known) => isSame(domain, known.domain),
+    (known) => isOnlyNamedLike(competitor, known),
+  ];
+
+  return checks.map((check) => competitors.findIndex(check)).find((index) => index !== -1) ?? -1;
+}
+
 export type CompetitorField = "linkedin" | "name" | "website" | "x";
 
 export type CompetitorProblems = Readonly<Record<CompetitorField, string | null>>;
