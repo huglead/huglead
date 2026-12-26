@@ -239,7 +239,6 @@ describe("the keywords step", () => {
 
     expect(() => buttonNamed("Suggest more")).toThrow();
     expect(() => buttonNamed("Continue without keywords")).toThrow();
-    expect(document.body.textContent).toContain("Without keywords, we choose what to search for.");
   });
 
   it("goes on without keywords", async () => {

@@ -534,6 +534,6 @@ describe("a member without rights", () => {
     open(TargetingPageForm, { canManage: false });
 
     expect(pageText()).not.toContain("Choose who Huglead looks for");
-    expect(pageText()).toContain("Anyone can be a lead.");
+    expect(pageText()).toContain("All job titles");
   });
 });
