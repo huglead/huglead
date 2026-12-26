@@ -121,6 +121,19 @@ function handToAgent(page: Page): Locator {
   return page.getByRole("button", { name: "Let your AI agent do it", exact: true });
 }
 
+function agentMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "Let your AI agent do it", exact: true });
+}
+
+async function copySetupPrompt(page: Page): Promise<string> {
+  await agentMenu(page).getByRole("menuitem", { name: "Copy setup prompt", exact: true }).click();
+  await expect(
+    agentMenu(page).getByRole("menuitem", { name: "Copied", exact: true }),
+  ).toBeVisible();
+
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
 async function expectSetupOf(page: Page, organizationId: string): Promise<void> {
   await expectOnboardingStep(page, organizationId, "website");
   await expect(websiteHeading(page)).toBeVisible();
@@ -609,12 +622,10 @@ test.describe("Paying for a new account (throwaway founder)", () => {
 
     await test.step("copy the prompt, whose guide anyone can read", async () => {
       await handToAgent(page).click();
-      await expect(
-        page.getByRole("heading", { name: "Hand the setup to your AI agent", exact: true }),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "Copy prompt" }).click();
-      await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      const claude = agentMenu(page).getByRole("menuitem", { name: "Claude" });
+      await expect(claude).toBeFocused();
+      await expect(claude).toHaveAttribute("href", `${routes.connect}#claude`);
+      expect(await copySetupPrompt(page)).toBe(
         `Set up Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
       );
 
@@ -625,10 +636,12 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await guest.dispose();
     });
 
-    await test.step("change my mind and back", async () => {
-      await page.getByRole("button", { name: "Do it here instead", exact: true }).click();
-      await expect(page.getByLabel("Website", { exact: true })).toBeVisible();
-      await handToAgent(page).click();
+    await test.step("close the menu, and open it again", async () => {
+      await page.keyboard.press("Escape");
+      await expect(agentMenu(page)).toHaveCount(0);
+      await expect(handToAgent(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(agentMenu(page)).toBeVisible();
     });
 
     await test.step("the page shows the agent's analysis, then the profile", async () => {
@@ -657,21 +670,31 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("hands a second company to an AI agent, which gets told which one it is", async () => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const first = await createSubjectOrganization(founder, founder.tag, { label: "First" });
     await page.goto(routes.onboardingNewOrganization);
     await handToAgent(page).click();
-    await expect(page.getByText("Set up Untitled (org-")).toBeVisible();
+    await expect(websiteHeading(page)).toBeVisible();
+    const prompt = await copySetupPrompt(page);
 
     const organizations = await listOrganizations(founder.apiRequest);
     const started = organizations.find(({ id }) => id !== first.id);
-    await expect(
-      page.getByText(
-        `Set up Untitled (${started?.slug}) on Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expectOnboardingStep(page, started?.id ?? "", "website");
+    const startedId = started?.id ?? "";
     expect(organizations).toHaveLength(2);
+    expect(prompt).toBe(
+      `Set up Untitled (${started?.slug}) on Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
+    );
+    await expectOnboardingStep(page, startedId, "website");
+
+    await test.step("follow the agent to the profile, and find the menu closed on the way back", async () => {
+      await seedProductViaApi(founder.apiRequest, startedId, "analyzing");
+      await expect(page.getByRole("status").filter({ hasText: "Analyzing" })).toBeVisible();
+      await seedProductViaApi(founder.apiRequest, startedId, "analyzed");
+      await expect(page.getByLabel("Company name", { exact: true })).toHaveValue("Seeded product");
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(handToAgent(page)).toBeVisible();
+      await expect(agentMenu(page)).toHaveCount(0);
+    });
   });
 
   test("analyzes a typed website once, and Back offers to continue with its profile", async () => {
@@ -785,10 +808,15 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await createSubjectOrganization(founder, founder.tag, { label: "Second", noPlan: true });
       await page.goto(routes.onboardingNewOrganization);
       await expect(newHeading).toBeVisible();
+      const refusal = page
+        .getByRole("alert")
+        .filter({ hasText: "can't start another organization" });
+      await handToAgent(page).click();
+      await expect(refusal).toBeVisible();
+      await expect(agentMenu(page)).toHaveCount(0);
+      await page.reload();
       await page.getByRole("button", { name: "I don't have a website", exact: true }).click();
-      await expect(
-        page.getByRole("alert").filter({ hasText: "can't start another organization" }),
-      ).toBeVisible();
+      await expect(refusal).toBeVisible();
       expect(await listOrganizations(founder.apiRequest)).toHaveLength(3);
     });
   });

@@ -11,10 +11,11 @@ import { OnboardingErrorStep } from "./OnboardingErrorStep";
 import { OnboardingSetupSkeleton } from "./OnboardingSetupSkeleton";
 import { OnboardingTopBar } from "./OnboardingTopBar";
 
+// The setup opens in place as soon as the organization exists, so its chunk loads along.
 const OnboardingNewOrganization = lazy(() =>
-  import("./OnboardingNewOrganization").then((module) => ({
-    default: module.OnboardingNewOrganization,
-  })),
+  Promise.all([import("./OnboardingNewOrganization"), import("./OnboardingSetup")]).then(
+    ([module]) => ({ default: module.OnboardingNewOrganization }),
+  ),
 );
 
 const OnboardingSetup = lazy(() =>

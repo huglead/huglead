@@ -26,11 +26,11 @@ export function OnboardingAnalyzing({
     <div className="flex flex-col items-center gap-4">
       <div className="flex flex-col items-center text-center wrap-anywhere" role="status">
         <OnboardingStepLoader label={`Analyzing ${website}…`} />
-        <Text className="text-pretty text-fg-muted">
-          {isOnTime
-            ? "We read your website and write your company profile."
-            : "This is taking longer than usual. You can keep waiting, or fill it in yourself."}
-        </Text>
+        {isOnTime ? null : (
+          <Text className="text-pretty text-fg-muted">
+            This is taking longer than usual. You can keep waiting, or fill it in yourself.
+          </Text>
+        )}
       </div>
       <Button color="neutral" disabled={disabled} onClick={onFillIn} variant="outline">
         Fill it in yourself

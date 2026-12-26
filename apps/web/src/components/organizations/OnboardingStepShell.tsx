@@ -4,14 +4,13 @@ import { ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { Button, cn, Heading, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
-import { LogoTile } from "../LogoTile";
 import { Note } from "../Note";
 import {
   stepCardClassName,
   stepColumnClassName,
   stepHeadingId,
   stepPageClassName,
-  stepTileClassName,
+  stepProgressClassName,
 } from "./onboarding-step.constant";
 import { OnboardingProgress } from "./OnboardingProgress";
 
@@ -52,8 +51,9 @@ export function OnboardingStepShell({
           aside === undefined ? null : "lg:max-w-215",
         )}
       >
-        <LogoTile className={stepTileClassName} />
-        {progress === null ? null : <OnboardingProgress progress={progress} />}
+        <div className={stepProgressClassName}>
+          {progress === null ? null : <OnboardingProgress progress={progress} />}
+        </div>
 
         <Heading
           className={cn(
@@ -70,6 +70,7 @@ export function OnboardingStepShell({
           className={cn(
             "mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-fg-soft",
             "text-pretty max-sm:px-2.5 sm:mb-7 sm:text-base/6 sm:tracking-snug",
+            wide ? "max-w-full" : null,
           )}
         >
           {description}

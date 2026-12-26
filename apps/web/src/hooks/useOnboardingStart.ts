@@ -43,10 +43,11 @@ interface UseOnboardingStartOptions {
 export interface OnboardingStart {
   analyze: (website: string) => void;
   analyzing: boolean;
+  endHandOver: () => void;
   fillIn: (website?: string | null) => void;
   filledIn: boolean;
   handedOver: boolean;
-  handOver: () => void;
+  handOver: (onFailed: () => void) => void;
   pending: boolean;
   refusal: OnboardingRefusal | null;
   website: string | null;
@@ -107,6 +108,7 @@ export function useOnboardingStart({
   const queryClient = useQueryClient();
   const userId = useSessionUser()?.id ?? null;
   const [newOrganizationId] = useState(() => crypto.randomUUID());
+  const [handedOver, setHandedOver] = useState(false);
 
   const { data, isPending, mutate, status, variables } = useMutation<
     StartOutcome,
@@ -179,12 +181,14 @@ export function useOnboardingStart({
   });
 
   const start = useCallback(
-    (request: StartRequest) => {
+    (request: StartRequest, onFailed?: () => void) => {
       mutate(
         { organizationId: currentId, request },
         {
+          onError: onFailed,
           onSuccess: ({ organizationId, product }) => {
             if (organizationId === null) {
+              onFailed?.();
               return;
             }
 
@@ -211,7 +215,15 @@ export function useOnboardingStart({
     [start],
   );
 
-  const handOver = useCallback(() => start({ kind: "agent" }), [start]);
+  const handOver = useCallback(
+    (onFailed: () => void) => {
+      setHandedOver(true);
+      start({ kind: "agent" }, onFailed);
+    },
+    [start],
+  );
+
+  const endHandOver = useCallback(() => setHandedOver(false), []);
 
   const isCurrent = (data?.organizationId ?? variables?.organizationId ?? null) === currentId;
   const request = isCurrent ? variables?.request : undefined;
@@ -220,9 +232,10 @@ export function useOnboardingStart({
   return {
     analyze,
     analyzing: isPending && request?.kind === "analysis",
+    endHandOver,
     fillIn,
     filledIn: status !== "error" && request?.kind === "manual",
-    handedOver: status === "success" && refusal === null && request?.kind === "agent",
+    handedOver,
     handOver,
     pending: isPending,
     refusal,

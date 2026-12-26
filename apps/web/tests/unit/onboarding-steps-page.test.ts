@@ -63,6 +63,7 @@ const START: OnboardingStart = {
   analyzing: false,
   fillIn: vi.fn(),
   filledIn: false,
+  endHandOver: vi.fn(),
   handedOver: false,
   handOver: vi.fn(),
   pending: false,
@@ -146,5 +147,21 @@ describe("the notice that there are no leads before paying", () => {
 
     expect(heading()).toBe("Billing address");
     expect(document.body.textContent).toContain(NO_PREVIEW);
+  });
+});
+
+describe("the progress bar", () => {
+  function shownProgress(): (string | null | undefined)[] {
+    const bar = document.querySelector("[role=progressbar]");
+
+    return ["aria-label", "aria-valuenow", "aria-valuemax"].map((name) => bar?.getAttribute(name));
+  }
+
+  it("says how far the setup is, and moves on with the step", async () => {
+    openPage(REVIEWED, () => Promise.resolve({ status: "refused" }));
+    expect(shownProgress()).toEqual(["Onboarding progress", "10", "13"]);
+
+    await choose("Confirm and preview leads");
+    expect(shownProgress()).toEqual(["Onboarding progress", "12", "13"]);
   });
 });

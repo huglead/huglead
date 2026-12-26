@@ -9,6 +9,6 @@ export const stepPageClassName = cn(
 
 export const stepColumnClassName = cn("flex w-full max-w-130 min-w-0 flex-col items-center");
 
-export const stepTileClassName = cn("mb-5 size-12 max-sm:hidden");
+export const stepProgressClassName = cn("mb-6 h-1.5 w-full sm:mb-8 sm:max-w-80");
 
 export const stepCardClassName = cn("w-full rounded-feature bg-bg p-4.5 shadow-panel sm:p-7");

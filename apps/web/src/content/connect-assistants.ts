@@ -3,6 +3,8 @@ import { setupPrompt } from "../lib/setup-prompt";
 
 export type ConnectAssistantId = "antigravity" | "chatgpt" | "claude" | "gemini" | "grok" | "other";
 
+export type MenuAssistantId = Exclude<ConnectAssistantId, "other">;
+
 interface ConnectGuide {
   label: string;
   url: string;
@@ -22,6 +24,8 @@ export interface ConnectAssistant {
   note?: string;
   steps: readonly ConnectStep[];
 }
+
+type MenuAssistant = ConnectAssistant & { id: MenuAssistantId };
 
 export const DEFAULT_CONNECT_ASSISTANT: ConnectAssistantId = "claude";
 
@@ -142,3 +146,9 @@ On Plus or Pro? Check that you can see **Add custom MCP server** before you subs
     ],
   },
 ];
+
+function isMenuAssistant(assistant: ConnectAssistant): assistant is MenuAssistant {
+  return assistant.id !== "other";
+}
+
+export const MENU_ASSISTANTS: readonly MenuAssistant[] = CONNECT_ASSISTANTS.filter(isMenuAssistant);

@@ -195,7 +195,6 @@ export function OnboardingSteps({
     case "website":
       return (
         <OnboardingWebsiteStep
-          description="We read it and write your company profile. You check it next."
           heading="Start with your website"
           onContinue={handleWebsiteRead}
           organizationId={organizationId}
