@@ -44,7 +44,6 @@ export function competitorDraft(stored: Competitor | null): CompetitorDraft {
   return { picked: null, stored, typed: {} };
 }
 
-// What the fields hold as long as nobody types in them.
 function knownCompetitor(
   { picked, stored }: CompetitorDraft,
   details: CompanyDetailsDto | null,
@@ -91,7 +90,6 @@ export function withTyped(
   return { ...draft, typed: { ...draft.typed, [field]: text } };
 }
 
-// Keeps what was typed, and lets the lookup fill what was emptied.
 export function withPicked(
   { stored, typed }: CompetitorDraft,
   { linkedinUrl, name }: CompanyPage,
@@ -112,7 +110,6 @@ export function withPicked(
   };
 }
 
-// An address typed as the name goes to the field it belongs in.
 export function withSortedAddress(draft: CompetitorDraft): CompetitorDraft {
   const text = draft.typed.name ?? "";
   const competitor = companyAddress(text) === null ? null : typedCompetitor(text);
@@ -201,7 +198,6 @@ export function firstProblem(problems: CompetitorProblems): CompetitorField | nu
   return PROBLEM_ORDER.find((field) => problems[field] !== null) ?? null;
 }
 
-// Says before the paid lookup that this company can't be added.
 export function pickProblems(
   { linkedinUrl, name }: CompanyPage,
   { others, own }: CompetitorContext,

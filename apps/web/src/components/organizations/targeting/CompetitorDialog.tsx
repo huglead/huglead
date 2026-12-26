@@ -99,7 +99,6 @@ export function CompetitorDialog({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // React hands the event on to the form that the dialog was opened from.
     event.stopPropagation();
     const { competitor, problems: found } = checkedCompetitor(draft, details, context);
 

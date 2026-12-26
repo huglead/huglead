@@ -80,7 +80,6 @@ interface PageProps {
 }
 
 function Page({ start = START }: Readonly<PageProps>) {
-  // The real page reads the address above the product, so a new address always meets a fresh product.
   useSearchParams();
 
   return createElement(OnboardingSteps, {

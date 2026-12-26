@@ -16,7 +16,6 @@ export function onboardingProgress(
     return null;
   }
 
-  // The loading step comes only sometimes, so there the bar stays where the step before left it.
   const reached = steps.slice(0, steps.indexOf(step) + 1);
   const position = reached.filter((candidate) => candidate !== LOADING_STEP).length;
 

@@ -12,7 +12,6 @@ import { OnboardingErrorStep } from "./OnboardingErrorStep";
 import { OnboardingSetupSkeleton } from "./OnboardingSetupSkeleton";
 import { OnboardingTopBar } from "./OnboardingTopBar";
 
-// The setup opens in place as soon as the organization exists, so its chunk loads along.
 const OnboardingNewOrganization = lazy(() =>
   Promise.all([import("./OnboardingNewOrganization"), import("./OnboardingSetup")]).then(
     ([module]) => ({ default: module.OnboardingNewOrganization }),

@@ -2,7 +2,6 @@ import { imageOrigins, type ImageSource } from "../constants/cdn.constant.js";
 
 const MAX_LENGTH = 2048;
 
-// The addresses come from vendors, so one that isn't on a known host is no picture.
 export function externalImageSrc(
   image: string | null | undefined,
   sources: readonly ImageSource[],

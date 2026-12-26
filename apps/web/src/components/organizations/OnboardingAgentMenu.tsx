@@ -47,13 +47,11 @@ export function OnboardingAgentMenu({ organizationId, start }: Readonly<Onboardi
         handOver(close);
       }
     },
-    // Upwards it would cover the headline and the website field.
     opensUpwards: false,
   });
   const menuId = useId();
   const helpId = useId();
 
-  // Handing over keeps the menu open only while the page moves to the created organization.
   useEffect(() => {
     if (isCreated || !open) {
       endHandOver();

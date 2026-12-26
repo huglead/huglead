@@ -92,7 +92,6 @@ async function seedLead(
     });
     await repositories.lead.update(lead.id, {
       channel: "direct",
-      // The preview waits this long for a lead without a grade, and a seeded one never gets any.
       createdAt: new Date(Date.now() - previewConstants.lookUpLeadMs),
       messages: { direct: { subject: null, templateVersion: 1, text: message } },
       personId: person.id,

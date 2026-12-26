@@ -232,7 +232,6 @@ export function useOnboardingStart({
   const request = isCurrent ? variables?.request : undefined;
   const refusal = isCurrent ? (data?.refusal ?? null) : null;
 
-  // Handing over moves the page to the created organization, where the typed website is still wanted.
   const website = request?.kind === "agent" ? typedWebsite : (request?.website ?? null);
   const isFilledIn = status !== "error" && refusal === null && request?.kind === "manual";
 

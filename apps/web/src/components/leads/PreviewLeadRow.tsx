@@ -23,7 +23,6 @@ interface LeadSourceProps {
   source: SignalSource;
 }
 
-// The space that never breaks keeps the icon next to the last word of a long name.
 function LeadSource({ source }: Readonly<LeadSourceProps>) {
   const Icon = signalSourceIcons[source];
   const label = `from ${sourceNames[source]}`;

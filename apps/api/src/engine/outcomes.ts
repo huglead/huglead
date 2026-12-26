@@ -202,8 +202,6 @@ export async function recordOutcome(
   throw new Error(`Lead ${leadId} kept changing`);
 }
 
-// A code and a text replace each other. No reason takes only a code away, so a page that did not
-// know of the rejection yet never erases what an assistant noted.
 function whyRejected(
   rejection: RejectLeadBody,
 ): Partial<Pick<Lead, "rejectionCode" | "rejectionReason">> {

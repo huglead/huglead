@@ -13,7 +13,6 @@ export function OnboardingProgress({
   progress: { count, position },
 }: Readonly<OnboardingProgressProps>) {
   const share = position / count;
-  // Every step mounts its own bar, which starts where the previous step's bar stood.
   const [shownShare, setShownShare] = useState(() => lastShare);
 
   useEffect(() => {

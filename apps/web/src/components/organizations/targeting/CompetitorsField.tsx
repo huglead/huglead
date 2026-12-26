@@ -44,7 +44,6 @@ export function CompetitorsField({
   const isFull = competitors.length >= MAX_ITEMS;
   const openedIndex = opened?.stored == null ? -1 : competitorIndex(competitors, opened.stored);
 
-  // A dialog that is still closing never passes its text on to the next one.
   const open = (stored: Competitor | null) => setOpened({ id: (lastId.current += 1), stored });
 
   const handleSave = (competitor: Competitor) => {
@@ -55,7 +54,6 @@ export function CompetitorsField({
     setOpened(null);
   };
 
-  // Outside the open dialog nothing is announced or takes the focus, so both wait for its end.
   const handleClosed = () => {
     if (saved.current === null) {
       return;

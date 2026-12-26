@@ -93,7 +93,6 @@ function isOnlyNamedLike(left: Competitor, right: Competitor): boolean {
   );
 }
 
-// Where a competitor is now, in a list that an agent may have changed since it was read.
 export function competitorIndex(
   competitors: readonly Competitor[],
   competitor: Competitor,

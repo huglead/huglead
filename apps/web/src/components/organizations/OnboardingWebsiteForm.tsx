@@ -78,7 +78,6 @@ export function OnboardingWebsiteForm({
           )
         }
       >
-        {/* On a phone the button follows the error, so the wrapper gives up its box. */}
         <div className="max-sm:contents sm:relative">
           <Input
             aria-describedby={isMissing ? WEBSITE_ERROR_ID : undefined}

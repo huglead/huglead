@@ -50,7 +50,6 @@ function areDetailsKnown(
   return isPersonLookedUp && (!hasCompany || company?.enrichedAt != null);
 }
 
-// A lead is stored before its grades are linked to it, and only a linked grade says why it fits.
 function isReasonKnown(
   { topSignal }: LeadWithContext,
   grades: readonly SignalGradeWithSignal[],
