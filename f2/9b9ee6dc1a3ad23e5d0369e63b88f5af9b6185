@@ -1,0 +1,19 @@
+apps/web/src/components/organizations/targeting/CompetitorList.tsx
+  s_c8ce0f90135e56::t_9938d4ac4c3254 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f29b9ee6dc1a3ad23e5d0369e63b88f5af9b6185",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
