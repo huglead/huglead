@@ -1,0 +1,105 @@
+apps/web/src/app/(public)/page.tsx
+  s_c8ce0f90135e56::t_9a6112e332b29a 5,24
+apps/web/src/app/landing.css
+  s_c8ce0f90135e56::t_31b173e9455b13 101,105,172-177
+apps/web/src/app/layout.tsx
+  s_c8ce0f90135e56::t_5d2589ed01ae1b 10,42
+apps/web/src/components/consent/CookieConsentPopup.tsx
+  s_c8ce0f90135e56::t_9273bc5b7cb429 14,65-67,71-79
+apps/web/src/components/landing/LandingCables.tsx
+  s_c8ce0f90135e56::t_70839a822935ce 20-23,26-29,32-35,53,58,87
+apps/web/src/components/landing/LandingClosing.tsx
+  s_c8ce0f90135e56::t_2a70005398e2b2 1-2,17,52,66-67,84-88
+apps/web/src/components/landing/LandingFaq.tsx
+  s_c8ce0f90135e56::t_90ed04f46bec87 83-84
+apps/web/src/components/landing/LandingFaqChat.tsx
+  s_c8ce0f90135e56::t_a0c875ea1d3d50 93,172
+apps/web/src/components/landing/LandingField.tsx
+  s_c8ce0f90135e56::t_4104fa3dac45ad 1-2,4-6,9,11-14
+apps/web/src/components/landing/LandingFirstLeads.tsx
+  s_c8ce0f90135e56::t_b6401378f76b44 1-7,9-10,14,16,18,20-21,24-40,42,47-62,66-67,71,73,76,78-79,82-88,90-114
+apps/web/src/components/landing/LandingHeader.tsx
+  s_c8ce0f90135e56::t_0a4af9650a88d4 157-168,172-174
+apps/web/src/components/landing/LandingHeaderGlass.tsx
+  s_c8ce0f90135e56::t_4d41dac1209c78 21
+apps/web/src/components/landing/LandingHeadline.tsx
+  s_c8ce0f90135e56::t_97a64b810e3142 9,23,33
+apps/web/src/components/landing/LandingHero.tsx
+  s_c8ce0f90135e56::t_702a06f6e56f01 2,12-17,20,22-26,28-30,32-34,36-44,46-53,55-57
+apps/web/src/components/landing/LandingHeroBackdrop.tsx
+  s_c8ce0f90135e56::t_ed1333eee0b5da 6-7,10
+apps/web/src/components/landing/LandingOutreach.tsx
+  s_c8ce0f90135e56::t_78cd72ebee6670 1,25-28,30-33,35-37,46,54,58,60,71-72,86,89,93,101-102,111,121-122
+apps/web/src/components/landing/LandingPricing.tsx
+  s_c8ce0f90135e56::t_0288cba039d81e 97,113
+apps/web/src/components/landing/LandingReveal.tsx
+  s_c8ce0f90135e56::t_787bc03a57c311 13-14
+apps/web/src/components/landing/LandingScoring.tsx
+  s_c8ce0f90135e56::t_58059f367971da 4,7,21,30-32,38-39,41-43,49-50,52-54,60-61,63-64,70,78,83,90,99,105-118,138,148,163-164,167-168,170-171,173-178
+apps/web/src/components/landing/LandingSignupButton.tsx
+  s_c8ce0f90135e56::t_4ae0cb5a85edfa 9,16,28
+apps/web/src/components/landing/LandingValue.tsx
+  s_c8ce0f90135e56::t_f7414a5a1ff325 1,8,31,47-53,57
+apps/web/src/components/landing/LandingWindow.tsx
+  s_c8ce0f90135e56::t_814cccadc18fe5 2,4-7,10-12,14-15,17-19,21-27
+apps/web/src/components/landing/landing-photos.ts
+  s_c8ce0f90135e56::t_817a906dcb702d 17-22,151,157,167-169
+apps/web/src/components/landing/photos/README.md
+  s_c8ce0f90135e56::t_203d95164c03ec 14
+apps/web/src/components/layouts/VisitorSwitch.tsx
+  s_c8ce0f90135e56::t_05c0eb4e91906a 12,14-19
+apps/web/src/content/connect-assistants.ts
+  s_c8ce0f90135e56::t_b6f423c0555105 34
+apps/web/src/content/marketing-copy.ts
+  s_c8ce0f90135e56::t_983c14e8e518a9 1,22,29-37,40-43,45,57,59,61,64-103,105-106,108-110,113,115-119,121,127,137-141,145-147,152,154-155,160-162,164,186-187,191-192,198,203-205,209-212,216-217,227,230-231,233,235-236,238,243,245-246,248,252,261,268,300
+apps/web/src/hooks/useSwitchAccount.ts
+  s_c8ce0f90135e56::t_fffdee529e3073 8,30
+apps/web/src/hooks/useVisitorSession.ts
+  s_c8ce0f90135e56::t_66850c6ff86486 7,14,23-25,34,42
+apps/web/src/lib/brand.ts
+  s_c8ce0f90135e56::t_341ec0f730d39c 2,6
+apps/web/src/lib/pre-paint-flag.ts
+  s_c8ce0f90135e56::t_bd8b93915e1d6b 1-9
+apps/web/src/lib/sidebar-collapsed.ts
+  s_c8ce0f90135e56::t_98412d173d0512 1,6-9
+apps/web/src/lib/signed-in-flag.ts
+  s_c8ce0f90135e56::t_0bc8315948c3c4 1-23
+apps/web/src/lib/site-url.ts
+  s_c8ce0f90135e56::t_47628239bddb76 7
+apps/web/src/lib/storage-keys.ts
+  s_c8ce0f90135e56::t_2f03b92f15ff57 6
+apps/web/tests/invite-accept.spec.ts
+  s_c8ce0f90135e56::t_68b4b95e034f58 228-231,233-237,277-282
+apps/web/tests/landing.spec.ts
+  s_c8ce0f90135e56::t_ca0a8c41646a03 33-39,50-84,86,88-93,96-114,202,212-216,218-246,321,347,349,497-502
+apps/web/tests/unit/signed-in-flag.test.ts
+  s_c8ce0f90135e56::t_8951db239d8132 1-29,32-44
+apps/web/tests/unit/social-accounts-settings.test.ts
+  s_c8ce0f90135e56::t_5002b1498f0b59 113
+package.json
+  s_c8ce0f90135e56::t_892e81ad16907a 3
+packages/shared/src/changelog/2026-12-25-onboarding-lead-preview.ts
+  s_c8ce0f90135e56::t_01260982d86688 5,7,10,14,18
+packages/shared/src/changelog/2026-12-26-landing-rework.ts
+  s_c8ce0f90135e56::t_ef6aaf6e99e80b 1-17
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_9e4219a969a34c 11,48
+packages/ui/src/components/GlowLogo.tsx
+  s_c8ce0f90135e56::t_a99d7386f1124f 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ec92701b8e15bc4066aed4f0b87d097c1b37272",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
