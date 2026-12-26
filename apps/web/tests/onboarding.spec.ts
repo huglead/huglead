@@ -639,6 +639,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     await test.step("the leads show up by themselves", async () => {
       await seedLeadsViaApi(founder.apiRequest, organization.id);
       await expect(page.getByRole("listitem").filter({ hasText: "Sam Hollis" })).toBeVisible();
+      await expect(row.getByRole("img", { name: /^from /u })).toBeVisible();
       await expect(page.getByText("We're still looking.")).toBeVisible();
       await expect(payment).toHaveCount(0);
       await seedProductViaApi(founder.apiRequest, organization.id, "previewed");

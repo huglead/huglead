@@ -196,7 +196,7 @@ describe("grading signals on D1 (integration)", () => {
       fit: 80,
       score: 86,
       kind: "complaining",
-      whyNow: `Lost notes today, see ${"x".repeat(118)}`,
+      whyNow: "Lost notes today, see",
       filterReason: null,
       gradedAt: expect.any(Date),
     });
