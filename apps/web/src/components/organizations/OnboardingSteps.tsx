@@ -263,6 +263,7 @@ export function OnboardingSteps({
           onFillIn={fillIn}
           organizationId={organizationId}
           product={product}
+          progress={progress}
         />
       );
     case "titles":

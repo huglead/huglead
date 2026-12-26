@@ -12,7 +12,13 @@ export function onboardingProgress(
 ): OnboardingProgressState | null {
   const counted = steps.filter((candidate) => candidate !== LOADING_STEP);
 
-  return step === LOADING_STEP || counted.every((candidate) => CHECKOUT_STEPS.has(candidate))
-    ? null
-    : { count: counted.length, position: counted.indexOf(step) + 1 };
+  if (counted.every((candidate) => CHECKOUT_STEPS.has(candidate))) {
+    return null;
+  }
+
+  // The loading step comes only sometimes, so there the bar stays where the step before left it.
+  const reached = steps.slice(0, steps.indexOf(step) + 1);
+  const position = reached.filter((candidate) => candidate !== LOADING_STEP).length;
+
+  return { count: counted.length, position };
 }

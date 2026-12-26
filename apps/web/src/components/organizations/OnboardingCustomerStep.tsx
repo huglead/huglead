@@ -9,6 +9,7 @@ import { useKeepFocus } from "../../hooks/useKeepFocus";
 import { useOnboardingCustomer } from "../../hooks/useOnboardingCustomer";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
 import { customerLines, customerProblemText } from "../../lib/customer-progress";
+import type { OnboardingProgressState } from "../../lib/onboarding-progress";
 import { Note } from "../Note";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { OnboardingStepShell } from "./OnboardingStepShell";
@@ -21,6 +22,7 @@ interface OnboardingCustomerStepProps {
   onFillIn: () => void;
   organizationId: string;
   product: ProductDto | null;
+  progress: OnboardingProgressState | null;
 }
 
 export function OnboardingCustomerStep({
@@ -29,6 +31,7 @@ export function OnboardingCustomerStep({
   onFillIn,
   organizationId,
   product,
+  progress,
 }: Readonly<OnboardingCustomerStepProps>) {
   const { fillInYourself, isChoosing, problem, retry } = useOnboardingCustomer({
     isAskedFor,
@@ -62,6 +65,7 @@ export function OnboardingCustomerStep({
       back={{ label: "Back", onClick: onBack }}
       description={<span role="status">{description}</span>}
       heading={problem === null ? "Working out your ideal customer" : "Your ideal customer"}
+      progress={progress}
       wide
     >
       <div className="flex flex-col gap-6 outline-none" ref={ref} tabIndex={-1}>
