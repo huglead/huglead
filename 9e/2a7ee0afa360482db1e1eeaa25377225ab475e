@@ -1,0 +1,79 @@
+apps/api/src/engine/outcomes.ts
+  s_c8ce0f90135e56::t_507772fe6bf25d 10,205-218,222,224,227,229,234
+apps/api/src/routes/organization-leads-e2e.route.ts
+  s_c8ce0f90135e56::t_6f48ecc6ea873d 4,95-96
+apps/api/src/routes/organization-leads-reject.route.ts
+  s_c8ce0f90135e56::t_653468b6550a91 31,44,47
+apps/api/src/services/lead-preview.service.ts
+  s_c8ce0f90135e56::t_9b5e3acbfda18d 31,53-60,62,70-73,79,126-129,147
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_3a4e7aa8524607 23,96,252,254
+apps/api/tests/helpers/engine-leads.ts
+  s_c8ce0f90135e56::t_b737f67f675aa4 37,103
+apps/api/tests/integration/engine-record-outcomes.test.ts
+  s_c8ce0f90135e56::t_dc52b619c62f40 236,253
+apps/api/tests/integration/engine-rejected-searches.test.ts
+  s_c8ce0f90135e56::t_31cd5224c3a975 80,407,451,465-467,485
+apps/api/tests/integration/organization-lead-preview.test.ts
+  s_c8ce0f90135e56::t_4be1c7af823beb 503-571
+apps/api/tests/integration/organization-leads.test.ts
+  s_c8ce0f90135e56::t_f3ef8eeb6adccb 217,233,455,778-826
+apps/web/src/components/leads/RejectButton.tsx
+  s_c8ce0f90135e56::t_3a2240921c4204 23-25,27
+apps/web/src/components/leads/RejectionAnswer.tsx
+  s_c8ce0f90135e56::t_85b3c83d7e0d0d 1-8,10-11,13-14,18,28-34,48-50,57-65,80-89
+apps/web/src/components/leads/RejectionNoteDialog.tsx
+  s_c8ce0f90135e56::t_334c47e1c9cac4 1-75
+apps/web/src/components/organizations/OnboardingLeadsStep.tsx
+  s_c8ce0f90135e56::t_1735295bdca4ad 63-72,78-91,136,146,155-158,162,202-213,233,245-246,248
+apps/web/src/components/organizations/targeting/CompetitorsSkeleton.tsx
+  s_c8ce0f90135e56::t_28b166a1b20f0e 4-6,12-29
+apps/web/src/hooks/useChangeLead.ts
+  s_c8ce0f90135e56::t_7d1d61fc1dde1e 4,17,43,70,72
+apps/web/src/hooks/useLeadPreview.ts
+  s_c8ce0f90135e56::t_a9ba1e4ac8a295 10,20-23
+apps/web/src/lib/changed-leads.ts
+  s_c8ce0f90135e56::t_6f7f9b830f325c 1-9,23-25,32-48,52,61
+apps/web/src/lib/lead-preview.ts
+  s_c8ce0f90135e56::t_66cc0321dd969d 25,42,60,65
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_6132142f31a2e3 623-624,643,646,649-651,654-656,660-662,668
+apps/web/tests/support/lead-preview-fixture.ts
+  s_c8ce0f90135e56::t_0c6b2d7f2d4379 14
+apps/web/tests/unit/changed-leads.test.ts
+  s_c8ce0f90135e56::t_897aba925284a3 6-7,25,36,103-127
+apps/web/tests/unit/lead-messages.test.ts
+  s_c8ce0f90135e56::t_0c06e74a1fe26a 11
+apps/web/tests/unit/lead-preview.test.ts
+  s_c8ce0f90135e56::t_e00d7377164dea 78,118,125
+apps/web/tests/unit/onboarding-leads-step.test.ts
+  s_c8ce0f90135e56::t_170fee55b4c700 30-32,96,98,105-138
+apps/web/tests/unit/rejection-answer.test.ts
+  s_c8ce0f90135e56::t_673074e02df9c9 1-96
+packages/shared/src/constants/product.constant.ts
+  s_c8ce0f90135e56::t_e07a62a253973a 56
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_f10651bd75f5b8 46
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_f756b93c659ab3 48,191-201
+packages/ui/src/components/AsyncButton.tsx
+  s_c8ce0f90135e56::t_910852efe6301e 34,43-54,58-65,67,101,153
+packages/ui/src/components/Button.tsx
+  s_c8ce0f90135e56::t_3ffcf93ccab594 43,58,98,125,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e2a7ee0afa360482db1e1eeaa25377225ab475e",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
