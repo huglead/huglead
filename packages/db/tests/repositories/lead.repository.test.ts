@@ -1,11 +1,21 @@
-import type { LeadMessage, LeadMessages } from "@huglead/storage-values";
+import {
+  LeadStatusSchema,
+  SignalSourceSchema,
+  type LeadMessage,
+  type LeadMessages,
+} from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import fc from "fast-check";
 import assert from "node:assert/strict";
 import { beforeEach, describe, expect, it } from "vitest";
 import { D1_MAX_BOUND_PARAMETERS } from "../../src/d1-columns.js";
-import { LeadRepository, type LeadUpsert } from "../../src/repositories/lead.repository.js";
 import {
+  LeadRepository,
+  type LeadPageInput,
+  type LeadUpsert,
+} from "../../src/repositories/lead.repository.js";
+import {
+  pick,
   seedLead,
   seedOrganization,
   seedPerson,
@@ -157,10 +167,21 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     const hidden = { personKey: ADA, status: "hidden", statusChangedAt: LONG_AGO } as const;
     await seedOwnLead("l_1", { ...hidden, topScore: 75, topSignalId: "s_1" });
 
+    await leads().saveKeys(
+      [{ id: "l_1", companyKey: null, contactKey: "ada", searchKey: "ada" }],
+      LONG_AGO,
+    );
+
     await leads().upsertForPerson({ ...FOUND, topScore: 90, topSignalId: "s_2" });
     const { lead } = await leads().upsertForPerson({ ...FOUND, topScore: 89 });
 
-    expect(lead).toMatchObject({ ...hidden, id: "l_1", topScore: 90, topSignalId: "s_2" });
+    expect(lead).toMatchObject({
+      ...hidden,
+      id: "l_1",
+      keysAt: null,
+      topScore: 90,
+      topSignalId: "s_2",
+    });
   });
 });
 
@@ -761,6 +782,261 @@ describe("LeadRepository reads on D1", () => {
     await seedLead(d1.client, "l_other", { organizationId: "t_2", productId: "p_2" });
 
     await expect(leads().countWithoutEngagement("p_1")).resolves.toBe(2);
+  });
+});
+
+describe("LeadRepository.listPage on D1", () => {
+  const NEIGHBOR = { organizationId: "t_2", productId: "p_2" };
+  const LEADS_EACH = 18;
+  const WORDS = ["ada", "50% off", "a_b", "o'neil", "ugur", "\u{1f525} bakery"];
+  const KINDS = [
+    "asking",
+    "complaining",
+    "describing",
+    "engaging_own",
+    "engaging",
+    "job_change",
+    "hiring",
+    "funding",
+    "launch",
+  ] as const;
+
+  interface ListedLead {
+    companyKey: string | null;
+    contactKey: string;
+    createdAt: Date;
+    id: string;
+    kind: (typeof KINDS)[number] | null;
+    score: number;
+    searchKey: string;
+    sources: readonly string[];
+    status: LeadPageInput["statuses"][number];
+  }
+
+  type ShownView = Omit<LeadPageInput, "limit" | "organizationId" | "skip">;
+
+  const view: fc.Arbitrary<ShownView> = fc.record({
+    direction: fc.constantFrom("asc", "desc"),
+    scores: fc.subarray([
+      { below: 80, from: null },
+      { below: 90, from: 80 },
+      { below: null, from: 90 },
+    ]),
+    search: fc.option(fc.constantFrom(...WORDS, "%", "_", "'", "' OR 1=1 --", "a", "nobody")),
+    sort: fc.constantFrom("company", "contact", "found", "score", "signal", "status"),
+    sources: fc.subarray([...SignalSourceSchema.options]),
+    statuses: fc.subarray([...LeadStatusSchema.options], { minLength: 1 }),
+  });
+
+  async function seedListed(owner: typeof OWNER, index: number): Promise<ListedLead> {
+    const id = `${owner.organizationId}_${String(index).padStart(2, "0")}`;
+    const kind = index % 7 === 0 ? null : pick(KINDS, index);
+    const sources = [pick(SignalSourceSchema.options, index), pick(["x", "web"] as const, index)];
+    const signalIds = [`${id}_top`, `${id}_other`];
+
+    for (const [position, signalId] of signalIds.entries()) {
+      // The grade's own kind is the one shown, so the signal says something else.
+      await seedSignal(d1.client, signalId, { kind: "launch", source: sources[position] });
+    }
+
+    const companyKey = index % 3 === 0 ? null : pick(WORDS, index + 1);
+    const contactKey = pick(WORDS, index);
+    const lead = {
+      companyKey,
+      contactKey,
+      createdAt: new Date(LONG_AGO.getTime() + (index % 5)),
+      searchKey: [contactKey, companyKey ?? ""].join("\n"),
+      status: pick(LeadStatusSchema.options, index),
+    };
+    const score = 76 + ((index * 5) % 20);
+    await seedLead(d1.client, id, owner, {
+      ...lead,
+      topScore: score,
+      topSignalId: kind === null ? null : signalIds[0],
+    });
+
+    for (const signalId of kind === null ? [] : signalIds) {
+      const isTop = signalId === signalIds[0];
+      await d1.client.signalGrade.create({
+        data: { ...owner, kind: isTop ? kind : "asking", leadId: id, signalId },
+      });
+    }
+
+    return { ...lead, id, kind, score, sources: kind === null ? [] : sources };
+  }
+
+  function sortValue(lead: ListedLead, sort: LeadPageInput["sort"]): number | string | null {
+    switch (sort) {
+      case "company":
+        return lead.companyKey;
+      case "contact":
+        return lead.contactKey;
+      case "found":
+        return lead.createdAt.getTime();
+      case "score":
+        return lead.score;
+      case "signal":
+        return lead.kind === null ? null : KINDS.indexOf(lead.kind);
+      case "status":
+        return LeadStatusSchema.options.indexOf(lead.status);
+    }
+  }
+
+  function expectedIds(
+    listed: readonly ListedLead[],
+    { direction, scores, search, sort, sources, statuses }: ShownView,
+  ): string[] {
+    const sign = direction === "asc" ? 1 : -1;
+
+    return idsOf(
+      listed
+        .filter(
+          (lead) =>
+            statuses.includes(lead.status) &&
+            (search === null || lead.searchKey.includes(search)) &&
+            (sources.length === 0 || sources.some((source) => lead.sources.includes(source))) &&
+            (scores.length === 0 ||
+              scores.some(
+                ({ below, from }) =>
+                  lead.score >= (from ?? -Infinity) && lead.score < (below ?? Infinity),
+              )),
+        )
+        .toSorted((left, right) => {
+          const [a, b] = [sortValue(left, sort), sortValue(right, sort)];
+          const missing = Number(a === null) - Number(b === null);
+          const compared = a === b || a === null || b === null ? 0 : a < b ? -sign : sign;
+          const newest = right.createdAt.getTime() - left.createdAt.getTime();
+
+          return missing || compared || newest || (left.id < right.id ? -1 : 1);
+        }),
+    );
+  }
+
+  it(
+    "pages through exactly the organization's own leads that fit, in order, for any search, filter and sort",
+    async () => {
+      const own: ListedLead[] = [];
+
+      for (let index = 0; index < LEADS_EACH; index += 1) {
+        own.push(await seedListed(OWNER, index));
+        await seedListed(NEIGHBOR, index);
+      }
+
+      await fc.assert(
+        fc.asyncProperty(view, async (shown) => {
+          const page = { ...shown, limit: LEADS_EACH / 2, organizationId: OWNER.organizationId };
+          const pages = [
+            await leads().listPage({ ...page, skip: 0 }),
+            await leads().listPage({ ...page, skip: page.limit }),
+          ];
+          const counts = await leads().countMatching(page);
+          const expected = expectedIds(own, shown);
+
+          expect(idsOf(pages.flat())).toEqual(expected);
+          expect(shown.statuses.reduce((sum, status) => sum + counts[status], 0)).toBe(
+            expected.length,
+          );
+        }),
+        { numRuns: 60 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+
+  it("reads only the organization's part of an index for every sort, however much is filtered", async () => {
+    const match = {
+      organizationId: "t_1",
+      scores: [{ below: 90, from: 80 }],
+      search: "a%",
+      sources: ["x", "web"],
+    } as const;
+    const plans = await readPlans(d1, async () => {
+      for (const sort of ["company", "contact", "found", "score", "signal", "status"] as const) {
+        for (const direction of ["asc", "desc"] as const) {
+          const page = { direction, limit: 25, skip: 25, sort, statuses: ["new", "won"] } as const;
+          await leads().listPage({ ...match, ...page });
+        }
+      }
+
+      await leads().countMatching(match);
+    });
+
+    expect(plans).toHaveLength(13);
+    for (const plan of plans) {
+      expect(plan[0]).toMatch(
+        /^SEARCH l USING .*INDEX lead_organizationId_\w+ \(organizationId=\?/,
+      );
+      expect(plan.filter((step) => step.startsWith("SCAN"))).toEqual([]);
+    }
+  });
+});
+
+describe("LeadRepository keys on D1", () => {
+  const KEYS_AT = new Date("2026-06-01T00:00:00.000Z");
+  const LATER = new Date("2026-06-01T00:00:00.001Z");
+  const EARLIER = new Date("2026-05-31T23:59:59.999Z");
+
+  it("lists the leads without keys first, then those whose person or company changed since", async () => {
+    await seedSignal(d1.client, "s_new_job", { companyDomain: "nova.example", kind: "job_change" });
+    await d1.client.company.createMany({
+      data: [
+        { id: "c_employer", updatedAt: LATER },
+        { domain: "nova.example", id: "c_new", updatedAt: LATER },
+        { id: "c_page", linkedinUrl: "https://linkedin.com/company/orbit", updatedAt: LATER },
+        { id: "c_same", updatedAt: EARLIER },
+      ],
+    });
+    await seedPerson(d1.client, "changed", { updatedAt: KEYS_AT });
+    await seedPerson(d1.client, "employed", { companyId: "c_employer", updatedAt: EARLIER });
+    await seedPerson(d1.client, "same", { companyId: "c_same", updatedAt: EARLIER });
+    await seedOwnLead("l_1_changed", { keysAt: KEYS_AT, personId: "changed" });
+    await seedOwnLead("l_2_employed", { keysAt: KEYS_AT, personId: "employed" });
+    await seedOwnLead("l_3_new_job", { keysAt: KEYS_AT, topSignalId: "s_new_job" });
+    await seedOwnLead("l_4_page", {
+      keysAt: KEYS_AT,
+      personKey: "https://linkedin.com/company/orbit",
+    });
+    await seedOwnLead("l_5_same", { keysAt: KEYS_AT, personId: "same", topSignalId: "s_1" });
+    await seedOwnLead("l_6_none");
+
+    const stale = await leads().listWithStaleKeys(10);
+
+    expect(idsOf(stale)).toEqual([
+      "l_6_none",
+      "l_1_changed",
+      "l_2_employed",
+      "l_3_new_job",
+      "l_4_page",
+    ]);
+    expect(idsOf(await leads().listWithStaleKeys(1))).toEqual(["l_6_none"]);
+  });
+
+  it("saves the keys of more leads than one statement can name, and changes nothing else", async () => {
+    const ids = Array.from({ length: D1_MAX_BOUND_PARAMETERS + 1 }, (_, index) => `l_${index}`);
+    await d1.client.lead.createMany({
+      data: ids.map((id) => ({ ...OWNER, id, messages: {}, personKey: id, topScore: 80 })),
+    });
+    const before = await d1.client.lead.findMany({ orderBy: { id: "asc" } });
+
+    await leads().saveKeys(
+      ids.map((id) => ({
+        companyKey: id === "l_0" ? null : "o'neil \u{1f525}",
+        contactKey: id,
+        id,
+        searchKey: `${id}\n"quoted"`,
+      })),
+      KEYS_AT,
+    );
+
+    await expect(d1.client.lead.findMany({ orderBy: { id: "asc" } })).resolves.toEqual(
+      before.map((lead) => ({
+        ...lead,
+        companyKey: lead.id === "l_0" ? null : "o'neil \u{1f525}",
+        contactKey: lead.id,
+        keysAt: KEYS_AT,
+        searchKey: `${lead.id}\n"quoted"`,
+      })),
+    );
   });
 });
 

@@ -1,4 +1,5 @@
 import type {
+  AiScoreLevel,
   LeadMessageDto,
   LeadStatus,
   MessageChannel,
@@ -39,6 +40,12 @@ export const leadStatusColors: Record<LeadStatus, NonNullable<ChipProps["color"]
   won: "success",
   rejected: "danger",
   hidden: "neutral",
+};
+
+export const aiScoreLabels: Record<AiScoreLevel, string> = {
+  "1": "Possible fit",
+  "2": "Good fit",
+  "3": "Strong fit",
 };
 
 const signalKindLabels: Record<SignalKind, string> = {

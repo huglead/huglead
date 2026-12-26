@@ -9,7 +9,7 @@ const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 
-test("rejects a lead, takes it back, copies its message and marks it as sent", async ({
+test("finds a lead by source and search, rejects one, takes it back, copies its message and marks it as sent", async ({
   apiRequest,
   context,
   page,
@@ -29,21 +29,44 @@ test("rejects a lead, takes it back, copies its message and marks it as sent", a
     await seedLeadsViaApi(apiRequest, id);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
-    await test.step("opens Leads and keeps only the ready ones", async () => {
+    await test.step("opens Leads and shows only the ones found on LinkedIn, also after a reload", async () => {
       await page.goto(routes.organizationHome(slug));
       await expectLeadsPage(page);
-      await expect(repliedLead).toBeVisible();
+      await expect(readyLead).toBeVisible();
 
-      const ready = page.getByRole("tab", { name: "Ready" });
-      await expectHydrated(ready, "the Ready filter");
-      await ready.click();
+      const filters = page.getByRole("button", { name: "Filters" });
+      await expectHydrated(filters, "the Filters button");
+      await filters.click();
+      await page.getByRole("combobox", { name: "Source" }).click();
+      await page.getByRole("option", { name: "LinkedIn" }).click();
+      await expect(readyLead).toHaveCount(0);
+      await page.reload();
+
+      await expect(repliedLead).toBeVisible();
+      await expect(readyLead).toHaveCount(0);
+    });
+
+    await test.step("searches among them without a match, and clears both", async () => {
+      const search = page.getByRole("searchbox", { name: "Search leads" });
+      await expectHydrated(search, "the search");
+      await search.fill("robin");
+      await expect(page.getByRole("heading", { name: "No leads match" })).toBeVisible();
+      await page.getByRole("button", { name: "Clear search and filters" }).click();
+
+      await expect(search).toHaveValue("");
+      await expect(readyLead).toBeVisible();
+      await expect(repliedLead).toBeVisible();
+    });
+
+    await test.step("keeps only the ready ones", async () => {
+      await page.getByRole("tab", { name: "Ready" }).click();
 
       await expect(repliedLead).toHaveCount(0);
       await expect(readyLead).toBeVisible();
     });
 
     await test.step("rejects the lead in one click and says why", async () => {
-      const row = page.getByRole("listitem").filter({ has: readyLead });
+      const row = page.getByRole("row").filter({ has: readyLead });
       const reason = row.getByRole("button", { name: "Not the right role" });
       await row.getByRole("button", { name: "Reject" }).click();
       await reason.click();
@@ -54,7 +77,7 @@ test("rejects a lead, takes it back, copies its message and marks it as sent", a
 
     await test.step("finds it under Rejected and takes it back", async () => {
       await page.getByRole("tab", { name: "Rejected" }).click();
-      const row = page.getByRole("listitem").filter({ has: readyLead });
+      const row = page.getByRole("row").filter({ has: readyLead });
       await expect(row.getByRole("button", { name: "Not the right role" })).toHaveAttribute(
         "aria-pressed",
         "true",

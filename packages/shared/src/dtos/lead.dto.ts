@@ -10,7 +10,12 @@ import { productLimits } from "../constants/product.constant.js";
 import { templateVariables } from "../constants/template-variable.constant.js";
 import { visibleTextSchema } from "../validators/visible-text.validator.js";
 
-export { foundLeadStatuses, LeadStatusSchema, RejectionCodeSchema } from "@huglead/storage-values";
+export {
+  foundLeadStatuses,
+  LeadStatusSchema,
+  RejectionCodeSchema,
+  SignalSourceSchema,
+} from "@huglead/storage-values";
 export type {
   LeadStatus,
   MessageChannel,
@@ -104,10 +109,25 @@ export const LeadPreviewStartResponseSchema = z.object({
 
 export type LeadPreviewStartResponse = z.infer<typeof LeadPreviewStartResponseSchema>;
 
+export const LeadSortSchema = z.enum(["score", "found", "contact", "company", "signal", "status"]);
+
+export type LeadSort = z.infer<typeof LeadSortSchema>;
+
+export const SortDirectionSchema = z.enum(["asc", "desc"]);
+
+export type SortDirection = z.infer<typeof SortDirectionSchema>;
+
+export const AiScoreLevelSchema = z.enum(["1", "2", "3"]);
+
+export type AiScoreLevel = z.infer<typeof AiScoreLevelSchema>;
+
+const LeadCountsSchema = z.record(LeadStatusSchema, z.int().nonnegative());
+
 const LeadListSchema = z.object({
   activity: LeadActivitySchema,
   setupIssue: SetupIssueSchema.nullable(),
-  counts: z.record(LeadStatusSchema, z.int().nonnegative()),
+  counts: LeadCountsSchema.describe("Every lead of the organization"),
+  matching: LeadCountsSchema.describe("The leads that fit the search, score and source"),
   leads: z.array(LeadSummarySchema),
   page: z.int().positive(),
   pageSize: z.int().positive(),

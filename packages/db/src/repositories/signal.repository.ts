@@ -125,7 +125,17 @@ export class SignalRepository {
     company: Pick<Signal, "companyDomain" | "companyName">,
     tx: SignalRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.signal.updateMany({ where: { id, companyDomain: null }, data: company });
+    const { count } = await tx.signal.updateMany({
+      where: { id, companyDomain: null },
+      data: company,
+    });
+
+    if (count > 0) {
+      // Any organization's lead may show this name, and a signal has no date of change.
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "lead" SET "keysAt" = NULL WHERE "topSignalId" = ${id}
+      `);
+    }
   }
 
   public async deleteWithoutLead(

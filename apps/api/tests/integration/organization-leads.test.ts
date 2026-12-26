@@ -216,6 +216,7 @@ describe("listing an organization's leads (integration)", () => {
       activity: "watching",
       setupIssue: null,
       counts: { ...NO_LEADS, new: 1, ready: 1 },
+      matching: { ...NO_LEADS, new: 1, ready: 1 },
       page: 1,
       pageSize: PAGE_SIZE,
       total: 2,

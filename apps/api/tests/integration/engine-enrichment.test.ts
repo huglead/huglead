@@ -240,8 +240,13 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
     expect(requests).toHaveLength(1);
     expect(requests[0]?.headers.get("X-Treg-Route-Max-Cost")).toBe("0.005");
-    const { person, personKey: key } = await stored(lead);
+    const { companyKey, contactKey, person, personKey: key, searchKey } = await stored(lead);
     expect(key).toBe(profileUrl);
+    expect({ companyKey, contactKey, searchKey }).toEqual({
+      companyKey: "orbit",
+      contactKey: "robin orbit",
+      searchKey: "robin orbit\noperations director\norbit",
+    });
     expect(person).toMatchObject({
       ...STORED_ROBIN,
       profileUrl,
@@ -555,7 +560,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
   it("pays once for two leads of one person at the same moment", async () => {
     const send = vi.spyOn(workerEnv.JOBS, "send");
-    const signal = { authorProfileUrl: LINKEDIN_URL };
+    const signal = { authorName: "Robin O.", authorProfileUrl: LINKEDIN_URL };
     const first = await seedLead("linkedin", signal);
     const second = await seedLeadOfAnotherProduct("linkedin", signal);
     let lookups = 0;
@@ -570,6 +575,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     const waiting = { type: "lead.enrich", leadId: second.id };
     expect(send).toHaveBeenCalledWith(waiting, { delaySeconds: 60 });
     expect(sentJobs).toEqual([waiting]);
+    await expect(stored(second)).resolves.toMatchObject({ contactKey: "robin o." });
 
     await enrich(second);
 

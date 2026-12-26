@@ -2,6 +2,12 @@ import { cn } from "@huglead/ui";
 
 export const LEAD_PANEL_CLASS = cn("overflow-clip rounded-panel bg-bg shadow-panel");
 
+export const LEAD_SORT_CLASS = cn(
+  "relative mb-px flex shrink-0 items-center border-b border-border bg-bg pr-2.5 md:pr-3.5",
+  "before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-6",
+  "before:bg-linear-to-l before:from-bg before:to-transparent",
+);
+
 export const LEAD_GRID_CLASS = cn(
   "md:grid md:gap-x-4",
   "md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,1.75fr)_auto_auto_auto_auto]",
@@ -12,7 +18,7 @@ const LEAD_SUBGRID_CLASS = cn("md:col-span-full md:grid md:grid-cols-subgrid");
 export const LEAD_LIST_CLASS = LEAD_SUBGRID_CLASS;
 
 export const LEAD_HEAD_CLASS = cn(
-  "h-10 items-center border-b border-border bg-bg-elevated px-5 text-dense/4.75 font-medium",
+  "h-10 items-center border-b border-border bg-bg-elevated px-5 text-label/5 font-medium",
   "text-fg-muted max-md:hidden",
   LEAD_SUBGRID_CLASS,
 );

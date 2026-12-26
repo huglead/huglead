@@ -10,6 +10,7 @@ import { disconnectDatabase, remoteDatabaseId } from "@huglead/db/node";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { leadKeysOf } from "../src/engine/lead-keys.js";
 import { photoFolder } from "../src/engine/person-photos.js";
 import { isReadableLinkedIn, isXPerson } from "../src/engine/person.js";
 import { env } from "../src/env.js";
@@ -506,6 +507,20 @@ function messageFields({
   };
 }
 
+function keysOf({
+  bio,
+  company,
+  name,
+  role,
+  source,
+}: SeededPerson): Pick<Prisma.LeadUncheckedCreateInput, "companyKey" | "contactKey" | "searchKey"> {
+  return leadKeysOf({
+    company: source === "web" ? COMPANY_ONLY.name : (company ?? null),
+    contact: name,
+    position: role ?? bio ?? null,
+  });
+}
+
 async function seedLead(
   { id: productId, organizationId }: Pick<Product, "id" | "organizationId">,
   person: SeededPerson,
@@ -523,6 +538,7 @@ async function seedLead(
   const { id: leadId } = await prisma.lead.create({
     data: {
       createdAt,
+      ...keysOf(person),
       messages: {},
       organizationId,
       personId,

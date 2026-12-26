@@ -12,6 +12,7 @@ interface FetchedLeads {
 }
 
 interface UseShownLeads {
+  answeredView: LeadsView;
   onChanged: (lead: LeadDetailsDto) => void;
   shown: LeadSummaryDto[];
 }
@@ -21,20 +22,30 @@ interface ViewChanges {
   viewKey: string;
 }
 
+function viewKeyOf(view: LeadsView): string {
+  return leadsHref("", { ...view, leadId: null });
+}
+
 export function useShownLeads(
   { data: list, dataUpdatedAt, isPlaceholderData }: FetchedLeads,
-  { page, status }: Pick<LeadsView, "page" | "status">,
+  view: LeadsView,
 ): UseShownLeads {
-  const viewKey = leadsHref("", { page, status });
+  const viewKey = viewKeyOf(view);
+  const [answeredView, setAnsweredView] = useState(view);
   const [changes, setChanges] = useState<ViewChanges>({ changed: [], viewKey });
 
   if (changes.viewKey !== viewKey) {
     setChanges({ changed: [], viewKey });
   }
 
+  if (list !== undefined && !isPlaceholderData && viewKeyOf(answeredView) !== viewKey) {
+    setAnsweredView(view);
+  }
+
   const shown = withChangedLeads(list?.leads ?? [], changes.changed, dataUpdatedAt);
 
   return {
+    answeredView,
     onChanged: (lead) => {
       const changedAt = Date.now();
 

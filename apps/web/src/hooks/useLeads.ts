@@ -4,23 +4,26 @@ import { queryKeys } from "@huglead/shared/constants";
 import type { LeadListDto } from "@huglead/shared/dtos";
 import { useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
-import { isFindingLeads, WORKING_REFRESH_MS, type LeadsView } from "../lib/leads-view";
+import {
+  isFindingLeads,
+  leadListQuery,
+  WORKING_REFRESH_MS,
+  type LeadsView,
+} from "../lib/leads-view";
 import { useApiClient } from "../providers/ApiClientProvider";
 
-export function useLeads(
-  organizationId: string,
-  { page, status }: Pick<LeadsView, "page" | "status">,
-) {
+export function useLeads(organizationId: string, view: LeadsView) {
   const apiClient = useApiClient();
+  const query = leadListQuery(view);
 
   return useQuery<LeadListDto>({
-    queryKey: queryKeys.leadList(organizationId, status, page),
+    queryKey: queryKeys.leadList(organizationId, query),
     queryFn: async () => {
       const body = await unwrapJson(
         () =>
           apiClient.api.organizations[":organizationId"].leads.$get({
             param: { organizationId },
-            query: { page: String(page), ...(status !== null && { status }) },
+            query,
           }),
         "Failed to load leads",
       );

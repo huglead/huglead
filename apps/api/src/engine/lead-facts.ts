@@ -6,6 +6,7 @@ import {
   type SignalGradeWithSignal,
 } from "@huglead/db";
 import { leadChannels } from "./drafting/channels.js";
+import { plainBio } from "./enrichment/bio.js";
 import { knownCompanyOf } from "./enrichment/company.js";
 import { sourceNames } from "./source-names.js";
 import { cleanUntrustedField } from "./untrusted-text.js";
@@ -56,6 +57,10 @@ export function leadTitleOf(lead: TitledLead, company: Pick<Company, "name"> | u
     leadCompanyOf(lead, company) ??
     placeOf(topSignal)
   );
+}
+
+export function leadPositionOf({ person, topSignal }: LeadWithContext): string | null {
+  return plainBio(person?.role ?? person?.headline ?? topSignal?.authorHeadline);
 }
 
 export function lacksContact(lead: LeadWithContext): boolean {

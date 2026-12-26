@@ -1,4 +1,9 @@
-import type { LeadMessages, LeadStatus, RejectionCode } from "@huglead/storage-values";
+import type {
+  LeadMessages,
+  LeadStatus,
+  RejectionCode,
+  SignalSource,
+} from "@huglead/storage-values";
 import {
   foundLeadStatuses,
   LeadMessagesSchema,
@@ -10,7 +15,7 @@ import {
 import type { Lead as LeadRow, Person, Signal } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { collectChunked, decodeJsonColumn } from "../d1-columns.js";
+import { chunkBoundParameters, collectChunked, decodeJsonColumn } from "../d1-columns.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -55,6 +60,33 @@ export interface LeadListInput {
   skip?: number;
   statuses: readonly LeadStatus[];
   organizationId: string;
+}
+
+export interface LeadKeys {
+  companyKey: string | null;
+  contactKey: string;
+  id: string;
+  searchKey: string;
+}
+
+export interface ScoreRange {
+  below: number | null;
+  from: number | null;
+}
+
+export interface LeadMatchInput {
+  organizationId: string;
+  scores: readonly ScoreRange[];
+  search: string | null;
+  sources: readonly SignalSource[];
+}
+
+export interface LeadPageInput extends LeadMatchInput {
+  direction: "asc" | "desc";
+  limit: number;
+  skip: number;
+  sort: LeadSort;
+  statuses: readonly LeadStatus[];
 }
 
 interface RecentLeadsInput {
@@ -183,6 +215,92 @@ const personalKeySql = Prisma.sql`(
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
+const statusRanks: Record<LeadStatus, number> = {
+  new: 0,
+  ready: 1,
+  contacted: 2,
+  replied: 3,
+  meeting: 4,
+  won: 5,
+  rejected: 6,
+  hidden: 7,
+};
+
+const signalKindRanks: Record<SignalKind, number> = {
+  asking: 0,
+  complaining: 1,
+  describing: 2,
+  engaging_own: 3,
+  engaging: 4,
+  job_change: 5,
+  hiring: 6,
+  funding: 7,
+  launch: 8,
+};
+
+function rankSql(value: Prisma.Sql, ranks: Readonly<Record<string, number>>): Prisma.Sql {
+  const cases = Object.entries(ranks).map(([name, rank]) => Prisma.sql`WHEN ${name} THEN ${rank}`);
+  return Prisma.sql`CASE ${value} ${Prisma.join(cases, " ")} END`;
+}
+
+const shownKindSql = Prisma.sql`coalesce(
+  (
+    SELECT g."kind" FROM "signal_grade" g
+    WHERE g."leadId" = l."id" AND g."signalId" = l."topSignalId"
+  ),
+  (SELECT s."kind" FROM "signal" s WHERE s."id" = l."topSignalId")
+)`;
+
+const sortSql = {
+  company: Prisma.sql`l."companyKey"`,
+  contact: Prisma.sql`l."contactKey"`,
+  found: Prisma.sql`l."createdAt"`,
+  score: Prisma.sql`l."topScore"`,
+  signal: rankSql(shownKindSql, signalKindRanks),
+  status: rankSql(Prisma.sql`l."status"`, statusRanks),
+};
+
+type LeadSort = keyof typeof sortSql;
+
+const directionSql: Record<LeadPageInput["direction"], Prisma.Sql> = {
+  asc: Prisma.sql`ASC`,
+  desc: Prisma.sql`DESC`,
+};
+
+function scoreSql({ below, from }: ScoreRange): Prisma.Sql {
+  return Prisma.sql`(
+    ${from === null ? Prisma.sql`TRUE` : Prisma.sql`l."topScore" >= ${from}`}
+    AND ${below === null ? Prisma.sql`TRUE` : Prisma.sql`l."topScore" < ${below}`}
+  )`;
+}
+
+function sourceSql(sources: readonly SignalSource[]): Prisma.Sql {
+  const names = Prisma.join([...sources]);
+
+  return Prisma.sql`(
+    EXISTS (
+      SELECT 1 FROM "signal" s WHERE s."id" = l."topSignalId" AND s."source" IN (${names})
+    )
+    OR EXISTS (
+      SELECT 1 FROM "signal_grade" g JOIN "signal" s ON s."id" = g."signalId"
+      WHERE g."leadId" = l."id" AND s."source" IN (${names})
+    )
+  )`;
+}
+
+function matchSql({ organizationId, scores, search, sources }: LeadMatchInput): Prisma.Sql {
+  return Prisma.join(
+    [
+      Prisma.sql`l."organizationId" = ${organizationId}`,
+      // D1 caps a LIKE pattern at 50 bytes; instr has no cap and no wildcards to escape.
+      ...(search === null ? [] : [Prisma.sql`instr(l."searchKey", ${search}) > 0`]),
+      ...(scores.length === 0 ? [] : [Prisma.sql`(${Prisma.join(scores.map(scoreSql), " OR ")})`]),
+      ...(sources.length === 0 ? [] : [sourceSql(sources)]),
+    ],
+    " AND ",
+  );
+}
+
 export function leadsInWindow({ createdBefore, createdSince, statuses }: LeadWindow) {
   return {
     createdAt: { gte: createdSince, lt: createdBefore },
@@ -266,7 +384,7 @@ export class LeadRepository {
       const outscored = { productId, personKey, topScore: { lt: topScore } };
       await tx.lead.updateMany({
         where: { ...outscored, status: { in: ["new", "hidden"] } },
-        data: { topScore, topSignalId },
+        data: { keysAt: null, topScore, topSignalId },
       });
       await tx.lead.updateMany({ where: outscored, data: { topScore } });
     }
@@ -347,6 +465,61 @@ export class LeadRepository {
     });
 
     return rows.map(toLead);
+  }
+
+  public async listPage(
+    { direction, limit, skip, sort, statuses, ...match }: LeadPageInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithContext[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      WHERE ${matchSql(match)} AND l."status" IN (${Prisma.join([...statuses])})
+      ORDER BY ${sortSql[sort]} ${directionSql[direction]} NULLS LAST, l."createdAt" DESC, l."id" ASC
+      LIMIT ${limit} OFFSET ${skip}
+    `);
+
+    return this.listInOrder(parseRawRows("listPage", IdRowSchema, rows), tx);
+  }
+
+  public async listWithStaleKeys(
+    limit: number,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithContext[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      LEFT JOIN "person" p ON p."id" = l."personId"
+      LEFT JOIN "signal" s ON s."id" = l."topSignalId"
+      WHERE l."keysAt" IS NULL OR p."updatedAt" >= l."keysAt"
+        OR EXISTS (
+          SELECT 1 FROM "company" c
+          WHERE (
+            c."id" = p."companyId" OR c."domain" = s."companyDomain"
+            OR c."linkedinUrl" = l."personKey"
+          ) AND c."updatedAt" >= l."keysAt"
+        )
+      ORDER BY l."keysAt" ASC, l."id" ASC
+      LIMIT ${limit}
+    `);
+
+    return this.listInOrder(parseRawRows("listWithStaleKeys", IdRowSchema, rows), tx);
+  }
+
+  public async saveKeys(
+    leads: readonly LeadKeys[],
+    keysAt: Date,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    for (const chunk of chunkBoundParameters(leads)) {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "lead" SET
+          "companyKey" = json_extract(k."value", '$.companyKey'),
+          "contactKey" = json_extract(k."value", '$.contactKey'),
+          "searchKey" = json_extract(k."value", '$.searchKey'),
+          "keysAt" = ${keysAt}
+        FROM json_each(${JSON.stringify(chunk)}) k
+        WHERE "lead"."id" = json_extract(k."value", '$.id')
+      `);
+    }
   }
 
   public async listTopOfPayingOrganization(
@@ -474,6 +647,13 @@ export class LeadRepository {
     organizationId: string,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<Record<LeadStatus, number>> {
+    return this.countMatching({ organizationId, scores: [], search: null, sources: [] }, tx);
+  }
+
+  public async countMatching(
+    match: LeadMatchInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<Record<LeadStatus, number>> {
     const counts: Record<LeadStatus, number> = {
       new: 0,
       ready: 0,
@@ -485,13 +665,12 @@ export class LeadRepository {
       hidden: 0,
     };
     const counted = await tx.$queryRaw(Prisma.sql`
-      SELECT "status", count(*) AS "leads"
-      FROM "lead"
-      WHERE "organizationId" = ${organizationId}
-      GROUP BY "status"
+      SELECT l."status", count(*) AS "leads" FROM "lead" l
+      WHERE ${matchSql(match)}
+      GROUP BY l."status"
     `);
 
-    for (const { status, leads } of parseRawRows("countByStatus", StatusCountRowSchema, counted)) {
+    for (const { status, leads } of parseRawRows("countMatching", StatusCountRowSchema, counted)) {
       counts[status] = leads;
     }
 
@@ -665,5 +844,20 @@ export class LeadRepository {
     `);
 
     return parseRawRows("deleteByProfileUrl", IdRowSchema, deleted).length;
+  }
+
+  private async listInOrder(
+    ids: ReadonlyArray<z.infer<typeof IdRowSchema>>,
+    tx: LeadRepositoryParams,
+  ): Promise<LeadWithContext[]> {
+    const rows = await collectChunked(ids, async (chunk) =>
+      tx.lead.findMany({
+        where: { id: { in: chunk.map(({ id }) => id) } },
+        include: leadContext,
+      }),
+    );
+    const leads = new Map(rows.map((row) => [row.id, toLead(row)]));
+
+    return ids.flatMap(({ id }) => leads.get(id) ?? []);
   }
 }

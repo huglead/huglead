@@ -27,6 +27,7 @@ import {
   inRunOfLead,
   reportBudgetRefusal,
 } from "../preview/unpaid-run.js";
+import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { hideMismatch } from "../targeting/hidden-leads.js";
 import { hasTargets } from "../targeting/targets.js";
 import { VendorError } from "../vendor-error.js";
@@ -267,5 +268,10 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
 }
 
 export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Promise<void> {
-  await inRunOfLead(message.leadId, async () => enrichLead(message));
+  const { leadId } = message;
+
+  // A lookup can take minutes; the lead can be searched by what its post shows until then.
+  await refreshLeadKeys(leadId);
+  await inRunOfLead(leadId, async () => enrichLead(message));
+  await refreshLeadKeys(leadId);
 }

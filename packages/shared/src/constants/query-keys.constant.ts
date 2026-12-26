@@ -1,5 +1,3 @@
-import type { LeadStatus } from "@huglead/storage-values";
-
 export const queryKeys = {
   billing: (organizationId: string) => ["organizations", organizationId, "billing"] as const,
   companySearch: (organizationId: string, query: string) =>
@@ -14,8 +12,8 @@ export const queryKeys = {
     ["organizations", organizationId, "leads", "details", leadId] as const,
   leadDetails: (organizationId: string) =>
     ["organizations", organizationId, "leads", "details"] as const,
-  leadList: (organizationId: string, status: LeadStatus | null, page: number) =>
-    ["organizations", organizationId, "leads", "list", status, page] as const,
+  leadList: (organizationId: string, view: Readonly<Record<string, string>>) =>
+    ["organizations", organizationId, "leads", "list", view] as const,
   leadLists: (organizationId: string) =>
     ["organizations", organizationId, "leads", "list"] as const,
   leadPreview: (organizationId: string) =>

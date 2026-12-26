@@ -12,9 +12,16 @@ interface AppPageProps {
   capped?: boolean;
   children: ReactNode;
   title: string;
+  toolbar?: ReactNode;
 }
 
-export function AppPage({ action, capped = false, children, title }: Readonly<AppPageProps>) {
+export function AppPage({
+  action,
+  capped = false,
+  children,
+  title,
+  toolbar = null,
+}: Readonly<AppPageProps>) {
   const { attachTrigger, collapsed, expanded, toggle, toggleShortcut } = useAppFrame();
 
   return (
@@ -26,28 +33,31 @@ export function AppPage({ action, capped = false, children, title }: Readonly<Ap
         capped ? CAPPED_PAGE_CLASS : null,
       )}
     >
-      <header className="-ml-2 flex h-16 shrink-0 items-center gap-1.5 lg:mb-4.5 lg:h-9 lg:gap-2">
-        <ActionHint className="shrink-0" hint="Toggle sidebar" shortcut={toggleShortcut}>
-          <ButtonIcon
-            aria-controls={APP_SIDEBAR_ID}
-            aria-expanded={expanded}
-            aria-label="Toggle sidebar"
-            className="size-10 lg:size-9"
-            onClick={toggle}
-            ref={attachTrigger}
-            size="md"
-            variant="sky"
-          >
-            <SidebarIcon />
-          </ButtonIcon>
-        </ActionHint>
+      <div className="flex shrink-0 flex-col lg:mb-4.5 lg:flex-row lg:items-center lg:gap-4">
+        <header className="-ml-2 flex h-16 min-w-0 shrink-0 items-center gap-1.5 lg:h-9 lg:flex-1 lg:gap-2">
+          <ActionHint className="shrink-0" hint="Toggle sidebar" shortcut={toggleShortcut}>
+            <ButtonIcon
+              aria-controls={APP_SIDEBAR_ID}
+              aria-expanded={expanded}
+              aria-label="Toggle sidebar"
+              className="size-10 lg:size-9"
+              onClick={toggle}
+              ref={attachTrigger}
+              size="md"
+              variant="sky"
+            >
+              <SidebarIcon />
+            </ButtonIcon>
+          </ActionHint>
 
-        <Heading className="min-w-0 flex-1 truncate text-title lg:text-page" level={1}>
-          {title}
-        </Heading>
+          <Heading className="min-w-0 flex-1 truncate text-title lg:text-page" level={1}>
+            {title}
+          </Heading>
 
-        {action}
-      </header>
+          {action}
+        </header>
+        {toolbar === null ? null : <div className="max-lg:mb-3.5">{toolbar}</div>}
+      </div>
 
       <div className="flex flex-col gap-3.5 pt-1 lg:pt-0">
         <OrganizationAccessBanner />

@@ -32,20 +32,25 @@ export type { ErrorResponse } from "./error-response.dto.js";
 export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto.js";
 export type { HealthResponse } from "./health-response.dto.js";
 export {
+  AiScoreLevelSchema,
   LeadActivitySchema,
   LeadCountResponseSchema,
   LeadListResponseSchema,
   LeadPreviewResponseSchema,
   LeadPreviewStartResponseSchema,
   LeadResponseSchema,
+  LeadSortSchema,
   LeadStatusSchema,
   MarkLeadSentSchema,
   OpenLeadSchema,
   RejectLeadSchema,
   RejectionCodeSchema,
+  SignalSourceSchema,
+  SortDirectionSchema,
   foundLeadStatuses,
 } from "./lead.dto.js";
 export type {
+  AiScoreLevel,
   LeadActivity,
   LeadCountResponse,
   LeadDetailsDto,
@@ -60,6 +65,7 @@ export type {
   LeadPreviewStartResponse,
   LeadResponse,
   LeadSignalDto,
+  LeadSort,
   LeadStatus,
   LeadSummaryDto,
   MarkLeadSentBody,
@@ -70,6 +76,7 @@ export type {
   SetupIssue,
   SignalKind,
   SignalSource,
+  SortDirection,
   TemplateIssueDto,
 } from "./lead.dto.js";
 export { MessagePreviewResponseSchema, MessageStyleResponseSchema } from "./message-style.dto.js";

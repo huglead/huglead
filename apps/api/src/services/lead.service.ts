@@ -1,6 +1,7 @@
 import {
   type Company,
   foundLeadStatuses,
+  type LeadMatchInput,
   type LeadStatus,
   LeadStatus as leadStatuses,
   type LeadWithContext,
@@ -10,39 +11,43 @@ import {
   repositories,
   type Signal,
   type SignalGradeWithSignal,
+  type SignalSource,
 } from "@huglead/db";
-import { errors, httpStatus } from "@huglead/shared/constants";
+import { aiScoreBands, errors, httpStatus, leadSearch } from "@huglead/shared/constants";
 import type {
+  AiScoreLevel,
   LeadActivity,
   LeadDetailsDto,
   LeadHeadDto,
   LeadListDto,
   LeadMessageDto,
   LeadSignalDto,
+  LeadSort,
   LeadSummaryDto,
   MarkLeadSentBody,
   OpenLeadBody,
+  SortDirection,
 } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
 import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draft-request.js";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
-import { plainBio } from "../engine/enrichment/bio.js";
 import { companiesOf, knownCompanyOf } from "../engine/enrichment/company.js";
 import {
   lacksContact,
   leadCompanyOf,
+  leadPositionOf,
   leadTitleOf,
   profileUrlOf,
   topGradeOf,
   whyNowOf,
 } from "../engine/lead-facts.js";
+import { searchable } from "../engine/lead-keys.js";
 import { type MessagesInUse, messagesInUse } from "../engine/lead-messages.js";
-import { leadsFound } from "../engine/leads-found.js";
 import { recordOutcome, rejectLead, undoOutcome } from "../engine/outcomes.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { areFirstSearchesRunning } from "../engine/profile/searches.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
-import { cleanUntrustedField } from "../engine/untrusted-text.js";
+import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
 import { parseWebUrl } from "../engine/web-url.js";
 
 const PAGE_SIZE = 25;
@@ -55,9 +60,14 @@ export interface DecidableLead {
 }
 
 interface LeadListInput {
+  direction: SortDirection;
   organizationId: string;
   page: number;
-  status: LeadStatus | null;
+  scores: readonly AiScoreLevel[];
+  search: string;
+  sort: LeadSort;
+  sources: readonly SignalSource[];
+  statuses: readonly LeadStatus[];
 }
 
 function activityOf(product: Product | null, searching: boolean): LeadActivity {
@@ -94,7 +104,7 @@ function toLeadHead(
     foundAt: lead.createdAt.toISOString(),
     name: leadTitleOf(lead, company),
     photoUrl: person?.avatarUrl ?? null,
-    role: plainBio(person?.role ?? person?.headline ?? lead.topSignal?.authorHeadline),
+    role: leadPositionOf(lead),
     company: leadCompanyOf(lead, company),
     lacksContact: lacksContact(lead),
     whyNow: whyNowOf(lead, grades),
@@ -295,19 +305,40 @@ export class LeadService {
     return counts.new + counts.ready;
   }
 
-  public async list({ organizationId, page, status }: LeadListInput): Promise<LeadListDto> {
-    const [product, counts, searching] = await Promise.all([
+  public async list({
+    direction,
+    organizationId,
+    page,
+    scores,
+    search,
+    sort,
+    sources,
+    statuses,
+  }: LeadListInput): Promise<LeadListDto> {
+    const match: LeadMatchInput = {
+      organizationId,
+      scores: scores.map((level) => aiScoreBands[level]),
+      search: searchable(cleanUntrustedText(search, leadSearch.MAX_LENGTH)) || null,
+      sources,
+    };
+    const isNarrowed = match.search !== null || scores.length > 0 || sources.length > 0;
+    const [product, counts, narrowed, searching] = await Promise.all([
       repositories.product.findByOrganizationId(organizationId),
       repositories.lead.countByStatus(organizationId),
+      isNarrowed ? repositories.lead.countMatching(match) : null,
       areFirstSearchesRunning(organizationId),
     ]);
-    const total = status === null ? leadsFound(counts) : counts[status];
+    const matching = narrowed ?? counts;
+    const shownStatuses = statuses.length === 0 ? foundLeadStatuses : statuses;
+    const total = shownStatuses.reduce((sum, status) => sum + matching[status], 0);
     const shownPage = Math.min(page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
-    const leads = await repositories.lead.list({
+    const leads = await repositories.lead.listPage({
+      ...match,
+      direction,
       limit: PAGE_SIZE,
-      organizationId,
       skip: (shownPage - 1) * PAGE_SIZE,
-      statuses: status === null ? foundLeadStatuses : [status],
+      sort,
+      statuses: shownStatuses,
     });
     const [grades, companies, template, setupIssue] = await Promise.all([
       repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id)),
@@ -321,6 +352,7 @@ export class LeadService {
       activity: activityOf(product, searching),
       setupIssue,
       counts,
+      matching,
       leads: leads.map((lead) =>
         toLeadSummary(lead, gradesOf.get(lead.id) ?? [], companies.get(lead.id), template),
       ),

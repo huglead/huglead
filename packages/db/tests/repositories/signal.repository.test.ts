@@ -106,6 +106,27 @@ describe("SignalRepository on D1", () => {
     await expect(name("Orbit", "orbit.example")).resolves.toMatchObject(known);
   });
 
+  it("asks for new keys for the leads that show the company it names, and for no other", async () => {
+    const keysAt = new Date("2026-06-01T00:00:00.000Z");
+    const owner = { organizationId: "org_a", productId: "p_a" };
+    await seedOrganization(d1.client, owner.organizationId);
+    await seedProduct(d1.client, owner.productId, owner.organizationId);
+    await seedSignal(d1.client, "s_named");
+    await seedSignal(d1.client, "s_known", { companyDomain: "lumen.example" });
+    await seedLead(d1.client, "l_named", owner, { keysAt, topSignalId: "s_named" });
+    await seedLead(d1.client, "l_known", owner, { keysAt, topSignalId: "s_known" });
+
+    await signals().nameCompany("s_named", { companyDomain: null, companyName: "Orbit" });
+    await signals().nameCompany("s_known", { companyDomain: null, companyName: "Orbit" });
+
+    await expect(
+      d1.client.lead.findMany({ orderBy: { id: "asc" }, select: { id: true, keysAt: true } }),
+    ).resolves.toEqual([
+      { id: "l_known", keysAt },
+      { id: "l_named", keysAt: null },
+    ]);
+  });
+
   it("links signals to a query once, however often it is asked", async () => {
     await seedQuery(d1.client, "q_1");
     const batch = Array.from({ length: 90 }, (_, index) => signalInput(`s_${String(index)}`));

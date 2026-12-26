@@ -31,11 +31,13 @@ interface LeadRowProps {
   organizationId: string;
 }
 
+const COLUMN_COUNT = 7;
+
 function LeadReason({ lacksMessage, signal, signalCount, whyNow }: Readonly<LeadSummaryDto>) {
   const label = signal === null ? null : signalLabel(signal);
 
   return (
-    <div className={LEAD_REASON_CLASS}>
+    <div className={LEAD_REASON_CLASS} role="cell">
       <span className="line-clamp-2 text-sm/5 wrap-anywhere text-fg md:line-clamp-1">
         {whyNow ?? label}
       </span>
@@ -58,19 +60,20 @@ export function LeadRow({ href, lead, onChanged, onOpen, organizationId }: Reado
   const { company, foundAt, id, name, role, score, status } = lead;
   const isCompany = isCompanyLead(lead);
   const subtitle = role ?? (isCompany ? "Company" : null);
-  const { keepFocus, ref } = useKeepFocus<HTMLLIElement>();
+  const { keepFocus, ref } = useKeepFocus<HTMLDivElement>();
   const changeLead = useChangeLead({ leadId: id, onChanged, organizationId });
 
   return (
-    <li
+    <div
       className={cn(
         LEAD_ROW_CLASS,
         "transition-colors duration-150 outline-none hover:bg-bg-elevated",
       )}
       ref={ref}
+      role="row"
       tabIndex={-1}
     >
-      <div className={LEAD_CONTACT_CLASS}>
+      <div className={LEAD_CONTACT_CLASS} role="cell">
         <LeadPhoto className="size-9" lead={lead} />
         <div className="flex min-w-0 flex-col">
           <Link
@@ -95,7 +98,7 @@ export function LeadRow({ href, lead, onChanged, onOpen, organizationId }: Reado
         </div>
       </div>
 
-      <div className={LEAD_COMPANY_CLASS}>
+      <div className={LEAD_COMPANY_CLASS} role="cell">
         <span className={cn("truncate", leadPosition(lead) === role ? "max-md:hidden" : null)}>
           {isCompany ? null : company}
         </span>
@@ -103,30 +106,30 @@ export function LeadRow({ href, lead, onChanged, onOpen, organizationId }: Reado
 
       <LeadReason {...lead} />
 
-      <div className={LEAD_SCORE_CLASS}>
+      <div className={LEAD_SCORE_CLASS} role="cell">
         <span className="md:sr-only">Score </span>
         {score}
       </div>
 
-      <div className="flex justify-end md:justify-start">
+      <div className="flex justify-end md:justify-start" role="cell">
         <LeadStatusChip lead={lead} />
       </div>
 
-      <div className={LEAD_FOUND_CLASS}>
+      <div className={LEAD_FOUND_CLASS} role="cell">
         <HumanDateText format="short" value={foundAt} />
       </div>
 
-      <div className={LEAD_ACTION_CLASS}>
+      <div className={LEAD_ACTION_CLASS} role="cell">
         {canReject(status) ? (
           <RejectButton changeLead={changeLead} name={name} onRejected={keepFocus} />
         ) : null}
       </div>
 
       {status === "rejected" ? (
-        <div className={LEAD_ANSWER_CLASS}>
+        <div aria-colspan={COLUMN_COUNT} className={LEAD_ANSWER_CLASS} role="cell">
           <RejectionAnswer changeLead={changeLead} lead={lead} onUndone={keepFocus} />
         </div>
       ) : null}
-    </li>
+    </div>
   );
 }

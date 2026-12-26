@@ -19,7 +19,7 @@ export function LeadsSkeleton() {
     <div aria-hidden="true" className={LEAD_PANEL_CLASS}>
       <LeadListPanel>
         {Array.from({ length: ROW_COUNT }, (_, index) => (
-          <li className={LEAD_ROW_CLASS} key={index}>
+          <div className={LEAD_ROW_CLASS} key={index}>
             <div className={LEAD_CONTACT_CLASS}>
               <span className="skeleton size-9 flex-shrink-0 rounded-full" />
               <div className="flex min-w-0 flex-col gap-1.5">
@@ -44,7 +44,7 @@ export function LeadsSkeleton() {
             <div className={LEAD_ACTION_CLASS}>
               <span className={cn(BAR, "w-14")} />
             </div>
-          </li>
+          </div>
         ))}
       </LeadListPanel>
     </div>

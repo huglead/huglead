@@ -7,8 +7,13 @@ import { leadsHref, readLeadsView, type LeadsView } from "../lib/leads-view";
 interface UseLeadsView {
   closeLead: () => void;
   openLead: (leadId: string) => void;
-  showStatus: (status: LeadsView["status"]) => void;
+  search: (text: string) => void;
+  show: (change: Partial<Omit<LeadsView, "leadId" | "page">>) => void;
   view: LeadsView;
+}
+
+function currentView(): LeadsView {
+  return readLeadsView(new URLSearchParams(window.location.search));
 }
 
 export function useLeadsView(organizationSlug: string): UseLeadsView {
@@ -23,14 +28,33 @@ export function useLeadsView(organizationSlug: string): UseLeadsView {
         return;
       }
 
-      window.history.replaceState(null, "", leadsHref(organizationSlug, { ...view, leadId: null }));
+      window.history.replaceState(
+        null,
+        "",
+        leadsHref(organizationSlug, { ...currentView(), leadId: null }),
+      );
     },
     openLead: (leadId) => {
       isOpenedHere.current = true;
-      window.history.pushState(null, "", leadsHref(organizationSlug, { ...view, leadId }));
+      window.history.pushState(null, "", leadsHref(organizationSlug, { ...currentView(), leadId }));
     },
-    showStatus: (status) => {
-      window.history.pushState(null, "", leadsHref(organizationSlug, { status }));
+    search: (text) => {
+      const shown = currentView();
+
+      if (text !== shown.search) {
+        window.history.replaceState(
+          null,
+          "",
+          leadsHref(organizationSlug, { ...shown, page: 1, search: text }),
+        );
+      }
+    },
+    show: (change) => {
+      window.history.pushState(
+        null,
+        "",
+        leadsHref(organizationSlug, { ...currentView(), ...change, leadId: null, page: 1 }),
+      );
     },
     view,
   };

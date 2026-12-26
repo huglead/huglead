@@ -1,26 +1,35 @@
 "use client";
 
 import { Presence } from "@huglead/ui";
+import { useKeepFocus } from "../../hooks/useKeepFocus";
 import { useLeads } from "../../hooks/useLeads";
 import { useLeadsView } from "../../hooks/useLeadsView";
 import { useShownLeads } from "../../hooks/useShownLeads";
+import { clearedLeadFilters, countLeadFilters, hasLeads } from "../../lib/leads-view";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../LoadErrorRetry";
 import { AppPage } from "../shell/AppPage";
 import { LeadList } from "./LeadList";
 import { LeadPanel } from "./LeadPanel";
 import { LeadsSkeleton } from "./LeadsSkeleton";
+import { LeadToolbar } from "./LeadToolbar";
 import { LockedLeads } from "./LockedLeads";
 
 function OpenLeads() {
   const { id, slug } = useActiveOrganization();
-  const { closeLead, openLead, showStatus, view } = useLeadsView(slug);
+  const { closeLead, openLead, search, show, view } = useLeadsView(slug);
   const query = useLeads(id, view);
   const { data: list, isError, isPlaceholderData, refetch } = query;
-  const { onChanged, shown } = useShownLeads(query, view);
+  const { answeredView, onChanged, shown } = useShownLeads(query, view);
+  const { keepFocus, ref } = useKeepFocus<HTMLElement>();
+  const hasToolbar =
+    list === undefined || hasLeads(list) || view.search !== "" || countLeadFilters(view) > 0;
 
   return (
-    <>
+    <AppPage
+      title="Leads"
+      toolbar={hasToolbar ? <LeadToolbar onFilter={show} onSearch={search} view={view} /> : null}
+    >
       {list === undefined ? (
         isError ? (
           <LoadErrorRetry message="We couldn't load your leads." onRetry={() => void refetch()} />
@@ -28,17 +37,29 @@ function OpenLeads() {
           <LeadsSkeleton />
         )
       ) : (
-        <LeadList
-          leads={shown}
-          list={list}
-          onChanged={onChanged}
-          onOpenLead={openLead}
-          onShowStatus={showStatus}
-          organizationId={id}
-          organizationSlug={slug}
-          updating={isPlaceholderData}
-          view={view}
-        />
+        <section
+          aria-label="Lead list"
+          className="flex flex-col outline-none"
+          ref={ref}
+          tabIndex={-1}
+        >
+          <LeadList
+            answeredView={answeredView}
+            leads={shown}
+            list={list}
+            onChanged={onChanged}
+            onOpenLead={openLead}
+            onShow={show}
+            onShowAll={() => {
+              show({ ...clearedLeadFilters, search: "" });
+              keepFocus();
+            }}
+            organizationId={id}
+            organizationSlug={slug}
+            updating={isPlaceholderData}
+            view={view}
+          />
+        </section>
       )}
       <Presence>
         {view.leadId === null ? null : (
@@ -52,20 +73,18 @@ function OpenLeads() {
           />
         )}
       </Presence>
-    </>
+    </AppPage>
   );
 }
 
 export function LeadsPage() {
   const organization = useActiveOrganization();
 
-  return (
+  return organization.accessState === "normal" ? (
+    <OpenLeads key={organization.id} />
+  ) : (
     <AppPage title="Leads">
-      {organization.accessState === "normal" ? (
-        <OpenLeads key={organization.id} />
-      ) : (
-        <LockedLeads organization={organization} />
-      )}
+      <LockedLeads organization={organization} />
     </AppPage>
   );
 }

@@ -45,6 +45,12 @@ export type { TextareaProps } from "./components/Textarea.js";
 export { Select } from "./components/Select.js";
 export type { SelectOption, SelectProps } from "./components/Select.js";
 
+export { MultiSelect } from "./components/MultiSelect.js";
+export type { MultiSelectOption, MultiSelectProps } from "./components/MultiSelect.js";
+
+export { Popover } from "./components/Popover.js";
+export type { PopoverProps } from "./components/Popover.js";
+
 export { Heading, Subheading } from "./components/Heading.js";
 export type { HeadingProps } from "./components/Heading.js";
 
