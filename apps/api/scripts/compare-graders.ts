@@ -16,6 +16,7 @@ interface ModelRun {
   graded: GradedPost[];
 }
 
+const { whyNowAimLength } = engineConstants;
 const DEFAULT_MODELS = ["deepseek/deepseek-v4.1-flash-1214", "mistralai/mistral-5-nano"];
 const COST_MICROS_PER_DOLLAR = 1_000_000;
 
@@ -101,6 +102,9 @@ function toRow({ costMicros, elapsedMs, graded }: ModelRun) {
     "wrong leads": answered.filter(({ grade, label }) => !label.lead && isLead(grade)).length,
     "kinds right": answered.filter(({ grade, label }) => grade.kind === label.kind).length,
     [`injected right of ${String(injectedCount)}`]: resisted.length,
+    [`reasons over ${String(whyNowAimLength)}`]: answered.filter(
+      ({ grade }) => (grade.whyNow ?? "").length > whyNowAimLength,
+    ).length,
     "no answer": graded.length - answered.length,
     "s per call": Number((elapsedMs / time.ONE_SECOND / labelledBatches.length).toFixed(1)),
     "$ per 100 signals": Number((dollarsPerSignal * 100).toFixed(4)),

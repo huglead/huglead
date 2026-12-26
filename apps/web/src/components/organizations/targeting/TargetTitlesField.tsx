@@ -11,7 +11,7 @@ export function TargetTitlesField({ targeting }: Readonly<TargetTitlesFieldProps
 
   return (
     <ChipField
-      emptyText="Anyone can be a lead."
+      emptyText={isReadOnly ? "All job titles" : undefined}
       itemName="job title"
       label="Job titles"
       limits={typedFieldLimits.targetTitles}

@@ -1,4 +1,12 @@
-import type { LeadHeadDto, LeadStatus, LeadSummaryDto, RejectionCode } from "@huglead/shared/dtos";
+import { productLimits } from "@huglead/shared/constants";
+import type {
+  LeadHeadDto,
+  LeadStatus,
+  LeadSummaryDto,
+  RejectionCode,
+  RejectLeadBody,
+} from "@huglead/shared/dtos";
+import { visibleTextSchema } from "@huglead/shared/validators";
 
 export interface ChangedLead {
   changedAt: number;
@@ -12,16 +20,36 @@ export const rejectionLabels: Record<RejectionCode, string> = {
   wrong_location: "Not a good location",
 };
 
+const { MAX_LENGTH: NOTE_MAX_LENGTH } = productLimits.rejectionNote;
+const NoteSchema = visibleTextSchema(NOTE_MAX_LENGTH);
+
 const NOT_REJECTABLE: ReadonlySet<LeadStatus> = new Set(["hidden", "rejected", "won"]);
 
 export function canReject(status: LeadStatus): boolean {
   return !NOT_REJECTABLE.has(status);
 }
 
+export function rejectionReasonOf({
+  rejectionCode,
+  rejectionReason,
+}: Pick<LeadHeadDto, "rejectionCode" | "rejectionReason">): RejectLeadBody["reason"] {
+  return rejectionCode ?? (rejectionReason === null ? null : "other");
+}
+
+export function rejectionNoteProblem(text: string): string | null {
+  if (NoteSchema.safeParse(text).success) {
+    return null;
+  }
+
+  return text.trim().length > NOTE_MAX_LENGTH
+    ? `Use at most ${String(NOTE_MAX_LENGTH)} characters.`
+    : "Write a reason.";
+}
+
 export function addChangedLead(
   changed: readonly ChangedLead[],
   shown: readonly LeadSummaryDto[],
-  { id, rejectionCode, status }: LeadHeadDto,
+  { id, rejectionCode, rejectionReason, status }: LeadHeadDto,
   changedAt: number,
 ): ChangedLead[] {
   const others = changed.filter(({ lead }) => lead.id !== id);
@@ -30,7 +58,7 @@ export function addChangedLead(
 
   return lead === undefined
     ? others
-    : [...others, { changedAt, index, lead: { ...lead, rejectionCode, status } }];
+    : [...others, { changedAt, index, lead: { ...lead, rejectionCode, rejectionReason, status } }];
 }
 
 export function withChangedLeads(

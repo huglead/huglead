@@ -7,7 +7,6 @@ import {
   CompanyProfileFormSchema,
   industryOptions,
   toCompanyProfileFormValues,
-  toCompanyProfileUpdate,
   toSavedProfileFormValues,
   websiteHost,
   type CompanyProfileFormValues,
@@ -20,10 +19,6 @@ const FILLED: CompanyProfileFormValues = {
   description: "Reminds late payers",
   keyFeatures: ["Automatic reminders", "  "],
   socialProof: [""],
-  companyLinkedinUrl: "https://www.linkedin.com/company/Acme/about",
-  companyXHandle: "@acme",
-  personalLinkedinUrl: "",
-  personalXHandle: " ",
 };
 
 function problems(values: CompanyProfileFormValues): string[] {
@@ -36,8 +31,8 @@ function nameShownFor(product: Partial<ProductDto>): string {
 }
 
 describe("CompanyProfileFormSchema", () => {
-  it("drops blank rows and turns the accounts into what the api takes", () => {
-    const update = toCompanyProfileUpdate(CompanyProfileFormSchema.parse(FILLED));
+  it("drops blank rows, and says nothing about the accounts", () => {
+    const update = CompanyProfileFormSchema.parse(FILLED);
 
     expect(update).toEqual({
       name: "Acme",
@@ -45,12 +40,6 @@ describe("CompanyProfileFormSchema", () => {
       description: "Reminds late payers",
       keyFeatures: ["Automatic reminders"],
       socialProof: [],
-      ownAccounts: {
-        companyLinkedinUrl: "https://linkedin.com/company/acme",
-        companyXHandle: "acme",
-        personalLinkedinUrl: null,
-        personalXHandle: null,
-      },
     });
     expect(UpdateProductBodySchema.parse(update)).toEqual(update);
   });
@@ -64,16 +53,6 @@ describe("CompanyProfileFormSchema", () => {
     ]);
   });
 
-  it("points at the account it cannot read", () => {
-    const values = {
-      ...FILLED,
-      companyLinkedinUrl: "https://linkedin.com/in/someone",
-      personalXHandle: "not a handle",
-    };
-
-    expect(problems(values)).toEqual(["companyLinkedinUrl", "personalXHandle"]);
-  });
-
   it("takes no more rows than the api does", () => {
     const { MAX_ITEMS } = productLimits.keyFeatures;
     const keyFeatures = Array.from({ length: MAX_ITEMS + 1 }, (_row, index) => `Row ${index}`);
@@ -84,19 +63,12 @@ describe("CompanyProfileFormSchema", () => {
 });
 
 describe("toCompanyProfileFormValues", () => {
-  it("shows what is saved, and the accounts that were only found", () => {
+  it("shows what is saved", () => {
     const product = productFixture({
       name: "Acme",
       industry: "Software",
       description: "Reminds late payers",
       keyFeatures: ["Automatic reminders"],
-      ownAccounts: {
-        companyLinkedinUrl: "https://linkedin.com/company/acme",
-        companyXHandle: "acme",
-        personalLinkedinUrl: "https://linkedin.com/in/jane",
-        personalXHandle: "jane",
-        confirmed: ["personalXHandle"],
-      },
     });
 
     expect(toCompanyProfileFormValues(product)).toEqual({
@@ -105,10 +77,6 @@ describe("toCompanyProfileFormValues", () => {
       description: "Reminds late payers",
       keyFeatures: ["Automatic reminders"],
       socialProof: [],
-      companyLinkedinUrl: "linkedin.com/company/acme",
-      companyXHandle: "acme",
-      personalLinkedinUrl: "linkedin.com/in/jane",
-      personalXHandle: "jane",
     });
   });
 

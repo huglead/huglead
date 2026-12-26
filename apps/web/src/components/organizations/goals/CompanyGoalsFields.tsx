@@ -5,7 +5,6 @@ import type { CampaignGoal, MessageTone } from "@huglead/shared/dtos";
 import { RadioCards, type RadioCardOption } from "@huglead/ui";
 import { Controller, useFormState, type Control } from "react-hook-form";
 import type { CompanyGoalsFormValues } from "../../../lib/company-goals-form";
-import { OptionalLabel } from "../../forms/OptionalLabel";
 import { TextListField } from "../../forms/TextListField";
 
 type OptionsOf<Value extends string> = readonly (RadioCardOption & { value: Value })[];
@@ -46,7 +45,7 @@ export function PainPointsField<Output>({ control }: Readonly<CompanyGoalsFields
           id="company-pain-points"
           itemName="pain point"
           items={field.value}
-          label={<OptionalLabel>Your customers' pain points</OptionalLabel>}
+          label="Your customers' pain points"
           limits={productLimits.painPoints}
           onChange={field.onChange}
           placeholder="Add a pain point"
@@ -71,6 +70,7 @@ export function CampaignGoalFields<Output>({ control }: Readonly<CompanyGoalsFie
             label="Campaign goal"
             onValueChange={field.onChange}
             options={GOALS}
+            required
             value={field.value}
           />
         )}
@@ -86,6 +86,7 @@ export function CampaignGoalFields<Output>({ control }: Readonly<CompanyGoalsFie
             label="Message tone"
             onValueChange={field.onChange}
             options={TONES}
+            required
             value={field.value}
           />
         )}

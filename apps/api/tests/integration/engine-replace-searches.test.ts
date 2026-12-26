@@ -54,6 +54,7 @@ async function watchRival(product: Subscriber): Promise<void> {
     domain: "rival.example",
     linkedinUrl: "https://a.example/rival",
     xHandle: "rival",
+    logoUrl: null,
   });
 
   for (const search of searches) {

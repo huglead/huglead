@@ -1,7 +1,7 @@
 "use client";
 
 import { queryKeys } from "@huglead/shared/constants";
-import type { LeadDetailsDto, MarkLeadSentBody, RejectionCode } from "@huglead/shared/dtos";
+import type { LeadDetailsDto, MarkLeadSentBody, RejectLeadBody } from "@huglead/shared/dtos";
 import type { ButtonStatus } from "@huglead/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
@@ -14,7 +14,7 @@ export interface LeadRef {
 }
 
 export type LeadChange =
-  | { reason: RejectionCode | null; type: "reject" }
+  | { rejection: RejectLeadBody; type: "reject" }
   | { type: "undo_rejection" }
   | { message: MarkLeadSentBody; type: "mark_sent" }
   | { type: "undo_sent" };
@@ -40,7 +40,7 @@ export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
       case "undo_sent":
         return lead.sent.$delete({ param });
       case "reject":
-        return lead.rejection.$put({ json: { reason: change.reason }, param });
+        return lead.rejection.$put({ json: change.rejection, param });
       case "undo_rejection":
         return lead.rejection.$delete({ param });
     }
@@ -67,9 +67,9 @@ export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
 
   return {
     change: mutation.mutate,
-    pendingReason:
+    pendingRejection:
       mutation.isPending && mutation.variables.type === "reject"
-        ? mutation.variables.reason
+        ? mutation.variables.rejection
         : undefined,
     statusOf: (type: LeadChange["type"]): ButtonStatus => {
       if (mutation.variables?.type !== type) {

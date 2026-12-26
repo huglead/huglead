@@ -27,7 +27,9 @@ async function pass(milliseconds: number): Promise<void> {
   await act(() => vi.advanceTimersByTimeAsync(milliseconds));
 }
 
-async function openStep(load: () => LeadPreviewDto | undefined, canGoBack = true) {
+type Load = () => LeadPreviewDto | Promise<LeadPreviewDto> | undefined;
+
+async function openStep(load: Load, canGoBack = true) {
   const api = createProductApi(productFixture(), { [LOAD]: () => Promise.resolve(load()) });
   mount(
     createElement(
@@ -87,17 +89,51 @@ describe("the leads step", () => {
   });
 
   it.each<[string, LeadPreviewDto | undefined]>([
-    ["searching", leadPreviewFixture()],
     ["done with a lead", FOUND],
     ["done without a lead", leadPreviewFixture({ status: "done" })],
     ["failed", leadPreviewFixture({ status: "failed" })],
     ["not loaded", undefined],
-  ])("leads to the payment also when it is %s", async (_case, preview) => {
+  ])("leads to the payment when it is %s", async (_case, preview) => {
     await openStep(() => preview);
+    await pass(time.TEN_SECONDS);
 
     click(buttonNamed(CONTINUE));
 
     expect(onContinue).toHaveBeenCalledOnce();
+  });
+
+  it("offers no payment while it loads or searches, with or without leads", async () => {
+    let preview = leadPreviewFixture();
+    await openStep(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2 * time.ONE_SECOND));
+      return preview;
+    });
+    expect(document.body.textContent).toContain("Loading your leads");
+    expect(hasButton(CONTINUE)).toBe(false);
+
+    await pass(2 * time.ONE_SECOND);
+    expect(heading()).toBe("Looking for your first leads");
+    expect(hasButton(CONTINUE)).toBe(false);
+
+    preview = { ...preview, leads: FOUND.leads };
+    await pass(5 * time.ONE_SECOND);
+    expect(heading()).toBe("Your first leads");
+    expect(hasButton(CONTINUE)).toBe(false);
+    expect(hasButton("Back")).toBe(true);
+  });
+
+  it("leads to the payment when the search can no longer be followed, until it can again", async () => {
+    let preview: LeadPreviewDto | undefined = leadPreviewFixture();
+    await openStep(() => preview);
+
+    preview = undefined;
+    await pass(time.THIRTY_SECONDS);
+    expect(hasButton(CONTINUE)).toBe(true);
+    expect(document.body.textContent).toContain("We can't check on the search right now.");
+
+    preview = leadPreviewFixture();
+    await pass(time.THIRTY_SECONDS);
+    expect(hasButton(CONTINUE)).toBe(false);
   });
 
   it("offers to change the targeting only when nobody was found", async () => {

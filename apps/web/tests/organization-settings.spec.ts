@@ -582,7 +582,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await sidebarLinks(page).filter({ hasText: "Settings" }).click();
         await openSection("Targeting");
         await expect(pageHeading("Targeting")).toBeVisible();
-        await expect(main.getByText("Anyone can be a lead.", { exact: true })).toBeVisible();
+        await expect(main.getByLabel("Add job title", { exact: true })).toBeVisible();
         await expect(organizationSaveButton(page)).toBeDisabled();
         expect(await productOf(apiRequest, organizationId)).toEqual(before);
       });

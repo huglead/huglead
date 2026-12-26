@@ -4,7 +4,6 @@ import { productLimits } from "@huglead/shared/constants";
 import { Input, LabeledField, Select, Textarea } from "@huglead/ui";
 import { Controller, useFormState, type UseFormReturn } from "react-hook-form";
 import { industryOptions, type CompanyProfileFormValues } from "../../../lib/company-profile-form";
-import { OptionalLabel } from "../../forms/OptionalLabel";
 import { TextListField } from "../../forms/TextListField";
 
 const FIELD_ID = {
@@ -27,8 +26,14 @@ export function CompanyNameFields<Output>({
 
   return (
     <div className="grid gap-x-3.5 gap-y-4 min-[30rem]:grid-cols-2">
-      <LabeledField error={errors.name?.message} htmlFor={FIELD_ID.name} label="Company name">
+      <LabeledField
+        error={errors.name?.message}
+        htmlFor={FIELD_ID.name}
+        label="Company name"
+        required
+      >
         <Input
+          aria-required
           autoComplete="organization"
           id={FIELD_ID.name}
           maxLength={productLimits.name.MAX_LENGTH}
@@ -38,7 +43,12 @@ export function CompanyNameFields<Output>({
         />
       </LabeledField>
 
-      <LabeledField error={errors.industry?.message} htmlFor={FIELD_ID.industry} label="Industry">
+      <LabeledField
+        error={errors.industry?.message}
+        htmlFor={FIELD_ID.industry}
+        label="Industry"
+        required
+      >
         <Controller
           control={control}
           name="industry"
@@ -48,6 +58,7 @@ export function CompanyNameFields<Output>({
               onValueChange={(industry) => field.onChange(industry ?? "")}
               options={industryOptions(field.value)}
               placeholder="Choose one"
+              required
               size="roomy"
               value={field.value === "" ? null : field.value}
             />
@@ -73,8 +84,10 @@ export function CompanyDescriptionField<Output>({
       error={errors.description?.message}
       htmlFor={FIELD_ID.description}
       label="Description and value proposition"
+      required
     >
       <Textarea
+        aria-required
         id={FIELD_ID.description}
         maxLength={productLimits.description.MAX_LENGTH}
         placeholder="What you sell, who it is for, and why they choose you"
@@ -106,6 +119,7 @@ export function CompanyProofFields<Output>({
             onChange={field.onChange}
             placeholder="Add a key feature"
             ref={field.ref}
+            required
           />
         )}
       />
@@ -119,7 +133,7 @@ export function CompanyProofFields<Output>({
             id={FIELD_ID.socialProof}
             itemName="social proof"
             items={field.value}
-            label={<OptionalLabel>Social proof</OptionalLabel>}
+            label="Social proof"
             limits={productLimits.socialProof}
             onChange={field.onChange}
             placeholder="Add a customer, number or result"

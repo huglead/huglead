@@ -32,7 +32,7 @@ export function KeywordsField({
   return (
     <>
       <ChipField
-        emptyText="Without keywords, we choose what to search for."
+        emptyText={isReadOnly ? "None" : undefined}
         itemName="keyword"
         label="Keywords"
         limits={typedFieldLimits.keywords}

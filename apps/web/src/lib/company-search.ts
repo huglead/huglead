@@ -1,4 +1,4 @@
-import type { CompanySearchDto, CompanyXAccountDto } from "@huglead/shared/dtos";
+import type { CompanyDetailsAnswerDto, CompanySearchDto } from "@huglead/shared/dtos";
 import { companyAddress } from "@huglead/shared/utils";
 import { CompanySearchQuerySchema } from "@huglead/shared/validators";
 
@@ -10,11 +10,11 @@ export type Unanswered =
 
 export type CompanySearchResult = Extract<CompanySearchDto, { status: "found" }>;
 
-export type XAccountResult = Extract<CompanyXAccountDto, { status: "found" }>;
+export type CompanyDetailsResult = Extract<CompanyDetailsAnswerDto, { status: "found" }>;
 
 export type CompanySearchState = CompanySearchResult | Unanswered | { status: "idle" };
 
-export type XAccountSearchState = Unanswered | XAccountResult | { status: "idle" };
+export type CompanyDetailsState = CompanyDetailsResult | Unanswered | { status: "idle" };
 
 interface LookupResult<Found> {
   data: Found | LookupRefusal | undefined;
@@ -57,21 +57,6 @@ export function companySearchQuery(text: string): string | null {
     : null;
 }
 
-export function companyPageText(search: CompanySearchState): string | null {
-  switch (search.status) {
-    case "searching":
-      return "Searching\u2026";
-    case "idle":
-      return null;
-    case "stopped":
-      return `${STOPPED_TEXT[search.reason]} Paste its LinkedIn page.`;
-    case "found":
-      return search.companies.length === 0
-        ? "No company found on LinkedIn. Paste its LinkedIn page."
-        : null;
-  }
-}
-
 export function companySearchText(search: CompanySearchState): string | null {
   switch (search.status) {
     case "idle":
@@ -79,21 +64,37 @@ export function companySearchText(search: CompanySearchState): string | null {
     case "searching":
       return "Searching\u2026";
     case "stopped":
-      return `${STOPPED_TEXT[search.reason]} You can still add it.`;
+      return `${STOPPED_TEXT[search.reason]} You can fill it in yourself.`;
     case "found":
       return search.companies.length === 0 ? "No company found on LinkedIn." : null;
   }
 }
 
-export function xAccountText(search: XAccountSearchState): string | null {
+interface EmptyFields {
+  website: boolean;
+  x: boolean;
+}
+
+export function companyDetailsText(
+  search: CompanyDetailsState,
+  { website, x }: EmptyFields,
+): string | null {
   switch (search.status) {
     case "idle":
       return null;
     case "searching":
-      return "Looking for its X account\u2026";
+      return "Looking for its website and X account\u2026";
     case "stopped":
-      return STOPPED_TEXT[search.reason];
+      return `${STOPPED_TEXT[search.reason]} You can fill in the rest yourself.`;
     case "found":
-      return search.xHandle === null ? "No X account found." : null;
+      if (website && x) {
+        return "No website or X account found.";
+      }
+
+      if (website) {
+        return "No website found.";
+      }
+
+      return x ? "No X account found." : null;
   }
 }

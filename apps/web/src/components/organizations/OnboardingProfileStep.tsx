@@ -1,21 +1,18 @@
 "use client";
 
-import { Button, Text } from "@huglead/ui";
-import { useFormState, type UseFormReturn } from "react-hook-form";
+import { Button } from "@huglead/ui";
+import type { UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
 import { useUpdateProduct } from "../../hooks/useUpdateProduct";
 import { getErrorMessage } from "../../lib/api-response";
 import {
-  toCompanyProfileUpdate,
   websiteHost,
   type CompanyProfile,
   type CompanyProfileFormValues,
 } from "../../lib/company-profile-form";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
-import { companyAccountFields, personalAccountFields } from "../../lib/social-accounts-form";
 import { Note } from "../Note";
-import { SocialAccountFields } from "./accounts/SocialAccountFields";
 import { OnboardingStepShell } from "./OnboardingStepShell";
 import {
   CompanyDescriptionField,
@@ -25,10 +22,24 @@ import {
 
 export type CompanyProfileForm = UseFormReturn<CompanyProfileFormValues, unknown, CompanyProfile>;
 
-const SOCIAL_ACCOUNTS = [...companyAccountFields, ...personalAccountFields];
+const BY_HAND = {
+  description: "Tell us what you sell and who it's for. We use it to find your leads.",
+  heading: "Describe your company",
+} as const;
+
+const TO_CHECK = {
+  description: "We use this profile to find your leads. Fix anything that's wrong.",
+  heading: "Check your company profile",
+} as const;
+
+const FROM_WEBSITE = {
+  ...TO_CHECK,
+  description: "This is what we found on your website. Fix anything that's wrong.",
+} as const;
 
 interface OnboardingProfileStepProps {
   form: CompanyProfileForm;
+  isFromWebsite: boolean;
   isPrefilled: boolean;
   onBack: () => void;
   onSaved: () => void;
@@ -39,6 +50,7 @@ interface OnboardingProfileStepProps {
 
 export function OnboardingProfileStep({
   form,
+  isFromWebsite,
   isPrefilled,
   onBack,
   onSaved,
@@ -47,25 +59,30 @@ export function OnboardingProfileStep({
   unreadWebsite,
 }: Readonly<OnboardingProfileStepProps>) {
   const { control, handleSubmit, register } = form;
-  const { errors } = useFormState({ control });
   const updateProduct = useUpdateProduct();
 
   useOnboardingStepViewed("profile", organizationId);
 
   const onSubmit = handleSubmit(async (profile) => {
     try {
-      await updateProduct.mutateAsync({ changes: toCompanyProfileUpdate(profile), organizationId });
+      await updateProduct.mutateAsync({ changes: profile, organizationId });
       onSaved();
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't save your company profile. Please try again."));
     }
   });
 
+  const { description, heading } = isPrefilled
+    ? isFromWebsite
+      ? FROM_WEBSITE
+      : TO_CHECK
+    : BY_HAND;
+
   return (
     <OnboardingStepShell
       back={{ label: "Back", onClick: onBack }}
-      description="We use it to find your leads and to write your messages."
-      heading={isPrefilled ? "Check your company profile" : "Describe your company"}
+      description={description}
+      heading={heading}
       progress={progress}
       wide
     >
@@ -80,11 +97,6 @@ export function OnboardingProfileStep({
         <CompanyNameFields control={control} register={register} />
         <CompanyDescriptionField control={control} register={register} rows={5} />
         <CompanyProofFields control={control} />
-        <SocialAccountFields errors={errors} fields={SOCIAL_ACCOUNTS} register={register} />
-        <Text className="text-dense/4.5 text-fg-muted">
-          People who engage with these accounts can become leads. Huglead reads only the accounts
-          you keep here.
-        </Text>
 
         <Button
           className="mt-1.5 w-full"

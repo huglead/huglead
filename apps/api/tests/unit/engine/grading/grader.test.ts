@@ -49,7 +49,9 @@ const batch: GradingBatch = {
     description: null,
     offer: "Free for small teams",
     icp: "Operations leads",
-    competitors: [{ name: "Orbit", domain: "orbit.example", linkedinUrl: null, xHandle: null }],
+    competitors: [
+      { name: "Orbit", domain: "orbit.example", linkedinUrl: null, xHandle: null, logoUrl: null },
+    ],
     painPoints: ["Lost notes"],
     exclusions: ["Students"],
     ...NO_TARGETS,
@@ -471,6 +473,9 @@ describe("gradeSignals", () => {
     ],
     ["Lost notes, https:\u200B//tern.example says", "Lost notes, says"],
     [`${"n".repeat(139)} ends here`, "n".repeat(139)],
+    [`${"n".repeat(136)} ends here`, "n".repeat(136)],
+    [`${"n".repeat(135)} ends here`, `${"n".repeat(135)} ends`],
+    ["n".repeat(200), "n".repeat(140)],
     ["app+x://tern.example", null],
     [" \n", null],
   ])("stores the reason %j as %j", async (whyNow, stored) => {

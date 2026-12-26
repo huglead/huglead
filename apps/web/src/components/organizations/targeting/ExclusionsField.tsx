@@ -11,7 +11,7 @@ export function ExclusionsField({ targeting }: Readonly<ExclusionsFieldProps>) {
 
   return (
     <ChipField
-      emptyText="Nobody is skipped."
+      emptyText={isReadOnly ? "None" : undefined}
       itemName="company or word"
       label="Companies and words"
       limits={typedFieldLimits.exclusions}

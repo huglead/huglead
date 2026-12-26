@@ -1,26 +1,13 @@
 import { routes } from "@huglead/shared/constants";
-import { cn } from "@huglead/ui";
-import {
-  CONNECT_ASSISTANTS,
-  type ConnectAssistant,
-  OTHER_AGENT_PROMPT,
-} from "../../content/connect-assistants";
+import { MENU_ASSISTANTS, OTHER_AGENT_PROMPT } from "../../content/connect-assistants";
 import { LANDING_COPY } from "../../content/marketing-copy";
-import { AssistantLogo, type LandingAssistantId } from "./AssistantLogo";
+import { AssistantLogo, AssistantLogoStack } from "../AssistantLogo";
 import { ConnectMenuButton, type ConnectMenuSurface } from "./ConnectMenuButton";
 
 interface ConnectMenuProps {
   className?: string;
   surface?: ConnectMenuSurface;
 }
-
-type MenuAssistant = ConnectAssistant & { id: LandingAssistantId };
-
-function isMenuAssistant(assistant: ConnectAssistant): assistant is MenuAssistant {
-  return assistant.id !== "other";
-}
-
-const MENU_ASSISTANTS = CONNECT_ASSISTANTS.filter(isMenuAssistant);
 
 export function ConnectMenu({ className, surface }: Readonly<ConnectMenuProps>) {
   return (
@@ -34,19 +21,7 @@ export function ConnectMenu({ className, surface }: Readonly<ConnectMenuProps>) 
       }))}
       surface={surface}
     >
-      <span aria-hidden="true" className="flex shrink-0">
-        {MENU_ASSISTANTS.map(({ id }) => (
-          <span
-            className={cn(
-              "flex size-6 items-center justify-center rounded-full border border-border bg-bg",
-              "not-first:-ml-1",
-            )}
-            key={id}
-          >
-            <AssistantLogo className="size-3.5" id={id} />
-          </span>
-        ))}
-      </span>
+      <AssistantLogoStack />
       {LANDING_COPY.connectLabel}
     </ConnectMenuButton>
   );

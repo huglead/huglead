@@ -10,7 +10,7 @@ export function OnboardingCompetitorsStep(props: Readonly<OnboardingTargetingSte
   return (
     <OnboardingTargetingStep
       {...props}
-      description="We watch who engages with them on LinkedIn and X."
+      description="Add companies your buyers might choose instead of you. We look for people who follow them or react to their posts on social media."
       fields={["competitors"]}
       heading="Who are your competitors?"
       step="competitors"

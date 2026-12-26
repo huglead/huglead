@@ -37,8 +37,20 @@ const rotaPlanner: LabelledBatch = {
     offer: "Free for one location, then 29 euros a month per location. We move your old rota in.",
     icp: "Owners and managers of independent cafés, restaurants, bakeries and bars with 5 to 60 hourly staff in 1 to 8 locations, who plan shifts in a spreadsheet, on paper or in a group chat",
     competitors: [
-      { name: "Shiftwren", domain: "shiftwren.example", linkedinUrl: null, xHandle: null },
-      { name: "Dutymoth", domain: "dutymoth.example", linkedinUrl: null, xHandle: null },
+      {
+        name: "Shiftwren",
+        domain: "shiftwren.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
+      {
+        name: "Dutymoth",
+        domain: "dutymoth.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
     ],
     painPoints: [
       "Building the weekly rota takes hours",
@@ -359,8 +371,20 @@ const invoiceChaser: LabelledBatch = {
     offer: "14-day trial, then 39 euros a month. We take no cut of what you collect.",
     icp: "Founders, finance leads and operations managers at agencies, studios and consultancies with 2 to 50 people that invoice business clients every month",
     competitors: [
-      { name: "Dunmoth", domain: "dunmoth.example", linkedinUrl: null, xHandle: null },
-      { name: "Invowren", domain: "invowren.example", linkedinUrl: null, xHandle: null },
+      {
+        name: "Dunmoth",
+        domain: "dunmoth.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
+      {
+        name: "Invowren",
+        domain: "invowren.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
     ],
     painPoints: [
       "Clients pay weeks or months late",
@@ -683,8 +707,20 @@ const jobMonitor: LabelledBatch = {
     offer: "Free for 10 jobs, then 19 dollars a month for 100. No price per seat.",
     icp: "Engineers and engineering leads at software companies with 2 to 50 developers that run nightly jobs, imports, backups or billing runs in production",
     competitors: [
-      { name: "Pingotter", domain: "pingotter.example", linkedinUrl: null, xHandle: null },
-      { name: "Jobstoat", domain: "jobstoat.example", linkedinUrl: null, xHandle: null },
+      {
+        name: "Pingotter",
+        domain: "pingotter.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
+      {
+        name: "Jobstoat",
+        domain: "jobstoat.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
     ],
     painPoints: [
       "A scheduled job stops and nobody notices for days",
@@ -993,7 +1029,13 @@ const officeTimekeeper: LabelledBatch = {
     offer: "Free for 30 days, then 7 euros a month per person. We import your open projects.",
     icp: "People who run small architecture and design offices, bill by project phase and do not know until the end whether a project made money",
     competitors: [
-      { name: "Phasewren", domain: "phasewren.example", linkedinUrl: null, xHandle: null },
+      {
+        name: "Phasewren",
+        domain: "phasewren.example",
+        linkedinUrl: null,
+        xHandle: null,
+        logoUrl: null,
+      },
     ],
     painPoints: [
       "Hours are written down at the end of the month from memory",

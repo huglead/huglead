@@ -8,6 +8,7 @@ import * as z from "zod";
 import { industries, productLimits } from "../constants/product.constant.js";
 import { onboardingSteps } from "../constants/route.constant.js";
 import { companySizes, companyTypes, targetLocations } from "../constants/targeting.constant.js";
+import { externalImageSrc } from "../utils/external-image.util.js";
 import {
   linkedinCompanyUrl,
   linkedinProfileUrl,
@@ -100,19 +101,24 @@ const UpdateOwnAccountsSchema = z
 
 const CompanyWebsiteSchema = accountSchema(publicHostName, "Use a website, such as acme.com");
 
-export const CompanyXAccountQuerySchema = z.object({
+export const CompanyDetailsQuerySchema = z.object({
   name: visibleTextSchema(productLimits.name.MAX_LENGTH),
   domain: CompanyWebsiteSchema.optional(),
   linkedinUrl: ownAccountSchemas.companyLinkedinUrl.optional(),
 });
 
-export type CompanyXAccountQuery = z.infer<typeof CompanyXAccountQuerySchema>;
+export type CompanyDetailsQuery = z.infer<typeof CompanyDetailsQuerySchema>;
 
 const CompetitorSchema = z.object({
   name: visibleTextSchema(productLimits.name.MAX_LENGTH),
   domain: CompanyWebsiteSchema.nullable(),
   linkedinUrl: ownAccountSchemas.companyLinkedinUrl.nullable(),
   xHandle: ownAccountSchemas.companyXHandle.nullable(),
+  logoUrl: z
+    .string()
+    .nullable()
+    .default(null)
+    .transform((logoUrl) => externalImageSrc(logoUrl, ["brand"])),
 });
 
 function hasNoRepeat(addresses: readonly (string | null)[]): boolean {

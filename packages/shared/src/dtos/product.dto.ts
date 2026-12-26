@@ -95,6 +95,7 @@ export const CompanyMatchSchema = z.object({
   name: z.string(),
   linkedinUrl: z.url(),
   description: z.string().nullable(),
+  logoUrl: z.url().nullable(),
 });
 
 export type CompanyMatchDto = z.infer<typeof CompanyMatchSchema>;
@@ -118,19 +119,28 @@ export const CompanySearchResponseSchema = z.object({
 
 export type CompanySearchResponse = z.infer<typeof CompanySearchResponseSchema>;
 
-export const CompanyXAccountSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("found"), xHandle: z.string().nullable() }),
+export const CompanyDetailsSchema = ProductCompetitorSchema.pick({
+  domain: true,
+  linkedinUrl: true,
+  logoUrl: true,
+  xHandle: true,
+});
+
+export type CompanyDetailsDto = z.infer<typeof CompanyDetailsSchema>;
+
+export const CompanyDetailsAnswerSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("found"), details: CompanyDetailsSchema }),
   CompanyRefusalSchema,
 ]);
 
-export type CompanyXAccountDto = z.infer<typeof CompanyXAccountSchema>;
+export type CompanyDetailsAnswerDto = z.infer<typeof CompanyDetailsAnswerSchema>;
 
-export const CompanyXAccountResponseSchema = z.object({
+export const CompanyDetailsResponseSchema = z.object({
   success: z.literal(true),
-  data: CompanyXAccountSchema,
+  data: CompanyDetailsAnswerSchema,
 });
 
-export type CompanyXAccountResponse = z.infer<typeof CompanyXAccountResponseSchema>;
+export type CompanyDetailsResponse = z.infer<typeof CompanyDetailsResponseSchema>;
 
 export const KeywordsWithoutRoomSchema = z.array(
   z.object({ keyword: z.string(), sources: z.array(z.enum(["reddit", "x", "linkedin"])) }),

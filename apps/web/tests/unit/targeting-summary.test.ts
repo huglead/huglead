@@ -10,8 +10,8 @@ import { productFixture } from "../support/product-fixture";
 const TARGETING = storedTargeting(
   productFixture({
     competitors: [
-      { domain: null, linkedinUrl: null, name: "Acme, Inc.", xHandle: null },
-      { domain: "globex.example", linkedinUrl: null, name: "Globex", xHandle: null },
+      { domain: null, linkedinUrl: null, logoUrl: null, name: "Acme, Inc.", xHandle: null },
+      { domain: "globex.example", linkedinUrl: null, logoUrl: null, name: "Globex", xHandle: null },
     ],
     exclusions: ["Students"],
     keywords: ["cafe logo"],

@@ -1,6 +1,7 @@
 export const onboardingSteps = [
   "website",
   "profile",
+  "accounts",
   "goals",
   "customer",
   "titles",

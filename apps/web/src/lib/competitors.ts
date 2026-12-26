@@ -1,28 +1,35 @@
 import { productLimits } from "@huglead/shared/constants";
-import type { CompanyMatchDto, ProductDto } from "@huglead/shared/dtos";
+import type { CompanyMatchDto, ProductDto, SignalSource } from "@huglead/shared/dtos";
 import {
   cleanUntrustedText,
   companyAddress,
   hostWithoutWww,
   isOnDomain,
 } from "@huglead/shared/utils";
-import type { CompanyXAccountQuery } from "@huglead/shared/validators";
 import { companyNameKey } from "./legal-forms";
-import { limitNotice } from "./typed-values";
-
-const { MAX_ITEMS } = productLimits.competitors;
 
 export type Competitor = ProductDto["competitors"][number];
 
 export type OwnCompany = Pick<ProductDto, "ownAccounts" | "website">;
 
-export type CompetitorLink = "linkedin" | "x";
+export type CompanyPage = Pick<CompanyMatchDto, "linkedinUrl" | "name">;
 
-export type CompetitorAddition =
-  | { competitors: Competitor[]; name: string; problem: null; type: "account" | "company" | "page" }
-  | { competitors: null; problem: string };
+export interface CompetitorLink {
+  href: string;
+  label: string;
+  source: SignalSource;
+  text: string;
+}
 
-function cleanName(text: string): string {
+export const NO_COMPETITOR: Competitor = {
+  name: "",
+  domain: null,
+  linkedinUrl: null,
+  logoUrl: null,
+  xHandle: null,
+};
+
+export function cleanName(text: string): string {
   return cleanUntrustedText(text.replace(/\s+/g, " "), productLimits.name.MAX_LENGTH).trimEnd();
 }
 
@@ -34,9 +41,9 @@ function decodedUnlessMalformed(text: string): string {
   }
 }
 
-function pageName(linkedinUrl: string): string {
+function shortPageName(linkedinUrl: string): string {
   const page = linkedinUrl.slice(linkedinUrl.lastIndexOf("/") + 1);
-  return cleanName(decodedUnlessMalformed(page).replaceAll("-", " ")) || cleanName(page);
+  return cleanName(decodedUnlessMalformed(page)) || page;
 }
 
 export function typedCompetitor(text: string): Competitor | null {
@@ -44,30 +51,26 @@ export function typedCompetitor(text: string): Competitor | null {
   const name = cleanName(text);
 
   if (address === null) {
-    return name === "" ? null : { name, domain: null, linkedinUrl: null, xHandle: null };
+    return name === "" ? null : { ...NO_COMPETITOR, name };
   }
 
   switch (address.type) {
     case "linkedin": {
       const { linkedinUrl } = address;
       const isTooLong = linkedinUrl.length > productLimits.account.MAX_LENGTH;
-      return isTooLong ? null : foundCompetitor({ linkedinUrl, name: pageName(linkedinUrl) });
+      const page = shortPageName(linkedinUrl);
+      return isTooLong
+        ? null
+        : { ...NO_COMPETITOR, linkedinUrl, name: cleanName(page.replaceAll("-", " ")) || page };
     }
     case "website": {
       const { domain } = address;
       const isBare = name.toLowerCase() === domain;
-      return { name: isBare ? name : cleanName(domain), domain, linkedinUrl: null, xHandle: null };
+      return { ...NO_COMPETITOR, domain, name: isBare ? name : cleanName(domain) };
     }
     case "unusable":
       return null;
   }
-}
-
-export function foundCompetitor({
-  linkedinUrl,
-  name,
-}: Pick<CompanyMatchDto, "linkedinUrl" | "name">): Competitor {
-  return { name, domain: null, linkedinUrl, xHandle: null };
 }
 
 function isSame(left: string | null, right: string | null): boolean {
@@ -78,11 +81,11 @@ function isOther(left: string | null, right: string | null): boolean {
   return left !== null && right !== null && left !== right;
 }
 
-function isSameCompany(left: Competitor, right: Competitor): boolean {
-  if (isSame(left.linkedinUrl, right.linkedinUrl) || isSame(left.domain, right.domain)) {
-    return true;
-  }
+function isSameHandle(left: string | null, right: string | null | undefined): boolean {
+  return left !== null && left.toLowerCase() === right?.toLowerCase();
+}
 
+function isOnlyNamedLike(left: Competitor, right: Competitor): boolean {
   return (
     !isOther(left.linkedinUrl, right.linkedinUrl) &&
     !isOther(left.domain, right.domain) &&
@@ -90,102 +93,99 @@ function isSameCompany(left: Competitor, right: Competitor): boolean {
   );
 }
 
-function withLink(
+export function competitorIndex(
   competitors: readonly Competitor[],
-  known: Competitor,
-  link: Partial<Pick<Competitor, "linkedinUrl" | "xHandle">>,
-): Pick<Extract<CompetitorAddition, { problem: null }>, "competitors" | "name" | "problem"> {
+  competitor: Competitor,
+): number {
+  const { domain, linkedinUrl, name } = competitor;
+  const checks: ((known: Competitor) => boolean)[] = [
+    (known) => known.domain === domain && known.linkedinUrl === linkedinUrl && known.name === name,
+    (known) => isSame(linkedinUrl, known.linkedinUrl),
+    (known) => isSame(domain, known.domain),
+    (known) => isOnlyNamedLike(competitor, known),
+  ];
+
+  return checks.map((check) => competitors.findIndex(check)).find((index) => index !== -1) ?? -1;
+}
+
+export type CompetitorField = "linkedin" | "name" | "website" | "x";
+
+export type CompetitorProblems = Readonly<Record<CompetitorField, string | null>>;
+
+export const NO_PROBLEMS: CompetitorProblems = {
+  linkedin: null,
+  name: null,
+  website: null,
+  x: null,
+};
+
+const OWN_COMPANY = "That's your own company.";
+
+export function competitorProblems(
+  added: Competitor,
+  others: readonly Competitor[],
+  own: OwnCompany | null,
+): CompetitorProblems {
+  const { domain, linkedinUrl, xHandle } = added;
+  const ownWebsite = own?.website ?? null;
+  const ownAccounts = own?.ownAccounts;
+  const isOwnWebsite =
+    ownWebsite !== null &&
+    domain !== null &&
+    isOnDomain(domain, hostWithoutWww(new URL(ownWebsite)));
+  const isOwnAccount =
+    isSameHandle(xHandle, ownAccounts?.companyXHandle) ||
+    isSameHandle(xHandle, ownAccounts?.personalXHandle);
+  const samePage = others.find((known) => isSame(linkedinUrl, known.linkedinUrl));
+  const sameWebsite = others.find((known) => isSame(domain, known.domain));
+  const sameAccount = others.find((known) => isSameHandle(xHandle, known.xHandle));
+  const sameName =
+    samePage === undefined && sameWebsite === undefined
+      ? others.find((known) => isOnlyNamedLike(added, known))
+      : undefined;
+  const repeat = (known: Competitor | undefined) =>
+    known === undefined ? null : `You already have "${known.name}".`;
+
   return {
-    competitors: competitors.map((competitor) =>
-      competitor === known ? { ...known, ...link } : competitor,
-    ),
-    name: known.name,
-    problem: null,
+    linkedin: isSame(linkedinUrl, ownAccounts?.companyLinkedinUrl ?? null)
+      ? OWN_COMPANY
+      : repeat(samePage),
+    name: repeat(sameName),
+    website: isOwnWebsite ? OWN_COMPANY : repeat(sameWebsite),
+    x: isOwnAccount
+      ? "That's your own X account."
+      : sameAccount === undefined
+        ? null
+        : `That's the X account of "${sameAccount.name}".`,
   };
 }
 
-function isOwnCompany({ domain, linkedinUrl }: Competitor, own: OwnCompany | null): boolean {
-  const website = own?.website ?? null;
-  const isOwnWebsite =
-    website !== null && domain !== null && isOnDomain(domain, hostWithoutWww(new URL(website)));
-
-  return isOwnWebsite || isSame(linkedinUrl, own?.ownAccounts.companyLinkedinUrl ?? null);
-}
-
-export function withCompetitor(
-  competitors: readonly Competitor[],
-  added: Competitor | null,
-  own: OwnCompany | null,
-  completing?: Competitor,
-): CompetitorAddition {
-  if (added === null) {
-    return {
-      competitors: null,
-      problem: "Use the company's own website, or a page such as linkedin.com/company/acme.",
-    };
-  }
-
-  if (isOwnCompany(added, own)) {
-    return { competitors: null, problem: "That's your own company." };
-  }
-
-  const known =
-    competitors.find(({ linkedinUrl }) => isSame(linkedinUrl, added.linkedinUrl)) ??
-    completing ??
-    competitors.find((competitor) => isSameCompany(competitor, added));
-
-  if (known !== undefined) {
-    return known.linkedinUrl === null && added.linkedinUrl !== null
-      ? { ...withLink(competitors, known, { linkedinUrl: added.linkedinUrl }), type: "page" }
-      : { competitors: null, problem: `You already have "${known.name}".` };
-  }
-
-  return competitors.length >= MAX_ITEMS
-    ? { competitors: null, problem: limitNotice(MAX_ITEMS) }
-    : { competitors: [...competitors, added], name: added.name, problem: null, type: "company" };
-}
-
-export function withXAccount(
-  competitors: readonly Competitor[],
-  known: Competitor,
-  xHandle: string,
-  own: OwnCompany | null,
-): CompetitorAddition {
-  const isTaken = (handle: string | null | undefined) =>
-    handle?.toLowerCase() === xHandle.toLowerCase();
-
-  if (isTaken(own?.ownAccounts.companyXHandle) || isTaken(own?.ownAccounts.personalXHandle)) {
-    return { competitors: null, problem: "That's your own X account." };
-  }
-
-  const other = competitors.find((competitor) => isTaken(competitor.xHandle));
-
-  return other === undefined
-    ? { ...withLink(competitors, known, { xHandle }), type: "account" }
-    : { competitors: null, problem: `That's the X account of "${other.name}".` };
-}
-
-export function typedCompetitorProblem(
-  competitors: readonly Competitor[],
-  text: string,
-  own: OwnCompany | null,
-): string | null {
-  return cleanName(text) === ""
-    ? null
-    : withCompetitor(competitors, typedCompetitor(text), own).problem;
-}
-
-export function withTypedCompetitor(
-  competitors: readonly Competitor[],
-  text: string,
-  own: OwnCompany | null,
-): Competitor[] {
-  return withCompetitor(competitors, typedCompetitor(text), own).competitors ?? [...competitors];
-}
-
-export function competitorAddress({ domain, linkedinUrl, name }: Competitor): string | null {
-  const address = domain ?? linkedinUrl?.replace("https://", "") ?? null;
-  return address === name.toLowerCase() ? null : address;
+export function competitorLinks({ domain, linkedinUrl, xHandle }: Competitor): CompetitorLink[] {
+  return [
+    ...(domain === null
+      ? []
+      : [{ href: `https://${domain}`, label: "Website", source: "web", text: domain } as const]),
+    ...(linkedinUrl === null
+      ? []
+      : [
+          {
+            href: linkedinUrl,
+            label: "LinkedIn",
+            source: "linkedin",
+            text: shortPageName(linkedinUrl),
+          } as const,
+        ]),
+    ...(xHandle === null
+      ? []
+      : [
+          {
+            href: `https://x.com/${xHandle}`,
+            label: "X",
+            source: "x",
+            text: `@${xHandle}`,
+          } as const,
+        ]),
+  ];
 }
 
 export function competitorKeys(competitors: readonly Competitor[]): string[] {
@@ -199,41 +199,10 @@ export function competitorKeys(competitors: readonly Competitor[]): string[] {
   });
 }
 
-export function companyPageQuery({ domain, name }: Competitor): string {
-  if (companyAddress(name) === null || domain === null) {
-    return name;
-  }
-
-  const labels = domain.split(".").slice(0, -1);
-  return labels.toSorted((left, right) => right.length - left.length)[0] ?? domain;
-}
-
-export function xAccountQuery({ domain, linkedinUrl, name }: Competitor): CompanyXAccountQuery {
-  return {
-    name,
-    ...(domain === null ? {} : { domain }),
-    ...(linkedinUrl === null ? {} : { linkedinUrl }),
-  };
-}
-
-export const missingLinkText: Readonly<Record<CompetitorLink, string>> = {
-  linkedin: "Not watched on LinkedIn without its page.",
-  x: "Not watched on X without its account.",
-};
-
-export function missingLinks(
+export function isUnwatched(
   { domain, linkedinUrl, xHandle }: Competitor,
   own: Pick<ProductDto, "onboardingStep"> | null,
-): CompetitorLink[] {
-  const isLookedUpLater =
-    linkedinUrl === null && xHandle === null && domain !== null && own?.onboardingStep !== null;
-
-  if (isLookedUpLater) {
-    return [];
-  }
-
-  return [
-    ...(linkedinUrl === null ? (["linkedin"] as const) : []),
-    ...(xHandle === null ? (["x"] as const) : []),
-  ];
+): boolean {
+  const isLookedUpLater = domain !== null && own?.onboardingStep !== null;
+  return linkedinUrl === null && xHandle === null && !isLookedUpLater;
 }

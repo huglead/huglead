@@ -1,6 +1,7 @@
 import type { Product } from "@huglead/db";
 import { productLimits, time } from "@huglead/shared/constants";
-import { hostWithoutWww, publicHostName, xOwnPages } from "@huglead/shared/utils";
+import type { CompanyDetailsDto } from "@huglead/shared/dtos";
+import { externalImageSrc, hostWithoutWww, publicHostName, xOwnPages } from "@huglead/shared/utils";
 import * as z from "zod";
 import { reportError } from "../../lib/error-reporting.js";
 import { competitorDomain, textTerms } from "../fingerprint.js";
@@ -19,10 +20,15 @@ export interface ProposedCompetitor {
   name: string;
 }
 
-interface CompanyPages {
-  linkedinUrl: string | null;
+type BrandPages = Omit<CompanyDetailsDto, "domain">;
+
+interface CompanyPages extends BrandPages {
   name: string | null;
-  xHandle: string | null;
+}
+
+export interface CompanyLookup {
+  details: CompanyDetailsDto;
+  isComplete: boolean;
 }
 
 export type CompanyIdentity = Pick<
@@ -41,10 +47,21 @@ const UNKNOWN_BRAND_CODES: ReadonlySet<string | null> = new Set(["NOT_FOUND", "W
 const BRAND_NAME_MIN_LENGTH = 3;
 const BRAND_NAME_MAX_LENGTH = 30;
 
+const NO_DETAILS: CompanyDetailsDto = {
+  domain: null,
+  linkedinUrl: null,
+  logoUrl: null,
+  xHandle: null,
+};
+
+const ImageSchema = z.object({ url: z.string() }).nullable().catch(null);
+
 const BrandSchema = z.object({
   brand: z
     .object({
       domain: z.string().nullish(),
+      favicon: ImageSchema,
+      icon: z.object({ light: ImageSchema }).nullable().catch(null),
       name: z.string().nullish(),
       socials: z.object({ linkedin: z.string().nullish(), x: OptionalTextSchema }).nullish(),
     })
@@ -65,6 +82,18 @@ function xHandleOf(url: string | null | undefined): string | null {
   const handle = X_PROFILE_URL.exec(canonicalProfileUrl(url ?? "") ?? "")?.[1];
 
   return !isOnePage || handle === undefined || xOwnPages.has(handle) ? null : handle;
+}
+
+function pagesOf(brand: Brand): BrandPages {
+  const logos = [brand?.icon?.light, brand?.favicon];
+
+  return {
+    linkedinUrl: companyPageUrl(brand?.socials?.linkedin),
+    logoUrl:
+      logos.map((logo) => externalImageSrc(logo?.url, ["brand"])).find((url) => url !== null) ??
+      null,
+    xHandle: xHandleOf(brand?.socials?.x),
+  };
 }
 
 async function lookUpBrand(
@@ -99,9 +128,8 @@ async function lookUpCompanyPages(
     const { brand } = await lookUpBrand(operation, { type: "by_domain", domain }, productId);
 
     return {
-      linkedinUrl: companyPageUrl(brand?.socials?.linkedin),
+      ...pagesOf(brand),
       name: cleanProfileText(brand?.name ?? "", productLimits.name.MAX_LENGTH) || null,
-      xHandle: xHandleOf(brand?.socials?.x),
     };
   } catch (err) {
     if (isUnknownBrand(err)) {
@@ -109,7 +137,7 @@ async function lookUpCompanyPages(
     }
 
     reportError(err, { extra: { phase: operation.replace(".", "_"), productId } });
-    return { linkedinUrl: null, name: null, xHandle: null };
+    return { linkedinUrl: null, logoUrl: null, name: null, xHandle: null };
   }
 }
 
@@ -151,34 +179,47 @@ function isBrandOf(brand: Brand, { domain, linkedinUrl, name }: CompanyIdentity)
     : page === linkedinUrl;
 }
 
-export async function lookUpXAccount(
+function detailsOf(brand: Brand, company: CompanyIdentity): CompanyDetailsDto {
+  return brand == null || !isBrandOf(brand, company)
+    ? NO_DETAILS
+    : {
+        ...pagesOf(brand),
+        domain: company.domain ?? publicCompetitorDomain(brand.domain ?? ""),
+      };
+}
+
+export async function lookUpCompanyDetails(
   company: CompanyIdentity,
   productId: string,
-): Promise<string | null> {
+): Promise<CompanyLookup> {
   const { domain, name } = company;
 
   if (domain === null && !hasBrandName(name)) {
-    return null;
+    return { details: NO_DETAILS, isComplete: false };
   }
 
   const lookup: BrandLookup =
     domain === null ? { type: "by_name", name } : { type: "by_domain", domain };
 
   try {
-    const { brand, partial } = await lookUpBrand("profile.x_account", lookup, productId);
-    const xHandle = isBrandOf(brand, company) ? xHandleOf(brand?.socials?.x) : null;
+    const { brand, partial } = await lookUpBrand("profile.company_details", lookup, productId);
+    const details = detailsOf(brand, company);
+    const isFound = Object.values(details).some((detail) => detail !== null);
 
-    if (xHandle === null && partial === true) {
-      throw new VendorError("context_dev profile.x_account did not finish the brand in time", {
-        provider: "context_dev",
-        retryable: true,
-      });
+    if (partial === true && !isFound) {
+      throw new VendorError(
+        "context_dev profile.company_details did not finish the brand in time",
+        {
+          provider: "context_dev",
+          retryable: true,
+        },
+      );
     }
 
-    return xHandle;
+    return { details, isComplete: isFound && partial !== true };
   } catch (err) {
     if (isUnknownBrand(err)) {
-      return null;
+      return { details: NO_DETAILS, isComplete: false };
     }
 
     throw err;
@@ -249,7 +290,14 @@ export async function lookUpCompetitors(
       const pages = await lookUpCompetitorPages(competitor.domain, productId);
       return pages === null
         ? []
-        : [{ ...competitor, linkedinUrl: pages.linkedinUrl, xHandle: pages.xHandle }];
+        : [
+            {
+              ...competitor,
+              linkedinUrl: pages.linkedinUrl,
+              logoUrl: pages.logoUrl,
+              xHandle: pages.xHandle,
+            },
+          ];
     }),
   );
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 
-# Dev ports: web DEV_PORT_BASE, api +1000, state Worker +2000, api inspector +3000,
-# state Worker inspector +4000, each plus the checkout's offset (0 for the main checkout).
 DEV_PORT_BASE=26440
 # shellcheck disable=SC2034 # scripts/worktree.sh, which sources this file, reads it
 DEV_PORT_STEPS=(0 1000 2000 3000 4000)
 PORT_OFFSET_MIN=100
 PORT_OFFSET_SPAN=900
+EXTERNAL_PORT_OFFSET_MIN=1
+EXTERNAL_PORT_OFFSET_SPAN=99
+EXTERNAL_PORT_FILE=.env.ports
 
 sha256_hex() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -20,6 +21,23 @@ resolve_physical_path() {
   (CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)
 }
 
+is_external_checkout() {
+  case "$1/" in
+    "$2"/*) return 1 ;;
+  esac
+}
+
+external_port_offset() {
+  local file="$1/$EXTERNAL_PORT_FILE" offset
+
+  [ ! -L "$file" ] && [ -f "$file" ] || return 1
+  offset=$(sed -n 's/^PORT_OFFSET=//p' "$file")
+  [[ "$offset" =~ ^[1-9][0-9]?$ ]] || return 1
+  [ "$offset" -ge "$EXTERNAL_PORT_OFFSET_MIN" ] || return 1
+  [ "$offset" -lt $((EXTERNAL_PORT_OFFSET_MIN + EXTERNAL_PORT_OFFSET_SPAN)) ] || return 1
+  printf '%s\n' "$offset"
+}
+
 checkout_key_from() {
   local root=$1 main_root=$2 base
 
@@ -29,6 +47,12 @@ checkout_key_from() {
   fi
 
   base=$(basename "$root")
+
+  if is_external_checkout "$root" "$main_root"; then
+    printf 'ext-%s-%s\n' "$(printf '%s' "$base" | LC_ALL=C tr -c 'A-Za-z0-9' '-' | cut -c1-40)" \
+      "$(printf '%s' "$root" | sha256_hex | cut -c1-8)"
+    return
+  fi
 
   case "$(dirname "$root")" in
     "$main_root/.worktrees") printf '%s\n' "$base" ;;
@@ -50,6 +74,11 @@ port_offset() {
 
   if [ "$root" = "$main_root" ]; then
     printf '0\n'
+    return
+  fi
+
+  if is_external_checkout "$root" "$main_root"; then
+    external_port_offset "$root"
     return
   fi
 
