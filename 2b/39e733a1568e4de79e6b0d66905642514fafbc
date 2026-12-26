@@ -1,0 +1,29 @@
+.claude/guidance/shared-rule.md
+  s_c8ce0f90135e56::t_53554085db1cfe 35
+.claude/skills/plan-feature/SKILL.md
+  s_c8ce0f90135e56::t_007d8ef221cb47 61
+.claude/skills/release-feature/SKILL.md
+  s_c8ce0f90135e56::t_de5f2e4bf7ea8f 26
+package.json
+  s_c8ce0f90135e56::t_52ac43f4dc750c 3
+packages/shared/src/changelog/2026-12-25-landing-first-light.ts
+  s_c8ce0f90135e56::t_da9eda2ba456cc 5-6,9
+packages/shared/src/changelog/2026-12-26-onboarding-improvements.ts
+  s_c8ce0f90135e56::t_609427ab01c9a5 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b39e733a1568e4de79e6b0d66905642514fafbc",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
