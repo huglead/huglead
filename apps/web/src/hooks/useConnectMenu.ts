@@ -27,6 +27,7 @@ export const connectMenuMessages: Record<CopyOutcome, string> = {
 interface UseConnectMenuOptions {
   initiallyOpen?: boolean;
   onOpen?: () => void;
+  opensUpwards?: boolean;
 }
 
 function cookieBannerHeight(): number {
@@ -38,6 +39,7 @@ function cookieBannerHeight(): number {
 export function useConnectMenu<TButton extends HTMLElement>({
   initiallyOpen = false,
   onOpen,
+  opensUpwards = true,
 }: UseConnectMenuOptions = {}) {
   const { buttonRef, close, containerRef, open, setOpen } = useMenu<TButton>({ initiallyOpen });
   const [side, setSide] = useState<MenuPanelSide>("bottom");
@@ -67,7 +69,7 @@ export function useConnectMenu<TButton extends HTMLElement>({
       buttonBottom: bottom,
       buttonTop: top,
       menuHeight: panel.offsetHeight,
-      opensUpwards: !isPhone,
+      opensUpwards: opensUpwards && !isPhone,
       viewportHeight: window.innerHeight - (isPhone ? cookieBannerHeight() : 0),
     });
 

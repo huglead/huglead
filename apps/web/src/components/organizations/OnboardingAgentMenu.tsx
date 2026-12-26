@@ -47,6 +47,8 @@ export function OnboardingAgentMenu({ organizationId, start }: Readonly<Onboardi
         handOver(close);
       }
     },
+    // Upwards it would cover the headline and the website field.
+    opensUpwards: false,
   });
   const menuId = useId();
   const helpId = useId();

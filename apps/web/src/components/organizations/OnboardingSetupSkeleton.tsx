@@ -14,10 +14,10 @@ export function OnboardingSetupSkeleton() {
       <div aria-hidden="true" className={cn(stepColumnClassName, "max-w-160")}>
         <span className={stepProgressClassName} />
 
-        <span className="flex h-8.5 items-center sm:h-9">
+        <span className="flex h-8.5 items-center sm:h-10">
           <span className={cn(BAR, "h-6 w-56")} />
         </span>
-        <span className="mt-2 mb-4.5 flex h-11.5 w-full items-center justify-center sm:mb-7 sm:h-6">
+        <span className="mt-2 mb-4.5 flex h-11.5 w-full items-center justify-center sm:mt-2.5 sm:mb-8 sm:h-6">
           <span className={cn(BAR, "h-3.5 w-80 max-w-full")} />
         </span>
 
@@ -26,7 +26,7 @@ export function OnboardingSetupSkeleton() {
             <span className="flex h-5 items-center">
               <span className={cn(BAR, "h-3 w-16")} />
             </span>
-            <span className="skeleton block h-11 w-full rounded-control-lg sm:h-12" />
+            <span className="skeleton block h-11 w-full rounded-control-lg sm:h-14" />
             <span className="skeleton mt-2 block h-11 w-full rounded-control-lg sm:hidden" />
           </div>
           <span className="skeleton mt-1 block h-11 w-full rounded-control-lg sm:mx-auto sm:w-80" />

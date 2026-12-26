@@ -84,7 +84,7 @@ export function OnboardingWebsiteForm({
             aria-describedby={isMissing ? WEBSITE_ERROR_ID : undefined}
             autoCapitalize="none"
             autoComplete="url"
-            className="sm:h-12 sm:rounded-control-lg sm:pr-28 sm:pl-3.5"
+            className="sm:h-14 sm:rounded-control-lg sm:pr-32 sm:pl-4 sm:text-base"
             disabled={isFixed}
             id={WEBSITE_ID}
             inputMode="url"
@@ -102,7 +102,7 @@ export function OnboardingWebsiteForm({
           <Button
             className="max-sm:order-1 max-sm:mt-2 sm:absolute sm:top-1.5 sm:right-1.5"
             disabled={start.pending}
-            size="dialog"
+            size="lg"
             type="submit"
           >
             {isUnchanged ? "Continue" : "Analyze"}

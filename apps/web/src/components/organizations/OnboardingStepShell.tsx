@@ -58,7 +58,7 @@ export function OnboardingStepShell({
         <Heading
           className={cn(
             "text-center text-heading-28 text-balance outline-none",
-            "sm:text-3xl/9 sm:tracking-display",
+            "sm:text-heading-36 sm:tracking-display",
           )}
           id={stepHeadingId}
           level={2}
@@ -69,7 +69,7 @@ export function OnboardingStepShell({
         <Text
           className={cn(
             "mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-fg-soft",
-            "text-balance max-sm:px-2.5 sm:mb-7 sm:text-base/6 sm:tracking-snug",
+            "text-balance max-sm:px-2.5 sm:mt-2.5 sm:mb-8 sm:text-base/6 sm:tracking-snug",
             wide ? "max-w-full" : null,
           )}
         >
