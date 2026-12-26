@@ -56,14 +56,15 @@ function knownCompetitor(
   }
 
   const { linkedinUrl, name } = picked;
-  const isSamePage = linkedinUrl === before.linkedinUrl;
+  const isOtherCompany = before.linkedinUrl !== null && linkedinUrl !== before.linkedinUrl;
+  const kept = isOtherCompany ? NO_COMPETITOR : before;
+  const links = { domain: details?.domain ?? kept.domain, linkedinUrl };
 
   return {
+    ...links,
     name,
-    domain: details?.domain ?? before.domain,
-    linkedinUrl,
-    logoUrl: details?.logoUrl ?? (isSamePage ? before.logoUrl : null),
-    xHandle: details?.xHandle ?? before.xHandle,
+    logoUrl: details?.logoUrl ?? keptLogo(before, links),
+    xHandle: details?.xHandle ?? kept.xHandle,
   };
 }
 

@@ -25,6 +25,7 @@ import {
 const ALONE: CompetitorContext = { others: [], own: null };
 const NEW = competitorDraft(null);
 const PICKED = { linkedinUrl: "https://linkedin.com/company/globex", name: "Globex" };
+const HOOLI = { linkedinUrl: "https://linkedin.com/company/hooli", name: "Hooli" };
 const DETAILS: CompanyDetailsDto = {
   domain: "globex.example",
   linkedinUrl: "https://linkedin.com/company/globex",
@@ -93,15 +94,32 @@ describe("a picked company", () => {
     expect(checkedCompetitor(draft, DETAILS, ALONE).competitor).toEqual(GLOBEX);
   });
 
-  it("replaces a stored one, and keeps the logo only of the same page", () => {
-    const other = { linkedinUrl: "https://linkedin.com/company/hooli", name: "Hooli" };
-    const draft = competitorDraft(GLOBEX);
+  it("keeps the accounts and logo of a stored one that is the same company", () => {
+    const draft = withPicked(competitorDraft(GLOBEX), PICKED);
+    const unread = withPicked(competitorDraft({ ...GLOBEX, linkedinUrl: null }), PICKED);
 
-    expect(checkedCompetitor(withPicked(draft, PICKED), NOTHING, ALONE).competitor).toEqual(GLOBEX);
-    expect(checkedCompetitor(withPicked(draft, other), NOTHING, ALONE).competitor).toEqual({
+    expect(checkedCompetitor(draft, NOTHING, ALONE).competitor).toEqual(GLOBEX);
+    expect(checkedCompetitor(unread, NOTHING, ALONE).competitor).toEqual(GLOBEX);
+  });
+
+  it("brings nothing of the stored company along when it is another one", () => {
+    const draft = withPicked(competitorDraft(GLOBEX), HOOLI);
+
+    expect(shownFields(draft, null)).toMatchObject({ website: "", x: "" });
+    expect(checkedCompetitor(draft, NOTHING, ALONE).competitor).toEqual({
+      ...NO_COMPETITOR,
+      ...HOOLI,
+    });
+  });
+
+  it("keeps the logo when the picked page turns out to have the stored website", () => {
+    const draft = withPicked(competitorDraft(GLOBEX), HOOLI);
+    const details = { ...NOTHING, domain: GLOBEX.domain };
+
+    expect(checkedCompetitor(draft, details, ALONE).competitor).toEqual({
       ...GLOBEX,
-      ...other,
-      logoUrl: null,
+      ...HOOLI,
+      xHandle: null,
     });
   });
 });
@@ -121,6 +139,17 @@ describe("a stored company", () => {
       domain: "globex.example",
       linkedinUrl: null,
       xHandle: null,
+    });
+  });
+});
+
+describe("a stored company whose LinkedIn page is corrected by hand", () => {
+  it("keeps its website, X account and logo", () => {
+    const draft = withTyped(competitorDraft(GLOBEX), "linkedin", "linkedin.com/company/globex-hq");
+
+    expect(checkedCompetitor(draft, null, ALONE).competitor).toEqual({
+      ...GLOBEX,
+      linkedinUrl: "https://linkedin.com/company/globex-hq",
     });
   });
 });
