@@ -1,0 +1,151 @@
+apps/api/tests/helpers/engine-profile.ts
+  s_c8ce0f90135e56::t_c66380cc56dff8 28
+apps/api/tests/integration/engine-product-profile.test.ts
+  s_c8ce0f90135e56::t_da477d5f34e23a 1067-1083
+apps/api/tests/integration/engine-targeted-searches.test.ts
+  s_c8ce0f90135e56::t_dea89b90b4e5c5 72,393,409-412,422-432
+apps/api/tests/integration/mcp-setup.test.ts
+  s_c8ce0f90135e56::t_2a716e8eb00089 1207,1214,1218-1225,1228,1233,1237,1247
+packages/shared/src/utils/external-image.util.ts
+  s_c8ce0f90135e56::t_9b59eaf310c4a1 1-19
+packages/shared/tests/utils/competitor-logo.util.test.ts
+  s_c8ce0f90135e56::t_62204551343bfb 1-24
+packages/shared/tests/utils/external-image.util.test.ts
+  s_c8ce0f90135e56::t_3a7efbff33482b 1-47
+packages/shared/tests/validators/product.validator.test.ts
+  s_c8ce0f90135e56::t_f97129f0819f84 14,103,116,124-152
+apps/api/scripts/labelled-posts.ts
+  s_c8ce0f90135e56::t_8aa81f4f9c8d61 40-53,374-387,710-723,1032-1038
+apps/api/src/app.ts
+  s_c8ce0f90135e56::t_993c916f0f82ff 57-58,327
+apps/api/src/engine/profile/change-tracking.ts
+  s_c8ce0f90135e56::t_5e47612792501b 278
+apps/api/src/engine/profile/company-search.ts
+  s_c8ce0f90135e56::t_cdaf5c77594e53 3,16,20-24,29-30,32-33,43,48,50-52,56-63
+apps/api/src/engine/profile/competitors.ts
+  s_c8ce0f90135e56::t_48b29a55bd46df 3-4,23-25,27-31,50-58,63-64,87-98,131,140,182-191,194,198,205-216,219,222,293-300
+apps/api/src/engine/profile/complete-competitors.ts
+  s_c8ce0f90135e56::t_05d553337b614a 34-40
+apps/api/src/engine/tools/update-product.tool.ts
+  s_c8ce0f90135e56::t_c25dbbf3cc103b 10,153,156-162
+apps/api/src/routes/index.ts
+  s_c8ce0f90135e56::t_7446ae7ed57786 32-34
+apps/api/src/routes/organization-company-details.route.ts
+  s_c8ce0f90135e56::t_3b0aacd99f44da 4-5,20,22,24,27,29,38-39,46
+apps/api/src/routes/organization-product-e2e.route.ts
+  s_c8ce0f90135e56::t_df240df17c4b2f 47
+apps/api/src/services/company-search.service.ts
+  s_c8ce0f90135e56::t_eecdd2963c5624 3-4,11,20,27,40,66,89,103-104,112,115,118-121,125-127
+apps/api/src/services/index.ts
+  s_c8ce0f90135e56::t_8e9b87143a977d 24-25
+apps/api/tests/helpers/web-roles.ts
+  s_c8ce0f90135e56::t_bae8e794ebef0e 18
+apps/api/tests/integration/engine-competitor-searches.test.ts
+  s_c8ce0f90135e56::t_181f183e59773e 23-25,136-148,150-155
+apps/api/tests/integration/engine-corrections.test.ts
+  s_c8ce0f90135e56::t_3a27f95d758a92 51-57
+apps/api/tests/integration/engine-extend-searches.test.ts
+  s_c8ce0f90135e56::t_6b262e13ae195c 209
+apps/api/tests/integration/engine-replace-searches.test.ts
+  s_c8ce0f90135e56::t_266d1e6bcb3def 57
+apps/api/tests/integration/engine-replan-searches.test.ts
+  s_c8ce0f90135e56::t_587af00867c9a7 213,866,873
+apps/api/tests/integration/onboarding-profile.test.ts
+  s_c8ce0f90135e56::t_a067574a8104ca 542-544
+apps/api/tests/integration/onboarding-setup.test.ts
+  s_c8ce0f90135e56::t_a33f460720a00f 4-6,81,85,90-97,145-146,149,152-153,155,340,348-352,368-369,378-387,392,398-404,410-438,484,722,724-725,730-743,745-747,749-750,752-771,778-779,782-783,787-813,816-825,829-831,834-836,840,842,846-867,870,873-874,877-878,885,888-889,892-894,898,904,913
+apps/api/tests/integration/organization-product.test.ts
+  s_c8ce0f90135e56::t_8d2b217956ad03 385
+apps/api/tests/unit/engine/grading/free-filters.test.ts
+  s_c8ce0f90135e56::t_f16de13ec125dc 29-30,36
+apps/api/tests/unit/engine/grading/grader.test.ts
+  s_c8ce0f90135e56::t_2234a4b7c19420 52-54
+apps/web/next.config.ts
+  s_c8ce0f90135e56::t_87c8b6a50fa683 1,80
+apps/web/src/components/ImageTile.tsx
+  s_c8ce0f90135e56::t_8d69b2286af7da 3-6,8-11,14-19,21-34,37-45
+apps/web/src/components/OrganizationTile.tsx
+  s_c8ce0f90135e56::t_e11e1755b15a32 2,11
+apps/web/src/components/organizations/targeting/CompanyLogo.tsx
+  s_c8ce0f90135e56::t_c757e10720de3c 1-19
+apps/web/src/components/organizations/targeting/CompanySearchField.tsx
+  s_c8ce0f90135e56::t_00d47b2487b0c2 5,7,13,17-20,26,30-33,40,43-44,46-51,55,65,68,70,85-99,118,144,147-155,172,174-176,178-181,184,190,205
+apps/web/src/components/organizations/targeting/CompetitorDialog.tsx
+  s_c8ce0f90135e56::t_9376ec8c8ff5f5 3-28,30-42,44-46,48,51,53-55,57-86,88-97,100-112,116-132,134-168,170-177
+apps/web/src/components/organizations/targeting/CompetitorList.tsx
+  s_c8ce0f90135e56::t_cbb593a64a027a 3-5,10-11,14-15,20,29,45-47,50-57,59-77,79-114
+apps/web/src/components/organizations/targeting/CompetitorsField.tsx
+  s_c8ce0f90135e56::t_1c3271fc8ec35e 3,5-6,9-10,12,30,33-38,41-42,44-48,51-54,57-59,61-63,68,73,81-82,87-128
+apps/web/src/hooks/useCompanyDetails.ts
+  s_c8ce0f90135e56::t_5eec7ebf647f0a 5-6,10-11,15-16,18,20-33,35-37,40
+apps/web/src/lib/company-search.ts
+  s_c8ce0f90135e56::t_b3421c31e0bb9b 1,13,17,67,73-81,86,88,90-98
+apps/web/src/lib/competitor-draft.ts
+  s_c8ce0f90135e56::t_57e7b64ac99ac5 1-215
+apps/web/src/lib/competitors.ts
+  s_c8ce0f90135e56::t_2e6b319466e017 2,15-22,24-30,32,44,46,54,61-64,69,84-86,88,96,98,100-105,107,109-111,113-132,134-145,148-173,187,190-192
+apps/web/src/lib/targeting-draft.ts
+  s_c8ce0f90135e56::t_47156b5ecefb31 43,100,122,148,161
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_abdaa5096799a3 493,495-505,508-519,521-528,535-565,568-569,587,590,592-593
+apps/web/tests/support/dom.ts
+  s_c8ce0f90135e56::t_cfa309d19fa121 26-27,48-59
+apps/web/tests/unit/company-search.test.ts
+  s_c8ce0f90135e56::t_d3d9764ec431f7 3,6,37,47,50,57-69,71-74,76-77
+apps/web/tests/unit/competitor-draft.test.ts
+  s_c8ce0f90135e56::t_843093c3655e4b 1-220
+apps/web/tests/unit/competitors.test.ts
+  s_c8ce0f90135e56::t_1203281a2193ab 7-11,87-88,90-105,107-110,124,127-136,138-139,142-143,145-146,151-163,165,168-173,196,200-203,207-209
+apps/web/tests/unit/onboarding-targeting-steps.test.ts
+  s_c8ce0f90135e56::t_9892b344abfa78 18,38,95,131-139,303-312,314-350,352,355-361,363-364,367-384,386-391,394-411,415-418,420-476,481,485-505,507-508,510,513,517-521,524-526,530-538,540-541,544-548,550-551,553-558,561-574,576-579,581-584,587-598,600-613,617-624,630-633,635,637-638,649-652,654-655,657-661,663-665,668-669,671,673-688,763-786,799
+apps/web/tests/unit/targeting-draft.test.ts
+  s_c8ce0f90135e56::t_a409b0e06fab32 24,137-138,152
+apps/web/tests/unit/targeting-effects.test.ts
+  s_c8ce0f90135e56::t_1a1f5286945581 10,14-27
+apps/web/tests/unit/targeting-settings.test.ts
+  s_c8ce0f90135e56::t_932d8f79127519 11,20,117,119,123-127,381,421-424,426,428-429,433,437-440,442,444,512
+apps/web/tests/unit/targeting-summary.test.ts
+  s_c8ce0f90135e56::t_778730e0df2887 13-14
+apps/web/tests/unit/use-company-search.test.ts
+  s_c8ce0f90135e56::t_178dc11c6c6fa4 38-39
+apps/web/tests/unit/use-targeting-draft.test.ts
+  s_c8ce0f90135e56::t_12225abe48479e 60
+packages/db/tests/repositories/product.repository.test.ts
+  s_c8ce0f90135e56::t_7ea50ba5f4a70e 40,73,91,155-156
+packages/shared/src/constants/cdn.constant.ts
+  s_c8ce0f90135e56::t_5d8f281589c0cf 2-8
+packages/shared/src/constants/index.ts
+  s_c8ce0f90135e56::t_5c45ee150776b1 30
+packages/shared/src/constants/query-keys.constant.ts
+  s_c8ce0f90135e56::t_bdf0d805295bf4 5-6
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_98972ed59a0498 155-156,174-176
+packages/shared/src/dtos/product.dto.ts
+  s_c8ce0f90135e56::t_5c9ba6b2bf4842 98,122-132,136,138,140,143
+packages/shared/src/utils/competitor-logo.util.ts
+  s_c8ce0f90135e56::t_f58d9ef10ef260 1-15
+packages/shared/src/utils/index.ts
+  s_c8ce0f90135e56::t_e76ca81433a2c2 4,26
+packages/shared/src/validators/index.ts
+  s_c8ce0f90135e56::t_3dc62074c48e59 58,69
+packages/shared/src/validators/product.validator.ts
+  s_c8ce0f90135e56::t_870405121d6734 11,104,110,117-121
+packages/storage-values/src/engine.ts
+  s_c8ce0f90135e56::t_b45dcb8d25adfe 147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4145fc9f089b9a156652944e1156feae66d1f613",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
