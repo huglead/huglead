@@ -3,6 +3,7 @@ export const storageKeys = {
   forgotPasswordEmail: "huglead_forgot_password_email",
   posthogConsent: "huglead_posthog_consent",
   sidebarCollapsed: "huglead_sidebar_collapsed_v1",
+  signedIn: "huglead_signed_in_v1",
   staleBuildReloaded: "huglead_chunk_error_reloaded_v1",
 } as const;
 

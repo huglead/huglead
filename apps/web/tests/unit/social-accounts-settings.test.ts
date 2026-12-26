@@ -110,7 +110,7 @@ describe("SocialAccountsForm", () => {
         name: "PATCH product",
       },
     ]);
-    expect(buttonNamed("Save").disabled).toBe(true);
+    await act(() => vi.waitFor(() => expect(buttonNamed("Save").disabled).toBe(true)));
     expect(pageText()).not.toContain("Not confirmed yet");
   });
 
