@@ -1,0 +1,235 @@
+apps/web/src/components/account/AccountAvatar.tsx
+  s_c8ce0f90135e56::t_475befa1fe0394 13,22,39
+apps/web/src/components/leads/LeadPanelHeader.tsx
+  s_c8ce0f90135e56::t_38fc7c9d11d1b0 5,19-23
+apps/web/src/components/leads/LeadPhoto.tsx
+  s_c8ce0f90135e56::t_7fe46ed9a9e378 1-28
+apps/web/src/components/leads/LeadRow.tsx
+  s_c8ce0f90135e56::t_0029e85198ac0d 21,74-93,95
+apps/web/src/components/leads/LeadsSkeleton.tsx
+  s_c8ce0f90135e56::t_d18468c0a43f55 23-28
+apps/web/src/content/legal/privacy.ts
+  s_c8ce0f90135e56::t_5577c14bf2ebc9 35
+apps/web/tests/support/lead-preview-fixture.ts
+  s_c8ce0f90135e56::t_e121057c7ac2b9 13
+apps/web/tests/unit/changed-leads.test.ts
+  s_c8ce0f90135e56::t_4541c848af2e81 22
+apps/api/src/cron.ts
+  s_c8ce0f90135e56::t_c1e574c0a77f9f 4,53-56
+apps/api/src/engine/enrichment/company.ts
+  s_c8ce0f90135e56::t_856302f76efe80 48,212-216,221,226,229-232,236,285,291,339,345,372,374
+apps/api/src/engine/leads-without-facts.ts
+  s_c8ce0f90135e56::t_64d01a9b4d22fc 1-15
+apps/api/src/engine/leads-without-message.ts
+  s_c8ce0f90135e56::t_075a559db7c282 49
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_1eb593175ed964 27,86-87,94-95
+apps/api/tests/unit/engine/drafting/channels.test.ts
+  s_c8ce0f90135e56::t_7b28ce721d3775 14,27-28,30,36,38
+packages/db/prisma/schema/lead.prisma
+  s_c8ce0f90135e56::t_6cf37d0771eb67 21-24,27
+packages/db/src/repositories/index.ts
+  s_c8ce0f90135e56::t_6cf1c39df35d55 124,143
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_3472f4c96a8728 43
+README.md
+  s_c8ce0f90135e56::t_39a66b040e7185 36-37,158,160,174-178,183,185-186,189,192-194,197
+apps/api/package.json
+  s_c8ce0f90135e56::t_7c11f0249500a6 63-64
+apps/api/scripts/remove-person.ts
+  s_c8ce0f90135e56::t_46bf7d15d0a7d2 5,97-100,103-107
+apps/api/scripts/seed-leads.ts
+  s_c8ce0f90135e56::t_c839d422ecd438 1-585
+apps/api/src/engine/cleanup.ts
+  s_c8ce0f90135e56::t_f590fd6697adfb 1-2,4,10,17-43,49-62,64-65
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_a80ec06049260b 30-39,95,105
+apps/api/src/engine/drafting/change-template.ts
+  s_c8ce0f90135e56::t_4d360b1631a261 97
+apps/api/src/engine/enrichment/bio.ts
+  s_c8ce0f90135e56::t_d3f5d51454df15 1-46
+apps/api/src/engine/enrichment/find-employee.ts
+  s_c8ce0f90135e56::t_f39cf29ce4fe99 49,53
+apps/api/src/engine/enrichment/lead-person.ts
+  s_c8ce0f90135e56::t_a66111f15c697c 1-235
+apps/api/src/engine/enrichment/lead-profile.ts
+  s_c8ce0f90135e56::t_2215e98b98f8dd 4-12
+apps/api/src/engine/enrichment/linkedin-profile.ts
+  s_c8ce0f90135e56::t_dc6b560356a59c 1-145
+apps/api/src/engine/enrichment/paid-profile.ts
+  s_c8ce0f90135e56::t_4ca72931b93982 1-55
+apps/api/src/engine/enrichment/people.ts
+  s_c8ce0f90135e56::t_09d74e0c48fdb4 10,12,15,17-19,23-40,94,193,196-197,203
+apps/api/src/engine/enrichment/reddit-profile.ts
+  s_c8ce0f90135e56::t_3a373ebd5d205d 1-91
+apps/api/src/engine/jobs/draft-lead.job.ts
+  s_c8ce0f90135e56::t_8668a33ceea731 62
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  s_c8ce0f90135e56::t_083e8f4865e087 2,9-10,18,27,113-114,117-118,121-125,127-128,131,134-137,139,193-207,210-214,230,232-234,236-238,264-267
+apps/api/src/engine/lead-facts.ts
+  s_c8ce0f90135e56::t_a2a13b517dde14 69-70
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_dd13be95384f4c 58
+apps/api/src/engine/monthly-cap.ts
+  s_c8ce0f90135e56::t_07e844ad4b731c 1-45
+apps/api/src/engine/own-read.ts
+  s_c8ce0f90135e56::t_5209399adf96e3 7,10,78,81,92
+apps/api/src/engine/person-photos.ts
+  s_c8ce0f90135e56::t_a08c137da96426 1-21
+apps/api/src/engine/person.ts
+  s_c8ce0f90135e56::t_9fbd72480271ef 4,31-32,154-169,209-217,237
+apps/api/src/engine/pictures.ts
+  s_c8ce0f90135e56::t_6e79591bf0ce67 1-135
+apps/api/src/engine/preview/unpaid-run.ts
+  s_c8ce0f90135e56::t_091d622d41d2b4 10,43-47
+apps/api/src/engine/reserved-treg.ts
+  s_c8ce0f90135e56::t_1453057e77241b 3,9,33,35,38
+apps/api/src/engine/signals.ts
+  s_c8ce0f90135e56::t_d7df441982e646 65
+apps/api/src/engine/sources/adapter.ts
+  s_c8ce0f90135e56::t_f81bc3a6d9e97c 13
+apps/api/src/engine/sources/linkedin-engager.ts
+  s_c8ce0f90135e56::t_169868b9e19ff3 34,85,95
+apps/api/src/engine/sources/linkedin-people.ts
+  s_c8ce0f90135e56::t_c747365548e062 50,141
+apps/api/src/engine/sources/linkedin-post.ts
+  s_c8ce0f90135e56::t_9ee424ab1857aa 10-15,26,41,56,80
+apps/api/src/engine/sources/own-page-followers.ts
+  s_c8ce0f90135e56::t_596e57ea29461a 80,250,260
+apps/api/src/engine/sources/reddit.ts
+  s_c8ce0f90135e56::t_c28f4f2a1c5032 9,116
+apps/api/src/engine/sources/x-followers.ts
+  s_c8ce0f90135e56::t_7c9088b3f0a1b6 25,81,94
+apps/api/src/engine/sources/x-post.ts
+  s_c8ce0f90135e56::t_3c743fb841f438 6-7,20-22,33,56,69
+apps/api/src/engine/sources/x-socialdata.ts
+  s_c8ce0f90135e56::t_c2bb313c54cc58 18,26
+apps/api/src/engine/sources/x-treg.ts
+  s_c8ce0f90135e56::t_179a9fb2a56073 29
+apps/api/src/engine/usage.ts
+  s_c8ce0f90135e56::t_adfb1b510df05e 15,25,27
+apps/api/src/engine/vendor-error.ts
+  s_c8ce0f90135e56::t_6d359c269adb4f 6,18-20,32
+apps/api/src/engine/vendors/context-dev.ts
+  s_c8ce0f90135e56::t_ba62b89c253041 16-21,100-101
+apps/api/src/engine/vendors/treg.ts
+  s_c8ce0f90135e56::t_5545a3db5deee7 87
+apps/api/src/engine/vendors/vendor-request.ts
+  s_c8ce0f90135e56::t_f4f7e3a8a4b0d9 41,169,185
+apps/api/src/lib/web/public-fetch.ts
+  s_c8ce0f90135e56::t_1aed4d556749ff 1-142
+apps/api/src/lib/web/public-image-url.ts
+  s_c8ce0f90135e56::t_4d0259f956255a 1-9
+apps/api/src/routes/organization-route-common.ts
+  s_c8ce0f90135e56::t_5f1daf216501ae 11
+apps/api/src/services/avatar.service.ts
+  s_c8ce0f90135e56::t_54b45cbeefafec 2,6-8,78,91-95,97,101
+apps/api/src/services/public-images.service.ts
+  s_c8ce0f90135e56::t_a33b1ed1889ca3 13-14
+apps/api/tests/helpers/linkedin-answers.ts
+  s_c8ce0f90135e56::t_a2c783ca14e1de 24
+apps/api/tests/helpers/person-lookups.ts
+  s_c8ce0f90135e56::t_aab843193a02cc 1-35
+apps/api/tests/helpers/pinned-pages.ts
+  s_c8ce0f90135e56::t_593d977d6435ca 1-41
+apps/api/tests/integration/engine-buying-events.test.ts
+  s_c8ce0f90135e56::t_c32c650a6a22ee 70,269
+apps/api/tests/integration/engine-cleanup.test.ts
+  s_c8ce0f90135e56::t_d00a99e7ef3749 3,5,7-8,16-22,57,61-64,128,149,152,157,160-197
+apps/api/tests/integration/engine-company-facts.test.ts
+  s_c8ce0f90135e56::t_7f876dadb79ea0 21-27,56-64,67,123-147,182-184,207-208,224,226,258,261,291,315-316,344,361,436,480,482,547,554,566,569,586,593,602,621,627,631,637-641,652-653,655-656,668,677,680
+apps/api/tests/integration/engine-draft-lead.test.ts
+  s_c8ce0f90135e56::t_1b2739e77ef9bb 748-749,805-806
+apps/api/tests/integration/engine-enrichment.test.ts
+  s_c8ce0f90135e56::t_bc9494a87c5dde 1,5,7,11,21-34,47-56,58-63,66-83,87,89,93,95-96,99-100,103-143,145,160-161,164-167,169-171,175-183,190-193,198,200,202-206,208-209,213,220,224,226-233,235,238-248,250-285,289,291-293,299-301,303-308,310,312-323,325-339,341-348,352-357,359,361-362,365-371,373-374,376-377,379-381,383-385,387-416,418-448,450-459,461-474,476-495,497,499-503,505-509,512-531,533-536,538-543,545,547-548,552-561,564,566-573,577,580-581,588-634,637-642,644,646-661,663-664,666,668,673-677,679-681,684-687,689-690,692-699,701,703-722,724-727,729-732,735-736,738,740-741,744-747,749,751-754,756-760,762-763,765-766,768-772,776,778-783,785-812,817-826,829-832,835-840,842-854,856,858-864,866-870,872,874-880,882-887,889-896,899-905,907,909-911,913-926,932,941-942,945,951,953,958-962,967,972-974,976,978,981-982,987-988,994
+apps/api/tests/integration/engine-leads-without-facts.test.ts
+  s_c8ce0f90135e56::t_26f5dfadb7be6b 1-98
+apps/api/tests/integration/engine-linkedin-engagers.test.ts
+  s_c8ce0f90135e56::t_0bcce68ccd5702 155
+apps/api/tests/integration/engine-linkedin-source.test.ts
+  s_c8ce0f90135e56::t_8ff4500acfe7ed 44,111,138,153
+apps/api/tests/integration/engine-own-page-followers.test.ts
+  s_c8ce0f90135e56::t_0dcabf4791c53d 44,210
+apps/api/tests/integration/engine-preview-enrichment.test.ts
+  s_c8ce0f90135e56::t_7658aa153f7838 1-746
+apps/api/tests/integration/engine-signals.test.ts
+  s_c8ce0f90135e56::t_a3f875ca61e524 3,10-11,120,128,141,148,523-601
+apps/api/tests/integration/engine-unpaid-spend.test.ts
+  s_c8ce0f90135e56::t_210e7a4fc6249c 3,13,26,151-153,157,163
+apps/api/tests/integration/engine-untargeted-product.test.ts
+  s_c8ce0f90135e56::t_0b64ba8f82a79c 17,424-432
+apps/api/tests/integration/engine-vendor-usage.test.ts
+  s_c8ce0f90135e56::t_df3e106572ac0d 4,35,154-176
+apps/api/tests/integration/engine-x-followers.test.ts
+  s_c8ce0f90135e56::t_50740b89dde145 39,147
+apps/api/tests/integration/engine-x-source.test.ts
+  s_c8ce0f90135e56::t_c7f47640b3c53f 53,150
+apps/api/tests/integration/founder-chain.test.ts
+  s_c8ce0f90135e56::t_08387a1c67b3b5 81,122-125
+apps/api/tests/integration/organization-lead-preview.test.ts
+  s_c8ce0f90135e56::t_bfe1592e523ff4 11-12,17,25-27,43-51,53,438-534
+apps/api/tests/integration/organization-leads.test.ts
+  s_c8ce0f90135e56::t_f3216bb3ab2c6e 50,174-179,218,234,259-275,423-438,489
+apps/api/tests/integration/organization-logo.test.ts
+  s_c8ce0f90135e56::t_30538fee0d89c1 44
+apps/api/tests/integration/preview-to-paid.test.ts
+  s_c8ce0f90135e56::t_b307e93a8184c9 26-27,37,39,441-478
+apps/api/tests/unit/cron.test.ts
+  s_c8ce0f90135e56::t_3a1ba398ead826 23,41,55-57,111,119
+apps/api/tests/unit/engine/enrichment/bio.test.ts
+  s_c8ce0f90135e56::t_5abc6bdd36ade2 1-73
+apps/api/tests/unit/engine/pictures.test.ts
+  s_c8ce0f90135e56::t_a5179493a36adf 1-159
+apps/api/tests/unit/lib/web/public-fetch.test.ts
+  s_c8ce0f90135e56::t_2ee1bf2eb92b94 1-54
+apps/api/tests/unit/services/public-images.service.test.ts
+  s_c8ce0f90135e56::t_6a7487d922dea6 9-10
+apps/web/src/components/leads/lead-list-styles.ts
+  s_c8ce0f90135e56::t_341f73c6ffccfd 26,29-30
+packages/db/migrations/0012_lead_facts.sql
+  s_c8ce0f90135e56::t_ac492f1b0be3cd 1-24
+packages/db/prisma/schema/person.prisma
+  s_c8ce0f90135e56::t_bf6aa87dcd041f 2-17,23-24
+packages/db/prisma/schema/provider-usage.prisma
+  s_c8ce0f90135e56::t_cc668adc150194 9,12,17
+packages/db/prisma/schema/signal.prisma
+  s_c8ce0f90135e56::t_ba8cfb7a628c08 12
+packages/db/src/repositories/company.repository.ts
+  s_c8ce0f90135e56::t_94b9f694c92f0d 75-87
+packages/db/src/repositories/lead.repository.ts
+  s_c8ce0f90135e56::t_f16bbb93541137 96-101,186-190,617-638
+packages/db/src/repositories/person.repository.ts
+  s_c8ce0f90135e56::t_f814b7cce02446 4,12,14-27,40-41,47,51-58,110-122,142-148,168,170,173,176-177,179-184,187-200
+packages/db/src/repositories/provider-usage.repository.ts
+  s_c8ce0f90135e56::t_81fb9a65064c7d 28,64-67,103,138,149-150,154-155,171,190-191,194,247,260-261,263-264
+packages/db/src/repositories/signal.repository.ts
+  s_c8ce0f90135e56::t_215777c8a1b5b6 74-75,81-83,180-187
+packages/db/tests/helpers/query-plan.ts
+  s_c8ce0f90135e56::t_60a73ff1c33dcd 6
+packages/db/tests/repositories/company.repository.test.ts
+  s_c8ce0f90135e56::t_3cf8498c5a9794 47-56
+packages/db/tests/repositories/lead.repository.test.ts
+  s_c8ce0f90135e56::t_676c4629779e41 16,426-490
+packages/db/tests/repositories/person.repository.test.ts
+  s_c8ce0f90135e56::t_c53044ca47c85b 88-108,134-138,157,164-165,181-182,209-211,224-232,237-242,252,254,307-313
+packages/db/tests/repositories/provider-usage.repository.test.ts
+  s_c8ce0f90135e56::t_46753e34e759ba 8,68-97,244
+packages/db/tests/repositories/signal.repository.test.ts
+  s_c8ce0f90135e56::t_f59ae3963c82f5 6,11,28,85,169-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "932b0e6d104c1e6da8585e652e4188b1b91f88c1",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
