@@ -28,6 +28,7 @@ import { OrganizationAccessRestrictedError } from "./organization-plan.service.j
 
 interface PreviewLead extends PreviewLeadProgress {
   company: Company | undefined;
+  grades: readonly SignalGradeWithSignal[];
   isMismatch: boolean;
   lead: LeadWithContext;
 }
@@ -49,9 +50,16 @@ function areDetailsKnown(
   return isPersonLookedUp && (!hasCompany || company?.enrichedAt != null);
 }
 
+// A lead is stored before its grades are linked to it, and only a linked grade says why it fits.
+function isReasonKnown(
+  { topSignal }: LeadWithContext,
+  grades: readonly SignalGradeWithSignal[],
+): boolean {
+  return topSignal === null || grades.length > 0;
+}
+
 function toPreviewLead(
-  lead: LeadWithContext,
-  company: Company | undefined,
+  { company, grades, lead }: Pick<PreviewLead, "company" | "grades" | "lead">,
   product: Product,
 ): Omit<PreviewLead, "listedAt"> {
   const isNew = lead.status === LeadStatus.new;
@@ -59,16 +67,16 @@ function toPreviewLead(
 
   return {
     company,
-    isLookedUp: !isNew || (!isMismatched && areDetailsKnown(lead, company, product)),
+    grades,
+    isLookedUp:
+      isReasonKnown(lead, grades) &&
+      (!isNew || (!isMismatched && areDetailsKnown(lead, company, product))),
     isMismatch: isMismatched,
     lead,
   };
 }
 
-function toPreviewLeadDto(
-  { company, lead }: PreviewLead,
-  grades: readonly SignalGradeWithSignal[],
-): PreviewLeadDto {
+function toPreviewLeadDto({ company, grades, lead }: PreviewLead): PreviewLeadDto {
   return {
     ...toLeadSummary(lead, grades, company),
     industry: cleanUntrustedField(company?.industry),
@@ -115,7 +123,10 @@ export class LeadPreviewService {
     ]);
     const gradesOf = Map.groupBy(grades, ({ leadId }) => leadId);
     const leads = firstLeads.map((lead, place) => ({
-      ...toPreviewLead(lead, companies.get(lead.id), product),
+      ...toPreviewLead(
+        { company: companies.get(lead.id), grades: gradesOf.get(lead.id) ?? [], lead },
+        product,
+      ),
       listedAt: listedAtOf(lead, place, hidden),
     }));
     const isPlanning = isPlanningPreview(product, now);
@@ -133,7 +144,7 @@ export class LeadPreviewService {
       status,
       leads: leads
         .filter((lead) => !lead.isMismatch && !isBeingLookedUp(lead, now))
-        .map((found) => toPreviewLeadDto(found, gradesOf.get(found.lead.id) ?? [])),
+        .map(toPreviewLeadDto),
       posts: { found: counts.found, read: counts.graded },
       retryAt:
         status === "failed" && subscriptions.length === 0 ? previewEndsAt.toISOString() : null,

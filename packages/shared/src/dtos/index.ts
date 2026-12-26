@@ -43,6 +43,7 @@ export {
   RejectLeadSchema,
   RejectionCodeSchema,
   foundLeadStatuses,
+  type RejectLeadBody,
 } from "./lead.dto.js";
 export type {
   LeadActivity,

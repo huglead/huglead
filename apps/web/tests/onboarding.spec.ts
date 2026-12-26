@@ -620,7 +620,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       exact: true,
     });
     const row = page.getByRole("listitem").filter({ hasText: "Robin Vale" });
-    const reason = row.getByRole("button", { name: "Not the right role", exact: true });
+    const reason = row.getByRole("button", { name: "Other", exact: true });
+    const payment = page.getByRole("button", { name: "Continue to payment", exact: true });
 
     await test.step("confirm who to look for, again after no connection, and reload meanwhile", async () => {
       await page.goto(routes.onboarding);
@@ -639,22 +640,32 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await seedLeadsViaApi(founder.apiRequest, organization.id);
       await expect(page.getByRole("listitem").filter({ hasText: "Sam Hollis" })).toBeVisible();
       await expect(page.getByText("We're still looking.")).toBeVisible();
+      await expect(payment).toHaveCount(0);
       await seedProductViaApi(founder.apiRequest, organization.id, "previewed");
       await expect(page.getByText("When you subscribe, we write a message")).toBeVisible();
+      await expect(payment).toBeVisible();
     });
 
-    await test.step("reject one with a reason, find it after a reload, and take it back", async () => {
+    await test.step("reject one in their own words, find them after a reload, and take it back", async () => {
+      const dialog = page.getByRole("dialog", { name: "Why isn't Robin Vale a fit?", exact: true });
+      const words = dialog.getByRole("textbox", { name: "Reason", exact: true });
       await row.getByRole("button", { name: /^Reject/u }).click();
       await reason.click();
+      await words.fill("Only looks for a free tool");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
       await expect(reason).toHaveAttribute("aria-pressed", "true");
       await page.reload();
       await expect(reason).toHaveAttribute("aria-pressed", "true");
+      await reason.click();
+      await expect(words).toHaveValue("Only looks for a free tool");
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await row.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(row.getByRole("button", { name: /^Reject/u })).toBeVisible();
     });
 
     await test.step("go on to the payment, and back over the leads to the review", async () => {
-      await page.getByRole("button", { name: "Continue to payment", exact: true }).click();
+      await payment.click();
       await expect(addressHeading(page)).toBeVisible();
       await expect(page.getByRole("note")).toHaveCount(0);
 

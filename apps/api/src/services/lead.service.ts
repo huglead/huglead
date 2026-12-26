@@ -6,7 +6,6 @@ import {
   type LeadWithContext,
   MessageChannel as messageChannels,
   type Product,
-  type RejectionCode,
   repositories,
   type Signal,
   type SignalGradeWithSignal,
@@ -21,6 +20,7 @@ import type {
   LeadSignalDto,
   LeadSummaryDto,
   MarkLeadSentBody,
+  RejectLeadBody,
 } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
@@ -93,6 +93,7 @@ function toLeadHead(
     lacksContact: lacksContact(lead),
     whyNow: whyNowOf(lead, grades),
     rejectionCode: lead.rejectionCode,
+    rejectionReason: cleanUntrustedField(lead.rejectionReason),
   };
 }
 
@@ -248,9 +249,9 @@ export class LeadService {
 
   public async reject(
     { isPreview, leadId, organizationId }: DecidableLead,
-    reason: RejectionCode | null,
+    rejection: RejectLeadBody,
   ): Promise<LeadDetailsDto> {
-    await rejectLead(organizationId, leadId, reason);
+    await rejectLead(organizationId, leadId, rejection);
     const lead = await this.find(organizationId, leadId);
 
     return isPreview ? withoutContact(lead) : lead;

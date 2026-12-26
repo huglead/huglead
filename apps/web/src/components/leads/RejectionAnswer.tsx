@@ -1,12 +1,21 @@
-import { BuildingOffice2Icon, MapPinIcon, UserIcon } from "@heroicons/react/24/outline";
+"use client";
+
+import {
+  BuildingOffice2Icon,
+  MapPinIcon,
+  PencilSquareIcon,
+  UserIcon,
+} from "@heroicons/react/24/outline";
 import { type LeadHeadDto, type RejectionCode, RejectionCodeSchema } from "@huglead/shared/dtos";
-import { Button, Chip, cn, Text } from "@huglead/ui";
+import { Button, Chip, cn, Presence, Text } from "@huglead/ui";
+import { useState } from "react";
 import type { ChangeLead } from "../../hooks/useChangeLead";
-import { rejectionLabels } from "../../lib/changed-leads";
+import { rejectionLabels, rejectionReasonOf } from "../../lib/changed-leads";
+import { RejectionNoteDialog } from "./RejectionNoteDialog";
 
 interface RejectionAnswerProps {
   changeLead: ChangeLead;
-  lead: Pick<LeadHeadDto, "name" | "rejectionCode">;
+  lead: Pick<LeadHeadDto, "name" | "rejectionCode" | "rejectionReason">;
   onUndone: () => void;
 }
 
@@ -16,13 +25,13 @@ const REASON_ICONS: Record<RejectionCode, typeof UserIcon> = {
   wrong_location: MapPinIcon,
 };
 
-export function RejectionAnswer({
-  changeLead: { change, pendingReason, statusOf },
-  lead: { name, rejectionCode },
-  onUndone,
-}: Readonly<RejectionAnswerProps>) {
-  const chosen = pendingReason === undefined ? rejectionCode : pendingReason;
-  const failed = statusOf("reject") === "error";
+export function RejectionAnswer({ changeLead, lead, onUndone }: Readonly<RejectionAnswerProps>) {
+  const { change, pendingRejection, statusOf } = changeLead;
+  const { name, rejectionReason } = lead;
+  const [isWriting, setIsWriting] = useState(false);
+  const chosen = pendingRejection === undefined ? rejectionReasonOf(lead) : pendingRejection.reason;
+  const isOther = chosen === "other";
+  const failed = statusOf("reject") === "error" && !isWriting;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -36,13 +45,24 @@ export function RejectionAnswer({
               aria-pressed={isChosen}
               color={isChosen ? "accent" : "neutral"}
               key={reason}
-              onClick={() => change({ reason: isChosen ? null : reason, type: "reject" })}
+              onClick={() =>
+                change({ rejection: { reason: isChosen ? null : reason }, type: "reject" })
+              }
             >
               <Icon aria-hidden="true" />
               {rejectionLabels[reason]}
             </Chip>
           );
         })}
+        <Chip
+          aria-haspopup="dialog"
+          aria-pressed={isOther}
+          color={isOther ? "accent" : "neutral"}
+          onClick={() => setIsWriting(true)}
+        >
+          <PencilSquareIcon aria-hidden="true" />
+          Other
+        </Chip>
       </div>
       <Button
         color="neutral"
@@ -57,6 +77,16 @@ export function RejectionAnswer({
       <Text className={cn(failed ? "text-fg-soft" : "sr-only")} role="status">
         {failed ? "The reason wasn't saved. Try again." : ""}
       </Text>
+      <Presence>
+        {isWriting ? (
+          <RejectionNoteDialog
+            changeLead={changeLead}
+            name={name}
+            note={isOther ? (rejectionReason ?? "") : ""}
+            onClose={() => setIsWriting(false)}
+          />
+        ) : null}
+      </Presence>
     </div>
   );
 }
