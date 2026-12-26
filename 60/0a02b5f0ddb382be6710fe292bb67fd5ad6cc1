@@ -1,0 +1,27 @@
+apps/web/src/hooks/useSwitchAccount.ts
+  s_c8ce0f90135e56::t_b23418a1168d1e 8,30
+apps/web/src/lib/signed-in-flag.ts
+  s_c8ce0f90135e56::t_2307ab73148b7d 10-16
+apps/web/tests/invite-accept.spec.ts
+  s_c8ce0f90135e56::t_c6e9750a29fa3f 228-231,233-237,277-282
+apps/web/tests/landing.spec.ts
+  s_c8ce0f90135e56::t_1829965c217d9a 497-502
+apps/web/tests/unit/signed-in-flag.test.ts
+  s_c8ce0f90135e56::t_b60792776a2925 4-5,8-9,13,32-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "600a02b5f0ddb382be6710fe292bb67fd5ad6cc1",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
