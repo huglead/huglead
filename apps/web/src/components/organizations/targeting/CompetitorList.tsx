@@ -78,7 +78,7 @@ export function CompetitorList({
             )}
             <div className="col-start-2 flex min-w-0 flex-col gap-0.5 max-sm:col-end-4">
               {links.length === 0 ? null : (
-                <ul className="flex min-w-0 gap-3 text-dense/4.5 text-fg-muted">
+                <ul className="flex min-w-0 gap-x-3 gap-y-0.5 text-dense/4.5 text-fg-muted max-sm:flex-wrap">
                   {links.map(({ href, label, source, text }) => {
                     const Icon = signalSourceIcons[source];
 
