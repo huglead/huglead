@@ -166,6 +166,21 @@ describe("the notice that there are no leads before paying", () => {
   });
 });
 
+describe("the billing address", () => {
+  it("lets Continue be pressed from the start, and then says what is missing", async () => {
+    openPage(REVIEWED, () => Promise.resolve({ status: "refused" }));
+    await choose("Confirm and preview leads");
+    expect(heading()).toBe("Your billing address");
+    expect(buttonNamed("Continue").getAttribute("aria-disabled")).toBeNull();
+
+    await choose("Continue");
+
+    expect(document.body.textContent).toContain("Name is required");
+    expect(document.body.textContent).toContain("Select a country");
+    expect(document.activeElement).toBe(document.getElementById("billing-address-name"));
+  });
+});
+
 describe("the progress bar", () => {
   function shownProgress(): (string | null | undefined)[] {
     const bar = document.querySelector("[role=progressbar]");
