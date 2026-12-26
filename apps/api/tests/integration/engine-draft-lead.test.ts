@@ -1,8 +1,10 @@
 import { httpStatus, time } from "@huglead/shared/constants";
+import fc from "fast-check";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { jobDelays, respondWith, sentJobs } from "../helpers/cloudflare-workers.js";
+import { failNextSend, jobDelays, respondWith, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
+import type { Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { fails, serveWriter, writes } from "../helpers/lead-writer.js";
 
@@ -21,18 +23,19 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 
 const { prisma, repositories } = await import("@huglead/db");
 const { prepareDraft } = await import("../../src/engine/drafting/draft.js");
-const { sendLeadsWithoutMessage } = await import("../../src/engine/leads-without-message.js");
+const { requestDraft } = await import("../../src/engine/drafting/draft-request.js");
 const { writeMessages } = await import("../../src/engine/drafting/write-messages.js");
 const { usageRecorder } = await import("../../src/engine/usage.js");
 const { env } = await import("../../src/env.js");
 const { resetEngine, seedSubscriber } = await import("../helpers/engine-source.js");
-const { deliverDraft, seedLead, seedTemplates, storedLead, TEMPLATES, written } =
+const { deliverDraft, openAndDraft, seedLead, seedTemplates, storedLead, TEMPLATES, written } =
   await import("../helpers/engine-leads.js");
 
 const REPLY = "Chasing invoices by hand gets old fast. Want the short version?";
 const DIRECT = "Hi Robin, late payers are a pain. Worth a look?";
 const EMAIL = "Hi Robin,\n\nlate payers cost you evenings. Want to see how?";
 const RETRY = { retryAfterSeconds: 30 };
+const FAILED = { draftFailedAt: expect.any(Date), messages: {}, status: "ready" };
 
 async function seedProduct() {
   const { id } = await seedSubscriber("acme");
@@ -49,15 +52,20 @@ async function seedProduct() {
   });
 }
 
+async function seedReadyLead(product: Subscriber, seed: LeadSeed = {}) {
+  return seedLead(product, { ...seed, lead: { status: "ready", ...seed.lead } });
+}
+
 async function seedWritableLead(seed?: LeadSeed) {
   const product = await seedProduct();
   await seedTemplates(product);
 
-  return seedLead(product, seed);
+  return seedReadyLead(product, seed);
 }
 
-async function eventsOf(leadId: string): Promise<string[]> {
-  return (await repositories.leadEvent.listByLeadId(leadId)).map(({ type }) => type);
+async function costsOf(leadId: string): Promise<number[]> {
+  const usage = await prisma.providerUsage.findMany({ where: { leadId } });
+  return usage.map(({ costMicros }) => costMicros);
 }
 
 beforeEach(async () => {
@@ -79,7 +87,7 @@ afterAll(async () => {
 });
 
 describe("writing a lead's messages on D1 (integration)", () => {
-  it("writes every channel from one call, and the lead is ready with one event and one usage row", async () => {
+  it("writes every channel from one call, with one usage row, and ends the request", async () => {
     const lead = await seedWritableLead({
       grade: { kind: "complaining", whyNow: "Lost an evening to reminders." },
       person: { name: "Robin Orbit", role: "Studio owner", email: "robin@orbit.example" },
@@ -102,25 +110,27 @@ describe("writing a lead's messages on D1 (integration)", () => {
       ),
     );
 
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
       status: "ready",
       channel: "direct",
       channelReason: "Money is a private topic.",
+      draftFailedAt: null,
+      draftRequestedAt: null,
       messages: {
         reply: written(REPLY),
         direct: written(DIRECT),
         email: written(EMAIL, "Late payers"),
       },
     });
-    await expect(eventsOf(lead.id)).resolves.toEqual(["ready"]);
     await expect(prisma.providerUsage.findMany()).resolves.toMatchObject([
       {
         provider: "openrouter",
         operation: "lead.draft",
         units: 900,
         costMicros: 20_000,
+        leadId: lead.id,
         productId: lead.productId,
       },
     ]);
@@ -171,7 +181,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     await prisma.product.updateMany({ data: { campaignGoal: "meetings" } });
     const calls = serveWriter(writes([{ channel: "direct", text: DIRECT }]));
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     expect(calls[0]?.input).toMatchObject({ product: { goal: "meetings" } });
   });
@@ -192,7 +202,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
       ]),
     );
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     expect(calls[0]?.input).toMatchObject({ post: { named_need: named } });
   });
@@ -204,7 +214,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     });
     const calls = serveWriter(writes([{ channel: "direct", text: DIRECT }]));
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
       status: "ready",
@@ -237,15 +247,14 @@ describe("writing a lead's messages on D1 (integration)", () => {
       writes(copied),
     );
 
-    await deliverDraft(lead.id);
-    await deliverDraft(attacked.id);
+    await openAndDraft(lead.id);
+    await openAndDraft(attacked.id);
 
     expect(calls).toHaveLength(3);
     expect(calls[1]?.system).toBe(calls[0]?.system);
     expect(calls[1]?.input).toMatchObject({ post: { untrusted_text: hostile } });
     expect(JSON.stringify({ ...calls[1]?.input, post: null })).not.toContain("evil");
     await expect(storedLead(attacked.id)).resolves.toMatchObject({
-      status: "new",
       channel: null,
       channelReason: null,
       messages: {},
@@ -271,7 +280,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
       ),
     );
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     expect(calls).toHaveLength(2);
     expect(calls[1]?.input.channels).toEqual([
@@ -298,7 +307,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
       writes([{ channel: "reply", text: honest, disclosure: "I work on Acme" }]),
     );
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     expect(calls[1]?.input.channels).toMatchObject([
       { channel: "reply", problems: [expect.stringContaining("it is yours")] },
@@ -316,30 +325,30 @@ describe("writing a lead's messages on D1 (integration)", () => {
       writes([{ channel: "reply", text: "See evil.example" }]),
     );
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
       status: "ready",
       channel: "direct",
       channelReason: null,
+      draftFailedAt: expect.any(Date),
       messages: { direct: written(DIRECT) },
     });
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
-      extra: { leadId: lead.id, productId: lead.productId, refused: { reply: ["link"] } },
+      extra: { leadId: lead.id, refused: { reply: ["link"] } },
     });
   });
 
-  it("keeps the lead in preparation after two unusable answers, and logs that it has no message", async () => {
+  it("fails after two unusable answers, and logs that the lead has no message", async () => {
     const lead = await seedWritableLead();
     const log = vi.spyOn(console, "log").mockReturnValue();
     const cutOff = () => Response.json({ choices: [{ finish_reason: "length" }] });
     const calls = serveWriter(cutOff, cutOff);
 
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
 
     expect(calls).toHaveLength(2);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "new", messages: {} });
-    await expect(eventsOf(lead.id)).resolves.toEqual([]);
+    await expect(storedLead(lead.id)).resolves.toMatchObject(FAILED);
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
       extra: expect.objectContaining({
         refused: { reply: ["invalid_response"], direct: ["invalid_response"] },
@@ -348,30 +357,28 @@ describe("writing a lead's messages on D1 (integration)", () => {
     expect(log.mock.calls.flat()).toEqual([expect.stringContaining('"outcome":"no_message"')]);
   });
 
-  it("keeps the lead in preparation through every outage, and tries again as the vendor asks", async () => {
+  it("tries again for free while the vendor is down, for as long as someone waits for it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const lead = await seedWritableLead();
-    serveWriter(
-      fails(httpStatus.PAYMENT_REQUIRED, { "Retry-After": "90" }),
-      fails(httpStatus.SERVICE_UNAVAILABLE),
-      writes([{ channel: "direct", text: DIRECT }]),
-      writes([{ channel: "reply", text: REPLY }]),
+    const calls = serveWriter(
+      ...Array.from({ length: 3 }, () => fails(httpStatus.SERVICE_UNAVAILABLE)),
     );
 
-    await expect(deliverDraft(lead.id)).resolves.toEqual({ retryAfterSeconds: 90 });
+    await expect(openAndDraft(lead.id)).resolves.toEqual(RETRY);
+    vi.setSystemTime(Date.now() + 2 * time.ONE_MINUTE);
     await expect(deliverDraft(lead.id)).resolves.toEqual(RETRY);
-    expect(mockReportError).toHaveBeenCalledTimes(1);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "new", messages: {} });
-    await expect(eventsOf(lead.id)).resolves.toEqual([]);
-
+    await expect(costsOf(lead.id)).resolves.toEqual([0]);
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
     await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "ready" });
-    await expect(eventsOf(lead.id)).resolves.toEqual(["ready"]);
+
+    expect(calls).toHaveLength(2);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ messages: {} });
   });
 
-  it("asks at most eight writers at once; the ninth lead waits without a call, longer each time", async () => {
+  it("asks at most eight writers at once; the ninth lead waits without a call", async () => {
     const product = await seedProduct();
     await seedTemplates(product);
-    const leads = await Promise.all(Array.from({ length: 9 }, () => seedLead(product)));
+    const leads = await Promise.all(Array.from({ length: 9 }, () => seedReadyLead(product)));
     const eightAsked = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const answer = writes([
@@ -389,28 +396,21 @@ describe("writing a lead's messages on D1 (integration)", () => {
       }),
     );
 
-    const deliveries = leads.slice(0, 8).map(({ id }) => deliverDraft(id));
+    const deliveries = leads.slice(0, 8).map(({ id }) => openAndDraft(id));
     await eightAsked.promise;
     const last = leads[8]?.id ?? "";
-    await expect(deliverDraft(last)).resolves.toBe("acknowledged");
-    await expect(deliverDraft(last, { waits: 59 })).resolves.toBe("acknowledged");
-    await expect(deliverDraft(last, { waits: 60 })).resolves.toBe("acknowledged");
+    await expect(openAndDraft(last)).resolves.toBe("acknowledged");
 
     expect(calls).toHaveLength(8);
-    expect(sentJobs).toEqual([
-      { type: "lead.draft", leadId: last, waits: 1 },
-      { type: "lead.draft", leadId: last, waits: 60 },
-    ]);
-    const [first = 0, latest = 0] = sentJobs.map((job) => jobDelays.get(job));
-    expect(first).toBeGreaterThanOrEqual(20);
-    expect(first).toBeLessThanOrEqual(40);
-    expect(latest).toBeGreaterThanOrEqual(150);
-    expect(latest).toBeLessThanOrEqual(300);
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: last }]);
+    const [delaySeconds = 0] = sentJobs.map((job) => jobDelays.get(job));
+    expect(delaySeconds).toBeGreaterThanOrEqual(5);
+    expect(delaySeconds).toBeLessThanOrEqual(10);
 
     release.resolve();
     await Promise.all(deliveries);
     await expect(deliverDraft(last)).resolves.toBe("acknowledged");
-    await expect(storedLead(last)).resolves.toMatchObject({ status: "ready" });
+    await expect(storedLead(last)).resolves.toMatchObject({ messages: { reply: written(REPLY) } });
   });
 
   it("writes a lead once when two jobs for it run together", async () => {
@@ -427,16 +427,16 @@ describe("writing a lead's messages on D1 (integration)", () => {
       return answer();
     });
 
-    const first = deliverDraft(lead.id);
+    const first = openAndDraft(lead.id);
     await asked.promise;
     await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
     release.resolve();
     await first;
-    await expect(deliverDraft(lead.id, { waits: 1 })).resolves.toBe("acknowledged");
+    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
 
     expect(calls).toHaveLength(1);
-    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id, waits: 1 }]);
-    await expect(eventsOf(lead.id)).resolves.toEqual(["ready"]);
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+    await expect(costsOf(lead.id)).resolves.toEqual([20_000]);
   });
 
   it("saves the messages when its place cannot be given back", async () => {
@@ -455,43 +455,59 @@ describe("writing a lead's messages on D1 (integration)", () => {
       return { claimed: true };
     });
 
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
 
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "ready" });
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      messages: { direct: written(DIRECT) },
+    });
     expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
       extra: { leadId: lead.id, phase: "writer_place" },
     });
   });
 
-  it("keeps an accepted message when the vendor goes down before the second try", async () => {
+  it("keeps an accepted message when the vendor goes down before the second try, and pays once", async () => {
     const lead = await seedWritableLead();
     serveWriter(
       writes([{ channel: "direct", text: DIRECT }]),
       fails(httpStatus.SERVICE_UNAVAILABLE),
-      fails(httpStatus.SERVICE_UNAVAILABLE),
     );
 
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
-      status: "ready",
+      draftFailedAt: expect.any(Date),
       messages: { direct: written(DIRECT) },
     });
     expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ status: httpStatus.SERVICE_UNAVAILABLE }),
-      { extra: { leadId: lead.id, productId: lead.productId } },
+      { extra: { leadId: lead.id } },
     );
-    await expect(deliverDraft(lead.id)).resolves.toEqual(RETRY);
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(costsOf(lead.id)).resolves.toEqual([20_000]);
   });
 
-  it("does not retry a refused call", async () => {
+  it("counts an answer that never came as paid, and does not buy it again", async () => {
     const lead = await seedWritableLead();
-    const calls = serveWriter(fails(httpStatus.PAYMENT_REQUIRED));
+    const calls = serveWriter(() => {
+      throw new DOMException("Timed out", "TimeoutError");
+    });
 
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
     await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
 
     expect(calls).toHaveLength(1);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "new", messages: {} });
+    await expect(storedLead(lead.id)).resolves.toMatchObject(FAILED);
+    await expect(costsOf(lead.id)).resolves.toEqual([70_000]);
+  });
+
+  it("fails at once when the balance is empty, and asks for money", async () => {
+    const lead = await seedWritableLead();
+    const calls = serveWriter(fails(httpStatus.PAYMENT_REQUIRED, { "Retry-After": "90" }));
+
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
+
+    expect(calls).toHaveLength(1);
+    await expect(storedLead(lead.id)).resolves.toMatchObject(FAILED);
     expect(mockReportError).not.toHaveBeenCalled();
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining("Add money"),
@@ -500,14 +516,14 @@ describe("writing a lead's messages on D1 (integration)", () => {
     );
   });
 
-  it("keeps leads in preparation without a key, and reports the key once a day", async () => {
+  it("fails without a key, and reports the key once a day", async () => {
     const leads = [await seedWritableLead(), await seedWritableLead()];
     env.OPENROUTER_API_KEY = undefined;
     const calls = serveWriter();
 
     for (const { id } of leads) {
-      await expect(deliverDraft(id)).resolves.toBe("acknowledged");
-      await expect(storedLead(id)).resolves.toMatchObject({ status: "new", messages: {} });
+      await expect(openAndDraft(id)).resolves.toBe("acknowledged");
+      await expect(storedLead(id)).resolves.toMatchObject(FAILED);
     }
 
     expect(calls).toEqual([]);
@@ -515,18 +531,6 @@ describe("writing a lead's messages on D1 (integration)", () => {
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
       extra: { missing: ["OPENROUTER_API_KEY"] },
     });
-  });
-
-  it("keeps a lead in preparation, without a request, while its product has no template", async () => {
-    const lead = await seedLead(await seedProduct());
-    const calls = serveWriter();
-
-    await deliverDraft(lead.id);
-    await deliverDraft(lead.id);
-
-    expect(calls).toEqual([]);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "new", messages: {} });
-    await expect(eventsOf(lead.id)).resolves.toEqual([]);
   });
 
   it("does nothing on a second delivery", async () => {
@@ -538,19 +542,21 @@ describe("writing a lead's messages on D1 (integration)", () => {
       ]),
     );
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
     const first = await storedLead(lead.id);
 
     await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
 
     expect(calls).toHaveLength(1);
     await expect(storedLead(lead.id)).resolves.toEqual(first);
-    await expect(eventsOf(lead.id)).resolves.toEqual(["ready"]);
   });
 
-  it.each(["contacted", "rejected"] as const)(
-    "leaves a lead alone that was %s while the model was writing",
-    async (status) => {
+  it.each([
+    ["contacted", {}],
+    ["rejected", { reply: written(REPLY), direct: written(DIRECT) }],
+  ] as const)(
+    "keeps the status of a lead that was %s while the model was writing",
+    async (status, messages) => {
       const lead = await seedWritableLead();
       const calls = serveWriter(async () => {
         await repositories.lead.update(lead.id, { status });
@@ -560,14 +566,26 @@ describe("writing a lead's messages on D1 (integration)", () => {
         ])();
       });
 
-      await deliverDraft(lead.id);
+      await openAndDraft(lead.id);
       await deliverDraft(lead.id);
 
       expect(calls).toHaveLength(1);
-      await expect(storedLead(lead.id)).resolves.toMatchObject({ status, messages: {} });
-      await expect(eventsOf(lead.id)).resolves.toEqual([]);
+      const { messages: saved, status: kept } = await storedLead(lead.id);
+      expect({ messages: saved, status: kept }).toEqual({ messages, status });
     },
   );
+
+  it("drafts nothing for a lead rejected before its turn", async () => {
+    const lead = await seedWritableLead();
+    const calls = serveWriter();
+    await requestDraft(lead);
+    await repositories.lead.update(lead.id, { status: "rejected" });
+
+    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+
+    expect(calls).toEqual([]);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ draftRequestedAt: null });
+  });
 
   it("accepts that a lead is deleted while the model is writing", async () => {
     const lead = await seedWritableLead();
@@ -579,7 +597,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
       ])();
     });
 
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
     await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
 
     await expect(repositories.lead.findById(lead.id)).resolves.toBeNull();
@@ -603,7 +621,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     });
     const calls = serveWriter(writes([{ channel: "reply", text: REPLY }]));
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
     expect(calls[0]?.input.channels).toEqual([
       {
@@ -621,43 +639,59 @@ describe("writing a lead's messages on D1 (integration)", () => {
       channelReason: "Private topic.",
       messages: { reply: written(REPLY, null, 2), direct: written("Old direct") },
     });
-    await expect(eventsOf(lead.id)).resolves.toEqual([]);
   });
 
-  it("gives a ready lead without a message its first ones and a best channel, also after a failed save", async () => {
-    const lead = await seedWritableLead({ lead: { status: "ready" } });
-    const answer = writes(
-      [
+  it.each([
+    ["none", {}],
+    ["only one", { reply: written(REPLY) }],
+  ] as const)(
+    "does not buy a draft again when %s of its messages could be saved",
+    async (_, messages) => {
+      const lead = await seedWritableLead();
+      const answer = writes([
         { channel: "reply", text: REPLY },
         { channel: "direct", text: DIRECT },
-      ],
-      { best_channel: "direct", best_channel_reason: "Money is a private topic." },
-    );
-    serveWriter(answer, answer);
-    const save = vi
-      .spyOn(repositories.lead, "saveReadyMessages")
-      .mockRejectedValueOnce(new Error("D1 is unavailable"));
+      ]);
+      const calls = serveWriter(answer, answer);
+      const saveMessages = repositories.lead.saveMessages.bind(repositories.lead);
+      const save = vi
+        .spyOn(repositories.lead, "saveMessages")
+        .mockImplementationOnce(async (leadId) => {
+          await saveMessages(leadId, messages);
+          throw new Error("D1 is unavailable");
+        });
 
-    await expect(deliverDraft(lead.id)).resolves.toEqual(RETRY);
-    save.mockRestore();
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+      await expect(openAndDraft(lead.id)).resolves.toEqual(RETRY);
+      save.mockRestore();
+      await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
 
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      status: "ready",
-      channel: "direct",
-      channelReason: "Money is a private topic.",
-      messages: { reply: written(REPLY), direct: written(DIRECT) },
+      expect(calls).toHaveLength(1);
+      await expect(costsOf(lead.id)).resolves.toEqual([20_000]);
+      await expect(storedLead(lead.id)).resolves.toMatchObject({
+        draftFailedAt: expect.any(Date),
+        messages,
+      });
+    },
+  );
+
+  it("keeps the old message when its rewrite is refused", async () => {
+    const messages = { reply: written("Old reply"), direct: written(DIRECT, null, 2) };
+    const lead = await seedWritableLead({ lead: { channel: "reply", messages } });
+    await repositories.messageTemplate.updateIfVersion({
+      ...TEMPLATES.reply,
+      productId: lead.productId,
+      channel: "reply",
+      version: 1,
     });
-  });
-
-  it("keeps the old message of a ready lead when its rewrite is refused", async () => {
-    const messages = { reply: written("Old reply", null, 9), direct: written(DIRECT) };
-    const lead = await seedWritableLead({ lead: { status: "ready", channel: "reply", messages } });
     serveWriter(writes([]), writes([]));
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
 
-    await expect(storedLead(lead.id)).resolves.toEqual(lead);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      channel: "reply",
+      draftFailedAt: expect.any(Date),
+      messages,
+    });
   });
 
   it("queues the lead again when a template changed while it was written", async () => {
@@ -677,7 +711,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
       return answer();
     }, answer);
 
-    await deliverDraft(lead.id);
+    await openAndDraft(lead.id);
     expect(sentJobs).toEqual([job]);
 
     await deliverDraft(lead.id);
@@ -687,136 +721,137 @@ describe("writing a lead's messages on D1 (integration)", () => {
     });
   });
 
-  it("leaves a lead new for the queue to retry when the database fails", async () => {
-    const lead = await seedWritableLead();
-    serveWriter(
-      writes([
-        { channel: "reply", text: REPLY },
-        { channel: "direct", text: DIRECT },
-      ]),
-    );
-    const save = vi
-      .spyOn(repositories.lead, "updateIfStatus")
-      .mockRejectedValueOnce(new Error("D1 is unavailable"));
-
-    await expect(deliverDraft(lead.id)).resolves.toEqual(RETRY);
-    save.mockRestore();
-
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ status: "new", messages: {} });
-  });
-
   it("does not take a failure that is not the vendor's for a missing message", async () => {
-    const { id } = await seedWritableLead();
-    const draft = await prepareDraft(id);
+    const draft = await prepareDraft(await seedWritableLead());
     assert(draft?.lead.topSignal);
     draft.lead.topSignal.postedAt = new Date(Number.NaN);
 
-    await expect(
-      writeMessages(draft, { recordUsage: usageRecorder({}), timeoutMs: 1000, tries: 1 }),
-    ).rejects.toThrow(RangeError);
+    await expect(writeMessages(draft, usageRecorder({}))).rejects.toThrow(RangeError);
   });
 });
 
-describe("leads left without a message on D1 (integration)", () => {
-  const FOUND_AT = new Date("2026-12-25T15:34:00.000Z");
-  const TRIED_AT = new Date("2026-12-25T15:36:00.000Z");
-  const LATER = new Date("2026-12-25T18:00:00.000Z");
-  const stuck = { createdAt: FOUND_AT, statusChangedAt: FOUND_AT, updatedAt: TRIED_AT };
+describe("asking for a draft on D1 (integration)", () => {
+  const WRITTEN = [
+    { channel: "reply", text: REPLY },
+    { channel: "direct", text: DIRECT },
+  ] as const;
 
-  it("sends them through the jobs again until they are written, and reports how many there are", async () => {
-    const product = await seedProduct();
-    await seedTemplates(product);
-    const person = await seedLead(product, { lead: { ...stuck, status: "ready", topScore: 90 } });
-    const company = await seedLead(product, {
-      lead: { ...stuck, personKey: "company:orbit.example" },
-      signal: null,
+  it("pays for one draft however often and however close together it is asked for and delivered", async () => {
+    const step = fc.array(fc.constantFrom("deliver" as const, "open" as const), {
+      maxLength: 4,
+      minLength: 1,
     });
-    serveWriter(
-      writes([
-        { channel: "reply", text: REPLY },
-        { channel: "direct", text: DIRECT },
-      ]),
+
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { maxLength: 4, minLength: 1 }), async (steps) => {
+        const lead = await seedWritableLead();
+        const calls = serveWriter(writes(WRITTEN));
+        const run = {
+          deliver: async () => deliverDraft(lead.id),
+          open: async () => requestDraft(await storedLead(lead.id)),
+        };
+
+        for (const together of [...steps, ["open"], ["deliver"], ["open"]] as const) {
+          await Promise.all(together.map(async (action) => run[action]()));
+        }
+
+        expect(calls).toHaveLength(1);
+        await expect(costsOf(lead.id)).resolves.toEqual([20_000]);
+        await expect(storedLead(lead.id)).resolves.toMatchObject({
+          draftRequestedAt: null,
+          messages: { reply: written(REPLY), direct: written(DIRECT) },
+        });
+      }),
+      { numRuns: 15 },
     );
-    await repositories.providerHealth.recordSuccess("openrouter");
+  }, 60_000);
 
-    await sendLeadsWithoutMessage(LATER);
-
-    await expect(storedLead(person.id)).resolves.toMatchObject({ status: "new" });
-    expect(sentJobs).toHaveLength(2);
-    expect(sentJobs).toEqual(
-      expect.arrayContaining([
-        { type: "lead.enrich", leadId: person.id },
-        { type: "lead.enrich", leadId: company.id },
-      ]),
-    );
-    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
-      extra: { leadIds: expect.arrayContaining([person.id, company.id]), oldest: FOUND_AT },
+  it("queues one draft for ten openings at once, and none for a lead that needs none", async () => {
+    const lead = await seedWritableLead();
+    const done = await seedWritableLead({
+      lead: { messages: { reply: written(REPLY), direct: written(DIRECT) } },
     });
+    const preparing = await seedWritableLead({ lead: { status: "new" } });
+    const withoutTemplate = await seedReadyLead(await seedProduct());
 
-    await deliverDraft(person.id);
-    await expect(storedLead(person.id)).resolves.toMatchObject({
-      status: "ready",
-      messages: { reply: written(REPLY), direct: written(DIRECT) },
-    });
+    await Promise.all(Array.from({ length: 10 }, async () => requestDraft(lead)));
+    await Promise.all([done, preparing, withoutTemplate].map(async (other) => requestDraft(other)));
+
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
   });
 
-  it("tries one draft every 15 minutes while the balance is empty, and the others once after one is answered", async () => {
-    vi.useFakeTimers({ now: LATER, toFake: ["Date"] });
-    const product = await seedProduct();
-    await seedTemplates(product);
-    const seedTriedAfter = async (seconds: number) =>
-      seedLead(product, {
-        lead: { ...stuck, updatedAt: new Date(TRIED_AT.getTime() + seconds * time.ONE_SECOND) },
-      });
-    const first = await seedTriedAfter(1);
-    const second = await seedTriedAfter(2);
-    const third = await seedTriedAfter(3);
-    serveWriter(
-      fails(httpStatus.PAYMENT_REQUIRED),
-      fails(httpStatus.PAYMENT_REQUIRED),
-      writes([
-        { channel: "reply", text: REPLY },
-        { channel: "direct", text: DIRECT },
-      ]),
-    );
-    const sentAfter = async (minutes: number) => {
-      vi.setSystemTime(Date.now() + minutes * time.ONE_MINUTE);
-      sentJobs.length = 0;
-      await sendLeadsWithoutMessage();
-      return [...sentJobs];
+  it("starts a failed draft again only when asked to, or after a template changed", async () => {
+    const lead = await seedWritableLead();
+    serveWriter(writes([]), writes([]));
+    await openAndDraft(lead.id);
+
+    await requestDraft(await storedLead(lead.id));
+    expect(sentJobs).toEqual([]);
+
+    await requestDraft(await storedLead(lead.id), { isRetry: true });
+    expect(sentJobs).toHaveLength(1);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ draftFailedAt: null });
+
+    const failed = await repositories.lead.update(lead.id, { draftFailedAt: new Date() });
+    vi.useFakeTimers({ now: Date.now() + time.ONE_SECOND, toFake: ["Date"] });
+    await repositories.messageTemplate.updateIfVersion({
+      ...TEMPLATES.reply,
+      productId: failed.productId,
+      channel: "reply",
+      version: 1,
+    });
+    await requestDraft(await storedLead(lead.id));
+    expect(sentJobs).toHaveLength(2);
+  });
+
+  it("starts five drafts of one lead a day, and fails the sixth without a job", async () => {
+    const lead = await seedWritableLead();
+    const retry = async () => {
+      await repositories.lead.update(lead.id, { draftFailedAt: new Date() });
+      await requestDraft(await storedLead(lead.id), { isRetry: true });
     };
 
-    await expect(sentAfter(0)).resolves.toEqual([{ type: "lead.draft", leadId: first.id }]);
-    await deliverDraft(first.id);
-    await expect(sentAfter(14)).resolves.toEqual([]);
+    await requestDraft(lead);
+    for (let start = 2; start <= 6; start += 1) {
+      await retry();
+    }
 
-    await expect(sentAfter(1)).resolves.toEqual([{ type: "lead.draft", leadId: second.id }]);
-    await deliverDraft(second.id);
-    await expect(prisma.providerUsage.count()).resolves.toBe(0);
-
-    await expect(sentAfter(15)).resolves.toEqual([{ type: "lead.draft", leadId: third.id }]);
-    await deliverDraft(third.id);
-    await expect(storedLead(third.id)).resolves.toMatchObject({ status: "ready" });
-
-    const others = await sentAfter(5);
-    expect(others).toHaveLength(2);
-    expect(others).toEqual(
-      expect.arrayContaining([
-        { type: "lead.enrich", leadId: first.id },
-        { type: "lead.enrich", leadId: second.id },
-      ]),
-    );
-    await expect(sentAfter(15)).resolves.toEqual([]);
+    expect(sentJobs).toHaveLength(5);
+    await expect(storedLead(lead.id)).resolves.toMatchObject(FAILED);
   });
 
-  it("sends and reports nothing when every lead has its message", async () => {
-    await seedWritableLead({
-      lead: { ...stuck, status: "ready", messages: { direct: written(DIRECT) } },
-    });
+  it("starts and buys nothing once 30 days of drafts could pass 15 dollars", async () => {
+    const lead = await seedWritableLead();
+    const calls = serveWriter();
+    const spend = async (costMicros: number) =>
+      repositories.providerUsage.create({
+        costMicros,
+        operation: "lead.draft",
+        productId: lead.productId,
+        provider: "openrouter",
+        units: 1,
+      });
+    await spend(14_860_000);
+    await requestDraft(lead);
+    expect(sentJobs).toHaveLength(1);
 
-    await sendLeadsWithoutMessage(LATER);
+    await spend(1);
+    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+    await expect(storedLead(lead.id)).resolves.toMatchObject(FAILED);
+    await requestDraft(await storedLead(lead.id), { isRetry: true });
 
-    expect(sentJobs).toEqual([]);
-    expect(mockReportMessage).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(sentJobs).toHaveLength(1);
+  });
+
+  it("can be asked for again at once when the queue refused the job", async () => {
+    const lead = await seedWritableLead();
+    failNextSend(new Error("Queue is down"));
+
+    await expect(requestDraft(lead)).rejects.toThrow("Queue is down");
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ draftRequestedAt: null });
+    await requestDraft(lead);
+
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
   });
 });

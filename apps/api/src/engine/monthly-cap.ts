@@ -1,7 +1,7 @@
 import { type OrganizationCostReservation, repositories } from "@huglead/db";
 import { engineConstants } from "./constants.js";
 import { reportFailure } from "./report-failure.js";
-import type { ProviderUsageInput, RecordUsage } from "./usage.js";
+import type { RecordUsage } from "./usage.js";
 import { VendorError } from "./vendor-error.js";
 
 interface CappedCall extends Omit<OrganizationCostReservation, "capMicros" | "now" | "since"> {
@@ -23,21 +23,20 @@ export async function settledRead<T>(
   phase: string,
   read: (recordUsage: RecordUsage) => Promise<T>,
 ): Promise<T> {
-  let cost: Pick<ProviderUsageInput, "costMicros" | "units"> | null = { costMicros: 0, units: 0 };
+  const cost = { costMicros: 0, units: 0 };
+  let isCostKnown = true;
 
   try {
     return await read(async ({ costMicros, units }) => {
-      cost = { costMicros, units };
+      cost.costMicros += costMicros;
+      cost.units += units;
     });
   } catch (err) {
-    if (err instanceof VendorError && err.code === "unreachable") {
-      cost = null;
-    }
-
+    isCostKnown = !(err instanceof VendorError && err.code === "unreachable");
     throw err;
   } finally {
     await reportFailure(phase, async () => {
-      if (cost !== null) {
+      if (isCostKnown) {
         await repositories.providerUsage.settleCost(reservation, cost);
       }
     });

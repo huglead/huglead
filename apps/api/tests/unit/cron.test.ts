@@ -21,7 +21,7 @@ const {
   mockReplaceRejectedSearches,
   mockRestartClocks,
   mockSendLeadsWithoutFacts,
-  mockSendLeadsWithoutMessage,
+  mockSendStuckLeads,
   mockOrganizationPlanBillingService,
 } = vi.hoisted(() => ({
   mockCaptureException: vi.fn(),
@@ -39,7 +39,7 @@ const {
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
   mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
-  mockSendLeadsWithoutMessage: vi.fn(async () => undefined),
+  mockSendStuckLeads: vi.fn(async () => undefined),
   mockOrganizationPlanBillingService: { applyDuePendingChanges: vi.fn(async () => undefined) },
 }));
 
@@ -55,9 +55,6 @@ vi.mock("../../src/engine/dispatcher.js", () => ({
 vi.mock("../../src/engine/leads-without-facts.js", () => ({
   sendLeadsWithoutFacts: mockSendLeadsWithoutFacts,
 }));
-vi.mock("../../src/engine/leads-without-message.js", () => ({
-  sendLeadsWithoutMessage: mockSendLeadsWithoutMessage,
-}));
 vi.mock("../../src/engine/missing-events.js", () => ({
   planMissingEvents: mockPlanMissingEvents,
 }));
@@ -70,6 +67,7 @@ vi.mock("../../src/engine/replace-searches.js", () => ({
   restartClocks: mockRestartClocks,
 }));
 vi.mock("../../src/engine/signals.js", () => ({ releaseOverdueGrades: mockReleaseOverdueGrades }));
+vi.mock("../../src/engine/stuck-leads.js", () => ({ sendStuckLeads: mockSendStuckLeads }));
 
 vi.mock("../../src/lib/oauth-client-cleanup.js", () => ({
   deleteUnusedOauthClients: mockDeleteUnusedOauthClients,
@@ -108,7 +106,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings and sends leads without facts or a message again every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings and sends leads without facts or stuck ones again every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -117,7 +115,7 @@ describe("runCron", () => {
     expect(mockReplaceRejectedSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishPaidOnboardings).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendLeadsWithoutFacts).toHaveBeenCalledExactlyOnceWith();
-    expect(mockSendLeadsWithoutMessage).toHaveBeenCalledExactlyOnceWith();
+    expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
     expect(mockCheckMonitors).not.toHaveBeenCalled();
   });

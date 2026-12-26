@@ -110,6 +110,12 @@ export interface OrganizationCostReservation {
   since: Date;
 }
 
+interface OrganizationCostInput {
+  operation: string;
+  organizationId: string;
+  since: Date;
+}
+
 export interface ProviderUsageDelegate {
   aggregate(args: {
     where: Prisma.ProviderUsageWhereInput;
@@ -279,6 +285,13 @@ export class ProviderUsageRepository {
     `);
 
     return reserved > 0;
+  }
+
+  public async costOfOrganization(
+    { operation, organizationId, since }: OrganizationCostInput,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<number> {
+    return this.sumCost({ createdAt: { gte: since }, operation, product: { organizationId } }, tx);
   }
 
   private async sumCost(

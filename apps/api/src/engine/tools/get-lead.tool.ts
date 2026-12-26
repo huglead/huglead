@@ -1,6 +1,8 @@
 import { type LeadStatus, type MessageChannel, repositories } from "@huglead/db";
+import type { LeadDraftState } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { engineConstants } from "../constants.js";
+import { dueDraftOf, isRecentlyRequested, requestDraft } from "../drafting/draft-request.js";
 import { messagesInUseOf } from "../lead-messages.js";
 import { defineTool, ToolError } from "./define-tool.js";
 import {
@@ -8,6 +10,7 @@ import {
   describeMessages,
   describeSignal,
   describeTemplateIssue,
+  DRAFT_IN_PROGRESS,
   LEAD_FIELDS_NOTE,
   LEADS_IN_PREPARATION,
 } from "./lead-answer.js";
@@ -16,14 +19,31 @@ const MAX_SIGNALS = 5;
 const HIDDEN_LEAD =
   "Tell the founder that this person works at their own company or does not match who they look for, so Huglead writes no message. The lead comes back when what the founder looks for or excludes changes and it fits.";
 
-function nextStep(status: LeadStatus, bestChannel: MessageChannel | undefined): string {
+const WRITE_IT_YOURSELF =
+  "Write the message yourself: short, about what this person said, and with no link. Follow the product's template from get_templates when it is in use, and say in a public reply that names the product that it is the founder's own. Show it to the founder before sending.";
+const UNWRITTEN: Record<LeadDraftState, string> = {
+  drafting:
+    "Huglead is writing the message now. Tell the founder who this is and why now, and call get_lead again in 15 seconds for the message.",
+  failed: `Huglead could not write this message. ${WRITE_IT_YOURSELF}`,
+  limit_reached: `Huglead has reached this month's limit for new messages. ${WRITE_IT_YOURSELF}`,
+};
+
+interface LeadProgress {
+  bestChannel: MessageChannel | undefined;
+  draft: LeadDraftState | null;
+  status: LeadStatus;
+}
+
+function nextStep({ bestChannel, draft, status }: LeadProgress): string {
   switch (status) {
     case "new":
-      return "Tell the founder that the message is still being written, and call get_lead again in a minute. When it takes longer, Huglead keeps trying by itself, so check back later.";
+      return "Tell the founder that Huglead is still looking this person up, and call get_lead again in a minute. When it takes longer, Huglead keeps trying by itself, so check back later.";
     case "ready":
-      return bestChannel === undefined
-        ? "Write the message yourself: short, about what this person said, and with no link. Follow the product's template from get_templates when it is in use, and say in a public reply that names the product that it is the founder's own. Show it to the founder before sending."
-        : `Show the founder the lead and its first message, and call get_playbook with the topic ${bestChannel} for how to send it.`;
+      if (draft !== "drafting" && bestChannel !== undefined) {
+        return `Show the founder the lead and its first message, and call get_playbook with the topic ${bestChannel} for how to send it.`;
+      }
+
+      return draft === null ? WRITE_IT_YOURSELF : UNWRITTEN[draft];
     case "contacted":
     case "replied":
     case "meeting":
@@ -40,10 +60,16 @@ export const getLeadTool = defineTool({
   action: "readLeads",
   name: "get_lead",
   title: "Get one lead",
-  description: `Gives everything known about one lead: who it is, every post, reaction or follow that counts for it, the message for each channel with the best one first, what was sent, and its history. Call it when the founder wants to know more about a lead from list_leads or to use another channel. ${LEAD_FIELDS_NOTE}`,
+  description: `Gives everything known about one lead: who it is, every post, reaction or follow that counts for it, the message for each channel with the best one first, what was sent, and its history. Huglead writes the message of a ready lead only when it is opened here, which takes a moment and uses up part of the month's limit, so call it for the leads the founder wants to contact or know more about, never for a whole list. ${LEAD_FIELDS_NOTE}`,
   input: z.object({ lead_id: z.string().describe("The lead_id from list_leads.") }),
-  hints: { readOnly: true, destructive: false },
+  hints: { readOnly: false, destructive: false },
   handler: async ({ organizationId }, { lead_id: leadId }) => {
+    const opened = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
+
+    if (opened !== null) {
+      await requestDraft(opened, { isRetry: !isRecentlyRequested(opened) });
+    }
+
     const [lead, product, templates] = await Promise.all([
       repositories.lead.findByIdAndOrganizationId(leadId, organizationId),
       repositories.product.findByOrganizationId(organizationId),
@@ -57,10 +83,12 @@ export const getLeadTool = defineTool({
       );
     }
 
-    const [grades, events] = await Promise.all([
+    const [grades, events, { state: draft }] = await Promise.all([
       repositories.signalGrade.listByLeadIds([lead.id]),
       repositories.leadEvent.listByLeadId(lead.id),
+      dueDraftOf(lead, product),
     ]);
+    const progress = draft === "drafting" ? DRAFT_IN_PROGRESS : { status: "found" };
     const { person, ...summary } = describeLead(lead, grades);
     const inUseOf = await messagesInUseOf([lead], product);
     const { bestChannel, issue: templateIssue, messages: inUse } = inUseOf(lead);
@@ -68,7 +96,7 @@ export const getLeadTool = defineTool({
     const issue = lead.status === "ready" && messages.length === 0 ? templateIssue : null;
 
     return {
-      ...(lead.status === "new" ? LEADS_IN_PREPARATION : { status: "found" }),
+      ...(lead.status === "new" ? LEADS_IN_PREPARATION : progress),
       ...summary,
       product_name: product.name,
       person: person === null ? null : { ...person, email: lead.person?.email ?? null },
@@ -89,7 +117,9 @@ export const getLeadTool = defineTool({
         at: createdAt.toISOString(),
         note,
       })),
-      next_step: issue ? describeTemplateIssue(issue) : nextStep(lead.status, messages[0]?.channel),
+      next_step: issue
+        ? describeTemplateIssue(issue)
+        : nextStep({ bestChannel: messages[0]?.channel, draft, status: lead.status }),
     };
   },
 });

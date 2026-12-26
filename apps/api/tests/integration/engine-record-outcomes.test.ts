@@ -244,17 +244,18 @@ describe("record_outcomes on D1 (integration)", () => {
     );
   }, 60_000);
 
-  it("puts a lead without a message back in preparation when its rejection is undone", async () => {
+  it("keeps a lead without a message ready when its rejection is undone, and drafts nothing", async () => {
     const product = await seedSubscriber("acme");
-    const { id: leadId } = await seedLead(product, { lead: { status: "new" } });
+    const { id: leadId } = await seedLead(product, { lead: { status: "ready" } });
     const { organizationId } = product;
     await repositories.leadEvent.append({ leadId, organizationId, type: "ready" });
 
     await rejectLead(organizationId, leadId, null);
     await undoOutcome(organizationId, leadId, "rejected");
 
-    await expect(storedLead(leadId)).resolves.toMatchObject({ status: "new", messages: {} });
-    expect(sentJobs).toContainEqual({ type: "lead.enrich", leadId, isRepeat: true });
+    await expect(storedLead(leadId)).resolves.toMatchObject({ status: "ready", messages: {} });
+    expect(sentJobs.map(({ type }) => type)).not.toContain("lead.enrich");
+    expect(sentJobs.map(({ type }) => type)).not.toContain("lead.draft");
   });
 
   it("finishes an undo that stopped halfway, and undoes once when two overlap", async () => {

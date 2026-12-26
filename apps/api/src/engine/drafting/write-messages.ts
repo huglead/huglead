@@ -64,13 +64,15 @@ export interface WrittenMessages {
   refused: Partial<Record<MessageChannel, RefusalReason[]>>;
 }
 
-export interface WriteOptions {
-  recordUsage: RecordUsage;
-  timeoutMs: number;
-  tries: number;
-}
-
-const { copiedWordsInARow, writerMaxTokens, writerModel } = draftingConstants;
+const {
+  copiedWordsInARow,
+  draft: { operation },
+  writerCallMaxCostMicros,
+  writerMaxTokens,
+  writerModel,
+  writerTimeoutMs,
+  writerTries,
+} = draftingConstants;
 
 const PLACEHOLDER_MEANINGS = Object.entries(templatePlaceholders)
   .map(([name, meaning]) => `{${name}} is ${meaning}`)
@@ -210,12 +212,12 @@ function writerInput(draft: WriterDraft, pending: readonly PendingMessage[]): st
 async function askWriter(
   draft: WriterDraft,
   pending: readonly PendingMessage[],
-  { recordUsage, timeoutMs }: WriteOptions,
+  recordUsage: RecordUsage,
 ): Promise<WriterAnswer | null> {
   try {
     return await completeStructured(
       {
-        operation: "lead.draft",
+        operation,
         model: writerModel,
         name: "lead_messages",
         schema: WriterAnswerSchema,
@@ -225,13 +227,22 @@ async function askWriter(
         ],
         maxTokens: writerMaxTokens,
         reasoningEffort: "low",
-        timeoutMs,
+        timeoutMs: writerTimeoutMs,
       },
       recordUsage,
     );
   } catch (err) {
     if (err instanceof VendorError && err.code === "invalid_response") {
       return null;
+    }
+
+    if (err instanceof VendorError && err.code === "unreachable") {
+      await recordUsage({
+        provider: err.provider,
+        operation,
+        units: 0,
+        costMicros: writerCallMaxCostMicros,
+      });
     }
 
     throw err;
@@ -304,7 +315,7 @@ function bestChannel(
 
 export async function writeMessages(
   draft: WriterDraft,
-  options: WriteOptions,
+  recordUsage: RecordUsage,
 ): Promise<WrittenMessages> {
   let messages: WrittenMessages["messages"] = {};
   let pending: PendingMessage[] = draft.tasks.map((task) => ({ ...task, problems: [] }));
@@ -312,8 +323,8 @@ export async function writeMessages(
   let failure: VendorError | null = null;
 
   try {
-    for (let attempt = 0; attempt < options.tries && pending.length > 0; attempt += 1) {
-      const answer = await askWriter(draft, pending, options);
+    for (let attempt = 0; attempt < writerTries && pending.length > 0; attempt += 1) {
+      const answer = await askWriter(draft, pending, recordUsage);
       const { accepted, refused } = reviewAnswer(answer, draft, pending);
 
       firstAnswer ??= answer;

@@ -1,7 +1,7 @@
 "use client";
 
 import type { MarkLeadSentBody } from "@huglead/shared/dtos";
-import { Button } from "@huglead/ui";
+import { Button, DoubleCheckIcon } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 
 interface MarkSentButtonProps {
@@ -15,15 +15,18 @@ export function MarkSentButton({
   className,
   message,
 }: Readonly<MarkSentButtonProps>) {
+  const status = statusOf("mark_sent");
+
   return (
     <Button
       className={className}
       color="neutral"
       failedLabel="Try again"
       onClick={() => change({ message, type: "mark_sent" })}
-      status={statusOf("mark_sent")}
+      status={status}
       variant="plain"
     >
+      {status === "pending" ? null : <DoubleCheckIcon className="text-sidebar-icon" />}
       Mark as sent
     </Button>
   );

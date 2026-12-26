@@ -21,8 +21,10 @@ import type {
   LeadSignalDto,
   LeadSummaryDto,
   MarkLeadSentBody,
+  OpenLeadBody,
 } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
+import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draft-request.js";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
 import { plainBio } from "../engine/enrichment/bio.js";
 import { companiesOf, knownCompanyOf } from "../engine/enrichment/company.js";
@@ -112,6 +114,7 @@ export function toLeadSummary(
     ...toLeadHead(lead, grades, company),
     lacksMessage:
       lead.status === leadStatuses.ready &&
+      template !== null &&
       messagesInUse(lead, company, template).messages.length === 0,
     signal:
       topSignal === null
@@ -181,8 +184,11 @@ function toLeadDetails(
   grades: readonly SignalGradeWithSignal[],
   company: Company | undefined,
   template: OwnTemplate | null,
+  { state: draft, tasks }: DueDraft,
 ): LeadDetailsDto {
   const inUse = messagesInUse(lead, company, template);
+  const messages = toLeadMessages(lead, inUse);
+  const isBeingReplaced = draft === null || draft === "drafting";
 
   return {
     ...toLeadHead(lead, grades, company),
@@ -190,8 +196,11 @@ function toLeadDetails(
     companyLocation: cleanUntrustedField(company?.location ?? company?.country),
     companySize: cleanUntrustedField(company?.size),
     companyWebsite: company?.domain ?? knownCompanyOf(lead).domain,
+    draft,
     location: cleanUntrustedField(lead.person?.location),
-    messages: toLeadMessages(lead, inUse),
+    messages: isBeingReplaced
+      ? messages.filter(({ channel }) => !tasks.some((task) => task.channel === channel))
+      : messages,
     profileUrl: profileUrlOf(lead),
     signals: signalsOf(lead, grades),
     templateIssue: inUse.issue,
@@ -202,6 +211,7 @@ function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
   return {
     ...lead,
     companyWebsite: null,
+    draft: null,
     messages: [],
     profileUrl: null,
     signals: [],
@@ -209,25 +219,29 @@ function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
   };
 }
 
-async function organizationTemplate(organizationId: string): Promise<OwnTemplate | null> {
-  return ownTemplateOf(await repositories.product.findByOrganizationId(organizationId));
-}
-
 export class LeadService {
   public async find(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
-
-    if (lead === null) {
-      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
-    }
-
-    const [grades, companies, template] = await Promise.all([
+    const [lead, product] = await Promise.all([
+      this.storedLead(organizationId, leadId),
+      repositories.product.findByOrganizationId(organizationId),
+    ]);
+    const [grades, companies, template, draft] = await Promise.all([
       repositories.signalGrade.listByLeadIds([lead.id]),
       companiesOf([lead]),
-      organizationTemplate(organizationId),
+      ownTemplateOf(product),
+      dueDraftOf(lead, product),
     ]);
 
-    return toLeadDetails(lead, grades, companies.get(lead.id), template);
+    return toLeadDetails(lead, grades, companies.get(lead.id), template, draft);
+  }
+
+  public async open(
+    organizationId: string,
+    leadId: string,
+    { retry: isRetry }: OpenLeadBody,
+  ): Promise<LeadDetailsDto> {
+    await requestDraft(await this.storedLead(organizationId, leadId), { isRetry });
+    return this.find(organizationId, leadId);
   }
 
   public async markSent(
@@ -314,5 +328,15 @@ export class LeadService {
       pageSize: PAGE_SIZE,
       total,
     };
+  }
+
+  private async storedLead(organizationId: string, leadId: string): Promise<LeadWithContext> {
+    const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
+
+    if (lead === null) {
+      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+    }
+
+    return lead;
   }
 }

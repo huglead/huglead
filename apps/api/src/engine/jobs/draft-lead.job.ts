@@ -1,88 +1,105 @@
+import { type LeadWithContext, repositories } from "@huglead/db";
+import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
 import { reportMessage } from "../../lib/error-reporting.js";
+import { isBalanceRefusal } from "../balance-refusal.js";
 import { draftingConstants } from "../drafting/constants.js";
-import { hasNewerTemplate, markReady, prepareDraft, saveDraft } from "../drafting/draft.js";
-import { usesOwnTemplate } from "../drafting/own-template.js";
-import { writeInTurn } from "../drafting/write-in-turn.js";
+import { isDrafting } from "../drafting/draft-request.js";
+import { hasNewerTemplate, prepareDraft, saveDraft } from "../drafting/draft.js";
+import { payForDraft } from "../drafting/paid-draft.js";
 import type { WrittenMessages } from "../drafting/write-messages.js";
-import { rememberWriterBalance } from "../drafting/writer-balance.js";
-import { type DraftIds, reportWriterFailure } from "../drafting/writer-failure.js";
+import { reportWriterFailure } from "../drafting/writer-failure.js";
 import { enqueue } from "../enqueue.js";
 import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
-import { isMissingKey } from "../missing-key.js";
 import { reportFailure } from "../report-failure.js";
-import { usageRecorder } from "../usage.js";
 
-type DraftMessage = EngineMessageOf<"lead.draft">;
+const { placeWaitSeconds, writerPlaceMs, writerPlaces } = draftingConstants;
 
-const { longestPlaceWaitSeconds, maxPlaceWaits, placeWaitSeconds, writerTimeoutMs, writerTries } =
-  draftingConstants;
+async function openRequestOf(leadId: string): Promise<LeadWithContext | null> {
+  const lead = await repositories.lead.findById(leadId);
+  return lead !== null && isDrafting(lead) ? lead : null;
+}
 
-async function waitForPlace(message: DraftMessage): Promise<void> {
-  const waits = (message.waits ?? 0) + 1;
+async function endRequest(lead: LeadWithContext, result: "done" | "failed"): Promise<void> {
+  await repositories.lead.updateIfDraftUnchanged(
+    lead,
+    result === "done" ? { draftRequestedAt: null } : { draftFailedAt: new Date() },
+  );
+}
 
-  if (waits <= maxPlaceWaits) {
-    const longest = Math.min(placeWaitSeconds * (waits + 1), longestPlaceWaitSeconds);
-    const delaySeconds = Math.ceil(longest * (0.5 + Math.random() / 2));
-    await enqueue({ ...message, waits }, { delaySeconds });
+async function reportProblems({ failure, refused }: WrittenMessages, leadId: string) {
+  if (failure !== null) {
+    await reportWriterFailure(failure, leadId);
+  } else if (Object.keys(refused).length > 0) {
+    reportMessage("Lead messages were refused twice", "warning", { extra: { leadId, refused } });
   }
 }
 
-async function reportProblems({ failure, messages, refused }: WrittenMessages, ids: DraftIds) {
-  if (failure === null) {
-    if (Object.keys(refused).length > 0) {
-      reportMessage("Lead messages were refused twice", "warning", { extra: { ...ids, refused } });
-    }
+async function writeDraft(lead: LeadWithContext): Promise<UnfinishedJob | undefined> {
+  const draft = await prepareDraft(lead);
 
-    return;
+  if (draft === null) {
+    await endRequest(lead, "done");
+    return undefined;
   }
 
-  if (Object.keys(messages).length === 0 && !isMissingKey(failure)) {
+  const paid = await payForDraft(draft);
+
+  if (paid.outcome !== "written") {
+    await endRequest(lead, "failed");
+    return "no_message";
+  }
+
+  const { isFree, written } = paid;
+  const { failure, messages } = written;
+
+  if (isFree && failure?.retryable === true && !isBalanceRefusal(failure)) {
     throw failure;
   }
 
-  await reportWriterFailure(failure, ids);
+  await saveDraft(draft, written);
+  await reportProblems(written, lead.id);
+
+  if (draft.tasks.some(({ channel }) => messages[channel] === undefined)) {
+    await endRequest(lead, "failed");
+    return Object.keys(messages).length === 0 ? "no_message" : undefined;
+  }
+
+  if (await hasNewerTemplate(draft)) {
+    await enqueue({ type: "lead.draft", leadId: lead.id });
+  } else {
+    await endRequest(lead, "done");
+  }
+
+  return undefined;
 }
 
-export async function draftLeadJob(message: DraftMessage): Promise<UnfinishedJob | undefined> {
-  const draft = await prepareDraft(message.leadId);
-
-  if (draft === null) {
+export async function draftLeadJob({
+  leadId,
+  type,
+}: EngineMessageOf<"lead.draft">): Promise<UnfinishedJob | undefined> {
+  if ((await openRequestOf(leadId)) === null) {
     return undefined;
   }
 
-  if (usesOwnTemplate(draft.product, draft.templates)) {
-    await markReady(draft.lead);
-    return undefined;
-  }
+  const places = await claimPlaces(
+    [
+      { count: 1, key: `engine:draft:${leadId}`, lifetimeMs: writerPlaceMs },
+      { count: writerPlaces, key: "engine:writer", lifetimeMs: writerPlaceMs },
+    ],
+    { id: leadId },
+  );
 
-  const ids: DraftIds = { leadId: draft.lead.id, productId: draft.product.id };
-  const askedAt = new Date();
-  const written = await writeInTurn(draft, {
-    recordUsage: usageRecorder(ids),
-    timeoutMs: writerTimeoutMs,
-    tries: writerTries,
-  });
-
-  if (written === null) {
-    await waitForPlace(message);
+  if (places === null) {
+    const delaySeconds = Math.ceil(placeWaitSeconds * (1 + Math.random()));
+    await enqueue({ type, leadId }, { delaySeconds });
     return "waiting";
   }
 
-  if (draft.tasks.length > 0) {
-    await reportFailure("writer_balance", async () => rememberWriterBalance(written, askedAt), {
-      ...ids,
-    });
+  try {
+    const lead = await openRequestOf(leadId);
+    return lead === null ? undefined : await writeDraft(lead);
+  } finally {
+    await reportFailure("writer_place", () => releasePlaces(places), { leadId });
   }
-
-  await reportProblems(written, ids);
-  await saveDraft(draft, written);
-
-  if (await hasNewerTemplate(draft)) {
-    await enqueue({ type: message.type, leadId: message.leadId });
-  }
-
-  return Object.keys({ ...draft.lead.messages, ...written.messages }).length > 0
-    ? undefined
-    : "no_message";
 }

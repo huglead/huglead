@@ -183,8 +183,12 @@ async function storePerson(profileUrl: string, data: Partial<Person>): Promise<v
   await prisma.person.create({ data: { profileUrl, ...data } });
 }
 
-function draftOf({ id }: { id: string }) {
-  return { type: "lead.draft", leadId: id };
+async function expectReady(...leads: ReadonlyArray<{ id: string }>): Promise<void> {
+  expect(sentJobs).toEqual([]);
+
+  for (const lead of leads) {
+    await expect(stored(lead)).resolves.toMatchObject({ status: "ready" });
+  }
 }
 
 function refusal(status: number): () => Response {
@@ -236,8 +240,8 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
     expect(requests).toHaveLength(1);
     expect(requests[0]?.headers.get("X-Treg-Route-Max-Cost")).toBe("0.005");
-    const { person, personKey: key, status } = await stored(lead);
-    expect({ key, status }).toEqual({ key: profileUrl, status: "new" });
+    const { person, personKey: key } = await stored(lead);
+    expect(key).toBe(profileUrl);
     expect(person).toMatchObject({
       ...STORED_ROBIN,
       profileUrl,
@@ -259,7 +263,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
       { provider: "treg", productId: product.id, leadId: lead.id, units: 1, costMicros: 4_000 },
     ]);
     await expect(prisma.providerUsage.count({ where: { leadId: null } })).resolves.toBe(0);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it("asks Reddit once for the picture and the bio", async () => {
@@ -293,7 +297,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
         costMicros: 2_000,
       },
     ]);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it("takes the picture and the bio of an X lead from the post, at no cost", async () => {
@@ -319,7 +323,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     });
     expect(person?.avatarUrl).toMatch(`${env.CDN_URL}/people/${String(person?.id)}/`);
     await expect(prisma.providerUsage.count()).resolves.toBe(0);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it.each([
@@ -359,7 +363,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     await enrich(lead);
 
     await expect(prisma.person.count()).resolves.toBe(0);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it.each(networks)(
@@ -377,6 +381,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
       expect((await stored(second)).personId).toBe((await stored(first)).personId);
 
       await prisma.person.updateMany({ data: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } });
+      await prisma.lead.update({ where: { id: second.id }, data: { status: "new" } });
       vi.spyOn(Date, "now").mockReturnValue(Date.now() + time.ONE_DAY);
       await enrich(second);
 
@@ -463,10 +468,9 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
       expect(requests).toEqual([]);
       await expect(stored(lead)).resolves.toMatchObject({
         person: { name: "robin.o", enrichedAt: null },
-        status: "new",
       });
       expect(mockReportError).not.toHaveBeenCalled();
-      expect(sentJobs).toEqual([draftOf(lead)]);
+      await expectReady(lead);
 
       await enrich(await seedLeadOfAnotherProduct(source, signal));
 
@@ -488,7 +492,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
       expect(requests).toEqual([]);
       expect((await stored(second)).person?.enrichedAt).toBeNull();
-      expect(sentJobs).toEqual([draftOf(first), draftOf(second)]);
+      await expectReady(first, second);
       expect(mockReportError).not.toHaveBeenCalled();
       expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
         extra: { missing: [key] },
@@ -565,7 +569,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
     const waiting = { type: "lead.enrich", leadId: second.id };
     expect(send).toHaveBeenCalledWith(waiting, { delaySeconds: 60 });
-    expect(sentJobs).toEqual([waiting, draftOf(first)]);
+    expect(sentJobs).toEqual([waiting]);
 
     await enrich(second);
 
@@ -604,7 +608,7 @@ describe("a person lookup that fails on D1 (integration)", () => {
       await expect(prisma.providerUsage.findMany({ where: { operation } })).resolves.toMatchObject([
         { costMicros: 0 },
       ]);
-      expect(sentJobs).toEqual([draftOf(lead)]);
+      await expectReady(lead);
       await enrich(lead, { factsOnly: true });
       await enrich(lead, { factsOnly: true });
 
@@ -666,7 +670,7 @@ describe("a person lookup that fails on D1 (integration)", () => {
     await expect(enrich(lead, { attempt: 2 })).resolves.toBe("acknowledged");
 
     expect(requests).toHaveLength(2);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it.each([
@@ -811,7 +815,7 @@ describe("the picture of a lead on D1 (integration)", () => {
       "warning",
       { extra: { personId, reason: expect.any(String) } },
     );
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it("is not looked for when it is the network's default picture", async () => {
@@ -860,7 +864,7 @@ describe("the picture of a lead on D1 (integration)", () => {
       extra: { personId, phase: "copy_picture" },
     });
     expect(remove).toHaveBeenCalledTimes(deleted);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    await expectReady(lead);
   });
 
   it("replaces the one before, whose file is deleted", async () => {

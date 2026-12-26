@@ -50,7 +50,7 @@ async function nextStepFor({
   }
 
   if (leads.new > 0) {
-    return "Tell the founder that leads were found and their messages are being written, and call list_leads in a minute.";
+    return "Tell the founder that people were found and are being looked up, and call list_leads in a minute.";
   }
 
   if (searching) {

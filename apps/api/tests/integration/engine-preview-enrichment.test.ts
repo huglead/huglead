@@ -126,19 +126,15 @@ async function seedLeadOfAnotherProduct(signal: Partial<NewSignal>) {
   return seedLead(signal, await seedPreview());
 }
 
-async function enrichLead(leadId: string, attempt = 1, isRepeat?: boolean) {
+async function enrichLead(leadId: string, attempt = 1) {
   const id = randomUUID();
-  const message = { type: "lead.enrich", leadId, isRepeat };
+  const message = { type: "lead.enrich", leadId };
   await consumeEngineBatch(batchOf(delivery(id, message, attempt)));
   return outcomes.get(id);
 }
 
 async function storedLead(id: string) {
   return prisma.lead.findUniqueOrThrow({ where: { id }, include: { person: true } });
-}
-
-function draftOf({ id }: { id: string }) {
-  return { type: "lead.draft", leadId: id };
 }
 
 beforeEach(async () => {
@@ -218,7 +214,7 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
           costMicros: 40_000,
         },
       ]);
-      expect(sentJobs).toEqual([draftOf(lead)]);
+      expect(sentJobs).toEqual([]);
     },
   );
 
@@ -249,7 +245,7 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
     await expect(storedLead(second.id)).resolves.toMatchObject({
       person: { ...ROBIN, name: "x".repeat(300), location: "Porto, Portugal" },
     });
-    expect(sentJobs).toEqual([draftOf(first), draftOf(second)]);
+    expect(sentJobs).toEqual([]);
   });
 
   it("asks about someone on X of whom a paying organization stored only the post", async () => {
@@ -309,12 +305,12 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
 
     const waiting = { type: "lead.enrich", leadId: second.id };
     expect(send).toHaveBeenCalledWith(waiting, { delaySeconds: 60 });
-    expect(sentJobs).toEqual([waiting, draftOf(first)]);
+    expect(sentJobs).toEqual([waiting]);
 
     await enrichLead(second.id);
 
     expect(lookups).toBe(1);
-    expect(sentJobs).toEqual([waiting, draftOf(first), draftOf(second)]);
+    expect(sentJobs).toEqual([waiting]);
     await expect(storedLead(second.id)).resolves.toMatchObject({ person: ROBIN });
   });
 
@@ -365,7 +361,7 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
       },
     ]);
     await expect(storedLead(second.id)).resolves.toMatchObject({ personId: people[0]?.id });
-    expect(sentJobs).toEqual([draftOf(first), draftOf(second)]);
+    expect(sentJobs).toEqual([]);
   });
 
   it("keeps what another lead stored about the person while the vendor answers", async () => {
@@ -404,7 +400,7 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
 
     expect(requests).toEqual([[], []]);
     await expect(prisma.person.count()).resolves.toBe(0);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect(sentJobs).toEqual([]);
   });
 
   it("does nothing for a lead that is gone or no longer new", async () => {
@@ -464,17 +460,7 @@ describe("finding a person at a lead's company on D1 (integration)", () => {
     await expect(
       prisma.providerUsage.findFirst({ where: { operation: "preview:people.search" } }),
     ).resolves.toMatchObject({ units: 10, costMicros: 20_000, productId: product.id });
-    expect(sentJobs).toEqual([draftOf(lead)]);
-  });
-
-  it("pays for no second search when a lead comes round again without a message", async () => {
-    const searches = answerSearch([EMPLOYEE]);
-    const lead = await seedLead({ companyDomain: "orbit.example" });
-
-    await enrichLead(lead.id, 1, true);
-
-    expect(searches).toEqual([]);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect(sentJobs).toEqual([]);
   });
 
   it.each([
@@ -518,7 +504,7 @@ describe("finding a person at a lead's company on D1 (integration)", () => {
 
     expect(lookups).toEqual([]);
     await expect(storedLead(lead.id)).resolves.toMatchObject({ person: null });
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect(sentJobs).toEqual([]);
   });
 
   it("stores and looks up nobody for a product deleted meanwhile", async () => {
@@ -555,7 +541,7 @@ describe("enriching a lead when something fails on D1 (integration)", () => {
 
     await expect(enrichLead(lead.id, 2)).resolves.toBe("acknowledged");
 
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect(sentJobs).toEqual([]);
     expect(searches).toHaveLength(1);
     expect(lookups).toHaveLength(2);
     expect(mockReportError).toHaveBeenCalledTimes(2);
@@ -591,7 +577,7 @@ describe("enriching a lead when something fails on D1 (integration)", () => {
       expect.anything(),
     );
     await expect(prisma.person.count()).resolves.toBe(0);
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect(sentJobs).toEqual([]);
   });
 
   it.each([
@@ -632,7 +618,7 @@ describe("enriching a lead when something fails on D1 (integration)", () => {
         expect(person?.name).toBe(used ? SEARCHED.name : undefined);
       }
 
-      expect(sentJobs).toEqual([draftOf(byProfile), draftOf(byCompany)]);
+      expect(sentJobs).toEqual([]);
     },
   );
 
@@ -646,7 +632,7 @@ describe("enriching a lead when something fails on D1 (integration)", () => {
     await enrichLead(byCompany.id);
 
     expect(requests).toEqual([[], []]);
-    expect(sentJobs).toEqual([draftOf(byProfile), draftOf(byCompany)]);
+    expect(sentJobs).toEqual([]);
     expect(mockReportError).not.toHaveBeenCalled();
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
       extra: { missing: ["CONTEXT_DEV_API_KEY"] },
@@ -667,7 +653,7 @@ describe("enriching a lead when something fails on D1 (integration)", () => {
     await expect(enrichLead(lead.id, 2)).resolves.toBe("acknowledged");
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
-    expect(sentJobs).toEqual([draftOf(lead)]);
+    expect(sentJobs).toEqual([]);
   });
 });
 

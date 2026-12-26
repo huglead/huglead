@@ -3,7 +3,6 @@ import {
   foundLeadStatuses,
   LeadMessagesSchema,
   LeadStatusSchema,
-  MessageMode,
   RejectionCodeSchema,
   SignalKind,
   SignalKindSchema,
@@ -48,6 +47,8 @@ type LeadOutcomeState = Pick<
   "id" | "rejectionCode" | "rejectionReason" | "sentChannel" | "sentText" | "status"
 >;
 
+export type LeadDraftState = Pick<Lead, "draftFailedAt" | "draftRequestedAt" | "id">;
+
 export interface LeadListInput {
   changedAfter?: Date;
   limit: number;
@@ -86,10 +87,9 @@ interface UnsentLeadsInput {
   productId: string;
 }
 
-interface WithoutMessageInput {
+interface StuckLeadsInput {
   limit: number;
   now: Date;
-  refusedBefore: Date;
   untouchedSince: Date;
 }
 
@@ -99,14 +99,7 @@ interface WithoutFactsInput {
   triedBefore: Date;
 }
 
-interface TakenLeads {
-  isDue: Prisma.Sql;
-  limit: number;
-  now: Date;
-  order: Prisma.Sql;
-}
-
-export type LeadWithoutMessage = z.infer<typeof WithoutMessageRowSchema>;
+export type StuckLead = z.infer<typeof StuckLeadRowSchema>;
 
 export interface LeadWindow {
   createdBefore: Date;
@@ -168,7 +161,7 @@ export type UnsentLead = Omit<UnsentLeadRow, "messages"> & Pick<Lead, "messages"
 
 const StoredRejectionCodeSchema = RejectionCodeSchema.nullable();
 
-const WithoutMessageRowSchema = z.object({
+const StuckLeadRowSchema = z.object({
   id: z.string(),
   createdAt: z.coerce.date(),
 });
@@ -189,12 +182,6 @@ const personalKeySql = Prisma.sql`(
 )`;
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
-
-const usesOwnTemplateSql = Prisma.sql`EXISTS (
-  SELECT 1 FROM "product" p
-  JOIN "message_template" t ON t."productId" = p."id" AND t."fixedText" IS NOT NULL
-  WHERE p."id" = l."productId" AND p."messageMode" = ${MessageMode.template}
-)`;
 
 export function leadsInWindow({ createdBefore, createdSince, statuses }: LeadWindow) {
   return {
@@ -565,53 +552,25 @@ export class LeadRepository {
     return moved.map(({ id }) => id);
   }
 
-  public async takeWithoutMessage(
-    { limit, now, refusedBefore, untouchedSince }: WithoutMessageInput,
+  public async takeStuck(
+    { limit, now, untouchedSince }: StuckLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
-  ): Promise<LeadWithoutMessage[]> {
-    const isDue = Prisma.sql`(
-      l."updatedAt" <= ${refusedBefore} OR (
-        l."updatedAt" <= ${untouchedSince}
-        AND unixepoch(${now}) - unixepoch(l."updatedAt")
-          >= unixepoch(l."updatedAt") - unixepoch(l."statusChangedAt")
-      )
-    )`;
-
-    return this.takeUnwritten({ isDue, limit, now, order: Prisma.sql`l."topScore" DESC` }, tx);
-  }
-
-  public async takeLongestWithoutTry(
-    { now, untouchedSince }: Pick<WithoutMessageInput, "now" | "untouchedSince">,
-    tx: LeadRepositoryParams = this.prisma,
-  ): Promise<LeadWithoutMessage | null> {
-    const isDue = Prisma.sql`l."updatedAt" <= ${untouchedSince}`;
-    const order = Prisma.sql`l."updatedAt"`;
-    const [lead = null] = await this.takeUnwritten({ isDue, limit: 1, now, order }, tx);
-
-    return lead;
-  }
-
-  private async takeUnwritten(
-    { isDue, limit, now, order }: TakenLeads,
-    tx: LeadRepositoryParams,
-  ): Promise<LeadWithoutMessage[]> {
+  ): Promise<StuckLead[]> {
     const taken = await tx.$queryRaw(Prisma.sql`
-      UPDATE "lead"
-      SET "status" = 'new', "updatedAt" = ${now},
-        "statusChangedAt" = CASE "status" WHEN 'new' THEN "statusChangedAt" ELSE ${now} END
+      UPDATE "lead" SET "updatedAt" = ${now}
       WHERE "id" IN (
         SELECT l."id" FROM "lead" l
         JOIN "organization" o ON o."id" = l."organizationId" AND o."deletedAt" IS NULL
-        WHERE l."status" IN ('new', 'ready') AND l."messages" = '{}' AND ${paysSql}
-          AND NOT (l."status" = 'ready' AND ${usesOwnTemplateSql})
-          AND ${isDue}
-        ORDER BY ${order}, l."id"
+        WHERE l."status" = 'new' AND ${paysSql} AND l."updatedAt" <= ${untouchedSince}
+          AND unixepoch(${now}) - unixepoch(l."updatedAt")
+            >= unixepoch(l."updatedAt") - unixepoch(l."statusChangedAt")
+        ORDER BY l."topScore" DESC, l."id"
         LIMIT ${limit}
       )
       RETURNING "id", "createdAt"
     `);
 
-    return parseRawRows("takeWithoutMessage", WithoutMessageRowSchema, taken);
+    return parseRawRows("takeStuck", StuckLeadRowSchema, taken);
   }
 
   public async listIdsWithoutFacts(
@@ -649,7 +608,20 @@ export class LeadRepository {
     return count > 0;
   }
 
-  public async saveReadyMessages(
+  public async updateIfDraftUnchanged(
+    { draftFailedAt, draftRequestedAt, id }: LeadDraftState,
+    data: LeadUpdate,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: { draftFailedAt, draftRequestedAt, id },
+      data: toUpdateData(data),
+    });
+
+    return count > 0;
+  }
+
+  public async saveMessages(
     id: string,
     messages: LeadMessages,
     tx: LeadRepositoryParams = this.prisma,
@@ -661,7 +633,7 @@ export class LeadRepository {
         UPDATE "lead"
         SET "messages" = json_set("messages", ${`$.${channel}`}, json(${JSON.stringify(message)})),
           "updatedAt" = ${now}
-        WHERE "id" = ${id} AND "status" = 'ready'
+        WHERE "id" = ${id} AND "status" IN ('ready', 'rejected')
           AND coalesce(json_extract("messages", ${`$.${channel}.templateVersion`}), 0)
             < ${message.templateVersion}
       `);

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+import { ArrowTopRightOnSquareIcon, DocumentDuplicateIcon } from "@heroicons/react/24/outline";
 import type { LeadMessageDto, LeadStatus } from "@huglead/shared/dtos";
 import { Button, Chip, cn, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
@@ -55,6 +55,7 @@ export function LeadMessage({
           onClick={() => void copy(text)}
           status={outcome === "copied" ? "success" : "idle"}
         >
+          <DocumentDuplicateIcon aria-hidden="true" />
           Copy
         </Button>
         {link === null ? null : (

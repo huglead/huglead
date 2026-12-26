@@ -13,7 +13,6 @@ import { templateVariablesIn } from "@huglead/shared/utils";
 import type { PreviewMessageTemplateBody, SaveMessageStyleBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { draftingConstants } from "../engine/drafting/constants.js";
-import { owesMessage, queueOwedMessages } from "../engine/drafting/owed-messages.js";
 import {
   type OwnTemplate,
   savedTemplateSubject,
@@ -134,7 +133,6 @@ export class MessageStyleService {
       checkedLeads: leads.length,
       knownFor: knownCounts(values),
       unsentLeads: counts.ready,
-      unwrittenLeads: leads.filter((lead) => owesMessage(lead, templates)).length,
     };
   }
 
@@ -188,12 +186,7 @@ export class MessageStyleService {
       await this.saveTemplate(product, { fixedSubject: style.subject, fixedText: style.text });
     }
 
-    const isSwitched = await repositories.product.saveMessageMode(product.id, style.mode);
-
-    if (isSwitched && style.mode === MessageMode.ai) {
-      await queueOwedMessages(product);
-    }
-
+    await repositories.product.saveMessageMode(product.id, style.mode);
     return this.find(organizationId);
   }
 

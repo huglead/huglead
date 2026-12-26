@@ -11,7 +11,8 @@ import {
 } from "@huglead/db";
 import { randomUUID } from "node:crypto";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
-import type { EngineMessageOf } from "../../src/engine/messages.js";
+import { requestDraft } from "../../src/engine/drafting/draft-request.js";
+import { sentJobs } from "./cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "./engine-batch.js";
 import { newSignal, type Subscriber } from "./engine-source.js";
 
@@ -115,14 +116,19 @@ export function written(
   return { subject, text, templateVersion };
 }
 
-export async function deliverDraft(
-  leadId: string,
-  { waits }: Pick<EngineMessageOf<"lead.draft">, "waits"> = {},
-): Promise<ReturnType<typeof outcomes.get>> {
+export async function deliverDraft(leadId: string): Promise<ReturnType<typeof outcomes.get>> {
   const id = randomUUID();
-  await consumeEngineBatch(batchOf(delivery(id, { type: "lead.draft", leadId, waits })));
+  await consumeEngineBatch(batchOf(delivery(id, { type: "lead.draft", leadId })));
 
   return outcomes.get(id);
+}
+
+export async function openAndDraft(leadId: string): Promise<ReturnType<typeof outcomes.get>> {
+  const jobsBefore = sentJobs.length;
+  await requestDraft(await storedLead(leadId));
+  sentJobs.splice(jobsBefore);
+
+  return deliverDraft(leadId);
 }
 
 export async function storedLead(id: string): Promise<LeadWithContext> {

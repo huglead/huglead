@@ -1,22 +1,24 @@
 model Lead {
-  id              String          @id @default(uuid())
-  organizationId  String
-  productId       String
-  personKey       String
-  personId        String?
-  topSignalId     String?
-  topScore        Int
-  status          LeadStatus      @default(new)
-  statusChangedAt DateTime        @default(now())
-  messages        Json
-  channel         MessageChannel?
-  channelReason   String?
-  sentChannel     MessageChannel?
-  sentText        String?
-  rejectionReason String?
-  rejectionCode   String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id               String          @id @default(uuid())
+  organizationId   String
+  productId        String
+  personKey        String
+  personId         String?
+  topSignalId      String?
+  topScore         Int
+  status           LeadStatus      @default(new)
+  statusChangedAt  DateTime        @default(now())
+  messages         Json
+  channel          MessageChannel?
+  channelReason    String?
+  sentChannel      MessageChannel?
+  sentText         String?
+  rejectionReason  String?
+  rejectionCode    String?
+  draftRequestedAt DateTime?
+  draftFailedAt    DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
   person       Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
   product      Product         @relation(fields: [productId], references: [id], onDelete: Cascade)

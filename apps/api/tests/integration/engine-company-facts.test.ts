@@ -151,6 +151,11 @@ async function enrich({ id: leadId }: { id: string }, attempt = 1) {
   return outcomes.get(id);
 }
 
+async function enrichAgain(lead: { id: string }): Promise<void> {
+  await prisma.lead.update({ where: { id: lead.id }, data: { status: "new" } });
+  await enrich(lead);
+}
+
 async function companyOf({ id }: { id: string }) {
   const lead = await repositories.lead.findById(id);
   return lead === null ? undefined : (await companiesOf([lead])).get(id);
@@ -197,7 +202,7 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     expect(lookups[0]?.headers.get("X-Treg-Route-Max-Cost")).toBe(
       String(maxCostMicros / 1_000_000),
     );
-    expect(sentJobs.map(({ type }) => type)).toEqual(["lead.draft", "lead.draft", "lead.draft"]);
+    await expect(prisma.lead.count({ where: { status: "ready" } })).resolves.toBe(3);
     await expect(
       prisma.providerUsage.findMany({ where: { operation: OPERATION } }),
     ).resolves.toMatchObject([{ productId: product.id, units: 1, costMicros: 1_000 }]);
@@ -262,7 +267,7 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     });
 
     await enrich(lead);
-    await enrich(lead);
+    await enrichAgain(lead);
 
     expect(searches).toHaveLength(1);
     expect(lookups).toHaveLength(1);
@@ -291,7 +296,7 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
       const lead = await seedEmployee("robin", { name: "Orbit" });
 
       await enrich(lead);
-      await enrich(lead);
+      await enrichAgain(lead);
 
       const keys = searches.map(({ headers }) => headers.get("Idempotency-Key"));
       expect(keys).toEqual([expect.any(String), keys[0]]);
@@ -323,15 +328,12 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
 
     await expect(enrich(first)).resolves.toBe("acknowledged");
     expect(searched).toHaveLength(1);
-    expect(sentJobs).toEqual([
-      { type: "lead.enrich", leadId: second.id, companyWaits: 1 },
-      { type: "lead.draft", leadId: first.id },
-    ]);
+    expect(sentJobs).toEqual([{ type: "lead.enrich", leadId: second.id, companyWaits: 1 }]);
 
     answerPages("Orbit");
     answerCompany();
     await enrich(second);
-    await enrich(first);
+    await enrichAgain(first);
 
     await expect(companyOf(first)).resolves.toMatchObject(ORBIT_FACTS);
     await expect(companyOf(second)).resolves.toMatchObject(ORBIT_FACTS);
@@ -549,7 +551,7 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     await enrich(lead);
 
     expect(lookups).toEqual([]);
-    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+    await expect(repositories.lead.findById(lead.id)).resolves.toMatchObject({ status: "ready" });
 
     await enrich(await seedEmployee("sam", AT_ORBIT, await seedSubscriber("company-reader")));
 
@@ -587,7 +589,7 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
 
     await expect(enrich(lead)).resolves.toBe("acknowledged");
 
-    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+    await expect(repositories.lead.findById(lead.id)).resolves.toMatchObject({ status: "ready" });
 
     const lookups = answerCompany();
     await enrich(await seedEmployee("sam"));

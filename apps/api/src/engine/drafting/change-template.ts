@@ -1,21 +1,18 @@
-import { type MessageChannel, type MessageTemplate, type Product, repositories } from "@huglead/db";
-import { enqueue, enqueueAll } from "../enqueue.js";
-import { usageRecorder } from "../usage.js";
+import {
+  type LeadWithContext,
+  type MessageChannel,
+  type MessageTemplate,
+  repositories,
+} from "@huglead/db";
+import { setTimeout } from "node:timers/promises";
 import { leadChannels } from "./channels.js";
 import { draftingConstants } from "./constants.js";
-import { prepareDraft, saveDraft } from "./draft.js";
+import { isDrafting, requestDraft } from "./draft-request.js";
 import { isEditedTemplate } from "./edited-template.js";
-import { writeInTurn } from "./write-in-turn.js";
-import { reportWriterFailure } from "./writer-failure.js";
 
 export type TemplateChange = Partial<Pick<MessageTemplate, "instructions" | "text">>;
 
-interface QueuedRewrites {
-  previewLeadId: string | null;
-  rewriting: number;
-}
-
-const { previewCandidates, previewJobDelaySeconds, previewTimeoutMs, templateWriteTries } =
+const { previewCandidates, previewCheckMs, previewTimeoutMs, templateWriteTries } =
   draftingConstants;
 
 export async function changeTemplate(
@@ -56,56 +53,39 @@ export async function changeTemplate(
   throw new Error(`The ${channel} template of product ${productId} kept changing`);
 }
 
-export async function queueRewrites(
-  { id: productId, organizationId }: Pick<Product, "id" | "organizationId">,
-  channel: MessageChannel,
-): Promise<QueuedRewrites> {
-  const [candidates, readyIds] = await Promise.all([
-    repositories.lead.list({
-      limit: previewCandidates,
-      statuses: ["ready"],
-      organizationId,
-    }),
-    repositories.lead.listIdsByStatus(productId, ["ready"]),
-  ]);
-  const previewLeadId =
-    candidates.find((lead) => leadChannels(lead).some((reachable) => reachable.channel === channel))
-      ?.id ?? null;
-  const otherIds = readyIds.filter((id) => id !== previewLeadId);
+async function waitForDraft(leadId: string): Promise<LeadWithContext | null> {
+  let lead = await repositories.lead.findById(leadId);
 
-  await enqueueAll(otherIds.map((leadId) => ({ type: "lead.draft", leadId })));
-
-  if (previewLeadId !== null) {
-    await enqueue(
-      { type: "lead.draft", leadId: previewLeadId },
-      { delaySeconds: previewJobDelaySeconds },
-    );
+  for (
+    let waitedMs = 0;
+    waitedMs < previewTimeoutMs && lead !== null && isDrafting(lead);
+    waitedMs += previewCheckMs
+  ) {
+    await setTimeout(previewCheckMs);
+    lead = await repositories.lead.findById(leadId);
   }
 
-  return { previewLeadId, rewriting: otherIds.length };
+  return lead;
 }
 
-export async function rewriteNow(leadId: string): Promise<void> {
-  const draft = await prepareDraft(leadId);
-
-  if (draft === null) {
-    return;
-  }
-
-  const { id: productId } = draft.product;
-  const written = await writeInTurn(draft, {
-    recordUsage: usageRecorder({ leadId, productId }),
-    timeoutMs: previewTimeoutMs,
-    tries: 1,
+export async function rewritePreview(
+  organizationId: string,
+  channel: MessageChannel,
+): Promise<LeadWithContext | null> {
+  const candidates = await repositories.lead.list({
+    limit: previewCandidates,
+    statuses: ["ready"],
+    organizationId,
   });
+  const reachable = candidates.filter((lead) =>
+    leadChannels(lead).some((leadChannel) => leadChannel.channel === channel),
+  );
 
-  if (written === null) {
-    return;
+  for (const lead of reachable) {
+    if (await requestDraft(lead, { isPreview: true })) {
+      return waitForDraft(lead.id);
+    }
   }
 
-  if (written.failure !== null) {
-    await reportWriterFailure(written.failure, { leadId, productId });
-  }
-
-  await saveDraft(draft, written);
+  return null;
 }

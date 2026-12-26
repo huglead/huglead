@@ -7,7 +7,6 @@ import {
   type RejectionCode,
   repositories,
 } from "@huglead/db";
-import { ownTemplateOf } from "./drafting/own-template.js";
 import { enqueue } from "./enqueue.js";
 import { isUsed, type MessagesInUse, messagesInUseOf } from "./lead-messages.js";
 
@@ -71,13 +70,6 @@ async function contactedWith(lead: Lead, { channel, sentText }: Outcome) {
   const ourText = inUse.messages.find((message) => message.channel === sentChannel)?.text;
 
   return { sentChannel, sentText: known ?? ourText };
-}
-
-async function isWritten(lead: Lead): Promise<boolean> {
-  return (
-    Object.keys(lead.messages).length > 0 ||
-    (await ownTemplateOf(await repositories.product.findById(lead.productId))) !== null
-  );
 }
 
 function wasTakenBack(events: readonly LeadEvent[], later: readonly LeadEventType[]): boolean {
@@ -222,11 +214,9 @@ function isStatusEvent(event: LeadEvent): event is StatusEvent {
   return event.type !== "created" && event.type !== "note";
 }
 
-async function continueWork(leadId: string, status: LeadStatus, isRepeat: boolean): Promise<void> {
+async function continueWork(leadId: string, status: LeadStatus): Promise<void> {
   if (status === "new") {
-    await enqueue({ type: "lead.enrich", leadId, ...(isRepeat && { isRepeat }) }, AFTER_UPDATE);
-  } else if (status === "ready") {
-    await enqueue({ type: "lead.draft", leadId }, AFTER_UPDATE);
+    await enqueue({ type: "lead.enrich", leadId }, AFTER_UPDATE);
   }
 }
 
@@ -240,12 +230,8 @@ function latestOf(
   );
 }
 
-async function statusBefore(lead: Lead, before: StatusEvent | undefined): Promise<LeadStatus> {
-  if (before === undefined) {
-    return Object.keys(lead.messages).length === 0 ? "new" : "ready";
-  }
-
-  return before.type === "ready" && !(await isWritten(lead)) ? "new" : before.type;
+function statusBefore({ messages }: Lead, before: StatusEvent | undefined): LeadStatus {
+  return before?.type ?? (Object.keys(messages).length === 0 ? "new" : "ready");
 }
 
 interface UndoOptions {
@@ -270,7 +256,7 @@ export async function undoOutcome(
     const remaining = steps.filter((step) => step !== recorded);
     const before = remaining.at(-1);
     const wasSent = remaining.some(({ type }) => FORWARD_STEPS.includes(type));
-    const status = await statusBefore(lead, before);
+    const status = statusBefore(lead, before);
 
     if (recorded !== undefined) {
       await repositories.leadEvent.deleteById(recorded.id);
@@ -279,7 +265,7 @@ export async function undoOutcome(
     await learnAgainIfRejected(lead);
 
     if (continuesWork) {
-      await continueWork(leadId, status, before?.type === "ready");
+      await continueWork(leadId, status);
     }
 
     const undone = await repositories.lead.updateIfOutcomeUnchanged(lead, {

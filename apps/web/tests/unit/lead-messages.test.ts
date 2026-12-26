@@ -4,11 +4,14 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
+import type { OpenLead } from "../../src/hooks/useOpenLead";
 import { buttonNamed, click, mount, unmountAll } from "../support/dom";
-import { previewLeadFixture } from "../support/lead-preview-fixture";
+import { leadDetailsFixture } from "../support/lead-preview-fixture";
 
 const change = vi.fn<ChangeLead["change"]>();
+const retry = vi.fn<OpenLead["retry"]>();
 const changeLead: ChangeLead = { change, pendingReason: undefined, statusOf: () => "idle" };
+const openLead: OpenLead = { request: { isRetry: false, status: "success" }, retry };
 
 const DIRECT: LeadMessageDto = {
   channel: "direct",
@@ -19,37 +22,65 @@ const DIRECT: LeadMessageDto = {
 };
 const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
 
-function open(status: LeadDetailsDto["status"], messages: LeadMessageDto[]): void {
-  const lead: LeadDetailsDto = {
-    ...previewLeadFixture(),
-    companyIndustry: null,
-    companyLocation: null,
-    companySize: null,
-    companyWebsite: null,
-    messages,
-    profileUrl: null,
-    signals: [],
-    status,
-    templateIssue: null,
-  };
-
-  mount(createElement(LeadMessages, { changeLead, lead }));
+function open(lead: Partial<LeadDetailsDto>): HTMLElement {
+  return mount(
+    createElement(LeadMessages, { changeLead, lead: leadDetailsFixture(lead), openLead }),
+  );
 }
 
-function undoButtons(): number {
-  return [...document.querySelectorAll("button")].filter(
-    ({ textContent }) => textContent === "Undo",
-  ).length;
+function buttons(): (string | null)[] {
+  return [...document.querySelectorAll("button")].map(({ textContent }) => textContent);
 }
 
 afterEach(() => {
   unmountAll();
   change.mockReset();
+  retry.mockReset();
+});
+
+describe("a message that isn't written yet", () => {
+  it("shows that it is being drafted, with nothing to press", () => {
+    const { textContent } = open({ draft: "drafting" });
+
+    expect(textContent).toContain("Drafting a reply…");
+    expect(buttons()).toEqual([]);
+  });
+
+  it("keeps the message that is there while the other channel is written", () => {
+    const { textContent } = open({ draft: "drafting", messages: [DIRECT] });
+
+    expect(textContent).toMatch(/Hi Robin.*Drafting a reply…/u);
+    expect(buttons()).toEqual(["Copy", "Mark as sent"]);
+  });
+
+  it("can be tried again after it failed, or marked as sent without it", () => {
+    const { textContent } = open({ draft: "failed" });
+    click(buttonNamed("Try again"));
+    click(buttonNamed("Mark as sent"));
+
+    expect(textContent).toContain("We couldn't write this reply.");
+    expect(retry).toHaveBeenCalledOnce();
+    expect(change).toHaveBeenCalledExactlyOnceWith({ message: {}, type: "mark_sent" });
+  });
+
+  it("offers no other try once the month's limit is reached", () => {
+    const { textContent } = open({ draft: "limit_reached" });
+
+    expect(textContent).toContain("You've reached this month's limit for new messages.");
+    expect(buttons()).toEqual(["Mark as sent"]);
+  });
+
+  it("waits for a lead that is still looked up", () => {
+    const { textContent } = open({ status: "new" });
+
+    expect(textContent).toContain("Huglead is still looking this person up.");
+    expect(buttons()).toEqual([]);
+  });
 });
 
 describe("taking back that a lead was contacted", () => {
   it("is possible when none of the messages is known to be the one that was sent", () => {
-    open("contacted", [DIRECT, REPLY]);
+    open({ messages: [DIRECT, REPLY], status: "contacted" });
 
     click(buttonNamed("Undo"));
 
@@ -57,15 +88,15 @@ describe("taking back that a lead was contacted", () => {
   });
 
   it("is offered once, at the message that was sent", () => {
-    open("contacted", [{ ...DIRECT, sent: true }, REPLY]);
+    open({ messages: [{ ...DIRECT, sent: true }, REPLY], status: "contacted" });
 
-    expect(undoButtons()).toBe(1);
+    expect(buttons().filter((name) => name === "Undo")).toHaveLength(1);
   });
 
   it("is not offered before the lead was contacted, or after it replied", () => {
-    open("ready", [DIRECT]);
-    open("replied", [DIRECT]);
+    open({ messages: [DIRECT], status: "ready" });
+    open({ messages: [DIRECT], status: "replied" });
 
-    expect(undoButtons()).toBe(0);
+    expect(buttons()).not.toContain("Undo");
   });
 });

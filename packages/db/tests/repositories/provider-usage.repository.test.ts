@@ -149,6 +149,8 @@ describe("ProviderUsageRepository on D1", () => {
     await spend("p_2");
     await spend("p_1", { operation: "jobs" });
     await spend("p_1", { createdAt: new Date(midnight.getTime() - 1) });
+    const spent = { operation: "people", organizationId: "t_1", since: midnight };
+    await expect(repository.costOfOrganization(spent)).resolves.toBe(3);
 
     await expect(reserve("r_1", 8)).resolves.toBe(false);
     await expect(reserve("r_1", 7)).resolves.toBe(true);

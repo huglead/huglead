@@ -45,9 +45,9 @@ const ASK_WHAT_HAPPENED =
 const NOTHING_LEFT = "There is nothing left to do for these leads.";
 
 const FOUND_STEPS: Record<LeadStatus, string> = {
-  new: "Tell the founder that the messages for these leads are still being written, and call list_leads again in a minute.",
+  new: "Tell the founder that Huglead is still looking these people up, and call list_leads again in a minute.",
   ready:
-    "Show the founder each lead with its link, why now and its message; call get_playbook before sending the first one, and record_outcomes after sending.",
+    "Show the founder each lead with its link and why now, and ask whom they want to contact. Call get_lead for those leads only: Huglead writes the message when a lead has none yet. Call get_playbook before sending the first one, and record_outcomes after sending.",
   contacted: ASK_WHAT_HAPPENED,
   replied: ASK_WHAT_HAPPENED,
   meeting: ASK_WHAT_HAPPENED,
@@ -156,7 +156,7 @@ export const listLeadsInput = z.object({
     .enum(LeadStatus)
     .default("ready")
     .describe(
-      "Leads in this status. ready: not contacted yet, with a message to send. new: still being prepared. hidden: set aside because their company or country clearly does not match who the founder looks for, or is the founder's own.",
+      "Leads in this status. ready: looked up and not contacted yet. new: still being looked up. hidden: set aside because their company or country clearly does not match who the founder looks for, or is the founder's own.",
     ),
   days: z
     .int()
@@ -178,7 +178,7 @@ export const listLeadsTool = defineTool({
   action: "readLeads",
   name: "list_leads",
   title: "List leads",
-  description: `Lists people who showed in public that they may need the founder's product, best score first. Each lead has the link to the post or page behind it, why now, who it is, and a message ready to send. Call it first in a session about leads; one call is enough to show leads. When \`more\` is true, raise \`skip\` for the next page. \`preparing\` counts the leads still being looked up or written. When a lead's \`message\` is null, call get_lead for what to do. ${LEAD_FIELDS_NOTE}`,
+  description: `Lists people who showed in public that they may need the founder's product, best score first. Each lead has the link to the post or page behind it, why now, who it is, and its message when one is already written. Call it first in a session about leads; one call is enough to show leads. When \`more\` is true, raise \`skip\` for the next page. \`preparing\` counts the leads still being looked up. When a lead's \`message\` is null, call get_lead to have it written, only for a lead the founder wants to contact. ${LEAD_FIELDS_NOTE}`,
   input: listLeadsInput,
   hints: { readOnly: true, destructive: false },
   handler: async ({ organizationId }, { days, limit, product_id: productId, skip, status }) => {

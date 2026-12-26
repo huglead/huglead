@@ -42,8 +42,6 @@ const {
   replyMaxLength,
   unaddressedDirectMaxLength,
   untemplatedMaxLength,
-  writerTimeoutMs,
-  writerTries,
 } = draftingConstants;
 
 function taskFor(channel: MessageChannel, maxLength: number): MessageTask {
@@ -113,13 +111,9 @@ function toSample(
 
 async function draftSample(sample: Sample): Promise<DraftedSample> {
   const spent = { calls: 0, costMicros: 0 };
-  const written = await writeMessages(sample.draft, {
-    recordUsage: async ({ costMicros }) => {
-      spent.calls += 1;
-      spent.costMicros += costMicros;
-    },
-    timeoutMs: writerTimeoutMs,
-    tries: writerTries,
+  const written = await writeMessages(sample.draft, async ({ costMicros }) => {
+    spent.calls += 1;
+    spent.costMicros += costMicros;
   });
 
   return { ...sample, ...spent, written };

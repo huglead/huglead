@@ -67,6 +67,10 @@ export {
   organizationLeadsMarkSentRoute,
 } from "./organization-leads-mark-sent.route.js";
 export {
+  organizationLeadsOpenedHandler,
+  organizationLeadsOpenedRoute,
+} from "./organization-leads-opened.route.js";
+export {
   organizationLeadsRejectHandler,
   organizationLeadsRejectRoute,
 } from "./organization-leads-reject.route.js";

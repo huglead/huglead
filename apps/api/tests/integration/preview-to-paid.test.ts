@@ -472,8 +472,11 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     expect(lookups).toHaveLength(2);
     await expect(costRows(product.id)).resolves.toEqual(spent);
-    expect(sentJobs).toHaveLength(2);
-    expect(sentTypes()).toEqual(["lead.draft"]);
+    expect(sentJobs).toEqual([]);
+    await expect(prisma.lead.findMany({ select: { status: true } })).resolves.toEqual([
+      { status: "ready" },
+      { status: "ready" },
+    ]);
   });
 
   it.each([

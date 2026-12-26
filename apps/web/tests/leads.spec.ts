@@ -69,6 +69,7 @@ test("rejects a lead, takes it back, copies its message and marks it as sent", a
     await test.step("opens the lead and copies the message", async () => {
       await readyLead.click();
       await expect(panel).toBeVisible();
+      await expect(panel.getByText(READY_MESSAGE, { exact: true })).toBeVisible();
       await expect(panel.getByRole("link", { name: "Open profile" })).toBeVisible();
       await panel.getByRole("button", { exact: true, name: "Copy" }).click();
 

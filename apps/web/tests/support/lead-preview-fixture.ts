@@ -1,4 +1,4 @@
-import type { LeadPreviewDto, PreviewLeadDto } from "@huglead/shared/dtos";
+import type { LeadDetailsDto, LeadPreviewDto, PreviewLeadDto } from "@huglead/shared/dtos";
 
 export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewLeadDto {
   return {
@@ -18,6 +18,23 @@ export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewL
     signalCount: 1,
     status: "new",
     whyNow: "Waits weeks for clients to pay",
+    ...lead,
+  };
+}
+
+export function leadDetailsFixture(lead: Partial<LeadDetailsDto> = {}): LeadDetailsDto {
+  return {
+    ...previewLeadFixture(),
+    companyIndustry: null,
+    companyLocation: null,
+    companySize: null,
+    companyWebsite: null,
+    draft: null,
+    messages: [],
+    profileUrl: null,
+    signals: [],
+    status: "ready",
+    templateIssue: null,
     ...lead,
   };
 }

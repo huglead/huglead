@@ -1,0 +1,52 @@
+import type { RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
+import { httpStatus, time } from "@huglead/shared/constants";
+import { LeadResponseSchema, OpenLeadSchema } from "@huglead/shared/dtos";
+import { requireUser } from "../lib/context.js";
+import type { AppEnv } from "../lib/factory.js";
+import { userLimiter } from "../middlewares/limiter.middleware.js";
+import { requirePaidOrganizationActionOf } from "../middlewares/organization.middleware.js";
+import { leadService } from "../services/index.js";
+import {
+  invalidRequestResponse,
+  organizationLeadNotFoundResponse,
+  OrganizationLeadParamsSchema,
+  organizationUnpaidResponse,
+} from "./organization-route-common.js";
+
+export const organizationLeadsOpenedRoute = createRoute({
+  method: "post",
+  path: "/api/organizations/{organizationId}/leads/{leadId}/opened",
+  middleware: [userLimiter(time.ONE_MINUTE, 60)],
+  request: {
+    params: OrganizationLeadParamsSchema,
+    body: {
+      content: { "application/json": { schema: OpenLeadSchema } },
+      required: true,
+    },
+  },
+  responses: {
+    [httpStatus.OK]: {
+      content: { "application/json": { schema: LeadResponseSchema } },
+      description:
+        "The opened lead; when it is ready and has no current message, one is being written",
+    },
+    [httpStatus.BAD_REQUEST]: invalidRequestResponse,
+    [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
+    [httpStatus.NOT_FOUND]: organizationLeadNotFoundResponse,
+  },
+});
+
+export const organizationLeadsOpenedHandler: RouteHandler<
+  typeof organizationLeadsOpenedRoute,
+  AppEnv
+> = async (c) => {
+  const { leadId, organizationId } = c.req.valid("param");
+  const opened = c.req.valid("json");
+  await requirePaidOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
+
+  return c.json(
+    { success: true, data: await leadService.open(organizationId, leadId, opened) },
+    httpStatus.OK,
+  );
+};

@@ -167,11 +167,16 @@ export const TemplateIssueSchema = z.object({
 
 export type TemplateIssueDto = z.infer<typeof TemplateIssueSchema>;
 
+const LeadDraftStateSchema = z.enum(["drafting", "failed", "limit_reached"]);
+
+export type LeadDraftState = z.infer<typeof LeadDraftStateSchema>;
+
 const LeadDetailsSchema = LeadHeadSchema.extend({
   companyIndustry: z.string().nullable(),
   companyLocation: z.string().nullable(),
   companySize: z.string().nullable(),
   companyWebsite: z.string().nullable(),
+  draft: LeadDraftStateSchema.nullable(),
   location: z.string().nullable(),
   messages: z.array(LeadMessageSchema),
   profileUrl: z.url().nullable(),
@@ -187,6 +192,12 @@ export const LeadResponseSchema = z.object({
 });
 
 export type LeadResponse = z.infer<typeof LeadResponseSchema>;
+
+export const OpenLeadSchema = z.object({
+  retry: z.boolean().default(false).describe("Whether a draft that failed is written again"),
+});
+
+export type OpenLeadBody = z.infer<typeof OpenLeadSchema>;
 
 export const RejectLeadSchema = z.object({ reason: RejectionCodeSchema.nullable() });
 

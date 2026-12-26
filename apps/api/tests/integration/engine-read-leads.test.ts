@@ -498,7 +498,7 @@ describe("list_leads on D1 (integration)", () => {
     { status: "contacted", step: /Ask the founder what has happened.*record_outcomes/ },
     { status: "replied", step: /Ask the founder what has happened.*record_outcomes/ },
     { status: "meeting", step: /Ask the founder what has happened.*record_outcomes/ },
-    { status: "new", step: /still being written.*list_leads again in a minute/ },
+    { status: "new", step: /still looking these people up.*list_leads again in a minute/ },
     { status: "won", step: /nothing left to do/ },
     { status: "rejected", step: /nothing left to do/ },
   ] as const)("says what to do with $status leads", async ({ status, step }) => {
@@ -712,7 +712,7 @@ describe("get_lead on D1 (integration)", () => {
   });
 
   it.each([
-    { lead: {}, status: "working", step: /still being written.*get_lead/ },
+    { lead: {}, status: "working", step: /still looking this person up.*get_lead/ },
     { lead: READY, status: "found", step: /get_playbook.*\breply\b/ },
     {
       lead: { status: "ready" },
@@ -758,7 +758,8 @@ describe("get_lead on D1 (integration)", () => {
   it("answers another organization's lead like one that does not exist", async () => {
     const product = await seedSubscriber("acme");
     const other = await seedSubscriber("rival");
-    const { id } = await seedLead(other, { lead: READY });
+    await seedTemplates(other);
+    const { id } = await seedLead(other, { lead: { status: "ready" } });
     const notFound = {
       code: "not_found",
       message: "There is no lead with this lead_id. Call list_leads to see which leads exist.",
@@ -766,16 +767,75 @@ describe("get_lead on D1 (integration)", () => {
 
     await expect(getLead(product, id)).rejects.toMatchObject(notFound);
     await expect(getLead(product, "unknown")).rejects.toMatchObject(notFound);
+    expect(sentJobs).toEqual([]);
   });
 
-  it("changes nothing and queues nothing", async () => {
+  it("has the message written for the lead that is asked for, once, and never for a list", async () => {
     const product = await seedSubscriber("acme");
+    await seedTemplates(product);
     const lead = await seedLead(product, { lead: { status: "ready" } });
 
-    await listLeads(product);
-    await getLead(product, lead.id);
-
+    await expect(listLeads(product)).resolves.toMatchObject({
+      leads: [{ lead_id: lead.id, message: null }],
+      next_step: expect.stringMatching(/Call get_lead for those leads only/),
+    });
     await expect(storedLead(lead.id)).resolves.toEqual(lead);
+    expect(sentJobs).toEqual([]);
+
+    for (let call = 0; call < 2; call += 1) {
+      await expect(getLead(product, lead.id)).resolves.toMatchObject({
+        status: "working",
+        check_again_in_seconds: 15,
+        messages: [],
+        next_step: expect.stringMatching(/get_lead again in 15 seconds/),
+      });
+    }
+
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+  });
+
+  it("has a message that failed written again once the failed request is 3 minutes old", async () => {
+    const product = await seedSubscriber("acme");
+    await seedTemplates(product, ["reply", "direct"]);
+    await prisma.messageTemplate.updateMany({ data: { updatedAt: new Date(0) } });
+    const failedAgo = async (ageMs: number) => {
+      const at = new Date(Date.now() - ageMs);
+      return seedLead(product, {
+        lead: { draftFailedAt: at, draftRequestedAt: at, status: "ready" },
+      });
+    };
+    const recent = await failedAgo(2 * time.ONE_MINUTE);
+    const old = await failedAgo(3 * time.ONE_MINUTE);
+
+    await expect(getLead(product, recent.id)).resolves.toMatchObject({ status: "found" });
+    await expect(getLead(product, old.id)).resolves.toMatchObject({ status: "working" });
+
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: old.id }]);
+  });
+
+  it("asks the assistant to write the message itself when Huglead cannot", async () => {
+    const product = await seedSubscriber("acme");
+    await seedTemplates(product);
+    const now = new Date();
+    const failed = { draftFailedAt: now, draftRequestedAt: now, status: "ready" } as const;
+    const { id } = await seedLead(product, { lead: failed });
+
+    await expect(getLead(product, id)).resolves.toMatchObject({
+      status: "found",
+      next_step: expect.stringMatching(/could not write this message.*yourself/),
+    });
+
+    await repositories.providerUsage.create({
+      costMicros: 15_000_000,
+      operation: "lead.draft",
+      productId: product.id,
+      provider: "openrouter",
+      units: 1,
+    });
+    await expect(getLead(product, id)).resolves.toMatchObject({
+      status: "found",
+      next_step: expect.stringMatching(/this month's limit.*yourself/),
+    });
     expect(sentJobs).toEqual([]);
   });
 });

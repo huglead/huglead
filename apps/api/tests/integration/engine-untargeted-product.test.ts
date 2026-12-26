@@ -451,9 +451,9 @@ describe("a product without targeting on D1 (integration)", () => {
 
     await run({ type: "lead.enrich", leadId: "lead-1" });
 
-    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: "lead-1" }]);
+    expect(sentJobs).toEqual([]);
     const lead = await repositories.lead.findById("lead-1");
-    expect(lead).toMatchObject({ status: "new", topScore: 80 });
+    expect(lead).toMatchObject({ status: "ready", topScore: 80 });
     await expect(prisma.company.findFirstOrThrow()).resolves.toMatchObject({
       industry: "Mining",
       size: "20000",

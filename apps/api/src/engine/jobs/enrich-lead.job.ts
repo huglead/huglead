@@ -96,10 +96,7 @@ async function findEmployeeOnce(
   return profileUrl;
 }
 
-async function findProfile(
-  lead: LeadWithContext,
-  { isRepeat = false }: EngineMessageOf<"lead.enrich">,
-): Promise<string | null> {
+async function findProfile(lead: LeadWithContext): Promise<string | null> {
   const { person, personKey } = lead;
 
   if (person !== null) {
@@ -114,7 +111,7 @@ async function findProfile(
     return isRedditPerson(personKey) ? personKey : null;
   }
 
-  const companyDomain = isRepeat ? null : employerToAsk(lead);
+  const companyDomain = employerToAsk(lead);
   return companyDomain === null ? null : findEmployeeOnce(lead, companyDomain);
 }
 
@@ -190,16 +187,19 @@ async function weighWithDetails(leadId: string): Promise<void> {
   }
 }
 
-async function addMissingFacts(
-  lead: LeadWithContext,
-  message: EngineMessageOf<"lead.enrich">,
-): Promise<void> {
-  const profileUrl = foundLeadStatuses.includes(lead.status)
-    ? await findProfile(lead, message)
-    : null;
+async function addMissingFacts(lead: LeadWithContext): Promise<void> {
+  const profileUrl = foundLeadStatuses.includes(lead.status) ? await findProfile(lead) : null;
 
   if (profileUrl !== null && !(await deleteIfRemoved(profileUrl))) {
     await addPerson(lead, profileUrl);
+  }
+}
+
+async function markReady({ id: leadId, organizationId }: LeadWithContext): Promise<void> {
+  if (
+    await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { status: LeadStatus.ready })
+  ) {
+    await repositories.leadEvent.append({ organizationId, leadId, type: "ready" });
   }
 }
 
@@ -208,7 +208,7 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
   const lead = await repositories.lead.findById(leadId);
 
   if (lead !== null && factsOnly) {
-    await addMissingFacts(lead, message);
+    await addMissingFacts(lead);
     return;
   }
 
@@ -226,7 +226,7 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
     return;
   }
 
-  const profileUrl = await skipOnVendorFailure(leadId, () => findProfile(lead, message));
+  const profileUrl = await skipOnVendorFailure(leadId, () => findProfile(lead));
   const outcome = profileUrl === null ? null : await addPerson(lead, profileUrl);
 
   if (outcome === "removed") {
@@ -255,9 +255,13 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
 
   await weighWithDetails(leadId);
 
+  const isUnpaid = currentUnpaidRun() !== undefined;
+
   if (!(await hideMismatch(leadId))) {
-    await enqueue({ type: "lead.draft", leadId });
-  } else if (currentUnpaidRun() !== undefined) {
+    if (!isUnpaid) {
+      await markReady(lead);
+    }
+  } else if (isUnpaid) {
     await enqueuePreviewLeads(lead.productId);
   }
 }

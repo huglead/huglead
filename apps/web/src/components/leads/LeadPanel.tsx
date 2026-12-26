@@ -5,6 +5,7 @@ import { Drawer, Text } from "@huglead/ui";
 import { useId } from "react";
 import { useChangeLead } from "../../hooks/useChangeLead";
 import { useLead } from "../../hooks/useLead";
+import { useOpenLead } from "../../hooks/useOpenLead";
 import { isMissing } from "../../lib/api-response";
 import { LoadErrorRetry } from "../LoadErrorRetry";
 import { LeadDecision } from "./LeadDecision";
@@ -34,6 +35,7 @@ export function LeadPanel({
   const titleId = useId();
   const changeLead = useChangeLead({ leadId, onChanged, organizationId });
   const { data: lead, error, refetch } = useLead(organizationId, leadId);
+  const openLead = useOpenLead({ leadId, organizationId, status: lead?.status });
 
   return (
     <Drawer labelledBy={titleId} onClose={onClose}>
@@ -44,7 +46,7 @@ export function LeadPanel({
       ) : (
         <>
           <LeadWhy lead={lead} />
-          <LeadMessages changeLead={changeLead} lead={lead} />
+          <LeadMessages changeLead={changeLead} lead={lead} openLead={openLead} />
           <LeadSignals signals={lead.signals} />
           <LeadFacts lead={lead} />
           <LeadDecision changeLead={changeLead} lead={lead} />

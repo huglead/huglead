@@ -519,9 +519,10 @@ async function seedLead(
 
   await prisma.signalGrade.deleteMany({ where: { productId, signalId: { in: signalIds } } });
   await prisma.lead.deleteMany({ where: { productId, personKey } });
+  const createdAt = new Date(Date.now() - rank * 5 * time.ONE_HOUR);
   const { id: leadId } = await prisma.lead.create({
     data: {
-      createdAt: new Date(Date.now() - rank * 5 * time.ONE_HOUR),
+      createdAt,
       messages: {},
       organizationId,
       personId,
@@ -533,6 +534,11 @@ async function seedLead(
       ...messageFields(person),
     },
   });
+
+  if (person.status !== "new" && person.status !== "hidden") {
+    await prisma.leadEvent.create({ data: { createdAt, leadId, organizationId, type: "ready" } });
+  }
+
   await prisma.signalGrade.createMany({
     data: signalIds.map((signalId, index) => {
       const { kind, whyNow } = SIGNALS[(rank + index) % SIGNALS.length] ?? SIGNALS[0];

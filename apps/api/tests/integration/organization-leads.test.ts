@@ -7,7 +7,7 @@ import {
   type LeadStatus,
 } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   deliverDraft,
@@ -15,8 +15,11 @@ import {
   seedLeads,
   seedTemplates,
   written,
+  type LeadSeed,
 } from "../helpers/engine-leads.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
+import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { serveWriter, writes } from "../helpers/lead-writer.js";
 import {
   endPlan,
   removeSeededOrganizations,
@@ -27,13 +30,14 @@ import { sessionClient, type SessionTestUser } from "../helpers/session-client.j
 
 interface LeadCall {
   body?: object;
-  method: "DELETE" | "GET" | "PUT";
+  method: "DELETE" | "GET" | "POST" | "PUT";
   rest: string;
 }
 
-const { mockGetSession } = vi.hoisted(() => ({
-  mockGetSession: vi.fn<() => Promise<unknown>>(),
-}));
+const { mockGetSession } = vi.hoisted(() => {
+  process.env.OPENROUTER_API_KEY = "openrouter-test-key";
+  return { mockGetSession: vi.fn<() => Promise<unknown>>() };
+});
 
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {
@@ -50,6 +54,8 @@ const PAGE_SIZE = 25;
 const PHOTO_URL = "https://cdn.huglead.com/people/robin/photo.jpg";
 const LEAD_CALLS: readonly LeadCall[] = [
   { method: "GET", rest: "" },
+  { body: {}, method: "POST", rest: "/opened" },
+  { body: { retry: true }, method: "POST", rest: "/opened" },
   { body: { channel: "direct" }, method: "PUT", rest: "/sent" },
   { body: { text: "My own words" }, method: "PUT", rest: "/sent" },
   { method: "DELETE", rest: "/sent" },
@@ -102,6 +108,11 @@ async function readLead(leadId: string) {
   expect(response.status).toBe(httpStatus.OK);
 
   return LeadResponseSchema.parse(await response.json()).data;
+}
+
+async function openLead(leadId: string, body: object = {}, user = organization.member) {
+  const path = leadsPath(organization, `/${leadId}/opened`);
+  return answeredLead(await web(user, "POST", path, body));
 }
 
 async function putSent(leadId: string, body: object, user = organization.member) {
@@ -221,7 +232,7 @@ describe("listing an organization's leads (integration)", () => {
           lacksContact: false,
           whyNow: "Their tool lost data",
           rejectionCode: null,
-          lacksMessage: true,
+          lacksMessage: false,
           signal: { kind: "complaining", source: "reddit" },
           signalCount: 2,
         },
@@ -496,6 +507,7 @@ describe("one lead (integration)", () => {
       companyLocation: "PT",
       companySize: "11-50",
       companyWebsite: orbit.domain,
+      draft: null,
       location: "Lisbon",
       profileUrl: lead.person?.profileUrl,
       messages: [
@@ -665,9 +677,11 @@ describe("one lead (integration)", () => {
   });
 
   it("marks a lead without a message as sent, without a channel, and takes it back", async () => {
-    const { id } = await seedLead(product, { lead: { status: "new" } });
+    const { id } = await seedLead(product, { lead: { status: "ready" } });
+    await prisma.leadEvent.create({
+      data: { leadId: id, organizationId: product.organizationId, type: "ready" },
+    });
     await useTemplate("Hi {last_name}");
-    await expect(deliverDraft(id)).resolves.toBe("acknowledged");
     await expect(readLead(id)).resolves.toMatchObject({ messages: [], status: "ready" });
 
     const sent = await answeredLead(await putSent(id, {}));
@@ -698,6 +712,133 @@ describe("one lead (integration)", () => {
 
     expect((await markSent(id, "phone")).status).toBe(httpStatus.BAD_REQUEST);
     expect((await markSent("lead-1", "direct")).status).toBe(httpStatus.BAD_REQUEST);
+  });
+});
+
+describe("opening a lead (integration)", () => {
+  const WRITTEN = [
+    { channel: "reply", text: "In public" },
+    { channel: "direct", text: "Hi Robin" },
+  ] as const;
+
+  async function seedUnwritten(lead: LeadSeed["lead"] = {}) {
+    return seedLead(product, { lead: { status: "ready", ...lead } });
+  }
+
+  beforeEach(() => {
+    installFetchRoutes();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("has one draft written, whoever opens the lead and however often, and reading has none", async () => {
+    const { id } = await seedUnwritten();
+    const job = { type: "lead.draft", leadId: id };
+    const calls = serveWriter(writes(WRITTEN));
+
+    await expect(readLead(id)).resolves.toMatchObject({ draft: null, messages: [] });
+    expect((await readList()).leads).toMatchObject([{ id, lacksMessage: false }]);
+    expect(sentJobs).toEqual([]);
+
+    const opened = await Promise.all(
+      [organization.owner, organization.member, organization.member].map(async (user) =>
+        openLead(id, {}, user),
+      ),
+    );
+    expect(opened).toMatchObject(opened.map(() => ({ draft: "drafting", messages: [] })));
+    expect(sentJobs).toEqual([job]);
+
+    await deliverDraft(id);
+    const drafted = await readLead(id);
+    expect(drafted).toMatchObject({ draft: null, messages: [{ text: "In public" }, {}] });
+    await expect(openLead(id)).resolves.toEqual(drafted);
+    expect(sentJobs).toEqual([job]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("says when the draft failed, and tries once more only when asked to", async () => {
+    const { id } = await seedUnwritten();
+    serveWriter(writes([]), writes([]));
+    await openLead(id);
+    await deliverDraft(id);
+
+    await expect(openLead(id)).resolves.toMatchObject({ draft: "failed", messages: [] });
+    expect(sentJobs).toHaveLength(1);
+
+    await expect(openLead(id, { retry: true })).resolves.toMatchObject({ draft: "drafting" });
+    expect(sentJobs).toHaveLength(2);
+  });
+
+  it("gives up on a draft that never came after three minutes", async () => {
+    await prisma.messageTemplate.updateMany({
+      data: { updatedAt: new Date(Date.now() - time.ONE_DAY) },
+      where: { productId: product.id },
+    });
+    const waiting = await seedUnwritten({
+      draftRequestedAt: new Date(Date.now() - 2.9 * time.ONE_MINUTE),
+    });
+    const lost = await seedUnwritten({
+      draftRequestedAt: new Date(Date.now() - 3 * time.ONE_MINUTE),
+    });
+
+    await expect(readLead(waiting.id)).resolves.toMatchObject({ draft: "drafting" });
+    await expect(readLead(lost.id)).resolves.toMatchObject({ draft: "failed" });
+  });
+
+  it("holds back a message in the old style while it is written again, and shows it when that fails", async () => {
+    const messages = { direct: written("Current", null, 1), reply: written("Old style", null, 1) };
+    const { id } = await seedUnwritten({ messages });
+    await prisma.messageTemplate.updateMany({
+      data: { version: 2 },
+      where: { channel: "reply", productId: product.id },
+    });
+
+    await expect(openLead(id)).resolves.toMatchObject({
+      draft: "drafting",
+      messages: [{ channel: "direct", text: "Current" }],
+    });
+    expect(sentJobs).toHaveLength(1);
+
+    await prisma.lead.update({ data: { draftFailedAt: new Date() }, where: { id } });
+    const failed = await readLead(id);
+    expect(failed.draft).toBe("failed");
+    expect(failed.messages.map(({ text }) => text).toSorted()).toEqual(["Current", "Old style"]);
+  });
+
+  it("says when the month's limit is reached, and starts nothing", async () => {
+    const { id } = await seedUnwritten();
+    await repositories.providerUsage.create({
+      costMicros: 14_900_000,
+      operation: "lead.draft",
+      productId: product.id,
+      provider: "openrouter",
+      units: 1,
+    });
+
+    for (const retry of [false, true]) {
+      await expect(openLead(id, { retry })).resolves.toMatchObject({ draft: "limit_reached" });
+    }
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("starts nothing for a lead that is still looked up or already decided", async () => {
+    for (const status of ["new", "hidden", "contacted", "rejected"] as const) {
+      const { id } = await seedUnwritten({ status });
+      await expect(openLead(id)).resolves.toMatchObject({ draft: null, status });
+    }
+
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("takes a rejection while the reply is being drafted", async () => {
+    const { id } = await seedUnwritten();
+    await openLead(id);
+
+    const rejected = await answeredLead(await changeRejection(id, null));
+
+    expect(rejected).toMatchObject({ draft: null, status: "rejected" });
   });
 });
 
@@ -732,11 +873,11 @@ describe("rejecting a lead and taking it back (integration)", () => {
   });
 
   it.each([
-    { job: "lead.enrich", messages: {}, status: "new" },
-    { job: "lead.draft", messages: { direct: written("Hi Robin") }, status: "ready" },
+    { jobs: ["rejection.changed", "lead.enrich"], messages: {}, status: "new" },
+    { jobs: ["rejection.changed"], messages: { direct: written("Hi Robin") }, status: "ready" },
   ] as const)(
-    "brings a $status lead back as it was and goes on with it",
-    async ({ job, messages, status }) => {
+    "brings a $status lead back as it was, and looks up only one that is not ready",
+    async ({ jobs, messages, status }) => {
       const { id } = await seedLead(product, { lead: { messages, status } });
       await answeredLead(await changeRejection(id, "wrong_role"));
       sentJobs.length = 0;
@@ -744,7 +885,7 @@ describe("rejecting a lead and taking it back (integration)", () => {
       const lead = await answeredLead(await undo(id, "rejection"));
 
       expect(lead).toMatchObject({ rejectionCode: null, status });
-      expect(sentJobs).toContainEqual({ leadId: id, type: job });
+      expect(sentJobs).toEqual(jobs.map((type) => ({ leadId: id, type })));
       await expect(eventsOf(id)).resolves.toEqual([]);
     },
   );
@@ -817,6 +958,7 @@ describe("rejecting a lead and taking it back (integration)", () => {
 describe("who may see leads (integration)", () => {
   it("refuses a lead of another organization by its id, and leaves it as it was", async () => {
     const missing = refused(httpStatus.NOT_FOUND, errors.NOT_FOUND);
+    await seedTemplates(strangerProduct);
 
     for (const status of ["ready", "contacted", "rejected"] as const) {
       const theirs = await seedLead(strangerProduct, { lead: { status } });
@@ -833,6 +975,8 @@ describe("who may see leads (integration)", () => {
 
       await expect(prisma.lead.findUnique({ where: { id: theirs.id } })).resolves.toEqual(before);
     }
+
+    expect(sentJobs).toEqual([]);
   });
 
   it("opens no lead and records nothing without a subscription, for the owner too", async () => {
@@ -850,6 +994,7 @@ describe("who may see leads (integration)", () => {
     }
 
     await expect(prisma.leadEvent.count({ where: { leadId: id } })).resolves.toBe(0);
+    expect(sentJobs).toEqual([]);
   });
 
   it("keeps another organization's leads out of the list and the number", async () => {

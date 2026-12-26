@@ -202,7 +202,7 @@ describe("LeadRepository messages on D1", () => {
     });
   });
 
-  it("saves each message of a ready lead only over an older one, and keeps the other channels", async () => {
+  it("saves each message only over an older one, and none for a lead that was contacted", async () => {
     const message = (text: string, templateVersion: number) => ({
       subject: null,
       text,
@@ -210,25 +210,29 @@ describe("LeadRepository messages on D1", () => {
     });
     const messages = { reply: message("Reply 2", 2), direct: message("Direct 1", 1) };
     await seedOwnLead("l_1", { status: "ready", messages });
-    await seedOwnLead("l_2", { status: "contacted", messages });
+    await seedOwnLead("l_2", { status: "rejected", messages });
+    await seedOwnLead("l_3", { status: "contacted", messages });
 
-    for (const id of ["l_1", "l_2"]) {
-      await leads().saveReadyMessages(id, {
+    for (const id of ["l_1", "l_2", "l_3"]) {
+      await leads().saveMessages(id, {
         reply: message("Reply 1", 1),
         email: message('Email "1"\n\u0000', 1),
       });
-      await leads().saveReadyMessages(id, { direct: message("Direct 2", 2) });
+      await leads().saveMessages(id, { direct: message("Direct 2", 2) });
     }
 
-    await expect(leads().findById("l_1")).resolves.toMatchObject({
-      messages: {
-        reply: message("Reply 2", 2),
-        direct: message("Direct 2", 2),
-        email: message('Email "1"\n\u0000', 1),
-      },
-    });
-    await expect(leads().findById("l_2")).resolves.toMatchObject({ messages });
-    await expect(leads().saveReadyMessages("l_1", { reply: message("", 3) })).rejects.toThrow(
+    for (const id of ["l_1", "l_2"]) {
+      await expect(leads().findById(id)).resolves.toMatchObject({
+        messages: {
+          reply: message("Reply 2", 2),
+          direct: message("Direct 2", 2),
+          email: message('Email "1"\n\u0000', 1),
+        },
+      });
+    }
+
+    await expect(leads().findById("l_3")).resolves.toMatchObject({ messages });
+    await expect(leads().saveMessages("l_1", { reply: message("", 3) })).rejects.toThrow(
       "lead.messages",
     );
   });
@@ -275,6 +279,25 @@ describe("LeadRepository updates on D1", () => {
       leads().updateIfOutcomeUnchanged(read, { sentChannel: "direct", sentText: "Late" }),
     ).resolves.toBe(false);
     await expect(leads().findById("l_1")).resolves.toEqual(filled);
+  });
+
+  it("lets only one of ten openings start a draft, and only over the state it was decided on", async () => {
+    await seedOwnLead("l_1", { status: "ready" });
+    const read = await leads().findById("l_1");
+    assert(read);
+    const start = async (index: number) =>
+      leads().updateIfDraftUnchanged(read, {
+        draftRequestedAt: new Date(LONG_AGO.getTime() + index),
+      });
+
+    const started = await Promise.all(Array.from({ length: 10 }, async (_, index) => start(index)));
+
+    expect(started.filter(Boolean)).toHaveLength(1);
+    const requested = await leads().findById("l_1");
+    assert(requested);
+    const failed = { draftFailedAt: new Date("2026-03-01T12:00:00.000Z") };
+    await expect(leads().updateIfDraftUnchanged(requested, failed)).resolves.toBe(true);
+    await expect(leads().updateIfDraftUnchanged(requested, failed)).resolves.toBe(false);
   });
 
   it("dates a status change, and only a status change", async () => {
@@ -345,53 +368,37 @@ describe("LeadRepository.moveStatus on D1", () => {
   });
 });
 
-describe("LeadRepository.takeWithoutMessage on D1", () => {
+describe("LeadRepository.takeStuck on D1", () => {
   const now = new Date("2026-03-01T12:00:00.000Z");
   const hoursAgo = (hours: number): Date => new Date(now.getTime() - hours * 3_600_000);
-  const take = async (limit = 10, refusedBefore = LONG_AGO): Promise<string[]> =>
-    idsOf(
-      await leads().takeWithoutMessage({ limit, now, refusedBefore, untouchedSince: hoursAgo(1) }),
-    );
+  const take = async (limit = 10): Promise<string[]> =>
+    idsOf(await leads().takeStuck({ limit, now, untouchedSince: hoursAgo(1) }));
 
   beforeEach(async () => {
     await seedSubscription(d1.client, "t_1", { status: "active" });
   });
 
-  it("puts paid leads without a message back to new, best first, and leaves the rest alone", async () => {
+  it("takes paid leads that nobody finished looking up, best first, and leaves the rest alone", async () => {
     const untouched = { statusChangedAt: hoursAgo(2), updatedAt: hoursAgo(1) };
-    await seedOwnLead("l_ready", { ...untouched, status: "ready", topScore: 70 });
-    await seedOwnLead("l_new", { ...untouched, topScore: 90 });
     await seedOwnLead("l_low", { ...untouched, topScore: 60 });
-    await seedOwnLead("l_written", { ...untouched, status: "ready", messages: DRAFT });
+    await seedOwnLead("l_best", { ...untouched, topScore: 90 });
+    await seedOwnLead("l_middle", { ...untouched, topScore: 70 });
+    await seedOwnLead("l_ready", { ...untouched, status: "ready" });
     await seedOwnLead("l_hidden", { ...untouched, status: "hidden" });
-    await seedOwnLead("l_sent", { ...untouched, status: "contacted" });
     await seedOwnLead("l_fresh", { ...untouched, updatedAt: hoursAgo(0.9) });
     await seedLead(d1.client, "l_unpaid", { organizationId: "t_2", productId: "p_2" }, untouched);
+    const ready = await leads().findById("l_ready");
 
-    await expect(take(2)).resolves.toEqual(expect.arrayContaining(["l_new", "l_ready"]));
-    await expect(leads().findById("l_ready")).resolves.toMatchObject({
-      status: "new",
-      statusChangedAt: now,
-      updatedAt: now,
-    });
-    await expect(leads().findById("l_new")).resolves.toMatchObject({
-      status: "new",
-      statusChangedAt: hoursAgo(2),
-    });
+    expect((await take(2)).toSorted()).toEqual(["l_best", "l_middle"]);
     await expect(take()).resolves.toEqual(["l_low"]);
     await expect(take()).resolves.toEqual([]);
-  });
 
-  it("leaves a ready lead to the founder's own template, but not one that isn't ready yet", async () => {
-    const untouched = { statusChangedAt: hoursAgo(2), updatedAt: hoursAgo(1) };
-    await seedOwnLead("l_ready", { ...untouched, status: "ready" });
-    await seedOwnLead("l_new", untouched);
-    await d1.client.product.update({ where: { id: "p_1" }, data: { messageMode: "template" } });
-    await d1.client.messageTemplate.create({
-      data: { ...OWNER, id: "m_1", channel: "direct", fixedText: "Hi", instructions: "", text: "" },
+    await expect(leads().findById("l_best")).resolves.toMatchObject({
+      status: "new",
+      statusChangedAt: hoursAgo(2),
+      updatedAt: now,
     });
-
-    await expect(take()).resolves.toEqual(["l_new"]);
+    await expect(leads().findById("l_ready")).resolves.toEqual(ready);
   });
 
   it("waits as long again as the lead had waited at its last try, however old the lead is", async () => {
@@ -400,26 +407,6 @@ describe("LeadRepository.takeWithoutMessage on D1", () => {
     await seedOwnLead("l_early", { ...old, statusChangedAt: hoursAgo(17) });
 
     await expect(take()).resolves.toEqual(["l_due"]);
-  });
-
-  it("takes a lead tried before the provider answered again at once, and only once", async () => {
-    await seedOwnLead("l_refused", { statusChangedAt: hoursAgo(9), updatedAt: hoursAgo(1) });
-    await seedOwnLead("l_after", { statusChangedAt: hoursAgo(9), updatedAt: hoursAgo(0.4) });
-
-    await expect(take(10, hoursAgo(0.5))).resolves.toEqual(["l_refused"]);
-    await expect(take(10, hoursAgo(0.5))).resolves.toEqual([]);
-  });
-
-  it("takes the lead tried longest ago to try one, whatever its score, and the next one after it", async () => {
-    await seedOwnLead("l_best", { topScore: 90, updatedAt: hoursAgo(1) });
-    await seedOwnLead("l_oldest", { topScore: 60, updatedAt: hoursAgo(2) });
-    await seedOwnLead("l_fresh", { updatedAt: hoursAgo(0.1) });
-    const takeOne = async () =>
-      leads().takeLongestWithoutTry({ now, untouchedSince: hoursAgo(0.25) });
-
-    await expect(takeOne()).resolves.toMatchObject({ id: "l_oldest" });
-    await expect(takeOne()).resolves.toMatchObject({ id: "l_best" });
-    await expect(takeOne()).resolves.toBeNull();
   });
 });
 
