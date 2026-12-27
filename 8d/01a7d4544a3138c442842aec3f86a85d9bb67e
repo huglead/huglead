@@ -1,0 +1,23 @@
+package.json
+  s_c8ce0f90135e56::t_4dc812a1a0c8d2 3
+packages/shared/src/changelog/2026-12-27-open-and-send.ts
+  s_c8ce0f90135e56::t_011fe329b26665 1-16
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_8f34e4bb376f7b 12,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d01a7d4544a3138c442842aec3f86a85d9bb67e",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
