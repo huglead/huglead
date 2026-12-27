@@ -1,15 +1,14 @@
 import type { ProfileDraftDto } from "@huglead/shared/dtos";
-import { hashKey } from "@tanstack/react-query";
-import { CompanyProfileFormSchema, type CompanyProfileFormValues } from "./company-profile-form";
+import type { CompanyProfileFormValues } from "./company-profile-form";
+import { suggestionNote, type SuggestionOutcome } from "./suggestion-note";
 
-type WrittenDraft = Extract<ProfileDraftDto, { status: "written" }>["draft"];
+export type WrittenDraft = Extract<ProfileDraftDto, { status: "written" }>["draft"];
 
 export type ProfileDraftRefusal = Extract<ProfileDraftDto, { status: "refused" }>["reason"];
 
-export type DraftedFields = Pick<
-  CompanyProfileFormValues,
-  "description" | "industry" | "keyFeatures" | "socialProof"
->;
+export const draftedFields = ["description", "industry", "keyFeatures", "socialProof"] as const;
+
+export type DraftedFields = Pick<CompanyProfileFormValues, (typeof draftedFields)[number]>;
 
 const profileDraftRefusalText: Readonly<Record<ProfileDraftRefusal, string>> = {
   limit_reached: "You've reached today's limit. Try again tomorrow, or write it yourself.",
@@ -44,52 +43,29 @@ export function profileDraftNote({ host, isUnread, isWriting, refusal }: Profile
     : { isProblem: true, text: profileDraftRefusalText[refusal] };
 }
 
-export function draftedFields(before: DraftedFields, draft: WrittenDraft): DraftedFields {
-  return {
-    description: draft.description,
-    industry: draft.industry,
-    keyFeatures: draft.keyFeatures.length === 0 ? before.keyFeatures : draft.keyFeatures,
-    socialProof: draft.socialProof.length === 0 ? before.socialProof : draft.socialProof,
-  };
-}
-
-export function isSameDraft(left: DraftedFields, right: DraftedFields): boolean {
-  return hashKey([left]) === hashKey([right]);
-}
-
-// What Undo brings back: what was typed, or what is stored where that can't be saved.
-export function fieldsToKeep(typed: DraftedFields, stored: DraftedFields): DraftedFields {
-  const { description, industry, keyFeatures, socialProof } = CompanyProfileFormSchema.shape;
-
-  return {
-    description: description.safeParse(typed.description).data ?? stored.description,
-    industry: industry.safeParse(typed.industry).data ?? stored.industry,
-    keyFeatures: keyFeatures.safeParse(typed.keyFeatures).data ?? stored.keyFeatures,
-    socialProof: socialProof.safeParse(typed.socialProof).data ?? stored.socialProof,
-  };
-}
-
 interface WrittenDraftState {
   host: string;
   isFromWebsite: boolean;
+  // Whether the description waits for "Start finding leads".
   isHeld: boolean;
-  isSaved: boolean;
+  outcome: SuggestionOutcome;
 }
 
 export function writtenDraftNote({
   host,
   isFromWebsite,
   isHeld,
-  isSaved,
+  outcome,
 }: WrittenDraftState): string {
   const source = isFromWebsite
     ? `Written from ${host}`
     : `Huglead couldn't read ${host}, so this is written from your description`;
   const state = isHeld
     ? ". Check the description, then start finding leads below."
-    : isSaved
+    : outcome.isSaved
       ? " and saved."
       : ".";
+  const undo = outcome.filled === 0 ? "" : " Undo brings back what you had.";
 
-  return `${source}${state} Undo brings back what you had.`;
+  return suggestionNote(outcome, `${source}${state}${undo}`);
 }

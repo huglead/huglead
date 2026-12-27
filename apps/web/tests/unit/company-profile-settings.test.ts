@@ -10,6 +10,7 @@ import {
   buttonNamed,
   clickWithMouse,
   inputNamed,
+  leaveField,
   mount,
   typeInto,
   unmountAll,
@@ -61,6 +62,7 @@ const DRAFT = {
 const FAILED = "Couldn't save your changes";
 const LONG = time.ONE_HOUR;
 const DESCRIPTION = "company-description";
+const INDUSTRY = "company-industry";
 const KEY_FEATURES = "company-key-features";
 const NAME = "company-name";
 const SOCIAL_PROOF = "company-social-proof";
@@ -74,6 +76,7 @@ interface OpenOptions {
   answers?: Answers;
   isLapsed?: boolean;
   product?: ProductDto;
+  saveMs?: number;
 }
 
 interface SettingsProps {
@@ -93,15 +96,24 @@ function Settings({ isLapsed }: Readonly<SettingsProps>) {
       });
 }
 
-function openSettings({ answers = {}, isLapsed = false, product = PRODUCT }: OpenOptions = {}) {
-  const api = createProductApi(product, {
-    "PATCH product": storeChanges,
-    "POST profile-draft": async () => ({
-      draft: { ...DRAFT, fromWebsite: true },
-      status: "written",
-    }),
-    ...answers,
-  });
+function openSettings({
+  answers = {},
+  isLapsed = false,
+  product = PRODUCT,
+  saveMs,
+}: OpenOptions = {}) {
+  const api = createProductApi(
+    product,
+    {
+      "PATCH product": storeChanges,
+      "POST profile-draft": async () => ({
+        draft: { ...DRAFT, fromWebsite: true },
+        status: "written",
+      }),
+      ...answers,
+    },
+    saveMs,
+  );
   const page = createElement(ActiveOrganizationProvider, {
     children: createElement(Settings, { isLapsed }),
     organization: ORGANIZATION,
@@ -147,15 +159,6 @@ function field(id: string): HTMLInputElement | HTMLTextAreaElement {
   throw new Error(`No field "${id}"`);
 }
 
-async function leaveField(): Promise<void> {
-  act(() => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-  });
-  await wait(0);
-}
-
 async function press(name: string): Promise<void> {
   await clickWithMouse(buttonNamed(name));
   await wait(0);
@@ -169,6 +172,21 @@ async function storeElsewhere(
   const next = productFixture({ ...api.stored(), ...changes });
   await Promise.all([api.store(next), vi.advanceTimersByTimeAsync(0)]);
   await wait(0);
+}
+
+function rowsOf(name: string): string[] {
+  return [...document.querySelectorAll<HTMLInputElement>(`input[aria-label^="${name}"]`)].map(
+    ({ value }) => value,
+  );
+}
+
+function shownValues(): Record<string, string | string[]> {
+  return {
+    description: field(DESCRIPTION).value,
+    industry: document.getElementById(INDUSTRY)?.textContent ?? "",
+    keyFeatures: rowsOf("Edit key feature"),
+    socialProof: rowsOf("Edit social proof"),
+  };
 }
 
 function pageText(): string {
@@ -327,17 +345,6 @@ describe("writing the profile from the website", () => {
     }
   });
 
-  it("offers no Undo when a list was stored together with what somebody else had added", async () => {
-    const api = openSettings();
-    api.editElsewhere({ keyFeatures: ["Reminders", "Added by an agent"] });
-
-    await press(WRITE);
-    await wait(LONG);
-
-    expect(api.stored()?.keyFeatures).toContain("Added by an agent");
-    expect(pageText()).not.toContain("Undo");
-  });
-
   it("doesn't say that it is saved when a part of it isn't", async () => {
     const answer: Answers[string] = (body, search, stored) =>
       "description" in Object(body)
@@ -376,6 +383,358 @@ describe("writing the profile from the website", () => {
     expect(field(DESCRIPTION).value).toBe(PRODUCT.description);
     expect(field(DESCRIPTION).matches(":disabled")).toBe(false);
     expect(api.saves()).toEqual([]);
+  });
+});
+
+const KEPT = "Fields changed meanwhile stay as they are.";
+const NOTHING_NOTE = `Nothing was filled in. ${KEPT}`;
+const SLOW_MS = 300;
+
+type Heard = "heard of it" | "not heard of it yet";
+
+// The user has asked, and the text is still being written.
+async function askToWrite(options: OpenOptions = {}) {
+  const written = Promise.withResolvers<unknown>();
+  const api = openSettings({
+    answers: { "POST profile-draft": () => written.promise },
+    ...options,
+  });
+
+  return {
+    answer: async (draft: Partial<typeof DRAFT> = {}) => {
+      written.resolve({ draft: { ...DRAFT, ...draft, fromWebsite: true }, status: "written" });
+      await wait(0);
+      await wait(0);
+    },
+    api,
+    // Others store it, and the page has heard of that or not.
+    storeTheirs: async (heard: Heard, theirs: Partial<typeof DRAFT>) => {
+      if (heard === "heard of it") {
+        await storeElsewhere(api, theirs);
+      } else {
+        api.editElsewhere(theirs);
+      }
+    },
+  };
+}
+
+// It takes up to a minute, and others go on meanwhile.
+describe.each<[Heard]>([["heard of it"], ["not heard of it yet"]])(
+  "a change that somebody else stores while the website is read, and the page has %s",
+  (heard) => {
+    it.each<[string, Partial<typeof DRAFT>]>([
+      ["a description", { description: "Reminds late payers in Spain." }],
+      ["an industry", { industry: "Finance" }],
+      ["a key feature next to ours", { keyFeatures: ["Reminders", "Theirs"] }],
+      ["one key feature less", { keyFeatures: ["Invoices"] }],
+      ["social proof", { socialProof: ["Used by 12 friends"] }],
+      [
+        "several at once",
+        { description: "Reminds late payers in Spain.", keyFeatures: ["Reminders", "Theirs"] },
+      ],
+    ])("stays: %s, and Undo leaves it alone", async (_case, theirs) => {
+      const product = { ...PRODUCT, keyFeatures: ["Reminders", "Invoices"] };
+      const { answer, api, storeTheirs } = await askToWrite({ product });
+      await press(WRITE);
+      await storeTheirs(heard, theirs);
+
+      await answer();
+      await wait(LONG);
+
+      expect(api.stored()).toEqual({ ...product, ...DRAFT, ...theirs });
+      expect(pageText()).toContain(`${SAVED_NOTE} ${KEPT}`);
+      for (const [name, value] of Object.entries({ ...DRAFT, ...theirs })) {
+        expect(shownValues()[name], name).toEqual(value);
+      }
+
+      await press("Undo");
+      await wait(LONG);
+
+      expect(api.stored()).toEqual({ ...product, ...theirs });
+      expect(pageText()).not.toContain(KEPT);
+      expect(isUnsaved()).toBe(false);
+    });
+
+    it("stays in all four fields: nothing is stored, there is no Undo, and it can be written again", async () => {
+      const theirs = {
+        description: "Reminds late payers in Spain.",
+        industry: "Finance",
+        keyFeatures: ["Theirs"],
+        socialProof: ["Used by 12 friends"],
+      };
+      const { answer, api, storeTheirs } = await askToWrite();
+      await press(WRITE);
+      await storeTheirs(heard, theirs);
+
+      await answer();
+      await wait(LONG);
+
+      expect(api.saves()).toEqual([]);
+      expect(api.stored()).toEqual({ ...PRODUCT, ...theirs });
+      expect(pageText()).toContain(NOTHING_NOTE);
+      expect(pageText()).not.toContain("Written from");
+      expect(() => buttonNamed("Undo")).toThrow();
+
+      await press(WRITE);
+      await wait(LONG);
+      expect(api.stored()).toMatchObject(DRAFT);
+      expect(pageText()).toContain(SAVED_NOTE);
+      expect(pageText()).not.toContain(KEPT);
+    });
+
+    it("stays when the user had emptied the field to have it written", async () => {
+      const { answer, api, storeTheirs } = await askToWrite();
+      typeInto(field(DESCRIPTION), " ");
+      await press(WRITE);
+      await storeTheirs(heard, { description: "Reminds late payers in Spain." });
+
+      await answer();
+      await wait(LONG);
+
+      expect(api.stored()).toEqual({
+        ...PRODUCT,
+        ...DRAFT,
+        description: "Reminds late payers in Spain.",
+      });
+    });
+
+    it("stays next to a first description that waits for the button, which nothing sends", async () => {
+      const { answer, api, storeTheirs } = await askToWrite({ product: UNDESCRIBED });
+      typeInto(field(DESCRIPTION), "Reminds late");
+      await press(WRITE);
+      await storeTheirs(heard, { description: "Theirs." });
+
+      await answer();
+      await storeElsewhere(api, { status: "ready" });
+      await wait(LONG);
+
+      expect(field(DESCRIPTION).value, "what was typed is not lost").toBe("Reminds late");
+      expect(pageText()).toContain("Another description was saved");
+      expect(pageText()).toContain(KEPT);
+      expect(isUnsaved()).toBe(true);
+      expect(api.stored()).toMatchObject({ ...DRAFT, description: "Theirs." });
+
+      await press("Undo");
+      await wait(LONG);
+      expect(field(DESCRIPTION).value).toBe("Reminds late");
+      expect(api.stored()).toMatchObject({ description: "Theirs.", industry: null });
+      expect(api.saves()).not.toContainEqual(
+        expect.objectContaining({ description: expect.anything() }),
+      );
+    });
+  },
+);
+
+it("keeps a feature of theirs in the list that the user had emptied when the website was asked", async () => {
+  const { answer, api } = await askToWrite();
+  await press("Remove key feature 1");
+  await storeElsewhere(api, { keyFeatures: ["Reminders", "Theirs"] });
+  await press(WRITE);
+  api.editElsewhere({ keyFeatures: ["Reminders", "Theirs", "Newer"] });
+  await answer();
+  await wait(LONG);
+  expect(rowsOf("Edit key feature"), "it stays emptied").toEqual([]);
+
+  typeInto(inputNamed("Add key feature"), "Mine");
+  await leaveField();
+
+  expect(api.stored()?.keyFeatures).toEqual(["Theirs", "Newer", "Mine"]);
+});
+
+describe("Undo of what was written from the website", () => {
+  it("leaves alone what somebody else stored since, before the page has heard of it", async () => {
+    const theirs = {
+      description: "Reminds late payers in Spain.",
+      keyFeatures: ["Automatic reminders", "Theirs"],
+    };
+    const api = openSettings();
+    await press(WRITE);
+    await wait(LONG);
+    api.editElsewhere(theirs);
+
+    await press("Undo");
+    await wait(LONG);
+
+    expect(api.stored()).toEqual({
+      ...PRODUCT,
+      description: theirs.description,
+      keyFeatures: ["Theirs", "Reminders"],
+    });
+    expect(field(DESCRIPTION).value).toBe(theirs.description);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("takes back what is still being saved, and nothing that somebody else was first with", async () => {
+    const theirs = { industry: "Finance", keyFeatures: ["Theirs"] };
+    const api = openSettings({ saveMs: SLOW_MS });
+    await press(WRITE);
+    api.editElsewhere(theirs);
+    await wait(SLOW_MS + 1);
+
+    await press("Undo");
+    await wait(LONG);
+
+    expect(api.stored()).toEqual({ ...PRODUCT, ...theirs });
+    expect(shownValues()).toMatchObject({
+      description: PRODUCT.description,
+      ...theirs,
+      socialProof: [],
+    });
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("brings back what was typed right before, also while that is still being saved", async () => {
+    const { answer, api } = await askToWrite({ saveMs: SLOW_MS });
+    typeInto(field(DESCRIPTION), "Reminds everyone. ");
+    await press(WRITE);
+    await answer();
+    await wait(LONG);
+    expect(api.stored()).toMatchObject(DRAFT);
+    expect(pageText()).toContain(SAVED_NOTE);
+    expect(pageText()).not.toContain(KEPT);
+
+    await press("Undo");
+    await wait(LONG);
+
+    expect(api.stored()).toEqual({ ...PRODUCT, description: "Reminds everyone." });
+  });
+
+  it("brings back a first description that was typed and not sent, and still doesn't send it", async () => {
+    const { answer, api } = await askToWrite({ product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), "Reminds late");
+    await press(WRITE);
+    await answer();
+    await wait(LONG);
+    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
+    expect(pageText()).toContain("Check the description, then start finding leads below.");
+
+    await press("Undo");
+    await wait(LONG);
+
+    expect(field(DESCRIPTION).value).toBe("Reminds late");
+    expect(api.stored()).toEqual(UNDESCRIBED);
+    expect(isUnsaved()).toBe(true);
+
+    await storeElsewhere(api, { description: "Theirs.", status: "ready" });
+    await wait(LONG);
+    expect(field(DESCRIPTION).value, "it is the user's own again").toBe("Reminds late");
+    expect(pageText()).toContain("Another description was saved");
+    expect(api.saves().filter((saved) => "description" in Object(saved))).toEqual([]);
+  });
+});
+
+// Asking tries it once more, because it is lost when the text takes its place.
+describe("the user's own text that could not be saved when the website is asked for", () => {
+  const MINE = "Reminds everyone.";
+
+  async function askWithFailedText(failures: number) {
+    const answer = vi.fn<Answers[string]>(storeChanges);
+    Array.from({ length: failures }).forEach(() => answer.mockResolvedValueOnce(undefined));
+    const api = openSettings({ answers: { "PATCH product": answer } });
+    typeInto(field(DESCRIPTION), MINE);
+    await leaveField();
+    expect(pageText()).toContain(FAILED);
+
+    await press(WRITE);
+    await wait(LONG);
+
+    return api;
+  }
+
+  it("makes way once it is stored, and Undo brings it back", async () => {
+    const api = await askWithFailedText(1);
+    expect(api.stored()).toMatchObject(DRAFT);
+    expect(pageText()).toContain(SAVED_NOTE);
+    expect(pageText()).not.toContain(KEPT);
+
+    await press("Undo");
+    await wait(LONG);
+    expect(api.stored()).toEqual({ ...PRODUCT, description: MINE });
+  });
+
+  it("stays with its reason when it still can't be, and Undo leaves it alone", async () => {
+    const api = await askWithFailedText(2);
+    expect(api.stored()).toEqual({ ...PRODUCT, ...DRAFT, description: PRODUCT.description });
+    expect(field(DESCRIPTION).value).toBe(MINE);
+    expect(pageText()).toContain(FAILED);
+    expect(pageText()).toContain(KEPT);
+
+    await press("Undo");
+    await wait(LONG);
+    expect(field(DESCRIPTION).value).toBe(MINE);
+    expect(api.stored()).toEqual(PRODUCT);
+    expect(isUnsaved()).toBe(true);
+  });
+});
+
+describe("the note about what was written from the website", () => {
+  it("does not call a field changed meanwhile that already said the same, or that the website says nothing about", async () => {
+    const socialProof = ["Used by 12 friends"];
+    const { answer, api } = await askToWrite({ product: { ...PRODUCT, socialProof } });
+    await press(WRITE);
+    await answer({ industry: "Software", socialProof: [] });
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([
+      { description: DRAFT.description },
+      { keyFeatures: DRAFT.keyFeatures },
+    ]);
+    expect(shownValues()).toMatchObject({ socialProof });
+    expect(pageText()).toContain(SAVED_NOTE);
+    expect(pageText()).not.toContain(KEPT);
+  });
+
+  it("does not call a first description saved that still waits, also once the product needs none", async () => {
+    const { answer, api } = await askToWrite({ product: UNDESCRIBED });
+    await press(WRITE);
+    await storeElsewhere(api, { status: "ready" });
+
+    await answer();
+    await wait(LONG);
+
+    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
+    expect(api.stored()).toMatchObject({ ...DRAFT, description: null });
+    expect(pageText()).toContain("Undo");
+    expect(pageText()).not.toContain("and saved");
+    expect(isUnsaved()).toBe(true);
+  });
+
+  it("gives way on Try again to what somebody stored since the save failed", async () => {
+    let isDown = true;
+    const api = openSettings({
+      answers: {
+        "PATCH product": (body, search, stored) =>
+          isDown && "description" in Object(body)
+            ? Promise.resolve(undefined)
+            : storeChanges(body, search, stored),
+      },
+    });
+    await press(WRITE);
+    await wait(LONG);
+    expect(pageText()).not.toContain("and saved");
+    expect(pageText()).not.toContain(KEPT);
+
+    isDown = false;
+    api.editElsewhere({ description: "Reminds late payers in Spain." });
+    await press("Try again");
+    await wait(LONG);
+
+    expect(api.stored()).toEqual({
+      ...PRODUCT,
+      ...DRAFT,
+      description: "Reminds late payers in Spain.",
+    });
+    expect(pageText()).toContain(`${SAVED_NOTE} ${KEPT}`);
+  });
+
+  it("is written into the store only as far as nobody was first, also after the page was left", async () => {
+    const api = openSettings({ saveMs: SLOW_MS });
+    await press(WRITE);
+    api.editElsewhere({ industry: "Finance" });
+    act(unmountAll);
+    await wait(LONG);
+
+    expect(api.stored()).toEqual({ ...PRODUCT, ...DRAFT, industry: "Finance" });
   });
 });
 
@@ -461,26 +820,6 @@ describe("the first description", () => {
     await wait(LONG);
     expect(field(DESCRIPTION).value).toBe("");
     expect(api.stored()).toMatchObject({ description: null, industry: null, keyFeatures: [] });
-    expect(isUnsaved()).toBe(false);
-  });
-
-  it("stays after a failure, and goes out again with Try again or the button", async () => {
-    const answer = vi
-      .fn<Answers[string]>(storeChanges)
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(undefined);
-    const api = openSettings({ answers: { "PATCH product": answer }, product: UNDESCRIBED });
-    typeInto(field(DESCRIPTION), "Reminds late payers.");
-
-    await press(START);
-    expect(field(DESCRIPTION).value).toBe("Reminds late payers.");
-    expect(pageText()).toContain(FAILED);
-    await press("Try again");
-    expect(pageText()).toContain(FAILED);
-    await press(START);
-
-    expect(api.stored()?.description).toBe("Reminds late payers.");
-    expect(api.saves()).toHaveLength(3);
     expect(isUnsaved()).toBe(false);
   });
 
@@ -584,29 +923,5 @@ describe("the first description, when somebody else saves one meanwhile", () => 
     await press(SAVE_MINE);
     expect(api.saves()).toEqual([{ description: MINE }]);
     expect(buttonNamed("Save description").getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("also holds what the website gave, and Undo goes", async () => {
-    const written = Promise.withResolvers<unknown>();
-    const api = openSettings({
-      answers: { "POST profile-draft": () => written.promise },
-      product: UNDESCRIBED,
-    });
-    await press(WRITE);
-    await storeElsewhere(api, { description: THEIRS, status: "ready" });
-
-    written.resolve({
-      draft: { ...DRAFT, description: MINE, fromWebsite: true },
-      status: "written",
-    });
-    await wait(LONG);
-    expect(field(DESCRIPTION).value).toBe(MINE);
-    expect(api.stored()?.description).toBe(THEIRS);
-    expect(pageText()).toContain(SAVE_MINE);
-    expect(pageText()).not.toContain("and saved");
-
-    await storeElsewhere(api, { description: "And another one." });
-    expect(pageText()).not.toContain("Undo");
-    expect(api.saves()).not.toContainEqual({ description: MINE });
   });
 });

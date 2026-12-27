@@ -1,16 +1,9 @@
 "use client";
 
 import { Button } from "@huglead/ui";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useCompanyProfileFields } from "../../../hooks/useCompanyProfileFields";
-import { useProfileDraft } from "../../../hooks/useProfileDraft";
-import { toCompanyProfileFormValues } from "../../../lib/company-profile-form";
-import {
-  draftedFields,
-  fieldsToKeep,
-  isSameDraft,
-  type DraftedFields,
-} from "../../../lib/profile-draft";
+import { useWrittenProfile } from "../../../hooks/useWrittenProfile";
 import { finishSaves } from "../../../lib/unsaved-changes";
 import { AccountSection } from "../../account/AccountSection";
 import { AutosaveField, autosavedRows, savesOnEnter } from "../../forms/AutosaveField";
@@ -27,82 +20,27 @@ import {
 import { ProfileDraftPanel } from "./ProfileDraftPanel";
 import { UnsentDescriptionNote } from "./UnsentDescriptionNote";
 
-interface WrittenProfile {
-  before: DraftedFields;
-  written: DraftedFields;
-}
-
 export function CompanyProfileForm({
   canManage,
   isLapsed,
   organizationId,
   product,
 }: Readonly<ProductSection>) {
-  const [undoable, setUndoable] = useState<WrittenProfile | null>(null);
   const descriptionRef = useRef<HTMLElement>(null);
-  const { data: answer, isError, isPending: isWriting, mutate } = useProfileDraft(organizationId);
   const { drafted, name } = useCompanyProfileFields(organizationId, product);
-
-  const refusal = answer?.status === "refused" ? answer.reason : isError ? "unavailable" : null;
   const isDescribed = product.status !== "needs_description";
+  const profile = useWrittenProfile({ isDescribed, organizationId, savers: drafted });
+
   const { description, industry } = drafted;
-  const canStart = description.isHeld || description.retry !== null;
   const isUnsent =
     description.isHeld &&
     description.status !== "saving" &&
     (isDescribed || description.isOvertaken);
-  const shown: DraftedFields = {
-    description: description.value,
-    industry: industry.value,
-    keyFeatures: drafted.keyFeatures.value,
-    socialProof: drafted.socialProof.value,
-  };
-
-  // Undo would take back what anybody changed since, so it goes with the first change.
-  if (
-    undoable !== null &&
-    (!isSameDraft(shown, undoable.written) ||
-      Object.values(drafted).some(({ isOvertaken }) => isOvertaken))
-  ) {
-    setUndoable(null);
-  }
-
-  const fill = (values: DraftedFields, isHeld = false) => {
-    description.fill(values.description, isHeld);
-    industry.fill(values.industry);
-    drafted.keyFeatures.fill(values.keyFeatures);
-    drafted.socialProof.fill(values.socialProof);
-  };
-
-  const handleWrite = () => {
-    if (isWriting) {
-      return;
-    }
-
-    const before = fieldsToKeep(shown, toCompanyProfileFormValues(product));
-
-    mutate(
-      { description: shown.description.trim() === "" ? null : shown.description },
-      {
-        onSuccess: (outcome) => {
-          if (outcome.status === "written") {
-            const written = draftedFields(before, outcome.draft);
-            setUndoable({ before, written });
-            fill(written, !isDescribed);
-          }
-        },
-      },
-    );
-  };
-
-  const handleUndo = (before: DraftedFields) => {
-    setUndoable(null);
-    fill(before);
-  };
+  const startsWithDescription = !isDescribed && !isUnsent;
 
   // Once the build runs, the other fields can't be saved, so they go first.
   const handleStart = () => {
-    if (canStart) {
+    if (description.isHeld) {
       void finishSaves();
       description.submit();
     }
@@ -123,22 +61,15 @@ export function CompanyProfileForm({
     <>
       {canManage && !isLapsed ? (
         <ProfileDraftPanel
-          isFromWebsite={answer?.status === "written" && answer.draft.fromWebsite}
-          isHeld={!isDescribed}
+          isHeld={startsWithDescription}
           isMissing={product.description === null && description.value === ""}
-          isSaved={Object.values(drafted).every(
-            ({ error, isHeld, status }) => error === null && !isHeld && status !== "saving",
-          )}
           isUnread={product.isWebsiteUnread}
-          isWriting={isWriting}
-          onUndo={undoable === null ? null : () => handleUndo(undoable.before)}
-          onWrite={handleWrite}
-          refusal={refusal}
+          profile={profile}
           website={product.website}
         />
       ) : null}
 
-      <ProductSettingsFields canManage={canManage} isLocked={isWriting}>
+      <ProductSettingsFields canManage={canManage} isLocked={profile.isWriting}>
         <AccountSection
           description="Huglead scores leads and writes messages with this."
           title="What you sell"
@@ -168,8 +99,8 @@ export function CompanyProfileForm({
               saved={product.description}
             />
           ) : null}
-          {canManage && !isDescribed && !isUnsent ? (
-            <Button className="self-start" onClick={handleStart} softDisabled={!canStart}>
+          {canManage && startsWithDescription ? (
+            <Button className="self-start" onClick={handleStart} softDisabled={!description.isHeld}>
               {isLapsed ? "Save description" : "Start finding leads"}
             </Button>
           ) : null}

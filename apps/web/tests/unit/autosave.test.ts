@@ -69,11 +69,16 @@ function openField({
   waitMs = autosaveWait.choice,
 }: OpenOptions = {}) {
   const onFailedAfterLeaving = vi.fn<() => void>();
+  let latest = savedValue;
   let input: FieldSaverInput<string> = {
     failureText: () => FAILURE,
     isHeld,
     onFailedAfterLeaving,
-    save,
+    save: async (value, toStore) => {
+      const stored = toStore === null ? value : toStore(latest);
+      latest = stored === null ? latest : await save(stored);
+      return latest;
+    },
     savedValue,
     scope,
     validate: check,
@@ -86,7 +91,7 @@ function openField({
   return {
     change: (value: string, ownWaitMs?: number | null) => field.change(value, ownWaitMs),
     enter: () => field.flush(),
-    fill: (value: string, isHeld?: boolean) => field.fill(value, isHeld),
+    fill: (value: string) => field.fill(value),
     hold: () => {
       input = { ...input, isHeld: true };
       field.update(input);
@@ -96,11 +101,17 @@ function openField({
     onFailedAfterLeaving,
     // Others stored something, or nothing, and with it the reason to hold a value is gone.
     release: (stored = savedValue) => {
+      latest = stored;
       input = { ...input, isHeld: false };
       field.update({ ...input, savedValue: stored });
     },
-    store: (stored: string) => field.update({ ...input, savedValue: stored }),
+    store: (stored: string) => {
+      latest = stored;
+      field.update({ ...input, savedValue: stored });
+    },
     submit: () => field.submit(),
+    suggest: (value: string, over: string, isHeld?: boolean) => field.suggest(value, over, isHeld),
+    suggestion: () => field.store.getState().suggestion,
     value: () => field.store.getState().draft,
     view: () => fieldView(field.store.getState(), input),
   };
@@ -489,7 +500,7 @@ describe("a held value", () => {
     expect(field.view().isHeld).toBe(true);
   });
 
-  it("goes out once on submit, and again on trying again after a failure", async () => {
+  it("goes out once for each submit, and is held again after a failure", async () => {
     const field = openField({ isHeld: true });
     field.change("b");
 
@@ -498,9 +509,21 @@ describe("a held value", () => {
     await wait(0);
     expect(field.view()).toMatchObject({ isHeld: false, isUnsaved: false, status: "saving" });
     await request(0).fail(REFUSED);
-    expect(field.view().error).toBe(FAILURE);
+    field.leave();
     void field.enter();
+    await wait(LONG);
+    expect(field.view(), "it offers no other way to try again").toMatchObject({
+      error: FAILURE,
+      isFailed: false,
+      isHeld: true,
+      isUnsaved: true,
+      status: "idle",
+    });
+    expect(sent()).toEqual(["b"]);
+
+    field.submit();
     await wait(0);
+    expect(field.view().error).toBeNull();
     await request(1).succeed();
     await wait(LONG);
 
@@ -680,15 +703,72 @@ describe("a held value, once there is no reason to hold it any more", () => {
     expect(sent()).toEqual(["theirs, edited"]);
   });
 
-  it("holds a value that was asked for before, and comes only now", async () => {
+  it("holds a suggestion that was asked for before, and comes only now", async () => {
     const field = openField({ isHeld: true, savedValue: "" });
-    field.release("theirs");
+    field.release("");
 
-    field.fill("written for the user", true);
+    field.suggest("written for the user", "", true);
     await wait(LONG);
 
+    expect(field.value()).toBe("written for the user");
     expect(sent()).toEqual([]);
     expect(field.view().isHeld).toBe(true);
+  });
+
+  it("never sends a suggestion without a submit, nor loses what was typed before it", async () => {
+    const happening = fc.oneof(
+      fc.record({
+        kind: fc.constantFrom("release" as const, "store" as const),
+        value: fc.constantFrom("", "t1", "t2"),
+      }),
+      fc.constantFrom({ kind: "suggest" as const }, { kind: "undo" as const }),
+      fc.record({
+        kind: fc.constant("out" as const),
+        way: fc.constantFrom(...WAYS_OUT.slice(0, 4)),
+      }),
+    );
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom("", "typed"),
+        fc.array(happening, { maxLength: 20 }),
+        async (typed, happenings) => {
+          const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+          field.change(typed);
+          field.leave();
+
+          for (const [index, taken] of happenings.entries()) {
+            const isTaken = field.suggestion() === "taken";
+
+            // The page offers one or the other.
+            if (taken.kind === "suggest") {
+              if (!isTaken) {
+                field.suggest(`written ${String(index)}`, typed, true);
+              }
+            } else if (taken.kind === "undo") {
+              if (isTaken) {
+                field.fill(typed);
+              }
+            } else if (taken.kind === "out") {
+              void taken.way[1](field);
+            } else {
+              field[taken.kind](taken.value);
+            }
+
+            await wait(0);
+          }
+
+          field.release("theirs");
+          await wait(LONG);
+
+          expect(sent()).toEqual([]);
+          expect(field.value()).toBe(typed || "theirs");
+          expect(field.view().isUnsaved).toBe(typed !== "");
+          field.leavePage();
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 
   it("never goes out and never gets lost without a submit, whatever happens in which order", async () => {

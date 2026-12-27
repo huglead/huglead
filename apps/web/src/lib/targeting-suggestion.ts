@@ -1,4 +1,5 @@
 import type { ProductDto, TargetingDraftDto } from "@huglead/shared/dtos";
+import { suggestionNote, type SuggestionOutcome } from "./suggestion-note";
 import { hasTargets, storedTargeting, type Targets } from "./targeting-draft";
 
 type RefusedDraft = Extract<TargetingDraftDto, { status: "refused" }>;
@@ -17,22 +18,11 @@ export const targetingSuggestionRefusalText: Readonly<Record<TargetingSuggestion
     unavailable: "That didn't work, and nothing was changed. Try again in a few minutes.",
   };
 
-interface FilledTargets {
-  // How many fields took what was suggested for them, and for how many there was something.
-  filled: number;
-  isSaved: boolean;
-  suggested: number;
-}
-
-export function filledTargetsNote({ filled, isSaved, suggested }: FilledTargets): string {
-  const rest = "Fields changed meanwhile stay as they are.";
-
-  if (filled === 0) {
-    return `Nothing was filled in. ${rest}`;
-  }
-
-  const note = isSaved ? "Suggested from your profile and saved." : "Suggested from your profile.";
-  return filled === suggested ? note : `${note} ${rest}`;
+export function filledTargetsNote(outcome: SuggestionOutcome): string {
+  return suggestionNote(
+    outcome,
+    outcome.isSaved ? "Suggested from your profile and saved." : "Suggested from your profile.",
+  );
 }
 
 export function toTargetingSuggestion(answer: TargetingDraftDto): TargetingSuggestion {

@@ -9,13 +9,10 @@ import type { DraftedFields } from "../lib/profile-draft";
 import { useActiveOrganization } from "../providers/ActiveOrganizationProvider";
 import { checkWithSchema, type Autosave } from "./useAutosave";
 import { useProductField } from "./useProductField";
-
-type DraftedFieldSavers = {
-  readonly [Field in keyof DraftedFields]: Autosave<DraftedFields[Field]>;
-};
+import type { FieldSavers } from "./useSuggestedFields";
 
 interface CompanyProfileFieldSavers {
-  drafted: DraftedFieldSavers;
+  drafted: FieldSavers<DraftedFields>;
   name: Autosave<string>;
 }
 

@@ -1,94 +1,32 @@
-import { productLimits } from "@huglead/shared/constants";
 import { describe, expect, it } from "vitest";
-import {
-  draftedFields,
-  fieldsToKeep,
-  profileDraftNote,
-  writtenDraftNote,
-} from "../../src/lib/profile-draft";
-
-const HELD = {
-  description: "We do invoices",
-  industry: "",
-  keyFeatures: ["Typed by hand"],
-  socialProof: ["Used by 12 friends"],
-};
-
-describe("draftedFields", () => {
-  it("replaces the four fields with the draft", () => {
-    const draft = {
-      description: "Reminds late payers for small studios.",
-      industry: "Software",
-      keyFeatures: ["Automatic reminders"],
-      socialProof: ["500 studios"],
-    };
-
-    expect(draftedFields(HELD, { ...draft, fromWebsite: true })).toEqual(draft);
-  });
-
-  it("keeps a list the website says nothing about", () => {
-    const draft = {
-      description: "Reminds late payers for small studios.",
-      industry: "Software",
-      keyFeatures: [],
-      socialProof: [],
-    };
-
-    expect(draftedFields(HELD, { ...draft, fromWebsite: true })).toEqual({
-      ...draft,
-      keyFeatures: HELD.keyFeatures,
-      socialProof: HELD.socialProof,
-    });
-  });
-});
-
-describe("fieldsToKeep", () => {
-  const STORED = {
-    description: "Reminds late payers.",
-    industry: "Software",
-    keyFeatures: ["Reminders"],
-    socialProof: [],
-  };
-
-  it("brings back what was typed, as it would have been saved", () => {
-    const typed = {
-      description: " We do invoices ",
-      industry: "Design",
-      keyFeatures: ["Typed by hand", " "],
-      socialProof: ["Used by 12 friends"],
-    };
-
-    expect(fieldsToKeep(typed, STORED)).toEqual({
-      ...typed,
-      description: "We do invoices",
-      keyFeatures: ["Typed by hand"],
-    });
-  });
-
-  it("brings back the stored value where what was typed can't be saved", () => {
-    const typed = {
-      description: " ",
-      industry: "",
-      keyFeatures: [" "],
-      socialProof: ["a".repeat(productLimits.socialProof.ITEM_MAX_LENGTH + 1)],
-    };
-
-    expect(fieldsToKeep(typed, STORED)).toEqual(STORED);
-  });
-
-  it("brings back an empty profile as it was", () => {
-    const nothing = { description: "", industry: "", keyFeatures: [], socialProof: [] };
-
-    expect(fieldsToKeep(nothing, nothing)).toEqual(nothing);
-  });
-});
+import { profileDraftNote, writtenDraftNote } from "../../src/lib/profile-draft";
 
 describe("writtenDraftNote", () => {
-  const written = { host: "acme.example", isFromWebsite: true, isHeld: false, isSaved: true };
+  const outcome = { filled: 4, isSaved: true, kept: 0 };
+  const written = { host: "acme.example", isFromWebsite: true, isHeld: false, outcome };
+  const KEPT = "Fields changed meanwhile stay as they are.";
 
   it("says where the text is from, and that it is saved", () => {
     expect(writtenDraftNote(written)).toBe(
       "Written from acme.example and saved. Undo brings back what you had.",
+    );
+  });
+
+  it("says so when only a part of it was written", () => {
+    expect(writtenDraftNote({ ...written, outcome: { ...outcome, filled: 3, kept: 1 } })).toBe(
+      `Written from acme.example and saved. Undo brings back what you had. ${KEPT}`,
+    );
+  });
+
+  it("says that nothing was written when every field was changed meanwhile", () => {
+    expect(writtenDraftNote({ ...written, outcome: { ...outcome, filled: 0, kept: 4 } })).toBe(
+      `Nothing was filled in. ${KEPT}`,
+    );
+  });
+
+  it("promises no Undo when the profile already said all of it", () => {
+    expect(writtenDraftNote({ ...written, outcome: { ...outcome, filled: 0 } })).toBe(
+      "Written from acme.example and saved.",
     );
   });
 
@@ -100,8 +38,11 @@ describe("writtenDraftNote", () => {
   });
 
   it.each([
-    ["it is still being saved", { isSaved: false }],
-    ["the description waits for the button", { isHeld: true, isSaved: false }],
+    ["it is still being saved", { outcome: { ...outcome, isSaved: false } }],
+    [
+      "the description waits for the button",
+      { isHeld: true, outcome: { ...outcome, isSaved: false } },
+    ],
   ])("never says it is saved while %s", (_case, state) => {
     const note = writtenDraftNote({ ...written, ...state });
 

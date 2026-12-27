@@ -7,6 +7,7 @@ import {
   autosaveWait,
   FieldSaver,
   fieldView,
+  savableValue,
   type FieldSaverInput,
   type Merge,
 } from "../../src/lib/autosave";
@@ -27,9 +28,19 @@ type Step =
   | { kind: "other field"; ms: number }
   | { kind: "wait"; ms: number };
 
+type SharedStep = Exclude<Step, { kind: "add" | "clear" | "remove" }>;
+
+type RewriteStep =
+  | SharedStep
+  | { by: "me" | "them"; kind: "write" }
+  | { kind: "answer" }
+  | { kind: "ask" }
+  | { kind: "undo" };
+
 type SuggestionStep =
-  | Exclude<Step, { kind: "add" | "remove" }>
+  | SharedStep
   | { by: "me" | "them"; kind: "add" }
+  | { kind: "clear" }
   | { index: number; kind: "they remove" }
   | { kind: "suggest" }
   | { kind: "they clear" }
@@ -40,10 +51,18 @@ interface StoredChange {
   value: string[];
 }
 
+interface Asked {
+  // What there was to replace.
+  over: string[];
+  // What others stored since.
+  since: string[];
+}
+
 interface EditedList {
   // Empty means "All".
   hasAll: boolean;
-  merge: Merge<string[]>;
+  // Without it the last write wins, as for a text.
+  merge?: Merge<string[]>;
   start: string[];
 }
 
@@ -57,6 +76,7 @@ const KEYWORDS: EditedList = {
   merge: textListMerge({ itemsName: "keywords", maxItems: 100 }),
   start: START,
 };
+const TEXT: EditedList = { hasAll: false, start: ["s1"] };
 // One entry to start with, so that "All" comes up often.
 const INDUSTRIES: EditedList = {
   hasAll: true,
@@ -81,7 +101,11 @@ function sleep(ms: number): Promise<unknown> {
 
 // One field of a page, and the api behind it that other editors use too. A save reads the list
 // first, and both take their time.
-function openList(waitMs: number | null, { hasAll, merge, start }: EditedList = KEYWORDS) {
+function openList(
+  waitMs: number | null,
+  { hasAll, merge, start }: EditedList = KEYWORDS,
+  isHeld = false,
+) {
   const editors = watchTwoEditors(start, hasAll);
   const saves: StoredChange[] = [];
   const api = {
@@ -100,6 +124,7 @@ function openList(waitMs: number | null, { hasAll, merge, start }: EditedList = 
   };
   const input: FieldSaverInput<string[]> = {
     failureText: () => FAILURE,
+    isHeld,
     merge,
     onFailedAfterLeaving: () => undefined,
     save: async (mine, toStore) => {
@@ -114,7 +139,7 @@ function openList(waitMs: number | null, { hasAll, merge, start }: EditedList = 
       }
 
       const { stored } = api;
-      const value = toStore(stored);
+      const value = toStore === null ? mine : toStore(stored);
       showOnPage(stored);
 
       if (value === null) {
@@ -171,15 +196,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+async function play(
+  { api, field, refresh, saveOtherField }: ReturnType<typeof openList>,
+  step: SharedStep,
+): Promise<void> {
+  if (step.kind === "enter") {
+    void field.flush();
+  } else if (step.kind === "leave") {
+    field.leave();
+  } else if (step.kind === "refresh") {
+    refresh();
+  } else if (step.kind === "next save") {
+    api.answerMs = step.answerMs;
+    api.outcome = step.outcome;
+    api.readMs = step.readMs;
+  } else if (step.kind === "other field") {
+    saveOtherField(step.ms);
+  } else {
+    await wait(step.ms);
+  }
+}
+
 const by = fc.constantFrom<"me" | "them">("me", "them");
 const added = fc.record({ by, kind: fc.constant("add" as const) });
-const sharedStep = fc.oneof(
-  fc.constantFrom<Extract<Step, { kind: "clear" | "enter" | "leave" | "refresh" }>>(
-    { kind: "clear" },
-    { kind: "enter" },
-    { kind: "leave" },
-    { kind: "refresh" },
-  ),
+const clear = fc.constant({ kind: "clear" as const });
+const sharedStep: fc.Arbitrary<SharedStep> = fc.oneof(
+  {
+    arbitrary: fc.constantFrom<SharedStep>(
+      { kind: "enter" },
+      { kind: "leave" },
+      { kind: "refresh" },
+    ),
+    weight: 1,
+  },
   fc.record({
     answerMs: fc.constantFrom(0, 700),
     kind: fc.constant("next save" as const),
@@ -198,6 +247,7 @@ const sharedStep = fc.oneof(
 const step: fc.Arbitrary<Step> = fc.oneof(
   added,
   fc.record({ by, index: fc.nat({ max: 9 }), kind: fc.constant("remove" as const) }),
+  clear,
   { arbitrary: sharedStep, weight: 6 },
 );
 const suggestionStep: fc.Arbitrary<SuggestionStep> = fc.oneof(
@@ -205,6 +255,13 @@ const suggestionStep: fc.Arbitrary<SuggestionStep> = fc.oneof(
   fc.record({ index: fc.nat({ max: 3 }), kind: fc.constant("they remove" as const) }),
   { arbitrary: fc.constant<SuggestionStep>({ kind: "suggest" }), weight: 2 },
   fc.constantFrom<SuggestionStep>({ kind: "they clear" }, { kind: "undo" }),
+  clear,
+  { arbitrary: sharedStep, weight: 6 },
+);
+const rewriteStep: fc.Arbitrary<RewriteStep> = fc.oneof(
+  fc.record({ by, kind: fc.constant("write" as const) }),
+  { arbitrary: fc.constantFrom<RewriteStep>({ kind: "answer" }, { kind: "ask" }), weight: 3 },
+  fc.constant<RewriteStep>({ kind: "undo" }),
   { arbitrary: sharedStep, weight: 6 },
 );
 
@@ -334,26 +391,17 @@ describe("a suggestion", () => {
               field.suggest([SUGGESTED], []);
             }
           } else if (taken.kind === "undo") {
+            // Nobody presses it before the page has settled.
+            await wait(0);
+
             if (phase() === "taken" || phase() === "waiting") {
               field.fill([]);
             }
           } else if (taken.kind === "clear") {
             shown().forEach((entry) => removed.add(entry));
             field.change([]);
-          } else if (taken.kind === "enter") {
-            void field.flush();
-          } else if (taken.kind === "leave") {
-            field.leave();
-          } else if (taken.kind === "refresh") {
-            refresh();
-          } else if (taken.kind === "next save") {
-            api.answerMs = taken.answerMs;
-            api.outcome = taken.outcome;
-            api.readMs = taken.readMs;
-          } else if (taken.kind === "other field") {
-            page.saveOtherField(taken.ms);
           } else {
-            await wait(taken.ms);
+            await play(page, taken);
           }
         }
 
@@ -450,6 +498,231 @@ describe("a suggestion", () => {
 
     expect(page.view().error).toBeNull();
     expect(page.field.store.getState().suggestion).toBe("taken");
+  });
+
+  it("stays in the list when it was stored without an answer and others added to it since", async () => {
+    const page = openList(autosaveWait.choice, NOTHING_CHOSEN);
+    page.api.outcome = "stored but lost";
+    page.field.suggest([SUGGESTED], []);
+    await wait(LONG);
+    page.api.stored = [SUGGESTED, "theirs"];
+
+    page.field.leave();
+    await wait(LONG);
+
+    expect(page.api.stored).toEqual([SUGGESTED, "theirs"]);
+    expect(page.shown()).toEqual([SUGGESTED, "theirs"]);
+  });
+});
+
+describe("going back to an earlier value", () => {
+  it("shows what others stored since, and never calls that saved", async () => {
+    const page = openList(autosaveWait.choice, TEXT);
+    page.api.stored = ["theirs"];
+
+    page.field.fill(["mine from before"]);
+    await wait(0);
+
+    expect(page.shown()).toEqual(["theirs"]);
+    expect(page.saves).toEqual([]);
+    expect(page.view().status).toBe("idle");
+  });
+});
+
+// As "Write it from my website" does it, which takes up to a minute.
+describe("a suggestion in the place of what is there", () => {
+  const isTheirs = (entry: string) => entry.startsWith("them ");
+
+  it.each([
+    ["a text", TEXT],
+    ["a list", KEYWORDS],
+  ])(
+    "never takes the place of what came since it was asked for, nor does Undo: %s",
+    async (_name, list) => {
+      await fc.assert(
+        fc.asyncProperty(fc.array(rewriteStep, { maxLength: 30, size: "max" }), async (steps) => {
+          const page = openList(autosaveWait.choice, list);
+          const { api, field, refresh, saves, shown, view } = page;
+          const phase = () => field.store.getState().suggestion;
+          const canUndo = () => phase() === "taken" || phase() === "waiting";
+          let asked: Asked | undefined;
+          let given: Asked | undefined;
+          let written = "";
+          let doneSince: "edit" | "nothing" | "undo" = "nothing";
+          let seen = 0;
+
+          // What each save since the last look did to the entries of others.
+          const look = () => {
+            for (const { stored, value } of saves.slice(seen)) {
+              const lost = stored.filter((entry) => isTheirs(entry) && !value.includes(entry));
+
+              if (value.includes(written) && !stored.includes(written)) {
+                // What I add to it on my screen makes all of it my choice.
+                if (doneSince !== "edit") {
+                  expect(value).toEqual([written]);
+                  expect(lost.filter((entry) => given?.since.includes(entry))).toEqual([]);
+                }
+              } else if (doneSince === "undo") {
+                expect(lost, "Undo").toEqual([]);
+              }
+            }
+
+            seen = saves.length;
+          };
+
+          for (const [index, taken] of steps.entries()) {
+            look();
+
+            if (taken.kind === "write") {
+              const entry = `${taken.by} ${String(index)}`;
+
+              if (taken.by === "me") {
+                field.change(list === TEXT ? [entry] : [...shown(), entry]);
+                doneSince = "edit";
+              } else {
+                api.stored = list === TEXT ? [entry] : [...api.stored, entry];
+                asked?.since.push(entry);
+                given?.since.push(entry);
+              }
+            } else if (taken.kind === "ask") {
+              // The page offers to undo the last one instead.
+              asked = canUndo()
+                ? undefined
+                : { over: savableValue(field.store.getState(), { merge: list.merge }), since: [] };
+            } else if (taken.kind === "answer") {
+              if (asked !== undefined) {
+                given = asked;
+                asked = undefined;
+                doneSince = "nothing";
+                written = `written ${String(index)}`;
+                field.suggest([written], given.over);
+                await wait(0);
+              }
+            } else if (taken.kind === "undo") {
+              await wait(0);
+
+              if (given !== undefined && canUndo()) {
+                // Before it was taken, only the user's own last change is on its way.
+                doneSince = phase() === "taken" ? "undo" : "nothing";
+                field.fill(given.over);
+              }
+            } else {
+              await play(page, taken);
+            }
+          }
+
+          api.outcome = "ok";
+          await wait(LONG);
+          field.leave();
+          await wait(LONG);
+          look();
+          refresh();
+
+          expect(shown()).toEqual(api.stored);
+          expect(view()).toMatchObject({ error: null, isUnsaved: false, status: "idle" });
+          leavePage();
+        }),
+        { numRuns: 1000 },
+      );
+    },
+  );
+});
+
+// The first description of a product, whose save starts paid work.
+describe("a held text", () => {
+  const writeStep = fc.record({ by, kind: fc.constant("write" as const) });
+  const heldStep = fc.oneof(
+    { arbitrary: writeStep, weight: 3 },
+    {
+      arbitrary: fc.constantFrom(
+        { kind: "press" as const },
+        { kind: "suggest" as const },
+        { kind: "undo" as const },
+      ),
+      weight: 4,
+    },
+    { arbitrary: sharedStep, weight: 6 },
+  );
+
+  it("goes out only with a press, over nothing that the page had not heard of, and never gets lost", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(heldStep, { maxLength: 30, size: "max" }), async (steps) => {
+        const page = openList(autosaveWait.text, { ...TEXT, start: [] }, true);
+        const { api, field, refresh, saves, shown, view } = page;
+        const isSuggested = () => ["taken", "waiting"].includes(field.store.getState().suggestion);
+        // What each press agreed to, until it is answered.
+        let presses: StoredChange[] = [];
+        // The last text that was typed and not stored, and the one that Undo brings back.
+        let typed: string[] = [];
+        let replaced: string[] = [];
+        let seen = 0;
+
+        const look = () => {
+          for (const { stored, value } of saves.slice(seen)) {
+            const agreed = presses.findLast((press) => press.value.join() === value.join());
+            expect(agreed?.stored).toEqual(
+              expect.arrayContaining(stored.filter((entry) => entry.startsWith("them "))),
+            );
+            typed = [];
+          }
+
+          seen = saves.length;
+
+          if (typed.length > 0) {
+            expect(isSuggested() ? replaced : shown()).toEqual(typed);
+            expect(view().isUnsaved || view().status === "saving").toBe(true);
+          }
+        };
+
+        for (const [index, taken] of steps.entries()) {
+          if (taken.kind === "write") {
+            const text = [`${taken.by} ${String(index)}`];
+
+            if (taken.by === "me") {
+              typed = text;
+              field.change(text);
+            } else {
+              api.stored = text;
+            }
+          } else if (taken.kind === "press") {
+            if (view().isHeld) {
+              presses.push({ stored: field.store.getState().saved, value: shown() });
+              field.submit();
+            }
+          } else if (taken.kind === "suggest") {
+            if (!isSuggested()) {
+              const { draft, saved } = field.store.getState();
+              replaced = draft;
+              field.suggest([`written ${String(index)}`], draft, true, saved);
+            }
+          } else if (taken.kind === "undo") {
+            if (isSuggested()) {
+              field.fill(replaced);
+            }
+          } else {
+            await play(page, taken);
+          }
+
+          await wait(0);
+          look();
+
+          if (!field.store.getState().isSending) {
+            presses = [];
+          }
+        }
+
+        api.outcome = "ok";
+        await wait(LONG);
+        look();
+        api.stored = ["the last one"];
+        refresh();
+        look();
+        leavePage();
+        await wait(LONG);
+        look();
+      }),
+      { numRuns: 1000 },
+    );
   });
 });
 

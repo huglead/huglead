@@ -3,42 +3,30 @@
 import { GlobeAltIcon, SparklesIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import { Button } from "@huglead/ui";
+import type { useWrittenProfile } from "../../../hooks/useWrittenProfile";
 import { websiteHost } from "../../../lib/company-profile-form";
-import {
-  profileDraftNote,
-  writtenDraftNote,
-  type ProfileDraftRefusal,
-} from "../../../lib/profile-draft";
+import { profileDraftNote, writtenDraftNote } from "../../../lib/profile-draft";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { DraftNote } from "../product/DraftNote";
 import { DraftUndoNote } from "../product/DraftUndoNote";
 
 interface ProfileDraftPanelProps {
-  isFromWebsite: boolean;
   isHeld: boolean;
   isMissing: boolean;
-  isSaved: boolean;
   isUnread: boolean;
-  isWriting: boolean;
-  onUndo: (() => void) | null;
-  onWrite: () => void;
-  refusal: ProfileDraftRefusal | null;
+  profile: ReturnType<typeof useWrittenProfile>;
   website: string | null;
 }
 
 export function ProfileDraftPanel({
-  isFromWebsite,
   isHeld,
   isMissing,
-  isSaved,
   isUnread,
-  isWriting,
-  onUndo,
-  onWrite,
-  refusal,
+  profile,
   website,
 }: Readonly<ProfileDraftPanelProps>) {
   const { slug } = useActiveOrganization();
+  const { isWriting, refusal, undo, write, written } = profile;
 
   if (website === null) {
     return (
@@ -62,14 +50,18 @@ export function ProfileDraftPanel({
 
   const host = websiteHost(website);
 
-  if (onUndo !== null) {
-    return (
-      <DraftUndoNote
-        icon={GlobeAltIcon}
-        onUndo={onUndo}
-        text={writtenDraftNote({ host, isFromWebsite, isHeld, isSaved })}
-      />
-    );
+  const writtenNote =
+    written === null
+      ? null
+      : writtenDraftNote({
+          host,
+          isFromWebsite: written.draft.fromWebsite,
+          isHeld,
+          outcome: written.outcome,
+        });
+
+  if (writtenNote !== null && undo !== null) {
+    return <DraftUndoNote icon={GlobeAltIcon} onUndo={undo} text={writtenNote} />;
   }
 
   const isOffer = isMissing && !isUnread;
@@ -82,7 +74,7 @@ export function ProfileDraftPanel({
           aria-busy={isWriting || undefined}
           className="max-sm:w-full"
           color={isOffer ? "primary" : "neutral"}
-          onClick={onWrite}
+          onClick={write}
           size="sm"
           softDisabled={isWriting}
           variant={isOffer ? "solid" : "outline"}
@@ -92,7 +84,9 @@ export function ProfileDraftPanel({
         </Button>
       }
       icon={GlobeAltIcon}
-      {...profileDraftNote({ host, isUnread, isWriting, refusal })}
+      {...(writtenNote === null
+        ? profileDraftNote({ host, isUnread, isWriting, refusal })
+        : { text: writtenNote })}
     />
   );
 }

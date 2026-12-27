@@ -42,11 +42,11 @@ export function useProductField<T>({
     merge,
     page,
     save: async (value, toStore) => {
-      const mergedChanges = (latest: ProductDto) => {
-        const stored = toStore(read(latest));
+      const changesFrom = (latest: ProductDto) => {
+        const stored = toStore === null ? value : toStore(read(latest));
         return stored === null ? null : toChanges(stored);
       };
-      const changes = merge === undefined ? toChanges(value) : mergedChanges;
+      const changes = toStore === null ? toChanges(value) : changesFrom;
 
       return read(await updateProduct({ changes, organizationId }));
     },

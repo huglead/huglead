@@ -121,6 +121,16 @@ export async function clickWithMouse(target: HTMLElement, heldMs = HELD_MS): Pro
   await wait(0);
 }
 
+// With fake timers.
+export async function leaveField(): Promise<void> {
+  act(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await wait(0);
+}
+
 // Another window takes the focus: the page hears a blur, but its active element stays the same.
 export async function leaveWindow(): Promise<void> {
   act(() => {
