@@ -14,6 +14,7 @@ import {
   ProductRepository,
   type Product,
   type ProductCreate,
+  type ProductUpdate,
 } from "../../src/repositories/product.repository.js";
 import {
   NO_ACCOUNTS,
@@ -312,6 +313,48 @@ describe("ProductRepository on D1", () => {
   });
 });
 
+describe("the version of a product on D1", () => {
+  const writers = {
+    saveProgress: async (data: ProductUpdate) =>
+      products().saveProgress(await readProduct("p_1"), data),
+    update: async (data: ProductUpdate) => products().update("p_1", data),
+    updateIfUnchanged: async (data: ProductUpdate) =>
+      products().updateIfUnchanged(await readProduct("p_1"), data),
+  };
+
+  it.each(["saveProgress", "update", "updateIfUnchanged"] as const)(
+    "moves on when %s changes what the person edits, and with nothing else",
+    async (writer) => {
+      await seedOrganization(d1.client, "t_1");
+      await seedProduct(d1.client, "p_1", "t_1");
+      const write = writers[writer];
+      const { version } = await readProduct("p_1");
+
+      await write({ keywordSuggestions: ["unpaid work"], name: undefined, status: "ready" });
+      await expect(readProduct("p_1")).resolves.toMatchObject({ version });
+
+      await write({ competitors: [RIVAL] });
+      await write({ description: null, status: "building" });
+      await expect(readProduct("p_1")).resolves.toMatchObject({ version: version + 2 });
+    },
+  );
+
+  it("stops a write that was made for another version, also between two saves of progress", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1", { status: "building" });
+    const read = await readProduct("p_1");
+    const { version } = read;
+
+    await expect(products().saveProgress(read, { name: "First" }, version)).resolves.toBe(true);
+    await expect(products().saveProgress(read, { name: "Second" }, version)).resolves.toBe(false);
+    await expect(
+      products().updateIfUnchanged(read, { name: "Third" }, version),
+    ).resolves.toBeNull();
+
+    await expect(readProduct("p_1")).resolves.toMatchObject({ name: "First" });
+  });
+});
+
 describe("ProductRepository.saveProgress on D1", () => {
   it("stores fields as often as asked without counting as a change, until there is one", async () => {
     await seedOrganization(d1.client, "t_1");
@@ -322,7 +365,7 @@ describe("ProductRepository.saveProgress on D1", () => {
 
     await expect(products().saveProgress(read, titles)).resolves.toBe(true);
     await expect(products().saveProgress(read, words)).resolves.toBe(true);
-    const progressed = { ...read, ...titles, ...words };
+    const progressed = { ...read, ...titles, ...words, version: read.version + 2 };
     await expect(products().findById("p_1")).resolves.toEqual(progressed);
 
     const changed = await products().updateIfUnchanged(read, { status: "ready" });

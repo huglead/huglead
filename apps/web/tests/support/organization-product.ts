@@ -20,11 +20,18 @@ export async function seedProductViaApi(
 export async function productOf(
   apiRequest: APIRequestContext,
   organizationId: string,
-): Promise<ProductDto | null> {
+): Promise<Omit<ProductDto, "version"> | null> {
   const response = await apiRequest.get(`/api/organizations/${organizationId}/product`);
   expect(response.ok(), `reading the product failed: ${await response.text()}`).toBe(true);
 
-  return OrganizationProductResponseSchema.parse(await response.json()).data;
+  const { data } = OrganizationProductResponseSchema.parse(await response.json());
+
+  if (data === null) {
+    return null;
+  }
+
+  const { version: _version, ...product } = data;
+  return product;
 }
 
 export async function expectSavedStep(
