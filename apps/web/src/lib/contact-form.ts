@@ -5,7 +5,6 @@ import * as z from "zod";
 import { writtenAddress } from "./lead-contact";
 import { optionalSchema } from "./optional-schema";
 
-/** A field that stays empty, or was found by Huglead and can't be typed, is an empty text. */
 export interface ContactFormValues {
   company: string;
   name: string;
@@ -37,7 +36,6 @@ const ProfileSchema = z
     return profile;
   });
 
-/** The field starts with an address that was typed before, so it replaces or clears that one. */
 function profileChangeOf(
   profile: PersonProfile | null,
   { linkedinUrl, xUrl }: LeadContactDto["edited"],
@@ -80,7 +78,6 @@ export function contactFormValuesOf({
   };
 }
 
-/** Whether the form starts with a profile from the person's own bio, which nobody checked yet. */
 export function hasSuggestedProfile({
   edited: { linkedinUrl, xUrl },
   suggestedProfileUrl,
@@ -90,7 +87,6 @@ export function hasSuggestedProfile({
 
 export function searchNeedsOf({ contact, contactSearch, profiles }: DescribedLead): string {
   const isRestKnown = !contact.canTypeCompany || profiles.x !== null;
-  // After a search that had a name, the same name alone finds nobody new.
   const isNameNew = contactSearch === "needs_details" || contact.isCompanyOnly;
 
   return isNameNew && isRestKnown ? NEEDS_NAME : NEEDS;

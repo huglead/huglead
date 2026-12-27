@@ -39,7 +39,6 @@ export const NOTHING_TYPED: TypedDetails = {
   editedXUrl: null,
 };
 
-/** What is known about who is behind a lead, from every place it can come from. */
 export interface ContactLead extends TypedDetails {
   contactPerson: ContactFacts | null;
   person: PersonFacts | null;
@@ -63,7 +62,6 @@ export interface TitledLead extends ContactLead {
   > | null;
 }
 
-/** Money is only spent on a lead that is prepared and was not put aside. */
 export function isWorkedOn({ status }: Pick<Lead, "status">): boolean {
   return status !== LeadStatus.new && foundLeadStatuses.includes(status);
 }
@@ -79,7 +77,6 @@ function placeOf(signal: TitledLead["topSignal"]): string {
     : `Page on ${page.hostname.replace(/^www\./, "")}`;
 }
 
-/** The company a member typed, as a website when it reads like one. */
 export function typedEmployerOf(company: string): Employer {
   const address = companyAddress(company);
   return address?.type === "website"
@@ -91,7 +88,6 @@ function canonical(urls: ReadonlyArray<string | null | undefined>): string[] {
   return urls.flatMap((url) => canonicalProfileUrl(url ?? "") ?? []);
 }
 
-/** Whether the added or found LinkedIn profile is another one than the lead was found with. */
 export function hasOtherLinkedIn({
   contactPerson,
   editedLinkedinUrl,
@@ -105,7 +101,6 @@ export function hasOtherLinkedIn({
     contactPerson?.profileUrl,
   ]);
 
-  // LinkedIn writes one address in two ways, so an unreadable one can be the same person's.
   return (
     own.some(isReadableLinkedIn) &&
     (editedLinkedinUrl !== null || current.some(isReadableLinkedIn)) &&
@@ -113,17 +108,14 @@ export function hasOtherLinkedIn({
   );
 }
 
-/** Whether the person behind the lead now is somebody else than the one it was found with. */
 export function isSomeoneElse(lead: ContactLead): boolean {
   return lead.contactPerson !== null && hasOtherLinkedIn(lead);
 }
 
-/** The post, for what it says about its author, unless somebody else is behind the lead. */
 export function authorOf<T>(lead: ContactLead & { topSignal: T | null }): T | null {
   return isSomeoneElse(lead) ? null : lead.topSignal;
 }
 
-/** The person a lead was found with, unless somebody else is behind it. */
 function ownPersonOf(lead: ContactLead): PersonFacts | null {
   return isSomeoneElse(lead) ? null : lead.person;
 }
@@ -151,7 +143,6 @@ function shownJobOf(lead: ContactLead): Pick<PersonFacts, "company" | "companyId
     return job;
   }
 
-  // A role at another company would read as a role at the one that was typed.
   return {
     company: editedCompany,
     companyId: null,
@@ -168,11 +159,6 @@ function knownAddressesOf(lead: ContactLead) {
   return { contact: canonical(contact), found: canonical(found) };
 }
 
-/**
- * Who a lead is, as its organization sees it: what a member typed, then the person found from
- * that, then the person the lead was found with, as long as those can be the same one. What is
- * typed must never be stored on a `Person` or a `Company`, because other organizations share those.
- */
 export function shownPersonOf(lead: ContactLead): ShownPerson {
   const { contactPerson, editedEmail, editedLinkedinUrl, editedName, editedXUrl } = lead;
   const person = ownPersonOf(lead);
@@ -191,7 +177,6 @@ export function shownPersonOf(lead: ContactLead): ShownPerson {
       null,
     location: contactPerson?.location ?? person?.location ?? null,
     name: editedName ?? contactPerson?.name ?? person?.name ?? null,
-    // The account a lead was found with stays the one that is shown.
     xUrl: editedXUrl ?? [...found, ...contact].find(isXPerson) ?? null,
   };
 }

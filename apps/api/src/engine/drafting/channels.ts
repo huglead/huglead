@@ -50,10 +50,6 @@ function emailTo(address: string | null): LeadChannel | null {
   return address ? { channel: "email", maxLength: emailMaxLength, sendTo: address } : null;
 }
 
-/**
- * The network a lead was found on comes first, because that is where they wrote. The address there
- * is the one the panel shows, which can be a corrected one.
- */
 function profileUrlsOf(lead: ReachableLead): Array<string | null> {
   const { linkedinUrl, xUrl } = shownPersonOf(lead);
   const foundAt = lead.person?.profileUrl ?? lead.personKey;

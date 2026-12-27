@@ -41,15 +41,12 @@ import { type FoundPerson, lookUpPerson } from "./people.js";
 type PersonTarget = Extract<ContactTarget, { kind: "person" }>;
 type CompanyTarget = Extract<ContactTarget, { kind: "company" }>;
 
-/** The mark says that money may have been spent, so it is set before the call. */
 interface Mark {
-  /** Says that no other answer is on its way. */
   end?: () => Promise<void>;
   set: () => Promise<boolean>;
   undo: () => Promise<unknown>;
 }
 
-/** Whether asking again can help. An answer that was paid for and can't be read stays unreadable. */
 function isUnanswered(err: unknown): boolean {
   return isMissingKey(err) || (err instanceof VendorError && (err.isCostUnknown || err.isFree));
 }
@@ -84,7 +81,6 @@ async function askOnce<T>(
       return answer;
     } catch (err) {
       if (isUnanswered(err)) {
-        // The request ends first, so that only another click can pay for another try.
         await endContactRequest(lead, "failed");
         await mark.undo();
       } else {
@@ -109,7 +105,6 @@ function markOnLead(
         { contactSearchedAt: now, contactSearches: withSearch(contactSearches, hash, null) },
       ),
     undo: async () => {
-      // What was remembered while the vendor was asked has to stay.
       const remembered = (await repositories.lead.findById(id))?.contactSearches ?? {};
 
       return repositories.lead.updateIfContactUnchanged(
@@ -136,7 +131,6 @@ function markOnPerson(person: Person, hash: string): Mark {
   };
 }
 
-/** What is known stays: it was read from the person's own profile, or found before. */
 async function missingFactsOf(person: Person, found: FoundPerson) {
   const { company, companyId, email, linkedinUrl, location, name, profileUrl, role, xUrl } = person;
   const addresses = addressesOf(profileUrl, found);
@@ -167,7 +161,6 @@ async function hasRemovedProfile({ profileUrls }: FoundPerson): Promise<boolean>
   return (await removedProfilesOf(profileUrls)).size > 0;
 }
 
-/** The profile says who the lead is, so what is found belongs to the person everyone shares. */
 async function searchOwnPerson(
   lead: LeadWithContext,
   target: PersonTarget,
@@ -201,10 +194,6 @@ async function searchOwnPerson(
   await deleteIfRemoved(profileUrl);
 }
 
-/**
- * Where a person is stored, which every organization shares. An address that was only typed does
- * not say that it is theirs, unless it is what led to them.
- */
 function profileUrlOf({ profileUrls }: FoundPerson, clues: ContactClues): string | null {
   return (
     profileUrls.find(isReadableLinkedIn) ??
@@ -242,13 +231,11 @@ async function storeContact(profileUrl: string, found: FoundPerson): Promise<Per
   });
 }
 
-/** Who an earlier search with the same details found, while they are still stored. */
 async function foundEarlier(lead: LeadWithContext, target: ContactTarget): Promise<Person | null> {
   const personId = earlierSearchOf(lead, target)?.personId ?? null;
   return personId === null ? null : repositories.person.findById(personId);
 }
 
-/** Whoever has this address is found by it for free, once they were found. */
 function addressIn({ linkedinUrl, xUrl }: ContactClues): string | null {
   return linkedinUrl ?? xUrl;
 }
@@ -274,7 +261,6 @@ async function askForContact(lead: LeadWithContext, target: PersonTarget): Promi
   }
 
   if (await hasRemovedProfile(found)) {
-    // A profile we asked about belongs to someone who does not want to be stored.
     for (const url of [clues.linkedinUrl, clues.xUrl].filter((sent) => sent !== null)) {
       await (found.profileUrls.includes(url) ? removePerson(url) : undefined);
     }
@@ -295,10 +281,6 @@ function isSameSearch(lead: LeadWithContext, searched: LeadWithContext): boolean
   );
 }
 
-/**
- * Remembers whom the search found, and puts them behind the lead unless they were taken off it
- * before, or the lead isn't the one any more that was searched.
- */
 async function answerWith(
   searched: LeadWithContext,
   { clues, hash }: PersonTarget,
@@ -315,7 +297,6 @@ async function answerWith(
   const profile = profileHash(contact.profileUrl);
   const isAddedAgain = [editedLinkedinUrl, editedXUrl].some((url) => isAddressOf(contact, url));
   const isRejected = contactRejected.includes(profile) && !isAddedAgain;
-  // Added again after "Not them?", they have to be found by their own address once more.
   const isFree = !isRejected && isAddressOf(contact, addressIn(clues));
   const change =
     isRejected || !isSameSearch(lead, searched)
@@ -336,10 +317,6 @@ async function answerWith(
   );
 }
 
-/**
- * That this lead is the person who was typed is one organization's claim. The person is stored
- * under their own address, and only this lead points to them.
- */
 async function searchTypedPerson(lead: LeadWithContext, target: PersonTarget): Promise<void> {
   const contact = (await knownContactOf(lead, target)) ?? (await askForContact(lead, target));
 
@@ -369,7 +346,6 @@ async function findSomeoneAt(lead: LeadWithContext, target: CompanyTarget): Prom
       throw err;
     }
 
-    // The search already says who it is, so the lead is linked without the profile's details.
     reportError(err, { extra: { leadId: lead.id, phase: "lead_contact_profile" } });
   }
 

@@ -55,7 +55,6 @@ function areDetailsKnown(
   return isPersonLookedUp && (!hasCompany || company?.enrichedAt != null);
 }
 
-/** A lead never waits for its picture, but whoever shows it can ask again for a moment. */
 function isPhotoPending({ lead, listedAt }: PreviewLead, now: Date): boolean {
   const isLookedUp = lead.personId !== null || !isRedditPerson(lead.personKey);
   return isBeingLookedUp({ isLookedUp, listedAt }, now);

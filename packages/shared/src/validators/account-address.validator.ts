@@ -3,7 +3,6 @@ import { productLimits } from "../constants/product.constant.js";
 
 type ReadAccount = (text: string) => string | null;
 
-/** Text that names an account or an address, kept the way `read` writes it. */
 export function accountSchema(read: ReadAccount, problem: string) {
   return z
     .string()

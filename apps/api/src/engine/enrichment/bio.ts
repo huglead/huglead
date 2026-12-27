@@ -24,7 +24,6 @@ export function plainBio(text: string | null | undefined): string | null {
   return cleanUntrustedField(plain);
 }
 
-/** The profiles a person names in their own bio. */
 export function profilesInBio(text: string | null | undefined): PersonProfile[] {
   return ((text ?? "").match(PROFILE_ADDRESS) ?? []).flatMap(
     (address) => personProfileAt(address) ?? [],

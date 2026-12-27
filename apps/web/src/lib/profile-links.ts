@@ -4,7 +4,6 @@ import { sourceNames } from "./lead-labels";
 export type ProfileNetwork = keyof LeadProfilesDto;
 
 export interface ProfileLink {
-  /** What a screen reader hears, where others see the network's icon and the username. */
   description: string;
   label: string;
   network: ProfileNetwork;
@@ -15,7 +14,6 @@ const NETWORKS = ["linkedin", "x", "reddit"] as const satisfies readonly Profile
 
 const usernamePrefixes: Record<ProfileNetwork, string> = { linkedin: "", reddit: "u/", x: "@" };
 
-/** A username that is all we know of a person stands above as their name already. */
 export function profileLinksOf(profiles: LeadProfilesDto, leadName: string): ProfileLink[] {
   return NETWORKS.flatMap((network) => {
     const profile = profiles[network];

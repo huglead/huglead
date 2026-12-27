@@ -242,7 +242,6 @@ export async function removePerson(profileUrl: string): Promise<PersonRecords> {
   return deleted;
 }
 
-/** Finishes a removal that began while the profile was being looked up. */
 export async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
   const isRemoved = (await removedProfilesOf([profileUrl])).size > 0;
 

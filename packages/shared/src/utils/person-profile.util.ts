@@ -18,7 +18,6 @@ function decodedNameIn(url: string): string {
   }
 }
 
-/** Reads a person's LinkedIn page from its address or from the name at its end. */
 export function linkedinPersonUrl(text: string): string | null {
   const typed = text.trim();
   const url = linkedinProfileUrl(USERNAME.test(typed) ? `linkedin.com/in/${typed}` : typed);
@@ -31,7 +30,6 @@ export function xPersonUrl(text: string): string | null {
   return handle === null ? null : `https://x.com/${handle.toLowerCase()}`;
 }
 
-/** Only reads whole addresses, because a bare name could be from either network. */
 export function personProfileAt(address: string): PersonProfile | null {
   if (!address.includes("/")) {
     return null;

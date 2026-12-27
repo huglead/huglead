@@ -83,7 +83,6 @@ export interface SignalHint {
   text: string;
 }
 
-/** What tells one signal from the next; the lead's own reason already stands above the signals. */
 export function signalHint(
   { text, whyNow }: Pick<LeadSignalDto, "text" | "whyNow">,
   leadReason: string | null,

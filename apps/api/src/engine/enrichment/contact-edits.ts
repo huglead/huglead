@@ -19,7 +19,6 @@ import { isJobAt } from "./current-job.js";
 const CLUES = ["editedCompany", "editedLinkedinUrl", "editedName", "editedXUrl"] as const;
 const FIELDS = [...CLUES, "editedEmail", "editedPosition"] as const;
 
-/** A company can only be typed where Huglead knows none, because the lead was found by it. */
 export function canTypeCompany(lead: LeadWithContext, company: Company | undefined): boolean {
   const isTyped = lead.editedCompany !== null;
   const found = {
@@ -50,7 +49,6 @@ function addressOf(url: string | null | undefined): string | null | undefined {
 
 function typedDetailsOf(lead: LeadWithContext, body: EditLeadContactBody): TypedDetails {
   const untyped = { ...lead, ...NOTHING_TYPED };
-  // The contact person was found from what was typed, which must stay for the next search.
   const own = { ...untyped, contactPerson: null };
   const { linkedinUrl, xUrl } = shownPersonOf(own);
   const { email } = shownPersonOf(untyped);
@@ -90,7 +88,6 @@ function hasOtherName({ name }: ContactPerson, typed: string): boolean {
   return name !== null && hasOtherLastName(name, typed);
 }
 
-/** Whether the person Huglead found at a company can be the one who was typed. */
 function isWhoWasTyped(
   person: ContactPerson,
   { editedLinkedinUrl, editedName, editedXUrl }: TypedDetails,
@@ -107,7 +104,6 @@ function isWhoWasTyped(
   );
 }
 
-/** Whether the person found from the earlier details can still be who the new ones describe. */
 function isStillThem(
   { from, person }: FoundContact,
   before: TypedDetails,
@@ -149,10 +145,6 @@ function changesOf(lead: LeadWithContext, typed: TypedDetails): Partial<TypedDet
   return changes;
 }
 
-/**
- * What an edit changes on the lead. A value that Huglead found itself is not kept as typed, and a
- * person whom the new details contradict goes, but may come back once those are cleared.
- */
 export function contactEditOf(lead: LeadWithContext, body: EditLeadContactBody): ContactChange {
   const typed = typedDetailsOf(lead, body);
   const found = foundContactOf(lead);

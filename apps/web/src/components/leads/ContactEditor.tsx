@@ -33,7 +33,6 @@ const maxLengths: Record<ContactField, number> = {
 };
 const ADDRESSES: ReadonlySet<ContactField> = new Set(["email", "linkedinUrl", "xUrl"]);
 
-/** One detail of a person as an input, in the place where it is shown. */
 export function ContactEditor({
   field,
   inputClassName,
@@ -57,7 +56,6 @@ export function ContactEditor({
     if (!isPending) {
       mutate(changes, {
         onError: (err) => showProblem(contactErrorOf(err)),
-        // The new value is shown first, so the focus goes to a button that stays.
         onSuccess: () => notifyManager.schedule(onClose),
       });
     }
@@ -84,7 +82,6 @@ export function ContactEditor({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Escape") {
-      // The panel stays open: only the editor closes.
       event.preventDefault();
       cancel();
     }
@@ -92,7 +89,6 @@ export function ContactEditor({
 
   return (
     <form
-      // The buttons under the input stay clear of the panel's sticky footer.
       className="flex min-w-0 flex-1 flex-col gap-2 pb-1.5 [&_input]:scroll-mb-36"
       noValidate
       onKeyDown={handleKeyDown}

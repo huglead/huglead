@@ -186,12 +186,10 @@ export type LeadMessage = z.infer<typeof LeadMessageSchema>;
 export const LeadMessagesSchema = z.partialRecord(MessageChannelSchema, LeadMessageSchema);
 export type LeadMessages = z.infer<typeof LeadMessagesSchema>;
 
-/** The searches for the contact of a lead, by a hash of the details that were sent. */
 export const ContactSearchesSchema = z.record(
   z.string(),
   z.object({
     at: z.iso.datetime(),
-    /** Who was found, or null when nobody was or it wasn't them. */
     personId: z.string().nullable(),
   }),
 );

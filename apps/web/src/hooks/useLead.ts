@@ -27,7 +27,6 @@ export function useLead(organizationId: string, leadId: string) {
       );
       const stored = queryClient.getQueryState<LeadDetailsDto>(queryKey);
 
-      // A change made while this was loading is newer than its answer.
       return stored?.data !== undefined && stored.dataUpdateCount !== before
         ? stored.data
         : body.data;

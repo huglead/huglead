@@ -8,7 +8,6 @@ export interface OpenRequest {
   status: MutationStatus;
 }
 
-/** What opening a lead starts: a missing message, and facts about a company. */
 export type OpenPurpose = "company" | "message";
 
 const RUNNING_REFRESH_MS = time.ONE_SECOND * 2;
@@ -22,7 +21,6 @@ export function openPurposeOf(status: LeadStatus | undefined): OpenPurpose | nul
   return status === "ready" ? "message" : "company";
 }
 
-/** Whom messages and facts were made for, so somebody or something new is worth another opening. */
 export function openedForOf({
   company,
   contact: { email, foundFrom },

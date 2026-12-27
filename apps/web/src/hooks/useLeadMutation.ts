@@ -12,7 +12,6 @@ interface LeadMutationOptions<Change> {
   organizationId: string;
 }
 
-/** Changes one lead. Changes to the same lead run one after another, and the lists follow. */
 export function useLeadMutation<Change>({
   leadId,
   mutationFn,

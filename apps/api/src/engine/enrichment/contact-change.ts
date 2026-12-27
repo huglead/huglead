@@ -19,7 +19,6 @@ export interface ContactChange {
   lead: LeadWithContext;
 }
 
-/** What has to be the same still when a change of the person behind a lead is stored. */
 export function foundLinksOf({
   contactPersonId,
   id,
@@ -30,18 +29,12 @@ export function foundLinksOf({
   return { contactPersonId, id, ...(isCompanyKey(personKey) && { personId }) };
 }
 
-/**
- * The only way to put another person behind a lead, or nobody but the one it was found with.
- * Whoever a search found before leaves nothing behind: no link, no message for them and no channel
- * that was chosen for them.
- */
 export function changeContact(
   lead: LeadWithContext,
   contactPerson: ContactPerson | null,
   details: Partial<Pick<Lead, "contactFailedAt"> & TypedDetails> = {},
 ): ContactChange {
   const contactPersonId = contactPerson?.id ?? null;
-  // Somebody found at a company is linked as if the lead had been found with them.
   const own = isCompanyKey(lead.personKey) ? { personId: null } : {};
   const changed = {
     ...lead,
@@ -72,11 +65,6 @@ function leadsBackTo({ from, person }: FoundContact, target: ContactTarget): boo
   });
 }
 
-/**
- * Takes the person whom a search found off a lead, and remembers that it isn't them. A profile
- * that was typed for them goes too. Whatever else is known stays, and counts as searched when it
- * would only find them again.
- */
 export async function rejectContact(lead: LeadWithContext): Promise<void> {
   const found = foundContactOf(lead);
 

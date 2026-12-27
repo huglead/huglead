@@ -346,7 +346,6 @@ export class LeadService {
     return this.find(organizationId, leadId);
   }
 
-  /** Saves what a member knows about the person, for this organization only. */
   public async editContact(
     organizationId: string,
     leadId: string,
@@ -378,7 +377,6 @@ export class LeadService {
     return this.find(organizationId, leadId);
   }
 
-  /** Takes a person who was found by a search off the lead, because it isn't them. */
   public async removeContact(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
     await rejectContact(await this.storedLead(organizationId, leadId));
     return this.find(organizationId, leadId);
@@ -475,7 +473,6 @@ export class LeadService {
       return;
     }
 
-    // A search that ends right now may link a person whom the edit no longer describes.
     if (!(await repositories.lead.updateIfContactUnchanged(foundLinksOf(lead), data))) {
       throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
     }

@@ -131,7 +131,6 @@ export class SignalRepository {
     });
 
     if (count > 0) {
-      // Any organization's lead may show this name, and a signal has no date of change.
       await tx.$executeRaw(Prisma.sql`
         UPDATE "lead" SET "keysAt" = NULL WHERE "topSignalId" = ${id}
       `);

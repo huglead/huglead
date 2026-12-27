@@ -6,7 +6,6 @@ import { useApiClient } from "../providers/ApiClientProvider";
 import type { ContactRef } from "./useEditLead";
 import { useLeadMutation } from "./useLeadMutation";
 
-/** Starts one search for a person. Typed details are saved with it. */
 export function useFindContact({ leadId, organizationId }: ContactRef) {
   const apiClient = useApiClient();
   const lookup = apiClient.api.organizations[":organizationId"].leads[":leadId"]["contact-lookup"];

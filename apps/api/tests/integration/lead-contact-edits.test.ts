@@ -567,7 +567,6 @@ describe("details that change while the first messages are written (integration)
     await deliverJobs(sentJobs.splice(0).filter(({ type }) => type === "lead.draft"));
   }
 
-  /** The panel tells the server that the lead was opened, also shortly after it changed. */
   async function openWhile(lead: Owned, change: () => Promise<unknown>): Promise<WriterCall[]> {
     const calls: WriterCall[] = serveWriter(
       async () => {

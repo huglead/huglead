@@ -39,7 +39,6 @@ export function leadKeysOf({ company, contact, position }: ShownLead): Omit<Lead
   return {
     companyKey: company === null ? null : searchable(company),
     contactKey: searchable(contact),
-    // One line each, so a search never matches across two of them.
     searchKey: shown.map(searchable).join("\n"),
   };
 }

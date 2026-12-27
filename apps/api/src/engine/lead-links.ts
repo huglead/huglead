@@ -37,7 +37,6 @@ function profileOf(url: string | null | undefined, handle: string): LeadProfileD
   }
 
   const username = decodedUrl(url.slice(url.lastIndexOf("/") + 1));
-  // Stored addresses are in lower case; the signal has the name as its owner writes it.
   const isAuthor = handle.toLowerCase() === username.toLowerCase();
 
   return { url: href, username: cleanUntrustedField(isAuthor ? handle : username) };

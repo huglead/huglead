@@ -92,7 +92,6 @@ const JobSchema = z.object({
   is_current: z.boolean().nullish(),
 });
 
-/** One broken entry in a long career must not cost the whole answer. */
 const JobsSchema = z
   .array(JobSchema.nullable().catch(null))
   .catch([])
@@ -136,7 +135,6 @@ function placeName({ city, country, region }: Place): string | null {
   return cleanUntrustedField(named.join(", "));
 }
 
-/** The vendor's one-line place can be only a city, which says nothing about the country. */
 function foundPlaceName(place: FoundPlace): string | null {
   const display = cleanUntrustedField(place.display);
   const named = placeName({ ...place, country: place.country || place.country_code });

@@ -56,7 +56,6 @@ async function sendRequest(companyId: string, leadId: string): Promise<void> {
   }
 }
 
-/** Starts the paid lookup of the company behind a lead that a member opened, when it is due. */
 export async function requestCompanyBrand(lead: LeadWithContext): Promise<void> {
   const { id: leadId, organizationId } = lead;
 
@@ -88,7 +87,6 @@ async function askOnce(
   { brandCheckedAt, domain, id }: DueCompany,
   recordUsage: RecordUsage,
 ): Promise<Brand | null> {
-  // The check is stored before the call, so a call that may have cost money is never repeated.
   if (!(await repositories.company.startBrandCheck(id, brandCheckNow()))) {
     return null;
   }

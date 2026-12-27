@@ -155,7 +155,6 @@ function isUnknownBrand(err: unknown): boolean {
   return err instanceof VendorError && UNKNOWN_BRAND_CODES.has(err.code);
 }
 
-/** Answers null when the vendor knows no brand at the domain. */
 export async function lookUpDomainBrand({
   domain,
   ...request

@@ -139,7 +139,6 @@ export class PersonRepository {
     await tx.person.updateMany({ where: { id }, data });
   }
 
-  /** Answers false when the check changed since `earlier` was read. */
   public async replaceContactCheck(
     id: string,
     { contactCheckedAt }: Pick<ContactCheck, "contactCheckedAt">,

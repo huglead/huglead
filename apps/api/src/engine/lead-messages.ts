@@ -41,7 +41,6 @@ function addressesOf(lead: LeadWithContext): Map<MessageChannel, string | null> 
   return new Map(leadChannels(lead).map(({ channel, sendTo }) => [channel, sendTo]));
 }
 
-/** What a message can call the person behind a lead, in the form that words are compared in. */
 function namesOf(lead: LeadWithContext): string[] {
   const name = shownPersonOf(lead).name ?? authorOf(lead)?.authorName ?? null;
   const names = [name, personNameOf(name).first];
@@ -53,11 +52,6 @@ function foundPersonIdOf({ contactPersonId, personId, personKey }: LeadWithConte
   return contactPersonId ?? (isCompanyKey(personKey) ? personId : null);
 }
 
-/**
- * What stays of the drafts when who is behind a lead changes. A message that names the person who
- * is gone or goes to their address is dropped, and so is every unsent email to somebody who was
- * found, because it was written for them alone. The channel that was chosen for it goes too.
- */
 export function draftsAfter(before: LeadWithContext, after: LeadWithContext): DraftChange {
   const newNames = namesOf(after);
   const oldNames = namesOf(before).filter((name) => !newNames.includes(name));

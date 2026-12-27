@@ -16,7 +16,6 @@ interface ListedLeads {
   shown: readonly LeadSummaryDto[];
 }
 
-/** Loads the page beside the shown one once the open lead is at its edge; no lead is loaded. */
 export function useLeadNeighbours(
   organizationId: string,
   view: LeadsView,

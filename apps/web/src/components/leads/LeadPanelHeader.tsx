@@ -13,9 +13,7 @@ import { LeadStatusMenu } from "./LeadStatusMenu";
 
 interface LeadPanelHeaderProps {
   changeLead: ChangeLead;
-  /** Undefined while it loads. */
   details: LeadDetailsDto | undefined;
-  /** What the list knows already, until the details are there. */
   lead: LeadHeadDto | undefined;
   onPickStatus: (leadId: string) => void;
   organizationId: string;

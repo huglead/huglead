@@ -42,7 +42,6 @@ interface LeadPanelPlaceholderProps {
   onRetry: () => void;
 }
 
-/** Stays mounted while the reader steps through the list, so the drawer and the focus stay put. */
 export function LeadPanel({
   leadId,
   neighbours,

@@ -3,7 +3,6 @@ import { LeadPanelSection } from "./LeadPanelSection";
 
 const BAR = cn("skeleton h-3.5 rounded-chip");
 
-/** The panel's own order: the note, the message, the signals and the company. */
 export function LeadPanelSkeleton() {
   return (
     <div aria-hidden="true">

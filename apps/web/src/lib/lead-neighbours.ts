@@ -13,13 +13,9 @@ export interface LeadNeighbours {
 type ListedLeads = ReadonlyArray<Pick<LeadSummaryDto, "id">>;
 
 interface LeadPages {
-  /** The leads of the next page of the list, once they are known. */
   after: ListedLeads | undefined;
-  /** The leads of the previous page of the list, once they are known. */
   before: ListedLeads | undefined;
-  /** The page that was answered: a lower one than asked for when that one is empty by now. */
   list: Pick<LeadListDto, "page"> & { leads: ListedLeads };
-  /** The page that was asked for. */
   page: number;
   shown: ListedLeads;
 }
@@ -35,7 +31,6 @@ function stepTo(lead: Pick<LeadSummaryDto, "id"> | undefined, page: number): Lea
   return lead === undefined ? null : { leadId: lead.id, page };
 }
 
-/** Which pages beside this one hold a neighbour of the lead. */
 export function neighbourPages(
   leadId: string | null,
   shown: ListedLeads,
@@ -49,7 +44,6 @@ export function neighbourPages(
   };
 }
 
-/** A neighbouring page can overlap this one when the list moved in between. */
 export function leadNeighbours(
   leadId: string,
   { after = [], before = [], list, page, shown }: LeadPages,

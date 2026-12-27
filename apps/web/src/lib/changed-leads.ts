@@ -10,7 +10,6 @@ import { visibleTextSchema } from "@huglead/shared/validators";
 
 export interface ChangedLead {
   changedAt: number;
-  /** Its place in the whole list, so it also holds when the page it was on is empty. */
   index: number;
   lead: LeadSummaryDto;
 }
@@ -18,7 +17,6 @@ export interface ChangedLead {
 export interface FetchedList {
   fetchedAt: number;
   leads: readonly LeadSummaryDto[];
-  /** The place of the page's first lead in the whole list. */
   start: number;
 }
 

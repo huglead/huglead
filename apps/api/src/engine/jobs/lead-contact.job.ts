@@ -18,13 +18,11 @@ import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { VendorError } from "../vendor-error.js";
 
 interface OpenRequest {
-  /** Null when there is nothing left to search for. */
   claimKey: string | null;
   lead: LeadWithContext;
   target: ContactTarget | null;
 }
 
-/** One person is looked up once at a time, whichever lead or job asks. */
 function claimKeyOf(target: ContactTarget): string {
   const profileUrl =
     target.kind === "company"
@@ -38,7 +36,6 @@ function claimKeyOf(target: ContactTarget): string {
     : `engine:enrich:${profileHash(profileUrl)}`;
 }
 
-/** A job that is delivered again must not pay for a second search, whoever the first one found. */
 function hasAsked({ contactSearchedAt }: LeadWithContext, requestedAt: Date): boolean {
   return contactSearchedAt !== null && contactSearchedAt >= requestedAt;
 }
@@ -82,7 +79,6 @@ async function searchFor(lead: LeadWithContext, target: ContactTarget): Promise<
     await reportProblem(err, lead.id);
   }
 
-  // A search without an answer has ended its request already.
   await endContactRequest(lead, "done");
   await refreshLeadKeys(lead.id);
 }
@@ -118,7 +114,6 @@ export async function leadContactJob({
   }
 
   try {
-    // Whoever held the claim before may have found the answer, and the details can have changed.
     const current = await openRequestOf(leadId);
 
     if (current !== null && current.target !== null && current.claimKey === claimKey) {

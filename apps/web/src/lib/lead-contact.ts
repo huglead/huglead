@@ -15,7 +15,6 @@ interface FieldTexts {
 }
 
 interface ContactChange {
-  /** Null when the value stays as it is. */
   changes: EditLeadContactBody | null;
   problem: null;
 }
@@ -71,7 +70,6 @@ export function findContactLabel({ isCompanyOnly }: Pick<LeadContactDto, "isComp
   return isCompanyOnly ? "Find a person to contact" : "Find contact details";
 }
 
-/** What stands under the position while no email is known. */
 export function contactLineOf(lead: SearchableLead): ContactLine | null {
   const { contact, contactSearch, profiles } = lead;
 
@@ -97,7 +95,6 @@ export function foundNoteOf({ foundFrom }: Pick<LeadContactDto, "foundFrom">): s
   return foundFrom === null ? null : foundNotes[foundFrom];
 }
 
-/** An address the way people write it. */
 export function writtenAddress(url: string | null): string {
   const address = (url ?? "").replace(PROTOCOL, "");
 
@@ -119,7 +116,6 @@ export function contactTextOf(lead: EditableLead, field: ContactField): string {
     case "linkedinUrl":
       return writtenAddress(profiles.linkedin?.url ?? null);
     case "name":
-      // Without a person, the company or the page stands where the name would be.
       return hasPerson ? name : "";
     case "position":
       return role ?? "";
@@ -128,7 +124,6 @@ export function contactTextOf(lead: EditableLead, field: ContactField): string {
   }
 }
 
-/** Reads one edited value. An emptied one puts back what Huglead found. */
 export function contactChangeOf(
   lead: EditableLead,
   field: ContactField,

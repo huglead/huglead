@@ -124,7 +124,6 @@ interface Bought {
   employees: number;
 }
 
-/** What was asked of the paid contact search, one entry per call. */
 const asked: string[] = [];
 let organization: OrganizationRoster;
 let stranger: OrganizationRoster;
@@ -149,7 +148,6 @@ async function runJobs(): Promise<void> {
   await deliverJobs(sentJobs.splice(0));
 }
 
-/** The panel offers no search while too little is known, and the server refuses one. */
 async function search(lead: Owned, body: object = {}): Promise<void> {
   const { status } = await call("POST", lead, "/contact-lookup", body);
   expect([httpStatus.OK, httpStatus.BAD_REQUEST]).toContain(status);
@@ -179,7 +177,6 @@ function isAboutKim({ name, social_urls: sent }: z.infer<typeof EnrichRequestSch
   return sent.includes(KIM_URL) || (name?.last === "Comet" && !sent.includes(LINKEDIN_URL));
 }
 
-/** Knows Kim by her profile or name, and takes everybody else for Robin. */
 function answerPeople(): void {
   routeFetch(PEOPLE_ENRICH_URL, async (request) => {
     const body = EnrichRequestSchema.parse(await request.json());
@@ -217,7 +214,6 @@ function greetingFor(name: string | null): string {
   return last === undefined ? "Hi there" : `Hi ${String(first)}`;
 }
 
-/** Greets by the first name of whoever it is told the message is for. */
 function greetByName(): void {
   const calls: WriterCall[] = serveWriter(
     ...Array.from({ length: 9 }, () => () => {
@@ -258,7 +254,6 @@ function addressedMessagesOf({ messages }: LeadDetailsDto): Record<string, strin
   );
 }
 
-/** A lead with Robin behind it and the messages for him written, as the reader left it. */
 async function seedFound(foundBy: FoundBy): Promise<Owned> {
   const lead = await seedLead(product, SEEDS[foundBy]);
   await search(lead, foundBy === "added details" ? { linkedinUrl: LINKEDIN_URL } : {});
@@ -324,12 +319,9 @@ afterAll(async () => {
 });
 
 interface Expected {
-  /** How often each search was paid for, after one more click. */
   bought: Bought;
   from: LeadDetailsDto["contact"]["foundFrom"];
-  /** What is left of the messages for Robin right after the change. */
   kept: Record<string, string>;
-  /** Who each message greets and where it goes, once the panel was opened again. */
   messages: Record<string, string>;
   name: string;
   search: LeadDetailsDto["contactSearch"];
@@ -393,7 +385,6 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
       messages: TO_ROBIN_ON_REDDIT,
     },
   },
-  // Robin's email is a second search, so one more click after he was found pays for that.
   company: {
     "90 days": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
     "Not them?": {
@@ -409,7 +400,6 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
     reset: { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
     "search again": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
   },
-  // The page itself names Robin Orbit, so that name stays when the person who was found goes.
   "name and company": {
     "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
     "Not them?": {
@@ -427,7 +417,6 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
     "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS },
     "Not them?": ROBIN_STAYS,
     "added by form": KIM_INSTEAD,
-    // Until the search has run, the added profile is where the shown person is reached.
     "added by pencil": { ...KIM_INSTEAD, kept: { direct: `Hi Robin -> ${KIM_URL}` } },
     reset: ROBIN_STAYS,
     "search again": ROBIN_STAYS,
@@ -490,7 +479,6 @@ const walks = fc.record({
   }),
 });
 
-/** Messages that greet or reach somebody else than the person the panel shows. */
 function strayMessagesOf(shown: LeadDetailsDto): string[] {
   const { contact: known, name, profiles } = shown;
   const addresses = [null, known.email, profiles.linkedin?.url, profiles.reddit?.url];
@@ -505,7 +493,6 @@ function foundProfileOf({ contact: { foundFrom }, profiles }: LeadDetailsDto): s
   return foundFrom === null ? null : (profiles.linkedin?.url ?? null);
 }
 
-/** Who may not come back: taken off with "Not them?", and not added again since. */
 function rejectedAfter(step: WalkStep, before: LeadDetailsDto, rejected: string[]): string[] {
   const profile = foundProfileOf(before);
 

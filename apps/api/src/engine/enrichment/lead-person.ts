@@ -39,7 +39,6 @@ export type LookupOutcome = "linked" | "paid_by_another_lead" | "removed";
 
 interface ProfileLookup {
   answer: ProfileAnswer;
-  /** Left out when nobody was asked about a contact. */
   check?: ContactCheck;
 }
 
@@ -67,8 +66,6 @@ function isFresh(person: Person | null): person is Person {
     return isRecent(enrichedAt);
   }
 
-  // Outside a preview nobody is asked about an X profile, and LinkedIn may not have answered with
-  // what a preview shows, so enrichedAt alone says little there.
   const isDescribed = !isXPerson(profileUrl) && (role !== null || location !== null);
   return isRecent(contactCheckedAt) || (isDescribed && isRecent(enrichedAt));
 }
@@ -77,7 +74,6 @@ function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
   return isRecent(enrichedAt ?? createdAt);
 }
 
-/** A company gets nobody from a search when somebody else was added to it meanwhile. */
 async function linkTo(lead: LeadWithContext, { id: personId }: Person): Promise<void> {
   const { contactPersonId, id, personKey } = lead;
   const asSearched = { ...typedCluesOf(lead), contactPersonId };
@@ -219,7 +215,6 @@ export async function storePerson(
   return person;
 }
 
-/** Gives a lead the stored person behind its profile, without asking anyone about them. */
 export async function ensurePerson(lead: LeadWithContext, profileUrl: string): Promise<Person> {
   const stored = await repositories.person.findByProfileUrl(profileUrl);
 

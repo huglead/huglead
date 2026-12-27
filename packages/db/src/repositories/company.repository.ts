@@ -22,7 +22,6 @@ export interface CompanyBrand extends Omit<CompanyFacts, "name" | "type"> {
 }
 
 export interface BrandCheck {
-  /** Only a company that was not checked since then is due. */
   checkedBefore: Date;
   now: Date;
 }
@@ -112,7 +111,6 @@ export class CompanyRepository {
     return count > 0;
   }
 
-  /** Answers false when the company is not due, or somebody asked for it a moment ago. */
   public async requestBrand(
     id: string,
     { checkedBefore, now, requestedBefore }: BrandRequest,
@@ -158,7 +156,6 @@ export class CompanyRepository {
     await tx.company.updateMany({ where: { id }, data: { brandCheckedAt } });
   }
 
-  /** Targeting reads the other facts, so those only fill what is empty. */
   public async saveBrand(
     id: string,
     { country, description, industry, linkedinUrl, location, size, xUrl }: CompanyBrand,

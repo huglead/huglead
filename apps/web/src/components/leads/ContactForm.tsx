@@ -32,7 +32,6 @@ interface ContactFormProps {
   organizationId: string;
 }
 
-/** Asks for what the reader knows, so that a search can start or their words are kept. */
 export function ContactForm({ lead, onClose, organizationId }: Readonly<ContactFormProps>) {
   const { contact, id: leadId } = lead;
   const fieldId = useId();
@@ -61,7 +60,6 @@ export function ContactForm({ lead, onClose, organizationId }: Readonly<ContactF
       setProblem(isTooLittleToSearch(err) ? TOO_LITTLE_TO_SEARCH : contactErrorOf(err));
       setFocus("profile");
     },
-    // What was saved is shown first, so the focus goes to a button that stays.
     onSuccess: () => notifyManager.schedule(onClose),
   };
   const send = async ({ mutate }: typeof findContact) => {
@@ -72,7 +70,6 @@ export function ContactForm({ lead, onClose, organizationId }: Readonly<ContactF
 
   const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Escape") {
-      // The panel stays open: only the form closes.
       event.preventDefault();
 
       if (!isPending) {

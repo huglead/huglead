@@ -41,7 +41,6 @@ function CompanyLink({ href, icon: Icon, label }: Readonly<CompanyLinkProps>) {
   );
 }
 
-/** Only a company that Huglead did not find itself can be typed. */
 function CompanyLine({ children, lead, organizationId }: Readonly<CompanyLineProps>) {
   return lead.contact.canTypeCompany ? (
     <EditableLine
@@ -101,7 +100,6 @@ function CompanyFacts({ company }: Readonly<{ company: LeadCompanyDto }>) {
   );
 }
 
-/** Without a position either, the header already says that both are missing. */
 export function LeadCompany({ lead, organizationId }: Readonly<LeadCompanyProps>) {
   const { companyDetails } = lead;
 

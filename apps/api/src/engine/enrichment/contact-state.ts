@@ -21,7 +21,6 @@ export function isSearchingContact({
   return isRecent(contactRequestedAt, requestLifetimeMs);
 }
 
-/** Whether the people search knew this person not long ago. */
 export function isMatched({
   contactCheckedAt,
   contactMatched,
@@ -33,7 +32,6 @@ export function contactCapOf({ kind }: Pick<ContactTarget, "kind">) {
   return kind === "company" ? employee : contact;
 }
 
-/** Whether the last search found the person, so another one would cost money for the same answer. */
 function wasFound({
   contactPerson,
   editedLinkedinUrl,
@@ -46,7 +44,6 @@ function wasFound({
   return searched !== null && isMatched(searched);
 }
 
-/** The search by the person's own profile, which every lead and organization shares. */
 function sharedSearchOf({ person }: LeadWithContext, target: ContactTarget): Person | null {
   const isShared = target.kind === "person" && !target.isTyped;
   return isShared && person?.contactClues === target.hash ? person : null;
@@ -54,7 +51,6 @@ function sharedSearchOf({ person }: LeadWithContext, target: ContactTarget): Per
 
 export type EarlierSearch = LeadWithContext["contactSearches"][string];
 
-/** The last search with the same details, while its answer is still fresh. */
 export function earlierSearchOf(
   { contactSearches }: Pick<LeadWithContext, "contactSearches">,
   { hash }: Pick<ContactTarget, "hash">,
@@ -63,7 +59,6 @@ export function earlierSearchOf(
   return search !== undefined && isRecentCheck(new Date(search.at)) ? search : null;
 }
 
-/** Remembers one more search, and forgets those that are too old to tell anything. */
 export function withSearch(
   contactSearches: LeadWithContext["contactSearches"],
   hash: string,
@@ -76,7 +71,6 @@ export function withSearch(
   return { ...Object.fromEntries(recent), [hash]: { at: new Date().toISOString(), personId } };
 }
 
-/** Every search but one, which has to be free to ask again. */
 export function withoutSearch(
   contactSearches: LeadWithContext["contactSearches"],
   hash: string,
@@ -85,7 +79,6 @@ export function withoutSearch(
   return others;
 }
 
-/** Whoever these searches found isn't who the lead is, so asking the same again is no use. */
 export function withoutPerson(
   contactSearches: LeadWithContext["contactSearches"],
   rejectedId: string,
@@ -98,13 +91,11 @@ export function withoutPerson(
   return Object.fromEntries(searches);
 }
 
-/** Whether these details gave nobody, or only somebody it isn't. Whom else they gave is free. */
 function wasMissed(lead: LeadWithContext, target: ContactTarget): boolean {
   const checkedAt = sharedSearchOf(lead, target)?.contactCheckedAt ?? null;
   return earlierSearchOf(lead, target)?.personId === null || isRecentCheck(checkedAt);
 }
 
-/** Whether another lead of the same person waits for the answer right now. */
 function isBeingAsked(lead: LeadWithContext, target: ContactTarget): boolean {
   const shared = sharedSearchOf(lead, target);
 
@@ -115,10 +106,6 @@ function isBeingAsked(lead: LeadWithContext, target: ContactTarget): boolean {
   );
 }
 
-/**
- * What an earlier search already answered, while asking again would only cost money for the same
- * answer. The panel, the click and the job all ask this.
- */
 export function contactAnswerOf(
   lead: LeadWithContext,
   target: ContactTarget | null,

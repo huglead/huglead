@@ -10,7 +10,6 @@ type PaidDraft =
 
 const { maxCostMicros, monthlyMaxMicros, operation } = draftingConstants.draft;
 
-// Built from every template, because the tasks shrink once a part of the draft is saved.
 function reservationOf({ lead, templates }: LeadDraft): string {
   const versions = templates.map(({ channel, version }) => `${channel}@${String(version)}`);
   const requestedAt = String(lead.draftRequestedAt?.getTime());
@@ -22,7 +21,6 @@ export async function payForDraft(draft: LeadDraft): Promise<PaidDraft> {
   const id = reservationOf(draft);
   const earlier = await repositories.providerUsage.findById(id);
 
-  // A crash after paying leaves the reservation behind, so the same draft is never bought twice.
   if (earlier !== null && earlier.costMicros > 0) {
     return { outcome: "already_paid" };
   }

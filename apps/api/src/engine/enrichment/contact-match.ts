@@ -37,7 +37,6 @@ function hasName(candidate: string | null, { first, last }: NonNullable<ContactC
   const words = wordsOf(candidate);
   const [firstName = ""] = wordsOf(first);
 
-  // "Alex" and "Alexander" can be one person, "Jane" and "John" of one family are not.
   return (
     hasLastName(words, last) &&
     words.some((word) => isShortFor(word, firstName) || isShortFor(firstName, word))
@@ -48,7 +47,6 @@ function worksAt({ jobs }: KnownPerson, employer: ContactClues["employer"]): boo
   return jobs.some((job) => isJobAt(job, employer));
 }
 
-/** A nickname is still the same person, another family name is not. */
 export function hasOtherLastName(found: string | null, typed: string): boolean {
   const { last } = typedNameOf(typed);
   return last !== null && !hasLastName(wordsOf(found), last);
@@ -58,7 +56,6 @@ function isEmployerSent({ domain, name }: ContactClues["employer"]): boolean {
   return domain !== null || name !== null;
 }
 
-/** A name without a company is refused by the vendor, so then only the address can have matched. */
 export function isMatchedByAddress({ employer, linkedinUrl, name }: ContactClues): boolean {
   return linkedinUrl !== null && (name === null || !isEmployerSent(employer));
 }
@@ -67,7 +64,6 @@ function isNamedAtEmployer({ employer, name }: ContactClues, person: KnownPerson
   return name !== null && hasName(person.name, name) && worksAt(person, employer);
 }
 
-/** Whether the clues are about this person: an address of theirs, or their name at their company. */
 export function describesPerson(clues: ContactClues, person: KnownPerson): boolean {
   const hasAddress = [clues.linkedinUrl, clues.xUrl].some(
     (url) => url !== null && person.profileUrls.includes(url),
@@ -76,14 +72,6 @@ export function describesPerson(clues: ContactClues, person: KnownPerson): boole
   return hasAddress || isNamedAtEmployer(clues, person);
 }
 
-/**
- * The vendor also answers with weak candidates and with namesakes, and a stranger's name, job and
- * email on a lead is worse than none. Another X account than the one that was sent is always
- * someone else. Another LinkedIn address can be a new one of the same person, so then the name and
- * the employer have to agree. Without any address in common the name has to agree, and the
- * employer too, unless nothing else can have matched, or the vendor is nearly certain and names no
- * other employer.
- */
 export function isPersonAskedFor(clues: ContactClues, candidate: Candidate): boolean {
   const { employer, linkedinUrl, name, xUrl } = clues;
   const { jobs, profileUrls, score } = candidate;

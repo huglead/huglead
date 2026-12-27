@@ -109,7 +109,6 @@ async function open({ id, organizationId }: { id: string; organizationId: string
   return leadService.open(organizationId, id, { retry: false });
 }
 
-/** Runs the jobs that were sent since, and says how each delivery ended. */
 async function runJobs(attempt = 1) {
   const jobs = sentJobs.splice(0).map((job) => delivery(randomUUID(), job, attempt));
   await consumeEngineBatch(batchOf(...jobs));

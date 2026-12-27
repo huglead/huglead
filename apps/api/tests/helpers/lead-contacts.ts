@@ -7,7 +7,6 @@ import { LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "./person-lookups.js";
 
 export const PHOTO = "https://media.context.dev/robin.png";
 
-/** What the people search says about Robin, with a mobile number nobody asked for. */
 export const ROBIN_ANSWER = {
   name: { full: "Robin Orbit" },
   avatar_url: PHOTO,
@@ -39,7 +38,6 @@ export function answerNobody(): Request[] {
   );
 }
 
-/** Makes every contact search so old that its answer counts no more. */
 export async function ageContactSearches(): Promise<void> {
   const longAgo = new Date(Date.now() - 3 * time.THIRTY_DAYS);
   const leads = await prisma.lead.findMany({ select: { id: true } });

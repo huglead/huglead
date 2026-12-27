@@ -5,7 +5,6 @@ import { useApiClient } from "../providers/ApiClientProvider";
 import type { ContactRef } from "./useEditLead";
 import { useLeadMutation } from "./useLeadMutation";
 
-/** Takes the person a search found off the lead, and keeps what was typed. */
 export function useRemoveContact({ leadId, organizationId }: ContactRef) {
   const apiClient = useApiClient();
   const lookup = apiClient.api.organizations[":organizationId"].leads[":leadId"]["contact-lookup"];

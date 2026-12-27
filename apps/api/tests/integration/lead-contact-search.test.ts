@@ -577,7 +577,6 @@ describe("finding the contact details of a known person (integration)", () => {
     await expect(search(lead)).resolves.toMatchObject({ contactSearch: "limit_reached" });
     expect(requests).toEqual([]);
 
-    // The limit can also be reached between the click and the search.
     await prisma.providerUsage.deleteMany();
     await click(lead);
     await prisma.providerUsage.create({ data: spent });
@@ -1136,7 +1135,6 @@ describe("finding someone at a company (integration)", () => {
     await expect(takeOff(lead)).resolves.toMatchObject(taken);
     await expect(search(lead)).resolves.toMatchObject(taken);
     expect(searches).toHaveLength(1);
-    // The direct message was for the person who was taken off.
     expect(Object.keys((await storedLead(lead.id)).messages)).toEqual(["reply"]);
     await expect(personAt(LINKEDIN_URL)).resolves.not.toBeNull();
 
@@ -1215,7 +1213,6 @@ describe("finding someone at a company (integration)", () => {
       name: "Orbit",
     });
 
-    // Whoever was found meanwhile is there once the company is all that is known again.
     await edit(lead, { linkedinUrl: null });
     await expect(search(lead)).resolves.toMatchObject({ contact: { foundFrom: "company" } });
     expect(searches).toBe(1);

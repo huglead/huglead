@@ -2,7 +2,6 @@ import * as z from "zod";
 
 type TextSchema = z.ZodType<string, string>;
 
-/** A form field that may stay empty, which is saved as null, and is checked as soon as it isn't. */
 export function optionalSchema(schema: TextSchema) {
   return z
     .string()

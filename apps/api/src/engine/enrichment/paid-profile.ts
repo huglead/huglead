@@ -8,7 +8,6 @@ import type { ProfileAnswer, ProfileClues } from "./lead-profile.js";
 import { lookUpLinkedInProfile } from "./linkedin-profile.js";
 import { lookUpRedditProfile } from "./reddit-profile.js";
 
-/** An organization that doesn't pay yet never buys a lookup twice, however the first one failed. */
 function mayBeAskedAgain({ isFree, retryable }: VendorError): boolean {
   return isFree || (retryable && currentUnpaidRun() === undefined);
 }
@@ -23,7 +22,6 @@ async function askNetwork(clues: ProfileClues): Promise<ProfileAnswer> {
       throw err;
     }
 
-    // It was paid for and would fail the same way again.
     reportError(err, { extra: { phase: "profile_lookup", leadId: clues.leadId } });
     return "no_match";
   }

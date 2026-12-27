@@ -35,7 +35,6 @@ async function startSearch(leadId: string): Promise<boolean> {
   }
 }
 
-/** Starts one search when one is due, however often it is asked for. */
 export async function requestContactSearch(lead: LeadWithContext): Promise<void> {
   const { id: leadId } = lead;
   const companies = await shownCompaniesOf([lead]);

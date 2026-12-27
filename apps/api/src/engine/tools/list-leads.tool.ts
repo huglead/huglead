@@ -72,7 +72,6 @@ function bestMessage(
   templates: readonly MessageTemplate[],
 ) {
   const described = describeMessages(lead, messages, templates);
-  // No channel is chosen while the message for it was dropped with the person it was written for.
   const best = described.find(({ channel }) => channel === bestChannel) ?? described[0];
 
   return best === undefined

@@ -7,7 +7,6 @@ interface IconFactProps {
   label: string;
 }
 
-/** One fact in a `dl`: its icon stands for the label, which is still read out and hinted at. */
 export function IconFact({ children, icon: Icon, label }: Readonly<IconFactProps>) {
   return (
     <div className="flex items-start gap-2.5 text-sm/5">

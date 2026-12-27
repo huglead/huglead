@@ -11,7 +11,6 @@ interface UseContactSearchEndInput {
   organizationId: string;
 }
 
-/** What a search finds also changes the list behind the panel. */
 export function useContactSearchEnd({
   contactSearch,
   onEnded,

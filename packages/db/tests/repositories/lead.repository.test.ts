@@ -282,7 +282,6 @@ describe("LeadRepository messages on D1", () => {
 
     for (const [id, data] of leadsWith) {
       await seedOwnLead(id, { ...data, personKey: id, status: "ready" });
-      // The person a lead was found with can be stored while a message to them is written.
       await leads().saveMessages(writtenFor(id, id === "l_found" ? found : people), {
         best: { channel: "direct", channelReason: "Writes there" },
         messages: DRAFT,
@@ -948,7 +947,6 @@ describe("LeadRepository.listPage on D1", () => {
     const signalIds = [`${id}_top`, `${id}_other`];
 
     for (const [position, signalId] of signalIds.entries()) {
-      // The grade's own kind is the one shown, so the signal says something else.
       await seedSignal(d1.client, signalId, { kind: "launch", source: sources[position] });
     }
 

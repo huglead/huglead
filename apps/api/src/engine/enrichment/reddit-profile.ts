@@ -31,7 +31,6 @@ const UserAnswerSchema = z.object({
 });
 
 async function readProfile(profileUrl: string, recordUsage: RecordUsage): Promise<ProfileAnswer> {
-  // Stays false when a preview's call has no price, which nobody records then.
   let isFree = false;
   const client = contextDevClient(async (usage) => {
     isFree = usage.costMicros === 0;

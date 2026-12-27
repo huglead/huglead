@@ -109,7 +109,6 @@ async function deletePhoto({ avatarUrl, id }: PersonPicture): Promise<void> {
   }
 }
 
-/** Keeps the first address that can be stored, for a company that has no logo yet. */
 export async function copyLogo(
   companyId: string | null,
   sourceUrls: ReadonlyArray<string | null>,

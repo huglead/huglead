@@ -82,11 +82,9 @@ export type LeadContactState = Pick<Lead, "id"> &
     >
   > & { statuses?: readonly LeadStatus[] };
 
-/** Whom a message was written for. */
 export type MessageRecipient = Pick<Lead, "contactPersonId" | "editedName" | "id" | "personId">;
 
 export interface NewMessages {
-  /** Where the person most likely answers, for a lead that has no channel yet. */
   best: Pick<Lead, "channel" | "channelReason"> | null;
   messages: LeadMessages;
 }
@@ -350,7 +348,6 @@ function matchSql({ organizationId, scores, search, sources }: LeadMatchInput): 
   return Prisma.join(
     [
       Prisma.sql`l."organizationId" = ${organizationId}`,
-      // D1 caps a LIKE pattern at 50 bytes; instr has no cap and no wildcards to escape.
       ...(search === null ? [] : [Prisma.sql`instr(l."searchKey", ${search}) > 0`]),
       ...(scores.length === 0 ? [] : [Prisma.sql`(${Prisma.join(scores.map(scoreSql), " OR ")})`]),
       ...(sources.length === 0 ? [] : [sourceSql(sources)]),
@@ -865,7 +862,6 @@ export class LeadRepository {
     return count > 0;
   }
 
-  /** Answers false while an earlier request still runs, so a double click starts one search. */
   public async requestContactSearch(
     id: string,
     { now, requestedBefore }: ContactSearchRequest,
@@ -895,10 +891,6 @@ export class LeadRepository {
     return count > 0;
   }
 
-  /**
-   * Keeps no message, and no choice of a channel, when somebody else is behind the lead by the time
-   * it is written.
-   */
   public async saveMessages(
     { contactPersonId, editedName, id, personId }: MessageRecipient,
     { best, messages }: NewMessages,

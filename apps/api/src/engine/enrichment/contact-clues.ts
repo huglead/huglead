@@ -21,7 +21,6 @@ import { companyDomainOf } from "./lead-profile.js";
 export type ContactPerson = NonNullable<LeadWithContext["contactPerson"]>;
 
 export interface FoundContact {
-  /** What the search looked for. */
   from: "added_details" | "company" | "name_and_company";
   person: ContactPerson;
 }
@@ -31,7 +30,6 @@ interface FullName {
   last: string;
 }
 
-/** What is sent to the people search. A Reddit address is refused there, so there is none. */
 export interface ContactClues {
   employer: Employer;
   linkedinUrl: string | null;
@@ -44,10 +42,8 @@ export type ContactTarget =
   | {
       clues: ContactClues;
       hash: string;
-      /** Whether this organization says who the person is, by typing or by a search from that. */
       isTyped: boolean;
       kind: "person";
-      /** Where the lead was found, when that says who the person is. */
       ownProfileUrl: string | null;
     };
 
@@ -102,7 +98,6 @@ export function cluesHash({ employer, linkedinUrl, name, xUrl }: ContactClues): 
   ]);
 }
 
-/** The clues about one profile, for the lookup before payment. */
 export function profileCluesOf(
   lead: LeadWithContext,
   { person, profileUrl }: { person: Person | null; profileUrl: string },
@@ -126,7 +121,6 @@ function isFoundOnReddit({ person, personKey }: LeadWithContext): boolean {
   return isRedditPerson(profileUrl) || personKey.startsWith(REDDIT_KEY);
 }
 
-/** What a member typed about who the person is, which decides whom a search can find. */
 export function typedCluesOf({
   editedCompany,
   editedLinkedinUrl,
@@ -140,7 +134,6 @@ function hasTypedClue(lead: LeadWithContext): boolean {
   return Object.values(typedCluesOf(lead)).some((clue) => clue !== null);
 }
 
-/** Who a search put behind a lead. The person a lead was found with is not one of them. */
 export function foundContactOf(lead: LeadWithContext): FoundContact | null {
   const { contactPerson, person, personKey } = lead;
 
@@ -163,7 +156,6 @@ export function isAddressOf(
   return address !== null && [linkedinUrl, profileUrl, xUrl].includes(address);
 }
 
-/** Whether a lead is a company of which nobody is known yet. */
 export function isCompanyOnly(lead: LeadWithContext): boolean {
   const { contactPerson, editedLinkedinUrl, editedName, editedXUrl, person, personKey } = lead;
   const known = [contactPerson, editedLinkedinUrl, editedName, editedXUrl, person];
@@ -179,7 +171,6 @@ function companyTargetOf(
   return domain === null ? null : { domain, hash: hashOf(["company", domain]), kind: "company" };
 }
 
-/** Who a contact search looks for with what is known now, or null while that is too little. */
 export function contactTargetOf(
   lead: LeadWithContext,
   company: Company | undefined,
@@ -190,15 +181,12 @@ export function contactTargetOf(
     return companyTargetOf(lead, company);
   }
 
-  // A person who was found from typed details is still this organization's claim once those
-  // details are gone, so what they lead to never reaches the person everyone shares.
   const isTyped = contactPerson !== null || hasTypedClue(lead);
 
   if (!isTyped && isFoundOnReddit(lead)) {
     return null;
   }
 
-  // What is known about the person a lead was found with would only mislead a search for another.
   const isOther = hasOtherLinkedIn(lead);
   const asked = isOther ? { ...lead, person: null, topSignal: null } : lead;
   const { linkedinUrl, xUrl } = shownPersonOf(asked);

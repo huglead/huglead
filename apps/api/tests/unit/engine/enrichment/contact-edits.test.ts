@@ -26,7 +26,6 @@ function foundLead(
   });
 }
 
-/** A company at which Huglead found somebody itself. */
 function companyLead(found: Parameters<typeof newPerson>[0] = {}): LeadWithContext {
   return newLead({
     person: newPerson({ name: "Robin Orbit", profileUrl: LINKEDIN, ...found }),

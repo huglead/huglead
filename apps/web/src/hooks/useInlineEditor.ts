@@ -9,7 +9,6 @@ interface InlineEditor {
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
-/** An editor that takes the place of its button, and gives the keyboard back when it closes. */
 export function useInlineEditor(fallbackRef?: RefObject<HTMLElement | null>): InlineEditor {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);

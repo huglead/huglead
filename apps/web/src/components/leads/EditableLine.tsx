@@ -8,17 +8,13 @@ import { ContactEditor, type ContactEditorProps } from "./ContactEditor";
 import { EditButton } from "./EditButton";
 
 interface EditableLineProps extends Omit<ContactEditorProps, "lead" | "onClose"> {
-  /** What the button says that adds a detail nobody knows yet. */
   add?: ReactNode;
   children: ReactNode;
   className?: string;
-  /** Undefined while it loads, when only the list's part of the lead is there. */
   lead: LeadDetailsDto | undefined;
-  /** What takes the place of the line for a screen reader while it is edited. */
   whileEditing?: ReactNode;
 }
 
-/** A detail of a person that turns into an input. */
 export function EditableLine({
   add,
   children,
@@ -31,7 +27,6 @@ export function EditableLine({
 }: Readonly<EditableLineProps>) {
   const { close, isOpen, open, triggerRef } = useInlineEditor();
 
-  // A lead that is only a company has nobody whose details could be corrected.
   if (lead === undefined || lead.contact.isCompanyOnly) {
     return className === undefined ? children : <div className={className}>{children}</div>;
   }

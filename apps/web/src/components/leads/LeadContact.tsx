@@ -88,7 +88,6 @@ function FoundNote({ lead, note, onRemoved, organizationId }: Readonly<FoundNote
   );
 }
 
-/** How to reach the person: their email, or the way to find or add it. */
 export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>) {
   const { contact, contactSearch } = lead;
   const { keepFocus, ref } = useKeepFocus<HTMLDivElement>();

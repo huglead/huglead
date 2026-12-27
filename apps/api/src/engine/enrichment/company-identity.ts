@@ -28,7 +28,6 @@ function nameWords(name: string): string[] {
   return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
 }
 
-/** A missing name contradicts nothing, and "OakBakery" is "Oak Bakery" in one word. */
 export function sharesName(left: string | null, right: string | null): boolean {
   const words = nameWords(left ?? "");
   const others = nameWords(right ?? "");
@@ -48,15 +47,10 @@ function isNamedAfter(domain: string, name: string | null): boolean {
   return labels.some((label) => label.replaceAll("-", "") === word);
 }
 
-/** A page on facebook.com is no website of its own, except for the company that runs the site. */
 export function ownDomainOf({ domain, name }: Pick<Company, "domain" | "name">): string | null {
   return domain !== null && isProfileHost(domain) && !isNamedAfter(domain, name) ? null : domain;
 }
 
-/**
- * Whoever runs a website can be another company, such as a page builder. A company with a new or
- * a legal name is still known by its LinkedIn page, or by a website that carries its name.
- */
 export function isBrandOfCompany(
   { domain, linkedinUrl, name }: SiteOwner,
   brand: Pick<Brand, "domain" | "name" | "socials">,

@@ -18,12 +18,10 @@ function isStorable({ height, url, width }: BrandImage): boolean {
   );
 }
 
-/** A wide wordmark can't be read at the size of an icon. */
 function isCompact({ height, width }: BrandImage): boolean {
   return height !== null && width !== null && width <= height * MAX_WIDTH_PER_HEIGHT;
 }
 
-/** The logo is shown small and on white, so icons come first and none is made for a dark page. */
 export function logoUrlsOf({ favicon, icon, logo, logos }: BrandLogos): string[] {
   const { icon: icons = [], logo: wordmarks = [] } = Object.groupBy(
     logos.filter(({ mode }) => mode !== "dark"),

@@ -14,7 +14,6 @@ interface LeadMessageProps {
   changeLead: ChangeLead;
   message: LeadMessageDto;
   noRecipientNote: string;
-  /** The button that marks the message goes away with it, so the keyboard needs a new place. */
   onMarked: () => void;
   status: LeadStatus;
 }

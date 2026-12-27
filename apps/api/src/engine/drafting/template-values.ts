@@ -68,10 +68,8 @@ export function plainValue(value: string | null | undefined): string | null {
   return isPlain ? text : null;
 }
 
-/** The name that a message to this lead may open with. */
 function addressedNameOf(lead: TemplateLead): PersonName {
   const { contactPerson, editedName, person, personKey, topSignal } = lead;
-  // Names on other networks are often invented, so they never open a message.
   const isOwnNameReal = isLinkedInPerson(person?.profileUrl ?? personKey) && !isSomeoneElse(lead);
   const ownName = isOwnNameReal ? (person?.name ?? topSignal?.authorName) : null;
 

@@ -19,7 +19,6 @@ interface StartDate {
 }
 
 interface CurrentJobs<T extends CurrentJob> {
-  /** The job the source itself calls the current one, when it names one. */
   main: T | null;
   others: readonly T[];
 }
@@ -56,7 +55,6 @@ function monthsOf(date: StartDate | null): number {
   return date === null ? -1 : date.year * 12 + (date.month ?? 0);
 }
 
-/** A person can hold several jobs at once, and the vendor's main one can be a board seat. */
 export function currentJobOf<T extends CurrentJob>(
   { main, others }: CurrentJobs<T>,
   employer: Employer,

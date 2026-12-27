@@ -118,7 +118,6 @@ export function personNameOf(text: string | null | undefined): PersonName {
   };
 }
 
-/** Someone who types a name knows it, so middle names are left out instead of refused. */
 export function typedNameOf(text: string): PersonName {
   const name = personNameOf(text);
   return name.last === null ? personNameOf(text.replace(MIDDLE_NAMES, " ")) : name;

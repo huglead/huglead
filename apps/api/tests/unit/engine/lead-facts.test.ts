@@ -143,13 +143,11 @@ describe("who a lead is", () => {
       expect(leadPositionOf(linked)).toBeNull();
     }
 
-    // An added profile alone does not say that it is somebody else.
     expect(shownPersonOf({ ...lead, editedLinkedinUrl: kim })).toMatchObject({
       email: "robin@tern.example",
       linkedinUrl: kim,
       name: "robin_7",
     });
-    // LinkedIn writes one address in two ways.
     const memberId = { ...contactPerson, profileUrl: "https://linkedin.com/in/ACoAAbCdEf" };
     expect(shownPersonOf({ ...lead, contactPerson: memberId })).toMatchObject({
       email: "robin@tern.example",

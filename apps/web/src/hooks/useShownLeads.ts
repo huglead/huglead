@@ -22,7 +22,6 @@ interface UseShownLeads {
 interface ViewChanges {
   changed: ChangedLead[];
   pickedIds: string[];
-  /** The leads opened since the panel is there: its arrows need them to keep their place. */
   seenIds: string[];
   viewKey: string;
 }

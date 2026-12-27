@@ -103,7 +103,6 @@ async function startDraft(
   }
 }
 
-/** Answers false when the lead needs a draft and has no start left today. */
 export async function requestDraft(
   lead: LeadWithContext,
   { isPreview = false, isRetry = false }: DraftRequestOptions = {},
@@ -115,10 +114,6 @@ export async function requestDraft(
   return isDue ? startDraft(lead, isPreview) : true;
 }
 
-/**
- * Goes on with what a finished draft left out: a lead that was changed while its messages were
- * written can have refused them, or need one more. Answers false when nothing is left to write.
- */
 export async function requestLeftOut({
   draftFailedAt,
   draftRequestedAt,
@@ -131,7 +126,6 @@ export async function requestLeftOut({
     return false;
   }
 
-  // The request takes the place of the finished one, so the panel keeps waiting for the message.
   await startDraft({ ...lead, draftFailedAt, draftRequestedAt }, false);
   return true;
 }

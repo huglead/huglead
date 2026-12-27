@@ -6,7 +6,6 @@ import { canTypeCompany } from "./enrichment/contact-edits.js";
 import { shownPersonOf } from "./lead-facts.js";
 import { canonicalProfileUrl, profileHash, removedProfilesOf } from "./person.js";
 
-/** The states in which the panel asks for what the user knows. */
 const ASKING: ReadonlySet<ContactSearchState | null> = new Set([
   "needs_details",
   "not_found",

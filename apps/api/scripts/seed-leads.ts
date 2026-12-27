@@ -468,7 +468,6 @@ async function seedCompany(name: string): Promise<string | null> {
     return null;
   }
 
-  // Counts as looked up, so opening the lead buys nothing about an invented company.
   const data = { ...company, brandCheckedAt: new Date(), enrichedAt: new Date(), name };
   const { id } = await prisma.company.upsert({
     where: { domain: company.domain },

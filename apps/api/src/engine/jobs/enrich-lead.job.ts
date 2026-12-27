@@ -94,7 +94,6 @@ async function findProfile(lead: LeadWithContext): Promise<string | null> {
   const isUnpaid = currentUnpaidRun() !== undefined;
 
   if (isUnpaid && isRedditPerson(personKey)) {
-    // Reddit only has a picture to add, which a preview asks for once the lead is shown.
     return null;
   }
 
@@ -270,7 +269,6 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
 export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Promise<void> {
   const { leadId } = message;
 
-  // A lookup can take minutes; the lead can be searched by what its post shows until then.
   await refreshLeadKeys(leadId);
   await inRunOfLead(leadId, async () => enrichLead(message));
   await refreshLeadKeys(leadId);

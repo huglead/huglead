@@ -17,7 +17,6 @@ interface UseOpenLeadInput {
   organizationId: string;
 }
 
-/** How often the lead had changed here when it was asked for. */
 type OpenedAt = number | undefined;
 
 export interface OpenLead {
@@ -25,10 +24,6 @@ export interface OpenLead {
   retry: () => void;
 }
 
-/**
- * Tells the server that the reader stayed with a lead, which starts the paid work for it. A new
- * name, email or company is told again, because messages and facts are made for them.
- */
 export function useOpenLead({ lead, leadId, organizationId }: UseOpenLeadInput): OpenLead {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
@@ -56,7 +51,6 @@ export function useOpenLead({ lead, leadId, organizationId }: UseOpenLeadInput):
         return;
       }
 
-      // A change made while this was asked is newer than its answer.
       if (current.dataUpdateCount === before) {
         queryClient.setQueryData(queryKey, opened);
       } else {

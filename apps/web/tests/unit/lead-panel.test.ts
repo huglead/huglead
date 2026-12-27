@@ -29,7 +29,6 @@ vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
-/** Long enough for an answer to be shown, and too short for anything else. */
 const ANSWERED_MS = 20;
 const STAYED_MS = 600;
 const DRAFTING_REFRESH_MS = 2000;

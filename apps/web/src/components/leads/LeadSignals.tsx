@@ -34,7 +34,6 @@ function SignalItem({ hint, signal }: Readonly<SignalItemProps>) {
   const Icon = signalKindIcons[kind];
   const detailsId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  // Once open, the text itself stands below; a reason is only written here.
   const shownHint = isOpen && hint?.isReason !== true ? null : hint;
 
   return (

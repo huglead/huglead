@@ -3,7 +3,6 @@ import { NOTHING_TYPED } from "../../src/engine/lead-facts.js";
 
 const CREATED_AT = new Date("2026-12-24T00:00:00.000Z");
 
-/** The part of a lead that says who a member typed or found themselves: nothing yet. */
 export const NO_CONTACT = { ...NOTHING_TYPED, contactPerson: null };
 
 export function newPerson(data: Partial<Person> = {}): Person {
@@ -53,7 +52,6 @@ export function newStoredSignal(data: Partial<Signal> = {}): Signal {
   };
 }
 
-/** A prepared lead of which nothing is known but the post it was found with. */
 export function newLead(data: Partial<LeadWithContext> = {}): LeadWithContext {
   return {
     ...NO_CONTACT,

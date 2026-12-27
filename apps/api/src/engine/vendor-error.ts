@@ -16,10 +16,8 @@ export class VendorError extends Error {
 
   public readonly retryable: boolean;
 
-  // True when the call may have been charged and nobody knows how much.
   public readonly isCostUnknown: boolean;
 
-  // False when the vendor did not say, so a caller never repeats a call it may have paid for.
   public readonly isFree: boolean;
 
   public readonly code: string | null;

@@ -10,7 +10,6 @@ export interface ContactRef {
   organizationId: string;
 }
 
-/** Saves what the reader knows about a person. Only their organization sees it. */
 export function useEditLead({ leadId, organizationId }: ContactRef) {
   const apiClient = useApiClient();
 

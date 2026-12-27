@@ -5,7 +5,6 @@ function amount(digits: string): string {
   return Number(digits.replaceAll(",", "")).toLocaleString("en-GB");
 }
 
-/** Writes a stored headcount in words; a text of another form already says what it counts. */
 export function companySizeLabel(size: string): string {
   const [, min, max] = RANGE.exec(size) ?? [];
 

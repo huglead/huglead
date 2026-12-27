@@ -4,7 +4,6 @@ import { engineConstants } from "./constants.js";
 import { leadCompanyOf, leadPositionOf, leadTitleOf, shownCompaniesOf } from "./lead-facts.js";
 import { leadKeysOf } from "./lead-keys.js";
 
-// Another Worker may save a person with a slightly older date than the moment it is stored.
 const CLOCK_MARGIN_MS = time.ONE_MINUTE;
 
 async function refreshKeysOf(load: () => Promise<LeadWithContext[]>): Promise<void> {
