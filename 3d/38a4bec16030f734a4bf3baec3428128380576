@@ -1,0 +1,53 @@
+apps/api/src/engine/consumer.ts
+  s_c8ce0f90135e56::t_baed286d28d66b 20,64-65
+apps/api/src/engine/drafting/draft-request.ts
+  s_c8ce0f90135e56::t_155736435474ea 117-137
+apps/api/src/engine/enrichment/lead-person.ts
+  s_c8ce0f90135e56::t_04dfc6ce590b09 15,64,66,70-73,94
+apps/api/src/engine/enrichment/paid-profile.ts
+  s_c8ce0f90135e56::t_82384c8f5031bc 5,11-15,22,40-42,55
+apps/api/src/engine/enrichment/reddit-profile.ts
+  s_c8ce0f90135e56::t_c237240a88f921 6-7,9-13,34-35,42,82-85
+apps/api/src/engine/jobs/draft-lead.job.ts
+  s_c8ce0f90135e56::t_74500825f99bb4 6,70
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  s_c8ce0f90135e56::t_0abbfbc55453a2 23,94-99,105,109,193-198,261-262,265-266
+apps/api/src/engine/preview/settle-lead.ts
+  s_c8ce0f90135e56::t_39781286311107 1-21
+apps/api/src/services/lead-preview.service.ts
+  s_c8ce0f90135e56::t_03ee20cbd45e74 14,46-49,53,58-63,158
+apps/api/tests/integration/engine-preview-enrichment.test.ts
+  s_c8ce0f90135e56::t_6837c4c8f450a0 23,264-276,717-735
+apps/api/tests/integration/lead-contact-edits.test.ts
+  s_c8ce0f90135e56::t_913f1cf83c961d 23,543-670
+apps/api/tests/integration/organization-lead-preview.test.ts
+  s_c8ce0f90135e56::t_1d64ae9669f91a 17,26,31,36,115-130,195,666-730,733-786,788-821,823-838,843-844,848-858,860-905
+apps/api/tests/integration/preview-to-paid.test.ts
+  s_c8ce0f90135e56::t_516e9b5744e7af 39,47,447-452,458,467,477,488
+apps/web/src/components/leads/PreviewLeadRow.tsx
+  s_c8ce0f90135e56::t_acf18d6c3dc851 10,47
+apps/web/src/hooks/useLeadPreview.ts
+  s_c8ce0f90135e56::t_1b84107c5dfe52 29-30
+apps/web/tests/support/lead-preview-fixture.ts
+  s_c8ce0f90135e56::t_d04ec7efc35885 71
+apps/web/tests/unit/onboarding-leads-step.test.ts
+  s_c8ce0f90135e56::t_605c40a452c763 91-113
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_451677801e97bb 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d38a4bec16030f734a4bf3baec3428128380576",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
