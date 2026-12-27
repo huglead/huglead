@@ -1,0 +1,53 @@
+apps/api/src/engine/drafting/template-values.ts
+  s_c8ce0f90135e56::t_5cc73d52870196 88
+apps/api/src/engine/enrichment/brand-facts.ts
+  s_c8ce0f90135e56::t_5b72af4ef06d67 4,68
+apps/api/src/engine/enrichment/company.ts
+  s_c8ce0f90135e56::t_00e6242b98b2e2 28,170
+apps/api/src/engine/enrichment/contact-edits.ts
+  s_c8ce0f90135e56::t_241ad7afd858a9 68
+apps/api/src/engine/enrichment/lead-person.ts
+  s_c8ce0f90135e56::t_cd1da4554984c1 43,107-112,116,166-176,180,182,195,208,210,217
+apps/api/src/engine/lead-facts.ts
+  s_c8ce0f90135e56::t_45adabdb9bcbaf 125-131,139,199-202,210-214,255-262
+apps/api/src/engine/lead-keys.ts
+  s_c8ce0f90135e56::t_913cd4b68d903d 9
+apps/api/src/engine/lead-links.ts
+  s_c8ce0f90135e56::t_92489d4c6b7b0a 19,81
+apps/api/src/engine/refresh-lead-keys.ts
+  s_c8ce0f90135e56::t_be7f4aef766c7c 20
+apps/api/src/engine/sources/engagement.ts
+  s_c8ce0f90135e56::t_7b1c00c7f7600b 3
+apps/api/src/engine/tools/lead-answer.ts
+  s_c8ce0f90135e56::t_22009a39bb0eef 9,12,33,35,40,44
+apps/api/src/engine/untrusted-text.ts
+  s_c8ce0f90135e56::t_9da7083a6b7426 5,7-8,27-53
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_b1e3ea6e898fb0 122
+apps/api/tests/integration/engine-read-leads.test.ts
+  s_c8ce0f90135e56::t_7ad41e18e87624 583-603
+apps/api/tests/integration/preview-to-paid.test.ts
+  s_c8ce0f90135e56::t_c5c9e88eee4438 16,40-46,144,450-506,543-544,549
+apps/api/tests/unit/engine/enrichment/brand-facts.test.ts
+  s_c8ce0f90135e56::t_ac97fd8d0d0963 151-162
+apps/api/tests/unit/engine/lead-facts.test.ts
+  s_c8ce0f90135e56::t_04a856a7eaed89 91,105,111-139,198
+apps/api/tests/unit/engine/lead-links.test.ts
+  s_c8ce0f90135e56::t_bc3c8e8757562f 110-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75c8c3d1a2d3699a79bd640c99d3cd46d4248f4c",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
