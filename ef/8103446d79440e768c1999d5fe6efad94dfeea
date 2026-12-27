@@ -1,0 +1,29 @@
+apps/api/src/engine/drafting/paid-draft.ts
+  s_c8ce0f90135e56::t_998d93dbc08e65 16,18
+apps/api/src/engine/tools/lead-answer.ts
+  s_c8ce0f90135e56::t_d2005b8d73ac47 5,22-23,31-35
+apps/api/tests/integration/engine-company-brand.test.ts
+  s_c8ce0f90135e56::t_dabcec744f7a78 1,309-367
+apps/api/tests/integration/engine-draft-lead.test.ts
+  s_c8ce0f90135e56::t_594d2d6f2db2a9 590-634
+apps/api/tests/integration/engine-read-leads.test.ts
+  s_c8ce0f90135e56::t_07ee8db2a6efb2 527-552
+apps/api/tests/unit/engine/enrichment/company-identity.test.ts
+  s_c8ce0f90135e56::t_d5e9c724c4562f 43-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef8103446d79440e768c1999d5fe6efad94dfeea",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
