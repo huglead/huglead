@@ -22,7 +22,6 @@ export function readSavedTheme(): Theme {
   try {
     return parseTheme(localStorage.getItem(storageKeys.theme));
   } catch {
-    // Storage is blocked, so no choice can be saved.
     return "system";
   }
 }
