@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clientEnv } from "../env/client";
 import { reportError } from "../lib/error-reporting";
+import { resolveTheme } from "../lib/theme";
 
 declare global {
   interface Window {
@@ -117,7 +118,7 @@ export function useTurnstile({
 
     const widgetId = turnstile.render(container, {
       sitekey: clientEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
-      theme: "light",
+      theme: resolveTheme(),
       size:
         container.getBoundingClientRect().width < TURNSTILE_FLEXIBLE_MIN_WIDTH_PX
           ? "compact"

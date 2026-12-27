@@ -10,7 +10,7 @@ export function BluePanel({
     <section
       className={cn(
         "relative isolate flex flex-col overflow-hidden rounded-feature",
-        "bg-linear-120/srgb from-banner-start via-accent via-90% to-banner-end",
+        "bg-linear-120/srgb from-banner-start via-banner via-90% to-banner-end",
         className,
       )}
       {...props}
