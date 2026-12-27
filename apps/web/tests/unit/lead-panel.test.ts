@@ -17,7 +17,6 @@ import {
   click,
   inputNamed,
   labelledInput,
-  linkNamed,
   mount,
   press,
   typeInto,
@@ -31,7 +30,6 @@ vi.mock("../../src/env/client", () => ({
 }));
 
 const ANSWERED_MS = 20;
-const SETTLED_MS = 200;
 const STAYED_MS = 600;
 const DRAFTING_REFRESH_MS = 2000;
 const LOOKUP_REFRESH_MS = 15_000;
@@ -62,7 +60,6 @@ let contactCalls: ContactCall[];
 let refusal: { code: string; status: number } | null;
 let isListed: boolean;
 let opened: { body: unknown; leadId: string | undefined }[];
-let sentBodies: unknown[];
 let step: (leadId: string) => void;
 
 function neighboursOf(leadId: string): LeadNeighbours {
@@ -108,10 +105,6 @@ const answerCall: typeof fetch = async (input, init) => {
     opened.push({ body: JSON.parse(String(init?.body)), leadId });
   }
 
-  if (action === "sent" && init?.method === "PUT") {
-    sentBodies.push(JSON.parse(String(init.body)));
-  }
-
   if (action === "contact" || action === "contact-lookup") {
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
     contactCalls.push({ body, method: init?.method });
@@ -153,7 +146,6 @@ beforeEach(() => {
   isListed = true;
   contactCalls = [];
   opened = [];
-  sentBodies = [];
   refusal = null;
   const drafting = leadDetailsFixture({ draft: "drafting" });
   answers = {
@@ -169,7 +161,6 @@ beforeEach(() => {
 afterEach(() => {
   unmountAll();
   vi.useRealTimers();
-  vi.restoreAllMocks();
 });
 
 describe("opening a lead", () => {
@@ -333,191 +324,6 @@ describe("marking a lead as contacted", () => {
     await pass(1);
     expect(shownText()).not.toContain("Not sent after all?");
     expect(document.activeElement).toBe(section);
-  });
-});
-
-describe("opening the place where a message is sent", () => {
-  const ASKED = "Did you send it?";
-  const OPEN = "Copy and open Reddit";
-  const YES = "Yes, mark as sent";
-  const DIRECT: LeadMessageDto = {
-    channel: "direct",
-    sendTo: "https://reddit.com/user/late_payer_7",
-    sent: false,
-    subject: null,
-    text: "Hi Robin, a look?",
-  };
-  const REPLY: LeadMessageDto = {
-    ...DIRECT,
-    channel: "reply",
-    sendTo: "https://www.reddit.com/r/smallbusiness/comments/1abc/",
-  };
-  let browser: string[];
-
-  function serve(lead: Partial<LeadDetailsDto>): void {
-    answers.GET = (id) => leadDetailsFixture({ id, ...lead });
-    answers.opened = answers.GET;
-  }
-
-  function followLink(event: MouseEvent): void {
-    const link = event.target instanceof Element ? event.target.closest("a") : null;
-
-    if (link !== null && !event.defaultPrevented) {
-      browser.push(`${link.target} ${link.href}`);
-      event.preventDefault();
-    }
-  }
-
-  async function openTab(name: string): Promise<void> {
-    const tabs = [...document.querySelectorAll<HTMLElement>("[role=tab]")];
-    click(tabs.find(({ textContent }) => textContent === name) ?? expect.fail(`No tab "${name}"`));
-    await pass(SETTLED_MS);
-  }
-
-  beforeEach(() => {
-    browser = [];
-    vi.spyOn(navigator.clipboard, "writeText").mockImplementation((text) => {
-      browser.push(`copy ${text}`);
-      return Promise.resolve();
-    });
-    document.addEventListener("click", followLink);
-    serve({ messages: [DIRECT] });
-  });
-
-  afterEach(() => document.removeEventListener("click", followLink));
-
-  it("copies first, then opens it and asks, and marks what was copied only on a yes", async () => {
-    await openPanel();
-    click(linkNamed(OPEN));
-    await pass(1);
-
-    expect(browser).toEqual([
-      "copy Hi Robin, a look?",
-      "_blank https://www.reddit.com/message/compose/?to=late_payer_7&subject=About%20your%20post&message=Hi%20Robin%2C%20a%20look%3F",
-    ]);
-    expect(shownText()).toContain(ASKED);
-    expect(shownText()).not.toContain("Mark as sent");
-    expect(sentBodies).toEqual([]);
-
-    const section = linkNamed(OPEN).closest("section");
-    answers.sent = () =>
-      leadDetailsFixture({ messages: [{ ...DIRECT, sent: true }], status: "contacted" });
-    click(buttonNamed(YES));
-    await pass(1);
-    expect(sentBodies).toEqual([{ channel: "direct", text: "Hi Robin, a look?" }]);
-    expect(shownText()).toContain("Not sent after all?");
-    expect(shownText()).not.toContain(ASKED);
-    expect(document.activeElement).toBe(section);
-    click(linkNamed("Open profile"));
-    expect(browser.slice(2)).toEqual([`_blank ${DIRECT.sendTo ?? ""}`]);
-
-    answers.sent = answers.GET;
-    click(buttonNamed("Undo"));
-    await pass(1);
-    expect(buttonNamed("Mark as sent")).toBeDefined();
-    expect(shownText()).not.toContain(ASKED);
-  });
-
-  it("leaves the lead as it was on a no, and asks again after the next press", async () => {
-    await openPanel();
-    const main = linkNamed(OPEN);
-    click(main);
-    await pass(1);
-    expect(document.activeElement).toBe(main);
-
-    click(buttonNamed("Not yet"));
-    expect(document.activeElement).toBe(main.closest("section"));
-    expect(shownText()).not.toContain(ASKED);
-    expect(buttonNamed("Mark as sent")).toBeDefined();
-    expect(sentBodies).toEqual([]);
-
-    click(main);
-    await pass(1);
-    expect(shownText()).toContain(ASKED);
-  });
-
-  it("asks only at the message that was opened, also after a look at the other one", async () => {
-    serve({ messages: [DIRECT, REPLY] });
-    await openPanel();
-    click(linkNamed(OPEN));
-
-    await openTab("Public reply");
-    expect(shownText()).not.toContain(ASKED);
-    expect(buttonNamed("Mark as sent")).toBeDefined();
-
-    await openTab("Direct message");
-    expect(shownText()).toContain(ASKED);
-    expect(shownText()).not.toContain("Mark as sent");
-  });
-
-  it("records the copied text when the message was rewritten, and tries again after a failure", async () => {
-    serve({ draft: "drafting", messages: [DIRECT] });
-    await openPanel();
-    click(linkNamed(OPEN));
-    serve({ draft: "drafting", messages: [{ ...DIRECT, text: "Hello Robin" }] });
-    await pass(DRAFTING_REFRESH_MS);
-    expect(shownText()).toContain("Hello Robin");
-
-    answers.sent = () => null;
-    click(buttonNamed(YES));
-    await pass(SETTLED_MS);
-    expect(shownText()).toContain(ASKED);
-    click(buttonNamed("Try again"));
-    await pass(ANSWERED_MS);
-
-    const copied = { channel: "direct", text: "Hi Robin, a look?" };
-    expect(sentBodies).toEqual([copied, copied]);
-  });
-
-  it("stops asking once somebody else marked the lead, for good", async () => {
-    serve({ draft: "drafting", messages: [DIRECT] });
-    await openPanel();
-    click(linkNamed(OPEN));
-
-    serve({ draft: "drafting", messages: [DIRECT], status: "contacted" });
-    await pass(DRAFTING_REFRESH_MS);
-    expect(shownText()).not.toContain(ASKED);
-
-    serve({ draft: "drafting", messages: [DIRECT] });
-    await pass(DRAFTING_REFRESH_MS);
-    expect(buttonNamed("Mark as sent")).toBeDefined();
-    expect(shownText()).not.toContain(ASKED);
-  });
-
-  it("forgets the question with a step to another lead", async () => {
-    await openPanel();
-    click(linkNamed(OPEN));
-
-    step(LEAD_IDS[1]);
-    await pass(1);
-    step(LEAD_ID);
-    await pass(1);
-
-    expect(buttonNamed("Mark as sent")).toBeDefined();
-    expect(shownText()).not.toContain(ASKED);
-  });
-
-  it("asks nothing when the lead isn't ready", async () => {
-    serve({ messages: [DIRECT], status: "replied" });
-    await openPanel();
-    click(linkNamed(OPEN));
-    await pass(1);
-
-    expect(browser).toHaveLength(2);
-    expect(shownText()).not.toContain(ASKED);
-  });
-
-  it("still opens the site when the browser refuses the copy, with the message selected", async () => {
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
-      new DOMException("Write permission denied.", "NotAllowedError"),
-    );
-    await openPanel();
-    click(linkNamed(OPEN));
-    await pass(1);
-
-    expect(browser).toHaveLength(1);
-    expect(shownText()).toMatch(/Did you send it\?.*Your browser blocked copying\./u);
-    expect(window.getSelection()?.toString()).toBe("Hi Robin, a look?");
   });
 });
 

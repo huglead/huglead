@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  messageLink,
   shortSignalLabels,
   signalHint,
   signalLabel,
@@ -58,5 +59,21 @@ describe("sourceLinkLabel", () => {
   it("names the site a link opens, except for a page anywhere on the web", () => {
     expect(sourceLinkLabel("reddit")).toBe("Open on Reddit");
     expect(sourceLinkLabel("web")).toBe("Open page");
+  });
+});
+
+describe("messageLink", () => {
+  it("opens the place to write to, and an email with its subject filled in", () => {
+    const direct = { channel: "direct", sendTo: "https://x.com/robin", subject: null } as const;
+    const email = { channel: "email", sendTo: "robin@orbit.example" } as const;
+
+    expect(messageLink(direct)?.href).toBe("https://x.com/robin");
+    expect(messageLink({ ...email, subject: "Two & more?" })?.href).toBe(
+      "mailto:robin@orbit.example?subject=Two%20%26%20more%3F",
+    );
+    expect(messageLink({ ...email, subject: null })?.href).toBe(
+      "mailto:robin@orbit.example?subject=",
+    );
+    expect(messageLink({ ...direct, sendTo: null })).toBeNull();
   });
 });
