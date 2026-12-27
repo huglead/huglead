@@ -1,0 +1,75 @@
+apps/api/scripts/compare-graders.ts
+  s_c8ce0f90135e56::t_694fa95024623e 46
+apps/api/scripts/labelled-posts.ts
+  s_c8ce0f90135e56::t_a5bc3526cd9b10 15
+apps/api/src/engine/drafting/template-values.ts
+  s_c8ce0f90135e56::t_2f952e4407ebeb 5,88
+apps/api/src/engine/drafting/write-messages.ts
+  s_c8ce0f90135e56::t_f59b66e2763eba 13,114,298-310,320
+apps/api/src/engine/enrichment/company.ts
+  s_c8ce0f90135e56::t_0f07a7798f7aec 22,59,91-99,114
+apps/api/src/engine/enrichment/linkedin-profile.ts
+  s_c8ce0f90135e56::t_538e03ef143be0 3,17-18,25,29-41,58-59,75-100,131,135,190-195
+apps/api/src/engine/grading/grader.ts
+  s_c8ce0f90135e56::t_df1e66cb470506 7,30-38,146,181,235-249,273
+apps/api/src/engine/grading/headline-jobs.ts
+  s_c8ce0f90135e56::t_0a2b407a617494 2,13,53-68,75-77,79,82,138-141,143-172
+apps/api/src/engine/lead-facts.ts
+  s_c8ce0f90135e56::t_05d9bd754e4912 14,16,19,192-202,242-243
+apps/api/src/engine/lead-keys.ts
+  s_c8ce0f90135e56::t_87d20cff666f58 9-12
+apps/api/src/engine/pronouns.ts
+  s_c8ce0f90135e56::t_332cbe86def0b9 1-23
+apps/api/src/engine/refresh-lead-keys.ts
+  s_c8ce0f90135e56::t_844ef32304fd66 5,25,38-41
+apps/api/src/engine/tools/lead-answer.ts
+  s_c8ce0f90135e56::t_d680d20de71dfd 5-12,31,33-34,37-43
+apps/api/src/routes/organization-leads-e2e.route.ts
+  s_c8ce0f90135e56::t_42da4b1bb217f5 4,115
+apps/api/tests/helpers/people.ts
+  s_c8ce0f90135e56::t_e170734629422d 73
+apps/api/tests/integration/engine-draft-lead.test.ts
+  s_c8ce0f90135e56::t_317458c295b682 179-199
+apps/api/tests/integration/engine-enrichment.test.ts
+  s_c8ce0f90135e56::t_c12b3a8bc63ab5 83,551-632
+apps/api/tests/integration/engine-read-leads.test.ts
+  s_c8ce0f90135e56::t_8ca19379422e37 547,553-582
+apps/api/tests/integration/organization-leads-view.test.ts
+  s_c8ce0f90135e56::t_b1044821456ea2 7,312-345
+apps/api/tests/recorded/signals-grade-stated-facts.txt
+  s_c8ce0f90135e56::t_91436ded4dd3ea 1
+apps/api/tests/recorded/signals-grade.txt
+  s_c8ce0f90135e56::t_3da48f82435a24 1
+apps/api/tests/unit/engine/grading/grader.test.ts
+  s_c8ce0f90135e56::t_0e3b56637d1605 25,286-310
+apps/api/tests/unit/engine/grading/headline-jobs.test.ts
+  s_c8ce0f90135e56::t_2e7ec3efefc039 2-8,62-130
+apps/api/tests/unit/engine/lead-facts.test.ts
+  s_c8ce0f90135e56::t_142c0083285196 9,99-126
+apps/api/tests/unit/engine/pronouns.test.ts
+  s_c8ce0f90135e56::t_b1079a357d30b5 1-19
+packages/db/migrations/0018_lead_keys_version.sql
+  s_c8ce0f90135e56::t_33633dd5c8c192 1-2
+packages/db/prisma/schema/lead.prisma
+  s_c8ce0f90135e56::t_bb8c1fa33f8bdf 25
+packages/db/src/repositories/lead.repository.ts
+  s_c8ce0f90135e56::t_21b150fa263f79 105-116,558,566-567,584,593-594
+packages/db/tests/repositories/lead.repository.test.ts
+  s_c8ce0f90135e56::t_a4ffdd93f4f273 175-178,1110,1112,1127-1129,1131,1134,1136,1139,1142-1143,1145,1155-1159,1177,1185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "addbe0b1fad28d168f0fc0abb5b1af30f8584afd",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
