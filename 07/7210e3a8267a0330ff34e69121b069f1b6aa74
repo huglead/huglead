@@ -1,0 +1,47 @@
+apps/api/src/routes/organization-product-update.route.ts
+  s_c8ce0f90135e56::t_2483366e2eadbc 11,26-37,44,70-73,81,85,99
+apps/api/src/services/product.service.ts
+  s_c8ce0f90135e56::t_ee09ba0367ad23 178,187-192,270,274
+apps/api/tests/integration/engine-corrections.test.ts
+  s_c8ce0f90135e56::t_e2bb64cf8cb28c 188-192
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_9a3ad50179bcda 15,170,173,177,1348-1374,1515
+apps/api/tests/integration/mcp-setup.test.ts
+  s_c8ce0f90135e56::t_82761b9e2861de 937
+apps/api/tests/integration/organization-product.test.ts
+  s_c8ce0f90135e56::t_45920e5eb9b0c6 10,447,603,625,846,875,1061-1065,1167-1240
+apps/web/tests/support/organization-product.ts
+  s_c8ce0f90135e56::t_5532fc5d356e71 23,27-34
+apps/web/tests/support/product-fixture.ts
+  s_c8ce0f90135e56::t_aa46e137ec4b9f 39
+packages/db/migrations/0018_product_version.sql
+  s_c8ce0f90135e56::t_d81ec9788f0d7f 1-2
+packages/db/prisma/schema/product.prisma
+  s_c8ce0f90135e56::t_849aff8b56d2d1 31
+packages/db/src/repositories/product.repository.ts
+  s_c8ce0f90135e56::t_9c92e6e716b2cc 48-51,54-62,102-107,124,305,309,322,326
+packages/db/tests/repositories/product.repository.test.ts
+  s_c8ce0f90135e56::t_3d4b506733d702 17,316-357,368
+packages/shared/src/constants/error.constant.ts
+  s_c8ce0f90135e56::t_33df73fb10edb4 18
+packages/shared/src/constants/http-status.constant.ts
+  s_c8ce0f90135e56::t_5d36bc73f2d0a7 26
+packages/shared/src/dtos/product.dto.ts
+  s_c8ce0f90135e56::t_779160d88230b3 58,287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "077210e3a8267a0330ff34e69121b069f1b6aa74",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
