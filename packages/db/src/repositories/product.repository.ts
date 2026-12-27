@@ -14,7 +14,7 @@ import type { Product as ProductRow } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { collectChunked, decodeJsonColumn, decodeStringList } from "../d1-columns.js";
-import { payingOrganization } from "./live-subscriber.js";
+import { payingSearchingOrganization } from "./live-subscriber.js";
 
 const stringListColumns = [
   "painPoints",
@@ -231,7 +231,7 @@ export class ProductRepository {
   ): Promise<Product[]> {
     const rows = await tx.product.findMany({
       where: {
-        organization: payingOrganization,
+        organization: payingSearchingOrganization,
         status: ProductStatus.ready,
         trackedEvents: { not: Prisma.DbNull },
       },
@@ -246,7 +246,7 @@ export class ProductRepository {
   ): Promise<Product[]> {
     const rows = await tx.product.findMany({
       where: {
-        organization: payingOrganization,
+        organization: payingSearchingOrganization,
         OR: [
           { status: "building", updatedAt: { lt: untouchedSince } },
           {

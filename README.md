@@ -155,9 +155,9 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 
 ## Turn payments on
 
-Huglead is in a free beta: a new account starts its full search without paying. `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
+Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 leads per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
 
-1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on.
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The lead limit ends with the beta.
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
 3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.

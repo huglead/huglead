@@ -21,3 +21,14 @@ export async function seedLeadsViaApi(
 
   expect(res.ok(), `seeding the leads failed: ${await res.text()}`).toBe(true);
 }
+
+export async function reachLeadLimitViaApi(
+  ownerRequest: APIRequestContext,
+  organizationId: string,
+): Promise<void> {
+  const res = await ownerRequest.put(`/api/e2e/organizations/${organizationId}/lead-limit`, {
+    headers: { [e2e.ORGANIZATION_FIXTURE_ACCESS_HEADER]: e2e.ORGANIZATION_FIXTURE_ACCESS_VALUE },
+  });
+
+  expect(res.ok(), `using up the account's leads failed: ${await res.text()}`).toBe(true);
+}

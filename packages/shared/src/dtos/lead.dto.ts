@@ -99,7 +99,7 @@ const SearchStartSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started") }),
   z.object({
     status: z.literal("refused"),
-    reason: z.enum(["limit_reached", "not_allowed", "not_ready"]),
+    reason: z.enum(["lead_limit_reached", "limit_reached", "not_allowed", "not_ready"]),
   }),
 ]);
 
@@ -161,6 +161,20 @@ export const LeadCountResponseSchema = z.object({
 });
 
 export type LeadCountResponse = z.infer<typeof LeadCountResponseSchema>;
+
+const LeadUsageSchema = z.object({
+  found: z.int().nonnegative().describe("The leads of the account, never more than the limit"),
+  limit: z.int().positive().nullable().describe("Null when no limit applies"),
+});
+
+export type LeadUsageDto = z.infer<typeof LeadUsageSchema>;
+
+export const LeadUsageResponseSchema = z.object({
+  success: z.literal(true),
+  data: LeadUsageSchema,
+});
+
+export type LeadUsageResponse = z.infer<typeof LeadUsageResponseSchema>;
 
 const LeadSignalSchema = z.object({
   id: z.uuid(),

@@ -17,6 +17,7 @@ import {
 } from "@huglead/shared/validators";
 import * as z from "zod";
 import { productService } from "../../services/index.js";
+import { leadLimitStep } from "../lead-limit.js";
 import {
   changeProduct,
   FOUND_ACCOUNTS,
@@ -204,6 +205,10 @@ export function toProductChanges(input: ProductInput, product: Product): UpdateP
   });
 }
 
+const SHOW_CHANGES = "Show the founder the changed profile and confirm that it is right now.";
+
+const WHAT_STARTS = `When the offer, the ideal customer or the pain points changed, the planned searches that never found a lead are planned again in about ten minutes. New keywords, competitors and signals start within a few minutes. ${NOT_WATCHED} ${FOUND_ACCOUNTS} Change single searches with update_tracking.`;
+
 const ONCE_IT_SEARCHES =
   launchStage === "beta" ? "Once the setup is finished" : "Once the plan is active";
 
@@ -221,9 +226,11 @@ export const updateProductTool = defineTool({
         toProductChanges(input, before),
       );
 
-      return {
-        ...(await productAnswer(product, before)),
-        next_step: `Show the founder the changed profile and confirm that it is right now. When the offer, the ideal customer or the pain points changed, the planned searches that never found a lead are planned again in about ten minutes. New keywords, competitors and signals start within a few minutes. ${NOT_WATCHED} ${FOUND_ACCOUNTS} Change single searches with update_tracking.`,
-      };
+      const [answer, limitStep] = await Promise.all([
+        productAnswer(product, before),
+        leadLimitStep(organizationId),
+      ]);
+
+      return { ...answer, next_step: `${SHOW_CHANGES} ${limitStep ?? WHAT_STARTS}` };
     }),
 });

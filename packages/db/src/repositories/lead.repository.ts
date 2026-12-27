@@ -23,6 +23,7 @@ import {
   decodeJsonColumn,
   decodeStringList,
 } from "../d1-columns.js";
+import { accountLeadCountSql, accountOrganizationIdsSql } from "./account-leads.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -41,10 +42,20 @@ export type LeadWithContext = Lead & {
   topSignal: Signal | null;
 };
 
-export type LeadUpsert = Pick<
+type LeadColumns = Pick<
   Lead,
   "personKey" | "productId" | "organizationId" | "topScore" | "topSignalId"
 >;
+
+export interface LeadUpsert extends LeadColumns {
+  accountLimit: number | null;
+}
+
+interface AccountLimitInput {
+  accountLimit: number;
+  now: Date;
+  organizationId: string;
+}
 
 interface ListPostTextsInput {
   foundSince: Date;
@@ -281,6 +292,8 @@ const personalKeySql = Prisma.sql`(
   OR l."personKey" GLOB 'https://reddit.com/user/*'
 )`;
 
+const CountRowSchema = z.object({ count: z.number() });
+
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
 const statusRanks: Record<LeadStatus, number> = {
@@ -415,7 +428,7 @@ export interface LeadDelegate {
   findMany<T extends Prisma.LeadFindManyArgs>(
     args: Prisma.SelectSubset<T, Prisma.LeadFindManyArgs>,
   ): Promise<Array<Prisma.LeadGetPayload<T>>>;
-  findUniqueOrThrow(args: { where: Prisma.LeadWhereUniqueInput }): Promise<LeadRow>;
+  findUnique(args: { where: Prisma.LeadWhereUniqueInput }): Promise<LeadRow | null>;
   update(args: {
     where: { id: string };
     data: Prisma.LeadUncheckedUpdateManyInput;
@@ -436,19 +449,23 @@ export class LeadRepository {
   public constructor(private readonly prisma: LeadRepositoryParams) {}
 
   public async upsertForPerson(
-    { personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
+    { accountLimit, personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
     tx: LeadRepositoryParams = this.prisma,
-  ): Promise<UpsertedLead> {
+  ): Promise<UpsertedLead | null> {
     const now = new Date();
+    const hasRoom =
+      accountLimit === null
+        ? Prisma.sql`TRUE`
+        : Prisma.sql`${accountLeadCountSql(organizationId)} < ${accountLimit}`;
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead" (
         "id", "organizationId", "productId", "personKey", "topSignalId", "topScore", "status",
         "statusChangedAt", "messages", "createdAt", "updatedAt"
       )
-      VALUES (
+      SELECT
         ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${personKey}, ${topSignalId},
         ${topScore}, 'new', ${now}, '{}', ${now}, ${now}
-      )
+      WHERE ${hasRoom}
       ON CONFLICT DO NOTHING
     `);
     const created = inserted > 0;
@@ -462,11 +479,26 @@ export class LeadRepository {
       await tx.lead.updateMany({ where: outscored, data: { topScore } });
     }
 
-    const row = await tx.lead.findUniqueOrThrow({
+    const row = await tx.lead.findUnique({
       where: { productId_personKey: { productId, personKey } },
     });
 
-    return { lead: toLead(row), created };
+    if (accountLimit !== null && (created || row === null)) {
+      await this.markAccountAtLimit({ accountLimit, now, organizationId }, tx);
+    }
+
+    return row === null ? null : { lead: toLead(row), created };
+  }
+
+  public async countOfAccount(
+    organizationId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<number> {
+    const rows = await tx.$queryRaw(
+      Prisma.sql`SELECT ${accountLeadCountSql(organizationId)} AS "count"`,
+    );
+
+    return parseRawRows("countOfAccount", CountRowSchema, rows)[0]?.count ?? 0;
   }
 
   public async listPostTexts(
@@ -961,6 +993,18 @@ export class LeadRepository {
     `);
 
     return parseRawRows("deleteByProfileUrl", IdRowSchema, deleted).length;
+  }
+
+  private async markAccountAtLimit(
+    { accountLimit, now, organizationId }: AccountLimitInput,
+    tx: LeadRepositoryParams,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "organization" SET "leadLimitReachedAt" = ${now}
+      WHERE "id" IN (${accountOrganizationIdsSql(organizationId)})
+        AND "leadLimitReachedAt" IS NULL
+        AND ${accountLeadCountSql(organizationId)} >= ${accountLimit}
+    `);
   }
 
   private async listInOrder(

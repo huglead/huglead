@@ -1,6 +1,7 @@
 import { launchStage } from "@huglead/shared/constants";
+import { limitedLeadUsageOf } from "../../engine/lead-limit.js";
 import { getProductInput } from "../../engine/tools/get-product.tool.js";
-import { getStartedInput } from "../../engine/tools/get-started.tool.js";
+import { describeLeadUsage, getStartedInput } from "../../engine/tools/get-started.tool.js";
 import { listLeadsInput } from "../../engine/tools/list-leads.tool.js";
 import { leadPreviewService } from "../../services/index.js";
 import { confirmSetup } from "./confirm-setup.js";
@@ -11,7 +12,18 @@ import { checkoutUrl, describeSetup, setupHead, summarizeSetup } from "./setup-a
 import { assertNamed, type SetupHandler, setupHandler } from "./setup-call.js";
 
 export const setupTools: ReadonlyMap<string, SetupHandler> = new Map([
-  ["get_started", setupHandler(getStartedInput, async (call) => summarizeSetup(call))],
+  [
+    "get_started",
+    setupHandler(getStartedInput, async (call) => {
+      const { organization } = call;
+      const usage = organization === null ? null : await limitedLeadUsageOf(organization.id);
+
+      return {
+        ...describeLeadUsage(usage),
+        ...(await summarizeSetup(call)),
+      };
+    }),
+  ],
   [
     "get_product",
     setupHandler(getProductInput, async (call, { product_id: productId }) => {

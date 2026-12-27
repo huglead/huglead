@@ -4,6 +4,10 @@ import { searchStartProblem } from "../../src/lib/search-start";
 describe("searchStartProblem", () => {
   it.each([
     [
+      "lead_limit_reached",
+      "You've used the beta's 500 leads, so Huglead can't look for more right now.",
+    ],
+    [
       "limit_reached",
       "We can't start another search for you right now. If that seems wrong, write to support@huglead.com.",
     ],

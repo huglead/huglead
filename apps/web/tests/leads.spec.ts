@@ -1,8 +1,15 @@
-import { httpStatus, routes } from "@huglead/shared/constants";
+import { httpStatus, launchStage, limits, routes } from "@huglead/shared/constants";
 import { OrganizationResponseSchema } from "@huglead/shared/dtos";
+import type { BrowserContext } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { expectLeadsPage, seedLeadsViaApi } from "./support/leads-page";
+import { expectLeadsPage, reachLeadLimitViaApi, seedLeadsViaApi } from "./support/leads-page";
 import { expectHydrated } from "./support/react-hydration";
+import {
+  createSubjectOrganization,
+  openSubjectPage,
+  signUpSubject,
+  subjectTag,
+} from "./support/subject";
 import { uniqueSlug } from "./support/unique";
 
 const SCREEN = { height: 720, width: 1280 };
@@ -181,5 +188,62 @@ test("finds a lead by source and search, steps through the list, changes its sta
     });
   } finally {
     await apiRequest.delete(`/api/organizations/${id}`);
+  }
+});
+
+test("says on every page that the beta's leads are used up, and keeps the leads", async ({
+  browser,
+}) => {
+  test.skip(launchStage !== "beta", "Only the beta has a lead limit");
+  const tag = subjectTag();
+  const founder = await signUpSubject(tag, "Limit");
+  let context: BrowserContext | undefined;
+
+  try {
+    const withLeads = await createSubjectOrganization(founder, tag, { label: "Leads" });
+    const withoutLeads = await createSubjectOrganization(founder, tag, { label: "Empty" });
+    await seedLeadsViaApi(founder.apiRequest, withLeads.id);
+    const opened = await openSubjectPage(browser, founder);
+    context = opened.context;
+    const { page } = opened;
+    const note = page.getByText(
+      `The beta's ${String(limits.MAX_BETA_LEADS_PER_ACCOUNT)} leads are used up, so Huglead has stopped looking for new ones.`,
+      { exact: true },
+    );
+    const lead = page.getByRole("link", { exact: true, name: READY_LEAD });
+
+    await test.step("shows the leads without a note while some are left", async () => {
+      await page.goto(routes.organizationHome(withLeads.slug));
+      await expect(lead).toBeVisible();
+      await expect(note).toHaveCount(0);
+    });
+
+    await test.step("shows the note beside the leads once they are used up", async () => {
+      await reachLeadLimitViaApi(founder.apiRequest, withLeads.id);
+      await page.reload();
+
+      await expect(note).toBeVisible();
+      await expect(page.getByRole("link", { name: "What now?" })).toBeVisible();
+      await expect(lead).toBeVisible();
+    });
+
+    await test.step("shows it in the settings too", async () => {
+      await page.goto(routes.organizationSettings(withLeads.slug));
+
+      await expect(note).toBeVisible();
+    });
+
+    await test.step("says that the search has stopped in the account's empty organization", async () => {
+      await page.goto(routes.organizationHome(withoutLeads.slug));
+
+      await expect(note).toBeVisible();
+      await expect(page.getByRole("heading", { name: "No new leads" })).toBeVisible();
+    });
+  } finally {
+    try {
+      await context?.close();
+    } finally {
+      await founder.apiRequest.dispose();
+    }
   }
 });

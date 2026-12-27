@@ -50,6 +50,7 @@ describe("EngineAccessRepository on D1", () => {
       isOnboarding: true,
       isPaying: false,
       leadCount: 1,
+      maySearch: true,
       organizationId: "t_new",
       previewEndsAt: LATER,
       productId: "p_new",

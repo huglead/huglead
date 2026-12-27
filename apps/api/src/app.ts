@@ -68,6 +68,8 @@ import {
   organizationLeadPreviewGetRoute,
   organizationLeadPreviewStartHandler,
   organizationLeadPreviewStartRoute,
+  organizationLeadUsageHandler,
+  organizationLeadUsageRoute,
   organizationLeadsContactHandler,
   organizationLeadsContactLookupHandler,
   organizationLeadsContactLookupRoute,
@@ -338,6 +340,7 @@ export const app = baseApp
   .openapi(organizationProductSetupRetryRoute, organizationProductSetupRetryHandler)
   .openapi(organizationCompaniesSearchRoute, organizationCompaniesSearchHandler)
   .openapi(organizationCompanyDetailsRoute, organizationCompanyDetailsHandler)
+  .openapi(organizationLeadUsageRoute, organizationLeadUsageHandler)
   .openapi(organizationLeadsListRoute, organizationLeadsListHandler)
   .openapi(organizationLeadsCountRoute, organizationLeadsCountHandler)
   .openapi(organizationLeadsGetRoute, organizationLeadsGetHandler)

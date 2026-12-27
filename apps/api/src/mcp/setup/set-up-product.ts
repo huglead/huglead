@@ -109,6 +109,8 @@ async function readWebsite({
     case "not_found":
     case "not_public":
       throw new ToolError("invalid_input", websiteRefusals[outcome.reason]);
+    case "lead_limit_reached":
+      return describeSetup(await currentSetup(organizationId));
     case "limit_reached":
       return describeSetup(await currentSetup(organizationId), TOO_MANY_WEBSITES);
     case "not_allowed":

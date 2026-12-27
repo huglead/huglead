@@ -12,6 +12,19 @@ export const payingOrganization: Prisma.OrganizationWhereInput = {
   ...(isBeta ? { OR: [{ betaStartedAt: { not: null } }, subscribed] } : subscribed),
 };
 
+const searchingOrganization: Prisma.OrganizationWhereInput = isBeta
+  ? { leadLimitReachedAt: null }
+  : {};
+
+export const maySearchSql = isBeta
+  ? Prisma.sql`(o."leadLimitReachedAt" IS NULL)`
+  : Prisma.sql`TRUE`;
+
+export const payingSearchingOrganization: Prisma.OrganizationWhereInput = {
+  ...payingOrganization,
+  ...searchingOrganization,
+};
+
 const neverPaidOrganization: Prisma.OrganizationWhereInput = {
   deletedAt: null,
   ...(isBeta
@@ -27,9 +40,9 @@ export function liveSubscriber(previewEndsAfter: Date) {
     droppedAt: null,
     product: { status: { not: "paused" } },
     OR: [
-      { organization: payingOrganization },
+      { organization: payingSearchingOrganization },
       {
-        organization: neverPaidOrganization,
+        organization: { ...neverPaidOrganization, ...searchingOrganization },
         product: { previewEndsAt: { gt: previewEndsAfter } },
       },
     ],
@@ -62,7 +75,8 @@ function subscriberSql(hasAccess: Prisma.Sql): Prisma.Sql {
     AND EXISTS (
       SELECT 1 FROM "product" p
       JOIN "organization" o ON o."id" = pq."organizationId" AND o."deletedAt" IS NULL
-      WHERE p."id" = pq."productId" AND p."status" <> 'paused' AND ${hasAccess}
+      WHERE p."id" = pq."productId" AND p."status" <> 'paused'
+        AND ${maySearchSql} AND ${hasAccess}
     )
   )`;
 }

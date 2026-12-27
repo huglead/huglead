@@ -41,6 +41,7 @@ const states = [
           product,
           deleted,
           startedBeta: false,
+          limited: false,
           ...access,
         })),
       ),
@@ -52,6 +53,17 @@ const states = [
       product: "ready" as const,
       deleted,
       startedBeta: true,
+      limited: false,
+      ...access,
+    })),
+  ),
+  ...[false, true].flatMap((startedBeta) =>
+    accessStates.map((access) => ({
+      dropped: false,
+      product: "ready" as const,
+      deleted: false,
+      startedBeta,
+      limited: true,
       ...access,
     })),
   ),
@@ -68,8 +80,10 @@ function hasAccess({ preview, startedBeta, subscription }: State, stage: LaunchS
 }
 
 function isLive(state: State, stage: LaunchStage): boolean {
-  const { deleted, dropped, product } = state;
-  return !dropped && product !== "paused" && !deleted && hasAccess(state, stage);
+  const { deleted, dropped, limited, product } = state;
+  const isStopped = stage === "beta" && limited;
+
+  return !dropped && product !== "paused" && !deleted && !isStopped && hasAccess(state, stage);
 }
 
 async function repositoriesAt(launchStage: LaunchStage) {
@@ -94,6 +108,7 @@ async function seedState(state: State, index: number): Promise<void> {
   await seedOrganization(d1.client, id, {
     betaStartedAt: state.startedBeta ? NOW : null,
     deletedAt: state.deleted ? NOW : null,
+    leadLimitReachedAt: state.limited ? NOW : null,
   });
   await seedProduct(d1.client, id, id, {
     previewEndsAt: PREVIEWS[state.preview],
@@ -127,7 +142,7 @@ describe("a live subscriber on D1", () => {
       await Promise.all(states.map(seedState));
 
       for (const [stage, count] of [
-        ["paid", 16],
+        ["paid", 24],
         ["beta", 26],
       ] as const) {
         const live = states.flatMap((state, index) =>

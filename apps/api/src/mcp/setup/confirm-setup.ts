@@ -26,7 +26,7 @@ const NO_CUSTOMER_TODAY =
 
 const NO_PREVIEW = "Huglead can't show leads before payment right now, so nothing was searched.";
 
-const NO_SEARCH = `Huglead can't start another search for this founder right now. Tell them, and that they can write to ${emails.support} if that seems wrong.`;
+const NO_SEARCH = `Huglead can't start another search from here right now. Give the founder the link in setup_page: they can start the search there themselves. If that doesn't work either, they can write to ${emails.support}.`;
 
 interface Confirmed {
   caller: McpCaller;
@@ -48,7 +48,7 @@ async function answerFor(
   { id: organizationId }: OrganizationWithViewerAccess,
   { news, step }: Fallback,
 ): Promise<ToolResult> {
-  if (outcome.status === "started") {
+  if (outcome.status === "started" || outcome.reason === "lead_limit_reached") {
     return describeSetup(await currentSetup(organizationId));
   }
 
@@ -82,8 +82,12 @@ async function startSearch(confirmed: Confirmed): Promise<ToolResult> {
     return describeStart(state);
   }
 
-  return outcome.reason === "limit_reached"
-    ? { ...setupHead(state), next_step: NO_SEARCH }
+  if (outcome.reason === "limit_reached") {
+    return { ...setupHead(state), next_step: NO_SEARCH };
+  }
+
+  return outcome.reason === "lead_limit_reached"
+    ? describeSetup(state)
     : describeSetup(state, CHANGED_MEANWHILE);
 }
 

@@ -5,7 +5,7 @@ import {
   type Product,
   repositories,
 } from "@huglead/db";
-import { routes } from "@huglead/shared/constants";
+import { limits, routes } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -274,7 +274,11 @@ describe("a product past its profile during the beta (integration)", () => {
       const head = await headOf(product, "targeting_to_confirm");
       const summary = { ...head, next_step: expect.stringContaining("get_product") };
 
-      await expect(ask("get_started")).resolves.toEqual(summary);
+      await expect(ask("get_started")).resolves.toEqual({
+        ...summary,
+        leads_found: 0,
+        lead_limit: limits.MAX_BETA_LEADS_PER_ACCOUNT,
+      });
       await expect(ask("list_leads")).resolves.toEqual(summary);
 
       const targeting = await ask("get_product");
@@ -331,7 +335,7 @@ describe("a product past its profile during the beta (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
-  it("says that no more searches can start for this founder", async () => {
+  it("sends the founder to the page when no more searches can start from here", async () => {
     for (let count = 0; count < previewConstants.places.betaStartsPerPerson.count; count += 1) {
       const { organizationId } = await seedReviewed();
       await previewService.startBeta({ ipAddress: IP_ADDRESS, organizationId, user: founder });
@@ -345,7 +349,7 @@ describe("a product past its profile during the beta (integration)", () => {
     await expect(ask("confirm_setup", { confirmation, organization })).resolves.toEqual({
       ...(await headOf(product, "targeting_to_confirm")),
       next_step:
-        "Huglead can't start another search for this founder right now. Tell them, and that they can write to support@huglead.com if that seems wrong.",
+        "Huglead can't start another search from here right now. Give the founder the link in setup_page: they can start the search there themselves. If that doesn't work either, they can write to support@huglead.com.",
     });
     await expect(startedAt(product)).resolves.toBeNull();
     expect(sentJobs).toEqual([]);

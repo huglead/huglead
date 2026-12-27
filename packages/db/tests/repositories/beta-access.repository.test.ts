@@ -6,6 +6,7 @@ import {
   seedMember,
   seedOrganization,
   seedProduct,
+  seedQuery,
   seedSubscription,
   seedUser,
 } from "../helpers/d1-fixtures.js";
@@ -42,22 +43,29 @@ describe("OrganizationRepository.startBeta on D1", () => {
 
 describe("an organization of the beta on D1", () => {
   it("has access from its start on, and else counts as one that never paid", async () => {
-    for (const [id, betaStartedAt] of [
-      ["started", NOW],
-      ["waiting", null],
-      ["lapsed", null],
+    for (const [id, betaStartedAt, leadLimitReachedAt] of [
+      ["started", NOW, null],
+      ["stopped", NOW, NOW],
+      ["waiting", null, null],
+      ["lapsed", null, null],
     ] as const) {
-      await seedOrganization(d1.client, id, { betaStartedAt });
+      await seedOrganization(d1.client, id, { betaStartedAt, leadLimitReachedAt });
       await seedProduct(d1.client, id, id, { onboardingStep: "review", status: "ready" });
     }
 
     await seedSubscription(d1.client, "lapsed", { status: "canceled" });
     const access = new EngineAccessRepository(d1.client);
 
-    await expect(access.ofProduct("started")).resolves.toMatchObject({
-      hasNeverPaid: false,
-      isPaying: true,
-    });
+    for (const [id, maySearch] of [
+      ["started", true],
+      ["stopped", false],
+    ] as const) {
+      await expect(access.ofProduct(id)).resolves.toMatchObject({
+        hasNeverPaid: false,
+        isPaying: true,
+        maySearch,
+      });
+    }
 
     for (const id of ["waiting", "lapsed"]) {
       await expect(access.ofProduct(id)).resolves.toMatchObject({
@@ -71,6 +79,27 @@ describe("an organization of the beta on D1", () => {
       untouchedSince: LATER,
     });
     expect(unfinished.map(({ id }) => id)).toEqual(["started"]);
+  });
+
+  it("shares a search until its account is out of leads", async () => {
+    await seedQuery(d1.client, "q_1");
+
+    for (const [id, leadLimitReachedAt] of [
+      ["searching", null],
+      ["stopped", NOW],
+    ] as const) {
+      await seedOrganization(d1.client, id, { betaStartedAt: NOW, leadLimitReachedAt });
+      await seedProduct(d1.client, id, id, { status: "ready" });
+      await d1.client.productQuery.create({
+        data: { organizationId: id, productId: id, queryId: "q_1" },
+      });
+    }
+
+    const subscribers = await new EngineAccessRepository(d1.client).ofQuery({
+      previewEndsAfter: NOW,
+      queryId: "q_1",
+    });
+    expect(subscribers.map(({ productId }) => productId)).toEqual(["searching"]);
   });
 
   it("isn't a paying one when an owner starts another organization", async () => {

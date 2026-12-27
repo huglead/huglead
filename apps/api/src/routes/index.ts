@@ -55,6 +55,10 @@ export {
   organizationLeadPreviewStartRoute,
 } from "./organization-lead-preview.route.js";
 export {
+  organizationLeadUsageHandler,
+  organizationLeadUsageRoute,
+} from "./organization-lead-usage.route.js";
+export {
   organizationLeadsContactHandler,
   organizationLeadsContactLookupHandler,
   organizationLeadsContactLookupRoute,

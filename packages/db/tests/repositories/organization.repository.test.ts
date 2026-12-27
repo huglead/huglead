@@ -394,6 +394,7 @@ const guardOrganizations = fc.array(
     logoKey: fc.option(fc.uuid(), { nil: null }),
     previewUsedAt: fc.option(GUARD_DATES, { nil: null }),
     betaStartedAt: fc.option(GUARD_DATES, { nil: null }),
+    leadLimitReachedAt: fc.option(GUARD_DATES, { nil: null }),
     subscription: fc.option(
       fc.record({
         plan: fc.constantFrom(...OrganizationPlanKeySchema.options),
@@ -437,6 +438,7 @@ describe("OrganizationRepository.findMembershipAccess on D1", () => {
               logoKey: state.logoKey,
               previewUsedAt: state.previewUsedAt,
               betaStartedAt: state.betaStartedAt,
+              leadLimitReachedAt: state.leadLimitReachedAt,
             });
 
             for (const [userIndex, role] of state.roles.entries()) {
@@ -521,6 +523,7 @@ const viewerOrganizations = fc.uniqueArray(
   fc.record({
     createdAt: GUARD_DATES,
     betaStartedAt: fc.option(GUARD_DATES, { nil: null }),
+    leadLimitReachedAt: fc.option(GUARD_DATES, { nil: null }),
     deleted: fc.boolean(),
     viewerRole: fc.option(fc.constantFrom(...OrganizationRoleSchema.options), { nil: null }),
     otherRole: fc.option(fc.constantFrom(...OrganizationRoleSchema.options), { nil: null }),

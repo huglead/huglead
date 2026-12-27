@@ -7,6 +7,7 @@ import {
 } from "@huglead/db";
 import { launchStage, limits, type OnboardingStep } from "@huglead/shared/constants";
 import { enqueue } from "../engine/enqueue.js";
+import { isAtLeadLimit, limitedLeadUsageOf } from "../engine/lead-limit.js";
 import type { EngineMessage } from "../engine/messages.js";
 import {
   budgetDayStart,
@@ -52,7 +53,7 @@ export interface AnalysisStart extends PreviewStart {
   website: string;
 }
 
-type StartRefusal = "limit_reached" | "not_allowed" | "not_ready";
+type StartRefusal = "lead_limit_reached" | "limit_reached" | "not_allowed" | "not_ready";
 
 export type StartOutcome<Started> =
   (Started & { status: "started" }) | { reason: StartRefusal; status: "refused" };
@@ -118,9 +119,14 @@ async function accessOfOwner({
   return membership !== null && isOwner && user.emailVerified ? membership.access : null;
 }
 
-async function mayStart(input: PreviewStart): Promise<boolean> {
-  const access = await accessOfOwner(input);
-  return access !== null && organizationNeedsOnboarding(access);
+async function startRefusal(
+  access: OrganizationAccessProjection | null,
+): Promise<StartRefusal | null> {
+  if (access === null || !organizationNeedsOnboarding(access)) {
+    return "not_allowed";
+  }
+
+  return isAtLeadLimit(await limitedLeadUsageOf(access.id)) ? "lead_limit_reached" : null;
 }
 
 function openPreviewOf(product: Product | null): PreviewOutcome | null {
@@ -242,8 +248,10 @@ export class PreviewService {
   public async startAnalysis(input: AnalysisStart): Promise<AnalysisOutcome> {
     const { confirmed, description, ipAddress, organizationId, step, website } = input;
 
-    if (!(await mayStart(input))) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(await accessOfOwner(input));
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const checked = await publicWebsite(website, description !== undefined);
@@ -304,8 +312,10 @@ export class PreviewService {
   public async startCustomer(input: PreviewStart): Promise<CustomerOutcome> {
     const { confirmed, ipAddress, organizationId } = input;
 
-    if (!(await mayStart(input))) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(await accessOfOwner(input));
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const product = await repositories.product.findByOrganizationId(organizationId);
@@ -345,8 +355,10 @@ export class PreviewService {
   public async startPreview(input: PreviewStart): Promise<PreviewOutcome> {
     const { confirmed, ipAddress, organizationId, user } = input;
 
-    if (!(await mayStart(input))) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(await accessOfOwner(input));
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const product = await repositories.product.findByOrganizationId(organizationId);
@@ -407,8 +419,10 @@ export class PreviewService {
       return { status: "started" };
     }
 
-    if (access === null || !organizationNeedsOnboarding(access)) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(access);
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const product = await repositories.product.findByOrganizationId(organizationId);

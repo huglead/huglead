@@ -4,6 +4,7 @@ import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
+import { useReachedLeadLimit } from "../../hooks/useLeadUsage";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 
 interface AccessNoteProps {
@@ -15,7 +16,18 @@ interface AccessNoteProps {
 export function OrganizationAccessBanner() {
   const { accessState, id, onboardingRequired, slug, viewerRole } = useActiveOrganization();
   const pathname = usePathname();
+  const leadLimit = useReachedLeadLimit(id);
   const billingHref = routes.organizationBilling(slug);
+
+  if (leadLimit !== null) {
+    return (
+      <AccessNote
+        action="What now?"
+        href={`${routes.home}#beta`}
+        message={`The beta's ${String(leadLimit)} leads are used up, so Huglead has stopped looking for new ones.`}
+      />
+    );
+  }
 
   if (onboardingRequired) {
     return pathname === routes.organizationHome(slug) ? null : (

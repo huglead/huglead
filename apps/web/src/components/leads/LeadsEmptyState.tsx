@@ -6,6 +6,7 @@ import {
   LinkIcon,
   MagnifyingGlassIcon,
   PauseIcon,
+  StopCircleIcon,
 } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import type { LeadActivity, SetupIssue } from "@huglead/shared/dtos";
@@ -19,6 +20,7 @@ import { EmptyState } from "../EmptyState";
 interface LeadsEmptyStateProps {
   activity: LeadActivity;
   framed: boolean;
+  leadLimit: number | null;
   onShowAll: () => void;
   organizationSlug: string;
   setupIssue: SetupIssue | null;
@@ -106,6 +108,7 @@ function DescriptionNeeded({
 export function LeadsEmptyState({
   activity,
   framed,
+  leadLimit,
   onShowAll,
   organizationSlug,
   setupIssue,
@@ -145,6 +148,17 @@ export function LeadsEmptyState({
         framed={framed}
         icon={FunnelIcon}
         title={status === "hidden" ? "No hidden leads" : "No leads with this status"}
+      />
+    );
+  }
+
+  if (leadLimit !== null) {
+    return (
+      <EmptyState
+        body={`The search has stopped, because the beta's ${String(leadLimit)} leads are used up.`}
+        framed={framed}
+        icon={StopCircleIcon}
+        title="No new leads"
       />
     );
   }

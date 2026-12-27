@@ -21,10 +21,15 @@ describe("onboardingRefusalOf", () => {
 });
 
 describe("websiteIssueHelp", () => {
-  it("offers the form for every issue but the one no form can solve", () => {
-    const withoutForm = Object.entries(websiteIssueHelp).filter(([, help]) => !help.offersForm);
+  it("offers the form for every issue but the ones no form can solve", () => {
+    const withoutForm = Object.entries(websiteIssueHelp).flatMap(([issue, { offers }]) =>
+      offers === "form" ? [] : [[issue, offers]],
+    );
 
-    expect(withoutForm.map(([issue]) => issue)).toEqual(["organization_limit"]);
+    expect(withoutForm).toEqual([
+      ["lead_limit_reached", "nothing"],
+      ["organization_limit", "organizations"],
+    ]);
   });
 
   it.each([

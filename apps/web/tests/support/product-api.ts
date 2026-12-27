@@ -1,5 +1,5 @@
-import { errors, httpStatus, queryKeys } from "@huglead/shared/constants";
-import { ProductSchema, type ProductDto } from "@huglead/shared/dtos";
+import { errors, httpStatus, queryKeys, time } from "@huglead/shared/constants";
+import { ProductSchema, type LeadUsageDto, type ProductDto } from "@huglead/shared/dtos";
 import { UpdateProductBodySchema, type UpdateProductBody } from "@huglead/shared/validators";
 import { QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
 import { act, createElement, type ReactNode } from "react";
@@ -27,6 +27,8 @@ type Answer = (
 
 const READ = "GET product";
 const SAVE = "PATCH product";
+const READ_USAGE = "GET lead-usage";
+const NO_LIMIT: LeadUsageDto = { found: 0, limit: null };
 
 function withSave(stored: ProductDto | null, body: unknown): ProductDto {
   const { ownAccounts, ...changes } = UpdateProductBodySchema.parse(body);
@@ -72,13 +74,19 @@ export function createProductApi(
     version += 1;
   };
   const queryKey = queryKeys.organizationProduct(ORGANIZATION_ID);
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { staleTime: time.ONE_MINUTE } },
+  });
   queryClient.setQueryData(queryKey, product);
 
   const answerCall: typeof fetch = async (input, init) => {
     const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
     const name = `${init?.method ?? "GET"} ${pathname.split("/").at(-1) ?? ""}`;
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+
+    if (name === READ_USAGE && answers[name] === undefined) {
+      return Response.json({ data: NO_LIMIT, success: true });
+    }
 
     if (name === READ) {
       reads.count += 1;

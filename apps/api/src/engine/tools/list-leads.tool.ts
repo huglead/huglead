@@ -8,6 +8,7 @@ import {
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { topGradeOf } from "../lead-facts.js";
+import { leadLimitStep } from "../lead-limit.js";
 import { type MessagesInUse, messagesInUseOf } from "../lead-messages.js";
 import { leadsFound } from "../leads-found.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
@@ -31,6 +32,11 @@ import {
 } from "./lead-answer.js";
 
 const EXCERPT_MAX_LENGTH = 500;
+
+const EARLIER_LEADS = "earlier leads exist, and list_leads without days and skip shows them.";
+
+const BEING_PREPARED =
+  "Tell the founder that leads are being prepared, and call list_leads again in a minute.";
 
 const NOTHING_NEW =
   "Tell the founder that nothing is new and that Huglead keeps searching, and check again tomorrow";
@@ -60,6 +66,7 @@ const FOUND_STEPS: Record<LeadStatus, string> = {
 interface Situation {
   counts: Record<LeadStatus, number>;
   found: boolean;
+  limitStep: string | null;
   product: Product;
   searching: boolean;
   status: LeadStatus;
@@ -79,14 +86,45 @@ function bestMessage(
     : { ...best, why_channel: best.channel === lead.channel ? lead.channelReason : null };
 }
 
-async function describeSituation({
-  counts,
-  found,
-  product,
-  searching,
-  status,
-  organizationId,
-}: Situation): Promise<ToolResult> {
+function isShortOfLeads({ counts, product, status }: Situation): boolean {
+  return (
+    status === "ready" &&
+    leadsFound(counts) < profileConstants.leadGoal &&
+    product.status === "ready"
+  );
+}
+
+function describeAtLimit(situation: Situation, limitStep: string): ToolResult {
+  const { counts, found, status } = situation;
+
+  if (found) {
+    const step = FOUND_STEPS[status];
+
+    return {
+      status: "found",
+      next_step: isShortOfLeads(situation) ? `${step} ${limitStep}` : step,
+    };
+  }
+
+  if (counts[status] > 0) {
+    return {
+      status: "no_leads",
+      next_step: `Tell the founder that nothing is new; ${EARLIER_LEADS} ${limitStep}`,
+    };
+  }
+
+  return status === "ready" && counts.new > 0
+    ? { ...LEADS_IN_PREPARATION, next_step: `${BEING_PREPARED} ${limitStep}` }
+    : { status: "no_leads", next_step: limitStep };
+}
+
+async function describeSituation(situation: Situation): Promise<ToolResult> {
+  const { counts, found, limitStep, product, searching, status, organizationId } = situation;
+
+  if (limitStep !== null) {
+    return describeAtLimit(situation, limitStep);
+  }
+
   const issue = found ? null : await setupIssueOf(product);
 
   if (issue === "delayed") {
@@ -99,8 +137,7 @@ async function describeSituation({
 
   const people = leadsFound(counts);
   const building = product.status === "building";
-  const shortOfLeads =
-    status === "ready" && people < profileConstants.leadGoal && product.status === "ready";
+  const shortOfLeads = isShortOfLeads(situation);
   const moreComing = shortOfLeads && searching;
   const fewLeads =
     shortOfLeads && !searching ? await describeFewLeads({ counts, organizationId }) : null;
@@ -116,7 +153,7 @@ async function describeSituation({
   if (counts[status] > 0) {
     return {
       status: "no_leads",
-      next_step: `${moreComing ? NOTHING_NEW_YET : NOTHING_NEW}; earlier leads exist, and list_leads without days and skip shows them.${few}`,
+      next_step: `${moreComing ? NOTHING_NEW_YET : NOTHING_NEW}; ${EARLIER_LEADS}${few}`,
     };
   }
 
@@ -131,7 +168,7 @@ async function describeSituation({
   if (status === "ready" && counts.new > 0) {
     return {
       ...LEADS_IN_PREPARATION,
-      next_step: `Tell the founder that leads are being prepared, and call list_leads again in a minute.${few}`,
+      next_step: `${BEING_PREPARED}${few}`,
     };
   }
 
@@ -181,7 +218,7 @@ export const listLeadsTool = defineTool({
   input: listLeadsInput,
   hints: { readOnly: true, destructive: false },
   handler: async ({ organizationId }, { days, limit, product_id: productId, skip, status }) => {
-    const [product, leads, templates, counts, searching] = await Promise.all([
+    const [product, leads, templates, counts, searching, limitStep] = await Promise.all([
       productOf(organizationId, productId),
       repositories.lead.list({
         changedAfter: days === undefined ? undefined : new Date(Date.now() - days * time.ONE_DAY),
@@ -193,6 +230,7 @@ export const listLeadsTool = defineTool({
       repositories.messageTemplate.listByOrganizationId(organizationId),
       repositories.lead.countByStatus(organizationId),
       areFirstSearchesRunning(organizationId),
+      leadLimitStep(organizationId),
     ]);
 
     if (product === null) {
@@ -209,6 +247,7 @@ export const listLeadsTool = defineTool({
     const { next_step: nextStep, ...situation } = await describeSituation({
       counts,
       found: page.length > 0,
+      limitStep,
       product,
       searching,
       status,

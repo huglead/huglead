@@ -51,7 +51,11 @@ interface ToolRun {
   tool: Tool;
 }
 
-function answerWithoutAccess({ checkoutPath, organization, role }: ToolRun): ToolResult {
+async function answerWithoutAccess({
+  checkoutPath,
+  organization,
+  role,
+}: ToolRun): Promise<ToolResult> {
   if (!isOrganizationOwner(role)) {
     return { plan: planNames.withoutAccess, next_step: ASK_THE_OWNER };
   }

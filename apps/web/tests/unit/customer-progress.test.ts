@@ -58,6 +58,7 @@ describe("customerLines", () => {
 describe("customerProblemOf", () => {
   it.each<[ProductAnalysisDto | undefined, string]>([
     [undefined, "failed"],
+    [{ reason: "lead_limit_reached", status: "refused" }, "lead_limit_reached"],
     [{ reason: "limit_reached", status: "refused" }, "limit_reached"],
     [{ reason: "not_allowed", status: "refused" }, "not_allowed"],
     [{ reason: "not_ready", status: "refused" }, "failed"],
