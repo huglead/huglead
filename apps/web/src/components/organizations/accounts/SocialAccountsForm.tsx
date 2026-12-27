@@ -55,7 +55,6 @@ export function SocialAccountsForm({
 
       <ProductSettingsForm
         canManage={canManage}
-        hint="Removing an account stops its searches. The leads you have stay."
         isChanged={isChanged}
         isSaving={isSaving}
         onSave={save}

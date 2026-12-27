@@ -1,6 +1,6 @@
 "use client";
 
-import { Fieldset, Text } from "@huglead/ui";
+import { Fieldset } from "@huglead/ui";
 import type { ReactNode, SyntheticEvent } from "react";
 import { SectionPanel } from "../../account/SectionPanel";
 import { FormSubmitRow } from "../../forms/FormSubmitRow";
@@ -25,7 +25,6 @@ export function ProductSettingsFields({
 }
 
 interface ProductSettingsFormProps extends Omit<ProductSettingsFieldsProps, "isLocked"> {
-  hint?: ReactNode;
   isChanged: boolean;
   isSaving: boolean;
   onSave: (event: SyntheticEvent) => Promise<void>;
@@ -34,7 +33,6 @@ interface ProductSettingsFormProps extends Omit<ProductSettingsFieldsProps, "isL
 export function ProductSettingsForm({
   canManage,
   children,
-  hint = null,
   isChanged,
   isSaving,
   onSave,
@@ -45,7 +43,7 @@ export function ProductSettingsForm({
         {children}
 
         {canManage ? (
-          <div className="flex flex-col gap-3 border-t border-border p-4.5 sm:px-7 sm:py-5 @min-[54rem]:pl-92">
+          <div className="border-t border-border p-4.5 sm:px-7 sm:py-5 @min-[54rem]:pl-92">
             <FormSubmitRow
               disabled={isSaving || !isChanged}
               invalid={false}
@@ -53,11 +51,6 @@ export function ProductSettingsForm({
               pendingLabel="Saving…"
               submitting={isSaving}
             />
-            {hint === null ? null : (
-              <Text as="div" className="max-w-140 text-dense/4.5 text-fg-muted">
-                {hint}
-              </Text>
-            )}
           </div>
         ) : null}
       </ProductSettingsFields>

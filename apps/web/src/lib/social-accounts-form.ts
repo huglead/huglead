@@ -31,14 +31,15 @@ export interface AccountField {
   readsText: string;
 }
 
-const ON_X = "Replies, mentions and new followers";
+const ON_X = "Huglead reads replies, mentions and new followers.";
 
 export const companyAccountFields: readonly AccountField[] = [
   {
     label: "Company LinkedIn",
     name: "companyLinkedinUrl",
     placeholder: "linkedin.com/company/acme",
-    readsText: "Comments and reactions on its posts, and up to 50 followers a month",
+    readsText:
+      "Huglead reads the comments and reactions on its posts, and up to 50 followers a month.",
   },
   { label: "Company X", name: "companyXHandle", placeholder: "@acme", readsText: ON_X },
 ];
@@ -48,7 +49,7 @@ export const personalAccountFields: readonly AccountField[] = [
     label: "Your LinkedIn",
     name: "personalLinkedinUrl",
     placeholder: "linkedin.com/in/you",
-    readsText: "Comments and reactions on your posts",
+    readsText: "Huglead reads the comments and reactions on your posts.",
   },
   { label: "Your X", name: "personalXHandle", placeholder: "@you", readsText: ON_X },
 ];

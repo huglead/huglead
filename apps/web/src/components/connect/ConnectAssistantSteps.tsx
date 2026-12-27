@@ -27,13 +27,11 @@ const asideClassName = cn(
 );
 
 export function ConnectAssistantSteps({ assistant, prompt }: Readonly<ConnectAssistantStepsProps>) {
-  const { firstPrompt = FIRST_PROMPT, guide, limits, note, steps } = assistant;
+  const { firstPrompt = FIRST_PROMPT, guide, note, steps } = assistant;
 
   return (
     <>
-      <ConnectMarkdown className={asideClassName}>{limits}</ConnectMarkdown>
-
-      <ol className="mt-5 flex list-[''] flex-col gap-3.5 [counter-reset:step]">
+      <ol className="flex list-[''] flex-col gap-3.5 [counter-reset:step]">
         {steps.map(({ showsUrl, text }) => (
           <li className={stepClassName} key={text}>
             <ConnectMarkdown className={stepTextClassName}>{text}</ConnectMarkdown>

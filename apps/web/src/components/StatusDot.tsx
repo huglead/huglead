@@ -9,6 +9,8 @@ export interface StatusDisplay {
 
 interface StatusDotProps {
   display: StatusDisplay;
+  // Shows the dot alone. A screen reader still reads the label.
+  isLabelHidden?: boolean;
 }
 
 const TONE_CLASS: Record<StatusTone, string> = {
@@ -16,14 +18,14 @@ const TONE_CLASS: Record<StatusTone, string> = {
   warning: cn("bg-warning"),
 };
 
-export function StatusDot({ display }: Readonly<StatusDotProps>) {
+export function StatusDot({ display, isLabelHidden = false }: Readonly<StatusDotProps>) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.75 text-label/5 text-fg-soft">
       <i
         aria-hidden="true"
         className={cn("size-1.75 shrink-0 rounded-full", TONE_CLASS[display.tone])}
       />
-      {display.label}
+      <span className={cn(isLabelHidden && "sr-only")}>{display.label}</span>
     </span>
   );
 }
