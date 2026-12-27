@@ -81,7 +81,7 @@ const whiteStyles = cn(
   "hover:bg-bg-control-hover data-popup-open:bg-bg-control-hover",
 );
 const inverseStyles = cn(
-  "bg-bg-control text-accent hover:bg-accent-wash focus-visible:outline-accent-fg",
+  "bg-white text-banner hover:bg-banner-wash focus-visible:outline-accent-fg",
 );
 const secondaryNeutralStyles = cn(
   "bg-bg-hover text-fg hover:bg-bg-press data-popup-open:bg-bg-press",

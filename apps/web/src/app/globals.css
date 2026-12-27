@@ -101,6 +101,8 @@
   --color-accent-tint: light-dark(#e2ecff, #1d3466);
   --color-accent-tint-hover: light-dark(#d3e1ff, #233d78);
   --color-accent-wash: light-dark(#eaf1ff, #1b2d55);
+  --color-banner: #1656f0;
+  --color-banner-wash: #eaf1ff;
   --color-banner-start: #0f47cf;
   --color-banner-end: #4a85ff;
   --color-banner-glow: #5b92ff;
@@ -139,9 +141,11 @@
   --shadow-popover:
     0 0 0 1px light-dark(rgb(28 60 122 / 0.1), rgb(160 190 255 / 0.16)),
     0 24px 64px -20px light-dark(rgb(28 60 122 / 0.38), rgb(0 0 0 / 0.8));
-  --shadow-modal: 0 32px 80px -16px rgb(8 20 48 / 0.5);
+  --shadow-modal:
+    0 0 0 1px light-dark(transparent, rgb(160 190 255 / 0.16)), 0 32px 80px -16px rgb(8 20 48 / 0.5);
   --shadow-notice: 0 20px 48px -12px rgb(8 20 48 / 0.55);
-  --shadow-drawer: 24px 0 60px -20px rgb(8 20 48 / 0.5);
+  --shadow-drawer:
+    0 0 0 1px light-dark(transparent, rgb(160 190 255 / 0.16)), 24px 0 60px -20px rgb(8 20 48 / 0.5);
   --shadow-solid: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(11 44 122 / 0.3);
   --shadow-solid-danger: inset 0 1px 0 rgb(255 255 255 / 0.2);
   --shadow-control:

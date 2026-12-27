@@ -27,8 +27,8 @@ function PagePeaks() {
     <>
       <defs>
         <linearGradient id={fadeId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.85" />
-          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--color-glass)" stopOpacity="0.85" />
+          <stop offset="1" stopColor="var(--color-glass)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {SOLID_PEAK_PATHS.map((path) => (

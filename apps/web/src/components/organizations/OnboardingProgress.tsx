@@ -28,7 +28,7 @@ export function OnboardingProgress({
       aria-valuemin={0}
       aria-valuenow={position}
       aria-valuetext={`Step ${position} of ${count}`}
-      className="h-full overflow-hidden rounded-full bg-bg"
+      className="h-full overflow-hidden rounded-full bg-glass"
       role="progressbar"
     >
       <div

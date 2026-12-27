@@ -48,7 +48,7 @@ export default function GlobalError({ error }: Readonly<GlobalErrorProps>) {
               </Button>
             }
             heading={HEADING}
-            picture={<Logo className="-my-3.5 size-37.5 text-white/80" />}
+            picture={<Logo className="-my-3.5 size-37.5 text-glass/80" />}
           >
             This page ran into a problem. Reload it, and if it keeps happening, email{" "}
             <Link className={marketingInlineLinkClassName} href={`mailto:${emails.support}`}>
