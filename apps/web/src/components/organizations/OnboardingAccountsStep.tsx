@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@huglead/ui";
+import type { RefObject } from "react";
 import { useFormState, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
@@ -8,6 +9,7 @@ import { useUpdateProduct } from "../../hooks/useUpdateProduct";
 import { getErrorMessage } from "../../lib/api-response";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
 import {
+  accountsToSave,
   companyAccountFields,
   personalAccountFields,
   type SavedSocialAccounts,
@@ -21,6 +23,7 @@ type AccountsForm = UseFormReturn<SocialAccountsFormValues, unknown, SavedSocial
 const SOCIAL_ACCOUNTS = [...companyAccountFields, ...personalAccountFields];
 
 interface OnboardingAccountsStepProps {
+  before: RefObject<SocialAccountsFormValues>;
   form: AccountsForm;
   onBack: () => void;
   onSaved: () => void;
@@ -29,6 +32,7 @@ interface OnboardingAccountsStepProps {
 }
 
 export function OnboardingAccountsStep({
+  before,
   form,
   onBack,
   onSaved,
@@ -41,9 +45,14 @@ export function OnboardingAccountsStep({
 
   useOnboardingStepViewed("accounts", organizationId);
 
-  const onSubmit = handleSubmit(async (ownAccounts) => {
+  const onSubmit = handleSubmit(async (accounts) => {
+    const startedFrom = before.current;
+
     try {
-      await updateProduct.mutateAsync({ changes: { ownAccounts }, organizationId });
+      await updateProduct.mutateAsync({
+        changes: (latest) => ({ ownAccounts: accountsToSave(accounts, startedFrom, latest) }),
+        organizationId,
+      });
       onSaved();
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't save your accounts. Please try again."));

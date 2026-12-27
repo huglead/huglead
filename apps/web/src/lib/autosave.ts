@@ -515,6 +515,7 @@ export class FieldSaver<T> {
   }
 
   private toStore(mine: T, latest: T, merge: Merge<T>): T | null {
+    this.sent = null;
     this.remember(latest);
     this.learn(latest);
     const { before, storedBefore } = this.state;

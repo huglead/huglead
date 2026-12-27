@@ -2,7 +2,7 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import { confirmedAccounts, type SocialAccounts } from "@huglead/shared/utils";
 import { ownAccountSchemas, type UpdateProductBody } from "@huglead/shared/validators";
 import * as z from "zod";
-import { pickFields } from "./changed-fields";
+import { pickFields, withoutOvertaken } from "./changed-fields";
 import { optionalSchema } from "./optional-schema";
 
 const nameList = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
@@ -75,6 +75,20 @@ export function toSocialAccountsFormValues({
   ownAccounts,
 }: Pick<ProductDto, "ownAccounts">): SocialAccountsFormValues {
   return writtenAccounts(confirmedAccounts(ownAccounts));
+}
+
+export function accountsToSave(
+  accounts: SavedSocialAccounts,
+  before: SocialAccountsFormValues,
+  latest: ProductDto,
+): Partial<SavedSocialAccounts> {
+  const kept = withoutOvertaken(
+    writtenAccounts(accounts),
+    before,
+    toFoundAccountsFormValues(latest),
+  );
+
+  return pickFields(accounts, (name) => name in kept);
 }
 
 export function socialAccountsChangesSchema(

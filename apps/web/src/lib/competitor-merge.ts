@@ -73,10 +73,15 @@ export function mergedCompetitors(edit: ListEdit<Competitor>): Competitor[] {
   return mergedRows(edit, COMPETITOR_ROWS).slice(0, productLimits.competitors.MAX_ITEMS);
 }
 
-export function withoutCutOff(edit: ListEdit<Competitor>): Competitor[] {
-  const cutOff = new Set(
-    mergedRows(edit, COMPETITOR_ROWS).slice(productLimits.competitors.MAX_ITEMS),
-  );
+export function withoutCutOff(
+  edit: ListEdit<Competitor>,
+  next: readonly Competitor[],
+): Competitor[] {
+  const shown = mergedCompetitors(edit);
+  const known = new Set(matchedRows(edit.before, edit.theirs).values());
+  const removed = next.length < shown.length ? shown.filter((row) => !next.includes(row)) : [];
 
-  return edit.theirs.filter((row) => !cutOff.has(row));
+  return edit.theirs.filter(
+    (row, place) => known.has(place) || shown.includes(row) || competitorIndex(removed, row) !== -1,
+  );
 }

@@ -934,6 +934,7 @@ describe("what an assistant sends in and passes along (integration)", () => {
     await expect(storedProduct(organization.id)).resolves.toEqual({
       ...before,
       industry: "Finance",
+      version: before.version + 1,
       updatedAt: expect.any(Date),
     });
   });

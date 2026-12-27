@@ -1,4 +1,4 @@
-import { httpStatus, queryKeys } from "@huglead/shared/constants";
+import { errors, httpStatus, queryKeys } from "@huglead/shared/constants";
 import { ProductSchema, type ProductDto } from "@huglead/shared/dtos";
 import { UpdateProductBodySchema, type UpdateProductBody } from "@huglead/shared/validators";
 import { QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
@@ -29,15 +29,33 @@ const READ = "GET product";
 const SAVE = "PATCH product";
 
 function withSave(stored: ProductDto | null, body: unknown): ProductDto {
-  const { ownAccounts: _ownAccounts, ...changes } = UpdateProductBodySchema.parse(body);
-  return ProductSchema.parse({ ...stored, ...changes });
+  const { ownAccounts, ...changes } = UpdateProductBodySchema.parse(body);
+  return ProductSchema.parse({
+    ...stored,
+    ...changes,
+    ownAccounts: { ...stored?.ownAccounts, ...ownAccounts },
+  });
 }
+
+function isStored(data: unknown): data is object {
+  return typeof data === "object" && data !== null;
+}
+
+export const readStored: Answer = (_body, _search, stored) => Promise.resolve(stored);
 
 export const storeChanges: Answer = (body, _search, stored) =>
   Promise.resolve(withSave(stored, body));
 
-export function refusal(message: string): Response {
-  return Response.json({ message, success: false }, { status: httpStatus.UNPROCESSABLE_CONTENT });
+export function refusal(
+  message: string,
+  status: number = httpStatus.UNPROCESSABLE_CONTENT,
+): Response {
+  return Response.json({ message, success: false }, { status });
+}
+
+function isOutdated(search: URLSearchParams, version: number): boolean {
+  const seen = search.get("version");
+  return seen !== null && seen !== String(version);
 }
 
 export function createProductApi(
@@ -48,6 +66,11 @@ export function createProductApi(
   const calls: ProductCall[] = [];
   const reads = { count: 0 };
   let stored = product;
+  let version = 0;
+  const storeNext = (next: ProductDto) => {
+    stored = next;
+    version += 1;
+  };
   const queryKey = queryKeys.organizationProduct(ORGANIZATION_ID);
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   queryClient.setQueryData(queryKey, product);
@@ -67,7 +90,12 @@ export function createProductApi(
       await new Promise((resolve) => setTimeout(resolve, saveMs));
     }
 
-    const answer = answers[name] ?? (name === READ ? () => Promise.resolve(stored) : undefined);
+    if (name === SAVE && isOutdated(searchParams, version)) {
+      return refusal(errors.PRODUCT_CHANGED, httpStatus.PRECONDITION_FAILED);
+    }
+
+    const versionRead = version;
+    const answer = answers[name] ?? (name === READ ? readStored : undefined);
     const data = await answer?.(body, searchParams, stored);
 
     if (data instanceof Response) {
@@ -75,7 +103,12 @@ export function createProductApi(
     }
 
     if (name === SAVE && data !== undefined) {
-      stored = ProductSchema.parse(data);
+      storeNext(ProductSchema.parse(data));
+      return Response.json({ data: { ...stored, version }, success: true });
+    }
+
+    if (name === READ && isStored(data)) {
+      return Response.json({ data: { ...data, version: versionRead }, success: true });
     }
 
     return data === undefined
@@ -89,7 +122,7 @@ export function createProductApi(
   return {
     calls,
     editElsewhere: (changes: UpdateProductBody) => {
-      stored = withSave(stored, changes);
+      storeNext(withSave(stored, changes));
     },
     names: () => calls.map(({ name }) => name),
     Provider: ({ children }: Readonly<ProductApiProviderProps>) =>
@@ -106,7 +139,7 @@ export function createProductApi(
     saves: () => calls.filter(({ name }) => name === SAVE).map(({ body }) => body),
     store: (next: ProductDto) =>
       act(async () => {
-        stored = next;
+        storeNext(next);
         queryClient.setQueryData(queryKey, next);
         await new Promise((resolve) => setTimeout(resolve));
       }),

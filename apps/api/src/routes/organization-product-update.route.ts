@@ -8,6 +8,7 @@ import {
   type ProductDto,
 } from "@huglead/shared/dtos";
 import { UpdateProductBodySchema, type UpdateProductBody } from "@huglead/shared/validators";
+import * as z from "zod";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
@@ -22,12 +23,25 @@ import {
   organizationRestrictedResponse,
 } from "./organization-route-common.js";
 
+const UpdateProductQuerySchema = z.object({
+  version: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      "The `version` of the product that the changes were made from. The change is refused when " +
+        "the product is at another one. Omit it to change the product whatever its version is.",
+    ),
+});
+
 export const organizationProductUpdateRoute = createRoute({
   method: "patch",
   path: "/api/organizations/{organizationId}/product",
   middleware: [userLimiter(time.ONE_SECOND * 10, 10)],
   request: {
     params: OrganizationIdParamsSchema,
+    query: UpdateProductQuerySchema,
     body: {
       content: { "application/json": { schema: UpdateProductBodySchema } },
       required: true,
@@ -53,6 +67,10 @@ export const organizationProductUpdateRoute = createRoute({
     [httpStatus.FORBIDDEN]: organizationAdminOnlyResponse,
     [httpStatus.NOT_FOUND]: organizationProductMissingResponse,
     [httpStatus.CONFLICT]: organizationProductBuildingResponse,
+    [httpStatus.PRECONDITION_FAILED]: {
+      content: { "application/json": { schema: ErrorResponseSchema } },
+      description: "The product is not at the given version any more (`PRODUCT_CHANGED`)",
+    },
   },
 });
 
@@ -60,10 +78,11 @@ export async function updateOrganizationProduct(
   userId: string,
   organizationId: string,
   body: UpdateProductBody,
+  seenVersion?: number,
 ): Promise<ProductDto> {
   await requireOrganizationActionOf("changeProduct", organizationId, userId);
 
-  const product = await productService.updateOfOrganization(organizationId, body);
+  const product = await productService.updateOfOrganization(organizationId, body, seenVersion);
 
   return toProductDto(product, await setupIssueOf(product));
 }
@@ -77,6 +96,7 @@ export const organizationProductUpdateHandler: RouteHandler<
     requireUser(c).id,
     organizationId,
     c.req.valid("json"),
+    c.req.valid("query").version,
   );
 
   return c.json({ success: true, data }, httpStatus.OK);

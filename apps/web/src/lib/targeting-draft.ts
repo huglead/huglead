@@ -214,14 +214,18 @@ export function targetingProblem(
 function seenCompetitors(
   { competitors }: Targeting,
   { before, values }: DraftedLists,
+  next: Targeting["competitors"],
 ): Targeting["competitors"] {
   return values.competitors === undefined
     ? competitors
-    : withoutCutOff({
-        before: before.competitors ?? competitors,
-        mine: values.competitors,
-        theirs: competitors,
-      });
+    : withoutCutOff(
+        {
+          before: before.competitors ?? competitors,
+          mine: values.competitors,
+          theirs: competitors,
+        },
+        next,
+      );
 }
 
 export function withChanges(
@@ -243,7 +247,7 @@ export function withChanges(
   targetingFields.filter((field) => changes[field] !== undefined).forEach(see);
 
   if (changes.competitors !== undefined) {
-    before.competitors = seenCompetitors(stored, draft);
+    before.competitors = seenCompetitors(stored, draft, changes.competitors);
   }
 
   return {

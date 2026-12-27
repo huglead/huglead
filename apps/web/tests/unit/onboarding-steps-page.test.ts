@@ -7,11 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OnboardingSteps } from "../../src/components/organizations/OnboardingSteps";
 import { useOnboardingStart, type OnboardingStart } from "../../src/hooks/useOnboardingStart";
 import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
-import { buttonNamed, click, inputNamed, mount, typeInto, unmountAll } from "../support/dom";
+import {
+  buttonNamed,
+  click,
+  inputNamed,
+  labelledInput,
+  mount,
+  typeInto,
+  unmountAll,
+} from "../support/dom";
 import { leadPreviewFixture } from "../support/lead-preview-fixture";
 import {
   createProductApi,
   ORGANIZATION_ID,
+  readStored,
   storeChanges,
   useStoredProduct,
 } from "../support/product-api";
@@ -334,10 +343,11 @@ describe("an agent who changes a list of a form before the person continues", ()
     step: "accounts" | "goals" | "profile",
     lists: Partial<ProductDto>,
     save = storeChanges,
+    read = readStored,
   ) {
     const product: ProductDto = { ...REVIEWED, ...lists, onboardingStep: step };
     window.history.replaceState(null, "", `/onboarding?step=${step}`);
-    const api = createProductApi(product, { "PATCH product": save });
+    const api = createProductApi(product, { "GET product": read, "PATCH product": save });
     mount(createElement(api.Provider, null, createElement(Page)));
 
     return {
@@ -400,6 +410,66 @@ describe("an agent who changes a list of a form before the person continues", ()
       }),
     ]);
     expect(heading()).toBe("Add your social accounts");
+  });
+
+  it("has its goal, tone and industry saved where the person changed something else", async () => {
+    const goals = openForm("goals", { painPoints: ["Late payers"] });
+    typeInto(inputNamed("Add pain point"), "Mine");
+    goals.editElsewhere({ campaignGoal: "conversations", tone: "professional" });
+    await choose("Continue");
+    expect(goals.stored()).toMatchObject({
+      campaignGoal: "conversations",
+      painPoints: ["Late payers", "Mine"],
+      tone: "professional",
+    });
+
+    unmountAll();
+    const profile = openForm("profile", {});
+    typeInto(labelledInput("Company name"), "Acme Inc");
+    profile.editElsewhere({ industry: "Finance", name: "Agent Inc" });
+    await choose("Continue");
+    expect(profile.stored()).toMatchObject({ industry: "Finance", name: "Acme Inc" });
+  });
+
+  it("has an account saved that the person did not touch", async () => {
+    const api = openForm("accounts", {
+      ownAccounts: {
+        ...REVIEWED.ownAccounts,
+        companyLinkedinUrl: "https://linkedin.com/company/a",
+      },
+    });
+    typeInto(labelledInput("Your X"), "@jane");
+
+    api.editElsewhere({ ownAccounts: { companyXHandle: "agent", personalXHandle: "john" } });
+    await choose("Continue");
+
+    expect(api.stored()?.ownAccounts).toMatchObject({
+      companyLinkedinUrl: "https://linkedin.com/company/a",
+      companyXHandle: "agent",
+      personalXHandle: "jane",
+    });
+    expect(api.saves()[0]).toMatchObject({
+      ownAccounts: { companyLinkedinUrl: "https://linkedin.com/company/a" },
+    });
+  });
+
+  it("moves on when the agent got ahead of Continue", async () => {
+    const agentEdits = [{ painPoints: ["Late payers", "Theirs"] }];
+    const api = openForm(
+      "goals",
+      { painPoints: ["Late payers"] },
+      storeChanges,
+      (_body, _search, stored) => {
+        agentEdits.splice(0, 1).forEach(api.editElsewhere);
+        return Promise.resolve(stored);
+      },
+    );
+    typeInto(inputNamed("Add pain point"), "Mine");
+    await choose("Continue");
+
+    expect(api.saves()).toHaveLength(2);
+    expect(api.stored()?.painPoints).toEqual(["Late payers", "Theirs", "Mine"]);
+    expect(heading()).not.toBe("What do you want from your leads?");
   });
 
   it("does not get back what the person saw of it and removed", async () => {

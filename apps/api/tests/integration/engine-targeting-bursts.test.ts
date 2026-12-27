@@ -12,7 +12,7 @@ import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { failNextObjectCall } from "../helpers/durable-objects.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
-import { answerBrands } from "../helpers/engine-profile.js";
+import { answerBrands, whileNextProductIsChanged } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
 import { answerGrades, askedTexts, type GraderRequest } from "../helpers/grader.js";
@@ -167,12 +167,14 @@ function forgetRuns(): void {
 async function send(
   changes: UpdateProductBody,
   user: keyof Omit<OrganizationRoster, "organizationId"> = "owner",
+  version?: number,
 ): Promise<Response> {
   resetRateLimitFakes();
+  const query = version === undefined ? "" : `?version=${String(version)}`;
   return web(
     organization[user],
     "PATCH",
-    `/organizations/${organization.organizationId}/product`,
+    `/organizations/${organization.organizationId}/product${query}`,
     changes,
   );
 }
@@ -1343,6 +1345,33 @@ describe("changes that meet a run (integration)", () => {
     await expectSearchesToMatch();
   });
 
+  it.each([
+    { given: "is sent again", isSentAgain: true, runsWanted: 1 },
+    { given: "is given up", isSentAgain: false, runsWanted: 0 },
+  ])(
+    "pays only for what is stored when a save is refused for a change made meanwhile and $given",
+    async ({ isSentAgain, runsWanted }) => {
+      const { version } = await seedWatched();
+      whileNextProductIsChanged(async () =>
+        repositories.product.update(productId, { voice: "Calm" }),
+      );
+
+      const refused = await send(ADDED, "owner", version);
+      expect(refused.status).toBe(httpStatus.PRECONDITION_FAILED);
+      pass(time.ONE_SECOND);
+
+      if (isSentAgain) {
+        const { version: latest } = await stored();
+        expect((await send(ADDED, "owner", latest)).status).toBe(httpStatus.OK);
+      }
+
+      await queue.runFor(time.THIRTY_MINUTES);
+      expect(runs()).toMatchObject({ apply: runsWanted, events: 0 });
+      expect(paid.count("search:linkedin")).toBe(runsWanted);
+      await expectSearchesToMatch();
+    },
+  );
+
   it("applies a change that is stored only after the wait it started has ended", async () => {
     await seedWatched();
     const store = repositories.product.updateIfUnchanged.bind(repositories.product);
@@ -1483,6 +1512,7 @@ describe("changes that meet a run (integration)", () => {
     await expect(stored()).resolves.toEqual({
       ...before,
       keywords: ["unpaid invoices"],
+      version: expect.any(Number),
       updatedAt: expect.any(Date),
     });
     await queue.runFor(time.THIRTY_MINUTES);
