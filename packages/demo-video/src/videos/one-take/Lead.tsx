@@ -12,14 +12,16 @@ import { refuseInteraction } from "../../product/refuse-interaction";
 import { draft } from "./cast";
 import { glide } from "./path";
 import { Sheet, type SheetLight } from "./Sheet";
-import { at, carryAt, clicked, PANEL, riseAt, TAKE } from "./timeline";
+import { at, carryAt, clicked, PANEL, part, riseAt, TAKE } from "./timeline";
 
 const TRUCKED = 705;
 const ENTRY = 420;
 /** Finds the button both as "Copy" and as "Copied", so it always comes back from its press. */
 const COPY = "Cop";
-/** In the app, the panel's header leaves this space above the card. */
-const WHY_SPACE = "pt-5.25";
+/** As much room above the blue card as beside it. */
+const WHY_SPACE = "pt-5";
+/** The app offers "Undo" in small print below a sent message. The panel ends before that line. */
+const UNDO_GAP = 8;
 /** The app writes the message when a lead is opened. Here it is already written. */
 const opened: OpenLead = {
   request: { isRetry: false, status: "success" },
@@ -72,7 +74,7 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
       <div className={WHY_SPACE} style={{ opacity: why }}>
         <LeadWhy lead={lead} />
       </div>
-      <div className="relative">
+      <div className="relative overflow-hidden" style={{ height: PANEL.message - UNDO_GAP }}>
         <LeadMessages changeLead={changeLead} lead={lead} openLead={opened} />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>
@@ -106,7 +108,8 @@ export function Lead() {
   }
 
   const enter = progress(seconds, { at: at.panel, duration: 1.5, easing: glide });
-  const cut = PANEL.why * progress(seconds, { at: at.push + 0.04, duration: 0.7, easing: glide });
+  const trimmed = progress(seconds, { at: at.push, duration: 0.75, easing: glide });
+  const cut = PANEL.why * trimmed;
 
   return (
     <Sheet
@@ -117,7 +120,7 @@ export function Lead() {
       x={PANEL.x - TRUCKED + carryAt(seconds) + (1 - enter) * ENTRY}
       y={PANEL.y - PANEL.why + cut + riseAt(seconds)}
     >
-      <div style={{ transform: `translateY(${-cut - cut / PANEL.why}px)` }}>
+      <div style={{ transform: `translateY(${-cut}px)` }}>
         <ProductStage
           presses={[
             { at: clicked.copy, label: COPY },
@@ -125,7 +128,7 @@ export function Lead() {
           ]}
           width={PANEL.width}
         >
-          <LeadSections why={1 - progress(seconds, { at: at.push - 0.06, duration: 0.24 })} />
+          <LeadSections why={1 - part(trimmed, 0, 0.45)} />
         </ProductStage>
       </div>
     </Sheet>

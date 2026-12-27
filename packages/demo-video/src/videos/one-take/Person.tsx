@@ -1,14 +1,14 @@
 import { LinkedInLogo, Text } from "@huglead/ui";
 import { PreviewLeadRow } from "@web/components/leads/PreviewLeadRow";
-import { initialsOf } from "@web/lib/initials";
 import { Img } from "remotion";
 import { organization } from "../../fixtures";
 import { ease, lerp, progress } from "../../kit/math/motion";
 import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
-import { found, publicPost, RACHEL } from "./cast";
+import { publicPost, RACHEL } from "./cast";
 import { along, glide } from "./path";
+import { PhotosInFrame, useFound } from "./Photos";
 import { mix, Sheet, type Rect } from "./Sheet";
 import { at, CARD, carryAt, clicked, part, POST, POST_PATH, ROW, TAKE } from "./timeline";
 
@@ -36,7 +36,7 @@ function lineMask(seconds: number): string {
 export function Person() {
   const seconds = useSeconds();
   const picked = progress(seconds, { at: clicked.pick - 0.05, duration: 0.45 });
-  const lead = found[RACHEL];
+  const lead = useFound()[RACHEL];
 
   if (picked === 0 || seconds > at.sent || lead === undefined) {
     return null;
@@ -58,7 +58,6 @@ export function Person() {
     x: lerp(ROW.side + GROW * picked, HEAD.inset, open),
     y: lerp(ROW.pad + GROW * picked, HEAD.top, open),
   };
-  const turned = part(open, 0.16, 0.5);
   const plain = progress(seconds, { at: at.open - 0.16, duration: 0.18, easing: ease.linear });
   const size = face.size / FACE.from;
 
@@ -85,13 +84,15 @@ export function Person() {
       >
         {plain < 1 ? (
           <ProductStage width={CARD.width - 2 * ROW.side}>
-            <ul>
-              <PreviewLeadRow
-                lead={lead}
-                onChanged={refuseInteraction}
-                organizationId={organization.id}
-              />
-            </ul>
+            <PhotosInFrame>
+              <ul>
+                <PreviewLeadRow
+                  lead={lead}
+                  onChanged={refuseInteraction}
+                  organizationId={organization.id}
+                />
+              </ul>
+            </PhotosInFrame>
           </ProductStage>
         ) : null}
       </div>
@@ -102,19 +103,10 @@ export function Person() {
             className="absolute top-0 left-0 origin-top-left"
             style={{ transform: `translate(${face.x}px, ${face.y}px) scale(${size})` }}
           >
-            <span className="absolute grid size-9 place-items-center rounded-full bg-accent-tint text-xs font-medium text-accent-ink">
-              <span
-                className="[text-box:trim-both_cap_alphabetic]"
-                style={{ opacity: 1 - part(open, 0.04, 0.18) }}
-              >
-                {initialsOf(publicPost.person)}
-              </span>
-            </span>
             <Img
               alt=""
-              className="absolute size-9 max-w-none rounded-full object-cover"
+              className="absolute size-9 max-w-none rounded-full object-cover outline -outline-offset-1 outline-border-sky"
               src={publicPost.portrait}
-              style={{ opacity: turned }}
             />
             <Text className="absolute left-12 text-card/5.5 font-medium whitespace-nowrap">
               {publicPost.person}

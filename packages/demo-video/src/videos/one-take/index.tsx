@@ -4,6 +4,7 @@ import type { DemoVideo } from "../../video";
 import { Found } from "./Found";
 import { Lead } from "./Lead";
 import { Person } from "./Person";
+import { FoundProvider } from "./Photos";
 import { Pointer } from "./Pointer";
 import { Stage } from "./Stage";
 import { DURATION } from "./timeline";
@@ -11,8 +12,10 @@ import { DURATION } from "./timeline";
 function OneTake() {
   return (
     <Stage>
-      <Found />
-      <Person />
+      <FoundProvider>
+        <Found />
+        <Person />
+      </FoundProvider>
       <Lead />
       <Pointer />
     </Stage>

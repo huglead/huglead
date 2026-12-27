@@ -11,6 +11,7 @@ import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
 import { WEBSITE } from "./cast";
+import { TILT } from "./Sheet";
 import { at, CARD, clicked } from "./timeline";
 
 const STEP = { count: 13, position: 1 } as const;
@@ -58,7 +59,7 @@ export function StepHead({ opacity, x, y }: Readonly<StepHeadProps>) {
   return (
     <div
       className="absolute top-0 left-0"
-      style={{ opacity, transform: `translate(${x}px, ${y}px)` }}
+      style={{ opacity, transform: `translate(${x}px, ${y}px) ${TILT}` }}
     >
       <div
         className="absolute bottom-0 flex flex-col items-center"

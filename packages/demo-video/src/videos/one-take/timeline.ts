@@ -9,7 +9,7 @@ export const FRAME = { height: 1080, width: 1920 } as const;
 export const CARD = { form: 204, line: 76, radius: 18, width: 640 } as const;
 export const ROW = { height: 105, pad: 16, side: 28, top: 12 } as const;
 export const POST = { height: 224, radius: 18, width: 322 } as const;
-export const PANEL = { message: 181, radius: 18, why: 95, width: 396, x: 455, y: 144 } as const;
+export const PANEL = { message: 189, radius: 18, why: 94, width: 424, x: 441, y: 144 } as const;
 
 export const at = {
   field: 0.5,
@@ -64,10 +64,10 @@ const SHOTS: Path<Shot> = {
     { at: 3.6, easing: swell, take: 1.6, to: { depth: zoom(3.5), y: 150 } },
     { at: at.open - 0.1, take: 1.25, to: { depth: zoom(3.2), x: -139, y: 235 } },
     { at: 6.2, easing: swell, take: 2.4, to: { depth: zoom(3.42) } },
-    { at: at.truck, take: TAKE.truck, to: { depth: zoom(3.08), x: -145, y: 205 } },
-    { at: 9.6, easing: swell, take: 1.6, to: { depth: zoom(3.14) } },
-    { at: at.push, take: TAKE.push, to: { depth: zoom(4.28), x: -52, y: 257 } },
-    { at: 12.2, easing: swell, take: 2.8, to: { depth: zoom(4.42) } },
+    { at: at.truck, take: TAKE.truck, to: { depth: zoom(2.94), x: -148, y: 203 } },
+    { at: 9.6, easing: swell, take: 1.6, to: { depth: zoom(2.98) } },
+    { at: at.push, take: TAKE.push, to: { depth: zoom(4.2), x: -52, y: 251 } },
+    { at: 12.2, easing: swell, take: 2.8, to: { depth: zoom(4.28) } },
     { at: at.home, easing: swell, take: TAKE.home, to: { depth: zoom(1.85), x: 0, y: 8 } },
   ],
 };
@@ -103,9 +103,9 @@ export const STOPS: CursorStops = [
   { at: at.pick, bow: 0.08, press: true, travel: 0.7, x: 54, y: 190 },
   { at: 6.3, bow: 0.05, travel: 1.2, x: 42, y: 318 },
   { at: 9.6, bow: 0.05, travel: 1.2, x: 26, y: 350 },
-  { at: at.copy, bow: 0.08, press: true, travel: 0.9, x: -180, y: 301 },
-  { at: at.sent, bow: 0.06, press: true, travel: 0.9, x: 84, y: 301 },
-  { at: 14.7, bow: 0.04, travel: 0.6, x: 138, y: 336 },
+  { at: at.copy, bow: 0.08, press: true, travel: 0.9, x: -186, y: 300 },
+  { at: at.sent, bow: 0.06, press: true, travel: 0.9, x: 68, y: 298 },
+  { at: 14.7, bow: 0.04, travel: 0.6, x: 122, y: 342 },
   { at: at.home + TAKE.home, bow: 0, travel: TAKE.home, x: 262, y: 236 },
 ];
 
@@ -114,8 +114,8 @@ type PostPose = Record<"scale" | "x" | "y", number>;
 export const POST_PATH: Path<PostPose> = {
   from: { scale: 1, x: -300, y: 96 },
   legs: [
-    { at: at.truck, take: TAKE.truck, to: { scale: 0.62, x: -444, y: 84 } },
-    { at: at.push, take: TAKE.push, to: { scale: 0.56, x: -540, y: 84 } },
+    { at: at.truck, take: TAKE.truck, to: { scale: 0.62, x: -456, y: 88 } },
+    { at: at.push, take: TAKE.push, to: { scale: 0.56, x: -560, y: 88 } },
   ],
 };
 

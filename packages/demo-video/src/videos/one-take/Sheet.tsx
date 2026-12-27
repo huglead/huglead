@@ -47,6 +47,12 @@ function veil({ angle = 104, reach = 1, shade = 0 }: SheetLight, seconds: number
   ];
 }
 
+/** Chrome sizes boxes in whole pixels. A sheet drawn this much larger grows without visible steps. */
+const FINE = 8;
+
+/** Chrome moves level text in whole pixels, which shows in a slow zoom. This tilt is too small to see. */
+export const TILT = "rotate(0.02deg)";
+
 interface SheetProps {
   children: ReactNode;
   height: number;
@@ -76,8 +82,8 @@ export function Sheet({
   const camera = cameraPose(seconds);
   const sun = sunAt(seconds);
   const shadow = shadeAt(seconds);
-  const pixel = 1 / camera.zoom / scale;
   const size = camera.zoom * scale;
+  const pixel = FINE / size;
   const left = FRAME.width / 2 + (x - camera.x) * camera.zoom;
   const from = ((sun.x - left) / (width * size)) * 100;
   const warmth = sun.warmth * sun.power;
@@ -89,21 +95,26 @@ export function Sheet({
     <div
       className="absolute top-0 left-0 origin-top-left overflow-clip bg-bg"
       style={{
-        borderRadius: radius,
+        borderRadius: radius * FINE,
         boxShadow: [
           `0 0 0 ${pixel}px rgb(${shadow.color} / 0.12)`,
           `0 ${3 * pixel}px ${9 * pixel}px rgb(${shadow.color} / 0.12)`,
           `0 ${14 * pixel}px ${60 * pixel}px rgb(${shadow.color} / ${0.16 * lift})`,
           `${shadow.x * pixel}px ${shadow.y * pixel * lerp(0.6, 1, lift)}px ${shadow.blur * pixel}px ${-22 * pixel}px rgb(${shadow.color} / ${cast})`,
         ].join(", "),
-        height,
+        height: height * FINE,
         opacity,
-        transform: `translate(${x}px, ${y}px) scale(${scale})`,
+        transform: `translate(${x}px, ${y}px) scale(${scale / FINE})`,
         visibility: opacity > 0 ? "visible" : "hidden",
-        width,
+        width: width * FINE,
       }}
     >
-      {children}
+      <div
+        className="absolute top-0 left-0 origin-top-left"
+        style={{ height, transform: `scale(${FINE}) ${TILT}`, width }}
+      >
+        {children}
+      </div>
       <div
         className="absolute inset-0 mix-blend-multiply"
         style={{

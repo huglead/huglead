@@ -7,7 +7,13 @@ export const WEBSITE = "easyvanroutes.example";
 const WHY = "Needs to replace a route spreadsheet.";
 
 function previewOf(lead: DemoLead, whyNow: string): PreviewLeadDto {
-  return { ...summaryOf(lead), industry: null, location: null, whyNow };
+  return {
+    ...summaryOf(lead),
+    industry: null,
+    location: null,
+    photoUrl: lead.post?.portrait ?? null,
+    whyNow,
+  };
 }
 
 export const RACHEL = 1;
