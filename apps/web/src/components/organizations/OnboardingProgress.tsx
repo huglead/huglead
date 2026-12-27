@@ -32,7 +32,7 @@ export function OnboardingProgress({
       role="progressbar"
     >
       <div
-        className="h-full rounded-full bg-accent transition-[width] duration-300 ease-arrival"
+        className="h-full rounded-full bg-accent-fill transition-[width] duration-300 ease-arrival"
         style={{ width: `${shownShare * 100}%` }}
       />
     </div>

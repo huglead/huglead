@@ -76,6 +76,8 @@ export type { UiScope } from "./components/UiScope.js";
 
 export { ActionHint } from "./components/ActionHint.js";
 
+export { IconRadios } from "./components/IconRadios.js";
+export type { IconRadioOption, IconRadiosProps } from "./components/IconRadios.js";
 export { InfoHint } from "./components/InfoHint.js";
 export type { InfoHintProps } from "./components/InfoHint.js";
 

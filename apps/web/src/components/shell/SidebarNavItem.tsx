@@ -40,9 +40,9 @@ const toneStyles: Record<SidebarNavItemVariant, Record<SidebarNavItemTone, strin
     default: cn("text-fg hover:bg-bg-popover-hover"),
   },
   nav: {
-    active: cn("bg-bg text-fg shadow-nav [&>svg:first-child]:text-accent"),
+    active: cn("bg-bg-control text-fg shadow-nav [&>svg:first-child]:text-accent"),
     danger: cn("text-danger hover:bg-danger-note [&>svg:first-child]:text-danger"),
-    default: cn("text-sidebar-ink hover:bg-white/45 hover:text-fg"),
+    default: cn("text-sidebar-ink hover:bg-glass/45 hover:text-fg"),
   },
 };
 

@@ -9,6 +9,7 @@ import { SETUP_PHOTO } from "./landing-photos";
 import { LandingChannelIcon } from "./LandingChannelIcon";
 import { LandingField } from "./LandingField";
 import { LandingHeadline } from "./LandingHeadline";
+import { LandingNightfall } from "./LandingNightfall";
 import { LandingPhoto } from "./LandingPhoto";
 import { LandingSignupButton } from "./LandingSignupButton";
 import { LandingWindow } from "./LandingWindow";
@@ -96,6 +97,7 @@ export function LandingFirstLeads() {
         >
           <div className="absolute inset-0 -z-1">
             <LandingPhoto alt="" photo={SETUP_PHOTO} />
+            <LandingNightfall />
           </div>
           <LandingWindow
             label={LANDING_FIRST_LEADS.pictureLabel}

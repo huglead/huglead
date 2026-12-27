@@ -10,6 +10,7 @@ import {
 import { PLAN_PER_INTERVAL, PLAN_PRICE } from "../../content/plan-price";
 import { PRICING_PHOTO } from "./landing-photos";
 import { LandingHeadline } from "./LandingHeadline";
+import { LandingNightfall } from "./LandingNightfall";
 import { LandingPhoto } from "./LandingPhoto";
 import { LandingReveal } from "./LandingReveal";
 import { LandingSignupButton } from "./LandingSignupButton";
@@ -39,6 +40,7 @@ function PriceHalf() {
         )}
       >
         <LandingPhoto alt="" photo={PRICING_PHOTO} />
+        <LandingNightfall />
       </div>
 
       <Text className="flex items-end gap-3.5">

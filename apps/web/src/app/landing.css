@@ -29,24 +29,24 @@
   --tracking-landing-quote: -0.03em;
   --tracking-landing-score: -0.06em;
 
-  --color-landing-headline-soft: #5a6f8c;
-  --color-landing-fg-muted: #40536f;
-  --color-landing-fg-sky: #263a56;
-  --color-landing-fg-badge: #20344f;
-  --color-landing-fg-dusk: #33486a;
-  --color-landing-fg-row: #2f435f;
+  --color-landing-headline-soft: light-dark(#5a6f8c, #8ba1c4);
+  --color-landing-fg-muted: light-dark(#40536f, #a3b3cd);
+  --color-landing-fg-sky: light-dark(#263a56, #cbd8ee);
+  --color-landing-fg-badge: light-dark(#20344f, #dbe6f8);
+  --color-landing-fg-dusk: light-dark(#33486a, #a9badb);
+  --color-landing-fg-row: light-dark(#2f435f, #b7c5dc);
   --color-landing-accent-hover: #0f47cf;
-  --color-landing-focus: #1656f047;
-  --color-landing-tint: #eaf3fc;
-  --color-landing-soon: #dcebfa;
-  --color-landing-soon-ink: #1d3f70;
-  --color-landing-why: #fff1e6;
-  --color-landing-why-ink: #573a28;
-  --color-landing-line: #dfe9f4;
-  --color-landing-line-list: #e3ebf4;
-  --color-landing-warm: #f2a477;
-  --color-landing-bolt: #b5602e;
-  --color-landing-cable: #141e2c;
+  --color-landing-focus: light-dark(#1656f047, #7fabff66);
+  --color-landing-tint: light-dark(#eaf3fc, #1a2640);
+  --color-landing-soon: light-dark(#dcebfa, #1f3459);
+  --color-landing-soon-ink: light-dark(#1d3f70, #b3d3fb);
+  --color-landing-why: light-dark(#fff1e6, #35261e);
+  --color-landing-why-ink: light-dark(#573a28, #f0c4a4);
+  --color-landing-line: light-dark(#dfe9f4, #28354f);
+  --color-landing-line-list: light-dark(#e3ebf4, #233049);
+  --color-landing-warm: light-dark(#f2a477, #b8683a);
+  --color-landing-bolt: light-dark(#b5602e, #ffc7a4);
+  --color-landing-cable: light-dark(#141e2c, #c5d3ea);
   --color-landing-fg-night: #e6eefb;
   --color-landing-night-blue: #0f47cf;
   --color-landing-fg-footer: #dce8f8;
@@ -54,19 +54,21 @@
   --color-landing-footer-top: #0b3c78;
   --color-landing-footer-low: #042650;
 
-  --color-landing-photo-signal: #6e9fd6;
-  --color-landing-photo-score: #aebbcb;
-  --color-landing-photo-reach: #7c8ea2;
-  --color-landing-photo-setup: #c5d6ee;
+  --color-landing-nightfall: light-dark(#ffffff, #3b4f80);
+  --color-landing-afterglow: light-dark(#ff9d6b00, #ff9d6b38);
+  --color-landing-photo-signal: light-dark(#6e9fd6, #1b2f4d);
+  --color-landing-photo-score: light-dark(#aebbcb, #262f3c);
+  --color-landing-photo-reach: light-dark(#7c8ea2, #1c2530);
+  --color-landing-photo-setup: light-dark(#c5d6ee, #1f2c45);
 
-  --color-landing-sky-top: #74aadc;
-  --color-landing-sky: #bddcf7;
-  --color-landing-peach: #ffceac;
-  --color-landing-fog: #eaf3fc;
-  --color-landing-mist: #f5f9fd;
-  --color-landing-dawn: #fcf4ee;
-  --color-landing-dusk-high: #e3eaf6;
-  --color-landing-dusk-low: #bfd0eb;
+  --color-landing-sky-top: light-dark(#74aadc, #0b1836);
+  --color-landing-sky: light-dark(#bddcf7, #274778);
+  --color-landing-peach: light-dark(#ffceac, #ffffff);
+  --color-landing-fog: light-dark(#eaf3fc, #0c1526);
+  --color-landing-mist: light-dark(#f5f9fd, #0a111f);
+  --color-landing-dawn: light-dark(#fcf4ee, #0c1322);
+  --color-landing-dusk-high: light-dark(#e3eaf6, #0e1729);
+  --color-landing-dusk-low: light-dark(#bfd0eb, #142242);
   --color-landing-night: #141a1e;
 
   --radius-landing-button-sm: 10px;
@@ -75,23 +77,43 @@
   --radius-landing-tile: 24px;
   --radius-landing-tail: 6px;
 
+  --landing-hairline: 0 0 0 1px light-dark(#ffffff00, #a0beff1f);
   --shadow-landing-cta: inset 0 1px 0 #ffffff3d, 0 1px 2px #0b2c7a4d, 0 12px 24px -12px #1656f080;
   --shadow-landing-cta-flat: inset 0 1px 0 #ffffff3d, 0 1px 2px #0b2c7a4d;
   --shadow-landing-cta-bar: inset 0 1px 0 #ffffff3d;
   --shadow-landing-cta-night: inset 0 1px 0 #ffffff3d, 0 1px 2px #0000004d;
-  --shadow-landing-button: 0 1px 2px #143c781a, 0 12px 24px -12px #143c7847;
-  --shadow-landing-button-flat: 0 1px 2px #143c781f;
+  --shadow-landing-button:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c781a, #0000003a),
+    0 12px 24px -12px light-dark(#143c7847, #00000067);
+  --shadow-landing-button-flat: var(--landing-hairline), 0 1px 2px light-dark(#143c781f, #0000003f);
   --shadow-landing-button-night: 0 1px 2px #0000004d;
-  --shadow-landing-menu: 0 1px 2px #143c7814, 0 32px 64px -24px #143c7873;
-  --shadow-landing-bar: inset 0 0 0 1px #ffffffb3, 0 1px 2px #143c780f, 0 24px 48px -24px #143c786b;
-  --shadow-landing-lead: 0 1px 2px #143c780f, 0 28px 56px -22px #0c224e8c;
-  --shadow-landing-note: 0 24px 48px -24px #0c224e80;
-  --shadow-landing-rank-1: 0 1px 2px #143c780f, 0 28px 56px -20px #14305c80;
-  --shadow-landing-rank-2: 0 20px 40px -20px #14305c57;
-  --shadow-landing-rank-3: 0 16px 32px -20px #14305c33;
-  --shadow-landing-reach: 0 1px 2px #143c780f, 0 24px 48px -24px #10203a99;
-  --shadow-landing-price: 0 1px 2px #143c780f, 0 40px 80px -32px #143c7857;
-  --shadow-landing-question: 0 1px 2px #143c780f, 0 20px 40px -24px #143c7857;
+  --shadow-landing-menu:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c7814, #00000034),
+    0 32px 64px -24px light-dark(#143c7873, #00000093);
+  --shadow-landing-bar:
+    inset 0 0 0 1px light-dark(#ffffffb3, #a0beff24), 0 1px 2px light-dark(#143c780f, #0000002f),
+    0 24px 48px -24px light-dark(#143c786b, #0000008b);
+  --shadow-landing-lead:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c780f, #0000002f),
+    0 28px 56px -22px light-dark(#0c224e8c, #000000ac);
+  --shadow-landing-note:
+    var(--landing-hairline), 0 24px 48px -24px light-dark(#0c224e80, #000000a0);
+  --shadow-landing-rank-1:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c780f, #0000002f),
+    0 28px 56px -20px light-dark(#14305c80, #000000a0);
+  --shadow-landing-rank-2:
+    var(--landing-hairline), 0 20px 40px -20px light-dark(#14305c57, #00000077);
+  --shadow-landing-rank-3:
+    var(--landing-hairline), 0 16px 32px -20px light-dark(#14305c33, #00000053);
+  --shadow-landing-reach:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c780f, #0000002f),
+    0 24px 48px -24px light-dark(#10203a99, #000000b9);
+  --shadow-landing-price:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c780f, #0000002f),
+    0 40px 80px -32px light-dark(#143c7857, #00000077);
+  --shadow-landing-question:
+    var(--landing-hairline), 0 1px 2px light-dark(#143c780f, #0000002f),
+    0 20px 40px -24px light-dark(#143c7857, #00000077);
   --shadow-landing-footer: 0 40px 80px -32px #000000b3;
 
   --animate-landing-fog: landing-fog 30s ease-in-out infinite alternate;
