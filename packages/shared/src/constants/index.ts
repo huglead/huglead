@@ -46,7 +46,7 @@ export {
   organization,
   reservedOrganizationSlugs,
 } from "./organization.constant.js";
-export { accessibleSubscriptionStatuses, hugleadPlan } from "./plan.constant.js";
+export { accessibleSubscriptionStatuses, hugleadPlan, launchStage } from "./plan.constant.js";
 export type { BillingInterval, HugleadPlanKey } from "./plan.constant.js";
 export { defaultTrackedEvents, industries, productLimits, toneVoices } from "./product.constant.js";
 export { queryKeys } from "./query-keys.constant.js";

@@ -15,6 +15,8 @@ const { mockGetSession } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
 }));
 
+await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
+
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {
     api: { getSession: async () => ({ headers: new Headers(), response: await mockGetSession() }) },

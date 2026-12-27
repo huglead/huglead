@@ -1,4 +1,4 @@
-import { errors } from "@huglead/shared/constants";
+import { errors, launchStage } from "@huglead/shared/constants";
 import type { ProductAnalysisDto, ProductDto } from "@huglead/shared/dtos";
 import { ApiError } from "./api-response";
 
@@ -53,7 +53,9 @@ export const websiteIssueHelp: Readonly<Record<WebsiteIssue, WebsiteIssueHelp>> 
   organization_limit: {
     keepsWebsite: false,
     message:
-      "You can't start another organization yet. Finish setting up the ones you haven't paid for, or delete one of them in its settings.",
+      launchStage === "beta"
+        ? "You can have two organizations during the beta. To start another one, delete one of them in its settings."
+        : "You can't start another organization yet. Finish setting up the ones you haven't paid for, or delete one of them in its settings.",
     offersForm: false,
   },
   unread: {

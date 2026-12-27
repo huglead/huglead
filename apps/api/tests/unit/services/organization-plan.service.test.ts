@@ -5,10 +5,18 @@ import { mockDeep } from "vitest-mock-extended";
 
 const { mockRepositories } = vi.hoisted(() => ({
   mockRepositories: {
+    organization: {
+      findById: vi.fn<(organizationId: string, tx?: unknown) => Promise<unknown>>(),
+    },
     organizationSubscription: {
       findByOrganizationId: vi.fn<(organizationId: string, tx?: unknown) => Promise<unknown>>(),
     },
   },
+}));
+
+vi.mock("@huglead/storage-values", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+  launchStage: "paid",
 }));
 
 vi.mock("@huglead/db", () => ({
@@ -18,7 +26,11 @@ vi.mock("@huglead/db", () => ({
 const { OrganizationAccessRestrictedError, OrganizationPlanService, organizationNeedsOnboarding } =
   await import("../../../src/services/organization-plan.service.js");
 
-const accessRow: OrganizationAccessProjection = { id: "t_1", subscription: null };
+const accessRow: OrganizationAccessProjection = {
+  id: "t_1",
+  betaStartedAt: null,
+  subscription: null,
+};
 
 const paidAccessRow: OrganizationAccessProjection = {
   ...accessRow,
@@ -49,6 +61,7 @@ function makeService(): PlanService {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRepositories.organization.findById.mockResolvedValue({ betaStartedAt: null });
   mockRepositories.organizationSubscription.findByOrganizationId.mockResolvedValue(null);
 });
 
@@ -64,9 +77,9 @@ function thrownBy(run: () => void): unknown {
 
 describe("organizationNeedsOnboarding", () => {
   it("is true only while the organization has no subscription row", () => {
-    expect(organizationNeedsOnboarding({ subscription: null })).toBe(true);
+    expect(organizationNeedsOnboarding(accessRow)).toBe(true);
     expect(
-      organizationNeedsOnboarding({ subscription: { plan: "organization", status: "canceled" } }),
+      organizationNeedsOnboarding({ betaStartedAt: null, subscription: { status: "canceled" } }),
     ).toBe(false);
   });
 });
@@ -111,19 +124,26 @@ describe("OrganizationPlanService.resolveAccessState", () => {
     "reads a %s organization as normal",
     (status) => {
       expect(
-        makeService().resolveAccessState({ subscription: { plan: "organization", status } }),
+        makeService().resolveAccessState({ betaStartedAt: null, subscription: { status } }),
       ).toBe("normal");
     },
   );
 
   it.each(["paused", "canceled"] as const)("reads a %s organization as restricted", (status) => {
     expect(
-      makeService().resolveAccessState({ subscription: { plan: "organization", status } }),
+      makeService().resolveAccessState({ betaStartedAt: null, subscription: { status } }),
     ).toBe("restricted");
   });
 
   it("reads an organization with no subscription as restricted", () => {
     expect(makeService().resolveAccessState(accessRow)).toBe("restricted");
+  });
+
+  it("asks an organization of the beta for a subscription once the beta is over", () => {
+    const started = { ...accessRow, betaStartedAt: new Date() };
+
+    expect(makeService().resolveAccessState(started)).toBe("restricted");
+    expect(organizationNeedsOnboarding(started)).toBe(true);
   });
 });
 

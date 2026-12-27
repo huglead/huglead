@@ -3,6 +3,7 @@ import {
   e2e,
   errors,
   httpStatus,
+  launchStage,
   MCP_URL,
   routes,
   SETUP_GUIDE_URL,
@@ -21,6 +22,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { randomInt } from "node:crypto";
 import { apiBaseUrl, expect, test, webOrigin } from "./fixtures";
 import { expectInAppConnectPage } from "./support/connect-page";
 import { CORS_HEADERS } from "./support/cors";
@@ -35,12 +37,13 @@ import {
   confirmReview,
   continueFromTitles,
   continueOnboarding,
+  continueToReview,
   describeCompany,
   expectOnboardingStep,
   fillInCustomerYourself,
   goalsHeading,
   openTitlesYourself,
-  refusePreview,
+  refuseSearch,
   reviewHeading,
   startWithoutWebsite,
   titlesHeading,
@@ -91,6 +94,11 @@ const CHECKOUT_REFUSED = /^Checkout is unavailable right now\./u;
 const CHECKOUT_NOT_CONFIGURED = /^Checkout isn't available right now\./u;
 const STILL_PROCESSING = /^Your last payment is still being processed\./u;
 const CONFIRMATION_DELAYED = /^This is taking longer than usual\./u;
+/** The servers of a run have no vendor keys, so the setup of the searches may already be delayed. */
+const LEADS_PAGE_AFTER_START =
+  /^(Setting up your searches|Looking for leads|Setup is taking longer than it should)$/;
+const PAYMENT_REQUEST = /paddle|\/organizations\/[^/]+\/(?:billing|subscription)/u;
+const NEEDS_PAYMENTS = "The beta takes no payments";
 const ACCOUNT_CHECKOUT = `${routes.onboarding}?next=${encodeURIComponent(routes.account)}`;
 
 function addressHeading(page: Page): Locator {
@@ -185,6 +193,15 @@ async function saveAddressViaApi(
   expect(saved.ok(), `saving the address failed: ${await saved.text()}`).toBe(true);
 }
 
+async function startFromNewNetwork(context: BrowserContext): Promise<void> {
+  const group = () => randomInt(0x1_00_00).toString(16);
+  const address = `2001:db8:${group()}:${group()}::1`;
+
+  await context.route("**/api/organizations/*/beta", (route) =>
+    route.continue({ headers: { ...route.request().headers(), "cf-connecting-ip": address } }),
+  );
+}
+
 async function submitAddress(page: Page): Promise<void> {
   const nameField = page.getByLabel("Name or company");
   await expect(nameField).toHaveValue("");
@@ -208,7 +225,7 @@ async function stubCheckoutStart(page: Page): Promise<void> {
   );
 }
 
-test.describe("Paying for a new account (throwaway founder)", () => {
+test.describe("Setting up a new account (throwaway founder)", () => {
   let founder: Subject;
   let context: BrowserContext;
   let page: Page;
@@ -218,7 +235,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       user: e2e.ONBOARDING_TEST_USER,
     });
     ({ context, page } = await openSubjectPage(browser, founder));
-    await refusePreview(page);
+    await refuseSearch(page);
   });
 
   test.afterEach(async () => {
@@ -227,6 +244,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("goes from the first sign-in without a website to payment and Leads, then follows the subscription", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
     await test.step("open the app, and land on the website with nothing to name", async () => {
       await page.goto(routes.dashboard);
       await expect(websiteHeading(page)).toBeVisible();
@@ -436,10 +455,10 @@ test.describe("Paying for a new account (throwaway founder)", () => {
         });
       });
 
-      await test.step("choose goals, and pass the address that was already saved", async () => {
+      await test.step("choose goals, and get to the review", async () => {
         await chooseGoals(page);
-        await fillInCustomerYourself(page);
-        await expect(paymentHeading(page)).toBeVisible();
+        await openTitlesYourself(page);
+        await continueToReview(page);
         await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
           campaignGoal: "meetings",
           name: "Edited product",
@@ -449,13 +468,12 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     },
   );
 
-  test("goes from the goals to the payment with Continue alone, and changes the choices on the way back", async () => {
+  test("goes from the goals to the review with Continue alone, and changes the choices on the way back", async () => {
     await page.goto(routes.onboarding);
     await expect(websiteHeading(page)).toBeVisible();
     const organization = await onlyOrganization(founder.apiRequest);
     const productPath = `/api/organizations/${organization.id}/product`;
     const idea = "send a polite reminder";
-    await saveAddressViaApi(founder.apiRequest, organization.id);
     await seedProductViaApi(founder.apiRequest, organization.id, "analyzed");
 
     await page.route(`**${productPath}/customer`, async (route) => {
@@ -478,7 +496,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       });
     });
 
-    await test.step("choose the goals, and get to the payment without typing", async () => {
+    await test.step("choose the goals, and get to the review without typing", async () => {
       await page.reload();
       await continueOnboarding(page);
       await expect(page.getByLabel("Company name", { exact: true })).toHaveValue("Seeded product");
@@ -487,8 +505,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await continueOnboarding(page);
       await chooseGoals(page);
       await expect(removeButton(page, "Studio owner")).toBeVisible();
-      await continueFromTitles(page);
-      await expect(paymentHeading(page)).toBeVisible();
+      await continueToReview(page);
       await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
         competitors: [{ name: "Seeded rival" }],
         keywords: ["clients pay late", "unpaid invoices"],
@@ -535,10 +552,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
         },
       );
 
-      for (const heading of [addressHeading(page), reviewHeading(page), competitorsHeading(page)]) {
-        await page.getByRole("button", { name: "Back", exact: true }).click();
-        await expect(heading).toBeVisible();
-      }
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(competitorsHeading(page)).toBeVisible();
 
       const dialog = page.getByRole("dialog");
       const name = dialog.getByRole("combobox", { name: "Name" });
@@ -577,7 +592,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       expect(lookups).toEqual([linkedinUrl]);
     });
 
-    await test.step("reload, change two rows of the review while an agent adds a keyword, and get back to the payment", async () => {
+    await test.step("reload, change two rows of the review while an agent adds a keyword, and confirm it", async () => {
       await expectSavedStep(founder.apiRequest, organization.id, "review");
       await page.reload();
       await page.getByRole("button", { name: /^Competitors/u }).click();
@@ -589,8 +604,14 @@ test.describe("Paying for a new account (throwaway founder)", () => {
         data: { keywords: ["clients pay late", "unpaid invoices", "chasing invoices"] },
       });
       expect(agentSave.ok(), await agentSave.text()).toBe(true);
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PATCH" &&
+          response.url().includes(productPath) &&
+          response.ok(),
+      );
       await confirmReview(page);
-      await expect(paymentHeading(page)).toBeVisible();
+      await saved;
 
       const competitor = { domain: null, linkedinUrl: null, xHandle: null };
       await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
@@ -612,6 +633,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("sees the first leads before paying, rejects one, and takes it back", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
     await page.goto(routes.onboarding);
     await expect(websiteHeading(page)).toBeVisible();
     const organization = await onlyOrganization(founder.apiRequest);
@@ -693,7 +716,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     });
   });
 
-  test("hands the setup to an AI agent, and follows it to the leads without losing an edit", async () => {
+  test("hands the setup to an AI agent, and follows it without losing an edit", async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto(routes.onboarding);
     await expect(websiteHeading(page)).toBeVisible();
@@ -740,13 +763,22 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await page.goBack();
       await expect(nameField).toHaveValue("Edited product");
     });
+  });
 
-    await test.step("the agent starts the search, and the leads open", async () => {
-      await seedLeadsViaApi(founder.apiRequest, organization.id);
-      await seedProductViaApi(founder.apiRequest, organization.id, "previewed");
-      await expect(page.getByRole("listitem").filter({ hasText: "Robin Vale" })).toBeVisible();
-      await expectOnboardingStep(page, organization.id, "leads");
-    });
+  test("follows an AI agent that starts the preview to the leads", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
+    await page.goto(routes.onboarding);
+    await expect(websiteHeading(page)).toBeVisible();
+    const organization = await onlyOrganization(founder.apiRequest);
+    await seedProductViaApi(founder.apiRequest, organization.id, "targeted");
+    await expect(titlesHeading(page)).toBeVisible();
+
+    await seedLeadsViaApi(founder.apiRequest, organization.id);
+    await seedProductViaApi(founder.apiRequest, organization.id, "previewed");
+
+    await expect(page.getByRole("listitem").filter({ hasText: "Robin Vale" })).toBeVisible();
+    await expectOnboardingStep(page, organization.id, "leads");
   });
 
   test("hands a second company to an AI agent, which gets told which one it is", async () => {
@@ -890,13 +922,13 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(page).toHaveURL((url) => url.pathname === routes.organizationHome(first.slug));
     });
 
-    await test.step("a third one has to wait until the others are paid for", async () => {
+    await test.step("a third one has to wait until there is room for it", async () => {
       await createSubjectOrganization(founder, founder.tag, { label: "Second", noPlan: true });
       await page.goto(routes.onboardingNewOrganization);
       await expect(newHeading).toBeVisible();
       const refusal = page
         .getByRole("alert")
-        .filter({ hasText: "can't start another organization" });
+        .filter({ hasText: "delete one of them in its settings" });
       await handToAgent(page).click();
       await expect(refusal).toBeVisible();
       await expect(agentMenu(page)).toHaveCount(0);
@@ -908,6 +940,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("opens checkout for a finished product and a saved address, and Back and Edit return to it", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
     const organization = await createSubjectOrganization(founder, founder.tag, { noPlan: true });
     await seedProductViaApi(founder.apiRequest, organization.id, "finished");
     await saveAddressViaApi(founder.apiRequest, organization.id);
@@ -946,6 +980,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("offers support and no second payment once confirming outlasts two minutes", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
     const organization = await createSubjectOrganization(founder, founder.tag, { noPlan: true });
     await saveAddressViaApi(founder.apiRequest, organization.id);
     await page.clock.install();
@@ -970,6 +1006,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("waits for the confirmation instead of opening checkout after a payment in another browser", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
     const organization = await createSubjectOrganization(founder, founder.tag, { noPlan: true });
     await seedProductViaApi(founder.apiRequest, organization.id, "finished");
     await saveAddressViaApi(founder.apiRequest, organization.id);
@@ -982,6 +1020,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("says an earlier payment is still being processed, and opens checkout again once it failed", async () => {
+    test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
     const organization = await createSubjectOrganization(founder, founder.tag, { noPlan: true });
     const processing = page.getByRole("alert").filter({ hasText: STILL_PROCESSING });
     await seedProductViaApi(founder.apiRequest, organization.id, "finished");
@@ -1006,7 +1046,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     });
   });
 
-  test("switches between two organizations, where an unpaid one opens Connect or its own checkout", async () => {
+  test("switches between two organizations, where an unfinished one opens Connect or its own setup", async () => {
     const paid = await createSubjectOrganization(founder, founder.tag, { label: "Paid" });
     const websiteField = page.getByLabel("Website", { exact: true });
 
@@ -1021,7 +1061,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       noPlan: true,
     });
 
-    await test.step("with two, pick the unpaid one, pay for that one, and go back from its checkout", async () => {
+    await test.step("with two, pick the unfinished one, open its setup, and go back from it", async () => {
       await page.goto(routes.organizationHome(paid.slug));
       await organizationSwitcherButton(page, paid.name).click();
       await expect(organizationSwitcherRow(page, paid.name)).toHaveAttribute(
@@ -1039,7 +1079,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(page).toHaveURL((url) => url.pathname === routes.organizationHome(paid.slug));
     });
 
-    await test.step("pick the unpaid one on Connect, stay on Connect, and finish its setup", async () => {
+    await test.step("pick the unfinished one on Connect, stay on Connect, and finish its setup", async () => {
       await sidebarLink(page, "Connect").click();
       await expectInAppConnectPage(page);
       await organizationSwitcherButton(page, paid.name).click();
@@ -1075,7 +1115,72 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 });
 
+test.describe("The free start of a new account (guest)", () => {
+  test.skip(launchStage !== "beta", "Accounts pay once the beta is over");
+
+  test.beforeEach(async ({ context }) => {
+    await context.clearCookies();
+  });
+
+  test("goes from sign-up through the setup to Leads in every open tab, and never meets a payment", async ({
+    apiRequest,
+    context,
+    page,
+  }, testInfo) => {
+    const email = uniqueEmail(testInfo.parallelIndex);
+    const paymentRequests: string[] = [];
+    context.on("request", (request) => {
+      if (PAYMENT_REQUEST.test(request.url())) {
+        paymentRequests.push(request.url());
+      }
+    });
+    await startFromNewNetwork(context);
+
+    await test.step("sign up, and open the verification link", async () => {
+      await page.goto(routes.signup);
+      await enterEmailStep(page, email);
+      await enterProfileStep(page, "E2E Beta Founder");
+      await acceptAndCreate(page);
+      await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+      await page.goto(await latestEmailLink(apiRequest, email, "email-verification"));
+      await expect(websiteHeading(page)).toBeVisible();
+    });
+
+    await test.step("describe the company, and go through the choices to the review", async () => {
+      await startWithoutWebsite(page);
+      await describeCompany(page);
+      await chooseGoals(page);
+      await openTitlesYourself(page);
+      await continueToReview(page);
+      await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "11");
+      await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "11");
+    });
+
+    const otherTab = await context.newPage();
+
+    await test.step("an old link to the payment opens the review in another tab", async () => {
+      await otherTab.goto(`${routes.onboarding}?step=payment`);
+      await expect(reviewHeading(otherTab)).toBeVisible();
+    });
+
+    await test.step("start the search, and both tabs open Leads", async () => {
+      await confirmReview(page);
+
+      for (const tab of [page, otherTab]) {
+        await expectLeadsPage(tab);
+        await expect(
+          tab.getByRole("heading", { name: LEADS_PAGE_AFTER_START }).first(),
+        ).toBeVisible();
+      }
+    });
+
+    expect(paymentRequests).toEqual([]);
+  });
+});
+
 test.describe("Checkout on the way to a page (guest)", () => {
+  test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
   test.beforeEach(async ({ context }) => {
     await context.clearCookies();
   });
@@ -1086,7 +1191,7 @@ test.describe("Checkout on the way to a page (guest)", () => {
     page,
   }, testInfo) => {
     const email = uniqueEmail(testInfo.parallelIndex);
-    await refusePreview(page);
+    await refuseSearch(page);
 
     await test.step("open checkout signed out, and sign up", async () => {
       await page.goto(ACCOUNT_CHECKOUT);

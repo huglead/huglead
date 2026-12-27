@@ -37,6 +37,8 @@ const { mockLookup, mockReportError, probedOrganizations, registryState } = vi.h
   registryState: { broken: false },
 }));
 
+await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
+
 vi.mock("node:dns/promises", () => ({ lookup: mockLookup }));
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),

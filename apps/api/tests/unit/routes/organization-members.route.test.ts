@@ -48,6 +48,7 @@ const memberOrganization = {
   slug: "alpha",
   logoKey: null,
   previewUsedAt: null,
+  betaStartedAt: null,
   createdAt: new Date("2026-04-01T00:00:00.000Z"),
   updatedAt: new Date("2026-04-01T00:00:00.000Z"),
   deletedAt: null,

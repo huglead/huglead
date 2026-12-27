@@ -1,5 +1,6 @@
 "use client";
 
+import { launchStage } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { redirect } from "next/navigation";
 import { lazy, Suspense, useCallback, useRef } from "react";
@@ -22,6 +23,11 @@ const OnboardingSetup = lazy(() =>
   import("./OnboardingSetup").then((module) => ({ default: module.OnboardingSetup })),
 );
 
+const LOAD_ERROR =
+  launchStage === "beta"
+    ? "Check your connection and try again."
+    : "Nothing has been charged. Check your connection and try again.";
+
 interface OnboardingCheckoutProps {
   onRetryLoad: () => void;
   organization: OrganizationDto;
@@ -36,7 +42,8 @@ function OnboardingCheckout({
   start,
 }: Readonly<OnboardingCheckoutProps>) {
   const { isPending: activationPending } = useOrganizationPlanActivationPending(organization.id);
-  const finishingActivation = activationPending && organization.accessState === "normal";
+  const finishingActivation =
+    launchStage === "paid" && activationPending && organization.accessState === "normal";
 
   if (!organization.onboardingRequired && !finishingActivation) {
     redirect(landingRoute(organization, returnPath));
@@ -69,7 +76,7 @@ function OnboardingContent({ onRetryLoad }: Readonly<OnboardingContentProps>) {
     case "failed":
       return (
         <OnboardingErrorStep
-          description="Nothing has been charged. Check your connection and try again."
+          description={LOAD_ERROR}
           heading="We couldn't prepare your account"
           onRetry={() => {
             onRetryLoad();

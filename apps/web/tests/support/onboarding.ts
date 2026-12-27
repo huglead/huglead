@@ -1,4 +1,4 @@
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import type { LeadPreviewStartDto } from "@huglead/shared/dtos";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "../fixtures";
@@ -91,18 +91,22 @@ export async function answerPreviewStart(
   });
 }
 
-export async function refusePreview(page: Page): Promise<void> {
-  await answerPreviewStart(page, () =>
-    Promise.resolve({ reason: "limit_reached", status: "refused" }),
+export async function refuseSearch(page: Page): Promise<void> {
+  const data = { reason: "limit_reached", status: "refused" } as const;
+
+  await answerPreviewStart(page, () => Promise.resolve(data));
+  await page.route("**/api/organizations/*/beta", (route) =>
+    route.fulfill({ headers: CORS_HEADERS, json: { data, success: true } }),
   );
 }
 
 export async function confirmReview(page: Page): Promise<void> {
   await expect(reviewHeading(page)).toBeVisible();
-  await page.getByRole("button", { name: "Confirm and preview leads", exact: true }).click();
+  const name = launchStage === "beta" ? "Find my leads" : "Confirm and preview leads";
+  await page.getByRole("button", { name, exact: true }).click();
 }
 
-export async function continueFromTitles(page: Page): Promise<void> {
+export async function continueToReview(page: Page): Promise<void> {
   const named = (name: string) => page.getByRole("heading", { name, exact: true });
 
   for (const heading of [
@@ -117,6 +121,11 @@ export async function continueFromTitles(page: Page): Promise<void> {
     await continueOnboarding(page);
   }
 
+  await expect(reviewHeading(page)).toBeVisible();
+}
+
+export async function continueFromTitles(page: Page): Promise<void> {
+  await continueToReview(page);
   await confirmReview(page);
 }
 

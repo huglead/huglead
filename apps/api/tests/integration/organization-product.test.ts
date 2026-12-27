@@ -42,6 +42,8 @@ const { mockGetSession, mockLookup } = vi.hoisted(() => {
   };
 });
 
+await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
+
 vi.mock("node:dns/promises", () => ({ lookup: mockLookup }));
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {

@@ -95,7 +95,7 @@ export const LeadPreviewResponseSchema = z.object({
 
 export type LeadPreviewResponse = z.infer<typeof LeadPreviewResponseSchema>;
 
-const LeadPreviewStartSchema = z.discriminatedUnion("status", [
+const SearchStartSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started") }),
   z.object({
     status: z.literal("refused"),
@@ -103,14 +103,23 @@ const LeadPreviewStartSchema = z.discriminatedUnion("status", [
   }),
 ]);
 
-export type LeadPreviewStartDto = z.infer<typeof LeadPreviewStartSchema>;
+export type LeadPreviewStartDto = z.infer<typeof SearchStartSchema>;
 
 export const LeadPreviewStartResponseSchema = z.object({
   success: z.literal(true),
-  data: LeadPreviewStartSchema,
+  data: SearchStartSchema,
 });
 
 export type LeadPreviewStartResponse = z.infer<typeof LeadPreviewStartResponseSchema>;
+
+export type BetaStartDto = z.infer<typeof SearchStartSchema>;
+
+export const BetaStartResponseSchema = z.object({
+  success: z.literal(true),
+  data: SearchStartSchema,
+});
+
+export type BetaStartResponse = z.infer<typeof BetaStartResponseSchema>;
 
 export const LeadSortSchema = z.enum(["score", "found", "contact", "company", "signal", "status"]);
 

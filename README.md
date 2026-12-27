@@ -102,7 +102,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
 1. **Cloudflare.** Add `huglead.com` as a zone, and note the account ID and zone ID. Create an account API token for Terraform that can manage the resources in `packages/iac/environments/prod`.
 2. **Terraform state.** Create an R2 bucket for state, `huglead-tfstate` by default, and an R2 API token for it. Put that token's S3 credentials in a profile in `~/.aws/credentials`, and set your account ID in the `endpoints` of `packages/iac/environments/{dev,prod}/backend.hcl`. Never add a bucket lock rule to the state bucket.
 3. **Resend.** Verify `mail.huglead.com`, the sending domain in `packages/shared/src/constants/email.constant.ts`, and create an API key.
-4. **Paddle.** Work in a Paddle sandbox account first. Create one product with one recurring price: 99 USD every month, no trial, quantity 1 to 1, no country overrides, and `custom_data.lookup_key` set to `organization_month`. Checkout answers 502 for any other price; see `apps/api/src/lib/payments/paddle-price-catalog.ts`. After a price change, keep the former price (100 USD) active while a subscription or an open checkout uses it: the api recognizes it but never sells it. Approve your domain, then create:
+4. **Paddle.** Huglead doesn't need it while `launchStage` in `packages/storage-values/src/index.ts` is `"beta"`: nobody pays, so leave the Paddle values as the example has them (see [Turn payments on](#turn-payments-on)). Work in a Paddle sandbox account first. Create one product with one recurring price: 99 USD every month, no trial, quantity 1 to 1, no country overrides, and `custom_data.lookup_key` set to `organization_month`. Checkout answers 502 for any other price; see `apps/api/src/lib/payments/paddle-price-catalog.ts`. After a price change, keep the former price (100 USD) active while a subscription or an open checkout uses it: the api recognizes it but never sells it. Approve your domain, then create:
    - an API key;
    - a client-side token;
    - a notification destination for `https://api.huglead.com/api/webhooks/paddle`, whose secret you keep.
@@ -152,6 +152,15 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 - Cloudflare IDs: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `CLOUDFLARE_KV_CACHE_ID`.
 - Web build variables: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_CDN_URL`, `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`, `NEXT_PUBLIC_PADDLE_ENVIRONMENT`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_R2_ACCOUNT_ID`, `NEXT_PUBLIC_R2_BUCKETS`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 - api Worker variables: `WORKER_VAR_APP_URL`, `WORKER_VAR_BASE_URL`, `WORKER_VAR_BETTER_AUTH_URL`, `WORKER_VAR_CDN_URL`, `WORKER_VAR_COOKIE_DOMAIN`, `WORKER_VAR_CORS_ORIGIN`, `WORKER_VAR_E2E`, `WORKER_VAR_GOOGLE_OAUTH_CLIENT_ID`, `WORKER_VAR_MCP_BASE_URL`, `WORKER_VAR_NODE_ENV`, `WORKER_VAR_PADDLE_ENVIRONMENT`, `WORKER_VAR_PADDLE_TEAM_PLAN_PRODUCT_ID`, `WORKER_VAR_R2_ACCOUNT_ID`, `WORKER_VAR_R2_PUBLIC_BUCKET`. `WORKER_VAR_POSTHOG_KEY` is published only when a PostHog token is set.
+
+## Turn payments on
+
+Huglead is in a free beta: a new account starts its full search without paying. `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
+
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on.
+2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
+3. Run the Playwright tests that the beta skips: `./dx.sh bun run test:e2e`.
+4. Deploy, and delete the sandbox rows right after, as the Paddle step says.
 
 ## Removing a person
 

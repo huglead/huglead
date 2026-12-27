@@ -19,6 +19,10 @@ export { healthHandler, healthRoute } from "./health.route.js";
 export { invitesAcceptHandler, invitesAcceptRoute } from "./invites-accept.route.js";
 export { invitesPreviewHandler, invitesPreviewRoute } from "./invites-preview.route.js";
 export {
+  organizationBetaStartHandler,
+  organizationBetaStartRoute,
+} from "./organization-beta.route.js";
+export {
   makeOrganizationBillingAddressUpdateHandler,
   makeOrganizationBillingGetHandler,
   organizationBillingAddressUpdateRoute,

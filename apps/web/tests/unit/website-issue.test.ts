@@ -1,5 +1,5 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import { onboardingRefusalOf, websiteIssueHelp, websiteIssueOf } from "../../src/lib/website-issue";
 import { productFixture } from "../support/product-fixture";
@@ -25,6 +25,24 @@ describe("websiteIssueHelp", () => {
 
     expect(withoutForm.map(([issue]) => issue)).toEqual(["organization_limit"]);
   });
+
+  it.each([
+    ["beta", "You can have two organizations during the beta."],
+    ["paid", "Finish setting up the ones you haven't paid for"],
+  ] as const)(
+    "says how to make room for another organization in the %s stage",
+    async (stage, text) => {
+      vi.resetModules();
+      vi.doMock("@huglead/shared/constants", async (importOriginal) => ({
+        ...(await importOriginal<typeof import("@huglead/shared/constants")>()),
+        launchStage: stage,
+      }));
+      const { websiteIssueHelp: help } = await import("../../src/lib/website-issue");
+
+      expect(help.organization_limit.message).toContain(text);
+      expect(help.organization_limit.message).toContain("delete one of them in its settings.");
+    },
+  );
 
   it("never carries a website that is not public into the form", () => {
     expect(websiteIssueHelp.not_public.keepsWebsite).toBe(false);

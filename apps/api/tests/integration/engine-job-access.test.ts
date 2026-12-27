@@ -1,5 +1,5 @@
 import { BuyingEvent, prisma, repositories, type Product, type SignalQuery } from "@huglead/db";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
 import type { EngineMessage, EngineMessageType } from "../../src/engine/messages.js";
@@ -22,6 +22,8 @@ import {
   storedQuery,
 } from "../helpers/engine-source.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
+
+await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
 
 type Ran = Partial<Record<EngineMessageType, UnpaidRun["kind"] | "paid">>;
 

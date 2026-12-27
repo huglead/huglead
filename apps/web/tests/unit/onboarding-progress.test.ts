@@ -7,6 +7,10 @@ describe("onboardingProgress", () => {
     expect(onboardingProgress("payment", ["address", "payment"])).toBeNull();
   });
 
+  it("says nothing while the review is the only step", () => {
+    expect(onboardingProgress("review", ["review"])).toBeNull();
+  });
+
   it("counts every step once there are more", () => {
     const steps = ["website", "profile", "address", "payment"];
 

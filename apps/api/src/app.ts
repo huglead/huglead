@@ -50,6 +50,8 @@ import {
   makeOrganizationPlanGetHandler,
   makeOrganizationPlanPaymentMethodHandler,
   makeOrganizationPlanPendingCancelHandler,
+  organizationBetaStartHandler,
+  organizationBetaStartRoute,
   organizationBillingAddressUpdateRoute,
   organizationBillingGetRoute,
   organizationCompaniesSearchHandler,
@@ -328,6 +330,7 @@ export const app = baseApp
   .openapi(organizationProductCustomerRoute, organizationProductCustomerHandler)
   .openapi(organizationLeadPreviewGetRoute, organizationLeadPreviewGetHandler)
   .openapi(organizationLeadPreviewStartRoute, organizationLeadPreviewStartHandler)
+  .openapi(organizationBetaStartRoute, organizationBetaStartHandler)
   .openapi(organizationProductKeywordSuggestionsRoute, organizationProductKeywordSuggestionsHandler)
   .openapi(organizationProductManualRoute, organizationProductManualHandler)
   .openapi(organizationProductProfileDraftRoute, organizationProductProfileDraftHandler)

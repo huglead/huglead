@@ -1,10 +1,26 @@
-import { accessibleSubscriptionStatuses } from "@huglead/storage-values";
+import { accessibleSubscriptionStatuses, launchStage } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 
-export const payingOrganization = {
-  deletedAt: null,
-  subscription: { status: { in: [...accessibleSubscriptionStatuses] } },
+const isBeta = launchStage === "beta";
+const accessible = [...accessibleSubscriptionStatuses];
+const subscribed = {
+  subscription: { status: { in: accessible } },
 } satisfies Prisma.OrganizationWhereInput;
+
+export const payingOrganization: Prisma.OrganizationWhereInput = {
+  deletedAt: null,
+  ...(isBeta ? { OR: [{ betaStartedAt: { not: null } }, subscribed] } : subscribed),
+};
+
+const neverPaidOrganization: Prisma.OrganizationWhereInput = {
+  deletedAt: null,
+  ...(isBeta
+    ? {
+        betaStartedAt: null,
+        OR: [{ subscription: { is: null } }, { subscription: { status: { notIn: accessible } } }],
+      }
+    : { subscription: { is: null } }),
+};
 
 export function liveSubscriber(previewEndsAfter: Date) {
   return {
@@ -13,22 +29,28 @@ export function liveSubscriber(previewEndsAfter: Date) {
     OR: [
       { organization: payingOrganization },
       {
-        organization: { deletedAt: null, subscription: { is: null } },
+        organization: neverPaidOrganization,
         product: { previewEndsAt: { gt: previewEndsAfter } },
       },
     ],
   } satisfies Prisma.ProductQueryWhereInput;
 }
 
-export const paysSql = Prisma.sql`EXISTS (
+export const hasSubscriptionSql = Prisma.sql`EXISTS (
   SELECT 1 FROM "organization_subscription" os
   WHERE os."organizationId" = o."id"
     AND os."status" IN (${Prisma.join(accessibleSubscriptionStatuses)})
 )`;
 
-export const neverPaidSql = Prisma.sql`NOT EXISTS (
-  SELECT 1 FROM "organization_subscription" os WHERE os."organizationId" = o."id"
-)`;
+export const paysSql = isBeta
+  ? Prisma.sql`(o."betaStartedAt" IS NOT NULL OR ${hasSubscriptionSql})`
+  : hasSubscriptionSql;
+
+export const neverPaidSql = isBeta
+  ? Prisma.sql`NOT ${paysSql}`
+  : Prisma.sql`NOT EXISTS (
+      SELECT 1 FROM "organization_subscription" os WHERE os."organizationId" = o."id"
+    )`;
 
 export function hasOpenPreviewSql(previewEndsAfter: Date): Prisma.Sql {
   return Prisma.sql`(${neverPaidSql} AND p."previewEndsAt" > ${previewEndsAfter})`;

@@ -1,4 +1,4 @@
-import { emails, errors, httpStatus, routes, time } from "@huglead/shared/constants";
+import { emails, errors, httpStatus, launchStage, routes, time } from "@huglead/shared/constants";
 import {
   OrganizationPlanResponseSchema,
   type OrganizationPlanDto,
@@ -39,6 +39,7 @@ function utcNoonDaysFromNow(days: number): string {
 const PERIOD_END = utcNoonDaysFromNow(10);
 const PERIOD_END_LABEL = calendarDateText(PERIOD_END);
 
+const NEEDS_PAYMENTS = "The beta takes no payments";
 const ENDED_LINE = "Your subscription has ended";
 const CONFIRMING_LINE = "Confirming your payment";
 const DELAYED_DETAIL = /^This is taking longer than usual\./u;
@@ -189,6 +190,8 @@ function isBillingRead(request: Request, organizationId: string): boolean {
 }
 
 test.describe("Subscribing (authenticated, owner)", () => {
+  test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
   test("opens checkout for the one plan at $99 a month, billed today", async ({
     apiRequest,
     page,
@@ -399,6 +402,8 @@ test.describe("Subscribing (authenticated, owner)", () => {
 });
 
 test.describe("Confirming a completed checkout (authenticated, owner)", () => {
+  test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
   test("keeps checking after checkout completes, then shows the live subscription and refreshes only the organization list", async ({
     apiRequest,
     page,
@@ -560,6 +565,8 @@ test.describe("Confirming a completed checkout (authenticated, owner)", () => {
 });
 
 test.describe("A live subscription (authenticated, owner)", () => {
+  test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
   test("cancels after naming the last day of access, then keeps the subscription again", async ({
     apiRequest,
     page,
@@ -781,6 +788,8 @@ test.describe("A live subscription (authenticated, owner)", () => {
 });
 
 test.describe("A live subscription (authenticated, admin)", () => {
+  test.skip(launchStage !== "paid", NEEDS_PAYMENTS);
+
   test("shows an admin the renewal date with no actions", async ({ apiRequest, browser }) => {
     const slug = uniqueSlug("tp-admin");
     const organizationId = await createOrganization(apiRequest, "Plan Admin Organization", slug);

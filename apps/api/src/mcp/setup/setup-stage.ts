@@ -2,6 +2,7 @@ import { isSetUp, type OrganizationWithViewerAccess, type Product } from "@hugle
 import { onboardingSteps } from "@huglead/shared/constants";
 import { isBuildStalled } from "../../engine/profile/build-stalled.js";
 import { hasCustomer } from "../../engine/profile/has-customer.js";
+import { organizationNeedsOnboarding } from "../../services/organization-plan.service.js";
 import { isOrganizationOwner } from "../../services/organization.service.js";
 
 export type SetupStage =
@@ -17,11 +18,13 @@ const stepOrder: readonly string[] = onboardingSteps;
 const CHECKOUT_STEPS: ReadonlySet<string> = new Set(["address", "payment"]);
 
 export function isOpenForSetup(
-  { members: [viewer], subscription }: OrganizationWithViewerAccess,
+  organization: OrganizationWithViewerAccess,
   product: Product | null,
 ): boolean {
+  const [viewer] = organization.members;
+
   return (
-    subscription === null &&
+    organizationNeedsOnboarding(organization) &&
     viewer !== undefined &&
     isOrganizationOwner(viewer.role) &&
     (product === null || !isSetUp(product))

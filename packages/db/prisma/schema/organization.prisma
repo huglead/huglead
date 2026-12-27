@@ -4,6 +4,7 @@ model Organization {
   slug            String
   logoKey         String?
   previewUsedAt   DateTime?
+  betaStartedAt   DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
