@@ -1,0 +1,101 @@
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_d7a8c1a52739eb 79-80,85-90
+apps/api/src/engine/handlers.ts
+  s_c8ce0f90135e56::t_5bf2a53f54c024 18-19
+apps/api/src/engine/job-access.ts
+  s_c8ce0f90135e56::t_155425e4f34f78 108
+apps/api/src/engine/jobs/apply-targeting.job.ts
+  s_c8ce0f90135e56::t_7086d1f4d3a4b9 6-11,16,27-32,51,69
+apps/api/src/engine/jobs/build-profile.job.ts
+  s_c8ce0f90135e56::t_505e802cce4c32 40,185-186,193-194
+apps/api/src/engine/jobs/plan-events.job.ts
+  s_c8ce0f90135e56::t_3c5fec4cac7ab3 16,29,62
+apps/api/src/engine/jobs/replan-searches.job.ts
+  s_c8ce0f90135e56::t_ab5b705f32b730 20,24-25,29,33,37,66-71,121,140-145,147-153,165-167,173,175-182
+apps/api/src/engine/jobs/settle-targeting.job.ts
+  s_c8ce0f90135e56::t_c1deb76f77bfba 1-23
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_6ebdac8a79f2c9 2,10-22,51-56
+apps/api/src/engine/preview/resume-paid-work.ts
+  s_c8ce0f90135e56::t_2ee51042f2741c 9,98,110-116
+apps/api/src/engine/profile/plan-searches.ts
+  s_c8ce0f90135e56::t_3cb2bc9004f5dc 24,106-108
+apps/api/src/engine/profile/searches.ts
+  s_c8ce0f90135e56::t_ed516d75ade239 50,125-133
+apps/api/src/engine/targeting/drop-outdated.ts
+  s_c8ce0f90135e56::t_d340528c4be20f 9,37
+apps/api/src/engine/targeting/hidden-leads.ts
+  s_c8ce0f90135e56::t_1d7c7b2adceeab 5,26,82
+apps/api/src/engine/targeting/missed-changes.ts
+  s_c8ce0f90135e56::t_83c3b9c7409196 8,19
+apps/api/src/engine/targeting/plan-inputs.ts
+  s_c8ce0f90135e56::t_ca569015f224e1 1-12
+apps/api/src/engine/targeting/replan-claims.ts
+  s_c8ce0f90135e56::t_ffaf3f10064f8b 6,10,20-21,24-37,67-68,71-73
+apps/api/src/engine/targeting/send-change.ts
+  s_c8ce0f90135e56::t_bc1c3fd88f96f9 4-5,7,15-16,47,83,100,104,114-116,123-128,151-159,166-167
+apps/api/src/engine/targeting/settle-targeting.ts
+  s_c8ce0f90135e56::t_a9a77f44033c5e 1-144
+apps/api/src/engine/targeting/targeting-change.ts
+  s_c8ce0f90135e56::t_771279bc692206 1-97
+apps/api/src/engine/targeting/targeting-claims.ts
+  s_c8ce0f90135e56::t_c95b6fb7dce158 1-69
+apps/api/src/engine/targeting/until-still.ts
+  s_c8ce0f90135e56::t_8f99be5bd54a7c 1-19
+apps/api/src/engine/tools/update-product.tool.ts
+  s_c8ce0f90135e56::t_ccd6e4c5bd3810 217
+apps/api/src/lib/claims.ts
+  s_c8ce0f90135e56::t_577bc1d2e7ade7 27-30
+apps/api/src/services/product.service.ts
+  s_c8ce0f90135e56::t_6fcb8248557ec9 16,198,260-261
+apps/api/tests/helpers/durable-objects.ts
+  s_c8ce0f90135e56::t_a06e1043118218 19-24,51-63,65,71
+apps/api/tests/helpers/engine-messages.ts
+  s_c8ce0f90135e56::t_4e9080d698b4aa 29-44
+apps/api/tests/helpers/engine-queue.ts
+  s_c8ce0f90135e56::t_7998c71f06e613 1-88
+apps/api/tests/helpers/fetch-routes.ts
+  s_c8ce0f90135e56::t_b5482835a8559c 6,24,28-30,45-48
+apps/api/tests/helpers/paid-calls.ts
+  s_c8ce0f90135e56::t_084448bee37dd4 1-119
+apps/api/tests/integration/engine-corrections.test.ts
+  s_c8ce0f90135e56::t_f986a5b5250c55 5,20,155,195,261,263-264
+apps/api/tests/integration/engine-job-access.test.ts
+  s_c8ce0f90135e56::t_f0dd63bd49211b 13,44,46,100,130
+apps/api/tests/integration/engine-replan-searches.test.ts
+  s_c8ce0f90135e56::t_94ac0e84b3eeb8 28,59,139,151-155,186,253-255,262-268,483-579,628,630,686,932-933,936-937,953,958-959,990,1007,1073,1088,1097,1109
+apps/api/tests/integration/engine-targeted-searches.test.ts
+  s_c8ce0f90135e56::t_1e409aea10ea95 13,34,182-186,206,221,230,692,740,943,965,967-976,992,1023-1024,1026-1027
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_df1afc77343cc2 1-1145
+apps/api/tests/integration/organization-product.test.ts
+  s_c8ce0f90135e56::t_09bcb7d1589436 2,13,20,57,178,639-641,651-658,741-742,750,752-777,779-786,788-795,800
+apps/api/tests/unit/engine/consumer.test.ts
+  s_c8ce0f90135e56::t_af1d065651c647 87
+apps/api/tests/unit/engine/enqueue.test.ts
+  s_c8ce0f90135e56::t_8b658e7f6394fa 33
+apps/state-worker/src/durable-objects/claims.do.ts
+  s_c8ce0f90135e56::t_6a0cc534c104cf 36-40,67,71,76-82
+apps/state-worker/tests/unit/durable-objects/claims.do.test.ts
+  s_c8ce0f90135e56::t_e275dfe91630a6 44,51,78-80,109,173
+packages/db/src/repositories/product.repository.ts
+  s_c8ce0f90135e56::t_d50d77d29a6fbf 49,91,105
+packages/db/tests/repositories/product.repository.test.ts
+  s_c8ce0f90135e56::t_22f9a670efa976 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe4efef7a81f691aef4645b71124066cdd3fab1e",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
