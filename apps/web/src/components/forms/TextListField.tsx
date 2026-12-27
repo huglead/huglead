@@ -19,7 +19,6 @@ export interface TextListFieldProps {
   limits: Readonly<TextListLimits>;
   onChange: (items: string[]) => void;
   onLeaveRow?: () => void;
-  // For a removed row, when it differs from a typed one.
   onRemove?: (items: string[]) => void;
   placeholder: string;
   ref?: Ref<HTMLInputElement>;

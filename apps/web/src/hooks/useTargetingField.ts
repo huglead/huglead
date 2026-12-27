@@ -43,7 +43,6 @@ function changeOf<Field extends TargetingField>(
   return changes;
 }
 
-// One list of the targeting on a settings page, which saves itself.
 export function useTargetingField<Field extends TargetingField>({
   canManage,
   field,

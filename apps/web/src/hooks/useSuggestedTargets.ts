@@ -9,7 +9,6 @@ interface SuggestedTargets {
   ask: () => void;
   isAsking: boolean;
   isNeeded: boolean;
-  // What became of the suggestion, or null while there is none.
   note: string | null;
   refusal: TargetingSuggestionRefusal | null;
   undo: (() => void) | null;
@@ -17,7 +16,6 @@ interface SuggestedTargets {
 
 const NO_TARGETS: Targets = storedTargeting(null);
 
-// Suggests who to look for from the profile. It fills only fields that are empty.
 export function useSuggestedTargets(
   organizationId: string,
   savers: FieldSavers<Targets>,

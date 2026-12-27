@@ -11,7 +11,6 @@ interface ProductSettingsFieldsProps {
   isLocked?: boolean;
 }
 
-// The form without a Save row, for fields that save by themselves.
 export function ProductSettingsFields({
   canManage,
   children,

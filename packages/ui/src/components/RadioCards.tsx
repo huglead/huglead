@@ -19,7 +19,6 @@ export interface RadioCardsProps {
   label: ReactNode;
   onValueChange: (value: string) => void;
   options: readonly RadioCardOption[];
-  // For the card that takes the focus.
   ref?: Ref<HTMLElement>;
   required?: boolean;
   status?: ReactNode;

@@ -342,7 +342,6 @@ describe("an agent who changes a list of a form before the person continues", ()
 
     return {
       ...api,
-      // The next poll tells the page of it.
       editAndTell: async (changes: Partial<ProductDto>) => {
         await api.store({ ...product, ...changes });
       },

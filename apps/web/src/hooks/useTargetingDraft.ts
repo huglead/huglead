@@ -33,11 +33,9 @@ type SaveFields = (
   alwaysSaved?: readonly TargetingField[],
 ) => Promise<boolean>;
 
-// What a targeting field needs, in onboarding and on a settings page.
 export interface TargetingForm {
   change: (changes: TargetingChanges) => void;
   isReadOnly: boolean;
-  // Why a step can't be saved. A field that saves itself tells it by itself.
   problemOf?: (field: TargetingField) => TargetingProblem | null;
   values: Targeting;
 }
@@ -77,7 +75,6 @@ export function useTargetingDraft({
     setProblem(null);
   }
 
-  // Resolves to what is stored then, or to null when the draft does not fit.
   const saveDraft = async (
     wanted: TargetingDraft,
     fields: readonly TargetingField[],

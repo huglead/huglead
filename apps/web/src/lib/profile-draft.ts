@@ -46,7 +46,6 @@ export function profileDraftNote({ host, isUnread, isWriting, refusal }: Profile
 interface WrittenDraftState {
   host: string;
   isFromWebsite: boolean;
-  // Whether the description waits for "Start finding leads".
   isHeld: boolean;
   outcome: SuggestionOutcome;
 }

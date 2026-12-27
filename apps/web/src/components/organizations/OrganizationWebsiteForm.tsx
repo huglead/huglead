@@ -34,7 +34,6 @@ export function OrganizationWebsiteForm({
     read: (stored) => stored.website ?? "",
     toChanges: (address) => ({ website: address || null }),
     validate: (typed) => ({ ok: true, value: typed.trim() }),
-    // Half an address is another website, and each save looks the address up.
     waitMs: autosaveWait.leaving,
   });
 

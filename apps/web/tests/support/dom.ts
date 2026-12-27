@@ -100,8 +100,6 @@ function focusOnPress(target: HTMLElement): void {
   }
 }
 
-// As a browser does it: the focus moves when the button goes down, and the click comes only when
-// it is let go. A label takes no focus, but passes it on with the click. With fake timers.
 export async function clickWithMouse(target: HTMLElement, heldMs = HELD_MS): Promise<void> {
   const pointer = { bubbles: true, button: 0, cancelable: true };
 
@@ -121,7 +119,6 @@ export async function clickWithMouse(target: HTMLElement, heldMs = HELD_MS): Pro
   await wait(0);
 }
 
-// With fake timers.
 export async function leaveField(): Promise<void> {
   act(() => {
     if (document.activeElement instanceof HTMLElement) {
@@ -131,7 +128,6 @@ export async function leaveField(): Promise<void> {
   await wait(0);
 }
 
-// Another window takes the focus: the page hears a blur, but its active element stays the same.
 export async function leaveWindow(): Promise<void> {
   act(() => {
     document.activeElement?.dispatchEvent(new FocusEvent("blur"));
@@ -160,7 +156,6 @@ export function afterTimers(): Promise<void> {
   });
 }
 
-// With fake timers.
 export function wait(ms: number): Promise<void> {
   return act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -186,7 +181,6 @@ export function press(key: string): void {
   });
 }
 
-// What a screen reader calls it.
 function labelText(element: HTMLElement): string | null {
   const label = document.getElementById(element.getAttribute("aria-labelledby") ?? "");
 
@@ -225,7 +219,6 @@ export function switchNamed(name: string): HTMLButtonElement {
   return found;
 }
 
-// What can be removed from the lists on the page, in order.
 export function removableNames(within: ParentNode = document): string[] {
   return [...within.querySelectorAll("button[aria-label^='Remove ']")].map(
     (button) => button.getAttribute("aria-label")?.replace("Remove ", "") ?? "",

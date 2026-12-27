@@ -1008,7 +1008,6 @@ test.describe("Paying for a new account (throwaway founder)", () => {
 
   test("switches between two organizations, where an unpaid one opens Connect or its own checkout", async () => {
     const paid = await createSubjectOrganization(founder, founder.tag, { label: "Paid" });
-    // Not the heading: it names the later organization, and both may start in the same second.
     const websiteField = page.getByLabel("Website", { exact: true });
 
     await test.step("with one organization, its members open from the account in one step", async () => {

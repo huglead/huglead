@@ -10,33 +10,24 @@ type SuggestedValue = string | readonly unknown[];
 export type FieldSavers<Values> = { readonly [Field in keyof Values]: Autosave<Values[Field]> };
 
 interface Suggestion<Values> {
-  // What each field had when the suggestion was asked for.
   before: Values;
-  // The fields whose values were held then.
   held?: readonly (keyof Values)[];
-  // What was stored then, where a field may have had something else.
   stored?: Values;
-  // An empty one says nothing about its field.
   values: Values;
 }
 
 interface SuggestedFields<Values> {
-  // What became of the suggestion, or null while there is none.
   outcome: SuggestionOutcome | null;
   suggest: (suggestion: Suggestion<Values>) => void;
   undo: (() => void) | null;
 }
 
-// Fills in several fields that save themselves with what nobody chose. What the user or somebody
-// else changed since it was asked for stays. It can be taken back until somebody changes one of
-// the fields or the user leaves the page.
 export function useSuggestedFields<Values extends Record<keyof Values, SuggestedValue>>(
   fields: readonly (keyof Values)[],
   savers: FieldSavers<Values>,
 ): SuggestedFields<Values> {
   const [suggestion, setSuggestion] = useState<Suggestion<Values> | null>(null);
 
-  // Undo would take back what anybody changed since, so it goes with the first change.
   if (suggestion !== null && fields.some((field) => savers[field].suggestion === "none")) {
     setSuggestion(null);
   }

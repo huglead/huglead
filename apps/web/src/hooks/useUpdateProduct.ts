@@ -14,8 +14,6 @@ const FAILED_TEXT = "Couldn't save your changes. Please try again.";
 type ChangesFrom = (latest: ProductDto) => UpdateProductBody | null;
 
 interface UpdateProductVars {
-  // A function gets the product as it is stored right before the save, so that it can keep what
-  // others changed. It returns null when there is nothing to send.
   changes: ChangesFrom | UpdateProductBody;
   organizationId: string;
 }
@@ -28,7 +26,6 @@ export function useUpdateProduct() {
   const readLatest = async (organizationId: string): Promise<ProductDto> => {
     const query = organizationProductQuery(apiClient, organizationId, FAILED_TEXT);
 
-    // A read that is already on its way may be older than another editor's last change.
     await queryClient.cancelQueries({ queryKey: query.queryKey });
     const latest = await queryClient.fetchQuery({ ...query, networkMode: "always", staleTime: 0 });
 
@@ -73,7 +70,6 @@ export function useUpdateProduct() {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData<ProductDto | null>(queryKey, product);
     },
-    // One line for all organizations: which one it is comes only with the request.
     scope: { id: "product" },
   });
 }

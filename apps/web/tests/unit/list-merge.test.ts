@@ -57,7 +57,6 @@ function merged(rules: TextListRules, lists: Edit<string[]>): string[] {
   return result.value;
 }
 
-// Rule 2: theirs, without what I removed, plus what I added.
 function entriesOf({ before, mine, theirs }: Edit<string[]>): Set<string> {
   const removed = without(before, mine);
   return new Set(keysOf([...without(theirs, removed), ...without(mine, before)]));

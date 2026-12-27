@@ -76,7 +76,6 @@ function Page() {
       });
 }
 
-// Without a plan the page asks for no preview, which is not what these tests are about.
 function openMessages(style: MessageStyleDto) {
   const saves: unknown[] = [];
   const api = { fails: false, stored: style };
@@ -144,7 +143,6 @@ async function insertVariable(name: string): Promise<void> {
   await clickWithMouse(variableNamed(name));
 }
 
-// The words of the label, which take no focus themselves.
 function labelOf(field: HTMLTextAreaElement): HTMLLabelElement {
   const [label] = field.labels;
 
@@ -176,7 +174,6 @@ async function openHelp(): Promise<void> {
   expect(helpText()?.contains(document.activeElement), "the help takes the focus").toBe(true);
 }
 
-// It opens under the pointer and goes away with it, and takes the focus of a click in it along.
 async function loseFocusWithHelp(): Promise<void> {
   act(() => {
     helpIcon().dispatchEvent(
@@ -231,7 +228,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// Every unsent lead gets a saved template at once.
 describe("a template that is being written", () => {
   it("is never sent while typing, however long that takes, but once on leaving", async () => {
     const { saves } = openMessages(TEMPLATE_STYLE);
@@ -318,7 +314,6 @@ describe("a template that is being written", () => {
     expect(saves).toEqual([{ ...TEMPLATE, text: "Hi {first_name}, how are you?" }]);
   });
 
-  // The browser puts the focus on a marker around the help text, which passes it on.
   it("is not left by reading the help next to it, also not with the Tab key", async () => {
     const { saves } = openMessages(TEMPLATE_STYLE);
     typeInto(template(), HALF_WRITTEN);
@@ -588,7 +583,6 @@ describe("the choice between AI and an own template", () => {
     expect(isUnsaved()).toBe(false);
   });
 
-  // The click says that this template is not wanted, so no lead may get it, not even for a second.
   it("never stores an unfinished template on the way to AI", async () => {
     const { api, saves } = openMessages(AI_STYLE);
     await clickWithMouse(radioNamed(OWN));

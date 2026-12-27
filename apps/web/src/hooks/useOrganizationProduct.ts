@@ -13,7 +13,6 @@ const FOLLOW_POLL_MS = 5 * time.ONE_SECOND;
 
 interface UseOrganizationProductOptions {
   enabled?: boolean;
-  // For a page that edits the product: agents and colleagues edit it too.
   followsChanges?: boolean;
 }
 

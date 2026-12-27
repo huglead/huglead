@@ -27,8 +27,6 @@ export function CompetitorsForm({
   });
   const hasXAccount = targeting.values.competitors.some(({ xHandle }) => xHandle !== null);
 
-  // An added, edited or removed competitor is complete, so there is nothing to wait for. This way
-  // nothing is left to send when the dialog opens either.
   const change: TargetingForm["change"] = (changes) => {
     targeting.change(changes);
     autosave.flush();

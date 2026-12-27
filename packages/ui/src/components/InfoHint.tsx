@@ -25,7 +25,6 @@ const toneStyles: Record<InfoHintTone, string> = {
   ),
 };
 
-// A span, not a button: a fieldset that is off for members would switch a native button off too.
 export function InfoHint({ about, children, tone = "default" }: Readonly<InfoHintProps>) {
   const name = `About ${about}`;
 

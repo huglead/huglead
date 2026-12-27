@@ -9,7 +9,6 @@ interface UnsentDescriptionNoteProps {
   saved: string | null;
 }
 
-// For a description that can't be saved yet, or not without a button: somebody else was first.
 export function UnsentDescriptionNote({
   isBuilding,
   isOvertaken,

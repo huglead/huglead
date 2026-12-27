@@ -33,7 +33,6 @@ function withSave(stored: ProductDto | null, body: unknown): ProductDto {
   return ProductSchema.parse({ ...stored, ...changes });
 }
 
-// Answers a save as the api does, on top of what is stored by then.
 export const storeChanges: Answer = (body, _search, stored) =>
   Promise.resolve(withSave(stored, body));
 
@@ -44,7 +43,6 @@ export function refusal(message: string): Response {
 export function createProductApi(
   product: ProductDto | null,
   answers: Readonly<Record<string, Answer>>,
-  // How long a save takes to arrive. What others store until then is there first.
   saveMs = 0,
 ) {
   const calls: ProductCall[] = [];
@@ -59,7 +57,6 @@ export function createProductApi(
     const name = `${init?.method ?? "GET"} ${pathname.split("/").at(-1) ?? ""}`;
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
 
-    // Every save of a list reads the product first, which few tests are about.
     if (name === READ) {
       reads.count += 1;
     } else {
@@ -91,7 +88,6 @@ export function createProductApi(
 
   return {
     calls,
-    // What an agent or a colleague does: the page only hears of it by reading again.
     editElsewhere: (changes: UpdateProductBody) => {
       stored = withSave(stored, changes);
     },

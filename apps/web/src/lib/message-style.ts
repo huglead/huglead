@@ -24,7 +24,6 @@ function unsentLeadCount(count: number): string {
   return count === 1 ? "1 unsent lead" : `${count} unsent leads`;
 }
 
-// The AI choice has no template, so one that is not finished never blocks it.
 export function savedStyle({ mode, subject, text }: MessageStyleDto): SaveMessageStyleBody {
   return mode === "ai" ? { mode } : { mode, subject, text: text ?? "" };
 }
@@ -102,7 +101,6 @@ export function styleInfo({
     : `Huglead writes each message when you open the lead. If you switch to your own template, it ${change}`;
 }
 
-// Never says that every lead or no lead has a detail when that is only nearly so.
 export function knownShare(known: number, checked: number): string {
   const share = (100 * known) / checked;
 

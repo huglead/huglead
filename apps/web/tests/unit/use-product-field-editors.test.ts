@@ -20,16 +20,12 @@ vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
-// The page hears of a change with the next poll, and React shows it right after.
 const POLL_MS = 5 * time.ONE_SECOND + 1;
 const READ_MS = 300;
-// The page also reads when it opens, and only then starts to poll.
 const FIRST_POLL_MS = POLL_MS + 2 * READ_MS;
 const PAGE = { href: "/acme/settings/keywords", name: "Keywords" };
 const FAILED = "Couldn't save your changes. Please try again.";
 
-// The entries of a list by number: the person and the other editor both know 0 to 2, the person
-// adds 3 and the other editor adds 4.
 type Numbers = readonly number[];
 
 interface ListEditor {

@@ -9,7 +9,6 @@ export interface StatusDisplay {
 
 interface StatusDotProps {
   display: StatusDisplay;
-  // Shows the dot alone. A screen reader still reads the label.
   isLabelHidden?: boolean;
 }
 

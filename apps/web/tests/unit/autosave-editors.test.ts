@@ -52,16 +52,12 @@ interface StoredChange {
 }
 
 interface Asked {
-  // What there was to replace.
   over: string[];
-  // What others stored since.
   since: string[];
 }
 
 interface EditedList {
-  // Empty means "All".
   hasAll: boolean;
-  // Without it the last write wins, as for a text.
   merge?: Merge<string[]>;
   start: string[];
 }
@@ -77,7 +73,6 @@ const KEYWORDS: EditedList = {
   start: START,
 };
 const TEXT: EditedList = { hasAll: false, start: ["s1"] };
-// One entry to start with, so that "All" comes up often.
 const INDUSTRIES: EditedList = {
   hasAll: true,
   merge: textListMerge({
@@ -99,8 +94,6 @@ function sleep(ms: number): Promise<unknown> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// One field of a page, and the api behind it that other editors use too. A save reads the list
-// first, and both take their time.
 function openList(
   waitMs: number | null,
   { hasAll, merge, start }: EditedList = KEYWORDS,
@@ -115,7 +108,6 @@ function openList(
     readMs: 0,
     stored: start,
   };
-  // As the query cache: whatever a request read or saved last is what the page shows next.
   let cached = start;
   const render = () => field.update({ ...input, savedValue: cached });
   const showOnPage = (value: string[]) => {
@@ -170,7 +162,6 @@ function openList(
     api,
     editors,
     field,
-    // A poll during the read of a save gets the same answer as that read.
     refresh: () => {
       if (!api.isReading) {
         cached = api.stored;
@@ -178,7 +169,6 @@ function openList(
       }
     },
     saves,
-    // Fields of one page are saved one after another.
     saveOtherField: (ms: number) => {
       void inTurn(input.scope, async () => {
         await sleep(ms);
@@ -297,7 +287,6 @@ describe("a person and another editor who change the same list in any order", ()
                 api.stored = [...api.stored, entry];
               }
             } else if (taken.kind === "remove") {
-              // Nobody can tell a save that never arrived from one that somebody took back since.
               const others = api.stored.filter((entry) => !editors.isMine(entry));
               const entry = (taken.by === "me" ? shown() : others)[taken.index];
 
@@ -386,12 +375,10 @@ describe("a suggestion", () => {
           } else if (taken.kind === "they clear") {
             api.stored = [];
           } else if (taken.kind === "suggest") {
-            // The page asks for one only while it shows none.
             if (phase() !== "taken") {
               field.suggest([SUGGESTED], []);
             }
           } else if (taken.kind === "undo") {
-            // Nobody presses it before the page has settled.
             await wait(0);
 
             if (phase() === "taken" || phase() === "waiting") {
@@ -411,7 +398,6 @@ describe("a suggestion", () => {
         field.leave();
         await wait(LONG);
 
-        // What I add to a suggestion on my screen makes the whole list my choice.
         for (const { stored, value } of saves.filter((save) => !save.value.some(isMine))) {
           const kept = stored.filter((entry) => entry !== SUGGESTED && !removed.has(entry));
 
@@ -529,7 +515,6 @@ describe("going back to an earlier value", () => {
   });
 });
 
-// As "Write it from my website" does it, which takes up to a minute.
 describe("a suggestion in the place of what is there", () => {
   const isTheirs = (entry: string) => entry.startsWith("them ");
 
@@ -551,13 +536,11 @@ describe("a suggestion in the place of what is there", () => {
           let doneSince: "edit" | "nothing" | "undo" = "nothing";
           let seen = 0;
 
-          // What each save since the last look did to the entries of others.
           const look = () => {
             for (const { stored, value } of saves.slice(seen)) {
               const lost = stored.filter((entry) => isTheirs(entry) && !value.includes(entry));
 
               if (value.includes(written) && !stored.includes(written)) {
-                // What I add to it on my screen makes all of it my choice.
                 if (doneSince !== "edit") {
                   expect(value).toEqual([written]);
                   expect(lost.filter((entry) => given?.since.includes(entry))).toEqual([]);
@@ -585,7 +568,6 @@ describe("a suggestion in the place of what is there", () => {
                 given?.since.push(entry);
               }
             } else if (taken.kind === "ask") {
-              // The page offers to undo the last one instead.
               asked = canUndo()
                 ? undefined
                 : { over: savableValue(field.store.getState(), { merge: list.merge }), since: [] };
@@ -602,7 +584,6 @@ describe("a suggestion in the place of what is there", () => {
               await wait(0);
 
               if (given !== undefined && canUndo()) {
-                // Before it was taken, only the user's own last change is on its way.
                 doneSince = phase() === "taken" ? "undo" : "nothing";
                 field.fill(given.over);
               }
@@ -628,7 +609,6 @@ describe("a suggestion in the place of what is there", () => {
   );
 });
 
-// The first description of a product, whose save starts paid work.
 describe("a held text", () => {
   const writeStep = fc.record({ by, kind: fc.constant("write" as const) });
   const heldStep = fc.oneof(
@@ -650,9 +630,7 @@ describe("a held text", () => {
         const page = openList(autosaveWait.text, { ...TEXT, start: [] }, true);
         const { api, field, refresh, saves, shown, view } = page;
         const isSuggested = () => ["taken", "waiting"].includes(field.store.getState().suggestion);
-        // What each press agreed to, until it is answered.
         let presses: StoredChange[] = [];
-        // The last text that was typed and not stored, and the one that Undo brings back.
         let typed: string[] = [];
         let replaced: string[] = [];
         let seen = 0;

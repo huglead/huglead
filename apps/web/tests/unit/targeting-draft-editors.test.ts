@@ -23,11 +23,9 @@ type Step =
 type Editors = ReturnType<typeof watchTwoEditors>;
 
 interface EditedList {
-  // Empty means "All".
   hasAll: boolean;
   read: (targeting: Targeting) => string[];
   start: string[];
-  // What each side can add, by turns.
   toAdd: string[];
   toChanges: (list: string[]) => Partial<Targeting>;
 }
@@ -62,8 +60,6 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   }),
 );
 
-// The state `useTargetingDraft` keeps, with the api behind it that other editors use too. A save
-// proceeds in two steps: it reads the product and sends the change, and then it is answered.
 function openStep({ read, start, toChanges }: EditedList, editors: Editors) {
   let product = productFixture({ ...toChanges(start), status: "ready" });
   let api = product;
@@ -116,8 +112,6 @@ function openStep({ read, start, toChanges }: EditedList, editors: Editors) {
         saving = { isSent: true, wanted };
       }
     },
-    // A poll that lands between a save and its answer is newer than that answer, which the page
-    // then falls back to until the next poll.
     refresh: () => {
       if (saving === null) {
         product = api;

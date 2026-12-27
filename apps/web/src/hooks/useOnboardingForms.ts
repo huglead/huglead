@@ -45,7 +45,6 @@ interface UseOnboardingFormOptions<
 }
 
 interface OnboardingForm<Values extends FieldValues, Saved> {
-  // The stored values as the person began to edit them. A field nobody edits follows the product.
   before: RefObject<Values>;
   form: UseFormReturn<Values, unknown, Saved>;
   isEdited: boolean;

@@ -75,7 +75,6 @@ export function limitNotice(maxItems: number): string {
   return `${String(maxItems)} is the most you can add. Remove one to add another.`;
 }
 
-// Two entries with the same key are the same entry.
 export function valueKey(value: string): string {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
 }

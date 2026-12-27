@@ -21,7 +21,6 @@ type ProductListField = Extract<
 
 type ProductLists = Required<Pick<UpdateProductBody, ProductListField>>;
 
-// How each list of the product is merged when several editors change it.
 export const productListMerges: Readonly<{
   [Field in ProductListField]: Merge<ProductLists[Field]>;
 }> = {
@@ -64,7 +63,6 @@ export const productListMerges: Readonly<{
     maxItems: productLimits.targetLocations.MAX_ITEMS,
     options: targetLocations,
   }),
-  // The engine picks its own titles when there are none, so an empty list widens the searches.
   targetTitles: textListMerge({
     isKeptFilled: true,
     itemsName: "job titles",
@@ -87,7 +85,6 @@ interface MergedLists<Field extends WrittenList> {
   problems: ListProblem<Field>[];
 }
 
-// The lists that a form saves together, each merged by itself.
 export function mergedWrittenLists<Field extends WrittenList>(
   fields: readonly Field[],
   { before, mine, theirs }: Omit<Edit<WrittenLists<Field>>, "storedBefore">,

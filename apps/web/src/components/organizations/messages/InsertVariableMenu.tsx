@@ -21,7 +21,6 @@ export function InsertVariableMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => {
-    // The menu goes with its items, and would take the focus out of the template with it.
     if (panelRef.current?.contains(document.activeElement) === true) {
       buttonRef.current?.focus();
     }

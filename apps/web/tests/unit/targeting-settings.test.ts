@@ -41,7 +41,6 @@ const SAVE = "PATCH product";
 const SUGGEST = "Suggest from my profile";
 const CHOICE_MS = time.ONE_SECOND;
 const SLOW_MS = 300;
-// The page hears of a change with the next poll, and React shows it right after.
 const POLL_MS = 5 * time.ONE_SECOND + 1;
 
 const PRODUCT = productFixture({
@@ -87,7 +86,6 @@ function pageText(): string {
   return document.body.textContent;
 }
 
-// Without what only a screen reader gets.
 function visibleText(field: string): string {
   const seen = document.createElement("div");
   seen.innerHTML = groupNamed(field).innerHTML;
@@ -133,7 +131,6 @@ afterEach(() => {
 });
 
 describe("a burst of clicks on Targeting", () => {
-  // Ten clicks, a tenth of a second apart, on an api that takes its time.
   async function clickThrough(names: readonly string[]) {
     let running = 0;
     let most = 0;

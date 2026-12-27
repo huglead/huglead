@@ -101,7 +101,6 @@ export function OrganizationNameSlugForm({
   const onSubmit = form.handleSubmit(async (values) => {
     const update = changedFields(values, initialName, initialSlug);
 
-    // The page opens anew at another slug, so the website has to be stored before that.
     if (update.slug !== undefined && !(await finishSaves())) {
       return;
     }

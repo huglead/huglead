@@ -10,7 +10,6 @@ import { useAfterPageData } from "./useAfterPageData";
 
 const ANSWERS_AFTER_A_CHANGE = 5;
 
-// The searches change in the background once the wait is over.
 const STARTING_MS = time.FIFTEEN_SECONDS;
 
 interface UseKeywordsWithoutRoomOptions {
@@ -19,8 +18,6 @@ interface UseKeywordsWithoutRoomOptions {
   product: ProductDto;
 }
 
-// The searches follow a changed list only after a wait, which starts again with every change of the
-// product. Until then there is no answer: the api gives none, and the one from before is not shown.
 export function useKeywordsWithoutRoom({
   isLapsed,
   organizationId,
@@ -52,7 +49,6 @@ export function useKeywordsWithoutRoom({
       answer.length > 0 && dataUpdateCount < ANSWERS_AFTER_A_CHANGE ? time.FIFTEEN_SECONDS : false,
   });
 
-  // Also without a change on this page: somebody may have changed the list right before it opened.
   useEffect(() => {
     const now = Date.now();
     const queryKey = queryKeys.keywordsWithoutRoom(organizationId, keywords);

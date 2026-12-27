@@ -346,7 +346,6 @@ describe("a burst of targeting changes (integration)", () => {
     await expectSearchesToMatch();
   });
 
-  // The settings send every field in a request of its own.
   it("starts one run for ten changes across the fields, with the final values", async () => {
     await seedWatched();
     const changes: UpdateProductBody[] = [
@@ -665,7 +664,6 @@ describe("jobs that judge during a wait (integration)", () => {
     await queue.runFor(time.ONE_HOUR);
   }
 
-  // Opens the next wait after the end of the open one, before what waited runs.
   async function editJustAfterWait(changes: UpdateProductBody): Promise<void> {
     const first = await openWait();
     expect(first).not.toBeNull();
@@ -1869,7 +1867,6 @@ describe("any sequence of targeting changes (integration)", () => {
   }
 
   async function take(next: Step): Promise<void> {
-    // The clock stands still between jobs, but a search is only outdated by a later change.
     pass(1);
 
     switch (next.type) {

@@ -14,7 +14,6 @@ export function AutosaveRetry({ autosave: { retry }, fieldRef }: Readonly<Autosa
     return null;
   }
 
-  // The button goes with the failure, so the focus moves to the field first.
   const handleClick = () => {
     fieldRef.current?.focus();
     retry();

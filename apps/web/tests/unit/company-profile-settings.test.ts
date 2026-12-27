@@ -123,7 +123,6 @@ function openSettings({
   return api;
 }
 
-// The answer to the first save comes when the test asks for it, with the status after it.
 function openWithSlowSave() {
   const waiting: ((status: ProductDto["status"]) => void)[] = [];
   let isSlow = true;
@@ -164,7 +163,6 @@ async function press(name: string): Promise<void> {
   await wait(0);
 }
 
-// An agent or a colleague saves it, and the page hears of that with the next poll.
 async function storeElsewhere(
   api: ReturnType<typeof openSettings>,
   changes: Partial<ProductDto>,
@@ -392,7 +390,6 @@ const SLOW_MS = 300;
 
 type Heard = "heard of it" | "not heard of it yet";
 
-// The user has asked, and the text is still being written.
 async function askToWrite(options: OpenOptions = {}) {
   const written = Promise.withResolvers<unknown>();
   const api = openSettings({
@@ -407,7 +404,6 @@ async function askToWrite(options: OpenOptions = {}) {
       await wait(0);
     },
     api,
-    // Others store it, and the page has heard of that or not.
     storeTheirs: async (heard: Heard, theirs: Partial<typeof DRAFT>) => {
       if (heard === "heard of it") {
         await storeElsewhere(api, theirs);
@@ -418,7 +414,6 @@ async function askToWrite(options: OpenOptions = {}) {
   };
 }
 
-// It takes up to a minute, and others go on meanwhile.
 describe.each<[Heard]>([["heard of it"], ["not heard of it yet"]])(
   "a change that somebody else stores while the website is read, and the page has %s",
   (heard) => {
@@ -623,7 +618,6 @@ describe("Undo of what was written from the website", () => {
   });
 });
 
-// Asking tries it once more, because it is lost when the text takes its place.
 describe("the user's own text that could not be saved when the website is asked for", () => {
   const MINE = "Reminds everyone.";
 
@@ -738,7 +732,6 @@ describe("the note about what was written from the website", () => {
   });
 });
 
-// It starts the paid build of the whole profile and its searches.
 describe("the first description", () => {
   it("is never sent by typing, waiting, leaving the field or hiding the tab", async () => {
     const api = openSettings({ product: UNDESCRIBED });
@@ -835,7 +828,6 @@ describe("the first description", () => {
   });
 });
 
-// What was typed was never meant to be sent without the button.
 describe("the first description, when somebody else saves one meanwhile", () => {
   const MINE = "Reminds late";
   const THEIRS = "Reminds late payers for small studios.";

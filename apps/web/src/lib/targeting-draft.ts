@@ -33,7 +33,6 @@ export type TargetingField = (typeof targetingFields)[number];
 
 export type Targeting = Required<Pick<UpdateProductBody, TargetingField>>;
 
-// Who to look for: the lists that a suggestion fills.
 export type Targets = Pick<Targeting, (typeof targetFields)[number]>;
 
 export type TargetingChanges = Partial<Targeting>;
@@ -54,9 +53,7 @@ const typedFields = ["exclusions", "keywords", "targetTitles"] as const;
 export type TypedField = (typeof typedFields)[number];
 
 interface DraftedLists {
-  // The stored lists as the person saw them when they changed their own.
   before: Readonly<TargetingChanges>;
-  // What was stored then, for a list changed during a save that stored more than the person saw.
   storedBefore: Readonly<TargetingChanges>;
   values: Readonly<TargetingChanges>;
 }
@@ -108,8 +105,6 @@ export function hasTargets(targets: Targets): boolean {
   return targetFields.some((field) => targets[field].length > 0);
 }
 
-// The person's change of one list on top of `theirs`, or only their own list, with the reason,
-// when that is too much.
 function draftedList<Field extends TargetingField>(
   field: Field,
   theirs: Targeting[Field],
@@ -195,7 +190,6 @@ function problemOf(field: TypedField, text: string, targeting: Targeting): strin
   return rest === "" ? null : notice;
 }
 
-// Why the fields can't be saved as they are.
 export function targetingProblem(
   product: ProductDto | null,
   draft: TargetingDraft,
@@ -239,7 +233,6 @@ export function withChanges(
   const before: TargetingChanges = { ...draft.before };
   const storedBefore: TargetingChanges = { ...draft.storedBefore };
 
-  // What found no room is not on the person's screen, and must not pass for something they removed.
   const see = <Field extends TargetingField>(field: Field) => {
     if (draftedList(field, stored[field], draft).problem === null) {
       before[field] = stored[field];
@@ -296,7 +289,6 @@ export function withoutSaved(
   const storedBefore: TargetingChanges = { ...draft.storedBefore };
   const typed = { ...draft.typed };
 
-  // A list changed while it was being saved was made from the saved one.
   const startFromSaved = <Field extends TargetingField>(field: Field) => {
     const seen: Targeting[Field] | undefined = before[field];
 

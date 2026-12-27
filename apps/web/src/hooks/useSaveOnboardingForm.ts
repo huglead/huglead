@@ -21,8 +21,6 @@ interface SaveOnboardingForm<Field extends WrittenList> {
   save: (values: UpdateProductBody & WrittenLists<Field>) => Promise<ListProblem<Field>[]>;
 }
 
-// Saves a step's form, whose lists keep what others changed since the person began to edit them.
-// Nothing is saved when it resolves to problems.
 export function useSaveOnboardingForm<Field extends WrittenList>({
   before,
   fields,
@@ -31,7 +29,6 @@ export function useSaveOnboardingForm<Field extends WrittenList>({
   const { isPending: isSaving, mutateAsync: updateProduct } = useUpdateProduct();
 
   const save = async (values: UpdateProductBody & WrittenLists<Field>) => {
-    // What the page hears of while this save waits for its turn is not something the person removed.
     const startedFrom = before.current;
     let problems: ListProblem<Field>[] = [];
 

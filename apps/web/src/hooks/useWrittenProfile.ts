@@ -12,7 +12,6 @@ import { useProfileDraft } from "./useProfileDraft";
 import { useSuggestedFields, type FieldSavers } from "./useSuggestedFields";
 
 interface WrittenProfileOptions {
-  // Without a description it waits for a button, also when somebody else gives it one meanwhile.
   isDescribed: boolean;
   organizationId: string;
   savers: FieldSavers<DraftedFields>;
@@ -23,11 +22,9 @@ interface WrittenProfile {
   refusal: ProfileDraftRefusal | null;
   undo: (() => void) | null;
   write: () => void;
-  // What was written and what became of it, or null while there is none.
   written: { draft: WrittenDraft; outcome: SuggestionOutcome } | null;
 }
 
-// Writes the profile from the website. It takes the place of what is there when the user asks.
 export function useWrittenProfile({
   isDescribed,
   organizationId,
@@ -55,7 +52,6 @@ export function useWrittenProfile({
       socialProof: socialProof.saved,
     };
 
-    // A change that couldn't be saved is not written over, so it gets one more try.
     void finishSaves();
     mutate(
       { description: description.value.trim() === "" ? null : description.value },

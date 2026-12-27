@@ -99,7 +99,6 @@ function website(): HTMLInputElement {
 async function typeSlug(slug: string): Promise<void> {
   typeInto(labelledInput("Slug"), slug);
   await wait(time.ONE_SECOND);
-  // The page asks whether the slug is free only once it shows that the typing is over.
   await wait(0);
 }
 

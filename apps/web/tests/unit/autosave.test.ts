@@ -99,7 +99,6 @@ function openField({
     leave: () => field.leave(),
     leavePage: close,
     onFailedAfterLeaving,
-    // Others stored something, or nothing, and with it the reason to hold a value is gone.
     release: (stored = savedValue) => {
       latest = stored;
       input = { ...input, isHeld: false };
@@ -740,7 +739,6 @@ describe("a held value, once there is no reason to hold it any more", () => {
           for (const [index, taken] of happenings.entries()) {
             const isTaken = field.suggestion() === "taken";
 
-            // The page offers one or the other.
             if (taken.kind === "suggest") {
               if (!isTaken) {
                 field.suggest(`written ${String(index)}`, typed, true);
@@ -1131,7 +1129,6 @@ describe("leaving the page", () => {
     await wait(0);
     await request(0).fail(REFUSED);
 
-    // The question takes the focus out of the field.
     leaveOnceSure(open);
     field.leave();
     await wait(0);

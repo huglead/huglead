@@ -7,12 +7,10 @@ import { useAutosave, type Autosave, type UseAutosaveInput } from "./useAutosave
 import { SAVE_FAILED_TEXTS } from "./useProductForm";
 import { useUpdateProduct } from "./useUpdateProduct";
 
-// A list passes its `merge` from `productListMerges`, and then keeps what others add to it.
 interface ProductFieldOptions<T> extends Pick<
   UseAutosaveInput<T>,
   "isHeld" | "merge" | "page" | "validate" | "waitMs"
 > {
-  // The text for a failure that this field knows more about, or null for `failedText`.
   explain?: (err: unknown) => string | null;
   failedText: string;
   organizationId: string;

@@ -11,7 +11,6 @@ const READY_LEAD = "Robin Vale";
 const WRITTEN_BY_HUGLEAD = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 const TEMPLATE = "Seeded product does this. How do you handle it today?";
 
-// A person holds the button for a moment, and the focus moves before the click.
 const PRESS_MS = 90;
 
 async function openMessageSettings(page: Page, slug: string): Promise<void> {

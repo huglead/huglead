@@ -43,7 +43,6 @@ export const organizationProductKeywordsWithoutRoomHandler: RouteHandler<
   const { organizationId } = c.req.valid("param");
   await requirePaidOrganizationActionOf("readProduct", organizationId, requireUser(c).id);
   const product = await repositories.product.findByOrganizationId(organizationId);
-  // While a change waits, the searches still follow the targeting from before it.
   const isKnown = product?.status === "ready" && (await targetingSessionStart(product.id)) === null;
   const data = isKnown
     ? await keywordsWithoutRoom(

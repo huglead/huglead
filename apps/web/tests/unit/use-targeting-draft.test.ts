@@ -265,7 +265,6 @@ describe("useTargetingDraft", () => {
 });
 
 describe("an agent who changes the same lists after the page last heard of them", () => {
-  // Per list: what both know, and then what the person and the agent add.
   const LISTS: Record<keyof Targeting, [UpdateProductBody, UpdateProductBody, UpdateProductBody]> =
     {
       competitors: [

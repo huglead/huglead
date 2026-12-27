@@ -66,7 +66,6 @@ function Page({ label }: Readonly<PageProps>) {
   return product === null ? null : PRODUCT_FIELDS[label]?.(product);
 }
 
-// Opens the page of a field, and tells how many saves it has sent.
 function openPageOf(label: string): () => number {
   if (label === "Display name") {
     vi.mocked(updateUser).mockResolvedValue({ data: null, error: null } as Awaited<
@@ -126,7 +125,6 @@ describe.each(LABELS)("leaving %s", (label) => {
   });
 });
 
-// A list also saves each row that is left, so its label is one more way to leave a row.
 describe.each(LABELS.filter((label) => label !== PAIN_POINTS))("the label of %s", (label) => {
   it("only passes the focus on, so a click on it is not leaving", async () => {
     const saves = openPageOf(label);

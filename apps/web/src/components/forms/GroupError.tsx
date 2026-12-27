@@ -7,7 +7,6 @@ interface GroupErrorProps {
   id?: string;
 }
 
-// Why the choices of a `LabeledGroup` are not saved.
 export function GroupError({ action, children, id }: Readonly<GroupErrorProps>) {
   if (children === undefined) {
     return null;

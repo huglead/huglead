@@ -1,7 +1,5 @@
 import { time } from "./time.constant.js";
 
-// Searches follow a change of the targeting once nobody has edited the product for the quiet time,
-// or after the longest wait at the latest.
 export const targetingWait = {
   LONGEST_MS: time.TEN_MINUTES,
   QUIET_MS: time.TWO_MINUTES,

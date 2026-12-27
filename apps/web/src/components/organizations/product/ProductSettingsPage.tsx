@@ -67,7 +67,6 @@ export function ProductSettingsPage({
     );
   }
 
-  // An agent may start a build at any time, which must not take an edit off the screen.
   if (product.status === "building" && !hasUnsavedEdits) {
     return (
       <AppPage capped title={title} titleInfo={titleInfo}>

@@ -16,7 +16,6 @@ const TITLE = "Choose who Huglead looks for";
 interface TargetingSuggestionPanelProps {
   isAsking: boolean;
   isProfileWritten: boolean;
-  // What became of a suggestion.
   note: string | null;
   onAsk: () => void;
   onUndo: (() => void) | null;

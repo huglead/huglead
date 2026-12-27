@@ -216,7 +216,6 @@ export async function gradeSignalsJob(
     return undefined;
   }
 
-  // Two copies of a message that waited are due at the same moment, and both would pay.
   await runClaimed(`engine:grade:${hashOf([productId, signalIds])}`, message, async () =>
     gradePosts(product, signalIds),
   );

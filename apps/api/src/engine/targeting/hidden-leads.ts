@@ -22,8 +22,6 @@ async function mismatchesOf(
   );
 }
 
-// By the targeting the searches follow, also after a wait: undoing a change that passes by starts
-// nothing that would bring the lead back.
 async function isMismatchNow(lead: LeadWithContext): Promise<boolean> {
   const product = await findSettledProduct(lead.productId);
   return product !== null && (await mismatchesOf([lead], product)).size > 0;

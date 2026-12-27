@@ -275,7 +275,6 @@ describe("withoutSaved", () => {
       ...STORED,
       targetIndustries,
     });
-    // The person picks one after another list, or none, was sent. An agent had stored Legal.
     const shownAfter = (wanted: TargetingDraft, seen: Targeting, answer: Targeting) => {
       const picked = withChanges(wanted, { targetIndustries: ["Education"] }, seen);
       return withoutSaved(picked, wanted, FIELDS, answer);

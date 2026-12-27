@@ -1,5 +1,4 @@
 interface ListSave {
-  // What the person wants, of what is stored right before the save, and what is sent for it.
   mine: readonly string[];
   stored: readonly string[];
   value: readonly string[];
@@ -9,22 +8,15 @@ function isSame(left: readonly string[], right: readonly string[]): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-// Follows what a person and another editor do to one list, and tells which of their changes a save
-// would undo. With `hasAll` an empty list means "All".
 export function watchTwoEditors(start: readonly string[], hasAll: boolean) {
   const added = new Set(start);
   const removed = new Set<string>();
   const byMe = new Set<string>();
   const wrong: string[] = [];
-  // Entries that the rules of "All" keep or give up, whatever the two editors did to them.
   const open = new Set<string>();
-  // What the other editor chose when the stored list was "All", until the person sees it. When the
-  // person chooses something too, only that holds.
   const chosenFromAll = new Set<string>();
   let wasAll = false;
 
-  // Each side removed what the other kept: the person's list stays, as `mine` for what the page
-  // knows as `stored`.
   const hear = (mine: readonly string[], stored: readonly string[]) => {
     if (
       hasAll &&
@@ -45,7 +37,6 @@ export function watchTwoEditors(start: readonly string[], hasAll: boolean) {
         chosenFromAll.add(entry);
       }
     },
-    // For a page that merges as soon as it hears of a stored list, which can be older by then.
     hear,
     isMine: (entry: string) => byMe.has(entry),
     left: (stored: readonly string[]) =>
@@ -76,7 +67,6 @@ export function watchTwoEditors(start: readonly string[], hasAll: boolean) {
 
       dropped.forEach((entry) => open.add(entry));
     },
-    // Call it after every step.
     see: (shown: readonly string[], stored: readonly string[]) => {
       hear(shown, stored);
 

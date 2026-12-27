@@ -12,9 +12,6 @@ interface TypedText {
   text: string;
 }
 
-// What is typed next to a list that saves itself. It is no value yet, so it is never saved while it
-// is being typed. `ChipField` adds it when the user leaves the field, and this when they leave the
-// page. Text that can't be added is asked about.
 export function useTypedText(
   {
     change,
@@ -37,7 +34,6 @@ export function useTypedText(
     return finish();
   });
 
-  // Whoever was asked, and left, has given up what is not saved.
   const leavePage = useEffectEvent(() => {
     if (isAddable && rest === "" && error === null) {
       void save();

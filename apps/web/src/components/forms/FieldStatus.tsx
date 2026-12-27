@@ -13,7 +13,6 @@ export interface FieldProblem {
 interface FieldStatusProps {
   id: string;
   isFull: boolean;
-  // Another reason that names the limit is shown.
   isLimitExplained?: boolean;
   limitId: string;
   maxItems: number;

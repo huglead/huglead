@@ -32,7 +32,6 @@ const FRAME: AppFrame = {
   toggleShortcut: undefined,
 };
 
-// A whole settings page of an organization, on an api that stores what it is sent. With fake timers.
 export async function openSettingsPage(
   page: ComponentType,
   product: ProductDto,

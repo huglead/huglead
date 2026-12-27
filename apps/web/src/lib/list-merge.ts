@@ -4,22 +4,16 @@ import { valueKey } from "./typed-values";
 export type ListEdit<Row> = Omit<Edit<readonly Row[]>, "storedBefore">;
 
 export interface RowRules<Row> {
-  // The person's row wins over whatever others did to it, and all of theirs come first.
-  // Otherwise the stored list leads, and the person's new entries follow it.
   isMineFirst?: boolean;
   isRepeat: (row: Row, among: readonly Row[]) => boolean;
   isUnchanged: (left: Row, right: Row) => boolean;
-  // Where in `now` each row of `before` is, by index and one to one. A row that is gone is left out.
   match: (before: readonly Row[], now: readonly Row[]) => ReadonlyMap<number, number>;
 }
 
 export interface TextListRules {
-  // Only somebody's choice empties it, never the merge of two filled lists.
   isKeptFilled?: boolean;
   itemsName: string;
   maxItems: number;
-  // What there is to choose from, when choosing none of it means "All": a choice of its own, never
-  // entries that were removed. Another editor can also store every option, which means the same.
   options?: readonly string[];
 }
 
@@ -89,7 +83,6 @@ export function mergedRows<Row>(
     return isMineFirst ? hold(row) : now && { ...now, row };
   });
 
-  // Somebody may have moved a row to a company that the person added: theirs then stays as it was.
   const nextRepeat = () =>
     kept.findIndex((now) => now && now.place < theirs.length && isRepeat(now.row, held));
 
@@ -97,7 +90,6 @@ export function mergedRows<Row>(
     kept.splice(index, 1, ...mine.slice(index, index + 1).map(hold));
   }
 
-  // What both sides added is in both parts, as the same object, and counts once.
   const merged = [
     ...new Set([
       ...kept.filter((now) => now !== undefined),

@@ -7,7 +7,6 @@ export const MAX_SIGNALS_PER_GRADE = 20;
 
 const IdSchema = z.string().min(1);
 
-// When the first wait began that this job sat out in the queue.
 const WaitedForSchema = z.iso.datetime().optional();
 
 export const TargetingSchema = ProductSchema.pick({

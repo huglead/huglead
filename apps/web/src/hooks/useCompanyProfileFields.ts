@@ -34,8 +34,6 @@ export function useCompanyProfileFields(
     drafted: {
       description: useProductField<string>({
         ...shared,
-        // The first description starts the paid build of the whole profile and its searches. While
-        // that runs, another one is refused, or starts it again when it is stuck.
         isHeld: product.status === "needs_description" || product.status === "building",
         read: (stored) => stored.description ?? "",
         toChanges: (text) => ({ description: text || null }),

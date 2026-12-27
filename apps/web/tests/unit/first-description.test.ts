@@ -62,9 +62,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// The whole page, on an api that builds the profile once a paying organization describes itself.
 async function openProfile(product = UNDESCRIBED, isLapsed = false) {
-  // An answer that is lost comes after the save, a failure in its place.
   const net = { failures: 0, lostAnswers: 0, readMs: 0, saveMs: 0, writeMs: 0 };
   let { status } = product;
   let builds = 0;
@@ -112,7 +110,6 @@ async function openProfile(product = UNDESCRIBED, isLapsed = false) {
 
   return {
     builds: () => builds,
-    // Every description that was sent, also in vain.
     descriptions: () =>
       api
         .saves()
@@ -122,7 +119,6 @@ async function openProfile(product = UNDESCRIBED, isLapsed = false) {
     setStatus: (next: ProductDto["status"]) => {
       status = next;
     },
-    // The page hears of it with its next poll.
     storeElsewhere: (description: string | null, next: ProductDto["status"]) => {
       api.editElsewhere({ description });
       status = next;
@@ -145,7 +141,6 @@ function field(id = "company-description"): HTMLInputElement | HTMLTextAreaEleme
 
 async function press(name: string): Promise<void> {
   await clickWithMouse(buttonNamed(name));
-  // Every request takes a timer of its own.
   await wait(1);
 }
 
@@ -187,14 +182,12 @@ beforeEach(() => {
 
 afterEach(async () => {
   unmountAll();
-  // The next test waits for its turn behind a save that is still on its way.
   await wait(LONG);
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
-// It starts the paid build, so the press that failed is not a yes to a later try.
 describe("a first description whose button failed", () => {
   it.each<[string, () => Promise<unknown>]>([
     ["waiting", () => wait(LONG)],
@@ -332,7 +325,6 @@ describe("a first description whose button failed", () => {
   });
 });
 
-// The api refuses every save then.
 describe("a description that is sent while the profile is being written", () => {
   const BUILDING = "Your description isn't saved yet. Huglead is writing your profile";
   const REFUSED = "Your changes are still here";
@@ -372,7 +364,6 @@ describe("a description that is sent while the profile is being written", () => 
   });
 });
 
-// Undo puts it back, and from then on it is the user's own again.
 describe("a first description that was typed before the website was asked", () => {
   it.each<[string, (profile: Profile) => Promise<void>]>([
     [
@@ -421,7 +412,6 @@ describe("a first description that was typed before the website was asked", () =
   });
 });
 
-// The build runs on the written text then, and Undo comes too late to stop it.
 describe("Undo while the written description is on its way", () => {
   async function undoTooLate(typed: string): Promise<Profile> {
     const profile = await openProfile();
@@ -599,7 +589,6 @@ describe("a text whose save fails while the website is asked", () => {
   });
 });
 
-// Only what changed after the click stays, and is said to have changed meanwhile.
 describe("somebody else's description that was on the page when the website is asked", () => {
   it("makes way when the user had emptied the field, and Undo brings it back", async () => {
     const profile = await openProfile(READY);
@@ -646,7 +635,6 @@ describe("somebody else's description that was on the page when the website is a
     expect(profile.stored()).toBe(DRAFT.description);
   });
 
-  // On a phone the click comes right after the tap, before the field counts as left.
   it("makes way when the user is still in the field, which does not show it yet", async () => {
     const profile = await openProfile(READY);
     typeInto(field(), MINE);

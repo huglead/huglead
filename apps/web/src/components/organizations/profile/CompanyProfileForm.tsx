@@ -38,7 +38,6 @@ export function CompanyProfileForm({
     (isDescribed || description.isOvertaken);
   const startsWithDescription = !isDescribed && !isUnsent;
 
-  // Once the build runs, the other fields can't be saved, so they go first.
   const handleStart = () => {
     if (description.isHeld) {
       void finishSaves();
@@ -46,7 +45,6 @@ export function CompanyProfileForm({
     }
   };
 
-  // The buttons go with the note, so the focus moves to the field first.
   const handleSaveMine = () => {
     descriptionRef.current?.focus();
     description.submit();

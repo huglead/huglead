@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 interface AccountSectionProps {
   children: ReactNode;
   description?: ReactNode;
-  // For the one field of the section.
   status?: ReactNode;
   title: string;
   wide?: boolean;

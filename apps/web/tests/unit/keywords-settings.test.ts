@@ -26,8 +26,6 @@ const IDEAS = "POST keyword-suggestions";
 const ROOM = "GET keywords-without-room";
 const SAVE = "PATCH product";
 const CHOICE_MS = time.ONE_SECOND;
-// The searches follow a change 2 minutes after the last one, and 10 minutes after the first at the
-// latest, and need a moment to start.
 const QUIET_MS = 2 * time.ONE_MINUTE;
 const LONGEST_MS = 10 * time.ONE_MINUTE;
 const STARTING_MS = 15 * time.ONE_SECOND;

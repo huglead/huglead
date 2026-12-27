@@ -16,7 +16,6 @@ vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
-// The page hears of a change with the next poll, and React shows it right after.
 const POLL_MS = 5 * time.ONE_SECOND + 1;
 const HALF_SECOND_MS = time.ONE_SECOND / 2;
 

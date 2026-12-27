@@ -5,7 +5,6 @@ interface SingleFieldSectionProps {
   children: ReactNode;
   description: string;
   ref?: Ref<HTMLDivElement>;
-  // How the field saves: its own label, where that would stand, is hidden.
   status?: ReactNode;
   title: string;
 }

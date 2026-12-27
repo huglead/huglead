@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// A dialog closes at once.
 // @vitest-environment-options {"settings":{"device":{"prefersReducedMotion":"reduce"}}}
 import { time } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
@@ -30,7 +29,6 @@ vi.mock("../../src/env/client", () => ({
 const SAVE = "PATCH product";
 const SEARCH = "GET companies";
 const LONG_MS = 30 * time.ONE_SECOND;
-// The page hears of a change with the next poll, and React shows it right after.
 const POLL_MS = 5 * time.ONE_SECOND + 1;
 
 const LINKED: Competitor = {
@@ -200,7 +198,6 @@ describe("Competitors", () => {
     api.editElsewhere({ competitors: [UNLINKED] });
     await leaveDialog("Add");
     await wait(POLL_MS);
-    // The agent's Initech and the user's are one company, and the agent's removal of Globex stays.
     expect(api.stored()?.competitors.map(({ name }) => name)).toEqual(["Initech"]);
 
     await add("Hooli");
