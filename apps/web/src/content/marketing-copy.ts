@@ -19,7 +19,7 @@ export const LOGIN_CTA_LABEL = "Log in";
 
 export const LANDING_COPY = {
   connectLabel: "Connect Huglead",
-  findLeadsLabel: "Find my first leads",
+  findLeadsLabel: "Find my leads",
   loginLabel: "Sign in",
   poweredByLabel: "Powered by",
   poweredByName: "Context.dev",
@@ -32,7 +32,7 @@ export type LandingPortrait = "bakery" | "greg" | "megan" | "rachel";
 
 export const LANDING_HERO = {
   description:
-    "Huglead reads social media and the news to find them, then drafts a message for you to send. For founders who do their own sales.",
+    "Huglead reads social media and the news to find them, then drafts a message for you to send. For any team that sells.",
 } as const;
 
 export const LANDING_EXAMPLE = {
