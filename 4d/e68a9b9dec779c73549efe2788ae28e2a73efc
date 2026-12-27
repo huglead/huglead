@@ -1,0 +1,33 @@
+apps/web/src/components/leads/LeadMessage.tsx
+  s_c8ce0f90135e56::t_121efa7cc30a2e 8,11,19-21,43-45,52-72,82,85,89,94,100,110-116
+apps/web/src/components/leads/LeadMessages.tsx
+  s_c8ce0f90135e56::t_50e1b632c5465d 6,20,92-96,118-123
+apps/web/src/components/leads/SentQuestion.tsx
+  s_c8ce0f90135e56::t_330293e90e32df 1-57
+apps/web/src/lib/message-link.ts
+  s_c8ce0f90135e56::t_688742dd91309d 1-101
+apps/web/tests/leads.spec.ts
+  s_c8ce0f90135e56::t_0864e15d6a905b 16,18,165-183,185
+apps/web/tests/support/dom.ts
+  s_c8ce0f90135e56::t_d59d31322d7c3f 39-48,92,94-95
+apps/web/tests/unit/lead-panel.test.ts
+  s_c8ce0f90135e56::t_6c9bced289c737 20,34,65,111-114,156,172,339-523
+apps/web/tests/unit/message-link.test.ts
+  s_c8ce0f90135e56::t_a4766f2da79caa 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4de68a9b9dec779c73549efe2788ae28e2a73efc",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
