@@ -1,0 +1,73 @@
+apps/api/src/lib/web/ssrf.ts
+  s_c8ce0f90135e56::t_c58d6eb16b023a 1
+apps/api/src/services/message-style.service.ts
+  s_c8ce0f90135e56::t_99d3eda0b3b976 33-34,186,193-208,210
+apps/api/tests/integration/organization-message-style.test.ts
+  s_c8ce0f90135e56::t_2df7d9b15c6958 244-309
+apps/api/tests/unit/lib/web/ssrf-cidr-differential.test.ts
+  s_c8ce0f90135e56::t_445961bbc5be54 4,11,13,15-16
+apps/api/tests/unit/lib/web/ssrf.test.ts
+  s_c8ce0f90135e56::t_dcfda41ef925de 1,12,325-376
+apps/web/src/components/organizations/OrganizationWebsiteForm.tsx
+  s_c8ce0f90135e56::t_858da5b090f639 5,8,23-30,45
+apps/web/src/hooks/useAutosave.ts
+  s_c8ce0f90135e56::t_0277c27500c782 25,70
+apps/web/src/hooks/useMessageStyle.ts
+  s_c8ce0f90135e56::t_8b873b58a8a54e 3,6,14-15,17,19,27,32-43
+apps/web/src/hooks/useMessageStyleForm.ts
+  s_c8ce0f90135e56::t_b1283313f62506 9,11-16,20,26,29,44,47,49,51-62,66-75,77-78,80,82,89,91,94-95,97,99,103
+apps/web/src/hooks/useOnboardingForms.ts
+  s_c8ce0f90135e56::t_b1ba4ab576ca50 10,76,80-84
+apps/web/src/hooks/useSaveMessageStyle.ts
+  s_c8ce0f90135e56::t_cd5ffea938e26e 9-13,18-33,38,41,46-49
+apps/web/src/lib/autosave.ts
+  s_c8ce0f90135e56::t_483932bd28b42b 39-40,46,228,312,505,519,521,577-586
+apps/web/src/lib/message-style.ts
+  s_c8ce0f90135e56::t_e64fbdbeb6f51d 1-2,4,9-13,32-36,39-40,43-50,61-63,66-71,81-150
+apps/web/tests/unit/message-style-form.test.ts
+  s_c8ce0f90135e56::t_3c8833c16105aa 4,6,21,83-90,92-99,109-116,121-123,139,239-244,259,280,295,348,368,411,429,449,469,506,538-584,616,645,712,724-884
+apps/web/tests/unit/message-style.test.ts
+  s_c8ce0f90135e56::t_4aaba5eaa10b28 5,8,10,12-14,18,32-39,44-46,51-104,106-157
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  s_c8ce0f90135e56::t_a9ed5da98c001e 2,13,26,361-363,462-506
+apps/web/tests/unit/organization-name-slug-form.test.ts
+  s_c8ce0f90135e56::t_95b666eadbbd3d 169-229
+apps/web/tests/unit/use-onboarding-forms.test.ts
+  s_c8ce0f90135e56::t_113d65f1335b8a 82-96
+packages/db/src/repositories/message-template.repository.ts
+  s_c8ce0f90135e56::t_b6dfcaf94dd9cf 11,95
+packages/db/tests/repositories/message-template.repository.test.ts
+  s_c8ce0f90135e56::t_d5a2af93216e1f 84-99
+packages/shared/src/utils/index.ts
+  s_c8ce0f90135e56::t_de9a3ba5490886 39,57
+packages/shared/src/utils/own-account.util.ts
+  s_c8ce0f90135e56::t_e582bbb1d0d8d6 5,13-14,46-58
+packages/shared/src/utils/private-ipv4.util.ts
+  s_c8ce0f90135e56::t_8b3d2384a988d8 1-80
+packages/shared/src/validators/index.ts
+  s_c8ce0f90135e56::t_682f75172e7dd8 28
+packages/shared/src/validators/message-style.validator.ts
+  s_c8ce0f90135e56::t_07aeeeeaab0778 24-28,33-38,44,46
+packages/shared/tests/utils/message-template.util.test.ts
+  s_c8ce0f90135e56::t_3f6e427970d1f8 10-13,101-116
+packages/shared/tests/utils/own-account.util.test.ts
+  s_c8ce0f90135e56::t_18c075f9d71e4b 4,92-123
+packages/shared/tests/utils/private-ipv4.util.test.ts
+  s_c8ce0f90135e56::t_c094e316e46455 1-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "299cf525bfdc19aa941969b140b2155139c0e626",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
