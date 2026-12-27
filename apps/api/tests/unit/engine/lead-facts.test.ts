@@ -88,7 +88,7 @@ describe("who a lead is", () => {
     });
 
     expect(shownNameOf(lead)).toBe("@robin");
-    expect(leadPositionOf(lead)).toBe("Runs a studio");
+    expect(leadPositionOf(lead, undefined)).toBe("Runs a studio");
     expect(profileUrlOf(lead)).toBeNull();
     expect(shownNameOf({ ...lead, editedName: "Robin Typed" })).toBe("Robin Typed");
     expect(profileUrlOf({ ...lead, personKey: "https://forum.example/robin" })).toBe(
@@ -102,15 +102,41 @@ describe("who a lead is", () => {
       topSignal: newStoredSignal({ authorHeadline: "Head of Growth at Tern" }),
     });
     const jobAndCompany = (shown: typeof lead) => [
-      leadPositionOf(shown),
+      leadPositionOf(shown, undefined),
       leadCompanyOf(shown, undefined),
     ];
 
     expect(jobAndCompany(lead)).toEqual(["Founder", "Orbit"]);
     expect(jobAndCompany({ ...lead, person: null })).toEqual(["Head of Growth", "Tern"]);
-    expect(shownRoleOf({ ...lead, editedCompany: "Orbit, Inc." })).toBe("Founder");
-    expect(shownRoleOf({ ...lead, editedCompany: "Quill" })).toBeNull();
-    expect(shownRoleOf({ ...lead, editedPosition: "Owner" })).toBe("Owner");
+    expect(shownRoleOf({ ...lead, editedCompany: "Orbit, Inc." }, undefined)).toBe("Founder");
+    expect(shownRoleOf({ ...lead, editedCompany: "Quill" }, undefined)).toBeNull();
+    expect(shownRoleOf({ ...lead, editedPosition: "Owner" }, undefined)).toBe("Owner");
+  });
+
+  it("leaves out a position that only repeats the company, unless somebody typed it", () => {
+    const orbit = { company: "Orbit", role: "Orbit, Inc." };
+    const lead = newLead({ person: newPerson(orbit) });
+    const headline = "Founder of Orbit";
+    const positionOf = (changes: Partial<typeof lead>) =>
+      leadPositionOf({ ...lead, ...changes }, undefined);
+
+    expect(shownPersonOf(lead)).toMatchObject({ company: "Orbit", role: null });
+    expect(positionOf({})).toBeNull();
+    expect(positionOf({ person: newPerson({ ...orbit, headline }) })).toBe("Founder");
+    expect(positionOf({ person: newPerson({ company: "Orbit", headline: "Orbit" }) })).toBeNull();
+    expect(positionOf({ editedPosition: "Orbit" })).toBe("Orbit");
+  });
+
+  it.each([
+    ["the post names", newStoredSignal({ companyName: "Orbit" }), undefined],
+    ["only the matched company names", newStoredSignal(), { name: "Orbit" }],
+  ])("leaves out a position that repeats the company %s", (_case, topSignal, company) => {
+    for (const repeated of [{ role: "Orbit" }, { headline: "Orbit" }]) {
+      const lead = newLead({ person: newPerson(repeated), topSignal });
+
+      expect(leadCompanyOf(lead, company)).toBe("Orbit");
+      expect(leadPositionOf(lead, company)).toBeNull();
+    }
   });
 
   it("reads a job on X from the post, whose line breaks the stored bio lacks", () => {
@@ -169,7 +195,7 @@ describe("who a lead is", () => {
         name: "Kim Comet",
       });
       expect(leadCompanyOf(linked, undefined)).toBeNull();
-      expect(leadPositionOf(linked)).toBeNull();
+      expect(leadPositionOf(linked, undefined)).toBeNull();
     }
 
     expect(shownPersonOf({ ...lead, editedLinkedinUrl: kim })).toMatchObject({

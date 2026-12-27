@@ -65,7 +65,7 @@ function typedDetailsOf(lead: LeadWithContext, body: EditLeadContactBody): Typed
     editedName: typedValue(body.name, { current: editedName, known: shownNameOf(own) }),
     editedPosition: typedValue(body.position, {
       current: editedPosition,
-      known: leadPositionOf(untyped),
+      known: leadPositionOf(untyped, undefined),
     }),
     editedXUrl: typedValue(addressOf(body.xUrl), { current: editedXUrl, known: xUrl }),
   };

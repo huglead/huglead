@@ -107,6 +107,14 @@ describe("companyDetailsOf", () => {
     expect(companyDetailsOf(lead, undefined)).toMatchObject({ name: "Orbit Labs", website: null });
   });
 
+  it("shows a stored description to its end", () => {
+    const description = "Orbit sells invented tools to small teams. ".repeat(12).trim();
+    const lead = { ...NO_PERSON, personKey: "company:orbit", topSignal: signalOf() };
+    const orbit = company("orbit", { description, name: "Orbit" });
+
+    expect(companyDetailsOf(lead, orbit)?.description).toBe(description);
+  });
+
   it("shows a company only when a source or a member named it, with links of that company alone", async () => {
     const names = ["Orbit", "Nova", "Vega"] as const;
     const slugs = names.map((name) => name.toLowerCase());

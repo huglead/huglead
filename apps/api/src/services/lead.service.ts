@@ -119,7 +119,7 @@ function toLeadHead(
     foundAt: lead.createdAt.toISOString(),
     name: leadTitleOf(lead, company),
     photoUrl: shownPersonOf(lead).avatarUrl,
-    role: leadPositionOf(lead),
+    role: leadPositionOf(lead, company),
     company: leadCompanyOf(lead, company),
     companyLogoUrl: company?.logoUrl ?? null,
     hasPerson: hasPerson(lead),

@@ -580,6 +580,27 @@ describe("list_leads on D1 (integration)", () => {
     });
   });
 
+  it("names a Reddit lead by the handle, then gives the bio unless it repeats the company", async () => {
+    const product = await seedSubscriber("acme");
+    const people = [{ headline: "Coffee first" }, { company: "Orbit", headline: "Orbit" }];
+
+    for (const [index, person] of people.entries()) {
+      const profileUrl = `https://reddit.com/user/robin_${String(index)}`;
+      await seedLead(product, {
+        lead: { ...READY, personKey: profileUrl, topScore: 90 - index },
+        person: { ...person, profileUrl },
+        signal: { authorHandle: `robin_${String(index)}`, authorProfileUrl: profileUrl },
+      });
+    }
+
+    await expect(listLeads(product)).resolves.toMatchObject({
+      leads: [
+        { person: { untrusted_text: "robin_0, Coffee first" } },
+        { person: { untrusted_text: "robin_1, Orbit" } },
+      ],
+    });
+  });
+
   it("describes a lead as far as it is known", async () => {
     const product = await seedSubscriber("acme");
     const headline = await seedLead(product, {

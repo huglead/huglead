@@ -16,7 +16,7 @@ import {
   linkedInMemberIdOf,
   plainHandle,
 } from "./person.js";
-import { cleanUntrustedField } from "./untrusted-text.js";
+import { cleanUntrustedDescription, cleanUntrustedField } from "./untrusted-text.js";
 import { parseWebUrl } from "./web-url.js";
 
 export const NO_PROFILES: LeadProfilesDto = { linkedin: null, reddit: null, x: null };
@@ -78,7 +78,7 @@ export function companyDetailsOf(
   return {
     name,
     logoUrl: company?.logoUrl ?? null,
-    description: cleanUntrustedField(company?.description),
+    description: cleanUntrustedDescription(company?.description),
     website: domain === null ? null : webHref(`https://${domain}`),
     linkedinUrl: webHref(company?.linkedinUrl),
     xUrl: webHref(company?.xUrl),

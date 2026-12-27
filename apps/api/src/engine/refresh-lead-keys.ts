@@ -17,7 +17,7 @@ async function refreshKeysOf(load: () => Promise<LeadWithContext[]>): Promise<vo
       const shown = {
         company: leadCompanyOf(lead, company),
         contact: leadTitleOf(lead, company),
-        position: leadPositionOf(lead),
+        position: leadPositionOf(lead, company),
       };
 
       return { id: lead.id, ...leadKeysOf(shown) };

@@ -1,7 +1,7 @@
 import type { CompanyBrand } from "@huglead/db";
 import { type Brand, type BrandImage, companyPageUrl, xHandleOf } from "../profile/competitors.js";
 import { countryOfField } from "../targeting/countries.js";
-import { cleanUntrustedField } from "../untrusted-text.js";
+import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
 import { parseWebUrl } from "../web-url.js";
 
 type BrandLogos = Pick<Brand, "favicon" | "icon" | "logo" | "logos">;
@@ -65,7 +65,7 @@ export function brandFactsOf({
 
   return {
     country: countryOfField(address?.country_code ?? null) ?? countryOfField(country) ?? country,
-    description: cleanUntrustedField(description),
+    description: cleanUntrustedDescription(description),
     industry: cleanUntrustedField(industries[0]?.industry),
     linkedinUrl: companyPageUrl(socials?.linkedin),
     location: locationOf(address),
