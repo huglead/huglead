@@ -17,7 +17,7 @@ interface ImageLimits {
   timeoutMs: number;
 }
 
-interface PublicImage {
+export interface PublicImage {
   body: Buffer;
   mediaType: AvatarMediaType;
 }
