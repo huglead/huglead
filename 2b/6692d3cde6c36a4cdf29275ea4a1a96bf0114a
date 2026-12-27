@@ -1,0 +1,35 @@
+apps/web/src/components/StatusDot.tsx
+  s_c8ce0f90135e56::t_247757a9d5529a 12-13,21,28
+apps/web/src/components/account/ConnectedAccountsSection.tsx
+  s_c8ce0f90135e56::t_f0c4d040ddf7f6 104
+apps/web/src/components/connect/ConnectAssistantSteps.tsx
+  s_c8ce0f90135e56::t_7db638896b14b9 30,34
+apps/web/src/components/organizations/OrganizationDeleteSection.tsx
+  s_c8ce0f90135e56::t_f7e5aadd578aca 71-72
+apps/web/src/components/organizations/accounts/SocialAccountFields.tsx
+  s_c8ce0f90135e56::t_844bb535fbb695 4,27
+apps/web/src/components/organizations/accounts/SocialAccountsPage.tsx
+  s_c8ce0f90135e56::t_ce792337268796 3,8-13,16-20
+apps/web/src/components/organizations/product/ProductSettingsForm.tsx
+  s_c8ce0f90135e56::t_05ef85e27f6283 3,46
+apps/web/src/lib/social-accounts-form.ts
+  s_c8ce0f90135e56::t_7f38468aecdd7c 34,41-42,52
+apps/web/tests/unit/social-accounts-settings.test.ts
+  s_c8ce0f90135e56::t_62612175bfc732 93-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b6692d3cde6c36a4cdf29275ea4a1a96bf0114a",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
