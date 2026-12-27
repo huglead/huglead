@@ -1,0 +1,23 @@
+package.json
+  s_c8ce0f90135e56::t_d2bdf4df2a5740 3
+packages/shared/src/changelog/2026-12-27-leads-page-upgrade.ts
+  s_c8ce0f90135e56::t_8867868dfdb0cb 1-18
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_b38b1edd78b2be 11,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41bca2760edc9c6f24d7fcfce21caa260d251dcc",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
