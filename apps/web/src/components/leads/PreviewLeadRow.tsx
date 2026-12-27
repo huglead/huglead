@@ -7,7 +7,7 @@ import { useKeepFocus } from "../../hooks/useKeepFocus";
 import { canReject } from "../../lib/changed-leads";
 import { sourceNames } from "../../lib/lead-labels";
 import { previewLeadSubtitle } from "../../lib/lead-preview";
-import { AccountAvatar } from "../account/AccountAvatar";
+import { LeadPhoto } from "./LeadPhoto";
 import { LeadStatusChip } from "./LeadStatusChip";
 import { RejectButton } from "./RejectButton";
 import { RejectionAnswer } from "./RejectionAnswer";
@@ -44,7 +44,7 @@ export function PreviewLeadRow({ lead, onChanged, organizationId }: Readonly<Pre
   return (
     <li className="flex flex-col gap-2.5 py-4 outline-none" ref={ref} tabIndex={-1}>
       <div className="flex gap-3">
-        <AccountAvatar className="size-9" image={null} name={name} shape="round" />
+        <LeadPhoto className="size-9" lead={lead} />
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-start gap-3">

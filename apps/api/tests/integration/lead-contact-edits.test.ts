@@ -20,7 +20,7 @@ import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { answerContact, answerNobody, PHOTO, seedReadyProduct } from "../helpers/lead-contacts.js";
-import { serveWriter, writes } from "../helpers/lead-writer.js";
+import { serveWriter, type WriterCall, writes } from "../helpers/lead-writer.js";
 import {
   type OrganizationRoster,
   removeSeededOrganizations,
@@ -537,6 +537,134 @@ describe("an email that is added to a lead with messages (integration)", () => {
 
     await call("POST", lead, "/opened", {});
     expect(sentJobs).toEqual([]);
+  });
+});
+
+describe("details that change while the first messages are written (integration)", () => {
+  const ONLY_A_HANDLE: LeadSeed = { lead: FROM_REDDIT.lead, signal: FROM_REDDIT.signal };
+  const FIRST_NAME: LeadSeed = {
+    ...FROM_LINKEDIN,
+    person: { name: "Robin", profileUrl: LINKEDIN_URL },
+    signal: { ...FROM_LINKEDIN.signal, authorName: "Robin" },
+  };
+  const BOTH = ["direct", "reply"];
+  const ALL = ["direct", "email", "reply"];
+
+  function writeAll(calls: readonly WriterCall[]): Promise<Response> | Response {
+    const input = calls.at(-1)?.input;
+    const name = input?.person.untrusted_name ?? null;
+    const greeting = name === null ? "Hi there" : `Hi ${name}`;
+    const messages = (input?.channels ?? []).map(({ channel }) => ({
+      channel,
+      subject: channel === "email" ? "Late payers" : "",
+      text: `${greeting}, late payers cost you evenings.`,
+    }));
+
+    return writes(messages)();
+  }
+
+  async function deliverDrafts(): Promise<void> {
+    await deliverJobs(sentJobs.splice(0).filter(({ type }) => type === "lead.draft"));
+  }
+
+  /** The panel tells the server that the lead was opened, also shortly after it changed. */
+  async function openWhile(lead: Owned, change: () => Promise<unknown>): Promise<WriterCall[]> {
+    const calls: WriterCall[] = serveWriter(
+      async () => {
+        await change();
+        await call("POST", lead, "/opened", {});
+        return writeAll(calls);
+      },
+      () => writeAll(calls),
+    );
+    await call("POST", lead, "/opened", {});
+    await deliverDrafts();
+    await deliverDrafts();
+
+    return calls;
+  }
+
+  function channelsOf(channels: ReadonlyArray<{ channel: string }>): string[] {
+    return channels.map(({ channel }) => channel).toSorted();
+  }
+
+  it.each([
+    { asked: [BOTH, BOTH], greeting: "Hi Robin Quill", typed: { name: TYPED.name } },
+    { asked: [BOTH, ["email"]], greeting: "Hi there", typed: { email: TYPED.email } },
+    { asked: [BOTH], greeting: "Hi there", typed: { company: TYPED.company } },
+    { asked: [BOTH], greeting: "Hi there", typed: { linkedinUrl: TYPED.linkedinUrl } },
+    { asked: [BOTH], greeting: "Hi there", typed: { position: TYPED.position } },
+    { asked: [BOTH], greeting: "Hi there", typed: { xUrl: TYPED.xUrl } },
+  ])("leave every message there without another opening: $typed", async (typing) => {
+    const { asked, greeting, typed } = typing;
+    await seedTemplates(product);
+    const lead = await seedLead(product, ONLY_A_HANDLE);
+
+    const calls = await openWhile(lead, async () => edit(lead, typed));
+
+    expect(calls.map(({ input }) => channelsOf(input.channels))).toEqual(asked);
+    const { draft, messages } = await read(lead);
+    expect(draft).toBeNull();
+    expect(channelsOf(messages)).toEqual([...new Set(asked.flat())].toSorted());
+    expect(messages.map(({ text }) => text.split(",")[0])).toEqual(messages.map(() => greeting));
+  });
+
+  it("leave every message there when the name was known in part", async () => {
+    await seedTemplates(product);
+    const lead = await seedLead(product, FIRST_NAME);
+
+    const calls = await openWhile(lead, async () => edit(lead, { name: "Robin Orbit" }));
+
+    expect(calls).toHaveLength(2);
+    const { draft, messages } = await read(lead);
+    expect(draft).toBeNull();
+    expect(channelsOf(messages)).toEqual(BOTH);
+  });
+
+  it("leave every message there when the typed name is the one that was found", async () => {
+    await seedTemplates(product);
+    answerContact();
+    const lead = await seedLead(product, FROM_REDDIT);
+    await find(lead, { linkedinUrl: LINKEDIN_URL });
+
+    const calls = await openWhile(lead, async () => edit(lead, { name: "Robin Orbit" }));
+
+    expect(calls).toHaveLength(2);
+    const { draft, messages } = await read(lead);
+    expect(draft).toBeNull();
+    expect(channelsOf(messages)).toEqual(ALL);
+  });
+
+  it("leave every message there when a search finds the email", async () => {
+    await seedTemplates(product);
+    answerContact();
+    const lead = await seedLead(product, FIRST_NAME);
+
+    const calls = await openWhile(lead, async () => find(lead, {}));
+
+    expect(calls.map(({ input }) => channelsOf(input.channels))).toEqual([BOTH, ["email"]]);
+    expect(channelsOf((await read(lead)).messages)).toEqual(ALL);
+  });
+
+  it("start no more drafts than a day allows, and then offer to try again", async () => {
+    await seedTemplates(product);
+    const lead = await seedLead(product, ONLY_A_HANDLE);
+    const names = ["Ada Quill", "Bea Quill", "Cleo Quill", "Dora Quill", "Edda Quill", "Fay Quill"];
+    const calls: WriterCall[] = serveWriter(
+      ...names.map((name) => async () => {
+        await edit(lead, { name });
+        return writeAll(calls);
+      }),
+    );
+    await call("POST", lead, "/opened", {});
+
+    for (const _ of names) {
+      await deliverDrafts();
+      await call("POST", lead, "/opened", {});
+    }
+
+    expect(calls).toHaveLength(5);
+    await expect(read(lead)).resolves.toMatchObject({ draft: "failed", messages: [] });
   });
 });
 

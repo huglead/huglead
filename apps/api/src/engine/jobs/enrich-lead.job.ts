@@ -20,6 +20,7 @@ import {
 } from "../person.js";
 import { previewConstants } from "../preview/constants.js";
 import { enqueuePreviewLeads } from "../preview/resume-paid-work.js";
+import { settlePreviewLead } from "../preview/settle-lead.js";
 import {
   BudgetRefusedError,
   currentUnpaidRun,
@@ -90,20 +91,22 @@ async function findEmployeeOnce(
 
 async function findProfile(lead: LeadWithContext): Promise<string | null> {
   const { person, personKey } = lead;
+  const isUnpaid = currentUnpaidRun() !== undefined;
+
+  if (isUnpaid && isRedditPerson(personKey)) {
+    // Reddit only has a picture to add, which a preview asks for once the lead is shown.
+    return null;
+  }
 
   if (person !== null) {
     return person.profileUrl;
   }
 
-  if (isPersonProfile(personKey)) {
+  if (isPersonProfile(personKey) || isRedditPerson(personKey)) {
     return personKey;
   }
 
-  if (currentUnpaidRun() === undefined) {
-    return isRedditPerson(personKey) ? personKey : null;
-  }
-
-  const companyDomain = employerToAsk(lead);
+  const companyDomain = isUnpaid ? employerToAsk(lead) : null;
   return companyDomain === null ? null : findEmployeeOnce(lead, companyDomain);
 }
 
@@ -187,8 +190,12 @@ async function addMissingFacts(lead: LeadWithContext): Promise<void> {
   }
 }
 
-async function markLookupEnded({ id: leadId }: LeadWithContext): Promise<void> {
-  await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { lookupEndedAt: new Date() });
+async function addPreviewPhoto(lead: LeadWithContext): Promise<void> {
+  const { personKey } = lead;
+
+  if (isRedditPerson(personKey)) {
+    await addPerson(lead, personKey);
+  }
 }
 
 async function markReady({ id: leadId, organizationId }: LeadWithContext): Promise<void> {
@@ -235,11 +242,6 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
   }
 
   const isUnpaid = currentUnpaidRun() !== undefined;
-
-  if (outcome === null && isUnpaid) {
-    await markLookupEnded(lead);
-  }
-
   const lookup = await lookUpEmployer(leadId);
 
   if (companyWaits < MAX_COMPANY_WAITS && (await mustWaitFor(lookup, lead))) {
@@ -256,12 +258,12 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
 
   await weighWithDetails(leadId);
 
-  if (!(await hideMismatch(leadId))) {
-    if (!isUnpaid) {
+  if (!isUnpaid) {
+    if (!(await hideMismatch(leadId))) {
       await markReady(lead);
     }
-  } else if (isUnpaid) {
-    await enqueuePreviewLeads(lead.productId);
+  } else if (await settlePreviewLead({ leadId, productId: lead.productId })) {
+    await addPreviewPhoto(lead);
   }
 }
 

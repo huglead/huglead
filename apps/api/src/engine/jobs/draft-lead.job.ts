@@ -3,7 +3,7 @@ import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
 import { reportMessage } from "../../lib/error-reporting.js";
 import { isBalanceRefusal } from "../balance-refusal.js";
 import { draftingConstants } from "../drafting/constants.js";
-import { isDrafting } from "../drafting/draft-request.js";
+import { isDrafting, requestLeftOut } from "../drafting/draft-request.js";
 import { hasNewerTemplate, prepareDraft, saveDraft } from "../drafting/draft.js";
 import { payForDraft } from "../drafting/paid-draft.js";
 import type { WrittenMessages } from "../drafting/write-messages.js";
@@ -67,7 +67,7 @@ async function writeDraft(lead: LeadWithContext): Promise<UnfinishedJob | undefi
 
   if (await hasNewerTemplate(draft)) {
     await enqueue({ type: "lead.draft", leadId: lead.id });
-  } else {
+  } else if (!(await requestLeftOut(lead))) {
     await endRequest(lead, "done");
   }
 

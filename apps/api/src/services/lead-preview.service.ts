@@ -11,6 +11,7 @@ import { isPlanningPreview, type LeadPreviewDto, type PreviewLeadDto } from "@hu
 import { engineConstants } from "../engine/constants.js";
 import { companiesOf, knownCompanyOf, namedEmployerOf } from "../engine/enrichment/company.js";
 import { hasProfileToFind } from "../engine/enrichment/lead-profile.js";
+import { isRedditPerson } from "../engine/person.js";
 import { previewConstants, previewStartOf } from "../engine/preview/constants.js";
 import {
   isBeingLookedUp,
@@ -42,13 +43,22 @@ function areDetailsKnown(
   company: Company | undefined,
   product: Product,
 ): boolean {
+  if (lead.lookupEndedAt !== null) {
+    return true;
+  }
+
   const { domain, id, linkedinUrl } = knownCompanyOf(lead);
   const hasKey = [domain, id, linkedinUrl].some((key) => key !== null);
   const hasCompany = hasKey || (hasTargets(product) && namedEmployerOf(lead) !== null);
-  const isPersonLookedUp =
-    lead.personId !== null || lead.lookupEndedAt !== null || !hasProfileToFind(lead);
+  const isPersonLookedUp = lead.personId !== null || !hasProfileToFind(lead);
 
   return isPersonLookedUp && (!hasCompany || company?.enrichedAt != null);
+}
+
+/** A lead never waits for its picture, but whoever shows it can ask again for a moment. */
+function isPhotoPending({ lead, listedAt }: PreviewLead, now: Date): boolean {
+  const isLookedUp = lead.personId !== null || !isRedditPerson(lead.personKey);
+  return isBeingLookedUp({ isLookedUp, listedAt }, now);
 }
 
 function isReasonKnown(
@@ -145,6 +155,7 @@ export class LeadPreviewService {
       leads: leads
         .filter((lead) => !lead.isMismatch && !isBeingLookedUp(lead, now))
         .map(toPreviewLeadDto),
+      photosPending: leads.some((lead) => isPhotoPending(lead, now)),
       posts: { found: counts.found, read: counts.graded },
       retryAt:
         status === "failed" && subscriptions.length === 0 ? previewEndsAt.toISOString() : null,

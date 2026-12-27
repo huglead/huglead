@@ -68,6 +68,7 @@ export function leadDetailsFixture(lead: Partial<LeadDetailsDto> = {}): LeadDeta
 export function leadPreviewFixture(preview: Partial<LeadPreviewDto> = {}): LeadPreviewDto {
   return {
     leads: [],
+    photosPending: false,
     posts: { found: 0, read: 0 },
     retryAt: null,
     searches: { done: 0, planning: false, sources: ["linkedin", "reddit", "x"], total: 9 },

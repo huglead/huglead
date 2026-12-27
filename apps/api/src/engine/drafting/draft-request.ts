@@ -114,3 +114,24 @@ export async function requestDraft(
   const isDue = tasks.length > 0 && (state === null || (state === "failed" && isRetry));
   return isDue ? startDraft(lead, isPreview) : true;
 }
+
+/**
+ * Goes on with what a finished draft left out: a lead that was changed while its messages were
+ * written can have refused them, or need one more. Answers false when nothing is left to write.
+ */
+export async function requestLeftOut({
+  draftFailedAt,
+  draftRequestedAt,
+  id,
+}: LeadWithContext): Promise<boolean> {
+  const lead = await repositories.lead.findById(id);
+  const product = lead === null ? null : await repositories.product.findById(lead.productId);
+
+  if (lead === null || (await dueDraftOf(lead, product)).tasks.length === 0) {
+    return false;
+  }
+
+  // The request takes the place of the finished one, so the panel keeps waiting for the message.
+  await startDraft({ ...lead, draftFailedAt, draftRequestedAt }, false);
+  return true;
+}

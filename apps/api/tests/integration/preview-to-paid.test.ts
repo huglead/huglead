@@ -36,7 +36,7 @@ import {
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
-import { LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "../helpers/person-lookups.js";
+import { LINKEDIN_URL, PEOPLE_ENRICH_URL, REDDIT_URL, X_URL } from "../helpers/person-lookups.js";
 import {
   costRows,
   endWhenStartedAgo,
@@ -44,6 +44,7 @@ import {
   seedUnpaid,
   subscribePaying,
 } from "../helpers/preview.js";
+import { SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -443,11 +444,18 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
     const lookups = answerFetch(PEOPLE_ENRICH_URL, () =>
       Response.json({ match: { status: "not_found" } }, { headers: { "X-Credits-Used": "20" } }),
     );
+    const photos = answerFetch(SCRAPE_URL, () =>
+      Response.json(
+        { parsed: { success: true, data: { user: {} } } },
+        { headers: { "X-Credits-Used": "1" } },
+      ),
+    );
     const leadIds = [];
 
     for (const [source, profileUrl] of [
       ["linkedin", LINKEDIN_URL],
       ["x", X_URL],
+      ["reddit", REDDIT_URL],
     ] as const) {
       const signal = { authorName: "Robin Orbit", authorProfileUrl: profileUrl, source };
       const { id } = await seedLead(product, { lead: { personKey: profileUrl }, signal });
@@ -456,6 +464,7 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     await deliverJobs(leadIds.map((leadId) => ({ type: "lead.enrich", leadId })));
     expect(lookups).toHaveLength(2);
+    expect(photos).toHaveLength(1);
     await subscribePaying(product.organizationId);
     sentJobs.length = 0;
     answerProfile();
@@ -465,7 +474,7 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
     });
     const spent = await costRows(product.id);
     const jobs = takeJobs("lead.enrich");
-    expect(jobs).toHaveLength(2);
+    expect(jobs).toHaveLength(3);
     sentJobs.length = 0;
 
     await deliverJobs(jobs);
@@ -474,6 +483,7 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
     await expect(costRows(product.id)).resolves.toEqual(spent);
     expect(sentJobs).toEqual([]);
     await expect(prisma.lead.findMany({ select: { status: true } })).resolves.toEqual([
+      { status: "ready" },
       { status: "ready" },
       { status: "ready" },
     ]);

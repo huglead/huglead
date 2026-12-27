@@ -75,6 +75,7 @@ export type PreviewLeadDto = z.infer<typeof PreviewLeadSchema>;
 export const LeadPreviewSchema = z.object({
   status: z.enum(["searching", "done", "failed"]),
   leads: z.array(PreviewLeadSchema),
+  photosPending: z.boolean(),
   posts: z.object({ found: z.int().nonnegative(), read: z.int().nonnegative() }),
   retryAt: z.iso.datetime().nullable(),
   searches: z.object({

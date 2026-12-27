@@ -20,6 +20,7 @@ import {
 } from "../helpers/person-lookups.js";
 import { answerImage, clearPages } from "../helpers/pinned-pages.js";
 import { previewTimes, seedUnpaid } from "../helpers/preview.js";
+import { SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockReportError: vi.fn(),
@@ -260,6 +261,19 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
     await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
   });
 
+  it("asks about someone on LinkedIn of whom a paying organization learned nothing", async () => {
+    await repositories.person.upsert(LINKEDIN_URL, { ...NOBODY, enrichedAt: new Date() });
+    const requests = answerLookup();
+    const first = await seedLead({ authorProfileUrl: LINKEDIN_URL });
+    const second = await seedLeadOfAnotherProduct({ authorProfileUrl: LINKEDIN_URL });
+
+    await enrichLead(first.id);
+    await enrichLead(second.id);
+
+    expect(requests).toHaveLength(1);
+    await expect(storedLead(second.id)).resolves.toMatchObject({ person: ROBIN });
+  });
+
   it("takes no namesake for someone on X when nothing else about them fits", async () => {
     answerLookup(candidate(89));
     const lead = await seedLead({ authorName: ROBIN.name, authorProfileUrl: X_URL });
@@ -426,7 +440,6 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
   });
 
   it.each([
-    { author: "a Reddit user", signal: { authorProfileUrl: REDDIT_URL } },
     { author: "a page elsewhere", signal: { authorProfileUrl: "https://robin.example/me" } },
     { author: "a handle", signal: { authorHandle: "robin" } },
     { author: "a company page without a domain", signal: {}, page: true },
@@ -698,6 +711,25 @@ describe("enriching a lead when something fails on D1 (integration)", () => {
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
     expect(sentJobs).toEqual([]);
+  });
+});
+
+describe("a Reddit user the database could not store on D1 (integration)", () => {
+  it("is not paid for a second time by the retry", async () => {
+    const requests = answerFetch(SCRAPE_URL, () =>
+      Response.json(
+        { parsed: { success: true, data: { user: { avatar_url: PHOTO } } } },
+        { headers: { "X-Credits-Used": "1" } },
+      ),
+    );
+    const lead = await seedLead({ authorProfileUrl: REDDIT_URL });
+    vi.spyOn(repositories.person, "upsert").mockRejectedValueOnce(new Error("D1 is down"));
+
+    await expect(enrichLead(lead.id)).resolves.toEqual({ retryAfterSeconds: 30 });
+    await expect(enrichLead(lead.id, 2)).resolves.toBe("acknowledged");
+
+    expect(requests).toHaveLength(1);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ person: { enrichedAt: null } });
   });
 });
 

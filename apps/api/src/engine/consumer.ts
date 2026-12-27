@@ -17,10 +17,9 @@ import {
   type EngineMessageType,
 } from "./messages.js";
 import { previewConstants } from "./preview/constants.js";
-import { enqueuePreviewLeads } from "./preview/resume-paid-work.js";
+import { settlePreviewLead } from "./preview/settle-lead.js";
 import { BudgetRefusedError, reportBudgetRefusal } from "./preview/unpaid-run.js";
 import { reportFailure } from "./report-failure.js";
-import { hideMismatch } from "./targeting/hidden-leads.js";
 import { VendorError } from "./vendor-error.js";
 
 const FIRST_RETRY_SECONDS = time.THIRTY_SECONDS / time.ONE_SECOND;
@@ -62,8 +61,8 @@ function canRunAgain({ type }: EngineMessage, { reason }: BudgetRefusedError): b
 async function giveUp(job: EngineMessage, { run }: BudgetRefusedError): Promise<void> {
   await dropJob(job);
 
-  if (job.type === "lead.enrich" && (await hideMismatch(job.leadId))) {
-    await enqueuePreviewLeads(run.productId);
+  if (job.type === "lead.enrich") {
+    await settlePreviewLead({ leadId: job.leadId, productId: run.productId });
   }
 }
 

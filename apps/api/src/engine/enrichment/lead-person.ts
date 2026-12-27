@@ -12,6 +12,7 @@ import { engineConstants } from "../constants.js";
 import {
   isCompanyKey,
   isReadableLinkedIn,
+  isRedditPerson,
   isXPerson,
   profileHash,
   removedProfilesOf,
@@ -60,14 +61,16 @@ function isFresh(person: Person | null): person is Person {
     return false;
   }
 
-  const { contactCheckedAt, enrichedAt, profileUrl } = person;
+  const { contactCheckedAt, enrichedAt, location, profileUrl, role } = person;
 
-  if (currentUnpaidRun() === undefined) {
+  if (currentUnpaidRun() === undefined || isRedditPerson(profileUrl)) {
     return isRecent(enrichedAt);
   }
 
-  // Outside a preview nobody is asked about an X profile, so enrichedAt says nothing about it.
-  return isRecent(contactCheckedAt) || (!isXPerson(profileUrl) && isRecent(enrichedAt));
+  // Outside a preview nobody is asked about an X profile, and LinkedIn may not have answered with
+  // what a preview shows, so enrichedAt alone says little there.
+  const isDescribed = !isXPerson(profileUrl) && (role !== null || location !== null);
+  return isRecent(contactCheckedAt) || (isDescribed && isRecent(enrichedAt));
 }
 
 function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
@@ -88,7 +91,7 @@ async function linkTo(lead: LeadWithContext, { id: personId }: Person): Promise<
 async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise<ProfileLookup> {
   const { id: leadId, productId } = lead;
 
-  if (currentUnpaidRun() === undefined) {
+  if (currentUnpaidRun() === undefined || isRedditPerson(profileUrl)) {
     const { domain, name } = knownCompanyOf(lead);
     const employer = { domain, name };
     return { answer: await lookUpPaidProfile({ employer, leadId, productId, profileUrl }) };

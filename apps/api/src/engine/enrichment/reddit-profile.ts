@@ -3,9 +3,14 @@ import * as z from "zod";
 import { engineConstants } from "../constants.js";
 import { hasUsableKey, reportMissingKey } from "../missing-key.js";
 import { reserveMonthly, settledRead } from "../monthly-cap.js";
-import type { RecordUsage } from "../usage.js";
+import { currentUnpaidRun } from "../preview/unpaid-run.js";
+import { type RecordUsage, usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
-import { contextDevClient, RETRYABLE_PARSE_ERRORS } from "../vendors/context-dev.js";
+import {
+  contextDevClient,
+  COST_MICROS_PER_CREDIT,
+  RETRYABLE_PARSE_ERRORS,
+} from "../vendors/context-dev.js";
 import { OptionalTextSchema } from "../vendors/vendor-answer.js";
 import type { ProfileAnswer, ProfileClues } from "./lead-profile.js";
 import { NOTHING_FOUND } from "./people.js";
@@ -26,13 +31,15 @@ const UserAnswerSchema = z.object({
 });
 
 async function readProfile(profileUrl: string, recordUsage: RecordUsage): Promise<ProfileAnswer> {
-  let isFree = true;
+  // Stays false when a preview's call has no price, which nobody records then.
+  let isFree = false;
   const client = contextDevClient(async (usage) => {
     isFree = usage.costMicros === 0;
     await recordUsage(usage);
   });
   const { parsed } = await client.request({
     operation,
+    highestCredits: maxCostMicros / COST_MICROS_PER_CREDIT,
     method: "POST",
     path: "/web/scrape",
     body: {
@@ -70,6 +77,10 @@ export async function lookUpRedditProfile({
   if (!hasUsableKey("CONTEXT_DEV_API_KEY")) {
     await reportMissingKey("CONTEXT_DEV_API_KEY");
     return "not_asked";
+  }
+
+  if (currentUnpaidRun() !== undefined) {
+    return readProfile(profileUrl, usageRecorder({ leadId, productId }));
   }
 
   const id = `person:${randomUUID()}`;
