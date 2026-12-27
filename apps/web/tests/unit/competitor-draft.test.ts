@@ -11,6 +11,7 @@ import {
   shownFields,
   withPicked,
   withSortedAddress,
+  withStored,
   withTyped,
   type CompetitorContext,
   type CompetitorDraft,
@@ -140,6 +141,94 @@ describe("a stored company", () => {
       linkedinUrl: null,
       xHandle: null,
     });
+  });
+});
+
+describe("a stored company that changed while it was open", () => {
+  const CHANGED: Competitor = {
+    domain: "globex.test",
+    linkedinUrl: GLOBEX.linkedinUrl,
+    logoUrl: "https://media.brand.dev/globex-new.png",
+    name: "Globex Corp",
+    xHandle: "globexcorp",
+  };
+  const TEXTS: Record<CompetitorField, string> = {
+    linkedin: "linkedin.com/company/globex-hq",
+    name: "Globex HQ",
+    website: "hq.example",
+    x: "@globex_hq",
+  };
+  const EDITED: Competitor = {
+    domain: "hq.example",
+    linkedinUrl: "https://linkedin.com/company/globex-hq",
+    logoUrl: null,
+    name: "Globex HQ",
+    xHandle: "globex_hq",
+  };
+
+  it("shows and saves what was edited here, and otherwise what changed elsewhere", () => {
+    fc.assert(
+      fc.property(fc.subarray(["linkedin", "name", "website", "x"] as const), (edited) => {
+        const typed = Object.fromEntries(edited.map((field) => [field, TEXTS[field]]));
+        const draft = withStored(typing(competitorDraft(GLOBEX), typed), CHANGED);
+        const from = (field: CompetitorField) => (edited.includes(field) ? EDITED : CHANGED);
+
+        expect(shownFields(draft, null)).toEqual({
+          linkedin: "linkedin.com/company/globex",
+          name: "Globex Corp",
+          website: "globex.test",
+          x: "@globexcorp",
+          ...typed,
+        });
+        expect(checkedCompetitor(draft, null, ALONE)).toEqual({
+          competitor: {
+            domain: from("website").domain,
+            linkedinUrl: from("linkedin").linkedinUrl,
+            logoUrl: from("website").logoUrl,
+            name: from("name").name,
+            xHandle: from("x").xHandle,
+          },
+          problems: null,
+        });
+      }),
+    );
+  });
+
+  it("stays without what was emptied here", () => {
+    const typed = withStored(typing(competitorDraft(GLOBEX), { website: "", x: "" }), CHANGED);
+    const picked = withStored(withPicked(typed, PICKED), CHANGED);
+
+    for (const draft of [typed, picked]) {
+      expect(checkedCompetitor(draft, NOTHING, ALONE).competitor).toMatchObject({
+        domain: null,
+        xHandle: null,
+      });
+    }
+  });
+
+  it("keeps what changed when the picked company is the same one", () => {
+    const draft = withStored(withPicked(competitorDraft(GLOBEX), PICKED), CHANGED);
+
+    expect(checkedCompetitor(draft, NOTHING, ALONE).competitor).toEqual({
+      ...CHANGED,
+      name: "Globex",
+    });
+  });
+
+  it.each<[string, Competitor]>([
+    ["its details", CHANGED],
+    ["nothing but its name", { ...CHANGED, domain: null, linkedinUrl: null }],
+    ["the page picked here", { ...CHANGED, linkedinUrl: HOOLI.linkedinUrl }],
+  ])("brings nothing along to another picked company when it now has %s", (_case, changed) => {
+    const once = withStored(withPicked(competitorDraft(GLOBEX), HOOLI), changed);
+    const twice = withStored(withPicked(once, HOOLI), changed);
+
+    for (const draft of [once, twice]) {
+      expect(checkedCompetitor(draft, NOTHING, ALONE).competitor).toEqual({
+        ...NO_COMPETITOR,
+        ...HOOLI,
+      });
+    }
   });
 });
 

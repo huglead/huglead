@@ -6,6 +6,7 @@ import { act, createElement, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OnboardingSteps } from "../../src/components/organizations/OnboardingSteps";
 import { useOnboardingStart, type OnboardingStart } from "../../src/hooks/useOnboardingStart";
+import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
 import { buttonNamed, click, mount, typeInto, unmountAll } from "../support/dom";
 import { leadPreviewFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
@@ -60,6 +61,16 @@ const ORGANIZATION: OrganizationDto = {
   slug: "acme",
   viewerRole: "owner",
 };
+const FOUNDER: SessionViewer = {
+  signOut: vi.fn(),
+  user: {
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    email: "founder@acme.example",
+    id: "founder",
+    image: null,
+    name: "Founder",
+  },
+};
 const START: OnboardingStart = {
   analyze: vi.fn(),
   analyzing: false,
@@ -68,10 +79,10 @@ const START: OnboardingStart = {
   endHandOver: vi.fn(),
   handedOver: false,
   handOver: vi.fn(),
+  isAdditional: false,
   pending: false,
   refusal: null,
   setTypedWebsite: vi.fn(),
-  startedHere: false,
   website: null,
 };
 
@@ -206,9 +217,11 @@ describe("the company profile and the social accounts", () => {
   const ANALYZED: ProductDto = {
     ...productFixture({
       description: "Reminds late payers",
+      idealCustomer: "Studio owners",
       industry: "Software",
       keyFeatures: ["Automatic reminders"],
       name: "Acme",
+      offer: "Reminds late payers",
       ownAccounts: { ...FOUND, confirmed: [] },
       status: "ready",
       website: "https://acme.example",
@@ -282,24 +295,19 @@ describe("the company profile and the social accounts", () => {
     expect(api.saves().filter((body) => JSON.stringify(body).includes("ownAccounts"))).toEqual([]);
   });
 
-  it("says a profile was found on the website, unless the person typed it", async () => {
+  it("says a profile was found on the website only when it was read there", () => {
+    const typed: ProductDto = { ...ANALYZED, idealCustomer: "", offer: "" };
+    const typedWithCustomer: ProductDto = { ...ANALYZED, campaignGoal: "meetings", tone: "direct" };
     openForms();
     expect(document.body.textContent).toContain("what we found on your website");
-    unmountAll();
 
-    openForms({ ...ANALYZED, description: null });
-    const description = document.querySelector("textarea");
+    for (const product of [typed, typedWithCustomer, { ...ANALYZED, website: null }]) {
+      unmountAll();
+      openForms(product);
 
-    if (description === null) {
-      throw new Error("No description field");
+      expect(heading()).toBe("Check your company profile");
+      expect(document.body.textContent).not.toContain("what we found on your website");
     }
-
-    typeInto(description, "We chase late payers");
-    await choose("Continue");
-    await choose("Back");
-
-    expect(heading()).toBe("Check your company profile");
-    expect(document.body.textContent).not.toContain("what we found on your website");
   });
 
   it("marks a required field for the eye and for a screen reader, outside its name", () => {
@@ -362,5 +370,40 @@ describe("an agent's analysis of the website", () => {
 
     expect(heading()).toBe("Describe your company");
     expect(document.querySelector("[role=alert]")).toBeNull();
+  });
+});
+
+describe("the headline of the website step after a reload", () => {
+  const EARLIER: OrganizationDto = {
+    ...ORGANIZATION,
+    createdAt: "2025-12-01T00:00:00.000Z",
+    id: "7b1f0c52-6f0e-4c55-8f0c-3a4f5d1e9b60",
+  };
+
+  async function reloadWith(organizations: OrganizationDto[]) {
+    window.history.replaceState(null, "", "/onboarding?step=website");
+    const api = createProductApi(null, {
+      "GET organizations": () => Promise.resolve(organizations),
+    });
+    const page = createElement(
+      SessionViewerContext,
+      { value: FOUNDER },
+      createElement(PageWithStart),
+    );
+    mount(createElement(api.Provider, null, page));
+    await settle();
+  }
+
+  it("says that another organization is started when the founder owns an earlier one", async () => {
+    await reloadWith([ORGANIZATION, EARLIER]);
+
+    expect(heading()).toBe("Start a new organization");
+  });
+
+  it("does not say so for a founder's first one, whatever else they own or joined", async () => {
+    const later = { ...EARLIER, createdAt: "2026-02-01T00:00:00.000Z" };
+    await reloadWith([later, ORGANIZATION, { ...EARLIER, viewerRole: "member" }]);
+
+    expect(heading()).toBe("Start with your website");
   });
 });

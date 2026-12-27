@@ -29,6 +29,7 @@ const DESCRIBED: Product = {
   preview: null,
   status: "ready",
   tone: null,
+  website: null,
 };
 const WITH_GOALS: Product = { ...DESCRIBED, campaignGoal: "meetings", tone: "direct" };
 const WRITTEN: Product = {

@@ -63,7 +63,8 @@ export function useTargetingDraft({
   const stored = useMemo(() => storedTargeting(product), [product]);
 
   const isOutdated = isReadingWebsite(product);
-  const kept = isOutdated ? EMPTY_TARGETING_DRAFT : withoutUnchanged(draft, stored);
+  const current = isPending ? draft : withoutUnchanged(draft, stored);
+  const kept = isOutdated ? EMPTY_TARGETING_DRAFT : current;
 
   if (kept !== draft) {
     setDraft(kept);
@@ -87,7 +88,7 @@ export function useTargetingDraft({
       await updateProduct({ changes, organizationId });
     }
 
-    setDraft((current) => withoutSaved(current, draft, fields));
+    setDraft((current) => withoutSaved(current, draft, fields, changes));
     return true;
   };
 
@@ -100,7 +101,7 @@ export function useTargetingDraft({
   return {
     change: (changes) => {
       setProblem(null);
-      setDraft((current) => withChanges(current, changes));
+      setDraft((current) => withChanges(current, changes, stored));
     },
     clear,
     draft,

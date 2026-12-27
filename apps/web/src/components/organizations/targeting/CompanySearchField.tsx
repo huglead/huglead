@@ -8,9 +8,8 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { comboboxOptionId } from "../../../hooks/useCombobox";
 import { useCompanySearch } from "../../../hooks/useCompanySearch";
 import { companySearchText } from "../../../lib/company-search";
-import { ComboboxMatch } from "../../combobox/ComboboxMatch";
 import { ComboboxOption } from "../../combobox/ComboboxOption";
-import { CompanyLogo } from "./CompanyLogo";
+import { CompanySearchOption } from "./CompanySearchOption";
 
 interface CompanySearchFieldProps {
   canSearch: boolean;
@@ -23,7 +22,34 @@ interface CompanySearchFieldProps {
   text: string;
 }
 
+interface UseCompanyChoicesOptions {
+  canSearch: boolean;
+  isWanted: boolean;
+  organizationId: string;
+  text: string;
+}
+
 const ADDRESS = "address";
+
+function useCompanyChoices({
+  canSearch,
+  isWanted,
+  organizationId,
+  text,
+}: UseCompanyChoicesOptions) {
+  const search = useCompanySearch({ isActive: isWanted && canSearch, organizationId, text });
+  const companies = search.status === "found" ? search.companies : [];
+  const type = companyAddress(text.trim())?.type;
+  const isAddress = type === "linkedin" || type === "website";
+  const keys = [
+    ...companies.map(({ linkedinUrl }) => linkedinUrl),
+    ...(isAddress ? [ADDRESS] : []),
+  ];
+  const line = companySearchText(search);
+  const found = companies.length === 0 ? null : `${String(companies.length)} found on LinkedIn`;
+
+  return { companies, isAddress, keys, line, status: line ?? found };
+}
 
 export function CompanySearchField({
   canSearch,
@@ -39,19 +65,14 @@ export function CompanySearchField({
   const [isOpen, setIsOpen] = useState(false);
   const [isTyped, setIsTyped] = useState(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
-  const typed = text.trim();
   const isWanted = isOpen && isTyped;
-  const search = useCompanySearch({ isActive: isWanted && canSearch, organizationId, text });
-  const companies = search.status === "found" ? search.companies : [];
-  const type = companyAddress(typed)?.type;
-  const isAddress = type === "linkedin" || type === "website";
-  const keys = [
-    ...companies.map(({ linkedinUrl }) => linkedinUrl),
-    ...(isAddress ? [ADDRESS] : []),
-  ];
+  const { companies, isAddress, keys, line, status } = useCompanyChoices({
+    canSearch,
+    isWanted,
+    organizationId,
+    text,
+  });
   const position = highlighted === null ? -1 : keys.indexOf(highlighted);
-  const line = companySearchText(search);
-  const found = companies.length === 0 ? null : `${String(companies.length)} found on LinkedIn`;
   const isShown = isWanted && (line !== null || keys.length > 0);
 
   const close = () => {
@@ -127,39 +148,6 @@ export function CompanySearchField({
     }
   };
 
-  const renderOption = (key: string, index: number) => {
-    const company = companies[index];
-
-    return (
-      <ComboboxOption
-        highlighted={index === position}
-        id={comboboxOptionId(listId, index)}
-        key={key}
-        onHighlight={() => setHighlighted(key)}
-        onSelect={() => choose(index)}
-        selected={false}
-      >
-        {company === undefined ? (
-          <span className="line-clamp-2 min-w-0 font-medium wrap-anywhere text-accent">
-            Use {typed}
-          </span>
-        ) : (
-          <span className="flex min-w-0 items-center gap-2.5">
-            <CompanyLogo className="size-8" logoUrl={company.logoUrl} name={company.name} />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate font-medium">
-                <ComboboxMatch query={typed} text={company.name} />
-              </span>
-              {company.description === null ? null : (
-                <span className="truncate text-dense/4.5 text-fg-muted">{company.description}</span>
-              )}
-            </span>
-          </span>
-        )}
-      </ComboboxOption>
-    );
-  };
-
   return (
     <div className="relative">
       <Input
@@ -195,7 +183,7 @@ export function CompanySearchField({
         value={text}
       />
       <Text className="sr-only" role="status">
-        {isShown ? (line ?? found) : null}
+        {isShown ? status : null}
       </Text>
       {isShown ? (
         <div
@@ -209,7 +197,18 @@ export function CompanySearchField({
               </Text>
             )}
             <ul aria-label="Companies" className="flex flex-col gap-px" id={listId} role="listbox">
-              {keys.map(renderOption)}
+              {keys.map((key, index) => (
+                <ComboboxOption
+                  highlighted={index === position}
+                  id={comboboxOptionId(listId, index)}
+                  key={key}
+                  onHighlight={() => setHighlighted(key)}
+                  onSelect={() => choose(index)}
+                  selected={false}
+                >
+                  <CompanySearchOption company={companies[index]} typed={text.trim()} />
+                </ComboboxOption>
+              ))}
             </ul>
           </div>
         </div>

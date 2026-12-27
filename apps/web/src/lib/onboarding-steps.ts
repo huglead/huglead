@@ -4,7 +4,7 @@ import {
   routes,
   type OnboardingStep,
 } from "@huglead/shared/constants";
-import type { ProductDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 
 const CHECKOUT_STEPS: readonly OnboardingStep[] = ["address", "payment"];
 
@@ -28,6 +28,7 @@ type OnboardingProduct = Pick<
   | "preview"
   | "status"
   | "tone"
+  | "website"
 >;
 
 export interface OnboardingFacts {
@@ -92,6 +93,15 @@ export function isWritingCustomer(product: OnboardingProduct | null): boolean {
 
 export function isReadingWebsite(product: OnboardingProduct | null): boolean {
   return product !== null && isBuildingProfile(product) && !isWritingCustomer(product);
+}
+
+export function isProfileFromWebsite({
+  campaignGoal,
+  idealCustomer,
+  offer,
+  website,
+}: OnboardingProduct): boolean {
+  return website !== null && offer !== "" && idealCustomer !== "" && campaignGoal === null;
 }
 
 function isPastCustomer({ onboardingStep }: OnboardingProduct): boolean {
@@ -195,6 +205,20 @@ export function stepBefore(
     );
 
   return previous ?? null;
+}
+
+export function isAdditionalOrganization(
+  organizations: readonly OrganizationDto[],
+  organizationId: string | null,
+): boolean {
+  const current = organizations.find(({ id }) => id === organizationId);
+
+  return (
+    current !== undefined &&
+    organizations.some(
+      ({ createdAt, viewerRole }) => viewerRole === "owner" && createdAt < current.createdAt,
+    )
+  );
 }
 
 export interface OnboardingLocation {

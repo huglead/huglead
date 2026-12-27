@@ -135,9 +135,17 @@ async function copySetupPrompt(page: Page): Promise<string> {
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
-async function expectSetupOf(page: Page, organizationId: string): Promise<void> {
+function newOrganizationHeading(page: Page): Locator {
+  return page.getByRole("heading", { name: "Start a new organization", exact: true });
+}
+
+async function expectSetupOf(
+  page: Page,
+  organizationId: string,
+  heading: Locator = websiteHeading(page),
+): Promise<void> {
   await expectOnboardingStep(page, organizationId, "website");
-  await expect(websiteHeading(page)).toBeVisible();
+  await expect(heading).toBeVisible();
 }
 
 async function listOrganizations(
@@ -740,7 +748,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   test("hands a second company to an AI agent, which gets told which one it is", async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const first = await createSubjectOrganization(founder, founder.tag, { label: "First" });
-    const newHeading = page.getByRole("heading", { name: "Start a new organization", exact: true });
+    const newHeading = newOrganizationHeading(page);
     const websiteField = page.getByLabel("Website", { exact: true });
     await page.goto(routes.onboardingNewOrganization);
     await expect(websiteField).toHaveValue("");
@@ -852,7 +860,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     const first = await createSubjectOrganization(founder, founder.tag, { label: "First" });
     await seedProductViaApi(founder.apiRequest, first.id, "finished");
     const firstProduct = await productOf(founder.apiRequest, first.id);
-    const newHeading = page.getByRole("heading", { name: "Start a new organization", exact: true });
+    const newHeading = newOrganizationHeading(page);
 
     await test.step("open the first step, which creates nothing", async () => {
       await page.goto(routes.organizationHome(first.slug));
@@ -1027,7 +1035,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(organizationSwitcherRow(page, unpaid.name)).not.toHaveAttribute("aria-current");
       await expect(organizationSwitcherRow(page, unpaid.name)).toContainText("Not finished");
       await organizationSwitcherRow(page, unpaid.name).click();
-      await expectSetupOf(page, unpaid.id);
+      await expectSetupOf(page, unpaid.id, newOrganizationHeading(page));
 
       await page.getByRole("button", { name: /Logged in as/u }).click();
       await expect(page.getByRole("link", { name: /^Go to /u })).toHaveCount(1);
@@ -1048,7 +1056,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(organizationSettingsHeading(page)).toBeVisible();
       await expect(settingsLinks(page)).toHaveText(["Back", "Organization settings"]);
       await finishSetup(page).click();
-      await expectSetupOf(page, unpaid.id);
+      await expectSetupOf(page, unpaid.id, newOrganizationHeading(page));
     });
 
     await test.step("a link to the setup of one opens that one, not the last used", async () => {
@@ -1056,7 +1064,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await page.goto(routes.organizationHome(paid.slug));
       await seen;
       await page.goto(`${routes.onboarding}?organization=${unpaid.id}`);
-      await expectSetupOf(page, unpaid.id);
+      await expectSetupOf(page, unpaid.id, newOrganizationHeading(page));
     });
   });
 
