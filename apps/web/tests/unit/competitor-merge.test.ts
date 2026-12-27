@@ -2,7 +2,7 @@ import { productLimits } from "@huglead/shared/constants";
 import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { mergedCompetitors, openedIndex } from "../../src/lib/competitor-merge";
+import { mergedCompetitors, openedIndex, withoutCutOff } from "../../src/lib/competitor-merge";
 import { NO_COMPETITOR, type Competitor } from "../../src/lib/competitors";
 
 function merged(
@@ -147,6 +147,26 @@ describe("mergedCompetitors", () => {
 
     expect(merged([acme, typed], [acme], [acme, company("Initech")])).toEqual([acme, typed]);
     expect(merged([globex, typed], [globex], [moved])).toEqual([globex, typed]);
+  });
+
+  it("shows the company that both added once the person's is another one, not once it is removed", () => {
+    const [hooli, typed] = [company("Hooli"), { ...company("Initech"), xHandle: "initech" }];
+    const theirs = [company("Initech")];
+    const changed = (mine: readonly Competitor[], next: readonly Competitor[]) =>
+      merged(next, withoutCutOff({ before: [], mine, theirs }, next), theirs);
+
+    expect(changed([typed], [hooli])).toEqual([hooli, ...theirs]);
+    expect(changed([typed], [typed, hooli])).toEqual([typed, hooli]);
+    expect(changed([typed, hooli], [typed])).toEqual([typed]);
+    expect(changed([typed], [])).toEqual([]);
+  });
+
+  it("matches each of two identical rows to its own when an agent finds their links", () => {
+    const unlinked = { ...NO_COMPETITOR, name: "Globex" };
+    const before = [unlinked, { ...unlinked }];
+    const typed = company("Initech");
+
+    expect(merged([...before, typed], before, [NAMED, NAMESAKE])).toEqual([NAMED, NAMESAKE, typed]);
   });
 
   it("does not bring a removed row back under a namesake", () => {
