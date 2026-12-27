@@ -1,0 +1,29 @@
+apps/web/src/hooks/useTargetingDraft.ts
+  s_c8ce0f90135e56::t_564dc748d5f801 66-67,91
+apps/web/src/lib/competitor-merge.ts
+  s_c8ce0f90135e56::t_d41d07b33af9cf 3,10-54,59-81,84-85,87,89-97,105-114,116-117
+apps/web/src/lib/targeting-draft.ts
+  s_c8ce0f90135e56::t_eb77a286c3ae88 11,179-187,197-199,249,251,265-270,277
+apps/web/tests/unit/competitor-merge.test.ts
+  s_c8ce0f90135e56::t_2b9410a04e2249 55-91,135,144
+apps/web/tests/unit/targeting-draft.test.ts
+  s_c8ce0f90135e56::t_991dc10df40fcb 214,264,279
+apps/web/tests/unit/use-targeting-draft.test.ts
+  s_c8ce0f90135e56::t_1df8ff3a1f0850 143-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06ab5380280a41ce6ddcdcc80d5f88e23795b252",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
