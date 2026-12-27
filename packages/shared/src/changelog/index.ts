@@ -9,7 +9,6 @@ import { moveMcpSubdomainEntry } from "./2026-12-25-move-mcp-subdomain.js";
 import { onboardingLeadPreviewEntry } from "./2026-12-25-onboarding-lead-preview.js";
 import { onboardingImprovementsEntry } from "./2026-12-26-onboarding-improvements.js";
 import { leadsPageUpgradeEntry } from "./2026-12-27-leads-page-upgrade.js";
-import { openAndSendEntry } from "./2026-12-27-open-and-send.js";
 import { settingsUxFeedbackEntry } from "./2026-12-27-settings-ux-feedback.js";
 
 export interface ChangelogItem {
@@ -49,7 +48,6 @@ export const changelogItems: ChangelogItem[] = [
   onboardingImprovementsEntry,
   leadsPageUpgradeEntry,
   settingsUxFeedbackEntry,
-  openAndSendEntry,
 ].sort(compareChangelogItemsDesc);
 
 const [latestRelease = initialReleaseEntry] = changelogItems;
