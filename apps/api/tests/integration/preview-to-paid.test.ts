@@ -23,6 +23,8 @@ import {
   answerModel,
   answerScrape,
   deliverBuildJobs,
+  deliverJobs,
+  takeJobs,
 } from "../helpers/engine-profile.js";
 import {
   deliverGradeJobs,
@@ -32,8 +34,9 @@ import {
   pollResult,
   resetEngine,
 } from "../helpers/engine-source.js";
-import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
+import { LINKEDIN_URL, PEOPLE_ENRICH_URL, REDDIT_URL, X_URL } from "../helpers/person-lookups.js";
 import {
   costRows,
   endWhenStartedAgo,
@@ -41,6 +44,7 @@ import {
   seedUnpaid,
   subscribePaying,
 } from "../helpers/preview.js";
+import { SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -433,6 +437,56 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     expect(sentJobs).toEqual([{ type: "lead.enrich", leadId }]);
     await expect(stored(product)).resolves.toMatchObject({ status: "ready" });
+  });
+
+  it("pays for nobody again who was looked up in the preview", async () => {
+    const product = await seedUnpaid({ previewEndsAt: previewTimes.searching() });
+    const lookups = answerFetch(PEOPLE_ENRICH_URL, () =>
+      Response.json({ match: { status: "not_found" } }, { headers: { "X-Credits-Used": "20" } }),
+    );
+    const photos = answerFetch(SCRAPE_URL, () =>
+      Response.json(
+        { parsed: { success: true, data: { user: {} } } },
+        { headers: { "X-Credits-Used": "1" } },
+      ),
+    );
+    const leadIds = [];
+
+    for (const [source, profileUrl] of [
+      ["linkedin", LINKEDIN_URL],
+      ["x", X_URL],
+      ["reddit", REDDIT_URL],
+    ] as const) {
+      const signal = { authorName: "Robin Orbit", authorProfileUrl: profileUrl, source };
+      const { id } = await seedLead(product, { lead: { personKey: profileUrl }, signal });
+      leadIds.push(id);
+    }
+
+    await deliverJobs(leadIds.map((leadId) => ({ type: "lead.enrich", leadId })));
+    expect(lookups).toHaveLength(2);
+    expect(photos).toHaveLength(1);
+    await subscribePaying(product.organizationId);
+    sentJobs.length = 0;
+    answerProfile();
+    await resumePaidWork(product.organizationId);
+    await deliverBuildJobs({
+      "profile.build": async () => (message) => buildProfileJob(message, memorySource().sources),
+    });
+    const spent = await costRows(product.id);
+    const jobs = takeJobs("lead.enrich");
+    expect(jobs).toHaveLength(3);
+    sentJobs.length = 0;
+
+    await deliverJobs(jobs);
+
+    expect(lookups).toHaveLength(2);
+    await expect(costRows(product.id)).resolves.toEqual(spent);
+    expect(sentJobs).toEqual([]);
+    await expect(prisma.lead.findMany({ select: { status: true } })).resolves.toEqual([
+      { status: "ready" },
+      { status: "ready" },
+      { status: "ready" },
+    ]);
   });
 
   it.each([

@@ -274,13 +274,10 @@ export class ProductRepository {
     id: string,
     messageMode: MessageMode,
     tx: ProductRepositoryParams = this.prisma,
-  ): Promise<boolean> {
-    const changed = await tx.$executeRaw(Prisma.sql`
-      UPDATE "product" SET "messageMode" = ${messageMode}
-      WHERE "id" = ${id} AND "messageMode" <> ${messageMode}
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "product" SET "messageMode" = ${messageMode} WHERE "id" = ${id}
     `);
-
-    return changed > 0;
   }
 
   public async updateIfUnchanged(

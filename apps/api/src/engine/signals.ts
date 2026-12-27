@@ -62,6 +62,7 @@ function toStorable(signal: NewSignal, source: SignalSource, postedAfter: Date):
     authorHandle,
     authorHeadline: cleanUntrustedField(signal.authorHeadline),
     authorProfileUrl,
+    authorAvatarUrl: webUrlOrNull(signal.authorAvatarUrl ?? null),
     companyName: cleanUntrustedField(signal.companyName),
     companyDomain: cleanUntrustedField(signal.companyDomain),
   };

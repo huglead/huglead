@@ -8,11 +8,13 @@ import {
   LeadResponseSchema,
 } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { previewConstants } from "../../src/engine/preview/constants.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { memorySource, phraseQuery, resetEngine } from "../helpers/engine-source.js";
+import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import {
   endPlan,
   type OrganizationRoster,
@@ -20,7 +22,18 @@ import {
   seedPaidOrganization,
   seedUser,
 } from "../helpers/organization-roster.js";
-import { endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
+import {
+  answerNoPersonSearch,
+  COMPANY_URL,
+  LINKEDIN_URL,
+  PEOPLE_ENRICH_URL,
+  PEOPLE_SEARCH_URL,
+  REDDIT_URL,
+  X_URL,
+} from "../helpers/person-lookups.js";
+import { answerImage } from "../helpers/pinned-pages.js";
+import { costRows, endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
+import { SCRAPE_URL } from "../helpers/reddit-answers.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
@@ -36,7 +49,17 @@ vi.mock("../../src/lib/auth.js", () => ({
   },
 }));
 
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../helpers/pinned-pages.js")).createPageAgent,
+}));
+
 const { app } = await import("../../src/app.js");
+const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
 
@@ -87,6 +110,22 @@ async function seedFound(product: SeededProduct, count: number, seed: LeadSeed =
   }
 
   return leads;
+}
+
+async function spendAll({ id: productId }: SeededProduct): Promise<void> {
+  await prisma.providerUsage.create({
+    data: {
+      provider: "context_dev",
+      operation: "preview:people.enrich",
+      productId,
+      units: 20,
+      costMicros: previewConstants.runCapMicros,
+    },
+  });
+}
+
+async function enrichAll(leads: ReadonlyArray<{ id: string }>): Promise<void> {
+  await deliverJobs(leads.map(({ id: leadId }) => ({ type: "lead.enrich", leadId })));
 }
 
 function pathOf(rest = "preview", { organizationId } = organization): string {
@@ -153,6 +192,7 @@ describe("starting a preview (integration)", () => {
     expect(sentJobs).toEqual([{ type: "profile.build", productId: product.id }]);
     await expect(read()).resolves.toEqual({
       leads: [],
+      photosPending: false,
       posts: { found: 0, read: 0 },
       retryAt: null,
       searches: { done: 0, planning: true, sources: [], total: 0 },
@@ -421,12 +461,465 @@ describe("reading a preview (integration)", () => {
   });
 });
 
+describe("looking up the people of a preview (integration)", () => {
+  const PHOTO = "https://media.context.dev/robin.png";
+
+  function answerLookups(): Request[] {
+    installFetchRoutes();
+    answerImage(PHOTO);
+    return answerFetch(PEOPLE_ENRICH_URL, () =>
+      Response.json(
+        {
+          match: {
+            status: "candidate",
+            score: 95,
+            person: {
+              name: { full: "Robin Orbit" },
+              avatar_url: PHOTO,
+              location: { display: "Porto, Portugal" },
+              current_role: { title: "Studio owner" },
+            },
+          },
+        },
+        { headers: { "X-Credits-Used": "20" } },
+      ),
+    );
+  }
+
+  async function seedNetworkLead(product: SeededProduct, profileUrl: string) {
+    const isLinkedIn = profileUrl.startsWith("https://linkedin.com/");
+    const signal = {
+      authorName: "Robin Orbit",
+      authorProfileUrl: profileUrl,
+      source: isLinkedIn ? "linkedin" : "x",
+    } as const;
+    return seedLead(product, { lead: { personKey: profileUrl }, signal });
+  }
+
+  afterEach(() => {
+    env.TREG_TOKEN = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  it("asks once about each of the first five, and shows their place and picture", async () => {
+    const requests = answerLookups();
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const leads = [];
+
+    for (const host of ["linkedin.com/in", "x.com"]) {
+      for (const name of ["robin", "sam", "kim"]) {
+        leads.push(await seedNetworkLead(product, `https://${host}/${name}`));
+      }
+    }
+
+    await enrichAll(leads);
+
+    expect(requests).toHaveLength(5);
+    const preview = await read();
+    expect(preview?.status).toBe("done");
+    expect(preview?.leads.map(({ id }) => id)).toEqual(leads.slice(0, 5).map(({ id }) => id));
+
+    for (const lead of preview?.leads ?? []) {
+      expect(lead).toMatchObject({ location: "Porto, Portugal", role: "Studio owner" });
+      expect(lead.photoUrl).toMatch(`${env.CDN_URL}/people/`);
+    }
+
+    const sixth = await repositories.lead.findById(leads[5]?.id ?? "");
+    expect(sixth?.personId).toBeNull();
+  });
+
+  it.each([
+    { shown: true, target: "United States" },
+    { shown: false, target: "Germany" },
+  ])(
+    "reads the real job and the country of someone on X, wanted in $target: $shown",
+    async ({ shown, target }) => {
+      env.TREG_TOKEN = "treg-test-token";
+      installFetchRoutes();
+      const requests = answerFetch(PEOPLE_ENRICH_URL, () =>
+        Response.json(
+          {
+            match: {
+              status: "candidate",
+              score: 88,
+              person: {
+                name: { full: "Robin Orbit" },
+                location: {
+                  display: "Redmond",
+                  city: "Redmond",
+                  region: "Washington",
+                  country: "United States",
+                  country_code: "USA",
+                },
+                current_role: {
+                  title: "Member of the Board of Trustees",
+                  organization: { name: "Lakeside School", domain: "lakeside.example" },
+                },
+                experience: [
+                  "not a job",
+                  {
+                    title: "Member of the Board of Trustees",
+                    organization: { name: "Lakeside School", domain: "lakeside.example" },
+                    start_date: { year: 2025, month: 3 },
+                    is_current: true,
+                  },
+                  {
+                    title: "Operations Director",
+                    organization: { name: "Orbit Inc.", domain: "orbit.example" },
+                    start_date: { year: 2014, month: 2 },
+                    is_current: true,
+                  },
+                ],
+              },
+            },
+          },
+          { headers: { "X-Credits-Used": "20" } },
+        ),
+      );
+      answerFetch(COMPANY_URL, () =>
+        Response.json(
+          { output: { name: "Orbit Inc.", domain: "orbit.example" } },
+          { headers: { "X-Treg-Cost-Micro": "3000" } },
+        ),
+      );
+      const product = await seedProduct({
+        previewEndsAt: previewTimes.searched(),
+        targetLocations: [target],
+      });
+      await seedSearch(product, new Date());
+      const lead = await seedLead(product, {
+        grade: { gradedAt: new Date() },
+        lead: { personKey: X_URL },
+        signal: {
+          authorName: "Robin Orbit",
+          authorProfileUrl: X_URL,
+          companyName: "Orbit",
+          source: "x",
+        },
+      });
+
+      await enrichAll([lead]);
+
+      expect(requests).toHaveLength(1);
+      await expect(requests[0]?.json()).resolves.toEqual({
+        company: { name: "Orbit" },
+        name: { first: "Robin", last: "Orbit" },
+        social_urls: [X_URL],
+      });
+      await expect(prisma.company.count({ where: { domain: "lakeside.example" } })).resolves.toBe(
+        0,
+      );
+      await expect(read()).resolves.toMatchObject({
+        leads: shown
+          ? [
+              {
+                id: lead.id,
+                company: "Orbit Inc.",
+                location: "Redmond, Washington, United States",
+                role: "Operations Director",
+              },
+            ]
+          : [],
+      });
+      await expect(repositories.lead.findById(lead.id)).resolves.toMatchObject({
+        status: shown ? "new" : "hidden",
+      });
+    },
+  );
+
+  it.each([
+    {
+      ended: "found nobody for the profile",
+      personKey: LINKEDIN_URL,
+      answer: () => Response.json({ match: { status: "not_found", score: null, person: null } }),
+    },
+    {
+      ended: "was refused",
+      personKey: LINKEDIN_URL,
+      answer: () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }),
+    },
+    { ended: "found nobody at the company", personKey: "company:orbit.example" },
+  ])("shows a lead at once when its lookup $ended", async ({ answer, personKey }) => {
+    installFetchRoutes();
+    answerFetch(PEOPLE_SEARCH_URL, () => Response.json({ results: [] }));
+
+    if (answer !== undefined) {
+      answerFetch(PEOPLE_ENRICH_URL, answer);
+    }
+
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const lead = await seedLead(product, {
+      grade: { gradedAt: new Date() },
+      lead: { personKey },
+      signal: { companyDomain: "orbit.example" },
+    });
+
+    await expect(read()).resolves.toMatchObject({ leads: [], status: "searching" });
+
+    await enrichAll([lead]);
+
+    await expect(read()).resolves.toMatchObject({ leads: [{ id: lead.id }], status: "done" });
+  });
+
+  it.each([
+    { personKey: LINKEDIN_URL, who: "a person" },
+    { personKey: "https://linkedin.com/company/orbit", who: "a company" },
+  ])(
+    "asks nothing about $who once the money is spent, and shows them at once",
+    async ({ personKey }) => {
+      env.TREG_TOKEN = "treg-test-token";
+      const requests = answerLookups();
+      const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+      await seedSearch(product, new Date());
+      await spendAll(product);
+      const lead = await seedLead(product, {
+        grade: { gradedAt: new Date() },
+        lead: { personKey },
+        signal: { authorProfileUrl: personKey, companyDomain: "orbit.example" },
+      });
+      await expect(read()).resolves.toMatchObject({ leads: [], status: "searching" });
+
+      await enrichAll([lead]);
+
+      expect(requests).toEqual([]);
+      await expect(costRows(product.id)).resolves.toHaveLength(1);
+      await expect(read()).resolves.toMatchObject({
+        leads: [{ id: lead.id, photoUrl: null }],
+        status: "done",
+      });
+    },
+  );
+});
+
+describe("the pictures of Reddit users in a preview (integration)", () => {
+  const PHOTO = "https://styles.redditmedia.com/robin.png";
+  const DEFAULT_PHOTO = "https://www.redditstatic.com/avatars/defaults/v2/avatar_default_1.png";
+  const CHARGED = { headers: { "X-Credits-Used": "1" } };
+
+  let personSearches: Request[][];
+
+  function redditAnswer(user: object, init: ResponseInit = CHARGED): Response {
+    return Response.json({ parsed: { success: true, data: { user } } }, init);
+  }
+
+  async function seedRedditLead(product: SeededProduct, data: Partial<LeadSeed> = {}) {
+    const profileUrl = data.lead?.personKey ?? REDDIT_URL;
+    return seedLead(product, {
+      grade: { gradedAt: new Date() },
+      lead: { personKey: profileUrl },
+      signal: { authorHandle: "robin", authorProfileUrl: profileUrl },
+      ...data,
+    });
+  }
+
+  beforeEach(() => {
+    installFetchRoutes();
+    personSearches = answerNoPersonSearch();
+    answerImage(PHOTO);
+  });
+
+  afterEach(() => {
+    expect(personSearches).toEqual([[], []]);
+    env.TREG_TOKEN = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  it("are asked for once for each of the first five, who are shown before", async () => {
+    const requests = answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO, bio: null }));
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const leads = [];
+
+    for (const name of ["robin", "sam", "kim", "alex", "noor", "sixth"]) {
+      leads.push(
+        await seedRedditLead(product, { lead: { personKey: `https://reddit.com/user/${name}` } }),
+      );
+    }
+
+    const firstFive = leads.slice(0, 5).map(({ id }) => ({ id }));
+    await expect(read()).resolves.toMatchObject({
+      leads: firstFive.map((lead) => ({ ...lead, photoUrl: null })),
+      photosPending: true,
+      status: "done",
+    });
+
+    await enrichAll(leads);
+    await enrichAll(leads);
+
+    expect(requests).toHaveLength(5);
+    await expect(costRows(product.id)).resolves.toEqual(
+      firstFive.map(() => ({
+        costMicros: 2_000,
+        operation: "preview:lead.reddit_profile",
+        units: 1,
+      })),
+    );
+    await expect(read()).resolves.toMatchObject({
+      leads: firstFive.map((lead) => ({
+        ...lead,
+        photoUrl: expect.stringMatching(`^${env.CDN_URL}/people/`),
+      })),
+      photosPending: false,
+      status: "done",
+    });
+  });
+
+  it.each([
+    { answer: () => redditAnswer({ avatar_url: DEFAULT_PHOTO }), what: "Reddit's own default" },
+    { answer: () => redditAnswer({ icon: PHOTO }), what: "under another name" },
+    { answer: () => redditAnswer({ avatar_url: "https://gone.example/a.png" }), what: "gone" },
+    { answer: () => Response.json({ parsed: {} }, CHARGED), what: "in an unusable answer" },
+    {
+      answer: () =>
+        Response.json({ parsed: { success: false, error_code: "WEBSITE_BLOCKED" } }, CHARGED),
+      what: "behind a page that is blocked",
+    },
+    {
+      answer: () => Response.json({ parsed: { success: false, error_code: "WEBSITE_BLOCKED" } }),
+      costMicros: 4_000,
+      what: "behind a failure without a price",
+    },
+    {
+      answer: () => {
+        throw new TypeError("connection lost");
+      },
+      costMicros: 4_000,
+      what: "in an answer that never came",
+    },
+  ])(
+    "are initials when the picture is $what, and are never paid for again",
+    async ({ answer, costMicros = 2_000 }) => {
+      const requests = answerFetch(SCRAPE_URL, answer);
+      const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+      await seedSearch(product, new Date());
+      const lead = await seedRedditLead(product);
+      const shown = { leads: [{ id: lead.id, name: "robin", photoUrl: null }], status: "done" };
+
+      await enrichAll([lead]);
+
+      await expect(read()).resolves.toMatchObject({ ...shown, photosPending: false });
+
+      await enrichAll([lead]);
+      await subscribePaying(organization.organizationId);
+      await enrichAll([lead]);
+
+      expect(requests).toHaveLength(1);
+      await expect(costRows(product.id)).resolves.toMatchObject([{ costMicros }]);
+    },
+  );
+
+  it("are asked for again after payment when the preview was refused at no cost", async () => {
+    answerFetch(SCRAPE_URL, () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }));
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const lead = await seedRedditLead(product);
+    await enrichAll([lead]);
+    await expect(read()).resolves.toMatchObject({
+      leads: [{ id: lead.id, photoUrl: null }],
+      status: "done",
+    });
+
+    const requests = answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO }));
+    await subscribePaying(organization.organizationId);
+    await enrichAll([lead]);
+
+    expect(requests).toHaveLength(1);
+    const { person } = (await repositories.lead.findById(lead.id)) ?? {};
+    expect(person?.avatarUrl).toMatch(`${env.CDN_URL}/people/`);
+  });
+
+  it("are not asked for while there is no money for them, which holds nobody back", async () => {
+    const requests = answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO }));
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    await spendAll(product);
+    const lead = await seedRedditLead(product);
+
+    await enrichAll([lead]);
+
+    expect(requests).toEqual([]);
+    const shown = { leads: [{ id: lead.id, photoUrl: null }], status: "done" };
+    await expect(read()).resolves.toMatchObject({ ...shown, photosPending: true });
+
+    const longAgo = new Date(Date.now() - time.ONE_MINUTE);
+    await prisma.lead.updateMany({ data: { createdAt: longAgo } });
+    await expect(read()).resolves.toMatchObject({ ...shown, photosPending: false });
+
+    await prisma.providerUsage.deleteMany({ where: { productId: product.id } });
+    await enrichAll([lead]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("never hold back a lead whose company is looked up, before, during or after", async () => {
+    const product = await seedProduct({
+      previewEndsAt: previewTimes.searched(),
+      targetLocations: ["Germany"],
+    });
+    await seedSearch(product, new Date());
+    const lead = await seedRedditLead(product, {
+      signal: {
+        authorHandle: "robin",
+        authorProfileUrl: REDDIT_URL,
+        companyDomain: "orbit.example",
+        companyName: "Orbit",
+        kind: "job_change",
+      },
+    });
+    env.TREG_TOKEN = "treg-test-token";
+    answerFetch(COMPANY_URL, () =>
+      Response.json(
+        { output: { country: "Germany", domain: "orbit.example", name: "Orbit" } },
+        { headers: { "X-Treg-Cost-Micro": "3000" } },
+      ),
+    );
+    const shown = { leads: [{ id: lead.id }], status: "done" };
+    const seenMeanwhile: unknown[] = [];
+    routeFetch(SCRAPE_URL, async () => {
+      seenMeanwhile.push(await read());
+      return redditAnswer({ avatar_url: PHOTO });
+    });
+
+    await enrichAll([lead]);
+
+    expect(seenMeanwhile).toMatchObject([shown]);
+    await expect(read()).resolves.toMatchObject(shown);
+  });
+
+  it("do not make a shown lead wait for the employer its post names", async () => {
+    answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO }));
+    const product = await seedProduct({
+      previewEndsAt: previewTimes.searched(),
+      targetLocations: ["Germany"],
+    });
+    await seedSearch(product, new Date());
+    const lead = await seedRedditLead(product, {
+      signal: { authorProfileUrl: REDDIT_URL, companyName: "Orbit Labs" },
+    });
+    const shown = { leads: [{ id: lead.id }], status: "done" };
+    await expect(read()).resolves.toMatchObject(shown);
+
+    await enrichAll([lead]);
+
+    await expect(read()).resolves.toMatchObject(shown);
+  });
+});
+
 describe("rejecting a lead before payment (integration)", () => {
   it("rejects a lead of the preview with a reason, also days later, and takes it back", async () => {
     const product = await seedProduct({ previewEndsAt: endWhenStartedAgo(3 * time.ONE_DAY) });
     const [lead] = await seedFound(product, 1);
     const leadId = lead?.id ?? "";
-    const locked = { companyWebsite: null, messages: [], profileUrl: null, signals: [] };
+    await prisma.person.updateMany({ data: { email: "robin@orbit.example" } });
+    const locked = {
+      companyDetails: null,
+      contact: { email: null, suggestedProfileUrl: null },
+      contactSearch: null,
+      messages: [],
+      profiles: { linkedin: null, reddit: null, x: null },
+      signals: [],
+    };
 
     const rejected = await decide("PUT", leadId);
     expect(LeadResponseSchema.parse(await rejected.json()).data).toMatchObject({

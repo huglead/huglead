@@ -31,6 +31,7 @@ const PersonSchema = z.object({
   name: z.string().trim().min(1),
   linkedinUrl: z.httpUrl(),
   position: OptionalTextSchema,
+  pictureUrl: OptionalTextSchema,
 });
 
 const ActorSchema = z.union([PageActorSchema, PersonSchema]).catch(null);
@@ -81,7 +82,7 @@ type Engagement = Pick<
 >;
 
 function engagingSignal(
-  { id, linkedinUrl, name, position }: Person,
+  { id, linkedinUrl, name, pictureUrl, position }: Person,
   engagement: Engagement,
 ): NewSignal {
   return {
@@ -91,6 +92,7 @@ function engagingSignal(
     authorProfileUrl: linkedinUrl,
     authorMemberUrl: linkedInMemberUrl(id),
     authorHeadline: position,
+    authorAvatarUrl: pictureUrl,
     companyName: null,
     companyDomain: null,
   };

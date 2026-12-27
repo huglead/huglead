@@ -17,6 +17,7 @@ import {
 } from "../utils/own-account.util.js";
 import { searchWordStarts } from "../utils/search-words.util.js";
 import { cleanUntrustedText } from "../utils/untrusted-text.util.js";
+import { accountSchema } from "./account-address.validator.js";
 import { visibleTextListSchema, visibleTextSchema } from "./visible-text.validator.js";
 
 export const SaveOnboardingStepBodySchema = z.object({
@@ -57,25 +58,6 @@ export const CompanySearchQuerySchema = z.object({
 });
 
 export type CompanySearchQuery = z.infer<typeof CompanySearchQuerySchema>;
-
-type ReadAccount = (text: string) => string | null;
-
-function accountSchema(read: ReadAccount, problem: string) {
-  return z
-    .string()
-    .trim()
-    .max(productLimits.account.MAX_LENGTH)
-    .transform((text, context) => {
-      const account = read(text);
-
-      if (account === null) {
-        context.addIssue({ code: "custom", message: problem });
-        return z.NEVER;
-      }
-
-      return account;
-    });
-}
 
 export const ownAccountSchemas = {
   companyLinkedinUrl: accountSchema(

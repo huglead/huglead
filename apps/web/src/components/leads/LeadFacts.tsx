@@ -1,61 +1,79 @@
+import { MapPinIcon } from "@heroicons/react/24/outline";
 import type { LeadDetailsDto } from "@huglead/shared/dtos";
-import { Link } from "@huglead/ui";
-import { isCompanyLead } from "../../lib/lead-position";
+import type { ContactField } from "../../lib/lead-contact";
+import { sourceNames } from "../../lib/lead-labels";
+import { type ProfileLink as Profile, profileLinksOf } from "../../lib/profile-links";
+import { EditableLine } from "./EditableLine";
+import { IconFact } from "./IconFact";
 import { LeadPanelSection } from "./LeadPanelSection";
+import { ProfileLink } from "./ProfileLink";
+import { signalSourceIcons } from "./signal-source-icons";
 
 interface LeadFactsProps {
   lead: LeadDetailsDto;
+  organizationId: string;
 }
 
-interface Fact {
-  href?: string;
-  label: string;
-  value: string | null;
+interface AddProfileProps {
+  network: "linkedin" | "x";
 }
 
-function factsOf(lead: LeadDetailsDto): Fact[] {
-  const { companyWebsite, profileUrl } = lead;
+const TYPED_PROFILES = [
+  { field: "linkedinUrl", network: "linkedin" },
+  { field: "xUrl", network: "x" },
+] as const satisfies ReadonlyArray<AddProfileProps & { field: ContactField }>;
 
-  return [
-    {
-      href: profileUrl ?? undefined,
-      label: "Profile",
-      value: profileUrl?.replace(/^https?:\/\//u, "") ?? null,
-    },
-    { label: "Location", value: lead.location },
-    { label: "Company", value: isCompanyLead(lead) ? null : lead.company },
-    { label: "Industry", value: lead.companyIndustry },
-    { label: "Company size", value: lead.companySize },
-    { label: "Company location", value: lead.companyLocation },
-    { href: `https://${companyWebsite ?? ""}`, label: "Website", value: companyWebsite },
-  ].filter(({ value }) => value !== null);
+function AddProfile({ network }: Readonly<AddProfileProps>) {
+  const Icon = signalSourceIcons[network];
+
+  return (
+    <>
+      <span className="flex text-fg">
+        <Icon className="size-4" />
+      </span>
+      Add {sourceNames[network]}
+    </>
+  );
 }
 
-export function LeadFacts({ lead }: Readonly<LeadFactsProps>) {
-  const facts = factsOf(lead);
+export function LeadFacts({ lead, organizationId }: Readonly<LeadFactsProps>) {
+  const { contact, location, name, profiles } = lead;
+  const links = new Map<Profile["network"], Profile>(
+    profileLinksOf(profiles, name).map((link) => [link.network, link]),
+  );
+  const reddit = links.get("reddit");
 
-  if (facts.length === 0) {
+  if (contact.isCompanyOnly && links.size === 0 && location === null) {
     return null;
   }
 
   return (
     <LeadPanelSection title="About">
-      <dl className="flex flex-col gap-2.5 text-sm/5">
-        {facts.map(({ href, label, value }) => (
-          <div className="flex items-baseline justify-between gap-6" key={label}>
-            <dt className="shrink-0 text-fg-muted">{label}</dt>
-            <dd className="min-w-0 text-right wrap-anywhere text-fg">
-              {href === undefined ? (
-                value
-              ) : (
-                <Link href={href} rel="noopener noreferrer" target="_blank">
-                  {value}
-                </Link>
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex flex-col gap-2">
+        {TYPED_PROFILES.map(({ field, network }) => {
+          const link = links.get(network);
+
+          return (
+            <EditableLine
+              add={link === undefined ? <AddProfile network={network} /> : undefined}
+              field={field}
+              key={field}
+              lead={lead}
+              organizationId={organizationId}
+            >
+              {link === undefined ? null : <ProfileLink {...link} />}
+            </EditableLine>
+          );
+        })}
+        {reddit === undefined ? null : <ProfileLink {...reddit} />}
+        {location === null ? null : (
+          <dl>
+            <IconFact icon={MapPinIcon} label="Location">
+              {location}
+            </IconFact>
+          </dl>
+        )}
+      </div>
     </LeadPanelSection>
   );
 }

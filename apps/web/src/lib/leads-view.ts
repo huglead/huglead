@@ -1,57 +1,141 @@
-import { routes, time } from "@huglead/shared/constants";
+import { leadSearch, leadSortDirections, routes, time } from "@huglead/shared/constants";
 import {
+  AiScoreLevelSchema,
   foundLeadStatuses,
+  LeadSortSchema,
   LeadStatusSchema,
+  SignalSourceSchema,
+  SortDirectionSchema,
+  type AiScoreLevel,
   type LeadActivity,
   type LeadListDto,
+  type LeadSort,
   type LeadStatus,
+  type SignalSource,
+  type SortDirection,
 } from "@huglead/shared/dtos";
 import * as z from "zod";
 
-export interface LeadsView {
-  leadId: string | null;
-  page: number;
-  status: LeadStatus | null;
+export interface LeadOrder {
+  direction: SortDirection;
+  sort: LeadSort;
 }
 
+export interface LeadsView extends LeadOrder {
+  leadId: string | null;
+  page: number;
+  scores: readonly AiScoreLevel[];
+  search: string;
+  sources: readonly SignalSource[];
+  statuses: readonly LeadStatus[];
+}
+
+type LeadListQuery = Record<string, string> & Partial<{ dir: SortDirection; sort: LeadSort }>;
+
 export const WORKING_REFRESH_MS = time.ONE_SECOND * 15;
+
+const DEFAULT_SORT: LeadSort = "score";
+
+export const defaultLeadsView: LeadsView = {
+  direction: leadSortDirections[DEFAULT_SORT],
+  leadId: null,
+  page: 1,
+  scores: [],
+  search: "",
+  sort: DEFAULT_SORT,
+  sources: [],
+  statuses: [],
+};
+
+export const clearedLeadFilters = {
+  scores: [],
+  sources: [],
+  statuses: [],
+} satisfies Partial<LeadsView>;
 
 const PageSchema = z.coerce.number().int().positive().catch(1);
 const WORKING_ACTIVITIES: ReadonlySet<LeadActivity> = new Set(["reading_website", "searching"]);
 
+function knownValues<T extends string>(options: readonly T[], list: string | null): T[] {
+  const values = new Set<string>(list?.split(","));
+  return options.filter((option) => values.has(option));
+}
+
 export function readLeadsView(params: Pick<URLSearchParams, "get">): LeadsView {
+  const sort = LeadSortSchema.catch(DEFAULT_SORT).parse(params.get("sort"));
+
   return {
+    direction: SortDirectionSchema.catch(leadSortDirections[sort]).parse(params.get("dir")),
     leadId: params.get("lead") || null,
     page: PageSchema.parse(params.get("page") ?? 1),
-    status: LeadStatusSchema.nullable().catch(null).parse(params.get("status")),
+    scores: knownValues(AiScoreLevelSchema.options, params.get("score")),
+    search: (params.get("q") ?? "").slice(0, leadSearch.MAX_LENGTH).trim(),
+    sort,
+    sources: knownValues(SignalSourceSchema.options, params.get("source")),
+    statuses: knownValues(LeadStatusSchema.options, params.get("status")),
   };
 }
 
-export function leadsHref(
-  organizationSlug: string,
-  { leadId = null, page = 1, status = null }: Partial<LeadsView>,
-): string {
-  const params = new URLSearchParams({
-    ...(status !== null && { status }),
+export function leadListQuery({
+  direction,
+  page,
+  scores,
+  search,
+  sort,
+  sources,
+  statuses,
+}: LeadsView): LeadListQuery {
+  return {
+    ...(search !== "" && { q: search }),
+    ...(statuses.length > 0 && { status: statuses.join(",") }),
+    ...(scores.length > 0 && { score: scores.join(",") }),
+    ...(sources.length > 0 && { source: sources.join(",") }),
+    ...(sort !== DEFAULT_SORT && { sort }),
+    ...(direction !== leadSortDirections[sort] && { dir: direction }),
     ...(page > 1 && { page: String(page) }),
-    ...(leadId !== null && { lead: leadId }),
+  };
+}
+
+export function leadsHref(organizationSlug: string, view: LeadsView): string {
+  const params = new URLSearchParams({
+    ...leadListQuery(view),
+    ...(view.leadId !== null && { lead: view.leadId }),
   });
   const home = routes.organizationHome(organizationSlug);
 
-  return params.size === 0 ? home : `${home}?${params.toString()}`;
+  return params.size === 0 ? home : `${home}?${params.toString().replaceAll("%2C", ",")}`;
+}
+
+export function countLeadFilters({ scores, sources, statuses }: LeadsView): number {
+  return [scores, sources, statuses].filter((picked) => picked.length > 0).length;
+}
+
+export function isNarrowed({ scores, search, sources, statuses }: LeadsView): boolean {
+  return search !== "" || scores.length > 0 || sources.length > 0 || statuses.length > 1;
+}
+
+export function hasLeads({ counts }: Pick<LeadListDto, "counts">): boolean {
+  return LeadStatusSchema.options.some((status) => counts[status] > 0);
+}
+
+export function shownLeadStatus({ statuses }: Pick<LeadsView, "statuses">): LeadStatus | null {
+  const [first = null, second] = statuses;
+  return second === undefined ? first : null;
 }
 
 export function isFindingLeads({ activity, counts }: LeadListDto): boolean {
   return WORKING_ACTIVITIES.has(activity) || counts.new > 0;
 }
 
-export function countFoundLeads({ counts }: Pick<LeadListDto, "counts">): number {
+export function countFoundLeads(counts: LeadListDto["counts"]): number {
   return foundLeadStatuses.reduce((sum, status) => sum + counts[status], 0);
 }
 
-export function leadStatusFilters(
+export function leadStatusTabs(
   { counts }: Pick<LeadListDto, "counts">,
-  shown: LeadStatus | null,
+  { statuses }: Pick<LeadsView, "statuses">,
 ): LeadStatus[] {
-  return LeadStatusSchema.options.filter((status) => counts[status] > 0 || status === shown);
+  return LeadStatusSchema.options.filter(
+    (status) => counts[status] > 0 || statuses.includes(status),
+  );
 }

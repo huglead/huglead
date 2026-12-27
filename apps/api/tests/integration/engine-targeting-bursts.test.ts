@@ -6,13 +6,15 @@ import fc from "fast-check";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EngineMessage } from "../../src/engine/messages.js";
 import { env, failNextSend, resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
 import { failNextObjectCall } from "../helpers/durable-objects.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { answerBrands } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
-import { resetEngine } from "../helpers/engine-source.js";
+import { newSignal, resetEngine } from "../helpers/engine-source.js";
+import { answerGrades } from "../helpers/grader.js";
 import {
   endPlan,
   type OrganizationRoster,
@@ -46,9 +48,11 @@ const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-wo
 const { profileConstants } = await import("../../src/engine/profile/constants.js");
 const { BUYER_SOURCES, competitorSearches, liveOf } =
   await import("../../src/engine/profile/searches.js");
+const { storeSignals } = await import("../../src/engine/signals.js");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
 const { updateTrackingTool } = await import("../../src/engine/tools/update-tracking.tool.js");
-const { readClaim, releaseClaim, replaceClaim } = await import("../../src/lib/claims.js");
+const { claimOnce, readClaim, releaseClaim, replaceClaim } =
+  await import("../../src/lib/claims.js");
 
 const web = sessionClient(app, mockGetSession);
 
@@ -586,7 +590,28 @@ describe("a burst of targeting changes (integration)", () => {
     await queue.runFor(time.ONE_HOUR);
 
     await expect(repositories.lead.findById(id)).resolves.toMatchObject({ status: "hidden" });
+    expect(queue.count("lead.enrich")).toBe(0);
+  });
+
+  it("looks a hidden lead that fits the final targets up once, and pays nothing for it", async () => {
+    await seedWatched({ targetLocations: ["Portugal"] });
+    const { id } = await seedLead(await stored(), {
+      lead: { status: "hidden" },
+      person: { enrichedAt: new Date(), location: "Berlin, Germany" },
+    });
+
+    for (const targetLocations of [[], ["Spain"], ["Germany"], ["Germany", "Spain"]]) {
+      await save({ targetLocations });
+      await queue.runFor(time.TEN_SECONDS);
+    }
+
+    await queue.runFor(time.ONE_HOUR);
+
+    await expect(repositories.lead.findById(id)).resolves.toMatchObject({ status: "ready" });
+    expect(runs()).toMatchObject({ apply: 1, events: 1 });
+    expect(queue.count("lead.enrich")).toBe(1);
     expect(queue.count("lead.draft")).toBe(0);
+    expect(paid.kinds()).toEqual(PLANNED_CALLS);
   });
 
   it("does not hide a lead that is looked up while targets pass by", async () => {
@@ -599,12 +624,99 @@ describe("a burst of targeting changes (integration)", () => {
     sentJobs.push({ type: "lead.enrich", leadId });
     await queue.deliverNext();
     expect(queue.count("lead.enrich")).toBe(1);
-    queue.lose("lead.draft");
     await save({ targetLocations: [] });
     await queue.runFor(time.ONE_HOUR);
 
     expect(runs()).toEqual({ apply: 0, events: 0, polls: 0 });
+    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status: "ready" });
+  });
+
+  it.each<[string, string, string, (leadId: string) => EngineMessage, number]>([
+    [
+      "lower the score of a lead that is looked up",
+      "Germany",
+      "Portugal",
+      (leadId) => ({ type: "lead.enrich", leadId }),
+      86,
+    ],
+    [
+      "raise the score of a lead like the rejected ones when a rejection changes",
+      "Portugal",
+      "Germany",
+      (leadId) => ({ type: "rejection.changed", leadId }),
+      78,
+    ],
+  ])("does not %s while targets pass by", async (_case, chosen, passing, job, score) => {
+    await seedWatched({ targetLocations: [chosen] });
+    const product = await stored();
+
+    for (const location of ["Berlin, Germany", "Hamburg, Germany"]) {
+      await seedLead(product, {
+        lead: { rejectionCode: "wrong_location", status: "rejected" },
+        person: { location },
+      });
+    }
+
+    const { id: leadId } = await seedLead(product, {
+      lead: { topScore: score },
+      person: { enrichedAt: new Date(), location: "Munich, Germany" },
+    });
+    await prisma.signalGrade.updateMany({
+      where: { leadId },
+      data: {
+        filterReason: score === 86 ? null : "like_rejected",
+        fit: 80,
+        gradedAt: new Date(),
+        intent: 90,
+        score,
+      },
+    });
+
+    await save({ targetLocations: [passing] });
+    sentJobs.push(job(leadId));
+    await queue.deliverNext();
+    expect(queue.ran).toHaveLength(1);
+    await save({ targetLocations: [chosen] });
+    await queue.runFor(time.ONE_HOUR);
+
+    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ topScore: score });
+  });
+
+  it("does not turn a post down for a word to skip that passes by", async () => {
+    await seedWatched();
+    const [subscription] = await liveSubscriptions();
+    assert.ok(subscription !== undefined);
+    answerGrades();
+
+    await save({ exclusions: ["freelancer"] });
+    await storeSignals(
+      subscription.query,
+      [newSignal(randomUUID(), { authorHeadline: "Freelancer in Porto" })],
+      new Date(),
+    );
+    await queue.deliverNext();
+    expect(queue.count("signals.grade")).toBe(1);
+    await save({ exclusions: [] });
+
+    await expect(
+      prisma.signalGrade.findMany({ where: { productId }, select: { filterReason: true } }),
+    ).resolves.toEqual([{ filterReason: null }]);
+  });
+
+  it("waits for the facts of a company also while no target is chosen for a moment", async () => {
+    await seedWatched();
+    const { id: companyId } = await repositories.company.findOrCreate({ domain: "orbit.example" });
+    const { id: leadId } = await seedLead(await stored(), {
+      person: { company: "Orbit", companyId, enrichedAt: new Date() },
+    });
+    await claimOnce(`engine:company:${companyId}`, time.ONE_DAY);
+
+    await save({ targetTitles: [] });
+    sentJobs.push({ type: "lead.enrich", leadId });
+    await queue.deliverNext();
+
     await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status: "new" });
+    expect(queue.jobs()).toContainEqual({ type: "lead.enrich", companyWaits: 1, leadId });
   });
 });
 

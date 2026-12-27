@@ -99,7 +99,7 @@ export function styleInfo({
 
   return mode === "template"
     ? `What you write here ${change}`
-    : `Huglead writes a message for every new lead. If you switch to your own template, it ${change}`;
+    : `Huglead writes each message when you open the lead. If you switch to your own template, it ${change}`;
 }
 
 // Never says that every lead or no lead has a detail when that is only nearly so.

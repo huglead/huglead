@@ -41,7 +41,7 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 
 const { app } = await import("../../src/app.js");
 const { prisma, repositories } = await import("@huglead/db");
-const { publicImageUrl } = await import("../../src/services/public-images.service.js");
+const { publicImageUrl } = await import("../../src/lib/web/public-image-url.js");
 const { storageService } = await import("../../src/services/storage.service.js");
 
 const web = sessionClient(app, mockGetSession);

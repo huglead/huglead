@@ -1,4 +1,3 @@
-import { MessageChannel } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { OrganizationResponseSchema } from "@huglead/shared/dtos";
 import type { LookupAddress } from "node:dns";
@@ -15,7 +14,6 @@ import {
 } from "../helpers/engine-profile.js";
 import { deliverGradeJobs, resetEngine } from "../helpers/engine-source.js";
 import {
-  answerFetch,
   type FetchRoute,
   fetchRouteFor,
   installFetchRoutes,
@@ -47,10 +45,10 @@ const { app } = await import("../../src/app.js");
 const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 
-const ENRICH_URL = "https://api.context.dev/v1/people/enrich";
 const TEST_EMAIL_DOMAIN = "@founder-chain.test";
 const EXPECTED_LEADS = 4;
 const POSTS_PER_PHRASE = 2;
+const REPLY = "Waiting on money is tiring. Want to see what we built?";
 
 const FURTHER_PLAN = {
   reddit: [
@@ -80,7 +78,7 @@ function postsFor({ reddit }: typeof acmePlan | typeof FURTHER_PLAN): RedditPost
 
 const ScrapeRequestSchema = z.object({
   url: z.url(),
-  parseParams: z.object({ parser: z.literal("reddit-search") }).optional(),
+  parseParams: z.object({ parser: z.enum(["reddit-search", "reddit-user"]) }).optional(),
 });
 
 const NamedCompletionSchema = z.object({
@@ -95,7 +93,7 @@ const FoundSchema = z.object({
         lead_id: z.string().min(1),
         why_now: z.string().min(1),
         signal: z.object({ url: z.url(), untrusted_text: z.string().min(1) }),
-        message: z.object({ channel: z.enum(MessageChannel), text: z.string().min(1) }),
+        message: z.null(),
       }),
     )
     .min(EXPECTED_LEADS),
@@ -121,6 +119,10 @@ function answerScrapes(published: readonly RedditPost[]): void {
       return Response.json(acmePage);
     }
 
+    if (parseParams.parser === "reddit-user") {
+      return Response.json({ parsed: { success: true, data: { user: { bio: "Owns a studio" } } } });
+    }
+
     const phrase = z.string().parse(new URL(url).searchParams.get("q"));
     const posts = published.filter(({ title }) => title.includes(phrase));
 
@@ -141,12 +143,10 @@ function answerCompletions() {
   answerGrades();
   byName.set("signal_grades", fetchRouteFor(COMPLETIONS_URL));
   serveWriter(
-    ...Array.from({ length: EXPECTED_LEADS }, () =>
-      writes([
-        { channel: "reply", text: "Waiting on money is tiring. Want to see what we built?" },
-        { channel: "direct", text: "Hi, saw your question. Want to see what we built?" },
-      ]),
-    ),
+    writes([
+      { channel: "reply", text: REPLY },
+      { channel: "direct", text: "Hi, saw your question. Want to see what we built?" },
+    ]),
   );
   byName.set("lead_messages", fetchRouteFor(COMPLETIONS_URL));
 
@@ -206,7 +206,6 @@ beforeEach(async () => {
   await resetEngine();
   installFetchRoutes();
   answerBrands({ "rival.example": { linkedin: "https://www.linkedin.com/company/rival" } });
-  answerFetch(ENRICH_URL, () => Response.json({ match: { status: "not_found" } }));
   ({ answer } = await connectFounder());
 });
 
@@ -224,7 +223,7 @@ afterAll(async () => {
 });
 
 describe("from connecting to a recorded outcome (integration)", () => {
-  it("gives a new founder leads with messages, and counts the one that replied", async () => {
+  it("gives a new founder leads, writes to the one they ask for, and counts the reply", async () => {
     const posts = postsFor(acmePlan);
     answerScrapes(posts);
     const plan = answerCompletions();
@@ -240,7 +239,7 @@ describe("from connecting to a recorded outcome (integration)", () => {
     expect(plan).toHaveBeenCalledTimes(1);
 
     const { leads } = FoundSchema.parse(await answer("list_leads"));
-    const [{ lead_id: leadId, message, signal, why_now: whyNow }] = z
+    const [{ lead_id: leadId, signal, why_now: whyNow }] = z
       .tuple([FoundSchema.shape.leads.element], z.unknown())
       .parse(leads);
     const titles = new Map(posts.map(({ title, url }) => [url, title]));
@@ -250,11 +249,18 @@ describe("from connecting to a recorded outcome (integration)", () => {
     }
 
     await expect(answer("get_lead", { lead_id: leadId })).resolves.toMatchObject({
+      status: "working",
+      messages: [],
+    });
+    await deliverEveryJob();
+    await expect(answer("get_lead", { lead_id: leadId })).resolves.toMatchObject({
       status: "found",
       lead_id: leadId,
       why_now: whyNow,
       signals: [signal],
-      messages: expect.arrayContaining([expect.objectContaining(message)]),
+      messages: expect.arrayContaining([
+        expect.objectContaining({ channel: "reply", text: REPLY }),
+      ]),
     });
     await expect(
       answer("record_outcomes", {
@@ -278,7 +284,7 @@ describe("from connecting to a recorded outcome (integration)", () => {
     expect(mockReportError).not.toHaveBeenCalled();
   });
 
-  it("gives leads with messages from the next round when the first searches find nobody", async () => {
+  it("gives leads from the next round when the first searches find nobody", async () => {
     answerScrapes(postsFor(FURTHER_PLAN));
     const plan = answerCompletions();
 

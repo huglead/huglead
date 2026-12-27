@@ -8,6 +8,7 @@ import { profileConstants } from "../profile/constants.js";
 import { liveOf, roomIn, searchMixOf } from "../profile/searches.js";
 import { wasDroppedForRejections } from "../rejected-searches.js";
 import { subscribeProduct } from "../subscriptions.js";
+import { findSettledProduct } from "../targeting/settle-targeting.js";
 
 const {
   rejectedSearches: { minRejected },
@@ -99,7 +100,7 @@ export async function rejectionChangedJob({
 }: EngineMessageOf<"rejection.changed">): Promise<void> {
   const now = new Date();
   const lead = await repositories.lead.findById(leadId);
-  const product = lead === null ? null : await repositories.product.findById(lead.productId);
+  const product = lead === null ? null : await findSettledProduct(lead.productId);
 
   if (lead === null || product === null) {
     return;

@@ -152,6 +152,7 @@ describe("polling a competitor's LinkedIn posts on D1 (integration)", () => {
           authorProfileUrl: "https://linkedin.com/in/kim-example",
           authorMemberUrl: "https://linkedin.com/in/ACoAAExampleKim",
           authorHeadline: "Operations lead at Example Works",
+          authorAvatarUrl: "https://media.licdn.com/Kim",
           companyName: null,
           companyDomain: null,
           text: `We just moved away from this.\n\nOn ${quote}`,

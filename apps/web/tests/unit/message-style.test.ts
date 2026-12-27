@@ -20,7 +20,6 @@ const AI_STYLE: MessageStyleDto = {
   checkedLeads: 40,
   knownFor: { first_name: 2, last_name: 2, company: 0, job_title: 1, sender_name: 40 },
   unsentLeads: 40,
-  unwrittenLeads: 0,
 };
 const REACH = { checkedLeads: 40, missing: [], reachedLeads: 40, tooLongLeads: 0 };
 
@@ -144,7 +143,7 @@ describe("styleInfo", () => {
 
   it("says what switching to a template would change", () => {
     expect(styleInfo({ mode: "ai", unsentLeads: 144 })).toBe(
-      "Huglead writes a message for every new lead. If you switch to your own template, it changes the message of 144 unsent leads right away. Messages you marked as sent stay as they are.",
+      "Huglead writes each message when you open the lead. If you switch to your own template, it changes the message of 144 unsent leads right away. Messages you marked as sent stay as they are.",
     );
   });
 

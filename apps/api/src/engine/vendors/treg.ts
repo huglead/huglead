@@ -84,6 +84,7 @@ function callError(call: VendorCall, answer: VendorAnswer, isFree: boolean): Ven
 
   return new VendorError(message, {
     ...details,
+    isFree,
     retryable: isFree && (retryable || RETRYABLE_STATUSES.has(answer.status)),
   });
 }

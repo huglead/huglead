@@ -33,6 +33,8 @@ cp apps/web/.env.example apps/web/.env
 
 The comments in each `.env.example` explain what each key does. To try billing, email or Google sign-in locally, fill in sandbox or test credentials. Each `./dx.sh` run appends any key a newer `.env.example` adds and never touches existing lines. `scripts/sync-env.sh` runs the same check by hand. Rerun `db:migrate:dev` after pulling new migrations.
 
+To see the leads page with data, run `./dx.sh bun run --cwd apps/api seed:leads <organization slug>`. It adds 34 invented leads to that organization in the local database, with photos when `apps/api/.env` has real R2 keys.
+
 Codex's default sign-in works only against production: chatgpt.com refuses the request the local api makes for Codex's client metadata.
 
 The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packages/ui/src/components/`: `apps/web/src/app/icon.svg` and `favicon.ico`, plus `packages/iac/assets/email/logo.png` and `packages/iac/assets/images/og.jpg`, which Terraform uploads to the CDN bucket. The CDN caches those two for good, so when you replace one, also change its `?v=` in `packages/emails/src/BaseEmailLayout.tsx` or `apps/web/src/lib/site-url.ts`. The share image repeats the landing page's heading.
@@ -153,9 +155,9 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 
 ## Removing a person
 
-The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, their posts and their person record. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
+The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, also where a member typed the link or a contact search found the person. It deletes their posts, their person record and their stored profile picture. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
 
-LinkedIn gives one person two links: their public name and their member ID. When a stored post shows both, the script removes them together. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
+LinkedIn gives one person two links: their public name and their member ID. When a stored post or a profile lookup shows both, the script removes them together, and it finds the person by either one. The same goes for the X profile stored with a person. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
 
 Build the database package first, and again after pulling changes:
 
@@ -169,23 +171,30 @@ Build the database package first, and again after pulling changes:
 ./dx.sh bun run --cwd apps/api person:remove
 ```
 
-**Run it against production.** The two IDs are the GitHub Actions variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_D1_DATABASE_ID`. The script reads the second one as `CLOUDFLARE_DATABASE_ID`. The token is a Cloudflare API token that can edit that database. `read -rs` takes it without showing it or leaving it in your shell history:
+**Run it against production.** The two IDs are the GitHub Actions variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_D1_DATABASE_ID`. The script reads the second one as `CLOUDFLARE_DATABASE_ID`. The token is a Cloudflare API token that can edit that database.
+
+The script also needs the public bucket, to delete the picture. `CDN_URL`, `R2_ACCOUNT_ID` and `R2_PUBLIC_BUCKET` are the GitHub Actions variables of the same name after `WORKER_VAR_`. The two keys belong to an R2 API token that can read and write that bucket. A variable you leave out comes from `apps/api/.env`. The run stops when `CDN_URL` is not where the picture is served from, but it can't tell whether the bucket behind it is the right one. With the wrong bucket the picture stays public, so compare the bucket and the R2 account it prints with the production ones.
+
+`read -rs` takes a secret without showing it or leaving it in your shell history:
 
 ```sh
 export CLOUDFLARE_ACCOUNT_ID=<account id>
 export CLOUDFLARE_DATABASE_ID=<database id>
+export CDN_URL=<cdn url> R2_ACCOUNT_ID=<account id> R2_PUBLIC_BUCKET=<bucket>
 read -rs CLOUDFLARE_D1_TOKEN
+read -rs R2_PUBLIC_ACCESS_KEY_ID
+read -rs R2_PUBLIC_SECRET_ACCESS_KEY
 ```
 
-Paste the token, press Enter, then run:
+Run each `read` on its own, paste the secret and press Enter. Then run:
 
 ```sh
-export CLOUDFLARE_D1_TOKEN
-DX_FORWARD=CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_DATABASE_ID,CLOUDFLARE_D1_TOKEN ./dx.sh bun run --cwd apps/api person:remove
-unset CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_DATABASE_ID CLOUDFLARE_D1_TOKEN
+export CLOUDFLARE_D1_TOKEN R2_PUBLIC_ACCESS_KEY_ID R2_PUBLIC_SECRET_ACCESS_KEY
+DX_FORWARD=CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_DATABASE_ID,CLOUDFLARE_D1_TOKEN,CDN_URL,R2_ACCOUNT_ID,R2_PUBLIC_BUCKET,R2_PUBLIC_ACCESS_KEY_ID,R2_PUBLIC_SECRET_ACCESS_KEY ./dx.sh bun run --cwd apps/api person:remove
+unset CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_DATABASE_ID CLOUDFLARE_D1_TOKEN CDN_URL R2_ACCOUNT_ID R2_PUBLIC_BUCKET R2_PUBLIC_ACCESS_KEY_ID R2_PUBLIC_SECRET_ACCESS_KEY
 ```
 
-The script first says which database it uses: `production` with its ID, or `local`. It then asks for the profile link and the person's name, and shows what is stored. Nothing changes until you answer `y`.
+The script first says which database it uses, `production` with its ID or `local`, and which address, bucket and R2 account it deletes pictures from. It then asks for the profile link and the person's name, and shows what is stored. Nothing changes until you answer `y`.
 
 - Paste the link when the script asks for it. It refuses a link given as an argument, because arguments stay in your shell history.
 - It asks you to confirm a LinkedIn link that has unusual characters and nothing stored under it. Answer `y` only if it is exactly the link the person sent.

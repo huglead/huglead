@@ -14,7 +14,6 @@ const MessageStyleSchema = z.object({
   checkedLeads: LeadCountSchema,
   knownFor: z.record(TemplateVariableSchema, LeadCountSchema),
   unsentLeads: LeadCountSchema,
-  unwrittenLeads: LeadCountSchema,
 });
 
 export type MessageStyleDto = z.infer<typeof MessageStyleSchema>;

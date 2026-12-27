@@ -1,0 +1,173 @@
+import { errors, httpStatus } from "@huglead/shared/constants";
+import type { ContactSearchState, LeadDetailsDto } from "@huglead/shared/dtos";
+import { describe, expect, it } from "vitest";
+import { ApiError } from "../../src/lib/api-response";
+import {
+  contactChangeOf,
+  contactErrorOf,
+  type ContactField,
+  contactLineOf,
+  contactTextOf,
+  findContactLabel,
+  foundNoteOf,
+  isTooLittleToSearch,
+  writtenAddress,
+} from "../../src/lib/lead-contact";
+import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
+
+const REDDIT = { url: "https://www.reddit.com/user/late_payer_7", username: "late_payer_7" };
+const NO_PROFILES = { linkedin: null, reddit: null, x: null };
+const NOTHING_TYPED = contactFixture().edited;
+
+function searching(
+  contactSearch: ContactSearchState | null,
+  lead: Partial<LeadDetailsDto> = {},
+): LeadDetailsDto {
+  return leadDetailsFixture({ contactSearch, ...lead });
+}
+
+describe("contactLineOf", () => {
+  it.each([
+    ["available", "find", null],
+    ["searching", "searching", null],
+    ["needs_details", "add_details", "We know too little to search."],
+    ["not_found", "add_details", "No contact details found."],
+    ["wrong_person", "add_details", "We haven't found the right person yet."],
+    ["no_email", null, "No email found."],
+    ["failed", "retry", "We couldn't search right now."],
+    ["limit_reached", null, "You've reached this month's limit for contact searches."],
+  ] as const)("offers for %s: %s", (state, action, text) => {
+    expect(contactLineOf(searching(state))).toEqual({ action, canAddEmail: true, text });
+  });
+
+  it("says why nobody can be searched from a Reddit account", () => {
+    const profiles = { ...NO_PROFILES, reddit: REDDIT };
+
+    expect(contactLineOf(searching("needs_details", { profiles }))?.text).toBe(
+      "Reddit doesn't show who this is. Do you know? We can then look for their email.",
+    );
+    expect(contactLineOf(searching("not_found", { profiles }))?.text).toBe(
+      "No contact details found.",
+    );
+  });
+
+  it("asks for a person, and for no email, while only the company is known", () => {
+    const contact = contactFixture({ isCompanyOnly: true });
+
+    expect(findContactLabel(contact)).toBe("Find a person to contact");
+    expect(findContactLabel(contactFixture())).toBe("Find contact details");
+    expect(contactLineOf(searching("not_found", { contact }))).toEqual({
+      action: "add_details",
+      canAddEmail: false,
+      text: "No contact person found.",
+    });
+    expect(contactLineOf(searching("wrong_person", { contact }))?.text).toBe(
+      "We haven't found the right person yet.",
+    );
+  });
+
+  it("offers nothing when an email is known, or no search is wanted", () => {
+    const contact = contactFixture({ email: "robin@orbit.example" });
+
+    expect(contactLineOf(searching("available", { contact }))).toBeNull();
+    expect(contactLineOf(searching(null))).toBeNull();
+  });
+});
+
+describe("foundNoteOf", () => {
+  it.each([
+    [null, null],
+    ["added_details", "Found from what you added."],
+    ["company", "Found at this company."],
+    ["name_and_company", "Found by name and company."],
+  ] as const)("says how a person was found: %s", (foundFrom, note) => {
+    expect(foundNoteOf({ foundFrom })).toBe(note);
+  });
+});
+
+describe("contactTextOf", () => {
+  const lead = leadDetailsFixture({
+    contact: contactFixture({
+      edited: { ...NOTHING_TYPED, company: "Quill" },
+      email: "robin@orbit.example",
+    }),
+    profiles: {
+      ...NO_PROFILES,
+      linkedin: { url: "https://www.linkedin.com/in/jos%C3%A9-orbit", username: "josé-orbit" },
+      x: { url: "https://x.com/robin_orbit", username: "robin_orbit" },
+    },
+  });
+
+  it.each<[ContactField, string]>([
+    ["company", "Quill"],
+    ["email", "robin@orbit.example"],
+    ["linkedinUrl", "linkedin.com/in/josé-orbit"],
+    ["name", "Robin Orbit"],
+    ["position", "Studio owner"],
+    ["xUrl", "x.com/robin_orbit"],
+  ])("starts the editor of the %s with what is shown", (field, text) => {
+    expect(contactTextOf(lead, field)).toBe(text);
+  });
+
+  it("starts empty where nothing is known", () => {
+    const unknown = leadDetailsFixture({ hasPerson: false, name: "Orbit", role: null });
+
+    for (const field of ["company", "email", "linkedinUrl", "name", "position", "xUrl"] as const) {
+      expect(contactTextOf(unknown, field)).toBe("");
+    }
+  });
+
+  it("keeps an address that can't be decoded", () => {
+    expect(writtenAddress("https://linkedin.com/in/robin%ff")).toBe("linkedin.com/in/robin%ff");
+  });
+});
+
+describe("contactChangeOf", () => {
+  const lead = leadDetailsFixture({
+    contact: contactFixture({
+      edited: { ...NOTHING_TYPED, name: "Robin Orbit" },
+      email: "robin@orbit.example",
+    }),
+  });
+
+  it("saves a tidy value, and nothing when it stays the same", () => {
+    expect(contactChangeOf(lead, "name", " Rob  Orbit ")).toEqual({
+      changes: { name: "Rob Orbit" },
+      problem: null,
+    });
+    expect(contactChangeOf(lead, "linkedinUrl", "robin-orbit")).toEqual({
+      changes: { linkedinUrl: "https://linkedin.com/in/robin-orbit" },
+      problem: null,
+    });
+    expect(contactChangeOf(lead, "name", "Robin Orbit ")).toEqual({ changes: null, problem: null });
+    expect(contactChangeOf(lead, "xUrl", "")).toEqual({ changes: null, problem: null });
+  });
+
+  it("puts back what was found when a typed value is emptied, and refuses to empty a found one", () => {
+    expect(contactChangeOf(lead, "name", "")).toEqual({ changes: { name: null }, problem: null });
+    expect(contactChangeOf(lead, "email", "")).toEqual({ problem: "Enter a valid email" });
+  });
+
+  it("shows an example for a wrong profile", () => {
+    expect(contactChangeOf(lead, "linkedinUrl", "linkedin.com/company/orbit")).toEqual({
+      problem: "Enter a LinkedIn profile, like linkedin.com/in/name",
+    });
+  });
+});
+
+describe("contactErrorOf", () => {
+  it.each([
+    [errors.PROFILE_UNAVAILABLE, httpStatus.BAD_REQUEST, "This profile can't be added."],
+    [errors.CONFLICT, httpStatus.CONFLICT, "This lead just changed. Please try again."],
+    [errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_GATEWAY, "Couldn't save this. Please try again."],
+  ])("explains %s", (code, status, text) => {
+    expect(contactErrorOf(new ApiError(code, status))).toBe(text);
+  });
+
+  it("knows when there was too little to search for", () => {
+    const refused = new ApiError(errors.CONTACT_DETAILS_NEEDED, httpStatus.BAD_REQUEST);
+
+    expect(isTooLittleToSearch(refused)).toBe(true);
+    expect(isTooLittleToSearch(new Error(errors.CONTACT_DETAILS_NEEDED))).toBe(false);
+  });
+});

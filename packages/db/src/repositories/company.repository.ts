@@ -16,6 +16,20 @@ export interface CompanyLookup {
   linkedinUrl: string | null;
 }
 
+export interface CompanyBrand extends Omit<CompanyFacts, "name" | "type"> {
+  linkedinUrl: string | null;
+  xUrl: string | null;
+}
+
+export interface BrandCheck {
+  checkedBefore: Date;
+  now: Date;
+}
+
+export interface BrandRequest extends BrandCheck {
+  requestedBefore: Date;
+}
+
 export interface CompanyKeys {
   domains: readonly string[];
   ids: readonly string[];
@@ -38,6 +52,18 @@ export interface CompanyDelegate {
 export interface CompanyRepositoryParams {
   company: CompanyDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
+}
+
+function knownFacts(facts: CompanyFacts | null): Partial<CompanyFacts> {
+  return Object.fromEntries(Object.entries(facts ?? {}).filter(([, fact]) => fact !== null));
+}
+
+function dueForBrand(id: string, checkedBefore: Date): Prisma.CompanyWhereInput {
+  return {
+    id,
+    domain: { not: null },
+    OR: [{ brandCheckedAt: null }, { brandCheckedAt: { lt: checkedBefore } }],
+  };
 }
 
 export class CompanyRepository {
@@ -70,6 +96,83 @@ export class CompanyRepository {
       where: identity,
       orderBy: [{ enrichedAt: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }],
     });
+  }
+
+  public async setLogoIfNone(
+    id: string,
+    logoUrl: string,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.company.updateMany({
+      where: { id, logoUrl: null },
+      data: { logoUrl },
+    });
+
+    return count > 0;
+  }
+
+  public async requestBrand(
+    id: string,
+    { checkedBefore, now, requestedBefore }: BrandRequest,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const notRequested = [
+      { brandRequestedAt: null },
+      { brandRequestedAt: { lt: requestedBefore } },
+    ];
+    const { count } = await tx.company.updateMany({
+      where: { AND: [dueForBrand(id, checkedBefore), { OR: notRequested }] },
+      data: { brandRequestedAt: now },
+    });
+
+    return count > 0;
+  }
+
+  public async endBrandRequest(
+    id: string,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.company.updateMany({ where: { id }, data: { brandRequestedAt: null } });
+  }
+
+  public async startBrandCheck(
+    id: string,
+    { checkedBefore, now }: BrandCheck,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.company.updateMany({
+      where: dueForBrand(id, checkedBefore),
+      data: { brandCheckedAt: now },
+    });
+
+    return count > 0;
+  }
+
+  public async undoBrandCheck(
+    id: string,
+    brandCheckedAt: Date | null,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.company.updateMany({ where: { id }, data: { brandCheckedAt } });
+  }
+
+  public async saveBrand(
+    id: string,
+    { country, description, industry, linkedinUrl, location, size, xUrl }: CompanyBrand,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "company" SET
+        "description" = COALESCE(${description}, "description"),
+        "xUrl" = COALESCE(${xUrl}, "xUrl"),
+        "linkedinUrl" = COALESCE("linkedinUrl", ${linkedinUrl}),
+        "country" = COALESCE("country", ${country}),
+        "industry" = COALESCE("industry", ${industry}),
+        "location" = COALESCE("location", ${location}),
+        "size" = COALESCE("size", ${size}),
+        "updatedAt" = ${new Date()}
+      WHERE "id" = ${id}
+    `);
   }
 
   public async listByKeys(
@@ -111,7 +214,7 @@ export class CompanyRepository {
 
     await tx.company.updateMany({
       where: { OR: [{ id }, ...sameCompany] },
-      data: { ...facts, enrichedAt },
+      data: { ...knownFacts(facts), enrichedAt },
     });
   }
 }

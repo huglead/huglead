@@ -30,7 +30,6 @@ const STYLE: MessageStyleDto = {
   subject: null,
   text: "Hi {first_name}",
   unsentLeads: 144,
-  unwrittenLeads: 0,
 };
 
 async function openTitle(organization: OrganizationDto) {

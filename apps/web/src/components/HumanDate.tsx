@@ -1,15 +1,10 @@
 "use client";
 
-import {
-  formatCalendarDate,
-  formatExactDatetime,
-  formatRelativeDate,
-  formatRelativeTimeShort,
-} from "@huglead/shared/utils";
+import { formatCalendarDate, formatExactDatetime, formatRelativeDate } from "@huglead/shared/utils";
 import { ActionHint } from "@huglead/ui";
 import { useFormatNow } from "../hooks/useNowTick";
 
-export type HumanDateFormat = "calendar" | "past" | "relative" | "short";
+export type HumanDateFormat = "calendar" | "past" | "relative";
 
 interface HumanDateTextProps {
   format: HumanDateFormat;
@@ -29,8 +24,6 @@ function humanDateText(format: HumanDateFormat, value: string, now: number): str
       return formatRelativeDate(value, Math.max(now, Date.parse(value)));
     case "relative":
       return formatRelativeDate(value, now);
-    case "short":
-      return `${formatRelativeTimeShort(value, now)} ago`;
   }
 }
 

@@ -4,6 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import type { ReactNode } from "react";
 import { cn, touchTarget } from "../utils.js";
+import { popupStyles } from "./popup-styles.js";
 
 type InfoHintTone = "attention" | "default";
 
@@ -55,16 +56,13 @@ export function InfoHint({ about, children, tone = "default" }: Readonly<InfoHin
           <Popover.Popup
             aria-label={name}
             className={cn(
+              popupStyles,
               "flex max-h-(--available-height) w-max max-w-[min(20rem,var(--available-width))]",
-              "flex-col gap-2 overflow-y-auto rounded-menu bg-bg-popover p-3.5 shadow-popover",
-              "text-dense/4.5 font-normal wrap-break-word text-fg-soft outline-none",
+              "flex-col gap-2 overflow-y-auto p-3.5",
+              "text-dense/4.5 font-normal wrap-break-word text-fg-soft",
               "[&_code]:rounded-sm [&_code]:bg-bg-chip [&_code]:px-1 [&_code]:py-0.5",
               "[&_code]:font-mono [&_code]:text-fg [&_strong]:font-medium [&_strong]:text-fg",
               "[&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1",
-              "origin-(--transform-origin) transition-[opacity,scale] duration-140 ease-quick",
-              "motion-reduce:transition-none",
-              "data-starting-style:scale-97 data-starting-style:opacity-0",
-              "data-ending-style:scale-98 data-ending-style:opacity-0",
             )}
           >
             {children}

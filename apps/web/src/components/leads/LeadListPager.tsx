@@ -1,12 +1,12 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
-import type { LeadListDto, LeadStatus } from "@huglead/shared/dtos";
+import type { LeadListDto } from "@huglead/shared/dtos";
 import { ButtonIcon, Text } from "@huglead/ui";
-import { leadsHref } from "../../lib/leads-view";
+import { leadsHref, type LeadsView } from "../../lib/leads-view";
 
 interface LeadListPagerProps {
   list: Pick<LeadListDto, "leads" | "page" | "pageSize" | "total">;
   organizationSlug: string;
-  status: LeadStatus | null;
+  view: LeadsView;
 }
 
 interface PagerLinkProps {
@@ -32,7 +32,7 @@ function PagerLink({ direction, href }: Readonly<PagerLinkProps>) {
 export function LeadListPager({
   list: { leads, page, pageSize, total },
   organizationSlug,
-  status,
+  view,
 }: Readonly<LeadListPagerProps>) {
   if (total <= pageSize) {
     return null;
@@ -40,7 +40,8 @@ export function LeadListPager({
 
   const first = (page - 1) * pageSize + 1;
   const last = first + leads.length - 1;
-  const hrefOf = (next: number) => leadsHref(organizationSlug, { page: next, status });
+  const hrefOf = (next: number) =>
+    leadsHref(organizationSlug, { ...view, leadId: null, page: next });
 
   return (
     <nav

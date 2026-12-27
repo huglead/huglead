@@ -10,7 +10,12 @@ import { productLimits } from "../constants/product.constant.js";
 import { templateVariables } from "../constants/template-variable.constant.js";
 import { visibleTextSchema } from "../validators/visible-text.validator.js";
 
-export { foundLeadStatuses, LeadStatusSchema, RejectionCodeSchema } from "@huglead/storage-values";
+export {
+  foundLeadStatuses,
+  LeadStatusSchema,
+  RejectionCodeSchema,
+  SignalSourceSchema,
+} from "@huglead/storage-values";
 export type {
   LeadStatus,
   MessageChannel,
@@ -40,9 +45,11 @@ const LeadHeadSchema = z.object({
   score: z.int(),
   foundAt: z.iso.datetime(),
   name: z.string(),
+  photoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
   role: z.string().nullable(),
   company: z.string().nullable(),
-  lacksContact: z.boolean(),
+  companyLogoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
+  hasPerson: z.boolean().describe("Whether a person is known, not only a company or a page"),
   whyNow: z.string().nullable(),
   rejectionCode: RejectionCodeSchema.nullable(),
   rejectionReason: z.string().nullable(),
@@ -68,6 +75,7 @@ export type PreviewLeadDto = z.infer<typeof PreviewLeadSchema>;
 export const LeadPreviewSchema = z.object({
   status: z.enum(["searching", "done", "failed"]),
   leads: z.array(PreviewLeadSchema),
+  photosPending: z.boolean(),
   posts: z.object({ found: z.int().nonnegative(), read: z.int().nonnegative() }),
   retryAt: z.iso.datetime().nullable(),
   searches: z.object({
@@ -104,10 +112,25 @@ export const LeadPreviewStartResponseSchema = z.object({
 
 export type LeadPreviewStartResponse = z.infer<typeof LeadPreviewStartResponseSchema>;
 
+export const LeadSortSchema = z.enum(["score", "found", "contact", "company", "signal", "status"]);
+
+export type LeadSort = z.infer<typeof LeadSortSchema>;
+
+export const SortDirectionSchema = z.enum(["asc", "desc"]);
+
+export type SortDirection = z.infer<typeof SortDirectionSchema>;
+
+export const AiScoreLevelSchema = z.enum(["1", "2", "3"]);
+
+export type AiScoreLevel = z.infer<typeof AiScoreLevelSchema>;
+
+const LeadCountsSchema = z.record(LeadStatusSchema, z.int().nonnegative());
+
 const LeadListSchema = z.object({
   activity: LeadActivitySchema,
   setupIssue: SetupIssueSchema.nullable(),
-  counts: z.record(LeadStatusSchema, z.int().nonnegative()),
+  counts: LeadCountsSchema.describe("Every lead of the organization"),
+  matching: LeadCountsSchema.describe("The leads that fit the search, score and source"),
   leads: z.array(LeadSummarySchema),
   page: z.int().positive(),
   pageSize: z.int().positive(),
@@ -167,14 +190,91 @@ export const TemplateIssueSchema = z.object({
 
 export type TemplateIssueDto = z.infer<typeof TemplateIssueSchema>;
 
+const LeadDraftStateSchema = z.enum(["drafting", "failed", "limit_reached"]);
+
+export type LeadDraftState = z.infer<typeof LeadDraftStateSchema>;
+
+const LeadCompanySchema = z.object({
+  name: z.string(),
+  logoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
+  description: z.string().nullable(),
+  website: z.url().nullable(),
+  linkedinUrl: z.url().nullable(),
+  xUrl: z.url().nullable(),
+  industry: z.string().nullable(),
+  size: z.string().nullable().describe('A headcount, such as "42", "11-50" or "10001+"'),
+  location: z.string().nullable(),
+});
+
+export type LeadCompanyDto = z.infer<typeof LeadCompanySchema>;
+
+const LeadProfileSchema = z.object({
+  url: z.url(),
+  username: z.string().nullable().describe("Null when the address holds an id instead of a name"),
+});
+
+export type LeadProfileDto = z.infer<typeof LeadProfileSchema>;
+
+const LeadProfilesSchema = z.object({
+  linkedin: LeadProfileSchema.nullable(),
+  reddit: LeadProfileSchema.nullable(),
+  x: LeadProfileSchema.nullable(),
+});
+
+export type LeadProfilesDto = z.infer<typeof LeadProfilesSchema>;
+
+const CompanyLookupStateSchema = z.enum(["searching"]);
+
+export type CompanyLookupState = z.infer<typeof CompanyLookupStateSchema>;
+
+const ContactSearchStateSchema = z.enum([
+  "available",
+  "needs_details",
+  "searching",
+  "not_found",
+  "wrong_person",
+  "no_email",
+  "failed",
+  "limit_reached",
+]);
+
+export type ContactSearchState = z.infer<typeof ContactSearchStateSchema>;
+
+const LeadContactSchema = z.object({
+  canTypeCompany: z.boolean().describe("False where Huglead knows the company itself"),
+  edited: z
+    .object({
+      company: z.string().nullable(),
+      email: z.string().nullable(),
+      linkedinUrl: z.url().nullable(),
+      name: z.string().nullable(),
+      position: z.string().nullable(),
+      xUrl: z.url().nullable(),
+    })
+    .describe("What the organization typed, null where Huglead's own finding is shown"),
+  email: z.string().nullable(),
+  foundFrom: z
+    .enum(["added_details", "company", "name_and_company"])
+    .nullable()
+    .describe("Set for a person who was found by a search and can be taken off the lead again"),
+  isCompanyOnly: z.boolean().describe("Whether a search looks for someone at the company"),
+  suggestedProfileUrl: z
+    .url()
+    .nullable()
+    .describe("A profile the person names in their own bio, for the user to check"),
+});
+
+export type LeadContactDto = z.infer<typeof LeadContactSchema>;
+
 const LeadDetailsSchema = LeadHeadSchema.extend({
-  companyIndustry: z.string().nullable(),
-  companyLocation: z.string().nullable(),
-  companySize: z.string().nullable(),
-  companyWebsite: z.string().nullable(),
+  companyDetails: LeadCompanySchema.nullable(),
+  companyLookup: CompanyLookupStateSchema.nullable(),
+  contact: LeadContactSchema,
+  contactSearch: ContactSearchStateSchema.nullable(),
+  draft: LeadDraftStateSchema.nullable(),
   location: z.string().nullable(),
   messages: z.array(LeadMessageSchema),
-  profileUrl: z.url().nullable(),
+  profiles: LeadProfilesSchema,
   signals: z.array(LeadSignalSchema),
   templateIssue: TemplateIssueSchema.nullable(),
 });
@@ -187,6 +287,18 @@ export const LeadResponseSchema = z.object({
 });
 
 export type LeadResponse = z.infer<typeof LeadResponseSchema>;
+
+export const OpenLeadSchema = z.object({
+  retry: z.boolean().default(false).describe("Whether a draft that failed is written again"),
+});
+
+export type OpenLeadBody = z.infer<typeof OpenLeadSchema>;
+
+export const SettableLeadStatusSchema = LeadStatusSchema.exclude(["new", "hidden"]);
+
+export type SettableLeadStatus = z.infer<typeof SettableLeadStatusSchema>;
+
+export const SetLeadStatusSchema = z.object({ status: SettableLeadStatusSchema });
 
 export const RejectLeadSchema = z.union([
   z.object({ reason: RejectionCodeSchema.nullable() }),

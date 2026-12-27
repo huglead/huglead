@@ -52,7 +52,6 @@ const AI_STYLE: MessageStyleDto = {
   subject: null,
   text: null,
   unsentLeads: 144,
-  unwrittenLeads: 0,
 };
 const TEMPLATE = { mode: "template", subject: "A question", text: "Hi {first_name}" } as const;
 const TEMPLATE_STYLE: MessageStyleDto = { ...AI_STYLE, ...TEMPLATE };

@@ -1,6 +1,7 @@
 import { type HandleAuthor, repositories, type Signal, SignalSource } from "@huglead/db";
 import { hostWithoutWww, isOnDomain } from "@huglead/shared/utils";
 import { createHash } from "node:crypto";
+import { deleteEveryPhoto } from "./person-photos.js";
 import { parseWebUrl } from "./web-url.js";
 
 const LINKEDIN_HOST = "linkedin.com";
@@ -27,6 +28,8 @@ const ESCAPED_NON_ASCII = /(?:%[89a-f][\da-f])+/gi;
 const NON_ASCII = /\P{ASCII}+/gu;
 const PERSON_PROFILE = /^https:\/\/(?:linkedin\.com\/in|x\.com)\/[^/]+$/;
 const LINKEDIN_PERSON = /^https:\/\/linkedin\.com\/in\/([^/]+)$/;
+const LINKEDIN_MEMBER = /^https:\/\/linkedin\.com\/in\/(AC[ow]AA[\w-]+)$/;
+const REDDIT_PERSON = /^https:\/\/reddit\.com\/user\/[^/]+$/;
 const COMPANY_KEY = /^(?:company:|https:\/\/linkedin\.com\/(?!in(?:\/|$)))./;
 
 type AuthorFields = Pick<Signal, "authorHandle" | "authorProfileUrl" | "source">;
@@ -102,7 +105,7 @@ export function profileHash(canonicalUrl: string): string {
   return createHash("sha256").update(canonicalUrl).digest("hex");
 }
 
-function plainHandle(authorHandle: string): string {
+export function plainHandle(authorHandle: string): string {
   return authorHandle.replace(/^@/, "");
 }
 
@@ -148,6 +151,22 @@ export function isLinkedInPerson(canonicalUrl: string): boolean {
   return LINKEDIN_PERSON.test(canonicalUrl);
 }
 
+export function linkedInMemberIdOf(canonicalUrl: string): string | null {
+  return LINKEDIN_MEMBER.exec(canonicalUrl)?.[1] ?? null;
+}
+
+export function isReadableLinkedIn(canonicalUrl: string): boolean {
+  return isLinkedInPerson(canonicalUrl) && linkedInMemberIdOf(canonicalUrl) === null;
+}
+
+export function isRedditPerson(canonicalUrl: string): boolean {
+  return REDDIT_PERSON.test(canonicalUrl);
+}
+
+export function isXPerson(canonicalUrl: string): boolean {
+  return isPersonProfile(canonicalUrl) && !isLinkedInPerson(canonicalUrl);
+}
+
 export function isCompanyKey(key: string): boolean {
   return COMPANY_KEY.test(key);
 }
@@ -187,6 +206,15 @@ export async function storedByHandle(canonicalUrl: string): Promise<StoredByHand
   };
 }
 
+async function deletePerson(profileUrl: string): Promise<number> {
+  const stored = await repositories.person.listByProfileUrls([profileUrl]);
+  await Promise.all(stored.map(deleteEveryPhoto));
+  const deleted = await repositories.person.deleteByProfileUrl(profileUrl);
+  await Promise.all(deleted.map(deleteEveryPhoto));
+
+  return deleted.length;
+}
+
 async function addToRemovedList(canonicalUrl: string): Promise<void> {
   await repositories.removedPerson.add(profileHash(canonicalUrl));
 }
@@ -206,12 +234,22 @@ export async function removePerson(profileUrl: string): Promise<PersonRecords> {
   for (const link of links) {
     const { authors, leadKeys } = await storedByHandle(link);
     deleted.leads += await repositories.lead.deleteByProfileUrl(link, leadKeys);
-    deleted.people += await repositories.person.deleteByProfileUrl(link);
+    deleted.people += await deletePerson(link);
     deleted.signals += await repositories.signal.deleteByIds(authors.map(({ id }) => id));
   }
 
   deleted.signals += await repositories.signal.deleteByAuthorProfileUrls(links);
   return deleted;
+}
+
+export async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
+  const isRemoved = (await removedProfilesOf([profileUrl])).size > 0;
+
+  if (isRemoved) {
+    await removePerson(profileUrl);
+  }
+
+  return isRemoved;
 }
 
 export async function removedAuthorsOf(signals: readonly LinkedAuthor[]): Promise<Set<string>> {

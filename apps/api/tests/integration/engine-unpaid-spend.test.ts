@@ -1,5 +1,6 @@
 import { prisma, repositories } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
+import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { engineConstants } from "../../src/engine/constants.js";
@@ -9,6 +10,7 @@ import type { EngineMessage } from "../../src/engine/messages.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import {
   BudgetRefusedError,
+  inRunOfLead,
   inUnpaidRun,
   reserveCost,
 } from "../../src/engine/preview/unpaid-run.js";
@@ -21,6 +23,7 @@ import { completeStructured } from "../../src/engine/vendors/openrouter.js";
 import { searchTweets } from "../../src/engine/vendors/socialdata.js";
 import { tregClient } from "../../src/engine/vendors/treg.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
+import { seedLead } from "../helpers/engine-leads.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { costRows, previewTimes, seedUnpaid } from "../helpers/preview.js";
@@ -145,15 +148,19 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     ["apify", () => Response.json([{}, {}]), 2, 4000],
   ])("is the real cost once %s has said it", async (name, answer, units, costMicros) => {
     const run = await openPreview();
+    const product = await repositories.product.findById(run.productId);
+    assert.ok(product !== null);
+    const { id: leadId } = await seedLead(product);
     answerAll(answer);
 
     await inUnpaidRun(run, async () => {
-      await calls[name]();
+      await inRunOfLead(leadId, calls[name]);
     });
 
     await expect(costRows(run.productId)).resolves.toEqual([
       { costMicros, operation: expect.stringMatching(/^preview:/), units },
     ]);
+    await expect(prisma.providerUsage.findMany()).resolves.toMatchObject([{ leadId }]);
   });
 
   it.each<[keyof typeof calls, string, () => Response, number]>([

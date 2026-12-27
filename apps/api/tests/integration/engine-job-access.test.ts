@@ -28,9 +28,11 @@ type Ran = Partial<Record<EngineMessageType, UnpaidRun["kind"] | "paid">>;
 const { sources } = memorySource();
 const PAID: Ran = {
   "accounts.sync": "paid",
+  "company.brand": "paid",
   "customer.write": "paid",
   "digest.send": "paid",
   "events.plan": "paid",
+  "lead.contact": "paid",
   "lead.draft": "paid",
   "lead.enrich": "paid",
   "profile.build": "paid",
@@ -84,6 +86,8 @@ async function deliverEach(messages: readonly EngineMessage[]): Promise<Ran> {
 
   await consumeEngineBatch(batchOf(...messages.map((job) => delivery(job.type, job))), {
     "accounts.sync": load,
+    "company.brand": load,
+    "lead.contact": load,
     "customer.write": load,
     "digest.send": load,
     "events.plan": load,
@@ -133,6 +137,8 @@ async function jobsOf(product: Product): Promise<EngineMessage[]> {
     { type: "signals.grade", productId, signalIds: ["signal-1"] },
     { type: "lead.enrich", leadId },
     { type: "lead.draft", leadId },
+    { type: "lead.contact", leadId },
+    { type: "company.brand", companyId: "company-1", leadId },
     { type: "rejection.changed", leadId },
     { type: "digest.send", organizationId },
   ];

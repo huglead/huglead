@@ -77,6 +77,7 @@ const FollowerSchema = z.object({
   title: OptionalTextSchema,
   companyName: OptionalTextSchema,
   location: OptionalTextSchema,
+  profilePictureUrl: OptionalTextSchema,
 });
 const ResultsSchema = z.object({ results: usableItems(FollowerSchema) });
 
@@ -246,7 +247,7 @@ function toFollowerSignal(
   { linkedinUrl, productId }: PageFollowersQuery["spec"],
   readAt: Date,
 ): NewSignal {
-  const { companyName, location, name, profileUrl } = follower;
+  const { companyName, location, name, profilePictureUrl, profileUrl } = follower;
 
   return {
     externalId: ownExternalId(`page_follow:${profileUrl}`, productId),
@@ -256,6 +257,7 @@ function toFollowerSignal(
     authorHandle: null,
     authorProfileUrl: profileUrl,
     authorHeadline: headlineOf(follower),
+    authorAvatarUrl: profilePictureUrl,
     companyName,
     companyDomain: null,
     text: describeEngagement({

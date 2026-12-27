@@ -22,6 +22,7 @@ import { fitLossesOf, weighedGrade } from "../grading/weigh-grades.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import { oldestPostedAt } from "../signals.js";
+import { findSettledProduct } from "../targeting/settle-targeting.js";
 import { usageRecorder } from "../usage.js";
 
 interface FilteredBatch {
@@ -163,7 +164,7 @@ export async function gradeSignalsJob({
   signalIds,
 }: EngineMessageOf<"signals.grade">): Promise<void> {
   const now = new Date();
-  const found = await repositories.product.findById(productId);
+  const found = await findSettledProduct(productId);
 
   if (found === null || found.status === "paused") {
     return;

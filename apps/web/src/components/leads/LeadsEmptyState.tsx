@@ -8,10 +8,10 @@ import {
   PauseIcon,
 } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
-import type { LeadActivity, LeadStatus, SetupIssue } from "@huglead/shared/dtos";
+import type { LeadActivity, SetupIssue } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import type { ComponentProps } from "react";
-import { leadsHref } from "../../lib/leads-view";
+import { isNarrowed, shownLeadStatus, type LeadsView } from "../../lib/leads-view";
 import { canManageOrganization } from "../../lib/organization-permissions";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { EmptyState } from "../EmptyState";
@@ -19,9 +19,10 @@ import { EmptyState } from "../EmptyState";
 interface LeadsEmptyStateProps {
   activity: LeadActivity;
   framed: boolean;
+  onShowAll: () => void;
   organizationSlug: string;
   setupIssue: SetupIssue | null;
-  status: LeadStatus | null;
+  view: LeadsView;
 }
 
 type EmptyStateCopy = Pick<ComponentProps<typeof EmptyState>, "body" | "icon" | "title"> & {
@@ -105,15 +106,34 @@ function DescriptionNeeded({
 export function LeadsEmptyState({
   activity,
   framed,
+  onShowAll,
   organizationSlug,
   setupIssue,
-  status,
+  view,
 }: Readonly<LeadsEmptyStateProps>) {
+  const status = shownLeadStatus(view);
+
+  if (isNarrowed(view)) {
+    return (
+      <EmptyState
+        action={
+          <Button onClick={onShowAll} variant="outline">
+            Clear search and filters
+          </Button>
+        }
+        body="Try another word or fewer filters."
+        framed={framed}
+        icon={MagnifyingGlassIcon}
+        title="No leads match"
+      />
+    );
+  }
+
   if (status !== null) {
     return (
       <EmptyState
         action={
-          <Button href={leadsHref(organizationSlug, {})} variant="outline">
+          <Button onClick={onShowAll} variant="outline">
             Show all leads
           </Button>
         }

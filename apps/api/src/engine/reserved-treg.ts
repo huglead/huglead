@@ -1,11 +1,12 @@
 import { repositories, type SignalQuery } from "@huglead/db";
 import { reportError } from "../lib/error-reporting.js";
-import { engineConstants } from "./constants.js";
+import { reserveMonthly } from "./monthly-cap.js";
 import { type TregClient, tregClient } from "./vendors/treg.js";
 
 interface ReservedTregInput {
   attempt: Pick<SignalQuery, "id" | "nextRunAt">;
   calls: number;
+  leadId?: string;
   maxCostMicros: number;
   monthlyMaxMicros: number;
   operation: string;
@@ -28,27 +29,13 @@ async function settle(
 export async function reservedTreg({
   attempt,
   calls,
-  maxCostMicros,
-  monthlyMaxMicros,
-  operation,
-  productId,
-  queryId,
   reservation,
+  ...call
 }: ReservedTregInput): Promise<TregClient | null> {
-  const now = new Date();
+  const { maxCostMicros } = call;
   const earlier = await repositories.providerUsage.findById(reservation);
   const mayOweEarlierCall = earlier !== null && earlier.costMicros > 0;
-  const isReserved = await repositories.providerUsage.reserveOrganizationCost({
-    capMicros: monthlyMaxMicros,
-    id: reservation,
-    maxCostMicros,
-    now,
-    operation,
-    productId,
-    provider: "treg",
-    queryId,
-    since: new Date(now.getTime() - engineConstants.budgetWindowMs),
-  });
+  const isReserved = await reserveMonthly({ ...call, id: reservation, provider: "treg" });
 
   if (!isReserved) {
     return null;

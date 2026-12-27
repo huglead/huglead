@@ -1,5 +1,7 @@
 import type {
+  AiScoreLevel,
   LeadMessageDto,
+  LeadSignalDto,
   LeadStatus,
   MessageChannel,
   SignalKind,
@@ -41,7 +43,13 @@ export const leadStatusColors: Record<LeadStatus, NonNullable<ChipProps["color"]
   hidden: "neutral",
 };
 
-const signalKindLabels: Record<SignalKind, string> = {
+export const aiScoreLabels: Record<AiScoreLevel, string> = {
+  "1": "Possible fit",
+  "2": "Good fit",
+  "3": "Strong fit",
+};
+
+export const signalKindLabels: Record<SignalKind, string> = {
   asking: "Asked",
   complaining: "Complained",
   describing: "Described the problem",
@@ -53,11 +61,39 @@ const signalKindLabels: Record<SignalKind, string> = {
   job_change: "Started a new role",
 };
 
+export const shortSignalLabels: Record<SignalKind, string> = {
+  ...signalKindLabels,
+  describing: "Shared a problem",
+  engaging: "Engaged",
+  launch: "Launched",
+  job_change: "New role",
+};
+
 const WRITTEN_KINDS: ReadonlySet<SignalKind> = new Set(["asking", "complaining", "describing"]);
 
 export function signalLabel({ kind, source }: SignalLabelInput): string {
   const label = signalKindLabels[kind];
   return WRITTEN_KINDS.has(kind) ? `${label} on ${sourceNames[source]}` : label;
+}
+
+const HINT_LENGTH = 120;
+
+export interface SignalHint {
+  isReason: boolean;
+  text: string;
+}
+
+export function signalHint(
+  { text, whyNow }: Pick<LeadSignalDto, "text" | "whyNow">,
+  leadReason: string | null,
+): SignalHint | null {
+  const start = [...(text ?? "").trim().replaceAll(/\s+/gu, " ")].slice(0, HINT_LENGTH).join("");
+
+  if (whyNow !== null && (whyNow !== leadReason || start === "")) {
+    return { isReason: true, text: whyNow };
+  }
+
+  return start === "" ? null : { isReason: false, text: start };
 }
 
 export function sourceLinkLabel(source: SignalSource): string {

@@ -7,6 +7,12 @@ import type { NewSignal } from "./adapter.js";
 
 export const TimestampSchema = z.number().pipe(z.coerce.date());
 
+const PictureSchema = z
+  .object({ url: OptionalTextSchema })
+  .transform(({ url }) => url)
+  .nullable()
+  .catch(null);
+
 export const LinkedInPostSchema = z.object({
   id: z.string().min(1),
   linkedinUrl: z.httpUrl(),
@@ -17,6 +23,7 @@ export const LinkedInPostSchema = z.object({
     publicIdentifier: OptionalTextSchema,
     linkedinUrl: OptionalTextSchema,
     info: OptionalTextSchema,
+    avatar: PictureSchema,
   }),
   postedAt: z.object({ timestamp: TimestampSchema }),
 });
@@ -31,6 +38,7 @@ export interface LinkedInSearch {
 
 type SignalAuthor = Pick<
   NewSignal,
+  | "authorAvatarUrl"
   | "authorHandle"
   | "authorHeadline"
   | "authorMemberUrl"
@@ -45,6 +53,7 @@ function memberUrlIn(linkedinUrl: string | null): string | null {
 }
 
 function signalAuthor({
+  avatar,
   info,
   linkedinUrl,
   name,
@@ -68,6 +77,7 @@ function signalAuthor({
     authorProfileUrl: linkedinUrl,
     authorMemberUrl: memberUrlIn(linkedinUrl),
     authorHeadline: info,
+    authorAvatarUrl: avatar,
     companyName: null,
   };
 }

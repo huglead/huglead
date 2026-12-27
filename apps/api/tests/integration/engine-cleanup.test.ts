@@ -1,14 +1,24 @@
 import { Prisma, prisma, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOldSignals, finishRemovals } from "../../src/engine/cleanup.js";
+import { engineConstants } from "../../src/engine/constants.js";
 import { profileHash } from "../../src/engine/person.js";
+import { env } from "../../src/env.js";
+import { storageService } from "../../src/services/storage.service.js";
 import {
   newSignal,
   resetEngine,
   seedSubscriber,
   type Subscriber,
 } from "../helpers/engine-source.js";
+
+const { mockReportError } = vi.hoisted(() => ({ mockReportError: vi.fn() }));
+
+vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
+  reportError: mockReportError,
+}));
 
 const TEST_TIMEOUT_MS = 60_000;
 const DAILY_LIMIT = 500 * 50;
@@ -44,7 +54,12 @@ async function storedSignalIds(): Promise<string[]> {
 }
 
 beforeEach(async () => {
+  mockReportError.mockClear();
   await resetEngine();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -110,6 +125,7 @@ describe("deleting people without a lead on D1 (integration)", () => {
         id,
         profileUrl: urlOf(id),
         email: `${id}@tern.example`,
+        avatarUrl: `${env.CDN_URL}/people/${id}/photo.jpg`,
         updatedAt: id === "young" ? justInTime : longAgo,
       })),
     });
@@ -130,13 +146,54 @@ describe("deleting people without a lead on D1 (integration)", () => {
     const storedIds = async () =>
       (await prisma.person.findMany({ orderBy: { id: "asc" } })).map(({ id }) => id);
 
+    const removeFolder = vi.spyOn(storageService, "deletePublicFolder");
     await deleteOldSignals(NOW);
     await expect(storedIds()).resolves.toEqual(["gone", "led", "shared", "young"]);
+    expect(removeFolder).not.toHaveBeenCalled();
 
     await prisma.organization.delete({ where: { id: organizationId } });
     await deleteOldSignals(NOW);
     await expect(storedIds()).resolves.toEqual(["led", "shared", "young"]);
+    expect(removeFolder).toHaveBeenCalledExactlyOnceWith("people/gone");
     await expect(prisma.lead.count()).resolves.toBe(2);
+  });
+
+  it("keeps someone until their pictures are deleted, and goes on with everyone else", async () => {
+    const updatedAt = new Date(0);
+    await prisma.person.createMany({
+      data: Array.from({ length: engineConstants.cleanupPeopleBatchSize + 2 }, (_, index) => {
+        const id = `p_${String(index).padStart(3, "0")}`;
+        return {
+          id,
+          profileUrl: `https://linkedin.com/in/${id}`,
+          avatarUrl: `${env.CDN_URL}/people/${id}/photo.jpg`,
+          updatedAt,
+        };
+      }),
+    });
+    const elsewhere = "https://cdn.elsewhere.example/people/p_001/photo.jpg";
+    await prisma.person.update({
+      where: { id: "p_001" },
+      data: { avatarUrl: elsewhere, updatedAt },
+    });
+    const storedIds = async () =>
+      (await prisma.person.findMany({ orderBy: { id: "asc" } })).map(({ id }) => id);
+    vi.spyOn(storageService, "deletePublicFolder").mockRejectedValueOnce(new Error("R2 is down"));
+
+    await deleteOldSignals(NOW);
+
+    await expect(storedIds()).resolves.toEqual(["p_000", "p_001"]);
+    expect(mockReportError).toHaveBeenCalledTimes(2);
+
+    for (const personId of ["p_000", "p_001"]) {
+      expect(mockReportError).toHaveBeenCalledWith(expect.any(Error), {
+        extra: { personId, phase: "person_photo_delete" },
+      });
+    }
+
+    await deleteOldSignals(NOW);
+
+    await expect(storedIds()).resolves.toEqual(["p_001"]);
   });
 });
 

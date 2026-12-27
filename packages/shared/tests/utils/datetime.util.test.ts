@@ -7,7 +7,6 @@ import {
   formatDatetime,
   formatExactDatetime,
   formatRelativeDate,
-  formatRelativeTimeShort,
 } from "../../src/utils/datetime.util.js";
 
 const MONTH_ABBREVIATIONS = [
@@ -339,33 +338,5 @@ describe("formatRelativeDate", () => {
         },
       ),
     );
-  });
-});
-
-describe("formatRelativeTimeShort", () => {
-  const now = new Date(2024, 5, 15, 12, 0, 0).getTime();
-
-  it("returns an em dash for an unparseable ISO string", () => {
-    expect(formatRelativeTimeShort("not-a-date", now)).toBe("—");
-  });
-
-  it("returns '<1m' for a timestamp less than a minute ago, short enough for a narrow time column", () => {
-    const iso = new Date(now - 30 * time.ONE_SECOND).toISOString();
-    expect(formatRelativeTimeShort(iso, now)).toBe("<1m");
-  });
-
-  it("formats minutes compactly for a timestamp under an hour ago", () => {
-    const iso = new Date(now - 5 * time.ONE_MINUTE).toISOString();
-    expect(formatRelativeTimeShort(iso, now)).toBe("5m");
-  });
-
-  it("formats hours compactly for a timestamp under a day ago", () => {
-    const iso = new Date(now - 3 * time.ONE_HOUR).toISOString();
-    expect(formatRelativeTimeShort(iso, now)).toBe("3h");
-  });
-
-  it("formats days compactly for a timestamp a day or more ago", () => {
-    const iso = new Date(now - 4 * time.ONE_DAY).toISOString();
-    expect(formatRelativeTimeShort(iso, now)).toBe("4d");
   });
 });

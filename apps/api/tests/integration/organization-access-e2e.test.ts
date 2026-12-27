@@ -160,13 +160,16 @@ describe("PUT /api/e2e/organizations/:organizationId/leads (integration)", () =>
       orderBy: { status: "asc" },
     });
     expect(leads).toMatchObject(
-      ["ready", "replied"].map((status) => ({
+      [
+        { source: "reddit", status: "ready" },
+        { source: "linkedin", status: "replied" },
+      ].map(({ source, status }) => ({
         channel: "direct",
         messages: { direct: { text: expect.any(String) } },
         person: { name: expect.any(String) },
         product: { status: "ready" },
         status,
-        topSignal: { kind: "asking", source: "reddit" },
+        topSignal: { kind: "asking", source },
       })),
     );
   });

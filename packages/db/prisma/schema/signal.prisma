@@ -9,6 +9,7 @@ model Signal {
   authorProfileUrl String?
   authorMemberUrl  String?
   authorHeadline   String?
+  authorAvatarUrl  String?
   companyName      String?
   companyDomain    String?
   text             String
