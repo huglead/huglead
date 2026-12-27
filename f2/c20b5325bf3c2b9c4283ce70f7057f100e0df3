@@ -1,0 +1,211 @@
+apps/api/scripts/seed-leads.ts
+  s_c8ce0f90135e56::t_b77c1c94ea2ff0 48-77,216,235,448-465,482,637
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_df09364ff1c1e7 30-38
+apps/api/src/engine/drafting/draft-request.ts
+  s_c8ce0f90135e56::t_611a51567b30a8 6,22,53,78
+apps/api/src/engine/enrichment/brand-facts.ts
+  s_c8ce0f90135e56::t_cd4b880cadf403 1-77
+apps/api/src/engine/enrichment/company-brand.ts
+  s_c8ce0f90135e56::t_c548eca93fffed 1-179
+apps/api/src/engine/enrichment/company-identity.ts
+  s_c8ce0f90135e56::t_59a530ff6d112d 1-72
+apps/api/src/engine/enrichment/company.ts
+  s_c8ce0f90135e56::t_a3c10a721a57c8 19,32,131,239
+apps/api/src/engine/enrichment/lead-person.ts
+  s_c8ce0f90135e56::t_ac3bbcdbe16688 171
+apps/api/src/engine/handlers.ts
+  s_c8ce0f90135e56::t_c67db7231bc62c 24
+apps/api/src/engine/job-access.ts
+  s_c8ce0f90135e56::t_349d24e0a7832f 100
+apps/api/src/engine/job-log.ts
+  s_c8ce0f90135e56::t_512cfddf79510d 13
+apps/api/src/engine/jobs/company-brand.job.ts
+  s_c8ce0f90135e56::t_e900f506c29dc2 1-9
+apps/api/src/engine/lead-links.ts
+  s_c8ce0f90135e56::t_eb556ce1f47553 1-83
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_5feb4836f4b089 61
+apps/api/src/engine/monthly-cap.ts
+  s_c8ce0f90135e56::t_fc97c220c3ebc4 11-29,54
+apps/api/src/engine/person.ts
+  s_c8ce0f90135e56::t_36bc944ee096aa 108
+apps/api/src/engine/pictures.ts
+  s_c8ce0f90135e56::t_175bf5b7b6d0db 112,115,118-120,126-137,143-146
+apps/api/src/engine/profile/competitors.ts
+  s_c8ce0f90135e56::t_561edca22daa0e 10,13,40-47,53,65-84,89-90,92-97,106-108,115,122,134-140,147,150,158-174,181-185,227,239,262-266,300-304
+apps/api/src/engine/vendor-error.ts
+  s_c8ce0f90135e56::t_7af371f4450d12 6,19-21,36
+apps/api/src/engine/vendors/context-dev.ts
+  s_c8ce0f90135e56::t_7c4e60d2e7f9b9 7,101-104
+apps/api/src/engine/vendors/vendor-request.ts
+  s_c8ce0f90135e56::t_c598acf2099655 41,118,171,187
+apps/api/src/lib/web/image-type.ts
+  s_c8ce0f90135e56::t_41b6e130a52bcc 1-21
+apps/api/src/lib/web/public-fetch.ts
+  s_c8ce0f90135e56::t_149e3268604d4c 1,4,67-68,70-71,74,76-77
+apps/api/src/routes/organization-leads-e2e.route.ts
+  s_c8ce0f90135e56::t_431dbb91bd4d87 23,35,45,74,103
+apps/api/src/routes/organization-leads-opened.route.ts
+  s_c8ce0f90135e56::t_3d180e7d4eb8d9 32-33
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_9bdba9b4338879 35-36,46,205-206,212,221-222,225,252-253
+apps/api/tests/helpers/engine-messages.ts
+  s_c8ce0f90135e56::t_b0f6681025023e 48
+apps/api/tests/helpers/image-bytes.ts
+  s_c8ce0f90135e56::t_9406662dbf5e79 1-14
+apps/api/tests/helpers/pinned-pages.ts
+  s_c8ce0f90135e56::t_977b339713b039 1,3,38,41
+apps/api/tests/integration/engine-company-brand.test.ts
+  s_c8ce0f90135e56::t_2ee61283df4cc1 1-592
+apps/api/tests/integration/engine-company-facts.test.ts
+  s_c8ce0f90135e56::t_b5e11b4a7da969 211-222
+apps/api/tests/integration/engine-job-access.test.ts
+  s_c8ce0f90135e56::t_b6f478e073045d 30,86,134
+apps/api/tests/integration/organization-lead-preview.test.ts
+  s_c8ce0f90135e56::t_6ade234427a1c1 575-580
+apps/api/tests/integration/organization-leads.test.ts
+  s_c8ce0f90135e56::t_361057e9bc1520 38,457-463,472,480,483,486,537-548,551-558,622-623,814-835
+apps/api/tests/unit/engine/consumer.test.ts
+  s_c8ce0f90135e56::t_3a38225ebf2edc 85
+apps/api/tests/unit/engine/enqueue.test.ts
+  s_c8ce0f90135e56::t_0193cd2fd48f28 33
+apps/api/tests/unit/engine/enrichment/brand-facts.test.ts
+  s_c8ce0f90135e56::t_8c4133ed0f8921 1-171
+apps/api/tests/unit/engine/enrichment/company-identity.test.ts
+  s_c8ce0f90135e56::t_c036da14decf74 1-53
+apps/api/tests/unit/engine/lead-links.test.ts
+  s_c8ce0f90135e56::t_817ca8df53fc8f 1-168
+apps/api/tests/unit/engine/pictures.test.ts
+  s_c8ce0f90135e56::t_153261d4c1f3ad 6,120-123,125,132,142-143,152,156-157
+apps/api/tests/unit/engine/vendors/context-dev.test.ts
+  s_c8ce0f90135e56::t_d8ecba3ac4f45e 160-183
+apps/api/tests/unit/services/avatar.service.test.ts
+  s_c8ce0f90135e56::t_be9295db74d77c 8,13-14,449,461,473,496-499,502,512,544-548,551,556,566,584,606,610,624,738,745,752-754,790,818
+apps/web/src/components/leads/ExpandableText.tsx
+  s_c8ce0f90135e56::t_81e4c626dd3ddb 1-47
+apps/web/src/components/leads/IconFact.tsx
+  s_c8ce0f90135e56::t_f45c8bde8bf610 1-23
+apps/web/src/components/leads/LeadCompany.tsx
+  s_c8ce0f90135e56::t_60e96a0c5f743e 1-113
+apps/web/src/components/leads/LeadFacts.tsx
+  s_c8ce0f90135e56::t_6d965bcf974c07 1,3-4,6,9,12-13,15,21-23,25-32
+apps/web/src/components/leads/LeadMessage.tsx
+  s_c8ce0f90135e56::t_c135480e1e3366 17-18,39,82-87,91-93
+apps/web/src/components/leads/LeadMessages.tsx
+  s_c8ce0f90135e56::t_6b42c45bff4511 58,61-65,74-79,102,110,119-124,130
+apps/web/src/components/leads/LeadPanel.tsx
+  s_c8ce0f90135e56::t_b5935bc053389e 5-6,10,12,20,23-24,27,31-45,48,52,57-58,60,64-112,121,126-127,132
+apps/web/src/components/leads/LeadPanelHeader.tsx
+  s_c8ce0f90135e56::t_8962fffca1ac86 2,4-5,7-8,19-50,60-89,91-96,99-108,112
+apps/web/src/components/leads/LeadPanelSection.tsx
+  s_c8ce0f90135e56::t_16eff9d655c5bb 1,13-16
+apps/web/src/components/leads/LeadPanelSkeleton.tsx
+  s_c8ce0f90135e56::t_180f0780266f2b 6,10,16-26
+apps/web/src/components/leads/LeadSignals.tsx
+  s_c8ce0f90135e56::t_d97595450ea6f9 3-17,19,22,25-27,30-38,41-49,51-56,58-87,93-96,101-105,107-112,115-119
+apps/web/src/components/leads/LeadStepper.tsx
+  s_c8ce0f90135e56::t_a4695912dfa8ee 1-51
+apps/web/src/components/leads/LeadWhy.tsx
+  s_c8ce0f90135e56::t_390a2757aaba41 1,3,19-31
+apps/web/src/components/leads/LeadsPage.tsx
+  s_c8ce0f90135e56::t_dd0ca726acc25c 5,8,22,26,28,73,77
+apps/web/src/components/leads/MarkSentButton.tsx
+  s_c8ce0f90135e56::t_2640f9e49b033e 11,18,27
+apps/web/src/components/leads/ProfileLink.tsx
+  s_c8ce0f90135e56::t_b26cd3b30d0c85 1-22
+apps/web/src/components/leads/UndoSentRow.tsx
+  s_c8ce0f90135e56::t_a2ceb59654daea 8,11-14,21
+apps/web/src/hooks/useLeadNeighbours.ts
+  s_c8ce0f90135e56::t_d614c40f2d1cf7 1-46
+apps/web/src/hooks/useLeads.ts
+  s_c8ce0f90135e56::t_4f8bbb3ce47936 15,20
+apps/web/src/hooks/useLeadsView.ts
+  s_c8ce0f90135e56::t_76648216fdeb7a 5,13,23,27-31,39,43-45,65-71
+apps/web/src/hooks/useOpenLead.ts
+  s_c8ce0f90135e56::t_4d5a0769c43cb0 9,25,46,51-52,54
+apps/web/src/hooks/useReturnFocus.ts
+  s_c8ce0f90135e56::t_27efdff534b5a5 1-22
+apps/web/src/hooks/useShownLeads.ts
+  s_c8ce0f90135e56::t_a777629172fdf3 25-26,30-35,46,52-78,87-90,94-95
+apps/web/src/lib/changed-leads.ts
+  s_c8ce0f90135e56::t_8cce7c2053c6d8 13,18-24,59,69-76,80,95
+apps/web/src/lib/company-size.ts
+  s_c8ce0f90135e56::t_f03a3350f928af 1-23
+apps/web/src/lib/lead-draft.ts
+  s_c8ce0f90135e56::t_ab8dd655d8f27a 2,11-23,26,29-31
+apps/web/src/lib/lead-labels.ts
+  s_c8ce0f90135e56::t_9aab5dad8da661 4,52,85-105
+apps/web/src/lib/lead-neighbours.ts
+  s_c8ce0f90135e56::t_d57562b009f239 1-74
+apps/web/src/lib/lead-position.ts
+  s_c8ce0f90135e56::t_191c00927c7721 31
+apps/web/src/lib/picked-leads.ts
+  s_c8ce0f90135e56::t_e865ebeab9e91f 2,5,18-21
+apps/web/src/lib/profile-links.ts
+  s_c8ce0f90135e56::t_f2e4712cc09cfb 1-38
+apps/web/tests/leads.spec.ts
+  s_c8ce0f90135e56::t_9e48a23404d763 8-9,12,15,64-89
+apps/web/tests/support/lead-preview-fixture.ts
+  s_c8ce0f90135e56::t_807b882cc61055 30-31,34
+apps/web/tests/unit/changed-leads.test.ts
+  s_c8ce0f90135e56::t_007d06ec026258 45,49,58,63-65,71,76-79,83,86-112,117
+apps/web/tests/unit/company-size.test.ts
+  s_c8ce0f90135e56::t_68b61a0425fd3b 1-15
+apps/web/tests/unit/lead-draft.test.ts
+  s_c8ce0f90135e56::t_0482aca1b10a25 3-8,20-35,37-43,49
+apps/web/tests/unit/lead-labels.test.ts
+  s_c8ce0f90135e56::t_32b7612af6dca5 5,36-65
+apps/web/tests/unit/lead-messages.test.ts
+  s_c8ce0f90135e56::t_e5de0f16ec3c1d 63-66,90
+apps/web/tests/unit/lead-neighbours.test.ts
+  s_c8ce0f90135e56::t_520b518ce6f9be 1-72
+apps/web/tests/unit/lead-panel.test.ts
+  s_c8ce0f90135e56::t_299a80b069c825 3-8,13,29-41,43-44,48-58,65,69,87-88,116,123,233-431
+apps/web/tests/unit/lead-position.test.ts
+  s_c8ce0f90135e56::t_ac50867b94f92c 11,19,21
+apps/web/tests/unit/lead-preview.test.ts
+  s_c8ce0f90135e56::t_96a7e7da5d9baf 104
+apps/web/tests/unit/leads-page.test.ts
+  s_c8ce0f90135e56::t_1f3d73c051c4ec 2-7,264-401
+apps/web/tests/unit/picked-leads.test.ts
+  s_c8ce0f90135e56::t_c9d9062a478f30 3,23,28-31,41,52,62,69
+apps/web/tests/unit/profile-links.test.ts
+  s_c8ce0f90135e56::t_6523bddc4de271 1-45
+packages/db/migrations/0016_company_brand.sql
+  s_c8ce0f90135e56::t_d2e05b3a2a385e 1-4
+packages/db/prisma/schema/company.prisma
+  s_c8ce0f90135e56::t_596f56ae7949f4 2-18
+packages/db/src/repositories/company.repository.ts
+  s_c8ce0f90135e56::t_ba838644cec206 19-33,58-69,115-180,220
+packages/db/src/repositories/index.ts
+  s_c8ce0f90135e56::t_e168abeaeb0310 64-65
+packages/db/tests/repositories/company.repository.test.ts
+  s_c8ce0f90135e56::t_46b2527ef31bde 4,13,15,32-41,128-192
+packages/shared/src/constants/host.constant.ts
+  s_c8ce0f90135e56::t_ae53abca7e62a8 25
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_868e071fbb53e7 57,59,71-72
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_560801ca8a7c0e 196-228,230-231,235
+packages/shared/src/utils/index.ts
+  s_c8ce0f90135e56::t_3771fa5f9b7544 41
+packages/shared/src/utils/own-account.util.ts
+  s_c8ce0f90135e56::t_706b6513f68dea 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2c20b5325bf3c2b9c4283ce70f7057f100e0df3",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
