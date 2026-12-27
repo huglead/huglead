@@ -190,11 +190,10 @@ async function finishPaidBuild(
     previewEndsAt: null,
   });
 
-  await settleWaitingChanges(product.id, queuedAt);
-
+  const isPlanned = await settleWaitingChanges(product.id, queuedAt);
   const choseBeforePaying = isOnboarding(product) && product.trackedEvents !== null;
 
-  if (choseBeforePaying || missingEvents(product, []).length > 0) {
+  if (!isPlanned && (choseBeforePaying || missingEvents(product, []).length > 0)) {
     await enqueue({ type: "events.plan", productId: product.id });
   }
 

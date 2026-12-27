@@ -214,9 +214,10 @@ export class OrganizationRepository {
     limits: OwnerLimits,
     tx: OrganizationRepositoryParams = this.prisma,
   ): Promise<Organization | null> {
+    const now = new Date();
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "organization" ("id", "name", "slug", "createdByUserId", "createdAt", "updatedAt")
-      SELECT ${data.id}, ${data.name}, ${data.slug}, ${userId}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      SELECT ${data.id}, ${data.name}, ${data.slug}, ${userId}, ${now}, ${now}
       WHERE (
         SELECT count(*) FROM "organization_member" membership
         JOIN "organization" existing ON existing."id" = membership."organizationId"

@@ -2,6 +2,7 @@ import type { OwnAccountName, OwnAccounts } from "@huglead/storage-values";
 import * as z from "zod";
 import { profileHosts } from "../constants/host.constant.js";
 import { hostWithoutWww, isOnDomain } from "./host-name.util.js";
+import { isPrivateIpv4 } from "./private-ipv4.util.js";
 
 const LINKEDIN_HOST = "linkedin.com";
 const LINKEDIN_PATH = /^\/(company|in)\/([^/]+)/i;
@@ -9,6 +10,8 @@ const LINKEDIN_MEMBER_ID = /^AC[ow]AA/;
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
 const X_HOSTS: ReadonlySet<string> = new Set(["x.com", "twitter.com", "mobile.twitter.com"]);
 const X_HANDLE = /^\w{1,15}$/;
+const PRIVATE_HOST_END = /\.(?:internal|local)$/;
+const IPV4_END = /\.\d+$/;
 const PUBLIC_HOST_END = /\.(?!(?:internal|local|localhost)$)(?:[a-z]{2,}|xn--[a-z\d-]+)$/;
 export const xOwnPages: ReadonlySet<string> = new Set([
   "compose",
@@ -38,6 +41,19 @@ export type CompanyAddress =
 function parseAddress(text: string): URL | null {
   const url = URL.parse(text.includes("://") ? text : `https://${text}`);
   return url !== null && WEB_PROTOCOLS.has(url.protocol) ? url : null;
+}
+
+export function canBePublicAddress(text: string): boolean {
+  const url = parseAddress(text.trim());
+
+  if (url === null || url.username !== "" || url.password !== "") {
+    return false;
+  }
+
+  const host = url.hostname.replace(/\.+$/, "");
+  const isPrivate = IPV4_END.test(host) ? isPrivateIpv4(host) : PRIVATE_HOST_END.test(host);
+
+  return host.includes(".") && !isPrivate;
 }
 
 export function publicHostName(text: string): string | null {

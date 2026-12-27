@@ -99,6 +99,7 @@ const TARGETING = {
   exclusions: ["agencies"],
   competitors: [PAGED_RIVAL],
 };
+const OWN_VOICE = "Dry, like a British engineer";
 const TYPED_PROFILE = {
   name: "Fern & Co",
   industry: "Design",
@@ -1420,6 +1421,28 @@ describe("saving the profile during onboarding (integration)", () => {
       ownAccounts: { ...NO_ACCOUNTS, companyLinkedinUrl: "linkedin.com/in/ada" },
     });
     expect(res.status).toBe(httpStatus.BAD_REQUEST);
+  });
+
+  it.each<[string, { from: string; to: string; tone: keyof typeof toneVoices }]>([
+    [
+      "keeps an own voice when its tone is saved again",
+      { from: OWN_VOICE, to: OWN_VOICE, tone: "direct" },
+    ],
+    [
+      "replaces an own voice when the tone changes",
+      { from: OWN_VOICE, to: toneVoices.professional, tone: "professional" },
+    ],
+    [
+      "fills a missing voice when its tone is saved again",
+      { from: "", to: toneVoices.direct, tone: "direct" },
+    ],
+  ])("%s", async (_case, { from, to, tone }) => {
+    await seedProduct({ tone: "direct", voice: from });
+
+    await expect(save({ campaignGoal: "meetings", tone })).resolves.toMatchObject({
+      tone,
+      voice: to,
+    });
   });
 
   it("builds an offer and searches from the typed profile once it is paid for", async () => {

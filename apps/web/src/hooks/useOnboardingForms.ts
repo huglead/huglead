@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useForm, useFormState, type FieldValues, type UseFormReturn } from "react-hook-form";
 import type * as z from "zod";
+import { isSame } from "../lib/autosave";
 import { pickFields } from "../lib/changed-fields";
 import {
   CompanyGoalsFormSchema,
@@ -72,11 +73,15 @@ function useOnboardingForm<Values extends FieldValues, Saved>({
     resolver: useMemo(() => zodResolver(schema), [schema]),
     values,
   });
-  const { control, reset } = form;
+  const { control, getValues, reset } = form;
   const { dirtyFields } = useFormState({ control });
 
   useLayoutEffect(() => {
-    const edited = pickFields(before.current, (name) => name in dirtyFields);
+    const typed = getValues();
+    const edited = pickFields(
+      before.current,
+      (name) => name in dirtyFields && !isSame(values[name], typed[name]),
+    );
     before.current = { ...values, ...edited };
   });
 
