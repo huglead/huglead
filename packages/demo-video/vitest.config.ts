@@ -1,0 +1,3 @@
+import { nodeTestConfig } from "@huglead/vitest-config";
+
+export default nodeTestConfig({ coverageInclude: ["src/kit/math/*.ts"] });
