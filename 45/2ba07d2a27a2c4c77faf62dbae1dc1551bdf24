@@ -1,0 +1,35 @@
+packages/demo-video/src/videos/one-take/Found.tsx
+  s_c8ce0f90135e56::t_c3654dd34f659a 10-12,46,49-53,74,98-100,102-125
+packages/demo-video/src/videos/one-take/Lead.tsx
+  s_c8ce0f90135e56::t_5d9ea63a413477 15,21-24,77,111-112,123,131
+packages/demo-video/src/videos/one-take/Person.tsx
+  s_c8ce0f90135e56::t_e0e71b41cd97f1 9,11,39,87-95,108
+packages/demo-video/src/videos/one-take/Photos.tsx
+  s_c8ce0f90135e56::t_5a1d3ad29e1c35 1-85
+packages/demo-video/src/videos/one-take/Sheet.tsx
+  s_c8ce0f90135e56::t_ca0af45fb22a66 50-55,86,98,105,107,109,112-117
+packages/demo-video/src/videos/one-take/Website.tsx
+  s_c8ce0f90135e56::t_168930003a60b4 14,62
+packages/demo-video/src/videos/one-take/cast.ts
+  s_c8ce0f90135e56::t_dc14dd0071c063 10-16
+packages/demo-video/src/videos/one-take/index.tsx
+  s_c8ce0f90135e56::t_083ab9043e7846 7,15-18
+packages/demo-video/src/videos/one-take/timeline.ts
+  s_c8ce0f90135e56::t_87b3aaaca019d1 12,67-70,106-108,117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "452ba07d2a27a2c4c77faf62dbae1dc1551bdf24",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
