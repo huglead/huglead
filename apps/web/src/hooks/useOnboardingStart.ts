@@ -7,13 +7,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { getErrorMessage, unwrapJson } from "../lib/api-response";
-import { onboardingHref } from "../lib/onboarding-steps";
+import { isAdditionalOrganization, onboardingHref } from "../lib/onboarding-steps";
 import { pushHref } from "../lib/push-href";
 import { onboardingRefusalOf, type OnboardingRefusal } from "../lib/website-issue";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { organizationBillingQueryOptions } from "./useOrganizationBilling";
 import { organizationPlanQueryOptions } from "./useOrganizationPlan";
-import { updateCachedOrganizationList } from "./useOrganizations";
+import { updateCachedOrganizationList, useOrganizations } from "./useOrganizations";
 import { useSessionUser } from "./useSessionUser";
 
 type StartRequest =
@@ -48,10 +48,10 @@ export interface OnboardingStart {
   filledInAt: number | null;
   handedOver: boolean;
   handOver: (onFailed: () => void) => void;
+  isAdditional: boolean;
   pending: boolean;
   refusal: OnboardingRefusal | null;
   setTypedWebsite: (text: string) => void;
-  startedHere: boolean;
   website: string | null;
 }
 
@@ -109,6 +109,7 @@ export function useOnboardingStart({
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const userId = useSessionUser()?.id ?? null;
+  const { data: organizations } = useOrganizations();
   const [newOrganizationId] = useState(() => crypto.randomUUID());
   const [handedOver, setHandedOver] = useState(false);
   const [typedWebsite, setTypedWebsite] = useState("");
@@ -243,10 +244,11 @@ export function useOnboardingStart({
     filledInAt: isFilledIn ? submittedAt : null,
     handedOver,
     handOver,
+    isAdditional:
+      currentId === newOrganizationId || isAdditionalOrganization(organizations ?? [], currentId),
     pending: isPending,
     refusal,
     setTypedWebsite,
-    startedHere: currentId === newOrganizationId,
     website,
   };
 }

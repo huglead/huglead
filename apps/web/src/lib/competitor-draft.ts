@@ -20,8 +20,13 @@ import {
 } from "./competitors";
 import { limitNotice } from "./typed-values";
 
+interface PickedCompany extends CompanyPage {
+  previousPage: string | null;
+}
+
 export interface CompetitorDraft {
-  picked: CompanyPage | null;
+  emptied: Partial<Record<"domain" | "xHandle", null>>;
+  picked: PickedCompany | null;
   stored: Competitor | null;
   typed: Readonly<Partial<Record<CompetitorField, string>>>;
 }
@@ -41,28 +46,36 @@ const UNUSABLE_ADDRESS =
   "Use the company's own website, or a page such as linkedin.com/company/acme.";
 
 export function competitorDraft(stored: Competitor | null): CompetitorDraft {
-  return { picked: null, stored, typed: {} };
+  return { emptied: {}, picked: null, stored, typed: {} };
+}
+
+export function withStored(draft: CompetitorDraft, stored: Competitor | null): CompetitorDraft {
+  return { ...draft, stored };
 }
 
 function knownCompetitor(
-  { picked, stored }: CompetitorDraft,
+  { emptied, picked, stored }: CompetitorDraft,
   details: CompanyDetailsDto | null,
 ): Competitor {
-  const before = stored ?? NO_COMPETITOR;
+  const before = { ...(stored ?? NO_COMPETITOR), ...emptied };
 
   if (picked === null) {
     return before;
   }
 
-  const { linkedinUrl, name } = picked;
-  const isOtherCompany = before.linkedinUrl !== null && linkedinUrl !== before.linkedinUrl;
-  const kept = isOtherCompany ? NO_COMPETITOR : before;
+  const { linkedinUrl, name, previousPage } = picked;
+  const otherPage = [previousPage, before.linkedinUrl].find(
+    (page) => page !== null && page !== linkedinUrl,
+  );
+  const kept = otherPage === undefined ? before : NO_COMPETITOR;
   const links = { domain: details?.domain ?? kept.domain, linkedinUrl };
 
   return {
     ...links,
     name,
-    logoUrl: details?.logoUrl ?? keptLogo(before, links),
+    logoUrl:
+      details?.logoUrl ??
+      keptLogo({ ...before, linkedinUrl: otherPage ?? before.linkedinUrl }, links),
     xHandle: details?.xHandle ?? kept.xHandle,
   };
 }
@@ -91,21 +104,28 @@ export function withTyped(
 }
 
 export function withPicked(
-  { stored, typed }: CompetitorDraft,
+  { emptied, picked, stored, typed }: CompetitorDraft,
   { linkedinUrl, name }: CompanyPage,
 ): CompetitorDraft {
-  const { website = stored?.domain ?? "", x = stored?.xHandle ?? "" } = typed;
+  const { website, x } = typed;
+  const isWebsiteEmptied = website?.trim() === "";
+  const isXEmptied = x?.trim() === "";
 
   return {
-    picked: { linkedinUrl, name },
-    stored: stored && {
-      ...stored,
-      domain: website.trim() === "" ? null : stored.domain,
-      xHandle: x.trim() === "" ? null : stored.xHandle,
+    emptied: {
+      ...emptied,
+      ...(isWebsiteEmptied ? { domain: null } : {}),
+      ...(isXEmptied ? { xHandle: null } : {}),
     },
+    picked: {
+      linkedinUrl,
+      name,
+      previousPage: picked?.previousPage ?? stored?.linkedinUrl ?? null,
+    },
+    stored,
     typed: {
-      ...(typed.website === undefined || website.trim() === "" ? {} : { website }),
-      ...(typed.x === undefined || x.trim() === "" ? {} : { x }),
+      ...(website === undefined || isWebsiteEmptied ? {} : { website }),
+      ...(x === undefined || isXEmptied ? {} : { x }),
     },
   };
 }

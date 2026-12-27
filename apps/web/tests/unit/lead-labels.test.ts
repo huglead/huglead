@@ -5,7 +5,6 @@ import {
   signalHint,
   signalLabel,
   sourceLinkLabel,
-  sourceNameList,
 } from "../../src/lib/lead-labels";
 
 describe("signalLabel", () => {
@@ -23,13 +22,6 @@ describe("shortSignalLabels", () => {
     expect(shortSignalLabels.engaging_own).toBe("Engaged with you");
     expect(new Set(labels).size).toBe(labels.length);
     expect(Math.max(...labels.map(({ length }) => length))).toBeLessThanOrEqual(16);
-  });
-});
-
-describe("sourceNameList", () => {
-  it("names the places in one phrase", () => {
-    expect(sourceNameList(["linkedin", "reddit", "x"])).toBe("LinkedIn, Reddit and X");
-    expect(sourceNameList(["reddit"])).toBe("Reddit");
   });
 });
 

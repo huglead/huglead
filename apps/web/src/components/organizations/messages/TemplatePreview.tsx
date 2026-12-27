@@ -2,7 +2,7 @@
 
 import type { MessagePreviewDto, PreviewChoiceDto } from "@huglead/shared/dtos";
 import { cn, LabeledField, Select, type SelectOption, Text } from "@huglead/ui";
-import { messageChannelLabels, sourceNameList } from "../../../lib/lead-labels";
+import { messageChannelLabels, sourceNames } from "../../../lib/lead-labels";
 import { templateIssueLines } from "../../../lib/template-labels";
 import { MessageBubble } from "../../leads/MessageBubble";
 import { MessageTabs } from "../../leads/MessageTabs";
@@ -20,7 +20,7 @@ interface TemplatePreviewProps {
 }
 
 function toOption({ id, isReached, name, source }: PreviewChoiceDto): SelectOption {
-  const found = source === null ? undefined : sourceNameList([source]);
+  const found = source === null ? undefined : sourceNames[source];
   return { hint: isReached ? found : "No message", label: name, value: id };
 }
 
