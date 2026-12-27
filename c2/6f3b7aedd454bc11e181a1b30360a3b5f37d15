@@ -1,0 +1,39 @@
+apps/web/src/components/organizations/OnboardingAccountsStep.tsx
+  s_c8ce0f90135e56::t_a085e315af617d 4,12,26,35,48-50,52-55
+apps/web/src/components/organizations/OnboardingSteps.tsx
+  s_c8ce0f90135e56::t_0c297dcf87b2b1 232
+apps/web/src/hooks/useSaveOnboardingForm.ts
+  s_c8ce0f90135e56::t_1eccfa18fa0841 5,14-15,17,46-48
+apps/web/src/hooks/useUpdateProduct.ts
+  s_c8ce0f90135e56::t_d80a0a2cffb6ab 13,22-25,44-48,54,66-82,85-87,89-93
+apps/web/src/lib/autosave.ts
+  s_c8ce0f90135e56::t_b870197673098b 518
+apps/web/src/lib/changed-fields.ts
+  s_c8ce0f90135e56::t_9d9774f7c5c1f9 1-2,37-48
+apps/web/src/lib/social-accounts-form.ts
+  s_c8ce0f90135e56::t_314ff0a60420b9 5,80-93
+apps/web/tests/support/product-api.ts
+  s_c8ce0f90135e56::t_515afb3e3aac2c 1,32-41,44-45,49-58,69-73,93-98,106-111,125,142
+apps/web/tests/unit/autosave-editors.test.ts
+  s_c8ce0f90135e56::t_d3a5ddb707179c 18,141-146,152,233,481-495
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  s_c8ce0f90135e56::t_cb642f04c15a46 10-18,23,346,350,415-474
+apps/web/tests/unit/outdated-save.test.ts
+  s_c8ce0f90135e56::t_5b02740b2ec8b8 1-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c26f3b7aedd454bc11e181a1b30360a3b5f37d15",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
