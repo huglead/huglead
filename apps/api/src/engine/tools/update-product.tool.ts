@@ -214,7 +214,7 @@ export const updateProductTool = defineTool({
 
       return {
         ...(await productAnswer(product, before)),
-        next_step: `Show the founder the changed profile and confirm that it is right now. When the offer, the ideal customer or the pain points changed, the planned searches that never found a lead are planned again in about ten minutes. ${NOT_WATCHED} ${FOUND_ACCOUNTS} Change single searches with update_tracking.`,
+        next_step: `Show the founder the changed profile and confirm that it is right now. When the offer, the ideal customer or the pain points changed, the planned searches that never found a lead are planned again in about ten minutes. New keywords, competitors and signals start within a few minutes. ${NOT_WATCHED} ${FOUND_ACCOUNTS} Change single searches with update_tracking.`,
       };
     }),
 });

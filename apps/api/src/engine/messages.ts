@@ -1,10 +1,24 @@
 import { BuyingEvent } from "@huglead/db";
+import { ProductSchema } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
 
 export const MAX_SIGNALS_PER_GRADE = 20;
 
 const IdSchema = z.string().min(1);
+
+export const TargetingSchema = ProductSchema.pick({
+  competitors: true,
+  exclusions: true,
+  keywords: true,
+  targetCompanySizes: true,
+  targetCompanyTypes: true,
+  targetIndustries: true,
+  targetLocations: true,
+  targetTitles: true,
+}).extend({ trackedEvents: ProductSchema.shape.trackedEvents.nullable() });
+
+export type Targeting = z.infer<typeof TargetingSchema>;
 
 export const EngineMessageSchema = z.discriminatedUnion("type", [
   z.object({
@@ -34,6 +48,12 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     events: z.array(z.enum(BuyingEvent)).min(1).optional(),
   }),
   z.object({ type: z.literal("accounts.sync"), productId: IdSchema }),
+  z.object({
+    type: z.literal("targeting.settle"),
+    productId: IdSchema,
+    startedAt: z.iso.datetime(),
+    before: TargetingSchema,
+  }),
   z.object({
     type: z.literal("targeting.apply"),
     productId: IdSchema,

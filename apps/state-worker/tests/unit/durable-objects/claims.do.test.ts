@@ -41,14 +41,14 @@ async function fireAlarm(): Promise<void> {
 }
 
 type ClaimsOp =
-  | { kind: "claim"; ttlMs: number; value: string | undefined }
+  | { kind: "claim" | "replace"; ttlMs: number; value: string | undefined }
   | { kind: "read" }
   | { kind: "release"; value: string | undefined }
   | { kind: "advance"; ms: number }
   | { kind: "toDeadline"; offsetMs: number }
   | { kind: "alarm" };
 
-type CallOp = Extract<ClaimsOp, { kind: "claim" | "read" | "release" }>;
+type CallOp = Exclude<ClaimsOp, { kind: "advance" | "alarm" | "toDeadline" }>;
 
 interface HeldClaim {
   expiresAt: number;
@@ -75,6 +75,9 @@ class ClaimsModel {
 
         this.claim = { expiresAt: now + op.ttlMs, value: op.value ?? "1" };
         return { claimed: true };
+      case "replace":
+        this.claim = { expiresAt: now + op.ttlMs, value: op.value ?? "1" };
+        return {};
       case "read":
         return { value: held?.value ?? null };
       case "release":
@@ -103,7 +106,7 @@ const ClockOpArb: fc.Arbitrary<ClaimsOp> = fc.oneof(
 
 const CallOpArb: fc.Arbitrary<ClaimsOp> = fc.oneof(
   fc.record({
-    kind: fc.constant("claim" as const),
+    kind: fc.constantFrom("claim" as const, "replace" as const),
     ttlMs: fc.integer({ min: 1, max: 60_000 }),
     value: ValueArb,
   }),
@@ -167,7 +170,7 @@ async function replay(ops: ClaimsOp[]): Promise<Replayed> {
 }
 
 describe("ClaimsDO against a model of one expiring claim", () => {
-  it("answers claim, read and release as one expiring lock, with the alarm armed at its live deadline", async () => {
+  it("answers claim, replace, read and release as one expiring lock, with the alarm armed at its live deadline", async () => {
     await fc.assert(fc.asyncProperty(OpsArb, async (ops) => void (await replay(ops))));
   });
 

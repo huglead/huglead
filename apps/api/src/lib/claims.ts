@@ -24,6 +24,10 @@ export async function claimOnce(key: string, ttlMs: number, value = "1"): Promis
   return reply.claimed;
 }
 
+export async function replaceClaim(key: string, ttlMs: number, value: string): Promise<void> {
+  await callDurableObject(claimStub(key), "replace", { ttlMs, value }, EmptyReplySchema);
+}
+
 export async function readClaim(key: string): Promise<string | null> {
   const reply = await callDurableObject(claimStub(key), "read", {}, ValueReplySchema);
   return reply.value;

@@ -13,7 +13,7 @@ import {
   organizationWebsite,
   type OrganizationWebsite,
 } from "../engine/profile/website.js";
-import { sendTargetingChange } from "../engine/targeting/send-change.js";
+import { holdTargetingChange, sendTargetingChange } from "../engine/targeting/send-change.js";
 import { requirePublicWebsite } from "./require-public-website.js";
 
 const UPDATE_TRIES = 10;
@@ -195,7 +195,7 @@ export class ProductService {
           await startBuild(updated, { description, icp, offer });
         }
 
-        if (changes.trackedEvents !== undefined) {
+        if (changes.trackedEvents !== undefined && isOnboarding(product)) {
           await enqueue({ type: "events.plan", productId: updated.id });
         }
 
@@ -256,6 +256,8 @@ export class ProductService {
       targetCompanySizes: changes.targetCompanySizes,
       keywords: changes.keywords,
     };
+
+    await holdTargetingChange(product, changes);
 
     if (isBuilding && !startsBuild) {
       const isStored = await repositories.product.saveProgress(product, update);

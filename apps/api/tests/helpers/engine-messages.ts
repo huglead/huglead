@@ -26,6 +26,22 @@ export const messageOfType: MessageOfEachType = {
   },
   "events.plan": { type: "events.plan", productId: "product-1" },
   "accounts.sync": { type: "accounts.sync", productId: "product-1" },
+  "targeting.settle": {
+    type: "targeting.settle",
+    productId: "product-1",
+    startedAt: "2026-12-24T00:00:00.000Z",
+    before: {
+      competitors: [],
+      exclusions: [],
+      keywords: ["invoice tool"],
+      targetCompanySizes: [],
+      targetCompanyTypes: [],
+      targetIndustries: [],
+      targetLocations: [],
+      targetTitles: ["Studio owner"],
+      trackedEvents: null,
+    },
+  },
   "targeting.apply": {
     type: "targeting.apply",
     productId: "product-1",

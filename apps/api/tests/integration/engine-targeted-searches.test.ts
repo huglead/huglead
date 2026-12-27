@@ -10,6 +10,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { engineConstants } from "../../src/engine/constants.js";
 import { applyTargetingJob } from "../../src/engine/jobs/apply-targeting.job.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
@@ -30,6 +31,7 @@ import {
   deliverBuildJobs,
   deliverJobs,
   modelInput,
+  takeJobs,
   vendorFailure,
 } from "../helpers/engine-profile.js";
 import { memorySource, resetEngine, seedReadySubscriber } from "../helpers/engine-source.js";
@@ -177,7 +179,11 @@ function countsOf(found: Record<string, string[]>): Record<string, number> {
   return Object.fromEntries(Object.entries(found).map(([source, { length }]) => [source, length]));
 }
 
-function takeChange(): EngineMessageOf<"targeting.apply"> {
+async function takeChange(): Promise<EngineMessageOf<"targeting.apply">> {
+  const waiting = takeJobs("targeting.settle");
+  sentJobs.length = 0;
+  vi.setSystemTime(Date.now() + engineConstants.targetingChanges.quietMs);
+  await expect(deliverJobs(waiting)).resolves.toEqual(["acknowledged"]);
   const [message, ...more] = sentJobs.splice(0).filter((job) => job.type === "targeting.apply");
   assert.ok(message !== undefined && more.length === 0);
 
@@ -197,7 +203,7 @@ async function saveAndApply(
   data: Prisma.ProductUncheckedUpdateInput,
 ): Promise<Product> {
   const after = await save(before, data);
-  await applyTargetingJob(takeChange(), sources);
+  await applyTargetingJob(await takeChange(), sources);
 
   return after;
 }
@@ -212,6 +218,7 @@ function answerEvents(plan: object = EVENT_PLAN): void {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
   env.TREG_TOKEN = "treg-test-token";
@@ -220,6 +227,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -681,7 +689,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     const full = await save(some, { keywords: chosen });
     const waiting = second.map((keyword) => ({ keyword, sources: ["linkedin"] }));
     await expect(withoutRoom(full)).resolves.toEqual(waiting);
-    await applyTargetingJob(takeChange(), sources);
+    await applyTargetingJob(await takeChange(), sources);
     await expect(withoutRoom(full)).resolves.toEqual(waiting);
     await expect(phrasesOf(start, "keyword")).resolves.toEqual({
       linkedin: first,
@@ -729,7 +737,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
   it("does not bring it back when the message that added it is delivered again", async () => {
     const product = await customer({ keywords: [] });
     await save(product, { keywords: ["my keyword"] });
-    const added = takeChange();
+    const added = await takeChange();
     await applyTargetingJob(added, sources);
     await dropForRejections(product, "my keyword", "reddit");
 
@@ -932,7 +940,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     const [rival, twin] = [competitor("Rival"), competitor("Twin")];
     const product = await watching({ competitors: [], keywords: [] });
     const first = await save(product, { competitors: [rival], keywords: ["first keyword"] });
-    const added = takeChange();
+    const added = await takeChange();
     await applyTargetingJob(added, sources);
     await subscribedAMinuteAgo();
     await saveAndApply(first, { competitors: [twin], keywords: ["second keyword"] });
@@ -954,12 +962,18 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     const product = await watching({ competitors: [], keywords: [] });
     const added = { competitors: [competitor("Rival")], keywords: ["my keyword"] };
     const after = await save(product, added);
-    const message = takeChange();
+    const message = await takeChange();
     const subscribe = repositories.productQuery.subscribe.bind(repositories.productQuery);
-    vi.spyOn(repositories.productQuery, "subscribe").mockImplementationOnce(async (...input) => {
-      await saveAndApply(after, { competitors: [], keywords: [] });
-      return subscribe(...input);
-    });
+    vi.spyOn(repositories.productQuery, "subscribe")
+      .mockImplementationOnce(async (...input) => {
+        await saveAndApply(after, { competitors: [], keywords: [] });
+        return subscribe(...input);
+      })
+      .mockImplementation(async (...input) => {
+        const subscribed = await subscribe(...input);
+        vi.setSystemTime(Date.now() + 1);
+        return subscribed;
+      });
 
     await applyTargetingJob(message, sources);
 
@@ -975,7 +989,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
       keywords: ["my keyword"],
     });
     const removed = await save(product, { competitors: [], keywords: [] });
-    const removal = takeChange();
+    const removal = await takeChange();
     await saveAndApply(removed, { competitors: product.competitors, keywords: ["my keyword"] });
 
     await applyTargetingJob(removal, sources);
@@ -1006,8 +1020,11 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     const former = await seedUnpaid();
     await save(former, { ...TARGETS, keywords: ["my keyword"] });
     const messages: EngineMessage[] = sentJobs.splice(0);
-    expect(messages.map(({ type }) => type)).toEqual(["targeting.apply", "searches.replan"]);
+    expect(messages.map(({ type }) => type)).toEqual(["targeting.settle", "searches.replan"]);
+    vi.setSystemTime(Date.now() + engineConstants.searchReplans.sessionMs);
     await expect(deliverJobs(messages)).resolves.toEqual(["acknowledged", "acknowledged"]);
+    expect(sentJobs.map(({ type }) => type)).toEqual(["targeting.apply"]);
+    await expect(deliverJobs(sentJobs.splice(0))).resolves.toEqual(["acknowledged"]);
     await expect(searchesOf(former)).resolves.toEqual([]);
     expect(sentJobs).toEqual([]);
   });

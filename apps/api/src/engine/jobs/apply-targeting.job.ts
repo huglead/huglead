@@ -3,11 +3,17 @@ import { enqueue } from "../enqueue.js";
 import { isSameSearch } from "../fingerprint.js";
 import type { EngineMessageOf } from "../messages.js";
 import { addKeywordSearches } from "../profile/keyword-searches.js";
-import { competitorKey, competitorSearches, isChosenKeyword, liveOf } from "../profile/searches.js";
+import {
+  competitorKey,
+  isChosenKeyword,
+  liveOf,
+  wantedCompetitorSearches,
+} from "../profile/searches.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
 import { dropOutdated } from "../targeting/drop-outdated.js";
 import { bringBackLeads } from "../targeting/hidden-leads.js";
+import { findSettledProduct } from "../targeting/settle-targeting.js";
 
 type TargetingMessage = EngineMessageOf<"targeting.apply">;
 
@@ -18,10 +24,12 @@ async function subscribeAdded(
 ): Promise<void> {
   const subscriptions = await repositories.productQuery.listByProductId(product.id);
   const live = liveOf(subscriptions);
-  const searches = product.competitors
-    .filter((competitor) => message.addedCompetitors.includes(competitorKey(competitor)))
-    .flatMap(competitorSearches)
-    .filter((search) => !live.some(({ query }) => isSameSearch(query, search)));
+  const added = product.competitors.filter((competitor) =>
+    message.addedCompetitors.includes(competitorKey(competitor)),
+  );
+  const searches = wantedCompetitorSearches(added).filter(
+    (search) => !live.some(({ query }) => isSameSearch(query, search)),
+  );
 
   for (const search of searches) {
     await subscribeProduct({ ...search, product }, new Date(), sources);
@@ -40,7 +48,7 @@ async function subscribeAdded(
 }
 
 async function dropTakenBack(product: Product, message: TargetingMessage): Promise<void> {
-  const current = await repositories.product.findById(product.id);
+  const current = await findSettledProduct(product.id);
 
   if (current !== null && current.updatedAt > product.updatedAt) {
     await dropOutdated(current, {
@@ -58,7 +66,7 @@ export async function applyTargetingJob(
   sources: SignalSources = signalSources,
 ): Promise<void> {
   const { haveTargetsChanged, productId } = message;
-  const product = await repositories.product.findById(productId);
+  const product = await findSettledProduct(productId);
 
   if (product === null) {
     return;

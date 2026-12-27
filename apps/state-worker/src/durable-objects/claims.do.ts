@@ -33,6 +33,11 @@ export class ClaimsDO extends DurableObject {
       );
     }
 
+    if (action === "replace") {
+      await this.store(await durableObjectPayload(request, ClaimRequestSchema));
+      return durableObjectReply({});
+    }
+
     if (action === "read") {
       return durableObjectReply({ value: await this.read() });
     }
@@ -57,19 +62,22 @@ export class ClaimsDO extends DurableObject {
   }
 
   private async claim(request: z.infer<typeof ClaimRequestSchema>): Promise<{ claimed: boolean }> {
-    const now = Date.now();
     const stored = await this.ctx.storage.get<ClaimState>(CLAIM_KEY);
 
-    if (stored !== undefined && stored.expiresAt > now) {
+    if (stored !== undefined && stored.expiresAt > Date.now()) {
       return { claimed: false };
     }
 
-    const expiresAt = now + request.ttlMs;
-
-    await this.ctx.storage.put<ClaimState>(CLAIM_KEY, { expiresAt, value: request.value });
-    await this.ctx.storage.setAlarm(expiresAt);
+    await this.store(request);
 
     return { claimed: true };
+  }
+
+  private async store({ ttlMs, value }: z.infer<typeof ClaimRequestSchema>): Promise<void> {
+    const expiresAt = Date.now() + ttlMs;
+
+    await this.ctx.storage.put<ClaimState>(CLAIM_KEY, { expiresAt, value });
+    await this.ctx.storage.setAlarm(expiresAt);
   }
 
   private async read(): Promise<string | null> {

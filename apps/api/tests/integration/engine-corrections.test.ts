@@ -2,6 +2,7 @@ import { prisma, type Product, repositories } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { engineConstants } from "../../src/engine/constants.js";
 import type { QueryDescription } from "../../src/engine/fingerprint.js";
 import { competitorSearches, liveOf } from "../../src/engine/profile/searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
@@ -16,6 +17,7 @@ import {
   type BrandAnswer,
   changeProducts,
   deliverJobs,
+  takeJobs,
   vendorFailure,
 } from "../helpers/engine-profile.js";
 import { resetEngine, seedOrganization, seedSubscriber } from "../helpers/engine-source.js";
@@ -150,6 +152,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -189,7 +192,7 @@ describe("update_product on D1 (integration)", () => {
         pain_points: ["invoices get ignored"],
         exclusions: [],
       },
-      next_step: expect.stringMatching(/founder.*update_tracking/s),
+      next_step: expect.stringMatching(/founder.*within a few minutes.*update_tracking/s),
     });
     expect(sentJobs).toEqual([
       {
@@ -255,7 +258,10 @@ describe("update_product on D1 (integration)", () => {
     await updateProductTool.call(organization, { exclusions: ["orbit"], voice: "Calm" });
     expect(sentJobs).toEqual([]);
 
+    vi.useFakeTimers({ toFake: ["Date"] });
     await updateProductTool.call(organization, { exclusions: [] });
+    vi.setSystemTime(Date.now() + engineConstants.targetingChanges.quietMs);
+    await expect(deliverJobs(takeJobs("targeting.settle"))).resolves.toEqual(["acknowledged"]);
     expect(sentJobs).toEqual([
       {
         type: "targeting.apply",

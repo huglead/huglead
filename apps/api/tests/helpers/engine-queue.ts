@@ -1,0 +1,88 @@
+import { time } from "@huglead/shared/constants";
+import { randomUUID } from "node:crypto";
+import { vi } from "vitest";
+import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import type { EngineMessage, EngineMessageType } from "../../src/engine/messages.js";
+import { jobDelays, sentJobs } from "./cloudflare-workers.js";
+import { batchOf, delivery, outcomes } from "./engine-batch.js";
+
+const MAX_ATTEMPTS = 4;
+
+interface WaitingJob {
+  attempts: number;
+  dueAt: number;
+  job: EngineMessage;
+}
+
+interface QueueRun {
+  ranAt: number;
+  type: EngineMessageType;
+}
+
+export class EngineQueue {
+  public readonly ran: QueueRun[] = [];
+
+  private waiting: WaitingJob[] = [];
+
+  public jobs(): EngineMessage[] {
+    this.receive();
+    return this.waiting.map(({ job }) => job);
+  }
+
+  public count(type: EngineMessageType): number {
+    return this.ran.filter((run) => run.type === type).length;
+  }
+
+  public lose(type: EngineMessageType): void {
+    this.receive();
+    this.waiting = this.waiting.filter(({ job }) => job.type !== type);
+  }
+
+  public repeat(type: EngineMessageType): void {
+    this.receive();
+    this.waiting.push(...this.waiting.filter(({ job }) => job.type === type));
+  }
+
+  public async deliverNext(until = Infinity): Promise<boolean> {
+    this.receive();
+    const [next] = this.waiting.toSorted((left, right) => left.dueAt - right.dueAt);
+
+    if (next === undefined || next.dueAt > until) {
+      return false;
+    }
+
+    this.waiting.splice(this.waiting.indexOf(next), 1);
+    vi.setSystemTime(Math.max(next.dueAt, Date.now() + 1));
+    await this.deliver(next);
+    return true;
+  }
+
+  public async runFor(ms: number): Promise<void> {
+    const until = Date.now() + ms;
+
+    while (await this.deliverNext(until)) {
+      this.receive();
+    }
+
+    vi.setSystemTime(Math.max(until, Date.now()));
+  }
+
+  private receive(): void {
+    for (const job of sentJobs.splice(0)) {
+      const delayMs = (jobDelays.get(job) ?? 0) * time.ONE_SECOND;
+      this.waiting.push({ attempts: 1, dueAt: Date.now() + delayMs, job });
+    }
+  }
+
+  private async deliver({ attempts, job }: WaitingJob): Promise<void> {
+    const id = randomUUID();
+    this.ran.push({ ranAt: Date.now(), type: job.type });
+    await consumeEngineBatch(batchOf(delivery(id, job, attempts)));
+    const outcome = outcomes.get(id);
+
+    if (typeof outcome === "object" && attempts < MAX_ATTEMPTS) {
+      const delayMs = (outcome.retryAfterSeconds ?? 0) * time.ONE_SECOND;
+      this.waiting.push({ attempts: attempts + 1, dueAt: Date.now() + delayMs, job });
+    }
+  }
+}

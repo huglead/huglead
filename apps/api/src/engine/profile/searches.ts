@@ -47,7 +47,7 @@ export function watchedCompetitor({
 
 export function replacesSearch(
   search: QueryDescription,
-  { query }: Pick<ProductQueryWithQuery, "query">,
+  { query }: { query: QueryDescription },
 ): boolean {
   const watched = watchedCompetitor({ query: search });
 
@@ -121,4 +121,13 @@ export function competitorSearches(competitor: Competitor): QueryDescription[] {
   }
 
   return searches;
+}
+
+export function wantedCompetitorSearches(competitors: readonly Competitor[]): QueryDescription[] {
+  const searches = competitors.flatMap(competitorSearches);
+
+  return searches.filter(
+    (search, index) =>
+      !searches.slice(index + 1).some((later) => replacesSearch(later, { query: search })),
+  );
 }

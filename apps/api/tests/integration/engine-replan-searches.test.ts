@@ -25,8 +25,8 @@ import { seedLeads } from "../helpers/engine-leads.js";
 import {
   acmeProfile,
   answerModel,
+  deliverJobs as deliverAtOnce,
   deliverBuildJobs,
-  deliverJobs,
   modelInput,
   questionsIn,
   takeJobs,
@@ -56,6 +56,7 @@ interface SearchSeed {
 }
 
 const { dailyPlaces, sessionMs, waitForPlaceMs } = engineConstants.searchReplans;
+const { quietMs } = engineConstants.targetingChanges;
 const RETRIED = { retryAfterSeconds: 30 };
 const NEW_CUSTOMER = { offer: acmeProfile.offer, icp: acmeProfile.ideal_customer };
 
@@ -135,6 +136,7 @@ function planOf(phrases: Partial<Record<SignalSource, string[]>>) {
 }
 
 async function save(data: Prisma.ProductUncheckedUpdateInput): Promise<Product> {
+  vi.setSystemTime(Date.now() + time.ONE_SECOND);
   const before = await stored();
   await prisma.product.update({
     where: { id: product.id },
@@ -144,6 +146,11 @@ async function save(data: Prisma.ProductUncheckedUpdateInput): Promise<Product> 
   await sendTargetingChange(before, after);
 
   return after;
+}
+
+async function deliverJobs(messages: readonly EngineMessage[]) {
+  vi.setSystemTime(Date.now() + sessionMs);
+  return deliverAtOnce(messages);
 }
 
 function takeReplans(): ReplanJob[] {
@@ -176,6 +183,7 @@ async function leadsByStatus(): Promise<Record<string, number>> {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   mockReportError.mockClear();
   mockReportMessage.mockClear();
   env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -242,20 +250,22 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
 
     await save({ targetTitles: ["Studio owner"], targetLocations: ["Germany"] });
 
-    expect(sentJobs).toEqual([
-      expect.objectContaining({ type: "targeting.apply", haveTargetsChanged: true }),
+    const jobs = sentJobs.splice(0);
+    expect(jobs).toEqual([
+      expect.objectContaining({ type: "targeting.settle" }),
       {
         type: "searches.replan",
         productId: product.id,
         changedAt: (await stored()).updatedAt.toISOString(),
       },
     ]);
-    expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([0, sessionMs / time.ONE_SECOND]);
-    const jobs = sentJobs.splice(0);
-
-    for (const job of jobs) {
-      await expect(deliverJobs([job])).resolves.toEqual(["acknowledged"]);
-    }
+    expect(jobs.map((job) => jobDelays.get(job))).toEqual([
+      quietMs / time.ONE_SECOND,
+      sessionMs / time.ONE_SECOND,
+    ]);
+    await expect(deliverJobs(jobs.slice(0, 1))).resolves.toEqual(["acknowledged"]);
+    await expect(deliverJobs(takeJobs("targeting.apply"))).resolves.toEqual(["acknowledged"]);
+    await expect(deliverJobs(jobs.slice(1))).resolves.toEqual(["acknowledged"]);
 
     const onOtherSources = ["chosen keyword", "planned keyword"].flatMap((keyword) => [
       keyword,
@@ -470,6 +480,103 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
   });
 });
 
+describe("the wait of a replan, on D1 (integration)", () => {
+  async function deliverReplan(message: ReplanJob): Promise<number | undefined> {
+    await expect(deliverAtOnce([message])).resolves.toEqual(["acknowledged"]);
+    const [again] = takeReplans();
+    return again === undefined ? undefined : jobDelays.get(again);
+  }
+
+  it("waits until the product has not changed for two minutes", async () => {
+    await addSearch("old one");
+    const planner = answerModel({}, planOf({ reddit: ["fresh one"] }));
+    const message = await saveAndTake({ painPoints: ["no show"] });
+    vi.setSystemTime(Date.now() + sessionMs - 31 * time.ONE_SECOND);
+    await save({ painPoints: ["clients pay late"] });
+    vi.setSystemTime(Date.now() + 30 * time.ONE_SECOND);
+
+    await expect(deliverReplan(message)).resolves.toBe(90);
+    expect(planner).toEqual([]);
+
+    vi.setSystemTime(Date.now() + 90 * time.ONE_SECOND);
+    await expect(deliverReplan(message)).resolves.toBeUndefined();
+    expect(planner).toHaveLength(1);
+    await expect(planInput(planner[0])).resolves.toMatchObject({
+      profile: { pain_points: ["clients pay late"] },
+    });
+  });
+
+  it("starts twenty minutes after the first change at the latest", async () => {
+    await addSearch("old one");
+    const planner = answerModel({}, planOf({ reddit: ["fresh one"] }));
+    const message = await saveAndTake({ painPoints: ["no show"] });
+    vi.setSystemTime(Date.now() + 2 * time.TEN_MINUTES - time.ONE_MINUTE);
+    await save({ painPoints: ["clients pay late"] });
+
+    await expect(deliverReplan(message)).resolves.toBe(59);
+    vi.setSystemTime(Date.now() + 59 * time.ONE_SECOND);
+    await expect(deliverReplan(message)).resolves.toBeUndefined();
+
+    expect(planner).toHaveLength(1);
+    await expect(watching()).resolves.toEqual(["fresh one"]);
+  });
+
+  it.each<[string, Prisma.ProductUncheckedUpdateInput, Prisma.ProductUncheckedUpdateInput]>([
+    ["a target", { targetTitles: ["Studio owner"] }, { targetTitles: [] }],
+    ["the description", { description: "Books meetings" }, { description: "Reminds late payers" }],
+  ])("asks no model when %s is changed and changed back", async (_case, change, undo) => {
+    await addSearch("old one");
+    const requests = answerModel(acmeProfile, planOf({ reddit: ["fresh one"] }));
+
+    const message = await saveAndTake(change);
+    await save(undo);
+    await deliverJobs([message]);
+
+    expect(requests).toEqual([]);
+    await expect(watching()).resolves.toEqual(["old one"]);
+    await expect(stored()).resolves.toMatchObject({ offer: "Old offer" });
+
+    await deliverJobs([await saveAndTake({ ...change, voice: "Calm" })]);
+    expect(requests.length).toBeGreaterThan(0);
+    await expect(watching()).resolves.toEqual(["fresh one"]);
+  });
+
+  it.each<[string, Prisma.ProductUncheckedUpdateInput, string[]]>([
+    ["the description", { description: "Books meetings" }, ["product_profile", "search_plan"]],
+    ["the pain points", { painPoints: ["no show"] }, ["search_plan"]],
+  ])(
+    "leaves a search planned during the wait after %s changed, until the next change",
+    async (_case, change, questions) => {
+      const requests = answerModel(acmeProfile, planOf({ reddit: ["fresh one"] }));
+      const message = await saveAndTake(change);
+      vi.setSystemTime(Date.now() + 2 * time.ONE_HOUR);
+      await addSearch("planned in the wait");
+
+      await deliverJobs([message]);
+      await expect(watching()).resolves.toEqual(["planned in the wait"]);
+
+      vi.setSystemTime(Date.now() + time.ONE_HOUR);
+      const next = await saveAndTake({ painPoints: ["clients pay late"] });
+      await save({ painPoints: change.painPoints ?? [] });
+      await deliverJobs([next]);
+      await expect(watching()).resolves.toEqual(["fresh one"]);
+      await expect(questionsIn(requests)).resolves.toEqual(questions);
+    },
+  );
+
+  it("plans again for targets that return after the searches were planned for others", async () => {
+    await addSearch("old one");
+    const plans = [["for owners"], ["for anyone"]];
+    answerModel({}, async () => planOf({ reddit: plans.shift() }));
+
+    await deliverJobs([await saveAndTake({ targetTitles: ["Studio owner"] })]);
+    await expect(watching()).resolves.toEqual(["for owners"]);
+    await deliverJobs([await saveAndTake({ targetTitles: [] })]);
+
+    await expect(watching()).resolves.toEqual(["for anyone"]);
+  });
+});
+
 describe("a replan that cannot replace anything, on D1 (integration)", () => {
   it("drops nothing when the plan is empty, and asks nobody when there is nothing to replace", async () => {
     await addSearch("old one");
@@ -518,8 +625,9 @@ describe("a replan that cannot replace anything, on D1 (integration)", () => {
     const message = await saveAndTake({ targetTitles: ["Studio owner"] });
     const { id } = product;
     await prisma.product.update({ where: { id }, data: { status: "building" } });
+    vi.setSystemTime(Date.now() + quietMs);
 
-    await deliverJobs([message]);
+    await deliverAtOnce([message]);
     expect(sentJobs).toEqual([message]);
     expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([sessionMs / time.ONE_SECOND]);
 
@@ -575,7 +683,7 @@ describe("a replan that cannot replace anything, on D1 (integration)", () => {
     expect(sentJobs).toEqual([last]);
     expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([waitForPlaceMs / time.ONE_SECOND]);
 
-    vi.useFakeTimers({ now: Date.now() + dailyPlaces.lifetimeMs, toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + dailyPlaces.lifetimeMs);
     await deliverJobs([last]);
     expect(planner).toHaveLength(count + 1);
     await expect(watching()).resolves.toEqual([`fresh number${String(count + 1)}`]);
@@ -820,11 +928,13 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
     ["another description", { description: "Pays invoices early" }],
     ["an offer written by hand", { offer: "Written by hand" }],
   ])("still writes the offer for the description before %s", async (_case, data) => {
-    const requests = answerModel(acmeProfile, planOf({}));
     const waiting = await saveAndTake({ description: "Books meetings" });
+    answerModel(vendorFailure(httpStatus.SERVICE_UNAVAILABLE, "INTERNAL_ERROR"));
+    await expect(deliverJobs([waiting])).resolves.toEqual([RETRIED]);
     failNextSend(new Error("Queue is down"));
 
-    await expect(save({ ...data, keywords: ["late invoices"] })).rejects.toThrow("Queue is down");
+    await expect(save(data)).rejects.toThrow("Queue is down");
+    const requests = answerModel(acmeProfile, planOf({}));
     await deliverJobs([waiting]);
 
     await expect(questionsIn(requests)).resolves.toEqual(["product_profile"]);
@@ -840,16 +950,13 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
   it("leaves the replan that already waits in place when only the keywords are taken back", async () => {
     await addSearch("old one");
     answerModel({}, planOf({ reddit: ["fresh one"] }));
-    const waiting = await saveAndTake({ targetTitles: ["Studio owner"] });
+    const waiting = await saveAndTake({ painPoints: ["no show"] });
     failNextSend(new Error("Queue is down"));
 
     await expect(save({ keywords: ["late invoices"] })).rejects.toThrow("Queue is down");
 
-    await expect(stored()).resolves.toMatchObject({
-      keywords: [],
-      targetTitles: ["Studio owner"],
-    });
-    await save({ targetTitles: ["Bookkeeper"] });
+    await expect(stored()).resolves.toMatchObject({ keywords: [], painPoints: ["no show"] });
+    await save({ painPoints: ["clients pay late"] });
     expect(takeReplans()).toEqual([]);
     await deliverJobs([waiting]);
     await expect(watching()).resolves.toEqual(["fresh one"]);
@@ -880,7 +987,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
     return sentJobs.splice(0).filter(({ type }) => type !== "query.poll");
   }
 
-  it("stops at once what costs nothing to stop, and does the rest when the organization pays again", async () => {
+  it("stops after the wait what costs nothing to stop, and does the rest when the organization pays again", async () => {
     await prisma.product.update({
       where: { id: product.id },
       data: { competitors: [rival], keywords: ["removed keyword"] },
@@ -897,6 +1004,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
     await save({ competitors: [twin], keywords: ["added keyword"] });
     await save({ description: "Books meetings" });
     await expect(deliverJobs(sentToEngine())).resolves.toEqual(["acknowledged", "acknowledged"]);
+    await expect(deliverJobs(sentToEngine())).resolves.toEqual(["acknowledged"]);
 
     await expect(watching()).resolves.toEqual(["old one"]);
     expect(requests).toEqual([]);
@@ -962,6 +1070,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
 
     await save({ targetTitles: ["Studio owner"] });
     await deliverJobs(sentToEngine());
+    await deliverJobs(sentToEngine());
     await expect(prisma.productQuery.count({ where: { droppedAt: null } })).resolves.toBe(0);
 
     await pay("active");
@@ -976,7 +1085,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
   it("is still applied when the queue is down as the organization pays again", async () => {
     await addSearch("old one");
     await pay("canceled");
-    await deliverJobs([await saveAndTake({ targetTitles: ["Studio owner"] })]);
+    await deliverJobs([await saveAndTake({ painPoints: ["no show"] })]);
     await pay("active");
     failNextSend(new Error("Queue is down"));
 
@@ -985,6 +1094,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
 
     answerModel(acmeProfile, planOf({ reddit: ["fresh one"], x: ["fresh post"] }));
     await resumePaidWork(product.organizationId);
+    vi.setSystemTime(Date.now() + time.ONE_SECOND);
     await expect(deliverBuildJobs()).resolves.toEqual(["acknowledged"]);
     await expect(watching("reddit")).resolves.toEqual(["fresh one", "old one"]);
 
@@ -996,7 +1106,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
 
   it("remembers nothing for a deleted organization", async () => {
     await addSearch("old one");
-    const message = await saveAndTake({ targetTitles: ["Studio owner"] });
+    const message = await saveAndTake({ painPoints: ["no show"] });
     const { organizationId } = product;
     await prisma.organization.update({
       where: { id: organizationId },

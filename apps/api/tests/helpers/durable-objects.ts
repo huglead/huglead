@@ -16,6 +16,12 @@ const NAMESPACE_LOADERS: Record<string, () => Promise<DurableObjectClass>> = {
   RATE_LIMITER: async () => (await import("@huglead/state-worker")).RateLimiterDO,
 };
 
+interface ObjectFailure {
+  action: "claim" | "read" | "release" | "replace";
+  name: string;
+}
+
+const failures: ObjectFailure[] = [];
 const served = new Map<string, Promise<DurableObjectInstance>>();
 const inputGates = new Map<string, Promise<unknown>>();
 
@@ -42,12 +48,27 @@ function oneAtATime(key: string, run: () => Promise<Response>): Promise<Response
   return turn;
 }
 
+export function failNextObjectCall(failure: ObjectFailure): void {
+  failures.push(failure);
+}
+
+function failIfAsked({ action, name }: DurableObjectCall): void {
+  const index = failures.findIndex((failure) => failure.action === action && failure.name === name);
+
+  if (index !== -1) {
+    failures.splice(index, 1);
+    throw new Error(`The object ${name} could not be reached`);
+  }
+}
+
 export function serveDurableObjects(): void {
+  failures.length = 0;
   served.clear();
   inputGates.clear();
 
   for (const [namespace, load] of Object.entries(NAMESPACE_LOADERS)) {
     respondWith(namespace, "*", async (call: DurableObjectCall, init: unknown) => {
+      failIfAsked(call);
       const key = `${namespace}:${call.name}`;
 
       return oneAtATime(key, async () =>

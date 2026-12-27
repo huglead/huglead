@@ -76,9 +76,17 @@ export const engineConstants = {
   },
   searchReplans: {
     dailyPlaces: { count: 4, lifetimeMs: time.ONE_DAY },
+    expiresMs: time.THIRTY_MINUTES,
+    longestWaitMs: 2 * time.TEN_MINUTES,
     missedForMs: time.ONE_YEAR,
     sessionMs: time.TEN_MINUTES,
     waitForPlaceMs: 6 * time.ONE_HOUR,
+  },
+  targetingChanges: {
+    appliedForMs: time.ONE_YEAR,
+    expiresMs: time.FIFTEEN_MINUTES,
+    longestWaitMs: time.TEN_MINUTES,
+    quietMs: time.TWO_MINUTES,
   },
   lowGradeRetentionMs: time.THIRTY_DAYS,
   cleanupBatchSize: 500,

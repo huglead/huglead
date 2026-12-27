@@ -3,10 +3,10 @@ import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isEventSearch } from "../profile/buying-events.js";
 import {
-  competitorSearches,
   isBuyerSearch,
   isChosenKeyword,
   liveOf,
+  wantedCompetitorSearches,
   watchedCompetitor,
 } from "../profile/searches.js";
 
@@ -34,7 +34,7 @@ function isRemovedCompetitor(
   return (
     watched !== null &&
     removedCompetitors.includes(watched) &&
-    !competitors.flatMap(competitorSearches).some((wanted) => isSameSearch(wanted, search))
+    !wantedCompetitorSearches(competitors).some((wanted) => isSameSearch(wanted, search))
   );
 }
 

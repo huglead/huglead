@@ -10,6 +10,7 @@ import {
   type UnpaidRun,
 } from "../../src/engine/preview/unpaid-run.js";
 import { subscribeProduct, type SubscribeInput } from "../../src/engine/subscriptions.js";
+import { targetingOf } from "../../src/engine/targeting/targeting-change.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
@@ -40,8 +41,9 @@ const PAID: Ran = {
   "searches.replan": "paid",
   "signals.grade": "paid",
   "targeting.apply": "paid",
+  "targeting.settle": "paid",
 };
-const NOTHING: Ran = { "digest.send": "paid" };
+const NOTHING: Ran = { "digest.send": "paid", "targeting.settle": "paid" };
 
 function paidSearch(product: Product, type: SignalQuery["spec"]["type"]): SubscribeInput {
   const { id: productId } = product;
@@ -95,6 +97,7 @@ async function deliverEach(messages: readonly EngineMessage[]): Promise<Ran> {
     "searches.replan": load,
     "signals.grade": load,
     "targeting.apply": load,
+    "targeting.settle": load,
   });
 
   return ran;
@@ -124,6 +127,7 @@ async function jobsOf(product: Product): Promise<EngineMessage[]> {
       removedCompetitors: [],
       removedKeywords: [],
     },
+    { type: "targeting.settle", productId, startedAt: changedAt, before: targetingOf(product) },
     { type: "query.poll", queryId: query.id },
     { type: "query.collect", queryId: query.id, externalRunId: "run-1" },
     { type: "signals.grade", productId, signalIds: ["signal-1"] },
