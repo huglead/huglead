@@ -86,7 +86,7 @@ export function PaddleCheckoutFrame({
   }
 
   return (
-    <div className={cn("overflow-x-auto", frameClassName)}>
+    <div className={cn("overflow-x-auto rounded-card", frameClassName)}>
       <div className={PADDLE_CHECKOUT_FRAME_CLASS} />
     </div>
   );
