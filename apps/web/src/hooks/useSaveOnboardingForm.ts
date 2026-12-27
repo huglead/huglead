@@ -2,6 +2,7 @@
 
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import type { RefObject } from "react";
+import { withoutOvertaken } from "../lib/changed-fields";
 import {
   mergedWrittenLists,
   type ListProblem,
@@ -10,8 +11,10 @@ import {
 } from "../lib/product-lists";
 import { useUpdateProduct } from "./useUpdateProduct";
 
+type StartedFrom = Readonly<Partial<Record<keyof UpdateProductBody, unknown>>>;
+
 interface SaveOnboardingFormOptions<Field extends WrittenList> {
-  before: RefObject<WrittenLists<Field>>;
+  before: RefObject<StartedFrom & WrittenLists<Field>>;
   fields: readonly Field[];
   organizationId: string;
 }
@@ -40,7 +43,9 @@ export function useSaveOnboardingForm<Field extends WrittenList>({
           theirs: latest,
         });
         ({ problems } = merged);
-        return problems.length === 0 ? { ...values, ...merged.lists } : null;
+        return problems.length === 0
+          ? { ...withoutOvertaken<UpdateProductBody>(values, startedFrom, latest), ...merged.lists }
+          : null;
       },
       organizationId,
     });

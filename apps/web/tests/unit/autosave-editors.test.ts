@@ -15,7 +15,7 @@ import { textListMerge } from "../../src/lib/list-merge";
 import { inTurn } from "../../src/lib/turns";
 import { watchTwoEditors } from "../support/two-editors";
 
-type Outcome = "never arrived" | "ok" | "read failed" | "refused" | "stored but lost";
+type Outcome = "never arrived" | "ok" | "outdated" | "read failed" | "refused" | "stored but lost";
 
 type Step =
   | { by: "me" | "them"; kind: "add" }
@@ -138,13 +138,18 @@ function openList(
         return stored;
       }
 
-      const isStored = outcome === "ok" || outcome === "stored but lost";
+      if (outcome === "outdated" && toStore !== null) {
+        await sleep(answerMs);
+        return input.save(mine, toStore);
+      }
+
+      const isStored = !["never arrived", "refused"].includes(outcome);
       editors.save({ mine, stored, value });
       saves.push({ stored, value });
       api.stored = isStored ? value : stored;
       await sleep(answerMs);
 
-      if (outcome !== "ok") {
+      if (!isStored || outcome === "stored but lost") {
         throw outcome === "refused" ? REFUSED : LOST;
       }
 
@@ -225,6 +230,7 @@ const sharedStep: fc.Arbitrary<SharedStep> = fc.oneof(
     outcome: fc.constantFrom<Outcome>(
       "never arrived",
       "ok",
+      "outdated",
       "read failed",
       "refused",
       "stored but lost",
@@ -469,6 +475,21 @@ describe("a suggestion", () => {
     await wait(LONG);
 
     expect(page.saves).toEqual([]);
+    expect(page.field.store.getState().suggestion).toBe("declined");
+  });
+
+  it("is theirs also when mine was refused because they stored the same meanwhile", async () => {
+    const page = openList(autosaveWait.choice, NOTHING_CHOSEN);
+    page.api.outcome = "outdated";
+    page.api.answerMs = 700;
+    page.field.suggest([SUGGESTED], []);
+    await wait(100);
+    page.api.stored = [SUGGESTED];
+
+    await wait(LONG);
+
+    expect(page.saves).toEqual([]);
+    expect(page.view().error).toBeNull();
     expect(page.field.store.getState().suggestion).toBe("declined");
   });
 

@@ -229,6 +229,7 @@ export function OnboardingSteps({
     case "accounts":
       return (
         <OnboardingAccountsStep
+          before={accounts.before}
           form={accounts.form}
           onBack={handleBack}
           onSaved={() => {
