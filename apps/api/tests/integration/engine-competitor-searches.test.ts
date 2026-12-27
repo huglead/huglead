@@ -20,7 +20,9 @@ const { poll, sources } = memorySource({ source: "linkedin" });
 
 async function withPage(productId: string, linkedinUrl: string): Promise<Product> {
   return repositories.product.update(productId, {
-    competitors: [{ name: "Rival", domain: "rival.example", linkedinUrl, xHandle: null }],
+    competitors: [
+      { name: "Rival", domain: "rival.example", linkedinUrl, xHandle: null, logoUrl: null },
+    ],
   });
 }
 
@@ -131,8 +133,26 @@ describe("competitor searches of several organizations on D1 (integration)", () 
     await expect(plan(product)).resolves.toEqual([]);
   });
 
+  it("watches the same with or without a logo", () => {
+    const competitor = {
+      name: "Rival",
+      domain: "rival.example",
+      linkedinUrl: RIVAL_PAGE,
+      xHandle: "rival",
+    };
+
+    expect(
+      competitorSearches({ ...competitor, logoUrl: "https://media.brand.dev/rival.png" }),
+    ).toEqual(competitorSearches({ ...competitor, logoUrl: null }));
+  });
+
   it("knows an X handle however it is typed", () => {
-    const competitor = { name: "Rival", domain: "rival.example", linkedinUrl: null };
+    const competitor = {
+      name: "Rival",
+      domain: "rival.example",
+      linkedinUrl: null,
+      logoUrl: null,
+    };
 
     expect(competitorSearches({ ...competitor, xHandle: "RivalHQ" })).toEqual(
       competitorSearches({ ...competitor, xHandle: "rivalhq" }),

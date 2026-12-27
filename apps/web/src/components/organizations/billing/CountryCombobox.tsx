@@ -24,6 +24,7 @@ interface CountryComboboxProps {
   onBlur?: () => void;
   onChange: (code: string) => void;
   placeholder?: string;
+  required?: boolean;
   size?: ComboboxSize;
   value: string;
 }
@@ -36,6 +37,7 @@ export function CountryCombobox({
   onBlur,
   onChange,
   placeholder = "None selected",
+  required,
   size,
   value,
 }: Readonly<CountryComboboxProps>) {
@@ -67,6 +69,7 @@ export function CountryCombobox({
           <ComboboxMatch query={query} text={country.name} />
         </span>
       )}
+      required={required}
       searchLabel="Search countries"
       searchPlaceholder="Search countries…"
       size={size}

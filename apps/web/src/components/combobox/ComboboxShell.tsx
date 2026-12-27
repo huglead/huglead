@@ -2,7 +2,7 @@
 
 import { ChevronUpDownIcon } from "@heroicons/react/24/outline";
 import { cn } from "@huglead/ui";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ComboboxResults, type ComboboxResultsProps } from "./ComboboxResults";
 
 export type ComboboxSize = "md" | "roomy";
@@ -18,6 +18,7 @@ interface ComboboxShellProps<T> extends ComboboxResultsProps<T> {
   errorId?: string;
   id?: string;
   invalid?: boolean;
+  required?: boolean;
   size?: ComboboxSize;
   triggerContent: ReactNode;
 }
@@ -27,17 +28,19 @@ export function ComboboxShell<T>({
   disabled,
   errorId,
   id,
-  invalid,
+  invalid = false,
+  required = false,
   size = "md",
   triggerContent,
   ...results
 }: Readonly<ComboboxShellProps<T>>) {
   const { popup } = results;
+  const requiredId = useId();
 
   return (
     <div className="relative">
       <button
-        aria-describedby={invalid === true ? errorId : undefined}
+        aria-describedby={invalid ? errorId : required ? requiredId : undefined}
         aria-expanded={popup.open}
         aria-haspopup="listbox"
         aria-invalid={invalid}
@@ -50,7 +53,7 @@ export function ComboboxShell<T>({
           "disabled:cursor-not-allowed disabled:opacity-60",
           sizeStyles[size],
           popup.open ? "ring-2" : null,
-          invalid === true
+          invalid
             ? "ring-danger"
             : cn(
                 "focus-visible:ring-accent",
@@ -66,6 +69,11 @@ export function ComboboxShell<T>({
         {triggerContent}
         <ChevronUpDownIcon className="size-4 shrink-0 text-fg-muted" />
       </button>
+      {required ? (
+        <span className="sr-only" id={requiredId}>
+          Required
+        </span>
+      ) : null}
 
       <ComboboxResults {...results} />
     </div>

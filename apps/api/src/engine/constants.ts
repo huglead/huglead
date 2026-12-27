@@ -65,6 +65,7 @@ export const engineConstants = {
     role: { match: 75, near: 60, unknown: 50, other: 20 },
     perMatch: 5,
   },
+  whyNowAimLength: 100,
   whyNowMaxLength: 140,
   gradeExamplesPerOutcome: 10,
   rejectionLessons: {

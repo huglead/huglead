@@ -31,6 +31,7 @@ interface AsyncButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
   doneLabel: ReactNode;
   failedLabel: ReactNode;
   holdDone: boolean;
+  spinnerOnly: boolean;
   status: ButtonStatus;
 }
 
@@ -39,18 +40,31 @@ const FACE_OUT_MS = 130;
 
 const faceClassName = cn("inline-flex items-center justify-center gap-[inherit]");
 
+function Spinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-block size-3.5 shrink-0 animate-spinner-in rounded-full",
+        "border-2 border-current border-r-transparent",
+      )}
+    />
+  );
+}
+
 function faceContent(face: Face, props: Readonly<AsyncButtonProps>): ReactNode {
   switch (face) {
     case "pending":
-      return (
+      return props.spinnerOnly ? (
         <>
-          <span
-            aria-hidden="true"
-            className={cn(
-              "inline-block size-3.5 shrink-0 animate-spinner-in rounded-full",
-              "border-2 border-current border-r-transparent",
-            )}
-          />
+          <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
+            <Spinner />
+          </span>
+          <span className={cn(faceClassName, "opacity-0")}>{trimToCap(props.children)}</span>
+        </>
+      ) : (
+        <>
+          <Spinner />
           {trimToCap(props.children)}
         </>
       );
@@ -84,6 +98,7 @@ export function AsyncButton(props: Readonly<AsyncButtonProps>) {
     failedLabel: _failedLabel,
     holdDone,
     onClick,
+    spinnerOnly,
     status,
     ...rest
   } = props;
@@ -135,6 +150,7 @@ export function AsyncButton(props: Readonly<AsyncButtonProps>) {
       aria-disabled={heldDone || ariaDisabled}
       className={cn(
         className,
+        spinnerOnly && face === "pending" ? "disabled:opacity-100" : "",
         face === "success"
           ? cn(
               "bg-success-tint text-success-ink shadow-none ring-0",

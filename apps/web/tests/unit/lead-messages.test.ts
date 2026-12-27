@@ -10,7 +10,7 @@ import { leadDetailsFixture } from "../support/lead-preview-fixture";
 
 const change = vi.fn<ChangeLead["change"]>();
 const retry = vi.fn<OpenLead["retry"]>();
-const changeLead: ChangeLead = { change, pendingReason: undefined, statusOf: () => "idle" };
+const changeLead: ChangeLead = { change, pendingRejection: undefined, statusOf: () => "idle" };
 const openLead: OpenLead = { request: { isRetry: false, status: "success" }, retry };
 
 const DIRECT: LeadMessageDto = {

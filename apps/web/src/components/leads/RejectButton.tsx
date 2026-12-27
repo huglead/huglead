@@ -20,8 +20,11 @@ export function RejectButton({
       className="z-10"
       color="neutral"
       failedLabel="Try again"
-      onClick={() => change({ reason: null, type: "reject" }, { onSuccess: onRejected })}
+      onClick={() =>
+        change({ rejection: { reason: null }, type: "reject" }, { onSuccess: onRejected })
+      }
       size={size}
+      spinnerOnly
       status={statusOf("reject")}
       variant="plain"
     >

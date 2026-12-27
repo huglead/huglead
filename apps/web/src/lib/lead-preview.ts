@@ -1,5 +1,4 @@
 import type { LeadHeadDto, LeadPreviewDto, PreviewLeadDto } from "@huglead/shared/dtos";
-import { sourceNameList } from "./lead-labels";
 import { leadPosition } from "./lead-position";
 import type { ProgressLine, ProgressLineState } from "./progress-line";
 
@@ -23,7 +22,7 @@ export function previewOutcomeOf(preview: LeadPreviewDto | null): PreviewOutcome
 
 export function previewLines({
   posts,
-  searches: { done, planning, sources, total },
+  searches: { done, planning, total },
 }: Pick<LeadPreviewDto, "posts" | "searches">): ProgressLine[] {
   const isChoosing = planning && total === 0 && posts.found === 0;
   const isSearching = planning || done < total;
@@ -40,7 +39,7 @@ export function previewLines({
     { label: "Choosing where to search", state: stateOf(true, isChoosing) },
     {
       detail: planning ? undefined : progressOf(done, total),
-      label: sources.length === 0 ? "Searching for posts" : `Searching ${sourceNameList(sources)}`,
+      label: "Searching social media",
       state: stateOf(!isChoosing, isSearching),
     },
     {
@@ -58,12 +57,12 @@ export function previewLeadSubtitle(lead: PreviewLeadDto): string {
 
 export function withDecision(
   preview: LeadPreviewDto,
-  { id, rejectionCode, status }: LeadHeadDto,
+  { id, rejectionCode, rejectionReason, status }: LeadHeadDto,
 ): LeadPreviewDto {
   return {
     ...preview,
     leads: preview.leads.map((lead) =>
-      lead.id === id ? { ...lead, rejectionCode, status } : lead,
+      lead.id === id ? { ...lead, rejectionCode, rejectionReason, status } : lead,
     ),
   };
 }

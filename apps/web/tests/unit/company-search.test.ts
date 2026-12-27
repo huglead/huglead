@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  companyPageText,
+  companyDetailsText,
   companySearchQuery,
   companySearchText,
-  xAccountText,
+  type CompanyDetailsState,
   type CompanySearchState,
-  type XAccountSearchState,
 } from "../../src/lib/company-search";
 
 describe("companySearchQuery", () => {
@@ -35,6 +34,7 @@ describe("companySearchQuery", () => {
 const COMPANY = {
   description: null,
   linkedinUrl: "https://linkedin.com/company/globex",
+  logoUrl: null,
   name: "Globex",
 };
 
@@ -44,39 +44,36 @@ describe("companySearchText", () => {
     [{ status: "searching" }, "Searching\u2026"],
     [{ companies: [COMPANY], status: "found" }, null],
     [{ companies: [], status: "found" }, "No company found on LinkedIn."],
-    [{ reason: "offline", status: "stopped" }, "You're offline. You can still add it."],
+    [{ reason: "offline", status: "stopped" }, "You're offline. You can fill it in yourself."],
     [
       { reason: "limit_reached", status: "stopped" },
-      "You've reached the search limit. You can still add it.",
+      "You've reached the search limit. You can fill it in yourself.",
     ],
   ])("says what the search does: %j", (search, text) => {
     expect(companySearchText(search)).toBe(text);
   });
 });
 
-describe("companyPageText", () => {
-  it.each<[CompanySearchState, string | null]>([
-    [{ status: "idle" }, null],
-    [{ status: "searching" }, "Searching\u2026"],
-    [{ companies: [COMPANY], status: "found" }, null],
-    [{ companies: [], status: "found" }, "No company found on LinkedIn. Paste its LinkedIn page."],
-    [
-      { reason: "limit_reached", status: "stopped" },
-      "You've reached the search limit. Paste its LinkedIn page.",
-    ],
-  ])("says how to find the page: %j", (search, text) => {
-    expect(companyPageText(search)).toBe(text);
-  });
-});
+describe("companyDetailsText", () => {
+  const found: CompanyDetailsState = {
+    details: { domain: null, linkedinUrl: null, logoUrl: null, xHandle: null },
+    status: "found",
+  };
 
-describe("xAccountText", () => {
-  it.each<[XAccountSearchState, string | null]>([
-    [{ status: "idle" }, null],
-    [{ status: "searching" }, "Looking for its X account\u2026"],
-    [{ status: "found", xHandle: "globex" }, null],
-    [{ status: "found", xHandle: null }, "No X account found."],
-    [{ reason: "limit_reached", status: "stopped" }, "You've reached the search limit."],
-  ])("says how the search for the account goes: %j", (search, text) => {
-    expect(xAccountText(search)).toBe(text);
+  it.each<[CompanyDetailsState, boolean, boolean, string | null]>([
+    [{ status: "idle" }, true, true, null],
+    [{ status: "searching" }, true, true, "Looking for its website and X account\u2026"],
+    [found, true, true, "No website or X account found."],
+    [found, true, false, "No website found."],
+    [found, false, true, "No X account found."],
+    [found, false, false, null],
+    [
+      { reason: "offline", status: "stopped" },
+      true,
+      true,
+      "You're offline. You can fill in the rest yourself.",
+    ],
+  ])("says how the lookup goes: %j, website empty %s, X empty %s", (search, website, x, text) => {
+    expect(companyDetailsText(search, { website, x })).toBe(text);
   });
 });

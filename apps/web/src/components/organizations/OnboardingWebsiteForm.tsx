@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import type { OnboardingStart } from "../../hooks/useOnboardingStart";
 import { hasPreview } from "../../lib/onboarding-steps";
 import { websiteIssueOf } from "../../lib/website-issue";
+import { OnboardingAgentMenu } from "./OnboardingAgentMenu";
 import { OnboardingWebsiteIssue } from "./OnboardingWebsiteIssue";
 
 const WEBSITE_ID = "onboarding-website";
@@ -14,8 +15,8 @@ const WEBSITE_ERROR_ID = "onboarding-website-error";
 
 interface OnboardingWebsiteFormProps {
   onContinue?: () => void;
-  onHandOver: () => void;
   onTextChange: (text: string) => void;
+  organizationId: string | null;
   product: ProductDto | null;
   start: OnboardingStart;
   text: string;
@@ -23,8 +24,8 @@ interface OnboardingWebsiteFormProps {
 
 export function OnboardingWebsiteForm({
   onContinue,
-  onHandOver,
   onTextChange,
+  organizationId,
   product,
   start,
   text,
@@ -64,64 +65,58 @@ export function OnboardingWebsiteForm({
         errorId={WEBSITE_ERROR_ID}
         htmlFor={WEBSITE_ID}
         label="Website"
-      >
-        <Input
-          aria-describedby={isMissing ? WEBSITE_ERROR_ID : undefined}
-          autoCapitalize="none"
-          autoComplete="url"
-          disabled={isFixed}
-          id={WEBSITE_ID}
-          inputMode="url"
-          maxLength={productLimits.website.MAX_LENGTH}
-          onChange={(event) => {
-            onTextChange(event.target.value);
-            setIsMissing(false);
-          }}
-          placeholder={isFixed ? "No website" : "yourcompany.com"}
-          size="lg"
-          spellCheck={false}
-          type="text"
-          value={text}
-        />
-      </LabeledField>
-
-      {isFixed || (hasProfile && website !== "" && !isUnchanged) ? (
-        <Text className="text-dense/4.5 text-fg-muted">
-          {isFixed
-            ? "The website can't be changed once we've looked for leads."
-            : "Analyzing another website replaces your company profile."}
-        </Text>
-      ) : null}
-
-      <div className="mt-1.5 flex flex-col gap-2">
-        <Button className="w-full" disabled={start.pending} size="lg" type="submit">
-          {isUnchanged ? "Continue" : "Analyze"}
-        </Button>
-        {isFixed ? null : (
-          <>
+        status={
+          isFixed ? undefined : (
             <Button
-              className="w-full"
-              color="neutral"
               disabled={start.pending}
               onClick={() => start.fillIn(null)}
-              size="lg"
-              variant="plain"
+              size="sm"
+              variant="link"
             >
               I don't have a website
             </Button>
-            <Button
-              className="w-full"
-              color="neutral"
-              disabled={start.pending}
-              onClick={onHandOver}
-              size="lg"
-              variant="plain"
-            >
-              Let your AI agent do it
-            </Button>
-          </>
-        )}
-      </div>
+          )
+        }
+      >
+        <div className="max-sm:contents sm:relative">
+          <Input
+            aria-describedby={isMissing ? WEBSITE_ERROR_ID : undefined}
+            autoCapitalize="none"
+            autoComplete="url"
+            className="sm:h-14 sm:rounded-control-lg sm:pr-32 sm:pl-4 sm:text-base"
+            disabled={isFixed}
+            id={WEBSITE_ID}
+            inputMode="url"
+            maxLength={productLimits.website.MAX_LENGTH}
+            onChange={(event) => {
+              onTextChange(event.target.value);
+              setIsMissing(false);
+            }}
+            placeholder={isFixed ? "No website" : "yourcompany.com"}
+            size="lg"
+            spellCheck={false}
+            type="text"
+            value={text}
+          />
+          <Button
+            className="max-sm:order-1 max-sm:mt-2 sm:absolute sm:top-1.5 sm:right-1.5"
+            disabled={start.pending}
+            size="lg"
+            type="submit"
+          >
+            {isUnchanged ? "Continue" : "Analyze"}
+          </Button>
+        </div>
+        {isFixed || (hasProfile && website !== "" && !isUnchanged) ? (
+          <Text className="text-dense/4.5 text-fg-muted">
+            {isFixed
+              ? "The website can't be changed once we've looked for leads."
+              : "Analyzing another website replaces your company profile."}
+          </Text>
+        ) : null}
+      </LabeledField>
+
+      {isFixed ? null : <OnboardingAgentMenu organizationId={organizationId} start={start} />}
     </form>
   );
 }

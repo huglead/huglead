@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { type LeadStatus, repositories, type SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { leadKeysOf } from "../engine/lead-keys.js";
+import { previewConstants } from "../engine/preview/constants.js";
 import { env } from "../env.js";
 import {
   requireE2eFixtureAccess,
@@ -101,6 +102,7 @@ async function seedLead(
     });
     await repositories.lead.update(lead.id, {
       channel: "direct",
+      createdAt: new Date(Date.now() - previewConstants.lookUpLeadMs),
       messages: { direct: { subject: null, templateVersion: 1, text: message } },
       personId: person.id,
       status,

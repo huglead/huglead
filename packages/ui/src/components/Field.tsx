@@ -13,6 +13,14 @@ export function Label({ className, ...props }: ComponentPropsWithoutRef<typeof B
   return <BaseField.Label className={cn(labelStyles, className)} {...props} />;
 }
 
+export function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="ml-1 text-danger">
+      *
+    </span>
+  );
+}
+
 export function Description({
   className,
   ...props

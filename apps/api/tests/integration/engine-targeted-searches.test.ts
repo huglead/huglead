@@ -69,6 +69,7 @@ function competitor(name: string, data: Partial<Competitor> = {}): Competitor {
     domain: `${name.toLowerCase()}.example`,
     linkedinUrl: `https://linkedin.com/company/${name.toLowerCase()}`,
     xHandle: null,
+    logoUrl: null,
     ...data,
   };
 }
@@ -389,6 +390,7 @@ describe("the competitors a founder chose on D1 (integration)", () => {
     ];
     const product = await onboardingCustomer({ competitors });
     const asked: unknown[] = [];
+    const logoOf = (domain = "") => `https://media.brand.dev/${domain}.png`;
     const pages: Record<string, object> = {
       "rival.example": { linkedin: "https://linkedin.com/company/rival" },
       "twin.example": { x: "https://x.com/twin" },
@@ -404,7 +406,10 @@ describe("the competitors a founder chose on D1 (integration)", () => {
 
       return socials === undefined
         ? vendorFailure(httpStatus.NOT_FOUND, "WEBSITE_NOT_FOUND")
-        : Response.json({ partial: false, brand: { domain, name: "Twin", socials } });
+        : Response.json({
+            partial: false,
+            brand: { domain, favicon: { url: logoOf(domain) }, name: "Twin", socials },
+          });
     });
     answerModel({}, acmePlan);
 
@@ -414,8 +419,17 @@ describe("the competitors a founder chose on D1 (integration)", () => {
     await expect(productOf(product.id)).resolves.toMatchObject({
       status: "ready",
       competitors: [
-        { ...rival, linkedinUrl: "https://linkedin.com/company/rival" },
-        { ...twin, domain: "twin.example", xHandle: "twin" },
+        {
+          ...rival,
+          linkedinUrl: "https://linkedin.com/company/rival",
+          logoUrl: logoOf("rival.example"),
+        },
+        {
+          ...twin,
+          domain: "twin.example",
+          logoUrl: logoOf("twin.example"),
+          xHandle: "twin",
+        },
         ...others,
       ],
     });

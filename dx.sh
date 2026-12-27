@@ -54,7 +54,6 @@ COMPOSE=(docker compose -p "$PROJECT" -f "$DEV_COMPOSE_FILE")
 
 export HUGLEAD_MAIN_ROOT="$MAIN_ROOT"
 if [ "$EXTERNAL" = 1 ]; then
-  # Mount only the shared Git directory of the main checkout; the extra file mounts this checkout.
   export HUGLEAD_MAIN_ROOT="$GIT_COMMON_DIR"
   COMPOSE+=(-f "$CHECKOUT_ROOT/docker-compose.external.yml")
 fi

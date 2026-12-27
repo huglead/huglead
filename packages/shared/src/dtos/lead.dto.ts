@@ -52,6 +52,7 @@ const LeadHeadSchema = z.object({
   hasPerson: z.boolean().describe("Whether a person is known, not only a company or a page"),
   whyNow: z.string().nullable(),
   rejectionCode: RejectionCodeSchema.nullable(),
+  rejectionReason: z.string().nullable(),
 });
 
 export type LeadHeadDto = z.infer<typeof LeadHeadSchema>;
@@ -226,7 +227,17 @@ export type SettableLeadStatus = z.infer<typeof SettableLeadStatusSchema>;
 
 export const SetLeadStatusSchema = z.object({ status: SettableLeadStatusSchema });
 
-export const RejectLeadSchema = z.object({ reason: RejectionCodeSchema.nullable() });
+export const RejectLeadSchema = z.union([
+  z.object({ reason: RejectionCodeSchema.nullable() }),
+  z.object({
+    reason: z.literal("other"),
+    note: visibleTextSchema(productLimits.rejectionNote.MAX_LENGTH).describe(
+      "Why the lead is not a fit, in the founder's own words",
+    ),
+  }),
+]);
+
+export type RejectLeadBody = z.infer<typeof RejectLeadSchema>;
 
 export const MarkLeadSentSchema = z.object({
   channel: MessageChannelSchema.optional().describe("Where it was sent, left out when unknown"),

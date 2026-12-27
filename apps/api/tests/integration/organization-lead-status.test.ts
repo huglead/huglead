@@ -250,17 +250,18 @@ describe("setting the status of a lead (integration)", () => {
     expect(sentJobs).toEqual([{ type: "rejection.changed", leadId: id }]);
   });
 
-  it("keeps the reason a colleague gave when a rejected lead is rejected again", async () => {
-    const { id } = await seedLead(product, {
-      lead: { ...READY, rejectionCode: "wrong_role", status: "rejected" },
-    });
-    const before = await storedLead(id);
+  it.each([{ rejectionCode: "wrong_role" }, { rejectionReason: "A student" }] as const)(
+    "keeps the reason a colleague gave when a rejected lead is rejected again: %o",
+    async (reason) => {
+      const { id } = await seedLead(product, { lead: { ...READY, ...reason, status: "rejected" } });
+      const before = await storedLead(id);
 
-    await expect(pick(id, "rejected")).resolves.toMatchObject({ status: "rejected" });
+      await expect(pick(id, "rejected")).resolves.toMatchObject({ ...reason, status: "rejected" });
 
-    await expect(storedLead(id)).resolves.toEqual(before);
-    expect(sentJobs).toEqual([]);
-  });
+      await expect(storedLead(id)).resolves.toEqual(before);
+      expect(sentJobs).toEqual([]);
+    },
+  );
 
   it.each(PICKS)("changes nothing when a lead is already %s", async (status) => {
     const { id } = await seedLead(product, { lead: { ...READY, status } });

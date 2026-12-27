@@ -1,5 +1,6 @@
 import { productLimits } from "@huglead/shared/constants";
 import type { CompanyMatchDto } from "@huglead/shared/dtos";
+import { externalImageSrc } from "@huglead/shared/utils";
 import { ownAccountSchemas } from "@huglead/shared/validators";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
@@ -12,18 +13,24 @@ import { cleanProfileText } from "./profile-text.js";
 const ENDPOINT = "harvestapi.linkedin.company.search";
 const FIRST_PAGE = 1;
 const MAX_FACT_LENGTH = 100;
+const MAX_SUMMARY_LENGTH = 200;
 
 export const companySearchMaxMicros = 4_000;
+
+const IndustrySchema = z
+  .union([z.string(), z.array(z.string()).transform((industries) => industries.join(", "))])
+  .nullable()
+  .catch(null);
 
 const CompanySchema = z.object({
   universalName: z.string().min(1),
   name: OptionalTextSchema,
   linkedinUrl: OptionalTextSchema,
-  industries: z
-    .union([z.string(), z.array(z.string()).transform((industries) => industries.join(", "))])
-    .nullable()
-    .catch(null),
+  industries: IndustrySchema,
+  industry: IndustrySchema,
   location: z.object({ linkedinText: OptionalTextSchema }).nullable().catch(null),
+  logo: OptionalTextSchema,
+  summary: OptionalTextSchema,
 });
 
 type FoundCompany = z.infer<typeof CompanySchema>;
@@ -33,18 +40,27 @@ const CompaniesAnswerSchema = z
   .transform(({ elements }) => elements);
 
 function toMatch(company: FoundCompany): CompanyMatchDto[] {
-  const { industries, linkedinUrl, location, universalName } = company;
+  const { industries, industry, linkedinUrl, location, logo, summary, universalName } = company;
   const name = cleanProfileText(company.name ?? "", productLimits.name.MAX_LENGTH);
   const page = ownAccountSchemas.companyLinkedinUrl.safeParse(
     linkedinUrl ?? `https://linkedin.com/company/${universalName}`,
   );
-  const facts = [industries, location?.linkedinText]
+  const facts = [industries ?? industry, location?.linkedinText]
     .map((fact) => cleanProfileText(fact ?? "", MAX_FACT_LENGTH))
-    .filter((fact) => fact !== "");
+    .filter((fact) => fact !== "")
+    .join(" · ");
+  const description = cleanProfileText(summary ?? "", MAX_SUMMARY_LENGTH) || facts || null;
 
   return name === "" || !page.success
     ? []
-    : [{ name, linkedinUrl: page.data, description: facts.join(" · ") || null }];
+    : [
+        {
+          name,
+          linkedinUrl: page.data,
+          description,
+          logoUrl: externalImageSrc(logo, ["linkedin"]),
+        },
+      ];
 }
 
 export async function companyPagesFor(query: string, treg: TregClient): Promise<CompanyMatchDto[]> {

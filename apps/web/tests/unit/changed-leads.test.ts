@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   addChangedLead,
   canReject,
+  rejectionNoteProblem,
+  rejectionReasonOf,
   withChangedLeads,
   type ChangedLead,
 } from "../../src/lib/changed-leads";
@@ -22,6 +24,7 @@ function lead(id: string, status: LeadStatus = "ready"): LeadSummaryDto {
     name: id,
     photoUrl: null,
     rejectionCode: null,
+    rejectionReason: null,
     role: null,
     score: 80,
     signal: null,
@@ -32,7 +35,7 @@ function lead(id: string, status: LeadStatus = "ready"): LeadSummaryDto {
 }
 
 function rejected(id: string): LeadSummaryDto {
-  return { ...lead(id, "rejected"), rejectionCode: "wrong_role" };
+  return { ...lead(id, "rejected"), rejectionReason: "A student" };
 }
 
 const first = lead("first");
@@ -97,5 +100,30 @@ describe("canReject", () => {
       "replied",
       "meeting",
     ]);
+  });
+});
+
+describe("rejectionReasonOf", () => {
+  it.each([
+    [null, null, null],
+    ["wrong_role", null, "wrong_role"],
+    [null, "A student", "other"],
+    ["wrong_role", "A student", "wrong_role"],
+  ] as const)(
+    "reads the code %s and the text %s as %s",
+    (rejectionCode, rejectionReason, chosen) => {
+      expect(rejectionReasonOf({ rejectionCode, rejectionReason })).toBe(chosen);
+    },
+  );
+});
+
+describe("rejectionNoteProblem", () => {
+  it.each([
+    ["A student", null],
+    ["n".repeat(200), null],
+    [` ${"n".repeat(201)}`, "Use at most 200 characters."],
+    [" \u200B ", "Write a reason."],
+  ])("checks %j", (text, problem) => {
+    expect(rejectionNoteProblem(text)).toBe(problem);
   });
 });

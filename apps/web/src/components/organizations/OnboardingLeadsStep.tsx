@@ -45,24 +45,49 @@ const COPY: Readonly<Record<PreviewOutcome, StepCopy>> = {
   },
   found: {
     description:
-      "Reject anyone who isn't a fit, and we'll learn from it. Subscribe to get a message for each of the others.",
+      "Reject anyone who isn't a fit, and we'll learn from it. When you subscribe, we write a message for each of the others you open.",
     heading: YOUR_LEADS,
   },
   none: {
     description:
-      "Nobody fit in the first few minutes. The full search starts once you subscribe, with any changes you make now.",
+      "We didn't find anyone who fits in the first few minutes. The full search starts when you subscribe.",
     heading: "No leads yet",
   },
   searching: {
-    description: "Each person shows up here once we find them.",
+    description:
+      "We're searching social media for people who match your choices. They show up here as we find them.",
     heading: "Looking for your first leads",
   },
+};
+
+const LOADING: StepCopy = {
+  description: "Here's who we've found so far.",
+  heading: YOUR_LEADS,
+};
+
+const NOT_LOADED: StepCopy = {
+  description: "Try again now, or find them on your Leads page once you subscribe.",
+  heading: YOUR_LEADS,
 };
 
 const STILL_SEARCHING: StepCopy = {
   description: "We're still looking. Reject anyone who isn't a fit, and we'll learn from it.",
   heading: YOUR_LEADS,
 };
+
+interface StepState {
+  hasLeads: boolean;
+  isError: boolean;
+  outcome: PreviewOutcome | null;
+}
+
+function copyFor({ hasLeads, isError, outcome }: StepState): StepCopy {
+  if (outcome === null) {
+    return isError ? NOT_LOADED : LOADING;
+  }
+
+  return outcome === "searching" && hasLeads ? STILL_SEARCHING : COPY[outcome];
+}
 
 interface OnboardingLeadsProps {
   onChanged: (lead: LeadDetailsDto) => void;
@@ -108,6 +133,7 @@ function OnboardingLeads({ onChanged, organizationId, preview }: Readonly<Onboar
 }
 
 interface OnboardingLeadsActionsProps {
+  isOver: boolean;
   isStarting: boolean;
   onBack: (() => void) | null;
   onContinue: () => void;
@@ -117,6 +143,7 @@ interface OnboardingLeadsActionsProps {
 }
 
 function OnboardingLeadsActions({
+  isOver,
   isStarting,
   onBack,
   onContinue,
@@ -125,17 +152,14 @@ function OnboardingLeadsActions({
   retryAt,
 }: Readonly<OnboardingLeadsActionsProps>) {
   const isTooEarly = useBeforeDeadline(retryAt);
-  const isOver = outcome !== null && outcome !== "searching";
+
+  if (!isOver) {
+    return null;
+  }
 
   return (
     <div className="flex flex-col gap-2">
-      <Button
-        className="w-full"
-        color={isOver ? "primary" : "neutral"}
-        onClick={onContinue}
-        size="lg"
-        variant={isOver ? "solid" : "outline"}
-      >
+      <Button className="w-full" onClick={onContinue} size="lg">
         Continue to payment
       </Button>
       {outcome === "none" && onBack !== null ? (
@@ -175,8 +199,18 @@ export function OnboardingLeadsStep({
   const outcome = preview === undefined ? null : previewOutcomeOf(preview);
   const hasLeads = preview != null && preview.leads.length > 0;
   const isOver = outcome !== null && outcome !== "searching";
-  const { description, heading } =
-    outcome === "searching" && hasLeads ? STILL_SEARCHING : COPY[outcome ?? "found"];
+  const { description, heading } = copyFor({ hasLeads, isError, outcome });
+
+  const loadError = (
+    <LoadErrorRetry
+      message={
+        preview === undefined
+          ? "We couldn't load your leads."
+          : "We can't check on the search right now."
+      }
+      onRetry={() => void refetch()}
+    />
+  );
 
   const handleChanged = (lead: LeadDetailsDto) => {
     queryClient.setQueryData<LeadPreviewDto | null>(
@@ -196,7 +230,7 @@ export function OnboardingLeadsStep({
       <div className="flex flex-col gap-6">
         {preview === undefined ? (
           isError ? (
-            <LoadErrorRetry message="We couldn't load your leads." onRetry={() => void refetch()} />
+            loadError
           ) : (
             <OnboardingStepLoader label="Loading your leads…" />
           )
@@ -208,7 +242,10 @@ export function OnboardingLeadsStep({
           />
         )}
 
+        {isError && preview !== undefined ? loadError : null}
+
         <OnboardingLeadsActions
+          isOver={isOver || isError}
           isStarting={isStarting}
           onBack={onBack}
           onContinue={onContinue}

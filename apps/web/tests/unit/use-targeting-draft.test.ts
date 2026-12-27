@@ -57,7 +57,7 @@ describe("useTargetingDraft", () => {
     expect(first).toEqual(problem);
     expect(form.problemOf("keywords")).toEqual(problem);
     expect(form.problemOf("keywords")).not.toBe(first);
-    expect(form.problemOf("competitors")).toBeNull();
+    expect(form.problemOf("exclusions")).toBeNull();
   });
 
   it.each([

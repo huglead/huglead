@@ -75,7 +75,7 @@ describe("previewLines", () => {
     expect(previewLines(progress).map(({ state }) => state)).toEqual(states);
   });
 
-  it("counts only what is known, and names the places that are searched", () => {
+  it("counts only what is known", () => {
     const planned = previewLines({ posts: { found: 0, read: 0 }, searches: NOT_PLANNED });
     const growing = previewLines({
       posts: { found: 0, read: 0 },
@@ -90,14 +90,12 @@ describe("previewLines", () => {
       undefined,
     ]);
     expect(growing[1]?.detail).toBeUndefined();
-    expect(planned[1]?.label).toBe("Searching for posts");
     expect(running.map(({ detail }) => detail)).toEqual([
       undefined,
       "4 of 9",
       "12 of 40",
       undefined,
     ]);
-    expect(running[1]?.label).toBe("Searching LinkedIn, Reddit and X");
   });
 });
 
@@ -117,13 +115,13 @@ describe("withDecision", () => {
   it("shows a decision on its lead, and leaves the others and what is known of it alone", () => {
     const first = previewLeadFixture({ id: "first" });
     const second = previewLeadFixture({ id: "second" });
-    const decision = { ...first, name: "Changed", rejectionCode: "wrong_role" } as const;
+    const decision = { ...first, name: "Changed", rejectionReason: "A student" };
 
     const { leads } = withDecision(leadPreviewFixture({ leads: [first, second] }), {
       ...decision,
       status: "rejected",
     });
 
-    expect(leads).toEqual([{ ...first, rejectionCode: "wrong_role", status: "rejected" }, second]);
+    expect(leads).toEqual([{ ...first, rejectionReason: "A student", status: "rejected" }, second]);
   });
 });

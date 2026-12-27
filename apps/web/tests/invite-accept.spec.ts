@@ -225,7 +225,16 @@ test.describe("Accepting an invite (existing account)", () => {
     const { context, page } = await openSubjectPage(browser, stranger);
     const switchAccount = page.getByRole("button", { name: "Switch account", exact: true });
 
+    const headerAccount = page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: "Account" });
+
     try {
+      await test.step("open pricing, whose header shows Account", async () => {
+        await page.goto(routes.pricing);
+        await expect(headerAccount).toBeVisible();
+      });
+
       await test.step("open the invite as a different account", async () => {
         await page.goto(routes.invite(token));
         await expect(page.getByText(stranger.email, { exact: true })).toBeVisible();
@@ -264,6 +273,12 @@ test.describe("Accepting an invite (existing account)", () => {
           page.getByRole("heading", { name: "Enter your password", exact: true }),
         ).toBeVisible();
         await expect(page.getByText(invitee.email, { exact: true })).toBeVisible();
+      });
+
+      await test.step("open pricing again, whose header no longer shows Account", async () => {
+        await page.route("**/api/auth/get-session*", (route) => route.abort());
+        await page.goto(routes.pricing);
+        await expect(headerAccount).toHaveCount(0);
       });
     } finally {
       await context.close();

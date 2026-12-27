@@ -1,6 +1,7 @@
 export { isAnalyticsFunnelPath } from "./analytics.util.js";
 export { fromBase64Url } from "./base64url.util.js";
 export { formatBytes } from "./bytes.util.js";
+export { keptLogo } from "./competitor-logo.util.js";
 export { formatCurrency } from "./currency.util.js";
 export {
   formatCalendarDate,
@@ -21,6 +22,7 @@ export {
   durableObjectUnknownAction,
 } from "./durable-object-rpc.util.js";
 export type { DurableObjectFetchStub } from "./durable-object-rpc.util.js";
+export { externalImageSrc } from "./external-image.util.js";
 export { isBrowserFetchFailure } from "./fetch-failure.util.js";
 export { hostWithoutWww, isOnDomain } from "./host-name.util.js";
 export { readJsonBodyOrNull } from "./json-body.util.js";

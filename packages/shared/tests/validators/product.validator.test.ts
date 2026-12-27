@@ -11,7 +11,7 @@ import {
   UpdateProductBodySchema,
 } from "../../src/validators/product.validator.js";
 
-const RIVAL = { name: "Rival", domain: null, linkedinUrl: null, xHandle: null };
+const RIVAL = { name: "Rival", domain: null, linkedinUrl: null, xHandle: null, logoUrl: null };
 
 const choices = [
   { field: "targetIndustries", known: industries, limit: productLimits.targetIndustries.MAX_ITEMS },
@@ -100,6 +100,7 @@ describe("the competitors of a product", () => {
         domain: " WWW.Rival.example ",
         linkedinUrl: "https://uk.linkedin.com/company/Rival/about/",
         xHandle: "https://x.com/rival",
+        logoUrl: "https://media.brand.dev/rival.png",
       },
       RIVAL,
       RIVAL,
@@ -112,10 +113,40 @@ describe("the competitors of a product", () => {
           domain: "rival.example",
           linkedinUrl: "https://linkedin.com/company/rival",
           xHandle: "rival",
+          logoUrl: "https://media.brand.dev/rival.png",
         },
         RIVAL,
         RIVAL,
       ],
+    });
+  });
+
+  it("keeps a logo only from the brand host, and never refuses the competitor for it", () => {
+    const image = fc.oneof(
+      fc.string(),
+      fc.webUrl(),
+      fc.webPath().map((path) => `https://media.brand.dev${path}`),
+      fc.webPath().map((path) => `https://media.licdn.com${path}`),
+    );
+
+    fc.assert(
+      fc.property(image, (logoUrl) => {
+        const { competitors } = UpdateProductBodySchema.parse({
+          competitors: [{ ...RIVAL, logoUrl }],
+        });
+        const kept = competitors?.[0]?.logoUrl ?? null;
+
+        expect(kept === null || new URL(kept).origin === "https://media.brand.dev").toBe(true);
+        expect(kept !== null).toBe(logoUrl.startsWith("https://media.brand.dev"));
+      }),
+    );
+  });
+
+  it("takes a competitor without a word about its logo", () => {
+    const { logoUrl: _logoUrl, ...competitor } = RIVAL;
+
+    expect(UpdateProductBodySchema.parse({ competitors: [competitor] })).toEqual({
+      competitors: [RIVAL],
     });
   });
 

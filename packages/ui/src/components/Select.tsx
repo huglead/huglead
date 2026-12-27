@@ -138,7 +138,7 @@ export function Select({
           "focus-visible:ring-2 focus-visible:ring-accent",
           "data-popup-open:ring-2 data-popup-open:ring-accent",
           "disabled:cursor-not-allowed disabled:opacity-60",
-          "data-invalid:ring-danger",
+          "data-invalid:ring-danger data-placeholder:text-fg-subtle",
           className,
         )}
       >

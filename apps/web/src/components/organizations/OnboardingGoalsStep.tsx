@@ -45,8 +45,8 @@ export function OnboardingGoalsStep({
   return (
     <OnboardingStepShell
       back={{ label: "Back", onClick: onBack }}
-      description="They shape the messages we write for you."
-      heading="Goals"
+      description="We write a message for each lead. Tell us what problems you solve, what your goal is and how you want to sound."
+      heading="What do you want from your leads?"
       progress={progress}
       wide
     >

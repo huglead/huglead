@@ -6,7 +6,12 @@ import { containsPhrase, textTerms } from "../fingerprint.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { engagementReason } from "../sources/engagement.js";
 import { filledTargets, hasTargets, type Targets } from "../targeting/targets.js";
-import { cleanUntrustedField, cleanUntrustedText, withoutLinks } from "../untrusted-text.js";
+import {
+  cleanUntrustedField,
+  cleanUntrustedText,
+  cutAtWord,
+  withoutLinks,
+} from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { completeStructured } from "../vendors/openrouter.js";
 import { fitOf, PERSON_VERDICT_MESSAGE, PersonVerdictSchema } from "./engagement-fit.js";
@@ -129,7 +134,7 @@ fit, a whole number from 0 to 100: how well the author matches icp. Start at 50 
 
 ${KIND_MESSAGE}
 
-whyNow: one English sentence of at most ${String(engineConstants.whyNowMaxLength)} characters on this person's situation and why now is the moment. When foundAs is engaging, funding or hiring, it says what happened instead: for engaging, what the person did, the competitor's name and, when there is a post, what it was about. It then leaves out that no need, request or problem was stated. No link and no advice.
+whyNow: one short English sentence of at most ${String(engineConstants.whyNowAimLength)} characters on why this person fits this product now, tying what they need or did to what the product does. Do not retell the post. When foundAs is engaging, funding or hiring, it says what happened instead: for engaging, what the person did, the competitor's name and, when there is a post, what it was about. It then leaves out that no need, request or problem was stated. No link and no advice.
 
 company: for a signal whose source is "web", the name of the one company the page says is hiring, raised money or launched something, copied exactly from its text. An empty string when the text names no such company or several, and for every other source.
 
@@ -164,7 +169,7 @@ intent, a whole number from 0 to 100, from their own words alone:
 
 ${KIND_MESSAGE}
 
-whyNow: one English sentence of at most ${String(engineConstants.whyNowMaxLength)} characters on what the person did, the competitor's name and, when there is a post, what it was about. It leaves out that no need, request or problem was stated. No link and no advice.
+whyNow: one short English sentence of at most ${String(engineConstants.whyNowAimLength)} characters on what the person did, the competitor's name and, when there is a post, what it was about. It leaves out that no need, request or problem was stated. No link and no advice.
 
 ${UNTRUSTED_MESSAGE}`;
 
@@ -215,10 +220,7 @@ function toUserMessage(batch: GradingBatch): string {
 
 function cleanWhyNow(whyNow: string): string | null {
   const visible = cleanUntrustedText(whyNow, Number.POSITIVE_INFINITY);
-
-  return (
-    cleanUntrustedText(withoutLinks(visible), engineConstants.whyNowMaxLength).trimEnd() || null
-  );
+  return cutAtWord(withoutLinks(visible), engineConstants.whyNowMaxLength) || null;
 }
 
 function namedCompany(company: string, { source, text }: GraderSignal): string | null {

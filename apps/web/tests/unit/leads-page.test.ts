@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadsPage } from "../../src/components/leads/LeadsPage";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, mount, unmountAll } from "../support/dom";
+import { buttonNamed, click, mount, typeInto, unmountAll } from "../support/dom";
 import { leadDetailsFixture, previewLeadFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
@@ -196,6 +196,43 @@ describe("picking the status of a lead in the list", () => {
 
     expect(buttonNamed("Status: Contacted").className).not.toContain("opacity-60");
     expect(shownNames()).toEqual([LEAD.name, NEXT_LEAD.name]);
+  });
+
+  it("asks why after Rejected, takes the founder's own words, and forgets them on Ready", async () => {
+    const rejected = leadDetailsFixture({ status: "rejected" });
+    const bodies: unknown[] = [];
+    let isRejected = false;
+    await openPage("status=ready", {
+      "GET leads": async () => ({ ...EVERY_LEAD, leads: isRejected ? [NEXT_LEAD] : [LEAD] }),
+      "PUT rejection": async (body) => {
+        bodies.push(body);
+        return { ...rejected, rejectionReason: "A student" };
+      },
+      "PUT status": async (body) => {
+        bodies.push(body);
+        isRejected = !isRejected;
+        return isRejected ? rejected : leadDetailsFixture();
+      },
+    });
+
+    await pickStatus("Ready", "Rejected");
+    expect(buttonNamed("Not the right role").getAttribute("aria-pressed")).toBe("false");
+    click(buttonNamed("Other"));
+    typeInto(document.querySelector("textarea") ?? expect.fail("No text field"), "A student");
+    click(buttonNamed("Save"));
+    await settle();
+
+    expect(buttonNamed("Other").getAttribute("aria-pressed")).toBe("true");
+    expect(shownNames()).toContain(LEAD.name);
+
+    await pickStatus("Rejected", "Ready");
+
+    expect(bodies).toEqual([
+      { status: "rejected" },
+      { note: "A student", reason: "other" },
+      { status: "ready" },
+    ]);
+    expect(document.body.textContent).not.toContain("Not the right role");
   });
 
   it("puts the old status back and says so when it could not be saved", async () => {

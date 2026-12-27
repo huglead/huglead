@@ -1204,27 +1204,37 @@ describe("correcting the setup in chat (integration)", () => {
     const known = {
       domain: "rival.example",
       linkedinUrl: "https://linkedin.com/company/rival",
+      logoUrl: "https://media.brand.dev/rival.png",
       name: "Rival",
       xHandle: "rival",
     };
     const other = {
       domain: "ledgerly.example",
       linkedinUrl: "https://linkedin.com/company/ledgerly",
+      logoUrl: "https://media.brand.dev/ledgerly.png",
       name: "Ledgerly",
       xHandle: "ledgerly",
     };
-    const unknown = { domain: null, linkedinUrl: null, xHandle: null };
+    const moved = {
+      domain: null,
+      linkedinUrl: "https://linkedin.com/company/orca",
+      logoUrl: "https://media.brand.dev/orca.png",
+      name: "Orca",
+      xHandle: "orca",
+    };
+    const unknown = { domain: null, linkedinUrl: null, logoUrl: null, xHandle: null };
     await seedProduct(organization, {
       ...TARGETED,
-      competitors: [known, other],
+      competitors: [known, other, moved],
     });
 
     await ask("update_product", {
       competitors: [
-        { name: "RIVAL" },
+        { name: "RIVAL", linkedin_url: "https://uk.linkedin.com/company/Rival/about/" },
         { name: "Ledgerly Pro", domain: "WWW.Ledgerly.example", x_handle: null },
         { name: "Hooli", domain: null, linkedin_url: "https://linkedin.com/company/hooli" },
         { name: "Initech" },
+        { name: "Orca", linkedin_url: "https://linkedin.com/company/orca-build" },
       ],
     });
 
@@ -1234,6 +1244,7 @@ describe("correcting the setup in chat (integration)", () => {
         { ...other, name: "Ledgerly Pro", xHandle: null },
         { ...unknown, linkedinUrl: "https://linkedin.com/company/hooli", name: "Hooli" },
         { ...unknown, name: "Initech" },
+        { ...moved, linkedinUrl: "https://linkedin.com/company/orca-build", logoUrl: null },
       ],
     });
     expect(

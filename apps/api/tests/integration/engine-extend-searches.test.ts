@@ -206,6 +206,7 @@ describe("a further round of searches on D1 (integration)", () => {
       domain: `${name.toLowerCase()}.example`,
       linkedinUrl: `https://a.example/${name}`,
       xHandle: null,
+      logoUrl: null,
     });
     const rival = rivalNamed("Rival");
     const dropped = rivalNamed("Gone");

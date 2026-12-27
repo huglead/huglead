@@ -25,6 +25,7 @@ interface CustomerAnswers {
 }
 
 interface FakeBrand {
+  icon?: { dark: null; light: { url: string } };
   name?: string;
   socials: Record<string, string>;
 }

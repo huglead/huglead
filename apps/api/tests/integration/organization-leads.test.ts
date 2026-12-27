@@ -243,6 +243,7 @@ describe("listing an organization's leads (integration)", () => {
           hasPerson: true,
           whyNow: "Their tool lost data",
           rejectionCode: null,
+          rejectionReason: null,
           lacksMessage: false,
           signal: { kind: "complaining", source: "reddit" },
           signalCount: 2,
@@ -260,6 +261,7 @@ describe("listing an organization's leads (integration)", () => {
           hasPerson: false,
           whyNow: null,
           rejectionCode: null,
+          rejectionReason: null,
           lacksMessage: false,
           signal: null,
           signalCount: 0,
@@ -523,6 +525,7 @@ describe("one lead (integration)", () => {
       hasPerson: true,
       whyNow: "Their tool lost data",
       rejectionCode: null,
+      rejectionReason: null,
       companyIndustry: null,
       companyLocation: "PT",
       companySize: "11-50",
@@ -978,6 +981,55 @@ describe("rejecting a lead and taking it back (integration)", () => {
     await expect(prisma.lead.findUnique({ where: { id } })).resolves.toMatchObject({
       status: "ready",
     });
+  });
+});
+
+describe("rejecting a lead for another reason (integration)", () => {
+  const reject = async (leadId: string, body: object) =>
+    web(organization.member, "PUT", leadsPath(organization, `/${leadId}/rejection`), body);
+  const other = (note: string) => ({ note, reason: "other" });
+
+  it("replaces a code by a text and back, and Undo takes the text away", async () => {
+    const { id } = await seedLead(product, {
+      lead: { messages: { direct: written("Hi Robin") }, status: "ready" },
+    });
+
+    const answers = [];
+    for (const body of [
+      other("  Only\u200B sells to banks "),
+      { reason: "wrong_role" },
+      other("A student"),
+      { reason: null },
+    ]) {
+      sentJobs.length = 0;
+      answers.push(await answeredLead(await reject(id, body)));
+    }
+
+    expect(sentJobs).toContainEqual({ leadId: id, type: "rejection.changed" });
+    expect(
+      answers.map(({ rejectionCode, rejectionReason }) => [rejectionCode, rejectionReason]),
+    ).toEqual([
+      [null, "Only sells to banks"],
+      ["wrong_role", null],
+      [null, "A student"],
+      [null, "A student"],
+    ]);
+    await expect(answeredLead(await undo(id, "rejection"))).resolves.toMatchObject({
+      rejectionCode: null,
+      rejectionReason: null,
+      status: "ready",
+    });
+  });
+
+  it.each([
+    ["no text", { reason: "other" }],
+    ["an empty text", other(" \u200B ")],
+    ["more than 200 characters", other("n".repeat(201))],
+  ])("refuses %s", async (_case, body) => {
+    const { id } = await seedLead(product, { lead: { status: "ready" } });
+
+    expect((await reject(id, body)).status).toBe(httpStatus.BAD_REQUEST);
+    await expect(readLead(id)).resolves.toMatchObject({ status: "ready" });
   });
 });
 

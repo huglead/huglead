@@ -35,7 +35,7 @@ const ALL_CHANNELS: readonly MessageChannel[] = ["reply", "direct", "email"];
 
 export interface LeadSeed {
   grade?: Partial<
-    Pick<SignalGrade, "gradedAt" | "intent" | "kind" | "queryId" | "score" | "whyNow">
+    Pick<SignalGrade, "gradedAt" | "intent" | "kind" | "leadId" | "queryId" | "score" | "whyNow">
   >;
   lead?: Partial<Omit<Lead, "id" | "productId" | "organizationId">>;
   person?: Partial<Person>;
@@ -101,7 +101,7 @@ export async function seedLead(
 
   if (topSignalId !== null) {
     await prisma.signalGrade.create({
-      data: { score: 80, ...grade, leadId: id, productId, signalId: topSignalId, organizationId },
+      data: { score: 80, leadId: id, ...grade, productId, signalId: topSignalId, organizationId },
     });
   }
 

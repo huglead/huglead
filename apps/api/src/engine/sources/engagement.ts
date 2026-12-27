@@ -1,6 +1,6 @@
 import type { Signal } from "@huglead/db";
 import { engineConstants } from "../constants.js";
-import { cleanUntrustedText, withoutLinks } from "../untrusted-text.js";
+import { cleanUntrustedText, cutAtWord, withoutLinks } from "../untrusted-text.js";
 
 interface Engagement {
   did: string;
@@ -51,10 +51,7 @@ function shortened(text: string, maxLength: number): string {
     return text;
   }
 
-  const cut = cleanUntrustedText(text, maxLength - ELLIPSIS.length);
-  const lastSpace = cut.lastIndexOf(" ");
-
-  return `${cut.slice(0, lastSpace > 0 ? lastSpace : cut.length)}${ELLIPSIS}`;
+  return `${cutAtWord(text, maxLength - ELLIPSIS.length)}${ELLIPSIS}`;
 }
 
 export function engagementReason(signal: Pick<Signal, "externalId" | "text">): string {

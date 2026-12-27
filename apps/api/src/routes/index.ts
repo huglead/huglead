@@ -29,9 +29,9 @@ export {
   organizationCompaniesSearchRoute,
 } from "./organization-companies-search.route.js";
 export {
-  organizationCompanyXAccountHandler,
-  organizationCompanyXAccountRoute,
-} from "./organization-company-x-account.route.js";
+  organizationCompanyDetailsHandler,
+  organizationCompanyDetailsRoute,
+} from "./organization-company-details.route.js";
 export {
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,

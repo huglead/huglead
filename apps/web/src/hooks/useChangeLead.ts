@@ -4,7 +4,7 @@ import { queryKeys } from "@huglead/shared/constants";
 import type {
   LeadDetailsDto,
   MarkLeadSentBody,
-  RejectionCode,
+  RejectLeadBody,
   SettableLeadStatus,
 } from "@huglead/shared/dtos";
 import type { ButtonStatus } from "@huglead/ui";
@@ -19,7 +19,7 @@ export interface LeadRef {
 }
 
 export type LeadChange =
-  | { reason: RejectionCode | null; type: "reject" }
+  | { rejection: RejectLeadBody; type: "reject" }
   | { status: SettableLeadStatus; type: "set_status" }
   | { type: "undo_rejection" }
   | { message: MarkLeadSentBody; type: "mark_sent" }
@@ -47,7 +47,7 @@ export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
       case "undo_sent":
         return lead.sent.$delete({ param });
       case "reject":
-        return lead.rejection.$put({ json: { reason: change.reason }, param });
+        return lead.rejection.$put({ json: change.rejection, param });
       case "set_status":
         return lead.status.$put({ json: { status: change.status }, param });
       case "undo_rejection":
@@ -76,9 +76,9 @@ export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
 
   return {
     change: mutation.mutate,
-    pendingReason:
+    pendingRejection:
       mutation.isPending && mutation.variables.type === "reject"
-        ? mutation.variables.reason
+        ? mutation.variables.rejection
         : undefined,
     statusOf: (type: LeadChange["type"]): ButtonStatus => {
       if (mutation.variables?.type !== type) {

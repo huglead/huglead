@@ -22,7 +22,7 @@ import {
   seedPaidOrganization,
   seedUser,
 } from "../helpers/organization-roster.js";
-import { PEOPLE_ENRICH_URL } from "../helpers/person-lookups.js";
+import { LINKEDIN_URL, PEOPLE_ENRICH_URL, PEOPLE_SEARCH_URL } from "../helpers/person-lookups.js";
 import { answerImage } from "../helpers/pinned-pages.js";
 import { costRows, endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
@@ -502,6 +502,41 @@ describe("looking up the people of a preview (integration)", () => {
     expect(sixth?.personId).toBeNull();
   });
 
+  it.each([
+    {
+      ended: "found nobody for the profile",
+      personKey: LINKEDIN_URL,
+      answer: () => Response.json({ match: { status: "not_found", score: null, person: null } }),
+    },
+    {
+      ended: "was refused",
+      personKey: LINKEDIN_URL,
+      answer: () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }),
+    },
+    { ended: "found nobody at the company", personKey: "company:orbit.example" },
+  ])("shows a lead at once when its lookup $ended", async ({ answer, personKey }) => {
+    installFetchRoutes();
+    answerFetch(PEOPLE_SEARCH_URL, () => Response.json({ results: [] }));
+
+    if (answer !== undefined) {
+      answerFetch(PEOPLE_ENRICH_URL, answer);
+    }
+
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const lead = await seedLead(product, {
+      grade: { gradedAt: new Date() },
+      lead: { personKey },
+      signal: { companyDomain: "orbit.example" },
+    });
+
+    await expect(read()).resolves.toMatchObject({ leads: [], status: "searching" });
+
+    await enrichAll([lead]);
+
+    await expect(read()).resolves.toMatchObject({ leads: [{ id: lead.id }], status: "done" });
+  });
+
   it("asks nothing once the preview has spent its money, and still ends", async () => {
     const requests = answerLookups();
     const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
@@ -610,4 +645,73 @@ describe("rejecting a lead before payment (integration)", () => {
       expect(new Set(statuses.map(({ status }) => status))).toEqual(new Set(["new"]));
     },
   );
+});
+
+describe("rejecting a lead before payment for another reason (integration)", () => {
+  const reject = async (leadId: string) =>
+    web(organization.owner, "PUT", pathOf(`leads/${leadId}/rejection`), {
+      note: "A student",
+      reason: "other",
+    });
+
+  it("keeps the text of a lead in the preview, and refuses it for one outside", async () => {
+    const product = await seedProduct({ previewEndsAt: previewTimes.ended() });
+    const leads = await seedFound(product, 6);
+    const [inPreview = "", sixth = ""] = [leads[0]?.id, leads[5]?.id];
+
+    expect((await reject(inPreview)).status).toBe(httpStatus.OK);
+    const preview = await read();
+    expect(preview?.leads[0]).toMatchObject({
+      rejectionCode: null,
+      rejectionReason: "A student",
+      status: "rejected",
+    });
+    await expectRefusal(
+      await reject(sixth),
+      httpStatus.PAYMENT_REQUIRED,
+      errors.ORGANIZATION_ACCESS_RESTRICTED,
+    );
+  });
+});
+
+describe("a preview whose leads wait for their grades (integration)", () => {
+  async function seedUnlinked() {
+    const product = await seedProduct({ previewEndsAt: previewTimes.searching() });
+    await seedSearch(product, new Date());
+
+    return seedFound(product, 5, {
+      grade: { gradedAt: new Date(), leadId: null, whyNow: "Waits weeks for payment" },
+      lead: { createdAt: new Date() },
+    });
+  }
+
+  it("shows the leads only once their reasons can be read, and searches until then", async () => {
+    const leads = await seedUnlinked();
+
+    await expect(read()).resolves.toMatchObject({ leads: [], status: "searching" });
+
+    for (const { id, topSignalId } of leads) {
+      await prisma.signalGrade.updateMany({
+        where: { signalId: topSignalId ?? "" },
+        data: { leadId: id },
+      });
+    }
+
+    await expect(read()).resolves.toMatchObject({
+      leads: leads.map(() => ({ whyNow: "Waits weeks for payment" })),
+      status: "done",
+    });
+  });
+
+  it("ends after a minute with the leads whose grades were never linked", async () => {
+    const leads = await seedUnlinked();
+    await prisma.lead.updateMany({
+      data: { createdAt: new Date(Date.now() - time.ONE_MINUTE) },
+    });
+
+    await expect(read()).resolves.toMatchObject({
+      leads: leads.map(() => ({ whyNow: null })),
+      status: "done",
+    });
+  });
 });

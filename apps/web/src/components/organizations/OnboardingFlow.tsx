@@ -7,14 +7,15 @@ import { useOnboardingFlow } from "../../hooks/useOnboardingFlow";
 import { useOnboardingStart, type OnboardingStart } from "../../hooks/useOnboardingStart";
 import { useOrganizationPlanActivationPending } from "../../hooks/useOrganizationPlanActivationPending";
 import { landingRoute } from "../../lib/landing-route";
+import { OnboardingBackdrop } from "./OnboardingBackdrop";
 import { OnboardingErrorStep } from "./OnboardingErrorStep";
 import { OnboardingSetupSkeleton } from "./OnboardingSetupSkeleton";
 import { OnboardingTopBar } from "./OnboardingTopBar";
 
 const OnboardingNewOrganization = lazy(() =>
-  import("./OnboardingNewOrganization").then((module) => ({
-    default: module.OnboardingNewOrganization,
-  })),
+  Promise.all([import("./OnboardingNewOrganization"), import("./OnboardingSetup")]).then(
+    ([module]) => ({ default: module.OnboardingNewOrganization }),
+  ),
 );
 
 const OnboardingSetup = lazy(() =>
@@ -105,6 +106,7 @@ export function OnboardingFlow() {
 
   return (
     <div className="flex min-h-dvh shrink-0 flex-col">
+      <OnboardingBackdrop />
       <OnboardingTopBar />
 
       <div className="flex flex-1 flex-col outline-none" ref={contentRef} tabIndex={-1}>

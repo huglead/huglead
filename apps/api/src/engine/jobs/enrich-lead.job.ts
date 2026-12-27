@@ -196,6 +196,10 @@ async function addMissingFacts(lead: LeadWithContext): Promise<void> {
   }
 }
 
+async function markLookupEnded({ id: leadId }: LeadWithContext): Promise<void> {
+  await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { lookupEndedAt: new Date() });
+}
+
 async function markReady({ id: leadId, organizationId }: LeadWithContext): Promise<void> {
   if (
     await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { status: LeadStatus.ready })
@@ -239,24 +243,27 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
     return;
   }
 
+  const isUnpaid = currentUnpaidRun() !== undefined;
+
+  if (outcome === null && isUnpaid) {
+    await markLookupEnded(lead);
+  }
+
   const lookup = await lookUpEmployer(leadId);
 
   if (companyWaits < MAX_COMPANY_WAITS && (await mustWaitFor(lookup, lead))) {
     await enqueue(
       { ...message, companyWaits: companyWaits + 1 },
       {
-        delaySeconds:
-          currentUnpaidRun() === undefined
-            ? PAID_BY_ANOTHER_LEAD_DELAY_SECONDS
-            : previewConstants.busyRetrySeconds,
+        delaySeconds: isUnpaid
+          ? previewConstants.busyRetrySeconds
+          : PAID_BY_ANOTHER_LEAD_DELAY_SECONDS,
       },
     );
     return;
   }
 
   await weighWithDetails(leadId);
-
-  const isUnpaid = currentUnpaidRun() !== undefined;
 
   if (!(await hideMismatch(leadId))) {
     if (!isUnpaid) {
