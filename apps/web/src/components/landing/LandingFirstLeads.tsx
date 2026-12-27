@@ -95,10 +95,9 @@ export function LandingFirstLeads() {
             "landing-tile:rounded-landing-tile landing-tile:px-10 landing-tile:py-20 xl:px-20",
           )}
         >
-          <div className="absolute inset-0 -z-1">
+          <LandingNightfall className="-z-1 bg-inherit">
             <LandingPhoto alt="" photo={SETUP_PHOTO} />
-            <LandingNightfall />
-          </div>
+          </LandingNightfall>
           <LandingWindow
             label={LANDING_FIRST_LEADS.pictureLabel}
             left={<WebsiteHalf />}

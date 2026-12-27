@@ -54,7 +54,6 @@ export function PaddleCheckoutFrame({
       analytics,
       onClosed: () => {},
       onCompleted,
-      theme: "light",
       transactionId,
     });
 

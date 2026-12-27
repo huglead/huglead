@@ -54,7 +54,8 @@
   --color-landing-footer-top: #0b3c78;
   --color-landing-footer-low: #042650;
 
-  --color-landing-nightfall: light-dark(#ffffff, #3b4f80);
+  --color-landing-nightfall: light-dark(#ffffff00, #3b4f80);
+  --color-landing-nightfall-inverse: light-dark(#ffffff00, #c4b07f);
   --color-landing-afterglow: light-dark(#ff9d6b00, #ff9d6b38);
   --color-landing-photo-signal: light-dark(#6e9fd6, #1b2f4d);
   --color-landing-photo-score: light-dark(#aebbcb, #262f3c);

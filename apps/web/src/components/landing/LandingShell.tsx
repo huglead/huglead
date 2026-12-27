@@ -17,6 +17,7 @@ export function LandingShell({ children, starCount }: Readonly<LandingShellProps
     <div
       className={cn(geistLight.variable, "flex min-h-dvh flex-col bg-landing-mist tracking-normal")}
     >
+      <meta content="light dark" name="color-scheme" />
       <SkipToContent />
       <LandingHeader stars={<LandingStarButton starCount={starCount} />} />
 

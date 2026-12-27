@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
-import { emails } from "@huglead/shared/constants";
+import { emails, routes } from "@huglead/shared/constants";
 import { Button, Link, Logo } from "@huglead/ui";
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { marketingInlineLinkClassName } from "../components/marketing/marketing-type.constant";
 import { PageMessage } from "../components/PageMessage";
+import { useThemeSync } from "../hooks/useTheme";
 import { brandName } from "../lib/brand";
 import { reportError } from "../lib/error-reporting";
 import { claimStaleBuildReload } from "../lib/stale-build-reload";
@@ -19,6 +21,10 @@ interface GlobalErrorProps {
 }
 
 export default function GlobalError({ error }: Readonly<GlobalErrorProps>) {
+  const followsSystem = usePathname() === routes.home;
+
+  useThemeSync();
+
   useEffect(() => {
     reportError(error, { extra: { digest: error.digest } });
 
@@ -30,6 +36,7 @@ export default function GlobalError({ error }: Readonly<GlobalErrorProps>) {
   return (
     <html className={geistSans.variable} lang="en">
       <body>
+        {followsSystem ? <meta content="light dark" name="color-scheme" /> : null}
         <title>{`${HEADING} · ${brandName}`}</title>
 
         <main className="flex min-h-dvh flex-col px-5">

@@ -41,6 +41,7 @@ export function IconRadios<Value extends string>({
           aria-label={optionLabel}
           className={cn(
             touchTarget,
+            "pointer-coarse:before:w-full",
             "relative grid size-6.5 shrink-0 cursor-pointer place-items-center rounded-full",
             "text-fg-subtle transition-[background-color,color] duration-150 ease-quick hover:text-fg",
             "data-checked:bg-bg-control data-checked:text-fg data-checked:inset-ring data-checked:inset-ring-border-strong",

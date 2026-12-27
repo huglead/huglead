@@ -284,11 +284,11 @@
     color-scheme: light dark;
   }
 
-  :root[data-theme="light"] {
+  :root[data-theme="light"]:not(:has(> head > meta[name="color-scheme"])) {
     color-scheme: light;
   }
 
-  :root[data-theme="dark"] {
+  :root[data-theme="dark"]:not(:has(> head > meta[name="color-scheme"])) {
     color-scheme: dark;
   }
 

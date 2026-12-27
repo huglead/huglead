@@ -33,15 +33,16 @@ function PriceHalf() {
         "landing-panel:w-1/2 landing-panel:rounded-tr-none landing-panel:rounded-bl-landing-tile",
       )}
     >
-      <div
-        className={cn(
-          "absolute top-10 left-1/2 -z-1 h-89 w-124.5 -translate-x-1/2 sm:top-17.5 sm:h-102.5",
-          "mask-[linear-gradient(transparent,black_220px)]",
-        )}
-      >
-        <LandingPhoto alt="" photo={PRICING_PHOTO} />
-        <LandingNightfall />
-      </div>
+      <LandingNightfall className="-z-1 bg-bg">
+        <div
+          className={cn(
+            "absolute top-10 left-1/2 h-89 w-124.5 -translate-x-1/2 sm:top-17.5 sm:h-102.5",
+            "mask-[linear-gradient(transparent,black_220px)]",
+          )}
+        >
+          <LandingPhoto alt="" photo={PRICING_PHOTO} />
+        </div>
+      </LandingNightfall>
 
       <Text className="flex items-end gap-3.5">
         <span className="font-landing-light text-landing-price font-light tracking-landing-score">
