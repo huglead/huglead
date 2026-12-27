@@ -1,4 +1,5 @@
 import { textTerms } from "../fingerprint.js";
+import { companyTerms } from "../targeting/company-name.js";
 
 interface StatedJob {
   employer: string;
@@ -9,6 +10,7 @@ function termSet(terms: string): ReadonlySet<string> {
   return new Set(terms.split(" "));
 }
 
+const TRAILING_OF = /\s+of$/i;
 const BEFORE_WORDS = /^[^\p{L}\p{N}]+/u;
 const HEADLINE_SEPARATORS = /[|,·•\r\n]/;
 const JOB_TITLE_TERMS = termSet(
@@ -48,18 +50,36 @@ const NO_EMPLOYER_TERMS = termSet(
     "freelance freelancer host investor member mentor saas self speaker startup startups stealth " +
     "various",
 );
+const FOUNDERS = termSet("founder cofounder");
+const COMPANY_HEADS = new Set([
+  ...FOUNDERS,
+  ...termSet("owner ceo cto coo cfo cmo cpo cro ciso officer"),
+]);
+const COMPANY_HEAD_TERMS = new Set([
+  ...COMPANY_HEADS,
+  ...termSet("and business chief co executive"),
+]);
+// A plural, two names or a kind of business: "E-commerce Brands", "Orbit & Nova", "Dental Practice".
+const NOT_ONE_COMPANY =
+  /\s(?:&|and)\s|(?<![aiu]|\blab)s$|\b(?:agency|app|brand|community|company|consultancy|division|firm|practice|region|shop|software|store|studio|year)$/i;
+const DOUBTFUL_TERMS = termSet(
+  "acq acquired bankrupt closed currently defunct exit exited failed now retired shut sold until",
+);
+const YEAR = /\b(?:19|20)\d\d\b/;
 const NO_EMPLOYER_NAMES = new Set(["all costs", "heart", "home", "large", "night", "scale"]);
 const COMPANY_END = /[()[\]/:;–—]|\s[-+]\s/;
 const STAFF_PHRASES = ["at", "building", "ceo of", "cto of", "founder of", "owner of"].map(
   textTerms,
 );
 const NAME_WORD = String.raw`(?=[\p{N}&'’+-]*\p{L})[\p{Lu}\p{Lo}\p{N}][\p{L}\p{M}\p{N}&'’+-]*(?:\.[\p{L}\p{N}]+)*`;
+const EMPLOYER =
+  String.raw`(?<employer>${NAME_WORD}(?:\s+(?:(?:&|and|of|the)\s+)?${NAME_WORD}){0,4})` +
+  String.raw`\.?\s*(?:$|[()\[\]/:;!?–—→\p{Extended_Pictographic}]|[-+]\s)`;
 const JOB_AT_EMPLOYER = new RegExp(
-  String.raw`^(?<job>[^@]*?)(?:\s[Aa]t\s+|\s*@\s*)` +
-    String.raw`(?<employer>${NAME_WORD}(?:\s+(?:(?:&|and|of|the)\s+)?${NAME_WORD}){0,4})` +
-    String.raw`\.?\s*(?:$|[()\[\]/:;!?–—→\p{Extended_Pictographic}]|[-+]\s)`,
+  String.raw`^(?<job>[^@]*?)(?:\s[Aa]t\s+|\s*@\s*)${EMPLOYER}`,
   "u",
 );
+const HEAD_OF_COMPANY = new RegExp(String.raw`^(?<job>[^@]*?)\s+[Oo][Ff]\s+${EMPLOYER}`, "u");
 
 function isWorkTerm(term: string): boolean {
   return TITLE_TERMS.has(term) || FUNCTION_TERMS.has(term);
@@ -115,15 +135,41 @@ function isEmployerName(name: readonly string[]): boolean {
   );
 }
 
-function statedJobIn(headline: string | null): StatedJob | undefined {
-  const [first] = piecesOf(headline)
-    .filter((piece) => hasNoneOf(textTerms(piece), NOT_STAFF_TERMS))
-    .flatMap((piece) => {
-      const { employer = "", job = "" } = JOB_AT_EMPLOYER.exec(piece)?.groups ?? {};
-      const isStated = isStatedJob(textTerms(job)) && isEmployerName(textTerms(employer));
+function jobAtEmployer(piece: string): StatedJob[] {
+  const { employer = "", job = "" } = JOB_AT_EMPLOYER.exec(piece)?.groups ?? {};
+  const title = job.replace(TRAILING_OF, "");
+  const isStated = isStatedJob(textTerms(title)) && isEmployerName(textTerms(employer));
 
-      return isStated ? [{ employer, title: job }] : [];
-    });
+  return isStated ? [{ employer, title }] : [];
+}
+
+function isCompanyHead(job: readonly string[]): boolean {
+  return COMPANY_HEADS.has(job.at(-1) ?? "") && job.every((term) => COMPANY_HEAD_TERMS.has(term));
+}
+
+// What follows "of" is as often a department, a place or a trade as a company. It counts only when
+// somebody founded it, or when it is written with a legal form.
+function headOfCompany(piece: string): StatedJob[] {
+  const { employer = "", job: title = "" } = HEAD_OF_COMPANY.exec(piece)?.groups ?? {};
+  const job = textTerms(title);
+  const name = textTerms(employer);
+  const hasLegalForm = companyTerms(employer).length < name.length;
+  const isFounded = job.some((term) => FOUNDERS.has(term)) && !NOT_ONE_COMPANY.test(employer);
+  const isStated = isCompanyHead(job) && isEmployerName(name) && (hasLegalForm || isFounded);
+
+  return isStated ? [{ employer, title }] : [];
+}
+
+function isDoubtful(headline: string | null): boolean {
+  return !hasNoneOf(textTerms(headline ?? ""), DOUBTFUL_TERMS) || YEAR.test(headline ?? "");
+}
+
+function statedJobIn(headline: string | null): StatedJob | undefined {
+  const pieces = piecesOf(headline).filter((piece) => hasNoneOf(textTerms(piece), NOT_STAFF_TERMS));
+  const [first] = [
+    ...pieces.flatMap(jobAtEmployer),
+    ...(isDoubtful(headline) ? [] : pieces.flatMap(headOfCompany)),
+  ];
 
   return first;
 }

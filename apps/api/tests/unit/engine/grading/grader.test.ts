@@ -22,6 +22,7 @@ const signal: GraderSignal = {
   postedAt: new Date("2026-12-23T23:59:59.000Z"),
   text: "Our tracker lost a week of notes",
   authorHeadline: "Operations lead",
+  authorName: "Robin Vale",
   companyName: "Tern",
 };
 
@@ -280,6 +281,31 @@ describe("gradeSignals", () => {
     )) {
       expect(requests.every(({ system }) => system.includes(`- ${kind}: `))).toBe(true);
     }
+  });
+
+  it("asks for reasons that guess nobody's gender, for posts and for people", async () => {
+    const requests = answerGrades();
+
+    await grade([signal, person]);
+
+    expect(requests.map(({ system }) => system.includes("they/them"))).toEqual([true, true]);
+  });
+
+  it.each([
+    ["Robin Vale", null],
+    ["Robin Vale (he/him)", "He needs faster payment."],
+    ["Robin Vale (she/her)", null],
+  ])("keeps a reason about a man for %s only when it is no guess", async (authorName, whyNow) => {
+    answerGrades((signals) =>
+      signals.map((asked) => gradeFor(asked, { whyNow: "He needs faster payment." })),
+    );
+
+    const grades = await grade([
+      { ...signal, authorName },
+      { ...person, authorName },
+    ]);
+
+    expect([...grades.values()].map((graded) => graded.whyNow)).toEqual([whyNow, whyNow]);
   });
 
   it("asks the same about posts, and scores them the same, with people in the batch", async () => {

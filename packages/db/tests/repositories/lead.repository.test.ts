@@ -172,10 +172,10 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     const hidden = { personKey: ADA, status: "hidden", statusChangedAt: LONG_AGO } as const;
     await seedOwnLead("l_1", { ...hidden, topScore: 75, topSignalId: "s_1" });
 
-    await leads().saveKeys(
-      [{ id: "l_1", companyKey: null, contactKey: "ada", searchKey: "ada" }],
-      LONG_AGO,
-    );
+    await leads().saveKeys([{ id: "l_1", companyKey: null, contactKey: "ada", searchKey: "ada" }], {
+      keysAt: LONG_AGO,
+      keysVersion: 1,
+    });
 
     await leads().upsertForPerson({ ...FOUND, topScore: 90, topSignalId: "s_2" });
     const { lead } = await leads().upsertForPerson({ ...FOUND, topScore: 89 });
@@ -1107,8 +1107,9 @@ describe("LeadRepository keys on D1", () => {
   const KEYS_AT = new Date("2026-06-01T00:00:00.000Z");
   const LATER = new Date("2026-06-01T00:00:00.001Z");
   const EARLIER = new Date("2026-05-31T23:59:59.999Z");
+  const KEYS = { keysAt: KEYS_AT, keysVersion: 2 };
 
-  it("lists the leads without keys first, then those whose person or company changed since", async () => {
+  it("lists the leads without keys first, then those whose person, company or rules changed since", async () => {
     await seedSignal(d1.client, "s_new_job", { companyDomain: "nova.example", kind: "job_change" });
     await d1.client.company.createMany({
       data: [
@@ -1123,23 +1124,25 @@ describe("LeadRepository keys on D1", () => {
     await seedPerson(d1.client, "employed", { companyId: "c_employer", updatedAt: EARLIER });
     await seedPerson(d1.client, "same", { companyId: "c_same", updatedAt: EARLIER });
     await seedPerson(d1.client, "contact", { companyId: "c_of_contact", updatedAt: EARLIER });
-    await seedOwnLead("l_1_changed", { keysAt: KEYS_AT, personId: "changed" });
-    await seedOwnLead("l_2_employed", { keysAt: KEYS_AT, personId: "employed" });
-    await seedOwnLead("l_3_new_job", { keysAt: KEYS_AT, topSignalId: "s_new_job" });
+    await seedOwnLead("l_1_changed", { ...KEYS, personId: "changed" });
+    await seedOwnLead("l_2_employed", { ...KEYS, personId: "employed" });
+    await seedOwnLead("l_3_new_job", { ...KEYS, topSignalId: "s_new_job" });
     await seedOwnLead("l_4_page", {
-      keysAt: KEYS_AT,
+      ...KEYS,
       personKey: "https://linkedin.com/company/orbit",
     });
-    await seedOwnLead("l_5_same", { keysAt: KEYS_AT, personId: "same", topSignalId: "s_1" });
+    await seedOwnLead("l_5_same", { ...KEYS, personId: "same", topSignalId: "s_1" });
     await seedOwnLead("l_6_none");
-    await seedOwnLead("l_7_contact", { contactPersonId: "changed", keysAt: KEYS_AT });
+    await seedOwnLead("l_7_contact", { ...KEYS, contactPersonId: "changed" });
     await seedOwnLead("l_8_contact_employed", {
       contactPersonId: "contact",
-      keysAt: KEYS_AT,
+      ...KEYS,
       personId: "same",
     });
+    await seedOwnLead("l_9_older_rules", { ...KEYS, keysVersion: 1 });
+    await seedOwnLead("m_1_before_versions", { keysAt: KEYS_AT });
 
-    const stale = await leads().listWithStaleKeys(10);
+    const stale = await leads().listWithStaleKeys({ keysVersion: 2, limit: 10 });
 
     expect(idsOf(stale)).toEqual([
       "l_6_none",
@@ -1149,8 +1152,12 @@ describe("LeadRepository keys on D1", () => {
       "l_4_page",
       "l_7_contact",
       "l_8_contact_employed",
+      "l_9_older_rules",
+      "m_1_before_versions",
     ]);
-    expect(idsOf(await leads().listWithStaleKeys(1))).toEqual(["l_6_none"]);
+    expect(idsOf(await leads().listWithStaleKeys({ keysVersion: 2, limit: 1 }))).toEqual([
+      "l_6_none",
+    ]);
   });
 
   it("saves the keys of more leads than one statement can name, and changes nothing else", async () => {
@@ -1167,7 +1174,7 @@ describe("LeadRepository keys on D1", () => {
         id,
         searchKey: `${id}\n"quoted"`,
       })),
-      KEYS_AT,
+      KEYS,
     );
 
     await expect(d1.client.lead.findMany({ orderBy: { id: "asc" } })).resolves.toEqual(
@@ -1175,7 +1182,7 @@ describe("LeadRepository keys on D1", () => {
         ...lead,
         companyKey: lead.id === "l_0" ? null : "o'neil \u{1f525}",
         contactKey: lead.id,
-        keysAt: KEYS_AT,
+        ...KEYS,
         searchKey: `${lead.id}\n"quoted"`,
       })),
     );

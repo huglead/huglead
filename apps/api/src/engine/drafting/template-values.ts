@@ -2,14 +2,7 @@ import type { Company, Signal, UnsentLead } from "@huglead/db";
 import type { TemplateVariable } from "@huglead/shared/constants";
 import { containsLink } from "@huglead/shared/utils";
 import { textTerms } from "../fingerprint.js";
-import { statedJobTitle } from "../grading/headline-jobs.js";
-import {
-  authorOf,
-  type ContactLead,
-  isSomeoneElse,
-  shownCompanyOf,
-  shownPersonOf,
-} from "../lead-facts.js";
+import { type ContactLead, isSomeoneElse, shownCompanyOf, shownRoleOf } from "../lead-facts.js";
 import { type PersonName, personNameOf } from "../person-name.js";
 import { isLinkedInPerson } from "../person.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
@@ -87,13 +80,12 @@ export function templateValuesOf(
   senderName: string | null,
 ): TemplateValues {
   const { first, last } = addressedNameOf(lead);
-  const { role } = shownPersonOf(lead);
 
   return {
     first_name: plainValue(first),
     last_name: plainValue(last),
     company: companyIn(lead, company),
-    job_title: plainValue(role ?? statedJobTitle(authorOf(lead)?.authorHeadline ?? null)),
+    job_title: plainValue(shownRoleOf(lead)),
     sender_name: plainValue(senderName),
   };
 }

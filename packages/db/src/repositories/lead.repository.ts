@@ -102,6 +102,18 @@ export interface LeadListInput {
   organizationId: string;
 }
 
+interface KeysVersion {
+  keysVersion: number;
+}
+
+interface StaleKeysInput extends KeysVersion {
+  limit: number;
+}
+
+interface KeysWritten extends KeysVersion {
+  keysAt: Date;
+}
+
 export interface LeadKeys {
   companyKey: string | null;
   contactKey: string;
@@ -543,7 +555,7 @@ export class LeadRepository {
   }
 
   public async listWithStaleKeys(
-    limit: number,
+    { keysVersion, limit }: StaleKeysInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
@@ -551,7 +563,8 @@ export class LeadRepository {
       LEFT JOIN "person" p ON p."id" = l."personId"
       LEFT JOIN "person" f ON f."id" = l."contactPersonId"
       LEFT JOIN "signal" s ON s."id" = l."topSignalId"
-      WHERE l."keysAt" IS NULL OR p."updatedAt" >= l."keysAt" OR f."updatedAt" >= l."keysAt"
+      WHERE l."keysAt" IS NULL OR l."keysVersion" IS NOT ${keysVersion}
+        OR p."updatedAt" >= l."keysAt" OR f."updatedAt" >= l."keysAt"
         OR EXISTS (
           SELECT 1 FROM "company" c
           WHERE (
@@ -568,7 +581,7 @@ export class LeadRepository {
 
   public async saveKeys(
     leads: readonly LeadKeys[],
-    keysAt: Date,
+    { keysAt, keysVersion }: KeysWritten,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<void> {
     for (const chunk of chunkBoundParameters(leads)) {
@@ -577,7 +590,8 @@ export class LeadRepository {
           "companyKey" = json_extract(k."value", '$.companyKey'),
           "contactKey" = json_extract(k."value", '$.contactKey'),
           "searchKey" = json_extract(k."value", '$.searchKey'),
-          "keysAt" = ${keysAt}
+          "keysAt" = ${keysAt},
+          "keysVersion" = ${keysVersion}
         FROM json_each(${JSON.stringify(chunk)}) k
         WHERE "lead"."id" = json_extract(k."value", '$.id')
       `);

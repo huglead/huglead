@@ -6,6 +6,7 @@ import {
   profileUrlOf,
   shownNameOf,
   shownPersonOf,
+  shownRoleOf,
 } from "../../../src/engine/lead-facts.js";
 import { newLead, newPerson, newStoredSignal } from "../../helpers/people.js";
 
@@ -93,6 +94,34 @@ describe("who a lead is", () => {
     expect(profileUrlOf({ ...lead, personKey: "https://forum.example/robin" })).toBe(
       "https://forum.example/robin",
     );
+  });
+
+  it("fills a job nobody found from the newest LinkedIn headline, and only a job at the company shown", () => {
+    const lead = newLead({
+      person: newPerson({ headline: "Founder of Orbit | Runner", location: "Lisbon, Portugal" }),
+      topSignal: newStoredSignal({ authorHeadline: "Head of Growth at Tern" }),
+    });
+    const jobAndCompany = (shown: typeof lead) => [
+      leadPositionOf(shown),
+      leadCompanyOf(shown, undefined),
+    ];
+
+    expect(jobAndCompany(lead)).toEqual(["Founder", "Orbit"]);
+    expect(jobAndCompany({ ...lead, person: null })).toEqual(["Head of Growth", "Tern"]);
+    expect(shownRoleOf({ ...lead, editedCompany: "Orbit, Inc." })).toBe("Founder");
+    expect(shownRoleOf({ ...lead, editedCompany: "Quill" })).toBeNull();
+    expect(shownRoleOf({ ...lead, editedPosition: "Owner" })).toBe("Owner");
+  });
+
+  it("reads a job on X from the post, whose line breaks the stored bio lacks", () => {
+    const profileUrl = "https://x.com/robin_orbit";
+    const lead = newLead({
+      person: newPerson({ headline: "Founder of Orbit Dad", profileUrl }),
+      personKey: profileUrl,
+      topSignal: newStoredSignal({ authorHeadline: "Founder of Orbit\nDad", source: "x" }),
+    });
+
+    expect(leadCompanyOf(lead, undefined)).toBe("Orbit");
   });
 
   it("keeps the X account a lead was found with", () => {

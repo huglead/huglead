@@ -4,6 +4,7 @@ import { LeadListResponseSchema, type LeadStatus } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshStaleLeadKeys } from "../../src/engine/refresh-lead-keys.js";
+import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads, type LeadSeed } from "../helpers/engine-leads.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import {
@@ -307,5 +308,39 @@ describe("the names leads are searched and sorted by (integration)", () => {
     await expect(namesFor({ q: "vale" })).resolves.toEqual([]);
     await expect(namesFor({ q: "orbit" })).resolves.toEqual(["Robin Orbit"]);
     await expect(namesFor({ q: "nova labs" })).resolves.toEqual(["Ada Orr"]);
+  });
+
+  it("follow the headline of a lead looked up before, whose keys an older version wrote", async () => {
+    const longAgo = new Date(Date.now() - time.ONE_DAY);
+    await seedNamed([
+      { name: "Ada Orr", person: { company: "Tern", role: "Owner" } },
+      {
+        lead: { personKey: "https://linkedin.com/in/robin-vale" },
+        name: "Robin Vale",
+        person: { enrichedAt: longAgo, headline: "Founder of Orbit", location: "Lisbon" },
+      },
+    ]);
+    const robin = { person: { name: "Robin Vale" } };
+    await prisma.person.updateMany({ data: { updatedAt: longAgo } });
+    await prisma.lead.updateMany({
+      data: {
+        companyKey: null,
+        keysAt: new Date(),
+        keysVersion: null,
+        searchKey: "robin vale\nfounder of orbit",
+      },
+      where: robin,
+    });
+    await expect(namesFor({ sort: "company" })).resolves.toEqual(["Ada Orr", "Robin Vale"]);
+
+    await refreshStaleLeadKeys();
+
+    await expect(namesFor({ sort: "company" })).resolves.toEqual(["Robin Vale", "Ada Orr"]);
+    await expect(prisma.lead.findFirstOrThrow({ where: robin })).resolves.toMatchObject({
+      companyKey: "orbit",
+      searchKey: "robin vale\nfounder\norbit",
+    });
+    expect(sentJobs).toEqual([]);
+    await expect(prisma.providerUsage.count()).resolves.toBe(0);
   });
 });

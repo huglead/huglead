@@ -22,6 +22,7 @@ model Lead {
   companyKey         String?
   searchKey          String?
   keysAt             DateTime?
+  keysVersion        Int?
   contactPersonId    String?
   editedName         String?
   editedPosition     String?
