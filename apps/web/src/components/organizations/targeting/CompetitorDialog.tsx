@@ -13,6 +13,7 @@ import {
   shownFields,
   withPicked,
   withSortedAddress,
+  withStored,
   withTyped,
   type CompetitorContext,
 } from "../../../lib/competitor-draft";
@@ -60,9 +61,10 @@ export function CompetitorDialog({
 }: Readonly<CompetitorDialogProps>) {
   const formId = useId();
   const titleId = useId();
-  const [draft, setDraft] = useState(() => competitorDraft(stored));
+  const [edits, setEdits] = useState(() => competitorDraft(stored));
   const [problems, setProblems] = useState(NO_PROBLEMS);
   const [lookedUp, setLookedUp] = useState<CompanyPage | null>(null);
+  const draft = withStored(edits, stored);
   const search = useCompanyDetails({ company: lookedUp, organizationId });
   const details = search.status === "found" ? search.details : null;
   const fields = shownFields(draft, details);
@@ -75,17 +77,17 @@ export function CompetitorDialog({
 
   const type = (field: CompetitorField, text: string) => {
     setProblems((current) => ({ ...current, [field]: null }));
-    setDraft((current) => withTyped(current, field, text));
+    setEdits((current) => withTyped(current, field, text));
   };
 
   const pick = (company: CompanyPage) => {
     const refusal = pickProblems(company, context);
     setProblems(refusal ?? NO_PROBLEMS);
-    setDraft((current) => withPicked(current, company));
+    setEdits((current) => withPicked(withStored(current, stored), company));
     setLookedUp(refusal === null && canSearch ? company : null);
   };
 
-  const sortAddress = () => setDraft(withSortedAddress);
+  const sortAddress = () => setEdits(withSortedAddress);
 
   const handleAddress = () => {
     const { linkedinUrl = null, name = "" } = typedCompetitor(fields.name) ?? {};

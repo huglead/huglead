@@ -17,6 +17,7 @@ import { getErrorMessage } from "../../lib/api-response";
 import { onboardingProgress } from "../../lib/onboarding-progress";
 import {
   hasPreview,
+  isProfileFromWebsite,
   isWritingCustomer,
   onboardingStepsOf,
   stepAfter,
@@ -72,7 +73,6 @@ export function OnboardingSteps({
 }: Readonly<OnboardingStepsProps>) {
   const { id: organizationId } = organization;
   const [unreadWebsite, setUnreadWebsite] = useState<string | null>(null);
-  const [describedWebsite, setDescribedWebsite] = useState<string | null>(null);
   const [refusedOn, setRefusedOn] = useState<RefusedPreview | null>(null);
   const { fillIn, fillsInCustomer } = useFillsInCustomer(product);
   const facts = useMemo(
@@ -201,7 +201,7 @@ export function OnboardingSteps({
     case "website":
       return (
         <OnboardingWebsiteStep
-          heading={start.startedHere ? "Start a new organization" : "Start with your website"}
+          heading={start.isAdditional ? "Start a new organization" : "Start with your website"}
           onContinue={handleWebsiteRead}
           organizationId={organizationId}
           product={product}
@@ -213,14 +213,10 @@ export function OnboardingSteps({
       return (
         <OnboardingProfileStep
           form={profile.form}
-          isFromWebsite={product?.website != null && product.website !== describedWebsite}
+          isFromWebsite={product !== null && isProfileFromWebsite(product)}
           isPrefilled={product?.description != null}
           onBack={handleBack}
           onSaved={() => {
-            if (product?.description === null) {
-              setDescribedWebsite(product.website);
-            }
-
             profile.takeSaved();
             handleNext();
           }}
