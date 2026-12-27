@@ -1,6 +1,5 @@
 import type {
   AiScoreLevel,
-  LeadMessageDto,
   LeadSignalDto,
   LeadStatus,
   MessageChannel,
@@ -105,27 +104,3 @@ export const messageChannelLabels: Record<MessageChannel, string> = {
   reply: "Public reply",
   email: "Email",
 };
-
-const messageLinkLabels: Record<MessageChannel, string> = {
-  direct: "Open profile",
-  reply: "Open post",
-  email: "Open email",
-};
-
-export interface MessageLink {
-  href: string;
-  label: string;
-}
-
-export function messageLink({
-  channel,
-  sendTo,
-  subject,
-}: Pick<LeadMessageDto, "channel" | "sendTo" | "subject">): MessageLink | null {
-  if (sendTo === null) {
-    return null;
-  }
-
-  const email = `mailto:${sendTo}?subject=${encodeURIComponent(subject ?? "")}`;
-  return { href: channel === "email" ? email : sendTo, label: messageLinkLabels[channel] };
-}
