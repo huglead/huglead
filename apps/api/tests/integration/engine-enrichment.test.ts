@@ -80,6 +80,7 @@ const ROBIN = {
     },
     { position: "Mentor", companyName: "Elsewhere" },
   ],
+  experience: [],
 };
 const STORED_ROBIN = {
   name: "Robin Orbit",
@@ -544,6 +545,88 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
     await expect(stored(lead)).resolves.toMatchObject({
       person: { company: "Nova", employer: { linkedinUrl: "https://linkedin.com/company/nova" } },
+    });
+  });
+
+  it("takes the title and the page of the current job from the experience", async () => {
+    const job = {
+      companyName: "Orbit",
+      companyLinkedinUrl: "https://www.linkedin.com/company/orbit/",
+      companyUniversalName: "orbit",
+    };
+    answerLinkedIn({
+      ...ROBIN,
+      currentPosition: [{ companyName: "Orbit" }],
+      experience: [
+        { companyName: "Tern", position: "Advisor", endDate: { text: "Present" } },
+        { ...job, position: "Operations Director", endDate: { text: "Present" } },
+        { ...job, position: "Buyer", endDate: { month: "Dec", year: 2023, text: "Dec 2023" } },
+      ],
+    });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: {
+        company: "Orbit",
+        employer: { linkedinUrl: COMPANY_PAGE },
+        role: "Operations Director",
+      },
+    });
+    expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+
+  it("knows a current job that only the experience lists, and no job that ended", async () => {
+    const ended = { companyName: "Tern", position: "Buyer", endDate: { text: "Dec 2023" } };
+    const current = { companyName: "Orbit", position: "Owner", endDate: { text: "Present" } };
+    answerLinkedIn({ ...ROBIN, currentPosition: [], experience: [ended, current] });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { company: "Orbit", role: "Owner" },
+    });
+  });
+
+  it("fills in the job from the headline when the profile lists none", async () => {
+    const headline = "Founder of Orbit | Helping studios";
+    answerLinkedIn({ ...ROBIN, headline, currentPosition: [] });
+    const searches = answerFetch(`${COMPANY_SEARCH}?search=Orbit&page=1`, () =>
+      Response.json({ elements: [] }),
+    );
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      companyKey: "orbit",
+      person: { headline, location: "Lisbon, Portugal" },
+      searchKey: "robin orbit\nfounder\norbit",
+    });
+    expect(searches).toHaveLength(1);
+  });
+
+  it.each([
+    { lists: ["currentPosition"], jobs: { currentPosition: "Orbit" } },
+    { lists: ["experience"], jobs: { experience: [{ company: "Orbit", title: "Owner" }] } },
+    {
+      lists: ["currentPosition", "experience"],
+      jobs: { currentPosition: undefined, experience: null },
+    },
+  ])("keeps a lead whose $lists cannot be read, and reports it", async ({ jobs, lists }) => {
+    answerLinkedIn({ ...ROBIN, currentPosition: [], ...jobs });
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { location: "Lisbon, Portugal", name: "Robin Orbit" },
+      status: "ready",
+    });
+    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
+      extra: { leadId: lead.id, lists },
     });
   });
 

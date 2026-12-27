@@ -176,6 +176,27 @@ describe("writing a lead's messages on D1 (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
+  it.each([
+    ["He asked in public.", {}, null],
+    ["She asked in public.", { authorHeadline: "Studio owner (she/her)" }, "She asked in public."],
+  ])("keeps the reason %s only when it does not guess a gender", async (...row) => {
+    const [reason, signal, channelReason] = row;
+    const lead = await seedWritableLead({ signal });
+    serveWriter(
+      writes(
+        [
+          { channel: "reply", text: REPLY },
+          { channel: "direct", text: DIRECT },
+        ],
+        { best_channel_reason: reason },
+      ),
+    );
+
+    await openAndDraft(lead.id);
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ channel: "reply", channelReason });
+  });
+
   it("tells the writer that the founder wants meetings", async () => {
     const lead = await seedWritableLead();
     await prisma.product.updateMany({ data: { campaignGoal: "meetings" } });

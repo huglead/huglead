@@ -544,8 +544,38 @@ describe("list_leads on D1 (integration)", () => {
 
     await expect(listLeads(product)).resolves.toMatchObject({
       leads: [
-        { person: { untrusted_text: "Robin Orbit, Owner" } },
+        { person: { untrusted_text: "Robin Orbit, Owner, Studio owner" } },
         { person: { profile_url: other.profileUrl, untrusted_text: "Founder" } },
+      ],
+    });
+  });
+
+  it("keeps the headline until both the position and the company are known", async () => {
+    const product = await seedSubscriber("acme");
+    const known = { headline: "Helps dentists grow", location: "Lisbon", name: "Robin Orbit" };
+    const people = [
+      known,
+      { ...known, role: "Owner" },
+      { ...known, company: "Orbit" },
+      { ...known, company: "Orbit", role: "Owner" },
+      { ...known, headline: "Founder of Orbit | Helps dentists grow" },
+    ];
+
+    for (const [index, person] of people.entries()) {
+      const profileUrl = `https://linkedin.com/in/robin-${String(index)}`;
+      await seedLead(product, {
+        lead: { ...READY, personKey: profileUrl, topScore: 90 - index },
+        person: { ...person, profileUrl },
+      });
+    }
+
+    await expect(listLeads(product)).resolves.toMatchObject({
+      leads: [
+        { person: { untrusted_text: "Robin Orbit, Lisbon, Helps dentists grow" } },
+        { person: { untrusted_text: "Robin Orbit, Owner, Lisbon, Helps dentists grow" } },
+        { person: { untrusted_text: "Robin Orbit, Orbit, Lisbon, Helps dentists grow" } },
+        { person: { untrusted_text: "Robin Orbit, Owner, Orbit, Lisbon" } },
+        { person: { untrusted_text: "Robin Orbit, Founder, Orbit, Lisbon" } },
       ],
     });
   });

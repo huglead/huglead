@@ -19,6 +19,7 @@ import { engineConstants } from "../constants.js";
 import { competitorDomain, hashOf } from "../fingerprint.js";
 import { statedEmployer } from "../grading/headline-jobs.js";
 import { reportMissingKey } from "../missing-key.js";
+import { isLinkedInPerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPagesFor, companySearchMaxMicros } from "../profile/company-search.js";
 import { companyPageUrl } from "../profile/competitors.js";
@@ -55,7 +56,7 @@ interface PaidLookup {
 export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | "settled";
 
 interface LeadCompanyFields {
-  person: Pick<Person, "company" | "companyId"> | null;
+  person: Pick<Person, "company" | "companyId" | "headline"> | null;
   personKey: string;
   topSignal: Pick<
     Signal,
@@ -87,7 +88,14 @@ const CompanyAnswerSchema = z.object({
 
 type CompanyAnswer = z.infer<typeof CompanyAnswerSchema>["output"];
 
-export function knownCompanyOf({ person, personKey, topSignal }: LeadCompanyFields): KnownCompany {
+export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyFields): string | null {
+  const stored = isLinkedInPerson(personKey) ? person?.headline : null;
+  return stored ?? topSignal?.authorHeadline ?? null;
+}
+
+export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
+  const { person, personKey, topSignal } = lead;
+
   if (topSignal?.kind === SignalKind.job_change) {
     const domain = competitorDomain(topSignal.companyDomain ?? "");
 
@@ -102,10 +110,7 @@ export function knownCompanyOf({ person, personKey, topSignal }: LeadCompanyFiel
     domain: null,
     id: person?.companyId ?? null,
     linkedinUrl: companyPageUrl(hiringPage) ?? companyPageUrl(personKey),
-    name:
-      person?.company ??
-      topSignal?.companyName ??
-      statedEmployer(topSignal?.authorHeadline ?? null),
+    name: person?.company ?? topSignal?.companyName ?? statedEmployer(jobHeadlineOf(lead)),
   };
 }
 

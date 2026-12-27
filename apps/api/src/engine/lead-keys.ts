@@ -6,6 +6,8 @@ interface ShownLead {
   position: string | null;
 }
 
+export const LEAD_KEYS_VERSION = 1;
+
 const ACCENTS = /[\u0300-\u036f]/g;
 const WHITESPACE = /\s+/g;
 const PLAIN_LETTERS: Readonly<Record<string, string>> = {

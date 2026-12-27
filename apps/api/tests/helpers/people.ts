@@ -70,6 +70,7 @@ export function newLead(data: Partial<LeadWithContext> = {}): LeadWithContext {
     draftFailedAt: null,
     draftRequestedAt: null,
     keysAt: null,
+    keysVersion: null,
     lookupEndedAt: null,
     messages: {},
     organizationId: "organization-1",

@@ -1,5 +1,6 @@
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
+import { reportMessage } from "../../lib/error-reporting.js";
 import { engineConstants } from "../constants.js";
 import { hasUsableKey, reportMissingKey } from "../missing-key.js";
 import {
@@ -13,24 +14,30 @@ import { companyPageUrl } from "../profile/competitors.js";
 import { reservedTreg } from "../reserved-treg.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
 import { COST_MICROS_PER_USD } from "../vendors/treg.js";
-import { OptionalTextSchema } from "../vendors/vendor-answer.js";
-import { currentJobOf, type Employer } from "./current-job.js";
+import { OptionalTextSchema, usableItems } from "../vendors/vendor-answer.js";
+import { currentJobOf, type Employer, isJobAt } from "./current-job.js";
 import type { ProfileAnswer, ProfileClues } from "./lead-profile.js";
 import { type FoundPerson, NOTHING_FOUND } from "./people.js";
 
 const ENDPOINT = "harvestapi.linkedin.user.profile.main";
 const PROFILE_PATH = "/in/";
 const PAGE_NAME = /^[^\s/?#]+$/;
+const STILL_THERE = "Present";
 
 const PictureSchema = z.object({ url: OptionalTextSchema }).nullable().catch(null);
 
-const PositionSchema = z.object({
-  position: OptionalTextSchema,
-  companyName: OptionalTextSchema,
-  companyLinkedinUrl: OptionalTextSchema,
-  companyUniversalName: OptionalTextSchema,
-  companyLogo: PictureSchema,
-});
+const PositionSchema = z
+  .object({
+    position: OptionalTextSchema,
+    companyName: OptionalTextSchema,
+    companyLinkedinUrl: OptionalTextSchema,
+    companyUniversalName: OptionalTextSchema,
+    companyLogo: PictureSchema,
+    endDate: z.object({ text: OptionalTextSchema }).nullable().catch(null),
+  })
+  .refine(({ companyName, position }) => (companyName ?? position) !== null);
+
+const PositionsSchema = usableItems(PositionSchema).nullable().catch(null);
 
 const ProfileSchema = z.object({
   id: OptionalTextSchema,
@@ -47,7 +54,8 @@ const ProfileSchema = z.object({
     })
     .nullable()
     .catch(null),
-  currentPosition: z.array(PositionSchema).catch([]),
+  currentPosition: PositionsSchema,
+  experience: PositionsSchema,
 });
 
 const ProfileAnswerSchema = z.object({ element: ProfileSchema.nullable() });
@@ -61,6 +69,31 @@ function companyPageOf({
 }: Position): string | null {
   const isPageName = name !== null && PAGE_NAME.test(name);
   return companyPageUrl(isPageName ? `https://linkedin.com/company/${name}` : companyLinkedinUrl);
+}
+
+function currentPositionsOf({ currentPosition, experience }: Profile): Position[] {
+  const current = (experience ?? []).filter(({ endDate }) => endDate?.text === STILL_THERE);
+  const listed = (currentPosition ?? []).map((job) => {
+    const employer = { domain: null, name: job.companyName };
+    const isSameJob = ({ companyName }: Position) =>
+      isJobAt({ companyDomain: null, companyName }, employer);
+
+    return job.position === null ? (current.find(isSameJob) ?? job) : job;
+  });
+
+  return [...listed, ...current];
+}
+
+function reportUnreadableJobs({ currentPosition, experience }: Profile, leadId: string): void {
+  const lists = Object.entries({ currentPosition, experience }).flatMap(([name, positions]) =>
+    positions === null ? [name] : [],
+  );
+
+  if (lists.length > 0) {
+    reportMessage("The jobs of a LinkedIn profile could not be read", "warning", {
+      extra: { leadId, lists },
+    });
+  }
 }
 
 function currentWorkOf(positions: readonly Position[], known: Employer): Partial<FoundPerson> {
@@ -93,11 +126,11 @@ function profileUrlsOf({ id, publicIdentifier }: Profile): string[] {
 }
 
 function toFoundPerson(profile: Profile, employer: Employer): FoundPerson {
-  const { currentPosition, firstName, headline, lastName, location, photo } = profile;
+  const { firstName, headline, lastName, location, photo } = profile;
 
   return {
     ...NOTHING_FOUND,
-    ...currentWorkOf(currentPosition, employer),
+    ...currentWorkOf(currentPositionsOf(profile), employer),
     avatarUrl: photo ?? profile.profilePicture?.url ?? null,
     headline,
     location: cleanUntrustedField(location?.parsed?.text ?? location?.linkedinText),
@@ -152,5 +185,10 @@ export async function lookUpLinkedInProfile({
     schema: ProfileAnswerSchema,
   });
 
-  return answer?.element == null ? "no_match" : toFoundPerson(answer.element, employer);
+  if (answer?.element == null) {
+    return "no_match";
+  }
+
+  reportUnreadableJobs(answer.element, leadId);
+  return toFoundPerson(answer.element, employer);
 }
