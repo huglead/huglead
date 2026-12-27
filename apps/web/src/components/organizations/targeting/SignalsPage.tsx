@@ -6,7 +6,7 @@ import { SignalsSkeleton } from "./SignalsSkeleton";
 
 export function SignalsPage() {
   return (
-    <ProductSettingsPage skeleton={<SignalsSkeleton />} title="Signals and keywords">
+    <ProductSettingsPage skeleton={<SignalsSkeleton />} title="Signals">
       {(section) => <SignalsForm {...section} />}
     </ProductSettingsPage>
   );

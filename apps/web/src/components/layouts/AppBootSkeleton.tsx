@@ -2,16 +2,26 @@
 
 import { cn } from "@huglead/ui";
 import { usePathname } from "next/navigation";
-import { Fragment } from "react";
 import { isCappedPage } from "../../lib/capped-page";
-import { isSettingsPath } from "../../lib/settings-sections";
 import { CAPPED_PAGE_CLASS } from "../shell/app-page.constant";
 
 const BAR = cn("skeleton rounded-chip");
-const NAV_ROW_WIDTHS = [cn("w-10"), cn("w-15"), cn("w-14")];
-const SETTINGS_GROUPS = [
-  { label: cn("w-20"), rows: [cn("w-13"), cn("w-16"), cn("w-11")] },
-  { label: cn("w-22"), rows: [cn("w-27"), cn("w-10")] },
+const NAV_GROUPS = [
+  { label: cn("w-10"), rows: [cn("w-10"), cn("w-15")] },
+  {
+    label: cn("w-19"),
+    rows: [
+      cn("w-28"),
+      cn("w-27"),
+      cn("w-11"),
+      cn("w-17"),
+      cn("w-16"),
+      cn("w-12"),
+      cn("w-18"),
+      cn("w-21"),
+    ],
+  },
+  { label: cn("w-20"), rows: [cn("w-36"), cn("w-16"), cn("w-9")] },
 ];
 
 interface NavRowSkeletonProps {
@@ -27,27 +37,21 @@ function NavRowSkeleton({ width }: Readonly<NavRowSkeletonProps>) {
   );
 }
 
-function SettingsNavSkeleton() {
-  return (
-    <>
-      <NavRowSkeleton width={cn("w-9")} />
-      {SETTINGS_GROUPS.map(({ label, rows }) => (
-        <Fragment key={label}>
-          <span className="mt-3 flex h-5.75 shrink-0 items-start px-2.5 pt-1">
-            <span className={cn(BAR, "h-3", label)} />
-          </span>
-          {rows.map((width) => (
-            <NavRowSkeleton key={width} width={width} />
-          ))}
-        </Fragment>
+function NavSkeleton() {
+  return NAV_GROUPS.map(({ label, rows }) => (
+    <div className="flex shrink-0 flex-col gap-0.5" key={label}>
+      <span className="flex h-5.75 shrink-0 items-start px-2.5 pt-1">
+        <span className={cn(BAR, "h-3", label)} />
+      </span>
+      {rows.map((width) => (
+        <NavRowSkeleton key={width} width={width} />
       ))}
-    </>
-  );
+    </div>
+  ));
 }
 
 export function AppBootSkeleton() {
   const pathname = usePathname();
-  const [, organizationSlug = ""] = pathname.split("/");
   const capped = isCappedPage(pathname);
 
   return (
@@ -61,15 +65,11 @@ export function AppBootSkeleton() {
           <span className={cn(BAR, "h-3.5 w-28")} />
         </div>
 
-        <div className="mt-3.5 flex min-h-0 flex-1 flex-col gap-0.5">
-          {isSettingsPath(pathname, organizationSlug) ? (
-            <SettingsNavSkeleton />
-          ) : (
-            NAV_ROW_WIDTHS.map((width) => <NavRowSkeleton key={width} width={width} />)
-          )}
+        <div className="mt-3.5 flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
+          <NavSkeleton />
         </div>
 
-        <div className="mt-auto flex h-13.25 shrink-0 items-center gap-2 px-2">
+        <div className="flex h-13.25 shrink-0 items-center gap-2 px-2">
           <span className="skeleton size-8 rounded-full" />
           <span className="flex flex-col gap-1.5">
             <span className={cn(BAR, "h-3 w-24")} />

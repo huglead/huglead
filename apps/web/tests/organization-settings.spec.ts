@@ -13,7 +13,6 @@ import {
   signUpThrowawayAccount,
   type Colleague,
 } from "./support/colleague";
-import { expectInAppConnectPage } from "./support/connect-page";
 import { seedConsentCookie } from "./support/consent";
 import { CORS_HEADERS } from "./support/cors";
 import { expectLeadsPage } from "./support/leads-page";
@@ -25,8 +24,9 @@ import { expectHydrated } from "./support/react-hydration";
 import {
   organizationSettingsHeading,
   organizationSwitcherButton,
-  settingsLinks,
-  sidebarLinks,
+  organizationSwitcherRow,
+  sidebarGroupLinks,
+  sidebarLink,
 } from "./support/sidebar";
 import {
   createSubjectOrganization,
@@ -133,47 +133,72 @@ async function typeInto(input: Locator, value: string): Promise<void> {
 }
 
 test.describe("Organization settings page (authenticated)", () => {
-  test("settings bring their own section list, whose Back returns to the page before, also after a reload", async ({
+  test("one sidebar lists every page, keeps the open one in view, and follows to another organization", async ({
     apiRequest,
     page,
   }) => {
-    const slug = uniqueSlug("ts-sections");
-    const organizationId = await createOrganization(apiRequest, "Sections Organization", slug);
-    const members = settingsLinks(page).filter({ hasText: "Members" });
+    const slug = uniqueSlug("ts-sidebar");
+    const otherSlug = uniqueSlug("ts-sidebar-other");
+    const organizationId = await createOrganization(apiRequest, "Sidebar Organization", slug);
+    const otherId = await createOrganization(apiRequest, "Second Organization", otherSlug);
+    const pageHeading = (name: string) =>
+      page.getByRole("heading", { exact: true, level: 1, name });
 
     try {
-      await test.step("the owner opens settings from Connect", async () => {
+      await seedProductViaApi(apiRequest, organizationId, "finished");
+      await seedProductViaApi(apiRequest, otherId, "finished");
+
+      await test.step("the owner finds every page in three groups", async () => {
         await page.goto(routes.organizationConnect(slug));
-        await sidebarLinks(page).filter({ hasText: "Settings" }).click();
-        await expect(organizationSettingsHeading(page)).toBeVisible();
-        await expect(settingsLinks(page)).toHaveText([
-          "Back",
-          "Organization settings",
-          "Members",
-          "Billing",
+        await expect(sidebarGroupLinks(page, "Home")).toHaveText(["Leads", "Connect"]);
+        await expect(sidebarGroupLinks(page, "Prospecting")).toHaveText([
           "Company profile",
           "Social accounts",
           "Goals",
           "Messages",
           "Targeting",
-          "Signals and keywords",
+          "Signals",
+          "Keywords",
           "Competitors",
         ]);
-        await expect(sidebarLinks(page), "the main list should give way").toHaveCount(0);
+        await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
+          "Organization settings",
+          "Members",
+          "Billing",
+        ]);
       });
 
-      await test.step("the owner opens Members, which becomes the marked section", async () => {
-        await expect(members).not.toHaveAttribute("aria-current");
-        await members.click();
-        await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
-        await expect(members).toHaveAttribute("aria-current", "page");
+      await test.step("the owner opens Signals and Keywords, each with only its own content", async () => {
+        const main = page.getByRole("main");
+        const buyingMoment = main.getByRole("switch", { exact: true, name: "New job" });
+        const addKeyword = main.getByLabel("Add keyword", { exact: true });
+
+        await sidebarLink(page, "Signals").click();
+        await expect(pageHeading("Signals")).toBeVisible();
+        await expect(buyingMoment).toBeVisible();
+        await expect(addKeyword).toHaveCount(0);
+
+        await sidebarLink(page, "Keywords").click();
+        await expect(pageHeading("Keywords")).toBeVisible();
+        await expect(sidebarLink(page, "Keywords")).toHaveAttribute("aria-current", "page");
+        await expect(addKeyword).toBeVisible();
+        await expect(buyingMoment).toHaveCount(0);
       });
 
-      await test.step("the owner reloads and goes back", async () => {
-        await page.reload();
-        await settingsLinks(page).filter({ hasText: "Back" }).click();
-        await expect(page).toHaveURL((url) => url.pathname === routes.organizationConnect(slug));
-        await expectInAppConnectPage(page);
+      await test.step("the owner switches the organization, and stays on Keywords", async () => {
+        await organizationSwitcherButton(page, "Sidebar Organization").click();
+        await organizationSwitcherRow(page, "Second Organization").click();
+        await expect(page).toHaveURL(
+          (url) => url.pathname === routes.organizationKeywords(otherSlug),
+        );
+        await expect(organizationSwitcherButton(page, "Second Organization")).toBeVisible();
+      });
+
+      await test.step("the owner opens Billing in a low window, and sees its link", async () => {
+        await page.setViewportSize({ height: 640, width: 1280 });
+        await page.goto(routes.organizationBilling(slug));
+        await expect(sidebarLink(page, "Billing")).toHaveAttribute("aria-current", "page");
+        await expect(sidebarLink(page, "Billing")).toBeInViewport({ ratio: 1 });
       });
 
       await test.step("the owner opens a section that doesn't exist", async () => {
@@ -182,6 +207,7 @@ test.describe("Organization settings page (authenticated)", () => {
       });
     } finally {
       await deleteOrganizationIfPresent(apiRequest, organizationId);
+      await deleteOrganizationIfPresent(apiRequest, otherId);
     }
   });
 
@@ -508,7 +534,7 @@ test.describe("Organization settings page (authenticated)", () => {
         }),
       );
       await page.goto(routes.organizationSettings(slug));
-      await settingsLinks(page).filter({ hasText: "Company profile" }).click();
+      await sidebarLink(page, "Company profile").click();
       await expect(page.getByRole("heading", { level: 1, name: "Company profile" })).toBeVisible();
       await expect(description).not.toHaveValue("");
       await expect(save, "an unchanged profile should not be savable").toBeDisabled();
@@ -526,7 +552,7 @@ test.describe("Organization settings page (authenticated)", () => {
       await test.step("the owner has it written again, and leaving asks first", async () => {
         await write.click();
         await expect(description).toHaveValue(draft.description);
-        await settingsLinks(page).filter({ hasText: "Goals" }).click();
+        await sidebarLink(page, "Goals").click();
         await leaveDialog(page).getByRole("button", { name: "Stay", exact: true }).click();
       });
 
@@ -545,14 +571,14 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("a first targeting starts from a suggestion, stays unsaved until Save, and Back returns to the leads", async ({
+  test("a first targeting starts from a suggestion, and stays unsaved until Save", async ({
     apiRequest,
     page,
   }) => {
     const slug = uniqueSlug("ts-targeting");
     const organizationId = await createOrganization(apiRequest, "Targeting Organization", slug);
     const main = page.getByRole("main");
-    const openSection = (name: string) => settingsLinks(page).filter({ hasText: name }).click();
+    const openSection = (name: string) => sidebarLink(page, name).click();
     const pageHeading = (name: string) =>
       page.getByRole("heading", { exact: true, level: 1, name });
     const removeButton = (name: string) =>
@@ -579,7 +605,6 @@ test.describe("Organization settings page (authenticated)", () => {
         const before = await productOf(apiRequest, organizationId);
         await page.goto(routes.organizationHome(slug));
         await expectLeadsPage(page);
-        await sidebarLinks(page).filter({ hasText: "Settings" }).click();
         await openSection("Targeting");
         await expect(pageHeading("Targeting")).toBeVisible();
         await expect(main.getByLabel("Add job title", { exact: true })).toBeVisible();
@@ -609,8 +634,8 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner switches on a buying moment", async () => {
-        await openSection("Signals and keywords");
-        await expect(pageHeading("Signals and keywords")).toBeVisible();
+        await openSection("Signals");
+        await expect(pageHeading("Signals")).toBeVisible();
         const newJob = main.getByRole("switch", { exact: true, name: "New job" });
         await expect(newJob).not.toBeChecked();
         await main.getByText("New job", { exact: true }).click();
@@ -625,7 +650,7 @@ test.describe("Organization settings page (authenticated)", () => {
       await test.step("the owner looks at the competitors, and goes back to the leads", async () => {
         await openSection("Competitors");
         await expect(pageHeading("Competitors")).toBeVisible();
-        await openSection("Back");
+        await openSection("Leads");
         await expectLeadsPage(page);
       });
     } finally {
@@ -641,13 +666,13 @@ test.describe("Organization settings page (authenticated)", () => {
     const slug = uniqueSlug("ts-unsaved");
     const organizationId = await createOrganization(apiRequest, "Unsaved Organization", slug);
     const nameInput = page.getByLabel("Organization name");
-    const members = settingsLinks(page).filter({ hasText: "Members" });
+    const members = sidebarLink(page, "Members");
     const stay = leaveDialog(page).getByRole("button", { name: "Stay", exact: true });
 
     try {
       await test.step("the owner saves a new name without a connection", async () => {
         await page.goto(routes.organizationConnect(slug));
-        await sidebarLinks(page).filter({ hasText: "Settings" }).click();
+        await sidebarLink(page, "Organization settings").click();
         await expect(nameInput).toHaveValue("Unsaved Organization");
         await typeInto(nameInput, "Unsaved Organization v2");
         await context.setOffline(true);
@@ -683,7 +708,7 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner returns to the saved name, and leaves without a question", async () => {
-        await settingsLinks(page).filter({ hasText: "Organization settings" }).click();
+        await sidebarLink(page, "Organization settings").click();
         await expect(nameInput).toHaveValue("Unsaved Organization");
         await members.click();
         await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
@@ -865,7 +890,11 @@ test.describe("Organization settings page (member)", () => {
       });
 
       await test.step("the member reads who Huglead looks for, and can't change it", async () => {
-        await settingsLinks(page).filter({ hasText: "Targeting" }).click();
+        await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
+          "Organization settings",
+          "Members",
+        ]);
+        await sidebarLink(page, "Targeting").click();
         await expect(page.getByRole("heading", { level: 1, name: "Targeting" })).toBeVisible();
         await expect(main.getByText("Studio owner", { exact: true })).toBeVisible();
         await expect(main.getByLabel("Add job title", { exact: true })).toHaveCount(0);

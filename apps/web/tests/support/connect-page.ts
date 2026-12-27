@@ -1,6 +1,7 @@
 import { routes } from "@huglead/shared/constants";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "../fixtures";
+import { sidebarLink } from "./sidebar";
 
 const IN_APP_CONNECT_PATH = /^\/[^/]+\/connect$/u;
 
@@ -9,9 +10,7 @@ export function connectHeading(page: Page): Locator {
 }
 
 export function sidebarConnectLink(page: Page): Locator {
-  return page
-    .getByRole("navigation", { name: "Sidebar" })
-    .getByRole("link", { name: "Connect", exact: true });
+  return sidebarLink(page, "Connect");
 }
 
 export async function openConnectFromSiteHeader(page: Page): Promise<void> {

@@ -6,6 +6,7 @@ import { act, createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProductSection } from "../../src/components/organizations/product/ProductSettingsPage";
 import { CompetitorsForm } from "../../src/components/organizations/targeting/CompetitorsForm";
+import { KeywordsForm } from "../../src/components/organizations/targeting/KeywordsForm";
 import { SignalsForm } from "../../src/components/organizations/targeting/SignalsForm";
 import { TargetingPageForm } from "../../src/components/organizations/targeting/TargetingPageForm";
 import { NO_COMPETITOR } from "../../src/lib/competitors";
@@ -343,7 +344,7 @@ describe("saving targeting settings", () => {
   });
 });
 
-describe("signals and keywords", () => {
+describe("signals", () => {
   it("sends the events only once one was switched, and says what stops", async () => {
     const api = open(SignalsForm, { answers: saves(OLD_ONBOARDING) });
     click(switchOf("Funding"));
@@ -358,10 +359,12 @@ describe("signals and keywords", () => {
     expect(api.calls).toEqual([{ body: { trackedEvents: ["funding", "job_change"] }, name: SAVE }]);
     expect(switchOf("New job").getAttribute("aria-checked")).toBe("true");
   });
+});
 
+describe("keywords", () => {
   it("suggests keywords to an organization that never had any", async () => {
     const product = { ...OLD_ONBOARDING, keywordSuggestions: ["late invoice"] };
-    open(SignalsForm, {
+    open(KeywordsForm, {
       answers: { "POST keyword-suggestions": async () => ({ added: 1, product, status: "found" }) },
     });
 
@@ -398,7 +401,7 @@ describe("competitors", () => {
 describe("an owner whose plan has lapsed", () => {
   it("is asked nothing the plan has to pay for, and still saves keywords", async () => {
     const product = { ...OLD_ONBOARDING, keywordSuggestions: ["late invoice"] };
-    const api = open(SignalsForm, { answers: saves(product), isLapsed: true, product });
+    const api = open(KeywordsForm, { answers: saves(product), isLapsed: true, product });
     expect(() => buttonNamed("Suggest more")).toThrow();
 
     click(buttonNamed("Add late invoice"));
@@ -409,7 +412,7 @@ describe("an owner whose plan has lapsed", () => {
   });
 
   it("has no empty suggestions to look at", () => {
-    open(SignalsForm, { isLapsed: true });
+    open(KeywordsForm, { isLapsed: true });
 
     expect(pageText()).not.toContain("Suggestions");
   });
@@ -460,7 +463,7 @@ describe("a keyword that a source has no room for", () => {
     const keywords = ["late invoice", "unpaid work"];
     const product = { ...OLD_ONBOARDING, keywords };
     const waiting = [{ keyword: "unpaid work", sources: ["linkedin"] }];
-    open(SignalsForm, {
+    open(KeywordsForm, {
       answers: { "GET keywords-without-room": () => Promise.resolve(waiting) },
       product,
     });
@@ -475,7 +478,7 @@ describe("a keyword that a source has no room for", () => {
   it("is named soon after it was removed and added again", async () => {
     const product = { ...OLD_ONBOARDING, keywords: ["late invoice", "unpaid work"] };
     let waiting: unknown[] = [];
-    open(SignalsForm, {
+    open(KeywordsForm, {
       answers: { ...saves(product), "GET keywords-without-room": () => Promise.resolve(waiting) },
       product,
     });
@@ -495,8 +498,8 @@ describe("a keyword that a source has no room for", () => {
   });
 
   it("is not asked about without a keyword, or while the plan has lapsed", async () => {
-    const api = open(SignalsForm);
-    const lapsed = open(SignalsForm, {
+    const api = open(KeywordsForm);
+    const lapsed = open(KeywordsForm, {
       isLapsed: true,
       product: { ...OLD_ONBOARDING, keywords: ["late invoice"] },
     });
@@ -517,7 +520,8 @@ describe("a member without rights", () => {
 
   it.each<[string, Form, string[]]>([
     ["targeting", TargetingPageForm, ["Owner", "All industries", "1\u201310", "None"]],
-    ["signals and keywords", SignalsForm, ["late invoice"]],
+    ["signals", SignalsForm, ["Funding"]],
+    ["keywords", KeywordsForm, ["late invoice"]],
     ["competitors", CompetitorsForm, ["Globex", "globex.example"]],
   ])("reads %s, and has nothing to press or type in", (_page, form, texts) => {
     open(form, { canManage: false, product: FILLED });
