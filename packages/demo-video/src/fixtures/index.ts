@@ -1,7 +1,6 @@
 import type {
   LeadDetailsDto,
   LeadListDto,
-  LeadStatus,
   LeadSummaryDto,
   OrganizationDto,
   SignalKind,
@@ -20,7 +19,6 @@ export interface PublicPost {
   id: string;
   likes: number;
   portrait?: string;
-  question?: string;
   source: Exclude<SignalSource, "web">;
   text: string;
 }
@@ -73,12 +71,6 @@ export const organization: OrganizationDto = {
   slug: "routewell",
   viewerRole: "owner",
 };
-
-export const seller = {
-  name: "Routewell",
-  offer: "A route planner for small delivery teams",
-  website: "routewell.example",
-} as const;
 
 const SOURCE_SITES: Record<SignalSource, string> = {
   linkedin: "https://linkedin.com/in/example-",
@@ -171,7 +163,6 @@ const LEAD_INPUTS = {
       likes: 38,
       portrait: portraits.rachel,
       source: "linkedin",
-      question: "What can replace our route spreadsheet?",
       text: "Our route spreadsheet breaks every Monday. What can replace it?",
     },
     role: "Operations manager",
@@ -330,39 +321,7 @@ export const leadOrder: readonly DemoLead[] = [
   leads.bakery,
 ];
 
-export const buyerPosts: readonly PublicPost[] = leadOrder.flatMap(({ post }) => post ?? []);
-
 export const noisePosts: readonly PublicPost[] = [
-  {
-    author: "Blake Turner",
-    comments: 88,
-    handle: "Visionary",
-    hoursOld: 1,
-    id: "noise-trophy",
-    likes: 412,
-    source: "linkedin",
-    text: "Thrilled to announce",
-  },
-  {
-    author: "Casey Lund",
-    comments: 40,
-    handle: "Sales coach",
-    hoursOld: 3,
-    id: "noise-dog",
-    likes: 236,
-    source: "linkedin",
-    text: "What my dog taught me about sales",
-  },
-  {
-    author: "Robin Vance",
-    comments: 97,
-    handle: "@example_robin",
-    hoursOld: 2,
-    id: "noise-hot-take",
-    likes: 51,
-    source: "x",
-    text: "Hot take:",
-  },
   {
     author: "Peter Hale",
     comments: 4,
@@ -444,10 +403,6 @@ export const noisePosts: readonly PublicPost[] = [
     text: "Lost my umbrella again. Third one this year.",
   },
 ];
-
-export function withStatus(lead: DemoLead, status: LeadStatus): DemoLead {
-  return { ...lead, details: { ...lead.details, status } };
-}
 
 export function summaryOf({ details, kind, source }: DemoLead): LeadSummaryDto {
   const { company, foundAt, id, lacksContact, messages, name, rejectionCode, rejectionReason } =

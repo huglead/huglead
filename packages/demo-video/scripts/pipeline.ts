@@ -8,20 +8,17 @@ import {
   type RenderFramesOptions,
 } from "@remotion/renderer";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import type { VideoConfig } from "remotion";
 import * as z from "zod";
 import { browserSettings } from "../browser.ts";
-import { textureCompositionId, textureFile } from "../src/video.ts";
 import { ENV_FILE, PACKAGE_ROOT, REGISTRY_FILE, webpackOverride } from "../webpack-override.ts";
 
 const OUT_DIR = join(PACKAGE_ROOT, "out");
-const PUBLIC_DIR = join(OUT_DIR, "public");
 const TEST_PREFIX = "test-";
-const TEXTURE_PREFIX = "texture-";
 const ALL = "all";
 
 export const DEFAULT_CONCURRENCY = 4;
@@ -73,9 +70,7 @@ function registryFor(id: string): string {
 
 function chosen(all: readonly VideoConfig[], id: string): VideoConfig[] {
   const videos = all.filter((video) =>
-    id === ALL
-      ? !video.id.startsWith(TEST_PREFIX) && !video.id.startsWith(TEXTURE_PREFIX)
-      : video.id === id,
+    id === ALL ? !video.id.startsWith(TEST_PREFIX) : video.id === id,
   );
 
   if (videos.length === 0) {
@@ -92,11 +87,9 @@ export async function withPipeline(
 ): Promise<void> {
   const serveUrl = await mkdtemp(join(tmpdir(), "demo-video-bundle-"));
   const start = performance.now();
-  await mkdir(PUBLIC_DIR, { recursive: true });
   await bundle({
     entryPoint: join(PACKAGE_ROOT, "src/index.ts"),
     outDir: serveUrl,
-    publicDir: PUBLIC_DIR,
     webpackOverride: webpackOverride(registryFor(id)),
   });
   console.log(`bundle  ${secondsSince(start)}`);
@@ -118,21 +111,7 @@ export async function withPipeline(
   } as const;
 
   try {
-    const all = await getCompositions(serveUrl, shared);
-    const compositions = chosen(all, id);
-
-    for (const video of compositions) {
-      const prefix = textureCompositionId(video.id, "");
-
-      for (const composition of all.filter((entry) => entry.id.startsWith(prefix))) {
-        const file = textureFile(video.id, composition.id.slice(prefix.length));
-        const output = join(PUBLIC_DIR, file);
-        const served = join(serveUrl, "public", file);
-        await renderStill({ ...shared, composition, imageFormat: "png", output });
-        await mkdir(dirname(served), { recursive: true });
-        await cp(output, served);
-      }
-    }
+    const compositions = chosen(await getCompositions(serveUrl, shared), id);
 
     await work({
       compositions,

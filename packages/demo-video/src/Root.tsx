@@ -1,11 +1,9 @@
 import * as registry from "#registry";
-import { Composition, Folder, Still } from "remotion";
+import { Composition, Folder } from "remotion";
 import { kitScene } from "./test-scenes/kit";
-import { threeScene } from "./test-scenes/three";
-import { textureCompositionId, type DemoVideo } from "./video";
+import type { DemoVideo } from "./video";
 
 const videos: DemoVideo[] = Object.values(registry);
-const testScenes: DemoVideo[] = [kitScene, threeScene];
 
 const SHUTTER = 2;
 
@@ -35,18 +33,6 @@ function VideoComposition({ video }: Readonly<{ video: DemoVideo }>) {
   );
 }
 
-function TextureStills({ video }: Readonly<{ video: DemoVideo }>) {
-  return Object.entries(video.textures ?? {}).map(([name, { component, height, width }]) => (
-    <Still
-      component={component}
-      height={height}
-      id={textureCompositionId(video.id, name)}
-      key={name}
-      width={width}
-    />
-  ));
-}
-
 export function Root() {
   return (
     <>
@@ -56,14 +42,7 @@ export function Root() {
         ))}
       </Folder>
       <Folder name="test-scenes">
-        {testScenes.map((video) => (
-          <VideoComposition key={video.id} video={video} />
-        ))}
-      </Folder>
-      <Folder name="textures">
-        {[...videos, ...testScenes].map((video) => (
-          <TextureStills key={video.id} video={video} />
-        ))}
+        <VideoComposition video={kitScene} />
       </Folder>
     </>
   );

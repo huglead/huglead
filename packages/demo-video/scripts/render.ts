@@ -23,13 +23,19 @@ const WORTH_KEEPING = 0.8;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { concurrency: { default: String(DEFAULT_CONCURRENCY), type: "string" } },
+  options: {
+    concurrency: { default: String(DEFAULT_CONCURRENCY), type: "string" },
+    from: { type: "string" },
+    to: { type: "string" },
+  },
 });
 const [id] = positionals;
 
 if (id === undefined) {
-  throw new Error("usage: bun run render <id | all> [--concurrency 4]");
+  throw new Error("usage: bun run render <id | all> [--concurrency 4] [--from 2] [--to 3.5]");
 }
+
+const isClip = values.from !== undefined || values.to !== undefined;
 
 const COLOR = [
   "-vf",
@@ -104,16 +110,41 @@ async function averaged(pictures: readonly Buffer[]): Promise<Buffer> {
     .toBuffer();
 }
 
-async function renderPictures(pipeline: Pipeline, composition: VideoConfig, directory: string) {
+interface FrameSpan {
+  end: number;
+  start: number;
+}
+
+function wantedSpan(composition: VideoConfig): FrameSpan {
+  const { subframes } = videoProps(composition);
+  const fps = composition.fps / subframes;
+  const last = composition.durationInFrames / subframes;
+  const start = Math.round(Number(values.from ?? 0) * fps);
+  const end = values.to === undefined ? last : Math.min(last, Math.round(Number(values.to) * fps));
+
+  if (!(start >= 0 && start < end)) {
+    throw new Error(`${composition.id} lasts ${last / fps} s: no frames in that range.`);
+  }
+
+  return { end, start };
+}
+
+async function renderPictures(
+  pipeline: Pipeline,
+  composition: VideoConfig,
+  directory: string,
+  { end, start }: FrameSpan,
+) {
   const { motionBlur, subframes } = videoProps(composition);
   const fps = composition.fps / subframes;
   const samplesOf = (frame: number): number =>
     motionBlur?.ranges.some(([from, to]) => frame / fps >= from && frame / fps < to)
       ? motionBlur.samples
       : 1;
-  const wanted = Array.from({ length: composition.durationInFrames / subframes }, (_, frame) =>
-    Array.from({ length: samplesOf(frame) }, (_, sample) => frame * subframes + sample),
-  );
+  const wanted = Array.from({ length: end - start }, (_, index) => {
+    const frame = start + index;
+    return Array.from({ length: samplesOf(frame) }, (_, sample) => frame * subframes + sample);
+  });
   const waiting = new Map<number, Buffer[]>();
 
   return pipeline.frames(composition, Number(values.concurrency), {
@@ -128,7 +159,7 @@ async function renderPictures(pipeline: Pipeline, composition: VideoConfig, dire
       }
 
       waiting.delete(frame);
-      const file = join(directory, `${String(frame).padStart(5, "0")}.jpeg`);
+      const file = join(directory, `${String(frame - start).padStart(5, "0")}.jpeg`);
       await writeFile(file, pictures.length === 1 ? picture : await averaged(pictures));
     },
   });
@@ -138,20 +169,27 @@ async function renderVideo(pipeline: Pipeline, composition: VideoConfig): Promis
   const { posterAt, subframes } = videoProps(composition);
   const fps = composition.fps / subframes;
   const directory = outDir(composition.id);
-  const target = join(directory, composition.id);
+  const span = wantedSpan(composition);
+  const clip = [span.start, span.end].map((frame) => (frame / fps).toFixed(2)).join("-");
+  const target = join(directory, isClip ? `clip-${clip}s` : composition.id);
   const frameDir = await mkdtemp(join(tmpdir(), "demo-video-frames-"));
   const frames = join(frameDir, "%05d.jpeg");
   await mkdir(directory, { recursive: true });
 
   try {
     const renderStart = performance.now();
-    const durations = await renderPictures(pipeline, composition, frameDir);
+    const durations = await renderPictures(pipeline, composition, frameDir, span);
     const mean = durations.reduce((sum, value) => sum + value, 0) / durations.length;
     console.log(`frames  ${secondsSince(renderStart)}, ${mean.toFixed(0)} ms per picture per tab`);
 
     const encodeStart = performance.now();
     const mp4Bytes = await encodeMp4(frames, fps, `${target}.mp4`);
     console.log(`mp4     ${megabytes(mp4Bytes)}, ${secondsSince(encodeStart)}`);
+
+    if (isClip) {
+      console.log(`saved   ${target}.mp4`);
+      return;
+    }
 
     const webmStart = performance.now();
     const webmBytes = await encodeWebm(frames, fps, `${target}.webm`, mp4Bytes);
