@@ -148,6 +148,18 @@ describe("brandFactsOf", () => {
     ).toEqual(NO_FACTS);
   });
 
+  it("cuts a long description after a sentence, or after a word when one sentence is too long", () => {
+    const descriptionOf = (description: string) =>
+      brandFactsOf({ ...NOTHING_KNOWN, description }).description;
+    const sentence = "Orbit sells invented tools to small teams.";
+    const text = (length: number) => Array.from({ length }, () => sentence).join(" ");
+
+    expect(descriptionOf(text(12))).toBe(text(12));
+    expect(descriptionOf(text(40))).toBe(text(23));
+    expect(descriptionOf(`${text(1)}\n\n${"tools ".repeat(300)}`)).toBe(sentence);
+    expect(descriptionOf("tools ".repeat(300))).toBe(`${"tools ".repeat(166).trim()}\u2026`);
+  });
+
   it.each([
     [{ count: 23, max: 50, min: 11 }, "11-50", { max: 50, min: 11 }],
     [{ count: null, max: null, min: 10_001 }, "10001+", { max: Infinity, min: 10_001 }],

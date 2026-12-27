@@ -40,6 +40,7 @@ export type LookupOutcome = "linked" | "paid_by_another_lead" | "removed";
 interface ProfileLookup {
   answer: ProfileAnswer;
   check?: ContactCheck;
+  isFreeMiss?: boolean;
 }
 
 interface PersonFacts extends ProfileLookup {
@@ -103,10 +104,16 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
     return { answer: "no_match" };
   }
 
-  const found = await lookUpPerson(clues, usageRecorder({ leadId, productId }));
+  let isFree = false;
+  const recordUsage = usageRecorder({ leadId, productId });
+  const found = await lookUpPerson(clues, async (usage) => {
+    isFree = usage.costMicros === 0;
+    await recordUsage(usage);
+  });
 
   return {
     answer: found ?? "no_match",
+    isFreeMiss: found === null && isFree,
     check: {
       contactCheckedAt: new Date(),
       contactClues: cluesHash(clues),
@@ -156,17 +163,28 @@ function authorOf({ topSignal }: LeadWithContext): PersonDetails {
   };
 }
 
+function enrichedAtAfter(
+  { answer, isFreeMiss = false }: ProfileLookup,
+  current: Person | null,
+): Date | null {
+  if (isFreeMiss) {
+    return current?.enrichedAt ?? null;
+  }
+
+  return answer === "not_asked" ? null : new Date();
+}
+
 async function savePerson(
   lead: LeadWithContext,
   profileUrl: string,
-  { answer, check, headline }: PersonFacts,
+  { headline, ...lookup }: PersonFacts,
 ): Promise<SavedPerson> {
+  const { answer, check } = lookup;
   const isFound = typeof answer !== "string";
   const found = isFound ? answer : NOTHING_FOUND;
   const current = await repositories.person.findByProfileUrl(profileUrl);
   const known = current ?? (isFound ? NO_DETAILS : authorOf(lead));
   const companyId = await employerIdOf(found, current);
-  const now = new Date();
 
   const person = await repositories.person.upsert(profileUrl, {
     ...addressesOf(profileUrl, found),
@@ -174,7 +192,7 @@ async function savePerson(
     company: companyId === undefined ? known.company : found.company,
     companyId,
     email: found.email ?? known.email,
-    enrichedAt: answer === "not_asked" ? null : now,
+    enrichedAt: enrichedAtAfter(lookup, current),
     headline: headline ?? undefined,
     location: found.location ?? known.location,
     name: found.name ?? known.name,
@@ -187,16 +205,16 @@ async function savePerson(
 export async function storePerson(
   lead: LeadWithContext,
   profileUrl: string,
-  { answer, check }: ProfileLookup,
+  lookup: ProfileLookup,
 ): Promise<Person> {
+  const { answer } = lookup;
   const { previewTimeoutMs, timeoutMs: usualTimeoutMs } = engineConstants.pictures;
   const timeoutMs = currentUnpaidRun() === undefined ? usualTimeoutMs : previewTimeoutMs;
   const { avatarUrl, companyLogoUrl, headline } =
     typeof answer === "string" ? NOTHING_FOUND : answer;
   const { topSignal } = lead;
   const { isNew, person } = await savePerson(lead, profileUrl, {
-    answer,
-    check,
+    ...lookup,
     headline: await resolvedBio(
       headline ?? topSignal?.authorHeadline,
       shortLinkResolver(timeoutMs),

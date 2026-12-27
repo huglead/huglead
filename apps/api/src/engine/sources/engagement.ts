@@ -1,6 +1,6 @@
 import type { Signal } from "@huglead/db";
 import { engineConstants } from "../constants.js";
-import { cleanUntrustedText, cutAtWord, withoutLinks } from "../untrusted-text.js";
+import { cleanUntrustedText, shortened, withoutLinks } from "../untrusted-text.js";
 
 interface Engagement {
   did: string;
@@ -12,7 +12,6 @@ const OWN_WORDS = /^(?:comment|mention|reply):/;
 const RAW_REACTION = /^Reacted \([A-Z_]+\) to /;
 const PARAGRAPH = "\n\n";
 const YOUR_POST = `${PARAGRAPH}Your post: `;
-const ELLIPSIS = "\u2026";
 const QUOTE_MARKS_LENGTH = ": \u201C\u201D".length;
 
 export function hasOwnWords({ externalId }: Pick<Signal, "externalId">): boolean {
@@ -44,14 +43,6 @@ function readEngagement(text: string): Required<Engagement> {
 
 export function authorWords({ kind, text }: Pick<Signal, "kind" | "text">): string {
   return kind === "engaging_own" ? readEngagement(text).words : text;
-}
-
-function shortened(text: string, maxLength: number): string {
-  if (text.length <= maxLength) {
-    return text;
-  }
-
-  return `${cutAtWord(text, maxLength - ELLIPSIS.length)}${ELLIPSIS}`;
 }
 
 export function engagementReason(signal: Pick<Signal, "externalId" | "text">): string {

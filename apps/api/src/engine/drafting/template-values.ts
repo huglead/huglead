@@ -85,7 +85,7 @@ export function templateValuesOf(
     first_name: plainValue(first),
     last_name: plainValue(last),
     company: companyIn(lead, company),
-    job_title: plainValue(shownRoleOf(lead)),
+    job_title: plainValue(shownRoleOf(lead, company)),
     sender_name: plainValue(senderName),
   };
 }

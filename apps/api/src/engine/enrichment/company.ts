@@ -25,7 +25,7 @@ import { companyPagesFor, companySearchMaxMicros } from "../profile/company-sear
 import { companyPageUrl } from "../profile/competitors.js";
 import { reservedTreg } from "../reserved-treg.js";
 import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
-import { cleanUntrustedField } from "../untrusted-text.js";
+import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { COST_MICROS_PER_USD, type TregClient, tregClient } from "../vendors/treg.js";
@@ -167,7 +167,7 @@ function isAbout(company: Company, answer: CompanyAnswer): boolean {
 function toFacts(answer: CompanyAnswer): CompanyFacts {
   return {
     country: cleanUntrustedField(answer.country),
-    description: cleanUntrustedField(answer.description),
+    description: cleanUntrustedDescription(answer.description),
     industry: cleanUntrustedField(answer.industry),
     location: cleanUntrustedField(answer.location),
     name: cleanUntrustedField(answer.name),

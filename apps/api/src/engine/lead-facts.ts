@@ -122,6 +122,13 @@ function ownPersonOf(lead: ContactLead): PersonFacts | null {
   return isSomeoneElse(lead) ? null : lead.person;
 }
 
+export function unlessCompany(
+  text: string | null | undefined,
+  company: string | null | undefined,
+): string | null {
+  return text == null || isSameCompanyName(text, company ?? "") ? null : text;
+}
+
 function shownJobOf(lead: ContactLead): Pick<PersonFacts, "company" | "companyId" | "role"> {
   const { contactPerson, editedCompany, editedPosition } = lead;
   const isContactJobKnown = (contactPerson?.company ?? contactPerson?.role ?? null) !== null;
@@ -129,7 +136,7 @@ function shownJobOf(lead: ContactLead): Pick<PersonFacts, "company" | "companyId
   const job = {
     company: found?.company ?? null,
     companyId: found?.companyId ?? null,
-    role: editedPosition ?? found?.role ?? null,
+    role: editedPosition ?? unlessCompany(found?.role, found?.company ?? editedCompany),
   };
 
   if (editedCompany === null) {
@@ -189,7 +196,10 @@ export function shownCompanyOf(lead: EmployedLead): ReturnType<typeof knownCompa
   return knownCompanyOf({ ...lead, person: shownPersonOf(lead), topSignal: authorOf(lead) });
 }
 
-export function shownRoleOf(lead: EmployedLead): string | null {
+export function shownRoleOf(
+  lead: EmployedLead,
+  company: Pick<Company, "name"> | undefined,
+): string | null {
   const person = shownPersonOf(lead);
   const headline = jobHeadlineOf({ ...lead, person, topSignal: authorOf(lead) });
   const isAtCompany = isSameCompanyName(
@@ -197,7 +207,11 @@ export function shownRoleOf(lead: EmployedLead): string | null {
     shownCompanyOf(lead).name ?? "",
   );
 
-  return person.role ?? (isAtCompany ? statedJobTitle(headline) : null);
+  return (
+    lead.editedPosition ??
+    unlessCompany(person.role, leadCompanyOf(lead, company)) ??
+    (isAtCompany ? statedJobTitle(headline) : null)
+  );
 }
 
 export async function shownCompaniesOf(
@@ -238,9 +252,14 @@ export function hasPerson(lead: TitledLead): boolean {
   );
 }
 
-export function leadPositionOf(lead: TitledLead): string | null {
-  const { headline } = shownPersonOf(lead);
-  return plainBio(shownRoleOf(lead) ?? headline ?? authorOf(lead)?.authorHeadline);
+export function leadPositionOf(
+  lead: TitledLead,
+  company: Pick<Company, "name"> | undefined,
+): string | null {
+  const headline = shownPersonOf(lead).headline ?? authorOf(lead)?.authorHeadline;
+  return plainBio(
+    shownRoleOf(lead, company) ?? unlessCompany(headline, leadCompanyOf(lead, company)),
+  );
 }
 
 export function profileUrlOf(lead: ContactLead): string | null {

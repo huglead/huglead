@@ -6,8 +6,10 @@ import {
   authorOf,
   profileUrlOf,
   shownCompanyOf,
+  shownNameOf,
   shownPersonOf,
   shownRoleOf,
+  unlessCompany,
   whyNowOf,
 } from "../lead-facts.js";
 import type { ChannelMessage } from "../lead-messages.js";
@@ -28,20 +30,19 @@ function oneLine(parts: ReadonlyArray<string | null | undefined>): string | null
 function describePerson(lead: LeadWithContext) {
   const { person } = lead;
   const author = authorOf(lead);
-  const { company: employer, headline, location, name, role: storedRole } = shownPersonOf(lead);
+  const { company: employer, headline, location, role: storedRole } = shownPersonOf(lead);
   const company = person === null && employer === null ? null : shownCompanyOf(lead).name;
-  const role = company === null ? storedRole : shownRoleOf(lead);
+  const role = company === null ? storedRole : shownRoleOf(lead, undefined);
   const isJobKnown = role !== null && company !== null;
   const profileUrl = profileUrlOf(lead);
   const description =
     oneLine([
-      cleanUntrustedField(name) ?? author?.authorName,
+      shownNameOf(lead),
       role,
       company,
       location,
-      isJobKnown ? null : (headline ?? author?.authorHeadline),
+      isJobKnown ? null : unlessCompany(headline ?? author?.authorHeadline, company),
     ]) ||
-    oneLine([author?.authorHandle]) ||
     oneLine([author?.companyName]) ||
     oneLine([author?.companyDomain]);
 
