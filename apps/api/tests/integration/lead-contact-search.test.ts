@@ -79,6 +79,12 @@ const FROM_LINKEDIN: LeadSeed = {
   person: { name: "Robin Orbit", profileUrl: LINKEDIN_URL },
   signal: { authorName: "Robin Orbit", authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
 };
+const FORUM_URL = "https://forum.example/members/late_payer_7";
+const FROM_FORUM: LeadSeed = {
+  lead: { personKey: FORUM_URL, status: "ready" },
+  person: { name: "late_payer_7", profileUrl: FORUM_URL },
+  signal: { authorHandle: "late_payer_7", authorProfileUrl: FORUM_URL, source: "web" },
+};
 const FROM_REDDIT: LeadSeed = {
   lead: { personKey: REDDIT_URL, status: "ready" },
   person: { name: "late_payer_7", profileUrl: REDDIT_URL },
@@ -300,8 +306,8 @@ describe("finding the contact details of a known person (integration)", () => {
 
   it("waits its turn while two leads get the same added profile, then takes the first answer", async () => {
     const [lead, other] = [
-      await seedLead(product, FROM_REDDIT),
-      await seedLead(strangerProduct, { lead: { status: "ready" } }),
+      await seedLead(product, FROM_FORUM),
+      await seedLead(strangerProduct, { ...FROM_FORUM, person: undefined }),
     ];
     let calls = 0;
     routeFetch(PEOPLE_ENRICH_URL, async () => {
@@ -460,7 +466,7 @@ describe("finding the contact details of a known person (integration)", () => {
     {
       body: { linkedinUrl: LINKEDIN_URL },
       failure: "an empty balance",
-      seed: FROM_REDDIT,
+      seed: FROM_FORUM,
       status: httpStatus.PAYMENT_REQUIRED,
     },
   ])("offers another try after $failure, which cost nothing", async ({ body, seed, status }) => {
@@ -479,7 +485,7 @@ describe("finding the contact details of a known person (integration)", () => {
 
   it.each([
     { body: {}, seed: FROM_LINKEDIN, whose: "a known person" },
-    { body: { linkedinUrl: LINKEDIN_URL }, seed: FROM_REDDIT, whose: "an added profile" },
+    { body: { linkedinUrl: LINKEDIN_URL }, seed: FROM_FORUM, whose: "an added profile" },
   ])(
     "repeats a search for $whose that may have been charged only when it is asked to",
     async ({ body, seed }) => {
@@ -651,12 +657,117 @@ describe("finding the contact details of a known person (integration)", () => {
   });
 });
 
-describe("finding who is behind a Reddit account (integration)", () => {
+describe("a lead from Reddit (integration)", () => {
+  async function seedFoundEarlier(email: string | null) {
+    const { id: contactPersonId } = await prisma.person.create({
+      data: { email, name: "Robin Orbit", profileUrl: LINKEDIN_URL },
+    });
+
+    return seedLead(product, {
+      ...FROM_REDDIT,
+      lead: { ...FROM_REDDIT.lead, contactPersonId, editedLinkedinUrl: LINKEDIN_URL },
+    });
+  }
+
+  it.each([{ linkedinUrl: LINKEDIN_URL }, { company: "Orbit", name: "Robin Orbit" }])(
+    "is never searched, also once %j is typed, which its organization alone sees",
+    async (typed) => {
+      const lead = await seedLead(product, FROM_REDDIT);
+      const elsewhere = await seedLead(strangerProduct, { ...FROM_REDDIT, person: undefined });
+      await prisma.lead.update({ where: { id: elsewhere.id }, data: { personId: lead.personId } });
+      const before = await read(elsewhere);
+      expect(before).toMatchObject({ contact: { email: null }, contactSearch: "not_offered" });
+
+      await expect(edit(lead, typed)).resolves.toMatchObject({
+        contact: { edited: typed, foundFrom: null },
+        contactSearch: "not_offered",
+      });
+      await expect(read(elsewhere)).resolves.toEqual(before);
+      expect(sentJobs).toEqual([]);
+    },
+  );
+
+  it.each([{}, { linkedinUrl: LINKEDIN_URL }, { company: "Orbit", name: "Robin Orbit" }])(
+    "refuses a search with %j, and saves, queues and asks nothing",
+    async (body) => {
+      const requests = answerContact();
+      const lead = await seedLead(product, FROM_REDDIT);
+
+      await expectRefused(
+        await call("POST", lead, "/contact-lookup", body),
+        errors.CONTACT_DETAILS_NEEDED,
+      );
+
+      await expect(storedLead(lead.id)).resolves.toEqual(lead);
+      expect([requests, sentJobs]).toEqual([[], []]);
+    },
+  );
+
+  it("keeps showing a person who was found before, until they are taken off", async () => {
+    const lead = await seedFoundEarlier("robin@orbit.example");
+    await expect(read(lead)).resolves.toMatchObject({
+      contact: { email: "robin@orbit.example", foundFrom: "added_details" },
+      contactSearch: null,
+      name: "Robin Orbit",
+    });
+
+    await expect(takeOff(lead)).resolves.toMatchObject({
+      contact: { edited: { linkedinUrl: null }, email: null, foundFrom: null },
+      contactSearch: "not_offered",
+      name: "late_payer_7",
+    });
+  });
+
+  it("offers no search for a person who was found before without an email", async () => {
+    await expect(read(await seedFoundEarlier(null))).resolves.toMatchObject({
+      contact: { email: null, foundFrom: "added_details" },
+      contactSearch: "not_offered",
+    });
+  });
+
+  it("ends a search that was queued before without a request, and never says that it searches", async () => {
+    const requests = answerContact();
+    const lead = await seedLead(product, {
+      ...FROM_REDDIT,
+      lead: {
+        ...FROM_REDDIT.lead,
+        contactRequestedAt: new Date(),
+        editedLinkedinUrl: LINKEDIN_URL,
+      },
+    });
+    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "not_offered" });
+
+    await deliverJobs([{ type: "lead.contact", leadId: lead.id }]);
+
+    expect([requests, sentJobs]).toEqual([[], []]);
+    await expect(costs()).resolves.toEqual([]);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      contactFailedAt: null,
+      contactRequestedAt: null,
+      editedLinkedinUrl: LINKEDIN_URL,
+    });
+  });
+
+  it("suggests the profile from the person's own bio", async () => {
+    const headline = "Studio owner. More on linkedin.com/in/robin-orbit";
+    const lead = await seedLead(product, {
+      ...FROM_REDDIT,
+      person: { ...FROM_REDDIT.person, headline },
+    });
+
+    await expect(read(lead)).resolves.toMatchObject({
+      contact: { suggestedProfileUrl: LINKEDIN_URL },
+      contactSearch: "not_offered",
+    });
+  });
+});
+
+describe("finding who is behind an unknown author (integration)", () => {
   it.each([{}, { name: "Robin" }, { company: "Orbit" }, { email: "r@orbit.example" }])(
     "refuses a search with only %j, and saves nothing",
     async (body) => {
       const requests = answerContact();
-      const lead = await seedLead(product, FROM_REDDIT);
+      const lead = await seedLead(product, FROM_FORUM);
       await expect(read(lead)).resolves.toMatchObject({ contactSearch: "needs_details" });
 
       await expectRefused(
@@ -673,10 +784,10 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("shows the person of an added LinkedIn profile to that organization alone, until it is taken off", async () => {
     const requests = answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
-    const elsewhere = await seedLead(strangerProduct, { ...FROM_REDDIT, person: undefined });
+    const lead = await seedLead(product, FROM_FORUM);
+    const elsewhere = await seedLead(strangerProduct, { ...FROM_FORUM, person: undefined });
     await prisma.lead.update({ where: { id: elsewhere.id }, data: { personId: lead.personId } });
-    const [before, account] = await Promise.all([read(elsewhere), personAt(REDDIT_URL)]);
+    const [before, account] = await Promise.all([read(elsewhere), personAt(FORUM_URL)]);
 
     await expect(
       search(lead, { linkedinUrl: "www.linkedin.com/in/Robin-Orbit/" }),
@@ -689,7 +800,6 @@ describe("finding who is behind a Reddit account (integration)", () => {
       photoUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
       profiles: {
         linkedin: { url: LINKEDIN_URL },
-        reddit: { url: REDDIT_URL },
         x: { url: X_URL },
       },
       role: "Operations Director",
@@ -697,7 +807,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
     expect(requests).toHaveLength(1);
     await expect(requests[0]?.json()).resolves.toEqual({ social_urls: [LINKEDIN_URL] });
     await expect(read(elsewhere)).resolves.toEqual(before);
-    await expect(personAt(REDDIT_URL)).resolves.toEqual(account);
+    await expect(personAt(FORUM_URL)).resolves.toEqual(account);
 
     await expect(takeOff(lead)).resolves.toMatchObject({
       name: "late_payer_7",
@@ -715,7 +825,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("never puts someone back whom the reader took off, until their own profile is added", async () => {
     const requests = answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     const details = { company: "orbit.example", name: "Robin Orbit" };
     await search(lead, { ...details, xUrl: X_URL });
 
@@ -743,7 +853,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("brings the person back for free when their details are typed again after another name", async () => {
     const requests = answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     const found = {
       contact: { email: "robin@orbit.example", foundFrom: "added_details" },
       name: "Robin Orbit",
@@ -761,7 +871,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("does not buy the same answer again when the details that gave a wrong person return", async () => {
     const requests = answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     const details = { company: "orbit.example", name: "Robin Orbit" };
     await search(lead, details);
     await edit(lead, { name: null });
@@ -795,8 +905,8 @@ describe("finding who is behind a Reddit account (integration)", () => {
     answerContact();
     const headline = "Mostly linkedin.com/in/robin-orbit, sometimes x.com/rob";
     const lead = await seedLead(product, {
-      ...FROM_REDDIT,
-      person: { ...FROM_REDDIT.person, headline },
+      ...FROM_FORUM,
+      person: { ...FROM_FORUM.person, headline },
     });
     await expect(read(lead)).resolves.toMatchObject({
       contact: { suggestedProfileUrl: LINKEDIN_URL },
@@ -822,7 +932,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it.each([
     { from: "X", seed: FROM_X, url: X_URL },
-    { from: "Reddit", seed: FROM_REDDIT, url: REDDIT_URL },
+    { from: "a forum", seed: FROM_FORUM, url: FORUM_URL },
   ])(
     "keeps the person found for a lead from $from off the shared one, also once nothing typed is left",
     async ({ seed, url }) => {
@@ -854,7 +964,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
     "does not store somebody $person under a LinkedIn address that was only typed",
     async ({ answered, stored }) => {
       answerContact({ social_urls: answered });
-      const lead = await seedLead(product, FROM_REDDIT);
+      const lead = await seedLead(product, FROM_FORUM);
 
       await search(lead, {
         company: "orbit.example",
@@ -869,7 +979,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("stores somebody without a profile under the address that led to them", async () => {
     answerContact({ social_urls: [] });
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
 
     await expect(search(lead, { linkedinUrl: LINKEDIN_URL })).resolves.toMatchObject({
       contact: { email: "robin@orbit.example", foundFrom: "added_details" },
@@ -879,7 +989,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("stores nothing that was typed on a shared person or company", async () => {
     answerContact({ current_role: null, social_urls: [LINKEDIN_URL] });
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
 
     await search(lead, { company: "Orbit Secret Labs", name: "Robin Q. Orbit" });
     await edit(lead, {
@@ -899,7 +1009,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
   it("links a person who was found not long ago without asking again", async () => {
     const requests = answerContact();
     await search(await seedLead(strangerProduct, FROM_LINKEDIN));
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
 
     await expect(search(lead, { linkedinUrl: LINKEDIN_URL })).resolves.toMatchObject({
       contact: { email: "robin@orbit.example", foundFrom: "added_details" },
@@ -909,7 +1019,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("keeps the found person, and pays once, when another detail fits them", async () => {
     const requests = answerContact({ email: null });
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await search(lead, { linkedinUrl: LINKEDIN_URL });
 
     await expect(search(lead, { name: "R. Orbit" })).resolves.toMatchObject({
@@ -922,7 +1032,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("takes the found person off as soon as another profile is searched", async () => {
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await search(lead, { linkedinUrl: LINKEDIN_URL });
 
     await expect(
@@ -940,7 +1050,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
       ...FROM_LINKEDIN,
       person: { ...FROM_LINKEDIN.person, company: "Orbit", role: "Studio owner" },
     });
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
 
     await expect(search(lead, { linkedinUrl: LINKEDIN_URL })).resolves.toMatchObject({
       contact: { email: "robin@orbit.example", foundFrom: "added_details" },
@@ -952,7 +1062,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
 
   it("takes a person off whose details no longer allow a search", async () => {
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await search(lead, { company: "orbit.example", name: "Robin Orbit" });
     await expect(edit(lead, { company: null })).resolves.toMatchObject({
       contact: { foundFrom: "added_details" },
@@ -975,7 +1085,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
     { other: "nobody with a profile", person: { social_urls: [] }, score: 95 },
   ])("attaches nobody when the answer is $other", async ({ person, score }) => {
     answerContact(person, score);
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
 
     await expect(
       search(lead, { company: "orbit.example", name: "Robin Orbit" }),
@@ -987,7 +1097,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
   });
 
   it("does not attach someone when the details changed while the vendor answered", async () => {
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     routeFetch(PEOPLE_ENRICH_URL, async () => {
       await edit(lead, { linkedinUrl: "linkedin.com/in/kim-comet" });
       return foundRobin();
@@ -1004,7 +1114,7 @@ describe("finding who is behind a Reddit account (integration)", () => {
     { answer: "gets no answer", isAnswered: false },
   ])("keeps a person off who is taken off while another search $answer", async ({ isAnswered }) => {
     answerContact({ email: null });
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await search(lead, { company: "orbit.example", name: "Robin Orbit" });
     await ageContactSearches();
     let searches = 0;
@@ -1026,11 +1136,11 @@ describe("finding who is behind a Reddit account (integration)", () => {
   });
 
   it.each([
-    { answer: foundRobin, body: { linkedinUrl: LINKEDIN_URL }, seed: FROM_REDDIT, who: "a person" },
+    { answer: foundRobin, body: { linkedinUrl: LINKEDIN_URL }, seed: FROM_FORUM, who: "a person" },
     {
       answer: () => Response.error(),
       body: { linkedinUrl: LINKEDIN_URL },
-      seed: FROM_REDDIT,
+      seed: FROM_FORUM,
       who: "nobody",
     },
     {
@@ -1059,8 +1169,8 @@ describe("finding who is behind a Reddit account (integration)", () => {
   it("offers a profile from the person's own bio, and neither saves nor searches it", async () => {
     const headline = "Studio owner. More on https://www.linkedin.com/in/Robin-Orbit/ and x.com/rob";
     const lead = await seedLead(product, {
-      ...FROM_REDDIT,
-      person: { ...FROM_REDDIT.person, headline },
+      ...FROM_FORUM,
+      person: { ...FROM_FORUM.person, headline },
     });
 
     await expect(read(lead)).resolves.toMatchObject({
@@ -1258,7 +1368,7 @@ describe("finding someone at a company (integration)", () => {
 describe("people who asked to be removed (integration)", () => {
   it("accepts no removed profile", async () => {
     const requests = answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
     await repositories.removedPerson.add(profileHash(X_URL));
 
@@ -1278,7 +1388,7 @@ describe("people who asked to be removed (integration)", () => {
     async (profile) => {
       answerContact({ social_urls: [X_URL] });
       await repositories.removedPerson.add(profileHash(X_URL));
-      const lead = await seedLead(product, FROM_REDDIT);
+      const lead = await seedLead(product, FROM_FORUM);
       const details = { company: "Orbit", name: "Robin Orbit", ...profile };
 
       await expect(search(lead, details)).resolves.toMatchObject({
@@ -1290,7 +1400,7 @@ describe("people who asked to be removed (integration)", () => {
   );
 
   it.each([
-    { body: { linkedinUrl: LINKEDIN_URL }, seed: FROM_REDDIT, whose: "the added" },
+    { body: { linkedinUrl: LINKEDIN_URL }, seed: FROM_FORUM, whose: "the added" },
     { body: {}, seed: FROM_LINKEDIN, whose: "the lead's own" },
   ])(
     "deletes the lead when the vendor says that $whose profile belongs to them",
@@ -1308,7 +1418,7 @@ describe("people who asked to be removed (integration)", () => {
   );
 
   it("deletes a person removed while the vendor answers, with the lead that points to them", async () => {
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     routeFetch(PEOPLE_ENRICH_URL, async () => {
       await removePerson(LINKEDIN_URL);
       return foundRobin();
@@ -1340,7 +1450,7 @@ describe("people who asked to be removed (integration)", () => {
     { how: "an added address", searched: false },
   ])("deletes the leads that point to them by $how, and no other", async ({ searched }) => {
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     const kept = await seedLead(product, { lead: { status: "ready" } });
     await (searched
       ? search(lead, { linkedinUrl: LINKEDIN_URL })
@@ -1356,7 +1466,7 @@ describe("people who asked to be removed (integration)", () => {
 
 it("keeps the found person of a lead when unused people are deleted", async () => {
   answerContact();
-  const lead = await seedLead(product, FROM_REDDIT);
+  const lead = await seedLead(product, FROM_FORUM);
   await search(lead, { linkedinUrl: LINKEDIN_URL });
   await repositories.person.upsert(`https://x.com/${randomUUID().slice(0, 8)}`, {
     company: null,

@@ -33,7 +33,7 @@ import {
   linkedInProfileCall,
   PEOPLE_ENRICH_URL,
   PEOPLE_SEARCH_URL,
-  REDDIT_URL,
+  X_URL,
 } from "../helpers/person-lookups.js";
 import { answerImage, clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
@@ -83,9 +83,9 @@ type Step =
 
 const SEEDS: Record<FoundBy, LeadSeed> = {
   "added details": {
-    lead: { personKey: REDDIT_URL, status: "ready" },
-    person: { name: "late_payer_7", profileUrl: REDDIT_URL },
-    signal: { authorHandle: "late_payer_7", authorProfileUrl: REDDIT_URL, source: "reddit" },
+    lead: { personKey: X_URL, status: "ready" },
+    person: { name: "late_payer_7", profileUrl: X_URL },
+    signal: { authorHandle: "robin_orbit", authorProfileUrl: X_URL, source: "x" },
   },
   company: {
     lead: { personKey: "company:orbit.example", status: "ready" },
@@ -328,7 +328,7 @@ interface Expected {
 }
 
 const TO_ROBIN = { direct: `Hi Robin -> ${LINKEDIN_URL}` };
-const TO_ROBIN_ON_REDDIT = { direct: `Hi Robin -> ${REDDIT_URL}` };
+const TO_ROBIN_ON_X = { direct: `Hi Robin -> ${X_URL}` };
 const EMAIL_TO_KIM = { email: `Hi Kim -> ${KIM.email}` };
 const ONE_CONTACT: Bought = { contacts: 1, employees: 0 };
 const TWO_CONTACTS: Bought = { contacts: 2, employees: 0 };
@@ -350,11 +350,11 @@ const KIM_INSTEAD: Expected = {
   name: "Kim Comet",
   search: null,
 };
-const NOBODY_ON_REDDIT: Expected = {
+const NOBODY_ON_X: Expected = {
   bought: ONE_CONTACT,
   from: null,
   kept: {},
-  messages: { direct: `Hi there -> ${REDDIT_URL}` },
+  messages: { direct: `Hi there -> ${X_URL}` },
   name: "late_payer_7",
   search: "needs_details",
 };
@@ -365,24 +365,24 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
       ...ROBIN_STAYS,
       bought: TWO_CONTACTS,
       from: "added_details",
-      kept: TO_ROBIN_ON_REDDIT,
-      messages: TO_ROBIN_ON_REDDIT,
+      kept: TO_ROBIN_ON_X,
+      messages: TO_ROBIN_ON_X,
     },
-    "Not them?": NOBODY_ON_REDDIT,
+    "Not them?": NOBODY_ON_X,
     "added by form": {
       ...KIM_INSTEAD,
-      messages: { direct: `Hi Kim -> ${REDDIT_URL}`, ...EMAIL_TO_KIM },
+      messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
     "added by pencil": {
       ...KIM_INSTEAD,
-      messages: { direct: `Hi Kim -> ${REDDIT_URL}`, ...EMAIL_TO_KIM },
+      messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
-    reset: NOBODY_ON_REDDIT,
+    reset: NOBODY_ON_X,
     "search again": {
       ...ROBIN_STAYS,
       from: "added_details",
-      kept: TO_ROBIN_ON_REDDIT,
-      messages: TO_ROBIN_ON_REDDIT,
+      kept: TO_ROBIN_ON_X,
+      messages: TO_ROBIN_ON_X,
     },
   },
   company: {
@@ -481,7 +481,7 @@ const walks = fc.record({
 
 function strayMessagesOf(shown: LeadDetailsDto): string[] {
   const { contact: known, name, profiles } = shown;
-  const addresses = [null, known.email, profiles.linkedin?.url, profiles.reddit?.url];
+  const addresses = [null, known.email, profiles.linkedin?.url, profiles.x?.url];
   const allowed = [greetingFor(null), greetingFor(name)].flatMap((greeting) =>
     addresses.map((address) => `${greeting} -> ${String(address)}`),
   );

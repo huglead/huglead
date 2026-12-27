@@ -3,12 +3,14 @@ import type { ContactSearchState, LeadContactDto } from "@huglead/shared/dtos";
 import { profilesInBio } from "./enrichment/bio.js";
 import { foundContactOf, isCompanyOnly } from "./enrichment/contact-clues.js";
 import { canTypeCompany } from "./enrichment/contact-edits.js";
+import { emailAtOf } from "./enrichment/email-company.js";
 import { shownPersonOf } from "./lead-facts.js";
 import { canonicalProfileUrl, profileHash, removedProfilesOf } from "./person.js";
 
 const ASKING: ReadonlySet<ContactSearchState | null> = new Set([
   "needs_details",
   "not_found",
+  "not_offered",
   "wrong_person",
 ]);
 
@@ -23,6 +25,7 @@ export const NO_CONTACT: LeadContactDto = {
     xUrl: null,
   },
   email: null,
+  emailAt: null,
   foundFrom: null,
   isCompanyOnly: false,
   suggestedProfileUrl: null,
@@ -58,6 +61,7 @@ export async function leadContactOf(
       xUrl: lead.editedXUrl,
     },
     email: shownPersonOf(lead).email,
+    emailAt: await emailAtOf(lead, company),
     foundFrom: foundContactOf(lead)?.from ?? null,
     isCompanyOnly: isCompanyOnly(lead),
     suggestedProfileUrl: ASKING.has(search) ? await suggestedProfileOf(lead) : null,

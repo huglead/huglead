@@ -8,6 +8,7 @@ import {
   type ContactField,
   contactLineOf,
   contactTextOf,
+  emailNoteOf,
   findContactLabel,
   foundNoteOf,
   isTooLittleToSearch,
@@ -15,7 +16,6 @@ import {
 } from "../../src/lib/lead-contact";
 import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
 
-const REDDIT = { url: "https://www.reddit.com/user/late_payer_7", username: "late_payer_7" };
 const NO_PROFILES = { linkedin: null, reddit: null, x: null };
 const NOTHING_TYPED = contactFixture().edited;
 
@@ -32,6 +32,7 @@ describe("contactLineOf", () => {
     ["searching", "searching", null],
     ["needs_details", "add_details", "We know too little to search."],
     ["not_found", "add_details", "No contact details found."],
+    ["not_offered", "add_details", "Reddit doesn't show who this is."],
     ["wrong_person", "add_details", "We haven't found the right person yet."],
     ["no_email", null, "No email found."],
     ["failed", "retry", "We couldn't search right now."],
@@ -40,15 +41,15 @@ describe("contactLineOf", () => {
     expect(contactLineOf(searching(state))).toEqual({ action, canAddEmail: true, text });
   });
 
-  it("says why nobody can be searched from a Reddit account", () => {
-    const profiles = { ...NO_PROFILES, reddit: REDDIT };
-
-    expect(contactLineOf(searching("needs_details", { profiles }))?.text).toBe(
-      "Reddit doesn't show who this is. Do you know? We can then look for their email.",
-    );
-    expect(contactLineOf(searching("not_found", { profiles }))?.text).toBe(
-      "No contact details found.",
-    );
+  it.each([
+    ["somebody typed a detail", { edited: { ...NOTHING_TYPED, name: "Robin Orbit" } }],
+    ["a person was found", { foundFrom: "added_details" as const }],
+  ])("keeps both buttons but not the sentence on Reddit once %s", (_, known) => {
+    expect(contactLineOf(searching("not_offered", { contact: contactFixture(known) }))).toEqual({
+      action: "add_details",
+      canAddEmail: true,
+      text: null,
+    });
   });
 
   it("asks for a person, and for no email, while only the company is known", () => {
@@ -71,6 +72,19 @@ describe("contactLineOf", () => {
 
     expect(contactLineOf(searching("available", { contact }))).toBeNull();
     expect(contactLineOf(searching(null))).toBeNull();
+  });
+});
+
+describe("emailNoteOf", () => {
+  it.each([
+    [null, "Acme", null],
+    [{ kind: "company", name: "Acme" }, "Acme", "At Acme"],
+    [{ kind: "other_company", name: "globex.com" }, "Acme", "At globex.com, not Acme"],
+    [{ kind: "other_company", name: "globex.com" }, null, "At globex.com"],
+    [{ kind: "unconfirmed", name: "globex.com" }, "Acme", "At globex.com"],
+    [{ kind: "mailbox", name: "gmail.com" }, "Acme", "Personal address"],
+  ] as const)("says for %j on a lead at %s: %s", (emailAt, company, note) => {
+    expect(emailNoteOf({ company, contact: contactFixture({ emailAt }) })).toBe(note);
   });
 });
 

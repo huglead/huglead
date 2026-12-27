@@ -6,7 +6,7 @@ import { ApiError, getErrorMessage } from "./api-response";
 export type ContactField = keyof typeof leadContactSchemas;
 
 type EditableLead = Pick<LeadDetailsDto, "contact" | "hasPerson" | "name" | "profiles" | "role">;
-type SearchableLead = Pick<LeadDetailsDto, "contact" | "contactSearch" | "profiles">;
+type SearchableLead = Pick<LeadDetailsDto, "contact" | "contactSearch">;
 
 interface FieldTexts {
   edit: string;
@@ -56,6 +56,7 @@ const searchLines: Record<ContactSearchState, Omit<ContactLine, "canAddEmail">> 
   needs_details: { action: "add_details", text: "We know too little to search." },
   no_email: { action: null, text: "No email found." },
   not_found: { action: "add_details", text: "No contact details found." },
+  not_offered: { action: "add_details", text: "Reddit doesn't show who this is." },
   searching: { action: "searching", text: null },
   wrong_person: { action: "add_details", text: "We haven't found the right person yet." },
 };
@@ -70,25 +71,41 @@ export function findContactLabel({ isCompanyOnly }: Pick<LeadContactDto, "isComp
   return isCompanyOnly ? "Find a person to contact" : "Find contact details";
 }
 
-export function contactLineOf(lead: SearchableLead): ContactLine | null {
-  const { contact, contactSearch, profiles } = lead;
+function isSomeoneKnown({ edited, foundFrom }: LeadContactDto): boolean {
+  return foundFrom !== null || Object.values(edited).some((typed) => typed !== null);
+}
 
+export function contactLineOf({ contact, contactSearch }: SearchableLead): ContactLine | null {
   if (contactSearch === null || contact.email !== null) {
     return null;
   }
 
   const line = { ...searchLines[contactSearch], canAddEmail: !contact.isCompanyOnly };
 
-  if (contactSearch === "needs_details" && profiles.reddit !== null) {
-    return {
-      ...line,
-      text: "Reddit doesn't show who this is. Do you know? We can then look for their email.",
-    };
+  if (contactSearch === "not_offered" && isSomeoneKnown(contact)) {
+    return { ...line, text: null };
   }
 
   return contactSearch === "not_found" && contact.isCompanyOnly
     ? { ...line, text: "No contact person found." }
     : line;
+}
+
+export function emailNoteOf({
+  company,
+  contact: { emailAt },
+}: Pick<LeadDetailsDto, "company" | "contact">): string | null {
+  switch (emailAt?.kind) {
+    case undefined:
+      return null;
+    case "mailbox":
+      return "Personal address";
+    case "company":
+    case "unconfirmed":
+      return `At ${emailAt.name}`;
+    case "other_company":
+      return company === null ? `At ${emailAt.name}` : `At ${emailAt.name}, not ${company}`;
+  }
 }
 
 export function foundNoteOf({ foundFrom }: Pick<LeadContactDto, "foundFrom">): string | null {

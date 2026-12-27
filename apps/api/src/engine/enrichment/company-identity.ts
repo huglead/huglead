@@ -40,7 +40,7 @@ export function sharesName(left: string | null, right: string | null): boolean {
   );
 }
 
-function isNamedAfter(domain: string, name: string | null): boolean {
+export function isNamedAfter(domain: string, name: string | null): boolean {
   const word = companyTerms(name ?? "").join("");
   const labels = domain.split(".").slice(0, -1);
 

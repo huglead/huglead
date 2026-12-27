@@ -3,7 +3,7 @@ import type { ContactSearchState } from "@huglead/shared/dtos";
 import { engineConstants } from "../constants.js";
 import { isWorkedOn, shownPersonOf } from "../lead-facts.js";
 import { isMonthlyCapReached } from "../monthly-cap.js";
-import { type ContactTarget, contactTargetOf } from "./contact-clues.js";
+import { type ContactTarget, contactTargetOf, isFoundOnReddit } from "./contact-clues.js";
 
 const { contact, employee, requestLifetimeMs } = engineConstants.contactSearch;
 
@@ -131,6 +131,10 @@ export async function contactSearchOf(
 ): Promise<ContactSearchState | null> {
   if (!needsContact(lead)) {
     return null;
+  }
+
+  if (isFoundOnReddit(lead)) {
+    return "not_offered";
   }
 
   if (isSearchingContact(lead)) {

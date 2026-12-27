@@ -34,7 +34,7 @@ export { emails } from "./email.constant.js";
 export { errors } from "./error.constant.js";
 export type { ErrorCode } from "./error.constant.js";
 export { GITHUB_REPOSITORY, GITHUB_REPOSITORY_URL } from "./github.constant.js";
-export { directoryHosts, profileHosts } from "./host.constant.js";
+export { directoryHosts, mailboxHosts, profileHosts } from "./host.constant.js";
 export { httpStatus } from "./http-status.constant.js";
 export { aiScoreBands, leadSearch, leadSortDirections } from "./lead-list.constant.js";
 export { leadPreview } from "./lead-preview.constant.js";

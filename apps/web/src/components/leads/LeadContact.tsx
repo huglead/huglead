@@ -11,6 +11,7 @@ import { useRemoveContact } from "../../hooks/useRemoveContact";
 import {
   type ContactLine,
   contactLineOf,
+  emailNoteOf,
   findContactLabel,
   foundNoteOf,
 } from "../../lib/lead-contact";
@@ -136,6 +137,7 @@ export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>
             <ContactEmail
               editRef={emailEditor.triggerRef}
               email={contact.email}
+              note={emailNoteOf(lead)}
               onEdit={contact.isCompanyOnly ? null : emailEditor.open}
             />
           )}

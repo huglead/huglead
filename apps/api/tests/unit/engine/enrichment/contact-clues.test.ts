@@ -12,6 +12,7 @@ const LINKEDIN = "https://linkedin.com/in/robin-orbit";
 const MEMBER_ID = "https://linkedin.com/in/ACoAAbCdEf";
 const X = "https://x.com/robin_orbit";
 const REDDIT = "https://reddit.com/user/late_payer_7";
+const FORUM = "https://forum.example/late_payer_7";
 const COMPANY_PAGE = "https://linkedin.com/company/orbit";
 
 const FROM_REDDIT = {
@@ -24,6 +25,11 @@ const FROM_REDDIT = {
     companyName: "Orbit",
     source: "reddit",
   }),
+};
+const FROM_FORUM = {
+  person: newPerson({ name: "late_payer_7", profileUrl: FORUM }),
+  personKey: FORUM,
+  topSignal: null,
 };
 const NO_EMPLOYER = { domain: null, name: null };
 
@@ -155,14 +161,12 @@ describe("contactTargetOf", () => {
       adds: "a name and an X profile",
       typed: { editedName: "Robin Orbit", editedXUrl: X },
     },
-  ])("searches from a Reddit account once someone adds $adds", ({ typed }) => {
-    const target = contactTargetOf(
-      newLead({ ...FROM_REDDIT, topSignal: null, ...typed }),
-      undefined,
-    );
-
-    expect(target).toMatchObject({ isTyped: true, kind: "person", ownProfileUrl: null });
-    expect(JSON.stringify(target?.kind === "person" ? target.clues : null)).not.toContain("reddit");
+  ])("searches for an unknown author once someone adds $adds", ({ typed }) => {
+    expect(contactTargetOf(newLead({ ...FROM_FORUM, ...typed }), undefined)).toMatchObject({
+      isTyped: true,
+      kind: "person",
+      ownProfileUrl: null,
+    });
   });
 
   it.each([
@@ -174,12 +178,7 @@ describe("contactTargetOf", () => {
     },
     { adds: "an X profile", typed: { editedXUrl: X } },
   ])("asks for more than $adds", ({ typed }) => {
-    const unnamed = {
-      ...FROM_REDDIT,
-      person: newPerson({ name: "late_payer_7", profileUrl: REDDIT }),
-      topSignal: null,
-    };
-    expect(contactTargetOf(newLead({ ...unnamed, ...typed }), undefined)).toBeNull();
+    expect(contactTargetOf(newLead({ ...FROM_FORUM, ...typed }), undefined)).toBeNull();
   });
 
   it("searches for another person than the author with nothing that is only known of the author", () => {
@@ -205,7 +204,7 @@ describe("contactTargetOf", () => {
 
   it("reads a typed website as the company's website and not as its name", () => {
     const typed = { editedCompany: "https://www.orbit.example/team", editedName: "Robin Orbit" };
-    const lead = newLead({ ...FROM_REDDIT, topSignal: null, ...typed });
+    const lead = newLead({ ...FROM_FORUM, ...typed });
 
     expect(cluesOf(lead, undefined)?.employer).toEqual({ domain: "orbit.example", name: null });
   });
@@ -236,31 +235,27 @@ describe("contactTargetOf", () => {
     expect(hashOf(person(known))).not.toBe(hashOf(person({ ...known, linkedinUrl: LINKEDIN })));
   });
 
-  it("never sends a Reddit address, nor searches from one by itself", () => {
+  it("never searches for the person behind a Reddit account, whatever is typed or was found", () => {
     const maybe = <T>(value: T) => fc.option(fc.constant(value), { nil: null });
+    const found = { ...newPerson({ name: "Robin Orbit", profileUrl: LINKEDIN }), employer: null };
 
     fc.assert(
       fc.property(
         fc.record({
-          editedCompany: maybe("Orbit"),
+          contactPerson: maybe(found),
+          editedCompany: fc.option(fc.constantFrom("Orbit", "orbit.example"), { nil: null }),
           editedLinkedinUrl: maybe(LINKEDIN),
           editedName: fc.option(fc.constantFrom("Robin", "Robin Orbit"), { nil: null }),
           editedXUrl: maybe(X),
         }),
-        fc.record({ linkedinUrl: maybe(REDDIT), xUrl: maybe(REDDIT) }),
-        fc.boolean(),
-        (typed, addresses, isLookedUp) => {
-          const found = isLookedUp ? newPerson({ ...addresses, profileUrl: REDDIT }) : null;
-          const target = contactTargetOf(
-            newLead({ ...FROM_REDDIT, ...typed, person: found }),
-            undefined,
-          );
-          const isAnythingTyped = Object.values(typed).some((detail) => detail !== null);
-
-          expect(target === null || isAnythingTyped).toBe(true);
-          expect(JSON.stringify(target?.kind === "person" ? target.clues : null)).not.toMatch(
-            /reddit|late_payer/,
-          );
+        fc.constantFrom(
+          FROM_REDDIT,
+          { ...FROM_REDDIT, person: null },
+          { ...FROM_REDDIT, person: null, personKey: "reddit:late_payer_7" },
+        ),
+        fc.constantFrom(undefined, company({ domain: "orbit.example", name: "Orbit" })),
+        (known, account, employer) => {
+          expect(contactTargetOf(newLead({ ...account, ...known }), employer)).toBeNull();
         },
       ),
     );

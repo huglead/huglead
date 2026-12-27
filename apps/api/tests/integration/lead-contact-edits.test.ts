@@ -63,6 +63,17 @@ const FROM_REDDIT: LeadSeed = {
   person: { name: "late_payer_7", profileUrl: REDDIT_URL },
   signal: { authorHandle: "late_payer_7", authorProfileUrl: REDDIT_URL, source: "reddit" },
 };
+const FORUM_URL = "https://forum.example/members/late_payer_7";
+const FROM_FORUM: LeadSeed = {
+  lead: { personKey: FORUM_URL, status: "ready" },
+  person: { name: "late_payer_7", profileUrl: FORUM_URL },
+  signal: { authorHandle: "late_payer_7", authorProfileUrl: FORUM_URL, source: "web" },
+};
+const FROM_X: LeadSeed = {
+  lead: { personKey: X_URL, status: "ready" },
+  person: { name: "late_payer_7", profileUrl: X_URL },
+  signal: { authorHandle: "robin_orbit", authorProfileUrl: X_URL, source: "x" },
+};
 const FROM_LINKEDIN: LeadSeed = {
   lead: { personKey: LINKEDIN_URL, status: "ready" },
   person: {
@@ -358,7 +369,7 @@ describe("details that contradict the person who was found (integration)", () =>
     { change: { linkedinUrl: null }, says: "that the profile was wrong" },
   ])("takes that person off the lead when it says $says", async ({ change }) => {
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await expect(find(lead, { linkedinUrl: LINKEDIN_URL })).resolves.toMatchObject({
       contact: { foundFrom: "added_details" },
       name: "Robin Orbit",
@@ -373,7 +384,7 @@ describe("details that contradict the person who was found (integration)", () =>
 
   it("keeps that person when only the shown name, position, email or X profile is corrected", async () => {
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_FORUM);
     await find(lead, { company: "orbit.example", name: "Robin Orbit" });
 
     for (const change of [
@@ -411,7 +422,7 @@ describe("messages written for a person who turns out to be someone else (integr
   async function seedWrittenLead(data: Prisma.LeadUncheckedUpdateInput = {}) {
     await seedTemplates(product);
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_X);
     await find(lead, { linkedinUrl: LINKEDIN_URL });
     await prisma.lead.update({
       data: { messages: FOR_ROBIN, ...data },
@@ -495,6 +506,184 @@ describe("messages written for a person who turns out to be someone else (integr
       draft: "drafting",
     });
     expect(sentJobs.splice(0)).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+  });
+});
+
+describe("whose address a found email is (integration)", () => {
+  const ACME = { domain: "acme.example", name: "Acme" };
+  const HIRED: LeadSeed["signal"] = {
+    ...FROM_LINKEDIN.signal,
+    companyDomain: "initech.example",
+    companyName: "Initech",
+    kind: "job_change",
+  };
+  const POSTED_FOR = {
+    acme: { ...FROM_LINKEDIN.signal, companyDomain: "acme.example", companyName: "ACME Inc" },
+    initech: { ...FROM_LINKEDIN.signal, companyDomain: "initech.example", companyName: "Initech" },
+  } satisfies Record<string, LeadSeed["signal"]>;
+
+  interface EmailCase {
+    at: { kind: string; name: string };
+    company?: { domain: string | null; name: string | null };
+    elsewhere?: { domain: string; name: string };
+    email: string;
+    employer?: string | null;
+    is: string;
+    shows?: string;
+    signal?: LeadSeed["signal"];
+    typed?: string;
+  }
+
+  it.each<EmailCase>([
+    {
+      at: { kind: "company", name: "Acme" },
+      company: ACME,
+      email: "robin@mail.Acme.example",
+      is: "at the shown company",
+    },
+    {
+      at: { kind: "company", name: "Acme Labs, Inc." },
+      email: "robin@acme-labs.example",
+      employer: "Acme Labs, Inc.",
+      is: "at a domain named after the company, whose own one is unknown",
+    },
+    {
+      at: { kind: "company", name: "Acme" },
+      elsewhere: { domain: "getacme.example", name: "ACME Inc" },
+      email: "robin@getacme.example",
+      is: "at a domain that Huglead knows as the company's",
+    },
+    {
+      at: { kind: "company", name: "nameless.example" },
+      company: { domain: "nameless.example", name: null },
+      email: "robin@nameless.example",
+      employer: null,
+      is: "at a company without a name",
+    },
+    {
+      at: { kind: "company", name: "acme.example" },
+      email: "robin@acme.example",
+      employer: null,
+      is: "at the company somebody typed as a website",
+      typed: "acme.example",
+    },
+    {
+      at: { kind: "other_company", name: "globex.example" },
+      company: ACME,
+      email: "robin@globex.example",
+      is: "at a second job",
+    },
+    {
+      at: { kind: "other_company", name: "acme.example" },
+      email: "robin@acme.example",
+      employer: "Acme",
+      is: "at the job somebody just left",
+      shows: "Initech",
+      signal: HIRED,
+    },
+    {
+      at: { kind: "company", name: "initech.example" },
+      email: "robin@initech.example",
+      is: "at a new job that is only known by its website",
+      shows: "initech.example",
+      signal: { ...HIRED, companyName: null },
+    },
+    {
+      at: { kind: "other_company", name: "globex.example" },
+      company: ACME,
+      email: "robin@globex.example",
+      is: "at a second job, while somebody typed the company that was found",
+      typed: "Acme",
+    },
+    {
+      at: { kind: "other_company", name: "globex.example" },
+      email: "robin@globex.example",
+      is: "at a second job, while only the post tells the company's website",
+      signal: POSTED_FOR.acme,
+    },
+    {
+      at: { kind: "other_company", name: "globex.example" },
+      email: "robin@globex.example",
+      employer: null,
+      is: "at a second job, while somebody typed the company that the post names",
+      signal: POSTED_FOR.acme,
+      typed: "Acme",
+    },
+    {
+      at: { kind: "unconfirmed", name: "initech.example" },
+      email: "robin@initech.example",
+      is: "at the company a post names, while the lead shows another one",
+      signal: POSTED_FOR.initech,
+    },
+    {
+      at: { kind: "unconfirmed", name: "globex.example" },
+      email: "robin@globex.example",
+      is: "somewhere, while the post names another company than the lead shows",
+      signal: POSTED_FOR.initech,
+    },
+    {
+      at: { kind: "other_company", name: "Acme Group" },
+      company: { domain: "acmepay.example", name: "Acme Pay" },
+      elsewhere: { domain: "acme.example", name: "Acme Group" },
+      email: "robin@acme.example",
+      employer: "Acme Pay",
+      is: "at the parent company, which Huglead knows by name",
+    },
+    {
+      at: { kind: "other_company", name: "acmehealth.example" },
+      company: { domain: "acmepay.example", name: "Acme Pay" },
+      email: "robin@acmehealth.example",
+      employer: "Acme Pay",
+      is: "at a sister brand",
+    },
+    {
+      at: { kind: "unconfirmed", name: "globex.example" },
+      email: "robin@globex.example",
+      is: "somewhere, while the company's website is unknown",
+    },
+    {
+      at: { kind: "unconfirmed", name: "globex.example" },
+      email: "robin@globex.example",
+      employer: null,
+      is: "somewhere, while the company is unknown",
+    },
+    {
+      at: { kind: "mailbox", name: "gmail.com" },
+      company: ACME,
+      email: "Robin.Orbit@Gmail.com",
+      is: "at a mailbox provider",
+    },
+  ])("is told for one $is, in the panel and to assistants", async (known) => {
+    const { at, company, elsewhere, email, employer = "Acme", signal, typed = null } = known;
+    const { shows = typed ?? employer } = known;
+    const employed = company === undefined ? null : await prisma.company.create({ data: company });
+    await prisma.company.createMany({ data: elsewhere === undefined ? [] : [elsewhere] });
+    const lead = await seedLead(product, {
+      lead: { ...FROM_LINKEDIN.lead, editedCompany: typed },
+      person: {
+        ...FROM_LINKEDIN.person,
+        company: employer,
+        companyId: employed?.id ?? null,
+        email,
+      },
+      signal: signal ?? FROM_LINKEDIN.signal,
+    });
+
+    const shown = await read(lead);
+    expect(shown.contact).toMatchObject({ email, emailAt: at });
+    expect([shown.company, shown.role]).toEqual([shows, "Studio owner"]);
+    const access = {
+      organizationId: organization.organizationId,
+      role: "member" as const,
+      userId: organization.member.id,
+    };
+    await expect(getLeadTool.call(access, { lead_id: lead.id })).resolves.toMatchObject({
+      person: { email, email_at: at },
+    });
+
+    await expect(edit(lead, { email: TYPED.email })).resolves.toMatchObject({
+      contact: { email: TYPED.email, emailAt: null },
+    });
   });
 });
 
@@ -623,7 +812,7 @@ describe("details that change while the first messages are written (integration)
   it("leave every message there when the typed name is the one that was found", async () => {
     await seedTemplates(product);
     answerContact();
-    const lead = await seedLead(product, FROM_REDDIT);
+    const lead = await seedLead(product, FROM_X);
     await find(lead, { linkedinUrl: LINKEDIN_URL });
 
     const calls = await openWhile(lead, async () => edit(lead, { name: "Robin Orbit" }));
@@ -669,7 +858,7 @@ describe("details that change while the first messages are written (integration)
 
 it("searches with a company typed as a website, and remembers that nobody was found", async () => {
   const requests = answerNobody();
-  const lead = await seedLead(product, FROM_REDDIT);
+  const lead = await seedLead(product, FROM_FORUM);
 
   await expect(
     find(lead, { company: "https://www.quill.example/about", name: "Robin Quill" }),

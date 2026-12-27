@@ -147,7 +147,7 @@ test("finds a lead by source and search, steps through the list, changes its sta
     await test.step("adds the profile and the email of somebody Reddit doesn't show", async () => {
       await panel.getByRole("button", { name: "Add what you know" }).click();
       await panel.getByRole("textbox", { name: "LinkedIn or X profile" }).fill(READY_PROFILE);
-      await panel.getByRole("button", { name: "Only save" }).click();
+      await panel.getByRole("button", { exact: true, name: "Save" }).click();
       const profile = panel.getByRole("link", { name: "LinkedIn" });
       await expect(profile).toHaveAttribute("href", `https://${READY_PROFILE}`);
 

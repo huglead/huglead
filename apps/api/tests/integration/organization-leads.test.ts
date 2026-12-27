@@ -560,11 +560,12 @@ describe("one lead (integration)", () => {
           xUrl: null,
         },
         email: null,
+        emailAt: null,
         foundFrom: null,
         isCompanyOnly: false,
         suggestedProfileUrl: null,
       },
-      contactSearch: "needs_details",
+      contactSearch: "not_offered",
       draft: null,
       location: "Lisbon",
       profiles: {

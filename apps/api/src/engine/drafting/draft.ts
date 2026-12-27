@@ -1,10 +1,13 @@
 import {
+  MessageChannel,
   repositories,
   type LeadWithContext,
   type MessageTemplate,
   type Product,
   type SignalGradeWithSignal,
 } from "@huglead/db";
+import { emailAtOf } from "../enrichment/email-company.js";
+import { shownCompaniesOf } from "../lead-facts.js";
 import { leadChannels, type LeadChannel } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isEditedTemplate } from "./edited-template.js";
@@ -17,6 +20,7 @@ export interface MessageTask extends LeadChannel {
 
 export interface LeadDraft {
   grade: SignalGradeWithSignal | undefined;
+  isEmailElsewhere: boolean;
   lead: LeadWithContext;
   product: Product;
   tasks: MessageTask[];
@@ -62,6 +66,13 @@ export function messageTasks(
   });
 }
 
+async function hasEmailElsewhere(lead: LeadWithContext): Promise<boolean> {
+  const companies = await shownCompaniesOf([lead]);
+  const emailAt = await emailAtOf(lead, companies.get(lead.id));
+
+  return emailAt?.kind === "other_company";
+}
+
 export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
     repositories.product.findById(lead.productId),
@@ -75,10 +86,22 @@ export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | n
   }
 
   const grade = grades.find(({ signalId }) => signalId === lead.topSignalId);
-  return { grade, lead, product, tasks, templates };
+  const isEmailElsewhere = await hasEmailElsewhere(lead);
+
+  return { grade, isEmailElsewhere, lead, product, tasks, templates };
 }
 
-export async function saveDraft({ lead }: LeadDraft, written: WrittenMessages): Promise<void> {
+export async function saveDraft(
+  { isEmailElsewhere, lead }: LeadDraft,
+  written: WrittenMessages,
+): Promise<void> {
+  const { email } = MessageChannel;
+  const isBetterKnown = written.best !== null && written.best.channel !== email;
+
+  if (isEmailElsewhere && lead.channel === email && isBetterKnown) {
+    await repositories.lead.updateIfDraftUnchanged(lead, { channel: null, channelReason: null });
+  }
+
   await repositories.lead.saveMessages(lead, written);
 }
 

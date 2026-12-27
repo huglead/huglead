@@ -83,10 +83,12 @@ function toSample(
         kind: label.kind,
         whyNow: null,
       },
+      isEmailElsewhere: false,
       lead: {
         ...NOTHING_TYPED,
         contactPerson: null,
         editedName: signal.source === "web" ? null : "Robin Example",
+        messages: {},
         person: null,
         personKey: `signal:${signal.id}`,
         topSignal: {
