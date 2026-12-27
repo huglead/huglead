@@ -2,6 +2,7 @@ import { productLimits, targetLocations } from "@huglead/shared/constants";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
 import { isRegion, matchesPlace } from "../../../lib/targeting-labels";
 import type { ComboboxGrouping } from "../../combobox/ComboboxGroupedList";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { ChoiceField } from "../../forms/ChoiceField";
 
 const PLACE_GROUPING: ComboboxGrouping<string> = {
@@ -12,11 +13,11 @@ const PLACE_GROUPING: ComboboxGrouping<string> = {
   ],
 };
 
-interface TargetLocationsFieldProps {
+interface TargetLocationsFieldProps extends AutosaveSlots {
   targeting: TargetingForm;
 }
 
-export function TargetLocationsField({ targeting }: Readonly<TargetLocationsFieldProps>) {
+export function TargetLocationsField({ targeting, ...slots }: Readonly<TargetLocationsFieldProps>) {
   return (
     <ChoiceField
       addLabel="Add location"
@@ -28,9 +29,10 @@ export function TargetLocationsField({ targeting }: Readonly<TargetLocationsFiel
       maxItems={productLimits.targetLocations.MAX_ITEMS}
       onChange={(locations) => targeting.change({ targetLocations: locations })}
       options={targetLocations}
-      problem={targeting.problemOf("targetLocations")}
+      problem={targeting.problemOf?.("targetLocations")}
       readOnly={targeting.isReadOnly}
       searchLabel="Search countries and regions"
+      {...slots}
     />
   );
 }

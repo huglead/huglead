@@ -175,3 +175,49 @@ export function press(key: string): void {
     );
   });
 }
+
+// What a screen reader calls it.
+function labelText(element: HTMLElement): string | null {
+  const label = document.getElementById(element.getAttribute("aria-labelledby") ?? "");
+
+  if (label === null) {
+    return null;
+  }
+
+  const spoken = document.createElement("span");
+  spoken.innerHTML = label.innerHTML;
+  spoken.querySelectorAll("[aria-hidden]").forEach((hidden) => hidden.remove());
+
+  return spoken.textContent.trim();
+}
+
+export function groupNamed(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="group"]')].find(
+    (group) => labelText(group) === name,
+  );
+
+  if (found === undefined) {
+    throw new Error(`No group "${name}"`);
+  }
+
+  return found;
+}
+
+export function switchNamed(name: string): HTMLButtonElement {
+  const found = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
+    (toggle) => labelText(toggle) === name,
+  );
+
+  if (found === undefined) {
+    throw new Error(`No switch "${name}"`);
+  }
+
+  return found;
+}
+
+// What can be removed from the lists on the page, in order.
+export function removableNames(within: ParentNode = document): string[] {
+  return [...within.querySelectorAll("button[aria-label^='Remove ']")].map(
+    (button) => button.getAttribute("aria-label")?.replace("Remove ", "") ?? "",
+  );
+}

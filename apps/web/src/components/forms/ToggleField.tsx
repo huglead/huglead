@@ -3,10 +3,11 @@
 import { ToggleChip } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { toggledChoice } from "../../lib/choices";
+import type { AutosaveSlots } from "./AutosaveField";
 import { LabeledGroup } from "./LabeledGroup";
 import { ReadOnlyValues } from "./ReadOnlyValues";
 
-interface ToggleFieldProps<Choice extends string> {
+interface ToggleFieldProps<Choice extends string> extends AutosaveSlots {
   allLabel: string;
   chosen: readonly Choice[];
   label: ReactNode;
@@ -24,6 +25,7 @@ export function ToggleField<Choice extends string>({
   onChange,
   options,
   readOnly = false,
+  ...slots
 }: Readonly<ToggleFieldProps<Choice>>) {
   const pressed = new Set(chosen);
 
@@ -33,7 +35,7 @@ export function ToggleField<Choice extends string>({
   }
 
   return (
-    <LabeledGroup label={label}>
+    <LabeledGroup label={label} {...slots}>
       <div className="flex flex-wrap gap-2">
         <ToggleChip onClick={() => onChange([])} pressed={chosen.length === 0}>
           {allLabel}

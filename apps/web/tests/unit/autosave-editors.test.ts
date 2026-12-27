@@ -27,6 +27,19 @@ type Step =
   | { kind: "other field"; ms: number }
   | { kind: "wait"; ms: number };
 
+type SuggestionStep =
+  | Exclude<Step, { kind: "add" | "remove" }>
+  | { by: "me" | "them"; kind: "add" }
+  | { index: number; kind: "they remove" }
+  | { kind: "suggest" }
+  | { kind: "they clear" }
+  | { kind: "undo" };
+
+interface StoredChange {
+  stored: string[];
+  value: string[];
+}
+
 interface EditedList {
   // Empty means "All".
   hasAll: boolean;
@@ -70,6 +83,7 @@ function sleep(ms: number): Promise<unknown> {
 // first, and both take their time.
 function openList(waitMs: number | null, { hasAll, merge, start }: EditedList = KEYWORDS) {
   const editors = watchTwoEditors(start, hasAll);
+  const saves: StoredChange[] = [];
   const api = {
     answerMs: 0,
     isReading: false,
@@ -109,6 +123,7 @@ function openList(waitMs: number | null, { hasAll, merge, start }: EditedList = 
 
       const isStored = outcome === "ok" || outcome === "stored but lost";
       editors.save({ mine, stored, value });
+      saves.push({ stored, value });
       api.stored = isStored ? value : stored;
       await sleep(answerMs);
 
@@ -137,6 +152,7 @@ function openList(waitMs: number | null, { hasAll, merge, start }: EditedList = 
         render();
       }
     },
+    saves,
     // Fields of one page are saved one after another.
     saveOtherField: (ms: number) => {
       void inTurn(input.scope, async () => {
@@ -156,10 +172,9 @@ afterEach(() => {
 });
 
 const by = fc.constantFrom<"me" | "them">("me", "them");
-const step: fc.Arbitrary<Step> = fc.oneof(
-  fc.record({ by, kind: fc.constant("add" as const) }),
-  fc.record({ by, index: fc.nat({ max: 9 }), kind: fc.constant("remove" as const) }),
-  fc.constantFrom<Step>(
+const added = fc.record({ by, kind: fc.constant("add" as const) });
+const sharedStep = fc.oneof(
+  fc.constantFrom<Extract<Step, { kind: "clear" | "enter" | "leave" | "refresh" }>>(
     { kind: "clear" },
     { kind: "enter" },
     { kind: "leave" },
@@ -179,6 +194,18 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   }),
   fc.record({ kind: fc.constant("other field" as const), ms: fc.constantFrom(300, 5000) }),
   fc.record({ kind: fc.constant("wait" as const), ms: fc.constantFrom(0, 200, 500, 1000, 5000) }),
+);
+const step: fc.Arbitrary<Step> = fc.oneof(
+  added,
+  fc.record({ by, index: fc.nat({ max: 9 }), kind: fc.constant("remove" as const) }),
+  { arbitrary: sharedStep, weight: 6 },
+);
+const suggestionStep: fc.Arbitrary<SuggestionStep> = fc.oneof(
+  added,
+  fc.record({ index: fc.nat({ max: 3 }), kind: fc.constant("they remove" as const) }),
+  { arbitrary: fc.constant<SuggestionStep>({ kind: "suggest" }), weight: 2 },
+  fc.constantFrom<SuggestionStep>({ kind: "they clear" }, { kind: "undo" }),
+  { arbitrary: sharedStep, weight: 6 },
 );
 
 describe("a person and another editor who change the same list in any order", () => {
@@ -272,6 +299,157 @@ describe("a person and another editor who change the same list in any order", ()
       ),
       { numRuns: 1000 },
     );
+  });
+});
+
+describe("a suggestion", () => {
+  const SUGGESTED = "suggested";
+  const NOTHING_CHOSEN: EditedList = { ...INDUSTRIES, start: [] };
+  const isMine = (entry: string) => entry.startsWith("me ");
+
+  it("only ever goes into an empty list, and Undo only takes it out, in any order", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(suggestionStep, { maxLength: 30, size: "max" }), async (steps) => {
+        const page = openList(autosaveWait.choice, NOTHING_CHOSEN);
+        const { api, field, refresh, saves, shown } = page;
+        const phase = () => field.store.getState().suggestion;
+        const removed = new Set<string>();
+
+        for (const [index, taken] of steps.entries()) {
+          if (taken.kind === "add") {
+            const entry = `${taken.by} ${String(index)}`;
+
+            if (taken.by === "me") {
+              field.change([...shown(), entry]);
+            } else {
+              api.stored = [...api.stored, entry];
+            }
+          } else if (taken.kind === "they remove") {
+            api.stored = api.stored.toSpliced(taken.index, 1);
+          } else if (taken.kind === "they clear") {
+            api.stored = [];
+          } else if (taken.kind === "suggest") {
+            // The page asks for one only while it shows none.
+            if (phase() !== "taken") {
+              field.suggest([SUGGESTED], []);
+            }
+          } else if (taken.kind === "undo") {
+            if (phase() === "taken" || phase() === "waiting") {
+              field.fill([]);
+            }
+          } else if (taken.kind === "clear") {
+            shown().forEach((entry) => removed.add(entry));
+            field.change([]);
+          } else if (taken.kind === "enter") {
+            void field.flush();
+          } else if (taken.kind === "leave") {
+            field.leave();
+          } else if (taken.kind === "refresh") {
+            refresh();
+          } else if (taken.kind === "next save") {
+            api.answerMs = taken.answerMs;
+            api.outcome = taken.outcome;
+            api.readMs = taken.readMs;
+          } else if (taken.kind === "other field") {
+            page.saveOtherField(taken.ms);
+          } else {
+            await wait(taken.ms);
+          }
+        }
+
+        api.outcome = "ok";
+        field.leave();
+        await wait(LONG);
+        field.leave();
+        await wait(LONG);
+
+        // What I add to a suggestion on my screen makes the whole list my choice.
+        for (const { stored, value } of saves.filter((save) => !save.value.some(isMine))) {
+          const kept = stored.filter((entry) => entry !== SUGGESTED && !removed.has(entry));
+
+          if (value.includes(SUGGESTED) && !stored.includes(SUGGESTED)) {
+            expect(stored).toEqual([]);
+            expect(value).toEqual([SUGGESTED]);
+          } else {
+            expect(value).toEqual(expect.arrayContaining(kept));
+            expect(stored).toEqual(expect.arrayContaining(value));
+          }
+        }
+
+        api.stored = [...api.stored, "the last one"];
+        refresh();
+        expect(shown()).toEqual(api.stored);
+        expect(page.view()).toMatchObject({ error: null, isUnsaved: false, status: "idle" });
+        leavePage();
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it("does not come along with what I add to it while others turn out to be first", async () => {
+    const page = openList(autosaveWait.choice, NOTHING_CHOSEN);
+    page.api.readMs = 300;
+    page.field.suggest([SUGGESTED], []);
+    await wait(0);
+    expect(page.shown()).toEqual([SUGGESTED]);
+
+    page.api.stored = ["theirs"];
+    page.field.change([SUGGESTED, "mine"]);
+    await wait(LONG);
+
+    expect(page.api.stored).toEqual(["theirs", "mine"]);
+    expect(page.shown()).toEqual(["theirs", "mine"]);
+  });
+
+  it("does not go in when theirs turn up while my own All is being saved", async () => {
+    const page = openList(autosaveWait.choice, INDUSTRIES);
+    page.api.readMs = 300;
+    page.field.change([]);
+    page.field.leave();
+    page.field.suggest([SUGGESTED], []);
+    page.api.stored = ["theirs"];
+    await wait(LONG);
+
+    expect(page.api.stored).toEqual(["theirs"]);
+    expect(page.shown()).toEqual(["theirs"]);
+    expect(page.field.store.getState().suggestion).toBe("declined");
+  });
+
+  it("does not go in once I left the page, while my own All was still being saved", async () => {
+    const page = openList(autosaveWait.choice, INDUSTRIES);
+    page.api.readMs = 300;
+    page.field.change([]);
+    page.field.leave();
+    page.field.suggest([SUGGESTED], []);
+    leavePage();
+    await wait(LONG);
+
+    expect(page.api.stored).toEqual([]);
+  });
+
+  it("is theirs when they stored the same first, so that Undo does not take it out", async () => {
+    const page = openList(autosaveWait.choice, NOTHING_CHOSEN);
+    page.api.stored = [SUGGESTED];
+
+    page.field.suggest([SUGGESTED], []);
+    await wait(LONG);
+
+    expect(page.saves).toEqual([]);
+    expect(page.field.store.getState().suggestion).toBe("declined");
+  });
+
+  it("can still be taken out when it was stored without an answer", async () => {
+    const page = openList(autosaveWait.choice, NOTHING_CHOSEN);
+    page.api.outcome = "stored but lost";
+    page.field.suggest([SUGGESTED], []);
+    await wait(LONG);
+    expect(page.view().error).toBe(FAILURE);
+
+    page.field.leave();
+    await wait(LONG);
+
+    expect(page.view().error).toBeNull();
+    expect(page.field.store.getState().suggestion).toBe("taken");
   });
 });
 

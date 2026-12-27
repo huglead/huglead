@@ -1,4 +1,4 @@
-import { time } from "@huglead/shared/constants";
+import { targetingWait, time } from "@huglead/shared/constants";
 
 export const engineConstants = {
   defaultIntervalMinutes: { reddit: 180, x: 180, linkedin: 1440, web: 1440 },
@@ -86,8 +86,8 @@ export const engineConstants = {
   targetingChanges: {
     appliedForMs: time.ONE_YEAR,
     expiresMs: time.FIFTEEN_MINUTES,
-    longestWaitMs: time.TEN_MINUTES,
-    quietMs: time.TWO_MINUTES,
+    longestWaitMs: targetingWait.LONGEST_MS,
+    quietMs: targetingWait.QUIET_MS,
   },
   lowGradeRetentionMs: time.THIRTY_DAYS,
   cleanupBatchSize: 500,

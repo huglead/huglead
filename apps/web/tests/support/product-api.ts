@@ -44,6 +44,8 @@ export function refusal(message: string): Response {
 export function createProductApi(
   product: ProductDto | null,
   answers: Readonly<Record<string, Answer>>,
+  // How long a save takes to arrive. What others store until then is there first.
+  saveMs = 0,
 ) {
   const calls: ProductCall[] = [];
   const reads = { count: 0 };
@@ -62,6 +64,10 @@ export function createProductApi(
       reads.count += 1;
     } else {
       calls.push({ body, name });
+    }
+
+    if (name === SAVE && saveMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, saveMs));
     }
 
     const answer = answers[name] ?? (name === READ ? () => Promise.resolve(stored) : undefined);

@@ -8,7 +8,7 @@ import { CompanyProfileForm } from "../../src/components/organizations/profile/C
 import { TargetingPageForm } from "../../src/components/organizations/targeting/TargetingPageForm";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, inputNamed, mount, press, typeInto, unmountAll } from "../support/dom";
+import { inputNamed, mount, press, typeInto, unmountAll } from "../support/dom";
 import { createProductApi, ORGANIZATION_ID, storeChanges } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
@@ -18,6 +18,7 @@ vi.mock("../../src/env/client", () => ({
 
 // The page hears of a change with the next poll, and React shows it right after.
 const POLL_MS = 5 * time.ONE_SECOND + 1;
+const HALF_SECOND_MS = time.ONE_SECOND / 2;
 
 const ORGANIZATION: OrganizationDto = {
   accessState: "normal",
@@ -52,7 +53,8 @@ function openPage(form: SettingsForm = TargetingPageForm, product: ProductDto = 
   let { status } = product;
   const api = createProductApi(product, {
     "GET product": (_body, _search, stored) => Promise.resolve({ ...stored, status }),
-    "PATCH product": storeChanges,
+    "PATCH product": (body, search, stored) =>
+      storeChanges(body, search, stored === null ? null : { ...stored, status }),
   });
   const page = createElement(ActiveOrganizationProvider, {
     children: createElement(ProductSettingsPage, {
@@ -117,18 +119,20 @@ describe("a settings page that somebody else edits too", () => {
     expect(titles()).toEqual(["Chef", "Baker"]);
   });
 
-  it("keeps an unsaved edit on screen while a website is being read, and nothing else", async () => {
+  it("keeps an edit on screen while a website is being read until it is saved", async () => {
     const api = openPage();
+    await wait(POLL_MS - HALF_SECOND_MS);
     typeInto(inputNamed("Add job title"), "Baker");
     press("Enter");
 
     api.startBuild();
-    await wait(POLL_MS);
+    await wait(HALF_SECOND_MS);
     expect(titles()).toEqual(["Owner", "Baker"]);
+    expect(api.saves()).toEqual([]);
 
-    click(buttonNamed("Remove Baker"));
+    await wait(HALF_SECOND_MS);
     await wait(0);
-    expect(titles()).toEqual([]);
+    expect(api.saves()).toEqual([{ targetTitles: ["Owner", "Baker"] }]);
     expect(document.querySelector('input[aria-label="Add job title"]')).toBeNull();
   });
 

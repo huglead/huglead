@@ -11,6 +11,7 @@ import {
   type AutosaveCheck,
   type AutosavePhase,
   type FieldSaverInput,
+  type SuggestionPhase,
 } from "../lib/autosave";
 import { useFieldArea, type FieldArea } from "./useFieldArea";
 
@@ -27,6 +28,8 @@ export interface Autosave<T> {
   // Saves a value that nobody typed, such as one to go back to. `isHeld` is for one that was asked
   // for while the field was held.
   fill: (value: T, isHeld?: boolean) => void;
+  // Saves now, and resolves to whether everything is stored. Works also once the page is gone.
+  finish: () => Promise<boolean>;
   // For Enter: saves now, with the user still in the field.
   flush: () => void;
   // Whether there is a value that waits for `submit`.
@@ -36,6 +39,9 @@ export interface Autosave<T> {
   retry: (() => void) | null;
   status: AutosavePhase;
   submit: () => void;
+  // Saves a value that nobody chose, only while there is nothing but `empty`, here and stored.
+  suggest: (value: T, empty: T) => void;
+  suggestion: SuggestionPhase;
   value: T;
 }
 
@@ -69,12 +75,15 @@ export function useAutosave<T>({ page, ...rest }: UseAutosaveInput<T>): Autosave
     change: (value, waitMs) => field.change(value, waitMs),
     error,
     fill: (value, isHeldNow) => field.fill(value, isHeldNow),
+    finish: () => field.finish(),
     flush,
     isHeld,
     isOvertaken,
     retry: isFailed ? flush : null,
     status,
     submit: () => field.submit(),
+    suggest: (value, empty) => field.suggest(value, empty),
+    suggestion: state.suggestion,
     value: state.draft,
   };
 }

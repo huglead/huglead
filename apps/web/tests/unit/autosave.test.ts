@@ -14,6 +14,10 @@ import {
   finishSaves,
   hasUnfinishedSaves,
   hasUnsavedChanges,
+  isAskingToLeave,
+  leaveOnceSure,
+  leavePage,
+  stayOnPage,
   unsavedChangesStore,
 } from "../../src/lib/unsaved-changes";
 
@@ -76,8 +80,8 @@ function openField({
     waitMs,
   };
   const field = new FieldSaver(input);
-  const leavePage = field.open();
-  leaves.push(leavePage);
+  const close = field.open();
+  leaves.push(close);
 
   return {
     change: (value: string, ownWaitMs?: number | null) => field.change(value, ownWaitMs),
@@ -88,7 +92,7 @@ function openField({
       field.update(input);
     },
     leave: () => field.leave(),
-    leavePage,
+    leavePage: close,
     onFailedAfterLeaving,
     // Others stored something, or nothing, and with it the reason to hold a value is gone.
     release: (stored = savedValue) => {
@@ -1013,11 +1017,63 @@ describe("leaving the page", () => {
     await request(0).fail(REFUSED);
 
     await turnTab("hidden");
-    field.leavePage();
+    leaveOnceSure(field.leavePage);
+    leavePage();
     await wait(LONG);
 
     expect(sent()).toEqual(["b"]);
     expect(isUnfinished()).toBe(false);
+    expect(field.onFailedAfterLeaving).not.toHaveBeenCalled();
+  });
+
+  it("sends a value again that failed after the click on a link, and reports a second failure", async () => {
+    const field = openField();
+    field.change("b");
+    leaveOnceSure(() => void field.enter());
+    await wait(0);
+    await request(0).fail(REFUSED);
+    expect(field.view().error).toBe(FAILURE);
+
+    field.leavePage();
+    await wait(0);
+    expect(sent()).toEqual(["b", "b"]);
+    expect(field.onFailedAfterLeaving).not.toHaveBeenCalled();
+    await request(1).fail(REFUSED);
+
+    expect(field.onFailedAfterLeaving).toHaveBeenCalledOnce();
+  });
+
+  it("does not take the question away by trying again while it is open", async () => {
+    const field = openField();
+    const open = vi.fn<() => void>();
+    field.change("b");
+    void field.enter();
+    await wait(0);
+    await request(0).fail(REFUSED);
+
+    // The question takes the focus out of the field.
+    leaveOnceSure(open);
+    field.leave();
+    await wait(0);
+    expect(sent()).toEqual(["b"]);
+    expect(isAskingToLeave(unsavedChangesStore.getState())).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+
+    stayOnPage();
+    field.leave();
+    await wait(0);
+    expect(sent()).toEqual(["b", "b"]);
+  });
+
+  it("reports a value that can't be saved when nobody was asked about it", async () => {
+    const field = openField();
+    field.change(" ");
+
+    field.leavePage();
+    await wait(LONG);
+
+    expect(sent()).toEqual([]);
+    expect(field.onFailedAfterLeaving).toHaveBeenCalledOnce();
   });
 
   it("lets the caller finish every save first", async () => {

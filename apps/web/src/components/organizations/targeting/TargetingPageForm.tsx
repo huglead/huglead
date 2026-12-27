@@ -1,86 +1,97 @@
 "use client";
 
-import { useTargetingSettings } from "../../../hooks/useTargetingSettings";
-import { useTargetingSuggestion } from "../../../hooks/useTargetingSuggestion";
-import { hasTargets, storedTargeting, targetFields } from "../../../lib/targeting-draft";
+import { routes } from "@huglead/shared/constants";
+import { useSuggestedTargets } from "../../../hooks/useSuggestedTargets";
+import { useTargetingField, useTypedTargetingField } from "../../../hooks/useTargetingField";
 import { isProfileWritten } from "../../../lib/targeting-suggestion";
+import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../../account/AccountSection";
+import { AutosaveField } from "../../forms/AutosaveField";
+import { ProductSettingsFields } from "../product/ProductSettingsForm";
 import type { ProductSection } from "../product/ProductSettingsPage";
 import { ExclusionsField } from "./ExclusionsField";
 import { TargetCompanySizesField } from "./TargetCompanySizesField";
 import { TargetCompanyTypesField } from "./TargetCompanyTypesField";
 import { TargetIndustriesField } from "./TargetIndustriesField";
-import { TargetingFormFrame } from "./TargetingFormFrame";
 import { TargetingSuggestionPanel } from "./TargetingSuggestionPanel";
 import { TargetLocationsField } from "./TargetLocationsField";
 import { TargetTitlesField } from "./TargetTitlesField";
 
-const FIELDS = [...targetFields, "exclusions"] as const;
-
-export function TargetingPageForm(section: Readonly<ProductSection>) {
-  const { canManage, isLapsed, organizationId, product } = section;
-  const {
-    data: answer,
-    isError,
-    isPending: isAsking,
-    mutate,
-  } = useTargetingSuggestion(organizationId);
-
-  const settings = useTargetingSettings({ ...section, fields: FIELDS });
-  const { targeting } = settings;
-  const { isSaving, suggest, undoSuggestion, values } = targeting;
-  const isFirstChoice = !hasTargets(storedTargeting(product));
-  const isPanelNeeded = isAsking || undoSuggestion !== null || !hasTargets(values);
-  const refusal = answer?.status === "refused" ? answer.reason : isError ? "unavailable" : null;
-
-  const handleAsk = () => {
-    if (!isAsking && !isSaving) {
-      mutate(undefined, {
-        onSuccess: (suggestion) => {
-          if (suggestion.status === "written") {
-            suggest(suggestion.targets);
-          }
-        },
-      });
-    }
+export function TargetingPageForm({
+  canManage,
+  isLapsed,
+  organizationId,
+  product,
+}: Readonly<ProductSection>) {
+  const { slug } = useActiveOrganization();
+  const shared = {
+    canManage,
+    organizationId,
+    page: { href: routes.organizationTargeting(slug), name: "Targeting" },
+    product,
   };
+  const titles = useTypedTargetingField({ ...shared, field: "targetTitles" });
+  const industries = useTargetingField({ ...shared, field: "targetIndustries" });
+  const locations = useTargetingField({ ...shared, field: "targetLocations" });
+  const types = useTargetingField({ ...shared, field: "targetCompanyTypes" });
+  const sizes = useTargetingField({ ...shared, field: "targetCompanySizes" });
+  const exclusions = useTypedTargetingField({ ...shared, field: "exclusions" });
+  const suggestion = useSuggestedTargets(organizationId, {
+    targetTitles: titles.autosave,
+    targetIndustries: industries.autosave,
+    targetLocations: locations.autosave,
+    targetCompanyTypes: types.autosave,
+    targetCompanySizes: sizes.autosave,
+  });
 
   return (
     <>
-      {canManage && !isLapsed && isFirstChoice && isPanelNeeded ? (
+      {canManage && !isLapsed && suggestion.isNeeded ? (
         <TargetingSuggestionPanel
-          isAsking={isAsking}
+          isAsking={suggestion.isAsking}
           isProfileWritten={isProfileWritten(product)}
-          isSaving={isSaving}
-          onAsk={handleAsk}
-          onUndo={undoSuggestion}
-          refusal={refusal}
+          note={suggestion.note}
+          onAsk={suggestion.ask}
+          onUndo={suggestion.undo}
+          refusal={suggestion.refusal}
         />
       ) : null}
 
-      <TargetingFormFrame canManage={canManage} isLocked={isAsking} settings={settings}>
+      <ProductSettingsFields canManage={canManage} isLocked={suggestion.isAsking}>
         <AccountSection
           description="Similar titles count too, so a few are enough."
           title="Who to look for"
         >
-          <TargetTitlesField targeting={targeting} />
-          <TargetIndustriesField targeting={targeting} />
-          <TargetLocationsField targeting={targeting} />
+          <AutosaveField autosave={titles.autosave}>
+            {(slots) => <TargetTitlesField targeting={titles.targeting} {...slots} />}
+          </AutosaveField>
+          <AutosaveField autosave={industries.autosave}>
+            {(slots) => <TargetIndustriesField targeting={industries.targeting} {...slots} />}
+          </AutosaveField>
+          <AutosaveField autosave={locations.autosave}>
+            {(slots) => <TargetLocationsField targeting={locations.targeting} {...slots} />}
+          </AutosaveField>
         </AccountSection>
         <AccountSection
           description="Leave a group on All when it doesn't matter."
           title="Companies"
         >
-          <TargetCompanyTypesField targeting={targeting} />
-          <TargetCompanySizesField targeting={targeting} />
+          <AutosaveField autosave={types.autosave}>
+            {(slots) => <TargetCompanyTypesField targeting={types.targeting} {...slots} />}
+          </AutosaveField>
+          <AutosaveField autosave={sizes.autosave}>
+            {(slots) => <TargetCompanySizesField targeting={sizes.targeting} {...slots} />}
+          </AutosaveField>
         </AccountSection>
         <AccountSection
           description="Posts and people that mention these are skipped."
           title="Who to skip"
         >
-          <ExclusionsField targeting={targeting} />
+          <AutosaveField autosave={exclusions.autosave}>
+            {(slots) => <ExclusionsField targeting={exclusions.targeting} {...slots} />}
+          </AutosaveField>
         </AccountSection>
-      </TargetingFormFrame>
+      </ProductSettingsFields>
     </>
   );
 }

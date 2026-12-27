@@ -8,6 +8,7 @@ import { withChoice } from "../../lib/choices";
 import type { ComboboxGrouping } from "../combobox/ComboboxGroupedList";
 import { ComboboxMatch } from "../combobox/ComboboxMatch";
 import { ComboboxResults } from "../combobox/ComboboxResults";
+import type { AutosaveSlots } from "./AutosaveField";
 import type { FieldProblem } from "./FieldStatus";
 import { LabeledGroup } from "./LabeledGroup";
 import { ReadOnlyValues } from "./ReadOnlyValues";
@@ -15,7 +16,7 @@ import { ValueChips } from "./ValueChips";
 
 const POPUP_MIN_WIDTH = 288;
 
-interface ChoiceFieldProps<Choice extends string> {
+interface ChoiceFieldProps<Choice extends string> extends AutosaveSlots {
   addLabel: string;
   allLabel: string;
   chosen: readonly Choice[];
@@ -51,11 +52,14 @@ export function ChoiceField<Choice extends string>({
   problem = null,
   readOnly = false,
   searchLabel,
+  ...slots
 }: Readonly<ChoiceFieldProps<Choice>>) {
   const fullNoteId = useId();
   const allRef = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState("");
   const isFull = chosen.length >= maxItems;
+  const isExplained =
+    problem !== null || (slots.error !== undefined && slots.errorAction === undefined);
   const open = useMemo(() => {
     const taken = new Set(chosen);
     return options.filter((option) => !taken.has(option));
@@ -87,7 +91,7 @@ export function ChoiceField<Choice extends string>({
   }
 
   return (
-    <LabeledGroup label={label}>
+    <LabeledGroup label={label} {...slots}>
       <ValueChips
         after={
           <Button
@@ -128,7 +132,7 @@ export function ChoiceField<Choice extends string>({
       />
       {isFull ? (
         <Text
-          className={cn(problem === null ? "text-dense/4.5 text-fg-muted" : "sr-only")}
+          className={cn(isExplained ? "sr-only" : "text-dense/4.5 text-fg-muted")}
           id={fullNoteId}
         >
           {maxItems} is the most you can add. Remove one to add another.

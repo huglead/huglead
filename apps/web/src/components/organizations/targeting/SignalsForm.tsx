@@ -1,24 +1,37 @@
 "use client";
 
-import { useTargetingSettings } from "../../../hooks/useTargetingSettings";
+import { routes } from "@huglead/shared/constants";
+import { useTargetingField } from "../../../hooks/useTargetingField";
+import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
+import { AutosaveField } from "../../forms/AutosaveField";
+import { ProductSettingsFields } from "../product/ProductSettingsForm";
 import type { ProductSection } from "../product/ProductSettingsPage";
 import { SignalsField } from "./SignalsField";
 import { SingleFieldSection } from "./SingleFieldSection";
-import { TargetingFormFrame } from "./TargetingFormFrame";
 
-const FIELDS = ["trackedEvents"] as const;
-
-export function SignalsForm(section: Readonly<ProductSection>) {
-  const settings = useTargetingSettings({ ...section, fields: FIELDS });
+export function SignalsForm({ canManage, organizationId, product }: Readonly<ProductSection>) {
+  const { slug } = useActiveOrganization();
+  const { autosave, targeting } = useTargetingField({
+    canManage,
+    field: "trackedEvents",
+    organizationId,
+    page: { href: routes.organizationSignals(slug), name: "Signals" },
+    product,
+  });
 
   return (
-    <TargetingFormFrame canManage={section.canManage} settings={settings}>
-      <SingleFieldSection
-        description="Huglead always looks for posts from people who need what you sell. These add to that. Switching one off stops its searches."
-        title="Buying moments"
-      >
-        <SignalsField targeting={settings.targeting} />
-      </SingleFieldSection>
-    </TargetingFormFrame>
+    <ProductSettingsFields canManage={canManage}>
+      <AutosaveField autosave={autosave}>
+        {({ status, ...slots }) => (
+          <SingleFieldSection
+            description="Huglead always looks for posts from people who need what you sell. These add to that. Switching one off stops its searches."
+            status={status}
+            title="Buying moments"
+          >
+            <SignalsField targeting={targeting} {...slots} />
+          </SingleFieldSection>
+        )}
+      </AutosaveField>
+    </ProductSettingsFields>
   );
 }

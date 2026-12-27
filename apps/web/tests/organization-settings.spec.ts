@@ -7,6 +7,7 @@ import {
 import type { APIRequestContext, BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test, webOrigin } from "./fixtures";
 import { PNG_1X1, stubCdnLogos, stubR2Storage } from "./support/attachments";
+import { expectAutosaved } from "./support/autosave";
 import {
   addColleague,
   removeColleague,
@@ -576,7 +577,7 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("a first targeting starts from a suggestion, and stays unsaved until Save", async ({
+  test("a first targeting starts from a suggestion, can be undone, and every change saves itself", async ({
     apiRequest,
     page,
   }) => {
@@ -588,7 +589,9 @@ test.describe("Organization settings page (authenticated)", () => {
       page.getByRole("heading", { exact: true, level: 1, name });
     const removeButton = (name: string) =>
       main.getByRole("button", { exact: true, name: `Remove ${name}` });
-    const saved = page.getByText("Saved", { exact: true });
+    const suggest = main.getByRole("button", { exact: true, name: "Suggest from my profile" });
+    const stored = (message: string) =>
+      expect.poll(() => productOf(apiRequest, organizationId), message);
     const draft = {
       targetCompanySizes: ["1-10"],
       targetCompanyTypes: [],
@@ -613,25 +616,31 @@ test.describe("Organization settings page (authenticated)", () => {
         await openSection("Targeting");
         await expect(pageHeading("Targeting")).toBeVisible();
         await expect(main.getByLabel("Add job title", { exact: true })).toBeVisible();
-        await expect(organizationSaveButton(page)).toBeDisabled();
+        await expect(organizationSaveButton(page), "Targeting saves itself").toHaveCount(0);
         expect(await productOf(apiRequest, organizationId)).toEqual(before);
       });
 
-      await test.step("the owner takes a suggestion, and leaving asks first", async () => {
-        await main.getByRole("button", { exact: true, name: "Suggest from my profile" }).click();
+      await test.step("the owner takes a suggestion, and takes it back", async () => {
+        const before = await productOf(apiRequest, organizationId);
+        await suggest.click();
         await expect(removeButton("Studio owner")).toBeVisible();
-        await expect(main.getByText("New leads have to fit.", { exact: true })).toBeVisible();
-        await openSection("Competitors");
-        await leaveDialog(page).getByRole("button", { exact: true, name: "Stay" }).click();
-        await expect(removeButton("Studio owner")).toBeVisible();
+        await expect(
+          main.getByText("Suggested from your profile and saved.", { exact: true }),
+        ).toBeVisible();
+        await stored("the suggestion should be stored by itself").toMatchObject(draft);
+        await main.getByRole("button", { exact: true, name: "Undo" }).click();
+        await expect(removeButton("Studio owner")).toHaveCount(0);
+        await stored("Undo should be stored too").toEqual(before);
       });
 
-      await test.step("the owner types another title, and saves without adding it", async () => {
+      await test.step("the owner takes it again, types another title, and opens another page at once", async () => {
+        await suggest.click();
+        await expect(removeButton("Studio owner")).toBeVisible();
         await main.getByLabel("Add job title", { exact: true }).fill("Art director");
-        await organizationSaveButton(page).click();
-        await expect(saved).toBeVisible();
-        await expect(organizationSaveButton(page)).toBeDisabled();
-        await expect(productOf(apiRequest, organizationId)).resolves.toMatchObject({
+        await openSection("Signals");
+        await expect(pageHeading("Signals")).toBeVisible();
+        await expect(leaveDialog(page)).toHaveCount(0);
+        await stored("nothing of it should be lost").toMatchObject({
           ...draft,
           targetTitles: ["Studio owner", "Art director"],
           trackedEvents: defaultTrackedEvents,
@@ -639,22 +648,35 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner switches on a buying moment", async () => {
-        await openSection("Signals");
-        await expect(pageHeading("Signals")).toBeVisible();
         const newJob = main.getByRole("switch", { exact: true, name: "New job" });
         await expect(newJob).not.toBeChecked();
         await main.getByText("New job", { exact: true }).click();
         await expect(newJob).toBeChecked();
-        await organizationSaveButton(page).click();
-        await expect(organizationSaveButton(page)).toBeDisabled();
+        await expectAutosaved(main);
         await expect(productOf(apiRequest, organizationId)).resolves.toMatchObject({
           trackedEvents: ["job_change", "funding"],
         });
       });
 
-      await test.step("the owner looks at the competitors, and goes back to the leads", async () => {
+      await test.step("the owner adds a competitor that can't be watched, and is told after a reload", async () => {
         await openSection("Competitors");
         await expect(pageHeading("Competitors")).toBeVisible();
+        await main.getByRole("button", { exact: true, name: "Add competitor" }).click();
+        const dialog = page.getByRole("dialog", { exact: true, name: "Add a competitor" });
+        await dialog.getByLabel("Name", { exact: true }).fill("Initech");
+        await dialog.getByRole("button", { exact: true, name: "Add" }).click();
+        await expect(removeButton("Initech")).toBeVisible();
+        await stored("the competitor should be stored by itself").toMatchObject({
+          competitors: [{ name: "Initech" }],
+        });
+        await page.reload();
+        await main
+          .getByRole("button", { exact: true, name: "About Competitors, needs attention" })
+          .click();
+        await expect(page.getByText("Huglead can't watch: Initech.")).toBeVisible();
+      });
+
+      await test.step("the owner goes back to the leads", async () => {
         await openSection("Leads");
         await expectLeadsPage(page);
       });
@@ -903,10 +925,6 @@ test.describe("Organization settings page (member)", () => {
         await expect(page.getByRole("heading", { level: 1, name: "Targeting" })).toBeVisible();
         await expect(main.getByText("Studio owner", { exact: true })).toBeVisible();
         await expect(main.getByLabel("Add job title", { exact: true })).toHaveCount(0);
-        await expect(
-          main.getByRole("button", { name: "Save", exact: true }),
-          "a member should get no Save",
-        ).toHaveCount(0);
       });
     } finally {
       await mateContext?.close();

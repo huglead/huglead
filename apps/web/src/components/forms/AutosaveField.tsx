@@ -9,6 +9,7 @@ import { AutosaveStatus } from "./AutosaveStatus";
 // What a field shows about its own save, and `ref` for the control that takes the focus.
 export interface AutosaveSlots {
   error?: string;
+  // Only for a save that failed. Without it, `error` says what is wrong with the value.
   errorAction?: ReactNode;
   ref?: (control: HTMLElement | null) => void;
   status?: ReactNode;
@@ -28,7 +29,10 @@ export function AutosaveField({ autosave, children }: Readonly<AutosaveFieldProp
     <div {...area}>
       {children({
         error: error ?? undefined,
-        errorAction: <AutosaveRetry autosave={autosave} fieldRef={controlRef} />,
+        errorAction:
+          autosave.retry === null ? undefined : (
+            <AutosaveRetry autosave={autosave} fieldRef={controlRef} />
+          ),
         ref: (control) => {
           controlRef.current = control;
         },

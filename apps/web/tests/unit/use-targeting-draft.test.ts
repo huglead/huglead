@@ -2,7 +2,7 @@
 import { UpdateProductBodySchema, type UpdateProductBody } from "@huglead/shared/validators";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useTargetingDraft, type TargetingForm } from "../../src/hooks/useTargetingDraft";
+import { useTargetingDraft, type TargetingDraftForm } from "../../src/hooks/useTargetingDraft";
 import { targetingFields, type Targeting } from "../../src/lib/targeting-draft";
 import { mount, unmountAll } from "../support/dom";
 import {
@@ -29,7 +29,7 @@ function rival(name: string) {
 
 const PRODUCT = productFixture({ status: "ready", targetTitles: ["Owner"] });
 
-let form: TargetingForm;
+let form: TargetingDraftForm;
 
 function Form() {
   form = useTargetingDraft({ organizationId: ORGANIZATION_ID, product: useStoredProduct() });

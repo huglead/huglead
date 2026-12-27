@@ -1,12 +1,16 @@
 import { companyTypes } from "@huglead/shared/constants";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { ToggleField } from "../../forms/ToggleField";
 
-interface TargetCompanyTypesFieldProps {
+interface TargetCompanyTypesFieldProps extends AutosaveSlots {
   targeting: TargetingForm;
 }
 
-export function TargetCompanyTypesField({ targeting }: Readonly<TargetCompanyTypesFieldProps>) {
+export function TargetCompanyTypesField({
+  targeting,
+  ...slots
+}: Readonly<TargetCompanyTypesFieldProps>) {
   return (
     <ToggleField
       allLabel="All types"
@@ -15,6 +19,7 @@ export function TargetCompanyTypesField({ targeting }: Readonly<TargetCompanyTyp
       onChange={(targetCompanyTypes) => targeting.change({ targetCompanyTypes })}
       options={companyTypes}
       readOnly={targeting.isReadOnly}
+      {...slots}
     />
   );
 }

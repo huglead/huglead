@@ -4,20 +4,21 @@ import { cn, Switch, Text } from "@huglead/ui";
 import { useId } from "react";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
 import { buyingEvents, buyingMoments, toggledEvent } from "../../../lib/buying-moments";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { LabeledGroup } from "../../forms/LabeledGroup";
 import { buyingEventIcons } from "../../signals/signal-icons";
 
-interface SignalsFieldProps {
+interface SignalsFieldProps extends AutosaveSlots {
   targeting: TargetingForm;
 }
 
-export function SignalsField({ targeting }: Readonly<SignalsFieldProps>) {
+export function SignalsField({ targeting, ...slots }: Readonly<SignalsFieldProps>) {
   const id = useId();
   const { isReadOnly, values } = targeting;
   const { trackedEvents } = values;
 
   return (
-    <LabeledGroup label="Buying moments">
+    <LabeledGroup label="Buying moments" {...slots}>
       <ul className="flex flex-col divide-y divide-border">
         {buyingEvents.map((event) => {
           const { description, label } = buyingMoments[event];

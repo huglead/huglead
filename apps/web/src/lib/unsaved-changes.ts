@@ -28,6 +28,10 @@ export function hasUnsavedChanges({ forms, isReleased }: UnsavedChangesState): b
   return forms > 0 && !isReleased;
 }
 
+export function hasAgreedToLeave({ isReleased }: UnsavedChangesState): boolean {
+  return isReleased;
+}
+
 export function hasUnfinishedSaves({ saves }: UnsavedChangesState): boolean {
   return saves.length > 0;
 }

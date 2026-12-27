@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   draftedTargeting,
   EMPTY_TARGETING_DRAFT,
-  hasTypedText,
   storedTargeting,
   targetingChanges,
   targetingFields,
@@ -11,9 +10,7 @@ import {
   withChanges,
   withoutFields,
   withoutSaved,
-  withoutSuggestion,
   withoutUnchanged,
-  withSuggestion,
   type Targeting,
   type TargetingDraft,
 } from "../../src/lib/targeting-draft";
@@ -201,65 +198,6 @@ describe("targetingProblem", () => {
   });
 });
 
-describe("hasTypedText", () => {
-  it("counts text that was not added yet, in the asked fields only", () => {
-    const draft: TargetingDraft = {
-      ...EMPTY_TARGETING_DRAFT,
-      typed: { keywords: "cafe", targetTitles: " " },
-      values: {},
-    };
-
-    expect(hasTypedText(draft, ["trackedEvents", "keywords"])).toBe(true);
-    expect(hasTypedText(draft, ["targetTitles", "exclusions", "targetIndustries"])).toBe(false);
-  });
-});
-
-describe("a suggestion in the draft", () => {
-  const held: TargetingDraft = {
-    ...EMPTY_TARGETING_DRAFT,
-    typed: { exclusions: "Stud" },
-    values: { exclusions: ["Agencies"], targetTitles: ["Owner"] },
-  };
-  const suggested = withSuggestion(
-    held,
-    { targetIndustries: ["Design"], targetTitles: ["Chef"] },
-    STORED,
-  );
-
-  it("replaces the targets, and gives back what they replaced", () => {
-    expect(suggested.values).toMatchObject({
-      exclusions: ["Agencies"],
-      targetIndustries: ["Design"],
-      targetTitles: ["Chef"],
-    });
-    expect(withoutSuggestion(suggested)).toEqual(held);
-  });
-
-  it("keeps other changes when it is taken back", () => {
-    const changed = withChanges(
-      suggested,
-      { exclusions: [], targetTitles: ["Chef", "Baker"] },
-      STORED,
-    );
-
-    expect(withoutSuggestion(changed)).toEqual({
-      before: { exclusions: STORED.exclusions },
-      storedBefore: {},
-      typed: held.typed,
-      values: { exclusions: [], targetTitles: ["Owner"] },
-    });
-  });
-
-  it("is forgotten once it was saved, or once nothing of it is left", () => {
-    const saved = withoutSaved(suggested, suggested, ["targetIndustries", "targetTitles"], STORED);
-    const emptied = withChanges(suggested, { targetIndustries: [], targetTitles: [] }, STORED);
-
-    expect(saved.replaced).toBeUndefined();
-    expect(emptied.replaced).toBeUndefined();
-    expect(withChanges(emptied, { targetTitles: ["Lawyer"] }, STORED).replaced).toBeUndefined();
-  });
-});
-
 describe("withoutUnchanged", () => {
   it("lets go of what equals the stored choice, so that a later one shows", () => {
     const draft: TargetingDraft = {
@@ -357,17 +295,6 @@ describe("withoutSaved", () => {
 
       expect(draftedTargeting(withIndustries(["Legal"]), picked).targetIndustries).toEqual([
         "Design",
-      ]);
-    });
-
-    it("keeps it also when a suggestion for them is taken back", () => {
-      const legal = withIndustries(["Legal"]);
-      const left = shownAfter(REMOVED, STORED, legal);
-      const suggested = withSuggestion(left, { targetIndustries: ["Insurance"] }, legal);
-
-      expect(draftedTargeting(legal, withoutSuggestion(suggested)).targetIndustries).toEqual([
-        "Legal",
-        "Education",
       ]);
     });
 

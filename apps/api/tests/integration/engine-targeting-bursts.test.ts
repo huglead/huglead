@@ -1,5 +1,6 @@
 import type { Prisma, Product } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
+import { KeywordsWithoutRoomResponseSchema } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import fc from "fast-check";
 import assert from "node:assert/strict";
@@ -42,6 +43,7 @@ const { prisma, repositories } = await import("@huglead/db");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { settleTargetingJob } = await import("../../src/engine/jobs/settle-targeting.job.js");
 const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-work.js");
+const { profileConstants } = await import("../../src/engine/profile/constants.js");
 const { BUYER_SOURCES, competitorSearches, liveOf } =
   await import("../../src/engine/profile/searches.js");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
@@ -170,6 +172,15 @@ async function send(
 
 async function save(changes: UpdateProductBody): Promise<void> {
   expect((await send(changes)).status).toBe(httpStatus.OK);
+}
+
+async function withoutRoom() {
+  resetRateLimitFakes();
+  const path = `/organizations/${organization.organizationId}/product/keywords-without-room`;
+  const res = await web(organization.owner, "GET", path);
+  expect(res.status).toBe(httpStatus.OK);
+
+  return KeywordsWithoutRoomResponseSchema.parse(await res.json()).data;
 }
 
 async function track(change: Partial<Record<TrackedChange, string[]>>): Promise<void> {
@@ -326,6 +337,97 @@ describe("a burst of targeting changes (integration)", () => {
     );
     expect(paid.kinds()).toEqual(PLANNED_CALLS);
     await expectSearchesToMatch();
+  });
+
+  // The settings send every field in a request of its own.
+  it("starts one run for ten changes across the fields, with the final values", async () => {
+    await seedWatched();
+    const changes: UpdateProductBody[] = [
+      { targetTitles: ["Studio owner", "Bookkeeper"] },
+      { targetIndustries: ["Design"] },
+      { targetLocations: ["Germany"] },
+      { targetCompanyTypes: ["Startup"] },
+      { targetCompanySizes: ["1-10"] },
+      { targetCompanySizes: ["1-10", "11-50"] },
+      { exclusions: ["agencies"] },
+      { targetCompanyTypes: [] },
+      { targetLocations: ["Germany", "Austria"] },
+      { targetTitles: ["Bookkeeper"] },
+    ];
+
+    for (const change of changes) {
+      await save(change);
+      await queue.runFor(time.TEN_SECONDS);
+    }
+
+    expect(paid.calls).toEqual([]);
+    expect(runs()).toEqual({ apply: 0, events: 0, polls: 0 });
+    await queue.runFor(time.THIRTY_MINUTES);
+
+    expect(runs()).toMatchObject({ apply: 1, events: 1 });
+    expect(paid.inputs("model:event_plan")).toMatchObject([
+      {
+        targets: {
+          industries: ["Design"],
+          locations: ["Austria", "Germany"],
+          titles: ["Bookkeeper"],
+        },
+      },
+    ]);
+    expect(paid.kinds()).toEqual(PLANNED_CALLS);
+    await expectSearchesToMatch();
+  });
+
+  it("costs nothing when a suggestion is stored field by field, and undone the same way", async () => {
+    await seedWatched({ targetTitles: [] });
+    const suggestion: UpdateProductBody[] = [
+      { targetTitles: ["Studio owner"] },
+      { targetIndustries: ["Design"] },
+      { targetLocations: ["Germany"] },
+      { targetCompanyTypes: ["Startup"] },
+      { targetCompanySizes: ["1-10"] },
+    ];
+    const undo: UpdateProductBody[] = [
+      { targetTitles: [] },
+      { targetIndustries: [] },
+      { targetLocations: [] },
+      { targetCompanyTypes: [] },
+      { targetCompanySizes: [] },
+    ];
+
+    for (const change of suggestion) {
+      await save(change);
+    }
+
+    await queue.runFor(time.ONE_MINUTE);
+
+    for (const change of undo) {
+      await save(change);
+    }
+
+    await queue.runFor(time.ONE_HOUR);
+    expect(paid.calls).toEqual([]);
+    expect(runs()).toEqual({ apply: 0, events: 0, polls: 0 });
+    expect(queue.jobs()).toEqual([]);
+  });
+
+  it("tells which keywords have no room only once the searches follow the change", async () => {
+    const product = await seedWatched();
+
+    for (let index = 1; index < profileConstants.trackingLimits.linkedin; index += 1) {
+      const spec = { type: "phrase", phrase: `planned phrase ${String(index)}` } as const;
+      await subscribeProduct({ product, source: "linkedin", kind: "asking", spec }, new Date());
+    }
+
+    await save({ keywords: ["late invoices", "unpaid invoices"] });
+    await expect(withoutRoom()).resolves.toEqual([]);
+    await queue.runFor(QUIET_MS - time.ONE_SECOND);
+    await expect(withoutRoom()).resolves.toEqual([]);
+
+    await queue.runFor(time.TEN_MINUTES);
+    await expect(withoutRoom()).resolves.toEqual([
+      { keyword: "unpaid invoices", sources: ["linkedin"] },
+    ]);
   });
 
   it.each<[string, UpdateProductBody, UpdateProductBody]>([

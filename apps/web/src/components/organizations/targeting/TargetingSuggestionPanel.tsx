@@ -16,7 +16,8 @@ const TITLE = "Choose who Huglead looks for";
 interface TargetingSuggestionPanelProps {
   isAsking: boolean;
   isProfileWritten: boolean;
-  isSaving: boolean;
+  // What became of a suggestion.
+  note: string | null;
   onAsk: () => void;
   onUndo: (() => void) | null;
   refusal: TargetingSuggestionRefusal | null;
@@ -25,21 +26,18 @@ interface TargetingSuggestionPanelProps {
 export function TargetingSuggestionPanel({
   isAsking,
   isProfileWritten,
-  isSaving,
+  note,
   onAsk,
   onUndo,
   refusal,
 }: Readonly<TargetingSuggestionPanelProps>) {
   const { slug } = useActiveOrganization();
 
-  if (onUndo !== null) {
-    return (
-      <DraftUndoNote
-        icon={FunnelIcon}
-        isSaving={isSaving}
-        onUndo={onUndo}
-        text="Suggested from your profile. Nothing is saved yet: check it, then save below."
-      />
+  if (note !== null) {
+    return onUndo === null ? (
+      <DraftNote action={null} icon={FunnelIcon} text={note} />
+    ) : (
+      <DraftUndoNote icon={FunnelIcon} onUndo={onUndo} text={note} />
     );
   }
 
@@ -66,7 +64,7 @@ export function TargetingSuggestionPanel({
           className="max-sm:w-full"
           onClick={onAsk}
           size="sm"
-          softDisabled={isAsking || isSaving}
+          softDisabled={isAsking}
         >
           {isAsking ? "Suggesting\u2026" : "Suggest from my profile"}
         </Button>

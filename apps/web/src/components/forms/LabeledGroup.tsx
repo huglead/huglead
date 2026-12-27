@@ -1,10 +1,13 @@
 import { cn, RequiredMark, Text } from "@huglead/ui";
 import { useId, type ReactNode, type Ref } from "react";
+import { GroupError } from "./GroupError";
 
 interface LabeledGroupProps {
   children: ReactNode;
   className?: string;
   describedBy?: string;
+  error?: string;
+  errorAction?: ReactNode;
   label: ReactNode;
   ref?: Ref<HTMLDivElement>;
   required?: boolean;
@@ -15,16 +18,20 @@ export function LabeledGroup({
   children,
   className,
   describedBy,
+  error,
+  errorAction,
   label,
   ref,
   required = false,
   status,
 }: Readonly<LabeledGroupProps>) {
+  const errorId = useId();
   const labelId = useId();
+  const descriptions = [describedBy, error === undefined ? undefined : errorId];
 
   return (
     <div
-      aria-describedby={describedBy}
+      aria-describedby={descriptions.filter(Boolean).join(" ") || undefined}
       aria-labelledby={labelId}
       className={cn("flex min-w-0 flex-col gap-2 outline-none", className)}
       ref={ref}
@@ -41,6 +48,9 @@ export function LabeledGroup({
         {status}
       </div>
       {children}
+      <GroupError action={errorAction} id={errorId}>
+        {error}
+      </GroupError>
     </div>
   );
 }

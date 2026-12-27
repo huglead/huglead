@@ -33,6 +33,9 @@ export type TargetingField = (typeof targetingFields)[number];
 
 export type Targeting = Required<Pick<UpdateProductBody, TargetingField>>;
 
+// Who to look for: the lists that a suggestion fills.
+export type Targets = Pick<Targeting, (typeof targetFields)[number]>;
+
 export type TargetingChanges = Partial<Targeting>;
 
 type StoredTargeting = Partial<Pick<ProductDto, TargetingField>>;
@@ -43,7 +46,7 @@ export const typedFieldLimits = {
   targetTitles: productLimits.targetTitles,
 } as const satisfies Partial<Record<TargetingField, ValueLimits>>;
 
-const listMerges: Readonly<{ [Field in TargetingField]: Merge<Targeting[Field]> }> =
+export const targetingMerges: Readonly<{ [Field in TargetingField]: Merge<Targeting[Field]> }> =
   productListMerges;
 
 const typedFields = ["exclusions", "keywords", "targetTitles"] as const;
@@ -64,7 +67,6 @@ interface DraftedList<List> {
 }
 
 export interface TargetingDraft extends DraftedLists {
-  replaced?: Readonly<DraftedLists>;
   typed: Readonly<Partial<Record<TypedField, string>>>;
 }
 
@@ -102,8 +104,8 @@ export function storedTargeting(product: StoredTargeting | null): Targeting {
   };
 }
 
-export function hasTargets(targeting: TargetingChanges): boolean {
-  return targetFields.some((field) => (targeting[field] ?? []).length > 0);
+export function hasTargets(targets: Targets): boolean {
+  return targetFields.some((field) => targets[field].length > 0);
 }
 
 // The person's change of one list on top of `theirs`, or only their own list, with the reason,
@@ -120,7 +122,7 @@ function draftedList<Field extends TargetingField>(
   }
 
   const before = seen[field] ?? theirs;
-  const merged = listMerges[field]({
+  const merged = targetingMerges[field]({
     before,
     mine,
     storedBefore: storedBefore[field] ?? before,
@@ -188,13 +190,6 @@ function isTypedField(field: TargetingField): field is TypedField {
   return typedFields.some((typedField) => typedField === field);
 }
 
-export function hasTypedText(
-  { typed }: TargetingDraft,
-  fields: readonly TargetingField[],
-): boolean {
-  return fields.some((field) => isTypedField(field) && (typed[field] ?? "").trim() !== "");
-}
-
 function problemOf(field: TypedField, text: string, targeting: Targeting): string | null {
   const { notice, rest } = addTypedValues(targeting[field], text, typedFieldLimits[field]);
   return rest === "" ? null : notice;
@@ -236,7 +231,7 @@ function seenCompetitors(
 }
 
 export function withChanges(
-  { replaced, ...draft }: TargetingDraft,
+  draft: TargetingDraft,
   changes: TargetingChanges,
   stored: Targeting,
 ): TargetingDraft {
@@ -261,49 +256,8 @@ export function withChanges(
   return {
     ...draft,
     before,
-    ...(replaced !== undefined && hasTargets(values) ? { replaced } : {}),
     storedBefore,
     values,
-  };
-}
-
-function targetsOf({
-  targetCompanySizes,
-  targetCompanyTypes,
-  targetIndustries,
-  targetLocations,
-  targetTitles,
-}: TargetingChanges): TargetingChanges {
-  return {
-    targetTitles,
-    targetIndustries,
-    targetLocations,
-    targetCompanyTypes,
-    targetCompanySizes,
-  };
-}
-
-export function withSuggestion(
-  draft: TargetingDraft,
-  targets: TargetingChanges,
-  stored: Targeting,
-): TargetingDraft {
-  return {
-    ...withChanges(draft, targets, stored),
-    replaced: {
-      before: targetsOf(draft.before),
-      storedBefore: targetsOf(draft.storedBefore),
-      values: targetsOf(draft.values),
-    },
-  };
-}
-
-export function withoutSuggestion({ replaced, ...draft }: TargetingDraft): TargetingDraft {
-  return {
-    ...draft,
-    before: { ...draft.before, ...replaced?.before },
-    storedBefore: { ...draft.storedBefore, ...replaced?.storedBefore },
-    values: { ...draft.values, ...replaced?.values },
   };
 }
 
@@ -332,7 +286,7 @@ export function withoutUnchanged(draft: TargetingDraft, stored: Targeting): Targ
 }
 
 export function withoutSaved(
-  { replaced: _replaced, ...draft }: TargetingDraft,
+  draft: TargetingDraft,
   saved: TargetingDraft,
   fields: readonly TargetingField[],
   stored: Targeting,
@@ -364,7 +318,7 @@ export function withoutSaved(
 }
 
 export function withoutFields(
-  { replaced: _replaced, ...draft }: TargetingDraft,
+  draft: TargetingDraft,
   fields: readonly TargetingField[],
 ): TargetingDraft {
   const typed = { ...draft.typed };

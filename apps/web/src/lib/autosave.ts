@@ -3,7 +3,13 @@ import { hashKey } from "@tanstack/react-query";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { ApiError } from "./api-response";
 import { inTurn } from "./turns";
-import { trackSave, trackUnsavedForm } from "./unsaved-changes";
+import {
+  hasAgreedToLeave,
+  isAskingToLeave,
+  trackSave,
+  trackUnsavedForm,
+  unsavedChangesStore,
+} from "./unsaved-changes";
 
 // How long a change waits before it is sent. `leaving` never sends while the user is in the field.
 export const autosaveWait = {
@@ -17,6 +23,11 @@ const SAVED_VISIBLE_MS = 3 * time.ONE_SECOND;
 const SAVED_FADE_MS = 200;
 
 export type AutosavePhase = "fading" | "idle" | "saved" | "saving";
+
+// What became of a suggestion for the field. `waiting`: the user's own last change is saved first.
+// `taken`: the field shows it, stored or on its way. `declined`: it was not stored, because there
+// was something else. `none`: there was none, or somebody changed the field since.
+export type SuggestionPhase = "declined" | "none" | "taken" | "waiting";
 
 export type AutosaveCheck<T> = { error: string; ok: false } | { ok: true; value: T };
 
@@ -81,6 +92,7 @@ interface FieldState<T> {
   savedMark: Exclude<AutosavePhase, "saving">;
   // `saved` as it was when `before` was set.
   storedBefore: T;
+  suggestion: SuggestionPhase;
 }
 
 type Verdict<T> =
@@ -99,7 +111,7 @@ interface FieldView {
   status: AutosavePhase;
 }
 
-function isSame<T>(left: T, right: T): boolean {
+export function isSame<T>(left: T, right: T): boolean {
   return hashKey([left]) === hashKey([right]);
 }
 
@@ -114,10 +126,42 @@ function lastWriteWins<T>({ before, mine, theirs }: Edit<T>): AutosaveCheck<T> {
   return { ok: true, value: isSame(before, mine) ? theirs : mine };
 }
 
-function judge<T>(
-  { before, draft, isFilled, isKept, isSubmitted, lost, saved, storedBefore }: FieldState<T>,
-  { isHeld = false, merge = lastWriteWins, validate }: FieldRules<T>,
-): Verdict<T> {
+// For a suggestion, which nobody chose: whatever others stored since the page heard of it stays.
+function firstWriteWins<T>({ before, mine, theirs }: Edit<T>): AutosaveCheck<T> {
+  return { ok: true, value: isSame(before, theirs) ? mine : theirs };
+}
+
+function mergeOf<T>(
+  suggestion: SuggestionPhase,
+  { merge = lastWriteWins }: FieldRules<T>,
+): Merge<T> {
+  return suggestion === "taken" ? firstWriteWins : merge;
+}
+
+// What became of the suggestion once the field has nothing of its own left to store, and what is
+// stored takes its place.
+function settledSuggestion<T>({
+  before,
+  draft,
+  saved,
+  suggestion,
+}: FieldState<T>): SuggestionPhase {
+  if (suggestion === "waiting") {
+    return isSame(draft, saved) ? "waiting" : "declined";
+  }
+
+  // Once it is stored, the field is made from it. Whatever is stored later is a change of it.
+  if (suggestion === "taken" && isSame(before, draft)) {
+    return isSame(draft, saved) ? "taken" : "none";
+  }
+
+  return suggestion === "none" ? "none" : "declined";
+}
+
+function judge<T>(state: FieldState<T>, rules: FieldRules<T>): Verdict<T> {
+  const { before, draft, isFilled, isKept, isSubmitted, lost, saved, storedBefore, suggestion } =
+    state;
+  const { isHeld = false, validate } = rules;
   const isSavedUnsure = lost.length > 0;
   const isUntouched = isSame(draft, before);
 
@@ -136,6 +180,7 @@ function judge<T>(
       : { kind: "invalid", reason: checked.error };
   }
 
+  const merge = mergeOf(suggestion, rules);
   const merged = merge({ before, mine: checked.value, storedBefore, theirs: saved });
 
   if (!merged.ok) {
@@ -207,6 +252,7 @@ export class FieldSaver<T> {
       saved: input.savedValue,
       savedMark: "idle",
       storedBefore: input.savedValue,
+      suggestion: "none",
     }));
   }
 
@@ -228,9 +274,7 @@ export class FieldSaver<T> {
 
     return () => {
       listeners.abort();
-      this.isOnPage = false;
-      this.sendPending();
-      this.track();
+      this.close();
     };
   }
 
@@ -287,6 +331,7 @@ export class FieldSaver<T> {
       isSubmitted: false,
       isWaiting: waitMs !== null,
       savedMark: "idle",
+      suggestion: "none",
     });
 
     if (waitMs !== null) {
@@ -313,10 +358,20 @@ export class FieldSaver<T> {
     return this.turn;
   }
 
+  // Sends what is pending now, and resolves to whether everything is stored.
+  public async finish(): Promise<boolean> {
+    await this.flush();
+    return this.verdict.kind === "stored";
+  }
+
   // Sends what is pending, and tidies the text now that the user is out of the field.
   public leave(): void {
     this.isInField = false;
-    void this.flush();
+
+    // The question about a failed value takes the focus, and stays until it is answered.
+    if (this.state.failure === null || !isAskingToLeave(unsavedChangesStore.getState())) {
+      void this.flush();
+    }
   }
 
   // Saves a value that nobody typed, such as one to go back to. It may be one that `validate` asks
@@ -326,6 +381,17 @@ export class FieldSaver<T> {
     this.change(draft, null);
     this.set({ isFilled: true, isKept: this.state.isKept || isHeld });
     this.leave();
+  }
+
+  // Saves a value that nobody chose. It takes the place of nothing: neither of what the field shows,
+  // unless that is `empty`, nor of what others store before it.
+  public suggest(value: T, empty: T): void {
+    const isFree = isSame(this.state.draft, empty) && !isSame(value, empty);
+    this.set({ suggestion: isFree ? "waiting" : "declined" });
+
+    if (isFree) {
+      void this.turn.then(() => this.takeSuggestion(value));
+    }
   }
 
   // Sends a value that is held.
@@ -366,6 +432,40 @@ export class FieldSaver<T> {
     }
   }
 
+  private takeSuggestion(value: T): void {
+    if (this.state.suggestion !== "waiting") {
+      return;
+    }
+
+    // A field that the user emptied stays as it is when that could not be saved.
+    if (this.isOnPage && this.verdict.kind === "stored") {
+      this.change(value, null);
+      this.set({ suggestion: "taken" });
+      this.leave();
+    } else {
+      this.set({ suggestion: "declined" });
+    }
+  }
+
+  // Whoever was asked, and left, has given up what is not saved. Nobody was asked about what went
+  // wrong only after the click on a link, so that is tried again, and told.
+  private close(): void {
+    const isGivenUp = hasAgreedToLeave(unsavedChangesStore.getState());
+    this.isOnPage = false;
+
+    if (isGivenUp) {
+      this.sendPending();
+    } else {
+      if (this.verdict.kind === "invalid") {
+        this.input.onFailedAfterLeaving();
+      }
+
+      void this.flush();
+    }
+
+    this.track();
+  }
+
   private sendPending(): void {
     if (this.state.failure === null) {
       void this.flush();
@@ -385,12 +485,14 @@ export class FieldSaver<T> {
   }
 
   private async send(mine: T): Promise<void> {
-    const { draft, saved } = this.state;
+    const { draft, saved, suggestion } = this.state;
     this.isDue = false;
     this.sent = this.input.merge === undefined ? { from: saved, mine, value: mine } : null;
 
     try {
-      const answer = await this.input.save(mine, (latest) => this.toStore(mine, latest));
+      const answer = await this.input.save(mine, (latest) =>
+        this.toStore(mine, latest, suggestion),
+      );
       this.handleSaved(answer, { draft, mine });
     } catch (err) {
       this.handleFailure(err, draft);
@@ -399,8 +501,9 @@ export class FieldSaver<T> {
     }
   }
 
-  private toStore(mine: T, latest: T): T | null {
-    const { merge = lastWriteWins } = this.input;
+  // `suggestion` is that of `mine`: the user may have made the field their own since.
+  private toStore(mine: T, latest: T, suggestion: SuggestionPhase): T | null {
+    const merge = mergeOf(suggestion, this.input);
 
     this.remember(latest);
     this.learn(latest);
@@ -412,7 +515,17 @@ export class FieldSaver<T> {
     }
 
     this.sent = { from: latest, mine, value: merged.value };
-    return isSame(merged.value, latest) ? null : merged.value;
+
+    if (!isSame(merged.value, latest)) {
+      return merged.value;
+    }
+
+    // Others were first, or an earlier try stored it.
+    if (suggestion === "taken") {
+      this.set({ suggestion: settledSuggestion(this.state) });
+    }
+
+    return null;
   }
 
   private remember(stored: T): void {
@@ -463,7 +576,13 @@ export class FieldSaver<T> {
 
   private showSaved(): void {
     const { saved } = this.state;
-    this.set({ before: saved, draft: saved, isKept: false, storedBefore: saved });
+    this.set({
+      before: saved,
+      draft: saved,
+      isKept: false,
+      storedBefore: saved,
+      suggestion: settledSuggestion(this.state),
+    });
   }
 
   private handleSaved(answer: T, { draft, mine }: SentDraft<T>): void {
@@ -534,10 +653,7 @@ export class FieldSaver<T> {
   // Both at once: a page that saw the edit neither saving nor unsaved might take it off the screen.
   private track(): void {
     if (this.state.isSending || (this.isOnPage && this.verdict.kind === "pending")) {
-      this.stopTrackingSave ??= trackSave(async () => {
-        await this.flush();
-        return this.verdict.kind === "stored";
-      });
+      this.stopTrackingSave ??= trackSave(() => this.finish());
     } else {
       this.stopTrackingSave?.();
       this.stopTrackingSave = null;

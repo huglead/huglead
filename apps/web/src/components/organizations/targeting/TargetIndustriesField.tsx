@@ -1,12 +1,16 @@
 import { industries, productLimits } from "@huglead/shared/constants";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { ChoiceField } from "../../forms/ChoiceField";
 
-interface TargetIndustriesFieldProps {
+interface TargetIndustriesFieldProps extends AutosaveSlots {
   targeting: TargetingForm;
 }
 
-export function TargetIndustriesField({ targeting }: Readonly<TargetIndustriesFieldProps>) {
+export function TargetIndustriesField({
+  targeting,
+  ...slots
+}: Readonly<TargetIndustriesFieldProps>) {
   return (
     <ChoiceField
       addLabel="Add industry"
@@ -18,6 +22,7 @@ export function TargetIndustriesField({ targeting }: Readonly<TargetIndustriesFi
       options={industries}
       readOnly={targeting.isReadOnly}
       searchLabel="Search industries"
+      {...slots}
     />
   );
 }

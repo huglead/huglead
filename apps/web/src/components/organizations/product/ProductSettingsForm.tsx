@@ -24,7 +24,7 @@ export function ProductSettingsFields({
   );
 }
 
-interface ProductSettingsFormProps extends ProductSettingsFieldsProps {
+interface ProductSettingsFormProps extends Omit<ProductSettingsFieldsProps, "isLocked"> {
   hint?: ReactNode;
   isChanged: boolean;
   isSaving: boolean;
@@ -36,13 +36,12 @@ export function ProductSettingsForm({
   children,
   hint = null,
   isChanged,
-  isLocked,
   isSaving,
   onSave,
 }: Readonly<ProductSettingsFormProps>) {
   return (
     <form noValidate onSubmit={onSave}>
-      <ProductSettingsFields canManage={canManage} isLocked={isLocked}>
+      <ProductSettingsFields canManage={canManage}>
         {children}
 
         {canManage ? (
