@@ -1,0 +1,39 @@
+bun.lock
+  s_c8ce0f90135e56::t_838c6c34fb7c9b 631,2055,3183-3184
+packages/demo-video/README.md
+  s_c8ce0f90135e56::t_ff10eddf3861ca 16,20-21,33,42,44,78,80
+packages/demo-video/scripts/pipeline.ts
+  s_c8ce0f90135e56::t_7fff6b028f149f 11,13,73,114
+packages/demo-video/scripts/render.ts
+  s_c8ce0f90135e56::t_e6497ffad1017c 26-30,35,38-39,113-137,144-147,162,172-174,181,189-193
+packages/demo-video/src/Root.tsx
+  s_c8ce0f90135e56::t_dc5afc17b81a5e 2,4,45
+packages/demo-video/src/videos/daylight-scenes/index.tsx
+  s_c8ce0f90135e56::t_2786a07b57cca1 5-8
+packages/demo-video/src/videos/feed-to-lead/index.tsx
+  s_c8ce0f90135e56::t_824245879febbc 1,5-8
+packages/demo-video/src/videos/macro-lens/index.tsx
+  s_c8ce0f90135e56::t_66d97304601fec 1,5-8
+packages/demo-video/src/videos/one-take/index.tsx
+  s_c8ce0f90135e56::t_59886dfaac2c06 1,5-8
+packages/demo-video/src/videos/registry.ts
+  s_c8ce0f90135e56::t_2f51bab7ae96ef 1-5
+packages/demo-video/src/videos/signal-field/index.tsx
+  s_c8ce0f90135e56::t_310d1078fc59cc 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea462862209293c3b625826670a792c269316f66",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
