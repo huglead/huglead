@@ -1,0 +1,43 @@
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_fc4ed5e081ccd2 115,118
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  s_c8ce0f90135e56::t_4007b2436ec95a 13,32,211-215,260-292,296,298-299
+apps/api/src/engine/jobs/extend-searches.job.ts
+  s_c8ce0f90135e56::t_79669db7676b17 7,16,20-25,73,88-97,100-105,126-127
+apps/api/src/engine/jobs/grade-signals.job.ts
+  s_c8ce0f90135e56::t_9dbbe73bf9db43 9,23,27,29,165,167,199-224
+apps/api/src/engine/jobs/rejection-changed.job.ts
+  s_c8ce0f90135e56::t_6a9b3a7053b9e6 6,12,99-101,103-108,111,116
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_b376f7eec7be7c 10-12,42,77,84,89-93
+apps/api/src/engine/replace-searches.ts
+  s_c8ce0f90135e56::t_2e7cd64077e7d6 19,31,98-102,109,112,116,142-147,159,162-163,173,207-208,210,216
+apps/api/src/engine/targeting/after-wait.ts
+  s_c8ce0f90135e56::t_24397847d296c7 1-64
+apps/api/src/engine/targeting/hidden-leads.ts
+  s_c8ce0f90135e56::t_da7ea0b55cbbe5 25-26
+apps/api/tests/integration/engine-extend-searches.test.ts
+  s_c8ce0f90135e56::t_3b59847438e3f7 4,11-14,362-403
+apps/api/tests/integration/engine-rejected-searches.test.ts
+  s_c8ce0f90135e56::t_0ceaeee0c25dda 15-18,236-248
+apps/api/tests/integration/engine-replace-searches.test.ts
+  s_c8ce0f90135e56::t_2571ad2c262e31 9-12,189-205
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_c579ae0e6da372 11,18,62-63,619-802,804-819,821-853,857-873,876-878,881-981,983-984,986-1028,1045,1053-1054,1056-1086,1088-1105,1107-1109,1111-1112,1114-1115,1117-1138,1149,1152-1154,1156-1257,1872-1874
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b46c198eff04dcc151d6042d6465bab9ab933e11",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
