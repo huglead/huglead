@@ -10,12 +10,17 @@ import { organizationProductQuery } from "./useOrganizationProduct";
 import { useSessionUser } from "./useSessionUser";
 
 const FAILED_TEXT = "Couldn't save your changes. Please try again.";
+const MOST_TRIES = 4;
 
 type ChangesFrom = (latest: ProductDto) => UpdateProductBody | null;
 
 interface UpdateProductVars {
   changes: ChangesFrom | UpdateProductBody;
   organizationId: string;
+}
+
+function isOutdated(err: unknown): boolean {
+  return err instanceof ApiError && err.status === httpStatus.PRECONDITION_FAILED;
 }
 
 export function useUpdateProduct() {
@@ -36,12 +41,17 @@ export function useUpdateProduct() {
     return latest;
   };
 
-  const send = async (organizationId: string, json: UpdateProductBody): Promise<ProductDto> => {
+  const send = async (
+    organizationId: string,
+    json: UpdateProductBody,
+    version?: number,
+  ): Promise<ProductDto> => {
     const body = await unwrapJson(
       () =>
         apiClient.api.organizations[":organizationId"].product.$patch({
           json,
           param: { organizationId },
+          query: { version },
         }),
       FAILED_TEXT,
     );
@@ -53,17 +63,34 @@ export function useUpdateProduct() {
     return body.data;
   };
 
-  return useMutation<ProductDto, Error, UpdateProductVars>({
-    mutationFn: async ({ changes, organizationId }) => {
-      if (typeof changes !== "function") {
-        return send(organizationId, changes);
+  const sendFromLatest = async (
+    organizationId: string,
+    changes: ChangesFrom,
+    triesLeft = MOST_TRIES,
+  ): Promise<ProductDto> => {
+    const latest = await readLatest(organizationId);
+    const merged = changes(latest);
+
+    if (merged === null) {
+      return latest;
+    }
+
+    try {
+      return await send(organizationId, merged, latest.version);
+    } catch (err) {
+      if (triesLeft > 1 && isOutdated(err)) {
+        return sendFromLatest(organizationId, changes, triesLeft - 1);
       }
 
-      const latest = await readLatest(organizationId);
-      const merged = changes(latest);
+      throw err;
+    }
+  };
 
-      return merged === null ? latest : send(organizationId, merged);
-    },
+  return useMutation<ProductDto, Error, UpdateProductVars>({
+    mutationFn: async ({ changes, organizationId }) =>
+      typeof changes === "function"
+        ? sendFromLatest(organizationId, changes)
+        : send(organizationId, changes),
     onSuccess: async (product, { organizationId }) => {
       const queryKey = queryKeys.organizationProduct(organizationId);
 

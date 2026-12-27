@@ -185,7 +185,11 @@ describe("update_product on D1 (integration)", () => {
       painPoints: ["invoices get ignored"],
       exclusions: [],
     };
-    await expect(storedProduct()).resolves.toEqual({ ...changed, updatedAt: expect.any(Date) });
+    await expect(storedProduct()).resolves.toEqual({
+      ...changed,
+      version: product.version + 1,
+      updatedAt: expect.any(Date),
+    });
     await expect(getProductTool.call(organization, {})).resolves.toEqual({
       ...answer,
       next_step: expect.any(String),

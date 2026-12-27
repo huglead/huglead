@@ -1,3 +1,5 @@
+import { isSame } from "./autosave";
+
 type FieldValue = string | readonly string[];
 
 function writtenText(value: FieldValue): string {
@@ -30,6 +32,18 @@ export function changedFields<Values extends Record<keyof Values, FieldValue>>(
   typed: Values,
 ): Partial<Values> {
   return pickFields(typed, (name) => !isSameValue(saved[name], typed[name]));
+}
+
+export function withoutOvertaken<Values extends object>(
+  values: Values,
+  before: Readonly<Partial<Record<keyof Values, unknown>>>,
+  latest: Readonly<Partial<Record<keyof Values, unknown>>>,
+): Partial<Values> {
+  return pickFields(
+    values,
+    (name) =>
+      isSame<unknown>(values[name], latest[name]) || !isSame<unknown>(values[name], before[name]),
+  );
 }
 
 export function refreshedFields<Values extends Record<keyof Values, FieldValue>>(

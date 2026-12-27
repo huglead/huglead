@@ -175,12 +175,19 @@ export class ProductService {
   public async updateOfOrganization(
     organizationId: string,
     changes: UpdateProductBody,
+    seenVersion?: number,
   ): Promise<Product> {
     let product = await repositories.product.findByOrganizationId(organizationId);
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       if (product === null) {
         throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+      }
+
+      if (seenVersion !== undefined && seenVersion !== product.version) {
+        throw new HTTPException(httpStatus.PRECONDITION_FAILED, {
+          message: errors.PRODUCT_CHANGED,
+        });
       }
 
       const isSettingUp = product.onboardingStep !== null && (await hasNeverPaid(product));
@@ -260,11 +267,11 @@ export class ProductService {
     await holdTargetingChange(product, changes);
 
     if (isBuilding && !startsBuild) {
-      const isStored = await repositories.product.saveProgress(product, update);
+      const isStored = await repositories.product.saveProgress(product, update, product.version);
       return isStored ? repositories.product.findById(product.id) : null;
     }
 
-    return repositories.product.updateIfUnchanged(product, update);
+    return repositories.product.updateIfUnchanged(product, update, product.version);
   }
 
   private async websiteAndName(
