@@ -35,7 +35,8 @@ function Search() {
 }
 
 function found(name: string): CompanySearchDto {
-  const company = { description: null, linkedinUrl: `https://linkedin.com/company/${name}`, name };
+  const linkedinUrl = `https://linkedin.com/company/${name}`;
+  const company = { description: null, linkedinUrl, logoUrl: null, name };
   return { companies: [company], status: "found" };
 }
 

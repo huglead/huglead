@@ -4,7 +4,6 @@ import { productLimits } from "@huglead/shared/constants";
 import { Description, Input, LabeledField } from "@huglead/ui";
 import type { FieldErrors, UseFormRegisterReturn } from "react-hook-form";
 import type { AccountField, SocialAccountsFormValues } from "../../../lib/social-accounts-form";
-import { OptionalLabel } from "../../forms/OptionalLabel";
 
 interface SocialAccountFieldsProps {
   errors: FieldErrors<SocialAccountsFormValues>;
@@ -26,7 +25,7 @@ export function SocialAccountFields({
           error={errors[name]?.message}
           htmlFor={`company-${name}`}
           key={name}
-          label={<OptionalLabel>{label}</OptionalLabel>}
+          label={label}
         >
           <Input
             autoCapitalize="none"

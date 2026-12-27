@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ApiError } from "../lib/api-response";
 import { signOut } from "../lib/auth-client";
 import { reportError } from "../lib/error-reporting";
+import { saveSignedIn } from "../lib/signed-in-flag";
 import { useAfterPageRestore } from "./useAfterPageRestore";
 
 interface UseSwitchAccountResult {
@@ -26,6 +27,7 @@ export function useSwitchAccount(loginHref: string): UseSwitchAccountResult {
       toast.error("Couldn't switch account. Try again.");
     },
     onSuccess: () => {
+      saveSignedIn(false);
       window.location.assign(loginHref);
     },
   });

@@ -12,7 +12,6 @@ interface OnboardingAddressStepProps {
   notice: string | null;
   onSaved: () => void;
   organizationId: string;
-  organizationName: string;
   progress: OnboardingProgressState | null;
 }
 
@@ -22,7 +21,6 @@ export function OnboardingAddressStep({
   notice,
   onSaved,
   organizationId,
-  organizationName,
   progress,
 }: Readonly<OnboardingAddressStepProps>) {
   useOnboardingStepViewed("address", organizationId);
@@ -30,13 +28,8 @@ export function OnboardingAddressStep({
   return (
     <OnboardingStepShell
       back={back}
-      description={
-        <>
-          For <strong className="font-medium wrap-anywhere text-fg">{organizationName}</strong>. We
-          use it for tax and receipts. Payment comes next.
-        </>
-      }
-      heading="Billing address"
+      description="We need it to work out your tax and to make your receipts."
+      heading="Your billing address"
       notice={notice}
       progress={progress}
     >

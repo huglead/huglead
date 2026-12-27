@@ -21,6 +21,7 @@ import { productFixture } from "../support/product-fixture";
 const GLOBEX = {
   domain: "globex.example",
   linkedinUrl: null,
+  logoUrl: null,
   name: "Globex",
   xHandle: null,
 };
@@ -133,17 +134,10 @@ describe("targetingChanges of the signals, keywords and competitors", () => {
     expect(targetingChanges(PRODUCT, EMPTY_TARGETING_DRAFT, ["trackedEvents"])).toBeNull();
   });
 
-  it("takes along a typed keyword and a typed competitor", () => {
-    const draft: TargetingDraft = {
-      typed: { competitors: "Initech, Inc.", keywords: "logo for a cafe" },
-      values: {},
-    };
+  it("takes along a typed keyword", () => {
+    const draft: TargetingDraft = { typed: { keywords: "logo for a cafe" }, values: {} };
 
     expect(targetingChanges(PRODUCT, draft, ["competitors", "keywords"])).toEqual({
-      competitors: [
-        GLOBEX,
-        { domain: null, linkedinUrl: null, name: "Initech, Inc.", xHandle: null },
-      ],
       keywords: ["new logo", "logo for a cafe"],
     });
   });
@@ -153,28 +147,9 @@ describe("typedProblem", () => {
   const TEN = Array.from({ length: 10 }, (_, index) => `keyword ${String(index)}`);
   const FULL = "10 is the most you can add. Remove one to add another.";
 
-  it.each([
-    ["globex.example", 'You already have "Globex".'],
-    ["fernstudio.example", "That's your own company."],
-    ["someone@globex.example", expect.stringContaining("the company's own website")],
-  ])("names why the typed competitor %s cannot be added", (competitors, text) => {
-    const draft: TargetingDraft = { typed: { competitors }, values: {} };
-
-    expect(typedProblem(PRODUCT, draft, ["keywords", "competitors"])).toEqual({
-      field: "competitors",
-      text,
-    });
-  });
-
-  it.each(["", "  ", "Initech"])('lets the typed competitor "%s" through', (competitors) => {
-    const draft: TargetingDraft = { typed: { competitors }, values: {} };
-
-    expect(typedProblem(PRODUCT, draft, ["competitors"])).toBeNull();
-  });
-
   it("names the first field with text that cannot be added, of the fields to save", () => {
     const draft: TargetingDraft = {
-      typed: { competitors: "globex.example", keywords: "logo", targetTitles: "Chef" },
+      typed: { keywords: "logo", targetTitles: "Chef" },
       values: { keywords: TEN },
     };
 
@@ -223,7 +198,11 @@ describe("a suggestion in the draft", () => {
   });
 
   it("keeps other changes when it is taken back", () => {
-    const changed = withChanges(suggested, { exclusions: [], targetTitles: ["Chef", "Baker"] });
+    const changed = withChanges(
+      suggested,
+      { exclusions: [], targetTitles: ["Chef", "Baker"] },
+      STORED,
+    );
 
     expect(withoutSuggestion(changed)).toEqual({
       typed: held.typed,
@@ -232,12 +211,12 @@ describe("a suggestion in the draft", () => {
   });
 
   it("is forgotten once it was saved, or once nothing of it is left", () => {
-    const saved = withoutSaved(suggested, suggested, ["targetIndustries", "targetTitles"]);
-    const emptied = withChanges(suggested, { targetIndustries: [], targetTitles: [] });
+    const saved = withoutSaved(suggested, suggested, ["targetIndustries", "targetTitles"], null);
+    const emptied = withChanges(suggested, { targetIndustries: [], targetTitles: [] }, STORED);
 
     expect(saved.replaced).toBeUndefined();
     expect(emptied.replaced).toBeUndefined();
-    expect(withChanges(emptied, { targetTitles: ["Lawyer"] }).replaced).toBeUndefined();
+    expect(withChanges(emptied, { targetTitles: ["Lawyer"] }, STORED).replaced).toBeUndefined();
   });
 });
 
@@ -282,7 +261,7 @@ describe("withoutSaved", () => {
   };
 
   it("forgets the saved fields and keeps the others", () => {
-    const left = withoutSaved(saved, saved, ["targetTitles", "targetIndustries"]);
+    const left = withoutSaved(saved, saved, ["targetTitles", "targetIndustries"], null);
 
     expect(left).toEqual({
       typed: {},
@@ -297,7 +276,7 @@ describe("withoutSaved", () => {
           typed: { targetTitles: `${text}!` },
           values: { ...saved.values, targetTitles: titles },
         };
-        const left = withoutSaved(draft, saved, ["targetTitles"]);
+        const left = withoutSaved(draft, saved, ["targetTitles"], null);
 
         expect(left.values.targetTitles).toEqual(titles);
         expect(left.typed.targetTitles).toBe(`${text}!`);

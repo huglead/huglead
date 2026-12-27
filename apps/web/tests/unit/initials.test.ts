@@ -10,8 +10,16 @@ describe("initialsOf", () => {
     expect(initialsOf("  grace ")).toBe("GR");
   });
 
-  it("falls back to a question mark for a blank name", () => {
-    expect(initialsOf("   ")).toBe("?");
+  it.each([
+    ["🚀 Bob", "BO"],
+    ["Sam 🚀 (Hollis)", "SH"],
+    ["_anna_k", "AN"],
+  ])("skips what is no letter or digit in %s", (name, initials) => {
+    expect(initialsOf(name)).toBe(initials);
+  });
+
+  it.each(["   ", "🚀"])("falls back to a question mark for %j", (name) => {
+    expect(initialsOf(name)).toBe("?");
   });
 });
 

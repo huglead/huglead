@@ -539,7 +539,9 @@ describe("POST /api/organizations/{organizationId}/product/customer (integration
     await expect(deliverJobs(await startCustomer())).resolves.toEqual(["acknowledged"]);
 
     const described = {
-      competitors: [{ name: "Rival", domain: "rival.example", linkedinUrl: null, xHandle: null }],
+      competitors: [
+        { name: "Rival", domain: "rival.example", linkedinUrl: null, logoUrl: null, xHandle: null },
+      ],
       idealCustomer: acmeProfile.ideal_customer,
       offer: acmeProfile.offer,
       painPoints: acmeProfile.pain_points,

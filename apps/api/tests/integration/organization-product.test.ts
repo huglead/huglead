@@ -382,6 +382,7 @@ describe("GET /api/organizations/{organizationId}/product (integration)", () => 
       name: "Rival",
       domain: "rival.example",
       linkedinUrl: "https://linkedin.com/company/rival",
+      logoUrl: "https://media.brand.dev/rival.png",
       xHandle: "rival",
     };
     const id = await seedProduct({

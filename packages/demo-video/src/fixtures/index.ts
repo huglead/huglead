@@ -50,15 +50,15 @@ interface LeadInput {
 
 const portraits = {
   greg: new URL(
-    "../../../../apps/web/src/components/landing/photos/portrait-osric.jpg",
+    "../../../../apps/web/src/components/landing/photos/portrait-greg.jpg",
     import.meta.url,
   ).href,
   megan: new URL(
-    "../../../../apps/web/src/components/landing/photos/portrait-ines.jpg",
+    "../../../../apps/web/src/components/landing/photos/portrait-megan.jpg",
     import.meta.url,
   ).href,
   rachel: new URL(
-    "../../../../apps/web/src/components/landing/photos/portrait-tamsin.jpg",
+    "../../../../apps/web/src/components/landing/photos/portrait-rachel.jpg",
     import.meta.url,
   ).href,
 };
@@ -128,6 +128,7 @@ function buildLead(input: LeadInput, index: number): DemoLead {
       name,
       profileUrl,
       rejectionCode: null,
+      rejectionReason: null,
       role,
       score,
       signals: [
@@ -449,7 +450,8 @@ export function withStatus(lead: DemoLead, status: LeadStatus): DemoLead {
 }
 
 export function summaryOf({ details, kind, source }: DemoLead): LeadSummaryDto {
-  const { company, foundAt, id, lacksContact, messages, name, rejectionCode } = details;
+  const { company, foundAt, id, lacksContact, messages, name, rejectionCode, rejectionReason } =
+    details;
   const { role, score, signals, status, whyNow } = details;
 
   return {
@@ -460,6 +462,7 @@ export function summaryOf({ details, kind, source }: DemoLead): LeadSummaryDto {
     lacksMessage: messages.length === 0,
     name,
     rejectionCode,
+    rejectionReason,
     role,
     score,
     signal: { kind, source },

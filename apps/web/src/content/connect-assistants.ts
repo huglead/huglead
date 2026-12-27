@@ -3,6 +3,8 @@ import { setupPrompt } from "../lib/setup-prompt";
 
 export type ConnectAssistantId = "antigravity" | "chatgpt" | "claude" | "gemini" | "grok" | "other";
 
+export type MenuAssistantId = Exclude<ConnectAssistantId, "other">;
+
 interface ConnectGuide {
   label: string;
   url: string;
@@ -23,13 +25,13 @@ export interface ConnectAssistant {
   steps: readonly ConnectStep[];
 }
 
-export const DEFAULT_CONNECT_ASSISTANT: ConnectAssistantId = "claude";
+type MenuAssistant = ConnectAssistant & { id: MenuAssistantId };
 
-export const FIRST_PROMPT_REQUEST = "Set up Huglead for";
+export const DEFAULT_CONNECT_ASSISTANT: ConnectAssistantId = "claude";
 
 export const FIRST_PROMPT_WEBSITE = "yourwebsite.com";
 
-export const FIRST_PROMPT = `${FIRST_PROMPT_REQUEST} ${FIRST_PROMPT_WEBSITE}.`;
+export const FIRST_PROMPT = `Set up Huglead for ${FIRST_PROMPT_WEBSITE}.`;
 
 export const OTHER_AGENT_PROMPT = `Set up Huglead for me. It finds people who ask in public for what I sell.
 
@@ -142,3 +144,9 @@ On Plus or Pro? Check that you can see **Add custom MCP server** before you subs
     ],
   },
 ];
+
+function isMenuAssistant(assistant: ConnectAssistant): assistant is MenuAssistant {
+  return assistant.id !== "other";
+}
+
+export const MENU_ASSISTANTS: readonly MenuAssistant[] = CONNECT_ASSISTANTS.filter(isMenuAssistant);

@@ -77,7 +77,7 @@ async function foundBy(queryId: string, seed: LeadSeed = {}, owner = product): P
 }
 
 async function reject({ id, organizationId }: Lead): Promise<void> {
-  await rejectLead(organizationId, id, null);
+  await rejectLead(organizationId, id, { reason: null });
 }
 
 async function rejectedBy(queryId: string, count: number, owner = product): Promise<Lead[]> {
@@ -404,7 +404,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
     const [first] = [await foundBy(queryId, role), await foundBy(queryId, role)];
 
     for (const { id } of await prisma.lead.findMany()) {
-      await rejectLead(product.organizationId, id, wrong_role);
+      await rejectLead(product.organizationId, id, { reason: wrong_role });
     }
 
     const lowered = { fit: 80, filterReason: "like_rejected", gradedAt: START };
@@ -448,7 +448,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
     const rejected = [await foundBy(queryId, role), await foundBy(queryId, role)];
 
     for (const { id } of rejected) {
-      await rejectLead(product.organizationId, id, wrong_role);
+      await rejectLead(product.organizationId, id, { reason: wrong_role });
     }
 
     const similar = await foundBy(queryId, {
@@ -462,7 +462,9 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
     });
     sentJobs.length = 0;
 
-    await rejectLead(product.organizationId, rejected[0]?.id ?? "", RejectionCode.wrong_location);
+    await rejectLead(product.organizationId, rejected[0]?.id ?? "", {
+      reason: RejectionCode.wrong_location,
+    });
     await deliverUndone();
 
     await expect(prisma.lead.findUnique({ where: { id: similar.id } })).resolves.toMatchObject({
@@ -480,7 +482,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
     ];
 
     for (const { id } of rejected) {
-      await rejectLead(product.organizationId, id, wrong_role);
+      await rejectLead(product.organizationId, id, { reason: wrong_role });
     }
 
     const similar = await foundBy(queryId, {

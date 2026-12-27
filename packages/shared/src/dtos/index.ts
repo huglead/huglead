@@ -43,6 +43,7 @@ export {
   RejectLeadSchema,
   RejectionCodeSchema,
   foundLeadStatuses,
+  type RejectLeadBody,
 } from "./lead.dto.js";
 export type {
   LeadActivity,
@@ -152,9 +153,10 @@ export type {
 } from "./organization.dto.js";
 export {
   CampaignGoalSchema,
+  CompanyDetailsResponseSchema,
+  CompanyDetailsSchema,
   CompanyMatchSchema,
   CompanySearchResponseSchema,
-  CompanyXAccountResponseSchema,
   KeywordSuggestionsResponseSchema,
   KeywordsWithoutRoomResponseSchema,
   MessageToneSchema,
@@ -170,11 +172,12 @@ export {
 } from "./product.dto.js";
 export type {
   CampaignGoal,
+  CompanyDetailsAnswerDto,
+  CompanyDetailsDto,
+  CompanyDetailsResponse,
   CompanyMatchDto,
   CompanySearchDto,
   CompanySearchResponse,
-  CompanyXAccountDto,
-  CompanyXAccountResponse,
   KeywordSuggestionsDto,
   KeywordSuggestionsResponse,
   KeywordsWithoutRoomDto,

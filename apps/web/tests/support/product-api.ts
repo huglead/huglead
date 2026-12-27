@@ -20,7 +20,10 @@ interface ProductApiProviderProps {
 
 type Answer = (body: unknown, search: URLSearchParams) => Promise<unknown>;
 
-export function createProductApi(product: ProductDto, answers: Readonly<Record<string, Answer>>) {
+export function createProductApi(
+  product: ProductDto | null,
+  answers: Readonly<Record<string, Answer>>,
+) {
   const calls: ProductCall[] = [];
   const queryKey = queryKeys.organizationProduct(ORGANIZATION_ID);
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });

@@ -31,7 +31,13 @@ async function findPages(
 
   return pages === null || lacksPages(pages)
     ? null
-    : { ...competitor, domain, linkedinUrl: pages.linkedinUrl, xHandle: pages.xHandle };
+    : {
+        ...competitor,
+        domain,
+        linkedinUrl: pages.linkedinUrl,
+        logoUrl: pages.logoUrl ?? competitor.logoUrl,
+        xHandle: pages.xHandle,
+      };
 }
 
 function isSameCompany({ domain, linkedinUrl }: Competitor, found: FoundCompetitor): boolean {

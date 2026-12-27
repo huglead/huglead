@@ -1,4 +1,3 @@
-import { Text } from "@huglead/ui";
 import {
   OnboardingTargetingStep,
   type OnboardingTargetingStepProps,
@@ -10,13 +9,12 @@ export function OnboardingSignalsStep(props: Readonly<OnboardingTargetingStepPro
     <OnboardingTargetingStep
       {...props}
       alwaysSaved={["trackedEvents"]}
-      description="We always look for posts from people who need what you sell. Add buying moments to that."
+      description="We always look for people who need what you sell. Turn on other signs that someone may be ready to buy."
       fields={["trackedEvents"]}
       heading="What should we watch for?"
       step="signals"
     >
       <SignalsField targeting={props.targeting} />
-      <Text className="-mt-3 text-dense/4.5 text-fg-muted">These start with your plan.</Text>
     </OnboardingTargetingStep>
   );
 }

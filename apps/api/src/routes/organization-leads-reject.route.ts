@@ -28,7 +28,7 @@ export const organizationLeadsRejectRoute = createRoute({
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: LeadResponseSchema } },
-      description: "The lead, rejected with this reason; null takes an earlier reason away",
+      description: "The lead, rejected with this reason; null takes an earlier code away",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationLeadLockedResponse,
@@ -41,8 +41,8 @@ export const organizationLeadsRejectHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
-  const { reason } = c.req.valid("json");
+  const rejection = c.req.valid("json");
   const lead = await requireDecidableLeadOf({ leadId, organizationId }, requireUser(c).id);
 
-  return c.json({ success: true, data: await leadService.reject(lead, reason) }, httpStatus.OK);
+  return c.json({ success: true, data: await leadService.reject(lead, rejection) }, httpStatus.OK);
 };

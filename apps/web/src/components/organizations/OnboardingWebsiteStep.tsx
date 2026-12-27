@@ -1,24 +1,21 @@
 "use client";
 
 import type { ProductDto } from "@huglead/shared/dtos";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { OnboardingStart } from "../../hooks/useOnboardingStart";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
 import { websiteHost } from "../../lib/company-profile-form";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
 import { isReadingWebsite } from "../../lib/onboarding-steps";
-import { OnboardingAgentPanel } from "./OnboardingAgentPanel";
 import { OnboardingAnalyzing } from "./OnboardingAnalyzing";
 import { OnboardingStepShell, type OnboardingStepBack } from "./OnboardingStepShell";
 import { OnboardingWebsiteForm } from "./OnboardingWebsiteForm";
 
-const AGENT_HEADING = "Hand the setup to your AI agent";
-const AGENT_DESCRIPTION =
-  "It asks you what it needs, fills in the next steps and shows you your first leads.";
+const DESCRIPTION =
+  "Enter your company's website. We read it and write your company profile from it.";
 
 interface OnboardingWebsiteStepProps {
   back?: OnboardingStepBack;
-  description: ReactNode;
   heading: string;
   onContinue?: () => void;
   organizationId: string | null;
@@ -29,7 +26,6 @@ interface OnboardingWebsiteStepProps {
 
 export function OnboardingWebsiteStep({
   back,
-  description,
   heading,
   onContinue,
   organizationId,
@@ -42,36 +38,29 @@ export function OnboardingWebsiteStep({
   const [text, setText] = useState(
     start.refusal === null ? savedWebsite || requestedWebsite : requestedWebsite || savedWebsite,
   );
-  const [isHandedOver, setIsHandedOver] = useState(start.handedOver);
   const isBuilding = isReadingWebsite(product);
   const wasBuilding = useRef(isBuilding);
+  const [filledInBefore] = useState(start.filledInAt);
+  const isFilledIn = start.filledInAt !== null && start.filledInAt !== filledInBefore;
   const isAnalyzing = isBuilding || start.analyzing;
-  const isAgentPanelOpen = isHandedOver && !isAnalyzing;
 
   useOnboardingStepViewed("website", organizationId);
 
   useEffect(() => {
-    if (wasBuilding.current && !isBuilding && !start.filledIn) {
+    if (wasBuilding.current && !isBuilding && !isFilledIn) {
       onContinue?.();
     }
 
     wasBuilding.current = isBuilding;
-  }, [isBuilding, onContinue, start.filledIn]);
-
-  const handleHandOver = () => {
-    if (organizationId === null) {
-      start.handOver();
-    } else {
-      setIsHandedOver(true);
-    }
-  };
+  }, [isBuilding, isFilledIn, onContinue]);
 
   return (
     <OnboardingStepShell
       back={back}
-      description={isAgentPanelOpen ? AGENT_DESCRIPTION : description}
-      heading={isAgentPanelOpen ? AGENT_HEADING : heading}
+      description={DESCRIPTION}
+      heading={heading}
       progress={progress}
+      wide
     >
       {isAnalyzing ? (
         <OnboardingAnalyzing
@@ -79,16 +68,14 @@ export function OnboardingWebsiteStep({
           onFillIn={() => start.fillIn()}
           website={isBuilding && savedWebsite !== "" ? websiteHost(savedWebsite) : text.trim()}
         />
-      ) : isAgentPanelOpen ? (
-        <OnboardingAgentPanel
-          onClose={() => setIsHandedOver(false)}
-          organizationId={organizationId}
-        />
       ) : (
         <OnboardingWebsiteForm
           onContinue={onContinue}
-          onHandOver={handleHandOver}
-          onTextChange={setText}
+          onTextChange={(typed) => {
+            setText(typed);
+            start.setTypedWebsite(typed);
+          }}
+          organizationId={organizationId}
           product={product}
           start={start}
           text={text}

@@ -8,6 +8,7 @@ import type { ProductSection } from "../../src/components/organizations/product/
 import { CompetitorsForm } from "../../src/components/organizations/targeting/CompetitorsForm";
 import { SignalsForm } from "../../src/components/organizations/targeting/SignalsForm";
 import { TargetingPageForm } from "../../src/components/organizations/targeting/TargetingPageForm";
+import { NO_COMPETITOR } from "../../src/lib/competitors";
 import { hasUnsavedChanges, unsavedChangesStore } from "../../src/lib/unsaved-changes";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import {
@@ -16,6 +17,7 @@ import {
   click,
   endPointer,
   inputNamed,
+  labelledInput,
   mount,
   press as pressKey,
   pressPointer,
@@ -112,10 +114,15 @@ function saves(product: ProductDto): Answers {
   };
 }
 
-function settle(): Promise<void> {
+function settle(milliseconds = 20): Promise<void> {
   return act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, milliseconds));
   });
+}
+
+async function leaveDialog(name: string): Promise<void> {
+  click(buttonNamed(name, document.querySelector('[role="dialog"]') ?? undefined));
+  await settle(200);
 }
 
 async function press(name: string): Promise<void> {
@@ -334,18 +341,6 @@ describe("saving targeting settings", () => {
     expect(buttonNamed("Save").disabled).toBe(false);
     expect(isUnsaved()).toBe(true);
   });
-
-  it("does not save a typed company that can't be added, and names the reason", async () => {
-    const api = open(CompetitorsForm);
-    typeInto(inputNamed("Company name, website or LinkedIn page"), "acme.example");
-    expect(isUnsaved()).toBe(true);
-
-    await press("Save");
-
-    expect(api.calls).toEqual([]);
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(pageText()).toContain("That's your own company.");
-  });
 });
 
 describe("signals and keywords", () => {
@@ -383,6 +378,7 @@ describe("competitors", () => {
   const LINKED = {
     domain: null,
     linkedinUrl: "https://linkedin.com/company/globex",
+    logoUrl: null,
     name: "Globex",
     xHandle: null,
   };
@@ -422,254 +418,31 @@ describe("an owner whose plan has lapsed", () => {
     ["searches companies while paying", false, ["GET companies"]],
     ["searches no company, and still adds what is typed", true, []],
   ])("%s", async (_case, isLapsed, asked) => {
-    vi.useFakeTimers();
-    const api = open(CompetitorsForm, { isLapsed });
-
-    typeInto(inputNamed("Company name, website or LinkedIn page"), "Globex");
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-
+    const api = open(CompetitorsForm, { answers: saves(OLD_ONBOARDING), isLapsed });
+    click(buttonNamed("Add competitor"));
+    typeInto(labelledInput("Name"), "Globex");
+    await settle(450);
     expect(api.names()).toEqual(asked);
-    expect(pageText()).toContain('Add "Globex"');
-  });
+    expect(isUnsaved()).toBe(false);
 
-  it("reads that a competitor without a page can't be watched, and may save it", async () => {
-    const api = open(CompetitorsForm, { answers: saves(OLD_ONBOARDING), isLapsed: true });
-    typeInto(inputNamed("Company name, website or LinkedIn page"), "Globex");
+    await leaveDialog("Add");
+    expect(isUnsaved()).toBe(true);
     expect(pageText()).toContain("can't watch: Globex. Add one in the list.");
-
     await press("Save");
 
-    expect(api.names()).toEqual([SAVE]);
+    expect(api.names()).toEqual([...asked, SAVE]);
     expect(chosen()).toEqual(["Globex"]);
   });
-});
 
-describe("a competitor without a LinkedIn page", () => {
-  const GLOBEX = { domain: null, linkedinUrl: null, name: "Globex", xHandle: null };
-  const HQ = "https://linkedin.com/company/globex-hq";
-  const product = { ...OLD_ONBOARDING, competitors: [GLOBEX] };
-
-  async function find(companies: object[]) {
-    vi.useFakeTimers();
-    const api = open(CompetitorsForm, {
-      answers: {
-        ...saves(product),
-        "GET companies": () => Promise.resolve({ companies, status: "found" }),
-      },
-      product,
-    });
-    click(buttonNamed("Find the LinkedIn page of Globex"));
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    vi.useRealTimers();
-
-    return api;
-  }
-
-  it("gets the page that is chosen for it, and none before", async () => {
-    const api = await find([
-      { description: "Rockets", linkedinUrl: HQ, name: "Globex Worldwide" },
-      { description: null, linkedinUrl: "https://linkedin.com/company/globe", name: "Globe" },
-    ]);
-    expect(pageText()).toContain("Rockets");
-    expect(isUnsaved()).toBe(false);
-
-    click(buttonNamed("Choose Globex Worldwide"));
-    expect(pageText()).toContain("Added the LinkedIn page of Globex");
-    expect(pageText()).not.toContain("Not watched on LinkedIn");
-    await press("Save");
-
-    expect(api.calls.at(-1)).toEqual({
-      body: { competitors: [{ ...GLOBEX, linkedinUrl: HQ }] },
-      name: SAVE,
-    });
-  });
-
-  it("takes a pasted page when none of those found is its own", async () => {
-    const api = await find([
-      { description: null, linkedinUrl: "https://linkedin.com/company/globe", name: "Globe" },
-    ]);
-    click(buttonNamed("None of these"));
-    expect(() => buttonNamed("Choose Globe")).toThrow();
-    expect(isUnsaved()).toBe(false);
-    const page = inputNamed("LinkedIn page of Globex");
-    expect(document.activeElement).toBe(page);
-
-    typeInto(page, "globex.example");
-    click(buttonNamed("Add the LinkedIn page of Globex"));
-    expect(pageText()).toContain("Use a company page, such as linkedin.com/company/acme.");
-    expect(isUnsaved()).toBe(false);
-
-    typeInto(page, "www.linkedin.com/company/Globex-HQ/about");
+  it("looks up no company whose page is pasted, and still adds it", async () => {
+    const api = open(CompetitorsForm, { isLapsed: true });
+    click(buttonNamed("Add competitor"));
+    typeInto(labelledInput("Name"), "linkedin.com/company/globex");
     pressKey("Enter");
-    expect(pageText()).toContain("Added the LinkedIn page of Globex");
-    await press("Save");
+    await leaveDialog("Add");
 
-    expect(api.calls.at(-1)).toEqual({
-      body: { competitors: [{ ...GLOBEX, linkedinUrl: HQ }] },
-      name: SAVE,
-    });
-  });
-
-  it("says when LinkedIn has no such company, and takes its page", async () => {
-    await find([]);
-
-    expect(pageText()).toContain("No company found on LinkedIn. Paste its LinkedIn page.");
-    expect(inputNamed("LinkedIn page of Globex")).toBeDefined();
-  });
-
-  it("takes a pasted page in a full list, also while the plan has lapsed", () => {
-    const others = Array.from({ length: 5 }, (_, index) => ({
-      ...GLOBEX,
-      linkedinUrl: `https://linkedin.com/company/other-${String(index)}`,
-      name: `Other ${String(index)}`,
-    }));
-    open(CompetitorsForm, {
-      isLapsed: true,
-      product: { ...product, competitors: [GLOBEX, ...others] },
-    });
-
-    typeInto(inputNamed("LinkedIn page of Globex"), HQ);
-    click(buttonNamed("Add the LinkedIn page of Globex"));
-
-    expect(pageText()).toContain("Added the LinkedIn page of Globex");
-    expect(pageText()).not.toContain("Not watched on LinkedIn");
-  });
-});
-
-describe("a competitor without an X account", () => {
-  const PAGE = "https://linkedin.com/company/globex";
-  const GLOBEX = { domain: null, linkedinUrl: PAGE, name: "Globex", xHandle: null };
-  const product = { ...OLD_ONBOARDING, competitors: [GLOBEX] };
-
-  function openWith(answer: object, listed: readonly (typeof GLOBEX)[] = [GLOBEX]) {
-    return open(CompetitorsForm, {
-      answers: {
-        ...saves(product),
-        "GET companies": () =>
-          Promise.resolve({
-            companies: [{ description: null, linkedinUrl: PAGE, name: "Globex" }],
-            status: "found",
-          }),
-        "GET x-account": () => Promise.resolve(answer),
-      },
-      product: { ...product, competitors: [...listed] },
-    });
-  }
-
-  async function settle(): Promise<void> {
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-  }
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  it("is asked about right after it was picked, and gets the account only when confirmed", async () => {
-    const api = openWith({ status: "found", xHandle: "globexhq" }, []);
-    typeInto(inputNamed("Company name, website or LinkedIn page"), "Globex");
-    await settle();
-    pressKey("ArrowDown");
-    pressKey("Enter");
-    await settle();
-    expect(api.names()).toEqual(["GET companies", "GET x-account"]);
-    expect(pageText()).toContain("Is @globexhq its X account?");
-    expect(pageText()).not.toContain("follows the X accounts");
-
-    click(buttonNamed("Add @globexhq to Globex"));
-    expect(pageText()).toContain("Added the X account of Globex");
-    expect(pageText()).not.toContain("Not watched on X");
-    vi.useRealTimers();
-    await press("Save");
-
-    expect(api.calls.at(-1)).toEqual({
-      body: { competitors: [{ ...GLOBEX, xHandle: "globexhq" }] },
-      name: SAVE,
-    });
-  });
-
-  it("is not asked about again after the found one was declined", async () => {
-    openWith({ status: "found", xHandle: "globexhq" }, [
-      { ...GLOBEX, linkedinUrl: "https://linkedin.com/company/hooli", name: "Hooli" },
-    ]);
-    typeInto(inputNamed("Company name, website or LinkedIn page"), "Globex");
-    await settle();
-    pressKey("ArrowDown");
-    pressKey("Enter");
-    await settle();
-    click(buttonNamed("@globexhq is not the X account of Globex"));
-
-    click(buttonNamed("Remove Hooli"));
-    await settle();
-
-    expect(pageText()).not.toContain("Is @globexhq its X account?");
-    expect(inputNamed("X account of Globex")).toBeDefined();
-  });
-
-  it("is looked up only when asked, and takes a typed account instead of the found one", async () => {
-    const api = openWith({ status: "found", xHandle: "globe" });
-    await settle();
+    expect(chosen()).toEqual(["globex"]);
     expect(api.names()).toEqual([]);
-    click(buttonNamed("Find the X account of Globex"));
-    await settle();
-    click(buttonNamed("@globe is not the X account of Globex"));
-    const account = inputNamed("X account of Globex");
-    expect(document.activeElement).toBe(account);
-
-    typeInto(account, "globex.example");
-    click(buttonNamed("Add the X account of Globex"));
-    expect(pageText()).toContain("Use an X account, such as @acme.");
-    expect(isUnsaved()).toBe(false);
-
-    typeInto(account, "https://x.com/GlobexHQ");
-    pressKey("Enter");
-    vi.useRealTimers();
-    await press("Save");
-
-    expect(api.calls.at(-1)).toEqual({
-      body: { competitors: [{ ...GLOBEX, xHandle: "GlobexHQ" }] },
-      name: SAVE,
-    });
-  });
-
-  it.each([
-    [{ status: "found", xHandle: null }, "No X account found."],
-    [{ reason: "limit_reached", status: "refused" }, "You've reached the search limit."],
-  ])("can be typed in when none is found: %j", async (answer, text) => {
-    openWith(answer);
-    click(buttonNamed("Find the X account of Globex"));
-    await settle();
-    expect(pageText()).toContain(text);
-
-    click(buttonNamed("Type the X account of Globex"));
-
-    expect(inputNamed("X account of Globex")).toBeDefined();
-  });
-
-  it("refuses the account of another competitor", async () => {
-    openWith({ status: "found", xHandle: "hooli" }, [
-      GLOBEX,
-      { ...GLOBEX, linkedinUrl: "https://linkedin.com/company/hooli", name: "Hooli" },
-    ]);
-    click(buttonNamed("Find the X account of Hooli"));
-    await settle();
-    click(buttonNamed("Add @hooli to Hooli"));
-    click(buttonNamed("Find the X account of Globex"));
-    await settle();
-
-    click(buttonNamed("Add @hooli to Globex"));
-
-    expect(pageText()).toContain('That\'s the X account of "Hooli".');
-  });
-
-  it("is only typed in while the plan has lapsed", () => {
-    open(CompetitorsForm, { isLapsed: true, product });
-    expect(() => buttonNamed("Find the X account of Globex")).toThrow();
-
-    click(buttonNamed("Type the X account of Globex"));
-
-    expect(inputNamed("X account of Globex")).toBeDefined();
   });
 });
 
@@ -736,18 +509,14 @@ describe("a keyword that a source has no room for", () => {
 describe("a member without rights", () => {
   const FILLED: ProductDto = {
     ...OLD_ONBOARDING,
-    competitors: [{ domain: "globex.example", linkedinUrl: null, name: "Globex", xHandle: null }],
+    competitors: [{ ...NO_COMPETITOR, domain: "globex.example", name: "Globex" }],
     keywords: ["late invoice"],
     targetCompanySizes: ["1-10"],
     targetTitles: ["Owner"],
   };
 
   it.each<[string, Form, string[]]>([
-    [
-      "targeting",
-      TargetingPageForm,
-      ["Owner", "All industries", "1\u201310", "Nobody is skipped."],
-    ],
+    ["targeting", TargetingPageForm, ["Owner", "All industries", "1\u201310", "None"]],
     ["signals and keywords", SignalsForm, ["late invoice"]],
     ["competitors", CompetitorsForm, ["Globex", "globex.example"]],
   ])("reads %s, and has nothing to press or type in", (_page, form, texts) => {
@@ -765,6 +534,6 @@ describe("a member without rights", () => {
     open(TargetingPageForm, { canManage: false });
 
     expect(pageText()).not.toContain("Choose who Huglead looks for");
-    expect(pageText()).toContain("Anyone can be a lead.");
+    expect(pageText()).toContain("All job titles");
   });
 });

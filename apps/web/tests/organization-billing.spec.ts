@@ -221,7 +221,7 @@ test.describe("Organization billing page (authenticated, owner)", () => {
           "aria-invalid",
           "true",
         );
-        await expect(countryTrigger).toHaveAccessibleDescription("");
+        await expect(countryTrigger).toHaveAccessibleDescription("Required");
         await expect(saveButton, "a complete address should be savable").toBeEnabled();
       });
 

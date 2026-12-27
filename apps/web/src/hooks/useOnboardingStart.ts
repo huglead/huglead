@@ -7,13 +7,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { getErrorMessage, unwrapJson } from "../lib/api-response";
-import { onboardingHref } from "../lib/onboarding-steps";
+import { isAdditionalOrganization, onboardingHref } from "../lib/onboarding-steps";
 import { pushHref } from "../lib/push-href";
 import { onboardingRefusalOf, type OnboardingRefusal } from "../lib/website-issue";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { organizationBillingQueryOptions } from "./useOrganizationBilling";
 import { organizationPlanQueryOptions } from "./useOrganizationPlan";
-import { updateCachedOrganizationList } from "./useOrganizations";
+import { updateCachedOrganizationList, useOrganizations } from "./useOrganizations";
 import { useSessionUser } from "./useSessionUser";
 
 type StartRequest =
@@ -43,12 +43,15 @@ interface UseOnboardingStartOptions {
 export interface OnboardingStart {
   analyze: (website: string) => void;
   analyzing: boolean;
+  endHandOver: () => void;
   fillIn: (website?: string | null) => void;
-  filledIn: boolean;
+  filledInAt: number | null;
   handedOver: boolean;
-  handOver: () => void;
+  handOver: (onFailed: () => void) => void;
+  isAdditional: boolean;
   pending: boolean;
   refusal: OnboardingRefusal | null;
+  setTypedWebsite: (text: string) => void;
   website: string | null;
 }
 
@@ -106,9 +109,12 @@ export function useOnboardingStart({
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const userId = useSessionUser()?.id ?? null;
+  const { data: organizations } = useOrganizations();
   const [newOrganizationId] = useState(() => crypto.randomUUID());
+  const [handedOver, setHandedOver] = useState(false);
+  const [typedWebsite, setTypedWebsite] = useState("");
 
-  const { data, isPending, mutate, status, variables } = useMutation<
+  const { data, isPending, mutate, status, submittedAt, variables } = useMutation<
     StartOutcome,
     Error,
     StartVars
@@ -179,12 +185,14 @@ export function useOnboardingStart({
   });
 
   const start = useCallback(
-    (request: StartRequest) => {
+    (request: StartRequest, onFailed?: () => void) => {
       mutate(
         { organizationId: currentId, request },
         {
+          onError: onFailed,
           onSuccess: ({ organizationId, product }) => {
             if (organizationId === null) {
+              onFailed?.();
               return;
             }
 
@@ -211,21 +219,36 @@ export function useOnboardingStart({
     [start],
   );
 
-  const handOver = useCallback(() => start({ kind: "agent" }), [start]);
+  const handOver = useCallback(
+    (onFailed: () => void) => {
+      setHandedOver(true);
+      start({ kind: "agent" }, onFailed);
+    },
+    [start],
+  );
+
+  const endHandOver = useCallback(() => setHandedOver(false), []);
 
   const isCurrent = (data?.organizationId ?? variables?.organizationId ?? null) === currentId;
   const request = isCurrent ? variables?.request : undefined;
   const refusal = isCurrent ? (data?.refusal ?? null) : null;
 
+  const website = request?.kind === "agent" ? typedWebsite : (request?.website ?? null);
+  const isFilledIn = status !== "error" && refusal === null && request?.kind === "manual";
+
   return {
     analyze,
     analyzing: isPending && request?.kind === "analysis",
+    endHandOver,
     fillIn,
-    filledIn: status !== "error" && request?.kind === "manual",
-    handedOver: status === "success" && refusal === null && request?.kind === "agent",
+    filledInAt: isFilledIn ? submittedAt : null,
+    handedOver,
     handOver,
+    isAdditional:
+      currentId === newOrganizationId || isAdditionalOrganization(organizations ?? [], currentId),
     pending: isPending,
     refusal,
-    website: request === undefined || request.kind === "agent" ? null : (request.website ?? null),
+    setTypedWebsite,
+    website,
   };
 }

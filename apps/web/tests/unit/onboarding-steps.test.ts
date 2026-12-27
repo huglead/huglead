@@ -29,6 +29,7 @@ const DESCRIBED: Product = {
   preview: null,
   status: "ready",
   tone: null,
+  website: null,
 };
 const WITH_GOALS: Product = { ...DESCRIBED, campaignGoal: "meetings", tone: "direct" };
 const WRITTEN: Product = {
@@ -254,6 +255,15 @@ describe("the leads before payment", () => {
 });
 
 describe("moving between the steps", () => {
+  it("asks for the social accounts between the profile and the goals, and lets nobody get stuck there", () => {
+    expect(stepAfter("profile", facts(DESCRIBED))).toBe("accounts");
+    expect(stepAfter("accounts", facts(DESCRIBED))).toBe("goals");
+    expect(stepBefore("goals", DESCRIBED)).toBe("accounts");
+    expect(currentOnboardingStep(facts(DESCRIBED), "accounts")).toBe("accounts");
+    expect(currentOnboardingStep(facts(DESCRIBED), "goals")).toBe("goals");
+    expect(currentOnboardingStep(facts({ ...DESCRIBED, name: "" }), "accounts")).toBe("profile");
+  });
+
   it("skips the address that is already saved, but goes back to it", () => {
     expect(stepAfter("website", facts(DESCRIBED))).toBe("profile");
     expect(stepAfter("review", facts(WRITTEN))).toBe("address");

@@ -11,6 +11,16 @@ vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
+function rival(name: string) {
+  return {
+    domain: `${name.toLowerCase()}.example`,
+    linkedinUrl: null,
+    logoUrl: null,
+    name,
+    xHandle: null,
+  };
+}
+
 const PRODUCT = productFixture({ status: "ready", targetTitles: ["Owner"] });
 
 let form: TargetingForm;
@@ -57,7 +67,7 @@ describe("useTargetingDraft", () => {
     expect(first).toEqual(problem);
     expect(form.problemOf("keywords")).toEqual(problem);
     expect(form.problemOf("keywords")).not.toBe(first);
-    expect(form.problemOf("competitors")).toBeNull();
+    expect(form.problemOf("exclusions")).toBeNull();
   });
 
   it.each([
@@ -110,6 +120,83 @@ describe("useTargetingDraft", () => {
       { targetTitles: ["Baker", "Chef"] },
     ]);
     expect(form.values.targetTitles).toEqual(["Baker", "Chef"]);
+  });
+
+  it("sends an edited competitor along with what an agent did to the others since", async () => {
+    const [acme, globex, hooli] = [rival("Acme"), rival("Globex"), rival("Hooli")];
+    const edited = { ...acme, xHandle: "acme" };
+    const moved = { ...globex, linkedinUrl: "https://linkedin.com/company/globex" };
+    const api = openForm(saved);
+    await api.store({ ...PRODUCT, competitors: [acme, globex, hooli] });
+
+    act(() => form.change({ competitors: [edited, globex, hooli] }));
+    await api.store({ ...PRODUCT, competitors: [acme, moved, rival("Initech")] });
+    expect(form.values.competitors).toEqual([edited, moved, rival("Initech")]);
+    act(() => form.change({ competitors: [...form.values.competitors, rival("Umbrella")] }));
+    await act(() => form.save(["competitors"]));
+
+    expect(api.calls.map(({ body }) => body)).toEqual([
+      { competitors: [edited, moved, rival("Initech"), rival("Umbrella")] },
+    ]);
+  });
+
+  it.each([
+    ["removed", []],
+    ["renamed", [{ ...rival("Initrode"), domain: null }]],
+    ["given a neighbour", [{ ...rival("Initech"), domain: null }, rival("Umbrella")]],
+  ])("keeps what was %s while the competitors were being saved", async (_, later) => {
+    const initech = { ...rival("Initech"), domain: null };
+    const wanted = [rival("Acme"), ...later];
+    let respond: () => void = () => {
+      throw new Error("Nothing was sent");
+    };
+    const api = openForm(
+      (body) => new Promise((resolve) => (respond = () => resolve(saved(body)))),
+    );
+    await api.store({ ...PRODUCT, competitors: [rival("Acme")] });
+    act(() => form.change({ competitors: [rival("Acme"), initech] }));
+
+    let saving = Promise.resolve(false);
+    await act(async () => {
+      saving = form.save(["competitors"]);
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    act(() => form.change({ competitors: wanted }));
+    expect(form.values.competitors).toEqual(wanted);
+    await act(async () => {
+      respond();
+      await saving;
+    });
+
+    expect(form.values.competitors).toEqual(wanted);
+    expect(form.isEdited).toBe(true);
+  });
+
+  it("shows an agent's competitor that had no room once there is room again", async () => {
+    const five = ["One", "Two", "Three", "Four", "Five"].map(rival);
+    const api = openForm(saved);
+    await api.store({ ...PRODUCT, competitors: five });
+
+    act(() => form.change({ competitors: [...five, rival("Mine")] }));
+    await api.store({ ...PRODUCT, competitors: [...five, rival("Six")] });
+    expect(form.values.competitors).toEqual([...five, rival("Mine")]);
+    act(() => form.change({ competitors: five }));
+
+    expect(form.values.competitors).toEqual([...five, rival("Six")]);
+    expect(form.isEdited).toBe(false);
+  });
+
+  it("lets go of an edited competitor once an agent stored the same", async () => {
+    const edited = { ...rival("Acme"), xHandle: "acme" };
+    const api = openForm(saved);
+    await api.store({ ...PRODUCT, competitors: [rival("Acme"), rival("Globex")] });
+
+    act(() => form.change({ competitors: [edited, rival("Globex")] }));
+    await api.store({ ...PRODUCT, competitors: [edited, rival("Hooli")] });
+    await api.store({ ...PRODUCT, competitors: [rival("Acme")] });
+
+    expect(form.isEdited).toBe(false);
+    expect(form.values.competitors).toEqual([rival("Acme")]);
   });
 
   it("sends a field that is always saved, also when nothing was changed", async () => {
