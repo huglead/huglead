@@ -92,7 +92,7 @@ export function SidebarUpdateCards({ cards, collapsed }: Readonly<SidebarUpdateC
     <div className="flex flex-col pt-2 pb-2.5">
       <div
         className={cn(
-          "relative flex w-full flex-col rounded-card bg-white/72 ring ring-border-sky/60",
+          "relative flex w-full flex-col rounded-card bg-bg/72 ring ring-border-sky/60",
           "transition-[translate,opacity,scale] ease-quick",
           leaving ? "pointer-events-none -translate-x-3 opacity-0 duration-160" : "duration-260",
           risesIn && !leaving ? "ease-arrival starting:translate-y-1.5 starting:scale-97" : null,

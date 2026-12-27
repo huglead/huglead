@@ -4,9 +4,12 @@ Craft rules for product UI: the implementer builds to them, the reviewer checks 
 
 ## Brand
 
-- The look lives in code: semantic color, type, radius and shadow tokens in `apps/web/src/app/globals.css` (`@theme`) and the shared components in `packages/ui/src/components/`. Use them; never invent a color, font, radius or shadow, and never redraw a shared control. The product is light only: write no dark overrides.
-- Blue (`accent`) marks actions, focus and selection; links and icons on white use `accent`, text on light blue uses `accent-ink`. Green (`success`) marks done, live and verified, never an action.
-- Content sits in white panels with a hairline and a soft shadow, on the pale sky that `body` draws; a page frame never paints its own background over it. Text straight on the sky is `fg` or `fg-soft`, never `fg-muted`.
+- The look lives in code: semantic color, type, radius and shadow tokens in `apps/web/src/app/globals.css` (`@theme`) and the shared components in `packages/ui/src/components/`. Use them; never invent a color, font, radius or shadow, and never redraw a shared control.
+- Every screen works in light and dark: check it in both. Every color is a token with both values, `light-dark(<light>, <dark>)`: no `dark:` variants, and no literal color except on something that looks the same in both themes. White text sits on `accent-fill` or `danger-fill`, never on `accent` or `danger`, which turn pale in dark.
+- `color-scheme` is set only on `:root`, only in `globals.css`. The build turns `light-dark()` into variables that follow only the `color-scheme` it finds in our CSS, so setting it from JavaScript, an inline style or a wrapper changes no token, and `light-dark()` does nothing in a `style` prop or an SVG attribute. Paddle's frame style sets it for Paddle's own page, not for our tokens.
+- `/` always follows the system, and every other page shows the choice saved in the account menu. The `<meta name="color-scheme">` in `LandingShell` does that, and the crash page repeats it when it replaces `/`; no other page renders that tag or sets `viewport.colorScheme`.
+- Blue (`accent`) marks actions, focus and selection; links and icons on a panel use `accent`, text on an accent tint uses `accent-ink`. Green (`success`) marks done, live and verified, never an action.
+- Content sits in `bg` panels, white in light and navy in dark, with a hairline and a soft shadow, on the sky that `body` draws; a page frame never paints its own background over it. Text straight on the sky is `fg` or `fg-soft`, never `fg-muted`.
 - One font, Geist, at 400, 500 and 600. Labels, chips and titles are in sentence case, never capitals or a mono font.
 - The landing page (`/`) follows its own approved design. There, and on no other page, these differ from the rules above: Geist 300 for headlines and big numbers, its own `landing-*` tokens (`apps/web/src/app/landing.css`) for color, radius, shadow and type, section backgrounds, glass panels, and a dark closing section and footer.
 - Never invent a logo, and never type the product's name as one: it is `Wordmark` or `Logo` in `@huglead/ui`. Another product's is its real logo or a plain wordmark.

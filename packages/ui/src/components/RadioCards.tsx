@@ -79,7 +79,7 @@ export function RadioCards({
               className={cn(
                 "mt-px grid size-4.5 shrink-0 place-items-center rounded-full bg-bg",
                 "ring-[1.5px] ring-control-line",
-                "group-data-checked/radio:bg-accent group-data-checked/radio:ring-0",
+                "group-data-checked/radio:bg-accent-fill group-data-checked/radio:ring-0",
               )}
             >
               <span className="size-1.75 rounded-full bg-accent-fg not-group-data-checked/radio:hidden" />
