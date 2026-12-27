@@ -1,0 +1,59 @@
+packages/demo-video/README.md
+  s_c8ce0f90135e56::t_0f47ecc2f9d820 22,46-51
+packages/demo-video/scripts/mp4-settings.ts
+  s_c8ce0f90135e56::t_77eb5f7318b935 1-34
+packages/demo-video/scripts/render.ts
+  s_c8ce0f90135e56::t_a2f27754313a4c 4,9,22-23,31,38-40,45-53,57-58,62-69,72,74-75,79-80,187-188,203
+packages/demo-video/src/videos/one-take/Found.tsx
+  s_c8ce0f90135e56::t_b53d3d05b7e863 1-120
+packages/demo-video/src/videos/one-take/Landscape.tsx
+  s_c8ce0f90135e56::t_204a06bfb6e3b6 1-122
+packages/demo-video/src/videos/one-take/Lead.tsx
+  s_c8ce0f90135e56::t_104c00fb30c304 1-125
+packages/demo-video/src/videos/one-take/Person.tsx
+  s_c8ce0f90135e56::t_4d68d6a5fc6856 1-144
+packages/demo-video/src/videos/one-take/Pointer.tsx
+  s_c8ce0f90135e56::t_57e01dda0a48ae 1-38
+packages/demo-video/src/videos/one-take/Sheet.tsx
+  s_c8ce0f90135e56::t_c7b0d283e9b704 1-118
+packages/demo-video/src/videos/one-take/Stage.tsx
+  s_c8ce0f90135e56::t_1bd160835dd8a2 1-27
+packages/demo-video/src/videos/one-take/Website.tsx
+  s_c8ce0f90135e56::t_2012fdce63f191 1-108
+packages/demo-video/src/videos/one-take/bake/ridges.ts
+  s_c8ce0f90135e56::t_ca17921270a60d 1-321
+packages/demo-video/src/videos/one-take/cast.ts
+  s_c8ce0f90135e56::t_80219d698ac986 1-54
+packages/demo-video/src/videos/one-take/daylight.ts
+  s_c8ce0f90135e56::t_2b9a2f202f6e8f 1-178
+packages/demo-video/src/videos/one-take/global-react.ts
+  s_c8ce0f90135e56::t_3b832a0414cdda 1-7
+packages/demo-video/src/videos/one-take/index.tsx
+  s_c8ce0f90135e56::t_773bd3c613aefd 1-2,4-20,23-24,26-34
+packages/demo-video/src/videos/one-take/landscape-shader.ts
+  s_c8ce0f90135e56::t_ed0a8d08178a24 1-127
+packages/demo-video/src/videos/one-take/path.ts
+  s_c8ce0f90135e56::t_642eb9fce02fef 1-38
+packages/demo-video/src/videos/one-take/pointer.svg
+  s_c8ce0f90135e56::t_b9663756bd91fd 1-3
+packages/demo-video/src/videos/one-take/timeline.ts
+  s_c8ce0f90135e56::t_2941c270d9b121 1-124
+packages/demo-video/src/videos/one-take/valley.ts
+  s_c8ce0f90135e56::t_4e25163b6bc171 1-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc6a670db1233621807112c6d9aaa334d4741369",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
