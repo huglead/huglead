@@ -385,6 +385,7 @@ describe("GET /api/organizations/{organizationId}/product (integration)", () => 
       name: "Rival",
       domain: "rival.example",
       linkedinUrl: "https://linkedin.com/company/rival",
+      logoUrl: "https://media.brand.dev/rival.png",
       xHandle: "rival",
     };
     const id = await seedProduct({
@@ -740,9 +741,10 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
 
   it("tells the engine once what all changes of the targeting come to, after they stop", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const kept = { name: "Kept", domain: "kept.example", linkedinUrl: null, xHandle: "kept" };
-    const gone = { name: "Gone", domain: "gone.example", linkedinUrl: null, xHandle: "gone" };
-    const added = { name: "Added", domain: "added.example", linkedinUrl: null, xHandle: "added" };
+    const noPages = { linkedinUrl: null, logoUrl: null };
+    const kept = { ...noPages, name: "Kept", domain: "kept.example", xHandle: "kept" };
+    const gone = { ...noPages, name: "Gone", domain: "gone.example", xHandle: "gone" };
+    const added = { ...noPages, name: "Added", domain: "added.example", xHandle: "added" };
     const id = await seedProduct({
       competitors: [kept, gone],
       keywords: ["invoice reminder", "late invoices"],

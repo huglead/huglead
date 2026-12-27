@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
 
-# Dev ports: web DEV_PORT_BASE, api +1000, state Worker +2000, api inspector +3000,
-# state Worker inspector +4000, each plus the checkout's offset (0 for the main checkout).
 DEV_PORT_BASE=26440
 # shellcheck disable=SC2034 # scripts/worktree.sh, which sources this file, reads it
 DEV_PORT_STEPS=(0 1000 2000 3000 4000)
 PORT_OFFSET_MIN=100
 PORT_OFFSET_SPAN=900
-# A linked worktree outside the main checkout takes an offset from 1 to 99, below the managed
-# range, and keeps it in its own gitignored .env.ports.
 EXTERNAL_PORT_OFFSET_MIN=1
 EXTERNAL_PORT_OFFSET_SPAN=99
 EXTERNAL_PORT_FILE=.env.ports

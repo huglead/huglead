@@ -218,6 +218,7 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
       domain: "rival.example",
       linkedinUrl: "https://linkedin.com/company/rival",
       xHandle: null,
+      logoUrl: null,
     };
     await prisma.product.update({
       where: { id: product.id },
@@ -969,12 +970,14 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
     domain: "rival.example",
     linkedinUrl: "https://linkedin.com/company/rival",
     xHandle: null,
+    logoUrl: null,
   };
   const twin = {
     name: "Twin",
     domain: "twin.example",
     linkedinUrl: "https://linkedin.com/company/twin",
     xHandle: null,
+    logoUrl: null,
   };
 
   async function watch(competitor: typeof rival): Promise<void> {

@@ -41,7 +41,7 @@ export function OnboardingReviewStep({
   return (
     <OnboardingTargetingStep
       {...props}
-      description="Open a row to change it."
+      description="We search with the choices below. Open a row to change it."
       fields={targetingFields}
       heading="Check who we'll look for"
       pendingLabel={isStarting ? "Starting\u2026" : null}
@@ -111,7 +111,6 @@ export function OnboardingReviewStep({
         <ReviewRow
           icon={FlagIcon}
           name="Competitors"
-          problem={problemOf("competitors")}
           summary={targetingSummary(values, "competitors")}
         >
           <CompetitorsField

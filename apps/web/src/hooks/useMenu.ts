@@ -11,8 +11,14 @@ function shouldReturnFocus(container: HTMLElement | null): boolean {
   );
 }
 
-export function useMenu<TButton extends HTMLElement>() {
-  const [open, setOpen] = useState(false);
+interface UseMenuOptions {
+  initiallyOpen?: boolean;
+}
+
+export function useMenu<TButton extends HTMLElement>({
+  initiallyOpen = false,
+}: UseMenuOptions = {}) {
+  const [open, setOpen] = useState(initiallyOpen);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<TButton>(null);
 

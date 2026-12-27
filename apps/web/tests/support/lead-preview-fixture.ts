@@ -11,6 +11,7 @@ export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewL
     lacksMessage: false,
     name: "Robin Orbit",
     rejectionCode: null,
+    rejectionReason: null,
     role: "Studio owner",
     score: 82,
     signal: { kind: "complaining", source: "reddit" },

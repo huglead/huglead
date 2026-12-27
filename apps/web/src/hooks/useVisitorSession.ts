@@ -4,15 +4,14 @@ import { queryKeys } from "@huglead/shared/constants";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { authClient } from "../lib/auth-client";
+import { saveSignedIn } from "../lib/signed-in-flag";
 
 interface VisitorSession {
-  isAuthenticated: boolean;
-  isResolved: boolean;
   userId: string | null | undefined;
 }
 
 export function useVisitorSession(): VisitorSession {
-  const { data, isPending } = useQuery({
+  const { data } = useQuery({
     queryKey: queryKeys.visitorSession(),
     queryFn: async (): Promise<string | null> => {
       const { data: session, error } = await authClient.getSession();
@@ -21,7 +20,9 @@ export function useVisitorSession(): VisitorSession {
         throw new Error(error.message ?? "Couldn't load the session");
       }
 
-      return session?.user.id ?? null;
+      const userId = session?.user.id ?? null;
+      saveSignedIn(userId !== null);
+      return userId;
     },
     gcTime: Infinity,
     refetchOnReconnect: false,
@@ -30,11 +31,7 @@ export function useVisitorSession(): VisitorSession {
     staleTime: Infinity,
   });
 
-  return {
-    isAuthenticated: data !== undefined && data !== null,
-    isResolved: !isPending,
-    userId: data,
-  };
+  return { userId: data };
 }
 
 export function useSetVisitorSession(): (userId: string | null) => void {
@@ -42,6 +39,7 @@ export function useSetVisitorSession(): (userId: string | null) => void {
 
   return useCallback(
     (userId: string | null) => {
+      saveSignedIn(userId !== null);
       queryClient.setQueryData<string | null>(queryKeys.visitorSession(), userId);
     },
     [queryClient],

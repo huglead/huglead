@@ -27,6 +27,7 @@ import { CORS_HEADERS } from "./support/cors";
 import { expectLeadsPage, seedLeadsViaApi } from "./support/leads-page";
 import { latestEmailLink } from "./support/mail-outbox";
 import {
+  accountsHeading,
   answerPreviewStart,
   chooseGoals,
   companiesHeading,
@@ -94,11 +95,11 @@ const CONFIRMATION_DELAYED = /^This is taking longer than usual\./u;
 const ACCOUNT_CHECKOUT = `${routes.onboarding}?next=${encodeURIComponent(routes.account)}`;
 
 function addressHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: "Billing address", exact: true });
+  return page.getByRole("heading", { name: "Your billing address", exact: true });
 }
 
 function paymentHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: "Pay $99 a month", exact: true });
+  return page.getByRole("heading", { name: "Start your subscription", exact: true });
 }
 
 function confirmingHeading(page: Page): Locator {
@@ -119,6 +120,19 @@ function finishSetup(page: Page): Locator {
 
 function handToAgent(page: Page): Locator {
   return page.getByRole("button", { name: "Let your AI agent do it", exact: true });
+}
+
+function agentMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "Let your AI agent do it", exact: true });
+}
+
+async function copySetupPrompt(page: Page): Promise<string> {
+  await agentMenu(page).getByRole("menuitem", { name: "Copy setup prompt", exact: true }).click();
+  await expect(
+    agentMenu(page).getByRole("menuitem", { name: "Copied", exact: true }),
+  ).toBeVisible();
+
+  return page.evaluate(() => navigator.clipboard.readText());
 }
 
 async function expectSetupOf(page: Page, organizationId: string): Promise<void> {
@@ -281,10 +295,9 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     });
 
     const named =
-      await test.step("continue to the address, which names the organization", async () => {
+      await test.step("continue to the address, with the organization named after the company", async () => {
         await continueFromTitles(page);
         await expect(addressHeading(page)).toBeVisible();
-        await expect(page.getByText(`For ${TYPED_COMPANY.name}.`)).toBeVisible();
         await expect(page.getByRole("note")).toContainText("starts looking once you subscribe");
         const renamed = await onlyOrganization(founder.apiRequest);
         expect(renamed.name).toBe(TYPED_COMPANY.name);
@@ -391,8 +404,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await test.step("change it, save it, and find it again after Back and a reload", async () => {
         await nameField.fill("Edited product");
         await continueOnboarding(page);
-        await expect(goalsHeading(page)).toBeFocused();
-        await expectSavedStep(founder.apiRequest, organization.id, "goals");
+        await expect(accountsHeading(page)).toBeFocused();
+        await expectSavedStep(founder.apiRequest, organization.id, "accounts");
 
         await page.goBack();
         await expect(nameField).toHaveValue("Edited product");
@@ -400,6 +413,19 @@ test.describe("Paying for a new account (throwaway founder)", () => {
         await page.reload();
         await expect(nameField).toHaveValue("Edited product");
         await continueOnboarding(page);
+      });
+
+      await test.step("add one social account, and leave the others empty", async () => {
+        await page.getByLabel("Company X", { exact: true }).fill("@seeded");
+        await continueOnboarding(page);
+        await expect(goalsHeading(page)).toBeVisible();
+        await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
+          ownAccounts: {
+            companyLinkedinUrl: null,
+            companyXHandle: "seeded",
+            confirmed: ["companyXHandle"],
+          },
+        });
       });
 
       await test.step("choose goals, and pass the address that was already saved", async () => {
@@ -449,6 +475,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await continueOnboarding(page);
       await expect(page.getByLabel("Company name", { exact: true })).toHaveValue("Seeded product");
       await continueOnboarding(page);
+      await expect(accountsHeading(page)).toBeVisible();
+      await continueOnboarding(page);
       await chooseGoals(page);
       await expect(removeButton(page, "Studio owner")).toBeVisible();
       await continueFromTitles(page);
@@ -462,43 +490,83 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     });
 
     await test.step("go back, and add competitors although the search doesn't work", async () => {
+      const linkedinUrl = "https://linkedin.com/company/vandelay-imports";
       const searches: (string | null)[] = [];
+      const lookups: (string | null)[] = [];
+      const found = {
+        companies: [{ description: "Latex imports", linkedinUrl, logoUrl: null, name: "Vandelay" }],
+        status: "found",
+      };
+      const details = {
+        domain: "vandelay.example",
+        linkedinUrl,
+        logoUrl: null,
+        xHandle: "vandelay",
+      };
       await page.route(`**/api/organizations/${organization.id}/companies?*`, async (route) => {
         searches.push(new URL(route.request().url()).searchParams.get("query"));
-        await route.fulfill(
-          searches.length === 1
-            ? {
-                headers: CORS_HEADERS,
-                json: { data: { reason: "limit_reached", status: "refused" }, success: true },
-              }
-            : {
-                headers: CORS_HEADERS,
-                json: { error: errors.TOO_MANY_REQUESTS, success: false },
-                status: httpStatus.TOO_MANY_REQUESTS,
-              },
-        );
+
+        if (searches.length === 2) {
+          await route.fulfill({
+            headers: CORS_HEADERS,
+            json: { error: errors.TOO_MANY_REQUESTS, success: false },
+            status: httpStatus.TOO_MANY_REQUESTS,
+          });
+          return;
+        }
+
+        const data = searches.length === 1 ? { reason: "limit_reached", status: "refused" } : found;
+        await route.fulfill({ headers: CORS_HEADERS, json: { data, success: true } });
       });
+      await page.route(
+        `**/api/organizations/${organization.id}/companies/details?*`,
+        async (route) => {
+          lookups.push(new URL(route.request().url()).searchParams.get("linkedinUrl"));
+          const data = { details, status: "found" };
+          await route.fulfill({ headers: CORS_HEADERS, json: { data, success: true } });
+        },
+      );
 
       for (const heading of [addressHeading(page), reviewHeading(page), competitorsHeading(page)]) {
         await page.getByRole("button", { name: "Back", exact: true }).click();
         await expect(heading).toBeVisible();
       }
 
-      const field = page.getByRole("combobox", { name: "Company name, website or LinkedIn page" });
-      await field.fill("Initech, Inc.");
-      await expect(page.getByRole("status").filter({ hasText: "search limit" })).toBeAttached();
-      await page.getByRole("option", { name: 'Add "Initech, Inc."', exact: true }).click();
-      await field.fill("Hooli Print");
-      await expect(page.getByRole("status").filter({ hasText: "isn't working" })).toBeAttached();
-      await field.press("Enter");
-      await field.fill("https://www.globex.example/about");
-      await field.press("Enter");
-      await field.fill("linkedin.com/company/vandelay-imports/");
-      await field.press("Enter");
-      await expect(removeButton(page, "vandelay imports")).toBeVisible();
+      const dialog = page.getByRole("dialog");
+      const name = dialog.getByRole("combobox", { name: "Name" });
+      const openDialog = () => page.getByRole("button", { name: "Add competitor" }).click();
+      const add = async () => {
+        await dialog.getByRole("button", { name: "Add", exact: true }).click();
+        await expect(dialog).toBeHidden();
+      };
+
+      await openDialog();
+      await name.fill("Initech, Inc.");
+      await expect(dialog.getByRole("status").filter({ hasText: "search limit" })).toBeAttached();
+      await add();
+      await openDialog();
+      await name.fill("Hooli Print");
+      await expect(dialog.getByRole("status").filter({ hasText: "isn't working" })).toBeAttached();
+      await add();
+      await openDialog();
+      await name.fill("https://www.globex.example/about");
+      await add();
+      await openDialog();
+      await name.fill("vandelay");
+      await dialog.getByRole("option", { name: /^V?Vandelay/u }).click();
+      await expect(dialog.getByRole("textbox", { name: "Website" })).toHaveValue(
+        "vandelay.example",
+      );
+      await add();
+
+      await page.getByRole("button", { name: "Edit Hooli Print", exact: true }).click();
+      await dialog.getByRole("textbox", { name: "X", exact: true }).fill("@hooliprint");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("link", { name: "@hooliprint" })).toBeVisible();
       await continueOnboarding(page);
       await expect(reviewHeading(page)).toBeVisible();
-      expect(searches).toEqual(["initech, inc.", "hooli print"]);
+      expect(searches).toEqual(["initech, inc.", "hooli print", "vandelay"]);
+      expect(lookups).toEqual([linkedinUrl]);
     });
 
     await test.step("reload, change two rows of the review, and get back to the payment", async () => {
@@ -516,12 +584,13 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await expect(productOf(founder.apiRequest, organization.id)).resolves.toMatchObject({
         competitors: [
           { ...competitor, name: "Initech, Inc." },
-          { ...competitor, name: "Hooli Print" },
+          { ...competitor, name: "Hooli Print", xHandle: "hooliprint" },
           { ...competitor, domain: "globex.example", name: "globex.example" },
           {
-            ...competitor,
+            domain: "vandelay.example",
             linkedinUrl: "https://linkedin.com/company/vandelay-imports",
-            name: "vandelay imports",
+            name: "Vandelay",
+            xHandle: "vandelay",
           },
         ],
         keywords: ["clients pay late", "unpaid invoices", idea],
@@ -551,7 +620,8 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       exact: true,
     });
     const row = page.getByRole("listitem").filter({ hasText: "Robin Vale" });
-    const reason = row.getByRole("button", { name: "Not the right role", exact: true });
+    const reason = row.getByRole("button", { name: "Other", exact: true });
+    const payment = page.getByRole("button", { name: "Continue to payment", exact: true });
 
     await test.step("confirm who to look for, again after no connection, and reload meanwhile", async () => {
       await page.goto(routes.onboarding);
@@ -569,23 +639,34 @@ test.describe("Paying for a new account (throwaway founder)", () => {
     await test.step("the leads show up by themselves", async () => {
       await seedLeadsViaApi(founder.apiRequest, organization.id);
       await expect(page.getByRole("listitem").filter({ hasText: "Sam Hollis" })).toBeVisible();
+      await expect(row.getByRole("img", { name: /^from /u })).toBeVisible();
       await expect(page.getByText("We're still looking.")).toBeVisible();
+      await expect(payment).toHaveCount(0);
       await seedProductViaApi(founder.apiRequest, organization.id, "previewed");
-      await expect(page.getByText("Subscribe to get a message")).toBeVisible();
+      await expect(page.getByText("When you subscribe, we write a message")).toBeVisible();
+      await expect(payment).toBeVisible();
     });
 
-    await test.step("reject one with a reason, find it after a reload, and take it back", async () => {
+    await test.step("reject one in their own words, find them after a reload, and take it back", async () => {
+      const dialog = page.getByRole("dialog", { name: "Why isn't Robin Vale a fit?", exact: true });
+      const words = dialog.getByRole("textbox", { name: "Reason", exact: true });
       await row.getByRole("button", { name: /^Reject/u }).click();
       await reason.click();
+      await words.fill("Only looks for a free tool");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
       await expect(reason).toHaveAttribute("aria-pressed", "true");
       await page.reload();
       await expect(reason).toHaveAttribute("aria-pressed", "true");
+      await reason.click();
+      await expect(words).toHaveValue("Only looks for a free tool");
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await row.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(row.getByRole("button", { name: /^Reject/u })).toBeVisible();
     });
 
     await test.step("go on to the payment, and back over the leads to the review", async () => {
-      await page.getByRole("button", { name: "Continue to payment", exact: true }).click();
+      await payment.click();
       await expect(addressHeading(page)).toBeVisible();
       await expect(page.getByRole("note")).toHaveCount(0);
 
@@ -609,12 +690,10 @@ test.describe("Paying for a new account (throwaway founder)", () => {
 
     await test.step("copy the prompt, whose guide anyone can read", async () => {
       await handToAgent(page).click();
-      await expect(
-        page.getByRole("heading", { name: "Hand the setup to your AI agent", exact: true }),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "Copy prompt" }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Copied" })).toHaveCount(1);
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      const claude = agentMenu(page).getByRole("menuitem", { name: "Claude" });
+      await expect(claude).toBeFocused();
+      await expect(claude).toHaveAttribute("href", `${routes.connect}#claude`);
+      expect(await copySetupPrompt(page)).toBe(
         `Set up Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
       );
 
@@ -625,10 +704,12 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await guest.dispose();
     });
 
-    await test.step("change my mind and back", async () => {
-      await page.getByRole("button", { name: "Do it here instead", exact: true }).click();
-      await expect(page.getByLabel("Website", { exact: true })).toBeVisible();
-      await handToAgent(page).click();
+    await test.step("close the menu, and open it again", async () => {
+      await page.keyboard.press("Escape");
+      await expect(agentMenu(page)).toHaveCount(0);
+      await expect(handToAgent(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(agentMenu(page)).toBeVisible();
     });
 
     await test.step("the page shows the agent's analysis, then the profile", async () => {
@@ -657,21 +738,37 @@ test.describe("Paying for a new account (throwaway founder)", () => {
   });
 
   test("hands a second company to an AI agent, which gets told which one it is", async () => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const first = await createSubjectOrganization(founder, founder.tag, { label: "First" });
+    const newHeading = page.getByRole("heading", { name: "Start a new organization", exact: true });
+    const websiteField = page.getByLabel("Website", { exact: true });
     await page.goto(routes.onboardingNewOrganization);
+    await expect(websiteField).toHaveValue("");
+    await websiteField.fill("fern.example");
     await handToAgent(page).click();
-    await expect(page.getByText("Set up Untitled (org-")).toBeVisible();
+    const prompt = await copySetupPrompt(page);
 
     const organizations = await listOrganizations(founder.apiRequest);
     const started = organizations.find(({ id }) => id !== first.id);
-    await expect(
-      page.getByText(
-        `Set up Untitled (${started?.slug}) on Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expectOnboardingStep(page, started?.id ?? "", "website");
+    const startedId = started?.id ?? "";
     expect(organizations).toHaveLength(2);
+    expect(prompt).toBe(
+      `Set up Untitled (${started?.slug}) on Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
+    );
+    await expectOnboardingStep(page, startedId, "website");
+    await expect(newHeading).toBeVisible();
+    await expect(websiteField).toHaveValue("fern.example");
+    expect(await productOf(founder.apiRequest, startedId)).toBeNull();
+
+    await test.step("follow the agent to the profile, and find the menu closed on the way back", async () => {
+      await seedProductViaApi(founder.apiRequest, startedId, "analyzing");
+      await expect(page.getByRole("status").filter({ hasText: "Analyzing" })).toBeVisible();
+      await seedProductViaApi(founder.apiRequest, startedId, "analyzed");
+      await expect(page.getByLabel("Company name", { exact: true })).toHaveValue("Seeded product");
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(handToAgent(page)).toBeVisible();
+      await expect(agentMenu(page)).toHaveCount(0);
+    });
   });
 
   test("analyzes a typed website once, and Back offers to continue with its profile", async () => {
@@ -785,10 +882,15 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await createSubjectOrganization(founder, founder.tag, { label: "Second", noPlan: true });
       await page.goto(routes.onboardingNewOrganization);
       await expect(newHeading).toBeVisible();
+      const refusal = page
+        .getByRole("alert")
+        .filter({ hasText: "can't start another organization" });
+      await handToAgent(page).click();
+      await expect(refusal).toBeVisible();
+      await expect(agentMenu(page)).toHaveCount(0);
+      await page.reload();
       await page.getByRole("button", { name: "I don't have a website", exact: true }).click();
-      await expect(
-        page.getByRole("alert").filter({ hasText: "can't start another organization" }),
-      ).toBeVisible();
+      await expect(refusal).toBeVisible();
       expect(await listOrganizations(founder.apiRequest)).toHaveLength(3);
     });
   });

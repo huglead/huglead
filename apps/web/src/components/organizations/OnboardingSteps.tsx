@@ -23,6 +23,7 @@ import {
   stepBefore,
 } from "../../lib/onboarding-steps";
 import { stepHeadingId } from "./onboarding-step.constant";
+import { OnboardingAccountsStep } from "./OnboardingAccountsStep";
 import { OnboardingAddressStep } from "./OnboardingAddressStep";
 import { OnboardingCompaniesStep } from "./OnboardingCompaniesStep";
 import { OnboardingCompetitorsStep } from "./OnboardingCompetitorsStep";
@@ -42,6 +43,10 @@ const NO_PREVIEW =
   "We can't show you leads before you pay right now. Huglead starts looking once you subscribe.";
 const LEFT_UNSAVED =
   "The setup moved on, but what you changed isn't saved yet. Go back to save it.";
+
+interface EditedForm {
+  isEdited: boolean;
+}
 
 interface RefusedPreview {
   hadPreview: boolean;
@@ -65,8 +70,9 @@ export function OnboardingSteps({
   returnPath,
   start,
 }: Readonly<OnboardingStepsProps>) {
-  const { id: organizationId, name: organizationName } = organization;
+  const { id: organizationId } = organization;
   const [unreadWebsite, setUnreadWebsite] = useState<string | null>(null);
+  const [describedWebsite, setDescribedWebsite] = useState<string | null>(null);
   const [refusedOn, setRefusedOn] = useState<RefusedPreview | null>(null);
   const { fillIn, fillsInCustomer } = useFillsInCustomer(product);
   const facts = useMemo(
@@ -74,7 +80,7 @@ export function OnboardingSteps({
     [address, fillsInCustomer, product],
   );
   const targeting = useTargetingDraft({ organizationId, product });
-  const { goals, profile } = useOnboardingForms({ organizationId, product });
+  const { accounts, goals, profile } = useOnboardingForms({ organizationId, product });
   const refreshOrganizations = useRefreshOrganizations();
   const productName = product?.name;
   const knownName = useRef(productName);
@@ -89,9 +95,9 @@ export function OnboardingSteps({
   const handleFollowed = (left: OnboardingStep) => {
     refreshOrganizations();
 
-    const edited = left === "profile" ? profile : left === "goals" ? goals : targeting;
+    const forms: Partial<Record<OnboardingStep, EditedForm>> = { accounts, goals, profile };
 
-    if (edited.isEdited) {
+    if ((forms[left] ?? targeting).isEdited) {
       toast.message(LEFT_UNSAVED, { id: LEFT_UNSAVED });
     }
   };
@@ -195,8 +201,7 @@ export function OnboardingSteps({
     case "website":
       return (
         <OnboardingWebsiteStep
-          description="We read it and write your company profile. You check it next."
-          heading="Start with your website"
+          heading={start.startedHere ? "Start a new organization" : "Start with your website"}
           onContinue={handleWebsiteRead}
           organizationId={organizationId}
           product={product}
@@ -208,15 +213,33 @@ export function OnboardingSteps({
       return (
         <OnboardingProfileStep
           form={profile.form}
+          isFromWebsite={product?.website != null && product.website !== describedWebsite}
           isPrefilled={product?.description != null}
           onBack={handleBack}
           onSaved={() => {
+            if (product?.description === null) {
+              setDescribedWebsite(product.website);
+            }
+
             profile.takeSaved();
             handleNext();
           }}
           organizationId={organizationId}
           progress={progress}
           unreadWebsite={product?.description === null ? unreadWebsite : null}
+        />
+      );
+    case "accounts":
+      return (
+        <OnboardingAccountsStep
+          form={accounts.form}
+          onBack={handleBack}
+          onSaved={() => {
+            accounts.takeSaved();
+            handleNext();
+          }}
+          organizationId={organizationId}
+          progress={progress}
         />
       );
     case "goals":
@@ -240,6 +263,7 @@ export function OnboardingSteps({
           onFillIn={fillIn}
           organizationId={organizationId}
           product={product}
+          progress={progress}
         />
       );
     case "titles":
@@ -282,7 +306,6 @@ export function OnboardingSteps({
           notice={notice}
           onSaved={() => goTo("payment")}
           organizationId={organizationId}
-          organizationName={organizationName}
           progress={progress}
         />
       ) : (
@@ -292,7 +315,6 @@ export function OnboardingSteps({
           onActivationPending={onActivationPending}
           onEditAddress={handleBack}
           organizationId={organizationId}
-          organizationName={organizationName}
           progress={progress}
         />
       );

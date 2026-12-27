@@ -37,6 +37,7 @@ const competitor: fc.Arbitrary<ProductCompetitor> = fc.record({
   name: text,
   domain: fc.option(fc.domain(), { nil: null }),
   linkedinUrl: fc.option(paddedUrl, { nil: null }),
+  logoUrl: fc.option(paddedUrl, { nil: null }),
   xHandle: handle,
 });
 const ownAccounts: fc.Arbitrary<OwnAccounts> = fc.record({
@@ -69,7 +70,7 @@ const ACME: ProductCreate = {
   url: "https://acme.example",
   name: "Acme",
 };
-const NO_PROFILES = { linkedinUrl: null, xHandle: null };
+const NO_PROFILES = { linkedinUrl: null, logoUrl: null, xHandle: null };
 const RIVAL: ProductCompetitor = { name: "Rival", domain: "rival.example", ...NO_PROFILES };
 const TWIN: ProductCompetitor = { name: "Twin", domain: "twin.example", ...NO_PROFILES };
 
@@ -87,6 +88,7 @@ function withTrimmedUrls<T extends Pick<Product, "competitors">>(columns: T): T 
     competitors: columns.competitors.map((rival) => ({
       ...rival,
       linkedinUrl: rival.linkedinUrl?.trim() ?? null,
+      logoUrl: rival.logoUrl?.trim() ?? null,
     })),
   };
 }
@@ -150,8 +152,8 @@ describe("ProductRepository on D1", () => {
     PROPERTY_TIMEOUT_MS,
   );
 
-  it("reads a competitor stored before X handles were known as one without a handle", async () => {
-    const { linkedinUrl, xHandle: _missing, ...rival } = RIVAL;
+  it("reads a competitor stored before X handles and logos were known as one without them", async () => {
+    const { linkedinUrl, logoUrl: _logo, xHandle: _handle, ...rival } = RIVAL;
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1", { competitors: [{ ...rival, linkedinUrl }] });
 

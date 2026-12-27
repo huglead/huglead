@@ -1,12 +1,13 @@
 import { cn } from "@huglead/ui";
 import type { ReactNode } from "react";
+import { MENU_ASSISTANTS } from "../../content/connect-assistants";
 import {
   LANDING_FAQ,
   LANDING_FAQ_ANSWERS,
   type LandingChannel,
   type LandingFaqId,
 } from "../../content/marketing-copy";
-import { AssistantLogo, type LandingAssistantId } from "./AssistantLogo";
+import { AssistantLogo } from "../AssistantLogo";
 import { LandingChannelIcon } from "./LandingChannelIcon";
 import { LandingFaqChat, type LandingFaqEntry } from "./LandingFaqChat";
 import { LandingHeadline } from "./LandingHeadline";
@@ -25,14 +26,6 @@ const CHANNELS: ReadonlyArray<{ channel: LandingChannel; className: string }> = 
   { channel: "news", className: cn("size-4.25 text-landing-fg-muted") },
 ];
 
-const ASSISTANTS: readonly LandingAssistantId[] = [
-  "claude",
-  "chatgpt",
-  "gemini",
-  "antigravity",
-  "grok",
-];
-
 function LogoDiscs({ discs }: Readonly<{ discs: readonly LogoDisc[] }>) {
   return (
     <span aria-hidden="true" className="mt-3.5 flex gap-1.5">
@@ -48,7 +41,7 @@ function LogoDiscs({ discs }: Readonly<{ discs: readonly LogoDisc[] }>) {
 const LOGOS: Partial<Record<LandingFaqId, ReactNode>> = {
   assistants: (
     <LogoDiscs
-      discs={ASSISTANTS.map((id) => ({
+      discs={MENU_ASSISTANTS.map(({ id }) => ({
         id,
         logo: <AssistantLogo className="size-4.25" id={id} />,
       }))}
@@ -87,8 +80,8 @@ export function LandingFaq() {
         />
         <LandingFaqChat
           hint={LANDING_FAQ.hint}
-          opening={[entry("sources"), entry("assistants"), entry("messages")]}
-          waiting={[entry("ranking"), entry("setup"), entry("cost"), entry("license")]}
+          opening={[entry("difference"), entry("sources"), entry("messages")]}
+          waiting={[entry("assistants"), entry("cost"), entry("license")]}
         />
       </div>
     </section>

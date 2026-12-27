@@ -43,12 +43,15 @@ interface UseOnboardingStartOptions {
 export interface OnboardingStart {
   analyze: (website: string) => void;
   analyzing: boolean;
+  endHandOver: () => void;
   fillIn: (website?: string | null) => void;
-  filledIn: boolean;
+  filledInAt: number | null;
   handedOver: boolean;
-  handOver: () => void;
+  handOver: (onFailed: () => void) => void;
   pending: boolean;
   refusal: OnboardingRefusal | null;
+  setTypedWebsite: (text: string) => void;
+  startedHere: boolean;
   website: string | null;
 }
 
@@ -107,8 +110,10 @@ export function useOnboardingStart({
   const queryClient = useQueryClient();
   const userId = useSessionUser()?.id ?? null;
   const [newOrganizationId] = useState(() => crypto.randomUUID());
+  const [handedOver, setHandedOver] = useState(false);
+  const [typedWebsite, setTypedWebsite] = useState("");
 
-  const { data, isPending, mutate, status, variables } = useMutation<
+  const { data, isPending, mutate, status, submittedAt, variables } = useMutation<
     StartOutcome,
     Error,
     StartVars
@@ -179,12 +184,14 @@ export function useOnboardingStart({
   });
 
   const start = useCallback(
-    (request: StartRequest) => {
+    (request: StartRequest, onFailed?: () => void) => {
       mutate(
         { organizationId: currentId, request },
         {
+          onError: onFailed,
           onSuccess: ({ organizationId, product }) => {
             if (organizationId === null) {
+              onFailed?.();
               return;
             }
 
@@ -211,21 +218,35 @@ export function useOnboardingStart({
     [start],
   );
 
-  const handOver = useCallback(() => start({ kind: "agent" }), [start]);
+  const handOver = useCallback(
+    (onFailed: () => void) => {
+      setHandedOver(true);
+      start({ kind: "agent" }, onFailed);
+    },
+    [start],
+  );
+
+  const endHandOver = useCallback(() => setHandedOver(false), []);
 
   const isCurrent = (data?.organizationId ?? variables?.organizationId ?? null) === currentId;
   const request = isCurrent ? variables?.request : undefined;
   const refusal = isCurrent ? (data?.refusal ?? null) : null;
 
+  const website = request?.kind === "agent" ? typedWebsite : (request?.website ?? null);
+  const isFilledIn = status !== "error" && refusal === null && request?.kind === "manual";
+
   return {
     analyze,
     analyzing: isPending && request?.kind === "analysis",
+    endHandOver,
     fillIn,
-    filledIn: status !== "error" && request?.kind === "manual",
-    handedOver: status === "success" && refusal === null && request?.kind === "agent",
+    filledInAt: isFilledIn ? submittedAt : null,
+    handedOver,
     handOver,
     pending: isPending,
     refusal,
-    website: request === undefined || request.kind === "agent" ? null : (request.website ?? null),
+    setTypedWebsite,
+    startedHere: currentId === newOrganizationId,
+    website,
   };
 }

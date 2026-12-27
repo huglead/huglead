@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env, failNextSend, resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
 import { failNextObjectCall } from "../helpers/durable-objects.js";
+import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { answerBrands } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
@@ -38,13 +39,14 @@ vi.mock("../../src/lib/auth.js", () => ({
 
 const { app } = await import("../../src/app.js");
 const { prisma, repositories } = await import("@huglead/db");
+const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { settleTargetingJob } = await import("../../src/engine/jobs/settle-targeting.job.js");
 const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-work.js");
 const { BUYER_SOURCES, competitorSearches, liveOf } =
   await import("../../src/engine/profile/searches.js");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
 const { updateTrackingTool } = await import("../../src/engine/tools/update-tracking.tool.js");
-const { releaseClaim } = await import("../../src/lib/claims.js");
+const { readClaim, releaseClaim, replaceClaim } = await import("../../src/lib/claims.js");
 
 const web = sessionClient(app, mockGetSession);
 
@@ -53,18 +55,21 @@ const LONGEST_WAIT_MS = time.TEN_MINUTES;
 const SESSION_EXPIRES_MS = time.FIFTEEN_MINUTES;
 const PLANNED = ["job_change", "decision_maker", "job_opening"] as const;
 const PLANNED_CALLS = ["jobs", "model:event_plan", "people"];
+const LOGO = "https://media.brand.dev/twin.png";
 
 const rival = {
   name: "Rival",
   domain: "rival.example",
   linkedinUrl: "https://linkedin.com/company/rival",
   xHandle: "rival",
+  logoUrl: null,
 };
 const twin = {
   name: "Twin",
   domain: "twin.example",
   linkedinUrl: "https://linkedin.com/company/twin",
   xHandle: null,
+  logoUrl: null,
 };
 
 const namesakes = ["namesake_old", "namesake_new"].map((xHandle) => ({
@@ -72,6 +77,7 @@ const namesakes = ["namesake_old", "namesake_new"].map((xHandle) => ({
   domain: null,
   linkedinUrl: null,
   xHandle,
+  logoUrl: null,
 }));
 
 type TrackedChange = "add_competitors" | "remove_competitors";
@@ -272,7 +278,10 @@ beforeEach(async () => {
   paid = new PaidCalls();
   answerBrands({
     "rival.example": { linkedin: rival.linkedinUrl, x: "https://x.com/rival" },
-    "twin.example": { linkedin: twin.linkedinUrl },
+    "twin.example": async () => ({
+      icon: { dark: null, light: { url: LOGO } },
+      socials: { linkedin: twin.linkedinUrl },
+    }),
   });
   queue = new EngineQueue();
   await resetEngine();
@@ -355,6 +364,30 @@ describe("a burst of targeting changes (integration)", () => {
     expect(runs()).toEqual({ apply: 0, events: 0, polls: 0 });
     await expect(liveSearches()).resolves.toEqual(before);
     expect(queue.jobs()).toEqual([]);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ["in the settings", async () => save({ competitors: [rival, { ...twin, logoUrl: LOGO }] })],
+    ["by the assistant", async () => track({ add_competitors: ["twin.example"] })],
+  ])("starts nothing when only a logo is filled %s, also next to a change", async (_case, fill) => {
+    await seedWatched();
+    await save({ competitors: [rival, twin] });
+    await queue.runFor(time.TEN_MINUTES);
+    expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
+    forgetRuns();
+
+    await fill();
+    await expect(stored()).resolves.toMatchObject({
+      competitors: [rival, { ...twin, logoUrl: LOGO }],
+    });
+    expect(queue.jobs()).toEqual([]);
+
+    await save({ keywords: ["late invoices", "unpaid invoices"] });
+    await save({ competitors: [rival, twin] });
+    await queue.runFor(time.TEN_MINUTES);
+    expect(runs()).toEqual({ apply: 1, events: 0, polls: 3 });
+    expect(paid.kinds()).toEqual(["search:linkedin", "search:reddit", "search:x"]);
+    await expectSearchesToMatch();
   });
 
   it("costs nothing when the default signal of a product that never chose is switched off and on", async () => {
@@ -706,6 +739,28 @@ describe("changes that meet a run (integration)", () => {
     await queue.runFor(time.THIRTY_MINUTES);
     expect(runs()).toEqual({ apply: 1, events: 0, polls: 3 });
     expect(paid.count("model:event_plan")).toBe(0);
+  });
+
+  it("applies a change whose message and record were stored before competitors had logos", async () => {
+    const withoutLogos = (value: unknown) =>
+      JSON.stringify(value, (key, item: unknown) => (key === "logoUrl" ? undefined : item));
+    await seedWatched();
+    const recordKey = `engine:targeting-applied:${productId}`;
+    await save({ ...ADDED, competitors: [rival, twin] });
+    const [message] = queue.jobs();
+    const record = await readClaim(recordKey);
+    assert.ok(message !== undefined && record !== null);
+    expect(record).toContain('"logoUrl"');
+    queue.lose("targeting.settle");
+    await replaceClaim(recordKey, time.ONE_YEAR, withoutLogos(JSON.parse(record)));
+    pass(QUIET_MS);
+
+    await consumeEngineBatch(batchOf(delivery(randomUUID(), JSON.parse(withoutLogos(message)))));
+    await queue.runFor(time.TEN_MINUTES);
+
+    expect(runs()).toEqual({ apply: 1, events: 0, polls: 4 });
+    expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
+    await expectSearchesToMatch();
   });
 
   it("does nothing for a product that was deleted during the wait", async () => {

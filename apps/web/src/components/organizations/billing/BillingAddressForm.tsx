@@ -8,7 +8,6 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { useUpdateBillingAddress } from "../../../hooks/useUpdateBillingAddress";
 import { getErrorMessage } from "../../../lib/api-response";
-import { OptionalLabel } from "../../forms/OptionalLabel";
 import {
   BillingAddressFormSchema,
   toBillingAddressFormValues,
@@ -93,8 +92,14 @@ export function BillingAddressForm({
 
   return (
     <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <LabeledField error={errors.name?.message} htmlFor={FIELD_ID.name} label="Name or company">
+      <LabeledField
+        error={errors.name?.message}
+        htmlFor={FIELD_ID.name}
+        label="Name or company"
+        required
+      >
         <Input
+          aria-required
           autoComplete="name"
           id={FIELD_ID.name}
           placeholder="Cardholder or company name"
@@ -104,8 +109,14 @@ export function BillingAddressForm({
         />
       </LabeledField>
 
-      <LabeledField error={errors.line1?.message} htmlFor={FIELD_ID.line1} label="Address line 1">
+      <LabeledField
+        error={errors.line1?.message}
+        htmlFor={FIELD_ID.line1}
+        label="Address line 1"
+        required
+      >
         <Input
+          aria-required
           autoComplete="address-line1"
           id={FIELD_ID.line1}
           placeholder="Start typing your street address"
@@ -125,7 +136,7 @@ export function BillingAddressForm({
             <Input
               autoComplete="address-line2"
               id={FIELD_ID.line2}
-              placeholder="Apartment, suite, etc. (optional)"
+              placeholder="Apartment, suite, etc."
               size={fieldSize}
               type="text"
               {...form.register("line2")}
@@ -133,8 +144,14 @@ export function BillingAddressForm({
           </LabeledField>
 
           <div className="grid gap-x-3.5 gap-y-4 min-[30rem]:grid-cols-2">
-            <LabeledField error={errors.city?.message} htmlFor={FIELD_ID.city} label="City">
+            <LabeledField
+              error={errors.city?.message}
+              htmlFor={FIELD_ID.city}
+              label="City"
+              required
+            >
               <Input
+                aria-required
                 autoComplete="address-level2"
                 id={FIELD_ID.city}
                 size={fieldSize}
@@ -146,7 +163,7 @@ export function BillingAddressForm({
             <LabeledField
               error={errors.state?.message}
               htmlFor={FIELD_ID.state}
-              label={<OptionalLabel>State or region</OptionalLabel>}
+              label="State or region"
             >
               <Input
                 autoComplete="address-level1"
@@ -163,8 +180,10 @@ export function BillingAddressForm({
               error={errors.postalCode?.message}
               htmlFor={FIELD_ID.postalCode}
               label="Postal code"
+              required
             >
               <Input
+                aria-required
                 autoComplete="postal-code"
                 id={FIELD_ID.postalCode}
                 size={fieldSize}
@@ -178,6 +197,7 @@ export function BillingAddressForm({
               errorId={COUNTRY_ERROR_ID}
               htmlFor={FIELD_ID.country}
               label="Country"
+              required
             >
               <Controller
                 control={form.control}
@@ -190,6 +210,7 @@ export function BillingAddressForm({
                     invalid={errors.country?.message !== undefined}
                     onBlur={field.onBlur}
                     onChange={field.onChange}
+                    required
                     size={fieldSize}
                     value={field.value}
                   />

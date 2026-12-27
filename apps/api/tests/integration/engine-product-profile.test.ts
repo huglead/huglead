@@ -1064,6 +1064,23 @@ describe("building a profile on D1 (integration)", () => {
     expect(mockReportError).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the logo from the one lookup it pays for", async () => {
+    const logoUrl = "https://media.brand.dev/rival.png";
+    answerScrape(acmePage);
+    answerModel(acmeProfile);
+    const lookups = answerBrands({
+      "rival.example": async () => ({ icon: { dark: null, light: { url: logoUrl } }, socials: {} }),
+    });
+    await setProduct();
+
+    await deliverBuildJobs();
+
+    expect(lookups).toEqual(["rival.example"]);
+    await expect(storedProduct()).resolves.toMatchObject({
+      competitors: [{ domain: "rival.example", logoUrl }],
+    });
+  });
+
   it.each<[string, Record<string, string>]>([
     ["a personal page", { linkedin: "https://linkedin.com/in/robin" }],
     ["a page on another host", { linkedin: "https://evil.example/company/rival" }],

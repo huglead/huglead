@@ -4,7 +4,6 @@ import { hugleadPlan } from "@huglead/shared/constants";
 import type { BillingAddressDto } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PLAN_MONTHLY_PRICE } from "../../content/plan-price";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
 import {
   useInvalidateOrganizationPlan,
@@ -24,7 +23,6 @@ interface OnboardingPaymentStepProps {
   onActivationPending: () => void;
   onEditAddress: () => void;
   organizationId: string;
-  organizationName: string;
   progress: OnboardingProgressState | null;
 }
 
@@ -34,7 +32,6 @@ export function OnboardingPaymentStep({
   onActivationPending,
   onEditAddress,
   organizationId,
-  organizationName,
   progress,
 }: Readonly<OnboardingPaymentStepProps>) {
   const { mutateAsync: startCheckout } = useOrganizationPlanCheckout();
@@ -87,13 +84,8 @@ export function OnboardingPaymentStep({
     <OnboardingStepShell
       aside={<BillingAddressCard address={address} onEdit={onEditAddress} />}
       back={{ label: "Back", onClick: onEditAddress }}
-      description={
-        <>
-          For <strong className="font-medium wrap-anywhere text-fg">{organizationName}</strong>.
-          Billed today, then every month. Cancel any time. Tax may be added.
-        </>
-      }
-      heading={`Pay ${PLAN_MONTHLY_PRICE}`}
+      description="You pay every month and can cancel any time."
+      heading="Start your subscription"
       notice={notice}
       progress={progress}
     >

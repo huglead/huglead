@@ -2,54 +2,57 @@
 
 import { productLimits } from "@huglead/shared/constants";
 import type { CompanyMatchDto } from "@huglead/shared/dtos";
+import { companyAddress } from "@huglead/shared/utils";
 import { Input, Text } from "@huglead/ui";
-import { useId, useState, type KeyboardEvent, type Ref } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { comboboxOptionId } from "../../../hooks/useCombobox";
 import { useCompanySearch } from "../../../hooks/useCompanySearch";
 import { companySearchText } from "../../../lib/company-search";
 import { ComboboxMatch } from "../../combobox/ComboboxMatch";
 import { ComboboxOption } from "../../combobox/ComboboxOption";
+import { CompanyLogo } from "./CompanyLogo";
 
 interface CompanySearchFieldProps {
   canSearch: boolean;
-  describedBy?: string;
-  inputLabel: string;
-  isFull: boolean;
-  isInvalid: boolean;
-  onChoose: (company: CompanyMatchDto) => void;
+  id: string;
+  onAddress: () => void;
+  onLeave: () => void;
+  onPick: (company: CompanyMatchDto) => void;
   onTextChange: (text: string) => void;
-  onTyped: () => void;
   organizationId: string;
-  ref?: Ref<HTMLInputElement>;
   text: string;
 }
 
-const TYPED = "typed";
+const ADDRESS = "address";
 
 export function CompanySearchField({
   canSearch,
-  describedBy,
-  inputLabel,
-  isFull,
-  isInvalid,
-  onChoose,
+  id,
+  onAddress,
+  onLeave,
+  onPick,
   onTextChange,
-  onTyped,
   organizationId,
-  ref,
   text,
 }: Readonly<CompanySearchFieldProps>) {
   const listId = useId();
   const [isOpen, setIsOpen] = useState(false);
+  const [isTyped, setIsTyped] = useState(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const typed = text.trim();
-  const isShown = isOpen && !isFull && typed !== "";
-  const search = useCompanySearch({ isActive: isShown && canSearch, organizationId, text });
+  const isWanted = isOpen && isTyped;
+  const search = useCompanySearch({ isActive: isWanted && canSearch, organizationId, text });
   const companies = search.status === "found" ? search.companies : [];
-  const keys = [...companies.map(({ linkedinUrl }) => linkedinUrl), TYPED];
+  const type = companyAddress(typed)?.type;
+  const isAddress = type === "linkedin" || type === "website";
+  const keys = [
+    ...companies.map(({ linkedinUrl }) => linkedinUrl),
+    ...(isAddress ? [ADDRESS] : []),
+  ];
   const position = highlighted === null ? -1 : keys.indexOf(highlighted);
   const line = companySearchText(search);
   const found = companies.length === 0 ? null : `${String(companies.length)} found on LinkedIn`;
+  const isShown = isWanted && (line !== null || keys.length > 0);
 
   const close = () => {
     setIsOpen(false);
@@ -59,11 +62,12 @@ export function CompanySearchField({
   const choose = (index: number) => {
     const company = companies[index];
     close();
+    setIsTyped(false);
 
     if (company === undefined) {
-      onTyped();
+      onAddress();
     } else {
-      onChoose(company);
+      onPick(company);
     }
   };
 
@@ -78,7 +82,21 @@ export function CompanySearchField({
     } else if (step === 1) {
       highlight(Math.min(position + 1, keys.length - 1));
     } else {
-      highlight(position === -1 ? keys.length - 1 : position - 1);
+      highlight(position === -1 ? keys.length - 1 : Math.max(position - 1, 0));
+    }
+  };
+
+  const handleEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!isShown) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (position === -1 && !isAddress) {
+      close();
+    } else {
+      choose(position);
     }
   };
 
@@ -97,12 +115,7 @@ export function CompanySearchField({
         handleArrow(-1);
         break;
       case "Enter":
-        event.preventDefault();
-
-        if (typed !== "") {
-          choose(position);
-        }
-
+        handleEnter(event);
         break;
       case "Escape":
         if (isShown) {
@@ -128,16 +141,19 @@ export function CompanySearchField({
       >
         {company === undefined ? (
           <span className="line-clamp-2 min-w-0 font-medium wrap-anywhere text-accent">
-            Add &quot;{typed}&quot;
+            Use {typed}
           </span>
         ) : (
-          <span className="flex min-w-0 flex-col">
-            <span className="wrap-anywhere">
-              <ComboboxMatch query={typed} text={company.name} />
+          <span className="flex min-w-0 items-center gap-2.5">
+            <CompanyLogo className="size-8" logoUrl={company.logoUrl} name={company.name} />
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-medium">
+                <ComboboxMatch query={typed} text={company.name} />
+              </span>
+              {company.description === null ? null : (
+                <span className="truncate text-dense/4.5 text-fg-muted">{company.description}</span>
+              )}
             </span>
-            {company.description === null ? null : (
-              <span className="truncate text-dense/4.5 text-fg-muted">{company.description}</span>
-            )}
           </span>
         )}
       </ComboboxOption>
@@ -152,23 +168,26 @@ export function CompanySearchField({
         }
         aria-autocomplete="list"
         aria-controls={isShown ? listId : undefined}
-        aria-describedby={describedBy}
         aria-expanded={isShown}
-        aria-invalid={isInvalid}
-        aria-label={inputLabel}
+        aria-required
         autoComplete="off"
-        enterKeyHint="done"
+        autoFocus
+        enterKeyHint={isShown ? "done" : undefined}
+        id={id}
         maxLength={productLimits.website.MAX_LENGTH}
-        onBlur={close}
+        onBlur={() => {
+          close();
+          onLeave();
+        }}
         onChange={(event) => {
           setIsOpen(true);
+          setIsTyped(true);
           setHighlighted(null);
           onTextChange(event.target.value);
         }}
         onClick={() => setIsOpen(true)}
         onKeyDown={handleKeyDown}
-        placeholder={inputLabel}
-        ref={ref}
+        placeholder="Type to search"
         role="combobox"
         size="roomy"
         spellCheck={false}
@@ -183,7 +202,7 @@ export function CompanySearchField({
           className="absolute inset-x-0 top-full z-10 mt-2 rounded-menu bg-bg-popover p-1.5 shadow-popover motion-safe:animate-popover-in"
           onMouseDown={(event) => event.preventDefault()}
         >
-          <div className="max-h-80 overflow-y-auto overscroll-contain">
+          <div className="max-h-60 overflow-y-auto overscroll-contain">
             {line === null ? null : (
               <Text aria-hidden="true" as="div" className="px-2.5 py-2 text-fg-muted">
                 {line}

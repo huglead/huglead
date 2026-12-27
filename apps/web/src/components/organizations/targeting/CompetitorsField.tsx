@@ -1,33 +1,23 @@
 "use client";
 
+import { PlusIcon } from "@heroicons/react/24/outline";
 import { productLimits } from "@huglead/shared/constants";
-import type { CompanyMatchDto, ProductDto } from "@huglead/shared/dtos";
-import { Text } from "@huglead/ui";
+import type { ProductDto } from "@huglead/shared/dtos";
+import { Button, Presence, Text } from "@huglead/ui";
 import { useId, useRef, useState } from "react";
-import { useFocusOnProblem } from "../../../hooks/useFocusOnProblem";
-import { useKeepFocusWhenFull } from "../../../hooks/useKeepFocusWhenFull";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
-import {
-  foundCompetitor,
-  typedCompetitor,
-  withCompetitor,
-  withXAccount,
-  type Competitor,
-  type CompetitorAddition,
-} from "../../../lib/competitors";
-import { FieldStatus, type FieldNotice } from "../../forms/FieldStatus";
+import { competitorIndex, type Competitor } from "../../../lib/competitors";
+import { limitNotice } from "../../../lib/typed-values";
 import { LabeledGroup } from "../../forms/LabeledGroup";
-import { CompanySearchField } from "./CompanySearchField";
+import { CompetitorDialog } from "./CompetitorDialog";
 import { CompetitorList } from "./CompetitorList";
 
 const { MAX_ITEMS } = productLimits.competitors;
 
-const addedPart: Readonly<Record<Extract<CompetitorAddition, { problem: null }>["type"], string>> =
-  {
-    account: "the X account of ",
-    company: "",
-    page: "the LinkedIn page of ",
-  };
+interface OpenedDialog {
+  id: number;
+  stored: Competitor | null;
+}
 
 interface CompetitorsFieldProps {
   canSearch?: boolean;
@@ -42,125 +32,105 @@ export function CompetitorsField({
   product,
   targeting,
 }: Readonly<CompetitorsFieldProps>) {
-  const { change, isReadOnly, problemOf, setTyped, typed, values } = targeting;
+  const { change, isReadOnly, values } = targeting;
   const { competitors } = values;
-  const problem = problemOf("competitors");
-  const text = typed.competitors ?? "";
   const limitId = useId();
-  const statusId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [notice, setNotice] = useState<FieldNotice | null>(null);
-  const [pagesAdded, setPagesAdded] = useState<readonly string[]>([]);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
+  const lastId = useRef(0);
+  const saved = useRef<{ index: number; notice: string } | null>(null);
+  const [opened, setOpened] = useState<OpenedDialog | null>(null);
+  const [notice, setNotice] = useState("");
   const isFull = competitors.length >= MAX_ITEMS;
-  const isClosed = isReadOnly || (isFull && text === "");
-  const groupRef = useKeepFocusWhenFull<HTMLDivElement>(isFull, isClosed);
+  const openedIndex = opened?.stored == null ? -1 : competitorIndex(competitors, opened.stored);
 
-  useFocusOnProblem(inputRef, problem);
+  const open = (stored: Competitor | null) => setOpened({ id: (lastId.current += 1), stored });
 
-  const show = (addition: CompetitorAddition) => {
-    if (addition.problem === null) {
-      const { name, type } = addition;
-      change({ competitors: addition.competitors });
-      setNotice({ isShown: type !== "company", text: `Added ${addedPart[type]}${name}` });
-    } else {
-      setNotice({ isShown: true, text: addition.problem });
-    }
-
-    return addition.problem === null;
+  const handleSave = (competitor: Competitor) => {
+    const isNew = openedIndex === -1;
+    const index = isNew ? competitors.length : openedIndex;
+    change({ competitors: competitors.toSpliced(index, 1, competitor) });
+    saved.current = { index, notice: `${isNew ? "Added" : "Changed"} ${competitor.name}` };
+    setOpened(null);
   };
 
-  const add = (competitor: Competitor | null, completing?: Competitor) => {
-    const isAdded = show(withCompetitor(competitors, competitor, product, completing));
-    const linkedinUrl = competitor?.linkedinUrl ?? null;
-
-    if (isAdded && linkedinUrl !== null) {
-      setPagesAdded((pages) => [...pages, linkedinUrl]);
+  const handleClosed = () => {
+    if (saved.current === null) {
+      return;
     }
 
-    return isAdded;
-  };
+    const { index, notice: done } = saved.current;
+    saved.current = null;
+    setNotice(done);
 
-  const addTyped = (competitor: Competitor | null) => {
-    if (add(competitor)) {
-      setTyped("competitors", "");
-    }
-  };
-
-  const choosePage = (
-    competitor: Competitor,
-    company: Pick<CompanyMatchDto, "linkedinUrl" | "name">,
-  ) => {
-    if (add(foundCompetitor(company), competitor)) {
-      groupRef.current?.focus({ preventScroll: true });
-    }
-  };
-
-  const addXAccount = (competitor: Competitor, xHandle: string) => {
-    if (show(withXAccount(competitors, competitor, xHandle, product))) {
-      groupRef.current?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) {
+      const edits = groupRef.current?.querySelectorAll<HTMLButtonElement>("[data-edit]");
+      edits?.[index]?.focus({ preventScroll: true });
     }
   };
 
   const handleRemove = (index: number) => {
-    setNotice({ isShown: false, text: `Removed ${competitors[index]?.name ?? ""}` });
+    setNotice(`Removed ${competitors[index]?.name ?? ""}`);
     change({ competitors: competitors.toSpliced(index, 1) });
   };
 
   return (
-    <LabeledGroup
-      className="gap-3"
-      describedBy={isFull ? limitId : undefined}
-      label="Competitors"
-      ref={groupRef}
-    >
-      {isClosed ? null : (
-        <CompanySearchField
-          canSearch={canSearch}
-          describedBy={problem === null ? undefined : statusId}
-          inputLabel="Company name, website or LinkedIn page"
-          isFull={isFull}
-          isInvalid={problem !== null}
-          onChoose={(company) => addTyped(foundCompetitor(company))}
-          onTextChange={(next) => {
-            setNotice(null);
-            setTyped("competitors", next);
-          }}
-          onTyped={() => addTyped(typedCompetitor(text))}
-          organizationId={organizationId}
-          ref={inputRef}
-          text={text}
-        />
-      )}
-      <FieldStatus
-        id={statusId}
-        isFull={isFull}
-        limitId={limitId}
-        maxItems={MAX_ITEMS}
-        notice={notice}
-        problem={problem}
-      />
+    <LabeledGroup label="Competitors" ref={groupRef}>
       {isReadOnly && competitors.length === 0 ? (
         <Text className="text-fg-muted">No competitors yet.</Text>
       ) : null}
       {competitors.length === 0 ? null : (
         <CompetitorList
-          canSearch={canSearch}
           competitors={competitors}
           isReadOnly={isReadOnly}
-          isXAccountWanted={({ linkedinUrl }) =>
-            linkedinUrl !== null && pagesAdded.includes(linkedinUrl)
-          }
-          onAddXAccount={addXAccount}
-          onChoosePage={choosePage}
-          onLastRemoved={() => inputRef.current?.focus()}
+          onEdit={(index) => open(competitors[index] ?? null)}
+          onLastRemoved={() => addRef.current?.focus()}
           onRemove={handleRemove}
-          onTypeXAccount={({ linkedinUrl }) =>
-            setPagesAdded((pages) => pages.filter((page) => page !== linkedinUrl))
-          }
-          organizationId={organizationId}
           product={product}
         />
       )}
+      {isReadOnly ? null : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button
+            aria-describedby={isFull ? limitId : undefined}
+            color="neutral"
+            onClick={() => {
+              if (!isFull) {
+                open(null);
+              }
+            }}
+            ref={addRef}
+            softDisabled={isFull}
+            variant="outline"
+          >
+            <PlusIcon />
+            Add competitor
+          </Button>
+          {isFull ? (
+            <Text className="text-dense/4.5 text-fg-muted" id={limitId}>
+              {limitNotice(MAX_ITEMS)}
+            </Text>
+          ) : null}
+        </div>
+      )}
+      <Text className="sr-only" role="status">
+        {notice}
+      </Text>
+      <Presence>
+        {opened === null ? null : (
+          <CompetitorDialog
+            canSearch={canSearch}
+            key={opened.id}
+            onClose={() => setOpened(null)}
+            onClosed={handleClosed}
+            onSave={handleSave}
+            organizationId={organizationId}
+            others={competitors.filter((_competitor, index) => index !== openedIndex)}
+            own={product}
+            stored={opened.stored}
+          />
+        )}
+      </Presence>
     </LabeledGroup>
   );
 }

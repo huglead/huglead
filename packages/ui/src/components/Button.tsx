@@ -40,6 +40,7 @@ interface ButtonAsButton
   href?: never;
   ref?: Ref<HTMLButtonElement>;
   softDisabled?: boolean;
+  spinnerOnly?: boolean;
   status?: ButtonStatus;
 }
 
@@ -54,6 +55,7 @@ interface ButtonAsLink
   href: string;
   prefetch?: boolean | null;
   ref?: Ref<HTMLAnchorElement>;
+  spinnerOnly?: never;
   status?: never;
 }
 
@@ -93,6 +95,7 @@ export function Button(props: Readonly<ButtonProps>) {
       ref,
       shape: _sh,
       size: _s,
+      spinnerOnly: _so,
       status: _st,
       stretched: _str,
       touchTarget: _t,
@@ -119,6 +122,7 @@ export function Button(props: Readonly<ButtonProps>) {
     shape: _sh,
     size: _s,
     softDisabled,
+    spinnerOnly,
     status,
     stretched: _str,
     touchTarget: _t,
@@ -137,6 +141,7 @@ export function Button(props: Readonly<ButtonProps>) {
         doneLabel={doneLabel ?? children}
         failedLabel={failedLabel ?? children}
         holdDone={holdDone === true}
+        spinnerOnly={spinnerOnly === true}
         status={status}
         type={type ?? "button"}
       >

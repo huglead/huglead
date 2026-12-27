@@ -3,7 +3,6 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import { visibleTextSchema, type UpdateProductBody } from "@huglead/shared/validators";
 import * as z from "zod";
 import { changedFields } from "./changed-fields";
-import { EMPTY_ACCOUNTS, SocialAccountsFormSchema, writtenAccounts } from "./social-accounts-form";
 import { writtenTextListSchema } from "./visible-text-list";
 
 function requiredTextSchema(maxLength: number, missing: string) {
@@ -19,7 +18,6 @@ export const CompanyProfileFormSchema = z.object({
   ),
   keyFeatures: writtenTextListSchema(productLimits.keyFeatures, "Add at least one key feature"),
   socialProof: writtenTextListSchema(productLimits.socialProof),
-  ...SocialAccountsFormSchema.shape,
 });
 
 export type CompanyProfileFormValues = z.input<typeof CompanyProfileFormSchema>;
@@ -31,7 +29,6 @@ const EMPTY_PROFILE: CompanyProfileFormValues = {
   description: "",
   keyFeatures: [],
   socialProof: [],
-  ...EMPTY_ACCOUNTS,
 };
 
 export function websiteHost(website: string): string {
@@ -43,7 +40,7 @@ export function toCompanyProfileFormValues(product: ProductDto | null): CompanyP
     return EMPTY_PROFILE;
   }
 
-  const { name, ownAccounts, website } = product;
+  const { name, website } = product;
   const isNamedAfterWebsite = website !== null && websiteHost(website) === name;
 
   return {
@@ -52,27 +49,11 @@ export function toCompanyProfileFormValues(product: ProductDto | null): CompanyP
     description: product.description ?? "",
     keyFeatures: product.keyFeatures,
     socialProof: product.socialProof,
-    ...writtenAccounts(ownAccounts),
   };
 }
 
 export function toSavedProfileFormValues(product: ProductDto): CompanyProfileFormValues {
   return { ...toCompanyProfileFormValues(product), name: product.name };
-}
-
-export function toCompanyProfileUpdate(profile: Partial<CompanyProfile>): UpdateProductBody {
-  const { companyLinkedinUrl, companyXHandle, personalLinkedinUrl, personalXHandle, ...company } =
-    profile;
-
-  return companyLinkedinUrl === undefined ||
-    companyXHandle === undefined ||
-    personalLinkedinUrl === undefined ||
-    personalXHandle === undefined
-    ? company
-    : {
-        ...company,
-        ownAccounts: { companyLinkedinUrl, companyXHandle, personalLinkedinUrl, personalXHandle },
-      };
 }
 
 export function companyProfileChangesSchema(
@@ -81,8 +62,7 @@ export function companyProfileChangesSchema(
   return z
     .custom<CompanyProfileFormValues>()
     .transform((typed) => changedFields(saved, typed))
-    .pipe(CompanyProfileFormSchema.partial())
-    .transform(toCompanyProfileUpdate);
+    .pipe(CompanyProfileFormSchema.partial());
 }
 
 interface IndustryOption {

@@ -44,6 +44,7 @@ const TARGETING: ProductUpdate = {
       domain: "rival.example",
       linkedinUrl: "https://linkedin.com/company/seeded-rival",
       xHandle: null,
+      logoUrl: null,
     },
   ],
 };

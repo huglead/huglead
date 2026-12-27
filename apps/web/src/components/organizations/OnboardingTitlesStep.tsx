@@ -8,7 +8,7 @@ export function OnboardingTitlesStep(props: Readonly<OnboardingTargetingStepProp
   return (
     <OnboardingTargetingStep
       {...props}
-      description="Similar titles count too, so a few are enough."
+      description="Add their job titles. A few are enough, because we look for similar titles too."
       fields={["targetTitles"]}
       heading="Who buys from you?"
       step="titles"

@@ -7,6 +7,7 @@ import {
   type RejectionCode,
   repositories,
 } from "@huglead/db";
+import type { RejectLeadBody } from "@huglead/shared/dtos";
 import { ownTemplateOf } from "./drafting/own-template.js";
 import { enqueue } from "./enqueue.js";
 import { isUsed, type MessagesInUse, messagesInUseOf } from "./lead-messages.js";
@@ -201,20 +202,34 @@ export async function recordOutcome(
   throw new Error(`Lead ${leadId} kept changing`);
 }
 
+function whyRejected(
+  rejection: RejectLeadBody,
+): Partial<Pick<Lead, "rejectionCode" | "rejectionReason">> {
+  if (rejection.reason === "other") {
+    return { rejectionCode: null, rejectionReason: rejection.note };
+  }
+
+  return rejection.reason === null
+    ? { rejectionCode: null }
+    : { rejectionCode: rejection.reason, rejectionReason: null };
+}
+
 export async function rejectLead(
   organizationId: string,
   leadId: string,
-  rejectionCode: RejectionCode | null,
+  rejection: RejectLeadBody,
 ): Promise<void> {
+  const why = whyRejected(rejection);
   const { result } = await recordOutcome(organizationId, {
     leadId,
+    note: why.rejectionReason ?? undefined,
     outcome: "rejected",
-    ...(rejectionCode !== null && { rejectionCode }),
+    rejectionCode: why.rejectionCode ?? undefined,
   });
 
   if (result === "already_recorded") {
     await learnAgain(leadId);
-    await repositories.lead.updateIfStatus(leadId, ["rejected"], { rejectionCode });
+    await repositories.lead.updateIfStatus(leadId, ["rejected"], why);
   }
 }
 

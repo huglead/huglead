@@ -144,6 +144,7 @@ export const ProductCompetitorSchema = z.object({
   domain: z.string().min(1).nullable(),
   linkedinUrl: z.url().nullable(),
   xHandle: XHandleSchema.nullable().default(null),
+  logoUrl: z.url().nullable().default(null),
 });
 export type ProductCompetitor = z.infer<typeof ProductCompetitorSchema>;
 

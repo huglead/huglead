@@ -7,6 +7,7 @@ import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
 
 const SEARCH_POLL_MS = 2.5 * time.ONE_SECOND;
+const ANSWER_WITHIN_MS = 15 * time.ONE_SECOND;
 
 export function useLeadPreview(organizationId: string) {
   const apiClient = useApiClient();
@@ -16,9 +17,10 @@ export function useLeadPreview(organizationId: string) {
     queryFn: async () => {
       const body = await unwrapJson(
         () =>
-          apiClient.api.organizations[":organizationId"].preview.$get({
-            param: { organizationId },
-          }),
+          apiClient.api.organizations[":organizationId"].preview.$get(
+            { param: { organizationId } },
+            { init: { signal: AbortSignal.timeout(ANSWER_WITHIN_MS) } },
+          ),
         "Failed to load the first leads",
       );
 

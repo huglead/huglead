@@ -26,13 +26,14 @@ const product: FilterProfile = {
   name: "Nova Desk",
   url: "https://www.novadesk.example/pricing",
   competitors: [
-    { name: "Rival", domain: "rival", linkedinUrl: null, xHandle: null },
-    { name: "Heron", domain: null, linkedinUrl: null, xHandle: null },
+    { name: "Rival", domain: "rival", linkedinUrl: null, xHandle: null, logoUrl: null },
+    { name: "Heron", domain: null, linkedinUrl: null, xHandle: null, logoUrl: null },
     {
       name: "Orbit",
       domain: "https://www.orbit.example",
       linkedinUrl: "https://www.linkedin.com/company/Orbit/",
       xHandle: "orbit_hq",
+      logoUrl: null,
     },
   ],
   exclusions: ["art", "Job Board", "!"],

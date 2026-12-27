@@ -1,4 +1,4 @@
-import { cdnOrigins } from "@huglead/shared/constants";
+import { cdnOrigins, imageOrigins } from "@huglead/shared/constants";
 import type { NextConfig } from "next";
 import path from "node:path";
 
@@ -77,6 +77,7 @@ const contentSecurityPolicy = [
     "blob:",
     ...apiOrigins(),
     ...cdnSources,
+    ...Object.values(imageOrigins),
     ...r2Sources,
     "https://cdn.paddle.com",
     ...googleTagSources,

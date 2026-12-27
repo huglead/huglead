@@ -233,7 +233,7 @@ describe("record_outcomes on D1 (integration)", () => {
         fc.pre(before.status !== "rejected");
         const events = await repositories.leadEvent.listByLeadId(id);
 
-        await rejectLead(product.organizationId, id, "wrong_role");
+        await rejectLead(product.organizationId, id, { reason: "wrong_role" });
         await undoOutcome(product.organizationId, id, "rejected");
 
         const { statusChangedAt: _changed, updatedAt: _updated, ...lead } = before;
@@ -250,7 +250,7 @@ describe("record_outcomes on D1 (integration)", () => {
     const { organizationId } = product;
     await repositories.leadEvent.append({ leadId, organizationId, type: "ready" });
 
-    await rejectLead(organizationId, leadId, null);
+    await rejectLead(organizationId, leadId, { reason: null });
     await undoOutcome(organizationId, leadId, "rejected");
 
     await expect(storedLead(leadId)).resolves.toMatchObject({ status: "new", messages: {} });
