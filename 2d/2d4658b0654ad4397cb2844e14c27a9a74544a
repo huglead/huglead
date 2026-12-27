@@ -1,0 +1,29 @@
+apps/web/src/components/leads/LeadMessage.tsx
+  s_c8ce0f90135e56::t_40bd31e1071a69 8,63-74,80
+apps/web/src/lib/lead-labels.ts
+  s_c8ce0f90135e56::t_11c79f9aecaa73 3,108-131
+apps/web/tests/leads.spec.ts
+  s_c8ce0f90135e56::t_dc5b59d23fdd82 17,140,165-167,169
+apps/web/tests/support/dom.ts
+  s_c8ce0f90135e56::t_d9b5e06f197285 82,84-85
+apps/web/tests/unit/lead-labels.test.ts
+  s_c8ce0f90135e56::t_64229803471c9f 3,64-79
+package.json
+  s_c8ce0f90135e56::t_8811c456e918d7 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d2d4658b0654ad4397cb2844e14c27a9a74544a",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
