@@ -1,0 +1,57 @@
+packages/demo-video/README.md
+  s_c8ce0f90135e56::t_cfb38d2d5d4958 27-42,46-56,128-134
+packages/demo-video/src/videos/across-the-street/Bubble.tsx
+  s_c8ce0f90135e56::t_c5a474bb518153 6,64
+packages/demo-video/src/videos/across-the-street/cast.ts
+  s_c8ce0f90135e56::t_01fa2c1038d114 42
+packages/demo-video/src/videos/across-the-street/faces.tsx
+  s_c8ce0f90135e56::t_35ce369a4f2c95 37
+packages/demo-video/src/videos/across-the-street/lighting.ts
+  s_c8ce0f90135e56::t_333167ee5b915c 133-134
+packages/demo-video/src/videos/across-the-street/reply.ts
+  s_c8ce0f90135e56::t_68830918bd1833 107
+packages/demo-video/src/videos/across-the-street/timeline.ts
+  s_c8ce0f90135e56::t_9837c306b3fd81 104
+packages/demo-video/src/videos/breaks-every-monday/Cord.tsx
+  s_c8ce0f90135e56::t_be0ae9688e91e6 13,20
+packages/demo-video/src/videos/breaks-every-monday/card-layout.ts
+  s_c8ce0f90135e56::t_b1ccd288666952 6
+packages/demo-video/src/videos/breaks-every-monday/collapse.ts
+  s_c8ce0f90135e56::t_cfbb9e42458adf 37
+packages/demo-video/src/videos/breaks-every-monday/tiles.ts
+  s_c8ce0f90135e56::t_065e40dc608d23 3
+packages/demo-video/src/videos/paper-plane/faces.tsx
+  s_c8ce0f90135e56::t_f6b2335fb79126 277
+packages/demo-video/src/videos/paper-plane/plane.ts
+  s_c8ce0f90135e56::t_5cbe8086da10cd 43
+packages/demo-video/src/videos/paper-plane/slips.ts
+  s_c8ce0f90135e56::t_5bd4881c8dd5d1 14,146
+packages/demo-video/src/videos/same-two-words/FixedWords.tsx
+  s_c8ce0f90135e56::t_dcc44bf66f11ae 4
+packages/demo-video/src/videos/same-two-words/Planet.tsx
+  s_c8ce0f90135e56::t_333f667dcea430 17
+packages/demo-video/src/videos/same-two-words/stage.ts
+  s_c8ce0f90135e56::t_48fe0739511bcc 16,25,30,37
+packages/demo-video/src/videos/same-two-words/timeline.ts
+  s_c8ce0f90135e56::t_e8ad7203493b10 11
+packages/demo-video/src/videos/xray-belt/geometry.ts
+  s_c8ce0f90135e56::t_faf9462fd08867 32
+packages/demo-video/src/videos/xray-belt/timeline.ts
+  s_c8ce0f90135e56::t_529cbd917616a2 68,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a7a4a20291c3646294acb381e7e38df2767565cc",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
