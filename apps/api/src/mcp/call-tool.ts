@@ -3,9 +3,10 @@ import {
   type OrganizationRole,
   type OrganizationWithViewerAccess,
 } from "@huglead/db";
-import { httpStatus, routes } from "@huglead/shared/constants";
+import { httpStatus, launchStage, routes } from "@huglead/shared/constants";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
+import { planNames } from "../constants/plan-names.constant.js";
 import { ToolError, type Tool, type ToolResult } from "../engine/tools/define-tool.js";
 import { env } from "../env.js";
 import { reportError } from "../lib/error-reporting.js";
@@ -27,7 +28,9 @@ const CHECKOUT_STEP =
   "Give the founder this checkout link. Once the plan is active, call get_started again.";
 
 const ASK_THE_OWNER =
-  "This needs a plan. Only the owner of this organization can pay, and this account is not the owner, so tell the founder to ask them. Once the plan is active, call get_started again.";
+  launchStage === "beta"
+    ? "The setup of this organization is not finished, and only its owner can finish it. This account is not the owner, so tell the founder to ask them. Then call get_started again."
+    : "This needs a plan. Only the owner of this organization can pay, and this account is not the owner, so tell the founder to ask them. Once the plan is active, call get_started again.";
 
 function answerWith({ next_step: nextStep, ...result }: ToolResult): CallToolResult {
   const text = JSON.stringify({ ...result, next_step: nextStep });
@@ -48,10 +51,14 @@ interface ToolRun {
   tool: Tool;
 }
 
-function checkoutAnswer({ checkoutPath, role }: ToolRun): ToolResult {
-  return isOrganizationOwner(role)
-    ? { plan: "none", checkout_url: `${env.APP_URL}${checkoutPath}`, next_step: CHECKOUT_STEP }
-    : { plan: "none", next_step: ASK_THE_OWNER };
+function answerWithoutAccess({ checkoutPath, organization, role }: ToolRun): ToolResult {
+  if (!isOrganizationOwner(role)) {
+    return { plan: planNames.withoutAccess, next_step: ASK_THE_OWNER };
+  }
+
+  return launchStage === "beta"
+    ? askToFinishSetup({ organization, product: null })
+    : { plan: "none", checkout_url: `${env.APP_URL}${checkoutPath}`, next_step: CHECKOUT_STEP };
 }
 
 async function runWithPlan(run: ToolRun): Promise<ToolResult> {
@@ -64,7 +71,7 @@ async function runWithPlan(run: ToolRun): Promise<ToolResult> {
     );
   } catch (err) {
     if (err instanceof OrganizationAccessRestrictedError) {
-      return checkoutAnswer(run);
+      return answerWithoutAccess(run);
     }
 
     throw err;
@@ -81,7 +88,7 @@ async function runFor(run: ToolRun): Promise<ToolResult> {
   const product = await repositories.product.findByOrganizationId(organization.id);
 
   if (!isOpenForSetup(organization, product)) {
-    return checkoutAnswer(run);
+    return answerWithoutAccess(run);
   }
 
   const runSetup = setupTools.get(tool.name);

@@ -1,7 +1,7 @@
 "use client";
 
 import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
@@ -27,17 +27,15 @@ export function OrganizationAccessBanner() {
     );
   }
 
-  if (accessState !== "restricted" || viewerRole !== "owner" || pathname === billingHref) {
-    return null;
-  }
+  const canRenew = launchStage === "paid" && accessState === "restricted" && viewerRole === "owner";
 
-  return (
+  return canRenew && pathname !== billingHref ? (
     <AccessNote
       action="Go to billing"
       href={billingHref}
       message="Access is limited until your subscription is active again."
     />
-  );
+  ) : null;
 }
 
 function AccessNote({ action, href, message }: Readonly<AccessNoteProps>) {

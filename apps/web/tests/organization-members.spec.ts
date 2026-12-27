@@ -1,4 +1,4 @@
-import { httpStatus, routes, time } from "@huglead/shared/constants";
+import { httpStatus, launchStage, routes, time } from "@huglead/shared/constants";
 import {
   INVITE_RESEND_THROTTLE_MS,
   OrganizationInviteResponseSchema,
@@ -21,9 +21,10 @@ import {
 import { dismissTooltip, expectTooltip } from "./support/tooltip";
 import { uniqueSlug } from "./support/unique";
 
-const SUBSCRIPTION_ACTION =
-  /^(?:Subscribe|Update payment method|Keep subscription|Cancel subscription)$/u;
 const RESEND_COOLDOWN_HINT = "Wait a minute before resending";
+
+const pageInsteadOfBilling =
+  launchStage === "beta" ? routes.organizationHome : routes.organizationSettings;
 
 function inviteEmail(prefix: string): string {
   return `${uniqueSlug(prefix)}@example.com`;
@@ -350,8 +351,8 @@ test.describe("Organization members page (authenticated, owner)", () => {
           "a member who can't manage should see no row menu",
         ).toHaveCount(0);
         await matePage.goto(routes.organizationBilling(slug));
-        await expect(matePage, "a member should be sent from billing to settings").toHaveURL(
-          new RegExp(`${routes.organizationSettings(slug)}$`, "u"),
+        await expect(matePage, "a member should be sent away from billing").toHaveURL(
+          (url) => url.pathname === pageInsteadOfBilling(slug),
         );
       });
 
@@ -381,18 +382,6 @@ test.describe("Organization members page (authenticated, owner)", () => {
       await test.step("the colleague reloads and gains admin controls", async () => {
         await matePage.goto(routes.organizationMembers(slug));
         await expect(mateInvite, "an admin should be offered invites").toBeVisible();
-        await matePage.goto(routes.organizationBilling(slug));
-        await expect(matePage, "an admin should reach billing").toHaveURL(
-          new RegExp(`${routes.organizationBilling(slug)}$`, "u"),
-        );
-        await expect(
-          matePage.getByText(/^Renews on /u),
-          "an admin should see the subscription's state",
-        ).toBeVisible();
-        await expect(
-          matePage.getByRole("button", { name: SUBSCRIPTION_ACTION }),
-          "an admin should not be offered subscription actions",
-        ).toHaveCount(0);
       });
 
       await test.step("the owner makes the colleague a Member again", async () => {

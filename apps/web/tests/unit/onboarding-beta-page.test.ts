@@ -12,6 +12,11 @@ import { buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { createProductApi, ORGANIZATION_ID, refusal } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
+vi.mock("@huglead/shared/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/shared/constants")>()),
+  launchStage: "beta",
+}));
+
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));

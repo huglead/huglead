@@ -1,3 +1,4 @@
+import { launchStage } from "@huglead/shared/constants";
 import { getProductInput } from "../../engine/tools/get-product.tool.js";
 import { getStartedInput } from "../../engine/tools/get-started.tool.js";
 import { listLeadsInput } from "../../engine/tools/list-leads.tool.js";
@@ -26,7 +27,10 @@ export const setupTools: ReadonlyMap<string, SetupHandler> = new Map([
     setupHandler(listLeadsInput, async (call, { product_id: productId }) => {
       const { organization, product } = call;
       assertNamed(product, productId);
-      const preview = organization === null ? null : await leadPreviewService.find(organization.id);
+      const preview =
+        launchStage === "beta" || organization === null
+          ? null
+          : await leadPreviewService.find(organization.id);
 
       return organization === null || preview === null
         ? summarizeSetup(call)

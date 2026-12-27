@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   organizationNeedsOnboarding,
   organizationPlanService,
 } from "../../../src/services/organization-plan.service.js";
+
+vi.mock("@huglead/storage-values", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+  launchStage: "beta",
+}));
 
 const STARTED = new Date("2026-07-01T00:00:00.000Z");
 

@@ -42,7 +42,7 @@ const { mockGetSession } = vi.hoisted(() => {
   return { mockGetSession: vi.fn<() => Promise<unknown>>() };
 });
 
-await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
 
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {

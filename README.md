@@ -159,7 +159,7 @@ Huglead is in a free beta: a new account starts its full search without paying. 
 
 1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on.
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
-3. Run the Playwright tests that the beta skips: `./dx.sh bun run test:e2e`.
+3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.
 
 ## Removing a person

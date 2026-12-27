@@ -1,5 +1,5 @@
 import { onboardingSteps } from "@huglead/shared/constants";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   currentOnboardingStep,
   mayHaveStarted,
@@ -9,6 +9,11 @@ import {
   storedStepToOpen,
   type OnboardingFacts,
 } from "../../src/lib/onboarding-steps";
+
+vi.mock("@huglead/shared/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/shared/constants")>()),
+  launchStage: "beta",
+}));
 
 type Product = NonNullable<OnboardingFacts["product"]>;
 

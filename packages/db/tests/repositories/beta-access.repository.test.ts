@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EngineAccessRepository } from "../../src/repositories/engine-access.repository.js";
 import { OrganizationRepository } from "../../src/repositories/organization.repository.js";
 import { ProductRepository } from "../../src/repositories/product.repository.js";
@@ -10,6 +10,11 @@ import {
   seedUser,
 } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
+
+vi.mock("@huglead/storage-values", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+  launchStage: "beta",
+}));
 
 const d1 = useScratchPrisma();
 const NOW = new Date("2026-06-02T12:00:00.000Z");

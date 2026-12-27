@@ -1,7 +1,8 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import { onboardingRefusalOf, websiteIssueHelp, websiteIssueOf } from "../../src/lib/website-issue";
+import { restartInStage } from "../support/launch-stage";
 import { productFixture } from "../support/product-fixture";
 
 describe("onboardingRefusalOf", () => {
@@ -32,11 +33,7 @@ describe("websiteIssueHelp", () => {
   ] as const)(
     "says how to make room for another organization in the %s stage",
     async (stage, text) => {
-      vi.resetModules();
-      vi.doMock("@huglead/shared/constants", async (importOriginal) => ({
-        ...(await importOriginal<typeof import("@huglead/shared/constants")>()),
-        launchStage: stage,
-      }));
+      restartInStage(stage);
       const { websiteIssueHelp: help } = await import("../../src/lib/website-issue");
 
       expect(help.organization_limit.message).toContain(text);

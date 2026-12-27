@@ -23,7 +23,7 @@ import {
 } from "../helpers/engine-source.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
 
-await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
 
 type Ran = Partial<Record<EngineMessageType, UnpaidRun["kind"] | "paid">>;
 

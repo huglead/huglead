@@ -1,4 +1,4 @@
-import { httpStatus, routes } from "@huglead/shared/constants";
+import { httpStatus, launchStage, routes } from "@huglead/shared/constants";
 import {
   OrganizationInviteResponseSchema,
   OrganizationListResponseSchema,
@@ -301,10 +301,10 @@ test.describe("Accepting an invite (existing account)", () => {
         await accept.click();
         await expect(
           page.getByText(
-            "This organization has no active subscription. Ask its owner to renew it.",
-            {
-              exact: true,
-            },
+            launchStage === "beta"
+              ? "The owner hasn't finished setting up this organization. Ask them to finish, then accept the invite."
+              : "This organization has no active subscription. Ask its owner to renew it.",
+            { exact: true },
           ),
         ).toBeVisible();
         await expect(page, "the invitee stays on the invite").toHaveURL(

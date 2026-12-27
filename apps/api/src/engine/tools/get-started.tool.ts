@@ -1,6 +1,7 @@
 import { type LeadStatus, type Product, repositories } from "@huglead/db";
 import type { SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
+import { planNames } from "../../constants/plan-names.constant.js";
 import { organizationPlanService } from "../../services/index.js";
 import { leadsFound } from "../leads-found.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
@@ -85,7 +86,7 @@ export const getStarted = defineTool({
     const issue = product === null ? null : await setupIssueOf(product);
 
     return {
-      plan: "active",
+      plan: planNames.withAccess,
       role,
       products:
         product === null

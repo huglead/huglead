@@ -1,4 +1,10 @@
-import { defaultTrackedEvents, httpStatus, routes, time } from "@huglead/shared/constants";
+import {
+  defaultTrackedEvents,
+  httpStatus,
+  launchStage,
+  routes,
+  time,
+} from "@huglead/shared/constants";
 import {
   OrganizationListResponseSchema,
   type OrganizationDto,
@@ -39,6 +45,10 @@ import {
 import { uniqueSlug } from "./support/unique";
 
 const ONLY_ORGANIZATION_BLOCK = "You can't delete your only organization.";
+const LAST_PAGE =
+  launchStage === "beta"
+    ? { href: routes.organizationMembers, label: "Members" }
+    : { href: routes.organizationBilling, label: "Billing" };
 
 async function createOrganization(
   apiRequest: APIRequestContext,
@@ -165,7 +175,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
           "Organization settings",
           "Members",
-          "Billing",
+          ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
       });
 
@@ -195,11 +205,12 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(organizationSwitcherButton(page, "Second Organization")).toBeVisible();
       });
 
-      await test.step("the owner opens Billing in a low window, and sees its link", async () => {
+      await test.step("the owner opens the last page in a low window, and sees its link", async () => {
+        const link = sidebarLink(page, LAST_PAGE.label);
         await page.setViewportSize({ height: 640, width: 1280 });
-        await page.goto(routes.organizationBilling(slug));
-        await expect(sidebarLink(page, "Billing")).toHaveAttribute("aria-current", "page");
-        await expect(sidebarLink(page, "Billing")).toBeInViewport({ ratio: 1 });
+        await page.goto(LAST_PAGE.href(slug));
+        await expect(link).toHaveAttribute("aria-current", "page");
+        await expect(link).toBeInViewport({ ratio: 1 });
       });
 
       await test.step("the owner opens a section that doesn't exist", async () => {

@@ -35,6 +35,11 @@ const {
 
 const mockEnv = vi.hoisted(() => ({ E2E: true }));
 
+vi.mock("@huglead/storage-values", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+  launchStage: "beta",
+}));
+
 vi.mock("../../../src/env.js", () => ({ env: mockEnv }));
 
 vi.mock("../../../src/services/index.js", async () => {

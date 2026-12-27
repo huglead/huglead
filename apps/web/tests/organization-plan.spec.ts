@@ -841,7 +841,10 @@ test.describe("Without a subscription (authenticated, member)", () => {
       });
       await seedConsentCookie(mateContext);
       const matePage = await mateContext.newPage();
-      const restricted = matePage.getByRole("heading", { exact: true, name: "Access restricted" });
+      const restricted = matePage.getByRole("heading", {
+        exact: true,
+        name: launchStage === "beta" ? "Not set up yet" : "Access restricted",
+      });
 
       await test.step("the member opens Connect", async () => {
         await matePage.goto(routes.connect);

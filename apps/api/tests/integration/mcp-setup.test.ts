@@ -34,7 +34,7 @@ const { mockLookup, mockReportError } = vi.hoisted(() => {
   };
 });
 
-await vi.hoisted(async () => (await import("../helpers/paid-stage.js")).restartInPaidStage());
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
 
 vi.mock("node:dns/promises", () => ({ lookup: mockLookup }));
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({

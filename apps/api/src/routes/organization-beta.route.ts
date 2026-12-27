@@ -41,12 +41,12 @@ export const organizationBetaStartHandler: RouteHandler<
   typeof organizationBetaStartRoute,
   AppEnv
 > = async (c) => {
+  const { organizationId } = c.req.valid("param");
+  await requireOrganizationOwner(c, organizationId);
+
   if (launchStage !== "beta") {
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
   }
-
-  const { organizationId } = c.req.valid("param");
-  await requireOrganizationOwner(c, organizationId);
 
   const outcome = await previewService.startBeta({
     ipAddress: clientIp(c),

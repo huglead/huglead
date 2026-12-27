@@ -1174,6 +1174,14 @@ test.describe("The free start of a new account (guest)", () => {
       }
     });
 
+    await test.step("an old link to billing opens Leads, and the sidebar has no entry for it", async () => {
+      const slug = new URL(page.url()).pathname.slice(1);
+      await otherTab.goto(routes.organizationBilling(slug));
+      await expectLeadsPage(otherTab);
+      await expect(sidebarLink(otherTab, "Members")).toBeVisible();
+      await expect(sidebarLink(otherTab, "Billing")).toHaveCount(0);
+    });
+
     expect(paymentRequests).toEqual([]);
   });
 });

@@ -23,6 +23,8 @@ const { mockGetSession, mockReportError, stage } = vi.hoisted(() => ({
   stage: { launchStage: "beta" },
 }));
 
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("beta"));
+
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {
     api: { getSession: async () => ({ headers: new Headers(), response: await mockGetSession() }) },

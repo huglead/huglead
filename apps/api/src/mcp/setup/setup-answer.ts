@@ -1,5 +1,6 @@
 import { type Organization, type Product, repositories } from "@huglead/db";
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
+import { planNames } from "../../constants/plan-names.constant.js";
 import {
   companyOf,
   targetingOf,
@@ -28,12 +29,19 @@ const PROFILE_STEP =
   "Show the founder this company profile and ask whether it is right. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead works out who to look for.";
 
 const TARGETING_STEP =
-  "Show the founder everything under targeting, which is who Huglead will look for, and ask what to change. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead looks for their first leads. That search runs once before they pay.";
+  launchStage === "beta"
+    ? "Show the founder everything under targeting, which is who Huglead will look for, and ask what to change. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead starts looking for leads."
+    : "Show the founder everything under targeting, which is who Huglead will look for, and ask what to change. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead looks for their first leads. That search runs once before they pay.";
+
+const STARTED_STEP =
+  "Huglead is looking for leads now. Tell the founder that the first ones usually show up within a few minutes, then call list_leads.";
 
 const PAYMENT_MISSING = "This needs a plan. The setup is done, and only the payment is missing.";
 
 const FINISH_SETUP_STEP =
-  "This needs a plan, and the setup is not finished. Call get_started to go on with the setup, which ends with the first leads and the checkout link.";
+  launchStage === "beta"
+    ? "The setup is not finished. Call get_started to go on with it. After that Huglead starts looking for leads."
+    : "This needs a plan, and the setup is not finished. Call get_started to go on with the setup, which ends with the first leads and the checkout link.";
 
 const GO_THROUGH_STEP =
   "The setup is under way. Call get_product for what to go through with the founder next.";
@@ -78,10 +86,19 @@ function setupPage(organization: SetupState["organization"]): string {
 export function setupHead({ organization, product }: SetupState) {
   return {
     ...(organization === null ? {} : { organization: organization.slug }),
-    plan: "none",
+    plan: planNames.withoutAccess,
     status: setupStageOf(product),
     setup_page: setupPage(organization),
     ...(product === null ? {} : { product_id: product.id, website: product.url }),
+  };
+}
+
+export function describeStart(state: SetupState): ToolResult {
+  return {
+    ...setupHead(state),
+    plan: planNames.withAccess,
+    status: "started",
+    next_step: STARTED_STEP,
   };
 }
 
@@ -169,6 +186,15 @@ export function withNewSlug(answer: ToolResult, former: string): ToolResult {
 
 export function askToFinishSetup(state: SetupState): ToolResult {
   const { organization, product } = state;
+
+  if (launchStage === "beta") {
+    return {
+      plan: planNames.withoutAccess,
+      setup_page: setupPage(organization),
+      next_step: FINISH_SETUP_STEP,
+    };
+  }
+
   const stage = setupStageOf(product);
 
   return organization !== null && (stage === "payment" || stage === "preview")
