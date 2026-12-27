@@ -572,7 +572,12 @@ describe("rejecting a lead before payment (integration)", () => {
     const product = await seedProduct({ previewEndsAt: endWhenStartedAgo(3 * time.ONE_DAY) });
     const [lead] = await seedFound(product, 1);
     const leadId = lead?.id ?? "";
-    const locked = { companyWebsite: null, messages: [], profileUrl: null, signals: [] };
+    const locked = {
+      companyDetails: null,
+      messages: [],
+      profiles: { linkedin: null, reddit: null, x: null },
+      signals: [],
+    };
 
     const rejected = await decide("PUT", leadId);
     expect(LeadResponseSchema.parse(await rejected.json()).data).toMatchObject({

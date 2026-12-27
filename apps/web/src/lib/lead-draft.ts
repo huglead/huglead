@@ -1,5 +1,5 @@
 import { time } from "@huglead/shared/constants";
-import type { LeadDetailsDto, LeadDraftState } from "@huglead/shared/dtos";
+import type { LeadDetailsDto, LeadDraftState, LeadStatus } from "@huglead/shared/dtos";
 import type { MutationStatus } from "@tanstack/react-query";
 import { WORKING_REFRESH_MS } from "./leads-view";
 
@@ -8,14 +8,27 @@ export interface OpenRequest {
   status: MutationStatus;
 }
 
-const DRAFTING_REFRESH_MS = time.ONE_SECOND * 2;
+/** What opening a lead starts: a missing message, and facts about a company. */
+export type OpenPurpose = "company" | "message";
+
+const RUNNING_REFRESH_MS = time.ONE_SECOND * 2;
+const NOT_OPENED: ReadonlySet<LeadStatus> = new Set(["hidden", "new", "rejected"]);
+
+export function openPurposeOf(status: LeadStatus | undefined): OpenPurpose | null {
+  if (status === undefined || NOT_OPENED.has(status)) {
+    return null;
+  }
+
+  return status === "ready" ? "message" : "company";
+}
 
 export function leadRefreshMs({
+  companyLookup,
   draft,
   status,
-}: Pick<LeadDetailsDto, "draft" | "status">): number | false {
-  if (draft === "drafting") {
-    return DRAFTING_REFRESH_MS;
+}: Pick<LeadDetailsDto, "companyLookup" | "draft" | "status">): number | false {
+  if (draft === "drafting" || companyLookup === "searching") {
+    return RUNNING_REFRESH_MS;
   }
 
   return status === "new" ? WORKING_REFRESH_MS : false;

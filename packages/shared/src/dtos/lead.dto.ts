@@ -193,15 +193,46 @@ const LeadDraftStateSchema = z.enum(["drafting", "failed", "limit_reached"]);
 
 export type LeadDraftState = z.infer<typeof LeadDraftStateSchema>;
 
+const LeadCompanySchema = z.object({
+  name: z.string(),
+  logoUrl: z.url().nullable().describe("A picture on Huglead's own CDN"),
+  description: z.string().nullable(),
+  website: z.url().nullable(),
+  linkedinUrl: z.url().nullable(),
+  xUrl: z.url().nullable(),
+  industry: z.string().nullable(),
+  size: z.string().nullable().describe('A headcount, such as "42", "11-50" or "10001+"'),
+  location: z.string().nullable(),
+});
+
+export type LeadCompanyDto = z.infer<typeof LeadCompanySchema>;
+
+const LeadProfileSchema = z.object({
+  url: z.url(),
+  username: z.string().nullable().describe("Null when the address holds an id instead of a name"),
+});
+
+export type LeadProfileDto = z.infer<typeof LeadProfileSchema>;
+
+const LeadProfilesSchema = z.object({
+  linkedin: LeadProfileSchema.nullable(),
+  reddit: LeadProfileSchema.nullable(),
+  x: LeadProfileSchema.nullable(),
+});
+
+export type LeadProfilesDto = z.infer<typeof LeadProfilesSchema>;
+
+const CompanyLookupStateSchema = z.enum(["searching"]);
+
+export type CompanyLookupState = z.infer<typeof CompanyLookupStateSchema>;
+
 const LeadDetailsSchema = LeadHeadSchema.extend({
-  companyIndustry: z.string().nullable(),
-  companyLocation: z.string().nullable(),
-  companySize: z.string().nullable(),
-  companyWebsite: z.string().nullable(),
+  companyDetails: LeadCompanySchema.nullable(),
+  companyLookup: CompanyLookupStateSchema.nullable(),
   draft: LeadDraftStateSchema.nullable(),
   location: z.string().nullable(),
   messages: z.array(LeadMessageSchema),
-  profileUrl: z.url().nullable(),
+  profiles: LeadProfilesSchema,
   signals: z.array(LeadSignalSchema),
   templateIssue: TemplateIssueSchema.nullable(),
 });

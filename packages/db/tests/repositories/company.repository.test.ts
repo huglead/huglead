@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CompanyRepository,
+  type CompanyBrand,
   type CompanyFacts,
   type CompanyLookup,
 } from "../../src/repositories/company.repository.js";
@@ -9,7 +10,9 @@ import { useScratchPrisma } from "../helpers/scratch-d1.js";
 const d1 = useScratchPrisma();
 
 const PAGE = "https://linkedin.com/company/orbit";
+const LONG_AGO = new Date("2026-09-01T00:00:00.000Z");
 const NOW = new Date("2026-12-01T00:00:00.000Z");
+const LATER = new Date("2026-12-02T00:00:00.000Z");
 const FACTS: CompanyFacts = {
   country: "PT",
   description: "Invented tools",
@@ -24,6 +27,16 @@ const LOOKUP: CompanyLookup = {
   enrichedAt: NOW,
   facts: FACTS,
   linkedinUrl: PAGE,
+};
+
+const BRAND: CompanyBrand = {
+  country: "PT",
+  description: "Tools in the company's own words",
+  industry: "Invoicing",
+  linkedinUrl: "https://linkedin.com/company/orbit-labs",
+  location: "Porto",
+  size: "11-50",
+  xUrl: "https://x.com/orbit",
 };
 
 function companies(): CompanyRepository {
@@ -110,6 +123,71 @@ describe("CompanyRepository on D1", () => {
       linkedinUrl: null,
       name: null,
     });
+  });
+
+  it("keeps what a lookup does not say", async () => {
+    const { id } = await companies().findOrCreate({ domain: "orbit.example" });
+    await companies().saveBrand(id, BRAND);
+
+    await companies().saveLookup(id, {
+      ...LOOKUP,
+      facts: { ...FACTS, industry: null, size: "42" },
+    });
+
+    await expect(companies().findById(id)).resolves.toMatchObject({
+      ...FACTS,
+      industry: BRAND.industry,
+      size: "42",
+    });
+  });
+
+  it("asks once for the brand of a company that is due", async () => {
+    const { id } = await companies().findOrCreate({ domain: "orbit.example" });
+    const { id: unknown } = await companies().findOrCreate({ linkedinUrl: PAGE });
+    const check = { checkedBefore: LONG_AGO, now: NOW, requestedBefore: LONG_AGO };
+
+    const asked = await Promise.all(
+      Array.from({ length: 5 }, async () => companies().requestBrand(id, check)),
+    );
+    expect(asked.filter(Boolean)).toHaveLength(1);
+    await expect(companies().requestBrand(unknown, check)).resolves.toBe(false);
+    await expect(companies().requestBrand(id, { ...check, requestedBefore: LATER })).resolves.toBe(
+      true,
+    );
+
+    await companies().endBrandRequest(id);
+    await expect(companies().requestBrand(id, check)).resolves.toBe(true);
+  });
+
+  it("lets one caller check a brand, until that is undone or too long ago", async () => {
+    const { id } = await companies().findOrCreate({ domain: "orbit.example" });
+    const check = { checkedBefore: LONG_AGO, now: NOW };
+    const start = async () => companies().startBrandCheck(id, check);
+
+    const started = await Promise.all(Array.from({ length: 5 }, start));
+    expect(started.filter(Boolean)).toHaveLength(1);
+    await expect(companies().requestBrand(id, { ...check, requestedBefore: LATER })).resolves.toBe(
+      false,
+    );
+
+    await companies().undoBrandCheck(id, null);
+    await expect(start()).resolves.toBe(true);
+    await expect(companies().startBrandCheck(id, { ...check, checkedBefore: LATER })).resolves.toBe(
+      true,
+    );
+  });
+
+  it("fills the facts of a brand in where none is known, with its own words and X page", async () => {
+    const { id } = await companies().findOrCreate({ linkedinUrl: PAGE });
+    await companies().saveBrand(id, BRAND);
+    await expect(companies().findById(id)).resolves.toMatchObject({ ...BRAND, linkedinUrl: PAGE });
+
+    const next = { ...BRAND, description: null, industry: "Retail", size: "7", xUrl: null };
+    await companies().saveBrand(id, { ...next, country: "ES", location: "Madrid" });
+    await expect(companies().findById(id)).resolves.toMatchObject({ ...BRAND, linkedinUrl: PAGE });
+
+    await companies().saveBrand(id, { ...BRAND, description: "Newer words" });
+    await expect(companies().findById(id)).resolves.toMatchObject({ description: "Newer words" });
   });
 
   it("lists each company once, whichever keys name it, for more keys than one query takes", async () => {

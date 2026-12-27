@@ -29,7 +29,8 @@ export const organizationLeadsOpenedRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: LeadResponseSchema } },
       description:
-        "The opened lead; when it is ready and has no current message, one is being written",
+        "The opened lead; a message is being written when it is ready and has no current one, " +
+        "and its company is looked up when little is known about it",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,

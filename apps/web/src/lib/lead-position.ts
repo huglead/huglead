@@ -28,7 +28,7 @@ export function leadPosition(lead: PositionedLead): string | null {
     return role ?? company;
   }
 
-  return namesCompany(role, company) ? role : `${role}\u00a0\u00b7 ${company}`;
+  return namesCompany(role, company) ? role : `${role}\u00a0@ ${company}`;
 }
 
 export function missingPosition({ hasPerson }: Pick<LeadHeadDto, "hasPerson">): string {

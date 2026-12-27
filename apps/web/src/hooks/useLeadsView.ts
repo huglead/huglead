@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
+import type { LeadStep } from "../lib/lead-neighbours";
 import { leadsHref, readLeadsView, type LeadsView } from "../lib/leads-view";
 
 interface UseLeadsView {
@@ -9,6 +10,7 @@ interface UseLeadsView {
   openLead: (leadId: string) => void;
   search: (text: string) => void;
   show: (change: Partial<Omit<LeadsView, "leadId" | "page">>) => void;
+  stepLead: (step: LeadStep) => void;
   view: LeadsView;
 }
 
@@ -18,12 +20,15 @@ function currentView(): LeadsView {
 
 export function useLeadsView(organizationSlug: string): UseLeadsView {
   const view = readLeadsView(useSearchParams());
-  const isOpenedHere = useRef(false);
+  const openedOnPage = useRef<number | null>(null);
 
   return {
     closeLead: () => {
-      if (isOpenedHere.current) {
-        isOpenedHere.current = false;
+      const shown = currentView();
+      const isListBehind = openedOnPage.current === shown.page;
+      openedOnPage.current = null;
+
+      if (isListBehind) {
         window.history.back();
         return;
       }
@@ -31,12 +36,13 @@ export function useLeadsView(organizationSlug: string): UseLeadsView {
       window.history.replaceState(
         null,
         "",
-        leadsHref(organizationSlug, { ...currentView(), leadId: null }),
+        leadsHref(organizationSlug, { ...shown, leadId: null }),
       );
     },
     openLead: (leadId) => {
-      isOpenedHere.current = true;
-      window.history.pushState(null, "", leadsHref(organizationSlug, { ...currentView(), leadId }));
+      const shown = currentView();
+      openedOnPage.current = shown.page;
+      window.history.pushState(null, "", leadsHref(organizationSlug, { ...shown, leadId }));
     },
     search: (text) => {
       const shown = currentView();
@@ -54,6 +60,13 @@ export function useLeadsView(organizationSlug: string): UseLeadsView {
         null,
         "",
         leadsHref(organizationSlug, { ...currentView(), ...change, leadId: null, page: 1 }),
+      );
+    },
+    stepLead: (step) => {
+      window.history.replaceState(
+        null,
+        "",
+        leadsHref(organizationSlug, { ...currentView(), ...step }),
       );
     },
     view,

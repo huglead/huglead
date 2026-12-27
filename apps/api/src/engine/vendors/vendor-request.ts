@@ -38,6 +38,7 @@ export interface VendorAnswer {
 
 export interface VendorStatusDetails {
   code?: string;
+  isCostUnknown?: boolean;
   isFree?: boolean;
   requestId?: string;
   retryable?: boolean;
@@ -114,6 +115,7 @@ function unreachableError({ provider, operation, timeoutMs }: VendorRequest, err
     provider,
     retryable: true,
     code: "unreachable",
+    isCostUnknown: true,
     cause: err,
   });
 }
@@ -166,7 +168,7 @@ export function numericHeader(headers: Headers, name: string): number | null {
 export function statusError(
   { provider, operation }: VendorCall,
   { headers, status }: VendorAnswer,
-  { code, isFree, requestId, retryable = false }: VendorStatusDetails,
+  { code, isCostUnknown, isFree, requestId, retryable = false }: VendorStatusDetails,
 ): VendorError {
   const labels = [
     `HTTP ${String(status)}`,
@@ -182,6 +184,7 @@ export function statusError(
       status === httpStatus.TOO_MANY_REQUESTS ||
       status >= httpStatus.INTERNAL_SERVER_ERROR ||
       headers.has(RETRY_AFTER_HEADER),
+    isCostUnknown,
     isFree,
     code,
     status,

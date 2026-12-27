@@ -2,8 +2,8 @@ import { type LeadWithContext, type Product, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import type { LeadDraftState } from "@huglead/shared/dtos";
 import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
-import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
+import { isMonthlyCapReached } from "../monthly-cap.js";
 import { draftingConstants } from "./constants.js";
 import { type MessageTask, messageTasks } from "./draft.js";
 
@@ -19,10 +19,7 @@ interface DraftRequestOptions {
   isRetry?: boolean;
 }
 
-const {
-  draft: { maxCostMicros, monthlyMaxMicros, operation, previewStartsPerDay, startsPerDay },
-  writerPlaceMs,
-} = draftingConstants;
+const { draft, writerPlaceMs } = draftingConstants;
 
 export function isRecentlyRequested({
   draftRequestedAt,
@@ -32,16 +29,6 @@ export function isRecentlyRequested({
 
 export function isDrafting(marks: DraftMarks): boolean {
   return marks.draftFailedAt === null && isRecentlyRequested(marks);
-}
-
-async function isLimitReached(organizationId: string): Promise<boolean> {
-  const spentMicros = await repositories.providerUsage.costOfOrganization({
-    operation,
-    organizationId,
-    since: new Date(Date.now() - engineConstants.budgetWindowMs),
-  });
-
-  return spentMicros + maxCostMicros > monthlyMaxMicros;
 }
 
 export async function dueDraftOf(
@@ -63,7 +50,7 @@ export async function dueDraftOf(
     return { state: "drafting", tasks };
   }
 
-  if (await isLimitReached(lead.organizationId)) {
+  if (await isMonthlyCapReached(lead.organizationId, draft)) {
     return { state: "limit_reached", tasks };
   }
 
@@ -88,7 +75,7 @@ async function startDraft(
   const requested = { ...request, id: leadId };
 
   try {
-    const count = isPreview ? previewStartsPerDay : startsPerDay;
+    const count = isPreview ? draft.previewStartsPerDay : draft.startsPerDay;
     const places = await claimPlaces(
       [{ count, key: `engine:lead-draft:${leadId}`, lifetimeMs: time.ONE_DAY }],
       { id: leadId },

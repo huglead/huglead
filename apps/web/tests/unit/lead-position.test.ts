@@ -8,7 +8,7 @@ import {
 
 describe("leadPosition", () => {
   it.each([
-    [{ company: "Orbit", name: "Robin", role: "Owner" }, "Owner\u00a0\u00b7 Orbit"],
+    [{ company: "Orbit", name: "Robin", role: "Owner" }, "Owner\u00a0@ Orbit"],
     [
       { company: "Orbit Studio", name: "Robin", role: "Owner at ORBIT studio" },
       "Owner at ORBIT studio",
@@ -16,9 +16,9 @@ describe("leadPosition", () => {
     [{ company: "Orbit Pty Ltd.", name: "Robin", role: "Owner at Orbit" }, "Owner at Orbit"],
     [
       { company: "Orbit", name: "Robin", role: "Orbital engineer" },
-      "Orbital engineer\u00a0\u00b7 Orbit",
+      "Orbital engineer\u00a0@ Orbit",
     ],
-    [{ company: "+++", name: "Robin", role: "Owner" }, "Owner\u00a0\u00b7 +++"],
+    [{ company: "+++", name: "Robin", role: "Owner" }, "Owner\u00a0@ +++"],
     [{ company: "Orbit", name: "Robin", role: null }, "Orbit"],
     [{ company: null, name: "Robin", role: "Owner" }, "Owner"],
     [{ company: null, name: "Robin", role: null }, null],

@@ -32,17 +32,18 @@ import type {
 import { HTTPException } from "hono/http-exception";
 import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draft-request.js";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
-import { companiesOf, knownCompanyOf } from "../engine/enrichment/company.js";
+import { companyLookupOf, requestCompanyBrand } from "../engine/enrichment/company-brand.js";
+import { companiesOf } from "../engine/enrichment/company.js";
 import {
   hasPerson,
   leadCompanyOf,
   leadPositionOf,
   leadTitleOf,
-  profileUrlOf,
   topGradeOf,
   whyNowOf,
 } from "../engine/lead-facts.js";
 import { searchable } from "../engine/lead-keys.js";
+import { companyDetailsOf, NO_PROFILES, profilesOf, webHref } from "../engine/lead-links.js";
 import { type MessagesInUse, messagesInUse } from "../engine/lead-messages.js";
 import { recordOutcome, rejectLead, undoOutcome } from "../engine/outcomes.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
@@ -50,7 +51,6 @@ import { areFirstSearchesRunning } from "../engine/profile/searches.js";
 import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
 import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
-import { parseWebUrl } from "../engine/web-url.js";
 
 const PAGE_SIZE = 25;
 const SIGNAL_TEXT_MAX_LENGTH = 2000;
@@ -141,10 +141,6 @@ export function toLeadSummary(
   };
 }
 
-function webHref(url: string | null): string | null {
-  return parseWebUrl(url ?? "")?.href ?? null;
-}
-
 function toLeadSignal(signal: Signal, grade?: SignalGradeWithSignal): LeadSignalDto {
   const { id, kind, postedAt, source, url } = signal;
 
@@ -206,16 +202,14 @@ function toLeadDetails(
 
   return {
     ...toLeadHead(lead, grades, company),
-    companyIndustry: cleanUntrustedField(company?.industry),
-    companyLocation: cleanUntrustedField(company?.location ?? company?.country),
-    companySize: cleanUntrustedField(company?.size),
-    companyWebsite: company?.domain ?? knownCompanyOf(lead).domain,
+    companyDetails: companyDetailsOf(lead, company),
+    companyLookup: companyLookupOf(company),
     draft,
     location: cleanUntrustedField(lead.person?.location),
     messages: isBeingReplaced
       ? messages.filter(({ channel }) => !tasks.some((task) => task.channel === channel))
       : messages,
-    profileUrl: profileUrlOf(lead),
+    profiles: profilesOf(lead),
     signals: signalsOf(lead, grades),
     templateIssue: inUse.issue,
   };
@@ -224,10 +218,11 @@ function toLeadDetails(
 function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
   return {
     ...lead,
-    companyWebsite: null,
+    companyDetails: null,
+    companyLookup: null,
     draft: null,
     messages: [],
-    profileUrl: null,
+    profiles: NO_PROFILES,
     signals: [],
     templateIssue: null,
   };
@@ -254,7 +249,8 @@ export class LeadService {
     leadId: string,
     { retry: isRetry }: OpenLeadBody,
   ): Promise<LeadDetailsDto> {
-    await requestDraft(await this.storedLead(organizationId, leadId), { isRetry });
+    const lead = await this.storedLead(organizationId, leadId);
+    await Promise.all([requestDraft(lead, { isRetry }), requestCompanyBrand(lead)]);
     return this.find(organizationId, leadId);
   }
 

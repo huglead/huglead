@@ -4,6 +4,7 @@ import { env } from "../../env.js";
 import type { RecordUsage } from "../usage.js";
 import {
   invalidResponseError,
+  isRejected,
   numericHeader,
   sendVendorRequest,
   statusError,
@@ -97,8 +98,10 @@ export function contextDevClient(recordUsage: RecordUsage): ContextDevClient {
 
       if (!answer.ok) {
         const { error_code: code, request_id: requestId } = ErrorBodySchema.parse(answer.body);
-        const isFree = (creditsUsed(answer) ?? 0) === 0;
-        throw statusError(call, answer, { code, isFree, requestId });
+        const credits = creditsUsed(answer);
+        const isCostUnknown = credits === null && !isRejected(answer.status);
+        const isFree = !isCostUnknown && (credits ?? 0) === 0;
+        throw statusError(call, answer, { code, isCostUnknown, isFree, requestId });
       }
 
       const parsed = schema.safeParse(answer.body);

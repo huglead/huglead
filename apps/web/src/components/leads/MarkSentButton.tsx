@@ -8,12 +8,14 @@ interface MarkSentButtonProps {
   changeLead: ChangeLead;
   className?: string;
   message: MarkLeadSentBody;
+  onSent: () => void;
 }
 
 export function MarkSentButton({
   changeLead: { change, statusOf },
   className,
   message,
+  onSent,
 }: Readonly<MarkSentButtonProps>) {
   const status = statusOf("mark_sent");
 
@@ -22,7 +24,7 @@ export function MarkSentButton({
       className={className}
       color="neutral"
       failedLabel="Try again"
-      onClick={() => change({ message, type: "mark_sent" })}
+      onClick={() => change({ message, type: "mark_sent" }, { onSuccess: onSent })}
       status={status}
       variant="plain"
     >

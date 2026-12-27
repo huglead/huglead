@@ -12,11 +12,12 @@ import {
 } from "../lib/leads-view";
 import { useApiClient } from "../providers/ApiClientProvider";
 
-export function useLeads(organizationId: string, view: LeadsView) {
+export function useLeads(organizationId: string, view: LeadsView, enabled = true) {
   const apiClient = useApiClient();
   const query = leadListQuery(view);
 
   return useQuery<LeadListDto>({
+    enabled,
     queryKey: queryKeys.leadList(organizationId, query),
     queryFn: async () => {
       const body = await unwrapJson(

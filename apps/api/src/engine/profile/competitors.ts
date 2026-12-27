@@ -7,10 +7,10 @@ import { reportError } from "../../lib/error-reporting.js";
 import { competitorDomain, textTerms } from "../fingerprint.js";
 import { canonicalProfileUrl } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
-import { usageRecorder } from "../usage.js";
+import { type RecordUsage, usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { contextDevClient, maxCredits } from "../vendors/context-dev.js";
-import { OptionalTextSchema } from "../vendors/vendor-answer.js";
+import { OptionalTextSchema, usableItems } from "../vendors/vendor-answer.js";
 import { parseWebUrl } from "../web-url.js";
 import { profileConstants } from "./constants.js";
 import { cleanProfileText } from "./profile-text.js";
@@ -37,12 +37,20 @@ export type CompanyIdentity = Pick<
 >;
 
 type BrandLookup = { type: "by_domain"; domain: string } | { type: "by_name"; name: string };
+
+interface BrandRequest {
+  lookup: BrandLookup;
+  operation: string;
+  recordUsage: RecordUsage;
+  waitMs?: number;
+}
+
 type Competitor = Product["competitors"][number];
 
 const LINKEDIN_COMPANY_URL = /^https:\/\/linkedin\.com\/company\/[^/]+$/;
 const X_PROFILE_URL = /^https:\/\/x\.com\/(\w+)$/;
 const ONE_SEGMENT_PATH = /^\/[^/]+\/?$/;
-const LOOKUP_TIMEOUT_MS = 12 * time.ONE_SECOND;
+const ANSWER_MARGIN = 1.2;
 const UNKNOWN_BRAND_CODES: ReadonlySet<string | null> = new Set(["NOT_FOUND", "WEBSITE_NOT_FOUND"]);
 const BRAND_NAME_MIN_LENGTH = 3;
 const BRAND_NAME_MAX_LENGTH = 30;
@@ -54,14 +62,39 @@ const NO_DETAILS: CompanyDetailsDto = {
   xHandle: null,
 };
 
-const ImageSchema = z.object({ url: z.string() }).nullable().catch(null);
+const AmountSchema = z.number().nonnegative().nullable().catch(null);
+
+const ImageSchema = z.object({ height: AmountSchema, url: z.string(), width: AmountSchema });
+
+const OptionalImageSchema = ImageSchema.nullable().catch(null);
+const LightImageSchema = z.object({ light: OptionalImageSchema }).nullable().catch(null);
+
+const LogoSchema = ImageSchema.extend({
+  mode: z.enum(["dark", "has_opaque_background", "light"]),
+  type: z.enum(["icon", "logo"]),
+});
+
+const AddressSchema = z.object({
+  city: OptionalTextSchema,
+  country: OptionalTextSchema,
+  country_code: OptionalTextSchema,
+  region: OptionalTextSchema,
+});
+
+const EmployeesSchema = z.object({ count: AmountSchema, max: AmountSchema, min: AmountSchema });
 
 const BrandSchema = z.object({
   brand: z
     .object({
+      address: AddressSchema.nullable().catch(null),
+      description: OptionalTextSchema,
       domain: z.string().nullish(),
-      favicon: ImageSchema,
-      icon: z.object({ light: ImageSchema }).nullable().catch(null),
+      employees: EmployeesSchema.nullable().catch(null),
+      favicon: OptionalImageSchema,
+      icon: LightImageSchema,
+      industries: usableItems(z.object({ industry: z.string() })).catch([]),
+      logo: LightImageSchema,
+      logos: usableItems(LogoSchema).catch([]),
       name: z.string().nullish(),
       socials: z.object({ linkedin: z.string().nullish(), x: OptionalTextSchema }).nullish(),
     })
@@ -70,21 +103,23 @@ const BrandSchema = z.object({
 });
 
 type BrandAnswer = z.infer<typeof BrandSchema>;
-type Brand = BrandAnswer["brand"];
+type OptionalBrand = BrandAnswer["brand"];
+export type Brand = NonNullable<OptionalBrand>;
+export type BrandImage = z.infer<typeof ImageSchema>;
 
 export function companyPageUrl(url: string | null | undefined): string | null {
   const canonicalUrl = canonicalProfileUrl(url ?? "");
   return canonicalUrl !== null && LINKEDIN_COMPANY_URL.test(canonicalUrl) ? canonicalUrl : null;
 }
 
-function xHandleOf(url: string | null | undefined): string | null {
+export function xHandleOf(url: string | null | undefined): string | null {
   const isOnePage = ONE_SEGMENT_PATH.test(parseWebUrl(url ?? "")?.pathname ?? "");
   const handle = X_PROFILE_URL.exec(canonicalProfileUrl(url ?? "") ?? "")?.[1];
 
   return !isOnePage || handle === undefined || xOwnPages.has(handle) ? null : handle;
 }
 
-function pagesOf(brand: Brand): BrandPages {
+function pagesOf(brand: OptionalBrand): BrandPages {
   const logos = [brand?.icon?.light, brand?.favicon];
 
   return {
@@ -96,27 +131,45 @@ function pagesOf(brand: Brand): BrandPages {
   };
 }
 
-async function lookUpBrand(
-  operation: string,
-  lookup: BrandLookup,
-  productId: string,
-): Promise<BrandAnswer> {
-  return contextDevClient(usageRecorder({ productId })).request({
+async function lookUpBrand({
+  lookup,
+  operation,
+  recordUsage,
+  waitMs = time.TEN_SECONDS,
+}: BrandRequest): Promise<BrandAnswer> {
+  return contextDevClient(recordUsage).request({
     operation,
     highestCredits: maxCredits.brand,
     method: "POST",
     path: "/brand",
     body: {
       ...lookup,
-      timeoutOpts: { milliseconds: time.TEN_SECONDS, behavior: "return-partial" },
+      timeoutOpts: { milliseconds: waitMs, behavior: "return-partial" },
     },
     schema: BrandSchema,
-    timeoutMs: LOOKUP_TIMEOUT_MS,
+    timeoutMs: waitMs * ANSWER_MARGIN,
   });
 }
 
 function isUnknownBrand(err: unknown): boolean {
   return err instanceof VendorError && UNKNOWN_BRAND_CODES.has(err.code);
+}
+
+/** Answers null when the vendor knows no brand at the domain. */
+export async function lookUpDomainBrand({
+  domain,
+  ...request
+}: Omit<BrandRequest, "lookup"> & { domain: string }): Promise<Brand | null> {
+  try {
+    const { brand } = await lookUpBrand({ ...request, lookup: { type: "by_domain", domain } });
+    return brand ?? null;
+  } catch (err) {
+    if (isUnknownBrand(err)) {
+      return null;
+    }
+
+    throw err;
+  }
 }
 
 async function lookUpCompanyPages(
@@ -125,7 +178,11 @@ async function lookUpCompanyPages(
   productId: string,
 ): Promise<CompanyPages | null> {
   try {
-    const { brand } = await lookUpBrand(operation, { type: "by_domain", domain }, productId);
+    const { brand } = await lookUpBrand({
+      lookup: { type: "by_domain", domain },
+      operation,
+      recordUsage: usageRecorder({ productId }),
+    });
 
     return {
       ...pagesOf(brand),
@@ -167,7 +224,7 @@ function hasBrandName(name: string): boolean {
   return name.length >= BRAND_NAME_MIN_LENGTH && name.length <= BRAND_NAME_MAX_LENGTH;
 }
 
-function isBrandOf(brand: Brand, { domain, linkedinUrl, name }: CompanyIdentity): boolean {
+function isBrandOf(brand: OptionalBrand, { domain, linkedinUrl, name }: CompanyIdentity): boolean {
   if (domain !== null) {
     return true;
   }
@@ -179,7 +236,7 @@ function isBrandOf(brand: Brand, { domain, linkedinUrl, name }: CompanyIdentity)
     : page === linkedinUrl;
 }
 
-function detailsOf(brand: Brand, company: CompanyIdentity): CompanyDetailsDto {
+function detailsOf(brand: OptionalBrand, company: CompanyIdentity): CompanyDetailsDto {
   return brand == null || !isBrandOf(brand, company)
     ? NO_DETAILS
     : {
@@ -202,7 +259,11 @@ export async function lookUpCompanyDetails(
     domain === null ? { type: "by_name", name } : { type: "by_domain", domain };
 
   try {
-    const { brand, partial } = await lookUpBrand("profile.company_details", lookup, productId);
+    const { brand, partial } = await lookUpBrand({
+      lookup,
+      operation: "profile.company_details",
+      recordUsage: usageRecorder({ productId }),
+    });
     const details = detailsOf(brand, company);
     const isFound = Object.values(details).some((detail) => detail !== null);
 
@@ -236,7 +297,11 @@ export async function lookUpCompanyDomain(
   }
 
   try {
-    const { brand } = await lookUpBrand("signals.company", { type: "by_name", name }, productId);
+    const { brand } = await lookUpBrand({
+      lookup: { type: "by_name", name },
+      operation: "signals.company",
+      recordUsage: usageRecorder({ productId }),
+    });
 
     return isSameName(brand?.name ?? "", name) ? publicCompetitorDomain(brand?.domain ?? "") : null;
   } catch (err) {

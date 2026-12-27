@@ -38,6 +38,7 @@ export {
 export {
   companyAddress,
   confirmedAccounts,
+  isProfileHost,
   linkedinCompanyUrl,
   linkedinProfileUrl,
   publicHostName,

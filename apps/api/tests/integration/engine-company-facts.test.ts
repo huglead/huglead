@@ -208,6 +208,18 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     ).resolves.toMatchObject([{ productId: product.id, units: 1, costMicros: 1_000 }]);
   });
 
+  it("stores no website for a company that only names its page on a network", async () => {
+    answerCompany({ ...ORBIT, domain: "facebook.com", website: "https://facebook.com/orbitlabs" });
+    const page = await repositories.company.findOrCreate({ linkedinUrl: PAGE });
+    await storePerson("robin", { name: "Orbit" });
+    await prisma.person.updateMany({ data: { companyId: page.id } });
+    const lead = await seedPersonLead("robin");
+
+    await enrich(lead);
+
+    await expect(companyOf(lead)).resolves.toMatchObject({ ...ORBIT_FACTS, domain: null });
+  });
+
   it("pays for one lookup when a second lead of the company arrives during the first", async () => {
     const first = await seedEmployee("robin");
     const second = await seedEmployee("sam");

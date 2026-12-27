@@ -55,9 +55,14 @@ function TemplateIssueNote({ issue }: Readonly<TemplateIssueNoteProps>) {
 interface NoMessageProps {
   changeLead: ChangeLead;
   lead: LeadDetailsDto;
+  onSent: () => void;
 }
 
-function NoMessage({ changeLead, lead: { status, templateIssue } }: Readonly<NoMessageProps>) {
+function NoMessage({
+  changeLead,
+  lead: { status, templateIssue },
+  onSent,
+}: Readonly<NoMessageProps>) {
   return (
     <>
       {templateIssue === null ? (
@@ -66,7 +71,12 @@ function NoMessage({ changeLead, lead: { status, templateIssue } }: Readonly<NoM
         <TemplateIssueNote issue={templateIssue} />
       )}
       {status === "ready" ? (
-        <MarkSentButton changeLead={changeLead} className="mt-1.5 -ml-3.5" message={{}} />
+        <MarkSentButton
+          changeLead={changeLead}
+          className="mt-1.5 -ml-3.5"
+          message={{}}
+          onSent={onSent}
+        />
       ) : null}
     </>
   );
@@ -89,7 +99,7 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
       title={best === undefined || messages.length > 1 ? TITLE : messageChannelLabels[best.channel]}
     >
       {best === undefined && draft === null ? (
-        <NoMessage changeLead={changeLead} lead={lead} />
+        <NoMessage changeLead={changeLead} lead={lead} onSent={keepFocus} />
       ) : null}
       <MessageTabs messages={messages}>
         {(message) => (
@@ -97,6 +107,7 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
             changeLead={changeLead}
             message={message}
             noRecipientNote={noRecipientNote(lead)}
+            onMarked={keepFocus}
             status={status}
           />
         )}
@@ -105,13 +116,18 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
         <div className={cn(best === undefined ? null : "mt-3")}>
           <LeadDraft onRetry={retry} state={draft}>
             {best === undefined ? (
-              <MarkSentButton changeLead={changeLead} className="ml-auto" message={{}} />
+              <MarkSentButton
+                changeLead={changeLead}
+                className="ml-auto"
+                message={{}}
+                onSent={keepFocus}
+              />
             ) : null}
           </LeadDraft>
         </div>
       )}
       {status === "contacted" && !messages.some(({ sent }) => sent) ? (
-        <UndoSentRow changeLead={changeLead} />
+        <UndoSentRow changeLead={changeLead} onUndone={keepFocus} />
       ) : null}
     </LeadPanelSection>
   );

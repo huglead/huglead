@@ -168,7 +168,7 @@ export async function storePerson(
 
   await Promise.all([
     copyPhoto(person, photoUrls, timeoutMs),
-    copyLogo(person.companyId, companyLogoUrl, timeoutMs),
+    copyLogo(person.companyId, [companyLogoUrl], timeoutMs),
   ]);
   await linkTo(lead, person);
 }

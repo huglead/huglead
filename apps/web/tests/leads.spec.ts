@@ -5,11 +5,14 @@ import { expectLeadsPage, seedLeadsViaApi } from "./support/leads-page";
 import { expectHydrated } from "./support/react-hydration";
 import { uniqueSlug } from "./support/unique";
 
+const SCREEN = { height: 720, width: 1280 };
+const SHORT_SCREEN = { ...SCREEN, height: 480 };
 const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
+const READY_SIGNAL = "How do you all stop missing invoices?";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 
-test("finds a lead by source and search, changes its status, rejects it, takes it back, copies its message and marks it as sent", async ({
+test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message and marks it as sent", async ({
   apiRequest,
   context,
   page,
@@ -56,6 +59,32 @@ test("finds a lead by source and search, changes its status, rejects it, takes i
       await expect(search).toHaveValue("");
       await expect(readyLead).toBeVisible();
       await expect(repliedLead).toBeVisible();
+    });
+
+    await test.step("steps from the first lead to the next one and back, and reads a signal", async () => {
+      await page.setViewportSize(SHORT_SCREEN);
+      await readyLead.click();
+      const nextLead = panel.getByRole("button", { exact: true, name: "Next lead" });
+      await expect(panel.getByRole("button", { name: "Reject" })).toBeVisible();
+      await panel.hover();
+      await page.mouse.wheel(0, SHORT_SCREEN.height);
+      await expect(panel.getByText("Why this lead", { exact: true })).not.toBeInViewport();
+      await expect(nextLead).toBeInViewport();
+      await nextLead.click();
+      const next = page.getByRole("dialog", { exact: true, name: REPLIED_LEAD });
+      await next.getByRole("button", { exact: true, name: "Previous lead" }).click();
+
+      const signal = panel.getByRole("button", { name: `Asked · ${READY_SIGNAL}` });
+      const post = panel.getByRole("link", { exact: true, name: "Open on Reddit" });
+      await expect(post).toBeHidden();
+      await signal.click();
+      await expect(panel.getByText(READY_SIGNAL, { exact: true })).toBeVisible();
+      await expect(post).toBeVisible();
+
+      await page.goBack();
+      await expect(panel).toHaveCount(0);
+      await expect(repliedLead).toBeVisible();
+      await page.setViewportSize(SCREEN);
     });
 
     await test.step("keeps only the ready ones", async () => {

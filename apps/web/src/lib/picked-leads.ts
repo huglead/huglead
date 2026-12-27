@@ -1,11 +1,10 @@
 import type { LeadSummaryDto } from "@huglead/shared/dtos";
-import { type ChangedLead, withChangedLeads } from "./changed-leads";
+import { type ChangedLead, type FetchedList, withChangedLeads } from "./changed-leads";
 
 export function withPickedLeads(
-  leads: readonly LeadSummaryDto[],
+  { fetchedAt, leads, start }: FetchedList,
   changed: readonly ChangedLead[],
   pickedIds: readonly string[],
-  fetchedAt: number,
 ): LeadSummaryDto[] {
   const fetched = new Map(leads.map((lead) => [lead.id, lead]));
   const picked = changed.filter(({ lead }) => pickedIds.includes(lead.id));
@@ -16,9 +15,8 @@ export function withPickedLeads(
     lead: changedAt > fetchedAt ? lead : (fetched.get(lead.id) ?? lead),
   }));
 
-  return withChangedLeads(
-    leads.filter(({ id }) => !keptIds.has(id)),
-    [...changed.filter(({ lead }) => !keptIds.has(lead.id)), ...kept],
-    fetchedAt,
-  );
+  return withChangedLeads({ fetchedAt, leads: leads.filter(({ id }) => !keptIds.has(id)), start }, [
+    ...changed.filter(({ lead }) => !keptIds.has(lead.id)),
+    ...kept,
+  ]);
 }

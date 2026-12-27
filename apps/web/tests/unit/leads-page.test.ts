@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { LeadDetailsDto, LeadListDto, OrganizationDto } from "@huglead/shared/dtos";
+import type {
+  LeadDetailsDto,
+  LeadListDto,
+  LeadMessageDto,
+  OrganizationDto,
+} from "@huglead/shared/dtos";
 import { act, createElement, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -254,5 +259,143 @@ describe("picking the status of a lead in the list", () => {
     });
 
     expect(document.querySelector("[aria-haspopup=menu]")).toBeNull();
+  });
+});
+
+describe("stepping through the list from an open lead", () => {
+  const PAGE_SIZE = 2;
+  const MESSAGE: LeadMessageDto = {
+    channel: "direct",
+    sendTo: "https://x.com/robin",
+    sent: false,
+    subject: null,
+    text: "Hi",
+  };
+  const LEADS = Array.from({ length: 5 }, (_, index) =>
+    previewLeadFixture({
+      id: `lead-${String(index + 1)}`,
+      name: `Lead ${String(index + 1)}`,
+      status: "ready",
+    }),
+  );
+
+  function pageOf(leads: LeadListDto["leads"], search: URLSearchParams): LeadListDto {
+    const lastPage = Math.max(1, Math.ceil(leads.length / PAGE_SIZE));
+    const page = Math.min(Number(search.get("page") ?? 1), lastPage);
+
+    return {
+      ...EVERY_LEAD,
+      leads: leads.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+      page,
+      pageSize: PAGE_SIZE,
+      total: leads.length,
+    };
+  }
+
+  function openName(): string | undefined {
+    return document.querySelector("[role=dialog] h2")?.textContent;
+  }
+
+  async function stepTo(direction: "Next" | "Previous"): Promise<string | undefined> {
+    await vi.waitFor(async () => {
+      await settle();
+      expect(buttonNamed(`${direction} lead`).getAttribute("aria-disabled")).toBeNull();
+    });
+    click(buttonNamed(`${direction} lead`));
+    await settle();
+    return openName();
+  }
+
+  async function openLeads(
+    search: string,
+    listed: () => LeadListDto["leads"] = () => LEADS,
+    answers: Parameters<typeof createProductApi>[1] = {},
+  ) {
+    const searches: string[] = [];
+    await openPage(search, {
+      ...Object.fromEntries(
+        LEADS.map(({ id, name }) => [
+          `GET ${id}`,
+          async () => leadDetailsFixture({ id, messages: [MESSAGE], name }),
+        ]),
+      ),
+      ...answers,
+      "GET leads": async (_body, params) => {
+        searches.push(params.toString());
+        return pageOf(listed(), params);
+      },
+    });
+    return searches;
+  }
+
+  it("goes over the edges of a page both ways, as the list is filtered", async () => {
+    const searches = await openLeads("status=ready&lead=lead-1");
+    expect(openName()).toBe("Lead 1");
+    expect(searches).toEqual(["status=ready"]);
+    expect(buttonNamed("Previous lead").getAttribute("aria-disabled")).toBe("true");
+
+    expect(await stepTo("Next")).toBe("Lead 2");
+    expect(searches).toContain("status=ready&page=2");
+    expect(await stepTo("Next")).toBe("Lead 3");
+    expect(window.location.search).toBe("?status=ready&page=2&lead=lead-3");
+
+    expect(await stepTo("Previous")).toBe("Lead 2");
+    expect(window.location.search).toBe("?status=ready&lead=lead-2");
+  });
+
+  it("ends at the last lead", async () => {
+    await openLeads("page=3&lead=lead-5");
+
+    expect(buttonNamed("Next lead").getAttribute("aria-disabled")).toBe("true");
+    expect(await stepTo("Previous")).toBe("Lead 4");
+  });
+
+  it("closes to the page the lead stands on, with the keyboard there and no step to go back", async () => {
+    await openLeads("lead=lead-2");
+    const { length } = window.history;
+
+    expect(await stepTo("Next")).toBe("Lead 3");
+    click(buttonNamed("Close"));
+    await settle();
+
+    expect(window.location.search).toBe("?page=2");
+    expect(window.history.length).toBe(length);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Lead list");
+  });
+
+  it("keeps the place of a lead that leaves the list by what was done to it", async () => {
+    let listed = LEADS;
+    await openLeads("status=ready&lead=lead-2", () => listed, {
+      "PUT sent": async () => {
+        listed = LEADS.filter(({ id }) => id !== "lead-2");
+        return leadDetailsFixture({ id: "lead-2", name: "Lead 2", status: "contacted" });
+      },
+    });
+    click(buttonNamed("Mark as sent"));
+    await settle();
+
+    expect(openName()).toBe("Lead 2");
+    expect(await stepTo("Previous")).toBe("Lead 1");
+    expect(await stepTo("Next")).toBe("Lead 2");
+    expect(await stepTo("Next")).toBe("Lead 3");
+  });
+
+  it("stays at the end of the list when the last page is empty after what was done", async () => {
+    let listed = LEADS;
+    await openLeads("status=ready&page=3&lead=lead-5", () => listed, {
+      "PUT sent": async () => {
+        listed = LEADS.slice(0, -1);
+        return leadDetailsFixture({ id: "lead-5", name: "Lead 5", status: "contacted" });
+      },
+    });
+    click(buttonNamed("Mark as sent"));
+    await settle();
+    await settle();
+
+    expect(openName()).toBe("Lead 5");
+    expect(shownNames()).toEqual(["Lead 3", "Lead 4", "Lead 5"]);
+    expect(buttonNamed("Next lead").getAttribute("aria-disabled")).toBe("true");
+    expect(await stepTo("Previous")).toBe("Lead 4");
+    expect(window.location.search).toBe("?status=ready&page=2&lead=lead-4");
   });
 });

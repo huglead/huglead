@@ -105,7 +105,7 @@ export function profileHash(canonicalUrl: string): string {
   return createHash("sha256").update(canonicalUrl).digest("hex");
 }
 
-function plainHandle(authorHandle: string): string {
+export function plainHandle(authorHandle: string): string {
   return authorHandle.replace(/^@/, "");
 }
 

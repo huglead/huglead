@@ -27,6 +27,15 @@ export const engineConstants = {
     reads: { monthlyMaxMicros: 1_000_000, operation: "own_accounts.read" },
   },
   companyLookup: { maxCostMicros: 5_000, monthlyMaxMicros: 500_000 },
+  companyBrand: {
+    claimMs: time.FIVE_MINUTES,
+    maxCostMicros: 40_000,
+    monthlyMaxMicros: 5_000_000,
+    operation: "lead.company_brand",
+    refreshMs: 3 * time.THIRTY_DAYS,
+    requestLifetimeMs: time.THREE_MINUTES,
+    waitMs: time.ONE_MINUTE,
+  },
   profileLookups: {
     linkedin: { maxCostMicros: 5_000, monthlyMaxMicros: 5_000_000 },
     reddit: { maxCostMicros: 4_000, monthlyMaxMicros: 3_000_000, operation: "lead.reddit_profile" },

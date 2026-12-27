@@ -8,6 +8,25 @@ interface CappedCall extends Omit<OrganizationCostReservation, "capMicros" | "no
   monthlyMaxMicros: number;
 }
 
+interface MonthlyCap {
+  maxCostMicros: number;
+  monthlyMaxMicros: number;
+  operation: string;
+}
+
+export async function isMonthlyCapReached(
+  organizationId: string,
+  { maxCostMicros, monthlyMaxMicros, operation }: MonthlyCap,
+): Promise<boolean> {
+  const spentMicros = await repositories.providerUsage.costOfOrganization({
+    operation,
+    organizationId,
+    since: new Date(Date.now() - engineConstants.budgetWindowMs),
+  });
+
+  return spentMicros + maxCostMicros > monthlyMaxMicros;
+}
+
 export async function reserveMonthly({
   monthlyMaxMicros: capMicros,
   ...call
@@ -32,7 +51,7 @@ export async function settledRead<T>(
       cost.units += units;
     });
   } catch (err) {
-    isCostKnown = !(err instanceof VendorError && err.code === "unreachable");
+    isCostKnown = !(err instanceof VendorError && err.isCostUnknown);
     throw err;
   } finally {
     await reportFailure(phase, async () => {

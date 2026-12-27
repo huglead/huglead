@@ -45,6 +45,36 @@ const HIGHEST_SCORE = 97;
 const LOWEST_SCORE = 62;
 const COMPANY_ONLY = { domain: "tern-logistics.example", name: "Tern Logistics" };
 
+type SeededCompany = Pick<
+  Prisma.CompanyUncheckedCreateInput,
+  "description" | "industry" | "linkedinUrl" | "location" | "size" | "xUrl"
+> & { domain: string };
+
+const COMPANIES: Readonly<Record<string, SeededCompany>> = {
+  "Alder Studio": {
+    description:
+      "Alder Studio designs and builds brands for food companies across Europe. The team runs research, naming, packaging and the shop itself, and stays on after the launch to test what sells.",
+    domain: "alder-studio.example",
+    industry: "Design Services",
+    linkedinUrl: "https://www.linkedin.com/company/alder-studio-seeded",
+    location: "Porto, Portugal",
+    size: "11-50",
+    xUrl: "https://x.com/alderstudio_seeded",
+  },
+  [COMPANY_ONLY.name]: {
+    description: "Moves chilled goods by rail.",
+    domain: COMPANY_ONLY.domain,
+    industry: "Freight and Logistics",
+    size: "1001-5000",
+  },
+  Larkfield: { domain: "larkfield.example", size: "1" },
+  "Okoro Bakes": {
+    domain: "okoro-bakes.example",
+    linkedinUrl: "https://www.linkedin.com/company/okoro-bakes-seeded",
+    location: "Bristol, United Kingdom",
+  },
+};
+
 const SIGNALS: readonly [SeededSignal, ...SeededSignal[]] = [
   {
     kind: "asking",
@@ -183,6 +213,7 @@ const PEOPLE: readonly SeededPerson[] = [
   {
     name: "Dev Patel",
     handle: "devpatel_ships",
+    linkedinUrl: "https://linkedin.com/in/dev-patel-ships",
     source: "x",
     status: "ready",
     photo: "greg",
@@ -201,7 +232,7 @@ const PEOPLE: readonly SeededPerson[] = [
   },
   {
     name: "Piotr Zielinski",
-    handle: "piotr-zielinski",
+    handle: "ACoAASeededPiotrZielinski",
     source: "linkedin",
     status: "ready",
     role: "Sales Manager",
@@ -414,6 +445,24 @@ async function productOf(slug: string): Promise<Pick<Product, "id" | "organizati
   );
 }
 
+async function seedCompany(name: string): Promise<string | null> {
+  const company = COMPANIES[name];
+
+  if (company === undefined) {
+    return null;
+  }
+
+  // Counts as looked up, so opening the lead buys nothing about an invented company.
+  const data = { ...company, brandCheckedAt: new Date(), enrichedAt: new Date(), name };
+  const { id } = await prisma.company.upsert({
+    where: { domain: company.domain },
+    create: data,
+    update: data,
+  });
+
+  return id;
+}
+
 async function upload(personId: string, portrait: Portrait): Promise<string> {
   const file = `../../web/src/components/landing/photos/portrait-${portrait}.jpg`;
   const key = `${photoFolder(personId)}/${randomUUID()}.jpg`;
@@ -430,6 +479,7 @@ async function seedPerson(person: SeededPerson, profileUrl: string): Promise<str
   const { bio, company, linkedinUrl = profileUrl, location, name, photo, role } = person;
   const data = {
     company: company ?? null,
+    companyId: company === undefined ? null : await seedCompany(company),
     enrichedAt: new Date(),
     headline: bio ?? null,
     linkedinUrl: isReadableLinkedIn(linkedinUrl) ? linkedinUrl : null,
@@ -584,6 +634,7 @@ async function run([slug]: readonly string[]): Promise<void> {
   }
 
   const product = await productOf(slug);
+  await seedCompany(COMPANY_ONLY.name);
 
   for (const [rank, person] of PEOPLE.entries()) {
     await seedLead(product, person, rank);

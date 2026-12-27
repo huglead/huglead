@@ -1,6 +1,7 @@
-import { type AvatarMediaType, isAvatarMediaType } from "@huglead/shared/constants";
+import type { AvatarMediaType } from "@huglead/shared/constants";
 import { discardBody } from "../http-body.js";
 import { readCappedBody } from "../read-capped-body.js";
+import { imageTypeOf } from "./image-type.js";
 import {
   createPinnedAgent,
   type PinnedAgent,
@@ -63,17 +64,17 @@ async function readImage(
   { body, headers }: PinnedResponse,
   maxBytes: number,
 ): Promise<ImageAnswer> {
-  const mediaType = parseMediaType(headers.get("content-type"));
+  const isTooLarge = Number(headers.get("content-length")) > maxBytes;
+  const image = body === null || isTooLarge ? null : await readCappedBody(body, maxBytes);
 
-  if (body === null || mediaType === null || !isAvatarMediaType(mediaType)) {
-    return refused("it is not a PNG, JPEG or WebP image");
+  if (image === null) {
+    return refused(`it is empty or larger than ${String(maxBytes)} bytes`);
   }
 
-  const isTooLarge = Number(headers.get("content-length")) > maxBytes;
-  const image = isTooLarge ? null : await readCappedBody(body, maxBytes);
+  const mediaType = imageTypeOf(image);
 
-  return image === null
-    ? refused(`it is larger than ${String(maxBytes)} bytes`)
+  return mediaType === null
+    ? refused("it is not a PNG, JPEG or WebP image")
     : { ok: true, image: { body: image, mediaType } };
 }
 

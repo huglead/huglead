@@ -14,6 +14,8 @@ interface LeadMessageProps {
   changeLead: ChangeLead;
   message: LeadMessageDto;
   noRecipientNote: string;
+  /** The button that marks the message goes away with it, so the keyboard needs a new place. */
+  onMarked: () => void;
   status: LeadStatus;
 }
 
@@ -34,6 +36,7 @@ export function LeadMessage({
   changeLead,
   message,
   noRecipientNote,
+  onMarked,
   status,
 }: Readonly<LeadMessageProps>) {
   const { channel, sendTo, sent, text } = message;
@@ -76,11 +79,18 @@ export function LeadMessage({
           </Chip>
         ) : null}
         {status === "ready" ? (
-          <MarkSentButton changeLead={changeLead} className="ml-auto" message={{ channel, text }} />
+          <MarkSentButton
+            changeLead={changeLead}
+            className="ml-auto"
+            message={{ channel, text }}
+            onSent={onMarked}
+          />
         ) : null}
       </div>
 
-      {sent && status === "contacted" ? <UndoSentRow changeLead={changeLead} /> : null}
+      {sent && status === "contacted" ? (
+        <UndoSentRow changeLead={changeLead} onUndone={onMarked} />
+      ) : null}
 
       <Text className={cn(outcome === "refused" ? "mt-2 text-fg-soft" : "sr-only")} role="status">
         {copyNote(outcome)}

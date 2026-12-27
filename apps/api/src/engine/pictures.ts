@@ -109,27 +109,40 @@ async function deletePhoto({ avatarUrl, id }: PersonPicture): Promise<void> {
   }
 }
 
+/** Keeps the first address that can be stored, for a company that has no logo yet. */
 export async function copyLogo(
   companyId: string | null,
-  sourceUrl: string | null,
+  sourceUrls: ReadonlyArray<string | null>,
   timeoutMs: number,
 ): Promise<void> {
-  if (companyId === null || sourceUrl === null || isDefaultPicture(sourceUrl)) {
+  const logoUrls = sourceUrls.flatMap((url) => (url === null || isDefaultPicture(url) ? [] : url));
+
+  if (companyId === null || logoUrls.length === 0) {
     return;
   }
 
   const company = await repositories.company.findById(companyId);
 
-  if (company?.logoUrl === null) {
-    await tryToCopy({
-      images: new PublicImages(storageService, {
-        path: `companies/${companyId}`,
-        deleteReport: { phase: "company_logo_delete", companyId },
-      }),
+  if (company?.logoUrl !== null) {
+    return;
+  }
+
+  const images = new PublicImages(storageService, {
+    path: `companies/${companyId}`,
+    deleteReport: { phase: "company_logo_delete", companyId },
+  });
+
+  for (const sourceUrl of logoUrls) {
+    const isCopied = await tryToCopy({
+      images,
       owner: { companyId },
       save: async (logoUrl) => repositories.company.setLogoIfNone(companyId, logoUrl),
       sourceUrl,
       timeoutMs,
     });
+
+    if (isCopied) {
+      return;
+    }
   }
 }

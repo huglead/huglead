@@ -60,7 +60,10 @@ describe("a message that isn't written yet", () => {
 
     expect(textContent).toContain("We couldn't write this reply.");
     expect(retry).toHaveBeenCalledOnce();
-    expect(change).toHaveBeenCalledExactlyOnceWith({ message: {}, type: "mark_sent" });
+    expect(change).toHaveBeenCalledExactlyOnceWith(
+      { message: {}, type: "mark_sent" },
+      expect.anything(),
+    );
   });
 
   it("offers no other try once the month's limit is reached", () => {
@@ -84,7 +87,7 @@ describe("taking back that a lead was contacted", () => {
 
     click(buttonNamed("Undo"));
 
-    expect(change).toHaveBeenCalledExactlyOnceWith({ type: "undo_sent" });
+    expect(change).toHaveBeenCalledExactlyOnceWith({ type: "undo_sent" }, expect.anything());
   });
 
   it("is offered once, at the message that was sent", () => {

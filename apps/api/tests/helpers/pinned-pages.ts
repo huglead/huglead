@@ -1,4 +1,6 @@
+import type { AvatarMediaType } from "@huglead/shared/constants";
 import type { PinnedAgent } from "../../src/lib/web/pinned-agent.js";
+import { imageBytes } from "./image-bytes.js";
 
 const pages = new Map<string, () => Response>();
 
@@ -33,9 +35,9 @@ export function answerPage(url: string, answer: () => Response): string[] {
   return requests;
 }
 
-export function answerImage(url: string, bytes = 3, mediaType = "image/jpeg"): string[] {
+export function answerImage(url: string, mediaType: AvatarMediaType = "image/jpeg"): string[] {
   return answerPage(
     url,
-    () => new Response(new Uint8Array(bytes), { headers: { "Content-Type": mediaType } }),
+    () => new Response(imageBytes(mediaType), { headers: { "Content-Type": mediaType } }),
   );
 }

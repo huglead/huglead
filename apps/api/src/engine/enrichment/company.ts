@@ -16,7 +16,7 @@ import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { organizationPlanService } from "../../services/organization-plan.service.js";
 import { engineConstants } from "../constants.js";
-import { competitorDomain, hashOf, textTerms } from "../fingerprint.js";
+import { competitorDomain, hashOf } from "../fingerprint.js";
 import { statedEmployer } from "../grading/headline-jobs.js";
 import { reportMissingKey } from "../missing-key.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
@@ -29,6 +29,7 @@ import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { COST_MICROS_PER_USD, type TregClient, tregClient } from "../vendors/treg.js";
 import { OptionalTextSchema } from "../vendors/vendor-answer.js";
+import { ownDomainOf, sharesName } from "./company-identity.js";
 
 interface KnownCompany {
   domain: string | null;
@@ -65,21 +66,6 @@ interface LeadCompanyFields {
 export const COMPANY_CLAIM_MS = time.FIVE_MINUTES;
 
 const ENDPOINT = "treg.companies.enrich";
-const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
-  "and",
-  "co",
-  "company",
-  "corp",
-  "corporation",
-  "gmbh",
-  "group",
-  "inc",
-  "limited",
-  "llc",
-  "ltd",
-  "of",
-  "the",
-]);
 
 const CompanyAnswerSchema = z.object({
   output: z.object({
@@ -123,17 +109,6 @@ export function knownCompanyOf({ person, personKey, topSignal }: LeadCompanyFiel
   };
 }
 
-function nameWords(name: string): string[] {
-  return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
-}
-
-function sharesName({ name }: Company, knownName: string | null): boolean {
-  const known = new Set(nameWords(knownName ?? ""));
-  const words = nameWords(name ?? "");
-
-  return known.size === 0 || words.length === 0 || words.some((word) => known.has(word));
-}
-
 export async function companiesOf(
   leads: ReadonlyArray<LeadCompanyFields & Pick<LeadWithContext, "id">>,
 ): Promise<Map<string, Company>> {
@@ -153,7 +128,7 @@ export async function companiesOf(
           (candidate) => linkedinUrl !== null && candidate.linkedinUrl === linkedinUrl,
         );
 
-      return company !== undefined && sharesName(company, name) ? [[leadId, company]] : [];
+      return company !== undefined && sharesName(company.name, name) ? [[leadId, company]] : [];
     }),
   );
 }
@@ -261,7 +236,7 @@ async function askAbout(
   const isFound = output !== null && output.name !== null && isAbout(company, output);
 
   await repositories.company.saveLookup(company.id, {
-    domain: isFound ? answeredDomain(output) : null,
+    domain: isFound ? ownDomainOf({ domain: answeredDomain(output), name: output.name }) : null,
     enrichedAt: new Date(),
     facts: isFound ? toFacts(output) : null,
     linkedinUrl: isFound ? companyPageUrl(output.linkedin_url) : null,

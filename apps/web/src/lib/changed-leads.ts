@@ -10,8 +10,16 @@ import { visibleTextSchema } from "@huglead/shared/validators";
 
 export interface ChangedLead {
   changedAt: number;
+  /** Its place in the whole list, so it also holds when the page it was on is empty. */
   index: number;
   lead: LeadSummaryDto;
+}
+
+export interface FetchedList {
+  fetchedAt: number;
+  leads: readonly LeadSummaryDto[];
+  /** The place of the page's first lead in the whole list. */
+  start: number;
 }
 
 export const rejectionLabels: Record<RejectionCode, string> = {
@@ -48,7 +56,7 @@ export function rejectionNoteProblem(text: string): string | null {
 
 export function addChangedLead(
   changed: readonly ChangedLead[],
-  shown: readonly LeadSummaryDto[],
+  { leads: shown, start }: Pick<FetchedList, "leads" | "start">,
   { id, rejectionCode, rejectionReason, status }: LeadHeadDto,
   changedAt: number,
 ): ChangedLead[] {
@@ -58,13 +66,19 @@ export function addChangedLead(
 
   return lead === undefined
     ? others
-    : [...others, { changedAt, index, lead: { ...lead, rejectionCode, rejectionReason, status } }];
+    : [
+        ...others,
+        {
+          changedAt,
+          index: start + index,
+          lead: { ...lead, rejectionCode, rejectionReason, status },
+        },
+      ];
 }
 
 export function withChangedLeads(
-  leads: readonly LeadSummaryDto[],
+  { fetchedAt, leads, start }: FetchedList,
   changed: readonly ChangedLead[],
-  fetchedAt: number,
 ): LeadSummaryDto[] {
   const newer = new Map(
     changed.flatMap(({ changedAt, lead }) => (changedAt > fetchedAt ? [[lead.id, lead]] : [])),
@@ -78,7 +92,7 @@ export function withChangedLeads(
   const shown = leads.map((lead) => newer.get(lead.id) ?? lead);
 
   for (const { index, lead } of kept) {
-    shown.splice(index, 0, lead);
+    shown.splice(Math.max(0, index - start), 0, lead);
   }
 
   return shown;

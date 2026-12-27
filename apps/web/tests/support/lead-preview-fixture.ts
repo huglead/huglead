@@ -27,13 +27,11 @@ export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewL
 export function leadDetailsFixture(lead: Partial<LeadDetailsDto> = {}): LeadDetailsDto {
   return {
     ...previewLeadFixture(),
-    companyIndustry: null,
-    companyLocation: null,
-    companySize: null,
-    companyWebsite: null,
+    companyDetails: null,
+    companyLookup: null,
     draft: null,
     messages: [],
-    profileUrl: null,
+    profiles: { linkedin: null, reddit: null, x: null },
     signals: [],
     status: "ready",
     templateIssue: null,

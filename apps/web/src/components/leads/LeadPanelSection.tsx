@@ -1,4 +1,4 @@
-import { Heading } from "@huglead/ui";
+import { cn, Heading } from "@huglead/ui";
 import type { ReactNode, Ref } from "react";
 
 interface LeadPanelSectionProps {
@@ -10,7 +10,10 @@ interface LeadPanelSectionProps {
 export function LeadPanelSection({ children, focusRef, title }: Readonly<LeadPanelSectionProps>) {
   return (
     <section
-      className="border-t border-border px-4 py-5 outline-none sm:px-5"
+      className={cn(
+        "border-t border-border px-4 py-5 outline-none first-of-type:border-t-0 sm:px-5",
+        "**:scroll-mt-24 **:scroll-mb-16",
+      )}
       ref={focusRef}
       tabIndex={focusRef === undefined ? undefined : -1}
     >

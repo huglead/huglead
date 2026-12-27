@@ -61,6 +61,8 @@ export { AccountRepository } from "./account.repository.js";
 export { BillingAddressRepository, type BillingAddress } from "./billing-address.repository.js";
 export {
   CompanyRepository,
+  type BrandCheck,
+  type CompanyBrand,
   type CompanyFacts,
   type CompanyIdentity,
   type CompanyKeys,

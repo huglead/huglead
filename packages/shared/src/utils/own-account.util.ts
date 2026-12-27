@@ -65,7 +65,7 @@ export function linkedinProfileUrl(text: string): string | null {
   return linkedinUrl(text, "in");
 }
 
-function isProfileHost(host: string): boolean {
+export function isProfileHost(host: string): boolean {
   return [...profileHosts].some((known) => isOnDomain(host, known));
 }
 

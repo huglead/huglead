@@ -54,7 +54,9 @@ export {
 } from "./lead.dto.js";
 export type {
   AiScoreLevel,
+  CompanyLookupState,
   LeadActivity,
+  LeadCompanyDto,
   LeadCountResponse,
   LeadDetailsDto,
   LeadDraftState,
@@ -66,6 +68,8 @@ export type {
   LeadPreviewResponse,
   LeadPreviewStartDto,
   LeadPreviewStartResponse,
+  LeadProfileDto,
+  LeadProfilesDto,
   LeadResponse,
   LeadSignalDto,
   LeadSort,

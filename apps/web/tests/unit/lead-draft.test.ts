@@ -1,6 +1,11 @@
 import type { LeadMessageDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
-import { leadRefreshMs, type OpenRequest, shownDraft } from "../../src/lib/lead-draft";
+import {
+  leadRefreshMs,
+  openPurposeOf,
+  type OpenRequest,
+  shownDraft,
+} from "../../src/lib/lead-draft";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
 
 const MESSAGE: LeadMessageDto = {
@@ -12,16 +17,36 @@ const MESSAGE: LeadMessageDto = {
 };
 const OPENED: OpenRequest = { isRetry: false, status: "success" };
 
+describe("openPurposeOf", () => {
+  it("opens a ready lead for its message, and one further along for its company", () => {
+    expect(openPurposeOf("ready")).toBe("message");
+    for (const status of ["contacted", "replied", "meeting", "won"] as const) {
+      expect(openPurposeOf(status)).toBe("company");
+    }
+  });
+
+  it.each(["new", "hidden", "rejected", undefined] as const)(
+    "never opens one that is %s",
+    (status) => {
+      expect(openPurposeOf(status)).toBeNull();
+    },
+  );
+});
+
 describe("leadRefreshMs", () => {
-  it("looks every 2 seconds while a draft is written, and every 15 while the lead is looked up", () => {
-    expect(leadRefreshMs({ draft: "drafting", status: "ready" })).toBe(2000);
-    expect(leadRefreshMs({ draft: null, status: "new" })).toBe(15_000);
+  it("looks every 2 seconds while something is made for the reader, and every 15 before that", () => {
+    const lead = leadDetailsFixture({ status: "contacted" });
+
+    expect(leadRefreshMs(leadDetailsFixture({ draft: "drafting" }))).toBe(2000);
+    expect(leadRefreshMs({ ...lead, companyLookup: "searching" })).toBe(2000);
+    expect(leadRefreshMs(leadDetailsFixture({ status: "new" }))).toBe(15_000);
+    expect(leadRefreshMs(lead)).toBe(false);
   });
 
   it.each([null, "failed", "limit_reached"] as const)(
     "stops looking when a ready lead's draft is %s",
     (draft) => {
-      expect(leadRefreshMs({ draft, status: "ready" })).toBe(false);
+      expect(leadRefreshMs(leadDetailsFixture({ draft }))).toBe(false);
     },
   );
 });

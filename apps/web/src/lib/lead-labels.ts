@@ -1,6 +1,7 @@
 import type {
   AiScoreLevel,
   LeadMessageDto,
+  LeadSignalDto,
   LeadStatus,
   MessageChannel,
   SignalKind,
@@ -48,7 +49,7 @@ export const aiScoreLabels: Record<AiScoreLevel, string> = {
   "3": "Strong fit",
 };
 
-const signalKindLabels: Record<SignalKind, string> = {
+export const signalKindLabels: Record<SignalKind, string> = {
   asking: "Asked",
   complaining: "Complained",
   describing: "Described the problem",
@@ -79,6 +80,27 @@ export function sourceNameList(sources: readonly SignalSource[]): string {
 export function signalLabel({ kind, source }: SignalLabelInput): string {
   const label = signalKindLabels[kind];
   return WRITTEN_KINDS.has(kind) ? `${label} on ${sourceNames[source]}` : label;
+}
+
+const HINT_LENGTH = 120;
+
+export interface SignalHint {
+  isReason: boolean;
+  text: string;
+}
+
+/** What tells one signal from the next; the lead's own reason already stands above the signals. */
+export function signalHint(
+  { text, whyNow }: Pick<LeadSignalDto, "text" | "whyNow">,
+  leadReason: string | null,
+): SignalHint | null {
+  const start = [...(text ?? "").trim().replaceAll(/\s+/gu, " ")].slice(0, HINT_LENGTH).join("");
+
+  if (whyNow !== null && (whyNow !== leadReason || start === "")) {
+    return { isReason: true, text: whyNow };
+  }
+
+  return start === "" ? null : { isReason: false, text: start };
 }
 
 export function sourceLinkLabel(source: SignalSource): string {

@@ -6,7 +6,7 @@ import { usePresence } from "@huglead/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { unwrapJson } from "../lib/api-response";
-import type { OpenRequest } from "../lib/lead-draft";
+import { openPurposeOf, type OpenRequest } from "../lib/lead-draft";
 import { useApiClient } from "../providers/ApiClientProvider";
 
 const STAYED_MS = 600;
@@ -22,6 +22,7 @@ export interface OpenLead {
   retry: () => void;
 }
 
+/** Tells the server that the reader stayed with a lead, which starts the paid work for it. */
 export function useOpenLead({ leadId, organizationId, status }: UseOpenLeadInput): OpenLead {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
@@ -42,19 +43,15 @@ export function useOpenLead({ leadId, organizationId, status }: UseOpenLeadInput
     },
     onSuccess: (opened) => {
       queryClient.setQueryData<LeadDetailsDto>(queryKeys.lead(organizationId, leadId), (current) =>
-        current?.status === "ready" ? opened : current,
+        current?.status === opened.status ? opened : current,
       );
     },
   });
   const { isIdle, mutate, reset, variables } = mutation;
-  const isReady = status === "ready";
-  const isDue = isReady && isIdle && !exiting;
+  const purpose = openPurposeOf(status);
+  const isDue = purpose !== null && isIdle && !exiting;
 
-  useEffect(() => {
-    if (!isReady && !isIdle) {
-      reset();
-    }
-  }, [isIdle, isReady, reset]);
+  useEffect(() => reset, [purpose, reset]);
 
   useEffect(() => {
     if (!isDue) {

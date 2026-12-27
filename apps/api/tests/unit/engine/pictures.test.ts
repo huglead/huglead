@@ -3,6 +3,7 @@ import { httpStatus } from "@huglead/shared/constants";
 import fc from "fast-check";
 import type { LookupAddress } from "node:dns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { imageBytes } from "../../helpers/image-bytes.js";
 import { answerPage, clearPages } from "../../helpers/pinned-pages.js";
 
 const PRIVATE_ADDRESSES = ["10.0.0.8", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"];
@@ -116,17 +117,19 @@ describe("copyPhoto", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(host, { minLength: 1, maxLength: 5 }),
-        fc.constantFrom(0, 3, MAX_BYTES, MAX_BYTES + 1),
-        fc.constantFrom("image/jpeg", "image/png", "image/webp", "image/svg+xml", "text/html"),
-        async (hosts, bytes, mediaType) => {
+        fc.constantFrom(12, MAX_BYTES, MAX_BYTES + 1),
+        fc.constantFrom("image/jpeg", "image/png", "image/webp", null),
+        fc.constantFrom("image/jpeg", "image/png", "image/svg+xml", "text/html"),
+        async (hosts, size, actualType, statedType) => {
           vi.clearAllMocks();
+          const body = actualType === null ? "<svg/>".padEnd(size) : imageBytes(actualType, size);
           const urls = hosts.map(({ name }, hop) => `https://${name}.example/${String(hop)}`);
           const requests = urls.map((url, hop) => {
             const next = urls[hop + 1];
 
             return answerPage(url, () =>
               next === undefined
-                ? new Response(new Uint8Array(bytes), { headers: { "Content-Type": mediaType } })
+                ? new Response(body, { headers: { "Content-Type": statedType } })
                 : redirectTo(next),
             );
           });
@@ -136,8 +139,8 @@ describe("copyPhoto", () => {
           const isAllowed =
             hosts.every(({ isPublic }) => isPublic) &&
             hosts.length <= 4 &&
-            bytes <= MAX_BYTES &&
-            ["image/jpeg", "image/png", "image/webp"].includes(mediaType);
+            size <= MAX_BYTES &&
+            actualType !== null;
           expect(mockStorage.putPublicObject).toHaveBeenCalledTimes(isAllowed ? 1 : 0);
           expect(mockRepositories.person.replaceAvatar).toHaveBeenCalledTimes(isAllowed ? 1 : 0);
 
@@ -146,11 +149,12 @@ describe("copyPhoto", () => {
           }
 
           for (const [id, { avatarUrl }] of mockRepositories.person.replaceAvatar.mock.calls) {
-            const [key, body] = mockStorage.putPublicObject.mock.calls[0] ?? [];
+            const [key, stored, type] = mockStorage.putPublicObject.mock.calls[0] ?? [];
             expect(id).toBe(PERSON.id);
             expect(avatarUrl).toBe(`https://cdn.test/${String(key)}`);
             expect(key).toMatch(/^people\/person-1\/[\w-]+\.(?:jpg|png|webp)$/);
-            expect(body).toHaveLength(bytes);
+            expect(stored).toHaveLength(size);
+            expect(type).toBe(actualType);
           }
         },
       ),

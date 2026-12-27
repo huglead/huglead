@@ -20,6 +20,7 @@ interface SeededLead {
   name: string;
   posts: string;
   profiles: string;
+  score: number;
   source: SignalSource;
   status: LeadStatus;
   text: string;
@@ -31,6 +32,7 @@ const SEEDED_LEADS: readonly SeededLead[] = [
     name: "Robin Vale",
     posts: "https://reddit.com/comments",
     profiles: "https://reddit.com/user",
+    score: 90,
     source: "reddit",
     status: "ready",
     text: "How do you all stop missing invoices?",
@@ -40,6 +42,7 @@ const SEEDED_LEADS: readonly SeededLead[] = [
     name: "Sam Hollis",
     posts: "https://www.linkedin.com/posts",
     profiles: "https://www.linkedin.com/in",
+    score: 80,
     source: "linkedin",
     status: "replied",
     text: "Is there a simpler way to send reminders?",
@@ -68,7 +71,7 @@ async function seedProduct(organizationId: string): Promise<string> {
 async function seedLead(
   organizationId: string,
   productId: string,
-  { message, name, posts, profiles, source, status, text }: SeededLead,
+  { message, name, posts, profiles, score, source, status, text }: SeededLead,
 ): Promise<void> {
   const key = crypto.randomUUID();
   const profileUrl = `${profiles}/${key}`;
@@ -97,7 +100,7 @@ async function seedLead(
       organizationId,
       personKey: profileUrl,
       productId,
-      topScore: 80,
+      topScore: score,
       topSignalId,
     });
     await repositories.lead.update(lead.id, {
