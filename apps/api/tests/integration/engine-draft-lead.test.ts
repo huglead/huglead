@@ -587,6 +587,51 @@ describe("writing a lead's messages on D1 (integration)", () => {
     await expect(storedLead(lead.id)).resolves.toMatchObject({ draftRequestedAt: null });
   });
 
+  it("writes and pays nothing when the request ends just before its turn, and does later", async () => {
+    const lead = await seedWritableLead();
+    const calls = serveWriter(
+      writes([
+        { channel: "reply", text: REPLY },
+        { channel: "direct", text: DIRECT },
+      ]),
+    );
+    await requestDraft(lead);
+    const findById = repositories.lead.findById.bind(repositories.lead);
+    vi.spyOn(repositories.lead, "findById").mockImplementationOnce(async (id) => {
+      const waiting = await findById(id);
+      await prisma.lead.update({ data: { draftRequestedAt: null }, where: { id } });
+      return waiting;
+    });
+
+    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+
+    expect(calls).toEqual([]);
+    await expect(costsOf(lead.id)).resolves.toEqual([]);
+
+    await openAndDraft(lead.id);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      draftRequestedAt: null,
+      messages: { direct: written(DIRECT), reply: written(REPLY) },
+    });
+  });
+
+  it("writes and pays nothing when the product is deleted just before its turn", async () => {
+    const lead = await seedWritableLead();
+    const calls = serveWriter();
+    await requestDraft(lead);
+    const findById = repositories.product.findById.bind(repositories.product);
+    vi.spyOn(repositories.product, "findById").mockImplementationOnce(async (id) => {
+      await prisma.product.delete({ where: { id } });
+      return findById(id);
+    });
+
+    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
+
+    expect(calls).toEqual([]);
+    expect(mockReportError).not.toHaveBeenCalled();
+    await expect(prisma.providerUsage.count()).resolves.toBe(0);
+  });
+
   it("accepts that a lead is deleted while the model is writing", async () => {
     const lead = await seedWritableLead();
     serveWriter(async () => {

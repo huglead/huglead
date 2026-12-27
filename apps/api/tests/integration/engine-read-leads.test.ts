@@ -524,6 +524,32 @@ describe("list_leads on D1 (integration)", () => {
     await expect(listLeads(product, { product_id: "unknown" })).rejects.toMatchObject(notFound);
   });
 
+  it("adds the post's author to a job without a name, but never to somebody else's job", async () => {
+    const product = await seedSubscriber("acme");
+    const author = { authorHeadline: "Studio owner", authorName: "Robin Orbit" };
+    const other = await prisma.person.create({
+      data: { profileUrl: "https://linkedin.com/in/kim-comet", role: "Founder" },
+    });
+    const profileUrl = "https://linkedin.com/in/robin-orbit";
+    await seedLead(product, {
+      lead: { ...READY, topScore: 90 },
+      person: { role: "Owner" },
+      signal: author,
+    });
+    await seedLead(product, {
+      lead: { ...READY, contactPersonId: other.id, personKey: profileUrl, topScore: 80 },
+      person: { name: "Robin Orbit", profileUrl },
+      signal: { ...author, authorProfileUrl: profileUrl, source: "linkedin" },
+    });
+
+    await expect(listLeads(product)).resolves.toMatchObject({
+      leads: [
+        { person: { untrusted_text: "Robin Orbit, Owner" } },
+        { person: { profile_url: other.profileUrl, untrusted_text: "Founder" } },
+      ],
+    });
+  });
+
   it("describes a lead as far as it is known", async () => {
     const product = await seedSubscriber("acme");
     const headline = await seedLead(product, {

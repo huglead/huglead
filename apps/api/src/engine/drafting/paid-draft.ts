@@ -13,9 +13,9 @@ const { maxCostMicros, monthlyMaxMicros, operation } = draftingConstants.draft;
 // Built from every template, because the tasks shrink once a part of the draft is saved.
 function reservationOf({ lead, templates }: LeadDraft): string {
   const versions = templates.map(({ channel, version }) => `${channel}@${String(version)}`);
-  const requestedAt = lead.draftRequestedAt?.getTime() ?? 0;
+  const requestedAt = String(lead.draftRequestedAt?.getTime());
 
-  return `draft:${lead.id}:${String(requestedAt)}:${versions.join("+")}`;
+  return `draft:${lead.id}:${requestedAt}:${versions.join("+")}`;
 }
 
 export async function payForDraft(draft: LeadDraft): Promise<PaidDraft> {

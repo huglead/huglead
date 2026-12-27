@@ -40,6 +40,17 @@ describe("isBrandOfCompany", () => {
   });
 });
 
+describe("isBrandOfCompany, for an answer that names no website", () => {
+  const brand = { domain: null, name: "Umlauf Betriebsgesellschaft", socials: null };
+
+  it.each([
+    { domain: "orbit.example", name: "Orbit", same: true },
+    { domain: "pagebuilder.example", name: "Orbit", same: false },
+  ])("takes it as being about $domain, which $name runs: $same", ({ domain, name, same }) => {
+    expect(isBrandOfCompany({ domain, linkedinUrl: null, name }, brand)).toBe(same);
+  });
+});
+
 describe("sharesName", () => {
   it.each([
     ["Orbit Labs", "Orbit GmbH", true],

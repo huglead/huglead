@@ -1,4 +1,4 @@
-import { type Company, type LeadStatus, prisma } from "@huglead/db";
+import { type Company, type LeadStatus, prisma, repositories } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -304,6 +304,65 @@ describe("looking up the company of an opened lead on D1 (integration)", () => {
     await prisma.company.update({ where: { id: company.id }, data: { brandCheckedAt: checkedAt } });
     await openAndLookUp(lead);
     expect(lookups).toHaveLength(2);
+  });
+
+  it("remembers a paid answer that names no company", async () => {
+    const lookups = answerFetch(BRAND_URL, () =>
+      Response.json({ brand: null }, { headers: { "X-Credits-Used": "10" } }),
+    );
+    const company = await seedCompany();
+    const lead = await seedColleague(company);
+
+    await expect(openAndLookUp(lead)).resolves.toEqual(["acknowledged"]);
+    await openAndLookUp(lead);
+
+    expect(lookups).toHaveLength(1);
+    await expect(costs()).resolves.toMatchObject([{ costMicros: PRICE }]);
+    await expect(stored(company)).resolves.toMatchObject({
+      brandCheckedAt: expect.any(Date),
+      description: null,
+      name: "Orbit",
+    });
+    expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it("does not ask again when an earlier job stores its check just before", async () => {
+    const lookups = answerBrand();
+    const company = await seedCompany();
+    const checkedAt = new Date();
+    await open(await seedColleague(company));
+    const findById = repositories.company.findById.bind(repositories.company);
+    vi.spyOn(repositories.company, "findById").mockImplementationOnce(async (id) => {
+      const unchecked = await findById(id);
+      await prisma.company.update({ data: { brandCheckedAt: checkedAt }, where: { id } });
+      return unchecked;
+    });
+
+    await expect(runJobs()).resolves.toEqual(["acknowledged"]);
+
+    expect(lookups).toEqual([]);
+    await expect(costs()).resolves.toMatchObject([{ costMicros: 0 }]);
+    await expect(stored(company)).resolves.toMatchObject({ brandCheckedAt: checkedAt });
+  });
+
+  it("asks nobody for a lead that is deleted just before, and lets a colleague's lead ask", async () => {
+    const lookups = answerBrand();
+    const company = await seedCompany();
+    const colleague = await seedColleague(company);
+    await open(await seedColleague(company));
+    const findById = repositories.lead.findById.bind(repositories.lead);
+    vi.spyOn(repositories.lead, "findById").mockImplementationOnce(async (id) => {
+      await prisma.lead.delete({ where: { id } });
+      return findById(id);
+    });
+
+    await expect(runJobs()).resolves.toEqual(["acknowledged"]);
+
+    expect(lookups).toEqual([]);
+    await expect(costs()).resolves.toEqual([]);
+    await expect(stored(company)).resolves.toMatchObject(UNTOUCHED);
+    await openAndLookUp(colleague);
+    expect(lookups).toHaveLength(1);
   });
 
   it.each([
