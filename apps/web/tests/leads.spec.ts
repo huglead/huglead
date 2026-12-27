@@ -13,8 +13,9 @@ const READY_SIGNAL = "How do you all stop missing invoices?";
 const READY_EMAIL = "robin@vale.example";
 const READY_PROFILE = "linkedin.com/in/robin-vale";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
+const REDDIT_COMPOSE = "https://www.reddit.com/message/compose/";
 
-test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message, adds who it is and marks it as sent", async ({
+test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message, adds who it is, opens the message on Reddit and marks it as sent", async ({
   apiRequest,
   context,
   page,
@@ -137,7 +138,6 @@ test("finds a lead by source and search, steps through the list, changes its sta
       await readyLead.click();
       await expect(panel).toBeVisible();
       await expect(panel.getByText(READY_MESSAGE, { exact: true })).toBeVisible();
-      await expect(panel.getByRole("link", { name: "Open profile" })).toBeVisible();
       await panel.getByRole("button", { exact: true, name: "Copy" }).click();
 
       await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
@@ -162,11 +162,27 @@ test("finds a lead by source and search, steps through the list, changes its sta
       await expect(profile).toBeVisible();
     });
 
-    await test.step("marks it as sent", async () => {
-      const markAsSent = panel.getByRole("button", { exact: true, name: "Mark as sent" });
-      await markAsSent.click();
+    await test.step("opens Reddit with the message copied and filled in, and says that it was sent", async () => {
+      await context.route(`${REDDIT_COMPOSE}**`, (route) => route.fulfill({ body: "Reddit" }));
+      await page.evaluate(() => navigator.clipboard.writeText(""));
+      const popup = page.waitForEvent("popup");
+      await panel.getByRole("link", { name: "Copy and open Reddit" }).click();
+      const reddit = await popup;
+      await reddit.waitForURL(`${REDDIT_COMPOSE}**`);
+      expect(new URL(reddit.url()).searchParams.get("message")).toBe(READY_MESSAGE);
+      await reddit.close();
+      await page.bringToFront();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(READY_MESSAGE);
+
+      await expect(panel.getByText("Did you send it?", { exact: true })).toBeVisible();
+      await panel.getByRole("button", { name: "Yes, mark as sent" }).click();
+      await expect(panel.getByText("Contacted", { exact: true })).toBeVisible();
+      await expect(panel.getByText("Sent", { exact: true })).toBeVisible();
+    });
+
+    await test.step("takes it back, and marks it as sent without opening Reddit", async () => {
       await panel.getByRole("button", { name: "Undo" }).click();
-      await markAsSent.click();
+      await panel.getByRole("button", { exact: true, name: "Mark as sent" }).click();
 
       await expect(panel.getByText("Contacted", { exact: true })).toBeVisible();
       await expect(panel.getByText("Sent", { exact: true })).toBeVisible();
