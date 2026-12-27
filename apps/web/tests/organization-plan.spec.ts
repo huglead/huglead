@@ -26,7 +26,7 @@ import {
   waitForPlanRead,
 } from "./support/organization-subscription";
 import { recordRequests } from "./support/page-data";
-import { organizationSettingsGear, organizationSwitcherButton } from "./support/sidebar";
+import { sidebarLinks } from "./support/sidebar";
 import { uniqueSlug } from "./support/unique";
 
 function utcNoonDaysFromNow(days: number): string {
@@ -838,18 +838,14 @@ test.describe("Without a subscription (authenticated, member)", () => {
         await matePage.goto(routes.connect);
         await expectInAppConnectPage(matePage);
         await expect(restricted).toHaveCount(0);
-      });
-
-      await test.step("the member opens the organization's settings from the switcher", async () => {
-        await organizationSwitcherButton(matePage, "Ended Member Organization").click();
-        await organizationSettingsGear(matePage, "Ended Member Organization").click();
-        await expect(restricted).toBeVisible();
+        await expect(sidebarLinks(matePage)).toHaveText(["Connect"]);
       });
 
       await test.step("the member opens every other page", async () => {
         for (const path of [
           routes.organizationHome(slug),
           routes.organizationSettings(slug),
+          routes.organizationKeywords(slug),
           routes.organizationMembers(slug),
           routes.organizationBilling(slug),
         ]) {

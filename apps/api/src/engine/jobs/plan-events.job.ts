@@ -13,6 +13,7 @@ import { planEventSearches } from "../profile/plan-events.js";
 import { liveOf } from "../profile/searches.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
+import { findSettledProduct } from "../targeting/settle-targeting.js";
 import { haveSameTargets } from "../targeting/targets.js";
 import { CLAIMED_DELAY_SECONDS, runClaimed } from "./run-claimed.js";
 
@@ -25,7 +26,7 @@ interface TrackedProduct {
 type PlanMessage = EngineMessageOf<"events.plan">;
 
 async function findTracked({ events, productId }: PlanMessage): Promise<TrackedProduct | null> {
-  const product = await repositories.product.findById(productId);
+  const product = await findSettledProduct(productId);
 
   if (product?.status !== "ready") {
     return null;
@@ -58,7 +59,7 @@ async function planAgainIfOutdated(
   message: PlanMessage,
 ): Promise<void> {
   const { productId } = message;
-  const product = await repositories.product.findById(productId);
+  const product = await findSettledProduct(productId);
 
   if (product === null || haveSameTargets(product, planned)) {
     return;

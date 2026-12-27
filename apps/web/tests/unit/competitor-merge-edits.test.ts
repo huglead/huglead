@@ -103,6 +103,25 @@ const START = KEYS.map((key) => ({
   name: `Rival ${key}`,
 }));
 
+function both(by: Step["by"], move: Move, key: string): Step {
+  return { by, key, link: "both", move, row: 0 };
+}
+
+const ADDED_BY_BOTH: [number, Step[]] = [
+  0,
+  [
+    both("person", "add", "acme"),
+    both("agent", "add", "acme"),
+    both("person", "add", "hooli"),
+    both("person", "edit", "globex"),
+  ],
+];
+
+const HIDDEN_BY_THE_LIMIT: [number, Step[]] = [
+  MAX_ITEMS - 1,
+  [both("person", "add", "vandelay"), both("agent", "add", "wonka"), both("person", "remove", "")],
+];
+
 describe("competitors that a person and an agent change at the same time", () => {
   it("are never repeated, lost, brought back or too many", () => {
     fc.assert(
@@ -127,9 +146,9 @@ describe("competitors that a person and an agent change at the same time", () =>
                 sending = { draft, rows: shown() };
               } else {
                 const { draft: saved, rows } = sending;
-                const sent = saved.values.competitors === undefined ? null : { competitors: rows };
-                stored = { ...stored, competitors: sent === null ? stored.competitors : rows };
-                draft = withoutSaved(draft, saved, ["competitors"], sent);
+                const isSent = saved.values.competitors !== undefined;
+                stored = { ...stored, competitors: isSent ? rows : stored.competitors };
+                draft = withoutSaved(draft, saved, ["competitors"], stored);
                 sending = null;
               }
             } else if (change.by === "agent" && sending === null) {
@@ -142,20 +161,23 @@ describe("competitors that a person and an agent change at the same time", () =>
               if (isAllowed(rows)) {
                 draft = withChanges(draft, { competitors: rows }, stored);
                 const ids = new Set(rows.map(idOf));
+                const gone = before.filter((row) => !ids.has(idOf(row)));
+                const isStored = (row: Competitor) =>
+                  stored.competitors.some((other) => idOf(other) === idOf(row));
                 stored.competitors
-                  .filter((row) => !before.includes(row) && competitorIndex(before, row) !== -1)
+                  .filter((row) => !before.includes(row) && competitorIndex(gone, row) !== -1)
                   .forEach((row) => repeated.add(idOf(row)));
-                before
-                  .filter((row) => !ids.has(idOf(row)))
-                  .forEach((row) => {
-                    removed.add(idOf(row));
-                    own.delete(idOf(row));
-                  });
+                gone.forEach((row) => {
+                  removed.add(idOf(row));
+                  own.delete(idOf(row));
+                });
                 rows
                   .filter((row) => !before.includes(row))
                   .forEach((row) => own.set(idOf(row), row));
                 replacedRows.push(
-                  ...before.filter((row) => !rows.includes(row)),
+                  ...before.filter(
+                    (row) => gone.includes(row) || (!rows.includes(row) && isStored(row)),
+                  ),
                   ...stored.competitors.filter(
                     (row) => removed.has(idOf(row)) || own.has(idOf(row)),
                   ),
@@ -195,7 +217,7 @@ describe("competitors that a person and an agent change at the same time", () =>
           });
         },
       ),
-      { numRuns: 2000 },
+      { examples: [ADDED_BY_BOTH, HIDDEN_BY_THE_LIMIT], numRuns: 2000 },
     );
   });
 });

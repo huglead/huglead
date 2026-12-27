@@ -212,6 +212,7 @@ export function OnboardingSteps({
     case "profile":
       return (
         <OnboardingProfileStep
+          before={profile.before}
           form={profile.form}
           isFromWebsite={product !== null && isProfileFromWebsite(product)}
           isPrefilled={product?.description != null}
@@ -228,6 +229,7 @@ export function OnboardingSteps({
     case "accounts":
       return (
         <OnboardingAccountsStep
+          before={accounts.before}
           form={accounts.form}
           onBack={handleBack}
           onSaved={() => {
@@ -241,6 +243,7 @@ export function OnboardingSteps({
     case "goals":
       return (
         <OnboardingGoalsStep
+          before={goals.before}
           form={goals.form}
           onBack={handleBack}
           onSaved={() => {

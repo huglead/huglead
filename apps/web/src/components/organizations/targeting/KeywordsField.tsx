@@ -4,17 +4,18 @@ import { productLimits } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
 import type { ReactNode } from "react";
 import type { KeywordIdeas } from "../../../hooks/useKeywordIdeas";
-import type { TargetingForm } from "../../../hooks/useTargetingDraft";
+import type { TypedTargetingForm } from "../../../hooks/useTargetingDraft";
 import { canSuggestKeywords, openSuggestions } from "../../../lib/keyword-ideas";
 import { typedFieldLimits } from "../../../lib/targeting-draft";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { ChipField } from "../../forms/ChipField";
 import { KeywordSuggestions } from "./KeywordSuggestions";
 
-interface KeywordsFieldProps {
+interface KeywordsFieldProps extends AutosaveSlots {
   children?: ReactNode;
   ideas: KeywordIdeas | null;
   product: ProductDto | null;
-  targeting: TargetingForm;
+  targeting: TypedTargetingForm;
 }
 
 export function KeywordsField({
@@ -22,6 +23,7 @@ export function KeywordsField({
   ideas,
   product,
   targeting,
+  ...slots
 }: Readonly<KeywordsFieldProps>) {
   const { change, isReadOnly, problemOf, setTyped, typed, values } = targeting;
   const { keywords } = values;
@@ -39,10 +41,11 @@ export function KeywordsField({
         onChange={(next) => change({ keywords: next })}
         onTextChange={(text) => setTyped("keywords", text)}
         placeholder="Add a keyword"
-        problem={problemOf("keywords")}
+        problem={problemOf?.("keywords")}
         readOnly={isReadOnly}
         text={typed.keywords ?? ""}
         values={keywords}
+        {...slots}
       />
       {children}
       {!isReadOnly && !isFull && (offeredIdeas !== null || suggestions.length > 0) ? (

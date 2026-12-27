@@ -14,4 +14,11 @@ describe("engineConstants", () => {
       expect(fastestStep).toBeGreaterThanOrEqual(defaultStep);
     },
   );
+
+  it("pays at most $0.08 for a contact and $10 for all of an organization in 30 days", () => {
+    const { contact, employee } = engineConstants.contactSearch;
+
+    expect(contact).toMatchObject({ maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000 });
+    expect(employee).toMatchObject({ maxCostMicros: 40_000, monthlyMaxMicros: 5_000_000 });
+  });
 });

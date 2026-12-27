@@ -18,8 +18,12 @@
 }
 
 .animate-swap-out,
-[data-demo-score] {
+[data-demo-score]:not([role]) {
   display: none !important;
+}
+
+[data-demo-score][role] {
+  visibility: hidden !important;
 }
 
 [data-demo-drawer] [role="presentation"] {

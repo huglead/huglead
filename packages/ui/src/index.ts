@@ -12,6 +12,8 @@ export { AntigravityLogo } from "./components/AntigravityLogo.js";
 export { ChatGptLogo } from "./components/ChatGptLogo.js";
 export { ClaudeLogo } from "./components/ClaudeLogo.js";
 export { ContextDevLogo } from "./components/ContextDevLogo.js";
+export { DoubleCheckIcon } from "./components/DoubleCheckIcon.js";
+export type { DoubleCheckIconProps } from "./components/DoubleCheckIcon.js";
 export { GeminiLogo } from "./components/GeminiLogo.js";
 export { GitHubLogo } from "./components/GitHubLogo.js";
 export { GoogleLogo } from "./components/GoogleLogo.js";
@@ -29,7 +31,14 @@ export { Wordmark } from "./components/Wordmark.js";
 export type { WordmarkProps } from "./components/Wordmark.js";
 export { XLogo } from "./components/XLogo.js";
 
-export { Description, ErrorMessage, Field, Fieldset, Label } from "./components/Field.js";
+export {
+  Description,
+  ErrorMessage,
+  Field,
+  Fieldset,
+  Label,
+  RequiredMark,
+} from "./components/Field.js";
 
 export { Input } from "./components/Input.js";
 export type { InputProps } from "./components/Input.js";
@@ -42,6 +51,12 @@ export type { TextareaProps } from "./components/Textarea.js";
 
 export { Select } from "./components/Select.js";
 export type { SelectOption, SelectProps } from "./components/Select.js";
+
+export { MultiSelect } from "./components/MultiSelect.js";
+export type { MultiSelectOption, MultiSelectProps } from "./components/MultiSelect.js";
+
+export { Popover } from "./components/Popover.js";
+export type { PopoverProps } from "./components/Popover.js";
 
 export { Heading, Subheading } from "./components/Heading.js";
 export type { HeadingProps } from "./components/Heading.js";
@@ -61,12 +76,18 @@ export type { UiScope } from "./components/UiScope.js";
 
 export { ActionHint } from "./components/ActionHint.js";
 
+export { InfoHint } from "./components/InfoHint.js";
+export type { InfoHintProps } from "./components/InfoHint.js";
+
 export { LabeledField } from "./components/LabeledField.js";
 
 export { Presence, usePresence } from "./components/Presence.js";
 
 export { Chip } from "./components/Chip.js";
 export type { ChipProps } from "./components/Chip.js";
+
+export { ChipMenu } from "./components/ChipMenu.js";
+export type { ChipMenuOption, ChipMenuProps } from "./components/ChipMenu.js";
 
 export { ToggleChip } from "./components/ToggleChip.js";
 export type { ToggleChipProps } from "./components/ToggleChip.js";

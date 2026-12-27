@@ -1,46 +1,71 @@
 import {
   type Company,
   foundLeadStatuses,
+  type LeadMatchInput,
   type LeadStatus,
   LeadStatus as leadStatuses,
+  type LeadUpdate,
   type LeadWithContext,
   MessageChannel as messageChannels,
   type Product,
   repositories,
   type Signal,
   type SignalGradeWithSignal,
+  type SignalSource,
 } from "@huglead/db";
-import { errors, httpStatus } from "@huglead/shared/constants";
+import { aiScoreBands, errors, httpStatus, leadSearch } from "@huglead/shared/constants";
 import type {
+  AiScoreLevel,
   LeadActivity,
   LeadDetailsDto,
   LeadHeadDto,
   LeadListDto,
   LeadMessageDto,
   LeadSignalDto,
+  LeadSort,
   LeadSummaryDto,
   MarkLeadSentBody,
+  OpenLeadBody,
   RejectLeadBody,
+  SettableLeadStatus,
+  SortDirection,
 } from "@huglead/shared/dtos";
+import type { EditLeadContactBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
+import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draft-request.js";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
-import { companiesOf, knownCompanyOf } from "../engine/enrichment/company.js";
+import { companyLookupOf, requestCompanyBrand } from "../engine/enrichment/company-brand.js";
 import {
-  lacksContact,
+  type ContactChange,
+  foundLinksOf,
+  rejectContact,
+} from "../engine/enrichment/contact-change.js";
+import { contactTargetOf } from "../engine/enrichment/contact-clues.js";
+import { canTypeCompany, contactEditOf } from "../engine/enrichment/contact-edits.js";
+import { requestContactSearch } from "../engine/enrichment/contact-request.js";
+import { contactSearchOf } from "../engine/enrichment/contact-state.js";
+import { leadContactOf, NO_CONTACT } from "../engine/lead-contact.js";
+import {
+  hasPerson,
   leadCompanyOf,
+  leadPositionOf,
   leadTitleOf,
-  profileUrlOf,
+  shownCompaniesOf,
+  shownPersonOf,
   topGradeOf,
   whyNowOf,
 } from "../engine/lead-facts.js";
+import { searchable } from "../engine/lead-keys.js";
+import { companyDetailsOf, NO_PROFILES, profilesOf, webHref } from "../engine/lead-links.js";
 import { type MessagesInUse, messagesInUse } from "../engine/lead-messages.js";
-import { leadsFound } from "../engine/leads-found.js";
 import { recordOutcome, rejectLead, undoOutcome } from "../engine/outcomes.js";
+import { removedProfilesOf } from "../engine/person.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { areFirstSearchesRunning } from "../engine/profile/searches.js";
+import { refreshLeadKeys } from "../engine/refresh-lead-keys.js";
+import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
-import { cleanUntrustedField } from "../engine/untrusted-text.js";
-import { parseWebUrl } from "../engine/web-url.js";
+import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
 
 const PAGE_SIZE = 25;
 const SIGNAL_TEXT_MAX_LENGTH = 2000;
@@ -52,9 +77,14 @@ export interface DecidableLead {
 }
 
 interface LeadListInput {
+  direction: SortDirection;
   organizationId: string;
   page: number;
-  status: LeadStatus | null;
+  scores: readonly AiScoreLevel[];
+  search: string;
+  sort: LeadSort;
+  sources: readonly SignalSource[];
+  statuses: readonly LeadStatus[];
 }
 
 function activityOf(product: Product | null, searching: boolean): LeadActivity {
@@ -88,9 +118,11 @@ function toLeadHead(
     score: lead.topScore,
     foundAt: lead.createdAt.toISOString(),
     name: leadTitleOf(lead, company),
-    role: cleanUntrustedField(lead.person?.role ?? lead.topSignal?.authorHeadline),
+    photoUrl: shownPersonOf(lead).avatarUrl,
+    role: leadPositionOf(lead, company),
     company: leadCompanyOf(lead, company),
-    lacksContact: lacksContact(lead),
+    companyLogoUrl: company?.logoUrl ?? null,
+    hasPerson: hasPerson(lead),
     whyNow: whyNowOf(lead, grades),
     rejectionCode: lead.rejectionCode,
     rejectionReason: cleanUntrustedField(lead.rejectionReason),
@@ -109,6 +141,7 @@ export function toLeadSummary(
     ...toLeadHead(lead, grades, company),
     lacksMessage:
       lead.status === leadStatuses.ready &&
+      template !== null &&
       messagesInUse(lead, company, template).messages.length === 0,
     signal:
       topSignal === null
@@ -119,10 +152,6 @@ export function toLeadSummary(
           },
     signalCount: grades.length,
   };
-}
-
-function webHref(url: string | null): string | null {
-  return parseWebUrl(url ?? "")?.href ?? null;
 }
 
 function toLeadSignal(signal: Signal, grade?: SignalGradeWithSignal): LeadSignalDto {
@@ -173,23 +202,41 @@ export function toLeadMessages(
       ];
 }
 
+interface LeadExtras {
+  contact: Pick<LeadDetailsDto, "contact" | "contactSearch">;
+  draft: DueDraft;
+  template: OwnTemplate | null;
+}
+
+async function contactOf(
+  lead: LeadWithContext,
+  company: Company | undefined,
+): Promise<LeadExtras["contact"]> {
+  const contactSearch = await contactSearchOf(lead, company);
+  return { contact: await leadContactOf(lead, company, contactSearch), contactSearch };
+}
+
 function toLeadDetails(
   lead: LeadWithContext,
   grades: readonly SignalGradeWithSignal[],
   company: Company | undefined,
-  template: OwnTemplate | null,
+  { contact, draft: { state: draft, tasks }, template }: LeadExtras,
 ): LeadDetailsDto {
   const inUse = messagesInUse(lead, company, template);
+  const messages = toLeadMessages(lead, inUse);
+  const isBeingReplaced = draft === null || draft === "drafting";
 
   return {
     ...toLeadHead(lead, grades, company),
-    companyIndustry: cleanUntrustedField(company?.industry),
-    companyLocation: cleanUntrustedField(company?.location ?? company?.country),
-    companySize: cleanUntrustedField(company?.size),
-    companyWebsite: company?.domain ?? knownCompanyOf(lead).domain,
-    location: cleanUntrustedField(lead.person?.location),
-    messages: toLeadMessages(lead, inUse),
-    profileUrl: profileUrlOf(lead),
+    companyDetails: companyDetailsOf(lead, company),
+    companyLookup: companyLookupOf(company),
+    ...contact,
+    draft,
+    location: cleanUntrustedField(shownPersonOf(lead).location),
+    messages: isBeingReplaced
+      ? messages.filter(({ channel }) => !tasks.some((task) => task.channel === channel))
+      : messages,
+    profiles: profilesOf(lead),
     signals: signalsOf(lead, grades),
     templateIssue: inUse.issue,
   };
@@ -198,33 +245,45 @@ function toLeadDetails(
 function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
   return {
     ...lead,
-    companyWebsite: null,
+    companyDetails: null,
+    companyLookup: null,
+    contact: NO_CONTACT,
+    contactSearch: null,
+    draft: null,
     messages: [],
-    profileUrl: null,
+    profiles: NO_PROFILES,
     signals: [],
     templateIssue: null,
   };
 }
 
-async function organizationTemplate(organizationId: string): Promise<OwnTemplate | null> {
-  return ownTemplateOf(await repositories.product.findByOrganizationId(organizationId));
-}
-
 export class LeadService {
   public async find(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
-
-    if (lead === null) {
-      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
-    }
-
-    const [grades, companies, template] = await Promise.all([
+    const [lead, product] = await Promise.all([
+      this.storedLead(organizationId, leadId),
+      repositories.product.findByOrganizationId(organizationId),
+    ]);
+    const [grades, companies, template, draft] = await Promise.all([
       repositories.signalGrade.listByLeadIds([lead.id]),
-      companiesOf([lead]),
-      organizationTemplate(organizationId),
+      shownCompaniesOf([lead]),
+      ownTemplateOf(product),
+      dueDraftOf(lead, product),
     ]);
 
-    return toLeadDetails(lead, grades, companies.get(lead.id), template);
+    const company = companies.get(lead.id);
+    const contact = await contactOf(lead, company);
+
+    return toLeadDetails(lead, grades, company, { contact, draft, template });
+  }
+
+  public async open(
+    organizationId: string,
+    leadId: string,
+    { retry: isRetry }: OpenLeadBody,
+  ): Promise<LeadDetailsDto> {
+    const lead = await this.storedLead(organizationId, leadId);
+    await Promise.all([requestDraft(lead, { isRetry }), requestCompanyBrand(lead)]);
+    return this.find(organizationId, leadId);
   }
 
   public async markSent(
@@ -273,28 +332,99 @@ export class LeadService {
     return this.find(organizationId, leadId);
   }
 
+  public async setStatus(
+    organizationId: string,
+    leadId: string,
+    status: SettableLeadStatus,
+  ): Promise<LeadDetailsDto> {
+    await this.storedLead(organizationId, leadId);
+
+    if (!(await setLeadStatus(organizationId, leadId, status))) {
+      throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+    }
+
+    return this.find(organizationId, leadId);
+  }
+
+  public async editContact(
+    organizationId: string,
+    leadId: string,
+    body: EditLeadContactBody,
+  ): Promise<LeadDetailsDto> {
+    const lead = await this.storedLead(organizationId, leadId);
+    const { data } = await this.checkedEdit(lead, body);
+    await this.saveContact(lead, data);
+
+    return this.find(organizationId, leadId);
+  }
+
+  public async findContact(
+    organizationId: string,
+    leadId: string,
+    body: EditLeadContactBody,
+  ): Promise<LeadDetailsDto> {
+    const stored = await this.storedLead(organizationId, leadId);
+    const { data, lead } = await this.checkedEdit(stored, body);
+    const companies = await shownCompaniesOf([lead]);
+
+    if (contactTargetOf(lead, companies.get(leadId)) === null) {
+      throw new HTTPException(httpStatus.BAD_REQUEST, { message: errors.CONTACT_DETAILS_NEEDED });
+    }
+
+    await this.saveContact(stored, data);
+    await requestContactSearch(lead);
+
+    return this.find(organizationId, leadId);
+  }
+
+  public async removeContact(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
+    await rejectContact(await this.storedLead(organizationId, leadId));
+    return this.find(organizationId, leadId);
+  }
+
   public async countWaiting(organizationId: string): Promise<number> {
     const counts = await repositories.lead.countByStatus(organizationId);
     return counts.new + counts.ready;
   }
 
-  public async list({ organizationId, page, status }: LeadListInput): Promise<LeadListDto> {
-    const [product, counts, searching] = await Promise.all([
+  public async list({
+    direction,
+    organizationId,
+    page,
+    scores,
+    search,
+    sort,
+    sources,
+    statuses,
+  }: LeadListInput): Promise<LeadListDto> {
+    const match: LeadMatchInput = {
+      organizationId,
+      scores: scores.map((level) => aiScoreBands[level]),
+      search: searchable(cleanUntrustedText(search, leadSearch.MAX_LENGTH)) || null,
+      sources,
+    };
+    const isNarrowed = match.search !== null || scores.length > 0 || sources.length > 0;
+    const [product, counts, narrowed, searching] = await Promise.all([
       repositories.product.findByOrganizationId(organizationId),
       repositories.lead.countByStatus(organizationId),
+      isNarrowed ? repositories.lead.countMatching(match) : null,
       areFirstSearchesRunning(organizationId),
     ]);
-    const total = status === null ? leadsFound(counts) : counts[status];
+    const matching = narrowed ?? counts;
+    const shownStatuses = statuses.length === 0 ? foundLeadStatuses : statuses;
+    const total = shownStatuses.reduce((sum, status) => sum + matching[status], 0);
     const shownPage = Math.min(page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
-    const leads = await repositories.lead.list({
+    const leads = await repositories.lead.listPage({
+      ...match,
+      direction,
       limit: PAGE_SIZE,
-      organizationId,
       skip: (shownPage - 1) * PAGE_SIZE,
-      statuses: status === null ? foundLeadStatuses : [status],
+      sort,
+      statuses: shownStatuses,
     });
     const [grades, companies, template, setupIssue] = await Promise.all([
       repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id)),
-      companiesOf(leads),
+      shownCompaniesOf(leads),
       ownTemplateOf(product),
       product === null ? null : setupIssueOf(product),
     ]);
@@ -304,6 +434,7 @@ export class LeadService {
       activity: activityOf(product, searching),
       setupIssue,
       counts,
+      matching,
       leads: leads.map((lead) =>
         toLeadSummary(lead, gradesOf.get(lead.id) ?? [], companies.get(lead.id), template),
       ),
@@ -311,5 +442,51 @@ export class LeadService {
       pageSize: PAGE_SIZE,
       total,
     };
+  }
+
+  private async checkedEdit(
+    lead: LeadWithContext,
+    body: EditLeadContactBody,
+  ): Promise<ContactChange> {
+    const change = contactEditOf(lead, body);
+    const typedUrls = [change.lead.editedLinkedinUrl, change.lead.editedXUrl].filter(
+      (url) => url !== null,
+    );
+
+    if ((await removedProfilesOf(typedUrls)).size > 0) {
+      throw new HTTPException(httpStatus.BAD_REQUEST, { message: errors.PROFILE_UNAVAILABLE });
+    }
+
+    if (body.company != null) {
+      const companies = await shownCompaniesOf([lead]);
+
+      if (!canTypeCompany(lead, companies.get(lead.id))) {
+        throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+      }
+    }
+
+    return change;
+  }
+
+  private async saveContact(lead: LeadWithContext, data: LeadUpdate): Promise<void> {
+    if (Object.keys(data).length === 0) {
+      return;
+    }
+
+    if (!(await repositories.lead.updateIfContactUnchanged(foundLinksOf(lead), data))) {
+      throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+    }
+
+    await refreshLeadKeys(lead.id);
+  }
+
+  private async storedLead(organizationId: string, leadId: string): Promise<LeadWithContext> {
+    const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
+
+    if (lead === null) {
+      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+    }
+
+    return lead;
   }
 }

@@ -6,6 +6,7 @@ import {
   type SignalGradeWithSignal,
 } from "@huglead/db";
 import { engineConstants } from "../constants.js";
+import { hashOf } from "../fingerprint.js";
 import { createLeads } from "../grading/create-leads.js";
 import { type FilterProfile, findFilterReason } from "../grading/free-filters.js";
 import { type GradeExample, gradeSignals, type ModelGrade } from "../grading/grader.js";
@@ -19,10 +20,13 @@ import {
   type RejectionLessons,
 } from "../grading/rejection-lessons.js";
 import { fitLossesOf, weighedGrade } from "../grading/weigh-grades.js";
+import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import { oldestPostedAt } from "../signals.js";
+import { findProductAfterWait } from "../targeting/after-wait.js";
 import { usageRecorder } from "../usage.js";
+import { runClaimed } from "./run-claimed.js";
 
 interface FilteredBatch {
   filtered: SignalGradeWithSignal[];
@@ -158,17 +162,9 @@ async function countGrades(
   );
 }
 
-export async function gradeSignalsJob({
-  productId,
-  signalIds,
-}: EngineMessageOf<"signals.grade">): Promise<void> {
+async function gradePosts(found: Product, signalIds: readonly string[]): Promise<void> {
   const now = new Date();
-  const found = await repositories.product.findById(productId);
-
-  if (found === null || found.status === "paused") {
-    return;
-  }
-
+  const { id: productId } = found;
   const product = { ...found, ownPeople: await ownPeopleOf(found) };
 
   const pending = await repositories.signalGrade.listUngraded(productId, signalIds);
@@ -199,4 +195,29 @@ export async function gradeSignalsJob({
       `The grader answered for ${String(answers.size)} of ${String(passed.length)} signals`,
     );
   }
+}
+
+export async function gradeSignalsJob(
+  message: EngineMessageOf<"signals.grade">,
+): Promise<UnfinishedJob | undefined> {
+  const { productId, signalIds, waitedFor } = message;
+  const product = await findProductAfterWait(productId, message);
+
+  if (product === "waiting") {
+    return product;
+  }
+
+  if (product === null || product.status === "paused") {
+    return undefined;
+  }
+
+  if (waitedFor === undefined) {
+    await gradePosts(product, signalIds);
+    return undefined;
+  }
+
+  await runClaimed(`engine:grade:${hashOf([productId, signalIds])}`, message, async () =>
+    gradePosts(product, signalIds),
+  );
+  return undefined;
 }

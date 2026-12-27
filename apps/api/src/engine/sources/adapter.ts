@@ -10,6 +10,7 @@ export interface NewSignal {
   authorProfileUrl: string | null;
   authorMemberUrl?: string | null;
   authorHeadline: string | null;
+  authorAvatarUrl?: string | null;
   companyName: string | null;
   companyDomain: string | null;
   text: string;

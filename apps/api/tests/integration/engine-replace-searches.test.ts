@@ -6,6 +6,10 @@ import type { planSearches } from "../../src/engine/profile/plan-searches.js";
 import { competitorSearches } from "../../src/engine/profile/searches.js";
 import { replaceDeadSearches, restartClocks } from "../../src/engine/replace-searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import {
+  endTargetingSession,
+  startTargetingSession,
+} from "../../src/engine/targeting/targeting-claims.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   memorySource,
@@ -180,6 +184,23 @@ describe("replacing dead searches on D1 (integration)", () => {
 
     await replaceAt(day(10), answer);
     await expect(watched(failing)).resolves.toEqual(["orbit fresh"]);
+  });
+
+  it("pays for no plan while the targeting is edited, and plans at the first tick after it", async () => {
+    const founder = await seedReadySubscriber("founder");
+    await watch(founder, "orbit dead");
+    const plan = plannerOf("orbit fresh");
+    const startedAt = new Date().toISOString();
+    await startTargetingSession(founder.id, startedAt);
+
+    await replaceAt(day(7), plan);
+    expect(plan).not.toHaveBeenCalled();
+    await expect(watched(founder)).resolves.toEqual(["orbit dead"]);
+
+    await endTargetingSession(founder.id, startedAt);
+    await replaceAt(day(7), plan);
+    expect(plannedProducts(plan)).toEqual([founder.id]);
+    await expect(watched(founder)).resolves.toEqual(["orbit fresh"]);
   });
 
   it("reports a missing model key once and keeps every search", async () => {

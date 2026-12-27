@@ -22,6 +22,7 @@ const FollowerSchema = z.object({
   userName: xPostFields.handle,
   name: xPostFields.name,
   description: xPostFields.bio,
+  profilePicture: xPostFields.avatarUrl,
   protected: z.boolean().catch(true),
 });
 
@@ -77,7 +78,7 @@ function followedSince(followers: readonly Follower[], remembered: readonly stri
 }
 
 function followSignal(
-  { description, name, userName }: Follower,
+  { description, name, profilePicture, userName }: Follower,
   xHandle: string,
   follow: Pick<NewSignal, "externalId" | "kind" | "postedAt" | "text">,
 ): NewSignal {
@@ -90,6 +91,7 @@ function followSignal(
     authorHandle: userName,
     authorProfileUrl: profileUrl,
     authorHeadline: description,
+    authorAvatarUrl: profilePicture,
     companyName: null,
     companyDomain: null,
     parentUrl: `https://x.com/${xHandle}`,

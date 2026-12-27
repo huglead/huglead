@@ -90,6 +90,33 @@ function pageText(): string {
 afterEach(unmountAll);
 
 describe("SocialAccountsForm", () => {
+  it.each([
+    ["Company LinkedIn", "up to 50 followers a month"],
+    ["Company X", "new followers"],
+    ["Your LinkedIn", "on your posts"],
+    ["Your X", "new followers"],
+  ])(
+    "says what Huglead reads from %s only behind the icon next to its name",
+    async (label, text) => {
+      openSettings({ ...FOUND, confirmed: [] });
+      expect(pageText()).not.toContain("Huglead reads the");
+      expect(pageText()).not.toContain(text);
+      const name = [...document.querySelectorAll("label")].find(
+        ({ textContent }) => textContent === label,
+      );
+
+      await act(async () => {
+        name?.parentElement?.parentElement
+          ?.querySelector<HTMLElement>(`[aria-label="About ${label}"]`)
+          ?.click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(pageText()).toContain(text);
+      expect(document.activeElement, "the field is not entered").not.toBe(name?.control);
+    },
+  );
+
   it("offers what the website links to, and confirms it only with a save", async () => {
     const api = openSettings({ ...FOUND, confirmed: [] });
     expect(field("companyLinkedinUrl").value).toBe("");

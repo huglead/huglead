@@ -157,6 +157,30 @@ describe("contextDevClient", () => {
     },
   );
 
+  it.each([
+    { status: httpStatus.BAD_GATEWAY, credits: null, isCostUnknown: true, isFree: false },
+    { status: httpStatus.GATEWAY_TIMEOUT, credits: null, isCostUnknown: true, isFree: false },
+    { status: httpStatus.REQUEST_TIMEOUT, credits: null, isCostUnknown: true, isFree: false },
+    { status: httpStatus.BAD_GATEWAY, credits: "0", isCostUnknown: false, isFree: true },
+    { status: httpStatus.BAD_GATEWAY, credits: "10", isCostUnknown: false, isFree: false },
+    { status: httpStatus.TOO_MANY_REQUESTS, credits: null, isCostUnknown: false, isFree: true },
+    { status: httpStatus.BAD_REQUEST, credits: null, isCostUnknown: false, isFree: true },
+  ])(
+    "takes status $status with $credits credits as free: $isFree",
+    async ({ credits, status, ...cost }) => {
+      answerFetch(
+        SEARCH_URL,
+        () =>
+          new Response(null, {
+            status,
+            headers: credits === null ? {} : { "X-Credits-Used": credits },
+          }),
+      );
+
+      await expect(client.request(search)).rejects.toMatchObject(cost);
+    },
+  );
+
   it("records what a failed request cost and copes with an error page", async () => {
     answerFetch(
       SEARCH_URL,

@@ -7,7 +7,7 @@ import {
   type LeadStatus,
 } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   deliverDraft,
@@ -15,8 +15,11 @@ import {
   seedLeads,
   seedTemplates,
   written,
+  type LeadSeed,
 } from "../helpers/engine-leads.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
+import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { serveWriter, writes } from "../helpers/lead-writer.js";
 import {
   endPlan,
   removeSeededOrganizations,
@@ -27,13 +30,15 @@ import { sessionClient, type SessionTestUser } from "../helpers/session-client.j
 
 interface LeadCall {
   body?: object;
-  method: "DELETE" | "GET" | "PUT";
+  method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   rest: string;
 }
 
-const { mockGetSession } = vi.hoisted(() => ({
-  mockGetSession: vi.fn<() => Promise<unknown>>(),
-}));
+const { mockGetSession } = vi.hoisted(() => {
+  process.env.CONTEXT_DEV_API_KEY = "context-test-key";
+  process.env.OPENROUTER_API_KEY = "openrouter-test-key";
+  return { mockGetSession: vi.fn<() => Promise<unknown>>() };
+});
 
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {
@@ -47,13 +52,23 @@ const { prisma, repositories } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
 const PAGE_SIZE = 25;
+const LOGO_URL = "https://cdn.huglead.com/companies/orbit/logo.png";
+const PHOTO_URL = "https://cdn.huglead.com/people/robin/photo.jpg";
 const LEAD_CALLS: readonly LeadCall[] = [
   { method: "GET", rest: "" },
+  { body: {}, method: "POST", rest: "/opened" },
+  { body: { retry: true }, method: "POST", rest: "/opened" },
   { body: { channel: "direct" }, method: "PUT", rest: "/sent" },
   { body: { text: "My own words" }, method: "PUT", rest: "/sent" },
   { method: "DELETE", rest: "/sent" },
   { body: { reason: null }, method: "PUT", rest: "/rejection" },
   { method: "DELETE", rest: "/rejection" },
+  { body: { status: "contacted" }, method: "PUT", rest: "/status" },
+  { body: { status: "ready" }, method: "PUT", rest: "/status" },
+  { body: { status: "rejected" }, method: "PUT", rest: "/status" },
+  { body: { email: "robin@orbit.example" }, method: "PATCH", rest: "/contact" },
+  { body: { linkedinUrl: "robin-orbit" }, method: "POST", rest: "/contact-lookup" },
+  { method: "DELETE", rest: "/contact-lookup" },
 ];
 const NO_LEADS: Record<LeadStatus, number> = {
   new: 0,
@@ -101,6 +116,11 @@ async function readLead(leadId: string) {
   expect(response.status).toBe(httpStatus.OK);
 
   return LeadResponseSchema.parse(await response.json()).data;
+}
+
+async function openLead(leadId: string, body: object = {}, user = organization.member) {
+  const path = leadsPath(organization, `/${leadId}/opened`);
+  return answeredLead(await web(user, "POST", path, body));
 }
 
 async function putSent(leadId: string, body: object, user = organization.member) {
@@ -166,11 +186,21 @@ afterAll(async () => {
 describe("listing an organization's leads (integration)", () => {
   it("gives any member the leads best first, with what is known about each", async () => {
     const orbit = await prisma.company.create({
-      data: { domain: `${randomUUID()}.example`, name: "Orbit Labs", enrichedAt: new Date() },
+      data: {
+        domain: `${randomUUID()}.example`,
+        enrichedAt: new Date(),
+        logoUrl: LOGO_URL,
+        name: "Orbit Labs",
+      },
     });
     const best = await seedLead(product, {
       lead: { topScore: 95, status: "ready" },
-      person: { name: "Robin Orbit", role: "Head of Ops", companyId: orbit.id },
+      person: {
+        avatarUrl: PHOTO_URL,
+        companyId: orbit.id,
+        name: "Robin Orbit",
+        role: "Head of Ops",
+      },
       grade: { kind: "complaining", whyNow: "Their tool lost data" },
     });
     await prisma.signalGrade.create({
@@ -199,6 +229,7 @@ describe("listing an organization's leads (integration)", () => {
       activity: "watching",
       setupIssue: null,
       counts: { ...NO_LEADS, new: 1, ready: 1 },
+      matching: { ...NO_LEADS, new: 1, ready: 1 },
       page: 1,
       pageSize: PAGE_SIZE,
       total: 2,
@@ -209,13 +240,15 @@ describe("listing an organization's leads (integration)", () => {
           score: 95,
           foundAt: best.createdAt.toISOString(),
           name: "Robin Orbit",
+          photoUrl: PHOTO_URL,
           role: "Head of Ops",
           company: "Orbit Labs",
-          lacksContact: false,
+          companyLogoUrl: LOGO_URL,
+          hasPerson: true,
           whyNow: "Their tool lost data",
           rejectionCode: null,
           rejectionReason: null,
-          lacksMessage: true,
+          lacksMessage: false,
           signal: { kind: "complaining", source: "reddit" },
           signalCount: 2,
         },
@@ -225,9 +258,11 @@ describe("listing an organization's leads (integration)", () => {
           score: 80,
           foundAt: unknown.createdAt.toISOString(),
           name: "Unnamed lead",
+          photoUrl: null,
           role: null,
           company: null,
-          lacksContact: false,
+          companyLogoUrl: null,
+          hasPerson: false,
           whyNow: null,
           rejectionCode: null,
           rejectionReason: null,
@@ -251,26 +286,50 @@ describe("listing an organization's leads (integration)", () => {
   });
 
   it.each([
+    [
+      "the bio when no position is known",
+      { headline: "Builds orbit.example" },
+      "Builds orbit.example",
+    ],
+    ["the position before the bio", { headline: "A bio", role: "Head of Ops" }, "Head of Ops"],
+    ["what the post says without its short link", {}, "Ops at a studio"],
+  ])("puts under a name %s", async (_case, person, role) => {
+    await seedLead(product, {
+      person,
+      signal: { authorHeadline: "Ops at https://t.co/abc123 a studio" },
+    });
+
+    await expect(readList()).resolves.toMatchObject({ leads: [{ role }] });
+  });
+
+  it.each([
     {
       known: "a page without a company",
       name: "Page on news.orbit.example",
       signal: { source: "web", url: "https://www.news.orbit.example/opening" },
       personKey: "https://news.orbit.example/opening",
-      lacksContact: true,
+      hasPerson: false,
     },
     {
       known: "a company's website",
       name: "nova.example",
       signal: { companyDomain: "nova.example", kind: "job_change", source: "web" },
       personKey: "nova.example",
-      lacksContact: true,
+      hasPerson: false,
+    },
+    {
+      known: "a LinkedIn job of a company nobody could look up",
+      name: "Nova",
+      signal: { companyName: "Nova", kind: "hiring", source: "linkedin" },
+      personKey: "signal:7d1c2a5e-3f0b-4a86-9a51-0c6de1f2b7a4",
+      hasPerson: false,
     },
     {
       known: "a post without an author",
       name: "Someone on Reddit",
       signal: { source: "reddit" },
       personKey: "a post nobody signed",
-      lacksContact: false,
+      hasPerson: true,
     },
   ] as const)("calls a lead $name when all it has is $known", async (lead) => {
     await seedLead(product, {
@@ -279,7 +338,7 @@ describe("listing an organization's leads (integration)", () => {
     });
 
     await expect(readList()).resolves.toMatchObject({
-      leads: [{ name: lead.name, lacksContact: lead.lacksContact }],
+      leads: [{ name: lead.name, hasPerson: lead.hasPerson }],
     });
   });
 
@@ -397,14 +456,37 @@ describe("listing an organization's leads (integration)", () => {
 });
 
 describe("one lead (integration)", () => {
+  it.each([
+    [
+      "the readable address once it is known",
+      "https://linkedin.com/in/michael-k-davies",
+      "michael-k-davies",
+    ],
+    ["the address it was found by until then", null, null],
+  ])("links a LinkedIn lead to %s", async (_case, linkedinUrl, username) => {
+    const profileUrl = `https://linkedin.com/in/ACoAA${randomUUID()}`;
+    const lead = await seedLead(product, {
+      lead: { personKey: profileUrl },
+      person: { linkedinUrl, profileUrl },
+      signal: { authorProfileUrl: profileUrl, source: "linkedin" },
+    });
+
+    await expect(readLead(lead.id)).resolves.toMatchObject({
+      profiles: { linkedin: { url: linkedinUrl ?? profileUrl, username }, reddit: null, x: null },
+    });
+  });
+
   it("tells why it was found, every signal, what is known about the company, and what to write", async () => {
     const orbit = await prisma.company.create({
       data: {
         country: "PT",
+        description: "Invented\u200B tools",
         domain: `${randomUUID()}.example`,
         enrichedAt: new Date(),
+        linkedinUrl: "https://linkedin.com/company/orbit",
         name: "Orbit Labs",
         size: "11-50",
+        xUrl: "javascript:alert(1)",
       },
     });
     const lead = await seedLead(product, {
@@ -447,18 +529,52 @@ describe("one lead (integration)", () => {
       score: 80,
       foundAt: lead.createdAt.toISOString(),
       name: "Robin Orbit",
+      photoUrl: null,
       role: lead.topSignal?.authorHeadline ?? null,
       company: "Orbit",
-      lacksContact: false,
+      companyLogoUrl: null,
+      hasPerson: true,
       whyNow: "Their tool lost data",
       rejectionCode: null,
       rejectionReason: null,
-      companyIndustry: null,
-      companyLocation: "PT",
-      companySize: "11-50",
-      companyWebsite: orbit.domain,
+      companyDetails: {
+        name: "Orbit",
+        logoUrl: null,
+        description: "Invented tools",
+        website: `https://${String(orbit.domain)}/`,
+        linkedinUrl: "https://linkedin.com/company/orbit",
+        xUrl: null,
+        industry: null,
+        size: "11-50",
+        location: "PT",
+      },
+      companyLookup: null,
+      contact: {
+        canTypeCompany: false,
+        edited: {
+          company: null,
+          email: null,
+          linkedinUrl: null,
+          name: null,
+          position: null,
+          xUrl: null,
+        },
+        email: null,
+        foundFrom: null,
+        isCompanyOnly: false,
+        suggestedProfileUrl: null,
+      },
+      contactSearch: "needs_details",
+      draft: null,
       location: "Lisbon",
-      profileUrl: lead.person?.profileUrl,
+      profiles: {
+        linkedin: null,
+        reddit: {
+          url: lead.person?.profileUrl,
+          username: lead.person?.profileUrl.split("/").at(-1),
+        },
+        x: null,
+      },
       messages: [
         {
           channel: "direct",
@@ -508,15 +624,22 @@ describe("one lead (integration)", () => {
         personKey: "https://linkedin.com/company/orbit",
         status: "ready",
       },
-      signal: { authorHeadline: null, authorName: null, companyName: "Orbit", kind: "hiring" },
+      signal: {
+        authorHeadline: null,
+        authorName: null,
+        companyName: "Orbit",
+        kind: "hiring",
+        source: "linkedin",
+      },
     });
 
     await expect(readLead(id)).resolves.toMatchObject({
       name: "Orbit",
       role: null,
       company: "Orbit",
-      lacksContact: true,
-      profileUrl: "https://linkedin.com/company/orbit",
+      hasPerson: false,
+      companyDetails: { name: "Orbit", website: null },
+      profiles: { linkedin: null, reddit: null, x: null },
       messages: [{ channel: "direct", sendTo: null, text: "Hi there" }],
     });
   });
@@ -626,9 +749,11 @@ describe("one lead (integration)", () => {
   });
 
   it("marks a lead without a message as sent, without a channel, and takes it back", async () => {
-    const { id } = await seedLead(product, { lead: { status: "new" } });
+    const { id } = await seedLead(product, { lead: { status: "ready" } });
+    await prisma.leadEvent.create({
+      data: { leadId: id, organizationId: product.organizationId, type: "ready" },
+    });
     await useTemplate("Hi {last_name}");
-    await expect(deliverDraft(id)).resolves.toBe("acknowledged");
     await expect(readLead(id)).resolves.toMatchObject({ messages: [], status: "ready" });
 
     const sent = await answeredLead(await putSent(id, {}));
@@ -659,6 +784,155 @@ describe("one lead (integration)", () => {
 
     expect((await markSent(id, "phone")).status).toBe(httpStatus.BAD_REQUEST);
     expect((await markSent("lead-1", "direct")).status).toBe(httpStatus.BAD_REQUEST);
+  });
+});
+
+describe("opening a lead (integration)", () => {
+  const WRITTEN = [
+    { channel: "reply", text: "In public" },
+    { channel: "direct", text: "Hi Robin" },
+  ] as const;
+
+  async function seedUnwritten(lead: LeadSeed["lead"] = {}) {
+    return seedLead(product, { lead: { status: "ready", ...lead } });
+  }
+
+  beforeEach(() => {
+    installFetchRoutes();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("has one draft written, whoever opens the lead and however often, and reading has none", async () => {
+    const { id } = await seedUnwritten();
+    const job = { type: "lead.draft", leadId: id };
+    const calls = serveWriter(writes(WRITTEN));
+
+    await expect(readLead(id)).resolves.toMatchObject({ draft: null, messages: [] });
+    expect((await readList()).leads).toMatchObject([{ id, lacksMessage: false }]);
+    expect(sentJobs).toEqual([]);
+
+    const opened = await Promise.all(
+      [organization.owner, organization.member, organization.member].map(async (user) =>
+        openLead(id, {}, user),
+      ),
+    );
+    expect(opened).toMatchObject(opened.map(() => ({ draft: "drafting", messages: [] })));
+    expect(sentJobs).toEqual([job]);
+
+    await deliverDraft(id);
+    const drafted = await readLead(id);
+    expect(drafted).toMatchObject({ draft: null, messages: [{ text: "In public" }, {}] });
+    await expect(openLead(id)).resolves.toEqual(drafted);
+    expect(sentJobs).toEqual([job]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("has its company looked up next to the draft, and reading starts neither", async () => {
+    const { id: companyId } = await prisma.company.create({
+      data: { domain: `${randomUUID()}.example` },
+    });
+    const { id } = await seedLead(product, {
+      lead: { status: "ready" },
+      person: { company: "Orbit", companyId },
+    });
+
+    await expect(readLead(id)).resolves.toMatchObject({ companyLookup: null, draft: null });
+    await readList();
+    expect(sentJobs).toEqual([]);
+
+    const searching = { companyLookup: "searching", draft: "drafting" };
+    await expect(openLead(id)).resolves.toMatchObject(searching);
+    await expect(readLead(id)).resolves.toMatchObject(searching);
+    expect(sentJobs).toHaveLength(2);
+    expect(sentJobs).toContainEqual({ type: "lead.draft", leadId: id });
+    expect(sentJobs).toContainEqual({ type: "company.brand", companyId, leadId: id });
+    await prisma.company.delete({ where: { id: companyId } });
+  });
+
+  it("says when the draft failed, and tries once more only when asked to", async () => {
+    const { id } = await seedUnwritten();
+    serveWriter(writes([]), writes([]));
+    await openLead(id);
+    await deliverDraft(id);
+
+    await expect(openLead(id)).resolves.toMatchObject({ draft: "failed", messages: [] });
+    expect(sentJobs).toHaveLength(1);
+
+    await expect(openLead(id, { retry: true })).resolves.toMatchObject({ draft: "drafting" });
+    expect(sentJobs).toHaveLength(2);
+  });
+
+  it("gives up on a draft that never came after three minutes", async () => {
+    await prisma.messageTemplate.updateMany({
+      data: { updatedAt: new Date(Date.now() - time.ONE_DAY) },
+      where: { productId: product.id },
+    });
+    const waiting = await seedUnwritten({
+      draftRequestedAt: new Date(Date.now() - 2.9 * time.ONE_MINUTE),
+    });
+    const lost = await seedUnwritten({
+      draftRequestedAt: new Date(Date.now() - 3 * time.ONE_MINUTE),
+    });
+
+    await expect(readLead(waiting.id)).resolves.toMatchObject({ draft: "drafting" });
+    await expect(readLead(lost.id)).resolves.toMatchObject({ draft: "failed" });
+  });
+
+  it("holds back a message in the old style while it is written again, and shows it when that fails", async () => {
+    const messages = { direct: written("Current", null, 1), reply: written("Old style", null, 1) };
+    const { id } = await seedUnwritten({ messages });
+    await prisma.messageTemplate.updateMany({
+      data: { version: 2 },
+      where: { channel: "reply", productId: product.id },
+    });
+
+    await expect(openLead(id)).resolves.toMatchObject({
+      draft: "drafting",
+      messages: [{ channel: "direct", text: "Current" }],
+    });
+    expect(sentJobs).toHaveLength(1);
+
+    await prisma.lead.update({ data: { draftFailedAt: new Date() }, where: { id } });
+    const failed = await readLead(id);
+    expect(failed.draft).toBe("failed");
+    expect(failed.messages.map(({ text }) => text).toSorted()).toEqual(["Current", "Old style"]);
+  });
+
+  it("says when the month's limit is reached, and starts nothing", async () => {
+    const { id } = await seedUnwritten();
+    await repositories.providerUsage.create({
+      costMicros: 14_900_000,
+      operation: "lead.draft",
+      productId: product.id,
+      provider: "openrouter",
+      units: 1,
+    });
+
+    for (const retry of [false, true]) {
+      await expect(openLead(id, { retry })).resolves.toMatchObject({ draft: "limit_reached" });
+    }
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("starts nothing for a lead that is still looked up or already decided", async () => {
+    for (const status of ["new", "hidden", "contacted", "rejected"] as const) {
+      const { id } = await seedUnwritten({ status });
+      await expect(openLead(id)).resolves.toMatchObject({ draft: null, status });
+    }
+
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("takes a rejection while the reply is being drafted", async () => {
+    const { id } = await seedUnwritten();
+    await openLead(id);
+
+    const rejected = await answeredLead(await changeRejection(id, null));
+
+    expect(rejected).toMatchObject({ draft: null, status: "rejected" });
   });
 });
 
@@ -693,11 +967,11 @@ describe("rejecting a lead and taking it back (integration)", () => {
   });
 
   it.each([
-    { job: "lead.enrich", messages: {}, status: "new" },
-    { job: "lead.draft", messages: { direct: written("Hi Robin") }, status: "ready" },
+    { jobs: ["rejection.changed", "lead.enrich"], messages: {}, status: "new" },
+    { jobs: ["rejection.changed"], messages: { direct: written("Hi Robin") }, status: "ready" },
   ] as const)(
-    "brings a $status lead back as it was and goes on with it",
-    async ({ job, messages, status }) => {
+    "brings a $status lead back as it was, and looks up only one that is not ready",
+    async ({ jobs, messages, status }) => {
       const { id } = await seedLead(product, { lead: { messages, status } });
       await answeredLead(await changeRejection(id, "wrong_role"));
       sentJobs.length = 0;
@@ -705,7 +979,7 @@ describe("rejecting a lead and taking it back (integration)", () => {
       const lead = await answeredLead(await undo(id, "rejection"));
 
       expect(lead).toMatchObject({ rejectionCode: null, status });
-      expect(sentJobs).toContainEqual({ leadId: id, type: job });
+      expect(sentJobs).toEqual(jobs.map((type) => ({ leadId: id, type })));
       await expect(eventsOf(id)).resolves.toEqual([]);
     },
   );
@@ -827,6 +1101,7 @@ describe("rejecting a lead for another reason (integration)", () => {
 describe("who may see leads (integration)", () => {
   it("refuses a lead of another organization by its id, and leaves it as it was", async () => {
     const missing = refused(httpStatus.NOT_FOUND, errors.NOT_FOUND);
+    await seedTemplates(strangerProduct);
 
     for (const status of ["ready", "contacted", "rejected"] as const) {
       const theirs = await seedLead(strangerProduct, { lead: { status } });
@@ -843,6 +1118,8 @@ describe("who may see leads (integration)", () => {
 
       await expect(prisma.lead.findUnique({ where: { id: theirs.id } })).resolves.toEqual(before);
     }
+
+    expect(sentJobs).toEqual([]);
   });
 
   it("opens no lead and records nothing without a subscription, for the owner too", async () => {
@@ -860,6 +1137,7 @@ describe("who may see leads (integration)", () => {
     }
 
     await expect(prisma.leadEvent.count({ where: { leadId: id } })).resolves.toBe(0);
+    expect(sentJobs).toEqual([]);
   });
 
   it("keeps another organization's leads out of the list and the number", async () => {

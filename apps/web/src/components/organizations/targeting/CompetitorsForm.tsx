@@ -1,36 +1,61 @@
 "use client";
 
-import { useTargetingSettings } from "../../../hooks/useTargetingSettings";
+import { routes } from "@huglead/shared/constants";
+import type { TargetingForm } from "../../../hooks/useTargetingDraft";
+import { useTargetingField } from "../../../hooks/useTargetingField";
+import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
+import { AutosaveField } from "../../forms/AutosaveField";
+import { GroupError } from "../../forms/GroupError";
+import { ProductSettingsFields } from "../product/ProductSettingsForm";
 import type { ProductSection } from "../product/ProductSettingsPage";
 import { CompetitorsField } from "./CompetitorsField";
 import { SingleFieldSection } from "./SingleFieldSection";
-import { TargetingFormFrame } from "./TargetingFormFrame";
 
-const FIELDS = ["competitors"] as const;
-
-export function CompetitorsForm(section: Readonly<ProductSection>) {
-  const { canManage, isLapsed, organizationId, product } = section;
-  const settings = useTargetingSettings({ ...section, fields: FIELDS });
-  const { targeting } = settings;
+export function CompetitorsForm({
+  canManage,
+  isLapsed,
+  organizationId,
+  product,
+}: Readonly<ProductSection>) {
+  const { slug } = useActiveOrganization();
+  const { autosave, targeting } = useTargetingField({
+    canManage,
+    field: "competitors",
+    organizationId,
+    page: { href: routes.organizationCompetitors(slug), name: "Competitors" },
+    product,
+  });
   const hasXAccount = targeting.values.competitors.some(({ xHandle }) => xHandle !== null);
 
+  const change: TargetingForm["change"] = (changes) => {
+    targeting.change(changes);
+    autosave.flush();
+  };
+
   return (
-    <TargetingFormFrame canManage={canManage} settings={settings}>
-      <SingleFieldSection
-        description={
-          hasXAccount
-            ? "Huglead looks for buyers among the people who engage with them on LinkedIn, and on X where it knows their account."
-            : "Huglead looks for buyers among the people who engage with them on LinkedIn."
-        }
-        title="Who to watch"
-      >
-        <CompetitorsField
-          canSearch={!isLapsed}
-          organizationId={organizationId}
-          product={product}
-          targeting={targeting}
-        />
-      </SingleFieldSection>
-    </TargetingFormFrame>
+    <ProductSettingsFields canManage={canManage}>
+      <AutosaveField autosave={autosave}>
+        {({ error, errorAction, ref, status }) => (
+          <SingleFieldSection
+            description={
+              hasXAccount
+                ? "Huglead looks for buyers among the people who engage with them on LinkedIn, and on X where it knows their account."
+                : "Huglead looks for buyers among the people who engage with them on LinkedIn."
+            }
+            ref={(section) => ref?.(section?.querySelector<HTMLElement>('[role="group"]') ?? null)}
+            status={status}
+            title="Who to watch"
+          >
+            <CompetitorsField
+              canSearch={!isLapsed}
+              organizationId={organizationId}
+              product={product}
+              targeting={{ ...targeting, change }}
+            />
+            <GroupError action={errorAction}>{error}</GroupError>
+          </SingleFieldSection>
+        )}
+      </AutosaveField>
+    </ProductSettingsFields>
   );
 }

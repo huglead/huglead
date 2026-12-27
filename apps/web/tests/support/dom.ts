@@ -1,5 +1,6 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { vi } from "vitest";
 
 const mounted = new Set<Root>();
 
@@ -57,11 +58,83 @@ export function labelledInput(label: string): HTMLInputElement {
   return found;
 }
 
+export function radioNamed(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((radio) =>
+    (radio.closest("label") ?? radio).textContent.includes(name),
+  );
+
+  if (found === undefined) {
+    throw new Error(`No choice "${name}"`);
+  }
+
+  return found;
+}
+
+export function chooseRadio(name: string): void {
+  const found = radioNamed(name);
+
+  act(() => {
+    found.focus();
+    found.click();
+  });
+}
+
 export function click(button: HTMLButtonElement): void {
   act(() => {
     button.focus();
     button.click();
   });
+}
+
+const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
+
+const HELD_MS = 90;
+
+function focusOnPress(target: HTMLElement): void {
+  const focusable = target.closest<HTMLElement>(FOCUSABLE);
+
+  if (focusable !== null) {
+    focusable.focus();
+  } else if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
+export async function clickWithMouse(target: HTMLElement, heldMs = HELD_MS): Promise<void> {
+  const pointer = { bubbles: true, button: 0, cancelable: true };
+
+  act(() => {
+    target.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, pointerType: "mouse" }));
+
+    if (target.dispatchEvent(new MouseEvent("mousedown", pointer))) {
+      focusOnPress(target);
+    }
+  });
+  await wait(heldMs);
+  act(() => {
+    target.dispatchEvent(new MouseEvent("mouseup", pointer));
+    target.click();
+    target.closest("label")?.control?.focus();
+  });
+  await wait(0);
+}
+
+export async function leaveField(): Promise<void> {
+  act(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await wait(0);
+}
+
+export async function leaveWindow(): Promise<void> {
+  act(() => {
+    document.activeElement?.dispatchEvent(new FocusEvent("blur"));
+    document.activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    window.dispatchEvent(new Event("blur"));
+  });
+  await wait(0);
 }
 
 export function pressPointer(target: HTMLElement, button = 0): void {
@@ -83,6 +156,12 @@ export function afterTimers(): Promise<void> {
   });
 }
 
+export function wait(ms: number): Promise<void> {
+  return act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 export function typeInto(input: HTMLInputElement | HTMLTextAreaElement, text: string): void {
   const { prototype } =
     input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
@@ -100,4 +179,48 @@ export function press(key: string): void {
       new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }),
     );
   });
+}
+
+function labelText(element: HTMLElement): string | null {
+  const label = document.getElementById(element.getAttribute("aria-labelledby") ?? "");
+
+  if (label === null) {
+    return null;
+  }
+
+  const spoken = document.createElement("span");
+  spoken.innerHTML = label.innerHTML;
+  spoken.querySelectorAll("[aria-hidden]").forEach((hidden) => hidden.remove());
+
+  return spoken.textContent.trim();
+}
+
+export function groupNamed(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="group"]')].find(
+    (group) => labelText(group) === name,
+  );
+
+  if (found === undefined) {
+    throw new Error(`No group "${name}"`);
+  }
+
+  return found;
+}
+
+export function switchNamed(name: string): HTMLButtonElement {
+  const found = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
+    (toggle) => labelText(toggle) === name,
+  );
+
+  if (found === undefined) {
+    throw new Error(`No switch "${name}"`);
+  }
+
+  return found;
+}
+
+export function removableNames(within: ParentNode = document): string[] {
+  return [...within.querySelectorAll("button[aria-label^='Remove ']")].map(
+    (button) => button.getAttribute("aria-label")?.replace("Remove ", "") ?? "",
+  );
 }

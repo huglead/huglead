@@ -16,11 +16,13 @@ const {
   mockFinishPaidOnboardings,
   mockFinishRemovals,
   mockPlanMissingEvents,
+  mockRefreshStaleLeadKeys,
   mockReleaseOverdueGrades,
   mockReplaceDeadSearches,
   mockReplaceRejectedSearches,
   mockRestartClocks,
-  mockSendLeadsWithoutMessage,
+  mockSendLeadsWithoutFacts,
+  mockSendStuckLeads,
   mockOrganizationPlanBillingService,
 } = vi.hoisted(() => ({
   mockCaptureException: vi.fn(),
@@ -33,11 +35,13 @@ const {
   mockFinishPaidOnboardings: vi.fn(async () => undefined),
   mockFinishRemovals: vi.fn(async () => undefined),
   mockPlanMissingEvents: vi.fn(async () => undefined),
+  mockRefreshStaleLeadKeys: vi.fn(async () => undefined),
   mockReleaseOverdueGrades: vi.fn(async () => undefined),
   mockReplaceDeadSearches: vi.fn(async () => undefined),
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
-  mockSendLeadsWithoutMessage: vi.fn(async () => undefined),
+  mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
+  mockSendStuckLeads: vi.fn(async () => undefined),
   mockOrganizationPlanBillingService: { applyDuePendingChanges: vi.fn(async () => undefined) },
 }));
 
@@ -50,8 +54,11 @@ vi.mock("../../src/engine/dispatcher.js", () => ({
   checkMonitors: mockCheckMonitors,
   dispatchDueQueries: mockDispatchDueQueries,
 }));
-vi.mock("../../src/engine/leads-without-message.js", () => ({
-  sendLeadsWithoutMessage: mockSendLeadsWithoutMessage,
+vi.mock("../../src/engine/refresh-lead-keys.js", () => ({
+  refreshStaleLeadKeys: mockRefreshStaleLeadKeys,
+}));
+vi.mock("../../src/engine/leads-without-facts.js", () => ({
+  sendLeadsWithoutFacts: mockSendLeadsWithoutFacts,
 }));
 vi.mock("../../src/engine/missing-events.js", () => ({
   planMissingEvents: mockPlanMissingEvents,
@@ -65,6 +72,7 @@ vi.mock("../../src/engine/replace-searches.js", () => ({
   restartClocks: mockRestartClocks,
 }));
 vi.mock("../../src/engine/signals.js", () => ({ releaseOverdueGrades: mockReleaseOverdueGrades }));
+vi.mock("../../src/engine/stuck-leads.js", () => ({ sendStuckLeads: mockSendStuckLeads }));
 
 vi.mock("../../src/lib/oauth-client-cleanup.js", () => ({
   deleteUnusedOauthClients: mockDeleteUnusedOauthClients,
@@ -103,7 +111,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings and sends leads without a message again every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, refreshes lead names and sends leads without facts or stuck ones again every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -111,7 +119,9 @@ describe("runCron", () => {
     expect(mockReplaceDeadSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockReplaceRejectedSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishPaidOnboardings).toHaveBeenCalledExactlyOnceWith();
-    expect(mockSendLeadsWithoutMessage).toHaveBeenCalledExactlyOnceWith();
+    expect(mockRefreshStaleLeadKeys).toHaveBeenCalledExactlyOnceWith();
+    expect(mockSendLeadsWithoutFacts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
     expect(mockCheckMonitors).not.toHaveBeenCalled();
   });

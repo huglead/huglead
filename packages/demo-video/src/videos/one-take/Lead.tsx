@@ -1,6 +1,7 @@
 import { LeadMessages } from "@web/components/leads/LeadMessages";
 import { LeadWhy } from "@web/components/leads/LeadWhy";
 import { useChangeLead } from "@web/hooks/useChangeLead";
+import type { OpenLead } from "@web/hooks/useOpenLead";
 import { useLayoutEffect, useRef, useState } from "react";
 import { organization } from "../../fixtures";
 import { ease, lerp, progress } from "../../kit/math/motion";
@@ -17,6 +18,13 @@ const TRUCKED = 705;
 const ENTRY = 420;
 /** Finds the button both as "Copy" and as "Copied", so it always comes back from its press. */
 const COPY = "Cop";
+/** In the app, the panel's header leaves this space above the card. */
+const WHY_SPACE = "pt-5.25";
+/** The app writes the message when a lead is opened. Here it is already written. */
+const opened: OpenLead = {
+  request: { isRetry: false, status: "success" },
+  retry: refuseInteraction,
+};
 
 interface Spot {
   left: number;
@@ -61,11 +69,11 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
 
   return (
     <>
-      <div style={{ opacity: why }}>
+      <div className={WHY_SPACE} style={{ opacity: why }}>
         <LeadWhy lead={lead} />
       </div>
       <div className="relative">
-        <LeadMessages changeLead={changeLead} lead={lead} />
+        <LeadMessages changeLead={changeLead} lead={lead} openLead={opened} />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>
     </>

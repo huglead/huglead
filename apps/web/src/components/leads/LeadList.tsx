@@ -1,36 +1,45 @@
 "use client";
 
-import type { LeadDetailsDto, LeadListDto, LeadStatus, LeadSummaryDto } from "@huglead/shared/dtos";
-import { Tabs, TabsList, TabsPanel, TabsTab, Text } from "@huglead/ui";
+import {
+  LeadStatusSchema,
+  type LeadDetailsDto,
+  type LeadListDto,
+  type LeadSummaryDto,
+} from "@huglead/shared/dtos";
+import { cn, Tabs, TabsList, TabsPanel, TabsTab, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { leadStatusLabels } from "../../lib/lead-labels";
 import {
   countFoundLeads,
   leadsHref,
-  leadStatusFilters,
-  readLeadsView,
+  leadStatusTabs,
+  shownLeadStatus,
   type LeadsView,
 } from "../../lib/leads-view";
 import { SetupDelayed } from "../organizations/product/SetupDelayed";
-import { LEAD_PANEL_CLASS } from "./lead-list-styles";
+import { LEAD_PANEL_CLASS, LEAD_SORT_CLASS } from "./lead-list-styles";
 import { LeadListPager } from "./LeadListPager";
 import { LeadListPanel } from "./LeadListPanel";
 import { LeadRow } from "./LeadRow";
 import { LeadsEmptyState } from "./LeadsEmptyState";
+import { LeadSort } from "./LeadSort";
 
 interface LeadListProps {
+  answeredView: LeadsView;
   leads: readonly LeadSummaryDto[];
   list: LeadListDto;
   onChanged: (lead: LeadDetailsDto) => void;
   onOpenLead: (leadId: string) => void;
-  onShowStatus: (status: LeadStatus | null) => void;
+  onPickStatus: (leadId: string) => void;
+  onShow: (change: Partial<Omit<LeadsView, "leadId" | "page">>) => void;
+  onShowAll: () => void;
   organizationId: string;
   organizationSlug: string;
   updating: boolean;
   view: LeadsView;
 }
 
-interface LeadFilterTabProps {
+interface LeadStatusTabProps {
   active: boolean;
   children: ReactNode;
   count: number;
@@ -38,12 +47,17 @@ interface LeadFilterTabProps {
 }
 
 const ALL = "all";
+const SEVERAL = "several";
+
+function statusesOfTab(value: string): LeadsView["statuses"] {
+  return LeadStatusSchema.options.filter((status) => status === value);
+}
 
 function revealTab(tab: HTMLElement | null): void {
   tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
-function LeadFilterTab({ active, children, count, value }: Readonly<LeadFilterTabProps>) {
+function LeadStatusTab({ active, children, count, value }: Readonly<LeadStatusTabProps>) {
   return (
     <TabsTab
       className="scroll-mx-4 md:scroll-mx-5"
@@ -56,32 +70,37 @@ function LeadFilterTab({ active, children, count, value }: Readonly<LeadFilterTa
 }
 
 export function LeadList({
+  answeredView,
   leads,
   list,
   onChanged,
   onOpenLead,
-  onShowStatus,
+  onPickStatus,
+  onShow,
+  onShowAll,
   organizationId,
   organizationSlug,
   updating,
   view,
 }: Readonly<LeadListProps>) {
-  const { activity, counts, setupIssue } = list;
+  const { activity, matching, setupIssue } = list;
   const isSetupDelayed = setupIssue === "delayed";
-  const { status } = view;
-  const filters = leadStatusFilters(list, status);
-  const hasFilters = filters.length > 0;
+  const status = shownLeadStatus(view);
+  const shownTab = status ?? (view.statuses.length === 0 ? ALL : SEVERAL);
+  const tabs = leadStatusTabs(list, view);
+  const hasTabs = tabs.length > 0;
   const emptyState = (
     <LeadsEmptyState
       activity={activity}
-      framed={!hasFilters}
+      framed={!hasTabs}
+      onShowAll={onShowAll}
       organizationSlug={organizationSlug}
       setupIssue={setupIssue}
-      status={status}
+      view={answeredView}
     />
   );
 
-  if (!hasFilters && leads.length === 0) {
+  if (!hasTabs && leads.length === 0) {
     return isSetupDelayed ? <SetupDelayed as="page" /> : emptyState;
   }
 
@@ -90,29 +109,40 @@ export function LeadList({
       {isSetupDelayed ? <SetupDelayed as="note" /> : null}
       <Tabs
         className={LEAD_PANEL_CLASS}
-        onValueChange={(value: string) =>
-          onShowStatus(readLeadsView(new URLSearchParams({ status: value })).status)
-        }
-        value={status ?? ALL}
+        onValueChange={(value: string) => onShow({ statuses: statusesOfTab(value) })}
+        value={shownTab}
       >
-        <TabsList aria-label="Status" className="px-4 md:px-5">
-          <LeadFilterTab active={status === null} count={countFoundLeads(list)} value={ALL}>
-            All
-          </LeadFilterTab>
-          {filters.map((filter) => (
-            <LeadFilterTab
-              active={filter === status}
-              count={counts[filter]}
-              key={filter}
-              value={filter}
-            >
-              {leadStatusLabels[filter]}
-            </LeadFilterTab>
-          ))}
-        </TabsList>
-        <TabsPanel value={status ?? ALL}>
+        <div className="flex">
+          <div className="min-w-0 flex-1">
+            <TabsList aria-label="Status" className="px-4 md:px-5">
+              <LeadStatusTab
+                active={shownTab === ALL}
+                count={countFoundLeads(matching)}
+                value={ALL}
+              >
+                All
+              </LeadStatusTab>
+              {tabs.map((tab) => (
+                <LeadStatusTab
+                  active={tab === shownTab}
+                  count={matching[tab]}
+                  key={tab}
+                  value={tab}
+                >
+                  {leadStatusLabels[tab]}
+                </LeadStatusTab>
+              ))}
+            </TabsList>
+          </div>
+          <div className={LEAD_SORT_CLASS}>
+            <LeadSort onSort={onShow} order={view} />
+          </div>
+        </div>
+        <TabsPanel value={shownTab}>
           {leads.length === 0 ? (
-            emptyState
+            <div className={cn("transition-opacity duration-150", updating ? "opacity-60" : "")}>
+              {emptyState}
+            </div>
           ) : (
             <>
               {status === "hidden" ? (
@@ -120,7 +150,7 @@ export function LeadList({
                   These leads work at your company or don&apos;t match your targeting.
                 </Text>
               ) : null}
-              <LeadListPanel dimmed={updating}>
+              <LeadListPanel dimmed={updating} sorting={{ onSort: onShow, order: view }}>
                 {leads.map((lead) => (
                   <LeadRow
                     href={leadsHref(organizationSlug, { ...view, leadId: lead.id })}
@@ -128,11 +158,12 @@ export function LeadList({
                     lead={lead}
                     onChanged={onChanged}
                     onOpen={onOpenLead}
+                    onPickStatus={onPickStatus}
                     organizationId={organizationId}
                   />
                 ))}
               </LeadListPanel>
-              <LeadListPager list={list} organizationSlug={organizationSlug} status={status} />
+              <LeadListPager list={list} organizationSlug={organizationSlug} view={view} />
             </>
           )}
         </TabsPanel>

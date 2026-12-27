@@ -1,20 +1,22 @@
 "use client";
 
 import { PlusIcon } from "@heroicons/react/24/outline";
-import { Button, Text, ToggleChip } from "@huglead/ui";
+import { Button, cn, Text, ToggleChip } from "@huglead/ui";
 import { useId, useMemo, useRef, useState } from "react";
 import { useCombobox, useComboboxPopup } from "../../hooks/useCombobox";
 import { withChoice } from "../../lib/choices";
 import type { ComboboxGrouping } from "../combobox/ComboboxGroupedList";
 import { ComboboxMatch } from "../combobox/ComboboxMatch";
 import { ComboboxResults } from "../combobox/ComboboxResults";
+import type { AutosaveSlots } from "./AutosaveField";
+import type { FieldProblem } from "./FieldStatus";
 import { LabeledGroup } from "./LabeledGroup";
 import { ReadOnlyValues } from "./ReadOnlyValues";
 import { ValueChips } from "./ValueChips";
 
 const POPUP_MIN_WIDTH = 288;
 
-interface ChoiceFieldProps<Choice extends string> {
+interface ChoiceFieldProps<Choice extends string> extends AutosaveSlots {
   addLabel: string;
   allLabel: string;
   chosen: readonly Choice[];
@@ -24,6 +26,7 @@ interface ChoiceFieldProps<Choice extends string> {
   maxItems: number;
   onChange: (chosen: Choice[]) => void;
   options: readonly Choice[];
+  problem?: FieldProblem | null;
   readOnly?: boolean;
   searchLabel: string;
 }
@@ -46,13 +49,17 @@ export function ChoiceField<Choice extends string>({
   maxItems,
   onChange,
   options,
+  problem = null,
   readOnly = false,
   searchLabel,
+  ...slots
 }: Readonly<ChoiceFieldProps<Choice>>) {
   const fullNoteId = useId();
   const allRef = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState("");
   const isFull = chosen.length >= maxItems;
+  const isExplained =
+    problem !== null || (slots.error !== undefined && slots.errorAction === undefined);
   const open = useMemo(() => {
     const taken = new Set(chosen);
     return options.filter((option) => !taken.has(option));
@@ -84,7 +91,7 @@ export function ChoiceField<Choice extends string>({
   }
 
   return (
-    <LabeledGroup label={label}>
+    <LabeledGroup label={label} {...slots}>
       <ValueChips
         after={
           <Button
@@ -124,12 +131,18 @@ export function ChoiceField<Choice extends string>({
         searchPlaceholder={`${searchLabel}\u2026`}
       />
       {isFull ? (
-        <Text className="text-dense/4.5 text-fg-muted" id={fullNoteId}>
+        <Text
+          className={cn(isExplained ? "sr-only" : "text-dense/4.5 text-fg-muted")}
+          id={fullNoteId}
+        >
           {maxItems} is the most you can add. Remove one to add another.
         </Text>
       ) : null}
-      <Text className="sr-only" role="status">
-        {notice}
+      <Text
+        className={cn(problem === null ? "sr-only" : "text-dense/4.5 text-danger")}
+        role="status"
+      >
+        {problem?.text ?? notice}
       </Text>
     </LabeledGroup>
   );

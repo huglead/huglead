@@ -2,6 +2,7 @@ import { disconnectDatabase, remoteDatabaseId } from "@huglead/db/node";
 import * as readline from "node:readline";
 import { findStoredPerson, removableProfileUrl } from "../src/engine/person-lookup.js";
 import { type PersonRecords, removePerson } from "../src/engine/person.js";
+import { env } from "../src/env.js";
 
 const EXAMPLE_LINK = "https://www.linkedin.com/in/robin-example";
 const YES = ["y", "yes"];
@@ -93,9 +94,17 @@ function printSameName(profiles: readonly string[], wasNameKnown: boolean): void
 }
 
 async function run(): Promise<void> {
+  if (remoteDatabaseId !== null && env.E2E) {
+    throw new Error("E2E is on, so stored pictures would stay. Turn it off. Nothing was changed.");
+  }
+
   console.log("Remove a person: delete what is stored about them and never store them again.\n");
   console.log(
-    `Database: ${remoteDatabaseId === null ? "local (this checkout)" : `production (${remoteDatabaseId})`}\n`,
+    `Database: ${remoteDatabaseId === null ? "local (this checkout)" : `production (${remoteDatabaseId})`}`,
+  );
+  console.log(`Pictures: ${env.CDN_URL}`);
+  console.log(
+    `          in bucket ${env.R2_PUBLIC_BUCKET}, ${env.R2_ENDPOINT ?? `R2 account ${env.R2_ACCOUNT_ID}`}\n`,
   );
 
   const profileUrl = await askProfileUrl();

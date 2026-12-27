@@ -101,7 +101,7 @@ function GoogleAccountRow({ view }: Readonly<GoogleAccountRowProps>) {
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-3.25">
             <Text className="text-row/5 font-medium">{GOOGLE_NAME}</Text>
-            {view === "connected" ? <StatusDot display={CONNECTED_DISPLAY} /> : null}
+            {view === "connected" ? <StatusDot display={CONNECTED_DISPLAY} isLabelHidden /> : null}
           </div>
 
           <GoogleAction actionHint={actionHint} view={view} />

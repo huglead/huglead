@@ -2,6 +2,7 @@ import { LeadStatus, type LeadWithContext, type Product, repositories } from "@h
 import { enqueueAll } from "../enqueue.js";
 import { companiesOf } from "../enrichment/company.js";
 import { isMismatch, isOwnEmployee } from "./mismatch.js";
+import { findSettledProduct } from "./settle-targeting.js";
 
 const LEADS_PER_CHECK = 50;
 
@@ -22,7 +23,7 @@ async function mismatchesOf(
 }
 
 async function isMismatchNow(lead: LeadWithContext): Promise<boolean> {
-  const product = await repositories.product.findById(lead.productId);
+  const product = await findSettledProduct(lead.productId);
   return product !== null && (await mismatchesOf([lead], product)).size > 0;
 }
 
@@ -54,7 +55,7 @@ async function moveBack(leadIds: readonly string[]): Promise<void> {
   const moved = await repositories.lead.moveStatus(leadIds, { from: hidden, to: waiting });
 
   try {
-    await enqueueAll(moved.map((leadId) => ({ type: "lead.draft", leadId })));
+    await enqueueAll(moved.map((leadId) => ({ type: "lead.enrich", leadId })));
   } catch (err) {
     await repositories.lead.moveStatus(moved, { from: waiting, to: hidden });
     throw err;
@@ -78,7 +79,7 @@ export async function bringBackLeads(productId: string): Promise<void> {
       productId,
       status: LeadStatus.hidden,
     });
-    const product = await repositories.product.findById(productId);
+    const product = await findSettledProduct(productId);
 
     if (product === null) {
       return;

@@ -1,17 +1,9 @@
 "use client";
 
-import { ChevronUpDownIcon, Cog6ToothIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { ChevronUpDownIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
-import {
-  ActionHint,
-  Button,
-  ButtonIcon,
-  cn,
-  MenuItem,
-  MenuPanel,
-  useDismissable,
-} from "@huglead/ui";
+import { ActionHint, Button, cn, MenuItem, MenuPanel, useDismissable } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
 import { useOrganizations } from "../../hooks/useOrganizations";
@@ -44,15 +36,22 @@ function OrganizationSwitcherRow({
   const { ref, truncated } = useTruncatedText<HTMLAnchorElement>(organization.name);
 
   return (
-    <li className="relative shrink-0">
+    <li className="shrink-0">
       <ActionHint className="flex flex-col" hint={truncated ? organization.name : null}>
         <MenuItem
           aria-current={active ? "true" : undefined}
-          className="h-9 gap-2 py-0 pr-10 pointer-coarse:h-11"
+          className={cn(
+            "h-9 gap-2 py-0 pointer-coarse:h-11",
+            active
+              ? cn(
+                  "bg-accent font-medium text-accent-fg hover:bg-accent focus-visible:bg-accent",
+                  "focus-visible:-outline-offset-4 focus-visible:outline-accent-fg",
+                )
+              : null,
+          )}
           href={href}
           onClick={onNavigate}
           ref={ref}
-          selected={active}
         >
           <OrganizationTile
             className="size-6 text-xs"
@@ -64,18 +63,6 @@ function OrganizationSwitcherRow({
           </span>
           <OrganizationAccessChip organization={organization} />
         </MenuItem>
-      </ActionHint>
-
-      <ActionHint className="absolute inset-y-0 right-1 items-center" hint="Organization settings">
-        <ButtonIcon
-          aria-label={`${organization.name} settings`}
-          href={routes.organizationSettings(organization.slug)}
-          onClick={onNavigate}
-          prefetch={false}
-          variant="row"
-        >
-          <Cog6ToothIcon />
-        </ButtonIcon>
       </ActionHint>
     </li>
   );

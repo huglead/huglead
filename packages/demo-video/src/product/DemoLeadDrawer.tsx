@@ -3,6 +3,7 @@ import type { LeadDetailsDto } from "@huglead/shared/dtos";
 import { UiScopeProvider } from "@huglead/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { LeadPanel } from "@web/components/leads/LeadPanel";
+import { NO_NEIGHBOURS } from "@web/lib/lead-neighbours";
 import { useLayoutEffect, useState, type CSSProperties } from "react";
 import { organization, type DemoLead } from "../fixtures";
 import { createDemoQueryClient } from "./demo-query-client";
@@ -30,8 +31,11 @@ function SeededLeadPanel({ container, lead, scroll }: Readonly<SeededLeadPanelPr
       <UiScopeProvider linkPrefetch={false} portalContainer={container}>
         <LeadPanel
           leadId={lead.id}
+          neighbours={NO_NEIGHBOURS}
           onChanged={refuseInteraction}
           onClose={refuseInteraction}
+          onPickStatus={refuseInteraction}
+          onStep={refuseInteraction}
           organizationId={organization.id}
           summary={lead}
         />

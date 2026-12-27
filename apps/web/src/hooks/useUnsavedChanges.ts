@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { useStore } from "zustand";
 import {
   hasSeveralUnsavedForms,
+  hasUnfinishedSaves,
+  hasUnsavedChanges,
   isAskingToLeave,
   trackUnsavedForm,
   unsavedChangesStore,
@@ -11,6 +13,13 @@ import {
 
 export function useUnsavedChanges(isUnsaved: boolean): void {
   useEffect(() => (isUnsaved ? trackUnsavedForm() : undefined), [isUnsaved]);
+}
+
+export function useHasUnsavedEdits(): boolean {
+  return useStore(
+    unsavedChangesStore,
+    (state) => hasUnsavedChanges(state) || hasUnfinishedSaves(state),
+  );
 }
 
 export function useHasSeveralUnsavedForms(): boolean {

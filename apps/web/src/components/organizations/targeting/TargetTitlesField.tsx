@@ -1,12 +1,13 @@
-import type { TargetingForm } from "../../../hooks/useTargetingDraft";
+import type { TypedTargetingForm } from "../../../hooks/useTargetingDraft";
 import { typedFieldLimits } from "../../../lib/targeting-draft";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { ChipField } from "../../forms/ChipField";
 
-interface TargetTitlesFieldProps {
-  targeting: TargetingForm;
+interface TargetTitlesFieldProps extends AutosaveSlots {
+  targeting: TypedTargetingForm;
 }
 
-export function TargetTitlesField({ targeting }: Readonly<TargetTitlesFieldProps>) {
+export function TargetTitlesField({ targeting, ...slots }: Readonly<TargetTitlesFieldProps>) {
   const { change, isReadOnly, problemOf, setTyped, typed, values } = targeting;
 
   return (
@@ -18,10 +19,11 @@ export function TargetTitlesField({ targeting }: Readonly<TargetTitlesFieldProps
       onChange={(targetTitles) => change({ targetTitles })}
       onTextChange={(text) => setTyped("targetTitles", text)}
       placeholder="Add a job title"
-      problem={problemOf("targetTitles")}
+      problem={problemOf?.("targetTitles")}
       readOnly={isReadOnly}
       text={typed.targetTitles ?? ""}
       values={values.targetTitles}
+      {...slots}
     />
   );
 }

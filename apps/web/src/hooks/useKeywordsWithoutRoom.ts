@@ -1,32 +1,38 @@
 "use client";
 
-import { queryKeys, time } from "@huglead/shared/constants";
+import { queryKeys, targetingWait, time } from "@huglead/shared/constants";
 import type { KeywordsWithoutRoomDto, ProductDto } from "@huglead/shared/dtos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useAfterPageData } from "./useAfterPageData";
 
 const ANSWERS_AFTER_A_CHANGE = 5;
 
+const STARTING_MS = time.FIFTEEN_SECONDS;
+
 interface UseKeywordsWithoutRoomOptions {
   isLapsed: boolean;
   organizationId: string;
-  product: Pick<ProductDto, "keywords" | "status">;
+  product: ProductDto;
 }
 
 export function useKeywordsWithoutRoom({
   isLapsed,
   organizationId,
-  product: { keywords, status },
+  product,
 }: UseKeywordsWithoutRoomOptions): KeywordsWithoutRoomDto {
+  const { keywords, status } = product;
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const isAfterPageData = useAfterPageData();
-  const askedKeywords = useRef(keywords);
+  const [followed, setFollowed] = useState(keywords);
+  const changedAt = useRef<number | null>(null);
+  const isWaiting = followed !== keywords;
   const { data = [] } = useQuery<KeywordsWithoutRoomDto>({
-    enabled: isAfterPageData && !isLapsed && status === "ready" && keywords.length > 0,
+    enabled:
+      isAfterPageData && !isLapsed && status === "ready" && keywords.length > 0 && !isWaiting,
     queryFn: async () => {
       const body = await unwrapJson(
         () =>
@@ -44,19 +50,24 @@ export function useKeywordsWithoutRoom({
   });
 
   useEffect(() => {
-    if (askedKeywords.current === keywords) {
-      return;
-    }
+    const now = Date.now();
+    const queryKey = queryKeys.keywordsWithoutRoom(organizationId, keywords);
+    changedAt.current = isWaiting ? (changedAt.current ?? now) : null;
+    const longestWait = (changedAt.current ?? now) + targetingWait.LONGEST_MS - now;
+    const askAgain = setTimeout(
+      () => {
+        if (isWaiting) {
+          void queryClient.resetQueries({ queryKey });
+          setFollowed(keywords);
+        } else {
+          void queryClient.invalidateQueries({ queryKey });
+        }
+      },
+      Math.min(targetingWait.QUIET_MS, longestWait) + STARTING_MS,
+    );
 
-    const refetch = setTimeout(() => {
-      askedKeywords.current = keywords;
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.keywordsWithoutRoom(organizationId, keywords),
-      });
-    }, time.FIFTEEN_SECONDS);
+    return () => clearTimeout(askAgain);
+  }, [isWaiting, keywords, organizationId, product, queryClient]);
 
-    return () => clearTimeout(refetch);
-  }, [keywords, organizationId, queryClient]);
-
-  return data;
+  return isWaiting ? [] : data;
 }

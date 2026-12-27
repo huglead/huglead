@@ -11,6 +11,8 @@ const READY_LEAD = "Robin Vale";
 const WRITTEN_BY_HUGLEAD = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 const TEMPLATE = "Seeded product does this. How do you handle it today?";
 
+const PRESS_MS = 90;
+
 async function openMessageSettings(page: Page, slug: string): Promise<void> {
   await page.goto(routes.organizationMessages(slug));
   await expectHydrated(
@@ -38,7 +40,6 @@ test("the owner writes a template, sees what a lead gets, and finds exactly that
   const { id } = OrganizationResponseSchema.parse(await created.json()).data;
 
   const template = page.getByRole("textbox", { name: "Your template" });
-  const save = page.getByRole("button", { exact: true, name: "Save" });
   const saved = page.getByText("Saved", { exact: true });
   const main = page.getByRole("main");
   const panel = page.getByRole("dialog", { exact: true, name: READY_LEAD });
@@ -60,18 +61,17 @@ test("the owner writes a template, sees what a lead gets, and finds exactly that
       await expect(main.getByText("lead's company", { exact: false })).toBeVisible();
     });
 
-    await test.step("writes one that every lead can get, and saves it", async () => {
+    await test.step("writes one that every lead can get, which is saved on leaving it", async () => {
       await template.fill(TEMPLATE);
       await expect(main.getByText("1 of 1 unsent lead", { exact: false })).toBeVisible();
+      await expect(saved, "nothing should be saved while typing").toHaveCount(0);
+      await template.blur();
+      await expect(saved).toBeVisible();
       await expect(
         tabPanel(page, "Direct message").getByText(TEMPLATE, { exact: true }),
       ).toBeVisible();
       await openTab(page, "Public reply");
       await expect(tabPanel(page, "Public reply").getByText(reply, { exact: true })).toBeVisible();
-
-      await save.click();
-      await expect(saved).toBeVisible();
-      await expect(save, "the saved template should leave nothing to save").toBeDisabled();
     });
 
     await test.step("finds the previewed messages on the lead", async () => {
@@ -84,12 +84,20 @@ test("the owner writes a template, sees what a lead gets, and finds exactly that
     await test.step("goes back to Huglead's messages, which are still there", async () => {
       await openMessageSettings(page, slug);
       await expect(template).toHaveValue(TEMPLATE);
-      await page.getByRole("radio", { name: "AI-powered icebreaker" }).click();
-      await save.click();
+      await template.click();
+      await template.press("End");
+      await template.pressSequentially(" Half a sent");
+      await page.getByRole("radio", { name: "AI-powered icebreaker" }).click({ delay: PRESS_MS });
       await expect(saved).toBeVisible();
 
       await openLead(page, slug);
       await expect(panel.getByText(WRITTEN_BY_HUGLEAD, { exact: true })).toBeVisible();
+    });
+
+    await test.step("finds the template as it was, without the half that wasn't finished", async () => {
+      await openMessageSettings(page, slug);
+      await page.getByRole("radio", { name: "My own template" }).click();
+      await expect(template).toHaveValue(TEMPLATE);
     });
   } finally {
     await apiRequest.delete(`/api/organizations/${id}`);

@@ -6,10 +6,18 @@ import { useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
 
-export function useMessageStyle(organizationId: string) {
+interface UseMessageStyleOptions {
+  enabled?: boolean;
+}
+
+export function useMessageStyle(
+  organizationId: string,
+  { enabled = true }: UseMessageStyleOptions = {},
+) {
   const apiClient = useApiClient();
 
   return useQuery<MessageStyleDto>({
+    enabled,
     queryKey: queryKeys.messageStyle(organizationId),
     queryFn: async () => {
       const body = await unwrapJson(
@@ -22,6 +30,7 @@ export function useMessageStyle(organizationId: string) {
 
       return body.data;
     },
+    refetchOnWindowFocus: "always",
     staleTime: 0,
   });
 }

@@ -18,7 +18,11 @@ export function OrganizationWebsiteSection({
   canManage,
   organization: { id: organizationId, slug },
 }: Readonly<OrganizationWebsiteSectionProps>) {
-  const { data: product, isPending, refetch } = useOrganizationProduct(organizationId);
+  const {
+    data: product,
+    isPending,
+    refetch,
+  } = useOrganizationProduct(organizationId, { followsChanges: true });
 
   if (product === null) {
     return null;
@@ -43,7 +47,7 @@ export function OrganizationWebsiteSection({
       ) : null}
 
       {product === undefined ? null : canManage ? (
-        <OrganizationWebsiteForm organizationId={organizationId} website={product.website ?? ""} />
+        <OrganizationWebsiteForm organizationId={organizationId} product={product} />
       ) : (
         <Text className="text-row/5 wrap-anywhere">{product.website ?? "No website"}</Text>
       )}

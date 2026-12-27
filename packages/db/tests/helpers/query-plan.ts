@@ -3,7 +3,7 @@ import * as z from "zod";
 
 const QueryPlanSchema = z.array(z.object({ detail: z.string() }));
 
-export type PlannedStatement = "DELETE" | "INSERT" | "SELECT" | "UPDATE";
+export type PlannedStatement = "DELETE" | "INSERT" | "SELECT" | "UPDATE" | "WITH";
 
 interface RecordedClient {
   readonly client: PrismaClient;

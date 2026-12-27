@@ -1,6 +1,7 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { type LeadStatus, repositories } from "@huglead/db";
+import { type LeadStatus, repositories, type SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
+import { LEAD_KEYS_VERSION, leadKeysOf } from "../engine/lead-keys.js";
 import { previewConstants } from "../engine/preview/constants.js";
 import { env } from "../env.js";
 import {
@@ -17,6 +18,10 @@ const E2E_LEADS_ROUTE = "/api/e2e/organizations/:organizationId/leads";
 interface SeededLead {
   message: string;
   name: string;
+  posts: string;
+  profiles: string;
+  score: number;
+  source: SignalSource;
   status: LeadStatus;
   text: string;
 }
@@ -25,12 +30,20 @@ const SEEDED_LEADS: readonly SeededLead[] = [
   {
     message: "Hi Robin, saw you asked how to stop missing invoices. Worth a look?",
     name: "Robin Vale",
+    posts: "https://reddit.com/comments",
+    profiles: "https://reddit.com/user",
+    score: 90,
+    source: "reddit",
     status: "ready",
     text: "How do you all stop missing invoices?",
   },
   {
     message: "Hi Sam, saw you asked for a simpler way to send reminders. Worth a look?",
     name: "Sam Hollis",
+    posts: "https://www.linkedin.com/posts",
+    profiles: "https://www.linkedin.com/in",
+    score: 80,
+    source: "linkedin",
     status: "replied",
     text: "Is there a simpler way to send reminders?",
   },
@@ -58,18 +71,18 @@ async function seedProduct(organizationId: string): Promise<string> {
 async function seedLead(
   organizationId: string,
   productId: string,
-  { message, name, status, text }: SeededLead,
+  { message, name, posts, profiles, score, source, status, text }: SeededLead,
 ): Promise<void> {
   const key = crypto.randomUUID();
-  const profileUrl = `https://reddit.com/user/${key}`;
-  const { ids } = await repositories.signal.insertMissing("reddit", [
+  const profileUrl = `${profiles}/${key}`;
+  const { ids } = await repositories.signal.insertMissing(source, [
     {
       authorProfileUrl: profileUrl,
       externalId: key,
       kind: "asking",
       postedAt: new Date(),
       text,
-      url: `https://reddit.com/comments/${key}`,
+      url: `${posts}/${key}`,
     },
   ]);
 
@@ -87,7 +100,7 @@ async function seedLead(
       organizationId,
       personKey: profileUrl,
       productId,
-      topScore: 80,
+      topScore: score,
       topSignalId,
     });
     await repositories.lead.update(lead.id, {
@@ -97,6 +110,10 @@ async function seedLead(
       personId: person.id,
       status,
     });
+    await repositories.lead.saveKeys(
+      [{ id: lead.id, ...leadKeysOf({ company: null, contact: name, position: null }) }],
+      { keysAt: new Date(), keysVersion: LEAD_KEYS_VERSION },
+    );
   }
 }
 

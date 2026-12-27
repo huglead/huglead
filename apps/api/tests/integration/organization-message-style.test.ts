@@ -1,4 +1,4 @@
-import { errors, httpStatus, time } from "@huglead/shared/constants";
+import { errors, httpStatus } from "@huglead/shared/constants";
 import {
   LeadListResponseSchema,
   LeadResponseSchema,
@@ -10,7 +10,7 @@ import type { SaveMessageStyleBodySchema } from "@huglead/shared/validators";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as z from "zod";
-import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
+import { sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { serveWriter } from "../helpers/lead-writer.js";
@@ -30,13 +30,12 @@ vi.mock("../../src/lib/auth.js", () => ({
 
 const { app } = await import("../../src/app.js");
 const { prisma, repositories } = await import("@huglead/db");
-const { sendLeadsWithoutMessage } = await import("../../src/engine/leads-without-message.js");
 const { getLeadTool } = await import("../../src/engine/tools/get-lead.tool.js");
 const { getTemplatesTool } = await import("../../src/engine/tools/get-templates.tool.js");
 const { listLeadsTool } = await import("../../src/engine/tools/list-leads.tool.js");
 const { recordOutcomesTool } = await import("../../src/engine/tools/record-outcomes.tool.js");
 const { updateTemplateTool } = await import("../../src/engine/tools/update-template.tool.js");
-const { deliverDraft, seedLead, seedLeads, seedTemplates, storedLead, written } =
+const { seedLead, seedLeads, seedTemplates, storedLead, written } =
   await import("../helpers/engine-leads.js");
 const { resetEngine } = await import("../helpers/engine-source.js");
 const { endPlan, removeSeededOrganizations, seedPaidOrganization } =
@@ -183,7 +182,6 @@ describe("choosing how messages are written (integration)", () => {
       checkedLeads: 3,
       knownFor: { first_name: 1, last_name: 1, company: 1, job_title: 1, sender_name: 3 },
       unsentLeads: 3,
-      unwrittenLeads: 1,
     });
   });
 
@@ -340,87 +338,50 @@ describe("choosing how messages are written (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
-  it("sends only the leads that still owe a message to the writer, best first and paced", async () => {
+  it("starts no draft when Huglead writes again, and leaves each lead as it is", async () => {
     await useTemplate(PLAIN);
-    const outdated = await seedReady({ lead: { topScore: 90 } });
-    const unwritten = await seedReady({ lead: { messages: {}, topScore: 80 } });
-    await seedReady({ lead: { messages: { reply: written(REPLY, null, 2) }, topScore: 99 } });
-    await seedReady({ lead: { messages: {}, status: "contacted" } });
-    await prisma.messageTemplate.updateMany({
-      where: { channel: "reply", productId: product.id },
-      data: { version: 2 },
-    });
+    const leads = [await seedReady(), await seedReady({ lead: { messages: {} } })];
 
-    await expect(save({ mode: "ai" })).resolves.toMatchObject({ unsentLeads: 2 });
+    await expect(save({ mode: "ai" })).resolves.toMatchObject({ mode: "ai", unsentLeads: 2 });
 
-    expect(sentJobs).toEqual([
-      { type: "lead.draft", leadId: outdated.id },
-      { type: "lead.draft", leadId: unwritten.id },
-    ]);
-    expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([0, 6]);
-    await expect(storedLead(outdated.id)).resolves.toMatchObject({ status: "ready" });
-    await expect(storedLead(unwritten.id)).resolves.toMatchObject({ status: "new" });
-
-    await save({ mode: "ai" });
-    expect(sentJobs).toHaveLength(2);
+    expect(sentJobs).toEqual([]);
+    for (const lead of leads) {
+      await expect(storedLead(lead.id)).resolves.toEqual(lead);
+    }
   });
 
-  it("queues every message that is out of date, however many there are", async () => {
-    await useTemplate(PLAIN);
-    await seedLeads(product, 130, "ready");
-    await prisma.lead.updateMany({
-      where: { productId: product.id },
-      data: { messages: { reply: written(REPLY) } },
-    });
-    await prisma.messageTemplate.updateMany({
-      where: { channel: "reply", productId: product.id },
-      data: { version: 2 },
-    });
-
-    await expect(save({ mode: "ai" })).resolves.toMatchObject({ unwrittenLeads: 130 });
-
-    expect(sentJobs).toHaveLength(130);
-    expect(Math.max(...sentJobs.map((job) => jobDelays.get(job) ?? 0))).toBe(129 * 6);
-  });
-
-  it("counts every unsent lead, and queues at most a hundred of them at once", async () => {
+  it("counts the leads it checked", async () => {
     await useTemplate(PLAIN);
     await seedLeads(product, 130, "ready");
 
-    await expect(readStyle()).resolves.toMatchObject({ checkedLeads: 130, unwrittenLeads: 130 });
+    await expect(readStyle()).resolves.toMatchObject({ checkedLeads: 130, unsentLeads: 130 });
     await expect(preview(PLAIN)).resolves.toMatchObject({ reachedLeads: 130 });
-    await save({ mode: "ai" });
-
-    expect(sentJobs).toHaveLength(100);
   });
 
-  it("makes a new lead ready without the writer, and the sweep leaves it alone", async () => {
+  it("starts no draft for an opened lead that gets the template", async () => {
     await useTemplate(PLAIN);
-    const longAgo = new Date(Date.now() - time.ONE_DAY);
-    const lead = await seedReady({
-      lead: { channel: null, messages: {}, status: "new", statusChangedAt: longAgo },
-    });
+    const lead = await seedReady({ lead: { channel: null, messages: {} } });
 
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
-    await expect(deliverDraft(lead.id)).resolves.toBe("acknowledged");
-    await sendLeadsWithoutMessage(new Date(Date.now() + time.ONE_DAY));
+    const opened = await web(organization.member, "POST", pathOf(`/leads/${lead.id}/opened`), {});
 
-    expect(await drawer(lead.id)).toMatchObject({
+    expect(LeadResponseSchema.parse(await opened.json()).data).toMatchObject({
+      draft: null,
       messages: [
         { channel: "direct", text: PLAIN },
         { channel: "reply", text: PLAIN },
       ],
-      status: "ready",
     });
-    const events = await repositories.leadEvent.listByLeadId(lead.id);
-    expect(events.map(({ type }) => type)).toEqual(["ready"]);
     expect(sentJobs).toEqual([]);
   });
 
   it("takes a lead back to ready when marking it as sent is undone", async () => {
     await useTemplate(PLAIN);
-    const lead = await seedReady({ lead: { messages: {}, status: "new" } });
-    await deliverDraft(lead.id);
+    const lead = await seedReady({ lead: { messages: {} } });
+    await repositories.leadEvent.append({
+      leadId: lead.id,
+      organizationId: lead.organizationId,
+      type: "ready",
+    });
 
     await expect(markSent(lead.id, "direct")).resolves.toMatchObject({
       messages: [{ channel: "direct", sent: true, text: PLAIN }, { channel: "reply" }],

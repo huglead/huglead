@@ -3,6 +3,8 @@ import * as z from "zod";
 import { OptionalTextSchema } from "../vendors/vendor-answer.js";
 import type { NewSignal } from "./adapter.js";
 
+const SMALLEST_PICTURE = /_normal(\.\w+)$/;
+
 const PostIdSchema = z.string().regex(/^\d+$/);
 
 export const OptionalPostIdSchema = PostIdSchema.nullable().catch(null);
@@ -15,6 +17,9 @@ export const xPostFields = {
     .transform((handle) => handle.replace("@", "")),
   name: OptionalTextSchema,
   bio: OptionalTextSchema,
+  avatarUrl: OptionalTextSchema.transform(
+    (url) => url?.replace(SMALLEST_PICTURE, "_200x200$1") ?? null,
+  ),
   text: z.string().trim().min(1),
   parentId: OptionalPostIdSchema,
   parentHandle: OptionalTextSchema,
@@ -25,6 +30,7 @@ export interface XPost {
   handle: string;
   name: string | null;
   bio: string | null;
+  avatarUrl: string | null;
   text: string;
   parentId: string | null;
   parentHandle: string | null;
@@ -47,7 +53,7 @@ export function isNewerPost(id: string, than: string | null): boolean {
 }
 
 export function toXSignal(
-  { bio, handle, id, name, parentId, postedAt, text }: XPost,
+  { avatarUrl, bio, handle, id, name, parentId, postedAt, text }: XPost,
   kind: SignalKind,
 ): NewSignal {
   const authorProfileUrl = `https://x.com/${handle}`;
@@ -60,6 +66,7 @@ export function toXSignal(
     authorHandle: handle,
     authorProfileUrl,
     authorHeadline: bio,
+    authorAvatarUrl: avatarUrl,
     companyName: null,
     companyDomain: null,
     text,

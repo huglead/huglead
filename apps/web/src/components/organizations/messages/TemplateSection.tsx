@@ -1,19 +1,13 @@
 "use client";
 
 import type { MessageStyleDto } from "@huglead/shared/dtos";
-import type { SaveMessageStyleBody } from "@huglead/shared/validators";
 import { cn } from "@huglead/ui";
 import { useState } from "react";
-import { useController, type Control } from "react-hook-form";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { useMessagePreview } from "../../../hooks/useMessagePreview";
+import type { MessageStyleForm } from "../../../hooks/useMessageStyleForm";
 import { isMissing } from "../../../lib/api-response";
-import {
-  templateCoverage,
-  templateFieldProblem,
-  writtenSubject,
-  type MessageStyleFormValues,
-} from "../../../lib/message-style";
+import { templateCoverage, templateFieldProblem, writtenSubject } from "../../../lib/message-style";
 import type { ProductSection } from "../product/ProductSettingsPage";
 import { TemplateEditor } from "./TemplateEditor";
 import { TemplatePreview } from "./TemplatePreview";
@@ -21,27 +15,24 @@ import { TemplatePreview } from "./TemplatePreview";
 const PREVIEW_DELAY_MS = 300;
 
 interface TemplateSectionProps extends Omit<ProductSection, "product"> {
-  control: Control<MessageStyleFormValues, unknown, SaveMessageStyleBody>;
+  form: MessageStyleForm;
   style: MessageStyleDto;
 }
 
 export function TemplateSection({
   canManage,
-  control,
+  form,
   isLapsed,
   organizationId,
   style,
 }: Readonly<TemplateSectionProps>) {
   const [leadId, setLeadId] = useState<string | null>(null);
-  const { field, fieldState } = useController({ control, name: "text" });
-  const { field: subjectField, fieldState: subjectState } = useController({
-    control,
-    name: "subject",
-  });
-  const subject = useDebouncedValue(subjectField.value, PREVIEW_DELAY_MS);
-  const text = useDebouncedValue(field.value, PREVIEW_DELAY_MS).trim();
+  const { isProblemShown, template } = form;
+  const subject = useDebouncedValue(template.subject, PREVIEW_DELAY_MS);
+  const text = useDebouncedValue(template.text, PREVIEW_DELAY_MS).trim();
   const subjectProblem = templateFieldProblem("subject", { subject, text });
-  const textProblem = text === "" ? null : templateFieldProblem("text", { subject, text });
+  const textProblem =
+    text === "" && !isProblemShown ? null : templateFieldProblem("text", { subject, text });
   const problem = textProblem ?? subjectProblem;
   const isReady = canManage && !isLapsed && text !== "" && problem === null;
   const { data, error, refetch } = useMessagePreview({
@@ -71,11 +62,10 @@ export function TemplateSection({
       <TemplateEditor
         canManage={canManage}
         coverage={preview === undefined ? null : templateCoverage(preview, style.unsentLeads)}
-        error={fieldState.error?.message ?? textProblem ?? undefined}
-        field={field}
+        form={form}
         style={style}
-        subjectError={subjectState.error?.message ?? subjectProblem ?? undefined}
-        subjectField={subjectField}
+        subjectProblem={subjectProblem}
+        textProblem={textProblem}
       />
       {canManage ? (
         <TemplatePreview

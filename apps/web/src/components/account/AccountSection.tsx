@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 interface AccountSectionProps {
   children: ReactNode;
   description?: ReactNode;
+  status?: ReactNode;
   title: string;
   wide?: boolean;
 }
@@ -11,6 +12,7 @@ interface AccountSectionProps {
 export function AccountSection({
   children,
   description,
+  status,
   title,
   wide = false,
 }: Readonly<AccountSectionProps>) {
@@ -22,9 +24,12 @@ export function AccountSection({
       )}
     >
       <div className="flex flex-col gap-0.75 sm:gap-1">
-        <Subheading className="text-base/5.5 font-semibold sm:text-prose/5.5" level={5}>
-          {title}
-        </Subheading>
+        <div className="flex items-center gap-3">
+          <Subheading className="text-base/5.5 font-semibold sm:text-prose/5.5" level={5}>
+            {title}
+          </Subheading>
+          {status}
+        </div>
         {description === undefined ? null : <Text className="text-fg-muted">{description}</Text>}
       </div>
 

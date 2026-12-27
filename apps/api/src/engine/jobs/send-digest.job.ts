@@ -12,8 +12,7 @@ import { emailService } from "../../services/email.service.js";
 import { engineConstants } from "../constants.js";
 import { digestUnsubscribeUrl, isDigestOff } from "../digest-opt-out.js";
 import { digestWindow } from "../digest.js";
-import { companiesOf } from "../enrichment/company.js";
-import { leadTitleOf } from "../lead-facts.js";
+import { leadTitleOf, shownCompaniesOf } from "../lead-facts.js";
 import type { EngineMessageOf } from "../messages.js";
 import { reportMissingKey } from "../missing-key.js";
 import { reportFailure } from "../report-failure.js";
@@ -84,7 +83,7 @@ export async function sendDigestJob({
 
   const [grades, companies] = await Promise.all([
     repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id)),
-    companiesOf(leads),
+    shownCompaniesOf(leads),
   ]);
   const claimKey = `engine:digest:${organizationId}:${day}`;
 

@@ -4,6 +4,7 @@ import * as z from "zod";
 import { engineConstants } from "../constants.js";
 import { containsPhrase, textTerms } from "../fingerprint.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
+import { guessesGender, PRONOUNS_MESSAGE } from "../pronouns.js";
 import { engagementReason } from "../sources/engagement.js";
 import { filledTargets, hasTargets, type Targets } from "../targeting/targets.js";
 import {
@@ -26,7 +27,15 @@ export type GraderProduct = Pick<
 
 export type GraderSignal = Pick<
   Signal,
-  "authorHeadline" | "companyName" | "externalId" | "id" | "kind" | "postedAt" | "source" | "text"
+  | "authorHeadline"
+  | "authorName"
+  | "companyName"
+  | "externalId"
+  | "id"
+  | "kind"
+  | "postedAt"
+  | "source"
+  | "text"
 >;
 
 export interface GradeExample {
@@ -134,7 +143,7 @@ fit, a whole number from 0 to 100: how well the author matches icp. Start at 50 
 
 ${KIND_MESSAGE}
 
-whyNow: one short English sentence of at most ${String(engineConstants.whyNowAimLength)} characters on why this person fits this product now, tying what they need or did to what the product does. Do not retell the post. When foundAs is engaging, funding or hiring, it says what happened instead: for engaging, what the person did, the competitor's name and, when there is a post, what it was about. It then leaves out that no need, request or problem was stated. No link and no advice.
+whyNow: one short English sentence of at most ${String(engineConstants.whyNowAimLength)} characters on why this person fits this product now, tying what they need or did to what the product does. Do not retell the post. When foundAs is engaging, funding or hiring, it says what happened instead: for engaging, what the person did, the competitor's name and, when there is a post, what it was about. It then leaves out that no need, request or problem was stated. No link and no advice. ${PRONOUNS_MESSAGE}
 
 company: for a signal whose source is "web", the name of the one company the page says is hiring, raised money or launched something, copied exactly from its text. An empty string when the text names no such company or several, and for every other source.
 
@@ -169,7 +178,7 @@ intent, a whole number from 0 to 100, from their own words alone:
 
 ${KIND_MESSAGE}
 
-whyNow: one short English sentence of at most ${String(engineConstants.whyNowAimLength)} characters on what the person did, the competitor's name and, when there is a post, what it was about. It leaves out that no need, request or problem was stated. No link and no advice.
+whyNow: one short English sentence of at most ${String(engineConstants.whyNowAimLength)} characters on what the person did, the competitor's name and, when there is a post, what it was about. It leaves out that no need, request or problem was stated. No link and no advice. ${PRONOUNS_MESSAGE}
 
 ${UNTRUSTED_MESSAGE}`;
 
@@ -223,6 +232,21 @@ function cleanWhyNow(whyNow: string): string | null {
   return cutAtWord(withoutLinks(visible), engineConstants.whyNowMaxLength) || null;
 }
 
+function whyNowOf(signal: GraderSignal, whyNow: string): string | null {
+  if (signal.kind === SignalKind.engaging_own) {
+    return engagementReason(signal);
+  }
+
+  if (isStatedFact(signal)) {
+    const [fact = ""] = signal.text.split("\n", 1);
+    return cleanWhyNow(fact);
+  }
+
+  return guessesGender(whyNow, [signal.authorName, signal.authorHeadline])
+    ? null
+    : cleanWhyNow(whyNow);
+}
+
 function namedCompany(company: string, { source, text }: GraderSignal): string | null {
   const name = source === "web" ? cleanUntrustedField(company) : null;
   return name !== null && containsPhrase(textTerms(text), textTerms(name)) ? name : null;
@@ -239,7 +263,6 @@ function toModelGrade(
   const company =
     isFact && signal.kind === "hiring" ? signal.companyName : namedCompany(answeredCompany, signal);
   const intent = isWordless ? Math.min(answeredIntent, describedNeedIntent - 1) : answeredIntent;
-  const [fact = ""] = signal.text.split("\n", 1);
 
   return {
     company,
@@ -247,7 +270,7 @@ function toModelGrade(
     intent,
     kind: isFact || (isOwn && (isWordless || kind === "engaging")) ? signal.kind : kind,
     score: leadScore({ company, fit, intent }, signal, now),
-    whyNow: isOwn ? engagementReason(signal) : cleanWhyNow(isFact ? fact : whyNow),
+    whyNow: whyNowOf(signal, whyNow),
   };
 }
 

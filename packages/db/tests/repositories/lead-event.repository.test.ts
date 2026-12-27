@@ -43,4 +43,28 @@ describe("LeadEventRepository on D1", () => {
     await expect(events.listByLeadId("l_1")).resolves.toMatchObject([{ type: "note" }]);
     await expect(events.listByLeadId("l_2")).resolves.toHaveLength(1);
   });
+
+  it("deletes only the given kinds of events, and only of one lead", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1");
+    await seedLead(d1.client, "l_1", OWNER);
+    await seedLead(d1.client, "l_2", OWNER);
+    const events = new LeadEventRepository(d1.client);
+
+    for (const leadId of ["l_1", "l_2"]) {
+      for (const [day, type] of (["contacted", "replied", "meeting", "won"] as const).entries()) {
+        const createdAt = new Date(Date.UTC(2026, 5, day + 1));
+        await events.append({ organizationId: "t_1", leadId, type, createdAt });
+      }
+    }
+
+    await events.deleteByTypes("l_1", ["meeting", "won"]);
+    await events.deleteByTypes("l_2", []);
+
+    await expect(events.listByLeadId("l_1")).resolves.toMatchObject([
+      { type: "contacted" },
+      { type: "replied" },
+    ]);
+    await expect(events.listByLeadId("l_2")).resolves.toHaveLength(4);
+  });
 });

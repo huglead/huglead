@@ -1,19 +1,15 @@
-import type { Company, Person, Signal, UnsentLead } from "@huglead/db";
+import type { Company, Signal, UnsentLead } from "@huglead/db";
 import type { TemplateVariable } from "@huglead/shared/constants";
 import { containsLink } from "@huglead/shared/utils";
-import { knownCompanyOf } from "../enrichment/company.js";
 import { textTerms } from "../fingerprint.js";
-import { statedJobTitle } from "../grading/headline-jobs.js";
-import { personNameOf } from "../person-name.js";
+import { type ContactLead, isSomeoneElse, shownCompanyOf, shownRoleOf } from "../lead-facts.js";
+import { type PersonName, personNameOf } from "../person-name.js";
 import { isLinkedInPerson } from "../person.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
 
-type KnownPerson = NonNullable<UnsentLead["person"]>;
 type KnownSignal = NonNullable<UnsentLead["topSignal"]>;
 
-export interface TemplateLead {
-  person: Pick<Person, keyof KnownPerson> | null;
-  personKey: string;
+export interface TemplateLead extends ContactLead {
   topSignal: Pick<Signal, keyof KnownSignal> | null;
 }
 
@@ -65,16 +61,16 @@ export function plainValue(value: string | null | undefined): string | null {
   return isPlain ? text : null;
 }
 
-function nameIn({ person, personKey, topSignal }: TemplateLead) {
-  return personNameOf(
-    isLinkedInPerson(person?.profileUrl ?? personKey)
-      ? (person?.name ?? topSignal?.authorName)
-      : null,
-  );
+function addressedNameOf(lead: TemplateLead): PersonName {
+  const { contactPerson, editedName, person, personKey, topSignal } = lead;
+  const isOwnNameReal = isLinkedInPerson(person?.profileUrl ?? personKey) && !isSomeoneElse(lead);
+  const ownName = isOwnNameReal ? (person?.name ?? topSignal?.authorName) : null;
+
+  return personNameOf(editedName ?? contactPerson?.name ?? ownName);
 }
 
 function companyIn(lead: TemplateLead, company: Pick<Company, "name"> | undefined): string | null {
-  const name = plainValue(knownCompanyOf(lead).name ?? company?.name);
+  const name = plainValue(shownCompanyOf(lead).name ?? company?.name);
   return name === null || NO_COMPANY.has(textTerms(name).join(" ")) ? null : name;
 }
 
@@ -83,16 +79,13 @@ export function templateValuesOf(
   company: Pick<Company, "name"> | undefined,
   senderName: string | null,
 ): TemplateValues {
-  const { first, last } = nameIn(lead);
+  const { first, last } = addressedNameOf(lead);
 
   return {
     first_name: plainValue(first),
     last_name: plainValue(last),
     company: companyIn(lead, company),
-    job_title:
-      lead.person?.role == null
-        ? plainValue(statedJobTitle(lead.topSignal?.authorHeadline ?? null))
-        : plainValue(lead.person.role),
+    job_title: plainValue(shownRoleOf(lead, company)),
     sender_name: plainValue(senderName),
   };
 }

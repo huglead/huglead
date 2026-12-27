@@ -1,12 +1,15 @@
 import type { MessageStyleDto } from "@huglead/shared/dtos";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
-  isStyleChanged,
+  isBlankTemplate,
+  knownShare,
   MessageStyleFormSchema,
-  styleSaveHint,
+  savedStyle,
+  savedTemplate,
+  styleInfo,
   templateCoverage,
   templateFieldProblem,
-  toMessageStyleFormValues,
 } from "../../src/lib/message-style";
 
 const AI_STYLE: MessageStyleDto = {
@@ -17,29 +20,35 @@ const AI_STYLE: MessageStyleDto = {
   checkedLeads: 40,
   knownFor: { first_name: 2, last_name: 2, company: 0, job_title: 1, sender_name: 40 },
   unsentLeads: 40,
-  unwrittenLeads: 0,
 };
 const REACH = { checkedLeads: 40, missing: [], reachedLeads: 40, tooLongLeads: 0 };
 
-describe("the message style form", () => {
-  it("starts from what is saved", () => {
-    expect(toMessageStyleFormValues(AI_STYLE)).toStrictEqual({
-      mode: "ai",
-      subject: "",
-      text: "",
-    });
+describe("what is saved", () => {
+  it("is the choice alone while Huglead writes, though a template is kept", () => {
+    const kept = { ...AI_STYLE, subject: "A question", text: "Hi {first_name}" };
 
-    const saved = { mode: "template", subject: "A question", text: "Hi {first_name}" } as const;
-    expect(toMessageStyleFormValues({ ...AI_STYLE, ...saved })).toStrictEqual(saved);
+    expect(savedStyle(kept)).toStrictEqual({ mode: "ai" });
+    expect(savedTemplate(kept)).toStrictEqual({ subject: "A question", text: "Hi {first_name}" });
+    expect(savedTemplate(AI_STYLE)).toStrictEqual({ subject: "", text: "" });
   });
 
-  it("sends the text only with the template, so an unfinished one never blocks the AI choice", () => {
-    expect(
-      MessageStyleFormSchema.parse({ mode: "ai", subject: "{", text: "Hi {oops" }),
-    ).toStrictEqual({ mode: "ai" });
+  it("is the choice with the subject and the text while a template is used", () => {
+    const template = { mode: "template", subject: null, text: "Hi {first_name}" } as const;
+
+    expect(savedStyle({ ...AI_STYLE, ...template })).toStrictEqual(template);
+    expect(savedStyle({ ...AI_STYLE, mode: "template" })).toStrictEqual({ ...template, text: "" });
+  });
+});
+
+describe("MessageStyleFormSchema", () => {
+  it("saves no spaces around the words, and no subject without any", () => {
     expect(
       MessageStyleFormSchema.parse({ mode: "template", subject: " ", text: " Hi " }),
     ).toStrictEqual({ mode: "template", subject: null, text: "Hi" });
+    expect(
+      MessageStyleFormSchema.parse({ mode: "template", subject: null, text: "Hi" }),
+    ).toStrictEqual({ mode: "template", subject: null, text: "Hi" });
+    expect(MessageStyleFormSchema.parse({ mode: "ai" })).toStrictEqual({ mode: "ai" });
   });
 
   it("puts a problem on the field that has it", () => {
@@ -51,24 +60,15 @@ describe("the message style form", () => {
 
     expect(error?.issues.map(({ path }) => path).toSorted()).toStrictEqual([["subject"], ["text"]]);
   });
+});
 
+describe("isBlankTemplate", () => {
   it.each([
-    ["another choice", { mode: "template", subject: "", text: "" }, true],
-    [
-      "text typed and left behind for the AI choice",
-      { mode: "ai", subject: "Hi", text: "Hi" },
-      false,
-    ],
-  ] as const)("knows whether %s is a change", (_case, typed, isChanged) => {
-    expect(isStyleChanged({ mode: "ai", subject: "", text: "" }, typed)).toBe(isChanged);
-  });
-
-  it("counts other words as a change of the template, and spaces around them as none", () => {
-    const saved = { mode: "template", subject: "", text: "Hi" } as const;
-
-    expect(isStyleChanged(saved, { ...saved, text: "Hey" })).toBe(true);
-    expect(isStyleChanged(saved, { ...saved, subject: "Hey" })).toBe(true);
-    expect(isStyleChanged(saved, { ...saved, subject: " ", text: " Hi " })).toBe(false);
+    [{ subject: " ", text: "\n" }, true],
+    [{ subject: "Hi", text: "" }, false],
+    [{ subject: "", text: "Hi" }, false],
+  ])("calls %j blank: %s", (template, isBlank) => {
+    expect(isBlankTemplate(template)).toBe(isBlank);
   });
 });
 
@@ -133,30 +133,48 @@ describe("templateCoverage", () => {
   });
 });
 
-describe("styleSaveHint", () => {
-  const hint = (mode: MessageStyleDto["mode"], unsentLeads: number, unwrittenLeads = 0) =>
-    styleSaveHint({ unsentLeads, unwrittenLeads }, mode);
-
+describe("styleInfo", () => {
   it("says how many messages the template changes, and that sent ones stay", () => {
-    expect(hint("template", 40)).toMatch(/40 unsent leads.*marked as sent stay/u);
-    expect(hint("template", 1)).toContain("1 unsent lead right away");
+    expect(styleInfo({ mode: "template", unsentLeads: 144 })).toBe(
+      "What you write here changes the message of 144 unsent leads right away. Messages you marked as sent stay as they are.",
+    );
+    expect(styleInfo({ mode: "template", unsentLeads: 1 })).toContain("of 1 unsent lead right");
   });
 
-  it("says how many messages Huglead writes and how many come back", () => {
-    const mixed = hint("ai", 40, 6);
-
-    expect(mixed).toMatch(/writes a message for 6 unsent leads, about 10 a minute/u);
-    expect(mixed).toMatch(/34 unsent leads go back/u);
-    expect(mixed).toMatch(/marked as sent stay/u);
+  it("says what switching to a template would change", () => {
+    expect(styleInfo({ mode: "ai", unsentLeads: 144 })).toBe(
+      "Huglead writes each message when you open the lead. If you switch to your own template, it changes the message of 144 unsent leads right away. Messages you marked as sent stay as they are.",
+    );
   });
 
-  it("promises no new writing when every message exists, and no return when none does", () => {
-    expect(hint("ai", 1)).toMatch(/^1 unsent lead goes back/u);
-    expect(hint("ai", 3, 3)).not.toContain("back");
+  it.each(["ai", "template"] as const)("speaks of new leads while none is unsent (%s)", (mode) => {
+    expect(styleInfo({ mode, unsentLeads: 0 })).toBe(
+      "Every new lead gets the message you choose here.",
+    );
+  });
+});
+
+describe("knownShare", () => {
+  it.each([
+    [84, 144, "58%"],
+    [144, 144, "100%"],
+    [499, 500, "99%"],
+    [1, 500, "under 1%"],
+    [5, 500, "1%"],
+    [0, 500, "0%"],
+  ])("shows %i of %i as %s", (known, checked, share) => {
+    expect(knownShare(known, checked)).toBe(share);
   });
 
-  it("speaks of new leads while there are none to change", () => {
-    expect(hint("template", 0)).toMatch(/every new lead/iu);
-    expect(hint("ai", 0)).toMatch(/every new lead/iu);
+  it("says 100% only when it is known for all, and 0% only when it is known for none", () => {
+    fc.assert(
+      fc.property(fc.integer({ max: 500, min: 1 }), fc.nat(), (checked, seed) => {
+        const known = seed % (checked + 1);
+        const share = knownShare(known, checked);
+
+        expect(share === "100%").toBe(known === checked);
+        expect(share === "0%").toBe(known === 0);
+      }),
+    );
   });
 });

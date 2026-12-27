@@ -285,6 +285,21 @@ describe("the daily email on D1 (integration)", () => {
     ]);
   });
 
+  it("calls a lead by the name its organization typed", async () => {
+    const owner = await seedOwner();
+    const product = await seedOwnedProduct("orbit", owner.id);
+    await seedLead(product, { editedName: "Robin Typed", person: "robin_7" });
+
+    await deliver([product.organizationId]);
+
+    expect(leadRows(await onlyEmail())).toEqual([
+      "1 new lead for orbit",
+      "Robin Typed",
+      "On the web",
+      await leadsButton(product),
+    ]);
+  });
+
   it("tries a failed send again, delivers it once, and keeps the address out of the report", async () => {
     const owner = await seedOwner();
     const product = await seedOwnedProduct("orbit", owner.id);

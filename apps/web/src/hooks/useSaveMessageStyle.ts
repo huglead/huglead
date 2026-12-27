@@ -19,7 +19,7 @@ export function useSaveMessageStyle(organizationId: string) {
             json: style,
             param: { organizationId },
           }),
-        "Failed to save the message settings",
+        "Couldn't save your changes. Please try again.",
       );
 
       return body.data;
@@ -32,5 +32,6 @@ export function useSaveMessageStyle(organizationId: string) {
       queryClient.removeQueries({ queryKey: queryKeys.leadDetails(organizationId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.leadLists(organizationId) });
     },
+    scope: { id: `message-style:${organizationId}` },
   });
 }

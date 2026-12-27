@@ -13,6 +13,7 @@ import {
 } from "../../src/engine/preview/resume-paid-work.js";
 import { profileConstants } from "../../src/engine/profile/constants.js";
 import type { SignalSources } from "../../src/engine/sources/registry.js";
+import { env } from "../../src/env.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
@@ -23,6 +24,8 @@ import {
   answerModel,
   answerScrape,
   deliverBuildJobs,
+  deliverJobs,
+  takeJobs,
 } from "../helpers/engine-profile.js";
 import {
   deliverGradeJobs,
@@ -32,8 +35,15 @@ import {
   pollResult,
   resetEngine,
 } from "../helpers/engine-source.js";
-import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
+import {
+  answerLinkedIn,
+  LINKEDIN_URL,
+  PEOPLE_ENRICH_URL,
+  REDDIT_URL,
+  X_URL,
+} from "../helpers/person-lookups.js";
 import {
   costRows,
   endWhenStartedAgo,
@@ -41,6 +51,7 @@ import {
   seedUnpaid,
   subscribePaying,
 } from "../helpers/preview.js";
+import { SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -130,6 +141,7 @@ function answerProfile(): Request[] {
 beforeEach(async () => {
   sentJobs.length = 0;
   mockReportError.mockReset();
+  env.TREG_TOKEN = undefined;
   installFetchRoutes();
   await resetEngine();
 });
@@ -433,6 +445,115 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     expect(sentJobs).toEqual([{ type: "lead.enrich", leadId }]);
     await expect(stored(product)).resolves.toMatchObject({ status: "ready" });
+  });
+
+  it.each([
+    ["for free", 1, { "X-Credits-Used": "0" }, null],
+    ["for free after a paid lookup found nothing", 0, { "X-Credits-Used": "0" }, new Date()],
+    ["at an unknown cost", 0, undefined, null],
+  ])(
+    "after a preview found nobody %s, two paying organizations look the profile up %i times",
+    async (_case, paidLookups, headers, enrichedAt) => {
+      env.TREG_TOKEN = "treg-test-token";
+      const searches = answerFetch(PEOPLE_ENRICH_URL, () =>
+        Response.json({ match: { status: "not_found" } }, { headers }),
+      );
+      const profiles = answerLinkedIn({
+        currentPosition: [{ position: "Founder" }],
+        experience: [],
+        firstName: "Robin",
+        lastName: "Orbit",
+      });
+      await prisma.person.create({ data: { enrichedAt, profileUrl: LINKEDIN_URL } });
+      const seeds = await Promise.all(
+        ["first", "second"].map(async () => {
+          const product = await seedUnpaid({ previewEndsAt: previewTimes.searching() });
+          const lead = await seedLead(product, {
+            lead: { personKey: LINKEDIN_URL },
+            signal: { authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
+          });
+          return { lead, product };
+        }),
+      );
+      const enrichInTurn = async () => {
+        for (const { lead } of seeds) {
+          await deliverJobs([{ type: "lead.enrich", leadId: lead.id }]);
+        }
+      };
+
+      await enrichInTurn();
+
+      expect([searches.length, profiles.length]).toEqual([1, 0]);
+      for (const { product } of seeds) {
+        await subscribePaying(product.organizationId);
+      }
+
+      await enrichInTurn();
+
+      expect([searches.length, profiles.length]).toEqual([1, paidLookups]);
+      await expect(prisma.person.findMany()).resolves.toMatchObject([
+        paidLookups === 1
+          ? { name: "Robin Orbit", role: "Founder" }
+          : { enrichedAt: enrichedAt ?? expect.any(Date), name: null, role: null },
+      ]);
+      await expect(prisma.lead.findMany({ select: { status: true } })).resolves.toEqual([
+        { status: "ready" },
+        { status: "ready" },
+      ]);
+    },
+  );
+
+  it("pays for nobody again whose lookup in the preview was charged", async () => {
+    const product = await seedUnpaid({ previewEndsAt: previewTimes.searching() });
+    const lookups = answerFetch(PEOPLE_ENRICH_URL, () =>
+      Response.json({ match: { status: "not_found" } }, { headers: { "X-Credits-Used": "20" } }),
+    );
+    const photos = answerFetch(SCRAPE_URL, () =>
+      Response.json(
+        { parsed: { success: true, data: { user: {} } } },
+        { headers: { "X-Credits-Used": "1" } },
+      ),
+    );
+    const leadIds = [];
+
+    for (const [source, profileUrl] of [
+      ["linkedin", LINKEDIN_URL],
+      ["x", X_URL],
+      ["reddit", REDDIT_URL],
+    ] as const) {
+      const signal = { authorName: "Robin Orbit", authorProfileUrl: profileUrl, source };
+      const { id } = await seedLead(product, { lead: { personKey: profileUrl }, signal });
+      leadIds.push(id);
+    }
+
+    await deliverJobs(leadIds.map((leadId) => ({ type: "lead.enrich", leadId })));
+    expect(lookups).toHaveLength(2);
+    expect(photos).toHaveLength(1);
+    await subscribePaying(product.organizationId);
+    sentJobs.length = 0;
+    answerProfile();
+    await resumePaidWork(product.organizationId);
+    await deliverBuildJobs({
+      "profile.build": async () => (message) => buildProfileJob(message, memorySource().sources),
+    });
+    const spent = await costRows(product.id);
+    const jobs = takeJobs("lead.enrich");
+    expect(jobs).toHaveLength(3);
+    sentJobs.length = 0;
+    env.TREG_TOKEN = "treg-test-token";
+    const profiles = answerLinkedIn(null);
+
+    await deliverJobs(jobs);
+
+    expect(lookups).toHaveLength(2);
+    expect(profiles).toEqual([]);
+    await expect(costRows(product.id)).resolves.toEqual(spent);
+    expect(sentJobs).toEqual([]);
+    await expect(prisma.lead.findMany({ select: { status: true } })).resolves.toEqual([
+      { status: "ready" },
+      { status: "ready" },
+      { status: "ready" },
+    ]);
   });
 
   it.each([

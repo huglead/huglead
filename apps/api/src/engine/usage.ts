@@ -12,6 +12,7 @@ export interface ProviderUsageInput {
 export type RecordUsage = (usage: ProviderUsageInput) => Promise<void>;
 
 export interface UsageContext {
+  leadId?: string;
   productId?: string;
   queryId?: string;
 }
@@ -21,9 +22,9 @@ export interface UsageCollector {
   total: () => ProviderUsageInput;
 }
 
-export function usageRecorder({ productId, queryId }: UsageContext): RecordUsage {
+export function usageRecorder({ leadId, productId, queryId }: UsageContext): RecordUsage {
   return async ({ provider, operation, units, costMicros, reservation }) => {
-    const row = { provider, operation, units, costMicros, productId, queryId };
+    const row = { provider, operation, units, costMicros, leadId, productId, queryId };
 
     try {
       if (reservation !== undefined) {

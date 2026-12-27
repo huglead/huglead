@@ -8,6 +8,7 @@ import {
   type WriterDraft,
   type WrittenMessages,
 } from "../src/engine/drafting/write-messages.js";
+import { NOTHING_TYPED } from "../src/engine/lead-facts.js";
 import { templateOrDefault } from "../src/engine/profile/message-templates.js";
 import { env } from "../src/env.js";
 import {
@@ -42,8 +43,6 @@ const {
   replyMaxLength,
   unaddressedDirectMaxLength,
   untemplatedMaxLength,
-  writerTimeoutMs,
-  writerTries,
 } = draftingConstants;
 
 function taskFor(channel: MessageChannel, maxLength: number): MessageTask {
@@ -85,11 +84,11 @@ function toSample(
         whyNow: null,
       },
       lead: {
-        person: {
-          company: signal.companyName,
-          name: signal.source === "web" ? null : "Robin Example",
-          role: null,
-        },
+        ...NOTHING_TYPED,
+        contactPerson: null,
+        editedName: signal.source === "web" ? null : "Robin Example",
+        person: null,
+        personKey: `signal:${signal.id}`,
         topSignal: {
           ...signal,
           authorName: null,
@@ -113,13 +112,9 @@ function toSample(
 
 async function draftSample(sample: Sample): Promise<DraftedSample> {
   const spent = { calls: 0, costMicros: 0 };
-  const written = await writeMessages(sample.draft, {
-    recordUsage: async ({ costMicros }) => {
-      spent.calls += 1;
-      spent.costMicros += costMicros;
-    },
-    timeoutMs: writerTimeoutMs,
-    tries: writerTries,
+  const written = await writeMessages(sample.draft, async ({ costMicros }) => {
+    spent.calls += 1;
+    spent.costMicros += costMicros;
   });
 
   return { ...sample, ...spent, written };

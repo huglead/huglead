@@ -190,7 +190,7 @@ function isQuotedFrom(note: readonly string[], text: string | null | undefined):
 }
 
 export function founderNotes(rejected: readonly LeadWithContext[]): string[] {
-  return rejected.flatMap(({ person, rejectionReason, topSignal }) => {
+  return rejected.flatMap(({ contactPerson, person, rejectionReason, topSignal }) => {
     const note = cleanUntrustedField(rejectionReason?.replace(LINKS, ""));
     const terms = noteTerms(note);
     const theirWords = [
@@ -198,10 +198,12 @@ export function founderNotes(rejected: readonly LeadWithContext[]): string[] {
       topSignal?.authorName,
       topSignal?.authorHeadline,
       topSignal?.companyName,
-      person?.name,
-      person?.role,
-      person?.company,
-      person?.location,
+      ...[person, contactPerson].flatMap((known) => [
+        known?.name,
+        known?.role,
+        known?.company,
+        known?.location,
+      ]),
     ];
 
     return note === null || theirWords.some((text) => isQuotedFrom(terms, text)) ? [] : [note];

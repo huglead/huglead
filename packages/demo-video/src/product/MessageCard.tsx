@@ -1,3 +1,4 @@
+import { DocumentDuplicateIcon } from "@heroicons/react/24/outline";
 import type { LeadMessageDto } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import { MessageBubble } from "@web/components/leads/MessageBubble";
@@ -19,6 +20,7 @@ export function CopyButton({ copied = false, press = 0 }: Readonly<CopyButtonPro
   return (
     <div className="w-24" style={pressStyle(press)}>
       <Button className="w-24" doneLabel="Copied" holdDone status={done ? "success" : "idle"}>
+        <DocumentDuplicateIcon aria-hidden="true" />
         Copy
       </Button>
     </div>

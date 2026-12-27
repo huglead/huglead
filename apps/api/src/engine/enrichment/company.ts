@@ -16,19 +16,21 @@ import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { organizationPlanService } from "../../services/organization-plan.service.js";
 import { engineConstants } from "../constants.js";
-import { competitorDomain, hashOf, textTerms } from "../fingerprint.js";
+import { competitorDomain, hashOf } from "../fingerprint.js";
 import { statedEmployer } from "../grading/headline-jobs.js";
 import { reportMissingKey } from "../missing-key.js";
+import { isLinkedInPerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPagesFor, companySearchMaxMicros } from "../profile/company-search.js";
 import { companyPageUrl } from "../profile/competitors.js";
 import { reservedTreg } from "../reserved-treg.js";
 import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
-import { cleanUntrustedField } from "../untrusted-text.js";
+import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { COST_MICROS_PER_USD, type TregClient, tregClient } from "../vendors/treg.js";
 import { OptionalTextSchema } from "../vendors/vendor-answer.js";
+import { ownDomainOf, sharesName } from "./company-identity.js";
 
 interface KnownCompany {
   domain: string | null;
@@ -45,6 +47,7 @@ interface NamedEmployer {
 
 interface PaidLookup {
   attempt: Pick<SignalQuery, "id" | "nextRunAt">;
+  leadId: string;
   maxCostMicros: number;
   productId: string;
   reservation: string;
@@ -53,7 +56,7 @@ interface PaidLookup {
 export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | "settled";
 
 interface LeadCompanyFields {
-  person: Pick<Person, "company" | "companyId"> | null;
+  person: Pick<Person, "company" | "companyId" | "headline"> | null;
   personKey: string;
   topSignal: Pick<
     Signal,
@@ -64,21 +67,6 @@ interface LeadCompanyFields {
 export const COMPANY_CLAIM_MS = time.FIVE_MINUTES;
 
 const ENDPOINT = "treg.companies.enrich";
-const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
-  "and",
-  "co",
-  "company",
-  "corp",
-  "corporation",
-  "gmbh",
-  "group",
-  "inc",
-  "limited",
-  "llc",
-  "ltd",
-  "of",
-  "the",
-]);
 
 const CompanyAnswerSchema = z.object({
   output: z.object({
@@ -100,7 +88,14 @@ const CompanyAnswerSchema = z.object({
 
 type CompanyAnswer = z.infer<typeof CompanyAnswerSchema>["output"];
 
-export function knownCompanyOf({ person, personKey, topSignal }: LeadCompanyFields): KnownCompany {
+export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyFields): string | null {
+  const stored = isLinkedInPerson(personKey) ? person?.headline : null;
+  return stored ?? topSignal?.authorHeadline ?? null;
+}
+
+export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
+  const { person, personKey, topSignal } = lead;
+
   if (topSignal?.kind === SignalKind.job_change) {
     const domain = competitorDomain(topSignal.companyDomain ?? "");
 
@@ -115,22 +110,8 @@ export function knownCompanyOf({ person, personKey, topSignal }: LeadCompanyFiel
     domain: null,
     id: person?.companyId ?? null,
     linkedinUrl: companyPageUrl(hiringPage) ?? companyPageUrl(personKey),
-    name:
-      person?.company ??
-      topSignal?.companyName ??
-      statedEmployer(topSignal?.authorHeadline ?? null),
+    name: person?.company ?? topSignal?.companyName ?? statedEmployer(jobHeadlineOf(lead)),
   };
-}
-
-function nameWords(name: string): string[] {
-  return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
-}
-
-function sharesName({ name }: Company, knownName: string | null): boolean {
-  const known = new Set(nameWords(knownName ?? ""));
-  const words = nameWords(name ?? "");
-
-  return known.size === 0 || words.length === 0 || words.some((word) => known.has(word));
 }
 
 export async function companiesOf(
@@ -152,7 +133,7 @@ export async function companiesOf(
           (candidate) => linkedinUrl !== null && candidate.linkedinUrl === linkedinUrl,
         );
 
-      return company !== undefined && sharesName(company, name) ? [[leadId, company]] : [];
+      return company !== undefined && sharesName(company.name, name) ? [[leadId, company]] : [];
     }),
   );
 }
@@ -186,7 +167,7 @@ function isAbout(company: Company, answer: CompanyAnswer): boolean {
 function toFacts(answer: CompanyAnswer): CompanyFacts {
   return {
     country: cleanUntrustedField(answer.country),
-    description: cleanUntrustedField(answer.description),
+    description: cleanUntrustedDescription(answer.description),
     industry: cleanUntrustedField(answer.industry),
     location: cleanUntrustedField(answer.location),
     name: cleanUntrustedField(answer.name),
@@ -208,22 +189,31 @@ async function usableAnswer<T>(company: Company, ask: () => Promise<T>): Promise
   }
 }
 
-async function lookupClient({ productId, ...call }: PaidLookup): Promise<TregClient | null> {
+async function lookupClient({
+  leadId,
+  productId,
+  ...call
+}: PaidLookup): Promise<TregClient | null> {
   return currentUnpaidRun() === undefined
     ? reservedTreg({
         ...call,
         calls: 1,
+        leadId,
         monthlyMaxMicros: engineConstants.companyLookup.monthlyMaxMicros,
         operation: ENDPOINT,
         productId,
       })
-    : tregClient(call.attempt, usageRecorder({ productId }));
+    : tregClient(call.attempt, usageRecorder({ leadId, productId }));
 }
 
-async function askAbout(company: Company, productId: string): Promise<void> {
+async function askAbout(
+  company: Company,
+  { id: leadId, productId }: LeadWithContext,
+): Promise<void> {
   const { maxCostMicros } = engineConstants.companyLookup;
   const treg = await lookupClient({
     attempt: { id: company.id, nextRunAt: company.createdAt },
+    leadId,
     maxCostMicros,
     productId,
     reservation: `company:${company.id}:${productId}`,
@@ -251,7 +241,7 @@ async function askAbout(company: Company, productId: string): Promise<void> {
   const isFound = output !== null && output.name !== null && isAbout(company, output);
 
   await repositories.company.saveLookup(company.id, {
-    domain: isFound ? answeredDomain(output) : null,
+    domain: isFound ? ownDomainOf({ domain: answeredDomain(output), name: output.name }) : null,
     enrichedAt: new Date(),
     facts: isFound ? toFacts(output) : null,
     linkedinUrl: isFound ? companyPageUrl(output.linkedin_url) : null,
@@ -272,12 +262,13 @@ export function namedEmployerOf(lead: LeadWithContext): NamedEmployer | null {
 }
 
 async function companyNamed(
-  { productId }: LeadWithContext,
+  { id: leadId, productId }: LeadWithContext,
   { id, name, profileUrl }: NamedEmployer,
 ): Promise<Company | null> {
   const day = Math.floor(Date.now() / time.ONE_DAY);
   const treg = await lookupClient({
     attempt: { id, nextRunAt: new Date(day * time.ONE_DAY) },
+    leadId,
     maxCostMicros: companySearchMaxMicros,
     productId,
     reservation: `company-name:${id}:${String(day)}`,
@@ -325,13 +316,13 @@ async function inTurnFor(
   }
 }
 
-async function lookUpFacts(company: Company | null, productId: string): Promise<CompanyLookup> {
+async function lookUpFacts(company: Company | null, lead: LeadWithContext): Promise<CompanyLookup> {
   if (company === null || company.enrichedAt !== null) {
     return "settled";
   }
 
   return inTurnFor(`engine:company:${company.id}`, "asked_by_another_lead", async () => {
-    await askAbout(company, productId);
+    await askAbout(company, lead);
     return "settled";
   });
 }
@@ -358,8 +349,8 @@ export async function lookUpCompany(lead: LeadWithContext): Promise<CompanyLooku
   }
 
   return employer === null
-    ? lookUpFacts(stored, lead.productId)
+    ? lookUpFacts(stored, lead)
     : inTurnFor(`engine:company-name:${employer.id}`, "named_by_another_lead", async () =>
-        lookUpFacts(await companyNamed(lead, employer), lead.productId),
+        lookUpFacts(await companyNamed(lead, employer), lead),
       );
 }

@@ -21,7 +21,7 @@ import {
   env as workerEnv,
 } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
-import { deliverDraft, type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
+import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
 import { RETRIED } from "../helpers/engine-poll.js";
 import { answerModel, deliverJobs } from "../helpers/engine-profile.js";
 import {
@@ -35,7 +35,6 @@ import {
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
-import { serveWriter, writes } from "../helpers/lead-writer.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
 import { NO_TARGETS } from "../helpers/targets.js";
 
@@ -148,13 +147,12 @@ function enrichJobs(): Array<EngineMessageOf<"lead.enrich">> {
   return sentJobs.filter((job) => job.type === "lead.enrich");
 }
 
-function drafts(): string[] {
-  return sentJobs.flatMap((job) => (job.type === "lead.draft" ? [job.leadId] : []));
+function lookedUpAgain(): string[] {
+  return enrichJobs().map(({ leadId }) => leadId);
 }
 
 beforeEach(async () => {
   env.TREG_TOKEN = "treg-test-token";
-  env.OPENROUTER_API_KEY = "openrouter-test-key";
   installFetchRoutes();
   await resetEngine();
   await prisma.company.deleteMany();
@@ -243,14 +241,14 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
       company: { name: "Tern", country: "FR", location: null },
     },
     { what: "only the title is another one", person: { role: "Nurse" } },
-  ])("keeps a lead and writes its message when $what", async ({ company, person }) => {
+  ])("makes a lead ready, without a draft, when $what", async ({ company, person }) => {
     const { id } = await seedAtOrbit({ person });
     answerCompany(company);
 
     await enrich(id);
 
-    await expect(statusOf(id)).resolves.toBe("new");
-    expect(drafts()).toEqual([id]);
+    await expect(statusOf(id)).resolves.toBe("ready");
+    expect(sentJobs).toEqual([]);
   });
 
   it("hides nothing for a product without targets, not even an excluded company", async () => {
@@ -267,8 +265,7 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
 
     await enrich(id);
 
-    await expect(statusOf(id)).resolves.toBe("new");
-    expect(drafts()).toEqual([id]);
+    await expect(statusOf(id)).resolves.toBe("ready");
   });
 
   it("goes by the targeting as it is when the company is known, not as it was before", async () => {
@@ -280,11 +277,10 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
 
     await enrich(kept);
 
-    await expect(statusOf(kept)).resolves.toBe("new");
-    expect(drafts()).toEqual([kept]);
+    await expect(statusOf(kept)).resolves.toBe("ready");
   });
 
-  it("writes one message when the targeting changes at the moment the lead is hidden", async () => {
+  it("makes a lead ready when the targeting changes at the moment it is hidden", async () => {
     const { id } = await seedAtOrbit();
     answerCompany({ country: "FR", location: null });
     onceHidden(async () => {
@@ -292,14 +288,13 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     });
 
     await enrich(id);
-    expect(drafts()).toEqual([id]);
     await applyChange();
 
-    await expect(statusOf(id)).resolves.toBe("new");
-    expect(drafts()).toEqual([id]);
+    await expect(statusOf(id)).resolves.toBe("ready");
+    expect(sentJobs).toEqual([]);
   });
 
-  it("writes one message when the change itself brings the lead back first", async () => {
+  it("looks a lead up once more when the change itself brings it back first", async () => {
     const { id } = await seedAtOrbit();
     answerCompany({ country: "FR", location: null });
     onceHidden(async () => {
@@ -310,7 +305,7 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     await enrich(id);
 
     await expect(statusOf(id)).resolves.toBe("new");
-    expect(drafts()).toEqual([id]);
+    expect(lookedUpAgain()).toEqual([id]);
   });
 
   it("leaves a lead alone that the founder decided on, or that is gone, during the lookup", async () => {
@@ -329,13 +324,12 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     await expect(prisma.lead.count()).resolves.toBe(1);
   });
 
-  it("does nothing more for a hidden lead when its messages are delivered again", async () => {
+  it("does nothing more for a hidden lead when its job is delivered again", async () => {
     const { id } = await seedAtOrbit();
     const lookups = answerCompany({ country: "FR", location: null });
     await enrich(id);
 
     await expect(enrich(id)).resolves.toBe("acknowledged");
-    await expect(deliver({ type: "lead.draft", leadId: id })).resolves.toBe("acknowledged");
 
     await expect(storedLead(id)).resolves.toMatchObject({ status: "hidden", messages: {} });
     expect(lookups).toHaveLength(1);
@@ -358,7 +352,7 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     await expect(prisma.lead.findMany({ select: { id: true, status: true } })).resolves.toEqual([
       { id, status: "hidden" },
     ]);
-    expect(drafts()).toEqual([]);
+    expect(lookedUpAgain()).toEqual([]);
   });
 });
 
@@ -394,15 +388,14 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
   it("waits for the answer instead of deciding without it", async () => {
     const answer = () => Response.json({ output: ORBIT, raw: {} });
     const { first, lookups, second } = await enrichDuringLookup(answer);
+    await expect(statusOf(first.id)).resolves.toBe("ready");
     await expect(statusOf(second.id)).resolves.toBe("new");
-    expect(drafts()).toEqual([first.id]);
 
     await deliverWaiting();
 
     expect(lookups).toHaveLength(1);
-    await expect(statusOf(second.id)).resolves.toBe("new");
-    expect(drafts()).toEqual([first.id, second.id]);
-    expect(enrichJobs()).toEqual([]);
+    await expect(statusOf(second.id)).resolves.toBe("ready");
+    expect(sentJobs).toEqual([]);
   });
 
   it("writes no message for a lead whose company turns out to be another kind", async () => {
@@ -424,7 +417,7 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
     await deliverWaiting();
 
     expect(lookups).toHaveLength(2);
-    await expect(statusOf(first.id)).resolves.toBe("new");
+    await expect(statusOf(first.id)).resolves.toBe("ready");
     await expect(statusOf(second.id)).resolves.toBe("hidden");
     expect(enrichJobs()).toEqual([]);
   });
@@ -443,8 +436,7 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
 
     expect(waits).toBe(6);
     expect(lookups).toEqual([]);
-    await expect(statusOf(id)).resolves.toBe("new");
-    expect(drafts()).toEqual([id]);
+    await expect(statusOf(id)).resolves.toBe("ready");
   });
 
   it("does not start counting again when it waits for the person in between", async () => {
@@ -466,10 +458,8 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
     );
 
     expect(lookups).toHaveLength(1);
-    expect(sentJobs).toEqual([
-      { type: "lead.draft", leadId: second.id },
-      { type: "lead.draft", leadId: first.id },
-    ]);
+    await expect(statusOf(first.id)).resolves.toBe("ready");
+    await expect(statusOf(second.id)).resolves.toBe("ready");
   });
 });
 
@@ -603,22 +593,11 @@ describe("paying after a preview that hid leads on D1 (integration)", () => {
     await expect(build(unpaid)).resolves.toEqual(["acknowledged"]);
 
     expect(lookups).toEqual([]);
-    expect(
-      enrichJobs()
-        .map(({ leadId }) => leadId)
-        .toSorted(),
-    ).toEqual(leadIds.toSorted());
+    expect(lookedUpAgain().toSorted()).toEqual(leadIds.toSorted());
     await deliverJobs(enrichJobs());
     expect(lookups.toSorted()).toEqual([DOMAIN, "other.example"]);
     await expect(statusOf(abroad)).resolves.toBe("hidden");
-    expect(drafts()).toEqual([home]);
-
-    serveWriter(writes([{ channel: "reply", text: "A fixed reminder date per invoice helps." }]));
-    await deliverDraft(home);
-    await expect(storedLead(home)).resolves.toMatchObject({
-      status: "ready",
-      messages: { reply: { text: "A fixed reminder date per invoice helps." } },
-    });
+    await expect(statusOf(home)).resolves.toBe("ready");
   });
 
   it("queues one job per lead when the build is delivered again", async () => {
@@ -643,11 +622,7 @@ describe("paying after a preview that hid leads on D1 (integration)", () => {
     await expect(build(unpaid)).resolves.toEqual(["acknowledged"]);
     await expect(build(unpaid)).resolves.toEqual(["acknowledged"]);
 
-    expect(
-      enrichJobs()
-        .map(({ leadId }) => leadId)
-        .toSorted(),
-    ).toEqual([...leadIds, waiting].toSorted());
+    expect(lookedUpAgain().toSorted()).toEqual([...leadIds, waiting].toSorted());
   });
 });
 
@@ -677,31 +652,34 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
         targetTitles: [],
       },
     },
-  ])("brings a lead back once its $what fits, with stored facts and one message", async (row) => {
-    await change({ exclusions: ["Tern"] });
-    const { id } = await seedHidden(row.company);
-    const { id: other } = await seedHidden({ country: "JP", size: "5001-10000" });
-    const clearsAll = row.what === "whole targeting";
+  ])(
+    "brings a lead back once its $what fits, with stored facts and one more lookup",
+    async (row) => {
+      await change({ exclusions: ["Tern"] });
+      const { id } = await seedHidden(row.company);
+      const { id: other } = await seedHidden({ country: "JP", size: "5001-10000" });
+      const clearsAll = row.what === "whole targeting";
 
-    await applyChange();
-    await expect(statusOf(id)).resolves.toBe("hidden");
-    await change(row.change);
-    await applyChange();
-    await applyChange();
+      await applyChange();
+      await expect(statusOf(id)).resolves.toBe("hidden");
+      await change(row.change);
+      await applyChange();
+      await applyChange();
 
-    await expect(statusOf(id)).resolves.toBe("new");
-    await expect(statusOf(other)).resolves.toBe(clearsAll ? "new" : "hidden");
-    expect(drafts().toSorted()).toEqual((clearsAll ? [id, other] : [id]).toSorted());
-    await expect(prisma.providerUsage.count()).resolves.toBe(0);
-  });
+      await expect(statusOf(id)).resolves.toBe("new");
+      await expect(statusOf(other)).resolves.toBe(clearsAll ? "new" : "hidden");
+      expect(lookedUpAgain().toSorted()).toEqual((clearsAll ? [id, other] : [id]).toSorted());
+      await expect(prisma.providerUsage.count()).resolves.toBe(0);
+    },
+  );
 
-  it("queues one message per lead when two changes are handled at the same moment", async () => {
+  it("looks each lead up once when two changes are handled at the same moment", async () => {
     const leads = [await seedHidden({ country: "FR" }), await seedHidden({ country: "FR" })];
     await change({ targetLocations: ["France"] });
 
     await Promise.all([applyChange(), applyChange(), applyChange()]);
 
-    expect(drafts().toSorted()).toEqual(leads.map(({ id }) => id).toSorted());
+    expect(lookedUpAgain().toSorted()).toEqual(leads.map(({ id }) => id).toSorted());
   });
 
   it("checks every hidden lead, however many there are, and those of no other product", async () => {
@@ -740,8 +718,8 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
     await expect(
       prisma.lead.count({ where: { productId: other.id, status: "hidden" } }),
     ).resolves.toBe(1);
-    expect(new Set(drafts()).size).toBe(count);
-    expect(drafts()).toHaveLength(count);
+    expect(new Set(lookedUpAgain()).size).toBe(count);
+    expect(lookedUpAgain()).toHaveLength(count);
   });
 
   it("never hides a lead that is already shown", async () => {
@@ -753,7 +731,7 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
     await expect(statusOf(id)).resolves.toBe("ready");
   });
 
-  it("hides the lead again and retries when its message cannot be queued", async () => {
+  it("hides the lead again and retries when its lookup cannot be queued", async () => {
     const { id } = await seedHidden({ country: "FR" });
     await change({ targetLocations: ["France"] });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -764,7 +742,7 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
     expect(sentJobs).toEqual([]);
 
     await expect(applyChange()).resolves.toBe("acknowledged");
-    expect(drafts()).toEqual([id]);
+    expect(lookedUpAgain()).toEqual([id]);
   });
 
   it("does nothing for a product that is gone, or that goes while its leads are checked", async () => {

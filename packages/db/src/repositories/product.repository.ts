@@ -45,8 +45,20 @@ export type ProductCreate = Pick<
   "description" | "name" | "onboardingStep" | "organizationId" | "status"
 > & { id: string; url: string | null };
 
-export type ProductUpdate = Omit<Prisma.ProductUncheckedUpdateManyInput, keyof ProductJsonColumns> &
-  Partial<Omit<ProductJsonColumns, "trackedEvents">> & { trackedEvents?: BuyingEvent[] };
+export type ProductUpdate = Omit<
+  Prisma.ProductUncheckedUpdateManyInput,
+  keyof ProductJsonColumns | "version"
+> &
+  Partial<ProductJsonColumns>;
+
+const columnsOutsideVersion: ReadonlySet<string> = new Set<keyof ProductUpdate>([
+  "keywordSuggestions",
+  "messageMode",
+  "onboardingStep",
+  "previewEndsAt",
+  "status",
+  "updatedAt",
+]);
 
 const CompetitorsSchema = z.array(ProductCompetitorSchema);
 const TrackedEventsSchema = z.array(BuyingEventSchema).nullable();
@@ -87,8 +99,14 @@ function toProduct(row: ProductRow): Product {
   };
 }
 
+function isNewVersion(data: ProductUpdate): boolean {
+  return Object.entries(data).some(
+    ([column, value]) => value !== undefined && !columnsOutsideVersion.has(column),
+  );
+}
+
 function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInput {
-  const { competitors, ownAccounts } = data;
+  const { competitors, ownAccounts, trackedEvents } = data;
   const lists: Partial<Record<StringListColumn, string[]>> = {};
 
   for (const column of stringListColumns) {
@@ -102,6 +120,8 @@ function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInp
     ...(competitors === undefined ? {} : { competitors: decodeCompetitors(competitors) }),
     ...(ownAccounts === undefined ? {} : { ownAccounts: decodeOwnAccounts(ownAccounts) }),
     ...lists,
+    trackedEvents: trackedEvents === null ? Prisma.DbNull : trackedEvents,
+    ...(isNewVersion(data) ? { version: { increment: 1 } } : {}),
   };
 }
 
@@ -273,22 +293,20 @@ export class ProductRepository {
     id: string,
     messageMode: MessageMode,
     tx: ProductRepositoryParams = this.prisma,
-  ): Promise<boolean> {
-    const changed = await tx.$executeRaw(Prisma.sql`
-      UPDATE "product" SET "messageMode" = ${messageMode}
-      WHERE "id" = ${id} AND "messageMode" <> ${messageMode}
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "product" SET "messageMode" = ${messageMode} WHERE "id" = ${id}
     `);
-
-    return changed > 0;
   }
 
   public async updateIfUnchanged(
     { id, updatedAt }: Pick<Product, "id" | "updatedAt">,
     data: ProductUpdate,
+    version?: number,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
     const [row] = await tx.product.updateManyAndReturn({
-      where: { id, updatedAt },
+      where: { id, updatedAt, version },
       data: {
         ...toUpdateData(data),
         updatedAt: new Date(Math.max(Date.now(), updatedAt.getTime() + 1)),
@@ -301,10 +319,11 @@ export class ProductRepository {
   public async saveProgress(
     { id, updatedAt }: Pick<Product, "id" | "updatedAt">,
     data: ProductUpdate,
+    version?: number,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const rows = await tx.product.updateManyAndReturn({
-      where: { id, updatedAt },
+      where: { id, updatedAt, version },
       data: { ...toUpdateData(data), updatedAt },
     });
 

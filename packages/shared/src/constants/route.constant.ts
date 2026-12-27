@@ -53,6 +53,7 @@ export const routes = {
   organizationConnect: (organizationSlug: string) => `/${organizationSlug}/connect`,
   organizationGoals: (organizationSlug: string) => `/${organizationSlug}/settings/goals`,
   organizationHome: (organizationSlug: string) => `/${organizationSlug}`,
+  organizationKeywords: (organizationSlug: string) => `/${organizationSlug}/settings/keywords`,
   organizationMembers: (organizationSlug: string) => `/${organizationSlug}/settings/members`,
   organizationMessages: (organizationSlug: string) => `/${organizationSlug}/settings/messages`,
   organizationPath: (organizationSlug: string, segments: readonly string[]) =>

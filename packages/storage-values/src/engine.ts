@@ -185,3 +185,12 @@ export type LeadMessage = z.infer<typeof LeadMessageSchema>;
 
 export const LeadMessagesSchema = z.partialRecord(MessageChannelSchema, LeadMessageSchema);
 export type LeadMessages = z.infer<typeof LeadMessagesSchema>;
+
+export const ContactSearchesSchema = z.record(
+  z.string(),
+  z.object({
+    at: z.iso.datetime(),
+    personId: z.string().nullable(),
+  }),
+);
+export type ContactSearches = z.infer<typeof ContactSearchesSchema>;

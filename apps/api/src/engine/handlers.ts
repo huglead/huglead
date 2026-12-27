@@ -15,12 +15,16 @@ export const jobHandlers: JobHandlers = {
   "searches.replan": async () => (await import("./jobs/replan-searches.job.js")).replanSearchesJob,
   "events.plan": async () => (await import("./jobs/plan-events.job.js")).planEventsJob,
   "accounts.sync": async () => (await import("./jobs/sync-accounts.job.js")).syncAccountsJob,
+  "targeting.settle": async () =>
+    (await import("./jobs/settle-targeting.job.js")).settleTargetingJob,
   "targeting.apply": async () => (await import("./jobs/apply-targeting.job.js")).applyTargetingJob,
   "query.poll": async () => (await import("./jobs/run-query.job.js")).pollQueryJob,
   "query.collect": async () => (await import("./jobs/run-query.job.js")).collectQueryJob,
   "signals.grade": async () => (await import("./jobs/grade-signals.job.js")).gradeSignalsJob,
   "lead.enrich": async () => (await import("./jobs/enrich-lead.job.js")).enrichLeadJob,
   "lead.draft": async () => (await import("./jobs/draft-lead.job.js")).draftLeadJob,
+  "lead.contact": async () => (await import("./jobs/lead-contact.job.js")).leadContactJob,
+  "company.brand": async () => (await import("./jobs/company-brand.job.js")).companyBrandJob,
   "rejection.changed": async () =>
     (await import("./jobs/rejection-changed.job.js")).rejectionChangedJob,
   "digest.send": async () => (await import("./jobs/send-digest.job.js")).sendDigestJob,

@@ -3,13 +3,16 @@
 import { productLimits, type TemplateVariable } from "@huglead/shared/constants";
 import type { MessageStyleDto } from "@huglead/shared/dtos";
 import { templateToken } from "@huglead/shared/utils";
-import { Input, LabeledField, Text, Textarea } from "@huglead/ui";
+import { InfoHint, Input, LabeledField, Text, Textarea } from "@huglead/ui";
 import { useRef } from "react";
-import type { ControllerRenderProps } from "react-hook-form";
-import type { MessageStyleFormValues, TemplateCoverage } from "../../../lib/message-style";
-import { OptionalLabel } from "../../forms/OptionalLabel";
+import type { MessageStyleForm } from "../../../hooks/useMessageStyleForm";
+import type { TemplateCoverage, TemplateDraft } from "../../../lib/message-style";
+import { savesOnEnter } from "../../forms/AutosaveField";
+import { AutosaveRetry } from "../../forms/AutosaveRetry";
+import { AutosaveStatus } from "../../forms/AutosaveStatus";
 import { Note } from "../../Note";
 import { InsertVariableMenu } from "./InsertVariableMenu";
+import { TemplateHelp } from "./TemplateHelp";
 
 const SUBJECT_ID = "message-subject";
 const TEXT_ID = "message-template";
@@ -18,25 +21,23 @@ const { MAX_LENGTH, SUBJECT_MAX_LENGTH } = productLimits.messageTemplate;
 interface TemplateEditorProps {
   canManage: boolean;
   coverage: TemplateCoverage | null;
-  error: string | undefined;
-  field: ControllerRenderProps<MessageStyleFormValues, "text">;
+  form: MessageStyleForm;
   style: MessageStyleDto;
-  subjectError: string | undefined;
-  subjectField: ControllerRenderProps<MessageStyleFormValues, "subject">;
+  subjectProblem: string | null;
+  textProblem: string | null;
 }
 
 export function TemplateEditor({
   canManage,
   coverage,
-  error,
-  field,
+  form: { autosave, changeTemplate, saveOf, template },
   style,
-  subjectError,
-  subjectField,
+  subjectProblem,
+  textProblem,
 }: Readonly<TemplateEditorProps>) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
-  const lastFocused = useRef<"subject" | "text" | null>(null);
+  const lastFocused = useRef<keyof TemplateDraft | null>(null);
 
   const insert = (variable: TemplateVariable) => {
     const isSubject = lastFocused.current === "subject";
@@ -50,70 +51,74 @@ export function TemplateEditor({
 
       input.focus();
       input.setRangeText(templateToken(variable), start, end, "end");
-      (isSubject ? subjectField : field).onChange(input.value);
+      changeTemplate({ [isSubject ? "subject" : "text"]: input.value });
     }
   };
 
+  const rememberFocus = (field: keyof TemplateDraft) => {
+    lastFocused.current = field;
+  };
+
+  const subjectSave = saveOf("subject");
+  const textSave = saveOf("text");
+
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-3" {...autosave.area}>
       <LabeledField
-        error={subjectError}
+        error={subjectProblem ?? subjectSave.error ?? undefined}
+        errorAction={<AutosaveRetry autosave={subjectSave} fieldRef={subjectRef} />}
         htmlFor={SUBJECT_ID}
-        label={<OptionalLabel>Email subject</OptionalLabel>}
+        info={
+          <InfoHint about="Email subject">
+            If a detail in it is unknown, the email has no subject.
+          </InfoHint>
+        }
+        label="Email subject"
+        status={<AutosaveStatus status={subjectSave.status} />}
       >
         <Input
           id={SUBJECT_ID}
           maxLength={SUBJECT_MAX_LENGTH}
-          name={subjectField.name}
-          onBlur={subjectField.onBlur}
-          onChange={subjectField.onChange}
-          onFocus={() => {
-            lastFocused.current = "subject";
-          }}
+          onChange={(event) => changeTemplate({ subject: event.target.value })}
+          onFocus={() => rememberFocus("subject")}
+          onKeyDown={savesOnEnter(autosave)}
           placeholder="Late payments at {company}"
-          ref={(input) => {
-            subjectRef.current = input;
-            subjectField.ref(input);
-          }}
-          value={subjectField.value}
+          ref={subjectRef}
+          value={template.subject}
         />
-        <Text className="text-dense/4.5 text-fg-muted">
-          If a detail in it is unknown, the email has no subject.
-        </Text>
       </LabeledField>
 
-      <LabeledField error={error} htmlFor={TEXT_ID} label="Your template">
+      <LabeledField
+        error={textProblem ?? textSave.error ?? undefined}
+        errorAction={<AutosaveRetry autosave={textSave} fieldRef={textareaRef} />}
+        htmlFor={TEXT_ID}
+        info={canManage ? <TemplateHelp /> : undefined}
+        label="Your template"
+        required
+        status={<AutosaveStatus status={textSave.status} />}
+      >
         <Textarea
+          aria-required
           id={TEXT_ID}
           maxLength={MAX_LENGTH}
-          name={field.name}
-          onBlur={field.onBlur}
-          onChange={field.onChange}
-          onFocus={() => {
-            lastFocused.current = "text";
-          }}
+          onChange={(event) => changeTemplate({ text: event.target.value })}
+          onFocus={() => rememberFocus("text")}
           placeholder="Hey, saw your post about this. How are you handling it today?"
-          ref={(textarea) => {
-            textareaRef.current = textarea;
-            field.ref(textarea);
-          }}
+          ref={textareaRef}
           rows={9}
-          value={field.value}
+          value={template.text}
         />
       </LabeledField>
 
-      <div className="flex items-center justify-between gap-3">
+      <div
+        className="flex items-center justify-between gap-3"
+        onMouseDown={(event) => event.preventDefault()}
+      >
         {canManage ? <InsertVariableMenu onInsert={insert} style={style} /> : null}
         <Text className="ml-auto text-dense/4.5 text-fg-muted tabular-nums">
-          {field.value.length} / {MAX_LENGTH}
+          {template.text.length} / {MAX_LENGTH}
         </Text>
       </div>
-
-      {canManage ? (
-        <Text className="text-dense/4.5 text-fg-muted">
-          Write {"{first_name|there}"} to say “there” when the first name is unknown.
-        </Text>
-      ) : null}
 
       {coverage === null ? null : <TemplateCoverageNote coverage={coverage} />}
     </div>

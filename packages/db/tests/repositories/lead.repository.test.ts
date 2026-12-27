@@ -1,11 +1,22 @@
-import type { LeadMessage, LeadMessages } from "@huglead/storage-values";
+import {
+  LeadStatusSchema,
+  SignalSourceSchema,
+  type LeadMessage,
+  type LeadMessages,
+} from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import fc from "fast-check";
 import assert from "node:assert/strict";
 import { beforeEach, describe, expect, it } from "vitest";
 import { D1_MAX_BOUND_PARAMETERS } from "../../src/d1-columns.js";
-import { LeadRepository, type LeadUpsert } from "../../src/repositories/lead.repository.js";
 import {
+  LeadRepository,
+  type LeadPageInput,
+  type LeadUpsert,
+  type MessageRecipient,
+} from "../../src/repositories/lead.repository.js";
+import {
+  pick,
   seedLead,
   seedOrganization,
   seedPerson,
@@ -13,6 +24,7 @@ import {
   seedSignal,
   seedSubscription,
 } from "../helpers/d1-fixtures.js";
+import { readPlans } from "../helpers/query-plan.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
@@ -50,6 +62,10 @@ async function seedOwnLead(
   data: Partial<Prisma.LeadUncheckedCreateInput> = {},
 ): Promise<void> {
   await seedLead(d1.client, id, OWNER, data);
+}
+
+function writtenFor(id: string, recipient: Partial<MessageRecipient> = {}): MessageRecipient {
+  return { contactPersonId: null, editedName: null, id, personId: null, ...recipient };
 }
 
 function idsOf(rows: readonly { id: string }[]): string[] {
@@ -156,10 +172,21 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     const hidden = { personKey: ADA, status: "hidden", statusChangedAt: LONG_AGO } as const;
     await seedOwnLead("l_1", { ...hidden, topScore: 75, topSignalId: "s_1" });
 
+    await leads().saveKeys([{ id: "l_1", companyKey: null, contactKey: "ada", searchKey: "ada" }], {
+      keysAt: LONG_AGO,
+      keysVersion: 1,
+    });
+
     await leads().upsertForPerson({ ...FOUND, topScore: 90, topSignalId: "s_2" });
     const { lead } = await leads().upsertForPerson({ ...FOUND, topScore: 89 });
 
-    expect(lead).toMatchObject({ ...hidden, id: "l_1", topScore: 90, topSignalId: "s_2" });
+    expect(lead).toMatchObject({
+      ...hidden,
+      id: "l_1",
+      keysAt: null,
+      topScore: 90,
+      topSignalId: "s_2",
+    });
   });
 });
 
@@ -201,7 +228,7 @@ describe("LeadRepository messages on D1", () => {
     });
   });
 
-  it("saves each message of a ready lead only over an older one, and keeps the other channels", async () => {
+  it("saves each message only over an older one, and none for a lead that was contacted", async () => {
     const message = (text: string, templateVersion: number) => ({
       subject: null,
       text,
@@ -209,27 +236,77 @@ describe("LeadRepository messages on D1", () => {
     });
     const messages = { reply: message("Reply 2", 2), direct: message("Direct 1", 1) };
     await seedOwnLead("l_1", { status: "ready", messages });
-    await seedOwnLead("l_2", { status: "contacted", messages });
+    await seedOwnLead("l_2", { status: "rejected", messages });
+    await seedOwnLead("l_3", { status: "contacted", messages });
 
-    for (const id of ["l_1", "l_2"]) {
-      await leads().saveReadyMessages(id, {
-        reply: message("Reply 1", 1),
-        email: message('Email "1"\n\u0000', 1),
+    for (const id of ["l_1", "l_2", "l_3"]) {
+      await leads().saveMessages(writtenFor(id), {
+        best: null,
+        messages: { reply: message("Reply 1", 1), email: message('Email "1"\n\u0000', 1) },
       });
-      await leads().saveReadyMessages(id, { direct: message("Direct 2", 2) });
+      await leads().saveMessages(writtenFor(id), {
+        best: null,
+        messages: { direct: message("Direct 2", 2) },
+      });
     }
 
-    await expect(leads().findById("l_1")).resolves.toMatchObject({
-      messages: {
-        reply: message("Reply 2", 2),
-        direct: message("Direct 2", 2),
-        email: message('Email "1"\n\u0000', 1),
-      },
+    for (const id of ["l_1", "l_2"]) {
+      await expect(leads().findById(id)).resolves.toMatchObject({
+        channel: null,
+        messages: {
+          reply: message("Reply 2", 2),
+          direct: message("Direct 2", 2),
+          email: message('Email "1"\n\u0000', 1),
+        },
+      });
+    }
+
+    await expect(leads().findById("l_3")).resolves.toMatchObject({ messages });
+    await expect(
+      leads().saveMessages(writtenFor("l_1"), { best: null, messages: { reply: message("", 3) } }),
+    ).rejects.toThrow("lead.messages");
+  });
+
+  it("saves no message, and no channel, for a person who is no longer behind the lead", async () => {
+    await seedPerson(d1.client, "robin", { profileUrl: "https://x.com/robin" });
+    await seedPerson(d1.client, "kim", { profileUrl: "https://x.com/kim" });
+    const people = { contactPersonId: "robin", editedName: "Robin", personId: "kim" };
+    const found = { ...people, personId: null };
+    const leadsWith: Array<[id: string, Partial<Prisma.LeadUncheckedCreateInput>]> = [
+      ["l_same", people],
+      ["l_taken_off", { ...people, contactPersonId: null }],
+      ["l_other", { ...people, personId: "robin" }],
+      ["l_renamed", { ...people, editedName: null }],
+      ["l_found", people],
+    ];
+
+    for (const [id, data] of leadsWith) {
+      await seedOwnLead(id, { ...data, personKey: id, status: "ready" });
+      await leads().saveMessages(writtenFor(id, id === "l_found" ? found : people), {
+        best: { channel: "direct", channelReason: "Writes there" },
+        messages: DRAFT,
+      });
+    }
+
+    const saved = await Promise.all(leadsWith.map(async ([id]) => leads().findById(id)));
+    const isSaved = { channel: "direct", channelReason: "Writes there", messages: DRAFT };
+    const isRefused = { channel: null, channelReason: null, messages: {} };
+    expect(saved).toMatchObject([isSaved, isRefused, isRefused, isRefused, isSaved]);
+  });
+
+  it("keeps the channel a lead has when more messages are written", async () => {
+    await seedOwnLead("l_1", { channel: "reply", channelReason: "Asked", status: "ready" });
+
+    await leads().saveMessages(writtenFor("l_1"), {
+      best: { channel: "direct", channelReason: null },
+      messages: DRAFT,
     });
-    await expect(leads().findById("l_2")).resolves.toMatchObject({ messages });
-    await expect(leads().saveReadyMessages("l_1", { reply: message("", 3) })).rejects.toThrow(
-      "lead.messages",
-    );
+
+    await expect(leads().findById("l_1")).resolves.toMatchObject({
+      channel: "reply",
+      channelReason: "Asked",
+      messages: DRAFT,
+    });
   });
 
   it("names the messages column when it holds something else", async () => {
@@ -274,6 +351,86 @@ describe("LeadRepository updates on D1", () => {
       leads().updateIfOutcomeUnchanged(read, { sentChannel: "direct", sentText: "Late" }),
     ).resolves.toBe(false);
     await expect(leads().findById("l_1")).resolves.toEqual(filled);
+  });
+
+  it("lets only one of ten openings start a draft, and only over the state it was decided on", async () => {
+    await seedOwnLead("l_1", { status: "ready" });
+    const read = await leads().findById("l_1");
+    assert(read);
+    const start = async (index: number) =>
+      leads().updateIfDraftUnchanged(read, {
+        draftRequestedAt: new Date(LONG_AGO.getTime() + index),
+      });
+
+    const started = await Promise.all(Array.from({ length: 10 }, async (_, index) => start(index)));
+
+    expect(started.filter(Boolean)).toHaveLength(1);
+    const requested = await leads().findById("l_1");
+    assert(requested);
+    const failed = { draftFailedAt: new Date("2026-03-01T12:00:00.000Z") };
+    await expect(leads().updateIfDraftUnchanged(requested, failed)).resolves.toBe(true);
+    await expect(leads().updateIfDraftUnchanged(requested, failed)).resolves.toBe(false);
+  });
+
+  it("starts one contact search for a double click, and the next one when the last one ran out", async () => {
+    const at = new Date("2026-03-01T12:00:00.000Z");
+    const request = async (minutes: number) =>
+      leads().requestContactSearch("l_1", {
+        now: new Date(at.getTime() + minutes * 60_000),
+        requestedBefore: new Date(at.getTime() + (minutes - 3) * 60_000),
+      });
+    await seedOwnLead("l_1", { contactFailedAt: LONG_AGO });
+
+    const started = await Promise.all(Array.from({ length: 10 }, async () => request(0)));
+
+    expect(started.filter(Boolean)).toHaveLength(1);
+    await expect(leads().findById("l_1")).resolves.toMatchObject({
+      contactFailedAt: null,
+      contactRequestedAt: at,
+    });
+    await expect(request(3)).resolves.toBe(false);
+    await expect(request(3.1)).resolves.toBe(true);
+    await expect(
+      leads().requestContactSearch("l_none", { now: at, requestedBefore: at }),
+    ).resolves.toBe(false);
+  });
+
+  it("writes the result of a contact search only over the details it was asked with", async () => {
+    const at = new Date("2026-03-01T12:00:00.000Z");
+    await seedOwnLead("l_1", { contactRequestedAt: at, editedName: "Ada Invented" });
+    const asked = { contactRequestedAt: at, contactSearchedAt: null, id: "l_1" };
+
+    const marked = await Promise.all(
+      Array.from({ length: 5 }, async () =>
+        leads().updateIfContactUnchanged(asked, { contactSearchedAt: at }),
+      ),
+    );
+
+    expect(marked.filter(Boolean)).toHaveLength(1);
+    const found = {
+      contactRejected: ["Bo Invented"],
+      contactRequestedAt: null,
+      contactSearches: { clues: { at: at.toISOString(), personId: "ada" } },
+    };
+    await expect(
+      leads().updateIfContactUnchanged(
+        { contactRequestedAt: at, editedName: "Ada Other", id: "l_1" },
+        found,
+      ),
+    ).resolves.toBe(false);
+    await expect(
+      leads().updateIfContactUnchanged(
+        { contactRequestedAt: at, editedName: "Ada Invented", id: "l_1" },
+        found,
+      ),
+    ).resolves.toBe(true);
+    await expect(leads().findById("l_1")).resolves.toMatchObject(found);
+    await expect(
+      leads().updateIfContactUnchanged({ id: "l_1", statuses: ["ready"] }, { editedName: null }),
+    ).resolves.toBe(false);
+    await expect(
+      leads().updateIfContactUnchanged({ id: "l_1", statuses: ["new"] }, { editedName: null }),
+    ).resolves.toBe(true);
   });
 
   it("dates a status change, and only a status change", async () => {
@@ -344,53 +501,37 @@ describe("LeadRepository.moveStatus on D1", () => {
   });
 });
 
-describe("LeadRepository.takeWithoutMessage on D1", () => {
+describe("LeadRepository.takeStuck on D1", () => {
   const now = new Date("2026-03-01T12:00:00.000Z");
   const hoursAgo = (hours: number): Date => new Date(now.getTime() - hours * 3_600_000);
-  const take = async (limit = 10, refusedBefore = LONG_AGO): Promise<string[]> =>
-    idsOf(
-      await leads().takeWithoutMessage({ limit, now, refusedBefore, untouchedSince: hoursAgo(1) }),
-    );
+  const take = async (limit = 10): Promise<string[]> =>
+    idsOf(await leads().takeStuck({ limit, now, untouchedSince: hoursAgo(1) }));
 
   beforeEach(async () => {
     await seedSubscription(d1.client, "t_1", { status: "active" });
   });
 
-  it("puts paid leads without a message back to new, best first, and leaves the rest alone", async () => {
+  it("takes paid leads that nobody finished looking up, best first, and leaves the rest alone", async () => {
     const untouched = { statusChangedAt: hoursAgo(2), updatedAt: hoursAgo(1) };
-    await seedOwnLead("l_ready", { ...untouched, status: "ready", topScore: 70 });
-    await seedOwnLead("l_new", { ...untouched, topScore: 90 });
     await seedOwnLead("l_low", { ...untouched, topScore: 60 });
-    await seedOwnLead("l_written", { ...untouched, status: "ready", messages: DRAFT });
+    await seedOwnLead("l_best", { ...untouched, topScore: 90 });
+    await seedOwnLead("l_middle", { ...untouched, topScore: 70 });
+    await seedOwnLead("l_ready", { ...untouched, status: "ready" });
     await seedOwnLead("l_hidden", { ...untouched, status: "hidden" });
-    await seedOwnLead("l_sent", { ...untouched, status: "contacted" });
     await seedOwnLead("l_fresh", { ...untouched, updatedAt: hoursAgo(0.9) });
     await seedLead(d1.client, "l_unpaid", { organizationId: "t_2", productId: "p_2" }, untouched);
+    const ready = await leads().findById("l_ready");
 
-    await expect(take(2)).resolves.toEqual(expect.arrayContaining(["l_new", "l_ready"]));
-    await expect(leads().findById("l_ready")).resolves.toMatchObject({
-      status: "new",
-      statusChangedAt: now,
-      updatedAt: now,
-    });
-    await expect(leads().findById("l_new")).resolves.toMatchObject({
-      status: "new",
-      statusChangedAt: hoursAgo(2),
-    });
+    expect((await take(2)).toSorted()).toEqual(["l_best", "l_middle"]);
     await expect(take()).resolves.toEqual(["l_low"]);
     await expect(take()).resolves.toEqual([]);
-  });
 
-  it("leaves a ready lead to the founder's own template, but not one that isn't ready yet", async () => {
-    const untouched = { statusChangedAt: hoursAgo(2), updatedAt: hoursAgo(1) };
-    await seedOwnLead("l_ready", { ...untouched, status: "ready" });
-    await seedOwnLead("l_new", untouched);
-    await d1.client.product.update({ where: { id: "p_1" }, data: { messageMode: "template" } });
-    await d1.client.messageTemplate.create({
-      data: { ...OWNER, id: "m_1", channel: "direct", fixedText: "Hi", instructions: "", text: "" },
+    await expect(leads().findById("l_best")).resolves.toMatchObject({
+      status: "new",
+      statusChangedAt: hoursAgo(2),
+      updatedAt: now,
     });
-
-    await expect(take()).resolves.toEqual(["l_new"]);
+    await expect(leads().findById("l_ready")).resolves.toEqual(ready);
   });
 
   it("waits as long again as the lead had waited at its last try, however old the lead is", async () => {
@@ -400,25 +541,70 @@ describe("LeadRepository.takeWithoutMessage on D1", () => {
 
     await expect(take()).resolves.toEqual(["l_due"]);
   });
+});
 
-  it("takes a lead tried before the provider answered again at once, and only once", async () => {
-    await seedOwnLead("l_refused", { statusChangedAt: hoursAgo(9), updatedAt: hoursAgo(1) });
-    await seedOwnLead("l_after", { statusChangedAt: hoursAgo(9), updatedAt: hoursAgo(0.4) });
+describe("LeadRepository.listIdsWithoutFacts on D1", () => {
+  const now = new Date("2026-03-01T12:00:00.000Z");
+  const hoursAgo = (hours: number): Date => new Date(now.getTime() - hours * 3_600_000);
+  const list = async (limit = 20): Promise<string[]> =>
+    leads().listIdsWithoutFacts({ createdBefore: hoursAgo(1), limit, triedBefore: hoursAgo(6) });
+  const profile = (id: string): string => `https://linkedin.com/in/${id}`;
 
-    await expect(take(10, hoursAgo(0.5))).resolves.toEqual(["l_refused"]);
-    await expect(take(10, hoursAgo(0.5))).resolves.toEqual([]);
+  async function seedKnown(
+    id: string,
+    person: Partial<Prisma.PersonUncheckedCreateInput>,
+    lead: Partial<Prisma.LeadUncheckedCreateInput> = {},
+  ): Promise<void> {
+    await seedPerson(d1.client, id, { profileUrl: profile(id), updatedAt: hoursAgo(7), ...person });
+    await seedOwnLead(id, {
+      createdAt: hoursAgo(2),
+      personId: id,
+      personKey: profile(id),
+      ...lead,
+    });
+  }
+
+  beforeEach(async () => {
+    await seedSubscription(d1.client, "t_1", { status: "active" });
   });
 
-  it("takes the lead tried longest ago to try one, whatever its score, and the next one after it", async () => {
-    await seedOwnLead("l_best", { topScore: 90, updatedAt: hoursAgo(1) });
-    await seedOwnLead("l_oldest", { topScore: 60, updatedAt: hoursAgo(2) });
-    await seedOwnLead("l_fresh", { updatedAt: hoursAgo(0.1) });
-    const takeOne = async () =>
-      leads().takeLongestWithoutTry({ now, untouchedSince: hoursAgo(0.25) });
+  it("lists paid leads with a personal profile nobody looked up yet, in any open status", async () => {
+    const old = { createdAt: hoursAgo(2) };
+    await seedOwnLead("linkedin", { ...old, personKey: profile("a") });
+    await seedOwnLead("x", { ...old, personKey: "https://x.com/a", status: "contacted" });
+    await seedOwnLead("reddit", { ...old, personKey: "https://reddit.com/user/a", status: "won" });
+    await seedOwnLead("company", { ...old, personKey: "https://linkedin.com/company/a" });
+    await seedOwnLead("handle", { ...old, personKey: "linkedin:a" });
+    await seedOwnLead("rejected", { ...old, personKey: profile("b"), status: "rejected" });
+    await seedOwnLead("hidden", { ...old, personKey: profile("c"), status: "hidden" });
+    await seedOwnLead("fresh", { createdAt: hoursAgo(0.5), personKey: profile("d") });
+    await seedLead(
+      d1.client,
+      "unpaid",
+      { organizationId: "t_2", productId: "p_2" },
+      { ...old, personKey: profile("a") },
+    );
 
-    await expect(takeOne()).resolves.toMatchObject({ id: "l_oldest" });
-    await expect(takeOne()).resolves.toMatchObject({ id: "l_best" });
-    await expect(takeOne()).resolves.toBeNull();
+    expect((await list()).toSorted()).toEqual(["linkedin", "reddit", "x"]);
+    await expect(list(2)).resolves.toHaveLength(2);
+  });
+
+  it("lists a known person again only while no lookup answered, and not right after a try", async () => {
+    const enriched = { enrichedAt: hoursAgo(48) };
+    await seedKnown("never", {});
+    await seedKnown("tried", { updatedAt: hoursAgo(5) });
+    await seedKnown("done", enriched);
+    await seedKnown("unlinked", enriched, { personId: null });
+    await seedKnown("employee", {}, { personKey: "company:orbit.example" });
+
+    expect((await list()).toSorted()).toEqual(["employee", "never", "unlinked"]);
+  });
+
+  it("finds the person of each lead by index", async () => {
+    const plans = await readPlans(d1, list);
+
+    expect(plans).toHaveLength(1);
+    expect(plans.flat().filter((step) => /^SCAN p\b/.test(step))).toEqual([]);
   });
 });
 
@@ -711,6 +897,298 @@ describe("LeadRepository reads on D1", () => {
   });
 });
 
+describe("LeadRepository.listPage on D1", () => {
+  const NEIGHBOR = { organizationId: "t_2", productId: "p_2" };
+  const LEADS_EACH = 18;
+  const WORDS = ["ada", "50% off", "a_b", "o'neil", "ugur", "\u{1f525} bakery"];
+  const KINDS = [
+    "asking",
+    "complaining",
+    "describing",
+    "engaging_own",
+    "engaging",
+    "job_change",
+    "hiring",
+    "funding",
+    "launch",
+  ] as const;
+
+  interface ListedLead {
+    companyKey: string | null;
+    contactKey: string;
+    createdAt: Date;
+    id: string;
+    kind: (typeof KINDS)[number] | null;
+    score: number;
+    searchKey: string;
+    sources: readonly string[];
+    status: LeadPageInput["statuses"][number];
+  }
+
+  type ShownView = Omit<LeadPageInput, "limit" | "organizationId" | "skip">;
+
+  const view: fc.Arbitrary<ShownView> = fc.record({
+    direction: fc.constantFrom("asc", "desc"),
+    scores: fc.subarray([
+      { below: 80, from: null },
+      { below: 90, from: 80 },
+      { below: null, from: 90 },
+    ]),
+    search: fc.option(fc.constantFrom(...WORDS, "%", "_", "'", "' OR 1=1 --", "a", "nobody")),
+    sort: fc.constantFrom("company", "contact", "found", "score", "signal", "status"),
+    sources: fc.subarray([...SignalSourceSchema.options]),
+    statuses: fc.subarray([...LeadStatusSchema.options], { minLength: 1 }),
+  });
+
+  async function seedListed(owner: typeof OWNER, index: number): Promise<ListedLead> {
+    const id = `${owner.organizationId}_${String(index).padStart(2, "0")}`;
+    const kind = index % 7 === 0 ? null : pick(KINDS, index);
+    const sources = [pick(SignalSourceSchema.options, index), pick(["x", "web"] as const, index)];
+    const signalIds = [`${id}_top`, `${id}_other`];
+
+    for (const [position, signalId] of signalIds.entries()) {
+      await seedSignal(d1.client, signalId, { kind: "launch", source: sources[position] });
+    }
+
+    const companyKey = index % 3 === 0 ? null : pick(WORDS, index + 1);
+    const contactKey = pick(WORDS, index);
+    const lead = {
+      companyKey,
+      contactKey,
+      createdAt: new Date(LONG_AGO.getTime() + (index % 5)),
+      searchKey: [contactKey, companyKey ?? ""].join("\n"),
+      status: pick(LeadStatusSchema.options, index),
+    };
+    const score = 76 + ((index * 5) % 20);
+    await seedLead(d1.client, id, owner, {
+      ...lead,
+      topScore: score,
+      topSignalId: kind === null ? null : signalIds[0],
+    });
+
+    for (const signalId of kind === null ? [] : signalIds) {
+      const isTop = signalId === signalIds[0];
+      await d1.client.signalGrade.create({
+        data: { ...owner, kind: isTop ? kind : "asking", leadId: id, signalId },
+      });
+    }
+
+    return { ...lead, id, kind, score, sources: kind === null ? [] : sources };
+  }
+
+  function sortValue(lead: ListedLead, sort: LeadPageInput["sort"]): number | string | null {
+    switch (sort) {
+      case "company":
+        return lead.companyKey;
+      case "contact":
+        return lead.contactKey;
+      case "found":
+        return lead.createdAt.getTime();
+      case "score":
+        return lead.score;
+      case "signal":
+        return lead.kind === null ? null : KINDS.indexOf(lead.kind);
+      case "status":
+        return LeadStatusSchema.options.indexOf(lead.status);
+    }
+  }
+
+  function expectedIds(
+    listed: readonly ListedLead[],
+    { direction, scores, search, sort, sources, statuses }: ShownView,
+  ): string[] {
+    const sign = direction === "asc" ? 1 : -1;
+
+    return idsOf(
+      listed
+        .filter(
+          (lead) =>
+            statuses.includes(lead.status) &&
+            (search === null || lead.searchKey.includes(search)) &&
+            (sources.length === 0 || sources.some((source) => lead.sources.includes(source))) &&
+            (scores.length === 0 ||
+              scores.some(
+                ({ below, from }) =>
+                  lead.score >= (from ?? -Infinity) && lead.score < (below ?? Infinity),
+              )),
+        )
+        .toSorted((left, right) => {
+          const [a, b] = [sortValue(left, sort), sortValue(right, sort)];
+          const missing = Number(a === null) - Number(b === null);
+          const compared = a === b || a === null || b === null ? 0 : a < b ? -sign : sign;
+          const newest = right.createdAt.getTime() - left.createdAt.getTime();
+
+          return missing || compared || newest || (left.id < right.id ? -1 : 1);
+        }),
+    );
+  }
+
+  it(
+    "pages through exactly the organization's own leads that fit, in order, for any search, filter and sort",
+    async () => {
+      const own: ListedLead[] = [];
+
+      for (let index = 0; index < LEADS_EACH; index += 1) {
+        own.push(await seedListed(OWNER, index));
+        await seedListed(NEIGHBOR, index);
+      }
+
+      await fc.assert(
+        fc.asyncProperty(view, async (shown) => {
+          const page = { ...shown, limit: LEADS_EACH / 2, organizationId: OWNER.organizationId };
+          const pages = [
+            await leads().listPage({ ...page, skip: 0 }),
+            await leads().listPage({ ...page, skip: page.limit }),
+          ];
+          const counts = await leads().countMatching(page);
+          const expected = expectedIds(own, shown);
+
+          expect(idsOf(pages.flat())).toEqual(expected);
+          expect(shown.statuses.reduce((sum, status) => sum + counts[status], 0)).toBe(
+            expected.length,
+          );
+        }),
+        { numRuns: 60 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+
+  it("leaves out a lead that is deleted while a page is read", async () => {
+    await seedOwnLead("l_gone", { status: "ready" });
+    await seedOwnLead("l_kept", { status: "ready" });
+    const page = { direction: "desc", limit: 25, scores: [], search: null, skip: 0 } as const;
+
+    const listed = await leads().listPage(
+      { ...page, organizationId: "t_1", sort: "found", sources: [], statuses: ["ready"] },
+      {
+        $executeRaw: async (query) => d1.client.$executeRaw(query),
+        $queryRaw: async <T>(query: Prisma.Sql): Promise<T> => {
+          const ids = await d1.client.$queryRaw<T>(query);
+          await d1.client.lead.delete({ where: { id: "l_gone" } });
+          return ids;
+        },
+        lead: d1.client.lead,
+      },
+    );
+
+    expect(idsOf(listed)).toEqual(["l_kept"]);
+  });
+
+  it("reads only the organization's part of an index for every sort, however much is filtered", async () => {
+    const match = {
+      organizationId: "t_1",
+      scores: [{ below: 90, from: 80 }],
+      search: "a%",
+      sources: ["x", "web"],
+    } as const;
+    const plans = await readPlans(d1, async () => {
+      for (const sort of ["company", "contact", "found", "score", "signal", "status"] as const) {
+        for (const direction of ["asc", "desc"] as const) {
+          const page = { direction, limit: 25, skip: 25, sort, statuses: ["new", "won"] } as const;
+          await leads().listPage({ ...match, ...page });
+        }
+      }
+
+      await leads().countMatching(match);
+    });
+
+    expect(plans).toHaveLength(13);
+    for (const plan of plans) {
+      expect(plan[0]).toMatch(
+        /^SEARCH l USING .*INDEX lead_organizationId_\w+ \(organizationId=\?/,
+      );
+      expect(plan.filter((step) => step.startsWith("SCAN"))).toEqual([]);
+    }
+  });
+});
+
+describe("LeadRepository keys on D1", () => {
+  const KEYS_AT = new Date("2026-06-01T00:00:00.000Z");
+  const LATER = new Date("2026-06-01T00:00:00.001Z");
+  const EARLIER = new Date("2026-05-31T23:59:59.999Z");
+  const KEYS = { keysAt: KEYS_AT, keysVersion: 2 };
+
+  it("lists the leads without keys first, then those whose person, company or rules changed since", async () => {
+    await seedSignal(d1.client, "s_new_job", { companyDomain: "nova.example", kind: "job_change" });
+    await d1.client.company.createMany({
+      data: [
+        { id: "c_employer", updatedAt: LATER },
+        { id: "c_of_contact", updatedAt: LATER },
+        { domain: "nova.example", id: "c_new", updatedAt: LATER },
+        { id: "c_page", linkedinUrl: "https://linkedin.com/company/orbit", updatedAt: LATER },
+        { id: "c_same", updatedAt: EARLIER },
+      ],
+    });
+    await seedPerson(d1.client, "changed", { updatedAt: KEYS_AT });
+    await seedPerson(d1.client, "employed", { companyId: "c_employer", updatedAt: EARLIER });
+    await seedPerson(d1.client, "same", { companyId: "c_same", updatedAt: EARLIER });
+    await seedPerson(d1.client, "contact", { companyId: "c_of_contact", updatedAt: EARLIER });
+    await seedOwnLead("l_1_changed", { ...KEYS, personId: "changed" });
+    await seedOwnLead("l_2_employed", { ...KEYS, personId: "employed" });
+    await seedOwnLead("l_3_new_job", { ...KEYS, topSignalId: "s_new_job" });
+    await seedOwnLead("l_4_page", {
+      ...KEYS,
+      personKey: "https://linkedin.com/company/orbit",
+    });
+    await seedOwnLead("l_5_same", { ...KEYS, personId: "same", topSignalId: "s_1" });
+    await seedOwnLead("l_6_none");
+    await seedOwnLead("l_7_contact", { ...KEYS, contactPersonId: "changed" });
+    await seedOwnLead("l_8_contact_employed", {
+      contactPersonId: "contact",
+      ...KEYS,
+      personId: "same",
+    });
+    await seedOwnLead("l_9_older_rules", { ...KEYS, keysVersion: 1 });
+    await seedOwnLead("m_1_before_versions", { keysAt: KEYS_AT });
+
+    const stale = await leads().listWithStaleKeys({ keysVersion: 2, limit: 10 });
+
+    expect(idsOf(stale)).toEqual([
+      "l_6_none",
+      "l_1_changed",
+      "l_2_employed",
+      "l_3_new_job",
+      "l_4_page",
+      "l_7_contact",
+      "l_8_contact_employed",
+      "l_9_older_rules",
+      "m_1_before_versions",
+    ]);
+    expect(idsOf(await leads().listWithStaleKeys({ keysVersion: 2, limit: 1 }))).toEqual([
+      "l_6_none",
+    ]);
+  });
+
+  it("saves the keys of more leads than one statement can name, and changes nothing else", async () => {
+    const ids = Array.from({ length: D1_MAX_BOUND_PARAMETERS + 1 }, (_, index) => `l_${index}`);
+    await d1.client.lead.createMany({
+      data: ids.map((id) => ({ ...OWNER, id, messages: {}, personKey: id, topScore: 80 })),
+    });
+    const before = await d1.client.lead.findMany({ orderBy: { id: "asc" } });
+
+    await leads().saveKeys(
+      ids.map((id) => ({
+        companyKey: id === "l_0" ? null : "o'neil \u{1f525}",
+        contactKey: id,
+        id,
+        searchKey: `${id}\n"quoted"`,
+      })),
+      KEYS,
+    );
+
+    await expect(d1.client.lead.findMany({ orderBy: { id: "asc" } })).resolves.toEqual(
+      before.map((lead) => ({
+        ...lead,
+        companyKey: lead.id === "l_0" ? null : "o'neil \u{1f525}",
+        contactKey: lead.id,
+        ...KEYS,
+        searchKey: `${lead.id}\n"quoted"`,
+      })),
+    );
+  });
+});
+
 describe("LeadRepository.deleteByProfileUrl on D1", () => {
   it("counts and deletes a person's leads by any key or by profile, and counts only the leads", async () => {
     await seedPerson(d1.client, "ada", { profileUrl: ADA });
@@ -740,5 +1218,26 @@ describe("LeadRepository.deleteByProfileUrl on D1", () => {
     const left = await d1.client.lead.findMany({ select: { id: true }, orderBy: { id: "asc" } });
     expect(idsOf(left)).toEqual(["l_bo", "l_unknown"]);
     await expect(leads().deleteByProfileUrl(ADA)).resolves.toBe(0);
+  });
+
+  it("counts and deletes the leads whose typed profile or found contact is that person", async () => {
+    const other = { organizationId: "t_2", productId: "p_2" };
+    const linkedin = "https://linkedin.com/in/ada";
+    const x = "https://x.com/ada";
+    await seedPerson(d1.client, "ada", { linkedinUrl: linkedin, profileUrl: linkedin });
+    await seedPerson(d1.client, "bo");
+    await seedOwnLead("l_found", { contactPersonId: "ada", personId: "bo" });
+    await seedOwnLead("l_typed", { editedLinkedinUrl: linkedin });
+    await seedLead(d1.client, "l_typed_2", other, { editedLinkedinUrl: linkedin });
+    await seedOwnLead("l_typed_x", { editedXUrl: x });
+    await seedOwnLead("l_bo", { contactPersonId: "bo", editedLinkedinUrl: `${linkedin}-2` });
+
+    await expect(leads().countByProfileUrl(linkedin)).resolves.toBe(3);
+    await expect(leads().deleteByProfileUrl(linkedin)).resolves.toBe(3);
+    await expect(leads().countByProfileUrl(x)).resolves.toBe(1);
+    await expect(leads().deleteByProfileUrl(x)).resolves.toBe(1);
+    await expect(d1.client.lead.findMany({ select: { id: true } })).resolves.toEqual([
+      { id: "l_bo" },
+    ]);
   });
 });

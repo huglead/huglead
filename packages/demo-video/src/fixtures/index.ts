@@ -94,19 +94,50 @@ function leadId(index: number, part: number): string {
 function buildLead(input: LeadInput, index: number): DemoLead {
   const { company, hoursOld, industry, kind, location, message, name, post, role } = input;
   const { score, signalText, source, whyNow } = input;
-  const profileUrl = `${SOURCE_SITES[source]}${slugOf(name)}`;
+  const username = slugOf(name);
+  const profileUrl = `${SOURCE_SITES[source]}${username}`;
+  const profile = { url: profileUrl, username };
   const text = post?.text ?? signalText ?? null;
 
   return {
     details: {
-      companyIndustry: industry ?? null,
-      companyLocation: null,
-      companySize: company === null ? null : "11-50",
-      companyWebsite: null,
       company,
+      companyDetails:
+        company === null
+          ? null
+          : {
+              description: null,
+              industry: industry ?? null,
+              linkedinUrl: null,
+              location: null,
+              logoUrl: null,
+              name: company,
+              size: "11-50",
+              website: null,
+              xUrl: null,
+            },
+      companyLogoUrl: null,
+      companyLookup: null,
+      contact: {
+        canTypeCompany: company === null,
+        edited: {
+          company: null,
+          email: null,
+          linkedinUrl: null,
+          name: null,
+          position: null,
+          xUrl: null,
+        },
+        email: null,
+        foundFrom: null,
+        isCompanyOnly: false,
+        suggestedProfileUrl: null,
+      },
+      contactSearch: null,
+      draft: null,
       foundAt: hoursAgo(hoursOld),
+      hasPerson: source !== "web",
       id: leadId(index, 0),
-      lacksContact: false,
       location: location ?? null,
       messages: [
         {
@@ -118,7 +149,12 @@ function buildLead(input: LeadInput, index: number): DemoLead {
         },
       ],
       name,
-      profileUrl,
+      photoUrl: null,
+      profiles: {
+        linkedin: source === "linkedin" ? profile : null,
+        reddit: source === "reddit" ? profile : null,
+        x: source === "x" ? profile : null,
+      },
       rejectionCode: null,
       rejectionReason: null,
       role,
@@ -405,17 +441,18 @@ export const noisePosts: readonly PublicPost[] = [
 ];
 
 export function summaryOf({ details, kind, source }: DemoLead): LeadSummaryDto {
-  const { company, foundAt, id, lacksContact, messages, name, rejectionCode, rejectionReason } =
-    details;
-  const { role, score, signals, status, whyNow } = details;
+  const { company, companyLogoUrl, foundAt, hasPerson, id, messages, name, photoUrl } = details;
+  const { rejectionCode, rejectionReason, role, score, signals, status, whyNow } = details;
 
   return {
     company,
+    companyLogoUrl,
     foundAt,
+    hasPerson,
     id,
-    lacksContact,
     lacksMessage: messages.length === 0,
     name,
+    photoUrl,
     rejectionCode,
     rejectionReason,
     role,
@@ -447,6 +484,7 @@ export function listOf(shown: readonly DemoLead[]): LeadListDto {
     activity: "watching",
     counts,
     leads: shown.map(summaryOf),
+    matching: counts,
     page: 1,
     pageSize: 25,
     setupIssue: null,

@@ -1,23 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { useProductForm } from "../../../hooks/useProductForm";
-import { useProfileDraft } from "../../../hooks/useProfileDraft";
-import {
-  companyProfileChangesSchema,
-  toSavedProfileFormValues,
-} from "../../../lib/company-profile-form";
-import { draftedFields, type DraftedFields } from "../../../lib/profile-draft";
-import { saveHint } from "../../../lib/save-hint";
+import { Button } from "@huglead/ui";
+import { useRef } from "react";
+import { useCompanyProfileFields } from "../../../hooks/useCompanyProfileFields";
+import { useWrittenProfile } from "../../../hooks/useWrittenProfile";
+import { finishSaves } from "../../../lib/unsaved-changes";
 import { AccountSection } from "../../account/AccountSection";
-import { ProductSettingsForm } from "../product/ProductSettingsForm";
+import { AutosaveField, autosavedRows, savesOnEnter } from "../../forms/AutosaveField";
+import { ProductSettingsFields } from "../product/ProductSettingsForm";
 import type { ProductSection } from "../product/ProductSettingsPage";
 import {
-  CompanyDescriptionField,
-  CompanyNameFields,
-  CompanyProofFields,
+  CompanyNameRow,
+  DescriptionField,
+  IndustryField,
+  KeyFeaturesField,
+  NameField,
+  SocialProofField,
 } from "./CompanyProfileFields";
 import { ProfileDraftPanel } from "./ProfileDraftPanel";
+import { UnsentDescriptionNote } from "./UnsentDescriptionNote";
 
 export function CompanyProfileForm({
   canManage,
@@ -25,92 +26,112 @@ export function CompanyProfileForm({
   organizationId,
   product,
 }: Readonly<ProductSection>) {
-  const [before, setBefore] = useState<DraftedFields | null>(null);
-  const {
-    data: answer,
-    isError,
-    isPending: isWriting,
-    mutate,
-    reset,
-  } = useProfileDraft(organizationId);
+  const descriptionRef = useRef<HTMLElement>(null);
+  const { drafted, name } = useCompanyProfileFields(organizationId, product);
+  const isDescribed = product.status !== "needs_description";
+  const profile = useWrittenProfile({ isDescribed, organizationId, savers: drafted });
 
-  const forgetDraft = () => {
-    setBefore(null);
-    reset();
-  };
+  const { description, industry } = drafted;
+  const isUnsent =
+    description.isHeld &&
+    description.status !== "saving" &&
+    (isDescribed || description.isOvertaken);
+  const startsWithDescription = !isDescribed && !isUnsent;
 
-  const { changed, fill, form, isChanged, isSaving, save } = useProductForm({
-    changesSchema: companyProfileChangesSchema,
-    failedText: "Couldn't save your company profile. Please try again.",
-    onSaved: forgetDraft,
-    organizationId,
-    product,
-    toValues: toSavedProfileFormValues,
-  });
-  const { control, getValues, register } = form;
-  const refusal = answer?.status === "refused" ? answer.reason : isError ? "unavailable" : null;
-
-  const handleWrite = () => {
-    if (isWriting || isSaving) {
-      return;
+  const handleStart = () => {
+    if (description.isHeld) {
+      void finishSaves();
+      description.submit();
     }
-
-    const { description, industry, keyFeatures, socialProof } = getValues();
-    const held = { description, industry, keyFeatures, socialProof };
-
-    mutate(
-      { description: description.trim() === "" ? null : description },
-      {
-        onSuccess: (written) => {
-          if (written.status === "written") {
-            setBefore(held);
-            fill(draftedFields(held, written.draft));
-          }
-        },
-      },
-    );
   };
 
-  const handleUndo = (held: DraftedFields) => {
-    fill(held);
-    forgetDraft();
+  const handleSaveMine = () => {
+    descriptionRef.current?.focus();
+    description.submit();
+  };
+
+  const handleUseSaved = () => {
+    descriptionRef.current?.focus();
+    description.fill(product.description ?? "");
   };
 
   return (
     <>
       {canManage && !isLapsed ? (
         <ProfileDraftPanel
-          isFromWebsite={answer?.status === "written" && answer.draft.fromWebsite}
-          isMissing={product.description === null}
-          isSaving={isSaving}
+          isHeld={startsWithDescription}
+          isMissing={product.description === null && description.value === ""}
           isUnread={product.isWebsiteUnread}
-          isWriting={isWriting}
-          onUndo={before === null ? null : () => handleUndo(before)}
-          onWrite={handleWrite}
-          refusal={refusal}
+          profile={profile}
           website={product.website}
         />
       ) : null}
 
-      <ProductSettingsForm
-        canManage={canManage}
-        hint={isLapsed ? null : saveHint(changed, product)}
-        isChanged={isChanged}
-        isLocked={isWriting}
-        isSaving={isSaving}
-        onSave={save}
-      >
+      <ProductSettingsFields canManage={canManage} isLocked={profile.isWriting}>
         <AccountSection
           description="Huglead scores leads and writes messages with this."
           title="What you sell"
         >
-          <CompanyDescriptionField control={control} register={register} rows={9} />
-          <CompanyProofFields control={control} />
+          <AutosaveField autosave={description}>
+            {({ ref, ...slots }) => (
+              <DescriptionField
+                input={{
+                  onChange: (event) => description.change(event.target.value),
+                  ref: (control) => {
+                    ref?.(control);
+                    descriptionRef.current = control;
+                  },
+                  rows: 9,
+                  value: description.value,
+                }}
+                {...slots}
+              />
+            )}
+          </AutosaveField>
+          {canManage && isUnsent ? (
+            <UnsentDescriptionNote
+              isBuilding={product.status === "building"}
+              isOvertaken={description.isOvertaken}
+              onSave={handleSaveMine}
+              onUseSaved={handleUseSaved}
+              saved={product.description}
+            />
+          ) : null}
+          {canManage && startsWithDescription ? (
+            <Button className="self-start" onClick={handleStart} softDisabled={!description.isHeld}>
+              {isLapsed ? "Save description" : "Start finding leads"}
+            </Button>
+          ) : null}
+          <AutosaveField autosave={drafted.keyFeatures}>
+            {(slots) => <KeyFeaturesField {...autosavedRows(drafted.keyFeatures)} {...slots} />}
+          </AutosaveField>
+          <AutosaveField autosave={drafted.socialProof}>
+            {(slots) => <SocialProofField {...autosavedRows(drafted.socialProof)} {...slots} />}
+          </AutosaveField>
         </AccountSection>
         <AccountSection title="Company">
-          <CompanyNameFields control={control} register={register} />
+          <CompanyNameRow>
+            <AutosaveField autosave={name}>
+              {({ ref, ...slots }) => (
+                <NameField
+                  input={{
+                    onChange: (event) => name.change(event.target.value),
+                    onKeyDown: savesOnEnter(name),
+                    ref,
+                    value: name.value,
+                  }}
+                  {...slots}
+                />
+              )}
+            </AutosaveField>
+            <AutosaveField autosave={industry}>
+              {(slots) => (
+                <IndustryField onChange={industry.change} value={industry.value} {...slots} />
+              )}
+            </AutosaveField>
+          </CompanyNameRow>
         </AccountSection>
-      </ProductSettingsForm>
+      </ProductSettingsFields>
     </>
   );
 }

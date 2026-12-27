@@ -1,12 +1,17 @@
 import { prisma, repositories, type SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import type { EngineMessageOf } from "../../src/engine/messages.js";
 import { BUYER_SOURCES } from "../../src/engine/profile/searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import {
+  endTargetingSession,
+  startTargetingSession,
+} from "../../src/engine/targeting/targeting-claims.js";
 import { env } from "../../src/env.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { serveDurableObjects } from "../helpers/durable-objects.js";
@@ -352,6 +357,48 @@ describe("a further round of searches on D1 (integration)", () => {
     plannerAnswers(planOf({ reddit: ["fresh one"] }));
     await deliver(roundJob(own));
     await expect(liveSearches()).resolves.toEqual(["fresh one"]);
+  });
+
+  it("pays for no plan while the targeting is edited, also just after a wait, and for one after it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const job = roundJob([await addSearch("dead one")], 3);
+    const inputs: unknown[] = [];
+    plannerAnswers((input: unknown) => {
+      inputs.push(input);
+      return planOf({ reddit: ["fresh one"] });
+    });
+    const startedAt = new Date().toISOString();
+    await startTargetingSession(product.id, startedAt);
+    await repositories.product.update(product.id, { targetTitles: ["Passing title"] });
+
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    const [held, ...more] = nextRounds();
+    expect({ held, more }).toEqual({ held: { ...job, waitedFor: startedAt }, more: [] });
+    assert.ok(held !== undefined);
+    expect(jobDelays.get(held)).toBeGreaterThanOrEqual(240);
+    await deliver(held);
+    expect(nextRounds()).toEqual([held]);
+
+    await endTargetingSession(product.id, startedAt);
+    vi.setSystemTime(Date.now() + 5 * time.ONE_MINUTE);
+    const nextStartedAt = new Date().toISOString();
+    await startTargetingSession(product.id, nextStartedAt);
+    await deliver(held);
+    expect(nextRounds()).toEqual([held]);
+    expect(inputs).toEqual([]);
+    await expect(liveSearches()).resolves.toEqual(["dead one"]);
+
+    await repositories.product.update(product.id, { targetTitles: ["Final title"] });
+    await endTargetingSession(product.id, nextStartedAt);
+    vi.setSystemTime(Date.now() + 5 * time.ONE_MINUTE);
+    await deliver(held);
+    await deliver(held);
+
+    expect(inputs).toHaveLength(1);
+    expect(JSON.stringify(inputs)).toContain("Final title");
+    expect(JSON.stringify(inputs)).not.toContain("Passing title");
+    await expect(liveSearches()).resolves.toEqual(["fresh one"]);
+    expect(nextRounds()).toEqual([]);
   });
 
   it("only waits for searches that are not finished, and ends when all have leads", async () => {

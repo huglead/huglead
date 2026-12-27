@@ -66,6 +66,10 @@ import {
   organizationLeadPreviewGetRoute,
   organizationLeadPreviewStartHandler,
   organizationLeadPreviewStartRoute,
+  organizationLeadsContactHandler,
+  organizationLeadsContactLookupHandler,
+  organizationLeadsContactLookupRoute,
+  organizationLeadsContactRoute,
   organizationLeadsCountHandler,
   organizationLeadsCountRoute,
   organizationLeadsGetHandler,
@@ -74,8 +78,14 @@ import {
   organizationLeadsListRoute,
   organizationLeadsMarkSentHandler,
   organizationLeadsMarkSentRoute,
+  organizationLeadsOpenedHandler,
+  organizationLeadsOpenedRoute,
   organizationLeadsRejectHandler,
   organizationLeadsRejectRoute,
+  organizationLeadsRemoveContactHandler,
+  organizationLeadsRemoveContactRoute,
+  organizationLeadsStatusHandler,
+  organizationLeadsStatusRoute,
   organizationLeadsUndoRejectionHandler,
   organizationLeadsUndoRejectionRoute,
   organizationLeadsUndoSentHandler,
@@ -328,10 +338,15 @@ export const app = baseApp
   .openapi(organizationLeadsListRoute, organizationLeadsListHandler)
   .openapi(organizationLeadsCountRoute, organizationLeadsCountHandler)
   .openapi(organizationLeadsGetRoute, organizationLeadsGetHandler)
+  .openapi(organizationLeadsOpenedRoute, organizationLeadsOpenedHandler)
   .openapi(organizationLeadsMarkSentRoute, organizationLeadsMarkSentHandler)
   .openapi(organizationLeadsRejectRoute, organizationLeadsRejectHandler)
   .openapi(organizationLeadsUndoRejectionRoute, organizationLeadsUndoRejectionHandler)
   .openapi(organizationLeadsUndoSentRoute, organizationLeadsUndoSentHandler)
+  .openapi(organizationLeadsStatusRoute, organizationLeadsStatusHandler)
+  .openapi(organizationLeadsContactRoute, organizationLeadsContactHandler)
+  .openapi(organizationLeadsContactLookupRoute, organizationLeadsContactLookupHandler)
+  .openapi(organizationLeadsRemoveContactRoute, organizationLeadsRemoveContactHandler)
   .openapi(organizationMessageStyleGetRoute, organizationMessageStyleGetHandler)
   .openapi(organizationMessageStyleSaveRoute, organizationMessageStyleSaveHandler)
   .openapi(organizationMessagePreviewRoute, organizationMessagePreviewHandler)

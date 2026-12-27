@@ -1,3 +1,10 @@
+import { time } from "./time.constant.js";
+
+export const targetingWait = {
+  LONGEST_MS: time.TEN_MINUTES,
+  QUIET_MS: time.TWO_MINUTES,
+} as const;
+
 export const companyTypes = [
   "Private company",
   "Public company",

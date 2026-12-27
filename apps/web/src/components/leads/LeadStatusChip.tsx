@@ -3,13 +3,9 @@ import { Chip } from "@huglead/ui";
 import { leadStatusColors, leadStatusLabels } from "../../lib/lead-labels";
 
 interface LeadStatusChipProps {
-  lead: Pick<LeadHeadDto, "lacksContact" | "status">;
+  lead: Pick<LeadHeadDto, "status">;
 }
 
-export function LeadStatusChip({ lead: { lacksContact, status } }: Readonly<LeadStatusChipProps>) {
-  if (status === "ready" && lacksContact) {
-    return <Chip>No contact</Chip>;
-  }
-
+export function LeadStatusChip({ lead: { status } }: Readonly<LeadStatusChipProps>) {
   return <Chip color={leadStatusColors[status]}>{leadStatusLabels[status]}</Chip>;
 }

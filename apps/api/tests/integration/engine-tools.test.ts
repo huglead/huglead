@@ -115,10 +115,10 @@ describe("get_started (integration)", () => {
     ],
     ["says that no lead arrives while the product is paused", "paused", ["won"], /paused/u],
     [
-      "says that the messages for the leads found are being written",
+      "says that the leads found are being looked up",
       "ready",
       ["new", "contacted"],
-      /messages are being written.*list_leads in a minute/u,
+      /being looked up.*list_leads in a minute/u,
     ],
     ["says that nothing is waiting", "ready", ["contacted"], /tomorrow/u],
   ])("%s", async (_state, productStatus, leadStatuses, nextStep) => {

@@ -52,7 +52,7 @@ const TOOLS = [
   { name: "confirm_setup", readOnly: false },
   { name: "update_tracking", readOnly: false },
   { name: "list_leads", readOnly: true },
-  { name: "get_lead", readOnly: true },
+  { name: "get_lead", readOnly: false },
   { name: "get_templates", readOnly: true },
   { name: "update_template", readOnly: false },
   { name: "record_outcomes", readOnly: false },

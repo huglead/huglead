@@ -1,10 +1,12 @@
 import { LeadList } from "@web/components/leads/LeadList";
+import { defaultLeadsView, type LeadsView } from "@web/lib/leads-view";
 import { useLayoutEffect, useRef } from "react";
 import { listOf, organization, type DemoLead } from "../fixtures";
 import { revealStyle } from "../kit/math/motion";
 import { refuseInteraction } from "./refuse-interaction";
 
-const VIEW = { leadId: null, page: 1, status: null };
+const VIEW: LeadsView = { ...defaultLeadsView, direction: "desc", sort: "found" };
+const ROWS = '[role="rowgroup"] > [role="row"]';
 
 interface DemoLeadListProps {
   leads: readonly DemoLead[];
@@ -20,7 +22,7 @@ export function DemoLeadList({ leads, reveal }: Readonly<DemoLeadListProps>) {
       return;
     }
 
-    ref.current?.querySelectorAll<HTMLElement>("ul > li").forEach((row, index) => {
+    ref.current?.querySelectorAll<HTMLElement>(ROWS).forEach((row, index) => {
       const { filter = "", opacity, transform } = revealStyle(reveal(index));
       Object.assign(row.style, { filter, opacity, transform });
     });
@@ -29,11 +31,14 @@ export function DemoLeadList({ leads, reveal }: Readonly<DemoLeadListProps>) {
   return (
     <div ref={ref}>
       <LeadList
+        answeredView={VIEW}
         leads={list.leads}
         list={list}
         onChanged={refuseInteraction}
         onOpenLead={refuseInteraction}
-        onShowStatus={refuseInteraction}
+        onPickStatus={refuseInteraction}
+        onShow={refuseInteraction}
+        onShowAll={refuseInteraction}
         organizationId={organization.id}
         organizationSlug={organization.slug}
         updating={false}

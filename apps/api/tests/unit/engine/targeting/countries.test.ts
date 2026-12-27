@@ -3,10 +3,13 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   countriesIn,
+  countryName,
   countryOfField,
   countryOfPlace,
   isTargetedCountry,
 } from "../../../../src/engine/targeting/countries.js";
+
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 describe("the country of a place", () => {
   it.each([
@@ -139,12 +142,39 @@ describe("the country field of a company", () => {
     ["United States of America", "US"],
     ["Germany", "DE"],
     ["Georgia", null],
+    ["USA", "US"],
+    [" gbr ", "GB"],
+    ["DEU", "DE"],
     ["ZZ", null],
+    ["ZZZ", null],
     ["Berlin, Germany", null],
     ["", null],
     [null, null],
   ])("reads %j as %s", (field, country) => {
     expect(countryOfField(field)).toBe(country);
+  });
+
+  it("knows a three-letter code of every country, and reads it only as a whole field", () => {
+    const known = LETTERS.flatMap((first) =>
+      LETTERS.flatMap((second) =>
+        LETTERS.map((third) => countryOfField(`${first}${second}${third}`)),
+      ),
+    );
+
+    expect(new Set(known)).toEqual(new Set([null, ...targetCountries.map(({ code }) => code)]));
+    expect(countryOfPlace("Berlin, DEU")).toBeNull();
+    expect(countryOfPlace("Redmond, CAN")).toBeNull();
+  });
+
+  it.each([
+    ["USA", "United States"],
+    ["us", "United States"],
+    ["GBR", "United Kingdom"],
+    ["ZZZ", "ZZZ"],
+    ["Atlantis", "Atlantis"],
+    ["", ""],
+  ])("writes %j as %j", (country, name) => {
+    expect(countryName(country)).toBe(name);
   });
 });
 

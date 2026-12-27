@@ -37,6 +37,7 @@ import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
 import { releaseHiddenLeads } from "../targeting/hidden-leads.js";
 import { sendMissedChanges } from "../targeting/missed-changes.js";
+import { queueSetupChanges, settleWaitingChanges } from "../targeting/settle-targeting.js";
 import { VendorError } from "../vendor-error.js";
 
 type BuildMessage = EngineMessageOf<"profile.build">;
@@ -181,11 +182,15 @@ async function finishPaidBuild(
     await sendMissedChanges(product, product.updatedAt);
   }
 
+  const queuedAt = isOnboarding(product) ? await queueSetupChanges(product) : null;
+
   await repositories.product.updateIfUnchanged(product, {
     status: "ready",
     onboardingStep: null,
     previewEndsAt: null,
   });
+
+  await settleWaitingChanges(product.id, queuedAt);
 
   const choseBeforePaying = isOnboarding(product) && product.trackedEvents !== null;
 

@@ -55,6 +55,7 @@ export const ProductSchema = z.object({
   targetCompanySizes: z.array(z.string()),
   keywords: z.array(z.string()),
   keywordSuggestions: z.array(z.string()),
+  version: z.int().nonnegative(),
   createdAt: z.string(),
 });
 
@@ -283,6 +284,7 @@ export function toProductDto(product: Product, setupIssue: SetupIssue | null = n
     targetCompanySizes: product.targetCompanySizes,
     keywords: product.keywords,
     keywordSuggestions: product.keywordSuggestions,
+    version: product.version,
     createdAt: product.createdAt.toISOString(),
   };
 }

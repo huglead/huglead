@@ -1,47 +1,49 @@
 "use client";
 
-import { ErrorMessage, Field, Input, Label } from "@huglead/ui";
-import type { KeyboardEvent } from "react";
+import { Input, LabeledField, type InputProps } from "@huglead/ui";
+import { useId } from "react";
 import type { Autosave } from "../../hooks/useAutosave";
-import { AutosaveStatus } from "./AutosaveStatus";
+import { AutosaveField, savesOnEnter } from "./AutosaveField";
 
-interface AutosaveTextFieldProps {
-  autoComplete: string;
+interface AutosaveTextFieldProps extends Pick<
+  InputProps,
+  | "autoCapitalize"
+  | "autoComplete"
+  | "inputMode"
+  | "maxLength"
+  | "placeholder"
+  | "readOnly"
+  | "spellCheck"
+> {
   autosave: Autosave<string>;
   label: string;
+  required?: boolean;
 }
 
 export function AutosaveTextField({
-  autoComplete,
   autosave,
   label,
+  required = false,
+  ...input
 }: Readonly<AutosaveTextFieldProps>) {
-  const { change, error, flush, status, value } = autosave;
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      flush();
-    }
-  };
+  const id = useId();
 
   return (
-    <Field invalid={error !== null}>
-      <div className="flex items-center justify-between gap-3">
-        <Label>{label}</Label>
-        <AutosaveStatus status={status} />
-      </div>
-
-      <Input
-        autoComplete={autoComplete}
-        onBlur={flush}
-        onChange={(event) => change(event.target.value)}
-        onKeyDown={handleKeyDown}
-        type="text"
-        value={value}
-      />
-
-      {error === null ? null : <ErrorMessage match>{error}</ErrorMessage>}
-    </Field>
+    <AutosaveField autosave={autosave}>
+      {({ ref, ...slots }) => (
+        <LabeledField htmlFor={id} label={label} required={required} {...slots}>
+          <Input
+            aria-required={required}
+            id={id}
+            onChange={(event) => autosave.change(event.target.value)}
+            onKeyDown={savesOnEnter(autosave)}
+            ref={ref}
+            type="text"
+            value={autosave.value}
+            {...input}
+          />
+        </LabeledField>
+      )}
+    </AutosaveField>
   );
 }

@@ -7,6 +7,7 @@ import { budgetDayStart, previewConstants } from "./constants.js";
 
 export interface UnpaidRun {
   kind: UnpaidRunKind;
+  leadId?: string;
   productId: string;
   queryId?: string;
   since: Date;
@@ -37,6 +38,11 @@ const runs = new AsyncLocalStorage<UnpaidRun>();
 
 export async function inUnpaidRun<T>(run: UnpaidRun, work: () => Promise<T>): Promise<T> {
   return runs.run(run, work);
+}
+
+export async function inRunOfLead<T>(leadId: string, work: () => Promise<T>): Promise<T> {
+  const run = currentUnpaidRun();
+  return run === undefined ? work() : inUnpaidRun({ ...run, leadId }, work);
 }
 
 export function currentUnpaidRun(): UnpaidRun | undefined {

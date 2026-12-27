@@ -26,6 +26,22 @@ export const messageOfType: MessageOfEachType = {
   },
   "events.plan": { type: "events.plan", productId: "product-1" },
   "accounts.sync": { type: "accounts.sync", productId: "product-1" },
+  "targeting.settle": {
+    type: "targeting.settle",
+    productId: "product-1",
+    startedAt: "2026-12-24T00:00:00.000Z",
+    before: {
+      competitors: [],
+      exclusions: [],
+      keywords: ["invoice tool"],
+      targetCompanySizes: [],
+      targetCompanyTypes: [],
+      targetIndustries: [],
+      targetLocations: [],
+      targetTitles: ["Studio owner"],
+      trackedEvents: null,
+    },
+  },
   "targeting.apply": {
     type: "targeting.apply",
     productId: "product-1",
@@ -45,6 +61,8 @@ export const messageOfType: MessageOfEachType = {
   },
   "lead.enrich": { type: "lead.enrich", leadId: "lead-1" },
   "lead.draft": { type: "lead.draft", leadId: "lead-1" },
+  "lead.contact": { type: "lead.contact", leadId: "lead-1" },
+  "company.brand": { type: "company.brand", companyId: "company-1", leadId: "lead-1" },
   "rejection.changed": { type: "rejection.changed", leadId: "lead-1" },
   "digest.send": { type: "digest.send", organizationId: "organization-1" },
 };

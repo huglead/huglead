@@ -45,7 +45,7 @@ const COPY: Readonly<Record<PreviewOutcome, StepCopy>> = {
   },
   found: {
     description:
-      "Reject anyone who isn't a fit, and we'll learn from it. When you subscribe, we write a message for each of the others.",
+      "Reject anyone who isn't a fit, and we'll learn from it. When you subscribe, we write a message for each of the others you open.",
     heading: YOUR_LEADS,
   },
   none: {

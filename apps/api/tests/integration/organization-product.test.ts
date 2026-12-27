@@ -1,5 +1,5 @@
 import type { Prisma } from "@huglead/db";
-import { errors, httpStatus, productLimits } from "@huglead/shared/constants";
+import { errors, httpStatus, productLimits, time } from "@huglead/shared/constants";
 import {
   KeywordsWithoutRoomResponseSchema,
   ProductResponseSchema,
@@ -7,16 +7,18 @@ import {
   type ProductDto,
 } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
+import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
   acmeProfile,
   answerModel,
   answerScrape,
   deliverBuildJobs,
+  deliverJobs,
   whileNextProductIsChanged,
 } from "../helpers/engine-profile.js";
 import { memorySource, resetEngine } from "../helpers/engine-source.js";
@@ -53,6 +55,7 @@ const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-wo
 const { prisma, repositories } = await import("@huglead/db");
 const { setProductTool } = await import("../../src/engine/tools/set-product.tool.js");
 const { profileConstants } = await import("../../src/engine/profile/constants.js");
+const { competitorSearches } = await import("../../src/engine/profile/searches.js");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
 
 const web = sessionClient(app, mockGetSession);
@@ -173,6 +176,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   await removeSeededOrganizations();
@@ -440,6 +444,7 @@ describe("GET /api/organizations/{organizationId}/product (integration)", () => 
         targetCompanySizes: ["1-10"],
         keywords: ["invoices"],
         keywordSuggestions: ["late payers"],
+        version: 0,
         createdAt: createdAt.toISOString(),
       },
     });
@@ -595,6 +600,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expect(stored(id)).resolves.toEqual({
       ...before,
       ...after,
+      version: before.version + 1,
       updatedAt: expect.any(Date),
     });
 
@@ -616,6 +622,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       ...after,
       ...columns,
       url: "https://www.renamed.example/app",
+      version: before.version + 2,
       updatedAt: expect.any(Date),
     });
     expect(sentJobs).toEqual([
@@ -634,7 +641,9 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expect(productOf(await update(chosen))).resolves.toMatchObject({
       trackedEvents: ["job_change", "job_opening"],
     });
-    expect(sentJobs).toEqual([{ type: "events.plan", productId: id }]);
+    expect(sentJobs).toEqual([
+      expect.objectContaining({ type: "targeting.settle", productId: id }),
+    ]);
     await expect(productOf(await read())).resolves.toMatchObject({
       trackedEvents: ["job_change", "job_opening"],
     });
@@ -642,6 +651,14 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       id,
       trackedEvents: [],
     });
+  });
+
+  it("starts the signals at once for a product that is still in onboarding", async () => {
+    const id = await seedProduct({ onboardingStep: "payment" });
+
+    expect((await update({ trackedEvents: ["job_change"] })).status).toBe(httpStatus.OK);
+
+    expect(sentJobs).toEqual([{ type: "events.plan", productId: id }]);
   });
 
   it("changes only the accounts it is sent, and confirms no other", async () => {
@@ -726,47 +743,74 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expect(productOf(await read())).resolves.toMatchObject({ id, ...targeting });
   });
 
-  it("tells the engine what changed in the targeting, and nothing when it stays the same", async () => {
-    const kept = { name: "Kept", domain: "kept.example", linkedinUrl: null, xHandle: "kept" };
-    const gone = { name: "Gone", domain: "gone.example", linkedinUrl: null, xHandle: "gone" };
-    const added = { name: "Added", domain: "added.example", linkedinUrl: null, xHandle: "added" };
-    const targeting = {
-      competitors: [kept, added],
-      keywords: ["late invoices", "unpaid invoices"],
-      targetLocations: ["Europe"],
-    };
+  it("tells the engine once what all changes of the targeting come to, after they stop", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const noPages = { linkedinUrl: null, logoUrl: null };
+    const kept = { ...noPages, name: "Kept", domain: "kept.example", xHandle: "kept" };
+    const gone = { ...noPages, name: "Gone", domain: "gone.example", xHandle: "gone" };
+    const added = { ...noPages, name: "Added", domain: "added.example", xHandle: "added" };
     const id = await seedProduct({
       competitors: [kept, gone],
       keywords: ["invoice reminder", "late invoices"],
     });
+    const product = await stored(id);
 
+    for (const search of [kept, gone].flatMap(competitorSearches)) {
+      await subscribeProduct({ ...search, product }, new Date(), memorySource().sources);
+    }
+
+    expect((await update({ name: "Acme again", keywords: ["passing keyword"] })).status).toBe(
+      httpStatus.OK,
+    );
+    expect(sentJobs).toEqual([
+      {
+        type: "targeting.settle",
+        productId: id,
+        startedAt: expect.any(String),
+        before: {
+          competitors: [kept, gone],
+          exclusions: ["agencies"],
+          keywords: ["invoice reminder", "late invoices"],
+          targetCompanySizes: [],
+          targetCompanyTypes: [],
+          targetIndustries: [],
+          targetLocations: [],
+          targetTitles: [],
+          trackedEvents: null,
+        },
+      },
+    ]);
+    expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([120]);
+
+    const waiting = sentJobs.splice(0);
+    const targeting = {
+      competitors: [kept, added],
+      exclusions: ["agencies", "gone.example"],
+      keywords: ["late invoices", "unpaid invoices"],
+      targetLocations: ["Europe"],
+    };
     expect((await update(targeting)).status).toBe(httpStatus.OK);
-
     const { updatedAt } = await stored(id);
+    expect(sentJobs.splice(0)).toEqual([
+      { type: "searches.replan", productId: id, changedAt: updatedAt.toISOString() },
+    ]);
+    await update({ ...targeting, name: "Acme" });
+    expect(sentJobs).toEqual([]);
+
+    vi.setSystemTime(Date.now() + time.TWO_MINUTES + time.ONE_SECOND);
+    await expect(deliverJobs(waiting)).resolves.toEqual(["acknowledged"]);
     expect(sentJobs).toEqual([
       {
         type: "targeting.apply",
         productId: id,
-        changedAt: updatedAt.toISOString(),
+        changedAt: new Date().toISOString(),
         haveTargetsChanged: true,
         addedCompetitors: ["added.example"],
         addedKeywords: ["unpaid invoices"],
         removedCompetitors: ["gone.example"],
         removedKeywords: ["invoice reminder"],
       },
-      {
-        type: "searches.replan",
-        productId: id,
-        changedAt: updatedAt.toISOString(),
-      },
     ]);
-
-    sentJobs.length = 0;
-    await update({ ...targeting, name: "Acme again" });
-    expect(sentJobs).toEqual([]);
-
-    await update({ exclusions: ["agencies", "gone.example"] });
-    expect(sentJobs).toMatchObject([{ type: "targeting.apply", haveTargetsChanged: false }]);
   });
 
   it("keeps the targeting as it was when the engine cannot be told", async () => {
@@ -799,6 +843,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       url: null,
       description: null,
       industry: null,
+      version: before.version + 1,
       updatedAt: expect.any(Date),
     });
 
@@ -827,6 +872,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expect(stored(id)).resolves.toEqual({
       ...before,
       voice: "Calm",
+      version: before.version + 1,
       updatedAt: expect.any(Date),
     });
   });
@@ -1012,7 +1058,11 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     failNextSend(new Error("Queue is down"));
 
     expect((await update(DESCRIBE)).status).toBe(httpStatus.INTERNAL_SERVER_ERROR);
-    await expect(stored(id)).resolves.toEqual({ ...before, updatedAt: expect.any(Date) });
+    await expect(stored(id)).resolves.toEqual({
+      ...before,
+      version: expect.any(Number),
+      updatedAt: expect.any(Date),
+    });
 
     expect((await update(DESCRIBE)).status).toBe(httpStatus.OK);
     expect(sentJobs).toEqual([
@@ -1112,6 +1162,80 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expectError(await update(RENAME), httpStatus.NOT_FOUND, errors.NOT_FOUND);
 
     await expect(allStored()).resolves.toEqual([untouched]);
+  });
+
+  async function save(version: number, body: object): Promise<Response> {
+    const path = `${productPath(organization.organizationId)}?version=${String(version)}`;
+    return web(organization.owner, "PATCH", path, body);
+  }
+
+  async function expectChangedMeanwhile(res: Response): Promise<void> {
+    await expectError(res, httpStatus.PRECONDITION_FAILED, errors.PRODUCT_CHANGED);
+  }
+
+  it.each([
+    { given: "a finished profile", columns: {} },
+    {
+      given: "a stalled build",
+      columns: {
+        status: "building",
+        updatedAt: new Date(Date.now() - profileConstants.buildStalledAfterMs),
+      },
+    },
+  ] as const)(
+    "stores one of two saves made at once from the same version of $given, and refuses the other",
+    async ({ columns }) => {
+      const id = await seedProduct({ ...columns, keywords: ["late invoices"] });
+      const { version } = await productOf(await read());
+      const lists = [
+        ["late invoices", "mine"],
+        ["late invoices", "theirs"],
+      ];
+
+      const answers = await Promise.all(lists.map(async (keywords) => save(version, { keywords })));
+
+      const isStored = answers.map(({ status }) => status === httpStatus.OK);
+      const [won, lost] = isStored[0] === true ? answers : answers.toReversed();
+      expect(isStored.toSorted()).toEqual([false, true]);
+      assert.ok(won !== undefined && lost !== undefined);
+      await expectChangedMeanwhile(lost);
+      const product = await productOf(won);
+      expect(product.keywords).toEqual(lists[isStored.indexOf(true)]);
+      await expect(stored(id)).resolves.toMatchObject({ keywords: product.keywords });
+
+      const both = { keywords: ["late invoices", "mine", "theirs"] };
+      await expect(productOf(await save(product.version, both))).resolves.toMatchObject(both);
+    },
+  );
+
+  it("refuses a save that an assistant's change got ahead of, before or right after its read, and starts nothing", async () => {
+    const id = await seedProduct();
+    const rival = { domain: null, linkedinUrl: null, logoUrl: null, name: "Rival", xHandle: null };
+    const change = async () => repositories.product.update(id, { competitors: [rival] });
+    const { version } = await productOf(await read());
+    const mine = { targetTitles: ["Owner"], competitors: [] };
+
+    whileNextProductIsChanged(change);
+    await expectChangedMeanwhile(await save(version, mine));
+    sentJobs.length = 0;
+    await expectChangedMeanwhile(await save(version, { ...mine, offer: "Another offer" }));
+
+    expect(sentJobs).toEqual([]);
+    await expect(stored(id)).resolves.toMatchObject({
+      competitors: [rival],
+      offer: "Chases invoices",
+      targetTitles: [],
+    });
+  });
+
+  it("does not refuse a save for what the person cannot edit", async () => {
+    const id = await seedProduct({ onboardingStep: "keywords" });
+    const { version } = await productOf(await read());
+    await repositories.product.update(id, { keywordSuggestions: ["unpaid work"] });
+    await repositories.product.saveOnboardingStep(organization.organizationId, { step: "review" });
+    whileNextProductIsChanged(() => repositories.product.update(id, { previewEndsAt: new Date() }));
+
+    expect((await save(version, { keywords: ["unpaid work"] })).status).toBe(httpStatus.OK);
   });
 
   it("fails when the product keeps changing", async () => {

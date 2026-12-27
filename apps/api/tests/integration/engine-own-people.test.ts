@@ -190,6 +190,6 @@ describe("people who are no new leads though they engaged, on D1 (integration)",
       ),
     );
     await expect(storedLead(leadId)).resolves.toMatchObject({ status: "hidden" });
-    expect(sentJobs.filter(({ type }) => type === "lead.draft")).toEqual([]);
+    expect(sentJobs.filter(({ type }) => type === "lead.enrich")).toEqual([]);
   });
 });

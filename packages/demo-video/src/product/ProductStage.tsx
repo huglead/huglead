@@ -9,10 +9,17 @@ import { pressAt, pressStyle } from "../kit/math/motion";
 import { useSeconds } from "../kit/useSeconds";
 import { createDemoQueryClient } from "./demo-query-client";
 
-const SCORE_TEXT = /^Score(\s*\d+)?$/u;
+const SCORE_TEXT = /^AI score(\s*\d+)?$/u;
+/** The app reports each lead it opens. That needs no answer, because the fixtures are complete. */
+const OPENED_LEAD = /\/leads\/[^/]+\/opened$/u;
 
-function refuseRequest(input: RequestInfo | URL): never {
+async function answerRequest(input: RequestInfo | URL): Promise<Response> {
   const url = input instanceof Request ? input.url : String(input);
+
+  if (OPENED_LEAD.test(url)) {
+    return Promise.withResolvers<Response>().promise;
+  }
+
   return cancelRender(
     new Error(`A product component asked the api for ${url}. Seed that query from the fixtures.`),
   );
@@ -89,7 +96,7 @@ export function ProductStage({
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ApiClientProvider fetch={refuseRequest}>
+      <ApiClientProvider fetch={answerRequest}>
         <ActiveOrganizationProvider organization={organization}>
           <UiScopeProvider linkPrefetch={false} portalContainer={stage}>
             <div

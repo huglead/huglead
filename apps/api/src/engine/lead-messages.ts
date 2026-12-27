@@ -1,5 +1,6 @@
 import {
   type Company,
+  type Lead,
   type LeadStatus,
   type LeadWithContext,
   MessageChannel,
@@ -9,7 +10,14 @@ import type { TemplateIssueDto } from "@huglead/shared/dtos";
 import { leadChannels } from "./drafting/channels.js";
 import { type OwnTemplate, ownTemplateOf } from "./drafting/own-template.js";
 import { type TemplateMessage, templateMessagesOf } from "./drafting/template-messages.js";
-import { companiesOf } from "./enrichment/company.js";
+import { containsPhrase, textTerms } from "./fingerprint.js";
+import { authorOf, shownCompaniesOf, shownPersonOf } from "./lead-facts.js";
+import { personNameOf } from "./person-name.js";
+import { isCompanyKey } from "./person.js";
+
+type DraftChange = Partial<
+  Pick<Lead, "channel" | "channelReason" | "draftFailedAt" | "draftRequestedAt" | "messages">
+>;
 
 export interface ChannelMessage {
   channel: MessageChannel;
@@ -31,6 +39,60 @@ const USED: ReadonlySet<LeadStatus> = new Set(["contacted", "replied", "meeting"
 
 function addressesOf(lead: LeadWithContext): Map<MessageChannel, string | null> {
   return new Map(leadChannels(lead).map(({ channel, sendTo }) => [channel, sendTo]));
+}
+
+function namesOf(lead: LeadWithContext): string[] {
+  const name = shownPersonOf(lead).name ?? authorOf(lead)?.authorName ?? null;
+  const names = [name, personNameOf(name).first];
+
+  return names.flatMap((known) => (known === null ? [] : textTerms(known).join(" ")));
+}
+
+function foundPersonIdOf({ contactPersonId, personId, personKey }: LeadWithContext) {
+  return contactPersonId ?? (isCompanyKey(personKey) ? personId : null);
+}
+
+export function draftsAfter(before: LeadWithContext, after: LeadWithContext): DraftChange {
+  const newNames = namesOf(after);
+  const oldNames = namesOf(before).filter((name) => !newNames.includes(name));
+  const foundBefore = foundPersonIdOf(before);
+  const isSomeoneNew = foundBefore !== foundPersonIdOf(after);
+
+  if (oldNames.length === 0 && !isSomeoneNew) {
+    return {};
+  }
+
+  const [oldAddresses, newAddresses] = [addressesOf(before), addressesOf(after)];
+  const isForThem = (channel: MessageChannel, text: string) => {
+    const terms = textTerms(text);
+    const oldAddress = oldAddresses.get(channel) ?? null;
+    const isAddressGone = oldAddress !== null && oldAddress !== newAddresses.get(channel);
+    const isTheirEmail = channel === MessageChannel.email && foundBefore !== null;
+
+    return (
+      oldNames.some((name) => containsPhrase(terms, name.split(" "))) ||
+      (isSomeoneNew && (isAddressGone || isTheirEmail))
+    );
+  };
+  const dropped = Object.values(MessageChannel).filter((channel) => {
+    const message = before.messages[channel];
+    return (
+      message !== undefined && channel !== before.sentChannel && isForThem(channel, message.text)
+    );
+  });
+  const kept = Object.entries(before.messages).filter(
+    ([channel]) => !dropped.some((gone) => gone === channel),
+  );
+
+  return {
+    draftFailedAt: null,
+    draftRequestedAt: null,
+    ...(dropped.length > 0 && { messages: Object.fromEntries(kept) }),
+    ...(dropped.some((channel) => channel === before.channel) && {
+      channel: null,
+      channelReason: null,
+    }),
+  };
 }
 
 export function storedMessagesOf(lead: LeadWithContext): ChannelMessage[] {
@@ -120,7 +182,7 @@ export async function messagesInUseOf(
   product: Product | null,
 ): Promise<(lead: LeadWithContext) => MessagesInUse> {
   const template = await ownTemplateOf(product);
-  const companies = template === null ? null : await companiesOf(leads);
+  const companies = template === null ? null : await shownCompaniesOf(leads);
 
   return (lead) => messagesInUse(lead, companies?.get(lead.id), template);
 }

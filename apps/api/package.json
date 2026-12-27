@@ -60,7 +60,8 @@
     "draft:samples": "tsx --env-file=.env scripts/draft-samples.ts",
     "grade:compare": "tsx --env-file=.env scripts/compare-graders.ts",
     "lint": "bun lint --no-script",
-    "person:remove": "tsx scripts/remove-person.ts",
+    "person:remove": "tsx --env-file=.env scripts/remove-person.ts",
+    "seed:leads": "tsx --env-file=.env scripts/seed-leads.ts",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "type-check": "bun check --no-script"

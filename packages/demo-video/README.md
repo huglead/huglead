@@ -67,7 +67,7 @@ Times are in **seconds**, never frames: `useSeconds()` and `useDuration()`. Read
 
 ## The real UI
 
-Wrap product components in `<ProductStage width scale>`. It gives them their providers, a frozen clock and fictional data, and any request to the api stops the render with the address it asked for.
+Wrap product components in `<ProductStage width scale>`. It gives them their providers, a frozen clock and fictional data, and any request to the api stops the render with the address it asked for. Only the app's note that a lead was opened passes, and stays unanswered.
 
 - `DemoLeadList`: the real `LeadList`. `reveal={(index) => amount}` brings rows in one by one.
 - `DemoLeadDrawer`: the real `LeadPanel`. `enter` slides it, `scroll` scrolls it, `backdrop={false}` drops the dimming.
@@ -75,7 +75,7 @@ Wrap product components in `<ProductStage width scale>`. It gives them their pro
 - Any other component: import it from `@web/components/...` inside a `ProductStage`. `LeadWhy`, `LeadSignals` and `PreviewLeadRow` take plain props.
 - `presses={[{ at, label: "Reject" }]}` on `ProductStage` presses real buttons by their label.
 
-The score has no off switch in `LeadRow` and `LeadPanelHeader`, so `ProductStage` hides every element that reads "Score" or "Score 94". `showScore` shows it. Check this after a redesign.
+The score has no off switch in `LeadRow` and `LeadPanelHeader`, so `ProductStage` hides every element that reads "AI score" or "AI score 94", and leaves the list's column empty. `showScore` shows it. Check this after a redesign.
 
 Breakpoints (`sm:`, `md:`) follow the 1920 px frame, not the box, so components always take their desktop layout.
 
