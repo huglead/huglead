@@ -1,0 +1,454 @@
+.claude/guidance/shared-rule.md
+  h_7a810244f30886 35
+.claude/skills/plan-feature/SKILL.md
+  h_7a810244f30886 61
+.claude/skills/release-feature/SKILL.md
+  h_7a810244f30886 26
+apps/api/scripts/compare-graders.ts
+  h_7a810244f30886 19,105-107
+apps/api/scripts/labelled-posts.ts
+  h_7a810244f30886 40-53,374-387,710-723,1032-1038
+apps/api/scripts/seed-leads.ts
+  h_7a810244f30886 20,92,103,120,131,160,178,188,222,243,254,278,296,323
+apps/api/src/app.ts
+  h_7a810244f30886 57-58,331
+apps/api/src/engine/constants.ts
+  h_7a810244f30886 68
+apps/api/src/engine/grading/grader.ts
+  h_7a810244f30886 9-14,137,172,223
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  h_7a810244f30886 199-202,246-251,258-260
+apps/api/src/engine/outcomes.ts
+  h_7a810244f30886 10,197-208,212,214,217,219,224
+apps/api/src/engine/profile/change-tracking.ts
+  h_7a810244f30886 278
+apps/api/src/engine/profile/company-search.ts
+  h_7a810244f30886 3,16,20-24,29-30,32-33,43,48,50-52,56-63
+apps/api/src/engine/profile/competitors.ts
+  h_7a810244f30886 3-4,23-25,27-31,50-58,63-64,87-98,131,140,182-191,194,198,205-216,219,222,293-300
+apps/api/src/engine/profile/complete-competitors.ts
+  h_7a810244f30886 34-40
+apps/api/src/engine/sources/engagement.ts
+  h_7a810244f30886 3,54
+apps/api/src/engine/tools/update-product.tool.ts
+  h_7a810244f30886 10,153,156-162
+apps/api/src/engine/untrusted-text.ts
+  h_7a810244f30886 16-23
+apps/api/src/routes/index.ts
+  h_7a810244f30886 32-34
+apps/api/src/routes/organization-company-details.route.ts
+  h_7a810244f30886 4-5,20,22,24,27,29,38-39,46
+apps/api/src/routes/organization-leads-e2e.route.ts
+  h_7a810244f30886 5,105
+apps/api/src/routes/organization-leads-reject.route.ts
+  h_7a810244f30886 31,44,47
+apps/api/src/routes/organization-product-e2e.route.ts
+  h_7a810244f30886 47
+apps/api/src/services/company-search.service.ts
+  h_7a810244f30886 3-4,11,20,27,40,66,89,103-104,112,115,118-121,125-127
+apps/api/src/services/index.ts
+  h_7a810244f30886 24-25
+apps/api/src/services/lead-preview.service.ts
+  h_7a810244f30886 31,48-49,54-60,62,70-73,79,126-129,147
+apps/api/src/services/lead.service.ts
+  h_7a810244f30886 28,115,283,285
+apps/api/tests/helpers/engine-leads.ts
+  h_7a810244f30886 38,104
+apps/api/tests/helpers/engine-profile.ts
+  h_7a810244f30886 28
+apps/api/tests/helpers/web-roles.ts
+  h_7a810244f30886 18
+apps/api/tests/integration/engine-competitor-searches.test.ts
+  h_7a810244f30886 23-25,136-148,150-155
+apps/api/tests/integration/engine-corrections.test.ts
+  h_7a810244f30886 51-57
+apps/api/tests/integration/engine-extend-searches.test.ts
+  h_7a810244f30886 209
+apps/api/tests/integration/engine-grading.test.ts
+  h_7a810244f30886 199
+apps/api/tests/integration/engine-product-profile.test.ts
+  h_7a810244f30886 1067-1083
+apps/api/tests/integration/engine-record-outcomes.test.ts
+  h_7a810244f30886 236,253
+apps/api/tests/integration/engine-rejected-searches.test.ts
+  h_7a810244f30886 80,407,451,465-467,485
+apps/api/tests/integration/engine-replace-searches.test.ts
+  h_7a810244f30886 57
+apps/api/tests/integration/engine-replan-searches.test.ts
+  h_7a810244f30886 213,866,873
+apps/api/tests/integration/engine-targeted-searches.test.ts
+  h_7a810244f30886 72,393,409-412,422-432
+apps/api/tests/integration/mcp-setup.test.ts
+  h_7a810244f30886 1207,1214,1218-1225,1228,1233,1237,1247
+apps/api/tests/integration/onboarding-profile.test.ts
+  h_7a810244f30886 542-544
+apps/api/tests/integration/onboarding-setup.test.ts
+  h_7a810244f30886 4-6,81,85,90-97,145-146,149,152-153,155,340,348-352,368-369,378-387,392,398-404,410-438,484,722,724-725,730-743,745-747,749-750,752-771,778-779,782-783,787-813,816-825,829-831,834-836,840,842,846-867,870,873-874,877-878,885,888-889,892-894,898,904,913
+apps/api/tests/integration/organization-lead-preview.test.ts
+  h_7a810244f30886 25,505-539,649-717
+apps/api/tests/integration/organization-lead-status.test.ts
+  h_7a810244f30886 253-257,259,261-264
+apps/api/tests/integration/organization-leads.test.ts
+  h_7a810244f30886 246,264,528,987-1035
+apps/api/tests/integration/organization-product.test.ts
+  h_7a810244f30886 385
+apps/api/tests/recorded/signals-grade-stated-facts.txt
+  h_7a810244f30886 1
+apps/api/tests/recorded/signals-grade.txt
+  h_7a810244f30886 1
+apps/api/tests/unit/engine/grading/free-filters.test.ts
+  h_7a810244f30886 29-30,36
+apps/api/tests/unit/engine/grading/grader.test.ts
+  h_7a810244f30886 52-54,476-478
+apps/api/tests/unit/engine/profile/own-accounts.test.ts
+  h_7a810244f30886 1-5,7-8,10-16,18-36,38-42,44,46-75
+apps/web/next.config.ts
+  h_7a810244f30886 1,80
+apps/web/src/app/(public)/page.tsx
+  h_7a810244f30886 5,24
+apps/web/src/app/landing.css
+  h_7a810244f30886 101,105,172-177
+apps/web/src/app/layout.tsx
+  h_7a810244f30886 10,42
+apps/web/src/components/AssistantLogo.tsx
+  h_7a810244f30886 3,7,10,28-49
+apps/web/src/components/ImageTile.tsx
+  h_7a810244f30886 1-2,4-6,8,10-11,14-31,33-44
+apps/web/src/components/OrganizationTile.tsx
+  h_7a810244f30886 2,11
+apps/web/src/components/combobox/ComboboxShell.tsx
+  h_7a810244f30886 5,21,31-32,38,43,56,72-76
+apps/web/src/components/consent/CookieConsentPopup.tsx
+  h_7a810244f30886 14,65-67,71-79
+apps/web/src/components/forms/TextListField.tsx
+  h_7a810244f30886 22,35,69,80
+apps/web/src/components/landing/ConnectMenu.tsx
+  h_7a810244f30886 2,4,24
+apps/web/src/components/landing/ConnectMenuButton.tsx
+  h_7a810244f30886 4-7,38-52,61,132,141,155
+apps/web/src/components/landing/LandingCables.tsx
+  h_7a810244f30886 20-23,26-29,32-35,53,58,87
+apps/web/src/components/landing/LandingClosing.tsx
+  h_7a810244f30886 1-2,17,52,66-67,84-88
+apps/web/src/components/landing/LandingFaq.tsx
+  h_7a810244f30886 3,10,44,83-84
+apps/web/src/components/landing/LandingFaqChat.tsx
+  h_7a810244f30886 93,172
+apps/web/src/components/landing/LandingField.tsx
+  h_7a810244f30886 1-16
+apps/web/src/components/landing/LandingFirstLeads.tsx
+  h_7a810244f30886 1-7,9-10,14,16,18,20-21,24-40,42,47-62,66-67,71,73,76,78-79,82-88,90-114
+apps/web/src/components/landing/LandingHeader.tsx
+  h_7a810244f30886 157-168,172-174
+apps/web/src/components/landing/LandingHeaderGlass.tsx
+  h_7a810244f30886 21
+apps/web/src/components/landing/LandingHeadline.tsx
+  h_7a810244f30886 9,23,33
+apps/web/src/components/landing/LandingHero.tsx
+  h_7a810244f30886 2,12-17,20,22-26,28-30,32-34,36-44,46-53,55-57
+apps/web/src/components/landing/LandingHeroBackdrop.tsx
+  h_7a810244f30886 6-7,10
+apps/web/src/components/landing/LandingOutreach.tsx
+  h_7a810244f30886 1,25-28,30-33,35-37,46,54,58,60,71-72,86,89,93,101-102,111,121-122
+apps/web/src/components/landing/LandingPricing.tsx
+  h_7a810244f30886 97,113
+apps/web/src/components/landing/LandingReveal.tsx
+  h_7a810244f30886 13-14
+apps/web/src/components/landing/LandingScoring.tsx
+  h_7a810244f30886 4,7,21,30-32,38-39,41-43,49-50,52-54,60-61,63-64,70,78,83,90,99,105-118,138,148,163-164,167-168,170-171,173-178
+apps/web/src/components/landing/LandingSignupButton.tsx
+  h_7a810244f30886 9,16,28
+apps/web/src/components/landing/LandingValue.tsx
+  h_7a810244f30886 1,8,31,47-53,57
+apps/web/src/components/landing/LandingWindow.tsx
+  h_7a810244f30886 1-29
+apps/web/src/components/landing/landing-photos.ts
+  h_7a810244f30886 17-22,151,157,167-169
+apps/web/src/components/landing/photos/README.md
+  h_7a810244f30886 14
+apps/web/src/components/layouts/VisitorSwitch.tsx
+  h_7a810244f30886 12,14-19
+apps/web/src/components/leads/PreviewLeadRow.tsx
+  h_7a810244f30886 3,8,10,14,22-37,45-68,71,74,79
+apps/web/src/components/leads/RejectButton.tsx
+  h_7a810244f30886 23-25,27
+apps/web/src/components/leads/RejectionAnswer.tsx
+  h_7a810244f30886 1-8,10-11,13-14,18,28-34,48-50,57-65,80-89
+apps/web/src/components/leads/RejectionNoteDialog.tsx
+  h_7a810244f30886 4-9,11-15,18,20-30,32-35,37-43,48-73
+apps/web/src/components/organizations/OnboardingAccountsStep.tsx
+  h_7a810244f30886 1-70
+apps/web/src/components/organizations/OnboardingAddressStep.tsx
+  h_7a810244f30886 31-32
+apps/web/src/components/organizations/OnboardingAgentMenu.tsx
+  h_7a810244f30886 3,5-9,12-13,15-17,19,22-23,26-59,62-83,85,87-118,120,122-164
+apps/web/src/components/organizations/OnboardingAnalyzing.tsx
+  h_7a810244f30886 29-33
+apps/web/src/components/organizations/OnboardingBackdrop.tsx
+  h_7a810244f30886 1-7
+apps/web/src/components/organizations/OnboardingBootSkeleton.tsx
+  h_7a810244f30886 2,8
+apps/web/src/components/organizations/OnboardingCompaniesStep.tsx
+  h_7a810244f30886 16,18
+apps/web/src/components/organizations/OnboardingCompetitorsStep.tsx
+  h_7a810244f30886 13
+apps/web/src/components/organizations/OnboardingCustomerStep.tsx
+  h_7a810244f30886 12,25,34,55-62,66-69
+apps/web/src/components/organizations/OnboardingExclusionsStep.tsx
+  h_7a810244f30886 11
+apps/web/src/components/organizations/OnboardingFlow.tsx
+  h_7a810244f30886 10,16-18,109
+apps/web/src/components/organizations/OnboardingGoalsStep.tsx
+  h_7a810244f30886 48-49
+apps/web/src/components/organizations/OnboardingKeywordsStep.tsx
+  h_7a810244f30886 14
+apps/web/src/components/organizations/OnboardingLeadsStep.tsx
+  h_7a810244f30886 48,53,57-58,63-72,78-91,136,146,155-158,162,202-213,233,245-246,248
+apps/web/src/components/organizations/OnboardingPaymentStep.tsx
+  h_7a810244f30886 87-88
+apps/web/src/components/organizations/OnboardingProfileStep.tsx
+  h_7a810244f30886 3-4,25-38,42,53,68,75-80,84-85
+apps/web/src/components/organizations/OnboardingProgress.tsx
+  h_7a810244f30886 1-3,6-7,12-23,25-38
+apps/web/src/components/organizations/OnboardingReviewStep.tsx
+  h_7a810244f30886 44
+apps/web/src/components/organizations/OnboardingSetupSkeleton.tsx
+  h_7a810244f30886 6,14-15,17,20,25-32
+apps/web/src/components/organizations/OnboardingSignalsStep.tsx
+  h_7a810244f30886 12
+apps/web/src/components/organizations/OnboardingStepShell.tsx
+  h_7a810244f30886 13,54-56,61,72-73
+apps/web/src/components/organizations/OnboardingSteps.tsx
+  h_7a810244f30886 26,47-50,73,75,83,98,100,204,216,220-223,232-244,266
+apps/web/src/components/organizations/OnboardingTitlesStep.tsx
+  h_7a810244f30886 11
+apps/web/src/components/organizations/OnboardingWebsiteForm.tsx
+  h_7a810244f30886 10,19,28,68-69,73-74,78-119
+apps/web/src/components/organizations/OnboardingWebsiteStep.tsx
+  h_7a810244f30886 4,14-15,43-44,50,55,60-61,63,74-78
+apps/web/src/components/organizations/accounts/SocialAccountFields.tsx
+  h_7a810244f30886 28
+apps/web/src/components/organizations/billing/BillingAddressForm.tsx
+  h_7a810244f30886 95-100,102,112-117,119,139,147-152,154,166,183,186,200,213
+apps/web/src/components/organizations/billing/BillingAddressSubmit.tsx
+  h_7a810244f30886 37
+apps/web/src/components/organizations/billing/CountryCombobox.tsx
+  h_7a810244f30886 27,40,72
+apps/web/src/components/organizations/goals/CompanyGoalsFields.tsx
+  h_7a810244f30886 48,73,89
+apps/web/src/components/organizations/onboarding-step.constant.ts
+  h_7a810244f30886 6,12,14-16
+apps/web/src/components/organizations/profile/CompanyProfileFields.tsx
+  h_7a810244f30886 29-34,36,46-51,61,87,90,122,136
+apps/web/src/components/organizations/targeting/CompanyLogo.tsx
+  h_7a810244f30886 1,3,5,7-8,11,13-16
+apps/web/src/components/organizations/targeting/CompanySearchField.tsx
+  h_7a810244f30886 5,7,13,17-20,26,30-33,40,43-44,46-51,55,65,68,70,85-99,118,144,147-155,172,174-176,178-181,184,190,205
+apps/web/src/components/organizations/targeting/CompetitorDialog.tsx
+  h_7a810244f30886 3-28,30-42,44-46,48,51,53-55,57-86,88-97,100-111,115-131,133-167,169-176
+apps/web/src/components/organizations/targeting/CompetitorList.tsx
+  h_7a810244f30886 3-5,10-11,14-15,20,29,45-47,50-57,59-77,79-114
+apps/web/src/components/organizations/targeting/CompetitorsField.tsx
+  h_7a810244f30886 3,5-6,9-10,12,17-20,35,38-43,45,47,49-54,57-59,62-64,66-68,73,78,86-87,92-133
+apps/web/src/components/organizations/targeting/CompetitorsSkeleton.tsx
+  h_7a810244f30886 4-6,12-29
+apps/web/src/components/organizations/targeting/ExclusionsField.tsx
+  h_7a810244f30886 14
+apps/web/src/components/organizations/targeting/KeywordsField.tsx
+  h_7a810244f30886 35
+apps/web/src/components/organizations/targeting/TargetTitlesField.tsx
+  h_7a810244f30886 14
+apps/web/src/content/connect-assistants.ts
+  h_7a810244f30886 6-7,28,30,34,147-152
+apps/web/src/content/marketing-copy.ts
+  h_7a810244f30886 1,22,29-37,40-43,45,57,59,61,64-103,105-106,108-110,113,115-119,121,127,137-141,145-147,152,154-155,160-162,164,186-187,191-192,198,203-205,209-212,216-217,227,230-231,233,235-236,238,243,245-246,248,252,261,268,300
+apps/web/src/hooks/useChangeLead.ts
+  h_7a810244f30886 7,22,50,79,81
+apps/web/src/hooks/useCompanyDetails.ts
+  h_7a810244f30886 5-6,10-11,15-16,18,20-33,35-37,40
+apps/web/src/hooks/useConnectMenu.ts
+  h_7a810244f30886 1-158
+apps/web/src/hooks/useLeadPreview.ts
+  h_7a810244f30886 10,20-23
+apps/web/src/hooks/useMenu.ts
+  h_7a810244f30886 14-21
+apps/web/src/hooks/useOnboardingForms.ts
+  h_7a810244f30886 8-9,23-28,38-46,53,58,61-63,66,68-69,71-72,76,78,81-85,89-108
+apps/web/src/hooks/useOnboardingStart.ts
+  h_7a810244f30886 46,48,50,53-54,113-114,116,187,191,194,221-229,235-237,241,243-244,248-250
+apps/web/src/hooks/useSwitchAccount.ts
+  h_7a810244f30886 8,30
+apps/web/src/hooks/useVisitorSession.ts
+  h_7a810244f30886 7,14,23-25,34,42
+apps/web/src/lib/brand.ts
+  h_7a810244f30886 2,6
+apps/web/src/lib/changed-leads.ts
+  h_7a810244f30886 1-9,23-25,32-48,52,61
+apps/web/src/lib/company-profile-form.ts
+  h_7a810244f30886 43,65
+apps/web/src/lib/company-search.ts
+  h_7a810244f30886 1,13,17,67,73-81,86,88,90-98
+apps/web/src/lib/competitor-draft.ts
+  h_7a810244f30886 1-212
+apps/web/src/lib/competitors.ts
+  h_7a810244f30886 2,15-22,24-30,32,44,46,54,61-64,69,84-86,88,96,98-106,108,111,113,115-120,122,124-126,128-147,149-160,163-188,202,205-207
+apps/web/src/lib/initials.ts
+  h_7a810244f30886 3,9-10,17-19
+apps/web/src/lib/lead-preview.ts
+  h_7a810244f30886 25,42,60,65
+apps/web/src/lib/onboarding-progress.ts
+  h_7a810244f30886 15-22
+apps/web/src/lib/pre-paint-flag.ts
+  h_7a810244f30886 1-9
+apps/web/src/lib/sidebar-collapsed.ts
+  h_7a810244f30886 1,6-9
+apps/web/src/lib/signed-in-flag.ts
+  h_7a810244f30886 1-23
+apps/web/src/lib/site-url.ts
+  h_7a810244f30886 7
+apps/web/src/lib/social-accounts-form.ts
+  h_7a810244f30886 39,41,81,90-93
+apps/web/src/lib/storage-keys.ts
+  h_7a810244f30886 6
+apps/web/src/lib/targeting-draft.ts
+  h_7a810244f30886 43,100,122,148,161
+apps/web/tests/invite-accept.spec.ts
+  h_7a810244f30886 228-231,233-237,277-282
+apps/web/tests/landing.spec.ts
+  h_7a810244f30886 33-39,50-84,86,88-93,96-114,202,212-216,218-246,321,347,349,497-502
+apps/web/tests/onboarding.spec.ts
+  h_7a810244f30886 30,98,102,125-137,298,407-408,418-430,478-479,493,495-505,508-519,521-528,535-565,568-569,587,590,592-593,623-624,642,644,646-647,650-652,655-657,661-663,669,693-696,707-712,741,743-744,746-747,749,753,755-771,885-891,893
+apps/web/tests/organization-billing.spec.ts
+  h_7a810244f30886 224
+apps/web/tests/organization-settings.spec.ts
+  h_7a810244f30886 585
+apps/web/tests/support/dom.ts
+  h_7a810244f30886 26-27,48-59
+apps/web/tests/support/lead-preview-fixture.ts
+  h_7a810244f30886 16
+apps/web/tests/support/onboarding.ts
+  h_7a810244f30886 18-21,23,31,62-63
+apps/web/tests/support/product-api.ts
+  h_7a810244f30886 23-26
+apps/web/tests/unit/changed-leads.test.ts
+  h_7a810244f30886 6-7,27,38,105-129
+apps/web/tests/unit/company-profile-form.test.ts
+  h_7a810244f30886 34-35,66
+apps/web/tests/unit/company-search.test.ts
+  h_7a810244f30886 3,6,37,47,50,57-69,71-74,76-77
+apps/web/tests/unit/competitor-draft.test.ts
+  h_7a810244f30886 1-249
+apps/web/tests/unit/competitors.test.ts
+  h_7a810244f30886 6,8-12,35-49,104-105,107-122,124-127,141,144-153,155-156,159-160,162-163,168-180,182,185-190,213,217-220,224-226
+apps/web/tests/unit/initials.test.ts
+  h_7a810244f30886 13-22
+apps/web/tests/unit/lead-messages.test.ts
+  h_7a810244f30886 13
+apps/web/tests/unit/lead-preview.test.ts
+  h_7a810244f30886 78,118,125
+apps/web/tests/unit/leads-page.test.ts
+  h_7a810244f30886 9,201-237
+apps/web/tests/unit/onboarding-leads-step.test.ts
+  h_7a810244f30886 30-32,96,98,105-138
+apps/web/tests/unit/onboarding-progress.test.ts
+  h_7a810244f30886 21,26
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  h_7a810244f30886 3-4,8-9,67-68,73-74,78-84,91,95-99,146,154,163,167-366
+apps/web/tests/unit/onboarding-steps.test.ts
+  h_7a810244f30886 257-265
+apps/web/tests/unit/onboarding-targeting-steps.test.ts
+  h_7a810244f30886 18,38,95,131-139,302-311,313-334,336-351,354-360,362-363,366-383,385-390,393-410,414,416-475,480,484-504,506-507,509,512,516-520,523-525,529-537,539-540,543-547,549-550,552-557,560-573,575-578,580-583,586-597,599-612,616-623,629-632,634,636-637,648-651,653-654,656-660,662-664,667-672,674-677,681,684-723,797-820,833
+apps/web/tests/unit/rejection-answer.test.ts
+  h_7a810244f30886 1-96
+apps/web/tests/unit/signed-in-flag.test.ts
+  h_7a810244f30886 1-29,32-44
+apps/web/tests/unit/social-accounts-settings.test.ts
+  h_7a810244f30886 113
+apps/web/tests/unit/targeting-draft.test.ts
+  h_7a810244f30886 24,137-138,152
+apps/web/tests/unit/targeting-effects.test.ts
+  h_7a810244f30886 10,14-27
+apps/web/tests/unit/targeting-settings.test.ts
+  h_7a810244f30886 11,20,117,119,123-127,381,421-424,426,428-429,433,437-440,442,444,512,519,537
+apps/web/tests/unit/targeting-summary.test.ts
+  h_7a810244f30886 13-14
+apps/web/tests/unit/use-company-search.test.ts
+  h_7a810244f30886 38-39
+apps/web/tests/unit/use-onboarding-forms.test.ts
+  h_7a810244f30886 30,44-50,82-92,96-97,100-105,112-113
+apps/web/tests/unit/use-targeting-draft.test.ts
+  h_7a810244f30886 60
+packages/db/migrations/0015_lead_lookup_ended.sql
+  h_7a810244f30886 1-2
+packages/db/prisma/schema/lead.prisma
+  h_7a810244f30886 20
+packages/db/tests/repositories/product.repository.test.ts
+  h_7a810244f30886 40,73,91,155-156
+packages/shared/src/changelog/2026-12-25-landing-first-light.ts
+  h_7a810244f30886 5-6,9
+packages/shared/src/changelog/2026-12-25-onboarding-lead-preview.ts
+  h_7a810244f30886 5,7,10,14,18
+packages/shared/src/changelog/2026-12-26-onboarding-improvements.ts
+  h_7a810244f30886 3-5,7,9-10,12-16,18
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 10,46
+packages/shared/src/constants/cdn.constant.ts
+  h_7a810244f30886 2-8
+packages/shared/src/constants/index.ts
+  h_7a810244f30886 30
+packages/shared/src/constants/product.constant.ts
+  h_7a810244f30886 56
+packages/shared/src/constants/query-keys.constant.ts
+  h_7a810244f30886 3-4
+packages/shared/src/constants/route.constant.ts
+  h_7a810244f30886 4
+packages/shared/src/dtos/index.ts
+  h_7a810244f30886 53,169-170,188-190
+packages/shared/src/dtos/lead.dto.ts
+  h_7a810244f30886 55,230-240
+packages/shared/src/dtos/product.dto.ts
+  h_7a810244f30886 98,122-132,136,138,140,143
+packages/shared/src/utils/competitor-logo.util.ts
+  h_7a810244f30886 1-15
+packages/shared/src/utils/external-image.util.ts
+  h_7a810244f30886 1-18
+packages/shared/src/utils/index.ts
+  h_7a810244f30886 4,25
+packages/shared/src/validators/index.ts
+  h_7a810244f30886 58,69
+packages/shared/src/validators/product.validator.ts
+  h_7a810244f30886 11,104,110,117-121
+packages/shared/tests/utils/competitor-logo.util.test.ts
+  h_7a810244f30886 1-34
+packages/shared/tests/utils/external-image.util.test.ts
+  h_7a810244f30886 1-47
+packages/shared/tests/validators/product.validator.test.ts
+  h_7a810244f30886 14,103,116,124-152
+packages/storage-values/src/engine.ts
+  h_7a810244f30886 147
+packages/ui/src/components/AsyncButton.tsx
+  h_7a810244f30886 34,43-54,58-65,67,101,153
+packages/ui/src/components/Button.tsx
+  h_7a810244f30886 43,58,98,125,144
+packages/ui/src/components/Field.tsx
+  h_7a810244f30886 16-23
+packages/ui/src/components/GlowLogo.tsx
+  h_7a810244f30886 1-2
+packages/ui/src/components/LabeledField.tsx
+  h_7a810244f30886 2,10,20,24-27
+packages/ui/src/components/RadioCards.tsx
+  h_7a810244f30886 7,21,31,38-43,45
+packages/ui/src/components/Select.tsx
+  h_7a810244f30886 141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae9e8f5969e3c1817406682cd22a41cffaf20f54",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
