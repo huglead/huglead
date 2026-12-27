@@ -8,7 +8,7 @@ import {
 import type { ProductDto } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import { buyingEvents } from "./buying-moments";
-import { mergedCompetitors } from "./competitor-merge";
+import { mergedCompetitors, withoutCutOff } from "./competitor-merge";
 import { addTypedValues, withTypedValues, type ValueLimits } from "./typed-values";
 
 export const targetFields = [
@@ -176,6 +176,15 @@ export function typedProblem(
   return null;
 }
 
+function seenCompetitors(
+  { competitors }: Targeting,
+  { competitorsBefore = competitors, values }: TargetingDraft,
+): Targeting["competitors"] {
+  return values.competitors === undefined
+    ? competitors
+    : withoutCutOff(values.competitors, competitorsBefore, competitors);
+}
+
 export function withChanges(
   { replaced, ...draft }: TargetingDraft,
   changes: TargetingChanges,
@@ -185,7 +194,9 @@ export function withChanges(
 
   return {
     ...draft,
-    ...(changes.competitors === undefined ? {} : { competitorsBefore: stored.competitors }),
+    ...(changes.competitors === undefined
+      ? {}
+      : { competitorsBefore: seenCompetitors(stored, draft) }),
     ...(replaced !== undefined && hasTargets(values) ? { replaced } : {}),
     values,
   };
@@ -235,7 +246,9 @@ export function withoutSaved(
   { replaced: _replaced, ...draft }: TargetingDraft,
   saved: TargetingDraft,
   fields: readonly TargetingField[],
+  sent: TargetingChanges | null,
 ): TargetingDraft {
+  const { competitorsBefore } = draft;
   const typed = { ...draft.typed };
   const values = { ...draft.values };
 
@@ -249,12 +262,17 @@ export function withoutSaved(
     }
   }
 
-  return { ...draft, typed, values };
+  return {
+    ...draft,
+    competitorsBefore: sent?.competitors ?? competitorsBefore,
+    typed,
+    values,
+  };
 }
 
 export function withoutFields(
   draft: TargetingDraft,
   fields: readonly TargetingField[],
 ): TargetingDraft {
-  return withoutSaved(draft, draft, fields);
+  return withoutSaved(draft, draft, fields, null);
 }

@@ -140,6 +140,52 @@ describe("useTargetingDraft", () => {
     ]);
   });
 
+  it.each([
+    ["removed", []],
+    ["renamed", [{ ...rival("Initrode"), domain: null }]],
+    ["given a neighbour", [{ ...rival("Initech"), domain: null }, rival("Umbrella")]],
+  ])("keeps what was %s while the competitors were being saved", async (_, later) => {
+    const initech = { ...rival("Initech"), domain: null };
+    const wanted = [rival("Acme"), ...later];
+    let respond: () => void = () => {
+      throw new Error("Nothing was sent");
+    };
+    const api = openForm(
+      (body) => new Promise((resolve) => (respond = () => resolve(saved(body)))),
+    );
+    await api.store({ ...PRODUCT, competitors: [rival("Acme")] });
+    act(() => form.change({ competitors: [rival("Acme"), initech] }));
+
+    let saving = Promise.resolve(false);
+    await act(async () => {
+      saving = form.save(["competitors"]);
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    act(() => form.change({ competitors: wanted }));
+    expect(form.values.competitors).toEqual(wanted);
+    await act(async () => {
+      respond();
+      await saving;
+    });
+
+    expect(form.values.competitors).toEqual(wanted);
+    expect(form.isEdited).toBe(true);
+  });
+
+  it("shows an agent's competitor that had no room once there is room again", async () => {
+    const five = ["One", "Two", "Three", "Four", "Five"].map(rival);
+    const api = openForm(saved);
+    await api.store({ ...PRODUCT, competitors: five });
+
+    act(() => form.change({ competitors: [...five, rival("Mine")] }));
+    await api.store({ ...PRODUCT, competitors: [...five, rival("Six")] });
+    expect(form.values.competitors).toEqual([...five, rival("Mine")]);
+    act(() => form.change({ competitors: five }));
+
+    expect(form.values.competitors).toEqual([...five, rival("Six")]);
+    expect(form.isEdited).toBe(false);
+  });
+
   it("lets go of an edited competitor once an agent stored the same", async () => {
     const edited = { ...rival("Acme"), xHandle: "acme" };
     const api = openForm(saved);

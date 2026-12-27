@@ -211,7 +211,7 @@ describe("a suggestion in the draft", () => {
   });
 
   it("is forgotten once it was saved, or once nothing of it is left", () => {
-    const saved = withoutSaved(suggested, suggested, ["targetIndustries", "targetTitles"]);
+    const saved = withoutSaved(suggested, suggested, ["targetIndustries", "targetTitles"], null);
     const emptied = withChanges(suggested, { targetIndustries: [], targetTitles: [] }, STORED);
 
     expect(saved.replaced).toBeUndefined();
@@ -261,7 +261,7 @@ describe("withoutSaved", () => {
   };
 
   it("forgets the saved fields and keeps the others", () => {
-    const left = withoutSaved(saved, saved, ["targetTitles", "targetIndustries"]);
+    const left = withoutSaved(saved, saved, ["targetTitles", "targetIndustries"], null);
 
     expect(left).toEqual({
       typed: {},
@@ -276,7 +276,7 @@ describe("withoutSaved", () => {
           typed: { targetTitles: `${text}!` },
           values: { ...saved.values, targetTitles: titles },
         };
-        const left = withoutSaved(draft, saved, ["targetTitles"]);
+        const left = withoutSaved(draft, saved, ["targetTitles"], null);
 
         expect(left.values.targetTitles).toEqual(titles);
         expect(left.typed.targetTitles).toBe(`${text}!`);

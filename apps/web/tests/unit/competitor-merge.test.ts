@@ -52,6 +52,43 @@ describe("openedIndex", () => {
   });
 });
 
+describe("rows whose links an agent moved around", () => {
+  const page = (name: string) => `https://linkedin.com/company/${name}`;
+  const acme = { ...NO_COMPETITOR, linkedinUrl: page("acme"), name: "Acme" };
+  const acmeUk = { ...NO_COMPETITOR, linkedinUrl: page("acme-uk"), name: "Acme UK" };
+
+  it("keeps a row that took over the page of one the person removed", () => {
+    const site = { ...NO_COMPETITOR, domain: "acme.example", name: "Acme" };
+    const software = { ...acme, name: "Acme Software" };
+    const both = { ...site, linkedinUrl: acme.linkedinUrl };
+
+    expect(mergedCompetitors([site], [site, software], [both])).toEqual([both]);
+  });
+
+  it("keeps both rows, and the dialog on its own, when two pages were swapped", () => {
+    const before = [acme, acmeUk];
+    const swapped = [
+      { ...acme, linkedinUrl: acmeUk.linkedinUrl },
+      { ...acmeUk, linkedinUrl: acme.linkedinUrl },
+    ];
+    const edited = { ...acmeUk, xHandle: "acmeuk" };
+
+    expect(openedIndex(swapped, { among: before, stored: acmeUk })).toBe(1);
+    expect(mergedCompetitors([acme, edited], before, swapped)).toEqual([acme, edited]);
+  });
+
+  it("keeps namesakes apart when the only link of each was corrected", () => {
+    const before = [NAMED, NAMESAKE];
+    const corrected = [
+      { ...NAMED, linkedinUrl: page("globex-hq") },
+      { ...NAMESAKE, linkedinUrl: page("globex-prints") },
+    ];
+    const typed = company("Initech");
+
+    expect(mergedCompetitors([...before, typed], before, corrected)).toEqual([...corrected, typed]);
+  });
+});
+
 describe("mergedCompetitors", () => {
   const BEFORE = [company("Acme"), company("Globex"), company("Hooli")];
   const action = fc.constantFrom("change", "keep", "remove");
@@ -95,7 +132,7 @@ describe("mergedCompetitors", () => {
     );
   });
 
-  it("keeps one row of a company that both added or moved to, as the person has it", () => {
+  it("repeats no company that an agent added or moved a row to and the person added", () => {
     const [acme, globex] = [company("Acme"), company("Globex")];
     const typed = { ...company("Initech"), xHandle: "initech" };
     const moved = { ...globex, domain: "initech.example" };
@@ -104,7 +141,7 @@ describe("mergedCompetitors", () => {
       acme,
       typed,
     ]);
-    expect(mergedCompetitors([globex, typed], [globex], [moved])).toEqual([typed]);
+    expect(mergedCompetitors([globex, typed], [globex], [moved])).toEqual([globex, typed]);
   });
 
   it("does not bring a removed row back under a namesake", () => {

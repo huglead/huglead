@@ -1,37 +1,100 @@
 import { productLimits } from "@huglead/shared/constants";
 import { competitorIndex, type Competitor } from "./competitors";
+import { companyNameKey } from "./legal-forms";
 
 export interface OpenedCompetitor {
   among: readonly Competitor[];
   stored: Competitor | null;
 }
 
+const FIELDS = ["domain", "linkedinUrl", "logoUrl", "name", "xHandle"] as const;
+const SAME_LINK = 40;
+const LIKE_NAME = 90;
+const SAME_NAME = 100;
+
+function equalFields(left: Competitor, right: Competitor): number {
+  return FIELDS.filter((field) => left[field] === right[field]).length;
+}
+
+function isUnchanged(left: Competitor, right: Competitor): boolean {
+  return equalFields(left, right) === FIELDS.length;
+}
+
+function likeness(left: Competitor, right: Competitor): number {
+  const isLikeNamed = companyNameKey(left.name) === companyNameKey(right.name);
+  const name = left.name === right.name ? SAME_NAME : isLikeNamed ? LIKE_NAME : 0;
+  const links = (["domain", "linkedinUrl"] as const).filter(
+    (link) => left[link] !== null && left[link] === right[link],
+  );
+  const shared = name + links.length * SAME_LINK;
+
+  return shared === 0 ? 0 : shared + equalFields(left, right);
+}
+
+function matchedRows(
+  before: readonly Competitor[],
+  now: readonly Competitor[],
+): Map<Competitor, Competitor> {
+  const pairs = before
+    .flatMap((stored) => now.map((row) => ({ row, score: likeness(stored, row), stored })))
+    .filter(({ score }) => score > 0)
+    .toSorted((left, right) => right.score - left.score);
+  const matches = new Map<Competitor, Competitor>();
+  const taken = new Set<Competitor>();
+
+  for (const { row, stored } of pairs) {
+    if (!matches.has(stored) && !taken.has(row)) {
+      matches.set(stored, row);
+      taken.add(row);
+    }
+  }
+
+  return matches;
+}
+
 export function openedIndex(
   competitors: readonly Competitor[],
   { among, stored }: OpenedCompetitor,
 ): number {
-  if (stored === null) {
-    return -1;
-  }
-
-  const index = competitorIndex(competitors, stored);
-  const found = competitors[index];
-
-  return found !== undefined && competitorIndex(among, found) === competitorIndex(among, stored)
-    ? index
-    : competitors.findIndex(
-        (known) => known.name === stored.name && competitorIndex(among, known) === -1,
-      );
+  const row = stored === null ? undefined : matchedRows(among, competitors).get(stored);
+  return row === undefined ? -1 : competitors.indexOf(row);
 }
 
-function isUnchanged(left: Competitor, right: Competitor): boolean {
-  return (
-    left.domain === right.domain &&
-    left.linkedinUrl === right.linkedinUrl &&
-    left.logoUrl === right.logoUrl &&
-    left.name === right.name &&
-    left.xHandle === right.xHandle
-  );
+function mergedRows(
+  drafted: readonly Competitor[],
+  before: readonly Competitor[],
+  now: readonly Competitor[],
+): Competitor[] {
+  const matches = matchedRows(before, now);
+  const matched = new Set(matches.values());
+  const latest = new Map<Competitor, Competitor | undefined>();
+  const held: Competitor[] = [];
+
+  for (const row of drafted) {
+    const stored = before.find((known) => isUnchanged(row, known));
+
+    if (stored === undefined) {
+      held.push(row);
+      latest.set(row, row);
+    } else {
+      latest.set(row, matches.get(stored));
+    }
+  }
+
+  const isRepeat = (row: Competitor | undefined) =>
+    row !== undefined && !held.includes(row) && competitorIndex(held, row) !== -1;
+
+  const nextRepeat = () => drafted.find((row) => isRepeat(latest.get(row)));
+
+  for (let row = nextRepeat(); row !== undefined; row = nextRepeat()) {
+    held.push(row);
+    latest.set(row, row);
+  }
+
+  return [
+    ...drafted.map((row) => latest.get(row)),
+    ...now.filter((row) => !matched.has(row) && !isRepeat(row)),
+  ].filter((row) => row !== undefined);
 }
 
 export function mergedCompetitors(
@@ -39,20 +102,17 @@ export function mergedCompetitors(
   before: readonly Competitor[],
   now: readonly Competitor[],
 ): Competitor[] {
-  const kept = new Map(
-    before.map((stored) => [stored, now[openedIndex(now, { among: before, stored })]]),
-  );
-  const known = new Set(kept.values());
-  const added = now.filter((competitor) => !known.has(competitor));
-  const own = drafted.filter((row) => !before.some((stored) => isUnchanged(row, stored)));
-  const ownRows = new Set(own);
-  const rows = drafted.map((row) => {
-    const stored = before.find((competitor) => isUnchanged(row, competitor));
-    return stored === undefined ? row : kept.get(stored);
-  });
+  return mergedRows(drafted, before, now).slice(0, productLimits.competitors.MAX_ITEMS);
+}
 
-  return [...rows, ...added]
-    .filter((row) => row !== undefined)
-    .filter((row) => ownRows.has(row) || competitorIndex(own, row) === -1)
-    .slice(0, productLimits.competitors.MAX_ITEMS);
+export function withoutCutOff(
+  drafted: readonly Competitor[],
+  before: readonly Competitor[],
+  now: readonly Competitor[],
+): Competitor[] {
+  const cutOff = new Set(
+    mergedRows(drafted, before, now).slice(productLimits.competitors.MAX_ITEMS),
+  );
+
+  return now.filter((row) => !cutOff.has(row));
 }
