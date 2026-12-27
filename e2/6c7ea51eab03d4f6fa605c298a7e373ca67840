@@ -1,0 +1,50 @@
+.claude/guidance/ui-craft.md
+  h_7a810244f30886 7-12
+apps/web/src/app/global-error.tsx
+  h_7a810244f30886 4,6,10,24-27,39
+apps/web/src/app/globals.css
+  h_7a810244f30886 287,291
+apps/web/src/app/landing.css
+  h_7a810244f30886 57-58
+apps/web/src/app/providers.tsx
+  h_7a810244f30886 27,127-128
+apps/web/src/components/landing/LandingFirstLeads.tsx
+  h_7a810244f30886 98,100
+apps/web/src/components/landing/LandingHeroBackdrop.tsx
+  h_7a810244f30886 7-12
+apps/web/src/components/landing/LandingNightfall.tsx
+  h_7a810244f30886 1-15,17-21
+apps/web/src/components/landing/LandingPricing.tsx
+  h_7a810244f30886 36-45
+apps/web/src/components/landing/LandingShell.tsx
+  h_7a810244f30886 20
+apps/web/src/components/landing/LandingTile.tsx
+  h_7a810244f30886 27,31-32
+apps/web/src/hooks/usePaddle.ts
+  h_7a810244f30886 148-150
+apps/web/src/hooks/useTheme.ts
+  h_7a810244f30886 3-4,6-7,20,28-35,42-43,46-48,50,52-54,56,72-76
+apps/web/src/hooks/useTurnstile.ts
+  h_7a810244f30886 6,121
+apps/web/src/lib/theme.ts
+  h_7a810244f30886 5-6,9-10,21-29,37-46
+apps/web/tests/unit/paddle-checkout-frame.test.ts
+  h_7a810244f30886 1-79
+apps/web/tests/unit/theme.test.ts
+  h_7a810244f30886 1-99
+apps/web/tests/unit/use-theme.test.ts
+  h_7a810244f30886 1-163
+packages/ui/src/components/IconRadios.tsx
+  h_7a810244f30886 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e26c7ea51eab03d4f6fa605c298a7e373ca67840",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
