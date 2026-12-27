@@ -1,8 +1,9 @@
 "use client";
 
+import type { RpcClient } from "@huglead/rpc";
 import { queryKeys, time } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
 
@@ -12,7 +13,29 @@ const FOLLOW_POLL_MS = 5 * time.ONE_SECOND;
 
 interface UseOrganizationProductOptions {
   enabled?: boolean;
+  // For a page that edits the product: agents and colleagues edit it too.
   followsChanges?: boolean;
+}
+
+export function organizationProductQuery(
+  apiClient: RpcClient,
+  organizationId: string,
+  failedText = "Failed to load the company profile",
+) {
+  return queryOptions<ProductDto | null>({
+    queryKey: queryKeys.organizationProduct(organizationId),
+    queryFn: async () => {
+      const body = await unwrapJson(
+        () =>
+          apiClient.api.organizations[":organizationId"].product.$get({
+            param: { organizationId },
+          }),
+        failedText,
+      );
+
+      return body.data;
+    },
+  });
 }
 
 export function useOrganizationProduct(
@@ -22,20 +45,9 @@ export function useOrganizationProduct(
   const apiClient = useApiClient();
   const idlePollMs = followsChanges ? FOLLOW_POLL_MS : false;
 
-  return useQuery<ProductDto | null>({
+  return useQuery({
+    ...organizationProductQuery(apiClient, organizationId),
     enabled,
-    queryKey: queryKeys.organizationProduct(organizationId),
-    queryFn: async () => {
-      const body = await unwrapJson(
-        () =>
-          apiClient.api.organizations[":organizationId"].product.$get({
-            param: { organizationId },
-          }),
-        "Failed to load the company profile",
-      );
-
-      return body.data;
-    },
     refetchInterval: ({ state: { data } }) => {
       if (data?.status !== "building") {
         return idlePollMs;

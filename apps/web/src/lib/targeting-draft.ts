@@ -7,8 +7,10 @@ import {
 } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
+import type { Merge } from "./autosave";
 import { buyingEvents } from "./buying-moments";
-import { mergedCompetitors, withoutCutOff } from "./competitor-merge";
+import { withoutCutOff } from "./competitor-merge";
+import { productListMerges } from "./product-lists";
 import { addTypedValues, withTypedValues, type ValueLimits } from "./typed-values";
 
 export const targetFields = [
@@ -41,23 +43,42 @@ export const typedFieldLimits = {
   targetTitles: productLimits.targetTitles,
 } as const satisfies Partial<Record<TargetingField, ValueLimits>>;
 
+const listMerges: Readonly<{ [Field in TargetingField]: Merge<Targeting[Field]> }> =
+  productListMerges;
+
 const typedFields = ["exclusions", "keywords", "targetTitles"] as const;
 
 export type TypedField = (typeof typedFields)[number];
 
-export interface TargetingDraft {
-  competitorsBefore?: Targeting["competitors"];
-  replaced?: Readonly<TargetingChanges>;
-  typed: Readonly<Partial<Record<TypedField, string>>>;
+interface DraftedLists {
+  // The stored lists as the person saw them when they changed their own.
+  before: Readonly<TargetingChanges>;
+  // What was stored then, for a list changed during a save that stored more than the person saw.
+  storedBefore: Readonly<TargetingChanges>;
   values: Readonly<TargetingChanges>;
 }
 
-export interface TypedProblem {
-  field: TypedField;
+interface DraftedList<List> {
+  list: List;
+  problem: string | null;
+}
+
+export interface TargetingDraft extends DraftedLists {
+  replaced?: Readonly<DraftedLists>;
+  typed: Readonly<Partial<Record<TypedField, string>>>;
+}
+
+export interface TargetingProblem {
+  field: TargetingField;
   text: string;
 }
 
-export const EMPTY_TARGETING_DRAFT: TargetingDraft = { typed: {}, values: {} };
+export const EMPTY_TARGETING_DRAFT: TargetingDraft = {
+  before: {},
+  storedBefore: {},
+  typed: {},
+  values: {},
+};
 
 function known<Choice extends string>(
   options: readonly Choice[],
@@ -85,23 +106,44 @@ export function hasTargets(targeting: TargetingChanges): boolean {
   return targetFields.some((field) => (targeting[field] ?? []).length > 0);
 }
 
-export function draftedTargeting(
-  stored: Targeting,
-  { competitorsBefore = stored.competitors, values }: TargetingDraft,
-): Targeting {
+// The person's change of one list on top of `theirs`, or only their own list, with the reason,
+// when that is too much.
+function draftedList<Field extends TargetingField>(
+  field: Field,
+  theirs: Targeting[Field],
+  { before: seen, storedBefore, values }: DraftedLists,
+): DraftedList<Targeting[Field]> {
+  const mine: Targeting[Field] | undefined = values[field];
+
+  if (mine === undefined) {
+    return { list: theirs, problem: null };
+  }
+
+  const before = seen[field] ?? theirs;
+  const merged = listMerges[field]({
+    before,
+    mine,
+    storedBefore: storedBefore[field] ?? before,
+    theirs,
+  });
+
+  return merged.ok ? { list: merged.value, problem: null } : { list: mine, problem: merged.error };
+}
+
+export function draftedTargeting(stored: Targeting, draft: DraftedLists): Targeting {
+  const shown = <Field extends TargetingField>(field: Field): Targeting[Field] =>
+    draftedList(field, stored[field], draft).list;
+
   return {
-    targetTitles: values.targetTitles ?? stored.targetTitles,
-    targetIndustries: values.targetIndustries ?? stored.targetIndustries,
-    targetLocations: values.targetLocations ?? stored.targetLocations,
-    targetCompanyTypes: values.targetCompanyTypes ?? stored.targetCompanyTypes,
-    targetCompanySizes: values.targetCompanySizes ?? stored.targetCompanySizes,
-    exclusions: values.exclusions ?? stored.exclusions,
-    trackedEvents: values.trackedEvents ?? stored.trackedEvents,
-    keywords: values.keywords ?? stored.keywords,
-    competitors:
-      values.competitors === undefined
-        ? stored.competitors
-        : mergedCompetitors(values.competitors, competitorsBefore, stored.competitors),
+    targetTitles: shown("targetTitles"),
+    targetIndustries: shown("targetIndustries"),
+    targetLocations: shown("targetLocations"),
+    targetCompanyTypes: shown("targetCompanyTypes"),
+    targetCompanySizes: shown("targetCompanySizes"),
+    exclusions: shown("exclusions"),
+    trackedEvents: shown("trackedEvents"),
+    keywords: shown("keywords"),
+    competitors: shown("competitors"),
   };
 }
 
@@ -158,15 +200,19 @@ function problemOf(field: TypedField, text: string, targeting: Targeting): strin
   return rest === "" ? null : notice;
 }
 
-export function typedProblem(
+// Why the fields can't be saved as they are.
+export function targetingProblem(
   product: ProductDto | null,
   draft: TargetingDraft,
   fields: readonly TargetingField[],
-): TypedProblem | null {
-  const targeting = draftedTargeting(storedTargeting(product), draft);
+): TargetingProblem | null {
+  const stored = storedTargeting(product);
+  const targeting = draftedTargeting(stored, draft);
 
-  for (const field of fields.filter(isTypedField)) {
-    const text = problemOf(field, draft.typed[field] ?? "", targeting);
+  for (const field of fields) {
+    const text =
+      draftedList(field, stored[field], draft).problem ??
+      (isTypedField(field) ? problemOf(field, draft.typed[field] ?? "", targeting) : null);
 
     if (text !== null) {
       return { field, text };
@@ -178,11 +224,15 @@ export function typedProblem(
 
 function seenCompetitors(
   { competitors }: Targeting,
-  { competitorsBefore = competitors, values }: TargetingDraft,
+  { before, values }: DraftedLists,
 ): Targeting["competitors"] {
   return values.competitors === undefined
     ? competitors
-    : withoutCutOff(values.competitors, competitorsBefore, competitors);
+    : withoutCutOff({
+        before: before.competitors ?? competitors,
+        mine: values.competitors,
+        theirs: competitors,
+      });
 }
 
 export function withChanges(
@@ -191,88 +241,137 @@ export function withChanges(
   stored: Targeting,
 ): TargetingDraft {
   const values = { ...draft.values, ...changes };
+  const before: TargetingChanges = { ...draft.before };
+  const storedBefore: TargetingChanges = { ...draft.storedBefore };
+
+  // What found no room is not on the person's screen, and must not pass for something they removed.
+  const see = <Field extends TargetingField>(field: Field) => {
+    if (draftedList(field, stored[field], draft).problem === null) {
+      before[field] = stored[field];
+      storedBefore[field] = undefined;
+    }
+  };
+
+  targetingFields.filter((field) => changes[field] !== undefined).forEach(see);
+
+  if (changes.competitors !== undefined) {
+    before.competitors = seenCompetitors(stored, draft);
+  }
 
   return {
     ...draft,
-    ...(changes.competitors === undefined
-      ? {}
-      : { competitorsBefore: seenCompetitors(stored, draft) }),
+    before,
     ...(replaced !== undefined && hasTargets(values) ? { replaced } : {}),
+    storedBefore,
     values,
   };
 }
 
-export function withSuggestion(draft: TargetingDraft, targets: TargetingChanges): TargetingDraft {
-  const {
-    targetCompanySizes,
-    targetCompanyTypes,
+function targetsOf({
+  targetCompanySizes,
+  targetCompanyTypes,
+  targetIndustries,
+  targetLocations,
+  targetTitles,
+}: TargetingChanges): TargetingChanges {
+  return {
+    targetTitles,
     targetIndustries,
     targetLocations,
-    targetTitles,
-  } = draft.values;
+    targetCompanyTypes,
+    targetCompanySizes,
+  };
+}
 
+export function withSuggestion(
+  draft: TargetingDraft,
+  targets: TargetingChanges,
+  stored: Targeting,
+): TargetingDraft {
   return {
-    ...draft,
+    ...withChanges(draft, targets, stored),
     replaced: {
-      targetTitles,
-      targetIndustries,
-      targetLocations,
-      targetCompanyTypes,
-      targetCompanySizes,
+      before: targetsOf(draft.before),
+      storedBefore: targetsOf(draft.storedBefore),
+      values: targetsOf(draft.values),
     },
-    values: { ...draft.values, ...targets },
   };
 }
 
 export function withoutSuggestion({ replaced, ...draft }: TargetingDraft): TargetingDraft {
-  return { ...draft, values: { ...draft.values, ...replaced } };
+  return {
+    ...draft,
+    before: { ...draft.before, ...replaced?.before },
+    storedBefore: { ...draft.storedBefore, ...replaced?.storedBefore },
+    values: { ...draft.values, ...replaced?.values },
+  };
 }
 
-export function withoutUnchanged(draft: TargetingDraft, stored: Targeting): TargetingDraft {
-  const values = { ...draft.values };
-  const drafted = draftedTargeting(stored, draft);
-  const repeated = targetingFields.filter(
-    (field) => values[field] !== undefined && isSame(drafted[field], stored[field]),
-  );
+function withoutLists(
+  draft: TargetingDraft,
+  fields: readonly TargetingField[],
+): { before: TargetingChanges; values: TargetingChanges } {
+  const before: TargetingChanges = { ...draft.before };
+  const values: TargetingChanges = { ...draft.values };
 
-  for (const field of repeated) {
+  for (const field of fields) {
+    before[field] = undefined;
     values[field] = undefined;
   }
 
-  return repeated.length === 0 ? draft : { ...draft, values };
+  return { before, values };
+}
+
+export function withoutUnchanged(draft: TargetingDraft, stored: Targeting): TargetingDraft {
+  const drafted = draftedTargeting(stored, draft);
+  const repeated = targetingFields.filter(
+    (field) => draft.values[field] !== undefined && isSame(drafted[field], stored[field]),
+  );
+
+  return repeated.length === 0 ? draft : { ...draft, ...withoutLists(draft, repeated) };
 }
 
 export function withoutSaved(
   { replaced: _replaced, ...draft }: TargetingDraft,
   saved: TargetingDraft,
   fields: readonly TargetingField[],
-  sent: TargetingChanges | null,
+  stored: Targeting,
 ): TargetingDraft {
-  const { competitorsBefore } = draft;
+  const isSaved = (field: TargetingField) => draft.values[field] === saved.values[field];
+  const { before, values } = withoutLists(draft, fields.filter(isSaved));
+  const storedBefore: TargetingChanges = { ...draft.storedBefore };
   const typed = { ...draft.typed };
-  const values = { ...draft.values };
 
-  for (const field of fields) {
-    if (values[field] === saved.values[field]) {
-      values[field] = undefined;
+  // A list changed while it was being saved was made from the saved one.
+  const startFromSaved = <Field extends TargetingField>(field: Field) => {
+    const seen: Targeting[Field] | undefined = before[field];
+
+    if (seen !== undefined && saved.values[field] !== undefined) {
+      before[field] = draftedList(field, seen, saved).list;
+      storedBefore[field] = stored[field];
     }
+  };
 
-    if (isTypedField(field) && typed[field] === saved.typed[field]) {
+  fields.filter((field) => !isSaved(field)).forEach(startFromSaved);
+
+  for (const field of fields.filter(isTypedField)) {
+    if (typed[field] === saved.typed[field]) {
       typed[field] = undefined;
     }
   }
 
-  return {
-    ...draft,
-    competitorsBefore: sent?.competitors ?? competitorsBefore,
-    typed,
-    values,
-  };
+  return { ...draft, before, storedBefore, typed, values };
 }
 
 export function withoutFields(
-  draft: TargetingDraft,
+  { replaced: _replaced, ...draft }: TargetingDraft,
   fields: readonly TargetingField[],
 ): TargetingDraft {
-  return withoutSaved(draft, draft, fields, null);
+  const typed = { ...draft.typed };
+
+  for (const field of fields.filter(isTypedField)) {
+    typed[field] = undefined;
+  }
+
+  return { ...draft, ...withoutLists(draft, fields), typed };
 }

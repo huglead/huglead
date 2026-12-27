@@ -3,6 +3,7 @@
 import type { ProductDto } from "@huglead/shared/dtos";
 import { Fragment, type ReactNode } from "react";
 import { useOrganizationProduct } from "../../../hooks/useOrganizationProduct";
+import { useHasUnsavedEdits } from "../../../hooks/useUnsavedChanges";
 import { canManageOrganization } from "../../../lib/organization-permissions";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
@@ -33,7 +34,12 @@ export function ProductSettingsPage({
   titleInfo,
 }: Readonly<ProductSettingsPageProps>) {
   const { accessState, id, slug, viewerRole } = useActiveOrganization();
-  const { data: product, isPending, refetch } = useOrganizationProduct(id);
+  const {
+    data: product,
+    isPending,
+    refetch,
+  } = useOrganizationProduct(id, { followsChanges: true });
+  const hasUnsavedEdits = useHasUnsavedEdits();
   const canManage = canManageOrganization(viewerRole);
   const isLapsed = accessState !== "normal";
 
@@ -61,7 +67,8 @@ export function ProductSettingsPage({
     );
   }
 
-  if (product.status === "building") {
+  // An agent may start a build at any time, which must not take an edit off the screen.
+  if (product.status === "building" && !hasUnsavedEdits) {
     return (
       <AppPage capped title={title} titleInfo={titleInfo}>
         {product.isSetupDelayed ? <SetupDelayed as="page" /> : <ProductBuildingState />}

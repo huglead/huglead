@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
-import { UpdateProductBodySchema } from "@huglead/shared/validators";
+import { UpdateProductBodySchema, type UpdateProductBody } from "@huglead/shared/validators";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useTargetingDraft, type TargetingForm } from "../../src/hooks/useTargetingDraft";
+import { targetingFields, type Targeting } from "../../src/lib/targeting-draft";
 import { mount, unmountAll } from "../support/dom";
-import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
+import {
+  createProductApi,
+  ORGANIZATION_ID,
+  storeChanges,
+  useStoredProduct,
+} from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
@@ -30,7 +36,7 @@ function Form() {
   return null;
 }
 
-function openForm(savesProduct: (body: unknown) => Promise<unknown>) {
+function openForm(savesProduct: Parameters<typeof createProductApi>[1][string]) {
   const api = createProductApi(PRODUCT, { "PATCH product": savesProduct });
   mount(createElement(api.Provider, null, createElement(Form)));
 
@@ -209,6 +215,7 @@ describe("useTargetingDraft", () => {
 
   it("empties the keywords together with what was typed or added", async () => {
     const api = openForm(saved);
+    await api.store({ ...PRODUCT, keywords: ["cafe sign"] });
     act(() => form.change({ keywords: ["cafe logo"], targetTitles: ["Chef"] }));
     act(() => form.setTyped("keywords", "shop sign"));
 
@@ -224,12 +231,13 @@ describe("useTargetingDraft", () => {
   });
 
   it("keeps the keywords when emptying them fails", async () => {
-    openForm(() => Promise.resolve(undefined));
-    act(() => form.change({ keywords: ["cafe logo"] }));
+    const api = openForm(() => Promise.resolve(undefined));
+    await api.store({ ...PRODUCT, keywords: ["cafe sign"] });
+    act(() => form.change({ keywords: ["cafe sign", "cafe logo"] }));
 
     await act(() => expect(form.clear("keywords")).rejects.toThrow());
 
-    expect(form.values.keywords).toEqual(["cafe logo"]);
+    expect(form.values.keywords).toEqual(["cafe sign", "cafe logo"]);
   });
 
   it("drops the draft once another website is being read", async () => {
@@ -242,5 +250,213 @@ describe("useTargetingDraft", () => {
 
     expect(form.values.targetTitles).toEqual(["Lawyer"]);
     expect(form.typed.exclusions).toBeUndefined();
+  });
+
+  it("keeps the draft on a settings page while an agent has a website read", async () => {
+    const ready = { ...PRODUCT, onboardingStep: null };
+    const api = openForm(storeChanges);
+    await api.store(ready);
+    act(() => form.change({ targetTitles: ["Owner", "Baker"] }));
+
+    await api.store({ ...ready, status: "building" });
+
+    expect(form.values.targetTitles).toEqual(["Owner", "Baker"]);
+  });
+});
+
+describe("an agent who changes the same lists after the page last heard of them", () => {
+  // Per list: what both know, and then what the person and the agent add.
+  const LISTS: Record<keyof Targeting, [UpdateProductBody, UpdateProductBody, UpdateProductBody]> =
+    {
+      competitors: [
+        { competitors: [rival("Globex")] },
+        { competitors: [rival("Globex"), rival("Initech")] },
+        { competitors: [rival("Globex"), rival("Hooli")] },
+      ],
+      exclusions: [
+        { exclusions: ["Students"] },
+        { exclusions: ["Students", "Acme"] },
+        { exclusions: ["Students", "Agencies"] },
+      ],
+      keywords: [
+        { keywords: ["cafe sign"] },
+        { keywords: ["cafe sign", "menu"] },
+        { keywords: ["cafe sign", "logo"] },
+      ],
+      targetCompanySizes: [
+        { targetCompanySizes: ["1-10"] },
+        { targetCompanySizes: ["1-10", "11-50"] },
+        { targetCompanySizes: ["1-10", "51-200"] },
+      ],
+      targetCompanyTypes: [
+        { targetCompanyTypes: ["Startup"] },
+        { targetCompanyTypes: ["Startup", "Nonprofit"] },
+        { targetCompanyTypes: ["Startup", "Government"] },
+      ],
+      targetIndustries: [
+        { targetIndustries: ["Design"] },
+        { targetIndustries: ["Design", "Legal"] },
+        { targetIndustries: ["Design", "Education"] },
+      ],
+      targetLocations: [
+        { targetLocations: ["Ireland"] },
+        { targetLocations: ["Ireland", "France"] },
+        { targetLocations: ["Ireland", "Spain"] },
+      ],
+      targetTitles: [
+        { targetTitles: ["Owner"] },
+        { targetTitles: ["Owner", "Baker"] },
+        { targetTitles: ["Owner", "Chef"] },
+      ],
+      trackedEvents: [
+        { trackedEvents: ["funding"] },
+        { trackedEvents: ["funding", "job_change"] },
+        { trackedEvents: ["funding", "job_opening"] },
+      ],
+    };
+
+  async function openWith(start: UpdateProductBody) {
+    const api = openForm(storeChanges);
+    api.editElsewhere(start);
+    await api.store(api.stored() ?? PRODUCT);
+    return api;
+  }
+
+  it.each(targetingFields)("keeps the entry of both in %s on Continue", async (field) => {
+    const [start, mine, theirs] = LISTS[field];
+    const api = await openWith(start);
+
+    act(() => form.change(mine));
+    api.editElsewhere(theirs);
+    await act(() => expect(form.save([field])).resolves.toBe(true));
+
+    const both = [...(theirs[field] ?? []), ...(mine[field] ?? []).slice(1)];
+    expect(api.stored()?.[field]).toHaveLength(3);
+    expect(api.stored()?.[field]).toEqual(expect.arrayContaining(both));
+    expect(form.values[field]).toEqual(expect.arrayContaining(both));
+    expect(form.isEdited).toBe(false);
+  });
+
+  it("keeps the agent's signal on a step that is always saved", async () => {
+    const api = await openWith({ trackedEvents: ["funding"] });
+
+    api.editElsewhere({ trackedEvents: ["funding", "job_opening"] });
+    await act(() => form.save(["trackedEvents"], ["trackedEvents"]));
+
+    expect(api.stored()?.trackedEvents).toEqual(["funding", "job_opening"]);
+  });
+
+  it("sends nothing when the agent stored the same", async () => {
+    const api = await openWith({ keywords: ["cafe sign"] });
+
+    act(() => form.change({ keywords: ["cafe sign", "menu"] }));
+    api.editElsewhere({ keywords: ["cafe sign", "menu"] });
+    await act(() => expect(form.save(["keywords"])).resolves.toBe(true));
+
+    expect(api.saves()).toEqual([]);
+  });
+
+  it('never makes "All" of two narrow lists, and keeps what the agent added over it', async () => {
+    const api = await openWith({
+      targetIndustries: ["Design", "Legal"],
+      targetLocations: ["Ireland"],
+    });
+
+    act(() => form.change({ targetIndustries: ["Design"], targetLocations: [] }));
+    api.editElsewhere({ targetIndustries: ["Legal"], targetLocations: ["Ireland", "Spain"] });
+    await act(() => form.save(["targetIndustries", "targetLocations"]));
+
+    expect(api.stored()).toMatchObject({
+      targetIndustries: ["Design"],
+      targetLocations: ["Spain"],
+    });
+  });
+
+  describe("when the person replaces the only industry, and picks the new one during a save", () => {
+    async function pickDuringSave(theirs: UpdateProductBody) {
+      const api = await openWith({ targetIndustries: ["Design"] });
+      act(() => form.change({ targetIndustries: [] }));
+      api.editElsewhere(theirs);
+
+      await act(async () => {
+        const saving = form.save(["targetIndustries"]);
+        form.change({ targetIndustries: ["Education"] });
+        await saving;
+      });
+
+      return api;
+    }
+
+    it("keeps what the agent had added before it", async () => {
+      const api = await pickDuringSave({ targetIndustries: ["Design", "Legal"] });
+      expect(api.stored()?.targetIndustries).toEqual(["Legal"]);
+      expect(form.values.targetIndustries).toEqual(["Legal", "Education"]);
+
+      await act(() => form.save(["targetIndustries"]));
+
+      expect(api.stored()?.targetIndustries).toEqual(["Education", "Legal"]);
+    });
+
+    it("keeps only the person's when the agent chose from the All that was saved", async () => {
+      const api = await pickDuringSave({ targetIndustries: ["Design"] });
+      expect(api.stored()?.targetIndustries).toEqual([]);
+
+      api.editElsewhere({ targetIndustries: ["Legal"] });
+      await act(() => form.save(["targetIndustries"]));
+
+      expect(api.stored()?.targetIndustries).toEqual(["Education"]);
+    });
+  });
+
+  it.each([
+    ["keywords", "keywords", 10],
+    ["exclusions", "companies or words", 50],
+    ["targetTitles", "job titles", 10],
+  ] as const)(
+    "does not save %s that have no room for both, and says why",
+    async (field, name, max) => {
+      const start = Array.from({ length: max - 1 }, (_item, index) => `entry ${String(index)}`);
+      const api = await openWith({ [field]: start });
+
+      act(() => form.change({ [field]: [...start, "mine"] }));
+      api.editElsewhere({ [field]: [...start, "theirs"] });
+      await act(() => expect(form.save([field])).resolves.toBe(false));
+
+      expect(form.problemOf(field)).toEqual({
+        field,
+        text: `Someone else added ${name}, and only ${String(max)} fit. Remove 1 to save.`,
+      });
+      expect(form.values[field]).toEqual([...start, "mine"]);
+      expect(api.saves()).toEqual([]);
+
+      act(() => form.change({ [field]: [...start.slice(1), "mine"] }));
+      expect(form.problemOf(field)).toBeNull();
+      await act(() => expect(form.save([field])).resolves.toBe(true));
+      expect(api.stored()?.[field]).toEqual([...start.slice(1), "theirs", "mine"]);
+    },
+  );
+
+  it("does not drop a typed keyword that finds no room any more", async () => {
+    const nine = Array.from({ length: 9 }, (_item, index) => `entry ${String(index)}`);
+    const api = await openWith({ keywords: nine });
+
+    act(() => form.setTyped("keywords", "typed"));
+    api.editElsewhere({ keywords: [...nine, "theirs"] });
+    await act(() => expect(form.save(["keywords"])).resolves.toBe(false));
+
+    expect(form.problemOf("keywords")?.text).toBe(
+      "10 is the most you can add. Remove one to add another.",
+    );
+    expect(form.typed.keywords).toBe("typed");
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("empties only the keywords that the person saw", async () => {
+    const api = await openWith({ keywords: ["cafe sign"] });
+
+    api.editElsewhere({ keywords: ["cafe sign", "logo"] });
+    await act(() => form.clear("keywords"));
+
+    expect(api.stored()?.keywords).toEqual(["logo"]);
   });
 });

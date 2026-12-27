@@ -4,6 +4,7 @@ import { buyingMoments, type BuyingEvent } from "./buying-moments";
 import type { Competitor } from "./competitors";
 import {
   draftedTargeting,
+  EMPTY_TARGETING_DRAFT,
   hasTargets,
   storedTargeting,
   targetFields,
@@ -130,7 +131,7 @@ export function targetingEffects({
   }
 
   const stored = storedTargeting(product);
-  const wanted = draftedTargeting(stored, { typed: {}, values: changes });
+  const wanted = draftedTargeting(stored, { ...EMPTY_TARGETING_DRAFT, values: changes });
   const areTargetsNew = targetFields.some((field) => changes[field] !== undefined);
   const isSearching = product.status === "ready" && !isLapsed;
   const searchEffects = isSearching

@@ -50,7 +50,7 @@ export function useAutosave<T>({ page, ...rest }: UseAutosaveInput<T>): Autosave
   const { exiting } = usePresence();
   const [field] = useState(() => new FieldSaver(input));
   const state = useStore(field.store);
-  const { error, isFailed, isUnsaved, status } = fieldView(state, input.validate);
+  const { error, isFailed, isUnsaved, status } = fieldView(state, input);
 
   useUnsavedChanges(isUnsaved);
 

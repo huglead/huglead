@@ -75,19 +75,24 @@ export function limitNotice(maxItems: number): string {
   return `${String(maxItems)} is the most you can add. Remove one to add another.`;
 }
 
+// Two entries with the same key are the same entry.
+export function valueKey(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
 export function addTypedValues(
   values: readonly string[],
   text: string,
   limits: Readonly<ValueLimits>,
 ): TypedAddition {
-  const known = new Set(values.map((value) => value.toLowerCase()));
+  const known = new Set(values.map(valueKey));
   const added: string[] = [];
   const left: string[] = [];
   let notice: string | null = null;
   let repeat: string | null = null;
 
   for (const part of typedParts(text, limits)) {
-    const key = part.toLowerCase();
+    const key = valueKey(part);
 
     if (!isUsable(part, limits)) {
       left.push(part);

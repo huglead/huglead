@@ -31,12 +31,19 @@ export function FieldStatus({
   const text = problem?.text ?? notice?.text;
   const isRepeated = isFull && text === limit;
   const isShown = !isRepeated && (problem !== null || notice?.isShown === true);
+  const isLimitShown = isRepeated || problem === null;
   const tone = problem === null ? "text-fg-muted" : "text-danger";
 
   return (
     <>
       {isFull ? (
-        <Text className={cn("text-dense/4.5", isRepeated ? tone : "text-fg-muted")} id={limitId}>
+        <Text
+          className={cn(
+            isLimitShown ? "text-dense/4.5" : "sr-only",
+            isRepeated ? tone : "text-fg-muted",
+          )}
+          id={limitId}
+        >
           {limit}
         </Text>
       ) : null}

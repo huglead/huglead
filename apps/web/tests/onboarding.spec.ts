@@ -577,7 +577,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       expect(lookups).toEqual([linkedinUrl]);
     });
 
-    await test.step("reload, change two rows of the review, and get back to the payment", async () => {
+    await test.step("reload, change two rows of the review while an agent adds a keyword, and get back to the payment", async () => {
       await expectSavedStep(founder.apiRequest, organization.id, "review");
       await page.reload();
       await page.getByRole("button", { name: /^Competitors/u }).click();
@@ -585,6 +585,10 @@ test.describe("Paying for a new account (throwaway founder)", () => {
       await page.getByRole("button", { name: /^Keywords/u }).click();
       await page.getByRole("button", { name: "Suggest more", exact: true }).click();
       await page.getByRole("button", { name: `Add ${idea}`, exact: true }).click();
+      const agentSave = await founder.apiRequest.patch(productPath, {
+        data: { keywords: ["clients pay late", "unpaid invoices", "chasing invoices"] },
+      });
+      expect(agentSave.ok(), await agentSave.text()).toBe(true);
       await confirmReview(page);
       await expect(paymentHeading(page)).toBeVisible();
 
@@ -601,7 +605,7 @@ test.describe("Paying for a new account (throwaway founder)", () => {
             xHandle: "vandelay",
           },
         ],
-        keywords: ["clients pay late", "unpaid invoices", idea],
+        keywords: ["clients pay late", "unpaid invoices", "chasing invoices", idea],
         targetTitles: ["Studio owner", "Creative director"],
       });
     });

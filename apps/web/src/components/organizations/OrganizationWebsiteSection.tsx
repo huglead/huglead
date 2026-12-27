@@ -18,7 +18,11 @@ export function OrganizationWebsiteSection({
   canManage,
   organization: { id: organizationId, slug },
 }: Readonly<OrganizationWebsiteSectionProps>) {
-  const { data: product, isPending, refetch } = useOrganizationProduct(organizationId);
+  const {
+    data: product,
+    isPending,
+    refetch,
+  } = useOrganizationProduct(organizationId, { followsChanges: true });
 
   if (product === null) {
     return null;

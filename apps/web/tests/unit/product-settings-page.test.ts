@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import { time } from "@huglead/shared/constants";
+import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
+import { act, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProductSettingsPage } from "../../src/components/organizations/product/ProductSettingsPage";
+import { TargetingPageForm } from "../../src/components/organizations/targeting/TargetingPageForm";
+import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
+import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
+import { buttonNamed, click, inputNamed, mount, press, typeInto, unmountAll } from "../support/dom";
+import { createProductApi, ORGANIZATION_ID, storeChanges } from "../support/product-api";
+import { productFixture } from "../support/product-fixture";
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+}));
+
+// The page hears of a change with the next poll, and React shows it right after.
+const POLL_MS = 5 * time.ONE_SECOND + 1;
+
+const ORGANIZATION: OrganizationDto = {
+  accessState: "normal",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  id: ORGANIZATION_ID,
+  logoUrl: null,
+  name: "Acme",
+  onboardingRequired: false,
+  slug: "acme",
+  viewerRole: "owner",
+};
+
+const FRAME: AppFrame = {
+  attachTrigger: () => undefined,
+  collapsed: false,
+  expanded: true,
+  toggle: () => undefined,
+  toggleShortcut: undefined,
+};
+
+const PRODUCT = productFixture({
+  idealCustomer: "Owners of small studios",
+  offer: "Reminds late payers",
+  onboardingStep: null,
+  status: "ready",
+  targetTitles: ["Owner"],
+});
+
+function openPage() {
+  let status: ProductDto["status"] = "ready";
+  const api = createProductApi(PRODUCT, {
+    "GET product": (_body, _search, stored) => Promise.resolve({ ...stored, status }),
+    "PATCH product": storeChanges,
+  });
+  const page = createElement(ActiveOrganizationProvider, {
+    children: createElement(ProductSettingsPage, {
+      children: (section) => createElement(TargetingPageForm, section),
+      skeleton: null,
+      title: "Targeting",
+    }),
+    organization: ORGANIZATION,
+  });
+  mount(createElement(api.Provider, null, createElement(AppFrameContext, { value: FRAME }, page)));
+
+  return {
+    editElsewhere: api.editElsewhere,
+    startBuild: () => {
+      status = "building";
+    },
+  };
+}
+
+function wait(ms: number): Promise<void> {
+  return act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+function titles(): string[] {
+  return ["Owner", "Chef", "Baker"].filter((title) =>
+    document.querySelector(`button[aria-label="Remove ${title}"]`),
+  );
+}
+
+beforeEach(() => vi.useFakeTimers());
+
+afterEach(() => {
+  unmountAll();
+  vi.useRealTimers();
+});
+
+describe("a settings page that somebody else edits too", () => {
+  it("shows their change by itself, also next to an edit that is not saved yet", async () => {
+    const api = openPage();
+
+    api.editElsewhere({ targetTitles: ["Owner", "Chef"] });
+    await wait(POLL_MS);
+    expect(titles()).toEqual(["Owner", "Chef"]);
+
+    typeInto(inputNamed("Add job title"), "Baker");
+    press("Enter");
+    api.editElsewhere({ targetTitles: ["Chef"] });
+    await wait(POLL_MS);
+    expect(titles()).toEqual(["Chef", "Baker"]);
+  });
+
+  it("keeps an unsaved edit on screen while a website is being read, and nothing else", async () => {
+    const api = openPage();
+    typeInto(inputNamed("Add job title"), "Baker");
+    press("Enter");
+
+    api.startBuild();
+    await wait(POLL_MS);
+    expect(titles()).toEqual(["Owner", "Baker"]);
+
+    click(buttonNamed("Remove Baker"));
+    await wait(0);
+    expect(titles()).toEqual([]);
+    expect(document.querySelector('input[aria-label="Add job title"]')).toBeNull();
+  });
+});

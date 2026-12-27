@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "@huglead/ui";
+import type { RefObject } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
-import { useUpdateProduct } from "../../hooks/useUpdateProduct";
+import { useSaveOnboardingForm } from "../../hooks/useSaveOnboardingForm";
 import { getErrorMessage } from "../../lib/api-response";
 import type { CompanyGoals, CompanyGoalsFormValues } from "../../lib/company-goals-form";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
@@ -13,7 +14,10 @@ import { OnboardingStepShell } from "./OnboardingStepShell";
 
 export type CompanyGoalsForm = UseFormReturn<CompanyGoalsFormValues, unknown, CompanyGoals>;
 
+const LISTS = ["painPoints"] as const;
+
 interface OnboardingGoalsStepProps {
+  before: RefObject<CompanyGoalsFormValues>;
   form: CompanyGoalsForm;
   onBack: () => void;
   onSaved: () => void;
@@ -22,21 +26,27 @@ interface OnboardingGoalsStepProps {
 }
 
 export function OnboardingGoalsStep({
+  before,
   form,
   onBack,
   onSaved,
   organizationId,
   progress,
 }: Readonly<OnboardingGoalsStepProps>) {
-  const { control, handleSubmit } = form;
-  const updateProduct = useUpdateProduct();
+  const { control, handleSubmit, setError } = form;
+  const { isSaving, save } = useSaveOnboardingForm({ before, fields: LISTS, organizationId });
 
   useOnboardingStepViewed("goals", organizationId);
 
   const onSubmit = handleSubmit(async (goals) => {
     try {
-      await updateProduct.mutateAsync({ changes: goals, organizationId });
-      onSaved();
+      const problems = await save(goals);
+
+      if (problems.length === 0) {
+        onSaved();
+      }
+
+      problems.forEach(({ field, text }) => setError(field, { message: text }));
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't save your goals. Please try again."));
     }
@@ -54,8 +64,8 @@ export function OnboardingGoalsStep({
         <PainPointsField control={control} />
         <CampaignGoalFields control={control} />
 
-        <Button className="mt-1 w-full" disabled={updateProduct.isPending} size="lg" type="submit">
-          {updateProduct.isPending ? "Saving…" : "Continue"}
+        <Button className="mt-1 w-full" disabled={isSaving} size="lg" type="submit">
+          {isSaving ? "Saving…" : "Continue"}
         </Button>
       </form>
     </OnboardingStepShell>

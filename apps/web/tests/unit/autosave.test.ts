@@ -82,7 +82,7 @@ function openField({
     onFailedAfterLeaving,
     store: (stored: string) => field.update({ ...input, savedValue: stored }),
     value: () => field.store.getState().draft,
-    view: () => fieldView(field.store.getState(), check),
+    view: () => fieldView(field.store.getState(), input),
   };
 }
 
@@ -279,6 +279,32 @@ describe("what a field never sends", () => {
   });
 });
 
+describe("a stored value that is invalid by itself", () => {
+  it("is nothing to complain about once the edit of it was undone after a lost answer", async () => {
+    const field = openField({ savedValue: " " });
+    field.change("b");
+    await wait(autosaveWait.choice);
+    await request(0).fail(LOST);
+
+    field.change(" ");
+    await wait(LONG);
+
+    expect(field.view()).toMatchObject({ error: null, isUnsaved: false, status: "idle" });
+    expect(sent()).toEqual(["b"]);
+  });
+
+  it("is nothing to complain about either when somebody else stored what is typed", async () => {
+    const field = openField();
+    field.change(" ");
+    await wait(autosaveWait.choice);
+    expect(field.view().error).toBe(REASON);
+
+    field.store(" ");
+
+    expect(field.view()).toMatchObject({ error: null, isUnsaved: false });
+  });
+});
+
 describe("a change made while a save is on its way", () => {
   it("goes out after it as one request with the latest value, which no answer replaces", async () => {
     const field = openField();
@@ -469,6 +495,25 @@ describe("a failed save", () => {
 
     expect(sent()).toEqual(["b", "a"]);
     expect(field.view()).toMatchObject({ isUnsaved: false, status: "idle" });
+    expect(isUnfinished()).toBe(false);
+  });
+
+  it("never shows an older edit over a newer one when both answers got lost", async () => {
+    const field = openField();
+    field.change("b");
+    await wait(autosaveWait.choice);
+    await request(0).fail(LOST);
+    field.change("a");
+    await wait(autosaveWait.choice);
+    field.change("b");
+    field.store("b");
+    await request(1).fail(LOST);
+
+    field.store("a");
+    expect(field.value()).toBe("b");
+    await wait(autosaveWait.choice);
+
+    expect(sent()).toEqual(["b", "a", "b"]);
   });
 
   it("is over once the stored value turns out to be the typed one", async () => {
@@ -609,6 +654,18 @@ describe("text around the value", () => {
 
     expect(field.value()).toBe("https://acme.com");
     expect(field.view().status).toBe("saved");
+  });
+
+  it("does not follow it over what was typed since", async () => {
+    const field = openField({ waitMs: autosaveWait.leaving });
+    field.change("acme.com");
+    void field.enter();
+    await wait(0);
+    field.change("acme.com/shop");
+
+    await request(0).succeed("https://acme.com");
+
+    expect(field.value()).toBe("acme.com/shop");
   });
 });
 

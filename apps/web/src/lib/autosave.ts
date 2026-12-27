@@ -20,25 +20,60 @@ export type AutosavePhase = "fading" | "idle" | "saved" | "saving";
 
 export type AutosaveCheck<T> = { error: string; ok: false } | { ok: true; value: T };
 
+export interface Edit<T> {
+  // What the person started from.
+  before: T;
+  mine: T;
+  // What was stored then: more than the person saw, when their last save was merged.
+  storedBefore: T;
+  // What is stored now.
+  theirs: T;
+}
+
+export type Merge<T> = (edit: Edit<T>) => AutosaveCheck<T>;
+
 export interface FieldSaverInput<T> {
   failureText: (err: unknown) => string;
+  // For a value that several editors add to. Without it the last write wins.
+  merge?: Merge<T>;
   onFailedAfterLeaving: () => void;
-  save: (value: T) => Promise<T>;
+  // `toStore` takes the value stored right before the save, and gives what to store instead of
+  // `value`: null for nothing. It throws when the two do not fit together.
+  save: (value: T, toStore: (latest: T) => T | null) => Promise<T>;
   savedValue: T;
   scope: string;
   validate?: (draft: T) => AutosaveCheck<T>;
   waitMs: number | null;
 }
 
+interface SentValue<T> {
+  // What was stored when it was sent, and what was to be stored instead.
+  from: T;
+  mine: T;
+  value: T;
+}
+
+type FieldRules<T> = Pick<FieldSaverInput<T>, "merge" | "validate">;
+
+interface SentDraft<T> {
+  draft: T;
+  mine: T;
+}
+
 interface FieldState<T> {
+  // What the draft was made from. `saved` moves on when others save, this does not.
+  before: T;
   draft: T;
   failure: string | null;
   isReasonShown: boolean;
-  isSavedUnsure: boolean;
   isSending: boolean;
   isWaiting: boolean;
+  // Saves whose answer got lost: any of them may have been stored.
+  lost: readonly SentValue<T>[];
   saved: T;
   savedMark: Exclude<AutosavePhase, "saving">;
+  // `saved` as it was when `before` was set.
+  storedBefore: T;
 }
 
 type Verdict<T> =
@@ -60,26 +95,44 @@ function isRefusal(err: unknown): boolean {
   return err instanceof ApiError && err.status < httpStatus.INTERNAL_SERVER_ERROR;
 }
 
+class DoesNotFitError extends Error {}
+
+function lastWriteWins<T>({ before, mine, theirs }: Edit<T>): AutosaveCheck<T> {
+  return { ok: true, value: isSame(before, mine) ? theirs : mine };
+}
+
 function judge<T>(
-  { draft, isSavedUnsure, saved }: FieldState<T>,
-  validate: FieldSaverInput<T>["validate"],
+  { before, draft, lost, saved, storedBefore }: FieldState<T>,
+  { merge = lastWriteWins, validate }: FieldRules<T>,
 ): Verdict<T> {
+  const isSavedUnsure = lost.length > 0;
+  const isUntouched = isSame(draft, before);
+
+  if (isUntouched && !isSavedUnsure) {
+    return { kind: "stored" };
+  }
+
   const checked: AutosaveCheck<T> = validate?.(draft) ?? { ok: true, value: draft };
 
   if (!checked.ok) {
-    return isSame(draft, saved) ? { kind: "stored" } : { kind: "invalid", reason: checked.error };
+    return isUntouched || isSame(draft, saved)
+      ? { kind: "stored" }
+      : { kind: "invalid", reason: checked.error };
   }
 
-  return isSame(checked.value, saved) && !isSavedUnsure
+  const merged = merge({ before, mine: checked.value, storedBefore, theirs: saved });
+
+  if (!merged.ok) {
+    return { kind: "invalid", reason: merged.error };
+  }
+
+  return isSame(merged.value, saved) && !isSavedUnsure
     ? { kind: "stored" }
     : { kind: "pending", value: checked.value };
 }
 
-export function fieldView<T>(
-  state: FieldState<T>,
-  validate: FieldSaverInput<T>["validate"],
-): FieldView {
-  const verdict = judge(state, validate);
+export function fieldView<T>(state: FieldState<T>, rules: FieldRules<T>): FieldView {
+  const verdict = judge(state, rules);
   const { failure, isReasonShown, isSending, isWaiting, savedMark } = state;
   const isInvalid = verdict.kind === "invalid";
 
@@ -99,9 +152,12 @@ export class FieldSaver<T> {
   private isInField = false;
   private isOnPage = false;
   private isQueued = false;
+  // The stored values this field learned of by itself, before the page shows them.
+  private known: T[] = [];
   private markTimer: ReturnType<typeof setTimeout> | undefined;
-  private ownSaves: T[] = [];
   private seen: T;
+  // The save on its way, until its answer or a newer stored value tells that it is stored.
+  private sent: SentValue<T> | null = null;
   private stopTracking: (() => void) | null = null;
   private turn = Promise.resolve();
   private waitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -110,14 +166,16 @@ export class FieldSaver<T> {
     this.input = input;
     this.seen = input.savedValue;
     this.store = createStore<FieldState<T>>()(() => ({
+      before: input.savedValue,
       draft: input.savedValue,
       failure: null,
       isReasonShown: false,
-      isSavedUnsure: false,
       isSending: false,
       isWaiting: false,
+      lost: [],
       saved: input.savedValue,
       savedMark: "idle",
+      storedBefore: input.savedValue,
     }));
   }
 
@@ -154,22 +212,24 @@ export class FieldSaver<T> {
     }
 
     this.seen = savedValue;
-    const ownSave = this.ownSaves.findIndex((value) => isSame(value, savedValue));
+    const place = this.known.findLastIndex((value) => isSame(value, savedValue));
 
     // An answer read before this field's last save says nothing new.
-    if (ownSave !== -1 && ownSave < this.ownSaves.length - 1) {
+    if (place !== -1 && place < this.known.length - 1) {
       return;
     }
 
-    const isNews = !isSame(this.state.saved, savedValue);
-    const isUntouched = !this.state.isSending && this.verdict.kind === "stored";
-    this.ownSaves = [];
-    this.set({ isSavedUnsure: false, saved: savedValue });
+    const { kind: earlier } = this.verdict;
+    this.known = [];
+    this.learn(savedValue);
+    const { kind } = this.verdict;
 
-    if (isNews && isUntouched) {
-      this.set({ draft: savedValue });
-    } else if (this.verdict.kind === "stored") {
+    if (kind === "stored") {
       this.set({ failure: null });
+      this.catchUp();
+    } else if (kind === "pending" && earlier === "invalid" && this.state.isReasonShown) {
+      // Others made room for what did not fit.
+      void this.flush();
     }
   }
 
@@ -200,6 +260,7 @@ export class FieldSaver<T> {
     clearTimeout(this.waitTimer);
     this.isDue = true;
     this.set({ failure: null, isReasonShown: kind === "invalid", isSending, isWaiting: false });
+    this.catchUp();
 
     if (isSending && !this.isQueued) {
       this.isQueued = true;
@@ -212,11 +273,6 @@ export class FieldSaver<T> {
   // Sends what is pending, and tidies the text now that the user is out of the field.
   public leave(): void {
     this.isInField = false;
-
-    if (this.verdict.kind === "stored") {
-      this.set({ draft: this.state.saved });
-    }
-
     void this.flush();
   }
 
@@ -225,7 +281,12 @@ export class FieldSaver<T> {
   }
 
   private get verdict(): Verdict<T> {
-    return judge(this.state, this.input.validate);
+    return judge(this.state, this.input);
+  }
+
+  // A choice is over with the click, a text only when the user leaves the field.
+  private get isTyping(): boolean {
+    return this.isInField && this.input.waitMs !== autosaveWait.choice;
   }
 
   // What was typed since the last flush waits for the next one.
@@ -249,44 +310,135 @@ export class FieldSaver<T> {
       await this.send(due.value);
     }
 
-    this.set({ isSending: this.isQueued && this.dueValue !== null });
+    this.set({ isSending: this.isQueued });
+    this.catchUp();
   }
 
-  private async send(value: T): Promise<void> {
-    const { draft } = this.state;
+  private async send(mine: T): Promise<void> {
+    const { draft, saved } = this.state;
     this.isDue = false;
+    this.sent = this.input.merge === undefined ? { from: saved, mine, value: mine } : null;
 
     try {
-      this.handleSaved(await this.input.save(value), draft);
+      const answer = await this.input.save(mine, (latest) => this.toStore(mine, latest));
+      this.handleSaved(answer, { draft, mine });
     } catch (err) {
       this.handleFailure(err, draft);
+    } finally {
+      this.sent = null;
     }
   }
 
-  private handleSaved(saved: T, sent: T): void {
-    this.ownSaves = isSame(saved, this.seen) ? [] : [...this.ownSaves, saved];
-    this.set({ isSavedUnsure: false, saved });
-    const isStored = this.verdict.kind === "stored";
+  private toStore(mine: T, latest: T): T | null {
+    const { merge = lastWriteWins } = this.input;
 
-    // "Ann " stays as typed while the user may be on the way to "Ann Lee".
-    if (isSame(this.state.draft, sent) && !(isStored && this.isInField)) {
-      this.set({ draft: saved });
+    this.remember(latest);
+    this.learn(latest);
+    const { before, storedBefore } = this.state;
+    const merged = merge({ before, mine, storedBefore, theirs: latest });
+
+    if (!merged.ok) {
+      throw new DoesNotFitError(merged.error);
     }
 
-    if (this.verdict.kind === "stored" && this.isOnPage) {
+    this.sent = { from: latest, mine, value: merged.value };
+    return isSame(merged.value, latest) ? null : merged.value;
+  }
+
+  private remember(stored: T): void {
+    this.known = isSame(stored, this.seen)
+      ? []
+      : [...this.known.filter((earlier) => !isSame(earlier, stored)), stored];
+  }
+
+  // In a list, others may have changed more since.
+  private isStoredIn(saved: T, { from, value }: SentValue<T>): boolean {
+    const again = this.input.merge?.({
+      before: from,
+      mine: value,
+      storedBefore: value,
+      theirs: saved,
+    });
+    return isSame(saved, again?.ok === true ? again.value : value);
+  }
+
+  // Takes a stored value that was just read, which also tells what became of the saves that have
+  // no answer.
+  private learn(saved: T): void {
+    const { lost } = this.state;
+    const unanswered = this.sent === null ? lost : [...lost, this.sent];
+    const stored = unanswered.findLast((sent) => this.isStoredIn(saved, sent));
+
+    if (stored === this.sent) {
+      this.sent = null;
+    }
+
+    this.set({
+      lost: [],
+      saved,
+      ...(stored === undefined ? {} : { before: stored.mine, storedBefore: saved }),
+    });
+  }
+
+  // Shows what is stored, once the user has nothing of their own in the field. While a save is on
+  // its way it is still made from what the field showed, so nothing changes under it.
+  private catchUp(): void {
+    const { before, isSending, saved } = this.state;
+    const isWanted = !this.isInField || (!this.isTyping && !isSame(before, saved));
+
+    if (this.verdict.kind === "stored" && !isSending && isWanted) {
+      this.showSaved();
+    }
+  }
+
+  private showSaved(): void {
+    const { saved } = this.state;
+    this.set({ before: saved, draft: saved, storedBefore: saved });
+  }
+
+  private handleSaved(answer: T, { draft, mine }: SentDraft<T>): void {
+    const { sent } = this;
+    const { saved } = this.state;
+
+    if (sent === null) {
+      // The page already had a newer stored value, and falls back to this answer for a moment.
+      this.known = [...this.known, answer, saved];
+    } else {
+      this.remember(answer);
+    }
+
+    this.set({
+      before: mine,
+      lost: [],
+      saved: sent === null ? saved : answer,
+      storedBefore: answer,
+    });
+
+    // What the server itself changed shows at once, also while the user is in the field.
+    if (sent !== null && !isSame(answer, sent.value) && isSame(this.state.draft, draft)) {
+      this.showSaved();
+    }
+
+    if (this.isOnPage && this.verdict.kind === "stored") {
       this.showSavedMark();
     }
   }
 
-  private handleFailure(err: unknown, sent: T): void {
-    const failure = this.input.failureText(err);
-    this.set({ isSavedUnsure: this.state.isSavedUnsure || !isRefusal(err) });
+  private handleFailure(err: unknown, draft: T): void {
+    if (err instanceof DoesNotFitError) {
+      this.set({ isReasonShown: isSame(this.state.draft, draft) });
+    } else {
+      const failure = this.input.failureText(err);
+      const { lost } = this.state;
+      this.set({ lost: this.sent === null || isRefusal(err) ? lost : [...lost, this.sent] });
 
-    if (!isSame(this.state.draft, sent)) {
-      return;
+      // An edit made since goes out by itself, also one back to the same list.
+      if (this.state.draft !== draft || this.verdict.kind === "stored") {
+        return;
+      }
+
+      this.set({ failure });
     }
-
-    this.set({ failure });
 
     if (!this.isOnPage) {
       this.input.onFailedAfterLeaving();
