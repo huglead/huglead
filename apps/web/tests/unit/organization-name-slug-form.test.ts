@@ -166,6 +166,67 @@ describe("OrganizationWebsiteForm", () => {
   });
 });
 
+describe("OrganizationWebsiteForm with an address that nobody else can open", () => {
+  it.each([
+    "localhost",
+    "http://localhost:3000",
+    "printer.local",
+    "crm.internal",
+    "192.168.1.10",
+    "acme",
+    "acme.",
+    "my site.com",
+    "ftp://acme.example",
+    "robin@acme.example",
+  ])("sends no %j, says why, and asks before it is lost", async (typed) => {
+    const api = openOrganizationSettings();
+    typeInto(website(), typed);
+    expect(pageText(), "nothing is said while typing").not.toContain(
+      websiteIssueHelp.not_public.message,
+    );
+    expect(isUnsaved(), "a link asks before it leaves the page").toBe(true);
+
+    await leaveWebsite();
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([]);
+    expect(website().value).toBe(typed);
+    expect(website().getAttribute("aria-invalid")).toBe("true");
+    expect(pageText()).toContain(websiteIssueHelp.not_public.message);
+    expect(isUnsaved()).toBe(true);
+  });
+
+  it.each([
+    "acme.example:8080",
+    "HTTP://WWW.Acme.example/About?x=1",
+    "github.com/acme",
+    "m\u00fcller.example",
+    "my_shop.acme.example",
+    "acme.example.",
+    "203.0.113.10",
+  ])("still sends %j, which the server accepts", async (typed) => {
+    const api = openOrganizationSettings();
+    typeInto(website(), typed);
+    expect(isUnsaved()).toBe(false);
+
+    await leaveWebsite();
+
+    expect(api.saves()).toEqual([{ website: typed }]);
+  });
+
+  it("can leave the field empty after a wrong address, which removes the website", async () => {
+    const api = openOrganizationSettings();
+    typeInto(website(), "localhost");
+    await leaveWebsite();
+    typeInto(website(), " ");
+    await leaveWebsite();
+
+    expect(pageText()).not.toContain(websiteIssueHelp.not_public.message);
+    expect(api.saves()).toEqual([{ website: null }]);
+    expect(isUnsaved()).toBe(false);
+  });
+});
+
 describe("OrganizationNameSlugForm", () => {
   it("changes nothing before Save", async () => {
     const api = openOrganizationSettings();

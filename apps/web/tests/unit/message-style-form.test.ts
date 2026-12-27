@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { httpStatus, queryKeys, time } from "@huglead/shared/constants";
 import type { MessageStyleDto, OrganizationDto } from "@huglead/shared/dtos";
+import { delay } from "@huglead/shared/utils";
 import { SaveMessageStyleBodySchema } from "@huglead/shared/validators";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ import {
   click,
   clickWithMouse,
   labelledInput,
+  leaveField,
   leaveWindow,
   mount,
   press,
@@ -78,8 +80,23 @@ function Page() {
 
 function openMessages(style: MessageStyleDto) {
   const saves: unknown[] = [];
-  const api = { fails: false, stored: style };
+  const api = {
+    answersAfterMs: 0,
+    fails: false,
+    isDown: false,
+    isOffline: false,
+    losesAnswers: false,
+    stored: style,
+  };
   const answer: typeof fetch = async (_input, init) => {
+    if (api.isOffline) {
+      throw new TypeError("Failed to fetch");
+    }
+
+    if (api.isDown) {
+      return new Response("Bad gateway", { status: httpStatus.BAD_GATEWAY });
+    }
+
     if (init?.method === "PUT") {
       const body = SaveMessageStyleBodySchema.parse(JSON.parse(String(init.body)));
       saves.push(body);
@@ -89,11 +106,21 @@ function openMessages(style: MessageStyleDto) {
       }
 
       api.stored = { ...api.stored, ...body };
+
+      if (api.answersAfterMs > 0) {
+        await delay(api.answersAfterMs);
+      }
+
+      if (api.losesAnswers) {
+        return Response.json(null, { status: httpStatus.INTERNAL_SERVER_ERROR });
+      }
     }
 
     return Response.json({ data: api.stored, success: true });
   };
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { networkMode: "always" } },
+  });
   queryClient.setQueryData(queryKeys.messageStyle(ORGANIZATION_ID), style);
   mount(
     createElement(
@@ -109,7 +136,7 @@ function openMessages(style: MessageStyleDto) {
     ),
   );
 
-  return { api, saves };
+  return { api, queryClient, saves };
 }
 
 function subject(): HTMLInputElement {
@@ -209,6 +236,12 @@ async function hideTab(): Promise<void> {
   await wait(0);
 }
 
+async function comeBack(): Promise<void> {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  act(() => window.dispatchEvent(new Event("visibilitychange")));
+  await wait(time.ONE_SECOND);
+}
+
 function pageText(): string {
   return document.body.textContent;
 }
@@ -223,6 +256,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountAll();
+  onlineManager.setOnline(true);
   vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -243,7 +277,7 @@ describe("a template that is being written", () => {
     expect(isUnsaved()).toBe(false);
     await wait(LONG);
 
-    expect(saves).toEqual([{ ...TEMPLATE, text: "Hey {first_name}, a word" }]);
+    expect(saves).toEqual([{ mode: "template", text: "Hey {first_name}, a word" }]);
   });
 
   it.each([
@@ -258,7 +292,7 @@ describe("a template that is being written", () => {
     await leave();
     await wait(0);
 
-    expect(saves).toEqual([{ ...TEMPLATE, subject: "Another question" }]);
+    expect(saves).toEqual([{ mode: "template", subject: "Another question" }]);
   });
 
   it.each([
@@ -311,7 +345,7 @@ describe("a template that is being written", () => {
     expect(saves).toEqual([]);
 
     await leaveEditor();
-    expect(saves).toEqual([{ ...TEMPLATE, text: "Hi {first_name}, how are you?" }]);
+    expect(saves).toEqual([{ mode: "template", text: "Hi {first_name}, how are you?" }]);
   });
 
   it("is not left by reading the help next to it, also not with the Tab key", async () => {
@@ -331,7 +365,7 @@ describe("a template that is being written", () => {
     }
 
     await leaveEditor();
-    expect(saves).toEqual([{ ...TEMPLATE, text: HALF_WRITTEN }]);
+    expect(saves).toEqual([{ mode: "template", text: HALF_WRITTEN }]);
   });
 
   it("is not left by a click on its own label, however long the button is held", async () => {
@@ -374,7 +408,7 @@ describe("a template that is being written", () => {
 
     act(() => button.blur());
     await wait(0);
-    expect(saves).toEqual([{ ...TEMPLATE, text: HALF_WRITTEN }]);
+    expect(saves).toEqual([{ mode: "template", text: HALF_WRITTEN }]);
   });
 
   it.each([
@@ -392,7 +426,7 @@ describe("a template that is being written", () => {
     expect(saves).toEqual([]);
 
     await clickWithMouse(document.body);
-    expect(saves).toEqual([{ ...TEMPLATE, text: HALF_WRITTEN }]);
+    expect(saves).toEqual([{ mode: "template", text: HALF_WRITTEN }]);
     await clickWithMouse(document.body);
     await wait(LONG);
     expect(saves).toHaveLength(1);
@@ -412,7 +446,7 @@ describe("a template that is being written", () => {
     await wait(LONG);
 
     expect(document.activeElement).toBe(other);
-    expect(saves).toEqual([{ ...TEMPLATE, text: HALF_WRITTEN }]);
+    expect(saves).toEqual([{ mode: "template", text: HALF_WRITTEN }]);
   });
 
   it("is not left by a second click while the help fades out, which gives the focus back", async () => {
@@ -432,7 +466,7 @@ describe("a template that is being written", () => {
     expect(document.activeElement).toBe(helpIcon());
     expect(saves).toEqual([]);
     await clickWithMouse(document.body);
-    expect(saves).toEqual([{ ...TEMPLATE, text: HALF_WRITTEN }]);
+    expect(saves).toEqual([{ mode: "template", text: HALF_WRITTEN }]);
   });
 
   it("is still being written when the help goes away together with the focus", async () => {
@@ -469,7 +503,7 @@ describe("a template that is being written", () => {
     await clickWithMouse(document.body);
     await wait(LONG);
 
-    expect(saves).toEqual([{ ...TEMPLATE, text: HALF_WRITTEN }]);
+    expect(saves).toEqual([{ mode: "template", text: HALF_WRITTEN }]);
   });
 
   it("can't be emptied, and says so on leaving", async () => {
@@ -499,6 +533,53 @@ describe("a template that is being written", () => {
 
     expect(api.stored.text).toBe("Hey");
     expect(isUnsaved()).toBe(false);
+  });
+
+  it("fails again with Try again while offline, and later reads what is stored first", async () => {
+    const { api, queryClient } = openMessages(TEMPLATE_STYLE);
+    const queryKey = queryKeys.messageStyle(ORGANIZATION_ID);
+    api.losesAnswers = true;
+    typeInto(template(), "Hey");
+    await leaveEditor();
+    expect(api.stored.text, "only the answer was lost").toBe("Hey");
+
+    api.isOffline = true;
+    onlineManager.setOnline(false);
+    await comeBack();
+    expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+    click(buttonNamed("Try again"));
+    await wait(0);
+    expect(pageText()).toContain("Couldn't save this.");
+    expect(pageText()).not.toContain("Saving");
+    expect(template().value).toBe("Hey");
+    expect(isUnsaved()).toBe(true);
+
+    api.isOffline = false;
+    api.losesAnswers = false;
+    await comeBack();
+    expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+    typeInto(template(), TEMPLATE.text);
+    await leaveEditor();
+    expect(api.stored.text).toBe(TEMPLATE.text);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("says that it isn't saved, also when only the read before the next save fails", async () => {
+    const { api, saves } = openMessages(TEMPLATE_STYLE);
+    api.isDown = true;
+    typeInto(template(), "Hey");
+    await leaveEditor();
+    click(buttonNamed("Try again"));
+    await wait(0);
+
+    expect(saves).toEqual([]);
+    expect(pageText()).toContain("Couldn't save your changes. Please try again.");
+    expect(template().value).toBe("Hey");
+
+    api.isDown = false;
+    click(buttonNamed("Try again"));
+    await wait(0);
+    expect(saves).toEqual([{ mode: "template", text: "Hey" }]);
   });
 
   it("tells the user on the next page when the last save failed", async () => {
@@ -532,7 +613,7 @@ describe("the choice between AI and an own template", () => {
 
     typeInto(template(), "Hi {first_name}");
     await leaveEditor();
-    expect(saves).toEqual([{ mode: "template", subject: null, text: "Hi {first_name}" }]);
+    expect(saves).toEqual([{ mode: "template", text: "Hi {first_name}" }]);
     await wait(time.ONE_SECOND);
     expect(pageText()).not.toContain(WAITING);
   });
@@ -561,7 +642,7 @@ describe("the choice between AI and an own template", () => {
     chooseRadio(OWN);
     expect(template().value).toBe(TEMPLATE.text);
     await wait(time.ONE_SECOND);
-    expect(saves).toEqual([{ mode: "ai" }, TEMPLATE]);
+    expect(saves).toEqual([{ mode: "ai" }, { mode: "template" }]);
   });
 
   it("sends nothing for a wrong click that is taken back at once", async () => {
@@ -628,7 +709,7 @@ describe("the choice between AI and an own template", () => {
 
     typeInto(template(), "Hi, how is it going?");
     await leaveEditor();
-    expect(saves).toEqual([{ mode: "template", subject: null, text: "Hi, how is it going?" }]);
+    expect(saves).toEqual([{ mode: "template", text: "Hi, how is it going?" }]);
   });
 
   it("saves a template that was finished before the focus went to the cards", async () => {
@@ -640,6 +721,166 @@ describe("the choice between AI and an own template", () => {
 
     act(() => radioNamed(OWN).blur());
     await wait(0);
-    expect(saves).toEqual([{ ...TEMPLATE, text: "Hey {first_name}" }]);
+    expect(saves).toEqual([{ mode: "template", text: "Hey {first_name}" }]);
+  });
+});
+
+describe("a template that a colleague changes while the page is open", () => {
+  const THEIRS = { subject: "Their question", text: "Their words" } as const;
+  const MINE = { subject: "My question", text: "My words" } as const;
+
+  async function openOutdated(
+    style: MessageStyleDto = TEMPLATE_STYLE,
+    changes: Partial<typeof THEIRS> = THEIRS,
+  ) {
+    const page = openMessages(style);
+    await wait(time.ONE_SECOND);
+    page.api.stored = { ...page.api.stored, ...changes };
+
+    return page;
+  }
+
+  function fieldOf(part: "subject" | "text"): HTMLInputElement | HTMLTextAreaElement {
+    return part === "subject" ? subject() : template();
+  }
+
+  it.each([
+    ["text", "subject"],
+    ["subject", "text"],
+  ] as const)("keeps their %s when the person changes only the %s", async (theirs, mine) => {
+    const { api, saves } = await openOutdated(TEMPLATE_STYLE, { [theirs]: THEIRS[theirs] });
+    typeInto(fieldOf(mine), MINE[mine]);
+    expect(fieldOf(theirs).value, "the page is outdated").toBe(TEMPLATE[theirs]);
+
+    await leaveField();
+    await wait(LONG);
+
+    expect(saves).toEqual([{ mode: "template", [mine]: MINE[mine] }]);
+    expect(api.stored).toMatchObject({ [mine]: MINE[mine], [theirs]: THEIRS[theirs] });
+    expect(fieldOf(theirs).value).toBe(THEIRS[theirs]);
+  });
+
+  it("shows their part once the page hears of it, next to the person's own unsent edit", async () => {
+    const { api, saves } = await openOutdated();
+    typeInto(subject(), MINE.subject);
+
+    await comeBack();
+    expect(template().value).toBe(THEIRS.text);
+    expect(subject().value).toBe(MINE.subject);
+    expect(saves).toEqual([]);
+
+    await leaveField();
+    expect(saves).toEqual([{ mode: "template", subject: MINE.subject }]);
+    expect(api.stored).toMatchObject({ subject: MINE.subject, text: THEIRS.text });
+  });
+
+  it("can still be set back to the words that the page had before", async () => {
+    const { saves } = await openOutdated();
+    typeInto(subject(), "Your {signal}");
+    await comeBack();
+
+    typeInto(template(), TEMPLATE.text);
+    expect(template().value).toBe(TEMPLATE.text);
+    typeInto(subject(), THEIRS.subject);
+    await leaveField();
+
+    expect(saves).toEqual([{ mode: "template", text: TEMPLATE.text }]);
+  });
+
+  it("is there after AI and back on a page that never heard of it", async () => {
+    const { api, saves } = await openOutdated();
+
+    chooseRadio(AI);
+    await wait(time.ONE_SECOND);
+    chooseRadio(OWN);
+    expect([subject().value, template().value]).toEqual([THEIRS.subject, THEIRS.text]);
+    await wait(LONG);
+
+    expect(saves).toEqual([{ mode: "ai" }, { mode: "template" }]);
+    expect(api.stored).toMatchObject({ mode: "template", ...THEIRS });
+  });
+
+  it("is there after AI and back at once, before the first of the two is answered", async () => {
+    const { api, saves } = await openOutdated();
+
+    api.answersAfterMs = time.HALF_SECOND;
+    chooseRadio(AI);
+    await wait(time.ONE_SECOND);
+    chooseRadio(OWN);
+    expect(api.stored.mode, "the answer is still on its way").toBe("ai");
+    await wait(LONG);
+
+    expect(saves).toEqual([{ mode: "ai" }, { mode: "template" }]);
+    expect([subject().value, template().value]).toEqual([THEIRS.subject, THEIRS.text]);
+    expect(api.stored).toMatchObject({ mode: "template", ...THEIRS });
+  });
+
+  it("is there when the page hears of it while the choice of AI is still being saved", async () => {
+    const { api, saves } = await openOutdated(TEMPLATE_STYLE, {});
+    api.answersAfterMs = 2 * time.ONE_SECOND;
+    chooseRadio(AI);
+    await wait(time.ONE_SECOND);
+    api.stored = { ...api.stored, ...THEIRS };
+    await comeBack();
+    chooseRadio(OWN);
+    await wait(LONG);
+
+    expect(saves).toEqual([{ mode: "ai" }, { mode: "template" }]);
+    expect(api.stored).toMatchObject({ mode: "template", ...THEIRS });
+    expect([subject().value, template().value]).toEqual([THEIRS.subject, THEIRS.text]);
+  });
+
+  it("is used as it is by a page that still shows AI and the words before", async () => {
+    const { api, saves } = await openOutdated({ ...TEMPLATE_STYLE, mode: "ai" });
+
+    chooseRadio(OWN);
+    await wait(LONG);
+
+    expect(saves).toEqual([{ mode: "template" }]);
+    expect(api.stored).toMatchObject({ mode: "template", ...THEIRS });
+    expect([subject().value, template().value]).toEqual([THEIRS.subject, THEIRS.text]);
+  });
+
+  it("goes along with an unsent edit that outlives AI and back", async () => {
+    const { api, saves } = await openOutdated();
+    typeInto(subject(), MINE.subject);
+    chooseRadio(AI);
+    await wait(time.ONE_SECOND);
+
+    chooseRadio(OWN);
+    await wait(LONG);
+    expect([subject().value, template().value]).toEqual([MINE.subject, THEIRS.text]);
+    expect(saves).toEqual([{ mode: "ai" }]);
+
+    act(() => subject().focus());
+    await leaveField();
+    expect(saves).toEqual([{ mode: "ai" }, { mode: "template", subject: MINE.subject }]);
+    expect(api.stored).toMatchObject({ subject: MINE.subject, text: THEIRS.text });
+  });
+
+  it("stays when the person takes back an edit whose answer was lost", async () => {
+    const { api } = await openOutdated(TEMPLATE_STYLE, { subject: THEIRS.subject });
+    api.losesAnswers = true;
+    typeInto(template(), MINE.text);
+    await leaveField();
+    expect(api.stored.text).toBe(MINE.text);
+    expect(pageText()).toContain("Couldn't save your changes");
+    api.losesAnswers = false;
+
+    typeInto(template(), TEMPLATE.text);
+    await leaveField();
+
+    expect(api.stored).toMatchObject({ subject: THEIRS.subject, text: TEMPLATE.text });
+    expect([subject().value, template().value]).toEqual([THEIRS.subject, TEMPLATE.text]);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("is not needed to take away the subject", async () => {
+    const { api, saves } = await openOutdated(TEMPLATE_STYLE, { text: THEIRS.text });
+    typeInto(subject(), " ");
+    await leaveField();
+
+    expect(saves).toEqual([{ mode: "template", subject: null }]);
+    expect(api.stored).toMatchObject({ subject: null, text: THEIRS.text });
   });
 });

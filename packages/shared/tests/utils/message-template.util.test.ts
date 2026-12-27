@@ -7,7 +7,10 @@ import {
   templateToken,
   templateVariablesIn,
 } from "../../src/utils/index.js";
-import { SaveMessageStyleBodySchema } from "../../src/validators/index.js";
+import {
+  PreviewMessageTemplateBodySchema,
+  SaveMessageStyleBodySchema,
+} from "../../src/validators/index.js";
 
 const variable = fc.constantFrom(...templateVariables);
 const words = fc.string().filter((text) => !/[{}[\]]/.test(text));
@@ -91,9 +94,24 @@ describe("message templates", () => {
 
     expect(SaveMessageStyleBodySchema.parse({ mode: "template", text })).toStrictEqual({
       mode: "template",
-      subject: null,
       text: "Hi {first_name},\n\nworth a look?",
     });
+  });
+
+  it("are saved without the parts that are left out, where null means no subject", () => {
+    for (const body of [{}, { subject: "A question" }, { subject: null }, { text: "Hi" }]) {
+      const style = { mode: "template", ...body };
+      expect(SaveMessageStyleBodySchema.parse(style)).toStrictEqual(style);
+    }
+  });
+
+  it("have no subject in a preview that names none", () => {
+    expect(PreviewMessageTemplateBodySchema.parse({ leadId: null, text: "Hi" })).toStrictEqual({
+      leadId: null,
+      subject: null,
+      text: "Hi",
+    });
+    expect(PreviewMessageTemplateBodySchema.safeParse({ leadId: null }).success).toBe(false);
   });
 
   it.each(["", " \u200B ", "Two\nlines", "Hi {signal}", "a".repeat(101)])(

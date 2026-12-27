@@ -11,7 +11,8 @@ import { UpdateProductBodySchema, type UpdateProductBody } from "@huglead/shared
 import * as z from "zod";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { requireUser } from "../lib/context.js";
-import type { AppEnv } from "../lib/factory.js";
+import { factory, type AppEnv } from "../lib/factory.js";
+import { JsonTextSchema } from "../lib/json-text.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requireOrganizationActionOf } from "../middlewares/organization.middleware.js";
 import { productService } from "../services/index.js";
@@ -35,10 +36,21 @@ const UpdateProductQuerySchema = z.object({
     ),
 });
 
+const SaveTextSchema = JsonTextSchema.pipe(UpdateProductBodySchema);
+
+const limitPaidWork = userLimiter(time.TEN_SECONDS, 10);
+
+const paidWorkLimiter = factory.createMiddleware(async (c, next) => {
+  const { data } = SaveTextSchema.safeParse(await c.req.text());
+  const startsPaidWork = data?.ownAccounts !== undefined || data?.trackedEvents !== undefined;
+
+  return startsPaidWork ? limitPaidWork(c, next) : next();
+});
+
 export const organizationProductUpdateRoute = createRoute({
   method: "patch",
   path: "/api/organizations/{organizationId}/product",
-  middleware: [userLimiter(time.ONE_SECOND * 10, 10)],
+  middleware: [userLimiter(time.TEN_SECONDS, 50), paidWorkLimiter],
   request: {
     params: OrganizationIdParamsSchema,
     query: UpdateProductQuerySchema,

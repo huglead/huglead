@@ -1,3 +1,4 @@
+import { canBePublicAddress, isPrivateIpv4 } from "@huglead/shared/utils";
 import fc from "fast-check";
 import type { LookupAddress } from "node:dns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ const { mockLookup } = vi.hoisted(() => ({ mockLookup: vi.fn<MockLookup>() }));
 
 vi.mock("node:dns/promises", () => ({ lookup: mockLookup }));
 
-const { assertPublicUrl, assertPublicUrlWithDns, isPrivateIpv4, isPrivateIpv6 } =
+const { assertPublicUrl, assertPublicUrlWithDns, isPrivateIpv6 } =
   await import("../../../../src/lib/web/ssrf.js");
 
 beforeEach(() => {
@@ -287,18 +288,6 @@ describe("assertPublicUrl", () => {
   });
 });
 
-describe("isPrivateIpv4 defensive guard", () => {
-  it.each([
-    ["1.2.3", "too few octets"],
-    ["1.2.3.4.5", "too many octets"],
-    ["1.2.3.999", "octet out of range"],
-    ["1.2.3.-1", "negative octet"],
-    ["1.2.3.x", "non-numeric octet"],
-  ])("rejects the malformed address %s (%s)", (ip) => {
-    expect(isPrivateIpv4(ip)).toBe(true);
-  });
-});
-
 describe("reserved IPv4 blocks", () => {
   it("treats an IPv4 address as private exactly when a reserved block holds it, bare and as a URL host", () => {
     fc.assert(
@@ -329,6 +318,58 @@ describe("reserved IPv6 blocks", () => {
         }
       }),
       { examples: IPV6_BLOCK_EDGES },
+    );
+  });
+});
+
+describe("the check of a website before it is sent", () => {
+  const host = fc.oneof(
+    fc.domain(),
+    ipv4Address,
+    ipv6Groups.map((groups) => `[${groups.map((group) => group.toString(16)).join(":")}]`),
+    fc.constantFrom(
+      "localhost",
+      "foo.localhost",
+      "acme",
+      "my_shop.acme.example",
+      "m\u00fcller.example",
+    ),
+    fc
+      .domain()
+      .chain((domain) => fc.constantFrom("local", "internal").map((end) => `${domain}.${end}`)),
+    fc.webUrl(),
+    fc.string(),
+  );
+  const website = fc
+    .tuple(
+      fc.constantFrom(
+        "",
+        "",
+        "https://",
+        "http://",
+        "HTTPS://WWW.",
+        "ftp://",
+        "robin@",
+        "https://:secret@",
+      ),
+      host,
+      fc.constantFrom("", "."),
+      fc.constantFrom("", ":8080", ":99999"),
+      fc.constantFrom("", "/", "/a/b?c=d#e"),
+    )
+    .map((parts) => parts.join(""));
+
+  it("refuses exactly what the server refuses, and a host without a dot", () => {
+    fc.assert(
+      fc.property(website, (typed) => {
+        const text = typed.trim();
+        const checked = assertPublicUrl(text.includes("://") ? text : `https://${text}`);
+
+        const hasDottedHost = checked.ok && /\.[^.]/.test(checked.url.hostname);
+
+        expect(canBePublicAddress(typed)).toBe(hasDottedHost);
+      }),
+      { numRuns: 2000 },
     );
   });
 });
