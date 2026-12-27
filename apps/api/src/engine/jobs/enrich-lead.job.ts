@@ -10,6 +10,7 @@ import { linkPerson, type LookupOutcome, storePerson } from "../enrichment/lead-
 import { employerToAsk } from "../enrichment/lead-profile.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighLead } from "../grading/weigh-grades.js";
+import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import {
@@ -28,6 +29,7 @@ import {
   reportBudgetRefusal,
 } from "../preview/unpaid-run.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
+import { findProductAfterWait } from "../targeting/after-wait.js";
 import { hideMismatch } from "../targeting/hidden-leads.js";
 import { findSettledProduct } from "../targeting/settle-targeting.js";
 import { hasTargets } from "../targeting/targets.js";
@@ -206,23 +208,11 @@ async function markReady({ id: leadId, organizationId }: LeadWithContext): Promi
   }
 }
 
-async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void> {
-  const { companyWaits = 0, factsOnly = false, leadId } = message;
-  const lead = await repositories.lead.findById(leadId);
-
-  if (lead !== null && factsOnly) {
-    await addMissingFacts(lead);
-    return;
-  }
-
-  if (lead?.status === LeadStatus.hidden && currentUnpaidRun() !== undefined) {
-    await enqueuePreviewLeads(lead.productId);
-  }
-
-  if (lead?.status !== LeadStatus.new) {
-    return;
-  }
-
+async function enrichNewLead(
+  lead: LeadWithContext,
+  message: EngineMessageOf<"lead.enrich">,
+): Promise<void> {
+  const { companyWaits = 0, leadId } = message;
   const knownUrl = lead.person?.profileUrl ?? canonicalProfileUrl(lead.personKey);
 
   if (knownUrl !== null && (await deleteIfRemoved(knownUrl))) {
@@ -267,10 +257,44 @@ async function enrichLead(message: EngineMessageOf<"lead.enrich">): Promise<void
   }
 }
 
-export async function enrichLeadJob(message: EngineMessageOf<"lead.enrich">): Promise<void> {
+async function enrichLead(
+  message: EngineMessageOf<"lead.enrich">,
+): Promise<UnfinishedJob | undefined> {
+  const { factsOnly = false, leadId } = message;
+  const lead = await repositories.lead.findById(leadId);
+
+  if (lead !== null && factsOnly) {
+    await addMissingFacts(lead);
+    return undefined;
+  }
+
+  if (lead?.status === LeadStatus.hidden && currentUnpaidRun() !== undefined) {
+    await enqueuePreviewLeads(lead.productId);
+  }
+
+  const product =
+    lead?.status === LeadStatus.new ? await findProductAfterWait(lead.productId, message) : null;
+
+  if (product === "waiting") {
+    return product;
+  }
+
+  if (lead === null || product === null) {
+    return undefined;
+  }
+
+  await enrichNewLead(lead, message);
+  return undefined;
+}
+
+export async function enrichLeadJob(
+  message: EngineMessageOf<"lead.enrich">,
+): Promise<UnfinishedJob | undefined> {
   const { leadId } = message;
 
   await refreshLeadKeys(leadId);
-  await inRunOfLead(leadId, async () => enrichLead(message));
+  const unfinished = await inRunOfLead(leadId, async () => enrichLead(message));
   await refreshLeadKeys(leadId);
+
+  return unfinished;
 }

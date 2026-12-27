@@ -12,6 +12,10 @@ import {
   restartClocks,
 } from "../../src/engine/replace-searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import {
+  endTargetingSession,
+  startTargetingSession,
+} from "../../src/engine/targeting/targeting-claims.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
@@ -227,6 +231,19 @@ describe("replacing searches with only rejected leads on D1 (integration)", () =
     moveTo(1);
     await replaceWith("orbit third");
     await expect(watched()).resolves.toEqual(["orbit third"]);
+  });
+
+  it("pays for no plan while the targeting is edited, and plans at the first tick after it", async () => {
+    await rejectedBy(await watch("orbit first"), 3);
+    const startedAt = new Date().toISOString();
+    await startTargetingSession(product.id, startedAt);
+
+    await expect(replaceWith("orbit second")).resolves.not.toHaveBeenCalled();
+    await expect(watched()).resolves.toEqual(["orbit first"]);
+
+    await endTargetingSession(product.id, startedAt);
+    await expect(replaceWith("orbit second")).resolves.toHaveBeenCalledOnce();
+    await expect(watched()).resolves.toEqual(["orbit second"]);
   });
 
   it("takes two products per tick", async () => {

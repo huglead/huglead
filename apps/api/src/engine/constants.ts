@@ -112,8 +112,10 @@ export const engineConstants = {
   targetingChanges: {
     appliedForMs: time.ONE_YEAR,
     expiresMs: time.FIFTEEN_MINUTES,
+    longestHoldMs: 2 * time.TEN_MINUTES,
     longestWaitMs: targetingWait.LONGEST_MS,
     quietMs: targetingWait.QUIET_MS,
+    resumeAfterMs: time.THIRTY_SECONDS,
   },
   lowGradeRetentionMs: time.THIRTY_DAYS,
   cleanupBatchSize: 500,

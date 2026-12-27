@@ -8,13 +8,14 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineMessage } from "../../src/engine/messages.js";
 import { env, failNextSend, resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
+import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { failNextObjectCall } from "../helpers/durable-objects.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { answerBrands } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
-import { answerGrades } from "../helpers/grader.js";
+import { answerGrades, askedTexts, type GraderRequest } from "../helpers/grader.js";
 import {
   endPlan,
   type OrganizationRoster,
@@ -58,6 +59,8 @@ const web = sessionClient(app, mockGetSession);
 
 const QUIET_MS = time.TWO_MINUTES;
 const LONGEST_WAIT_MS = time.TEN_MINUTES;
+const LONGEST_HOLD_MS = 2 * time.TEN_MINUTES;
+const ROUND_PAUSE_MS = time.TWO_MINUTES;
 const SESSION_EXPIRES_MS = time.FIFTEEN_MINUTES;
 const PLANNED = ["job_change", "decision_maker", "job_opening"] as const;
 const PLANNED_CALLS = ["jobs", "model:event_plan", "people"];
@@ -613,41 +616,416 @@ describe("a burst of targeting changes (integration)", () => {
     expect(queue.count("lead.draft")).toBe(0);
     expect(paid.kinds()).toEqual(PLANNED_CALLS);
   });
+});
 
-  it("does not hide a lead that is looked up while targets pass by", async () => {
-    await seedWatched();
-    const { id: leadId } = await seedLead(await stored(), {
-      person: { enrichedAt: new Date(), location: "Berlin, Germany" },
+describe("jobs that judge during a wait (integration)", () => {
+  const RIVAL_STAFF = "Account Executive at rival.example";
+  const TWIN_STAFF = "Account Executive at twin.example";
+  const FREELANCER = "Freelancer in Porto";
+  const MORE_KEYWORDS = { keywords: ["late invoices", "unpaid invoices"] };
+
+  async function redditSearch() {
+    const found = (await liveSubscriptions()).find(({ query }) => query.source === "reddit");
+    assert.ok(found !== undefined);
+    return found.query;
+  }
+
+  async function postArrives(authorHeadline: string): Promise<string> {
+    const externalId = randomUUID();
+    const post = newSignal(externalId, { authorHeadline });
+    await storeSignals(await redditSearch(), [post], new Date());
+
+    return externalId;
+  }
+
+  async function gradeOf(externalId: string) {
+    const { filterReason, gradedAt } = await prisma.signalGrade.findFirstOrThrow({
+      where: { productId, signal: { externalId } },
     });
+    return { filterReason, gradedAt };
+  }
 
-    await save({ targetLocations: ["Portugal"] });
-    sentJobs.push({ type: "lead.enrich", leadId });
-    await queue.deliverNext();
-    expect(queue.count("lead.enrich")).toBe(1);
-    await save({ targetLocations: [] });
+  function timesPaidFor(requests: readonly GraderRequest[], externalId: string): number {
+    return requests.flatMap(askedTexts).filter((text) => text.includes(externalId)).length;
+  }
+
+  async function editFor(minutes: number): Promise<void> {
+    for (let minute = 1; minute <= minutes; minute += 1) {
+      await save({ tone: minute % 2 === 0 ? "direct" : "professional" });
+      await queue.runFor(time.ONE_MINUTE);
+    }
+  }
+
+  async function openWait(): Promise<string | null> {
+    return readClaim(`engine:targeting-session:${productId}`);
+  }
+
+  async function settled(changes: UpdateProductBody): Promise<void> {
+    await save(changes);
     await queue.runFor(time.ONE_HOUR);
+  }
 
-    expect(runs()).toEqual({ apply: 0, events: 0, polls: 0 });
-    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status: "ready" });
+  // Opens the next wait after the end of the open one, before what waited runs.
+  async function editJustAfterWait(changes: UpdateProductBody): Promise<void> {
+    const first = await openWait();
+    expect(first).not.toBeNull();
+
+    while ((await openWait()) === first) {
+      await queue.runFor(time.ONE_SECOND);
+    }
+
+    await save(changes);
+    await expect(openWait()).resolves.not.toBeNull();
+  }
+
+  async function editIntoNextWait(changes: UpdateProductBody): Promise<void> {
+    await editFor(9);
+    await queue.runFor(time.ONE_MINUTE - time.TEN_SECONDS);
+    await editJustAfterWait(changes);
+  }
+
+  type Judged = [
+    title: string,
+    seed: Partial<Prisma.ProductUncheckedCreateInput>,
+    before: () => Promise<void>,
+    headline: string,
+    after: () => Promise<void>,
+    reason: string | null,
+  ];
+
+  it.each<Judged>([
+    [
+      "turns down staff of a competitor added long before, without a wait",
+      {},
+      async () => {
+        await track({ add_competitors: ["twin.example"] });
+        await queue.runFor(time.ONE_HOUR);
+      },
+      TWIN_STAFF,
+      async () => queue.runFor(time.ONE_HOUR),
+      "competitor_employee",
+    ],
+    [
+      "turns down staff of a competitor the assistant added in the same minute",
+      {},
+      async () => {
+        await save(MORE_KEYWORDS);
+        await track({ add_competitors: ["twin.example"] });
+      },
+      TWIN_STAFF,
+      async () => queue.runFor(time.ONE_HOUR),
+      "competitor_employee",
+    ],
+    [
+      "turns down staff of a competitor the assistant added long before",
+      {},
+      async () => {
+        await settled(MORE_KEYWORDS);
+        await track({ add_competitors: ["twin.example"] });
+        await queue.runFor(time.ONE_DAY);
+        await save({ keywords: ["late invoices"] });
+      },
+      TWIN_STAFF,
+      async () => queue.runFor(time.ONE_HOUR),
+      "competitor_employee",
+    ],
+    [
+      "keeps staff of a competitor the assistant removed long before",
+      {},
+      async () => {
+        await settled(MORE_KEYWORDS);
+        await track({ remove_competitors: ["rival.example"] });
+        await queue.runFor(time.ONE_DAY);
+        await save({ keywords: ["late invoices"] });
+      },
+      RIVAL_STAFF,
+      async () => queue.runFor(time.ONE_HOUR),
+      null,
+    ],
+    [
+      "turns down a word to skip that was added long before, with no targets chosen",
+      { targetTitles: [] },
+      async () => {
+        await settled(MORE_KEYWORDS);
+        await settled({ exclusions: ["freelancer"] });
+        await save({ keywords: ["late invoices"] });
+      },
+      FREELANCER,
+      async () => queue.runFor(time.ONE_HOUR),
+      "excluded_word",
+    ],
+    [
+      "keeps a word to skip that was removed long before, with no targets chosen",
+      { exclusions: ["freelancer"], targetTitles: [] },
+      async () => {
+        await settled(MORE_KEYWORDS);
+        await settled({ exclusions: [] });
+        await save({ keywords: ["late invoices"] });
+      },
+      FREELANCER,
+      async () => queue.runFor(time.ONE_HOUR),
+      null,
+    ],
+    [
+      "turns down a word to skip that is added and kept",
+      {},
+      async () => save({ exclusions: ["freelancer"] }),
+      FREELANCER,
+      async () => queue.runFor(time.ONE_HOUR),
+      "excluded_word",
+    ],
+    [
+      "keeps a word to skip that passes by",
+      {},
+      async () => save({ exclusions: ["freelancer"] }),
+      FREELANCER,
+      async () => settled({ exclusions: [] }),
+      null,
+    ],
+    [
+      "keeps a word to skip that passes by just after the wait of the post",
+      {},
+      async () => save(MORE_KEYWORDS),
+      FREELANCER,
+      async () => {
+        await editJustAfterWait({ exclusions: ["freelancer"] });
+        await queue.runFor(time.ONE_MINUTE);
+        await settled({ exclusions: [] });
+      },
+      null,
+    ],
+  ])(
+    "%s, and pays for a post at most once",
+    async (_title, seed, before, headline, after, reason) => {
+      await seedWatched(seed);
+      await before();
+      const requests = answerGrades();
+
+      const externalId = await postArrives(headline);
+      await queue.runFor(time.TEN_SECONDS);
+      await after();
+
+      await expect(gradeOf(externalId)).resolves.toEqual({
+        filterReason: reason,
+        gradedAt: expect.any(Date),
+      });
+      expect(timesPaidFor(requests, externalId)).toBe(reason === null ? 1 : 0);
+      await expect(prisma.lead.count({ where: { productId } })).resolves.toBe(
+        reason === null ? 1 : 0,
+      );
+    },
+  );
+
+  it("grades a post once, soon after twenty minutes, by what is stored then, for someone who keeps editing", async () => {
+    await seedWatched();
+    await save({ exclusions: ["freelancer"] });
+    const startedAt = Date.now();
+    const requests = answerGrades();
+    const [wanted, skipped] = [await postArrives(FREELANCER), await postArrives("Bookkeeper")];
+
+    await editIntoNextWait(MORE_KEYWORDS);
+    await editIntoNextWait({ exclusions: ["bookkeeper"] });
+    expect(queue.count("signals.grade")).toBeLessThan((2 * LONGEST_HOLD_MS) / time.ONE_MINUTE);
+    expect(requests).toEqual([]);
+    await editFor(10);
+
+    const grades = [await gradeOf(wanted), await gradeOf(skipped)];
+    expect(grades.map(({ filterReason }) => filterReason)).toEqual([null, "excluded_word"]);
+
+    for (const { gradedAt } of grades) {
+      assert.ok(gradedAt !== null);
+      expect(gradedAt.getTime() - startedAt).toBeGreaterThanOrEqual(LONGEST_HOLD_MS);
+      expect(gradedAt.getTime() - startedAt).toBeLessThan(LONGEST_HOLD_MS + time.THREE_MINUTES);
+    }
+
+    await queue.runFor(time.ONE_HOUR);
+    expect([wanted, skipped].map((id) => timesPaidFor(requests, id))).toEqual([1, 0]);
+    expect(queue.jobs()).toEqual([]);
   });
 
-  it.each<[string, string, string, (leadId: string) => EngineMessage, number]>([
+  it("holds a post back also when a change is stored while its job loads the product", async () => {
+    await seedWatched();
+    const requests = answerGrades();
+    const externalId = await postArrives(FREELANCER);
+    const findById = repositories.product.findById.bind(repositories.product);
+    vi.spyOn(repositories.product, "findById").mockImplementationOnce(async (id) => {
+      await save({ exclusions: ["freelancer"] });
+      return findById(id);
+    });
+
+    await queue.deliverNext();
+    expect(queue.count("signals.grade")).toBe(1);
+    await settled({ exclusions: [] });
+
+    await expect(gradeOf(externalId)).resolves.toMatchObject({ filterReason: null });
+    expect(timesPaidFor(requests, externalId)).toBe(1);
+  });
+
+  it("pays nothing for a post whose product is deleted while its job starts", async () => {
+    await seedWatched();
+    const requests = answerGrades();
+    await postArrives("Bookkeeper");
+    const findById = repositories.product.findById.bind(repositories.product);
+    vi.spyOn(repositories.product, "findById").mockImplementationOnce(async (id) => {
+      await prisma.product.delete({ where: { id } });
+      return findById(id);
+    });
+
+    await queue.runFor(time.ONE_HOUR);
+
+    expect(queue.count("signals.grade")).toBe(1);
+    expect(requests).toEqual([]);
+    expect(queue.jobs()).toEqual([]);
+  });
+
+  it("grades a post once the wait has expired when its message is lost", async () => {
+    await seedWatched();
+    await save({ exclusions: ["freelancer"] });
+    const startedAt = Date.now();
+    queue.lose("targeting.settle");
+    const requests = answerGrades();
+    const externalId = await postArrives(FREELANCER);
+
+    await queue.runFor(SESSION_EXPIRES_MS - time.ONE_SECOND);
+    await expect(gradeOf(externalId)).resolves.toEqual({ filterReason: null, gradedAt: null });
+    await queue.runFor(time.ONE_MINUTE);
+
+    const { filterReason, gradedAt } = await gradeOf(externalId);
+    assert.ok(gradedAt !== null);
+    expect(filterReason).toBe("excluded_word");
+    expect(gradedAt.getTime() - startedAt).toBeLessThan(SESSION_EXPIRES_MS + time.ONE_MINUTE);
+    expect(queue.count("signals.grade")).toBeLessThan(SESSION_EXPIRES_MS / time.THIRTY_SECONDS);
+    expect(requests).toEqual([]);
+    expect(queue.jobs()).toEqual([]);
+  });
+
+  it("pays once for a post whose waiting message is delivered twice at the same moment", async () => {
+    await seedWatched();
+    await save(MORE_KEYWORDS);
+    const requests = answerGrades();
+    const externalId = await postArrives("Bookkeeper");
+    await queue.deliverNext();
+    const [waiting] = queue.jobs().filter(({ type }) => type === "signals.grade");
+    assert.ok(waiting !== undefined);
+    queue.lose("signals.grade");
+    await queue.runFor(time.TEN_MINUTES);
+    expect(requests).toEqual([]);
+
+    await consumeEngineBatch(
+      batchOf(delivery(randomUUID(), waiting), delivery(randomUUID(), waiting)),
+    );
+    await queue.runFor(time.ONE_HOUR);
+
+    expect(timesPaidFor(requests, externalId)).toBe(1);
+    await expect(prisma.lead.count({ where: { productId } })).resolves.toBe(1);
+    expect(queue.jobs()).toEqual([]);
+  });
+
+  it("does not hold a post up while the setup is open, also when a wait is left", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await seedLead(await seedWatched());
+    await save(MORE_KEYWORDS);
+    await openSetupAgain();
+    await expect(openWait()).resolves.not.toBeNull();
+    const requests = answerGrades();
+
+    const externalId = await postArrives("Bookkeeper");
+    await queue.runFor(time.ONE_SECOND);
+
+    expect(timesPaidFor(requests, externalId)).toBe(1);
+  });
+
+  it("lets go of a post when the plan ends during the wait, and pays nothing", async () => {
+    await seedWatched();
+    await save(MORE_KEYWORDS);
+    const requests = answerGrades();
+    const externalId = await postArrives("Bookkeeper");
+    await queue.deliverNext();
+    await endPlan(organization);
+
+    await queue.runFor(time.ONE_HOUR);
+
+    expect(requests).toEqual([]);
+    await expect(
+      prisma.signalGrade.findFirst({ where: { productId, signal: { externalId } } }),
+    ).resolves.toMatchObject({ gradedAt: null, queuedAt: null });
+  });
+
+  const enrich = (leadId: string): EngineMessage => ({ type: "lead.enrich", leadId });
+  const relearn = (leadId: string): EngineMessage => ({ type: "rejection.changed", leadId });
+  const extend = (queryId: string): EngineMessage => ({
+    type: "searches.extend",
+    productId,
+    round: 3,
+    queryIds: [queryId],
+  });
+
+  it("logs a job that is held as waiting", async () => {
+    await seedWatched();
+    const { id: leadId } = await seedLead(await stored());
+    await save(MORE_KEYWORDS);
+    sentJobs.push(enrich(leadId), relearn(leadId), extend(randomUUID()));
+    await postArrives("Bookkeeper");
+
+    const lines = await captureConsoleLines(async () => queue.runFor(time.TEN_SECONDS));
+
+    expect(loggedLines(lines, "job").map(({ outcome, type }) => ({ outcome, type }))).toEqual(
+      ["lead.enrich", "rejection.changed", "searches.extend", "signals.grade"].map((type) => ({
+        outcome: "waiting",
+        type,
+      })),
+    );
+  });
+
+  it.each<[string, Array<[afterMs: number, changes: UpdateProductBody]>]>([
+    ["nobody edits again", []],
     [
-      "lower the score of a lead that is looked up",
-      "Germany",
-      "Portugal",
-      (leadId) => ({ type: "lead.enrich", leadId }),
-      86,
+      "somebody makes the wait longer",
+      [[QUIET_MS - time.TEN_SECONDS, { exclusions: ["freelancer", "agencies"] }]],
     ],
-    [
-      "raise the score of a lead like the rejected ones when a rejection changes",
-      "Portugal",
-      "Germany",
-      (leadId) => ({ type: "rejection.changed", leadId }),
-      78,
-    ],
-  ])("does not %s while targets pass by", async (_case, chosen, passing, job, score) => {
-    await seedWatched({ targetLocations: [chosen] });
+    ["the next wait starts just after it", [[QUIET_MS + time.TEN_SECONDS, MORE_KEYWORDS]]],
+  ])(
+    "replaces a search in the last round, once the posts held with it are graded, when %s",
+    async (_case, edits) => {
+      await seedWatched();
+      const { id: queryId } = await redditSearch();
+      await prisma.signalQuery.update({ where: { id: queryId }, data: { lastRunAt: new Date() } });
+      await save({ exclusions: ["freelancer"] });
+      sentJobs.push(extend(queryId));
+      const externalId = await postArrives(FREELANCER);
+
+      for (const [afterMs, changes] of edits) {
+        await queue.runFor(afterMs);
+        await save(changes);
+      }
+
+      await queue.runFor(time.ONE_HOUR);
+
+      const { filterReason, gradedAt } = await gradeOf(externalId);
+      const round = queue.ran.findLast(({ type }) => type === "searches.extend");
+      assert.ok(gradedAt !== null && round !== undefined);
+      expect(filterReason).toBe("excluded_word");
+      expect(round.ranAt - gradedAt.getTime()).toBeGreaterThan(ROUND_PAUSE_MS - time.TEN_SECONDS);
+      expect(paid.count("model:search_plan")).toBe(1);
+      expect((await liveSubscriptions()).map((live) => live.queryId)).not.toContain(queryId);
+      expect(queue.jobs()).toEqual([]);
+    },
+  );
+
+  it("does not raise a lowered score for a location that passes by just after the wait", async () => {
+    await seedWatched({ targetLocations: ["Portugal"] });
+    const leadId = await seedLikeRejected(78);
+    await save(MORE_KEYWORDS);
+    sentJobs.push(relearn(leadId));
+
+    await editJustAfterWait({ targetLocations: ["Germany"] });
+    await queue.runFor(time.ONE_MINUTE);
+    await settled({ targetLocations: ["Portugal"] });
+
+    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ topScore: 78 });
+  });
+
+  async function seedLikeRejected(score: number): Promise<string> {
     const product = await stored();
 
     for (const location of ["Berlin, Germany", "Hamburg, Germany"]) {
@@ -664,7 +1042,7 @@ describe("a burst of targeting changes (integration)", () => {
     await prisma.signalGrade.updateMany({
       where: { leadId },
       data: {
-        filterReason: score === 86 ? null : "like_rejected",
+        filterReason: score === 78 ? "like_rejected" : null,
         fit: 80,
         gradedAt: new Date(),
         intent: 90,
@@ -672,35 +1050,92 @@ describe("a burst of targeting changes (integration)", () => {
       },
     });
 
-    await save({ targetLocations: [passing] });
-    sentJobs.push(job(leadId));
-    await queue.deliverNext();
-    expect(queue.ran).toHaveLength(1);
-    await save({ targetLocations: [chosen] });
-    await queue.runFor(time.ONE_HOUR);
+    return leadId;
+  }
 
-    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ topScore: score });
+  it.each<[string, string[], string[], (leadId: string) => EngineMessage, string[], number]>([
+    ["keeps the score of a lead looked up", ["Germany"], ["Portugal"], enrich, ["Germany"], 86],
+    [
+      "keeps the score of a lead looked up",
+      ["Portugal"],
+      ["Portugal", "Germany"],
+      enrich,
+      ["Portugal", "Germany"],
+      86,
+    ],
+    [
+      "keeps a lowered score when a rejection changes",
+      ["Portugal"],
+      ["Germany"],
+      relearn,
+      ["Portugal"],
+      78,
+    ],
+    [
+      "raises a lowered score when a rejection changes",
+      ["Portugal"],
+      ["Portugal", "Germany"],
+      relearn,
+      ["Portugal", "Germany"],
+      86,
+    ],
+  ])(
+    "%s while the locations go from %j to %j",
+    async (_case, chosen, passing, job, kept, score) => {
+      await seedWatched({ targetLocations: chosen });
+      const leadId = await seedLikeRejected(job("").type === "rejection.changed" ? 78 : 86);
+
+      await save({ targetLocations: passing });
+      sentJobs.push(job(leadId));
+      await queue.deliverNext();
+      expect(queue.ran).toHaveLength(1);
+      await settled({ targetLocations: kept });
+
+      await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ topScore: score });
+    },
+  );
+
+  it.each<[string, UpdateProductBody, string]>([
+    [
+      "hides a lead that does not fit a location that is added and kept",
+      { tone: "direct" },
+      "hidden",
+    ],
+    ["keeps a lead that does not fit a location that passes by", { targetLocations: [] }, "ready"],
+  ])("%s", async (_case, next, status) => {
+    await seedWatched();
+    const { id: leadId } = await seedLead(await stored(), {
+      person: { enrichedAt: new Date(), location: "Berlin, Germany" },
+    });
+
+    await save({ targetLocations: ["Portugal"] });
+    sentJobs.push(enrich(leadId));
+    await queue.deliverNext();
+    expect(queue.count("lead.enrich")).toBe(1);
+    await settled(next);
+
+    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status });
   });
 
-  it("does not turn a post down for a word to skip that passes by", async () => {
-    await seedWatched();
-    const [subscription] = await liveSubscriptions();
-    assert.ok(subscription !== undefined);
-    answerGrades();
+  async function lookUpAfterLongestHold(leadId: string, passing: UpdateProductBody): Promise<void> {
+    await save(MORE_KEYWORDS);
+    sentJobs.push(enrich(leadId));
+    await editIntoNextWait({ keywords: ["late invoices"] });
+    await editIntoNextWait(passing);
+    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status: "new" });
+    await queue.runFor(time.ONE_MINUTE);
+  }
 
-    await save({ exclusions: ["freelancer"] });
-    await storeSignals(
-      subscription.query,
-      [newSignal(randomUUID(), { authorHeadline: "Freelancer in Porto" })],
-      new Date(),
-    );
-    await queue.deliverNext();
-    expect(queue.count("signals.grade")).toBe(1);
-    await save({ exclusions: [] });
+  it("does not lose a lead that has waited long enough to a location that passes by then", async () => {
+    await seedWatched({ targetLocations: ["Germany"] });
+    const { id: leadId } = await seedLead(await stored(), {
+      person: { enrichedAt: new Date(), location: "Berlin, Germany" },
+    });
 
-    await expect(
-      prisma.signalGrade.findMany({ where: { productId }, select: { filterReason: true } }),
-    ).resolves.toEqual([{ filterReason: null }]);
+    await lookUpAfterLongestHold(leadId, { targetLocations: ["Portugal"] });
+    await settled({ targetLocations: ["Germany"] });
+
+    await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status: "ready" });
   });
 
   it("waits for the facts of a company also while no target is chosen for a moment", async () => {
@@ -711,13 +1146,115 @@ describe("a burst of targeting changes (integration)", () => {
     });
     await claimOnce(`engine:company:${companyId}`, time.ONE_DAY);
 
-    await save({ targetTitles: [] });
-    sentJobs.push({ type: "lead.enrich", leadId });
-    await queue.deliverNext();
+    await lookUpAfterLongestHold(leadId, { targetTitles: [] });
 
     await expect(repositories.lead.findById(leadId)).resolves.toMatchObject({ status: "new" });
-    expect(queue.jobs()).toContainEqual({ type: "lead.enrich", companyWaits: 1, leadId });
+    expect(queue.jobs()).toContainEqual(
+      expect.objectContaining({ type: "lead.enrich", companyWaits: 1, leadId }),
+    );
   });
+
+  const headlines = { freelancer: FREELANCER, rival: RIVAL_STAFF, twin: TWIN_STAFF };
+  const judgedStep = fc.oneof(
+    fc.record({
+      type: fc.constant("save" as const),
+      changes: fc.oneof(
+        fc.record({ exclusions: fc.subarray(["freelancer", "agencies"]) }),
+        fc.record({
+          keywords: fc.subarray(["late invoices", "unpaid invoices"], { minLength: 1 }),
+        }),
+        fc.record({ competitors: fc.subarray([rival, twin]) }),
+      ),
+    }),
+    fc.record({
+      type: fc.constant("track" as const),
+      change: fc.constantFrom<TrackedChange>("add_competitors", "remove_competitors"),
+      website: fc.constantFrom("rival.example", "twin.example"),
+    }),
+    fc.record({
+      type: fc.constant("post" as const),
+      author: fc.constantFrom("freelancer" as const, "rival" as const, "twin" as const),
+    }),
+    fc.record({
+      type: fc.constant("wait" as const),
+      ms: fc.constantFrom<number>(
+        time.TEN_SECONDS,
+        time.ONE_MINUTE,
+        QUIET_MS + time.TEN_SECONDS,
+        time.THREE_MINUTES,
+      ),
+    }),
+  );
+
+  interface ArrivedPost {
+    author: keyof typeof headlines;
+    heldSince: string | null;
+  }
+
+  function reasonFor(author: ArrivedPost["author"], { competitors, exclusions }: Product) {
+    if (author === "freelancer") {
+      return exclusions.includes("freelancer") ? "excluded_word" : null;
+    }
+
+    return competitors.some(({ domain }) => domain === `${author}.example`)
+      ? "competitor_employee"
+      : null;
+  }
+
+  it("judges every post once, by what is stored then, and in a wait only after the longest hold", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(judgedStep, { minLength: 6, maxLength: 14 }),
+        fc.constantFrom<string[]>([], ["Studio owner"]),
+        async (steps, targetTitles) => {
+          await resetEngine();
+          organization = await seedPaidOrganization();
+          queue = new EngineQueue();
+          await seedWatched({ targetTitles, trackedEvents: [] });
+          const requests = answerGrades();
+          const waiting = new Map<string, ArrivedPost>();
+
+          for (const next of [...steps, { type: "wait" as const, ms: time.ONE_HOUR }]) {
+            if (next.type === "save") {
+              await save(next.changes);
+            } else if (next.type === "track") {
+              await track({ [next.change]: [next.website] });
+            } else if (next.type === "post") {
+              const { author } = next;
+              waiting.set(await postArrives(headlines[author]), { author, heldSince: null });
+            } else {
+              await queue.runFor(next.ms);
+            }
+
+            const wait = await openWait();
+
+            for (const [externalId, { author, heldSince }] of waiting) {
+              const { filterReason, gradedAt } = await gradeOf(externalId);
+              const firstWait = heldSince ?? wait;
+
+              if (gradedAt === null) {
+                waiting.set(externalId, { author, heldSince: firstWait });
+              } else {
+                const reason = reasonFor(author, await stored());
+                expect({ author, filterReason }).toEqual({ author, filterReason: reason });
+                expect(
+                  wait === null ||
+                    firstWait === null ||
+                    gradedAt.getTime() - Date.parse(firstWait) >= LONGEST_HOLD_MS,
+                ).toBe(true);
+                expect(timesPaidFor(requests, externalId)).toBe(reason === null ? 1 : 0);
+                waiting.delete(externalId);
+              }
+            }
+          }
+
+          expect([...waiting]).toEqual([]);
+          expect(queue.jobs()).toEqual([]);
+        },
+      ),
+      { numRuns: 10 },
+    );
+  }, 120_000);
 });
 
 describe("changes that meet a run (integration)", () => {
@@ -1332,6 +1869,9 @@ describe("any sequence of targeting changes (integration)", () => {
   }
 
   async function take(next: Step): Promise<void> {
+    // The clock stands still between jobs, but a search is only outdated by a later change.
+    pass(1);
+
     switch (next.type) {
       case "save":
         await trySave(next.changes);

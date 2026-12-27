@@ -3,12 +3,13 @@ import { engineConstants } from "../constants.js";
 import { createLeads } from "../grading/create-leads.js";
 import { decidedLeadsOf, learnFrom, type RejectionLessons } from "../grading/rejection-lessons.js";
 import { fitLossesOf, LIKE_REJECTED, weighAgain, weighLead } from "../grading/weigh-grades.js";
+import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { profileConstants } from "../profile/constants.js";
 import { liveOf, roomIn, searchMixOf } from "../profile/searches.js";
 import { wasDroppedForRejections } from "../rejected-searches.js";
 import { subscribeProduct } from "../subscriptions.js";
-import { findSettledProduct } from "../targeting/settle-targeting.js";
+import { findProductAfterWait } from "../targeting/after-wait.js";
 
 const {
   rejectedSearches: { minRejected },
@@ -95,17 +96,22 @@ async function bringBackSearch(
   }
 }
 
-export async function rejectionChangedJob({
-  leadId,
-}: EngineMessageOf<"rejection.changed">): Promise<void> {
+export async function rejectionChangedJob(
+  message: EngineMessageOf<"rejection.changed">,
+): Promise<UnfinishedJob | undefined> {
   const now = new Date();
-  const lead = await repositories.lead.findById(leadId);
-  const product = lead === null ? null : await findSettledProduct(lead.productId);
+  const lead = await repositories.lead.findById(message.leadId);
+  const product = lead === null ? null : await findProductAfterWait(lead.productId, message);
+
+  if (product === "waiting") {
+    return product;
+  }
 
   if (lead === null || product === null) {
-    return;
+    return undefined;
   }
 
   await raiseScores(product, await learnFrom(product, await decidedLeadsOf(product.id)), now);
   await bringBackSearch(product, lead, now);
+  return undefined;
 }

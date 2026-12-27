@@ -4,6 +4,7 @@ import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
 import type { QueryDescription } from "../fingerprint.js";
+import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import { profileConstants } from "../profile/constants.js";
@@ -12,18 +13,16 @@ import { isBuyerSearch, liveOf, markDropped } from "../profile/searches.js";
 import { reportFailure } from "../report-failure.js";
 import { isSpendAlarmOn } from "../spend-alarm.js";
 import { swapOneForOne } from "../swap-searches.js";
+import { findProductAfterWait } from "../targeting/after-wait.js";
 
 const { leadGoal, roundPauseSeconds, searchRounds } = profileConstants;
 
-async function findProductShortOfLeads(productId: string): Promise<Product | null> {
-  const product = await repositories.product.findById(productId);
-
-  if (product?.status !== "ready") {
-    return null;
-  }
-
-  const leads = await repositories.lead.countWithoutEngagement(productId);
-  return leads >= leadGoal || (await isSpendAlarmOn(new Date())) ? null : product;
+async function isShortOfLeads(product: Product | null): Promise<boolean> {
+  return (
+    product?.status === "ready" &&
+    (await repositories.lead.countWithoutEngagement(product.id)) < leadGoal &&
+    !(await isSpendAlarmOn(new Date()))
+  );
 }
 
 async function planOrReportMissingKey(
@@ -71,7 +70,7 @@ async function runRound(
     markDropped(subscriptions, new Set(leavingRoom), new Date()),
   );
 
-  if ((await findProductShortOfLeads(productId)) === null) {
+  if (!(await isShortOfLeads(await repositories.product.findById(productId)))) {
     return [];
   }
 
@@ -86,16 +85,24 @@ async function startNextRound(productId: string, round: number, queryIds: string
   );
 }
 
-export async function extendSearchesJob({
-  productId,
-  queryIds,
-  round,
-}: EngineMessageOf<"searches.extend">): Promise<void> {
-  const product = await findProductShortOfLeads(productId);
+export async function extendSearchesJob(
+  message: EngineMessageOf<"searches.extend">,
+): Promise<UnfinishedJob | undefined> {
+  const { productId, queryIds, round } = message;
+  const product = await findProductAfterWait(productId, message);
+
+  if (product === "waiting") {
+    return product;
+  }
+
   const claimKey = `engine:extend:${productId}:${String(round)}`;
 
-  if (product === null || !(await claimOnce(claimKey, time.ONE_DAY))) {
-    return;
+  if (
+    product === null ||
+    !(await isShortOfLeads(product)) ||
+    !(await claimOnce(claimKey, time.ONE_DAY))
+  ) {
+    return undefined;
   }
 
   const replacements = new Map<string, string>();
@@ -116,4 +123,6 @@ export async function extendSearchesJob({
     reportError(err, { extra: { productId, round } });
     await startNextRound(productId, round, [...queryIds, ...replacements.values()]);
   }
+
+  return undefined;
 }
