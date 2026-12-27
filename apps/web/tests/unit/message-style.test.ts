@@ -2,14 +2,20 @@ import type { MessageStyleDto } from "@huglead/shared/dtos";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  editedParts,
   isBlankTemplate,
   knownShare,
+  mergedStyle,
   MessageStyleFormSchema,
-  savedStyle,
+  rebasedStyle,
   savedTemplate,
+  shownTemplate,
+  storedStyle,
+  styleChanges,
   styleInfo,
   templateCoverage,
   templateFieldProblem,
+  type StyleDraft,
 } from "../../src/lib/message-style";
 
 const AI_STYLE: MessageStyleDto = {
@@ -23,20 +29,132 @@ const AI_STYLE: MessageStyleDto = {
 };
 const REACH = { checkedLeads: 40, missing: [], reachedLeads: 40, tooLongLeads: 0 };
 
+const TEMPLATE = { mode: "template", subject: "A question", text: "Hi {first_name}" } as const;
+
+const written = fc.constantFrom("Hi", "Hello there", "Worth a look?", "Hey {first_name}");
+const template = { subject: fc.oneof(written, fc.constant("")), text: written };
+const mode = fc.constantFrom("ai", "template");
+const storedStyles = fc.record({ mode, ...template });
+const drafts = fc.record<StyleDraft>({ mode, ...template }, { requiredKeys: ["mode"] });
+
 describe("what is saved", () => {
   it("is the choice alone while Huglead writes, though a template is kept", () => {
     const kept = { ...AI_STYLE, subject: "A question", text: "Hi {first_name}" };
 
-    expect(savedStyle(kept)).toStrictEqual({ mode: "ai" });
+    expect(styleChanges({ ...TEMPLATE, mode: "ai", text: "Hey" }, TEMPLATE)).toStrictEqual({
+      mode: "ai",
+    });
     expect(savedTemplate(kept)).toStrictEqual({ subject: "A question", text: "Hi {first_name}" });
     expect(savedTemplate(AI_STYLE)).toStrictEqual({ subject: "", text: "" });
   });
 
-  it("is the choice with the subject and the text while a template is used", () => {
-    const template = { mode: "template", subject: null, text: "Hi {first_name}" } as const;
+  it("is the choice with only the parts that differ while a template is used", () => {
+    expect(styleChanges(TEMPLATE, { ...TEMPLATE, mode: "ai" })).toStrictEqual({ mode: "template" });
+    expect(styleChanges({ ...TEMPLATE, text: "Hey" }, TEMPLATE)).toStrictEqual({
+      mode: "template",
+      text: "Hey",
+    });
+    expect(styleChanges({ ...TEMPLATE, subject: "" }, TEMPLATE)).toStrictEqual({
+      mode: "template",
+      subject: null,
+    });
+    expect(styleChanges(TEMPLATE, storedStyle(AI_STYLE))).toStrictEqual(TEMPLATE);
+  });
 
-    expect(savedStyle({ ...AI_STYLE, ...template })).toStrictEqual(template);
-    expect(savedStyle({ ...AI_STYLE, mode: "template" })).toStrictEqual({ ...template, text: "" });
+  it("holds a part only when the person changed it, whatever others stored meanwhile", () => {
+    fc.assert(
+      fc.property(drafts, drafts, storedStyles, (before, mine, theirs) => {
+        const merged = mergedStyle({ before, mine, storedBefore: before, theirs });
+        const sent = merged.ok ? styleChanges(merged.value, theirs) : null;
+
+        for (const part of ["subject", "text"] as const) {
+          const isSent = sent !== null && part in sent;
+          const isTyped = mine[part] !== undefined && mine[part] !== before[part];
+          expect(isSent, part).toBe(
+            sent?.mode === "template" && isTyped && mine[part] !== theirs[part],
+          );
+        }
+      }),
+    );
+  });
+});
+
+describe("mergedStyle", () => {
+  const theirs = { mode: "ai", subject: "Theirs", text: "Their words" } as const;
+
+  it("takes the choice of the others, unless the person chose or wrote something", () => {
+    const merge = (mine: Partial<StyleDraft>) =>
+      mergedStyle({
+        before: TEMPLATE,
+        mine: { ...TEMPLATE, ...mine },
+        storedBefore: TEMPLATE,
+        theirs,
+      });
+
+    expect(merge({})).toStrictEqual({ ok: true, value: theirs });
+    expect(merge({ text: "Mine " })).toStrictEqual({
+      ok: true,
+      value: { mode: "template", subject: "Theirs", text: "Mine" },
+    });
+    expect(merge({ mode: "ai", text: "Mine" })).toStrictEqual({ ok: true, value: theirs });
+  });
+
+  it("checks the pair that would be stored, not the one on the page", () => {
+    const empty = storedStyle(AI_STYLE);
+    const mine: StyleDraft = { mode: "template", subject: "Mine", text: "" };
+
+    expect(mergedStyle({ before: empty, mine, storedBefore: empty, theirs: empty })).toMatchObject({
+      ok: false,
+    });
+    expect(mergedStyle({ before: empty, mine, storedBefore: empty, theirs })).toStrictEqual({
+      ok: true,
+      value: { mode: "template", subject: "Mine", text: "Their words" },
+    });
+  });
+});
+
+describe("rebasedStyle", () => {
+  const theirs = { mode: "ai", subject: "Theirs", text: "Their words" } as const;
+
+  it("moves on to what is stored where the person typed nothing, and keeps their edit", () => {
+    const mine: StyleDraft = { ...TEMPLATE, subject: "Mine" };
+    const rebased = rebasedStyle({ before: TEMPLATE, mine, storedBefore: TEMPLATE, theirs });
+
+    expect(shownTemplate(theirs, rebased.mine)).toStrictEqual({
+      subject: "Mine",
+      text: "Their words",
+    });
+    expect(editedParts(rebased.before, rebased.mine)).toStrictEqual({ subject: "Mine" });
+  });
+
+  it("leaves a space that was typed after the stored words", () => {
+    const mine: StyleDraft = { mode: "template", text: "Their words " };
+    const rebased = rebasedStyle({ before: theirs, mine, storedBefore: theirs, theirs });
+
+    expect(shownTemplate(theirs, rebased.mine).text).toBe("Their words ");
+    expect(editedParts(rebased.before, rebased.mine)).toStrictEqual({});
+  });
+
+  it("changes nothing that is saved or shown when it is done again", () => {
+    fc.assert(
+      fc.property(drafts, drafts, storedStyles, (before, mine, stored) => {
+        const once = rebasedStyle({ before, mine, storedBefore: before, theirs: stored });
+        const twice = rebasedStyle({ ...once, storedBefore: before, theirs: stored });
+
+        expect(editedParts(once.before, once.mine)).toStrictEqual(editedParts(before, mine));
+        expect(twice).toStrictEqual(once);
+      }),
+    );
+  });
+});
+
+describe("shownTemplate", () => {
+  it("shows the typed words over the stored ones, and nothing without either", () => {
+    expect(shownTemplate(TEMPLATE, { text: "" })).toStrictEqual({
+      subject: TEMPLATE.subject,
+      text: "",
+    });
+    expect(shownTemplate({}, {})).toStrictEqual({ subject: "", text: "" });
   });
 });
 
