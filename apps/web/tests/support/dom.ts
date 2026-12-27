@@ -36,6 +36,16 @@ export function buttonNamed(name: string, within: ParentNode = document): HTMLBu
   return found;
 }
 
+export function linkNamed(name: string): HTMLAnchorElement {
+  const found = [...document.querySelectorAll("a")].find(({ textContent }) => textContent === name);
+
+  if (found === undefined) {
+    throw new Error(`No link "${name}"`);
+  }
+
+  return found;
+}
+
 export function inputNamed(name: string): HTMLInputElement {
   const found = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
 
@@ -79,10 +89,10 @@ export function chooseRadio(name: string): void {
   });
 }
 
-export function click(button: HTMLButtonElement): void {
+export function click(target: HTMLElement): void {
   act(() => {
-    button.focus();
-    button.click();
+    target.focus();
+    target.click();
   });
 }
 
