@@ -1,0 +1,32 @@
+apps/api/src/routes/email-unsubscribe.route.ts
+  h_7a810244f30886 39,42-45,48-72,76-77,89,91,114-116,121
+apps/web/src/app/global-error.tsx
+  h_7a810244f30886 51
+apps/web/src/app/globals.css
+  h_7a810244f30886 104-105,144-145,147-148
+apps/web/src/app/not-found.tsx
+  h_7a810244f30886 29
+apps/web/src/components/BluePanel.tsx
+  h_7a810244f30886 13
+apps/web/src/components/ImageTile.tsx
+  h_7a810244f30886 25
+apps/web/src/components/organizations/OnboardingProgress.tsx
+  h_7a810244f30886 31
+packages/ui/src/components/GrokLogo.tsx
+  h_7a810244f30886 14,18,22
+packages/ui/src/components/Peaks.tsx
+  h_7a810244f30886 30-31
+packages/ui/src/components/button-styles.ts
+  h_7a810244f30886 84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbe4848a5c20af891ffd012296776126d8fb519a",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
