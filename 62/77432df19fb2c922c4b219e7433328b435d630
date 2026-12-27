@@ -1,0 +1,53 @@
+apps/web/src/components/organizations/profile/CompanyProfileForm.tsx
+  s_c8ce0f90135e56::t_c637e38c78ed13 4,6,32-33,39,43,64,67,72,102-103
+apps/web/src/components/organizations/profile/ProfileDraftPanel.tsx
+  s_c8ce0f90135e56::t_e84f5b0dbb44b3 6,8,17,25,29,53-64,77,87-89
+apps/web/src/hooks/useAutosave.ts
+  s_c8ce0f90135e56::t_394122370b34cd 11,29-30,40-43,46-49,83,89-90,93
+apps/web/src/hooks/useCompanyProfileFields.ts
+  s_c8ce0f90135e56::t_9fedfb68d23cac 12,15
+apps/web/src/hooks/useProductField.ts
+  s_c8ce0f90135e56::t_a2699c670e88fa 45-46,49
+apps/web/src/hooks/useSuggestedFields.ts
+  s_c8ce0f90135e56::t_9d0842e2aa55b7 1-81
+apps/web/src/hooks/useSuggestedTargets.ts
+  s_c8ce0f90135e56::t_0822ecfadcddaf 5,20,23,31,41,52,54,56
+apps/web/src/hooks/useWrittenProfile.ts
+  s_c8ce0f90135e56::t_a0b71d28f02619 1-81
+apps/web/src/lib/autosave.ts
+  s_c8ce0f90135e56::t_791c7f673a1c55 54-56,92-93,132,137-168,179-180,184,188,192-193,212,223,228-236,239,245-246,263-264,291,330,350-351,374,389-390,394,421-425,427,431-440,444,482-489,493-496,498-504,511-524,526,529,535,564-565,567-568,571-573,583-584,594-597,600,650-660,662,667-682,718-719,721,725-730
+apps/web/src/lib/profile-draft.ts
+  s_c8ce0f90135e56::t_83d3c0c2fc7378 2-3,5,9-11,49,51,58,65,68,70
+apps/web/src/lib/suggestion-note.ts
+  s_c8ce0f90135e56::t_243956dd537199 1-19
+apps/web/src/lib/targeting-suggestion.ts
+  s_c8ce0f90135e56::t_8e7fe523bcec26 2,21-25
+apps/web/tests/support/dom.ts
+  s_c8ce0f90135e56::t_0a30d5257d6f22 124-133
+apps/web/tests/unit/autosave-editors.test.ts
+  s_c8ce0f90135e56::t_318fb95db051d4 10,31-39,41,43,54-60,64-65,79,104-108,127,142,199-219,222-231,250,258-264,394-396,404,502-726
+apps/web/tests/unit/autosave.test.ts
+  s_c8ce0f90135e56::t_3bbbace21c1a37 72,77-81,94,104,108-111,113-114,503,512,514-524,526,706,708,710,713,718-773
+apps/web/tests/unit/company-profile-settings.test.ts
+  s_c8ce0f90135e56::t_da31a1ffa16591 13,65,79,99-116,177-191,389-740
+apps/web/tests/unit/first-description.test.ts
+  s_c8ce0f90135e56::t_468f836563c5c7 1-686
+apps/web/tests/unit/profile-draft.test.ts
+  s_c8ce0f90135e56::t_7b95f10acbc199 2,4-7,9-12,15-18,21-24,27-29,41-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6277432df19fb2c922c4b219e7433328b435d630",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
