@@ -40,7 +40,7 @@ export function cutPlaneSheet() {
   });
 }
 
-export interface FoldState {
+interface FoldState {
   corners: readonly [top: number, bottom: number];
   edges: readonly [top: number, bottom: number];
   half: number;

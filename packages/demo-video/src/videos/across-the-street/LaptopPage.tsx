@@ -14,7 +14,6 @@ const COPIED_AFTER = 0.1;
 /** Lies between the street and your room, and shows through the hole in the laptop's lid. */
 export function LaptopPage() {
   const seconds = useSeconds();
-
   const page = pageAt(seconds);
 
   if (page === null) {

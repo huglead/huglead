@@ -212,8 +212,6 @@ function Den({ geometry }: Readonly<DenProps>) {
         tDusk: { value: dusk },
         tLamp: { value: lamp },
         tScreen: { value: screen },
-        uLamp: { value: 1 },
-        uScreen: { value: 1 },
       },
     }),
     [dusk, lamp, screen],

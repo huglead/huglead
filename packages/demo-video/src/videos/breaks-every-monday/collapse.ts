@@ -34,7 +34,7 @@ function savedPose(collapse: Collapse, tile: Tile, frame: number): Pose {
 
   return {
     position: new Vector3(x, y, z).multiplyScalar(POSITION_UNIT),
-    turn: new Quaternion(turnX, turnY, turnZ, turnW).set(
+    turn: new Quaternion(
       turnX * TURN_UNIT,
       turnY * TURN_UNIT,
       turnZ * TURN_UNIT,

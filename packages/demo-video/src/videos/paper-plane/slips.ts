@@ -11,7 +11,7 @@ export const CELL = { height: 300, width: 440 };
 export const COLUMNS = 6;
 export const ROWS = 6;
 
-export type SlipKind = "bars" | "doodle" | "photo" | "scribble";
+type SlipKind = "bars" | "doodle" | "photo" | "scribble";
 
 export interface Slip {
   arrivesAt: number;
@@ -143,7 +143,7 @@ function layOut(): readonly Slip[] {
 
 export const slips = layOut();
 
-export interface SlipMotion {
+interface SlipMotion {
   isGone: boolean;
   place: (point: Vector3) => void;
   rest: number;

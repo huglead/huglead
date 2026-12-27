@@ -1,6 +1,6 @@
 import { random } from "remotion";
 
-export type TileFace = "column" | "corner" | "data" | "row";
+type TileFace = "column" | "corner" | "data" | "row";
 
 export interface Tile {
   column: number;

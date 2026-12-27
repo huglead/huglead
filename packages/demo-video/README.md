@@ -24,12 +24,35 @@ The first commands need the built packages (`./dx.sh bun run turbo run build --f
 
 ## After a UI change
 
-1. Rebuild the packages if `packages/*` changed.
-2. `bun run type-check`. A changed prop or DTO field fails here, usually in `src/fixtures/index.ts` or `src/product/`.
-3. `stills all`, and look at the sheets.
-4. `render all`.
+1. Rebuild the packages if `packages/*` changed: `./dx.sh bun run turbo run build --filter=@huglead/rpc --filter=@huglead/ui`.
+2. `./dx.sh bun run turbo run type-check --filter=@huglead/demo-video`. A changed prop or DTO field fails here, usually in `src/fixtures/index.ts` or `src/product/`.
+3. `stills all`, and compare the sheets with the last videos. Stop here if nothing changed: a video that looks the same needs no new render.
+4. `render <id> --concurrency 1` for each video that changed, one after the other. Keep the machine otherwise idle.
+
+Expect these times for a full render (one tab, 8 CPUs, no GPU). They come from the time per picture of 60 frames in a row, and count the extra pictures of the motion blur:
+
+| Video                 | Pictures | Per picture | Frames |
+| --------------------- | -------- | ----------- | ------ |
+| `across-the-street`   | 1,430    | 1.3 s       | 31 min |
+| `breaks-every-monday` | 1,450    | 0.8 s       | 20 min |
+| `paper-plane`         | 1,510    | 0.6 s       | 15 min |
+| `same-two-words`      | 2,000    | 0.5 s       | 16 min |
+| `xray-belt`           | 1,420    | 0.7 s       | 17 min |
+
+The mp4, the webm attempt and the posters add 2 to 5 minutes each, so `render all` takes about two hours.
 
 To publish, copy the files into `packages/iac/assets/` under **new names** (the CDN caches each name for good) and declare them in `assets` in `packages/iac/environments/{dev,prod}/main.tf`.
+
+## Baked files
+
+Two videos play back files that were computed once with tools that are not part of this package. Rendering only reads them, so a UI change, new text or new camera moves need neither tool.
+
+| Files                                       | Made by                                            | Needed again after a change to                                                         |
+| ------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `across-the-street/assets/*` (3.4 MB)       | Blender 5.3 (`bpy`), `bake/bake.py` then `pack.py` | The houses, rooms, desk or lamps in `bake/scene.py`. About an hour on 8 free cores     |
+| `breaks-every-monday/collapse.bin` (0.2 MB) | Rapier 0.21 (physics), `collapse.bake.txt`         | The spreadsheet's tiles or how they fall (`tiles.ts`), or the moment of the first flip |
+
+The steps are at the top of `bake.py` and `collapse.bake.txt`. Without Blender or Rapier you can't change those shapes, that light or that fall. If the files get lost, only these tools bring them back.
 
 ## Add a video
 
@@ -102,4 +125,10 @@ Two renders of the same video show the same picture, but antialiased edges in ti
 
 ## Remotion's licence
 
-Remotion is **not** open source. It is free for individuals, non-profits and companies of up to 3 people, contractors on the project included. From 4 people the company needs a paid licence, and so does a contributor's own company before they render ([terms](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md), [questions](https://www.remotion.dev/docs/license/faq)). Keep it here: nothing else may import it, and don't render in CI, which is another price plan. All Remotion packages stay on the same exact 4.0.x version; 5.0 changes the terms.
+Remotion is **not** open source ([terms](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md), [who counts](https://www.remotion.dev/docs/license/faq)).
+
+- **Up to 3 people: free**, also for commercial use. Contractors and agencies who work on the videos count too: their headcount is added to ours.
+- **From 4 people: paid.** Buy the company licence before the next render. The company that owns this project buys it.
+- Individuals and non-profits use it for free.
+
+Keep Remotion in this package: nothing else may import it, and don't render in CI, which is another price plan. All Remotion packages stay on the same exact 4.0.x version; 5.0 changes the terms.

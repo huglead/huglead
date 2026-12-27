@@ -3,7 +3,7 @@ export const BUBBLE_SCALE = 4.5;
 export const BUBBLE_HEIGHT = 68;
 export const BUTTON_SCALE = 3;
 export const BUTTON = { height: 36, width: 96 } as const;
-export const HEADER_HEIGHT = 108;
+const HEADER_HEIGHT = 108;
 export const LINE_HEIGHT = 130;
 export const TAG_SIZE = 136;
 

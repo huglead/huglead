@@ -104,7 +104,7 @@ function swingAt(seconds: number): number {
   return Math.max(-0.2, Math.min(0.2, lean * 0.00042));
 }
 
-export interface ReplyPose {
+interface ReplyPose {
   alpha: number;
   glow: number;
   position: readonly [number, number, number];

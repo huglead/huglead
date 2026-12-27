@@ -125,15 +125,13 @@ export const denShader = {
     uniform sampler2D tDusk;
     uniform sampler2D tLamp;
     uniform sampler2D tScreen;
-    uniform float uLamp;
-    uniform float uScreen;
     varying vec2 vUv;
     varying vec3 vWorld;
     ${FINISH}
     void main() {
       vec3 light = texture2D(tDusk, vUv).rgb * ${PEAK.den.dusk.toFixed(1)} * 0.62
-        + texture2D(tLamp, vUv).rgb * ${PEAK.den.lamp.toFixed(1)} * uLamp
-        + texture2D(tScreen, vUv).rgb * ${PEAK.den.screen.toFixed(1)} * uScreen;
+        + texture2D(tLamp, vUv).rgb * ${PEAK.den.lamp.toFixed(1)}
+        + texture2D(tScreen, vUv).rgb * ${PEAK.den.screen.toFixed(1)};
       light *= mix(1.0, 0.3, smoothstep(27.3, 28.8, vWorld.z));
       gl_FragColor = vec4(finish(light), 1.0);
       #include <colorspace_fragment>

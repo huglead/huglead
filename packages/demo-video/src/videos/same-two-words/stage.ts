@@ -13,7 +13,7 @@ const EYE_HEIGHT = FRAME.height / 2 - EYE.screenY;
 export const PLANET = { radius: 2100, x: 40, y: -85 };
 export const RADIANS = Math.PI / 180;
 
-export function depthScale(z: number): number {
+function depthScale(z: number): number {
   return (EYE.distance - z) / EYE.distance;
 }
 
@@ -22,19 +22,19 @@ export interface Point {
   y: number;
 }
 
-export function worldAt(x: number, y: number, z: number): [number, number, number] {
+function worldAt(x: number, y: number, z: number): [number, number, number] {
   const scale = depthScale(z);
   return [(x - FRAME.width / 2) * scale, EYE_HEIGHT + (EYE.screenY - y) * scale, z];
 }
 
-export interface ScreenRect {
+interface ScreenRect {
   height: number;
   width: number;
   x: number;
   y: number;
 }
 
-export interface Placed {
+interface Placed {
   height: number;
   position: [number, number, number];
   width: number;

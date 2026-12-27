@@ -65,7 +65,7 @@ const ASK_BEHIND = 260 + 820 + 260 + BOX.width;
 const loose = BOXES.reduce((sum, { gap, width }) => sum + gap + width, LAST_GAP);
 const LAP = Math.ceil(loose / RIB) * RIB;
 
-export const slideCurve = Easing.bezier(0.55, 0, 0.12, 1);
+const slideCurve = Easing.bezier(0.55, 0, 0.12, 1);
 const passCurve = Easing.bezier(0.42, 0, 0.35, 1);
 
 function creepAt(seconds: number): number {
@@ -133,7 +133,7 @@ const BACK_ROW = [
   { key: "glasses", width: 640 },
 ] as const;
 
-export interface BackBox {
+interface BackBox {
   id: string;
   left: number;
   prop: (typeof BACK_ROW)[number]["key"];

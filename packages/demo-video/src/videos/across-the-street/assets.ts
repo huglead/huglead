@@ -5,7 +5,6 @@ import {
   Loader,
   SRGBColorSpace,
   TextureLoader,
-  type LoadingManager,
   type Texture,
 } from "three";
 
@@ -66,10 +65,6 @@ async function fetchMesh(url: string): Promise<BufferGeometry> {
 }
 
 class MeshLoader extends Loader<BufferGeometry> {
-  public constructor(manager?: LoadingManager) {
-    super(manager);
-  }
-
   public override load(
     url: string,
     onLoad: (geometry: BufferGeometry) => void,

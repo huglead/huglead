@@ -3,7 +3,7 @@ import { ExtrudeGeometry, PlaneGeometry, Shape, type Texture, Vector2 } from "th
 import { bubbleShader, linear, shadowShader } from "./lighting";
 import { TINT } from "./tint";
 
-export interface Tail {
+interface Tail {
   /** Where the tail leaves the body, from the centre of its edge. */
   at: number;
   side: "bottom" | "left" | "right";
@@ -61,7 +61,7 @@ function outline({ height, radius, tail, width }: BubbleBody): Shape {
   return shape;
 }
 
-export interface Picture {
+interface Picture {
   offset?: readonly [x: number, y: number];
   repeat?: readonly [x: number, y: number];
   texture: Texture;

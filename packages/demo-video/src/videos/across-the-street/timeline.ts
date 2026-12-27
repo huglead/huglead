@@ -101,7 +101,7 @@ export function deskAt(seconds: number): Pose | null {
 
 const FOCAL = 1080 / 2 / Math.tan((15 * Math.PI) / 180);
 
-export interface Projected extends Point {
+interface Projected extends Point {
   scale: number;
 }
 

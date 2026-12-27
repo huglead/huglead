@@ -29,7 +29,7 @@ const stem: Absorption = [0, 0.018, 0];
 const cardboard: Absorption = [0.0042, 0, 0];
 const film: Absorption = [0.012, 0, 0];
 
-export const BOX_DEPTH = 240;
+const BOX_DEPTH = 240;
 
 function hollow([organic, mixed, metal]: Absorption, share = 1): Absorption {
   return [-organic * share, -mixed * share, -metal * share];

@@ -8,7 +8,7 @@ export const DURATION = 13.4;
 
 export const STOP_AT = 2.2;
 export const MARK_AT = 2.35;
-export const HONK_AT = 3.7;
+const HONK_AT = 3.7;
 export const WRITE_AT = 3.85;
 export const COPY_AT = 6.35;
 export const DRAG = { at: 7, duration: 1.4 };

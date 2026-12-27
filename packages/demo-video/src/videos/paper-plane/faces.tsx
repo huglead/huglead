@@ -274,7 +274,7 @@ function SlipAtlas({ isMask }: Readonly<{ isMask: boolean }>) {
   );
 }
 
-export const BARREL = { height: 760, width: 1130 };
+const BARREL = { height: 760, width: 1130 };
 
 function BarrelPrint() {
   return (

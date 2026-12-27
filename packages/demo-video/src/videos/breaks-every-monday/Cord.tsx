@@ -10,14 +10,14 @@ const RADIUS = 10.5;
 const messy = new Color("#f0442f");
 const clean = new Color("#1656f0");
 
-export interface CordState {
+interface CordState {
   blue: number;
   from: number;
   points: readonly Vector3[];
   to: number;
 }
 
-export const FLIGHT_SECONDS = 1.05;
+const FLIGHT_SECONDS = 1.05;
 
 export function flightShare(seconds: number): number {
   return progress(seconds, {

@@ -34,7 +34,7 @@ function QuestionFace() {
 }
 
 /** One css pixel of the product's message, in pixels of the reply texture. */
-export const REPLY_PIXEL = 6;
+const REPLY_PIXEL = 6;
 const REPLY_WIDTH = 282;
 
 function ReplyFace() {

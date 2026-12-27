@@ -14,7 +14,7 @@ const DESK = { from: DESK_ANGLE - 25, to: DESK_ANGLE + 25 };
 const COUNTRY = { from: DESK.to, to: DESK.from + 360 };
 const LANE = { back: -165, front: 165 };
 
-export const colors = {
+const colors = {
   desk: "#e4bc9b",
   deskEdge: "#d4a078",
   grass: "#9ecea3",

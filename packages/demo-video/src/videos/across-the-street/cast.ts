@@ -39,7 +39,7 @@ export const REPLY: BubbleBody & { centre: readonly [number, number, number] } =
 };
 
 export const NOISE_SHEET = { columns: 4, rows: 3 };
-export const NOISE_DESIGNS = NOISE_SHEET.columns * NOISE_SHEET.rows;
+const NOISE_DESIGNS = NOISE_SHEET.columns * NOISE_SHEET.rows;
 export const NOISE_RATIO = 1.62;
 
 export interface Noise {
