@@ -1,8 +1,7 @@
 import { industries, productLimits } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
-import { visibleTextSchema, type UpdateProductBody } from "@huglead/shared/validators";
+import { visibleTextSchema } from "@huglead/shared/validators";
 import * as z from "zod";
-import { changedFields } from "./changed-fields";
 import { writtenTextListSchema } from "./visible-text-list";
 
 function requiredTextSchema(maxLength: number, missing: string) {
@@ -50,19 +49,6 @@ export function toCompanyProfileFormValues(product: ProductDto | null): CompanyP
     keyFeatures: product.keyFeatures,
     socialProof: product.socialProof,
   };
-}
-
-export function toSavedProfileFormValues(product: ProductDto): CompanyProfileFormValues {
-  return { ...toCompanyProfileFormValues(product), name: product.name };
-}
-
-export function companyProfileChangesSchema(
-  saved: CompanyProfileFormValues,
-): z.ZodType<UpdateProductBody, CompanyProfileFormValues> {
-  return z
-    .custom<CompanyProfileFormValues>()
-    .transform((typed) => changedFields(saved, typed))
-    .pipe(CompanyProfileFormSchema.partial());
 }
 
 interface IndustryOption {

@@ -31,5 +31,7 @@ export function DisplayNameForm({ initialName }: Readonly<DisplayNameFormProps>)
     waitMs: time.ONE_SECOND,
   });
 
-  return <AutosaveTextField autoComplete="name" autosave={autosave} label="Display name" />;
+  return (
+    <AutosaveTextField autoComplete="name" autosave={autosave} label="Display name" required />
+  );
 }

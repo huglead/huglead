@@ -13,6 +13,7 @@ import {
 import {
   finishSaves,
   hasUnfinishedSaves,
+  hasUnsavedChanges,
   unsavedChangesStore,
 } from "../../src/lib/unsaved-changes";
 
@@ -28,7 +29,9 @@ interface Request {
   value: string;
 }
 
-type OpenOptions = Partial<Pick<FieldSaverInput<string>, "savedValue" | "scope" | "waitMs">>;
+type OpenOptions = Partial<
+  Pick<FieldSaverInput<string>, "isHeld" | "savedValue" | "scope" | "waitMs">
+>;
 
 let requests: Request[];
 let leaves: (() => void)[];
@@ -56,13 +59,15 @@ function save(value: string): Promise<string> {
 }
 
 function openField({
+  isHeld = false,
   savedValue = "a",
   scope = `field-${(scopes += 1)}`,
   waitMs = autosaveWait.choice,
 }: OpenOptions = {}) {
   const onFailedAfterLeaving = vi.fn<() => void>();
-  const input: FieldSaverInput<string> = {
+  let input: FieldSaverInput<string> = {
     failureText: () => FAILURE,
+    isHeld,
     onFailedAfterLeaving,
     save,
     savedValue,
@@ -77,10 +82,21 @@ function openField({
   return {
     change: (value: string, ownWaitMs?: number | null) => field.change(value, ownWaitMs),
     enter: () => field.flush(),
+    fill: (value: string, isHeld?: boolean) => field.fill(value, isHeld),
+    hold: () => {
+      input = { ...input, isHeld: true };
+      field.update(input);
+    },
     leave: () => field.leave(),
     leavePage,
     onFailedAfterLeaving,
+    // Others stored something, or nothing, and with it the reason to hold a value is gone.
+    release: (stored = savedValue) => {
+      input = { ...input, isHeld: false };
+      field.update({ ...input, savedValue: stored });
+    },
     store: (stored: string) => field.update({ ...input, savedValue: stored }),
+    submit: () => field.submit(),
     value: () => field.store.getState().draft,
     view: () => fieldView(field.store.getState(), input),
   };
@@ -112,6 +128,10 @@ async function turnTab(visibility: DocumentVisibilityState): Promise<void> {
 
 function isUnfinished(): boolean {
   return hasUnfinishedSaves(unsavedChangesStore.getState());
+}
+
+function isAskingFirst(): boolean {
+  return hasUnsavedChanges(unsavedChangesStore.getState());
 }
 
 beforeEach(() => {
@@ -273,6 +293,8 @@ describe("what a field never sends", () => {
     expect(field.view()).toEqual({
       error: null,
       isFailed: false,
+      isHeld: false,
+      isOvertaken: false,
       isUnsaved: false,
       status: "idle",
     });
@@ -404,6 +426,430 @@ describe("fields that share a scope", () => {
   });
 });
 
+describe("what the page hears of an edit", () => {
+  it("is never that nothing is unsaved, until it is stored or the user has left", async () => {
+    const field = openField({ waitMs: autosaveWait.text });
+    field.change("b");
+    expect([isUnfinished(), isAskingFirst()]).toEqual([true, false]);
+
+    field.change(" ");
+    expect([isUnfinished(), isAskingFirst()], "it can't be saved").toEqual([false, true]);
+
+    field.change("c");
+    void field.enter();
+    await wait(0);
+    expect([isUnfinished(), isAskingFirst()]).toEqual([true, false]);
+    await request(0).fail(REFUSED);
+    expect(isAskingFirst(), "it failed").toBe(true);
+
+    void field.enter();
+    await wait(0);
+    await request(1).succeed();
+    expect([isUnfinished(), isAskingFirst()]).toEqual([false, false]);
+
+    field.change(" ");
+    field.leavePage();
+    expect([isUnfinished(), isAskingFirst()]).toEqual([false, false]);
+  });
+});
+
+describe("a held value", () => {
+  it("is never sent by a wait, by leaving or by Enter, and closing the tab asks first", async () => {
+    for (const waitMs of Object.values(autosaveWait)) {
+      const field = openField({ isHeld: true, waitMs });
+
+      field.change("half a sent");
+      await wait(LONG);
+      field.leave();
+      void field.enter();
+      await turnTab("hidden");
+      field.leavePage();
+      await wait(LONG);
+
+      expect(field.view()).toMatchObject({ isHeld: true, isUnsaved: true, status: "idle" });
+      expect(field.value()).toBe("half a sent");
+    }
+
+    expect(sent()).toEqual([]);
+    expect(isUnfinished(), "finishing the saves would not send it").toBe(false);
+  });
+
+  it("stays when the reason to hold it only shows up while it waits", async () => {
+    const field = openField({ waitMs: autosaveWait.text });
+    field.change("half a sent");
+
+    field.hold();
+    await wait(LONG);
+
+    expect(sent()).toEqual([]);
+    expect(field.view().isHeld).toBe(true);
+  });
+
+  it("goes out once on submit, and again on trying again after a failure", async () => {
+    const field = openField({ isHeld: true });
+    field.change("b");
+
+    field.submit();
+    field.submit();
+    await wait(0);
+    expect(field.view()).toMatchObject({ isHeld: false, isUnsaved: false, status: "saving" });
+    await request(0).fail(REFUSED);
+    expect(field.view().error).toBe(FAILURE);
+    void field.enter();
+    await wait(0);
+    await request(1).succeed();
+    await wait(LONG);
+
+    expect(sent()).toEqual(["b", "b"]);
+    expect(field.view()).toMatchObject({ isHeld: false, isUnsaved: false });
+  });
+
+  it("is held again once it is edited after a submit", async () => {
+    const field = openField({ isHeld: true });
+    field.change("b");
+    field.submit();
+    await wait(0);
+
+    field.change("bc");
+    await request(0).fail(REFUSED);
+    await wait(LONG);
+
+    expect(sent()).toEqual(["b"]);
+    expect(field.view().isHeld).toBe(true);
+  });
+
+  it("shows why it can't be saved instead of sending it", async () => {
+    const field = openField({ isHeld: true });
+    field.change(" ");
+
+    field.submit();
+    await wait(LONG);
+
+    expect(field.view().error).toBe(REASON);
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("a held value, once there is no reason to hold it any more", () => {
+  const WAYS_OUT = [
+    ["waiting", () => wait(LONG)],
+    ["leaving the field", (field: ReturnType<typeof openField>) => field.leave()],
+    ["Enter", (field: ReturnType<typeof openField>) => field.enter()],
+    ["hiding the tab", () => turnTab("hidden")],
+    ["leaving the page", (field: ReturnType<typeof openField>) => field.leavePage()],
+  ] as const;
+
+  it.each(WAYS_OUT)("is never sent by %s after others stored a value", async (_way, act) => {
+    const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+    field.change("half a sent");
+    field.leave();
+
+    field.release("theirs");
+    void act(field);
+    await wait(LONG);
+
+    expect(sent()).toEqual([]);
+    expect(field.value(), "nor lost").toBe("half a sent");
+    expect(field.view()).toMatchObject({ isHeld: true, isOvertaken: true, isUnsaved: true });
+  });
+
+  it("stays held through more edits, also when it was emptied in between", async () => {
+    const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+    field.change("half");
+
+    field.change("");
+    field.release("theirs");
+    field.change("half a sent");
+    await wait(LONG);
+    field.change("");
+    field.change("half a sentence");
+    await wait(LONG);
+    field.leave();
+    await wait(LONG);
+
+    expect(sent()).toEqual([]);
+    expect(field.view()).toMatchObject({ isHeld: true, isOvertaken: true });
+  });
+
+  it("stays held when nothing was stored, because that starts the same", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+    field.change("half a sent");
+
+    field.release();
+    field.leave();
+    await wait(LONG);
+
+    expect(sent()).toEqual([]);
+    expect(field.view()).toMatchObject({ isHeld: true, isOvertaken: false });
+  });
+
+  it("goes out on submit, and the edits after that save themselves", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+    field.change("mine");
+    field.release("theirs");
+
+    field.submit();
+    await wait(0);
+    await request(0).succeed();
+    expect(field.view()).toMatchObject({ isHeld: false, isUnsaved: false, status: "saved" });
+
+    field.change("mine too");
+    await wait(LONG);
+    expect(sent()).toEqual(["mine", "mine too"]);
+  });
+
+  it("makes room for the stored one when the user takes that, and nothing is sent", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+    field.change("mine");
+    field.release("theirs");
+
+    field.fill("theirs");
+    await wait(LONG);
+    expect(field.view()).toMatchObject({ isHeld: false, isOvertaken: false, isUnsaved: false });
+    expect(sent()).toEqual([]);
+
+    field.change("theirs, edited");
+    await wait(LONG);
+    expect(sent(), "an edit of it saves itself").toEqual(["theirs, edited"]);
+  });
+
+  it("asks again when others stored a value after the submit", async () => {
+    const scope = "asked-over-another-value";
+    const other = openField({ scope });
+    const field = openField({ isHeld: true, savedValue: "", scope });
+    other.change("x");
+    void other.enter();
+    field.change("mine");
+    field.submit();
+    await wait(0);
+
+    field.release("theirs");
+    await request(0).succeed();
+    await wait(LONG);
+
+    expect(sent(), "while it waited for its turn").toEqual(["x"]);
+    expect(field.view()).toMatchObject({ isHeld: true, isOvertaken: true });
+  });
+
+  it("is not tried again by itself when the save failed because others were first", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+    field.change("mine");
+    field.submit();
+    await wait(0);
+
+    field.release("theirs");
+    await request(0).fail(REFUSED);
+    field.leave();
+    await wait(LONG);
+
+    expect(sent()).toEqual(["mine"]);
+    expect(field.view(), "it says so instead of an offer to try again").toMatchObject({
+      error: null,
+      isFailed: false,
+      isHeld: true,
+      isOvertaken: true,
+    });
+  });
+
+  it("is over with the user's own save, also when the page hears of that first", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+    field.change("mine");
+    field.submit();
+    await wait(0);
+
+    field.release("mine");
+    await request(0).succeed();
+    field.change("mine too");
+    await wait(LONG);
+
+    expect(sent()).toEqual(["mine", "mine too"]);
+  });
+
+  it("leaves an untouched field alone: it follows, and its edits save themselves", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+
+    field.release("theirs");
+    expect(field.value()).toBe("theirs");
+    field.change("theirs, edited");
+    await wait(LONG);
+
+    expect(sent()).toEqual(["theirs, edited"]);
+  });
+
+  it("holds a value that was asked for before, and comes only now", async () => {
+    const field = openField({ isHeld: true, savedValue: "" });
+    field.release("theirs");
+
+    field.fill("written for the user", true);
+    await wait(LONG);
+
+    expect(sent()).toEqual([]);
+    expect(field.view().isHeld).toBe(true);
+  });
+
+  it("never goes out and never gets lost without a submit, whatever happens in which order", async () => {
+    const typed = fc.constantFrom("m1", "m2", " ");
+    const happening = fc.oneof(
+      fc.record({ kind: fc.constant("change" as const), value: typed }),
+      fc.record({
+        kind: fc.constantFrom("release" as const, "store" as const),
+        value: fc.constantFrom("", "t1", "t2"),
+      }),
+      fc.record({
+        kind: fc.constant("out" as const),
+        way: fc.constantFrom(...WAYS_OUT.slice(0, 4)),
+      }),
+    );
+
+    await fc.assert(
+      fc.asyncProperty(typed, fc.array(happening, { maxLength: 20 }), async (first, happenings) => {
+        const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+        let last = first;
+        field.change(first);
+
+        for (const taken of happenings) {
+          if (taken.kind === "change") {
+            last = taken.value;
+            field.change(last);
+          } else if (taken.kind === "out") {
+            void taken.way[1](field);
+            await wait(0);
+          } else {
+            field[taken.kind](taken.value);
+          }
+
+          expect(field.value()).toBe(last);
+          expect(field.view().isUnsaved).toBe(true);
+          expect(isAskingFirst()).toBe(true);
+        }
+
+        field.leavePage();
+        await wait(LONG);
+        expect(sent()).toEqual([]);
+      }),
+      { numRuns: 60 },
+    );
+  });
+});
+
+describe("an edit made while the user's own held value was on its way", () => {
+  async function editWhileSending(field: ReturnType<typeof openField>): Promise<void> {
+    field.submit();
+    await wait(0);
+    field.change("mine, longer");
+    await wait(LONG);
+    await request(0).succeed();
+  }
+
+  it("waits for as long as the reason to hold it lasts, and then goes out by itself", async () => {
+    const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+    field.change("mine");
+    await editWhileSending(field);
+
+    field.leave();
+    await turnTab("hidden");
+    await wait(LONG);
+    expect(sent()).toEqual(["mine"]);
+    expect(field.view()).toMatchObject({ isHeld: true, isOvertaken: false, isUnsaved: true });
+
+    field.release("mine");
+    await wait(0);
+    await request(1).succeed();
+    await wait(LONG);
+    expect(sent()).toEqual(["mine", "mine, longer"]);
+    expect(field.view()).toMatchObject({ isHeld: false, isUnsaved: false });
+  });
+
+  it("goes out by itself when it replaces the value of others", async () => {
+    const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+    field.change("mine");
+    field.release("theirs");
+    await editWhileSending(field);
+
+    expect(sent()).toEqual(["mine", "mine, longer"]);
+    expect(field.view()).toMatchObject({ isHeld: false, isOvertaken: false });
+  });
+
+  it("is not cut off in the middle of typing when it may go out again", async () => {
+    for (const waitMs of [autosaveWait.text, autosaveWait.leaving]) {
+      const earlier = requests.length;
+      const field = openField({ isHeld: true, savedValue: "", waitMs });
+      field.change("mine");
+      field.submit();
+      await wait(0);
+      await request(earlier).succeed();
+      field.change("mine, lo");
+
+      field.release("mine");
+      await wait(4.9 * time.ONE_SECOND);
+      expect(sent().slice(earlier)).toEqual(["mine"]);
+
+      field.change("mine, longer");
+      field.leave();
+      await wait(0);
+      expect(sent().slice(earlier)).toEqual(["mine", "mine, longer"]);
+    }
+  });
+
+  it("is held when others stored a value after the user's own", async () => {
+    const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+    field.change("mine");
+    await editWhileSending(field);
+
+    field.release("theirs");
+    field.leave();
+    await wait(LONG);
+
+    expect(sent()).toEqual(["mine"]);
+    expect(field.view()).toMatchObject({ isHeld: true, isOvertaken: true });
+  });
+
+  it("is held again when there is a new reason to hold it", async () => {
+    const field = openField({ isHeld: true, savedValue: "", waitMs: autosaveWait.text });
+    field.change("mine");
+    field.submit();
+    await wait(0);
+    await request(0).succeed();
+    field.release("mine");
+
+    field.hold();
+    field.change("half a sent");
+    field.release("mine");
+    field.leave();
+    await wait(LONG);
+
+    expect(sent()).toEqual(["mine"]);
+    expect(field.view().isHeld).toBe(true);
+  });
+});
+
+describe("a value filled in for the user", () => {
+  it("is saved at once, also one that nobody may type", async () => {
+    const field = openField({ savedValue: "b", waitMs: autosaveWait.leaving });
+
+    field.fill(" ");
+    await wait(0);
+    expect(sent()).toEqual([" "]);
+    await request(0).succeed();
+
+    expect(field.value()).toBe(" ");
+    expect(field.view()).toMatchObject({ error: null, status: "saved" });
+  });
+
+  it("is judged like any other text once the user edits it", async () => {
+    const field = openField({ savedValue: "b" });
+    field.fill(" ");
+    await wait(0);
+
+    field.change("  ");
+    await wait(autosaveWait.choice);
+    expect(field.view().error).toBe(REASON);
+    await request(0).succeed();
+
+    expect(sent()).toEqual([" "]);
+  });
+});
+
 describe("a failed save", () => {
   async function failOnce(err: Error = REFUSED, options?: OpenOptions) {
     const field = openField(options);
@@ -420,6 +866,8 @@ describe("a failed save", () => {
     expect(field.view()).toEqual({
       error: FAILURE,
       isFailed: true,
+      isHeld: false,
+      isOvertaken: false,
       isUnsaved: true,
       status: "idle",
     });
@@ -577,18 +1025,30 @@ describe("leaving the page", () => {
     const other = openField();
     field.change("b");
     other.change("c");
-    let isFinished = false;
+    const onFinished = vi.fn<(areStored: boolean) => void>();
 
-    void finishSaves().then(() => {
-      isFinished = true;
-    });
+    void finishSaves().then(onFinished);
     await wait(0);
     expect(sent()).toEqual(["b", "c"]);
     await request(0).succeed();
-    expect(isFinished).toBe(false);
+    expect(onFinished).not.toHaveBeenCalled();
     await request(1).succeed();
 
-    expect(isFinished).toBe(true);
+    expect(onFinished).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("tells the caller when one of the saves failed", async () => {
+    const field = openField();
+    const other = openField();
+    field.change("b");
+    other.change("c");
+
+    const finished = finishSaves();
+    await wait(0);
+    await request(0).succeed();
+    await request(1).fail(REFUSED);
+
+    await expect(finished).resolves.toBe(false);
   });
 });
 

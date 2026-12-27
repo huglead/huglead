@@ -10,8 +10,10 @@ import { useUpdateProduct } from "./useUpdateProduct";
 // A list passes its `merge` from `productListMerges`, and then keeps what others add to it.
 interface ProductFieldOptions<T> extends Pick<
   UseAutosaveInput<T>,
-  "merge" | "page" | "validate" | "waitMs"
+  "isHeld" | "merge" | "page" | "validate" | "waitMs"
 > {
+  // The text for a failure that this field knows more about, or null for `failedText`.
+  explain?: (err: unknown) => string | null;
   failedText: string;
   organizationId: string;
   product: ProductDto;
@@ -20,7 +22,9 @@ interface ProductFieldOptions<T> extends Pick<
 }
 
 export function useProductField<T>({
+  explain,
   failedText,
+  isHeld,
   merge,
   organizationId,
   page,
@@ -33,7 +37,8 @@ export function useProductField<T>({
   const { mutateAsync: updateProduct } = useUpdateProduct();
 
   return useAutosave<T>({
-    failureText: (err) => getErrorMessage(err, failedText, SAVE_FAILED_TEXTS),
+    failureText: (err) => explain?.(err) ?? getErrorMessage(err, failedText, SAVE_FAILED_TEXTS),
+    isHeld,
     merge,
     page,
     save: async (value, toStore) => {

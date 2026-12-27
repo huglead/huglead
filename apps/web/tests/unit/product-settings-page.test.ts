@@ -4,6 +4,7 @@ import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsPage } from "../../src/components/organizations/product/ProductSettingsPage";
+import { CompanyProfileForm } from "../../src/components/organizations/profile/CompanyProfileForm";
 import { TargetingPageForm } from "../../src/components/organizations/targeting/TargetingPageForm";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
@@ -45,15 +46,17 @@ const PRODUCT = productFixture({
   targetTitles: ["Owner"],
 });
 
-function openPage() {
-  let status: ProductDto["status"] = "ready";
-  const api = createProductApi(PRODUCT, {
+type SettingsForm = typeof CompanyProfileForm | typeof TargetingPageForm;
+
+function openPage(form: SettingsForm = TargetingPageForm, product: ProductDto = PRODUCT) {
+  let { status } = product;
+  const api = createProductApi(product, {
     "GET product": (_body, _search, stored) => Promise.resolve({ ...stored, status }),
     "PATCH product": storeChanges,
   });
   const page = createElement(ActiveOrganizationProvider, {
     children: createElement(ProductSettingsPage, {
-      children: (section) => createElement(TargetingPageForm, section),
+      children: (section) => createElement<typeof section>(form, section),
       skeleton: null,
       title: "Targeting",
     }),
@@ -63,6 +66,7 @@ function openPage() {
 
   return {
     editElsewhere: api.editElsewhere,
+    saves: api.saves,
     startBuild: () => {
       status = "building";
     },
@@ -73,6 +77,16 @@ function wait(ms: number): Promise<void> {
   return act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
+}
+
+function textField(id: string): HTMLInputElement | HTMLTextAreaElement {
+  const found = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`);
+
+  if (found === null) {
+    throw new Error(`The field "${id}" is not on screen`);
+  }
+
+  return found;
 }
 
 function titles(): string[] {
@@ -116,5 +130,32 @@ describe("a settings page that somebody else edits too", () => {
     await wait(0);
     expect(titles()).toEqual([]);
     expect(document.querySelector('input[aria-label="Add job title"]')).toBeNull();
+  });
+
+  it("keeps a first description on screen when somebody else's starts the build", async () => {
+    const api = openPage(CompanyProfileForm, { ...PRODUCT, status: "needs_description" });
+    typeInto(textField("company-description"), "Reminds late");
+
+    api.editElsewhere({ description: "Reminds late payers." });
+    api.startBuild();
+    await wait(POLL_MS);
+    await wait(POLL_MS);
+
+    expect(textField("company-description").value).toBe("Reminds late");
+    expect(document.body.textContent).toContain("Reminds late payers.");
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("keeps an edit on screen while the build runs when it can't be saved any more", async () => {
+    const api = openPage(CompanyProfileForm, { ...PRODUCT, name: "Acme" });
+    await wait(POLL_MS - time.ONE_SECOND);
+    typeInto(textField("company-name"), "Acme Two");
+    api.startBuild();
+    await wait(2 * time.ONE_SECOND);
+    expect(textField("company-name").value).toBe("Acme Two");
+
+    typeInto(textField("company-name"), "");
+    await wait(0);
+    expect(textField("company-name").value).toBe("");
   });
 });

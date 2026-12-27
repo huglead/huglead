@@ -2,7 +2,8 @@ import { createStore } from "zustand/vanilla";
 
 type Leave = () => void;
 
-type FinishSave = () => Promise<void>;
+// Resolves to whether the change is stored.
+type FinishSave = () => Promise<boolean>;
 
 interface UnsavedForms {
   forms: number;
@@ -52,8 +53,10 @@ export function trackSave(finish: FinishSave): () => void {
   return () => setState(({ saves }) => ({ saves: saves.filter((save) => save !== finish) }));
 }
 
-export async function finishSaves(): Promise<void> {
-  await Promise.all(getState().saves.map((finish) => finish()));
+// Resolves to whether every change that saves itself is stored.
+export async function finishSaves(): Promise<boolean> {
+  const areStored = await Promise.all(getState().saves.map((finish) => finish()));
+  return areStored.every(Boolean);
 }
 
 export function stayOnPage(): void {

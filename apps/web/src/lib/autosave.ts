@@ -3,7 +3,7 @@ import { hashKey } from "@tanstack/react-query";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { ApiError } from "./api-response";
 import { inTurn } from "./turns";
-import { trackSave } from "./unsaved-changes";
+import { trackSave, trackUnsavedForm } from "./unsaved-changes";
 
 // How long a change waits before it is sent. `leaving` never sends while the user is in the field.
 export const autosaveWait = {
@@ -34,6 +34,8 @@ export type Merge<T> = (edit: Edit<T>) => AutosaveCheck<T>;
 
 export interface FieldSaverInput<T> {
   failureText: (err: unknown) => string;
+  // Saving this value starts more than a save, so only `submit` sends it.
+  isHeld?: boolean;
   // For a value that several editors add to. Without it the last write wins.
   merge?: Merge<T>;
   onFailedAfterLeaving: () => void;
@@ -53,7 +55,7 @@ interface SentValue<T> {
   value: T;
 }
 
-type FieldRules<T> = Pick<FieldSaverInput<T>, "merge" | "validate">;
+type FieldRules<T> = Pick<FieldSaverInput<T>, "isHeld" | "merge" | "validate">;
 
 interface SentDraft<T> {
   draft: T;
@@ -65,8 +67,13 @@ interface FieldState<T> {
   before: T;
   draft: T;
   failure: string | null;
+  // The draft was put in by `fill`.
+  isFilled: boolean;
+  // The reason to hold it is gone, but it still waits for `submit`.
+  isKept: boolean;
   isReasonShown: boolean;
   isSending: boolean;
+  isSubmitted: boolean;
   isWaiting: boolean;
   // Saves whose answer got lost: any of them may have been stored.
   lost: readonly SentValue<T>[];
@@ -77,11 +84,17 @@ interface FieldState<T> {
 }
 
 type Verdict<T> =
-  { kind: "invalid"; reason: string } | { kind: "pending"; value: T } | { kind: "stored" };
+  | { kind: "held" }
+  | { kind: "invalid"; reason: string }
+  | { kind: "pending"; value: T }
+  | { kind: "stored" };
 
 interface FieldView {
   error: string | null;
   isFailed: boolean;
+  isHeld: boolean;
+  // Others stored a value since the user began this one, which is not stored.
+  isOvertaken: boolean;
   isUnsaved: boolean;
   status: AutosavePhase;
 }
@@ -102,8 +115,8 @@ function lastWriteWins<T>({ before, mine, theirs }: Edit<T>): AutosaveCheck<T> {
 }
 
 function judge<T>(
-  { before, draft, lost, saved, storedBefore }: FieldState<T>,
-  { merge = lastWriteWins, validate }: FieldRules<T>,
+  { before, draft, isFilled, isKept, isSubmitted, lost, saved, storedBefore }: FieldState<T>,
+  { isHeld = false, merge = lastWriteWins, validate }: FieldRules<T>,
 ): Verdict<T> {
   const isSavedUnsure = lost.length > 0;
   const isUntouched = isSame(draft, before);
@@ -112,7 +125,10 @@ function judge<T>(
     return { kind: "stored" };
   }
 
-  const checked: AutosaveCheck<T> = validate?.(draft) ?? { ok: true, value: draft };
+  const checked: AutosaveCheck<T> = (isFilled ? undefined : validate?.(draft)) ?? {
+    ok: true,
+    value: draft,
+  };
 
   if (!checked.ok) {
     return isUntouched || isSame(draft, saved)
@@ -126,20 +142,29 @@ function judge<T>(
     return { kind: "invalid", reason: merged.error };
   }
 
-  return isSame(merged.value, saved) && !isSavedUnsure
-    ? { kind: "stored" }
+  if (isSame(merged.value, saved) && !isSavedUnsure) {
+    return { kind: "stored" };
+  }
+
+  return (isHeld || isKept) && !isSubmitted
+    ? { kind: "held" }
     : { kind: "pending", value: checked.value };
 }
 
 export function fieldView<T>(state: FieldState<T>, rules: FieldRules<T>): FieldView {
   const verdict = judge(state, rules);
-  const { failure, isReasonShown, isSending, isWaiting, savedMark } = state;
+  const { isReasonShown, isSending, isWaiting, saved, savedMark, storedBefore } = state;
+  const isHeld = verdict.kind === "held";
   const isInvalid = verdict.kind === "invalid";
+  // Trying again sends nothing that is held.
+  const failure = isHeld ? null : state.failure;
 
   return {
     error: failure ?? (isInvalid && isReasonShown ? verdict.reason : null),
     isFailed: failure !== null,
-    isUnsaved: isInvalid || failure !== null,
+    isHeld,
+    isOvertaken: !isSending && verdict.kind !== "stored" && !isSame(storedBefore, saved),
+    isUnsaved: isHeld || isInvalid || failure !== null,
     status: isSending || (isWaiting && verdict.kind === "pending") ? "saving" : savedMark,
   };
 }
@@ -148,6 +173,8 @@ export function fieldView<T>(state: FieldState<T>, rules: FieldRules<T>): FieldV
 export class FieldSaver<T> {
   public readonly store: StoreApi<FieldState<T>>;
   private input: FieldSaverInput<T>;
+  // Whether the user's own value was stored since the field was held.
+  private hasSaved = false;
   private isDue = false;
   private isInField = false;
   private isOnPage = false;
@@ -158,7 +185,8 @@ export class FieldSaver<T> {
   private seen: T;
   // The save on its way, until its answer or a newer stored value tells that it is stored.
   private sent: SentValue<T> | null = null;
-  private stopTracking: (() => void) | null = null;
+  private stopTrackingSave: (() => void) | null = null;
+  private stopTrackingUnsaved: (() => void) | null = null;
   private turn = Promise.resolve();
   private waitTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -169,8 +197,11 @@ export class FieldSaver<T> {
       before: input.savedValue,
       draft: input.savedValue,
       failure: null,
+      isFilled: false,
+      isKept: false,
       isReasonShown: false,
       isSending: false,
+      isSubmitted: false,
       isWaiting: false,
       lost: [],
       saved: input.savedValue,
@@ -205,7 +236,14 @@ export class FieldSaver<T> {
 
   public update(input: FieldSaverInput<T>): void {
     const { savedValue } = input;
+    const { isHeld: wasHeld = false } = this.input;
     this.input = input;
+
+    if (wasHeld && input.isHeld !== true) {
+      this.release(savedValue);
+    } else if (!wasHeld && input.isHeld === true) {
+      this.hasSaved = false;
+    }
 
     if (isSame(this.seen, savedValue)) {
       return;
@@ -224,6 +262,9 @@ export class FieldSaver<T> {
     this.learn(savedValue);
     const { kind } = this.verdict;
 
+    // The user asked to save it in the place of another value.
+    this.set({ isSubmitted: false });
+
     if (kind === "stored") {
       this.set({ failure: null });
       this.catchUp();
@@ -241,7 +282,9 @@ export class FieldSaver<T> {
     this.set({
       draft,
       failure: null,
+      isFilled: false,
       isReasonShown: false,
+      isSubmitted: false,
       isWaiting: waitMs !== null,
       savedMark: "idle",
     });
@@ -276,6 +319,21 @@ export class FieldSaver<T> {
     void this.flush();
   }
 
+  // Saves a value that nobody typed, such as one to go back to. It may be one that `validate` asks
+  // the user to change, because it was stored before. `isHeld` is for one that was asked for while
+  // the field was held.
+  public fill(draft: T, isHeld = false): void {
+    this.change(draft, null);
+    this.set({ isFilled: true, isKept: this.state.isKept || isHeld });
+    this.leave();
+  }
+
+  // Sends a value that is held.
+  public submit(): void {
+    this.set({ isSubmitted: true });
+    void this.flush();
+  }
+
   private get state(): FieldState<T> {
     return this.store.getState();
   }
@@ -294,6 +352,18 @@ export class FieldSaver<T> {
     const { verdict } = this;
 
     return this.isDue && this.state.failure === null && verdict.kind === "pending" ? verdict : null;
+  }
+
+  // What was typed was never meant to go out without `submit`. Once the user's own value is stored,
+  // later edits of it are like any other, until others store one.
+  private release(savedValue: T): void {
+    const isOvertaken = !isSame(this.state.storedBefore, savedValue);
+    this.set({ isKept: !this.hasSaved || isOvertaken, isSubmitted: false });
+    this.catchUp();
+
+    if (this.isDue && this.verdict.kind === "pending") {
+      void this.flush();
+    }
   }
 
   private sendPending(): void {
@@ -393,12 +463,13 @@ export class FieldSaver<T> {
 
   private showSaved(): void {
     const { saved } = this.state;
-    this.set({ before: saved, draft: saved, storedBefore: saved });
+    this.set({ before: saved, draft: saved, isKept: false, storedBefore: saved });
   }
 
   private handleSaved(answer: T, { draft, mine }: SentDraft<T>): void {
     const { sent } = this;
     const { saved } = this.state;
+    this.hasSaved = true;
 
     if (sent === null) {
       // The page already had a newer stored value, and falls back to this answer for a moment.
@@ -409,6 +480,7 @@ export class FieldSaver<T> {
 
     this.set({
       before: mine,
+      isKept: false,
       lost: [],
       saved: sent === null ? saved : answer,
       storedBefore: answer,
@@ -459,12 +531,23 @@ export class FieldSaver<T> {
     this.track();
   }
 
+  // Both at once: a page that saw the edit neither saving nor unsaved might take it off the screen.
   private track(): void {
     if (this.state.isSending || (this.isOnPage && this.verdict.kind === "pending")) {
-      this.stopTracking ??= trackSave(() => this.flush());
+      this.stopTrackingSave ??= trackSave(async () => {
+        await this.flush();
+        return this.verdict.kind === "stored";
+      });
     } else {
-      this.stopTracking?.();
-      this.stopTracking = null;
+      this.stopTrackingSave?.();
+      this.stopTrackingSave = null;
+    }
+
+    if (this.isOnPage && fieldView(this.state, this.input).isUnsaved) {
+      this.stopTrackingUnsaved ??= trackUnsavedForm();
+    } else {
+      this.stopTrackingUnsaved?.();
+      this.stopTrackingUnsaved = null;
     }
   }
 }

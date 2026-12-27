@@ -4,12 +4,17 @@ import { DraftNote } from "./DraftNote";
 
 interface DraftUndoNoteProps {
   icon: ComponentType<{ className?: string }>;
-  isSaving: boolean;
+  isSaving?: boolean;
   onUndo: () => void;
   text: string;
 }
 
-export function DraftUndoNote({ icon, isSaving, onUndo, text }: Readonly<DraftUndoNoteProps>) {
+export function DraftUndoNote({
+  icon,
+  isSaving = false,
+  onUndo,
+  text,
+}: Readonly<DraftUndoNoteProps>) {
   return (
     <DraftNote
       action={

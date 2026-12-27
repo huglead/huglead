@@ -1,5 +1,6 @@
 import type { ProfileDraftDto } from "@huglead/shared/dtos";
-import type { CompanyProfileFormValues } from "./company-profile-form";
+import { hashKey } from "@tanstack/react-query";
+import { CompanyProfileFormSchema, type CompanyProfileFormValues } from "./company-profile-form";
 
 type WrittenDraft = Extract<ProfileDraftDto, { status: "written" }>["draft"];
 
@@ -50,4 +51,45 @@ export function draftedFields(before: DraftedFields, draft: WrittenDraft): Draft
     keyFeatures: draft.keyFeatures.length === 0 ? before.keyFeatures : draft.keyFeatures,
     socialProof: draft.socialProof.length === 0 ? before.socialProof : draft.socialProof,
   };
+}
+
+export function isSameDraft(left: DraftedFields, right: DraftedFields): boolean {
+  return hashKey([left]) === hashKey([right]);
+}
+
+// What Undo brings back: what was typed, or what is stored where that can't be saved.
+export function fieldsToKeep(typed: DraftedFields, stored: DraftedFields): DraftedFields {
+  const { description, industry, keyFeatures, socialProof } = CompanyProfileFormSchema.shape;
+
+  return {
+    description: description.safeParse(typed.description).data ?? stored.description,
+    industry: industry.safeParse(typed.industry).data ?? stored.industry,
+    keyFeatures: keyFeatures.safeParse(typed.keyFeatures).data ?? stored.keyFeatures,
+    socialProof: socialProof.safeParse(typed.socialProof).data ?? stored.socialProof,
+  };
+}
+
+interface WrittenDraftState {
+  host: string;
+  isFromWebsite: boolean;
+  isHeld: boolean;
+  isSaved: boolean;
+}
+
+export function writtenDraftNote({
+  host,
+  isFromWebsite,
+  isHeld,
+  isSaved,
+}: WrittenDraftState): string {
+  const source = isFromWebsite
+    ? `Written from ${host}`
+    : `Huglead couldn't read ${host}, so this is written from your description`;
+  const state = isHeld
+    ? ". Check the description, then start finding leads below."
+    : isSaved
+      ? " and saved."
+      : ".";
+
+  return `${source}${state} Undo brings back what you had.`;
 }

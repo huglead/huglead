@@ -1,12 +1,11 @@
 "use client";
 
 import type { MessageMode, MessageStyleDto } from "@huglead/shared/dtos";
-import { RadioCards, type RadioCardOption } from "@huglead/ui";
-import { Controller } from "react-hook-form";
+import { RadioCards, Text, type RadioCardOption } from "@huglead/ui";
 import { useMessageStyleForm } from "../../../hooks/useMessageStyleForm";
-import { styleSaveHint } from "../../../lib/message-style";
 import { AccountSection } from "../../account/AccountSection";
-import { ProductSettingsForm } from "../product/ProductSettingsForm";
+import { AutosaveField } from "../../forms/AutosaveField";
+import { ProductSettingsFields } from "../product/ProductSettingsForm";
 import type { ProductSection } from "../product/ProductSettingsPage";
 import { TemplateSection } from "./TemplateSection";
 
@@ -33,43 +32,44 @@ export function MessageStyleForm({
   organizationId,
   style,
 }: Readonly<MessageStyleFormProps>) {
-  const { control, isChanged, isSaving, mode, save } = useMessageStyleForm(organizationId, style);
+  const form = useMessageStyleForm(organizationId, style);
+  const { autosave, chooseMode, mode, saveOf } = form;
+  const isWaitingForTemplate =
+    mode === "template" && style.mode === "ai" && autosave.status !== "saving";
 
   return (
-    <ProductSettingsForm
-      canManage={canManage}
-      hint={isChanged && !isLapsed ? styleSaveHint(style, mode) : null}
-      isChanged={isChanged}
-      isSaving={isSaving}
-      onSave={save}
-    >
+    <ProductSettingsFields canManage={canManage}>
       <AccountSection
         description="One choice for every lead in this organization."
         title="How messages are written"
       >
-        <Controller
-          control={control}
-          name="mode"
-          render={({ field }) => (
+        <AutosaveField autosave={saveOf("mode")}>
+          {(slots) => (
             <RadioCards
               label="First message"
-              onValueChange={field.onChange}
+              onValueChange={(value) => chooseMode(value === "template" ? value : "ai")}
               options={MODES}
-              value={field.value}
+              value={mode}
+              {...slots}
             />
           )}
-        />
+        </AutosaveField>
+        {isWaitingForTemplate ? (
+          <Text className="text-dense/4.5 text-fg-muted" role="status">
+            AI messages stay on until your template is ready.
+          </Text>
+        ) : null}
       </AccountSection>
 
       {mode === "template" ? (
         <TemplateSection
           canManage={canManage}
-          control={control}
+          form={form}
           isLapsed={isLapsed}
           organizationId={organizationId}
           style={style}
         />
       ) : null}
-    </ProductSettingsForm>
+    </ProductSettingsFields>
   );
 }

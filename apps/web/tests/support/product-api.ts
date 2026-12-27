@@ -37,6 +37,10 @@ function withSave(stored: ProductDto | null, body: unknown): ProductDto {
 export const storeChanges: Answer = (body, _search, stored) =>
   Promise.resolve(withSave(stored, body));
 
+export function refusal(message: string): Response {
+  return Response.json({ message, success: false }, { status: httpStatus.UNPROCESSABLE_CONTENT });
+}
+
 export function createProductApi(
   product: ProductDto | null,
   answers: Readonly<Record<string, Answer>>,
@@ -62,6 +66,10 @@ export function createProductApi(
 
     const answer = answers[name] ?? (name === READ ? () => Promise.resolve(stored) : undefined);
     const data = await answer?.(body, searchParams, stored);
+
+    if (data instanceof Response) {
+      return data;
+    }
 
     if (name === SAVE && data !== undefined) {
       stored = ProductSchema.parse(data);

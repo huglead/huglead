@@ -225,6 +225,8 @@ test.describe("Account settings page (authenticated)", () => {
         ).not.toHaveText(AUTOSAVE_SAVED);
         await nameInput.press("Tab");
         await expect(nameInput).not.toBeFocused();
+        // The field looks where the focus went a tick later, and the clock stands still.
+        await page.clock.runFor(1);
         await expectAutosaved(identity);
         await page.clock.resume();
       });

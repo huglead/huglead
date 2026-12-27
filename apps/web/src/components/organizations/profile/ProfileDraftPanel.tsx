@@ -1,18 +1,23 @@
 "use client";
 
-import { GlobeAltIcon } from "@heroicons/react/24/outline";
+import { GlobeAltIcon, SparklesIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import { Button } from "@huglead/ui";
 import { websiteHost } from "../../../lib/company-profile-form";
-import { profileDraftNote, type ProfileDraftRefusal } from "../../../lib/profile-draft";
+import {
+  profileDraftNote,
+  writtenDraftNote,
+  type ProfileDraftRefusal,
+} from "../../../lib/profile-draft";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { DraftNote } from "../product/DraftNote";
 import { DraftUndoNote } from "../product/DraftUndoNote";
 
 interface ProfileDraftPanelProps {
   isFromWebsite: boolean;
+  isHeld: boolean;
   isMissing: boolean;
-  isSaving: boolean;
+  isSaved: boolean;
   isUnread: boolean;
   isWriting: boolean;
   onUndo: (() => void) | null;
@@ -23,8 +28,9 @@ interface ProfileDraftPanelProps {
 
 export function ProfileDraftPanel({
   isFromWebsite,
+  isHeld,
   isMissing,
-  isSaving,
+  isSaved,
   isUnread,
   isWriting,
   onUndo,
@@ -60,9 +66,8 @@ export function ProfileDraftPanel({
     return (
       <DraftUndoNote
         icon={GlobeAltIcon}
-        isSaving={isSaving}
         onUndo={onUndo}
-        text={`${isFromWebsite ? `Written from ${host}` : `Huglead couldn't read ${host}, so it used your description`}. Nothing is saved yet: check it, then save below.`}
+        text={writtenDraftNote({ host, isFromWebsite, isHeld, isSaved })}
       />
     );
   }
@@ -79,9 +84,10 @@ export function ProfileDraftPanel({
           color={isOffer ? "primary" : "neutral"}
           onClick={onWrite}
           size="sm"
-          softDisabled={isWriting || isSaving}
+          softDisabled={isWriting}
           variant={isOffer ? "solid" : "outline"}
         >
+          <SparklesIcon />
           {isWriting ? "Writing\u2026" : idleLabel}
         </Button>
       }

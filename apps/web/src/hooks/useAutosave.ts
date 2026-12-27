@@ -1,7 +1,7 @@
 "use client";
 
 import { usePresence } from "@huglead/ui";
-import { useEffect, useState, type FocusEvent } from "react";
+import { useEffect, useState } from "react";
 import type * as z from "zod";
 import { useStore } from "zustand";
 import { toastSaveFailed, type SettingsPage } from "../components/forms/SaveFailedToast";
@@ -12,22 +12,30 @@ import {
   type AutosavePhase,
   type FieldSaverInput,
 } from "../lib/autosave";
-import { useUnsavedChanges } from "./useUnsavedChanges";
+import { useFieldArea, type FieldArea } from "./useFieldArea";
 
 export interface UseAutosaveInput<T> extends Omit<FieldSaverInput<T>, "onFailedAfterLeaving"> {
   page: SettingsPage;
 }
 
 export interface Autosave<T> {
+  // Goes on every element that shows a part of the value, for it to be saved on leaving them all.
+  area: FieldArea;
   // `waitMs` is for a change that waits differently from the field, such as a removed row.
   change: (value: T, waitMs?: number | null) => void;
   error: string | null;
+  // Saves a value that nobody typed, such as one to go back to. `isHeld` is for one that was asked
+  // for while the field was held.
+  fill: (value: T, isHeld?: boolean) => void;
   // For Enter: saves now, with the user still in the field.
   flush: () => void;
-  // Given a blur, does nothing while the focus stays inside the element that listens for it.
-  leave: (event?: FocusEvent<HTMLElement>) => void;
+  // Whether there is a value that waits for `submit`.
+  isHeld: boolean;
+  // Whether others stored a value since the user began the one that waits.
+  isOvertaken: boolean;
   retry: (() => void) | null;
   status: AutosavePhase;
+  submit: () => void;
   value: T;
 }
 
@@ -41,18 +49,14 @@ export function checkWithSchema<T>(schema: z.ZodType<T>, draft: unknown): Autosa
   return { error: parsed.error.issues[0]?.message ?? "", ok: false };
 }
 
-function staysInside({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>): boolean {
-  return relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
-}
-
 export function useAutosave<T>({ page, ...rest }: UseAutosaveInput<T>): Autosave<T> {
   const input = { ...rest, onFailedAfterLeaving: () => toastSaveFailed(page) };
   const { exiting } = usePresence();
   const [field] = useState(() => new FieldSaver(input));
   const state = useStore(field.store);
-  const { error, isFailed, isUnsaved, status } = fieldView(state, input);
+  const { error, isFailed, isHeld, isOvertaken, status } = fieldView(state, input);
 
-  useUnsavedChanges(isUnsaved);
+  const area = useFieldArea(() => field.leave());
 
   useEffect(() => field.update(input));
 
@@ -61,16 +65,16 @@ export function useAutosave<T>({ page, ...rest }: UseAutosaveInput<T>): Autosave
   const flush = () => void field.flush();
 
   return {
+    area,
     change: (value, waitMs) => field.change(value, waitMs),
     error,
+    fill: (value, isHeldNow) => field.fill(value, isHeldNow),
     flush,
-    leave: (event) => {
-      if (event === undefined || !staysInside(event)) {
-        field.leave();
-      }
-    },
+    isHeld,
+    isOvertaken,
     retry: isFailed ? flush : null,
     status,
+    submit: () => field.submit(),
     value: state.draft,
   };
 }

@@ -19,7 +19,7 @@ export function useSaveMessageStyle(organizationId: string) {
             json: style,
             param: { organizationId },
           }),
-        "Failed to save the message settings",
+        "Couldn't save your changes. Please try again.",
       );
 
       return body.data;

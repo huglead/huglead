@@ -25,7 +25,7 @@ const ALLOWED_PLACEHOLDERS = Object.keys(templatePlaceholders)
   .map((name) => `{${name}}`)
   .join(", ");
 const OWN_TEMPLATE =
-  "Nothing was changed. The founder writes with their own template, and this tool only changes how Huglead writes itself. Tell the founder that they can change their template, or let Huglead write again, in Huglead's settings under Messages.";
+  "Nothing was changed. The founder writes with their own template, and this tool only changes how Huglead writes itself. Tell the founder that they can change their template, or let Huglead write again, on the Messages page in Huglead.";
 const BRACES = /[{}]/;
 
 function assertText(channel: MessageChannel, text: string): void {

@@ -1,25 +1,33 @@
 // @vitest-environment happy-dom
-import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
-import { UpdateProductBodySchema } from "@huglead/shared/validators";
+import { time } from "@huglead/shared/constants";
+import { ProductSchema, type OrganizationDto, type ProductDto } from "@huglead/shared/dtos";
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompanyProfileForm } from "../../src/components/organizations/profile/CompanyProfileForm";
 import { hasUnsavedChanges, unsavedChangesStore } from "../../src/lib/unsaved-changes";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, mount, typeInto, unmountAll } from "../support/dom";
-import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
+import {
+  buttonNamed,
+  clickWithMouse,
+  inputNamed,
+  mount,
+  typeInto,
+  unmountAll,
+  wait,
+} from "../support/dom";
+import {
+  createProductApi,
+  ORGANIZATION_ID,
+  storeChanges,
+  useStoredProduct,
+} from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
-const toast = vi.hoisted(() => ({
-  error: vi.fn<(text: string) => void>(),
-  success: vi.fn<(text: string) => void>(),
-}));
-
-vi.mock("sonner", () => ({ toast }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 const ORGANIZATION: OrganizationDto = {
   accessState: "normal",
@@ -41,6 +49,8 @@ const PRODUCT = productFixture({
   website: "https://www.acme.example",
 });
 
+const UNDESCRIBED = productFixture({ name: "Acme", website: "https://www.acme.example" });
+
 const DRAFT = {
   description: "Reminds late payers for small studios.",
   industry: "Design",
@@ -48,34 +58,83 @@ const DRAFT = {
   socialProof: ["500 studios"],
 };
 
+const FAILED = "Couldn't save your changes";
+const LONG = time.ONE_HOUR;
 const DESCRIPTION = "company-description";
+const KEY_FEATURES = "company-key-features";
 const NAME = "company-name";
+const SOCIAL_PROOF = "company-social-proof";
+const START = "Start finding leads";
 const WRITE = "Write it from my website";
+const SAVED_NOTE = "Written from acme.example and saved. Undo brings back what you had.";
 
 type Answers = Parameters<typeof createProductApi>[1];
 
-function Settings() {
+interface OpenOptions {
+  answers?: Answers;
+  isLapsed?: boolean;
+  product?: ProductDto;
+}
+
+interface SettingsProps {
+  isLapsed: boolean;
+}
+
+function Settings({ isLapsed }: Readonly<SettingsProps>) {
   const product = useStoredProduct();
 
   return product === null
     ? null
     : createElement(CompanyProfileForm, {
         canManage: true,
-        isLapsed: false,
+        isLapsed,
         organizationId: ORGANIZATION_ID,
         product,
       });
 }
 
-function openSettings(answers: Answers, product: ProductDto = PRODUCT) {
-  const api = createProductApi(product, answers);
+function openSettings({ answers = {}, isLapsed = false, product = PRODUCT }: OpenOptions = {}) {
+  const api = createProductApi(product, {
+    "PATCH product": storeChanges,
+    "POST profile-draft": async () => ({
+      draft: { ...DRAFT, fromWebsite: true },
+      status: "written",
+    }),
+    ...answers,
+  });
   const page = createElement(ActiveOrganizationProvider, {
-    children: createElement(Settings),
+    children: createElement(Settings, { isLapsed }),
     organization: ORGANIZATION,
   });
   mount(createElement(api.Provider, null, page));
 
   return api;
+}
+
+// The answer to the first save comes when the test asks for it, with the status after it.
+function openWithSlowSave() {
+  const waiting: ((status: ProductDto["status"]) => void)[] = [];
+  let isSlow = true;
+  const api = openSettings({
+    answers: {
+      "PATCH product": async (body, search, stored) => {
+        const status = isSlow
+          ? await new Promise<ProductDto["status"]>((resolve) => waiting.push(resolve))
+          : stored?.status;
+        return { ...ProductSchema.parse(await storeChanges(body, search, stored)), status };
+      },
+    },
+    product: UNDESCRIBED,
+  });
+
+  return {
+    answer: async (status: ProductDto["status"] = "ready") => {
+      isSlow = false;
+      waiting.shift()?.(status);
+      await wait(0);
+    },
+    api,
+  };
 }
 
 function field(id: string): HTMLInputElement | HTMLTextAreaElement {
@@ -88,6 +147,30 @@ function field(id: string): HTMLInputElement | HTMLTextAreaElement {
   throw new Error(`No field "${id}"`);
 }
 
+async function leaveField(): Promise<void> {
+  act(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await wait(0);
+}
+
+async function press(name: string): Promise<void> {
+  await clickWithMouse(buttonNamed(name));
+  await wait(0);
+}
+
+// An agent or a colleague saves it, and the page hears of that with the next poll.
+async function storeElsewhere(
+  api: ReturnType<typeof openSettings>,
+  changes: Partial<ProductDto>,
+): Promise<void> {
+  const next = productFixture({ ...api.stored(), ...changes });
+  await Promise.all([api.store(next), vi.advanceTimersByTimeAsync(0)]);
+  await wait(0);
+}
+
 function pageText(): string {
   return document.body.textContent;
 }
@@ -96,141 +179,179 @@ function isUnsaved(): boolean {
   return hasUnsavedChanges(unsavedChangesStore.getState());
 }
 
-async function press(name: string): Promise<void> {
-  await act(async () => {
-    buttonNamed(name).click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-}
-
-function saved(body: unknown): Promise<unknown> {
-  return Promise.resolve({ ...PRODUCT, ...UpdateProductBodySchema.parse(body) });
-}
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
 afterEach(() => {
   unmountAll();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("CompanyProfileForm", () => {
-  it("saves only what changed, and has nothing left to save after that", async () => {
-    const api = openSettings({ "PATCH product": saved });
-    expect(buttonNamed("Save").disabled).toBe(true);
+  it("saves each field by itself once it is left, with no Save button", async () => {
+    const api = openSettings();
     typeInto(field(NAME), "Acme Next ");
-    expect(isUnsaved()).toBe(true);
+    typeInto(field(DESCRIPTION), "Reminds everyone.");
+    await leaveField();
 
-    await press("Save");
-
-    expect(api.calls).toEqual([{ body: { name: "Acme Next" }, name: "PATCH product" }]);
-    expect(toast.success).toHaveBeenCalledWith("Saved");
-    expect(buttonNamed("Save").disabled).toBe(true);
+    expect(api.saves()).toEqual([{ name: "Acme Next" }, { description: "Reminds everyone." }]);
+    expect(pageText().match(/Saved/gu)).toHaveLength(2);
+    expect(() => buttonNamed("Save")).toThrow();
     expect(isUnsaved()).toBe(false);
   });
 
-  it("keeps the text after a failed save, and says so", async () => {
-    openSettings({});
+  it("saves a list once a row is added, left or removed, and never a blank row", async () => {
+    const api = openSettings();
+    typeInto(inputNamed("Add key feature"), "Invoices ");
+    act(() => inputNamed("Add key feature").focus());
+    await wait(0);
+    expect(api.saves()).toEqual([{ keyFeatures: ["Reminders", "Invoices"] }]);
+
+    await press("Remove key feature 1");
+    await wait(time.ONE_SECOND);
+
+    expect(api.saves().slice(1)).toEqual([{ keyFeatures: ["Invoices"] }]);
+  });
+
+  it("keeps the text after a failed save with the reason, and saves it with Try again", async () => {
+    const answer = vi.fn<Answers[string]>(storeChanges).mockResolvedValueOnce(undefined);
+    const api = openSettings({ answers: { "PATCH product": answer } });
     typeInto(field(DESCRIPTION), "Reminds everyone.");
-    expect(pageText()).toContain("plans the searches again");
+    await leaveField();
 
-    await press("Save");
-
-    expect(toast.error).toHaveBeenCalledOnce();
-    expect(toast.success).not.toHaveBeenCalled();
     expect(field(DESCRIPTION).value).toBe("Reminds everyone.");
-    expect(buttonNamed("Save").disabled).toBe(false);
+    expect(pageText()).toContain(FAILED);
+    expect(isUnsaved()).toBe(true);
+
+    await press("Try again");
+    expect(api.stored()?.description).toBe("Reminds everyone.");
+    expect(pageText()).not.toContain(FAILED);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("never empties a field that can't be empty, and asks before leaving", async () => {
+    const api = openSettings();
+    typeInto(field(DESCRIPTION), " ");
+    await leaveField();
+    await wait(LONG);
+
+    expect(field(DESCRIPTION).getAttribute("aria-invalid")).toBe("true");
+    expect(api.saves()).toEqual([]);
     expect(isUnsaved()).toBe(true);
   });
+});
 
-  it("takes over what was saved elsewhere, but not in the field being typed in", async () => {
-    const api = openSettings({});
+describe("writing the profile from the website", () => {
+  it("saves what it wrote, keeps the other fields, and Undo brings the old profile back", async () => {
+    const product = { ...PRODUCT, industry: null, socialProof: [] };
+    const api = openSettings({ product });
+    typeInto(field(NAME), "Acme Next");
     typeInto(field(DESCRIPTION), "Reminds everyone.");
 
-    await api.store({ ...PRODUCT, description: "Written elsewhere.", name: "Acme Ltd" });
+    await press(WRITE);
+    await wait(0);
 
+    expect(api.calls).toContainEqual({
+      body: { description: "Reminds everyone." },
+      name: "POST profile-draft",
+    });
+    expect(api.stored()).toMatchObject({ ...DRAFT, name: "Acme Next" });
+    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
+    expect(field(KEY_FEATURES).value).toBe("Automatic reminders");
+    expect(pageText()).toContain(SAVED_NOTE);
+
+    await press("Undo");
+    await wait(0);
+
+    expect(api.stored()).toMatchObject({
+      description: "Reminds everyone.",
+      industry: null,
+      keyFeatures: ["Reminders"],
+      name: "Acme Next",
+      socialProof: [],
+    });
     expect(field(DESCRIPTION).value).toBe("Reminds everyone.");
-    expect(field(NAME).value).toBe("Acme Ltd");
+    expect(pageText()).not.toContain("Undo");
+    expect(isUnsaved()).toBe(false);
   });
 
-  it("fills in a draft without saving it, locks the fields meanwhile, and undoes it", async () => {
-    let answer: (draft: unknown) => void = () => undefined;
-    const api = openSettings({
-      "POST profile-draft": () =>
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-    });
-    typeInto(field(DESCRIPTION), "Reminds everyone.");
-    typeInto(field(NAME), "Acme Next");
+  it("locks the fields while it writes", async () => {
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    openSettings({ answers: { "POST profile-draft": () => promise } });
 
     await press(WRITE);
     expect(field(DESCRIPTION).matches(":disabled")).toBe(true);
     expect(pageText()).toContain("Reading acme.example");
-    await act(async () => {
-      answer({ draft: DRAFT, status: "written" });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
 
-    expect(api.calls).toEqual([
-      { body: { description: "Reminds everyone." }, name: "POST profile-draft" },
-    ]);
-    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
-    expect(field("company-key-features").value).toBe("Automatic reminders");
-    expect(field(NAME).value).toBe("Acme Next");
-    expect(pageText()).toContain("Nothing is saved yet");
-    expect(isUnsaved()).toBe(true);
-
-    await press("Undo");
-
-    expect(field(DESCRIPTION).value).toBe("Reminds everyone.");
-    expect(field("company-key-features").value).toBe("Reminders");
-    expect(field(NAME).value).toBe("Acme Next");
+    resolve({ reason: "unavailable", status: "refused" });
+    await wait(0);
+    expect(field(DESCRIPTION).matches(":disabled")).toBe(false);
   });
 
-  it("asks for no draft while a save is on its way", async () => {
-    let answer: (product: unknown) => void = () => undefined;
-    const api = openSettings({
-      "PATCH product": () =>
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-      "POST profile-draft": async () => ({ draft: DRAFT, status: "written" }),
-    });
+  it("offers Undo until a field it filled is edited", async () => {
+    openSettings();
+    await press(WRITE);
+    await wait(LONG);
+
     typeInto(field(NAME), "Acme Next");
+    expect(pageText()).toContain("Undo");
 
-    await press("Save");
-    expect(buttonNamed(WRITE).getAttribute("aria-disabled")).toBe("true");
-    await press(WRITE);
-    await act(async () => {
-      answer({ ...PRODUCT, name: "Acme Next" });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-
-    expect(api.names()).toEqual(["PATCH product"]);
-    expect(toast.success).toHaveBeenCalledWith("Saved");
-
-    await press(WRITE);
-
-    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
+    typeInto(field(SOCIAL_PROOF), "600 studios");
+    expect(pageText()).not.toContain("Undo");
   });
 
-  it("offers a draft first while nothing is described, and saves it without the rest", async () => {
-    const product = { ...PRODUCT, description: null, industry: null, keyFeatures: [] };
-    const api = openSettings(
-      {
-        "PATCH product": saved,
-        "POST profile-draft": async () => ({ draft: DRAFT, status: "written" }),
-      },
-      product,
-    );
+  it("offers no Undo any more once somebody else changed a field it filled", async () => {
+    for (const theirs of [
+      { description: "Reminds late payers in Spain." },
+      { industry: "Finance" },
+      { keyFeatures: [...DRAFT.keyFeatures, "Added by an agent"] },
+      { socialProof: [] },
+    ]) {
+      const api = openSettings();
+      await press(WRITE);
+      await wait(LONG);
+      await storeElsewhere(api, { name: "Renamed by an agent" });
+      expect(pageText(), "it did not fill the name").toContain("Undo");
+      const saves = api.saves().length;
+
+      await storeElsewhere(api, theirs);
+
+      expect(pageText()).not.toContain("Undo");
+      expect(pageText()).not.toContain("and saved");
+      await storeElsewhere(api, DRAFT);
+      expect(pageText(), "what they had is not known to be there").not.toContain("Undo");
+      expect(api.saves()).toHaveLength(saves);
+      act(unmountAll);
+    }
+  });
+
+  it("offers no Undo when a list was stored together with what somebody else had added", async () => {
+    const api = openSettings();
+    api.editElsewhere({ keyFeatures: ["Reminders", "Added by an agent"] });
 
     await press(WRITE);
-    await press("Save");
+    await wait(LONG);
 
-    expect(api.calls).toEqual([
-      { body: { description: null }, name: "POST profile-draft" },
-      { body: DRAFT, name: "PATCH product" },
-    ]);
-    expect(pageText()).not.toContain("Nothing is saved yet");
+    expect(api.stored()?.keyFeatures).toContain("Added by an agent");
+    expect(pageText()).not.toContain("Undo");
+  });
+
+  it("doesn't say that it is saved when a part of it isn't", async () => {
+    const answer: Answers[string] = (body, search, stored) =>
+      "description" in Object(body)
+        ? Promise.resolve(undefined)
+        : storeChanges(body, search, stored);
+    openSettings({ answers: { "PATCH product": answer } });
+
+    await press(WRITE);
+    await wait(0);
+
+    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
+    expect(pageText()).toContain("Try again");
+    expect(pageText()).not.toContain("and saved");
+    expect(pageText()).toContain("Undo");
   });
 
   it.each([
@@ -245,14 +366,247 @@ describe("CompanyProfileForm", () => {
       "doesn't say",
     ],
     ["a broken request", async () => undefined, "nothing was changed"],
-  ])("explains %s, and leaves the fields alone", async (_reason, answer, text) => {
-    openSettings({ "POST profile-draft": answer });
+  ])("explains %s, and changes nothing", async (_reason, answer, text) => {
+    const api = openSettings({ answers: { "POST profile-draft": answer } });
 
     await press(WRITE);
+    await wait(LONG);
 
     expect(pageText()).toContain(text);
     expect(field(DESCRIPTION).value).toBe(PRODUCT.description);
     expect(field(DESCRIPTION).matches(":disabled")).toBe(false);
+    expect(api.saves()).toEqual([]);
+  });
+});
+
+// It starts the paid build of the whole profile and its searches.
+describe("the first description", () => {
+  it("is never sent by typing, waiting, leaving the field or hiding the tab", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), "Reminds late");
+    await wait(LONG);
+    await leaveField();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await wait(LONG);
+
+    expect(isUnsaved(), "leaving the page would lose it, so it asks").toBe(true);
+    act(unmountAll);
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("goes out once with the button, after the other fields", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    expect(buttonNamed(START).getAttribute("aria-disabled")).toBe("true");
+    await press(START);
+    expect(api.saves()).toEqual([]);
+
+    typeInto(field(DESCRIPTION), "Reminds late payers. ");
+    typeInto(field(NAME), "Acme Next");
+    expect(buttonNamed(START).getAttribute("aria-disabled")).not.toBe("true");
+    await press(START);
+    await press(START);
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([{ name: "Acme Next" }, { description: "Reminds late payers." }]);
     expect(isUnsaved()).toBe(false);
+  });
+
+  it("saves what was typed on meanwhile once the profile is written, and never before", async () => {
+    const { api, answer } = openWithSlowSave();
+    typeInto(field(DESCRIPTION), "Reminds late payers");
+    await press(START);
+    typeInto(field(DESCRIPTION), "Reminds late payers of studios");
+    await answer("building");
+    await leaveField();
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([{ description: "Reminds late payers" }]);
+    expect(pageText()).toContain("Your description isn't saved yet. Huglead is writing");
+    expect(pageText(), "it is the user's own").not.toContain("Another description");
+    expect(isUnsaved()).toBe(true);
+
+    await storeElsewhere(api, { status: "ready" });
+    await wait(LONG);
+
+    expect(api.saves().slice(1)).toEqual([{ description: "Reminds late payers of studios" }]);
+    expect(field(DESCRIPTION).value).toBe("Reminds late payers of studios");
+    expect(pageText()).not.toContain("isn't saved");
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("lets the other fields save themselves without it", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), "Reminds late");
+    typeInto(field(NAME), "Acme Next");
+    await leaveField();
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([{ name: "Acme Next" }]);
+  });
+
+  it("waits for the button also when the website gave it, and Undo takes it away", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    await press(WRITE);
+    await wait(LONG);
+
+    expect(field(DESCRIPTION).value).toBe(DRAFT.description);
+    expect(api.stored()).toMatchObject({ ...DRAFT, description: null });
+    expect(pageText()).not.toContain("saved");
+    expect(isUnsaved()).toBe(true);
+
+    await press("Undo");
+    await wait(LONG);
+    expect(field(DESCRIPTION).value).toBe("");
+    expect(api.stored()).toMatchObject({ description: null, industry: null, keyFeatures: [] });
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("stays after a failure, and goes out again with Try again or the button", async () => {
+    const answer = vi
+      .fn<Answers[string]>(storeChanges)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+    const api = openSettings({ answers: { "PATCH product": answer }, product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), "Reminds late payers.");
+
+    await press(START);
+    expect(field(DESCRIPTION).value).toBe("Reminds late payers.");
+    expect(pageText()).toContain(FAILED);
+    await press("Try again");
+    expect(pageText()).toContain(FAILED);
+    await press(START);
+
+    expect(api.stored()?.description).toBe("Reminds late payers.");
+    expect(api.saves()).toHaveLength(3);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("promises no leads while no plan is active, but needs the button all the same", async () => {
+    const api = openSettings({ isLapsed: true, product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), "Reminds late payers.");
+    await leaveField();
+    await wait(LONG);
+    expect(api.saves()).toEqual([]);
+
+    await press("Save description");
+    expect(api.saves()).toEqual([{ description: "Reminds late payers." }]);
+  });
+});
+
+// What was typed was never meant to be sent without the button.
+describe("the first description, when somebody else saves one meanwhile", () => {
+  const MINE = "Reminds late";
+  const THEIRS = "Reminds late payers for small studios.";
+  const SAVE_MINE = "Save mine";
+  const TAKE_THEIRS = "Use the saved one";
+
+  it("stays unsaved next to theirs, whatever the user does, and leaving asks first", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), MINE);
+    await leaveField();
+
+    await storeElsewhere(api, { description: THEIRS, status: "building" });
+    expect(field(DESCRIPTION).value).toBe(MINE);
+    expect(pageText()).toContain(THEIRS);
+    expect(buttonNamed(SAVE_MINE).getAttribute("aria-disabled"), "the build runs").toBe("true");
+    expect(() => buttonNamed(START)).toThrow();
+
+    await storeElsewhere(api, { status: "ready" });
+    expect(buttonNamed(SAVE_MINE).getAttribute("aria-disabled")).not.toBe("true");
+    typeInto(field(DESCRIPTION), `${MINE} payers`);
+    await wait(LONG);
+    await leaveField();
+    expect(isUnsaved()).toBe(true);
+    act(unmountAll);
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("replaces theirs only with Save mine, and saves itself from then on", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), MINE);
+    await storeElsewhere(api, { description: THEIRS, status: "ready" });
+
+    await press(SAVE_MINE);
+    expect(api.saves()).toEqual([{ description: MINE }]);
+    expect(pageText()).not.toContain(SAVE_MINE);
+    expect(document.activeElement).toBe(field(DESCRIPTION));
+
+    typeInto(field(DESCRIPTION), "Reminds late payers.");
+    await leaveField();
+    expect(api.saves().slice(1)).toEqual([{ description: "Reminds late payers." }]);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("saves what was typed on while Save mine was being sent, and says nothing of theirs", async () => {
+    const { api, answer } = openWithSlowSave();
+    typeInto(field(DESCRIPTION), MINE);
+    await storeElsewhere(api, { description: THEIRS, status: "ready" });
+    await press(SAVE_MINE);
+    typeInto(field(DESCRIPTION), `${MINE} payers`);
+
+    await answer();
+    expect(pageText()).not.toContain("saved while you were writing");
+    expect(() => buttonNamed(SAVE_MINE)).toThrow();
+    await wait(LONG);
+
+    expect(api.saves()).toEqual([{ description: MINE }, { description: `${MINE} payers` }]);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("makes room for theirs with Use the saved one, which saves nothing", async () => {
+    const api = openSettings({ product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), MINE);
+    await storeElsewhere(api, { description: THEIRS, status: "ready" });
+
+    await press(TAKE_THEIRS);
+    await wait(LONG);
+
+    expect(field(DESCRIPTION).value).toBe(THEIRS);
+    expect(pageText()).not.toContain(TAKE_THEIRS);
+    expect(document.activeElement).toBe(field(DESCRIPTION));
+    expect(isUnsaved()).toBe(false);
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("shows theirs without an active plan too, where the button stays", async () => {
+    const api = openSettings({ isLapsed: true, product: UNDESCRIBED });
+    typeInto(field(DESCRIPTION), MINE);
+
+    await storeElsewhere(api, { description: THEIRS });
+    expect(pageText()).toContain(THEIRS);
+    expect(() => buttonNamed("Save description")).toThrow();
+
+    await press(SAVE_MINE);
+    expect(api.saves()).toEqual([{ description: MINE }]);
+    expect(buttonNamed("Save description").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("also holds what the website gave, and Undo goes", async () => {
+    const written = Promise.withResolvers<unknown>();
+    const api = openSettings({
+      answers: { "POST profile-draft": () => written.promise },
+      product: UNDESCRIBED,
+    });
+    await press(WRITE);
+    await storeElsewhere(api, { description: THEIRS, status: "ready" });
+
+    written.resolve({
+      draft: { ...DRAFT, description: MINE, fromWebsite: true },
+      status: "written",
+    });
+    await wait(LONG);
+    expect(field(DESCRIPTION).value).toBe(MINE);
+    expect(api.stored()?.description).toBe(THEIRS);
+    expect(pageText()).toContain(SAVE_MINE);
+    expect(pageText()).not.toContain("and saved");
+
+    await storeElsewhere(api, { description: "And another one." });
+    expect(pageText()).not.toContain("Undo");
+    expect(api.saves()).not.toContainEqual({ description: MINE });
   });
 });

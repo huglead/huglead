@@ -1,52 +1,49 @@
 "use client";
 
-import { Input, LabeledField } from "@huglead/ui";
-import { useId, useRef, type KeyboardEvent } from "react";
+import { Input, LabeledField, type InputProps } from "@huglead/ui";
+import { useId } from "react";
 import type { Autosave } from "../../hooks/useAutosave";
-import { AutosaveRetry } from "./AutosaveRetry";
-import { AutosaveStatus } from "./AutosaveStatus";
+import { AutosaveField, savesOnEnter } from "./AutosaveField";
 
-interface AutosaveTextFieldProps {
-  autoComplete: string;
+interface AutosaveTextFieldProps extends Pick<
+  InputProps,
+  | "autoCapitalize"
+  | "autoComplete"
+  | "inputMode"
+  | "maxLength"
+  | "placeholder"
+  | "readOnly"
+  | "spellCheck"
+> {
   autosave: Autosave<string>;
   label: string;
+  required?: boolean;
 }
 
 export function AutosaveTextField({
-  autoComplete,
   autosave,
   label,
+  required = false,
+  ...input
 }: Readonly<AutosaveTextFieldProps>) {
-  const { change, error, flush, leave, status, value } = autosave;
   const id = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      flush();
-    }
-  };
 
   return (
-    <div onBlur={leave}>
-      <LabeledField
-        error={error ?? undefined}
-        errorAction={<AutosaveRetry autosave={autosave} fieldRef={inputRef} />}
-        htmlFor={id}
-        label={label}
-        status={<AutosaveStatus status={status} />}
-      >
-        <Input
-          autoComplete={autoComplete}
-          id={id}
-          onChange={(event) => change(event.target.value)}
-          onKeyDown={handleKeyDown}
-          ref={inputRef}
-          type="text"
-          value={value}
-        />
-      </LabeledField>
-    </div>
+    <AutosaveField autosave={autosave}>
+      {({ ref, ...slots }) => (
+        <LabeledField htmlFor={id} label={label} required={required} {...slots}>
+          <Input
+            aria-required={required}
+            id={id}
+            onChange={(event) => autosave.change(event.target.value)}
+            onKeyDown={savesOnEnter(autosave)}
+            ref={ref}
+            type="text"
+            value={autosave.value}
+            {...input}
+          />
+        </LabeledField>
+      )}
+    </AutosaveField>
   );
 }

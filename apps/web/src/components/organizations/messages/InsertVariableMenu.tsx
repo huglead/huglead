@@ -5,6 +5,7 @@ import { templateVariables, type TemplateVariable } from "@huglead/shared/consta
 import type { MessageStyleDto } from "@huglead/shared/dtos";
 import { Button, cn, MenuItem, MenuPanel, useDismissable } from "@huglead/ui";
 import { useCallback, useRef, useState } from "react";
+import { knownShare } from "../../../lib/message-style";
 import { templateVariableLabels } from "../../../lib/template-labels";
 
 interface InsertVariableMenuProps {
@@ -17,8 +18,16 @@ export function InsertVariableMenu({
   style: { checkedLeads, knownFor, senderName },
 }: Readonly<InsertVariableMenuProps>) {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    // The menu goes with its items, and would take the focus out of the template with it.
+    if (panelRef.current?.contains(document.activeElement) === true) {
+      buttonRef.current?.focus();
+    }
+
+    setOpen(false);
+  }, []);
 
   useDismissable(open, close, panelRef);
 
@@ -27,7 +36,7 @@ export function InsertVariableMenu({
       return senderName ?? "Not set";
     }
 
-    return checkedLeads === 0 ? null : `known for ${knownFor[variable]} of ${checkedLeads}`;
+    return checkedLeads === 0 ? null : `known for ${knownShare(knownFor[variable], checkedLeads)}`;
   };
 
   return (
@@ -36,6 +45,7 @@ export function InsertVariableMenu({
         aria-expanded={open}
         color="neutral"
         onClick={() => setOpen((isOpen) => !isOpen)}
+        ref={buttonRef}
         size="sm"
         variant="outline"
       >

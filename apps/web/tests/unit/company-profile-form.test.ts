@@ -3,11 +3,9 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import { describe, expect, it } from "vitest";
 import {
-  companyProfileChangesSchema,
   CompanyProfileFormSchema,
   industryOptions,
   toCompanyProfileFormValues,
-  toSavedProfileFormValues,
   websiteHost,
   type CompanyProfileFormValues,
 } from "../../src/lib/company-profile-form";
@@ -84,36 +82,6 @@ describe("toCompanyProfileFormValues", () => {
     expect(nameShownFor({ name: "acme.example", website: "https://www.acme.example" })).toBe("");
     expect(nameShownFor({ name: "Acme", website: "https://acme.example" })).toBe("Acme");
     expect(nameShownFor({ name: "acme.example", website: null })).toBe("acme.example");
-  });
-});
-
-describe("companyProfileChangesSchema", () => {
-  const saved = toSavedProfileFormValues(
-    productFixture({
-      name: "acme.example",
-      website: "https://acme.example",
-    }),
-  );
-
-  function changesOf(typed: Partial<CompanyProfileFormValues>) {
-    return companyProfileChangesSchema(saved).safeParse({ ...saved, ...typed });
-  }
-
-  it("takes only what changed, and asks for nothing that was never filled in", () => {
-    const { data } = changesOf({ description: " Reminds late payers ", socialProof: [""] });
-
-    expect(data).toEqual({ description: "Reminds late payers" });
-    expect(UpdateProductBodySchema.parse(data)).toEqual(data);
-  });
-
-  it("does not let a filled field be emptied, and points at it", () => {
-    const { error } = changesOf({ name: " " });
-
-    expect(error?.issues.map(({ path }) => path.join("."))).toEqual(["name"]);
-  });
-
-  it("shows the saved name, also when it is the website's", () => {
-    expect(saved.name).toBe("acme.example");
   });
 });
 

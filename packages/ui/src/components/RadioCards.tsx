@@ -2,7 +2,7 @@
 
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { cn } from "../utils.js";
 import { Field, FieldError, Label, labelStyles, RequiredMark } from "./Field.js";
 
@@ -19,6 +19,8 @@ export interface RadioCardsProps {
   label: ReactNode;
   onValueChange: (value: string) => void;
   options: readonly RadioCardOption[];
+  // For the card that takes the focus.
+  ref?: Ref<HTMLElement>;
   required?: boolean;
   status?: ReactNode;
   value: string;
@@ -31,11 +33,13 @@ export function RadioCards({
   label,
   onValueChange,
   options,
+  ref,
   required = false,
   status,
   value,
 }: Readonly<RadioCardsProps>) {
   const id = useId();
+  const chosen = options.find((option) => option.value === value) ?? options[0];
 
   return (
     <Field invalid={error !== undefined}>
@@ -69,6 +73,7 @@ export function RadioCards({
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             )}
             key={option.value}
+            ref={option === chosen ? ref : undefined}
             value={option.value}
           >
             <span

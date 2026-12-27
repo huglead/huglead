@@ -9,30 +9,39 @@ interface TextListLimits {
   MAX_ITEMS: number;
 }
 
-interface TextListFieldProps {
+export interface TextListFieldProps {
   error?: string;
+  errorAction?: ReactNode;
   id: string;
   itemName: string;
   items: string[];
   label: ReactNode;
   limits: Readonly<TextListLimits>;
   onChange: (items: string[]) => void;
+  onLeaveRow?: () => void;
+  // For a removed row, when it differs from a typed one.
+  onRemove?: (items: string[]) => void;
   placeholder: string;
   ref?: Ref<HTMLInputElement>;
   required?: boolean;
+  status?: ReactNode;
 }
 
 export function TextListField({
   error,
+  errorAction,
   id,
   itemName,
   items,
   label,
   limits,
   onChange,
+  onLeaveRow,
+  onRemove = onChange,
   placeholder,
   ref,
   required = false,
+  status,
 }: Readonly<TextListFieldProps>) {
   const listRef = useRef<HTMLUListElement>(null);
   const errorId = `${id}-error`;
@@ -62,12 +71,20 @@ export function TextListField({
       target?.focus();
     }
 
-    onChange(items.toSpliced(index, 1));
+    onRemove(items.toSpliced(index, 1));
   };
 
   return (
-    <LabeledField error={error} errorId={errorId} htmlFor={id} label={label} required={required}>
-      <ul className="flex flex-col gap-2" ref={listRef}>
+    <LabeledField
+      error={error}
+      errorAction={errorAction}
+      errorId={errorId}
+      htmlFor={id}
+      label={label}
+      required={required}
+      status={status}
+    >
+      <ul className="flex flex-col gap-2" onBlur={onLeaveRow} ref={listRef}>
         {rows.map((item, index) => {
           const isDraft = index === items.length;
           const position = index + 1;

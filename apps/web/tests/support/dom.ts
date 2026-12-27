@@ -1,5 +1,6 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { vi } from "vitest";
 
 const mounted = new Set<Root>();
 
@@ -57,11 +58,77 @@ export function labelledInput(label: string): HTMLInputElement {
   return found;
 }
 
+export function radioNamed(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((radio) =>
+    (radio.closest("label") ?? radio).textContent.includes(name),
+  );
+
+  if (found === undefined) {
+    throw new Error(`No choice "${name}"`);
+  }
+
+  return found;
+}
+
+export function chooseRadio(name: string): void {
+  const found = radioNamed(name);
+
+  act(() => {
+    found.focus();
+    found.click();
+  });
+}
+
 export function click(button: HTMLButtonElement): void {
   act(() => {
     button.focus();
     button.click();
   });
+}
+
+const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
+
+const HELD_MS = 90;
+
+function focusOnPress(target: HTMLElement): void {
+  const focusable = target.closest<HTMLElement>(FOCUSABLE);
+
+  if (focusable !== null) {
+    focusable.focus();
+  } else if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
+// As a browser does it: the focus moves when the button goes down, and the click comes only when
+// it is let go. A label takes no focus, but passes it on with the click. With fake timers.
+export async function clickWithMouse(target: HTMLElement, heldMs = HELD_MS): Promise<void> {
+  const pointer = { bubbles: true, button: 0, cancelable: true };
+
+  act(() => {
+    target.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, pointerType: "mouse" }));
+
+    if (target.dispatchEvent(new MouseEvent("mousedown", pointer))) {
+      focusOnPress(target);
+    }
+  });
+  await wait(heldMs);
+  act(() => {
+    target.dispatchEvent(new MouseEvent("mouseup", pointer));
+    target.click();
+    target.closest("label")?.control?.focus();
+  });
+  await wait(0);
+}
+
+// Another window takes the focus: the page hears a blur, but its active element stays the same.
+export async function leaveWindow(): Promise<void> {
+  act(() => {
+    document.activeElement?.dispatchEvent(new FocusEvent("blur"));
+    document.activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    window.dispatchEvent(new Event("blur"));
+  });
+  await wait(0);
 }
 
 export function pressPointer(target: HTMLElement, button = 0): void {
@@ -80,6 +147,13 @@ export function endPointer(target: HTMLElement, type: "mouseup" | "pointercancel
 export function afterTimers(): Promise<void> {
   return act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+}
+
+// With fake timers.
+export function wait(ms: number): Promise<void> {
+  return act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
   });
 }
 

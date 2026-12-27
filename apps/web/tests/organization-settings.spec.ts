@@ -90,8 +90,8 @@ function nameSlugForm(page: Page): Locator {
   return page.locator("form").filter({ has: page.getByLabel("Slug", { exact: true }) });
 }
 
-function websiteForm(page: Page): Locator {
-  return page.locator("form").filter({ has: page.getByLabel("Website", { exact: true }) });
+function websiteInput(page: Page): Locator {
+  return page.getByRole("main").getByLabel("Website", { exact: true });
 }
 
 function slugWarning(page: Page): Locator {
@@ -456,15 +456,14 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("a refused website stays in its field with the reason, a public one saves, and an unsaved one holds back a new slug", async ({
+  test("a refused website stays in its field with the reason, a public one saves itself, and a new slug loses neither", async ({
     apiRequest,
     page,
   }) => {
     const slug = uniqueSlug("ts-website");
     const organizationId = await createOrganization(apiRequest, "Website Organization", slug);
-    const website = websiteForm(page).getByLabel("Website", { exact: true });
-    const save = websiteForm(page).getByRole("button", { name: "Save", exact: true });
-    const saveSlug = nameSlugForm(page).getByRole("button", { name: "Save", exact: true });
+    const website = websiteInput(page);
+    const saveSlug = organizationSaveButton(page);
     const nextSlug = uniqueSlug("ts-website-next");
 
     try {
@@ -473,34 +472,31 @@ test.describe("Organization settings page (authenticated)", () => {
       await test.step("the owner types an address nobody else can open", async () => {
         await page.goto(routes.organizationSettings(slug));
         await expect(website).toHaveValue(`https://${organizationId}.example`);
-        await expect(save, "an unchanged website should not be savable").toBeDisabled();
         await website.fill("localhost");
-        await save.click();
+        await website.press("Enter");
         await expect(website, "the field should be marked").toHaveAttribute("aria-invalid", "true");
         await expect(website, "a failed save should keep the text").toHaveValue("localhost");
       });
 
-      await test.step("the owner types a public one, and finds it after a reload", async () => {
-        await website.fill("other.example");
-        await save.click();
-        await expect(website).toHaveValue("https://other.example");
-        await expect(save, "the saved website should leave nothing to save").toBeDisabled();
-        await page.reload();
-        await expect(website).toHaveValue("https://other.example");
-      });
-
-      await test.step("the owner types another website and a free slug, which has to wait", async () => {
-        await website.fill("third.example");
+      await test.step("a new slug has to wait for it", async () => {
         await typeInto(nameSlugForm(page).getByLabel("Slug"), nextSlug);
         await expect(nameSlugForm(page).getByText(`${nextSlug} is available`)).toBeVisible();
-        await expect(nameSlugForm(page).getByRole("alert")).toContainText("Save your website");
+        await expect(nameSlugForm(page).getByRole("alert")).toContainText("Fix your website");
         await expect(saveSlug, "the new slug would lose the website").toBeDisabled();
       });
 
-      await test.step("the owner saves the website, then the slug", async () => {
-        await save.click();
+      await test.step("the owner types a public one, and saves the slug right after", async () => {
+        await website.fill("other.example");
         await saveSlug.click();
         await expect(page).toHaveURL(new RegExp(`/${nextSlug}/settings$`, "u"));
+        await expect(website).toHaveValue("https://other.example");
+      });
+
+      await test.step("the owner types another one, leaves the field, and finds it after a reload", async () => {
+        await website.fill("third.example");
+        await website.blur();
+        await expect(website).toHaveValue("https://third.example");
+        await page.reload();
         await expect(website).toHaveValue("https://third.example");
       });
     } finally {
@@ -508,25 +504,31 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("a profile written from the website stays unsaved until Save, can be undone, and survives a reload once saved", async ({
+  test("a profile written from the website is saved, can be undone, and is there after leaving at once", async ({
     apiRequest,
     page,
   }) => {
     const slug = uniqueSlug("ts-profile");
     const organizationId = await createOrganization(apiRequest, "Profile Organization", slug);
     const description = page.getByLabel("Description and value proposition");
-    const save = organizationSaveButton(page);
     const write = page.getByRole("button", { name: "Write it from my website", exact: true });
     const undo = page.getByRole("button", { name: "Undo", exact: true });
-    const draft = {
+    const pageHeading = (name: string) =>
+      page.getByRole("heading", { exact: true, level: 1, name });
+    const written = {
       description: "Reminds late payers, so small studios get paid on time.",
-      industry: "Software",
       keyFeatures: ["Overdue reports"],
-      socialProof: ["500 studios"],
     };
 
     try {
       await seedProductViaApi(apiRequest, organizationId, "finished");
+      const before = await productOf(apiRequest, organizationId);
+      const draft = {
+        ...written,
+        fromWebsite: true,
+        industry: before?.industry ?? "",
+        socialProof: [],
+      };
       await page.route("**/product/profile-draft", (route) =>
         route.fulfill({
           headers: CORS_HEADERS,
@@ -535,31 +537,34 @@ test.describe("Organization settings page (authenticated)", () => {
       );
       await page.goto(routes.organizationSettings(slug));
       await sidebarLink(page, "Company profile").click();
-      await expect(page.getByRole("heading", { level: 1, name: "Company profile" })).toBeVisible();
-      await expect(description).not.toHaveValue("");
-      await expect(save, "an unchanged profile should not be savable").toBeDisabled();
-      const before = await description.inputValue();
+      await expect(pageHeading("Company profile")).toBeVisible();
+      await expect(description).toHaveValue(before?.description ?? "");
 
       await test.step("the owner has it written, and takes it back", async () => {
         await write.click();
         await expect(description).toHaveValue(draft.description);
-        await expect(page.getByText("Nothing is saved yet", { exact: false })).toBeVisible();
+        await expect
+          .poll(() => productOf(apiRequest, organizationId), "it should be saved by itself")
+          .toMatchObject(written);
         await undo.click();
-        await expect(description).toHaveValue(before);
-        await expect(save, "the undone draft should leave nothing to save").toBeDisabled();
+        await expect(description).toHaveValue(before?.description ?? "");
+        await expect
+          .poll(() => productOf(apiRequest, organizationId), "Undo should save too")
+          .toEqual(before);
       });
 
-      await test.step("the owner has it written again, and leaving asks first", async () => {
+      await test.step("the owner has it written again, and opens another page at once", async () => {
         await write.click();
         await expect(description).toHaveValue(draft.description);
         await sidebarLink(page, "Goals").click();
-        await leaveDialog(page).getByRole("button", { name: "Stay", exact: true }).click();
+        await expect(pageHeading("Goals")).toBeVisible();
+        await expect(leaveDialog(page)).toHaveCount(0);
       });
 
-      await test.step("the owner saves it, and finds it after a reload", async () => {
-        await save.click();
-        await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-        await expect(save, "the saved profile should leave nothing to save").toBeDisabled();
+      await test.step("the owner finds it on the way back, also after a reload", async () => {
+        await sidebarLink(page, "Company profile").click();
+        await expect(description).toHaveValue(draft.description);
+        await expect.poll(() => productOf(apiRequest, organizationId)).toMatchObject(written);
         await page.reload();
         await expect(description).toHaveValue(draft.description);
         await expect(page.getByLabel("Edit key feature 1", { exact: true })).toHaveValue(
@@ -874,7 +879,7 @@ test.describe("Organization settings page (member)", () => {
           "a member should get no name field",
         ).toHaveCount(0);
         await expect(page.getByLabel("Slug"), "a member should get no slug field").toHaveCount(0);
-        await expect(websiteForm(page), "a member should get no website form").toHaveCount(0);
+        await expect(websiteInput(page), "a member should get no website field").toHaveCount(0);
         await expect(
           main.getByRole("button", { name: "Upload", exact: true }),
           "a member should not be offered a logo upload",

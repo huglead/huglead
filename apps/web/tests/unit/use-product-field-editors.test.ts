@@ -487,7 +487,7 @@ describe("a refresh of the page", () => {
     expect(keywords.value).toEqual(["logo", "men"]);
 
     act(() => keywords.change(["logo", "menu"]));
-    act(() => keywords.leave());
+    act(() => keywords.area.onBlur());
     await wait(0);
     expect(page.stored()).toMatchObject({ keywords: ["logo", "agent", "menu"] });
     expect(keywords.value).toEqual(["logo", "agent", "menu"]);
@@ -529,7 +529,7 @@ describe("an edit while the list is read before a save", () => {
     act(() => keywords.flush());
     await wait(READ_MS / 2);
     act(() => keywords.change(["logo"]));
-    act(() => keywords.leave());
+    act(() => keywords.area.onBlur());
     await wait(POLL_MS);
 
     expect(page.saves()).toEqual([
