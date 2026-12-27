@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs, promisify } from "node:util";
 import type { VideoConfig } from "remotion";
 import sharp from "sharp";
 import { PACKAGE_ROOT } from "../webpack-override.ts";
+import { mp4SettingsFor, type Mp4Settings } from "./mp4-settings.ts";
 import {
   DEFAULT_CONCURRENCY,
   outDir,
@@ -18,7 +19,8 @@ import {
 const run = promisify(execFile);
 const REMOTION = join(PACKAGE_ROOT, "node_modules/.bin/remotion");
 const MEGABYTE = 1_000_000;
-const MAX_MP4_BYTES = 3 * MEGABYTE;
+const WORST_CRF = 29;
+const CRF_STEP = 3;
 const WORTH_KEEPING = 0.8;
 
 const { positionals, values } = parseArgs({
@@ -26,42 +28,56 @@ const { positionals, values } = parseArgs({
   options: {
     concurrency: { default: String(DEFAULT_CONCURRENCY), type: "string" },
     from: { type: "string" },
+    out: { type: "string" },
     to: { type: "string" },
   },
 });
 const [id] = positionals;
 
 if (id === undefined) {
-  throw new Error("usage: bun run render <id | all> [--concurrency 4] [--from 2] [--to 3.5]");
+  throw new Error(
+    "usage: bun run render <id | all> [--concurrency 4] [--from 2] [--to 3.5] [--out <folder>]",
+  );
 }
 
 const isClip = values.from !== undefined || values.to !== undefined;
 
-const COLOR = [
-  "-vf",
-  "scale=in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv,format=yuv420p",
-  ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
-  ...["-color_range", "tv"],
-];
+/**
+ * From the JPEG frames' colours to those of video. `zscale` rounds correctly, where a plain `scale`
+ * turns white slightly green, and it writes the matching colour tags into both the mp4 and the webm.
+ */
+const COLOR_FILTER = [
+  "zscale=filter=bicubic",
+  ...["matrixin=170m", "rangein=full", "primariesin=709", "transferin=709"],
+  ...["matrix=709", "range=limited", "primaries=709", "transfer=709,format=yuv420p"],
+].join(":");
 
 async function encode(frames: string, fps: number, output: string, codec: string[]) {
   const input = ["-y", "-loglevel", "error", "-framerate", String(fps), "-i", frames];
-  await run(REMOTION, ["ffmpeg", ...input, ...COLOR, ...codec, output], { cwd: PACKAGE_ROOT });
+  const color = ["-vf", COLOR_FILTER];
+  await run(REMOTION, ["ffmpeg", ...input, ...color, ...codec, output], { cwd: PACKAGE_ROOT });
   return (await stat(output)).size;
 }
 
-async function encodeMp4(frames: string, fps: number, output: string): Promise<number> {
+async function encodeMp4(
+  frames: string,
+  fps: number,
+  output: string,
+  { crf: firstCrf, maxMegabytes, preset, x264 }: Mp4Settings,
+): Promise<number> {
+  const maxBytes = maxMegabytes * MEGABYTE;
+  const params = x264.length === 0 ? [] : ["-x264-params", x264.join(":")];
   let bytes = Infinity;
 
-  for (let crf = 20; crf <= 29 && bytes > MAX_MP4_BYTES; crf += 3) {
+  for (let crf = firstCrf; crf <= WORST_CRF && bytes > maxBytes; crf += CRF_STEP) {
     bytes = await encode(frames, fps, output, [
-      ...["-c:v", "libx264", "-preset", "slow", "-crf", String(crf), "-movflags", "+faststart"],
-      ...["-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709"],
+      ...["-c:v", "libx264", "-preset", preset, "-crf", String(crf), ...params],
+      ...["-movflags", "+faststart"],
     ]);
   }
 
-  if (bytes > MAX_MP4_BYTES) {
-    console.warn(`${output} is over ${MAX_MP4_BYTES / MEGABYTE} MB even at the lowest quality.`);
+  if (bytes > maxBytes) {
+    console.warn(`${output} is over ${maxMegabytes} MB even at the lowest quality.`);
   }
 
   return bytes;
@@ -168,7 +184,8 @@ async function renderPictures(
 async function renderVideo(pipeline: Pipeline, composition: VideoConfig): Promise<void> {
   const { posterAt, subframes } = videoProps(composition);
   const fps = composition.fps / subframes;
-  const directory = outDir(composition.id);
+  const directory =
+    values.out === undefined ? outDir(composition.id) : resolve(values.out, composition.id);
   const span = wantedSpan(composition);
   const clip = [span.start, span.end].map((frame) => (frame / fps).toFixed(2)).join("-");
   const target = join(directory, isClip ? `clip-${clip}s` : composition.id);
@@ -183,7 +200,7 @@ async function renderVideo(pipeline: Pipeline, composition: VideoConfig): Promis
     console.log(`frames  ${secondsSince(renderStart)}, ${mean.toFixed(0)} ms per picture per tab`);
 
     const encodeStart = performance.now();
-    const mp4Bytes = await encodeMp4(frames, fps, `${target}.mp4`);
+    const mp4Bytes = await encodeMp4(frames, fps, `${target}.mp4`, mp4SettingsFor(composition.id));
     console.log(`mp4     ${megabytes(mp4Bytes)}, ${secondsSince(encodeStart)}`);
 
     if (isClip) {

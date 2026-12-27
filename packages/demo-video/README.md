@@ -19,7 +19,7 @@ Run them in the dev container, from the repo root:
 
 `--from` and `--to` are in seconds, and each works alone. They write only `clip-<from>-<to>s.mp4`, with motion blur, and leave the full video and its posters as they are.
 
-Everything lands in `out/<id>/`, which git ignores. `--concurrency` sets how many browser tabs draw at once. `stills` takes `--count`.
+Everything lands in `out/<id>/`, which git ignores. `render` also takes `--out <folder>` and then writes to `<folder>/<id>/`, so you can try something without replacing the last video. `--concurrency` sets how many browser tabs draw at once. `stills` takes `--count`.
 
 Studio can edit source files and always listens on every network interface (Remotion has no setting for it). On a machine with a public address, keep its port behind a firewall and stop it when you are done.
 
@@ -42,6 +42,12 @@ To publish, copy the files into `packages/iac/assets/` under **new names** (the 
 `stills <id>` and `render <id>` bundle that video alone, so a broken neighbour does not stop them. The test scene `test-kit` in `src/test-scenes/` shows the kit in use.
 
 `DemoVideo` fields: `durationInSeconds`, `fps` (60), `width` and `height` (1920 x 1080), `posterAt` in seconds and `motionBlur` (below).
+
+## Encoding
+
+An mp4 starts at quality 20 (`crf`, lower is better) and drops to 29 at worst to stay under 3 MB. When a video needs other settings, add its id to `TUNED` in `scripts/mp4-settings.ts` instead of encoding by hand, so that the next `render` gives the same quality. `one-take` has such an entry.
+
+Clips use the settings of their video. The frames are converted to video colours with `zscale`; ffmpeg's plain `scale` turns white slightly green.
 
 ## The kit
 
