@@ -1,0 +1,435 @@
+.claude/guidance/shared-rule.md
+  s_c8ce0f90135e56::t_81f56f723dc922 35
+.claude/skills/plan-feature/SKILL.md
+  s_c8ce0f90135e56::t_0a6d04675e4c01 61
+.claude/skills/release-feature/SKILL.md
+  s_c8ce0f90135e56::t_3f841aab9bae99 26
+apps/api/scripts/compare-graders.ts
+  s_c8ce0f90135e56::t_8ff46637e12871 19,105-107
+apps/api/scripts/labelled-posts.ts
+  s_c8ce0f90135e56::t_da3a3cbb2fb8aa 40-53,374-387,710-723,1032-1038
+apps/api/src/app.ts
+  s_c8ce0f90135e56::t_5bbbb1563d674b 57-58,327
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_26876350acaaef 58
+apps/api/src/engine/grading/grader.ts
+  s_c8ce0f90135e56::t_fe6eb525cce9c8 9-14,137,172,223
+apps/api/src/engine/outcomes.ts
+  s_c8ce0f90135e56::t_52021352101ef6 10,205-216,220,222,225,227,232
+apps/api/src/engine/profile/change-tracking.ts
+  s_c8ce0f90135e56::t_23eea822c34139 278
+apps/api/src/engine/profile/company-search.ts
+  s_c8ce0f90135e56::t_2a5b2c4dc90d7b 3,16,20-24,29-30,32-33,43,48,50-52,56-63
+apps/api/src/engine/profile/competitors.ts
+  s_c8ce0f90135e56::t_28ccd923385c1d 3-4,23-25,27-31,50-58,63-64,87-98,131,140,182-191,194,198,205-216,219,222,293-300
+apps/api/src/engine/profile/complete-competitors.ts
+  s_c8ce0f90135e56::t_313c19cd2a472c 34-40
+apps/api/src/engine/sources/engagement.ts
+  s_c8ce0f90135e56::t_63baa4737dd3f6 3,54
+apps/api/src/engine/tools/update-product.tool.ts
+  s_c8ce0f90135e56::t_3958b62cee05c6 10,153,156-162
+apps/api/src/engine/untrusted-text.ts
+  s_c8ce0f90135e56::t_0fa336e702d113 16-23
+apps/api/src/routes/index.ts
+  s_c8ce0f90135e56::t_d4924ef61913bb 32-34
+apps/api/src/routes/organization-company-details.route.ts
+  s_c8ce0f90135e56::t_d4c62ea9a87345 4-5,20,22,24,27,29,38-39,46
+apps/api/src/routes/organization-leads-e2e.route.ts
+  s_c8ce0f90135e56::t_771c0a1e0daa33 4,95
+apps/api/src/routes/organization-leads-reject.route.ts
+  s_c8ce0f90135e56::t_95d0dcd2f1255d 31,44,47
+apps/api/src/routes/organization-product-e2e.route.ts
+  s_c8ce0f90135e56::t_69a87da0f1b570 47
+apps/api/src/services/company-search.service.ts
+  s_c8ce0f90135e56::t_6185a4aab7c2fe 3-4,11,20,27,40,66,89,103-104,112,115,118-121,125-127
+apps/api/src/services/index.ts
+  s_c8ce0f90135e56::t_4e5c71a12b841e 24-25
+apps/api/src/services/lead-preview.service.ts
+  s_c8ce0f90135e56::t_1a8d75bf5cdbf9 31,53-59,61,69-72,78,125-128,146
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_4577ff7aa839d0 23,96,252,254
+apps/api/tests/helpers/engine-leads.ts
+  s_c8ce0f90135e56::t_5c9b308cc97a1f 37,103
+apps/api/tests/helpers/engine-profile.ts
+  s_c8ce0f90135e56::t_8ffb0baa1721e4 28
+apps/api/tests/helpers/web-roles.ts
+  s_c8ce0f90135e56::t_5277a341a0e41f 18
+apps/api/tests/integration/engine-competitor-searches.test.ts
+  s_c8ce0f90135e56::t_6879bf611cb1b2 23-25,136-148,150-155
+apps/api/tests/integration/engine-corrections.test.ts
+  s_c8ce0f90135e56::t_fd53ab53b614da 53-59
+apps/api/tests/integration/engine-extend-searches.test.ts
+  s_c8ce0f90135e56::t_04305e3f0d2871 209
+apps/api/tests/integration/engine-grading.test.ts
+  s_c8ce0f90135e56::t_366a94de260ca8 199
+apps/api/tests/integration/engine-product-profile.test.ts
+  s_c8ce0f90135e56::t_c2cacd17ef51ba 1067-1083
+apps/api/tests/integration/engine-record-outcomes.test.ts
+  s_c8ce0f90135e56::t_c806447dc60032 236,253
+apps/api/tests/integration/engine-rejected-searches.test.ts
+  s_c8ce0f90135e56::t_8fc56f02703fa4 80,407,451,465-467,485
+apps/api/tests/integration/engine-replace-searches.test.ts
+  s_c8ce0f90135e56::t_28c582de0871df 57
+apps/api/tests/integration/engine-replan-searches.test.ts
+  s_c8ce0f90135e56::t_a7f972e4fcde03 221,973,980
+apps/api/tests/integration/engine-targeted-searches.test.ts
+  s_c8ce0f90135e56::t_7552d067bcee5c 74,401,417-420,430-440
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_b93f7d4b60d835 10,42,49,58,65,72,80,281-284,369-392,744-765
+apps/api/tests/integration/mcp-setup.test.ts
+  s_c8ce0f90135e56::t_e5335f3da16148 1207,1214,1218-1225,1228,1233,1237,1247
+apps/api/tests/integration/onboarding-profile.test.ts
+  s_c8ce0f90135e56::t_af4d3c70f62006 542-544
+apps/api/tests/integration/onboarding-setup.test.ts
+  s_c8ce0f90135e56::t_76dfceb36608b9 4-6,81,85,90-97,145-146,149,152-153,155,340,348-352,368-369,378-387,392,398-404,410-438,484,722,724-725,730-743,745-747,749-750,752-771,778-779,782-783,787-813,816-825,829-831,834-836,840,842,846-867,870,873-874,877-878,885,888-889,892-894,898,904,913
+apps/api/tests/integration/organization-lead-preview.test.ts
+  s_c8ce0f90135e56::t_6e63871bd4fc0e 503-571
+apps/api/tests/integration/organization-leads.test.ts
+  s_c8ce0f90135e56::t_0ac91528ada484 217,233,455,778-826
+apps/api/tests/integration/organization-product.test.ts
+  s_c8ce0f90135e56::t_e5726e8ad45ebe 388,744-747
+apps/api/tests/recorded/signals-grade-stated-facts.txt
+  s_c8ce0f90135e56::t_852dd77018a5eb 1
+apps/api/tests/recorded/signals-grade.txt
+  s_c8ce0f90135e56::t_a5d7d3be45d973 1
+apps/api/tests/unit/engine/grading/free-filters.test.ts
+  s_c8ce0f90135e56::t_2c3b2d788c5d25 29-30,36
+apps/api/tests/unit/engine/grading/grader.test.ts
+  s_c8ce0f90135e56::t_0a095350da433e 52-54,476-478
+apps/api/tests/unit/engine/profile/own-accounts.test.ts
+  s_c8ce0f90135e56::t_65444cbbec547c 1-5,7-8,10-16,18-36,38-42,44,46-75
+apps/web/next.config.ts
+  s_c8ce0f90135e56::t_547f8e38d886c8 1,80
+apps/web/src/app/(public)/page.tsx
+  s_c8ce0f90135e56::t_03d335d29683fd 5,24
+apps/web/src/app/landing.css
+  s_c8ce0f90135e56::t_a5ef041ad53613 101,105,172-177
+apps/web/src/app/layout.tsx
+  s_c8ce0f90135e56::t_f3c1d39f9133d1 10,42
+apps/web/src/components/AssistantLogo.tsx
+  s_c8ce0f90135e56::t_6d372e439d0091 3,7,10,28-49
+apps/web/src/components/ImageTile.tsx
+  s_c8ce0f90135e56::t_5da77d74a9b3cd 1-2,4-6,8,10-11,14-31,33-44
+apps/web/src/components/OrganizationTile.tsx
+  s_c8ce0f90135e56::t_887edc588a9cc8 2,11
+apps/web/src/components/combobox/ComboboxShell.tsx
+  s_c8ce0f90135e56::t_d858dcd31cea03 5,21,31-32,38,43,56,72-76
+apps/web/src/components/consent/CookieConsentPopup.tsx
+  s_c8ce0f90135e56::t_85880a693fa4cf 14,65-67,71-79
+apps/web/src/components/landing/ConnectMenu.tsx
+  s_c8ce0f90135e56::t_abbf9610fe57ce 2,4,24
+apps/web/src/components/landing/ConnectMenuButton.tsx
+  s_c8ce0f90135e56::t_b7fa12754e94d1 4-7,38-52,61,132,141,155
+apps/web/src/components/landing/LandingCables.tsx
+  s_c8ce0f90135e56::t_8cde7ac81116ea 20-23,26-29,32-35,53,58,87
+apps/web/src/components/landing/LandingClosing.tsx
+  s_c8ce0f90135e56::t_5761544fe0c730 1-2,17,52,66-67,84-88
+apps/web/src/components/landing/LandingFaq.tsx
+  s_c8ce0f90135e56::t_483a2496a46005 3,10,44,83-84
+apps/web/src/components/landing/LandingFaqChat.tsx
+  s_c8ce0f90135e56::t_d8eb4c29e2ed2f 93,172
+apps/web/src/components/landing/LandingField.tsx
+  s_c8ce0f90135e56::t_a07df6e0623449 1-16
+apps/web/src/components/landing/LandingFirstLeads.tsx
+  s_c8ce0f90135e56::t_a03598a50f644e 1-7,9-10,14,16,18,20-21,24-40,42,47-62,66-67,71,73,76,78-79,82-88,90-114
+apps/web/src/components/landing/LandingHeader.tsx
+  s_c8ce0f90135e56::t_5ce0a01a2df120 157-168,172-174
+apps/web/src/components/landing/LandingHeaderGlass.tsx
+  s_c8ce0f90135e56::t_0670b1b492bb19 21
+apps/web/src/components/landing/LandingHeadline.tsx
+  s_c8ce0f90135e56::t_218433b1fd8741 9,23,33
+apps/web/src/components/landing/LandingHero.tsx
+  s_c8ce0f90135e56::t_609cec6d8281bd 2,12-17,20,22-26,28-30,32-34,36-44,46-53,55-57
+apps/web/src/components/landing/LandingHeroBackdrop.tsx
+  s_c8ce0f90135e56::t_256098e9c14cdc 6-7,10
+apps/web/src/components/landing/LandingOutreach.tsx
+  s_c8ce0f90135e56::t_132603357ad599 1,25-28,30-33,35-37,46,54,58,60,71-72,86,89,93,101-102,111,121-122
+apps/web/src/components/landing/LandingPricing.tsx
+  s_c8ce0f90135e56::t_df43f66273ce06 97,113
+apps/web/src/components/landing/LandingReveal.tsx
+  s_c8ce0f90135e56::t_fab63af13a1631 13-14
+apps/web/src/components/landing/LandingScoring.tsx
+  s_c8ce0f90135e56::t_046d4b0dc0f9dd 4,7,21,30-32,38-39,41-43,49-50,52-54,60-61,63-64,70,78,83,90,99,105-118,138,148,163-164,167-168,170-171,173-178
+apps/web/src/components/landing/LandingSignupButton.tsx
+  s_c8ce0f90135e56::t_c25ed454ebd304 9,16,28
+apps/web/src/components/landing/LandingValue.tsx
+  s_c8ce0f90135e56::t_f1900f8807ac5b 1,8,31,47-53,57
+apps/web/src/components/landing/LandingWindow.tsx
+  s_c8ce0f90135e56::t_3fa04495eb7992 1-29
+apps/web/src/components/landing/landing-photos.ts
+  s_c8ce0f90135e56::t_be2ee3b0c112b5 17-22,151,157,167-169
+apps/web/src/components/landing/photos/README.md
+  s_c8ce0f90135e56::t_5338e7bd7d18e8 14
+apps/web/src/components/layouts/VisitorSwitch.tsx
+  s_c8ce0f90135e56::t_979ae07c293ba8 12,14-19
+apps/web/src/components/leads/PreviewLeadRow.tsx
+  s_c8ce0f90135e56::t_674d3619586605 3,8,10,14,22-37,45-68,71,74,79
+apps/web/src/components/leads/RejectButton.tsx
+  s_c8ce0f90135e56::t_8238915ed3f367 23-25,27
+apps/web/src/components/leads/RejectionAnswer.tsx
+  s_c8ce0f90135e56::t_27acc463fa8b22 1-8,10-11,13-14,18,28-34,48-50,57-65,80-89
+apps/web/src/components/leads/RejectionNoteDialog.tsx
+  s_c8ce0f90135e56::t_6244f00ab0dd40 4-9,11-15,18,20-30,32-35,37-43,48-73
+apps/web/src/components/leads/signal-source-icons.ts
+  s_c8ce0f90135e56::t_4f03a1692e088e 1-17
+apps/web/src/components/organizations/OnboardingAccountsStep.tsx
+  s_c8ce0f90135e56::t_2ba103714cac27 1-70
+apps/web/src/components/organizations/OnboardingAddressStep.tsx
+  s_c8ce0f90135e56::t_7c2b77ff64645b 31-32
+apps/web/src/components/organizations/OnboardingAgentMenu.tsx
+  s_c8ce0f90135e56::t_d3ca44f2492301 3,5-9,12-13,15-17,19,22-23,26-59,62-83,85,87-118,120,122-164
+apps/web/src/components/organizations/OnboardingAnalyzing.tsx
+  s_c8ce0f90135e56::t_b1df53f50c9d74 29-33
+apps/web/src/components/organizations/OnboardingBackdrop.tsx
+  s_c8ce0f90135e56::t_9a5604ea1d4ac0 1-7
+apps/web/src/components/organizations/OnboardingBootSkeleton.tsx
+  s_c8ce0f90135e56::t_e4b506da6cfb19 2,8
+apps/web/src/components/organizations/OnboardingCompaniesStep.tsx
+  s_c8ce0f90135e56::t_a12ec8206eae36 16,18
+apps/web/src/components/organizations/OnboardingCompetitorsStep.tsx
+  s_c8ce0f90135e56::t_5fb37df9d1622c 13
+apps/web/src/components/organizations/OnboardingCustomerStep.tsx
+  s_c8ce0f90135e56::t_883f043fd9d793 12,25,34,55-62,66-69
+apps/web/src/components/organizations/OnboardingExclusionsStep.tsx
+  s_c8ce0f90135e56::t_a53f4cc49fe433 11
+apps/web/src/components/organizations/OnboardingFlow.tsx
+  s_c8ce0f90135e56::t_394bded2935c97 10,16-18,109
+apps/web/src/components/organizations/OnboardingGoalsStep.tsx
+  s_c8ce0f90135e56::t_c2523d7d726126 48-49
+apps/web/src/components/organizations/OnboardingKeywordsStep.tsx
+  s_c8ce0f90135e56::t_ab9c7bd0a52f6a 14
+apps/web/src/components/organizations/OnboardingLeadsStep.tsx
+  s_c8ce0f90135e56::t_6677e13042f467 48,53,57-58,63-72,78-91,136,146,155-158,162,202-213,233,245-246,248
+apps/web/src/components/organizations/OnboardingPaymentStep.tsx
+  s_c8ce0f90135e56::t_a1a498976416a5 87-88
+apps/web/src/components/organizations/OnboardingProfileStep.tsx
+  s_c8ce0f90135e56::t_02a1285d3f57df 3-4,25-38,42,53,68,75-80,84-85
+apps/web/src/components/organizations/OnboardingProgress.tsx
+  s_c8ce0f90135e56::t_625271f578a4ce 1-3,6-7,12-23,25-38
+apps/web/src/components/organizations/OnboardingReviewStep.tsx
+  s_c8ce0f90135e56::t_eb2c97203ede49 44
+apps/web/src/components/organizations/OnboardingSetupSkeleton.tsx
+  s_c8ce0f90135e56::t_9b4f3096943bbf 6,14-15,17,20,25-32
+apps/web/src/components/organizations/OnboardingSignalsStep.tsx
+  s_c8ce0f90135e56::t_74143a82b14d3b 12
+apps/web/src/components/organizations/OnboardingStepShell.tsx
+  s_c8ce0f90135e56::t_20a003b2ccad82 13,54-56,61,72-73
+apps/web/src/components/organizations/OnboardingSteps.tsx
+  s_c8ce0f90135e56::t_b89b8574ebefdd 26,47-50,73,75,83,98,100,204,216,220-223,232-244,266
+apps/web/src/components/organizations/OnboardingTitlesStep.tsx
+  s_c8ce0f90135e56::t_6bacd89b156ee4 11
+apps/web/src/components/organizations/OnboardingWebsiteForm.tsx
+  s_c8ce0f90135e56::t_96d51aacee89e1 10,19,28,68-69,73-74,78-119
+apps/web/src/components/organizations/OnboardingWebsiteStep.tsx
+  s_c8ce0f90135e56::t_14f35fe4fae70a 4,14-15,43-44,50,55,60-61,63,74-78
+apps/web/src/components/organizations/billing/BillingAddressForm.tsx
+  s_c8ce0f90135e56::t_971730dcfc3352 95-100,102,112-117,119,139,147-152,154,166,183,186,200,213
+apps/web/src/components/organizations/billing/BillingAddressSubmit.tsx
+  s_c8ce0f90135e56::t_563706dfc45708 37
+apps/web/src/components/organizations/billing/CountryCombobox.tsx
+  s_c8ce0f90135e56::t_7947cfbc996662 27,40,72
+apps/web/src/components/organizations/onboarding-step.constant.ts
+  s_c8ce0f90135e56::t_14e449ea0cc10e 6,12,14-16
+apps/web/src/components/organizations/targeting/CompanyLogo.tsx
+  s_c8ce0f90135e56::t_236d812b7087cb 1,3,5,7-8,11,13-16
+apps/web/src/components/organizations/targeting/CompanySearchField.tsx
+  s_c8ce0f90135e56::t_77181864de9248 5,7,13,17-20,26,30-33,40,43-44,46-51,55,65,68,70,85-99,118,144,147-155,172,174-176,178-181,184,190,205
+apps/web/src/components/organizations/targeting/CompetitorDialog.tsx
+  s_c8ce0f90135e56::t_172bef7cbd1fe1 3-28,30-42,44-46,48,51,53-55,57-86,88-97,100-111,115-131,133-167,169-176
+apps/web/src/components/organizations/targeting/CompetitorList.tsx
+  s_c8ce0f90135e56::t_723a6dbef96048 3-5,10-11,14-15,20,29,45-47,50-57,59-77,79-114
+apps/web/src/components/organizations/targeting/CompetitorsField.tsx
+  s_c8ce0f90135e56::t_8f6752e42837c1 3,5-6,9-10,12,17-20,35,38-43,45,47,49-54,57-59,62-64,66-68,73,78,86-87,92-133
+apps/web/src/components/organizations/targeting/CompetitorsSkeleton.tsx
+  s_c8ce0f90135e56::t_be34e5718ce2f5 4-6,12-29
+apps/web/src/components/organizations/targeting/KeywordsField.tsx
+  s_c8ce0f90135e56::t_c575b371c7c86b 35
+apps/web/src/components/organizations/targeting/TargetTitlesField.tsx
+  s_c8ce0f90135e56::t_9c396fa82963fe 14
+apps/web/src/content/connect-assistants.ts
+  s_c8ce0f90135e56::t_27e1994f296dec 6-7,28,30,34,147-152
+apps/web/src/content/marketing-copy.ts
+  s_c8ce0f90135e56::t_90bbd59f85c55b 1,22,29-37,40-43,45,57,59,61,64-103,105-106,108-110,113,115-119,121,127,137-141,145-147,152,154-155,160-162,164,186-187,191-192,198,203-205,209-212,216-217,227,230-231,233,235-236,238,243,245-246,248,252,261,268,300
+apps/web/src/hooks/useChangeLead.ts
+  s_c8ce0f90135e56::t_eab20c55d929cb 4,17,43,70,72
+apps/web/src/hooks/useCompanyDetails.ts
+  s_c8ce0f90135e56::t_a78e7fe871599c 5-6,10-11,15-16,18,20-33,35-37,40
+apps/web/src/hooks/useConnectMenu.ts
+  s_c8ce0f90135e56::t_e11494a22cf874 1-158
+apps/web/src/hooks/useLeadPreview.ts
+  s_c8ce0f90135e56::t_01e2ff3b9e3c03 10,20-23
+apps/web/src/hooks/useMenu.ts
+  s_c8ce0f90135e56::t_8e53dafca3d730 14-21
+apps/web/src/hooks/useOnboardingForms.ts
+  s_c8ce0f90135e56::t_395d9b0bbbbf54 8-9,23-28,38-46,53,58,61-63,66,68-69,71-72,76,78,81-85,89-108
+apps/web/src/hooks/useOnboardingStart.ts
+  s_c8ce0f90135e56::t_8ccbb4d4d3a892 46,48,50,53-54,113-114,116,187,191,194,221-229,235-237,241,243-244,248-250
+apps/web/src/hooks/useSwitchAccount.ts
+  s_c8ce0f90135e56::t_aeddca15cfb72d 8,30
+apps/web/src/hooks/useVisitorSession.ts
+  s_c8ce0f90135e56::t_d445a3713ac962 7,14,23-25,34,42
+apps/web/src/lib/brand.ts
+  s_c8ce0f90135e56::t_dbeab500e813dd 2,6
+apps/web/src/lib/changed-leads.ts
+  s_c8ce0f90135e56::t_e3088db75c4538 1-9,23-25,32-48,52,61
+apps/web/src/lib/company-profile-form.ts
+  s_c8ce0f90135e56::t_885742fd2096b9 43,65
+apps/web/src/lib/company-search.ts
+  s_c8ce0f90135e56::t_3ebb815aa42ba2 1,13,17,67,73-81,86,88,90-98
+apps/web/src/lib/competitor-draft.ts
+  s_c8ce0f90135e56::t_03466e0361fe71 1-212
+apps/web/src/lib/competitors.ts
+  s_c8ce0f90135e56::t_1b08f8b88c0118 2,15-22,24-30,32,44,46,54,61-64,69,84-86,88,96,98-106,108,111,113,115-120,122,124-126,128-147,149-160,163-188,202,205-207
+apps/web/src/lib/initials.ts
+  s_c8ce0f90135e56::t_80c0c8f083bc6f 3,9-10,17-19
+apps/web/src/lib/lead-preview.ts
+  s_c8ce0f90135e56::t_6dfee43ce4d0ae 25,42,60,65
+apps/web/src/lib/onboarding-progress.ts
+  s_c8ce0f90135e56::t_abac670a01d3df 15-22
+apps/web/src/lib/pre-paint-flag.ts
+  s_c8ce0f90135e56::t_1bf2252f35c13d 1-9
+apps/web/src/lib/sidebar-collapsed.ts
+  s_c8ce0f90135e56::t_944571884e182b 1,6-9
+apps/web/src/lib/signed-in-flag.ts
+  s_c8ce0f90135e56::t_4f1697f27005db 1-23
+apps/web/src/lib/site-url.ts
+  s_c8ce0f90135e56::t_c23027e09e8e8a 7
+apps/web/src/lib/social-accounts-form.ts
+  s_c8ce0f90135e56::t_1f056c32605742 39,41,81,90-93
+apps/web/src/lib/storage-keys.ts
+  s_c8ce0f90135e56::t_be18482ada7fde 6
+apps/web/src/lib/targeting-draft.ts
+  s_c8ce0f90135e56::t_4136773ede55d5 43,100,122,148,161
+apps/web/tests/invite-accept.spec.ts
+  s_c8ce0f90135e56::t_aae5778f6d88f9 228-231,233-237,277-282
+apps/web/tests/landing.spec.ts
+  s_c8ce0f90135e56::t_f611bb513bdca4 33-39,50-84,86,88-93,96-114,202,212-216,218-246,321,347,349,497-502
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_7feee484953cb5 30,98,102,125-137,298,407-408,418-430,478-479,493,495-505,508-519,521-528,535-565,568-569,587,590,592-593,623-624,642,644,646-647,650-652,655-657,661-663,669,693-696,707-712,741,743-744,746-747,749,753,755-771,885-891,893
+apps/web/tests/organization-billing.spec.ts
+  s_c8ce0f90135e56::t_a2f37c16667d2c 224
+apps/web/tests/organization-settings.spec.ts
+  s_c8ce0f90135e56::t_bc393a627945fe 585
+apps/web/tests/support/dom.ts
+  s_c8ce0f90135e56::t_ec88d0a0991e44 26-27,48-59
+apps/web/tests/support/lead-preview-fixture.ts
+  s_c8ce0f90135e56::t_b4bd93da07be6d 14
+apps/web/tests/support/onboarding.ts
+  s_c8ce0f90135e56::t_825d2d3cff5e59 18-21,23,31,62-63
+apps/web/tests/support/product-api.ts
+  s_c8ce0f90135e56::t_75fe5df443acf4 23-26
+apps/web/tests/unit/changed-leads.test.ts
+  s_c8ce0f90135e56::t_60ebc975083608 6-7,25,36,103-127
+apps/web/tests/unit/company-profile-form.test.ts
+  s_c8ce0f90135e56::t_1100a21639b367 34-35,66
+apps/web/tests/unit/company-search.test.ts
+  s_c8ce0f90135e56::t_6d030748f42e5b 3,6,37,47,50,57-69,71-74,76-77
+apps/web/tests/unit/competitor-draft.test.ts
+  s_c8ce0f90135e56::t_4d883d5d79e3b6 1-249
+apps/web/tests/unit/competitors.test.ts
+  s_c8ce0f90135e56::t_9e43c5f6c4d639 6,8-12,35-49,104-105,107-122,124-127,141,144-153,155-156,159-160,162-163,168-180,182,185-190,213,217-220,224-226
+apps/web/tests/unit/initials.test.ts
+  s_c8ce0f90135e56::t_f27fb5333084ac 13-22
+apps/web/tests/unit/lead-messages.test.ts
+  s_c8ce0f90135e56::t_c4a16e09c3b2d6 11
+apps/web/tests/unit/lead-preview.test.ts
+  s_c8ce0f90135e56::t_01ed348ab7dc4d 78,118,125
+apps/web/tests/unit/onboarding-leads-step.test.ts
+  s_c8ce0f90135e56::t_282c4aaa4c56f3 30-32,96,98,105-138
+apps/web/tests/unit/onboarding-progress.test.ts
+  s_c8ce0f90135e56::t_82d52e460a103f 21,26
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  s_c8ce0f90135e56::t_7b3c75b435a4c0 3-4,8-9,67-68,73-74,78-84,91,95-99,146,154,163,167-366
+apps/web/tests/unit/onboarding-steps.test.ts
+  s_c8ce0f90135e56::t_0b240e7afc85e9 257-265
+apps/web/tests/unit/onboarding-targeting-steps.test.ts
+  s_c8ce0f90135e56::t_82b5fec0b4bc5e 18,38,95,131-139,302-311,313-334,336-351,354-360,362-363,366-383,385-390,393-410,414,416-475,480,484-504,506-507,509,512,516-520,523-525,529-537,539-540,543-547,549-550,552-557,560-573,575-578,580-583,586-597,599-612,616-623,629-632,634,636-637,648-651,653-654,656-660,662-664,667-672,674-677,681,684-723,797-820,833
+apps/web/tests/unit/rejection-answer.test.ts
+  s_c8ce0f90135e56::t_ab3a488b52ff75 1-96
+apps/web/tests/unit/signed-in-flag.test.ts
+  s_c8ce0f90135e56::t_f62f9bd25bfbc1 1-29,32-44
+apps/web/tests/unit/social-accounts-settings.test.ts
+  s_c8ce0f90135e56::t_9d49af9a5015b1 113
+apps/web/tests/unit/targeting-draft.test.ts
+  s_c8ce0f90135e56::t_6abfafec923d62 24,137-138,152
+apps/web/tests/unit/targeting-effects.test.ts
+  s_c8ce0f90135e56::t_f1a921b9cfaac8 10,14-27
+apps/web/tests/unit/targeting-settings.test.ts
+  s_c8ce0f90135e56::t_499fa8ce0bd5d5 11,20,117,119,123-127,381,421-424,426,428-429,433,437-440,442,444,512,537
+apps/web/tests/unit/targeting-summary.test.ts
+  s_c8ce0f90135e56::t_8982bd4e4e5e2b 13-14
+apps/web/tests/unit/use-company-search.test.ts
+  s_c8ce0f90135e56::t_29c7e1acefeaa7 38-39
+apps/web/tests/unit/use-onboarding-forms.test.ts
+  s_c8ce0f90135e56::t_99146cc510ea88 30,44-50,82-92,96-97,100-105,112-113
+apps/web/tests/unit/use-targeting-draft.test.ts
+  s_c8ce0f90135e56::t_a3cd59e8d3587d 60
+packages/db/tests/repositories/product.repository.test.ts
+  s_c8ce0f90135e56::t_088c4a4e8f4b08 40,73,91,155-156
+packages/shared/src/changelog/2026-12-25-landing-first-light.ts
+  s_c8ce0f90135e56::t_ce47de78959117 5-6,9
+packages/shared/src/changelog/2026-12-25-onboarding-lead-preview.ts
+  s_c8ce0f90135e56::t_660a21eee2c6fb 5,7,10,14,18
+packages/shared/src/changelog/2026-12-26-onboarding-improvements.ts
+  s_c8ce0f90135e56::t_3ef0ec9effffe7 3-5,7,9-10,12-16,18
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_543257cb176dc9 10,46
+packages/shared/src/constants/cdn.constant.ts
+  s_c8ce0f90135e56::t_3c71fd33e1af4e 2-8
+packages/shared/src/constants/index.ts
+  s_c8ce0f90135e56::t_882f94207f9204 30
+packages/shared/src/constants/product.constant.ts
+  s_c8ce0f90135e56::t_3a7a4f576fe08c 56
+packages/shared/src/constants/query-keys.constant.ts
+  s_c8ce0f90135e56::t_781ce64a6025a6 5-6
+packages/shared/src/constants/route.constant.ts
+  s_c8ce0f90135e56::t_cb8a114f33199d 4
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_df5fa4e01e8ea5 46,156-157,175-177
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_5e658dcd5c04c6 48,191-201
+packages/shared/src/dtos/product.dto.ts
+  s_c8ce0f90135e56::t_35170f4fbefc2a 98,122-132,136,138,140,143
+packages/shared/src/utils/competitor-logo.util.ts
+  s_c8ce0f90135e56::t_201e3084be8ff2 1-15
+packages/shared/src/utils/external-image.util.ts
+  s_c8ce0f90135e56::t_73141e6721762a 1-18
+packages/shared/src/utils/index.ts
+  s_c8ce0f90135e56::t_321d875d5932f8 4,26
+packages/shared/src/validators/index.ts
+  s_c8ce0f90135e56::t_1b079e94bfee24 58,69
+packages/shared/src/validators/product.validator.ts
+  s_c8ce0f90135e56::t_0da75c1706dbe5 11,104,110,117-121
+packages/shared/tests/utils/competitor-logo.util.test.ts
+  s_c8ce0f90135e56::t_af7ec3fdd6b49e 1-34
+packages/shared/tests/utils/external-image.util.test.ts
+  s_c8ce0f90135e56::t_4d8326d3a3195c 1-47
+packages/shared/tests/validators/product.validator.test.ts
+  s_c8ce0f90135e56::t_cffa4aa622af67 14,103,116,124-152
+packages/storage-values/src/engine.ts
+  s_c8ce0f90135e56::t_130996a1c91859 147
+packages/ui/src/components/AsyncButton.tsx
+  s_c8ce0f90135e56::t_4a1d7ecf79de5b 34,43-54,58-65,67,101,153
+packages/ui/src/components/Button.tsx
+  s_c8ce0f90135e56::t_12772ed3254ab4 43,58,98,125,144
+packages/ui/src/components/GlowLogo.tsx
+  s_c8ce0f90135e56::t_6915d42a5cc0de 1-2
+packages/ui/src/components/Select.tsx
+  s_c8ce0f90135e56::t_fa3635818a44bb 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "921a3af808b66b439484fc8ff0e241b3c026a6a5",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
