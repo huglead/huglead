@@ -9,7 +9,7 @@ import { describeTemplate } from "./template-answer.js";
 const STILL_READING =
   "The product has no templates yet, because its website is still being read: call get_product to see how far it is.";
 const OWN_TEMPLATE =
-  "The founder writes with `own_template`: their own words, the same for every channel, where Huglead fills in the variables and never guesses. The `templates` below only guide Huglead when it writes itself, so do not use them now. The founder changes this in Huglead, in the settings under Messages.";
+  "The founder writes with `own_template`: their own words, the same for every channel, where Huglead fills in the variables and never guesses. The `templates` below only guide Huglead when it writes itself, so do not use them now. The founder changes this in Huglead, on the Messages page.";
 const SHOW_AND_CHANGE =
   "Show the founder the template they want to change, and change it with update_template. Huglead does not follow a template whose `in_use` is false: it writes each of those messages for that person alone.";
 

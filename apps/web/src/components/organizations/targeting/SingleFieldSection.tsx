@@ -1,20 +1,24 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { AccountSection } from "../../account/AccountSection";
 
 interface SingleFieldSectionProps {
   children: ReactNode;
   description: string;
+  ref?: Ref<HTMLDivElement>;
+  status?: ReactNode;
   title: string;
 }
 
 export function SingleFieldSection({
   children,
   description,
+  ref,
+  status,
   title,
 }: Readonly<SingleFieldSectionProps>) {
   return (
-    <AccountSection description={description} title={title}>
-      <div className="flex flex-col gap-5 [&>:first-child>[data-group-label]]:sr-only">
+    <AccountSection description={description} status={status} title={title}>
+      <div className="flex flex-col gap-5 [&>:first-child>[data-group-label]]:sr-only" ref={ref}>
         {children}
       </div>
     </AccountSection>

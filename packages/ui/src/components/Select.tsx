@@ -1,6 +1,6 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { CheckIcon, ChevronDownIcon, ChevronUpDownIcon } from "@heroicons/react/24/outline";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "../utils.js";
 import { Chip } from "./Chip.js";
 import { listOptionStyles, listPopupStyles } from "./popup-styles.js";
@@ -32,6 +32,7 @@ export interface SelectProps {
   placeholder?: string;
   positionerClassName?: string;
   prefix?: string;
+  ref?: Ref<HTMLButtonElement>;
   required?: boolean;
   size?: SelectSize;
   value?: string | null;
@@ -112,6 +113,7 @@ export function Select({
   placeholder,
   positionerClassName,
   prefix,
+  ref,
   required,
   size = "md",
   value,
@@ -141,6 +143,7 @@ export function Select({
           "data-invalid:ring-danger data-placeholder:text-fg-subtle",
           className,
         )}
+        ref={ref}
       >
         {prefix === undefined ? null : (
           <span className="font-normal text-fg-muted max-sm:hidden">{prefix}</span>

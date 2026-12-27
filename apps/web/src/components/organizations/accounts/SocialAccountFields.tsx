@@ -1,7 +1,7 @@
 "use client";
 
 import { productLimits } from "@huglead/shared/constants";
-import { Description, Input, LabeledField } from "@huglead/ui";
+import { InfoHint, Input, LabeledField } from "@huglead/ui";
 import type { FieldErrors, UseFormRegisterReturn } from "react-hook-form";
 import type { AccountField, SocialAccountsFormValues } from "../../../lib/social-accounts-form";
 
@@ -24,6 +24,7 @@ export function SocialAccountFields({
         <LabeledField
           error={errors[name]?.message}
           htmlFor={`company-${name}`}
+          info={saysWhatIsRead ? <InfoHint about={label}>{readsText}</InfoHint> : undefined}
           key={name}
           label={label}
         >
@@ -37,7 +38,6 @@ export function SocialAccountFields({
             type="text"
             {...register(name)}
           />
-          {saysWhatIsRead ? <Description>{readsText}</Description> : null}
         </LabeledField>
       ))}
     </div>

@@ -5,8 +5,6 @@ import { templateVariableLabels } from "./template-labels";
 
 export type TemplateDraft = Record<"subject" | "text", string>;
 
-export type MessageStyleFormValues = Pick<MessageStyleDto, "mode"> & TemplateDraft;
-
 type SaveMessageStyleInput = z.input<typeof SaveMessageStyleBodySchema>;
 
 type TemplateReach = Pick<
@@ -26,35 +24,36 @@ function unsentLeadCount(count: number): string {
   return count === 1 ? "1 unsent lead" : `${count} unsent leads`;
 }
 
-export function toMessageStyleFormValues({
-  mode,
-  subject,
-  text,
-}: MessageStyleDto): MessageStyleFormValues {
-  return { mode, subject: subject ?? "", text: text ?? "" };
+export function savedStyle({ mode, subject, text }: MessageStyleDto): SaveMessageStyleBody {
+  return mode === "ai" ? { mode } : { mode, subject, text: text ?? "" };
+}
+
+export function savedTemplate({ subject, text }: MessageStyleDto): TemplateDraft {
+  return { subject: subject ?? "", text: text ?? "" };
+}
+
+export function isStoredTemplate(
+  { subject, text }: TemplateDraft,
+  style: MessageStyleDto,
+): boolean {
+  const stored = savedTemplate(style);
+  return subject === stored.subject && text === stored.text;
+}
+
+export function isBlankTemplate({ subject, text }: TemplateDraft): boolean {
+  return subject.trim() === "" && text.trim() === "";
 }
 
 export function writtenSubject(subject: string): string | null {
   return subject.trim() || null;
 }
 
-export const MessageStyleFormSchema: z.ZodType<SaveMessageStyleBody, MessageStyleFormValues> = z
-  .custom<MessageStyleFormValues>()
-  .transform(({ mode, subject, text }): SaveMessageStyleInput =>
-    mode === "ai" ? { mode } : { mode, subject: writtenSubject(subject), text },
+export const MessageStyleFormSchema: z.ZodType<SaveMessageStyleBody, SaveMessageStyleBody> = z
+  .custom<SaveMessageStyleBody>()
+  .transform((style): SaveMessageStyleInput =>
+    style.mode === "ai" ? style : { ...style, subject: writtenSubject(style.subject ?? "") },
   )
   .pipe(SaveMessageStyleBodySchema);
-
-export function isStyleChanged(
-  saved: MessageStyleFormValues,
-  typed: MessageStyleFormValues,
-): boolean {
-  return (
-    typed.mode !== saved.mode ||
-    (typed.mode === "template" &&
-      (typed.subject.trim() !== saved.subject || typed.text.trim() !== saved.text))
-  );
-}
 
 export function templateFieldProblem(
   field: keyof TemplateDraft,
@@ -87,15 +86,27 @@ export function templateCoverage(
   };
 }
 
-export function styleSaveHint(
-  { unsentLeads }: Pick<MessageStyleDto, "unsentLeads">,
-  mode: MessageStyleDto["mode"],
-): string {
-  if (mode === "ai") {
-    return "Huglead writes each message when you open the lead.";
+export function styleInfo({
+  mode,
+  unsentLeads,
+}: Pick<MessageStyleDto, "mode" | "unsentLeads">): string {
+  if (unsentLeads === 0) {
+    return "Every new lead gets the message you choose here.";
   }
 
-  return unsentLeads === 0
-    ? "Every new lead gets this message."
-    : `This changes the message of ${unsentLeadCount(unsentLeads)} right away. ${SENT_STAYS}`;
+  const change = `changes the message of ${unsentLeadCount(unsentLeads)} right away. ${SENT_STAYS}`;
+
+  return mode === "template"
+    ? `What you write here ${change}`
+    : `Huglead writes each message when you open the lead. If you switch to your own template, it ${change}`;
+}
+
+export function knownShare(known: number, checked: number): string {
+  const share = (100 * known) / checked;
+
+  if (known === 0 || known === checked) {
+    return `${String(share)}%`;
+  }
+
+  return share < 1 ? "under 1%" : `${String(Math.min(Math.round(share), 99))}%`;
 }

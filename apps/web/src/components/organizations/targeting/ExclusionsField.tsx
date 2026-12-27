@@ -1,12 +1,13 @@
-import type { TargetingForm } from "../../../hooks/useTargetingDraft";
+import type { TypedTargetingForm } from "../../../hooks/useTargetingDraft";
 import { typedFieldLimits } from "../../../lib/targeting-draft";
+import type { AutosaveSlots } from "../../forms/AutosaveField";
 import { ChipField } from "../../forms/ChipField";
 
-interface ExclusionsFieldProps {
-  targeting: TargetingForm;
+interface ExclusionsFieldProps extends AutosaveSlots {
+  targeting: TypedTargetingForm;
 }
 
-export function ExclusionsField({ targeting }: Readonly<ExclusionsFieldProps>) {
+export function ExclusionsField({ targeting, ...slots }: Readonly<ExclusionsFieldProps>) {
   const { change, isReadOnly, problemOf, setTyped, typed, values } = targeting;
 
   return (
@@ -18,10 +19,11 @@ export function ExclusionsField({ targeting }: Readonly<ExclusionsFieldProps>) {
       onChange={(exclusions) => change({ exclusions })}
       onTextChange={(text) => setTyped("exclusions", text)}
       placeholder="Add a company or word"
-      problem={problemOf("exclusions")}
+      problem={problemOf?.("exclusions")}
       readOnly={isReadOnly}
       text={typed.exclusions ?? ""}
       values={values.exclusions}
+      {...slots}
     />
   );
 }

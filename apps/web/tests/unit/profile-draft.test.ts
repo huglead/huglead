@@ -1,38 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { draftedFields, profileDraftNote } from "../../src/lib/profile-draft";
+import { profileDraftNote, writtenDraftNote } from "../../src/lib/profile-draft";
 
-const HELD = {
-  description: "We do invoices",
-  industry: "",
-  keyFeatures: ["Typed by hand"],
-  socialProof: ["Used by 12 friends"],
-};
+describe("writtenDraftNote", () => {
+  const outcome = { filled: 4, isSaved: true, kept: 0 };
+  const written = { host: "acme.example", isFromWebsite: true, isHeld: false, outcome };
+  const KEPT = "Fields changed meanwhile stay as they are.";
 
-describe("draftedFields", () => {
-  it("replaces the four fields with the draft", () => {
-    const draft = {
-      description: "Reminds late payers for small studios.",
-      industry: "Software",
-      keyFeatures: ["Automatic reminders"],
-      socialProof: ["500 studios"],
-    };
-
-    expect(draftedFields(HELD, { ...draft, fromWebsite: true })).toEqual(draft);
+  it("says where the text is from, and that it is saved", () => {
+    expect(writtenDraftNote(written)).toBe(
+      "Written from acme.example and saved. Undo brings back what you had.",
+    );
   });
 
-  it("keeps a list the website says nothing about", () => {
-    const draft = {
-      description: "Reminds late payers for small studios.",
-      industry: "Software",
-      keyFeatures: [],
-      socialProof: [],
-    };
+  it("says so when only a part of it was written", () => {
+    expect(writtenDraftNote({ ...written, outcome: { ...outcome, filled: 3, kept: 1 } })).toBe(
+      `Written from acme.example and saved. Undo brings back what you had. ${KEPT}`,
+    );
+  });
 
-    expect(draftedFields(HELD, { ...draft, fromWebsite: true })).toEqual({
-      ...draft,
-      keyFeatures: HELD.keyFeatures,
-      socialProof: HELD.socialProof,
-    });
+  it("says that nothing was written when every field was changed meanwhile", () => {
+    expect(writtenDraftNote({ ...written, outcome: { ...outcome, filled: 0, kept: 4 } })).toBe(
+      `Nothing was filled in. ${KEPT}`,
+    );
+  });
+
+  it("promises no Undo when the profile already said all of it", () => {
+    expect(writtenDraftNote({ ...written, outcome: { ...outcome, filled: 0 } })).toBe(
+      "Written from acme.example and saved.",
+    );
+  });
+
+  it("names no website that Huglead couldn't read", () => {
+    const note = writtenDraftNote({ ...written, isFromWebsite: false });
+
+    expect(note).toContain("couldn't read acme.example");
+    expect(note).not.toContain("Written from acme.example");
+  });
+
+  it.each([
+    ["it is still being saved", { outcome: { ...outcome, isSaved: false } }],
+    [
+      "the description waits for the button",
+      { isHeld: true, outcome: { ...outcome, isSaved: false } },
+    ],
+  ])("never says it is saved while %s", (_case, state) => {
+    const note = writtenDraftNote({ ...written, ...state });
+
+    expect(note).not.toContain("saved");
+    expect(note).toContain("Undo brings back what you had.");
   });
 });
 

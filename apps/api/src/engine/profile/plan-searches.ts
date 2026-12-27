@@ -17,11 +17,11 @@ import { profileOf } from "./organization-product.js";
 import { phraseKey, storedPhrase } from "./search-phrase.js";
 import {
   BUYER_KINDS,
-  competitorSearches,
   replacesSearch,
   roomIn,
   type SearchMix,
   searchMixOf,
+  wantedCompetitorSearches,
 } from "./searches.js";
 
 interface PhraseSearch {
@@ -103,9 +103,9 @@ function planCompetitors(
   subscriptions: readonly ProductQueryWithQuery[],
   mix: SearchMix,
 ): QueryDescription[] {
-  const missing = competitors
-    .flatMap(competitorSearches)
-    .filter((search) => !subscriptions.some(({ query }) => isSameSearch(query, search)));
+  const missing = wantedCompetitorSearches(competitors).filter(
+    (search) => !subscriptions.some(({ query }) => isSameSearch(query, search)),
+  );
   const kept = subscriptions.filter(
     (subscription) => !missing.some((search) => replacesSearch(search, subscription)),
   );

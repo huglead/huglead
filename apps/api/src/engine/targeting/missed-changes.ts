@@ -5,6 +5,7 @@ import { enqueue } from "../enqueue.js";
 import type { EngineMessageOf } from "../messages.js";
 import { competitorKey, isChosenKeyword, liveOf } from "../profile/searches.js";
 import { dropOutdated } from "./drop-outdated.js";
+import { findSettledProduct } from "./settle-targeting.js";
 
 type MissableMessage = EngineMessageOf<"searches.replan" | "targeting.apply">;
 
@@ -15,7 +16,7 @@ function missedKey(productId: string, type: MissableMessage["type"]): string {
 export async function rememberMissed(message: MissableMessage): Promise<void> {
   const { productId, type } = message;
   const access = await repositories.engineAccess.ofProduct(productId);
-  const product = access === null ? null : await repositories.product.findById(productId);
+  const product = access === null ? null : await findSettledProduct(productId);
 
   if (product === null) {
     return;

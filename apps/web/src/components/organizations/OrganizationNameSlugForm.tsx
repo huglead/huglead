@@ -7,7 +7,7 @@ import {
   organizationSlugSchema,
   type UpdateOrganizationBody,
 } from "@huglead/shared/validators";
-import { Field, Input, Label } from "@huglead/ui";
+import { Field, Input, Label, RequiredMark } from "@huglead/ui";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -21,6 +21,7 @@ import {
 import { useHasSeveralUnsavedForms, useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { useUpdateOrganization } from "../../hooks/useUpdateOrganization";
 import { getErrorMessage } from "../../lib/api-response";
+import { finishSaves } from "../../lib/unsaved-changes";
 import { FormSubmitRow } from "../forms/FormSubmitRow";
 import { LabeledNameField } from "../forms/LabeledNameField";
 import { Note } from "../Note";
@@ -29,8 +30,7 @@ import { SlugAvailabilityHint } from "./SlugAvailabilityHint";
 const SLUG_WARNING =
   "Every page of this organization gets a new address. Old links stop working, also in emails already sent, and another organization can take the old address.";
 
-const WEBSITE_FIRST =
-  "Save your website below or change it back first. Saving the new slug would lose it.";
+const WEBSITE_FIRST = "Fix your website below first. Saving the new slug would lose it.";
 
 const OrganizationNameSlugFormSchema = z.object({
   name: organizationNameSchema,
@@ -92,7 +92,7 @@ export function OrganizationNameSlugForm({
   const slugReady = !slugChanged || slugStatus.state === "available";
   const slugInvalid = slugChanged && isSlugRejected(slugStatus);
   const isMoving = updateOrganization.isSuccess && updateOrganization.data.slug !== initialSlug;
-  const isSaving = updateOrganization.isPending || isMoving;
+  const isSaving = form.formState.isSubmitting || isMoving;
 
   const wouldLoseWebsite = useHasSeveralUnsavedForms() && slugChanged;
 
@@ -100,6 +100,10 @@ export function OrganizationNameSlugForm({
 
   const onSubmit = form.handleSubmit(async (values) => {
     const update = changedFields(values, initialName, initialSlug);
+
+    if (update.slug !== undefined && !(await finishSaves())) {
+      return;
+    }
 
     try {
       const organization = await updateOrganization.mutateAsync({ organizationId, update });
@@ -123,8 +127,11 @@ export function OrganizationNameSlugForm({
       />
 
       <Field invalid={slugInvalid}>
-        <Label>Slug</Label>
-        <Input autoComplete="off" type="text" {...form.register("slug")} />
+        <div className="text-label/5 font-medium text-fg-soft">
+          <Label>Slug</Label>
+          <RequiredMark />
+        </div>
+        <Input aria-required autoComplete="off" type="text" {...form.register("slug")} />
         {slugChanged ? <SlugAvailabilityHint slug={normalizedSlug} status={slugStatus} /> : null}
       </Field>
 

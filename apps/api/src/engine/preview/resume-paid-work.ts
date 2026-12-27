@@ -6,6 +6,7 @@ import { profileConstants } from "../profile/constants.js";
 import { ownSearches } from "../profile/own-searches.js";
 import { reportFailure } from "../report-failure.js";
 import { sendMissedChanges } from "../targeting/missed-changes.js";
+import { rememberFollowed, settleWaitingChanges } from "../targeting/settle-targeting.js";
 import { previewConstants } from "./constants.js";
 import {
   hasTryEnded,
@@ -94,6 +95,7 @@ async function startFullBuild(
 async function continueWithLeads(product: Product): Promise<void> {
   try {
     await enqueueWaitingLeads(product.id);
+    await settleWaitingChanges(product.id);
 
     if (product.trackedEvents !== null) {
       await enqueue({ type: "events.plan", productId: product.id });
@@ -105,6 +107,13 @@ async function continueWithLeads(product: Product): Promise<void> {
 
     await sendMissedChanges(product, new Date());
   } catch (err) {
+    await reportFailure(
+      "engine_followed_targeting",
+      async () => {
+        await rememberFollowed(product);
+      },
+      { productId: product.id },
+    );
     await repositories.product.updateIfUnchanged(product, { onboardingStep: "payment" });
     throw err;
   }

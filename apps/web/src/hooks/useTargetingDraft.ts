@@ -9,24 +9,21 @@ import {
   storedTargeting,
   targetingChanges,
   targetingFields,
-  typedProblem,
+  targetingProblem,
   withChanges,
   withoutFields,
   withoutSaved,
-  withoutSuggestion,
   withoutUnchanged,
-  withSuggestion,
   type Targeting,
   type TargetingChanges,
   type TargetingDraft,
   type TargetingField,
+  type TargetingProblem,
   type TypedField,
-  type TypedProblem,
 } from "../lib/targeting-draft";
 import { useUpdateProduct } from "./useUpdateProduct";
 
 interface UseTargetingDraftOptions {
-  isReadOnly?: boolean;
   organizationId: string;
   product: ProductDto | null;
 }
@@ -38,31 +35,35 @@ type SaveFields = (
 
 export interface TargetingForm {
   change: (changes: TargetingChanges) => void;
-  clear: (field: "keywords") => Promise<void>;
-  draft: TargetingDraft;
-  isEdited: boolean;
   isReadOnly: boolean;
-  isSaving: boolean;
-  problemOf: (field: TypedField) => TypedProblem | null;
-  save: SaveFields;
-  setTyped: (field: TypedField, text: string) => void;
-  suggest: (targets: TargetingChanges) => void;
-  typed: TargetingDraft["typed"];
-  undoSuggestion: (() => void) | null;
+  problemOf?: (field: TargetingField) => TargetingProblem | null;
   values: Targeting;
 }
 
+export interface TypedTargetingForm extends TargetingForm {
+  setTyped: (field: TypedField, text: string) => void;
+  typed: TargetingDraft["typed"];
+}
+
+export interface TargetingDraftForm extends TypedTargetingForm {
+  clear: (field: "keywords") => Promise<void>;
+  isEdited: boolean;
+  isSaving: boolean;
+  problemOf: (field: TargetingField) => TargetingProblem | null;
+  save: SaveFields;
+}
+
 export function useTargetingDraft({
-  isReadOnly = false,
   organizationId,
   product,
-}: UseTargetingDraftOptions): TargetingForm {
+}: UseTargetingDraftOptions): TargetingDraftForm {
   const [draft, setDraft] = useState(EMPTY_TARGETING_DRAFT);
-  const [problem, setProblem] = useState<TypedProblem | null>(null);
+  const [problem, setProblem] = useState<TargetingProblem | null>(null);
   const { isPending, mutateAsync: updateProduct } = useUpdateProduct();
   const stored = useMemo(() => storedTargeting(product), [product]);
 
-  const isOutdated = isReadingWebsite(product);
+  const isOutdated =
+    product !== null && product.onboardingStep !== null && isReadingWebsite(product);
   const current = isPending ? draft : withoutUnchanged(draft, stored);
   const kept = isOutdated ? EMPTY_TARGETING_DRAFT : current;
 
@@ -74,28 +75,42 @@ export function useTargetingDraft({
     setProblem(null);
   }
 
-  const save: SaveFields = async (fields, alwaysSaved) => {
-    const found = typedProblem(product, draft, fields);
+  const saveDraft = async (
+    wanted: TargetingDraft,
+    fields: readonly TargetingField[],
+    alwaysSaved?: readonly TargetingField[],
+  ): Promise<Targeting | null> => {
+    let found = targetingProblem(product, wanted, fields);
+    let saved = product;
+
+    if (found === null && targetingChanges(product, wanted, fields, alwaysSaved) !== null) {
+      saved = await updateProduct({
+        changes: (latest) => {
+          found = targetingProblem(latest, wanted, fields);
+          return found === null ? targetingChanges(latest, wanted, fields, alwaysSaved) : null;
+        },
+        organizationId,
+      });
+    }
+
     setProblem(found);
+    return found === null ? storedTargeting(saved) : null;
+  };
 
-    if (found !== null) {
-      return false;
+  const save: SaveFields = async (fields, alwaysSaved) => {
+    const saved = await saveDraft(draft, fields, alwaysSaved);
+
+    if (saved !== null) {
+      setDraft((current) => withoutSaved(current, draft, fields, saved));
     }
 
-    const changes = targetingChanges(product, draft, fields, alwaysSaved);
-
-    if (changes !== null) {
-      await updateProduct({ changes, organizationId });
-    }
-
-    setDraft((current) => withoutSaved(current, draft, fields, changes));
-    return true;
+    return saved !== null;
   };
 
   const clear = async (field: "keywords") => {
-    await updateProduct({ changes: { [field]: [] }, organizationId });
+    const cleared = withChanges(withoutFields(draft, [field]), { [field]: [] }, stored);
+    await saveDraft(cleared, [field]);
     setDraft((current) => withoutFields(current, [field]));
-    setProblem(null);
   };
 
   return {
@@ -104,9 +119,8 @@ export function useTargetingDraft({
       setDraft((current) => withChanges(current, changes, stored));
     },
     clear,
-    draft,
     isEdited: targetingChanges(product, draft, targetingFields) !== null,
-    isReadOnly,
+    isReadOnly: false,
     isSaving: isPending,
     problemOf: (field) => (problem?.field === field ? problem : null),
     save,
@@ -114,9 +128,7 @@ export function useTargetingDraft({
       setProblem(null);
       setDraft((current) => ({ ...current, typed: { ...current.typed, [field]: text } }));
     },
-    suggest: (targets) => setDraft((current) => withSuggestion(current, targets)),
     typed: draft.typed,
-    undoSuggestion: draft.replaced === undefined ? null : () => setDraft(withoutSuggestion),
     values: draftedTargeting(stored, draft),
   };
 }

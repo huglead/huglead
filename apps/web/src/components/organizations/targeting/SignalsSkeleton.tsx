@@ -9,9 +9,6 @@ export function SignalsSkeleton() {
       <AccountSection title="Buying moments">
         <FieldSkeleton className={cn("h-72 max-sm:h-88")} />
       </AccountSection>
-      <AccountSection title="Keywords">
-        <FieldSkeleton />
-      </AccountSection>
     </SectionPanel>
   );
 }

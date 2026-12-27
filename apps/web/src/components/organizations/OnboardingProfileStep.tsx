@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "@huglead/ui";
+import type { RefObject } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
-import { useUpdateProduct } from "../../hooks/useUpdateProduct";
+import { useSaveOnboardingForm } from "../../hooks/useSaveOnboardingForm";
 import { getErrorMessage } from "../../lib/api-response";
 import {
   websiteHost,
@@ -22,6 +23,8 @@ import {
 
 export type CompanyProfileForm = UseFormReturn<CompanyProfileFormValues, unknown, CompanyProfile>;
 
+const LISTS = ["keyFeatures", "socialProof"] as const;
+
 const BY_HAND = {
   description: "Tell us what you sell and who it's for. We use it to find your leads.",
   heading: "Describe your company",
@@ -38,6 +41,7 @@ const FROM_WEBSITE = {
 } as const;
 
 interface OnboardingProfileStepProps {
+  before: RefObject<CompanyProfileFormValues>;
   form: CompanyProfileForm;
   isFromWebsite: boolean;
   isPrefilled: boolean;
@@ -49,6 +53,7 @@ interface OnboardingProfileStepProps {
 }
 
 export function OnboardingProfileStep({
+  before,
   form,
   isFromWebsite,
   isPrefilled,
@@ -58,15 +63,20 @@ export function OnboardingProfileStep({
   progress,
   unreadWebsite,
 }: Readonly<OnboardingProfileStepProps>) {
-  const { control, handleSubmit, register } = form;
-  const updateProduct = useUpdateProduct();
+  const { control, handleSubmit, register, setError } = form;
+  const { isSaving, save } = useSaveOnboardingForm({ before, fields: LISTS, organizationId });
 
   useOnboardingStepViewed("profile", organizationId);
 
   const onSubmit = handleSubmit(async (profile) => {
     try {
-      await updateProduct.mutateAsync({ changes: profile, organizationId });
-      onSaved();
+      const problems = await save(profile);
+
+      if (problems.length === 0) {
+        onSaved();
+      }
+
+      problems.forEach(({ field, text }) => setError(field, { message: text }));
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't save your company profile. Please try again."));
     }
@@ -98,13 +108,8 @@ export function OnboardingProfileStep({
         <CompanyDescriptionField control={control} register={register} rows={5} />
         <CompanyProofFields control={control} />
 
-        <Button
-          className="mt-1.5 w-full"
-          disabled={updateProduct.isPending}
-          size="lg"
-          type="submit"
-        >
-          {updateProduct.isPending ? "Saving…" : "Continue"}
+        <Button className="mt-1.5 w-full" disabled={isSaving} size="lg" type="submit">
+          {isSaving ? "Saving…" : "Continue"}
         </Button>
       </form>
     </OnboardingStepShell>

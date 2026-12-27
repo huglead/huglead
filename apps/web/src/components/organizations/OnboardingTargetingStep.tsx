@@ -7,7 +7,7 @@ import type { ReactNode, SubmitEvent } from "react";
 import { toast } from "sonner";
 import type { KeywordIdeas } from "../../hooks/useKeywordIdeas";
 import { useOnboardingStepViewed } from "../../hooks/useOnboardingStepViewed";
-import type { TargetingForm } from "../../hooks/useTargetingDraft";
+import type { TargetingDraftForm } from "../../hooks/useTargetingDraft";
 import { getErrorMessage } from "../../lib/api-response";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
 import type { TargetingField } from "../../lib/targeting-draft";
@@ -20,7 +20,7 @@ export interface OnboardingTargetingStepProps {
   organizationId: string;
   product: ProductDto | null;
   progress: OnboardingProgressState | null;
-  targeting: TargetingForm;
+  targeting: TargetingDraftForm;
 }
 
 interface OnboardingSkip {

@@ -3,14 +3,12 @@
 import type { ChangelogCard } from "@huglead/shared/changelog";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { cn } from "@huglead/ui";
-import { usePathname } from "next/navigation";
 import type { Ref } from "react";
-import { canOpenSettings, isSettingsPath } from "../../lib/settings-sections";
 import { SidebarAccount } from "./SidebarAccount";
 import { SidebarNav } from "./SidebarNav";
 import { SidebarOrganizationSwitcher } from "./SidebarOrganizationSwitcher";
-import { SidebarSettingsNav } from "./SidebarSettingsNav";
 import { SidebarUpdateCards } from "./SidebarUpdateCards";
+import { useSidebarList } from "./useSidebarList";
 import { useSidebarPopover } from "./useSidebarPopover";
 
 interface AppSidebarProps {
@@ -33,9 +31,7 @@ export function AppSidebar({
   updateCards,
 }: Readonly<AppSidebarProps>) {
   const popover = useSidebarPopover(mobileOpen, onNavigate);
-  const pathname = usePathname();
-  const inSettings =
-    canOpenSettings(activeOrganization) && isSettingsPath(pathname, activeOrganization.slug);
+  const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(mobileOpen);
 
   return (
     <div
@@ -84,23 +80,31 @@ export function AppSidebar({
         />
 
         <div
-          className="mt-3.5 flex min-h-0 flex-1 flex-col gap-2"
+          className="relative mt-3.5 flex min-h-0 flex-1 flex-col"
           inert={mobileOpen && popover.organizationOpen}
+          ref={areaRef}
         >
-          <div className="-mx-1 -mb-1 min-h-0 scrollbar-subtle flex-1 overflow-y-auto overscroll-contain px-1 pb-1">
-            {inSettings ? (
-              <SidebarSettingsNav
-                activeOrganization={activeOrganization}
-                onNavigate={popover.handleNavigate}
-              />
-            ) : (
-              <SidebarNav
-                activeOrganization={activeOrganization}
-                onNavigate={popover.handleNavigate}
-              />
+          <div
+            className={cn(
+              "-mx-1 -mb-1 min-h-0 scrollbar-subtle flex-1 scroll-py-7 overflow-y-auto",
+              "overscroll-contain px-1 pb-1",
             )}
+          >
+            <SidebarNav
+              activeOrganization={activeOrganization}
+              onNavigate={popover.handleNavigate}
+              ref={listRef}
+            />
           </div>
-          {inSettings ? null : <SidebarUpdateCards cards={updateCards} collapsed={false} />}
+          <div
+            className={cn(
+              "flex shrink-0 flex-col",
+              hasFooterRoom ? null : "invisible absolute inset-x-0 bottom-0",
+            )}
+            ref={footerRef}
+          >
+            <SidebarUpdateCards cards={updateCards} collapsed={false} />
+          </div>
         </div>
 
         <SidebarAccount

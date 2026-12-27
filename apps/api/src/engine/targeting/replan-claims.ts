@@ -1,13 +1,13 @@
 import type { Product } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
 import { claimPlaces } from "../../lib/claim-places.js";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
 import type { EngineMessageOf } from "../messages.js";
+import { planInputsHash } from "./plan-inputs.js";
 
 type ReplanMessage = EngineMessageOf<"searches.replan">;
 
-const { dailyPlaces, missedForMs, sessionMs } = engineConstants.searchReplans;
+const { dailyPlaces, expiresMs, missedForMs } = engineConstants.searchReplans;
 
 function sessionKey(productId: string): string {
   return `engine:replan-session:${productId}`;
@@ -17,15 +17,24 @@ function owedCustomerKey(productId: string): string {
   return `engine:owed-customer:${productId}`;
 }
 
-function replannedKey({ id, updatedAt }: Product): string {
-  return `engine:replanned:${id}:${updatedAt.toISOString()}`;
+function plannedForKey({ id }: Product): string {
+  return `engine:planned-for:${id}`;
 }
 
-export async function startReplanSession({
-  changedAt,
-  productId,
-}: ReplanMessage): Promise<boolean> {
-  return claimOnce(sessionKey(productId), sessionMs, changedAt);
+async function rememberPlannedFor(product: Product): Promise<void> {
+  await claimOnce(plannedForKey(product), missedForMs, planInputsHash(product));
+}
+
+export async function startReplanSession(
+  { changedAt, productId }: ReplanMessage,
+  before: Product,
+): Promise<boolean> {
+  if (!(await claimOnce(sessionKey(productId), expiresMs, changedAt))) {
+    return false;
+  }
+
+  await rememberPlannedFor(before);
+  return true;
 }
 
 export async function endReplanSession(productId: string, startedBy?: string): Promise<void> {
@@ -55,10 +64,11 @@ export async function takeReplanPlace({ changedAt, productId }: ReplanMessage): 
   return places !== null;
 }
 
-export async function isReplanned(product: Product): Promise<boolean> {
-  return (await readClaim(replannedKey(product))) !== null;
+export async function isPlannedFor(product: Product): Promise<boolean> {
+  return (await readClaim(plannedForKey(product))) === planInputsHash(product);
 }
 
-export async function markReplanned(product: Product): Promise<void> {
-  await claimOnce(replannedKey(product), time.ONE_DAY);
+export async function markPlannedFor(product: Product): Promise<void> {
+  await releaseClaim(plannedForKey(product));
+  await rememberPlannedFor(product);
 }

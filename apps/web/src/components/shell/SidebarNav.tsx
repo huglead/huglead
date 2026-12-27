@@ -1,56 +1,94 @@
 "use client";
 
-import { Cog6ToothIcon, InboxIcon, LinkIcon } from "@heroicons/react/24/outline";
-import { routes } from "@huglead/shared/constants";
+import {
+  AtSymbolIcon,
+  BoltIcon,
+  BuildingOffice2Icon,
+  ChatBubbleLeftRightIcon,
+  Cog6ToothIcon,
+  CreditCardIcon,
+  FlagIcon,
+  FunnelIcon,
+  HashtagIcon,
+  InboxIcon,
+  LinkIcon,
+  ScaleIcon,
+  UsersIcon,
+} from "@heroicons/react/24/outline";
 import type { OrganizationDto } from "@huglead/shared/dtos";
+import { Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
-import { canOpenSettings } from "../../lib/settings-sections";
+import { useId, type ReactNode, type Ref } from "react";
+import { openPageGroups, type OrganizationPageId } from "../../lib/organization-pages";
 import { SidebarNavItem } from "./SidebarNavItem";
 
 interface SidebarNavProps {
   activeOrganization: OrganizationDto;
   onNavigate: () => void;
+  ref: Ref<HTMLElement>;
 }
 
-const LEADS_ICON = <InboxIcon className="size-4.5 shrink-0" />;
-const CONNECT_ICON = <LinkIcon className="size-4.5 shrink-0" />;
-const SETTINGS_ICON = <Cog6ToothIcon className="size-4.5 shrink-0" />;
-
-function canOpenLeads({ accessState, viewerRole }: OrganizationDto): boolean {
-  return viewerRole === "owner" || accessState === "normal";
+interface SidebarNavGroupProps {
+  children: ReactNode;
+  label: string;
 }
 
-export function SidebarNav({ activeOrganization, onNavigate }: Readonly<SidebarNavProps>) {
-  const pathname = usePathname();
-  const leadsHref = routes.organizationHome(activeOrganization.slug);
-  const connectHref = routes.organizationConnect(activeOrganization.slug);
+const PAGE_ICONS: Readonly<Record<OrganizationPageId, ReactNode>> = {
+  accounts: <AtSymbolIcon className="size-4.5 shrink-0" />,
+  billing: <CreditCardIcon className="size-4.5 shrink-0" />,
+  competitors: <ScaleIcon className="size-4.5 shrink-0" />,
+  connect: <LinkIcon className="size-4.5 shrink-0" />,
+  goals: <FlagIcon className="size-4.5 shrink-0" />,
+  keywords: <HashtagIcon className="size-4.5 shrink-0" />,
+  leads: <InboxIcon className="size-4.5 shrink-0" />,
+  members: <UsersIcon className="size-4.5 shrink-0" />,
+  messages: <ChatBubbleLeftRightIcon className="size-4.5 shrink-0" />,
+  organization: <Cog6ToothIcon className="size-4.5 shrink-0" />,
+  profile: <BuildingOffice2Icon className="size-4.5 shrink-0" />,
+  signals: <BoltIcon className="size-4.5 shrink-0" />,
+  targeting: <FunnelIcon className="size-4.5 shrink-0" />,
+};
+
+function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
+  const labelId = useId();
 
   return (
-    <nav aria-label="Sidebar" className="flex flex-col gap-0.5">
-      {canOpenLeads(activeOrganization) ? (
-        <SidebarNavItem
-          href={leadsHref}
-          icon={LEADS_ICON}
-          label="Leads"
-          onClick={onNavigate}
-          tone={pathname === leadsHref ? "active" : "default"}
-        />
-      ) : null}
-      <SidebarNavItem
-        href={connectHref}
-        icon={CONNECT_ICON}
-        label="Connect"
-        onClick={onNavigate}
-        tone={pathname === connectHref ? "active" : "default"}
-      />
-      {canOpenSettings(activeOrganization) ? (
-        <SidebarNavItem
-          href={routes.organizationSettings(activeOrganization.slug)}
-          icon={SETTINGS_ICON}
-          label="Settings"
-          onClick={onNavigate}
-        />
-      ) : null}
+    <div aria-labelledby={labelId} className="flex flex-col gap-0.5" role="group">
+      <Text
+        as="span"
+        className="px-2.5 pb-1 text-dense/4.75 font-medium text-sidebar-muted"
+        id={labelId}
+      >
+        {label}
+      </Text>
+      {children}
+    </div>
+  );
+}
+
+export function SidebarNav({ activeOrganization, onNavigate, ref }: Readonly<SidebarNavProps>) {
+  const pathname = usePathname();
+
+  return (
+    <nav aria-label="Sidebar" className="flex flex-col gap-3.5" ref={ref}>
+      {openPageGroups(activeOrganization).map(({ label, pages }) => (
+        <SidebarNavGroup key={label} label={label}>
+          {pages.map((page) => {
+            const href = page.href(activeOrganization.slug);
+
+            return (
+              <SidebarNavItem
+                href={href}
+                icon={PAGE_ICONS[page.id]}
+                key={page.id}
+                label={page.label}
+                onClick={onNavigate}
+                tone={pathname === href ? "active" : "default"}
+              />
+            );
+          })}
+        </SidebarNavGroup>
+      ))}
     </nav>
   );
 }

@@ -16,6 +16,7 @@ import { rememberRejected } from "./rejected-searches.js";
 import { reportFailure } from "./report-failure.js";
 import { signalSources, type SignalSources } from "./sources/registry.js";
 import { subscribeProduct } from "./subscriptions.js";
+import { openWaitOf } from "./targeting/after-wait.js";
 
 type SearchPlanner = typeof planSearches;
 
@@ -27,7 +28,7 @@ interface ReplaceContext {
 
 interface Replacement {
   drop: () => Promise<void>;
-  productId: string;
+  product: Product;
   queryIds: readonly string[];
 }
 
@@ -94,20 +95,25 @@ async function subscribeToAll(
   return subscribed;
 }
 
+async function findOutsideWait(productId: string): Promise<Product | null> {
+  const product = await repositories.product.findById(productId);
+  return product !== null && (await openWaitOf(product)) === null ? product : null;
+}
+
 async function hasOtherPhrase(productId: string, claimed: ReadonlySet<string>): Promise<boolean> {
   const live = liveOf(await repositories.productQuery.listByProductId(productId));
   return live.some(({ query, queryId }) => query.spec.type === "phrase" && !claimed.has(queryId));
 }
 
 async function replace(
-  { drop, productId, queryIds }: Replacement,
+  { drop, product, queryIds }: Replacement,
   context: ReplaceContext,
 ): Promise<void> {
+  const { id: productId } = product;
   const { now, plan } = context;
   const claimed = new Set(queryIds);
-  const product = claimed.size === 0 ? null : await repositories.product.findById(productId);
 
-  if (product === null) {
+  if (claimed.size === 0) {
     return;
   }
 
@@ -133,6 +139,12 @@ async function replace(
 }
 
 async function replaceDeadOf(productId: string, context: ReplaceContext): Promise<void> {
+  const product = await findOutsideWait(productId);
+
+  if (product === null) {
+    return;
+  }
+
   const { now } = context;
   const claimedAt = before(now, dropQueryAfterMs - time.ONE_DAY);
   const queryIds = await repositories.productQuery.claimDead({
@@ -144,10 +156,11 @@ async function replaceDeadOf(productId: string, context: ReplaceContext): Promis
   const drop = async () =>
     repositories.productQuery.dropClaimed({ claimedAt, now, productId, queryIds });
 
-  await replace({ drop, productId, queryIds }, context);
+  await replace({ drop, product, queryIds }, context);
 }
 
-async function replaceRejectedOf(productId: string, context: ReplaceContext): Promise<void> {
+async function replaceRejectedOf(product: Product, context: ReplaceContext): Promise<void> {
+  const { id: productId } = product;
   const { now } = context;
   const queryIds = await repositories.productQuery.listRejectedIds({ minRejected, productId });
   const drop = async () => {
@@ -157,7 +170,7 @@ async function replaceRejectedOf(productId: string, context: ReplaceContext): Pr
     await repositories.productQuery.dropRejected({ minRejected, now, productId, queryIds });
   };
 
-  await replace({ drop, productId, queryIds }, context);
+  await replace({ drop, product, queryIds }, context);
 }
 
 export async function replaceDeadSearches(
@@ -191,14 +204,16 @@ export async function replaceRejectedSearches(
   let replans = 0;
 
   for (const productId of productIds) {
+    const product = replans < productReplansPerTick ? await findOutsideWait(productId) : null;
+
     if (
-      replans < productReplansPerTick &&
+      product !== null &&
       (await claimOnce(`engine:replace-rejected:${productId}`, replanEveryMs))
     ) {
       replans += 1;
       await reportFailure(
         "engine_replace_rejected",
-        () => replaceRejectedOf(productId, { now, plan, sources }),
+        () => replaceRejectedOf(product, { now, plan, sources }),
         { productId },
       );
     }

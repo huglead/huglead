@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
+import { targetLocations } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
-import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import { act, createElement, type ComponentType } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OnboardingCompetitorsStep } from "../../src/components/organizations/OnboardingCompetitorsStep";
@@ -22,7 +22,12 @@ import {
   typeInto,
   unmountAll,
 } from "../support/dom";
-import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
+import {
+  createProductApi,
+  ORGANIZATION_ID,
+  storeChanges,
+  useStoredProduct,
+} from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
@@ -79,22 +84,13 @@ function openStep(
   product: ProductDto,
   answers: Parameters<typeof createProductApi>[1] = {},
 ) {
-  let stored = product;
-  const api = createProductApi(product, {
-    [SAVE]: (body) => {
-      const { ownAccounts: _ownAccounts, ...changes } = UpdateProductBodySchema.parse(body);
-      stored = { ...stored, ...changes };
-      return Promise.resolve(stored);
-    },
-    ...answers,
-  });
+  const api = createProductApi(product, { [SAVE]: storeChanges, ...answers });
   mount(createElement(api.Provider, null, createElement(Screen, { step })));
 
   return {
     ...api,
     paid: () => api.names().filter((name) => name === SEARCH || name === "GET details"),
     asks: (name: string) => api.names().filter((called) => called === name).length,
-    saves: () => api.calls.filter(({ name }) => name === SAVE).map(({ body }) => body),
   };
 }
 
@@ -293,6 +289,40 @@ describe("a full list of keywords", () => {
     click(buttonNamed("Remove keyword 0"));
     await submit();
     expect(api.saves()).toEqual([{ keywords: [...NINE.slice(1), "shop sign", "door sign"] }]);
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
+});
+
+describe("an agent who changes the keywords before the person continues", () => {
+  it("has its keyword saved too", async () => {
+    const api = openStep(OnboardingKeywordsStep, WRITTEN);
+    click(buttonNamed("Add shop sign"));
+
+    api.editElsewhere({ keywords: ["cafe logo", "from an agent"] });
+    await submit();
+
+    expect(api.saves()).toEqual([{ keywords: ["cafe logo", "from an agent", "shop sign"] }]);
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("holds the step with a reason when there is no room for both", async () => {
+    const nine = Array.from({ length: 9 }, (_item, index) => `keyword ${String(index)}`);
+    const api = openStep(OnboardingKeywordsStep, { ...WRITTEN, keywords: nine });
+    click(buttonNamed("Add shop sign"));
+
+    api.editElsewhere({ keywords: [...nine, "from an agent"] });
+    await submit();
+
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(api.saves()).toEqual([]);
+    expect(chosen()).toEqual([...nine, "shop sign"]);
+    expect(document.body.textContent).toContain(
+      "Someone else added keywords, and only 10 fit. Remove 1 to save.",
+    );
+
+    click(buttonNamed("Remove keyword 0"));
+    await submit();
+    expect(api.saves()).toEqual([{ keywords: [...nine.slice(1), "from an agent", "shop sign"] }]);
     expect(onSaved).toHaveBeenCalledOnce();
   });
 });
@@ -817,6 +847,27 @@ describe("the review step", () => {
     expect(panelOf("Keywords")?.hidden).toBe(false);
     await submit(CONFIRM);
     expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("opens the row of the locations when there is no room for an agent's one too", async () => {
+    const nineteen = targetLocations.slice(0, 19);
+    const [mine = "", theirs = ""] = targetLocations.slice(19);
+    const api = openStep(ReviewStep, { ...WRITTEN, targetLocations: nineteen });
+    click(row("Locations"));
+    click(buttonNamed("Add location"));
+    typeInto(inputNamed("Search countries and regions"), mine);
+    press("Enter");
+    click(row("Locations"));
+
+    api.editElsewhere({ targetLocations: [...nineteen, theirs] });
+    await submit(CONFIRM);
+
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(api.saves()).toEqual([]);
+    expect(panelOf("Locations")?.hidden).toBe(false);
+    expect(panelOf("Locations")?.textContent).toContain(
+      "Someone else added locations, and only 20 fit. Remove 1 to save.",
+    );
   });
 
   it("offers no second preview", async () => {

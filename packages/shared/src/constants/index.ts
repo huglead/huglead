@@ -61,6 +61,7 @@ export {
   targetCountries,
   targetLocations,
   targetRegions,
+  targetingWait,
 } from "./targeting.constant.js";
 export type { TargetCountry, TargetRegion } from "./targeting.constant.js";
 export { templateVariables } from "./template-variable.constant.js";

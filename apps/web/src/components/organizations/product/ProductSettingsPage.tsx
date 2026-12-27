@@ -3,6 +3,7 @@
 import type { ProductDto } from "@huglead/shared/dtos";
 import { Fragment, type ReactNode } from "react";
 import { useOrganizationProduct } from "../../../hooks/useOrganizationProduct";
+import { useHasUnsavedEdits } from "../../../hooks/useUnsavedChanges";
 import { canManageOrganization } from "../../../lib/organization-permissions";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
@@ -23,21 +24,28 @@ interface ProductSettingsPageProps {
   children: (section: ProductSection) => ReactNode;
   skeleton: ReactNode;
   title: string;
+  titleInfo?: ReactNode;
 }
 
 export function ProductSettingsPage({
   children,
   skeleton,
   title,
+  titleInfo,
 }: Readonly<ProductSettingsPageProps>) {
   const { accessState, id, slug, viewerRole } = useActiveOrganization();
-  const { data: product, isPending, refetch } = useOrganizationProduct(id);
+  const {
+    data: product,
+    isPending,
+    refetch,
+  } = useOrganizationProduct(id, { followsChanges: true });
+  const hasUnsavedEdits = useHasUnsavedEdits();
   const canManage = canManageOrganization(viewerRole);
   const isLapsed = accessState !== "normal";
 
   if (isPending) {
     return (
-      <AppPage capped title={title}>
+      <AppPage capped title={title} titleInfo={titleInfo}>
         {skeleton}
       </AppPage>
     );
@@ -45,7 +53,7 @@ export function ProductSettingsPage({
 
   if (product === undefined) {
     return (
-      <AppPage capped title={title}>
+      <AppPage capped title={title} titleInfo={titleInfo}>
         <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
       </AppPage>
     );
@@ -53,22 +61,22 @@ export function ProductSettingsPage({
 
   if (product === null) {
     return (
-      <AppPage capped title={title}>
+      <AppPage capped title={title} titleInfo={titleInfo}>
         <ProductMissingEmptyState organizationSlug={slug} />
       </AppPage>
     );
   }
 
-  if (product.status === "building") {
+  if (product.status === "building" && !hasUnsavedEdits) {
     return (
-      <AppPage capped title={title}>
+      <AppPage capped title={title} titleInfo={titleInfo}>
         {product.isSetupDelayed ? <SetupDelayed as="page" /> : <ProductBuildingState />}
       </AppPage>
     );
   }
 
   return (
-    <AppPage capped title={title}>
+    <AppPage capped title={title} titleInfo={titleInfo}>
       <div className="flex flex-col gap-3.5">
         {canManage ? null : (
           <Note tone="neutral">Only owners and admins can change these settings.</Note>

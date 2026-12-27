@@ -7,9 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OnboardingSteps } from "../../src/components/organizations/OnboardingSteps";
 import { useOnboardingStart, type OnboardingStart } from "../../src/hooks/useOnboardingStart";
 import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
-import { buttonNamed, click, mount, typeInto, unmountAll } from "../support/dom";
+import { buttonNamed, click, inputNamed, mount, typeInto, unmountAll } from "../support/dom";
 import { leadPreviewFixture } from "../support/lead-preview-fixture";
-import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
+import {
+  createProductApi,
+  ORGANIZATION_ID,
+  storeChanges,
+  useStoredProduct,
+} from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
@@ -319,6 +324,157 @@ describe("the company profile and the social accounts", () => {
     expect(field("company-name").getAttribute("aria-required")).toBe("true");
     expect(field("company-social-proof").getAttribute("aria-required")).not.toBe("true");
     expect(document.body.textContent).not.toContain("Optional");
+  });
+});
+
+describe("an agent who changes a list of a form before the person continues", () => {
+  const TEN_AT_MOST = "Someone else added key features, and only 10 fit. Remove 1 to save.";
+
+  function openForm(
+    step: "accounts" | "goals" | "profile",
+    lists: Partial<ProductDto>,
+    save = storeChanges,
+  ) {
+    const product: ProductDto = { ...REVIEWED, ...lists, onboardingStep: step };
+    window.history.replaceState(null, "", `/onboarding?step=${step}`);
+    const api = createProductApi(product, { "PATCH product": save });
+    mount(createElement(api.Provider, null, createElement(Page)));
+
+    return {
+      ...api,
+      editAndTell: async (changes: Partial<ProductDto>) => {
+        await api.store({ ...product, ...changes });
+      },
+    };
+  }
+
+  function rows(item: string): string[] {
+    return [
+      ...document.querySelectorAll<HTMLInputElement>(`input[aria-label^="Edit ${item} "]`),
+    ].map(({ value }) => value);
+  }
+
+  it.each([
+    ["the page heard of", true],
+    ["the page did not hear of yet", false],
+  ])("has the pain points saved that %s", async (_case, isTold) => {
+    const api = openForm("goals", { painPoints: ["Late payers", "Lost files"] });
+    typeInto(inputNamed("Add pain point"), "Angry calls");
+    click(buttonNamed("Remove pain point 2"));
+
+    const theirs = { painPoints: ["Late payers", "Lost files", "No overview"] };
+    await (isTold ? api.editAndTell(theirs) : api.editElsewhere(theirs));
+    expect(rows("pain point"), "nothing changes while it is edited").toEqual([
+      "Late payers",
+      "Angry calls",
+    ]);
+    await choose("Continue");
+
+    expect(api.saves()).toEqual([
+      {
+        campaignGoal: "meetings",
+        painPoints: ["Late payers", "No overview", "Angry calls"],
+        tone: "direct",
+      },
+    ]);
+    expect(heading()).not.toBe("What do you want from your leads?");
+    await choose("Back");
+    expect(rows("pain point")).toEqual(["Late payers", "No overview", "Angry calls"]);
+  });
+
+  it("has its lists of the profile saved, also one that the person did not touch", async () => {
+    const api = openForm("profile", {
+      keyFeatures: ["Reminders", "Reports"],
+      socialProof: ["200 studios"],
+    });
+    typeInto(inputNamed("Add key feature"), "Letters");
+
+    api.editElsewhere({ keyFeatures: ["Reminders"], socialProof: ["200 studios", "4.9 stars"] });
+    await choose("Continue");
+
+    expect(api.saves()).toEqual([
+      expect.objectContaining({
+        keyFeatures: ["Reminders", "Letters"],
+        name: "Acme",
+        socialProof: ["200 studios", "4.9 stars"],
+      }),
+    ]);
+    expect(heading()).toBe("Add your social accounts");
+  });
+
+  it("does not get back what the person saw of it and removed", async () => {
+    const api = openForm("goals", { painPoints: ["Late payers"] });
+
+    await api.editAndTell({ painPoints: ["Late payers", "No overview"] });
+    click(buttonNamed("Remove pain point 2"));
+    await choose("Continue");
+
+    expect(api.stored()?.painPoints).toEqual(["Late payers"]);
+  });
+
+  it("keeps its entry when Continue is pressed twice at once", async () => {
+    const api = openForm("goals", { painPoints: ["Late payers"] });
+    typeInto(inputNamed("Add pain point"), "Mine");
+    api.editElsewhere({ painPoints: ["Late payers", "Theirs"] });
+
+    const button = buttonNamed("Continue");
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await settle();
+
+    expect(api.stored()?.painPoints).toEqual(["Late payers", "Theirs", "Mine"]);
+  });
+
+  it("keeps its entries when Continue waits for the save of the step before", async () => {
+    const accounts = Promise.withResolvers<undefined>();
+    const api = openForm(
+      "accounts",
+      { keyFeatures: ["Reminders"], socialProof: ["200 studios"] },
+      async (body, search) => {
+        await accounts.promise;
+        return storeChanges(body, search, api.stored());
+      },
+    );
+    await choose("Continue");
+    api.editElsewhere({
+      keyFeatures: ["Reminders", "Theirs"],
+      socialProof: ["200 studios", "4.9 stars"],
+    });
+    await choose("Back");
+    expect(heading()).toBe("Check your company profile");
+    await choose("Continue");
+
+    accounts.resolve(undefined);
+    await settle();
+
+    expect(api.saves()).toHaveLength(2);
+    expect(api.stored()).toMatchObject({
+      keyFeatures: ["Reminders", "Theirs"],
+      socialProof: ["200 studios", "4.9 stars"],
+    });
+  });
+
+  it("holds the step with a reason when there is no room for both", async () => {
+    const nine = Array.from({ length: 9 }, (_item, index) => `Feature ${String(index)}`);
+    const api = openForm("profile", { keyFeatures: nine });
+    typeInto(inputNamed("Add key feature"), "Mine");
+
+    api.editElsewhere({ keyFeatures: [...nine, "Theirs"] });
+    await choose("Continue");
+
+    expect(api.saves()).toEqual([]);
+    expect(heading()).toBe("Check your company profile");
+    expect(document.body.textContent).toContain(TEN_AT_MOST);
+    expect(rows("key feature")).toEqual([...nine, "Mine"]);
+
+    await choose("Remove key feature 1");
+    expect(document.body.textContent).not.toContain(TEN_AT_MOST);
+    await choose("Continue");
+
+    expect(api.stored()?.keyFeatures).toEqual([...nine.slice(1), "Theirs", "Mine"]);
+    expect(heading()).toBe("Add your social accounts");
   });
 });
 

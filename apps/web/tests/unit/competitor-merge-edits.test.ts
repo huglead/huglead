@@ -127,9 +127,9 @@ describe("competitors that a person and an agent change at the same time", () =>
                 sending = { draft, rows: shown() };
               } else {
                 const { draft: saved, rows } = sending;
-                const sent = saved.values.competitors === undefined ? null : { competitors: rows };
-                stored = { ...stored, competitors: sent === null ? stored.competitors : rows };
-                draft = withoutSaved(draft, saved, ["competitors"], sent);
+                const isSent = saved.values.competitors !== undefined;
+                stored = { ...stored, competitors: isSent ? rows : stored.competitors };
+                draft = withoutSaved(draft, saved, ["competitors"], stored);
                 sending = null;
               }
             } else if (change.by === "agent" && sending === null) {

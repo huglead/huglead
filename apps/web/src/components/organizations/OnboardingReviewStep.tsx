@@ -67,6 +67,7 @@ export function OnboardingReviewStep({
         <ReviewRow
           icon={MapPinIcon}
           name="Locations"
+          problem={problemOf("targetLocations")}
           summary={targetingSummary(values, "targetLocations")}
         >
           <TargetLocationsField targeting={targeting} />

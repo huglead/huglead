@@ -1,10 +1,30 @@
 // @vitest-environment happy-dom
+import { errors, time } from "@huglead/shared/constants";
+import type { OrganizationDto } from "@huglead/shared/dtos";
 import { act, createElement, Fragment } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrganizationNameSlugForm } from "../../src/components/organizations/OrganizationNameSlugForm";
 import { OrganizationWebsiteForm } from "../../src/components/organizations/OrganizationWebsiteForm";
-import { mount, typeInto, unmountAll } from "../support/dom";
-import { createProductApi, ORGANIZATION_ID } from "../support/product-api";
+import { hasUnsavedChanges, unsavedChangesStore } from "../../src/lib/unsaved-changes";
+import { websiteIssueHelp } from "../../src/lib/website-issue";
+import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
+import {
+  buttonNamed,
+  clickWithMouse,
+  labelledInput,
+  mount,
+  press,
+  typeInto,
+  unmountAll,
+  wait,
+} from "../support/dom";
+import {
+  createProductApi,
+  ORGANIZATION_ID,
+  refusal,
+  storeChanges,
+  useStoredProduct,
+} from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
@@ -14,18 +34,42 @@ vi.mock("../../src/env/client", () => ({
 const replace = vi.hoisted(() => vi.fn<(href: string) => void>());
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+const ORGANIZATION: OrganizationDto = {
+  accessState: "normal",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  id: ORGANIZATION_ID,
+  logoUrl: null,
+  name: "Acme",
+  onboardingRequired: false,
+  slug: "acme",
+  viewerRole: "owner",
+};
 const SAVE_ORGANIZATION = `PATCH ${ORGANIZATION_ID}`;
+const SAVE_WEBSITE = "PATCH product";
 const WEBSITE = "https://acme.example";
-const WEBSITE_FIRST = "Save your website below";
+const WEBSITE_FIRST = "Fix your website below first. Saving the new slug would lose it.";
+const LONG = time.ONE_HOUR;
 
-function openOrganizationSettings(saved: Promise<void> = Promise.resolve()) {
-  const api = createProductApi(productFixture({ website: WEBSITE }), {
+type Answers = Parameters<typeof createProductApi>[1];
+
+const refuseWebsite: Answers[string] = () => Promise.resolve(refusal(errors.WEBSITE_NOT_FOUND));
+
+function WebsiteForm() {
+  const product = useStoredProduct();
+
+  return product === null
+    ? null
+    : createElement(OrganizationWebsiteForm, { organizationId: ORGANIZATION_ID, product });
+}
+
+function openOrganizationSettings(answers: Answers = {}) {
+  const api = createProductApi(productFixture({ status: "ready", website: WEBSITE }), {
     "GET slug-available": async () => ({ available: true }),
-    [SAVE_ORGANIZATION]: async (body) => {
-      await saved;
-      return { id: ORGANIZATION_ID, slug: "acme", ...Object(body) };
-    },
+    [SAVE_ORGANIZATION]: async (body) => ({ ...ORGANIZATION, ...Object(body) }),
+    [SAVE_WEBSITE]: storeChanges,
+    ...answers,
   });
   const forms = createElement(
     Fragment,
@@ -35,101 +79,173 @@ function openOrganizationSettings(saved: Promise<void> = Promise.resolve()) {
       initialSlug: "acme",
       organizationId: ORGANIZATION_ID,
     }),
-    createElement(OrganizationWebsiteForm, { organizationId: ORGANIZATION_ID, website: WEBSITE }),
+    createElement(WebsiteForm),
   );
-  mount(createElement(api.Provider, null, forms));
+  mount(
+    createElement(
+      api.Provider,
+      null,
+      createElement(ActiveOrganizationProvider, { children: forms, organization: ORGANIZATION }),
+    ),
+  );
 
   return api;
 }
 
-function found<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-
-  if (element === null) {
-    throw new Error(`Nothing matches ${selector}`);
-  }
-
-  return element;
+function website(): HTMLInputElement {
+  return labelledInput("Website");
 }
 
-function type(selector: string, text: string): void {
-  typeInto(found<HTMLInputElement>(selector), text);
+async function typeSlug(slug: string): Promise<void> {
+  typeInto(labelledInput("Slug"), slug);
+  await wait(time.ONE_SECOND);
+  await wait(0);
+}
+
+async function leaveWebsite(): Promise<void> {
+  act(() => website().blur());
+  await wait(0);
+}
+
+async function pressSave(): Promise<void> {
+  await clickWithMouse(buttonNamed("Save"));
+  await wait(10);
 }
 
 function pageText(): string {
   return document.body.textContent;
 }
 
-function pause(): Promise<void> {
-  return act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+function isUnsaved(): boolean {
+  return hasUnsavedChanges(unsavedChangesStore.getState());
 }
 
-async function untilSlugIsChecked(): Promise<void> {
-  await pause();
-
-  if (!pageText().includes("is available")) {
-    await untilSlugIsChecked();
-  }
-}
-
-async function pressSave(): Promise<void> {
-  act(() => found<HTMLButtonElement>("form button[type=submit]").click());
-  await pause();
-}
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
 afterEach(() => {
   unmountAll();
-  replace.mockReset();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+describe("OrganizationWebsiteForm", () => {
+  it("is never saved while typing, but once on leaving the field", async () => {
+    const api = openOrganizationSettings();
+    typeInto(website(), "https://other.example ");
+    await wait(LONG);
+    expect(api.saves()).toEqual([]);
+
+    await leaveWebsite();
+    expect(pageText()).toContain("Saved");
+    await wait(LONG);
+    expect(api.saves()).toEqual([{ website: "https://other.example" }]);
+  });
+
+  it("is saved with Enter, and removed when it is emptied", async () => {
+    const api = openOrganizationSettings();
+    typeInto(website(), "");
+
+    press("Enter");
+    await wait(0);
+
+    expect(api.saves()).toEqual([{ website: null }]);
+    expect(isUnsaved()).toBe(false);
+  });
+
+  it("keeps an address that can't be found with the reason, and the stored one stays", async () => {
+    const api = openOrganizationSettings({ [SAVE_WEBSITE]: refuseWebsite });
+    typeInto(website(), "https://nowhere.example");
+    await leaveWebsite();
+
+    expect(website().value).toBe("https://nowhere.example");
+    expect(pageText()).toContain(websiteIssueHelp.not_found.message);
+    expect(isUnsaved()).toBe(true);
+    expect(api.stored()?.website).toBe(WEBSITE);
+  });
 });
 
 describe("OrganizationNameSlugForm", () => {
-  it("keeps the old slug while the website is unsaved, and says why, until the website is settled", async () => {
+  it("changes nothing before Save", async () => {
     const api = openOrganizationSettings();
-    type("#organization-website", "other.example");
-    type("input[name=slug]", "acme-next");
-    await untilSlugIsChecked();
+    typeInto(labelledInput("Organization name"), "Acme Next");
+    await typeSlug("acme-next");
+    await wait(LONG);
 
-    expect(pageText()).toContain(WEBSITE_FIRST);
-    await pressSave();
     expect(api.names()).not.toContain(SAVE_ORGANIZATION);
-    expect(replace).not.toHaveBeenCalled();
+  });
 
-    type("#organization-website", WEBSITE);
-    expect(pageText()).not.toContain(WEBSITE_FIRST);
+  it("stores a changed website before the new slug opens the page anew", async () => {
+    const { promise: checked, resolve: check } = Promise.withResolvers<void>();
+    const api = openOrganizationSettings({
+      [SAVE_WEBSITE]: async (body, search, stored) => {
+        await checked;
+        return storeChanges(body, search, stored);
+      },
+    });
+    await typeSlug("acme-next");
+    typeInto(website(), "https://other.example");
+
     await pressSave();
-    expect(api.names()).toContain(SAVE_ORGANIZATION);
+    expect(api.saves()).toEqual([{ website: "https://other.example" }]);
+    expect(api.names()).not.toContain(SAVE_ORGANIZATION);
+
+    check();
+    await wait(0);
+    expect(api.calls.at(-1)).toEqual({ body: { slug: "acme-next" }, name: SAVE_ORGANIZATION });
     expect(replace).toHaveBeenCalledExactlyOnceWith("/acme-next/settings");
   });
 
-  it("saves a new name while the website is unsaved, because the page stays", async () => {
-    const api = openOrganizationSettings();
-    type("#organization-website", "other.example");
-    type("input[name=name]", "Acme Next");
-    await pause();
+  it("keeps the old slug when the website turns out to be wrong, until it is fixed", async () => {
+    const answer = vi.fn<Answers[string]>(storeChanges).mockImplementationOnce(refuseWebsite);
+    const api = openOrganizationSettings({ [SAVE_WEBSITE]: answer });
+    await typeSlug("acme-next");
+    typeInto(website(), "https://nowhere.example");
 
+    await pressSave();
+    expect(pageText()).toContain(WEBSITE_FIRST);
+    expect(buttonNamed("Save").disabled).toBe(true);
+    expect(api.names()).not.toContain(SAVE_ORGANIZATION);
+    expect(replace).not.toHaveBeenCalled();
+
+    typeInto(website(), "https://other.example");
     expect(pageText()).not.toContain(WEBSITE_FIRST);
     await pressSave();
+    expect(api.stored()?.website).toBe("https://other.example");
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/acme-next/settings");
+  });
+
+  it("saves a new name while the website is wrong, because the page stays", async () => {
+    const api = openOrganizationSettings({ [SAVE_WEBSITE]: refuseWebsite });
+    typeInto(website(), "https://nowhere.example");
+    await leaveWebsite();
+    typeInto(labelledInput("Organization name"), "Acme Next");
+
+    await pressSave();
+
     expect(api.names()).toContain(SAVE_ORGANIZATION);
     expect(replace).not.toHaveBeenCalled();
-    expect(found<HTMLInputElement>("#organization-website").value).toBe("other.example");
+    expect(website().value).toBe("https://nowhere.example");
   });
 
   it("takes no website while the slug is being saved, which would lose it", async () => {
     const { promise: saved, resolve: save } = Promise.withResolvers<void>();
-    openOrganizationSettings(saved);
-    const website = () => found<HTMLInputElement>("#organization-website");
+    openOrganizationSettings({
+      [SAVE_ORGANIZATION]: async () => {
+        await saved;
+        return { ...ORGANIZATION, slug: "acme-next" };
+      },
+    });
     expect(website().readOnly).toBe(false);
-    type("input[name=slug]", "acme-next");
-    await untilSlugIsChecked();
+    await typeSlug("acme-next");
 
     await pressSave();
     expect(replace).not.toHaveBeenCalled();
     expect(website().readOnly).toBe(true);
 
     save();
-    await pause();
+    await wait(0);
     expect(website().readOnly).toBe(false);
   });
 });

@@ -2,9 +2,9 @@
 
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { cn } from "../utils.js";
-import { ErrorMessage, Field, Label, labelStyles, RequiredMark } from "./Field.js";
+import { Field, FieldError, Label, labelStyles, RequiredMark } from "./Field.js";
 
 export interface RadioCardOption {
   description: string;
@@ -15,31 +15,41 @@ export interface RadioCardOption {
 export interface RadioCardsProps {
   className?: string;
   error?: string;
+  errorAction?: ReactNode;
   label: ReactNode;
   onValueChange: (value: string) => void;
   options: readonly RadioCardOption[];
+  ref?: Ref<HTMLElement>;
   required?: boolean;
+  status?: ReactNode;
   value: string;
 }
 
 export function RadioCards({
   className,
   error,
+  errorAction,
   label,
   onValueChange,
   options,
+  ref,
   required = false,
+  status,
   value,
 }: Readonly<RadioCardsProps>) {
   const id = useId();
+  const chosen = options.find((option) => option.value === value) ?? options[0];
 
   return (
     <Field invalid={error !== undefined}>
-      <div className={labelStyles}>
-        <Label nativeLabel={false} render={<span />}>
-          {label}
-        </Label>
-        {required ? <RequiredMark /> : null}
+      <div className="flex items-center justify-between gap-3">
+        <div className={labelStyles}>
+          <Label nativeLabel={false} render={<span />}>
+            {label}
+          </Label>
+          {required ? <RequiredMark /> : null}
+        </div>
+        {status}
       </div>
       <RadioGroup
         aria-required={required}
@@ -62,6 +72,7 @@ export function RadioCards({
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             )}
             key={option.value}
+            ref={option === chosen ? ref : undefined}
             value={option.value}
           >
             <span
@@ -90,7 +101,7 @@ export function RadioCards({
           </Radio.Root>
         ))}
       </RadioGroup>
-      {error === undefined ? null : <ErrorMessage match>{error}</ErrorMessage>}
+      <FieldError action={errorAction}>{error}</FieldError>
     </Field>
   );
 }

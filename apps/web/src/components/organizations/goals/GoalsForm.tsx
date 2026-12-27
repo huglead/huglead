@@ -1,47 +1,83 @@
 "use client";
 
-import { useProductForm } from "../../../hooks/useProductForm";
+import { routes } from "@huglead/shared/constants";
 import {
-  companyGoalsChangesSchema,
-  toCompanyGoalsFormValues,
-} from "../../../lib/company-goals-form";
-import { saveHint } from "../../../lib/save-hint";
+  CampaignGoalSchema,
+  MessageToneSchema,
+  type CampaignGoal,
+  type MessageTone,
+} from "@huglead/shared/dtos";
+import { checkWithSchema } from "../../../hooks/useAutosave";
+import { useProductField } from "../../../hooks/useProductField";
+import { autosaveWait } from "../../../lib/autosave";
+import { CompanyGoalsFormSchema } from "../../../lib/company-goals-form";
+import { productListMerges } from "../../../lib/product-lists";
+import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../../account/AccountSection";
-import { ProductSettingsForm } from "../product/ProductSettingsForm";
+import { AutosaveField, autosavedRows } from "../../forms/AutosaveField";
+import { ProductSettingsFields } from "../product/ProductSettingsForm";
 import type { ProductSection } from "../product/ProductSettingsPage";
-import { CampaignGoalFields, PainPointsField } from "./CompanyGoalsFields";
+import { CampaignGoalCards, MessageToneCards, PainPointsList } from "./CompanyGoalsFields";
 
-export function GoalsForm({
-  canManage,
-  isLapsed,
-  organizationId,
-  product,
-}: Readonly<ProductSection>) {
-  const { changed, form, isChanged, isSaving, save } = useProductForm({
-    changesSchema: companyGoalsChangesSchema,
-    failedText: "Couldn't save your goals. Please try again.",
+export function GoalsForm({ canManage, organizationId, product }: Readonly<ProductSection>) {
+  const { slug } = useActiveOrganization();
+  const shared = {
+    failedText: "Couldn't save this.",
     organizationId,
+    page: { href: routes.organizationGoals(slug), name: "Goals" },
     product,
-    toValues: toCompanyGoalsFormValues,
+  };
+  const goal = useProductField<CampaignGoal | null>({
+    ...shared,
+    read: ({ campaignGoal }) => campaignGoal,
+    toChanges: (campaignGoal) => ({ campaignGoal: campaignGoal ?? undefined }),
+    waitMs: autosaveWait.choice,
+  });
+  const tone = useProductField<MessageTone | null>({
+    ...shared,
+    read: (stored) => stored.tone,
+    toChanges: (chosen) => ({ tone: chosen ?? undefined }),
+    waitMs: autosaveWait.choice,
+  });
+  const painPoints = useProductField<string[]>({
+    ...shared,
+    merge: productListMerges.painPoints,
+    read: (stored) => stored.painPoints,
+    toChanges: (items) => ({ painPoints: items }),
+    validate: (typed) => checkWithSchema(CompanyGoalsFormSchema.shape.painPoints, typed),
+    waitMs: autosaveWait.text,
   });
 
   return (
-    <ProductSettingsForm
-      canManage={canManage}
-      hint={isLapsed ? null : saveHint(changed, product)}
-      isChanged={isChanged}
-      isSaving={isSaving}
-      onSave={save}
-    >
+    <ProductSettingsFields canManage={canManage}>
       <AccountSection
         description="Your goal and tone shape the messages Huglead writes from now on."
         title="Messages"
       >
-        <CampaignGoalFields control={form.control} />
+        <AutosaveField autosave={goal}>
+          {(slots) => (
+            <CampaignGoalCards
+              onChange={(value) => goal.change(CampaignGoalSchema.parse(value))}
+              value={goal.value ?? ""}
+              {...slots}
+            />
+          )}
+        </AutosaveField>
+        <AutosaveField autosave={tone}>
+          {(slots) => (
+            <MessageToneCards
+              onChange={(value) => tone.change(MessageToneSchema.parse(value))}
+              value={tone.value ?? ""}
+              {...slots}
+            />
+          )}
+        </AutosaveField>
       </AccountSection>
       <AccountSection description="Messages and searches use them." title="Pain points">
-        <PainPointsField control={form.control} />
+        <AutosaveField autosave={painPoints}>
+          {(slots) => <PainPointsList {...autosavedRows(painPoints)} {...slots} />}
+        </AutosaveField>
       </AccountSection>
-    </ProductSettingsForm>
+    </ProductSettingsFields>
   );
 }

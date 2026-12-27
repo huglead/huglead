@@ -1,6 +1,6 @@
 "use client";
 
-import { ErrorMessage, Field, Input, Label } from "@huglead/ui";
+import { ErrorMessage, Field, Input, Label, RequiredMark } from "@huglead/ui";
 import type { UseFormRegisterReturn } from "react-hook-form";
 
 interface LabeledNameFieldProps {
@@ -18,8 +18,11 @@ export function LabeledNameField({
 }: Readonly<LabeledNameFieldProps>) {
   return (
     <Field invalid={error !== undefined}>
-      <Label>{label}</Label>
-      <Input autoComplete={autoComplete} type="text" {...registration} />
+      <div className="text-label/5 font-medium text-fg-soft">
+        <Label>{label}</Label>
+        <RequiredMark />
+      </div>
+      <Input aria-required autoComplete={autoComplete} type="text" {...registration} />
       {error !== undefined ? <ErrorMessage match>{error}</ErrorMessage> : null}
     </Field>
   );

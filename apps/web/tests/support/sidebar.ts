@@ -6,12 +6,20 @@ function sidebar(page: Page): Locator {
   return page.getByRole("complementary");
 }
 
-export function sidebarLinks(page: Page): Locator {
-  return page.getByRole("navigation", { name: "Sidebar", exact: true }).getByRole("link");
+function sidebarNav(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Sidebar", exact: true });
 }
 
-export function settingsLinks(page: Page): Locator {
-  return page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link");
+export function sidebarLinks(page: Page): Locator {
+  return sidebarNav(page).getByRole("link");
+}
+
+export function sidebarLink(page: Page, name: string): Locator {
+  return sidebarNav(page).getByRole("link", { name, exact: true });
+}
+
+export function sidebarGroupLinks(page: Page, name: string): Locator {
+  return sidebarNav(page).getByRole("group", { name, exact: true }).getByRole("link");
 }
 
 export function organizationSettingsHeading(page: Page): Locator {
@@ -46,12 +54,6 @@ export function organizationSwitcherRow(scope: Page | Locator, organizationName:
   const area = isPage(scope) ? sidebar(scope) : scope;
 
   return area.getByRole("link").filter({ has: page.getByText(organizationName, { exact: true }) });
-}
-
-export function organizationSettingsGear(scope: Page | Locator, organizationName: string): Locator {
-  const area = isPage(scope) ? sidebar(scope) : scope;
-
-  return area.getByRole("link", { name: `${organizationName} settings`, exact: true });
 }
 
 export async function openAccountSettingsFromMenu(

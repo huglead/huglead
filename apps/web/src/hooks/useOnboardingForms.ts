@@ -4,9 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { queryKeys } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useForm, useFormState, type FieldValues, type UseFormReturn } from "react-hook-form";
 import type * as z from "zod";
+import { pickFields } from "../lib/changed-fields";
 import {
   CompanyGoalsFormSchema,
   toCompanyGoalsFormValues,
@@ -27,7 +28,7 @@ import {
   type SocialAccountsFormValues,
 } from "../lib/social-accounts-form";
 
-const KEEP_EDITS = { keepDirtyValues: true, keepErrors: true } as const;
+const KEEP_EDITS = { keepDirtyValues: true, keepErrors: true, keepIsSubmitted: true } as const;
 const DROP_EDITS = { keepDirtyValues: false, keepErrors: false } as const;
 
 interface UseOnboardingFormsOptions {
@@ -44,6 +45,7 @@ interface UseOnboardingFormOptions<
 }
 
 interface OnboardingForm<Values extends FieldValues, Saved> {
+  before: RefObject<Values>;
   form: UseFormReturn<Values, unknown, Saved>;
   isEdited: boolean;
   takeSaved: () => void;
@@ -63,13 +65,20 @@ function useOnboardingForm<Values extends FieldValues, Saved>({
 }: UseOnboardingFormOptions<Values, Saved>): OnboardingForm<Values, Saved> {
   const queryClient = useQueryClient();
   const isReplaced = isReadingWebsite(product);
+  const values = useMemo(() => toValues(product), [product, toValues]);
+  const before = useRef(values);
   const form = useForm<Values, unknown, Saved>({
     resetOptions: KEEP_EDITS,
     resolver: useMemo(() => zodResolver(schema), [schema]),
-    values: useMemo(() => toValues(product), [product, toValues]),
+    values,
   });
   const { control, reset } = form;
   const { dirtyFields } = useFormState({ control });
+
+  useLayoutEffect(() => {
+    const edited = pickFields(before.current, (name) => name in dirtyFields);
+    before.current = { ...values, ...edited };
+  });
 
   useEffect(() => {
     if (isReplaced) {
@@ -78,6 +87,7 @@ function useOnboardingForm<Values extends FieldValues, Saved>({
   }, [isReplaced, product, reset, toValues]);
 
   return {
+    before,
     form,
     isEdited: Object.keys(dirtyFields).length > 0,
     takeSaved: () => {

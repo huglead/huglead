@@ -12,6 +12,7 @@ interface AppPageProps {
   capped?: boolean;
   children: ReactNode;
   title: string;
+  titleInfo?: ReactNode;
   toolbar?: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function AppPage({
   capped = false,
   children,
   title,
+  titleInfo,
   toolbar = null,
 }: Readonly<AppPageProps>) {
   const { attachTrigger, collapsed, expanded, toggle, toggleShortcut } = useAppFrame();
@@ -50,9 +52,12 @@ export function AppPage({
             </ButtonIcon>
           </ActionHint>
 
-          <Heading className="min-w-0 flex-1 truncate text-title lg:text-page" level={1}>
-            {title}
-          </Heading>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <Heading className="min-w-0 truncate text-title lg:text-page" level={1}>
+              {title}
+            </Heading>
+            {titleInfo}
+          </div>
 
           {action}
         </header>

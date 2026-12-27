@@ -1,0 +1,151 @@
+import { routes } from "@huglead/shared/constants";
+import type { OrganizationDto } from "@huglead/shared/dtos";
+import { canManageOrganization } from "./organization-permissions";
+
+type OrganizationViewer = Pick<
+  OrganizationDto,
+  "accessState" | "onboardingRequired" | "viewerRole"
+>;
+
+export type OrganizationPageId =
+  | "accounts"
+  | "billing"
+  | "competitors"
+  | "connect"
+  | "goals"
+  | "keywords"
+  | "leads"
+  | "members"
+  | "messages"
+  | "organization"
+  | "profile"
+  | "signals"
+  | "targeting";
+
+interface OrganizationPage {
+  canOpen?: (viewer: OrganizationViewer) => boolean;
+  href: (organizationSlug: string) => string;
+  id: OrganizationPageId;
+  label: string;
+}
+
+interface OrganizationPageGroup {
+  label: string;
+  pages: ReadonlyArray<OrganizationPage>;
+}
+
+function canOpenWithAccess({ accessState, viewerRole }: OrganizationViewer): boolean {
+  return viewerRole === "owner" || accessState === "normal";
+}
+
+function canOpenAfterOnboarding(viewer: OrganizationViewer): boolean {
+  return !viewer.onboardingRequired && canOpenWithAccess(viewer);
+}
+
+function canOpenBilling(viewer: OrganizationViewer): boolean {
+  return canOpenAfterOnboarding(viewer) && canManageOrganization(viewer.viewerRole);
+}
+
+const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
+  {
+    label: "Home",
+    pages: [
+      {
+        canOpen: canOpenWithAccess,
+        href: routes.organizationHome,
+        id: "leads",
+        label: "Leads",
+      },
+      {
+        href: routes.organizationConnect,
+        id: "connect",
+        label: "Connect",
+      },
+    ],
+  },
+  {
+    label: "Prospecting",
+    pages: [
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationProfile,
+        id: "profile",
+        label: "Company profile",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationAccounts,
+        id: "accounts",
+        label: "Social accounts",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationGoals,
+        id: "goals",
+        label: "Goals",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationMessages,
+        id: "messages",
+        label: "Messages",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationTargeting,
+        id: "targeting",
+        label: "Targeting",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationSignals,
+        id: "signals",
+        label: "Signals",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationKeywords,
+        id: "keywords",
+        label: "Keywords",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationCompetitors,
+        id: "competitors",
+        label: "Competitors",
+      },
+    ],
+  },
+  {
+    label: "Organization",
+    pages: [
+      {
+        canOpen: canOpenWithAccess,
+        href: routes.organizationSettings,
+        id: "organization",
+        label: "Organization settings",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationMembers,
+        id: "members",
+        label: "Members",
+      },
+      {
+        canOpen: canOpenBilling,
+        href: routes.organizationBilling,
+        id: "billing",
+        label: "Billing",
+      },
+    ],
+  },
+];
+
+export function openPageGroups(viewer: OrganizationViewer): OrganizationPageGroup[] {
+  return pageGroups
+    .map(({ label, pages }) => ({
+      label,
+      pages: pages.filter(({ canOpen }) => canOpen?.(viewer) ?? true),
+    }))
+    .filter(({ pages }) => pages.length > 0);
+}

@@ -11,12 +11,13 @@ import {
   typedTextNotice,
   type ValueLimits,
 } from "../../lib/typed-values";
+import type { AutosaveSlots } from "./AutosaveField";
 import { FieldStatus, type FieldNotice, type FieldProblem } from "./FieldStatus";
 import { LabeledGroup } from "./LabeledGroup";
 import { ReadOnlyValues } from "./ReadOnlyValues";
 import { ValueChips } from "./ValueChips";
 
-interface ChipFieldProps {
+interface ChipFieldProps extends AutosaveSlots {
   emptyText?: string;
   itemName: string;
   label: string;
@@ -24,7 +25,7 @@ interface ChipFieldProps {
   onChange: (values: string[]) => void;
   onTextChange: (text: string) => void;
   placeholder: string;
-  problem: FieldProblem | null;
+  problem?: FieldProblem | null;
   readOnly?: boolean;
   text: string;
   values: readonly string[];
@@ -38,10 +39,12 @@ export function ChipField({
   onChange,
   onTextChange,
   placeholder,
-  problem,
+  problem = null,
   readOnly = false,
+  ref,
   text,
   values,
+  ...slots
 }: Readonly<ChipFieldProps>) {
   const limitId = useId();
   const statusId = useId();
@@ -113,7 +116,11 @@ export function ChipField({
       className="gap-3"
       describedBy={isFull ? limitId : undefined}
       label={label}
-      ref={groupRef}
+      ref={(group) => {
+        groupRef.current = group;
+        ref?.(group);
+      }}
+      {...slots}
     >
       {values.length === 0 ? (
         emptyText === undefined ? null : (
@@ -161,6 +168,7 @@ export function ChipField({
       <FieldStatus
         id={statusId}
         isFull={isFull}
+        isLimitExplained={slots.error !== undefined && slots.errorAction === undefined}
         limitId={limitId}
         maxItems={limits.MAX_ITEMS}
         notice={notice}

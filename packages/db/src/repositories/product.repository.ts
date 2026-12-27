@@ -46,7 +46,7 @@ export type ProductCreate = Pick<
 > & { id: string; url: string | null };
 
 export type ProductUpdate = Omit<Prisma.ProductUncheckedUpdateManyInput, keyof ProductJsonColumns> &
-  Partial<Omit<ProductJsonColumns, "trackedEvents">> & { trackedEvents?: BuyingEvent[] };
+  Partial<ProductJsonColumns>;
 
 const CompetitorsSchema = z.array(ProductCompetitorSchema);
 const TrackedEventsSchema = z.array(BuyingEventSchema).nullable();
@@ -88,7 +88,7 @@ function toProduct(row: ProductRow): Product {
 }
 
 function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInput {
-  const { competitors, ownAccounts } = data;
+  const { competitors, ownAccounts, trackedEvents } = data;
   const lists: Partial<Record<StringListColumn, string[]>> = {};
 
   for (const column of stringListColumns) {
@@ -102,6 +102,7 @@ function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInp
     ...(competitors === undefined ? {} : { competitors: decodeCompetitors(competitors) }),
     ...(ownAccounts === undefined ? {} : { ownAccounts: decodeOwnAccounts(ownAccounts) }),
     ...lists,
+    trackedEvents: trackedEvents === null ? Prisma.DbNull : trackedEvents,
   };
 }
 

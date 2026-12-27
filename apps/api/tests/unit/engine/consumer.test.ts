@@ -86,6 +86,7 @@ describe("consumeEngineBatch", () => {
         "company.brand": load,
         "rejection.changed": load,
         "targeting.apply": load,
+        "targeting.settle": load,
         "digest.send": load,
       },
     );

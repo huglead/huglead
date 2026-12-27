@@ -15,8 +15,6 @@ import { leaveFreely } from "../../lib/unsaved-changes";
 import { AccountSection } from "../account/AccountSection";
 import { DeleteOrganizationDialog } from "./DeleteOrganizationDialog";
 
-const DELETE_ORGANIZATION_NOTE = "Permanently removes the organization for every member.";
-
 const LAST_ORGANIZATION_BLOCK = "You can't delete your only organization.";
 
 interface OrganizationDeleteSectionProps {
@@ -70,8 +68,8 @@ export function OrganizationDeleteSection({
       description="Deleting an organization can't be undone."
       title="Delete organization"
     >
-      <div className="flex flex-col items-start gap-3.5 sm:flex-row sm:items-center sm:justify-between">
-        <Text className="text-row/5 text-fg-soft">{block ?? DELETE_ORGANIZATION_NOTE}</Text>
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3.5">
+        {block === null ? null : <Text className="mr-auto text-row/5 text-fg-soft">{block}</Text>}
 
         <Button
           color="danger"

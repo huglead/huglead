@@ -61,7 +61,7 @@ const jsonColumns = fc.record({
   targetCompanySizes: stringList,
   keywords: stringList,
   keywordSuggestions: stringList,
-  trackedEvents: fc.subarray(Object.values(BuyingEvent)),
+  trackedEvents: fc.option(fc.subarray(Object.values(BuyingEvent)), { freq: 1, nil: null }),
 });
 
 const ACME: ProductCreate = {

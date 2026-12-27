@@ -3,6 +3,7 @@ import { vi } from "vitest";
 export type FetchRoute = (request: Request) => Promise<Response>;
 
 const routes = new Map<string, FetchRoute>();
+const addressRoutes = new Map<string, FetchRoute>();
 
 export function urlOf(input: Parameters<typeof fetch>[0]): string {
   if (typeof input === "string") {
@@ -20,10 +21,13 @@ export function installFetchRoutes(): void {
   const realFetch = globalThis.fetch;
 
   routes.clear();
+  addressRoutes.clear();
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
-      const route = routes.get(urlOf(input));
+      const url = urlOf(input);
+      const [address = ""] = url.split("?", 1);
+      const route = routes.get(url) ?? addressRoutes.get(address);
 
       if (route === undefined) {
         return realFetch(input, init);
@@ -36,6 +40,10 @@ export function installFetchRoutes(): void {
 
 export function routeFetch(url: string, route: FetchRoute): void {
   routes.set(url, route);
+}
+
+export function routeAddress(address: string, route: FetchRoute): void {
+  addressRoutes.set(address, route);
 }
 
 export function answerFetch(url: string, answer: () => Response): Request[] {

@@ -1,11 +1,10 @@
 import { isOnboarding, type Product, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { engineConstants } from "../constants.js";
-import { enqueue, enqueueTogether } from "../enqueue.js";
-import { isSameSearch } from "../fingerprint.js";
-import type { EngineMessageOf } from "../messages.js";
-import { competitorKey, competitorSearches } from "../profile/searches.js";
+import { enqueue } from "../enqueue.js";
+import type { EngineMessageOf, Targeting } from "../messages.js";
 import { reportFailure } from "../report-failure.js";
+import { isPlanOutdated } from "./plan-inputs.js";
 import {
   customerOwedSince,
   endReplanSession,
@@ -13,67 +12,15 @@ import {
   settleCustomer,
   startReplanSession,
 } from "./replan-claims.js";
-import { hasTargets, haveSameTargets } from "./targets.js";
+import { startWaiting } from "./settle-targeting.js";
+import { startsWork, targetingOf } from "./targeting-change.js";
 
-type Competitors = Product["competitors"];
 type ReplanMessage = EngineMessageOf<"searches.replan">;
-type TargetingMessage = EngineMessageOf<"targeting.apply">;
 
 const REPLAN_DELAY_SECONDS = engineConstants.searchReplans.sessionMs / time.ONE_SECOND;
 
-function without(left: readonly string[], right: readonly string[]): string[] {
-  return left.filter((item) => !right.includes(item));
-}
-
-function watchedOnlyIn(left: Competitors, right: Competitors): string[] {
-  const others = right.flatMap(competitorSearches);
-
-  return left
-    .filter((competitor) =>
-      competitorSearches(competitor).some(
-        (search) => !others.some((other) => isSameSearch(search, other)),
-      ),
-    )
-    .map(competitorKey);
-}
-
-function changeOf(before: Product, after: Product): TargetingMessage | null {
-  const haveTargetsChanged = !haveSameTargets(before, after);
-  const haveExclusionsChanged =
-    hasTargets(after) && before.exclusions.join("\n") !== after.exclusions.join("\n");
-  const lists = {
-    addedCompetitors: watchedOnlyIn(after.competitors, before.competitors),
-    addedKeywords: without(after.keywords, before.keywords),
-    removedCompetitors: watchedOnlyIn(before.competitors, after.competitors),
-    removedKeywords: without(before.keywords, after.keywords),
-  };
-  const isChanged =
-    haveTargetsChanged ||
-    haveExclusionsChanged ||
-    Object.values(lists).some((list) => list.length > 0);
-
-  return isChanged
-    ? {
-        ...lists,
-        type: "targeting.apply",
-        productId: after.id,
-        changedAt: after.updatedAt.toISOString(),
-        haveTargetsChanged,
-      }
-    : null;
-}
-
 function hasSameCustomer(before: Product, after: Product): boolean {
   return before.offer === after.offer && before.icp === after.icp;
-}
-
-export function isPlanOutdated(planned: Product, current: Product): boolean {
-  return !(
-    haveSameTargets(planned, current) &&
-    hasSameCustomer(planned, current) &&
-    planned.description === current.description &&
-    planned.painPoints.join("\n") === current.painPoints.join("\n")
-  );
 }
 
 function replanOf(before: Product, after: Product): ReplanMessage | null {
@@ -97,7 +44,7 @@ async function claimReplan(
     await oweCustomer(productId, changedAt);
   }
 
-  return startReplanSession(message);
+  return startReplanSession(message, before);
 }
 
 async function giveUpReplan(
@@ -133,6 +80,7 @@ async function takeBack(before: Product, after: Product): Promise<void> {
     targetIndustries,
     targetLocations,
     targetTitles,
+    trackedEvents,
   } = before;
 
   await repositories.product.updateIfUnchanged(after, {
@@ -149,28 +97,32 @@ async function takeBack(before: Product, after: Product): Promise<void> {
     targetIndustries,
     targetLocations,
     targetTitles,
+    trackedEvents,
   });
 }
 
-async function sendChange(before: Product, after: Product): Promise<void> {
-  const change = changeOf(before, after);
+async function sendReplan(before: Product, after: Product): Promise<void> {
   const replan = replanOf(before, after);
-  const changes = change === null ? [] : [{ body: change }];
 
   if (replan === null) {
-    await enqueueTogether(changes);
     return;
   }
 
   const owedBefore = await customerOwedSince(replan.productId);
 
   try {
-    const startsSession = await claimReplan(replan, before, after);
-    const replans = startsSession ? [{ body: replan, delaySeconds: REPLAN_DELAY_SECONDS }] : [];
-    await enqueueTogether([...changes, ...replans]);
+    if (await claimReplan(replan, before, after)) {
+      await enqueue(replan, { delaySeconds: REPLAN_DELAY_SECONDS });
+    }
   } catch (err) {
     await giveUpReplan(replan, owedBefore);
     throw err;
+  }
+}
+
+async function waitIfChanged(before: Product, after: Targeting): Promise<void> {
+  if (startsWork(before, after)) {
+    await startWaiting(before);
   }
 }
 
@@ -196,13 +148,23 @@ export async function startWaitingKeywords({ id: productId, keywords }: Product)
   );
 }
 
+export async function holdTargetingChange(
+  product: Product,
+  changes: Partial<Targeting>,
+): Promise<void> {
+  if (!isOnboarding(product)) {
+    await waitIfChanged(product, targetingOf(product, changes));
+  }
+}
+
 export async function sendTargetingChange(before: Product, after: Product): Promise<void> {
   if (isOnboarding(before)) {
     return;
   }
 
   try {
-    await sendChange(before, after);
+    await waitIfChanged(before, after);
+    await sendReplan(before, after);
   } catch (err) {
     await takeBack(before, after);
     throw err;

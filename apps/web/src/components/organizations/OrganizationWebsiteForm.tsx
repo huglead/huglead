@@ -1,87 +1,53 @@
 "use client";
 
-import { productLimits } from "@huglead/shared/constants";
-import { Input, LabeledField } from "@huglead/ui";
-import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
-import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
+import { productLimits, routes } from "@huglead/shared/constants";
+import type { ProductDto } from "@huglead/shared/dtos";
+import { useProductField } from "../../hooks/useProductField";
 import { useIsUpdatingOrganization } from "../../hooks/useUpdateOrganization";
-import { useUpdateProduct } from "../../hooks/useUpdateProduct";
-import { getErrorMessage } from "../../lib/api-response";
+import { autosaveWait } from "../../lib/autosave";
 import { onboardingRefusalOf, websiteIssueHelp } from "../../lib/website-issue";
-import { FormSubmitRow } from "../forms/FormSubmitRow";
-
-const WEBSITE_ID = "organization-website";
-const WEBSITE_ERROR_ID = "organization-website-error";
+import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
+import { AutosaveTextField } from "../forms/AutosaveTextField";
 
 interface OrganizationWebsiteFormProps {
   organizationId: string;
-  website: string;
+  product: ProductDto;
+}
+
+function refusalText(err: unknown): string | null {
+  const refusal = onboardingRefusalOf(err);
+  return refusal === null ? null : websiteIssueHelp[refusal].message;
 }
 
 export function OrganizationWebsiteForm({
   organizationId,
-  website: savedWebsite,
+  product,
 }: Readonly<OrganizationWebsiteFormProps>) {
-  const updateProduct = useUpdateProduct();
-  const isLocked = useIsUpdatingOrganization() || updateProduct.isPending;
-  const [typed, setTyped] = useState<string | null>(null);
-  const text = typed ?? savedWebsite;
-  const website = text.trim();
-  const isChanged = website !== savedWebsite;
-  const refusal = onboardingRefusalOf(updateProduct.error);
-  const error = refusal === null ? undefined : websiteIssueHelp[refusal].message;
-
-  useUnsavedChanges(isChanged);
-
-  const handleChange = (value: string) => {
-    setTyped(value === savedWebsite ? null : value);
-    updateProduct.reset();
-  };
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    try {
-      await updateProduct.mutateAsync({
-        changes: { website: website === "" ? null : website },
-        organizationId,
-      });
-      setTyped(null);
-      toast.success("Website updated");
-    } catch (err) {
-      if (onboardingRefusalOf(err) === null) {
-        toast.error(getErrorMessage(err, "Couldn't save the website"));
-      }
-    }
-  };
+  const { slug } = useActiveOrganization();
+  const isMovingToNewSlug = useIsUpdatingOrganization();
+  const website = useProductField<string>({
+    explain: refusalText,
+    failedText: "Couldn't save the website.",
+    organizationId,
+    page: { href: routes.organizationSettings(slug), name: "Organization settings" },
+    product,
+    read: (stored) => stored.website ?? "",
+    toChanges: (address) => ({ website: address || null }),
+    validate: (typed) => ({ ok: true, value: typed.trim() }),
+    waitMs: autosaveWait.leaving,
+  });
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void handleSubmit(event)}>
-      <LabeledField error={error} errorId={WEBSITE_ERROR_ID} htmlFor={WEBSITE_ID} label="Website">
-        <Input
-          aria-describedby={error === undefined ? undefined : WEBSITE_ERROR_ID}
-          autoCapitalize="none"
-          autoComplete="url"
-          id={WEBSITE_ID}
-          inputMode="url"
-          maxLength={productLimits.website.MAX_LENGTH}
-          onChange={(event) => handleChange(event.target.value)}
-          placeholder="yourcompany.com"
-          readOnly={isLocked}
-          spellCheck={false}
-          type="text"
-          value={text}
-        />
-      </LabeledField>
-
-      <FormSubmitRow
-        disabled={isLocked || !isChanged}
-        invalid={false}
-        label="Save"
-        pendingLabel="Saving…"
-        submitting={updateProduct.isPending}
-      />
-    </form>
+    <AutosaveTextField
+      autoCapitalize="none"
+      autoComplete="url"
+      autosave={website}
+      inputMode="url"
+      label="Website"
+      maxLength={productLimits.website.MAX_LENGTH}
+      placeholder="yourcompany.com"
+      readOnly={isMovingToNewSlug}
+      spellCheck={false}
+    />
   );
 }

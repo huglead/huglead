@@ -225,6 +225,7 @@ test.describe("Account settings page (authenticated)", () => {
         ).not.toHaveText(AUTOSAVE_SAVED);
         await nameInput.press("Tab");
         await expect(nameInput).not.toBeFocused();
+        await page.clock.runFor(1);
         await expectAutosaved(identity);
         await page.clock.resume();
       });
