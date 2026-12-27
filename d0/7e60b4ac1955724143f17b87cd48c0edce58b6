@@ -1,0 +1,18 @@
+package.json
+  h_7a810244f30886 3
+packages/shared/src/changelog/2026-12-27-dark-theme.ts
+  h_7a810244f30886 1-17
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 11,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d07e60b4ac1955724143f17b87cd48c0edce58b6",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
