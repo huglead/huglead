@@ -1,0 +1,23 @@
+package.json
+  s_c8ce0f90135e56::t_14746ed25c7d23 3
+packages/shared/src/changelog/2026-12-27-settings-ux-feedback.ts
+  s_c8ce0f90135e56::t_87d4467134e187 1-19
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_626411dc0c974c 12,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36d90c2ae0c35cd67df3101b9f543f81b9f78b43",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
