@@ -1,0 +1,79 @@
+apps/web/src/app/globals.css
+  s_c8ce0f90135e56::t_f50bda0dd7af56 66-83,85-93,95-96,98-103,107-122,124-126,128-133,136-141,147-150,284-287,291-294
+apps/web/src/app/landing.css
+  s_c8ce0f90135e56::t_b054766fffe8dd 32-37,39-49,57-62,64-71,80,85-88,90-116
+apps/web/src/app/layout.tsx
+  s_c8ce0f90135e56::t_129dd6b22fb79d 12,42
+apps/web/src/components/BluePanel.tsx
+  s_c8ce0f90135e56::t_66a2e5dccf6fd7 13
+apps/web/src/components/LogoTile.tsx
+  s_c8ce0f90135e56::t_06e0587cb72746 12
+apps/web/src/components/landing/LandingFirstLeads.tsx
+  s_c8ce0f90135e56::t_d3c47af3355ddb 12,100
+apps/web/src/components/landing/LandingHero.tsx
+  s_c8ce0f90135e56::t_6faaecbf96d122 22-25
+apps/web/src/components/landing/LandingHeroBackdrop.tsx
+  s_c8ce0f90135e56::t_2a98dac6cb293d 2,10,13
+apps/web/src/components/landing/LandingNightfall.tsx
+  s_c8ce0f90135e56::t_a6207bbc511c2a 1-8
+apps/web/src/components/landing/LandingPricing.tsx
+  s_c8ce0f90135e56::t_610ad5fd758534 13,43
+apps/web/src/components/landing/LandingScoring.tsx
+  s_c8ce0f90135e56::t_30c3f4da75ac16 41,52,63
+apps/web/src/components/landing/LandingTile.tsx
+  s_c8ce0f90135e56::t_ada887cd3b9aaf 4,30
+apps/web/src/components/layouts/SiteHeader.tsx
+  s_c8ce0f90135e56::t_a63d79dea915e2 48-49
+apps/web/src/components/organizations/OnboardingProgress.tsx
+  s_c8ce0f90135e56::t_85636ef644b448 35
+apps/web/src/components/shell/SidebarAccount.tsx
+  s_c8ce0f90135e56::t_442f3392ec95a1 19,85-86
+apps/web/src/components/shell/SidebarNavItem.tsx
+  s_c8ce0f90135e56::t_a9437f10b64e20 43,45
+apps/web/src/components/shell/SidebarOrganizationSwitcher.tsx
+  s_c8ce0f90135e56::t_43f55feffdd789 47
+apps/web/src/components/shell/SidebarTheme.tsx
+  s_c8ce0f90135e56::t_9962644b88f5f0 1-30
+apps/web/src/components/shell/SidebarUpdateCards.tsx
+  s_c8ce0f90135e56::t_4f9c3c0b3942da 95
+apps/web/src/hooks/useTheme.ts
+  s_c8ce0f90135e56::t_70a7ea78c610f6 1-67
+apps/web/src/lib/storage-keys.ts
+  s_c8ce0f90135e56::t_969de5cfef3dcb 8
+apps/web/src/lib/theme.ts
+  s_c8ce0f90135e56::t_af5ddc4ca80f66 1-23
+packages/ui/src/components/ButtonIcon.tsx
+  s_c8ce0f90135e56::t_dcafe21db7ca57 74,83
+packages/ui/src/components/ChatGptLogo.tsx
+  s_c8ce0f90135e56::t_20a643ceb08d18 14
+packages/ui/src/components/GrokMark.tsx
+  s_c8ce0f90135e56::t_8bfd2a86ba32bc 15
+packages/ui/src/components/IconRadios.tsx
+  s_c8ce0f90135e56::t_9e3e14b2549cb8 1-58
+packages/ui/src/components/RadioCards.tsx
+  s_c8ce0f90135e56::t_4a3707276e1d40 82
+packages/ui/src/components/Switch.tsx
+  s_c8ce0f90135e56::t_e9bdd0e6f61752 188
+packages/ui/src/components/button-styles.ts
+  s_c8ce0f90135e56::t_bc83ff21561c61 95,105,110,119,122
+packages/ui/src/components/checkbox-styles.ts
+  s_c8ce0f90135e56::t_e042998cc87dbd 6-7
+packages/ui/src/index.ts
+  s_c8ce0f90135e56::t_afe784d702efc9 79-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9aff24531f5d0690747ac68fae5675c4992d5967",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
