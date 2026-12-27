@@ -49,8 +49,10 @@ export const engineConstants = {
     startsPerDay: 5,
   },
   pictures: {
-    maxBytes: 1024 * 1024,
+    maxBytes: 3 * 1024 * 1024,
+    maxStoredBytes: 1024 * 1024,
     previewTimeoutMs: 3 * time.ONE_SECOND,
+    shrunkSidePx: 256,
     timeoutMs: time.TEN_SECONDS,
   },
   fastestIntervalMinutes: { reddit: 60, x: 60, linkedin: 360, web: 1440 },

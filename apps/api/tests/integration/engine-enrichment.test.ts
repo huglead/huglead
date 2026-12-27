@@ -9,7 +9,7 @@ import { personKey, profileHash, removePerson } from "../../src/engine/person.js
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { env } from "../../src/env.js";
 import { storageService } from "../../src/services/storage.service.js";
-import { sentJobs, env as workerEnv } from "../helpers/cloudflare-workers.js";
+import { sentJobs, SHRUNK_IMAGE, env as workerEnv } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import {
   newSignal,
@@ -18,6 +18,7 @@ import {
   type Subscriber,
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { imageBytes } from "../helpers/image-bytes.js";
 import {
   answerLinkedIn,
   answerNoPersonSearch,
@@ -782,15 +783,29 @@ describe("the picture of a lead on D1 (integration)", () => {
     expect(key).toMatch(`people/${String(personId)}/`);
   });
 
+  it("is stored small when a Reddit profile has one over 1 MB", async () => {
+    const put = vi.spyOn(storageService, "putPublicObject");
+    answerPage(REDDIT_PHOTO, () => new Response(imageBytes("image/png", 1024 * 1024 + 1)));
+    answerReddit();
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+
+    await enrich(lead);
+
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/\.webp$/),
+      SHRUNK_IMAGE,
+      "image/webp",
+    );
+    expect((await stored(lead)).person?.avatarUrl).toMatch(/\.webp$/);
+    expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+
   it.each([
     { picture: "on a private host", url: "https://127.0.0.1/robin.jpg", answer: null },
     {
-      picture: "over 1 MB",
+      picture: "over 3 MB",
       url: "https://pbs.twimg.com/large.jpg",
-      answer: () =>
-        new Response(new Uint8Array(1024 * 1024 + 1), {
-          headers: { "Content-Type": "image/jpeg" },
-        }),
+      answer: () => new Response(imageBytes("image/jpeg", 3 * 1024 * 1024 + 1)),
     },
     {
       picture: "that is no image",

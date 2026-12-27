@@ -5,15 +5,21 @@ import type {
   DurableObjectState,
   DurableObjectStub,
   ExecutionContext,
+  ImagesBinding,
+  ImageTransformationResult,
+  ImageTransformer,
   Queue,
   QueueSendBatchResponse,
   RateLimit,
+  Response as WorkerResponse,
 } from "@cloudflare/workers-types";
 import { httpStatus } from "@huglead/shared/constants";
 import { vi } from "vitest";
 import { mockDeep } from "vitest-mock-extended";
 import type { WorkerBindings } from "../../src/bindings.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
+import { imageTypeOf } from "../../src/lib/web/image-type.js";
+import { imageBytes } from "./image-bytes.js";
 
 export interface DurableObjectCall {
   action: string;
@@ -175,9 +181,52 @@ function fakeJobsQueue(): Queue<EngineMessage> {
   };
 }
 
+export const SHRUNK_IMAGE = imageBytes("image/webp", 64);
+
+const images = mockDeep<ImagesBinding>();
+
+export function stallNextShrink(): void {
+  const transformer = mockDeep<ImageTransformer>();
+
+  transformer.transform.mockReturnValue(transformer);
+  transformer.output.mockReturnValue(Promise.withResolvers<ImageTransformationResult>().promise);
+  images.input.mockReturnValueOnce(transformer);
+}
+
+function fakeImages(): ImagesBinding {
+  images.input.mockImplementation((stream) => {
+    const transformer = mockDeep<ImageTransformer>();
+
+    transformer.transform.mockReturnValue(transformer);
+    transformer.output.mockImplementation(async () => {
+      const chunks: Uint8Array[] = [];
+
+      for await (const chunk of stream) {
+        chunks.push(chunk);
+      }
+
+      if (imageTypeOf(Buffer.concat(chunks)) === null) {
+        throw new Error("IMAGES_TRANSFORM_ERROR 9412: Bad image");
+      }
+
+      const response = mockDeep<WorkerResponse>();
+      const result = mockDeep<ImageTransformationResult>();
+
+      response.arrayBuffer.mockResolvedValue(new Uint8Array(SHRUNK_IMAGE).buffer);
+      result.response.mockReturnValue(response);
+      return result;
+    });
+
+    return transformer;
+  });
+
+  return images;
+}
+
 export const env: WorkerBindings = {
   CLAIMS: fakeNamespace("CLAIMS"),
   DB: mockDeep<D1Database>(),
+  IMAGES: fakeImages(),
   JOBS: fakeJobsQueue(),
   RATE_LIMITER: fakeNamespace("RATE_LIMITER"),
   RATE_LIMIT_10_PER_10S: fakeRateLimit("RATE_LIMIT_10_PER_10S", 10, 10),

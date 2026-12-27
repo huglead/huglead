@@ -2,6 +2,7 @@ import type {
   D1Database,
   DurableObjectNamespace,
   DurableObjectStub,
+  ImagesBinding,
   Queue,
   RateLimit,
   AbortSignal as WorkerAbortSignal,
@@ -27,6 +28,7 @@ export type RateLimitBindingName = (typeof RATE_LIMIT_BINDING_NAMES)[number];
 export interface WorkerBindings extends Record<RateLimitBindingName, RateLimit> {
   CLAIMS: DurableObjectNamespace;
   DB: D1Database;
+  IMAGES: ImagesBinding;
   JOBS: Queue<EngineMessage>;
   RATE_LIMITER: DurableObjectNamespace;
 }

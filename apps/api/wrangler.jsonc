@@ -21,6 +21,9 @@
       "migrations_dir": "../../packages/db/migrations",
     },
   ],
+  "images": {
+    "binding": "IMAGES",
+  },
   "ratelimits": [
     {
       "name": "RATE_LIMIT_10_PER_10S",

@@ -2,12 +2,14 @@ import { httpStatus } from "@huglead/shared/constants";
 import fc from "fast-check";
 import type { LookupAddress } from "node:dns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SHRUNK_IMAGE, stallNextShrink } from "../../helpers/cloudflare-workers.js";
 import { imageBytes } from "../../helpers/image-bytes.js";
 import { newPerson } from "../../helpers/people.js";
-import { answerPage, clearPages } from "../../helpers/pinned-pages.js";
+import { answerImage, answerPage, clearPages } from "../../helpers/pinned-pages.js";
 
 const PRIVATE_ADDRESSES = ["10.0.0.8", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"];
-const MAX_BYTES = 1024 * 1024;
+const MAX_BYTES = 3 * 1024 * 1024;
+const MAX_STORED_BYTES = 1024 * 1024;
 
 const { mockRepositories, mockStorage } = vi.hoisted(() => ({
   mockRepositories: { person: { replaceAvatar: vi.fn() } },
@@ -40,6 +42,7 @@ vi.mock("../../../src/lib/web/pinned-agent.js", async (importActual) => ({
 
 vi.mock("../../../src/services/storage.service.js", () => ({ storageService: mockStorage }));
 
+const { reportError } = await import("../../../src/lib/error-reporting.js");
 const { copyPhoto, isDefaultPicture } = await import("../../../src/engine/pictures.js");
 
 const PERSON = newPerson({ profileUrl: "https://x.com/robin" });
@@ -86,7 +89,66 @@ describe("copyPhoto", () => {
     expect(taken).toHaveLength(1);
   });
 
-  it("reads only public addresses, keeps at most 1 MB, and serves it from our own CDN", async () => {
+  it("tries the next picture when the first one fails", async () => {
+    answerPage(
+      "https://media.example/gone.png",
+      () => new Response(null, { status: httpStatus.NOT_FOUND }),
+    );
+    answerImage("https://media.example/robin.png", "image/png");
+
+    await copyPhoto(
+      PERSON,
+      ["https://media.example/gone.png", "https://media.example/robin.png"],
+      1_000,
+    );
+
+    expect(mockStorage.putPublicObject).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      imageBytes("image/png"),
+      "image/png",
+    );
+    expect(mockRepositories.person.replaceAvatar).toHaveBeenCalledOnce();
+  });
+
+  it("gives up on a picture that is not shrunk in time, and tries the next one", async () => {
+    answerPage(
+      "https://media.example/large.png",
+      () => new Response(imageBytes("image/png", MAX_STORED_BYTES + 1)),
+    );
+    answerImage("https://media.example/robin.png", "image/png");
+    stallNextShrink();
+
+    await copyPhoto(
+      PERSON,
+      ["https://media.example/large.png", "https://media.example/robin.png"],
+      200,
+    );
+
+    expect(mockStorage.putPublicObject).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      imageBytes("image/png"),
+      "image/png",
+    );
+    expect(mockRepositories.person.replaceAvatar).toHaveBeenCalledOnce();
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { personId: PERSON.id, phase: "copy_picture" },
+    });
+  });
+
+  it("stops at the first picture that is copied", async () => {
+    answerImage("https://media.example/robin.png");
+    const next = answerImage("https://media.example/older.png");
+
+    await copyPhoto(
+      PERSON,
+      ["https://media.example/robin.png", "https://media.example/older.png"],
+      1_000,
+    );
+
+    expect(next).toEqual([]);
+  });
+
+  it("reads only public addresses up to 3 MB, keeps at most 1 MB, and serves it from our own CDN", async () => {
     const host = fc.oneof(
       {
         weight: 4,
@@ -100,7 +162,7 @@ describe("copyPhoto", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(host, { minLength: 1, maxLength: 5 }),
-        fc.constantFrom(12, MAX_BYTES, MAX_BYTES + 1),
+        fc.constantFrom(12, MAX_STORED_BYTES, MAX_STORED_BYTES + 1, MAX_BYTES, MAX_BYTES + 1),
         fc.constantFrom("image/jpeg", "image/png", "image/webp", null),
         fc.constantFrom("image/jpeg", "image/png", "image/svg+xml", "text/html"),
         async (hosts, size, actualType, statedType) => {
@@ -136,8 +198,14 @@ describe("copyPhoto", () => {
             expect(id).toBe(PERSON.id);
             expect(avatarUrl).toBe(`https://cdn.test/${String(key)}`);
             expect(key).toMatch(/^people\/person-1\/[\w-]+\.(?:jpg|png|webp)$/);
-            expect(stored).toHaveLength(size);
-            expect(type).toBe(actualType);
+
+            if (size <= MAX_STORED_BYTES) {
+              expect(stored).toHaveLength(size);
+              expect(type).toBe(actualType);
+            } else {
+              expect(stored).toEqual(SHRUNK_IMAGE);
+              expect(type).toBe("image/webp");
+            }
           }
         },
       ),
