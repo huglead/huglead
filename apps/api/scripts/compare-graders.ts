@@ -43,6 +43,7 @@ function printCounts(): void {
 function toGraderSignal({ daysOld, signal }: LabelledPost, now: Date): GraderSignal {
   return {
     ...signal,
+    authorName: null,
     externalId: externalIdOf(signal),
     postedAt: new Date(now.getTime() - daysOld * time.ONE_DAY),
   };

@@ -2,7 +2,7 @@ import { type LeadWithContext, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { engineConstants } from "./constants.js";
 import { leadCompanyOf, leadPositionOf, leadTitleOf, shownCompaniesOf } from "./lead-facts.js";
-import { leadKeysOf } from "./lead-keys.js";
+import { LEAD_KEYS_VERSION, leadKeysOf } from "./lead-keys.js";
 
 const CLOCK_MARGIN_MS = time.ONE_MINUTE;
 
@@ -22,7 +22,7 @@ async function refreshKeysOf(load: () => Promise<LeadWithContext[]>): Promise<vo
 
       return { id: lead.id, ...leadKeysOf(shown) };
     }),
-    keysAt,
+    { keysAt, keysVersion: LEAD_KEYS_VERSION },
   );
 }
 
@@ -35,6 +35,9 @@ export async function refreshLeadKeys(leadId: string): Promise<void> {
 
 export async function refreshStaleLeadKeys(): Promise<void> {
   await refreshKeysOf(async () =>
-    repositories.lead.listWithStaleKeys(engineConstants.staleLeadKeysPerTick),
+    repositories.lead.listWithStaleKeys({
+      keysVersion: LEAD_KEYS_VERSION,
+      limit: engineConstants.staleLeadKeysPerTick,
+    }),
   );
 }

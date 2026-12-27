@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isStaffOf, statedEmployer } from "../../../../src/engine/grading/headline-jobs.js";
+import {
+  isStaffOf,
+  statedEmployer,
+  statedJobTitle,
+} from "../../../../src/engine/grading/headline-jobs.js";
+
+const stated = (headline: string) => [statedJobTitle(headline), statedEmployer(headline)];
 
 describe("statedEmployer", () => {
   it.each([
@@ -50,6 +56,75 @@ describe("statedEmployer", () => {
     "Head of Sales at B2B SaaS Startup",
   ])("finds no employer in %s", (headline) => {
     expect(statedEmployer(headline)).toBeNull();
+  });
+});
+
+describe("a title of a company", () => {
+  it.each([
+    ["Founder of Orbit", "Founder", "Orbit"],
+    ["Founder of Orbit | Helping studios", "Founder", "Orbit"],
+    ["🚀 Co-Founder & CEO of Orbit Labs | Runner", "Co-Founder & CEO", "Orbit Labs"],
+    ["Founder and CTO of Orbit (hiring!)", "Founder and CTO", "Orbit"],
+    ["Ex-Tern | Founder of Orbit - Head of Growth", "Founder", "Orbit"],
+    ["Head of Growth | Founder of Orbit", "Founder", "Orbit"],
+    ["Founder of Atlas", "Founder", "Atlas"],
+    ["Founder of Orbit AI", "Founder", "Orbit AI"],
+    ["Founder of Orbit Products Ltd", "Founder", "Orbit Products Ltd"],
+    ["CEO of @Orbit", "CEO", "Orbit"],
+    ["Owner of Orbit Bakery LLC", "Owner", "Orbit Bakery LLC"],
+    ["Chief Executive Officer of Orbit Inc.", "Chief Executive Officer", "Orbit Inc"],
+    ["CTO of Growth at Orbit", "CTO of Growth", "Orbit"],
+    ["Founder of Orbit | CTO at Nova", "CTO", "Nova"],
+    ["Founder of Orbit, now at Nova", null, "Nova"],
+    ["Founder of Orbit | Now CEO at Nova", null, "Nova"],
+  ])("reads what %s states", (headline, title, employer) => {
+    expect(stated(headline)).toEqual([title, employer]);
+  });
+
+  it.each([
+    "Head of Growth",
+    "VP of Marketing",
+    "Director of Sales",
+    "Chief of Staff",
+    "Managing Director of Investment Banking",
+    "Product Owner of Checkout",
+    "COO of Retail Banking",
+    "CTO of Payments",
+    "CTO of Consumer Products",
+    "CPO of People and Culture",
+    "CFO of Healthcare Division",
+    "CEO of California",
+    "CEO of Benelux",
+    "CEO of EMEA Region",
+    "CFO of UK & Ireland",
+    "Owner of Rental Properties",
+    "Owner of Family Business",
+    "Owner of Dental Practice",
+    "Proud Owner of Two Dogs",
+    "CEO of My Own Life",
+    "Founder of E-commerce Brands",
+    "Founder of Recruitment Agency",
+    "Founder of Two Restaurants",
+    "Founder of Digital Nomads",
+    "Founder of Accounting Software",
+    "Founder of Orbit and Nova",
+    "Founder of Orbit & Nova",
+    "Founder of Multiple Ventures",
+    "Founder of B2B SaaS Startup",
+    "Founder Of The Year",
+    "Assistant to the CEO of Orbit",
+    "Ex-Founder of Orbit",
+    "Founder of Orbit (2015-2020)",
+    "Founder of Orbit, 2015 to 2020",
+    "Founder of Orbit (closed)",
+    "Owner of Orbit (closed)",
+    "Founder of Orbit (acquired by Nova)",
+    "Founder of Orbit, sold to Nova",
+    "Founder of Orbit | Now building Nova",
+    "Founder of Orbit, currently CEO of Nova",
+    "Founder of Orbit and CEO of Nova",
+  ])("invents no company for %s", (headline) => {
+    expect(stated(headline)).toEqual([null, null]);
   });
 });
 

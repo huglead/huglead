@@ -1,7 +1,7 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { type LeadStatus, repositories, type SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
-import { leadKeysOf } from "../engine/lead-keys.js";
+import { LEAD_KEYS_VERSION, leadKeysOf } from "../engine/lead-keys.js";
 import { previewConstants } from "../engine/preview/constants.js";
 import { env } from "../env.js";
 import {
@@ -112,7 +112,7 @@ async function seedLead(
     });
     await repositories.lead.saveKeys(
       [{ id: lead.id, ...leadKeysOf({ company: null, contact: name, position: null }) }],
-      new Date(),
+      { keysAt: new Date(), keysVersion: LEAD_KEYS_VERSION },
     );
   }
 }

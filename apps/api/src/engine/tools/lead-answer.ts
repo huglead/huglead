@@ -2,7 +2,14 @@ import type { LeadWithContext, MessageTemplate, Signal, SignalGradeWithSignal } 
 import type { TemplateIssueDto } from "@huglead/shared/dtos";
 import { templateToken } from "@huglead/shared/utils";
 import { isOutdated } from "../drafting/draft.js";
-import { authorOf, profileUrlOf, shownCompanyOf, shownPersonOf, whyNowOf } from "../lead-facts.js";
+import {
+  authorOf,
+  profileUrlOf,
+  shownCompanyOf,
+  shownPersonOf,
+  shownRoleOf,
+  whyNowOf,
+} from "../lead-facts.js";
 import type { ChannelMessage } from "../lead-messages.js";
 import { shownSignalText } from "../sources/engagement.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
@@ -21,15 +28,19 @@ function oneLine(parts: ReadonlyArray<string | null | undefined>): string | null
 function describePerson(lead: LeadWithContext) {
   const { person } = lead;
   const author = authorOf(lead);
-  const { company: employer, location, name: storedName, role } = shownPersonOf(lead);
-  const name = cleanUntrustedField(storedName);
+  const { company: employer, headline, location, name, role: storedRole } = shownPersonOf(lead);
   const company = person === null && employer === null ? null : shownCompanyOf(lead).name;
-  const facts = oneLine([role, company, location]);
+  const role = company === null ? storedRole : shownRoleOf(lead);
+  const isJobKnown = role !== null && company !== null;
   const profileUrl = profileUrlOf(lead);
   const description =
-    (name === null && facts === null
-      ? oneLine([author?.authorName, author?.authorHeadline])
-      : oneLine([name ?? author?.authorName, facts])) ||
+    oneLine([
+      cleanUntrustedField(name) ?? author?.authorName,
+      role,
+      company,
+      location,
+      isJobKnown ? null : (headline ?? author?.authorHeadline),
+    ]) ||
     oneLine([author?.authorHandle]) ||
     oneLine([author?.companyName]) ||
     oneLine([author?.companyDomain]);

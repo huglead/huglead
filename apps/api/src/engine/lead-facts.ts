@@ -11,10 +11,12 @@ import {
 } from "@huglead/db";
 import { companyAddress } from "@huglead/shared/utils";
 import { plainBio } from "./enrichment/bio.js";
-import { companiesOf, knownCompanyOf } from "./enrichment/company.js";
+import { companiesOf, jobHeadlineOf, knownCompanyOf } from "./enrichment/company.js";
 import { type Employer, isJobAt } from "./enrichment/current-job.js";
+import { statedEmployer, statedJobTitle } from "./grading/headline-jobs.js";
 import { canonicalProfileUrl, isLinkedInPerson, isReadableLinkedIn, isXPerson } from "./person.js";
 import { sourceNames } from "./source-names.js";
+import { isSameCompanyName } from "./targeting/company-name.js";
 import { cleanUntrustedField } from "./untrusted-text.js";
 import { parseWebUrl } from "./web-url.js";
 
@@ -187,6 +189,17 @@ export function shownCompanyOf(lead: EmployedLead): ReturnType<typeof knownCompa
   return knownCompanyOf({ ...lead, person: shownPersonOf(lead), topSignal: authorOf(lead) });
 }
 
+export function shownRoleOf(lead: EmployedLead): string | null {
+  const person = shownPersonOf(lead);
+  const headline = jobHeadlineOf({ ...lead, person, topSignal: authorOf(lead) });
+  const isAtCompany = isSameCompanyName(
+    statedEmployer(headline) ?? "",
+    shownCompanyOf(lead).name ?? "",
+  );
+
+  return person.role ?? (isAtCompany ? statedJobTitle(headline) : null);
+}
+
 export async function shownCompaniesOf(
   leads: ReadonlyArray<EmployedLead & Pick<Lead, "id">>,
 ): Promise<Map<string, Company>> {
@@ -226,8 +239,8 @@ export function hasPerson(lead: TitledLead): boolean {
 }
 
 export function leadPositionOf(lead: TitledLead): string | null {
-  const { headline, role } = shownPersonOf(lead);
-  return plainBio(role ?? headline ?? authorOf(lead)?.authorHeadline);
+  const { headline } = shownPersonOf(lead);
+  return plainBio(shownRoleOf(lead) ?? headline ?? authorOf(lead)?.authorHeadline);
 }
 
 export function profileUrlOf(lead: ContactLead): string | null {
