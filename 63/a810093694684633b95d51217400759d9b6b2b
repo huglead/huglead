@@ -1,0 +1,61 @@
+README.md
+  s_c8ce0f90135e56::t_d42badc22be6a6 5
+apps/web/src/app/(organization)/[organizationSlug]/settings/[section]/page.tsx
+  s_c8ce0f90135e56::t_e9fdd1deb4779a 8,16
+apps/web/src/components/layouts/AppBootSkeleton.tsx
+  s_c8ce0f90135e56::t_4d218cbb5d4888 9-24,40-47,49-50,68-69,72
+apps/web/src/components/organizations/targeting/KeywordsForm.tsx
+  s_c8ce0f90135e56::t_f6e5a7e31e9406 3-21,24-27,29-33
+apps/web/src/components/organizations/targeting/KeywordsPage.tsx
+  s_c8ce0f90135e56::t_0eb70cc0b901dd 1-13
+apps/web/src/components/organizations/targeting/KeywordsSkeleton.tsx
+  s_c8ce0f90135e56::t_16b7c8edef9abd 1-13
+apps/web/src/components/organizations/targeting/SignalsForm.tsx
+  s_c8ce0f90135e56::t_f4dda8f636870a 9,15,20
+apps/web/src/components/organizations/targeting/SignalsPage.tsx
+  s_c8ce0f90135e56::t_000e920b7c7cc0 9
+apps/web/src/components/shell/AppSidebar.tsx
+  s_c8ce0f90135e56::t_4420fbe9efaeff 11,34,83,85,87-90,92-106
+apps/web/src/components/shell/SidebarNav.tsx
+  s_c8ce0f90135e56::t_4041f14797d89f 3-17,19,21-22,28,31-53,55-66,69,73-91
+apps/web/src/components/shell/SidebarOrganizationSwitcher.tsx
+  s_c8ce0f90135e56::t_c624e956a39a14 3,6,39,43-51
+apps/web/src/components/shell/SidebarUpdateCards.tsx
+  s_c8ce0f90135e56::t_10de61b2ffd822 92
+apps/web/src/components/shell/useSidebarList.ts
+  s_c8ce0f90135e56::t_fc2ae3c27edf7f 3-13,15-44,46
+apps/web/src/lib/organization-pages.ts
+  s_c8ce0f90135e56::t_e454dfc71e3834 5-8,10,14,16-17,25-26,28,32-34,37,41-42,45,49,51-52,54-57,60-62,67-68,103-109,119-141,144-146,148,150
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_0f4950548eaba5 60,144,147,258,1011-1012,1014,1016,1035,1044,1052-1053,1056,1064
+apps/web/tests/organization-plan.spec.ts
+  s_c8ce0f90135e56::t_538c76e10c4ded 29,841,848
+apps/web/tests/organization-settings.spec.ts
+  s_c8ce0f90135e56::t_ca5b316a5b6002 27-29,136,140-145,148-151,153-154,160-161,164-168,171-185,188-201,210,537,555,574,581,637-638,653,669,675,711,893-897
+apps/web/tests/support/connect-page.ts
+  s_c8ce0f90135e56::t_9a65506e40f194 4,13
+apps/web/tests/support/sidebar.ts
+  s_c8ce0f90135e56::t_713f6400b00269 9-12,14-18,21-22
+apps/web/tests/unit/organization-pages.test.ts
+  s_c8ce0f90135e56::t_2af5e1d0fd0408 2,4-5,15-18,20-22,29-30,34-38,40-43,45-47,49-62,65-69,72-86
+apps/web/tests/unit/targeting-settings.test.ts
+  s_c8ce0f90135e56::t_aa2384b6528454 9,347,362,364,367,404,415,466,481,501-502,523-524
+packages/shared/src/constants/route.constant.ts
+  s_c8ce0f90135e56::t_73729e137993ab 56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63a810093694684633b95d51217400759d9b6b2b",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
