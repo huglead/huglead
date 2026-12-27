@@ -1,0 +1,23 @@
+apps/web/src/components/paddle/PaddleCheckoutFrame.tsx
+  s_c8ce0f90135e56::t_6482da681a5e11 89
+apps/web/tests/organization-messages.spec.ts
+  s_c8ce0f90135e56::t_1eb2839c6724f7 2-3,10,12,33-49,121-133
+packages/ui/src/components/Select.tsx
+  s_c8ce0f90135e56::t_f0655c29e16f41 163-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e08c4986281de0aae14aa8425cb9c404ae6bf65",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
