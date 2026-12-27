@@ -1,9 +1,9 @@
-import type { Person } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
 import fc from "fast-check";
 import type { LookupAddress } from "node:dns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { imageBytes } from "../../helpers/image-bytes.js";
+import { newPerson } from "../../helpers/people.js";
 import { answerPage, clearPages } from "../../helpers/pinned-pages.js";
 
 const PRIVATE_ADDRESSES = ["10.0.0.8", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"];
@@ -42,24 +42,7 @@ vi.mock("../../../src/services/storage.service.js", () => ({ storageService: moc
 
 const { copyPhoto, isDefaultPicture } = await import("../../../src/engine/pictures.js");
 
-const PERSON: Person = {
-  id: "person-1",
-  avatarUrl: null,
-  company: null,
-  companyId: null,
-  contactCheckedAt: null,
-  createdAt: new Date(),
-  email: null,
-  enrichedAt: null,
-  headline: null,
-  linkedinUrl: null,
-  location: null,
-  name: null,
-  profileUrl: "https://x.com/robin",
-  role: null,
-  updatedAt: new Date(),
-  xUrl: null,
-};
+const PERSON = newPerson({ profileUrl: "https://x.com/robin" });
 
 function redirectTo(url: string): Response {
   return new Response(null, { status: httpStatus.FOUND, headers: { Location: url } });

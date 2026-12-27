@@ -78,15 +78,8 @@ export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | n
   return { grade, lead, product, tasks, templates };
 }
 
-export async function saveDraft(
-  { lead }: LeadDraft,
-  { best, messages }: WrittenMessages,
-): Promise<void> {
-  if (lead.channel === null && best !== null) {
-    await repositories.lead.updateIfStatus(lead.id, ["ready", "rejected"], best);
-  }
-
-  await repositories.lead.saveMessages(lead.id, messages);
+export async function saveDraft({ lead }: LeadDraft, written: WrittenMessages): Promise<void> {
+  await repositories.lead.saveMessages(lead, written);
 }
 
 export async function hasNewerTemplate({ product, templates }: LeadDraft): Promise<boolean> {

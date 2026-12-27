@@ -996,7 +996,7 @@ describe("enriching the lead of a removed person on D1 (integration)", () => {
   it("leaves nothing of a person removed while linking them fails", async () => {
     answerLinkedIn({ ...ROBIN, currentPosition: [] });
     const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
-    vi.spyOn(repositories.lead, "updateIfStatus").mockImplementationOnce(async () => {
+    vi.spyOn(repositories.lead, "updateIfContactUnchanged").mockImplementationOnce(async () => {
       await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
       throw new Error("database unavailable");
     });

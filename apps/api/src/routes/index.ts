@@ -51,6 +51,14 @@ export {
   organizationLeadPreviewStartRoute,
 } from "./organization-lead-preview.route.js";
 export {
+  organizationLeadsContactHandler,
+  organizationLeadsContactLookupHandler,
+  organizationLeadsContactLookupRoute,
+  organizationLeadsContactRoute,
+  organizationLeadsRemoveContactHandler,
+  organizationLeadsRemoveContactRoute,
+} from "./organization-leads-contact.route.js";
+export {
   organizationLeadsCountHandler,
   organizationLeadsCountRoute,
 } from "./organization-leads-count.route.js";

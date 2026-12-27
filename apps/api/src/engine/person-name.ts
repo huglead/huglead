@@ -5,6 +5,7 @@ export interface PersonName {
 
 const NOTES = /\([^)]*\)|"[^"]*"|“[^”]*”|\p{Extended_Pictographic}/gu;
 const AFTER_NAME = /\s*(?:[,|/•·]|\s[-–—]\s).*$/su;
+const MIDDLE_NAMES = /\s.*\s/su;
 const NAME_WORD = /^\p{L}[\p{L}\p{M}'’.-]*$/u;
 const NOT_A_NAME: PersonName = { first: null, last: null };
 const WITHOUT_SPACES = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u;
@@ -115,4 +116,10 @@ export function personNameOf(text: string | null | undefined): PersonName {
     first: isShortened(first) ? null : withUsualCase(first),
     last: last === null ? null : withUsualCase(last),
   };
+}
+
+/** Someone who types a name knows it, so middle names are left out instead of refused. */
+export function typedNameOf(text: string): PersonName {
+  const name = personNameOf(text);
+  return name.last === null ? personNameOf(text.replace(MIDDLE_NAMES, " ")) : name;
 }

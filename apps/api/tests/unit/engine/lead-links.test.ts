@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { companiesOf } from "../../../src/engine/enrichment/company.js";
 import type { TitledLead } from "../../../src/engine/lead-facts.js";
 import { companyDetailsOf, profilesOf } from "../../../src/engine/lead-links.js";
+import { newPerson, NO_CONTACT } from "../../helpers/people.js";
 
 const { mockListByKeys } = vi.hoisted(() => ({ mockListByKeys: vi.fn() }));
 
@@ -13,7 +14,7 @@ vi.mock("@huglead/db", async (importActual) => ({
 }));
 
 const MEMBER_URL = "https://linkedin.com/in/ACoAABcd-efGH";
-const NO_PERSON = { person: null, topSignal: null };
+const NO_PERSON = { ...NO_CONTACT, person: null, topSignal: null };
 
 function company(id: string, facts: Partial<Company> = {}): Company {
   return {
@@ -112,25 +113,29 @@ describe("companyDetailsOf", () => {
     const pageOf = (slug: string) => `https://linkedin.com/company/${slug}`;
     const anySlug = fc.constantFrom(...slugs);
     const optional = <T>(value: fc.Arbitrary<T>) => fc.option(value, { freq: 2 });
-    const anyLead = fc.record({
-      id: fc.constant("lead"),
-      person: optional(
-        fc.record({
-          company: optional(fc.constantFrom(...names)),
-          companyId: optional(anySlug),
-          name: fc.constant("Robin Vale"),
-        }),
-      ),
-      personKey: fc.constantFrom("https://reddit.com/user/robin", ...slugs.map(pageOf)),
-      topSignal: fc
-        .record({
-          companyDomain: optional(anySlug.map((slug) => `${slug}.example`)),
-          companyName: optional(fc.constantFrom(...names)),
-          kind: fc.constantFrom("asking" as const, "hiring" as const, "job_change" as const),
-          parentUrl: optional(anySlug.map(pageOf)),
-        })
-        .map(signalOf),
-    });
+    const anyLead = fc
+      .record({
+        id: fc.constant("lead"),
+        person: optional(
+          fc
+            .record({
+              company: optional(fc.constantFrom(...names)),
+              companyId: optional(anySlug),
+              name: fc.constant("Robin Vale"),
+            })
+            .map(newPerson),
+        ),
+        personKey: fc.constantFrom("https://reddit.com/user/robin", ...slugs.map(pageOf)),
+        topSignal: fc
+          .record({
+            companyDomain: optional(anySlug.map((slug) => `${slug}.example`)),
+            companyName: optional(fc.constantFrom(...names)),
+            kind: fc.constantFrom("asking" as const, "hiring" as const, "job_change" as const),
+            parentUrl: optional(anySlug.map(pageOf)),
+          })
+          .map(signalOf),
+      })
+      .map((lead) => ({ ...NO_CONTACT, ...lead }));
     const stored = slugs.map((slug, index) =>
       company(slug, {
         domain: `${slug}.example`,

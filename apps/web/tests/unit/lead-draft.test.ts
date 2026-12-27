@@ -2,11 +2,12 @@ import type { LeadMessageDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import {
   leadRefreshMs,
+  openedForOf,
   openPurposeOf,
   type OpenRequest,
   shownDraft,
 } from "../../src/lib/lead-draft";
-import { leadDetailsFixture } from "../support/lead-preview-fixture";
+import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
 
 const MESSAGE: LeadMessageDto = {
   channel: "direct",
@@ -33,12 +34,33 @@ describe("openPurposeOf", () => {
   );
 });
 
+describe("openedForOf", () => {
+  const lead = leadDetailsFixture();
+  const found = contactFixture({ foundFrom: "added_details" });
+
+  it.each([
+    ["an email", { contact: contactFixture({ email: "robin@orbit.example" }) }],
+    ["another company", { company: "Nova" }],
+    ["a found person", { contact: found }],
+    ["another name", { name: "Kim Comet" }],
+  ])("tells the server again about %s", (_, change) => {
+    expect(openedForOf({ ...lead, ...change })).not.toBe(openedForOf(lead));
+  });
+
+  it("does not for what changes no message or company", () => {
+    const suggested = contactFixture({ suggestedProfileUrl: "https://x.com/robin_orbit" });
+
+    expect(openedForOf({ ...lead, contact: suggested })).toBe(openedForOf(lead));
+  });
+});
+
 describe("leadRefreshMs", () => {
   it("looks every 2 seconds while something is made for the reader, and every 15 before that", () => {
     const lead = leadDetailsFixture({ status: "contacted" });
 
     expect(leadRefreshMs(leadDetailsFixture({ draft: "drafting" }))).toBe(2000);
     expect(leadRefreshMs({ ...lead, companyLookup: "searching" })).toBe(2000);
+    expect(leadRefreshMs({ ...lead, contactSearch: "searching" })).toBe(2000);
     expect(leadRefreshMs(leadDetailsFixture({ status: "new" }))).toBe(15_000);
     expect(leadRefreshMs(lead)).toBe(false);
   });

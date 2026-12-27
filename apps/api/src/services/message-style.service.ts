@@ -26,8 +26,7 @@ import {
   type TemplateValues,
   templateValuesOf,
 } from "../engine/drafting/template-values.js";
-import { companiesOf } from "../engine/enrichment/company.js";
-import { leadTitleOf } from "../engine/lead-facts.js";
+import { leadTitleOf, shownCompaniesOf } from "../engine/lead-facts.js";
 import { messagesInUse } from "../engine/lead-messages.js";
 import { createTemplates } from "../engine/profile/message-templates.js";
 import { toLeadMessages } from "./lead.service.js";
@@ -102,7 +101,7 @@ async function previewLead(
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
   }
 
-  const companies = await companiesOf([lead]);
+  const companies = await shownCompaniesOf([lead]);
   const inUse = messagesInUse(lead, companies.get(lead.id), template);
 
   return {
@@ -122,7 +121,7 @@ export class MessageStyleService {
       senderNameOf(organizationId),
       repositories.lead.countByStatus(organizationId),
     ]);
-    const companies = await companiesOf(leads);
+    const companies = await shownCompaniesOf(leads);
     const values = leads.map((lead) => templateValuesOf(lead, companies.get(lead.id), senderName));
 
     return {
@@ -145,7 +144,7 @@ export class MessageStyleService {
       repositories.lead.listUnsent({ limit: checkedLeads, productId: product.id }),
       senderNameOf(organizationId),
     ]);
-    const companies = await companiesOf(leads);
+    const companies = await shownCompaniesOf(leads);
     const template: OwnTemplate = { product, senderName, subject, text };
     const written = leads.map((lead): WrittenLead => {
       const company = companies.get(lead.id);

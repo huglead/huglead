@@ -22,12 +22,22 @@ export function openPurposeOf(status: LeadStatus | undefined): OpenPurpose | nul
   return status === "ready" ? "message" : "company";
 }
 
+/** Whom messages and facts were made for, so somebody or something new is worth another opening. */
+export function openedForOf({
+  company,
+  contact: { email, foundFrom },
+  name,
+}: Pick<LeadDetailsDto, "company" | "contact" | "name">): string {
+  return JSON.stringify([company, email, foundFrom, name]);
+}
+
 export function leadRefreshMs({
   companyLookup,
+  contactSearch,
   draft,
   status,
-}: Pick<LeadDetailsDto, "companyLookup" | "draft" | "status">): number | false {
-  if (draft === "drafting" || companyLookup === "searching") {
+}: Pick<LeadDetailsDto, "companyLookup" | "contactSearch" | "draft" | "status">): number | false {
+  if (draft === "drafting" || [companyLookup, contactSearch].includes("searching")) {
     return RUNNING_REFRESH_MS;
   }
 

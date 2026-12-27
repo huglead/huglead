@@ -6,19 +6,26 @@ import { hostWithoutWww, isOnDomain } from "./host-name.util.js";
 const LINKEDIN_HOST = "linkedin.com";
 const LINKEDIN_PATH = /^\/(company|in)\/([^/]+)/i;
 const LINKEDIN_MEMBER_ID = /^AC[ow]AA/;
+const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
 const X_HOSTS: ReadonlySet<string> = new Set(["x.com", "twitter.com", "mobile.twitter.com"]);
 const X_HANDLE = /^\w{1,15}$/;
 const PUBLIC_HOST_END = /\.(?!(?:internal|local|localhost)$)(?:[a-z]{2,}|xn--[a-z\d-]+)$/;
 export const xOwnPages: ReadonlySet<string> = new Set([
+  "compose",
   "explore",
   "hashtag",
   "home",
   "i",
   "intent",
   "login",
+  "messages",
+  "notifications",
+  "privacy",
   "search",
+  "settings",
   "share",
   "signup",
+  "tos",
 ]);
 
 type LinkedinPage = "company" | "in";
@@ -29,7 +36,8 @@ export type CompanyAddress =
   | { type: "unusable" };
 
 function parseAddress(text: string): URL | null {
-  return URL.parse(text.includes("://") ? text : `https://${text}`);
+  const url = URL.parse(text.includes("://") ? text : `https://${text}`);
+  return url !== null && WEB_PROTOCOLS.has(url.protocol) ? url : null;
 }
 
 export function publicHostName(text: string): string | null {

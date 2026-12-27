@@ -22,6 +22,7 @@ describe("own accounts", () => {
     ["https://linkedin.com/company/", null],
     ["acme", null],
     ["http://", null],
+    ["ftp://linkedin.com/company/acme", null],
   ])("reads the company page %j", (text, expected) => {
     expect(linkedinCompanyUrl(text)).toBe(expected);
   });
@@ -40,6 +41,9 @@ describe("own accounts", () => {
     ["https://x.com/acme/status/1", "acme"],
     ["www.twitter.com/@acme", "acme"],
     ["https://x.com/home", null],
+    ["https://x.com/messages/1", null],
+    ["https://x.com/settings/profile", null],
+    ["ftp://x.com/acme", null],
     ["search", null],
     ["https://x.com", null],
     ["https://acme.example/acme", null],
@@ -117,6 +121,7 @@ describe("companyAddress", () => {
     "https://localhost:3000",
     "http://",
     "https://203.0.113.10/acme",
+    "ftp://acme.example",
     "https://two words.example",
     "robin@rival.example",
   ])("knows that %j is an address of no company", (text) => {

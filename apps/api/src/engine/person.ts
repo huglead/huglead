@@ -242,6 +242,17 @@ export async function removePerson(profileUrl: string): Promise<PersonRecords> {
   return deleted;
 }
 
+/** Finishes a removal that began while the profile was being looked up. */
+export async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
+  const isRemoved = (await removedProfilesOf([profileUrl])).size > 0;
+
+  if (isRemoved) {
+    await removePerson(profileUrl);
+  }
+
+  return isRemoved;
+}
+
 export async function removedAuthorsOf(signals: readonly LinkedAuthor[]): Promise<Set<string>> {
   const authors = signals.map(authorLinksOf);
   const removed = await removedProfilesOf(authors.flat());

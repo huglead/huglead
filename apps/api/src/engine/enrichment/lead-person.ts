@@ -1,4 +1,5 @@
 import {
+  type ContactCheck,
   foundLeadStatuses,
   type LeadWithContext,
   type Person,
@@ -9,6 +10,7 @@ import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
 import {
+  isCompanyKey,
   isReadableLinkedIn,
   isXPerson,
   profileHash,
@@ -20,7 +22,9 @@ import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
-import { companyDomainOf, type ProfileAnswer } from "./lead-profile.js";
+import { companiesOf, knownCompanyOf } from "./company.js";
+import { cluesHash, profileCluesOf, typedCluesOf } from "./contact-clues.js";
+import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
 import {
   type FoundPerson,
@@ -32,8 +36,13 @@ import {
 
 export type LookupOutcome = "linked" | "paid_by_another_lead" | "removed";
 
-interface PersonFacts {
+interface ProfileLookup {
   answer: ProfileAnswer;
+  /** Left out when nobody was asked about a contact. */
+  check?: ContactCheck;
+}
+
+interface PersonFacts extends ProfileLookup {
   headline: string | null;
 }
 
@@ -65,24 +74,55 @@ function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
   return isRecent(enrichedAt ?? createdAt);
 }
 
-async function linkTo({ id: leadId }: LeadWithContext, { id: personId }: Person): Promise<void> {
-  await repositories.lead.updateIfStatus(leadId, foundLeadStatuses, { personId });
+/** A company gets nobody from a search when somebody else was added to it meanwhile. */
+async function linkTo(lead: LeadWithContext, { id: personId }: Person): Promise<void> {
+  const { contactPersonId, id, personKey } = lead;
+  const asSearched = { ...typedCluesOf(lead), contactPersonId };
+
+  await repositories.lead.updateIfContactUnchanged(
+    { id, statuses: foundLeadStatuses, ...(isCompanyKey(personKey) && asSearched) },
+    { personId },
+  );
 }
 
-async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise<ProfileAnswer> {
-  const clues = { leadId: lead.id, productId: lead.productId, profileUrl };
+async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise<ProfileLookup> {
+  const { id: leadId, productId } = lead;
 
   if (currentUnpaidRun() === undefined) {
-    return lookUpPaidProfile(clues);
+    const { domain, name } = knownCompanyOf(lead);
+    const employer = { domain, name };
+    return { answer: await lookUpPaidProfile({ employer, leadId, productId, profileUrl }) };
   }
 
-  const companyDomain = companyDomainOf(lead);
-  return (await lookUpPerson({ companyDomain, profileUrl }, usageRecorder(clues))) ?? "no_match";
+  const [companies, person] = await Promise.all([
+    companiesOf([lead]),
+    repositories.person.findByProfileUrl(profileUrl),
+  ]);
+  const clues = profileCluesOf(lead, { person, profileUrl }, companies.get(leadId));
+
+  if (clues === null) {
+    return { answer: "no_match" };
+  }
+
+  const found = await lookUpPerson(clues, usageRecorder({ leadId, productId }));
+
+  return {
+    answer: found ?? "no_match",
+    check: {
+      contactCheckedAt: new Date(),
+      contactClues: cluesHash(clues),
+      contactMatched: found !== null,
+    },
+  };
 }
 
-async function employerIdOf(
-  { company, companyDomain, companyLinkedinUrl }: FoundPerson,
-  current: Person | null,
+export async function employerIdOf(
+  {
+    company,
+    companyDomain,
+    companyLinkedinUrl,
+  }: Pick<FoundPerson, "company" | "companyDomain" | "companyLinkedinUrl">,
+  current: Pick<Person, "company" | "companyId"> | null,
 ): Promise<string | null | undefined> {
   if (companyDomain !== null) {
     return (await repositories.company.findOrCreate({ domain: companyDomain })).id;
@@ -99,7 +139,7 @@ async function employerIdOf(
   return company === null ? undefined : null;
 }
 
-function addressesOf(
+export function addressesOf(
   profileUrl: string,
   { profileUrls }: FoundPerson,
 ): Pick<PersonData, "linkedinUrl" | "xUrl"> {
@@ -120,7 +160,7 @@ function authorOf({ topSignal }: LeadWithContext): PersonDetails {
 async function savePerson(
   lead: LeadWithContext,
   profileUrl: string,
-  { answer, headline }: PersonFacts,
+  { answer, check, headline }: PersonFacts,
 ): Promise<SavedPerson> {
   const isFound = typeof answer !== "string";
   const found = isFound ? answer : NOTHING_FOUND;
@@ -131,9 +171,9 @@ async function savePerson(
 
   const person = await repositories.person.upsert(profileUrl, {
     ...addressesOf(profileUrl, found),
+    ...check,
     company: companyId === undefined ? known.company : found.company,
     companyId,
-    contactCheckedAt: currentUnpaidRun() === undefined ? undefined : now,
     email: found.email ?? known.email,
     enrichedAt: answer === "not_asked" ? null : now,
     headline: headline ?? undefined,
@@ -148,8 +188,8 @@ async function savePerson(
 export async function storePerson(
   lead: LeadWithContext,
   profileUrl: string,
-  answer: ProfileAnswer,
-): Promise<void> {
+  { answer, check }: ProfileLookup,
+): Promise<Person> {
   const { previewTimeoutMs, timeoutMs: usualTimeoutMs } = engineConstants.pictures;
   const timeoutMs = currentUnpaidRun() === undefined ? usualTimeoutMs : previewTimeoutMs;
   const { avatarUrl, companyLogoUrl, headline } =
@@ -157,6 +197,7 @@ export async function storePerson(
   const { topSignal } = lead;
   const { isNew, person } = await savePerson(lead, profileUrl, {
     answer,
+    check,
     headline: await resolvedBio(
       headline ?? topSignal?.authorHeadline,
       shortLinkResolver(timeoutMs),
@@ -171,6 +212,20 @@ export async function storePerson(
     copyLogo(person.companyId, [companyLogoUrl], timeoutMs),
   ]);
   await linkTo(lead, person);
+
+  return person;
+}
+
+/** Gives a lead the stored person behind its profile, without asking anyone about them. */
+export async function ensurePerson(lead: LeadWithContext, profileUrl: string): Promise<Person> {
+  const stored = await repositories.person.findByProfileUrl(profileUrl);
+
+  if (stored === null) {
+    return storePerson(lead, profileUrl, { answer: "not_asked" });
+  }
+
+  await linkTo(lead, stored);
+  return stored;
 }
 
 async function linkKnown(lead: LeadWithContext, profileUrl: string): Promise<void> {
@@ -197,7 +252,8 @@ async function refreshPerson(lead: LeadWithContext, profileUrl: string): Promise
     return "linked";
   }
 
-  const answer = await lookUpProfile(lead, profileUrl);
+  const lookup = await lookUpProfile(lead, profileUrl);
+  const { answer } = lookup;
   const profileUrls = typeof answer === "string" ? [] : answer.profileUrls;
 
   if ((await removedProfilesOf(profileUrls)).size > 0) {
@@ -205,7 +261,7 @@ async function refreshPerson(lead: LeadWithContext, profileUrl: string): Promise
     return "removed";
   }
 
-  await storePerson(lead, profileUrl, answer);
+  await storePerson(lead, profileUrl, lookup);
   return "linked";
 }
 

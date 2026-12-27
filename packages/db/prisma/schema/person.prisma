@@ -13,11 +13,14 @@ model Person {
   avatarUrl        String?
   enrichedAt       DateTime?
   contactCheckedAt DateTime?
+  contactMatched   Boolean?
+  contactClues     String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  employer Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  leads    Lead[]
+  employer  Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  leads     Lead[]   @relation("LeadPerson")
+  contactOf Lead[]   @relation("LeadContactPerson")
 
   @@index([companyId])
   @@index([linkedinUrl])

@@ -1,6 +1,5 @@
 "use client";
 
-import { queryKeys } from "@huglead/shared/constants";
 import type {
   LeadDetailsDto,
   MarkLeadSentBody,
@@ -8,9 +7,9 @@ import type {
   SettableLeadStatus,
 } from "@huglead/shared/dtos";
 import type { ButtonStatus } from "@huglead/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
+import { useLeadMutation } from "./useLeadMutation";
 
 export interface LeadRef {
   leadId: string;
@@ -35,10 +34,8 @@ const FAILURES: Record<LeadChange["type"], string> = {
 
 export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
   const apiClient = useApiClient();
-  const queryClient = useQueryClient();
   const lead = apiClient.api.organizations[":organizationId"].leads[":leadId"];
   const param = { leadId, organizationId };
-  const listsKey = queryKeys.leadLists(organizationId);
 
   const request = async (change: LeadChange) => {
     switch (change.type) {
@@ -55,23 +52,14 @@ export function useChangeLead({ leadId, onChanged, organizationId }: LeadRef) {
     }
   };
 
-  const mutation = useMutation<LeadDetailsDto, Error, LeadChange>({
+  const mutation = useLeadMutation<LeadChange>({
+    leadId,
     mutationFn: async (change) => {
       const body = await unwrapJson(() => request(change), FAILURES[change.type]);
       return body.data;
     },
-    mutationKey: listsKey,
-    onMutate: async () => queryClient.cancelQueries({ queryKey: listsKey }),
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey: listsKey }) === 1) {
-        void queryClient.invalidateQueries({ queryKey: listsKey });
-      }
-    },
-    onSuccess: (changed) => {
-      queryClient.setQueryData(queryKeys.lead(organizationId, leadId), changed);
-      onChanged(changed);
-    },
-    scope: { id: `lead:${leadId}` },
+    onChanged,
+    organizationId,
   });
 
   return {

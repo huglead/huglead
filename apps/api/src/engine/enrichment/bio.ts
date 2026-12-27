@@ -1,3 +1,4 @@
+import { personProfileAt, type PersonProfile } from "@huglead/shared/utils";
 import { reportError } from "../../lib/error-reporting.js";
 import { firstRedirectOf } from "../../lib/web/public-fetch.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
@@ -9,6 +10,9 @@ const LINK = /(?<!\w)(?:https?:\/\/(?:www\.)?|www\.)(\S+)/gi;
 const LAST_SLASH = /\/(?=[)\],.;:!?'"\u2026]*$)/;
 const WHITESPACE = /\s+/g;
 
+const PROFILE_ADDRESS =
+  /(?<![\w.@/-])(?:https?:\/\/)?(?:(?:[a-z]{2,3}|mobile)\.)?(?:linkedin\.com\/in\/[\p{L}\p{M}\p{N}%_-]+|(?:twitter|x)\.com\/@?\w{1,15}(?!\w))/giu;
+
 export type ResolveLink = (shortLink: string) => Promise<string | null>;
 
 export function plainBio(text: string | null | undefined): string | null {
@@ -18,6 +22,13 @@ export function plainBio(text: string | null | undefined): string | null {
     .replace(WHITESPACE, " ");
 
   return cleanUntrustedField(plain);
+}
+
+/** The profiles a person names in their own bio. */
+export function profilesInBio(text: string | null | undefined): PersonProfile[] {
+  return ((text ?? "").match(PROFILE_ADDRESS) ?? []).flatMap(
+    (address) => personProfileAt(address) ?? [],
+  );
 }
 
 export async function resolvedBio(

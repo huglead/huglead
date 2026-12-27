@@ -2,7 +2,6 @@ import {
   CampaignGoal,
   type Lead,
   MessageChannel,
-  type Person,
   type Product,
   type Signal,
   type SignalGradeWithSignal,
@@ -10,6 +9,7 @@ import {
 import * as z from "zod";
 import { engineConstants } from "../constants.js";
 import { EVENT_KINDS, hasNoWordsOfNeed } from "../grading/lead-score.js";
+import { authorOf, type ContactLead, shownPersonOf } from "../lead-facts.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { completeStructured } from "../vendors/openrouter.js";
@@ -25,7 +25,6 @@ import {
 
 export type RefusalReason = MessageProblem | "invalid_response";
 
-type WriterPerson = Pick<Person, "company" | "name" | "role">;
 type WriterPost = Pick<
   Signal,
   | "authorHeadline"
@@ -40,7 +39,7 @@ type WriterPost = Pick<
 
 export interface WriterDraft {
   grade: Pick<SignalGradeWithSignal, "intent" | "kind" | "whyNow"> | undefined;
-  lead: { person: WriterPerson | null; topSignal: WriterPost | null };
+  lead: ContactLead & { topSignal: WriterPost | null };
   product: Pick<
     Product,
     "campaignGoal" | "description" | "keyFeatures" | "name" | "offer" | "voice"
@@ -176,7 +175,8 @@ function founderTemplate(template: MessageTask["template"]): MessageRules["templ
 }
 
 function writerInput(draft: WriterDraft, pending: readonly PendingMessage[]): string {
-  const { person, topSignal } = draft.lead;
+  const author = authorOf(draft.lead);
+  const person = shownPersonOf(draft.lead);
   const { campaignGoal, description, keyFeatures, name, offer, voice } = draft.product;
 
   return JSON.stringify({
@@ -189,10 +189,10 @@ function writerInput(draft: WriterDraft, pending: readonly PendingMessage[]): st
       goal: campaignGoal ?? CampaignGoal.conversations,
     },
     person: {
-      untrusted_name: person?.name ?? topSignal?.authorName ?? null,
-      untrusted_role: person?.role ?? null,
-      untrusted_company: person?.company ?? topSignal?.companyName ?? null,
-      untrusted_headline: topSignal?.authorHeadline ?? null,
+      untrusted_name: person.name ?? author?.authorName ?? null,
+      untrusted_role: person.role,
+      untrusted_company: person.company ?? author?.companyName ?? null,
+      untrusted_headline: author?.authorHeadline ?? null,
     },
     post: describePost(draft),
     channels: pending.map(({ channel, maxLength, problems, template }) => {

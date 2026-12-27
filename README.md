@@ -33,7 +33,7 @@ cp apps/web/.env.example apps/web/.env
 
 The comments in each `.env.example` explain what each key does. To try billing, email or Google sign-in locally, fill in sandbox or test credentials. Each `./dx.sh` run appends any key a newer `.env.example` adds and never touches existing lines. `scripts/sync-env.sh` runs the same check by hand. Rerun `db:migrate:dev` after pulling new migrations.
 
-To see the leads page with data, run `./dx.sh bun run --cwd apps/api seed:leads <organization slug>`. It adds 32 invented leads to that organization in the local database, with photos when `apps/api/.env` has real R2 keys.
+To see the leads page with data, run `./dx.sh bun run --cwd apps/api seed:leads <organization slug>`. It adds 34 invented leads to that organization in the local database, with photos when `apps/api/.env` has real R2 keys.
 
 Codex's default sign-in works only against production: chatgpt.com refuses the request the local api makes for Codex's client metadata.
 
@@ -155,7 +155,7 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 
 ## Removing a person
 
-The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, their posts, their person record and their stored profile picture. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
+The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, also where a member typed the link or a contact search found the person. It deletes their posts, their person record and their stored profile picture. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
 
 LinkedIn gives one person two links: their public name and their member ID. When a stored post or a profile lookup shows both, the script removes them together, and it finds the person by either one. The same goes for the X profile stored with a person. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
 

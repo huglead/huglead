@@ -1,18 +1,24 @@
-import type { LeadHeadDto } from "@huglead/shared/dtos";
+import type { LeadDetailsDto, LeadHeadDto } from "@huglead/shared/dtos";
 import { ActionHint, cn, Heading, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { aiScoreLabel, aiScoreLevel } from "../../lib/ai-score";
 import { leadPosition, missingPositionAndCompany } from "../../lib/lead-position";
 import { HumanDate } from "../HumanDate";
 import { OrganizationTile } from "../OrganizationTile";
+import { EditableLine } from "./EditableLine";
+import { LeadContact } from "./LeadContact";
 import { LeadFlames } from "./LeadFlames";
 import { LeadPhoto } from "./LeadPhoto";
 import { LeadStatusMenu } from "./LeadStatusMenu";
 
 interface LeadPanelHeaderProps {
   changeLead: ChangeLead;
+  /** Undefined while it loads. */
+  details: LeadDetailsDto | undefined;
+  /** What the list knows already, until the details are there. */
   lead: LeadHeadDto | undefined;
   onPickStatus: (leadId: string) => void;
+  organizationId: string;
   titleId: string;
 }
 
@@ -50,10 +56,13 @@ function AiScoreText({ score }: Readonly<{ score: number }>) {
 
 export function LeadPanelHeader({
   changeLead,
+  details,
   lead,
   onPickStatus,
+  organizationId,
   titleId,
 }: Readonly<LeadPanelHeaderProps>) {
+  const name = lead?.name ?? "Lead";
   const position = lead === undefined ? null : leadPosition(lead);
 
   return (
@@ -72,21 +81,42 @@ export function LeadPanelHeader({
           <PanelPhoto lead={lead} />
         )}
         <div className="min-w-0 flex-1">
-          <Heading className="pr-24 text-lead/6 wrap-anywhere" id={titleId} level={2}>
-            {lead?.name ?? "Lead"}
-          </Heading>
+          <EditableLine
+            className="pr-24 *:[button]:-mt-0.5"
+            field="name"
+            inputClassName="pr-24"
+            lead={details}
+            organizationId={organizationId}
+            whileEditing={
+              <Heading className="sr-only" id={titleId} level={2}>
+                {name}
+              </Heading>
+            }
+          >
+            <Heading className="min-w-0 text-lead/6 wrap-anywhere" id={titleId} level={2}>
+              {name}
+            </Heading>
+          </EditableLine>
           {lead === undefined ? null : (
-            <Text
-              className={cn(
-                "mt-0.5 wrap-anywhere",
-                position === null ? "text-fg-muted" : "text-fg-soft",
-              )}
-            >
-              {position ?? missingPositionAndCompany(lead)}
-            </Text>
+            <div className="mt-0.5">
+              <EditableLine field="position" lead={details} organizationId={organizationId}>
+                <Text
+                  className={cn(
+                    "min-w-0 wrap-anywhere",
+                    position === null ? "text-fg-muted" : "text-fg-soft",
+                  )}
+                >
+                  {position ?? missingPositionAndCompany(lead)}
+                </Text>
+              </EditableLine>
+            </div>
           )}
         </div>
       </header>
+
+      {details === undefined ? null : (
+        <LeadContact lead={details} organizationId={organizationId} />
+      )}
 
       <div
         className={cn(

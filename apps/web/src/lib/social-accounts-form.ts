@@ -3,36 +3,15 @@ import { confirmedAccounts, type SocialAccounts } from "@huglead/shared/utils";
 import { ownAccountSchemas, type UpdateProductBody } from "@huglead/shared/validators";
 import * as z from "zod";
 import { pickFields } from "./changed-fields";
+import { optionalSchema } from "./optional-schema";
 
 const nameList = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
 
-type AccountSchema = z.ZodType<string, string>;
-
-function optionalAccountSchema(schema: AccountSchema) {
-  return z
-    .string()
-    .trim()
-    .transform((text, context) => {
-      if (text === "") {
-        return null;
-      }
-
-      const account = schema.safeParse(text);
-
-      if (account.success) {
-        return account.data;
-      }
-
-      context.addIssue({ code: "custom", message: account.error.issues[0]?.message });
-      return z.NEVER;
-    });
-}
-
 export const SocialAccountsFormSchema = z.object({
-  companyLinkedinUrl: optionalAccountSchema(ownAccountSchemas.companyLinkedinUrl),
-  companyXHandle: optionalAccountSchema(ownAccountSchemas.companyXHandle),
-  personalLinkedinUrl: optionalAccountSchema(ownAccountSchemas.personalLinkedinUrl),
-  personalXHandle: optionalAccountSchema(ownAccountSchemas.personalXHandle),
+  companyLinkedinUrl: optionalSchema(ownAccountSchemas.companyLinkedinUrl),
+  companyXHandle: optionalSchema(ownAccountSchemas.companyXHandle),
+  personalLinkedinUrl: optionalSchema(ownAccountSchemas.personalLinkedinUrl),
+  personalXHandle: optionalSchema(ownAccountSchemas.personalXHandle),
 });
 
 export type SocialAccountsFormValues = z.input<typeof SocialAccountsFormSchema>;

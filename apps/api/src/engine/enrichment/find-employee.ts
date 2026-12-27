@@ -1,7 +1,7 @@
 import { type LeadWithContext, repositories } from "@huglead/db";
 import { textTerms } from "../fingerprint.js";
-import { removedProfilesOf } from "../person.js";
-import { usageRecorder } from "../usage.js";
+import { profileHash, removedProfilesOf } from "../person.js";
+import type { RecordUsage } from "../usage.js";
 import { type EmployeeResult, searchEmployees } from "./people.js";
 
 interface ReachableEmployee extends EmployeeResult {
@@ -31,27 +31,31 @@ export function bestEmployee<T extends Pick<EmployeeResult, "details" | "isFound
   return best?.employee;
 }
 
-async function listReachable(employees: readonly EmployeeResult[]): Promise<ReachableEmployee[]> {
+async function listReachable(
+  employees: readonly EmployeeResult[],
+  contactRejected: readonly string[],
+): Promise<ReachableEmployee[]> {
   const removed = await removedProfilesOf(employees.flatMap(({ profileUrls }) => profileUrls));
+  const isLeftOut = (url: string) => removed.has(url) || contactRejected.includes(profileHash(url));
 
   return employees.flatMap((employee) => {
     const { profileUrls } = employee;
     const profileUrl =
       profileUrls.find((url) => url.startsWith(LINKEDIN_PROFILE)) ?? profileUrls[0];
 
-    return profileUrl === undefined || profileUrls.some((url) => removed.has(url))
+    return profileUrl === undefined || profileUrls.some(isLeftOut)
       ? []
       : [{ ...employee, profileUrl }];
   });
 }
 
 export async function findEmployee(
-  { id: leadId, productId }: LeadWithContext,
+  { contactRejected, productId }: Pick<LeadWithContext, "contactRejected" | "productId">,
   companyDomain: string,
+  recordUsage: RecordUsage,
 ): Promise<string | null> {
-  const employees = await listReachable(
-    await searchEmployees(companyDomain, usageRecorder({ leadId, productId })),
-  );
+  const results = await searchEmployees(companyDomain, recordUsage);
+  const employees = await listReachable(results, contactRejected);
   const product = await repositories.product.findById(productId);
   const best = product === null ? undefined : bestEmployee(employees, product.icp);
 

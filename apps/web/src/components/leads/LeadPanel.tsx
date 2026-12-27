@@ -106,14 +106,16 @@ function OpenLeadContent({
   titleId,
 }: Readonly<OpenLeadContentProps>) {
   const changeLead = useChangeLead({ leadId, onChanged, organizationId });
-  const openLead = useOpenLead({ leadId, organizationId, status: lead?.status });
+  const openLead = useOpenLead({ lead, leadId, organizationId });
 
   return (
     <>
       <LeadPanelHeader
         changeLead={changeLead}
+        details={isMissing(error) ? undefined : lead}
         lead={lead ?? summary}
         onPickStatus={onPickStatus}
+        organizationId={organizationId}
         titleId={titleId}
       />
 
@@ -124,8 +126,8 @@ function OpenLeadContent({
           <LeadWhy lead={lead} />
           <LeadMessages changeLead={changeLead} lead={lead} openLead={openLead} />
           <LeadSignals lead={lead} />
-          <LeadCompany lead={lead} />
-          <LeadFacts lead={lead} />
+          <LeadCompany lead={lead} organizationId={organizationId} />
+          <LeadFacts lead={lead} organizationId={organizationId} />
           <LeadDecision changeLead={changeLead} lead={lead} />
         </>
       )}

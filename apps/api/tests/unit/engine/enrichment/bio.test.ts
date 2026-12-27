@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { plainBio, resolvedBio } from "../../../../src/engine/enrichment/bio.js";
+import { plainBio, profilesInBio, resolvedBio } from "../../../../src/engine/enrichment/bio.js";
 
 const TARGETS: Record<string, string | null> = {
   "https://t.co/seven": "https://www.sevenhillshq.com/",
@@ -69,5 +69,28 @@ describe("plainBio", () => {
         expect(plainBio(bio) ?? "").toBe(bio);
       }),
     );
+  });
+});
+
+describe("profilesInBio", () => {
+  const LINKEDIN = { network: "linkedin", url: "https://linkedin.com/in/robin-orbit" };
+  const X = { network: "x", url: "https://x.com/robin_orbit" };
+
+  it.each([
+    ["Studio owner. https://www.linkedin.com/in/Robin-Orbit/", [LINKEDIN]],
+    ["(linkedin.com/in/robin-orbit), and x.com/robin_orbit.", [LINKEDIN, X]],
+    ["Follow https://twitter.com/robin_orbit!", [X]],
+    ["https://linkedin.com/in/robin-orbit?utm=bio", [LINKEDIN]],
+    ["uk.linkedin.com/in/robin-orbit", [LINKEDIN]],
+    ["Team page: linkedin.com/company/orbit", []],
+    ["Write to robin@x.com/robin_orbit", []],
+    ["notlinkedin.com/in/robin-orbit or best.x.com.example/robin", []],
+    ["Runs xx.com/robin_orbit", []],
+    ["https://x.com/home and https://x.com/i/lists/1", []],
+    ["@robin_orbit on X, robin-orbit on LinkedIn", []],
+    ["", []],
+    [null, []],
+  ])("reads the profiles that %j names, and guesses none", (bio, profiles) => {
+    expect(profilesInBio(bio)).toEqual(profiles);
   });
 });

@@ -1,37 +1,50 @@
 model Lead {
-  id               String          @id @default(uuid())
-  organizationId   String
-  productId        String
-  personKey        String
-  personId         String?
-  topSignalId      String?
-  topScore         Int
-  status           LeadStatus      @default(new)
-  statusChangedAt  DateTime        @default(now())
-  messages         Json
-  channel          MessageChannel?
-  channelReason    String?
-  sentChannel      MessageChannel?
-  sentText         String?
-  rejectionReason  String?
-  rejectionCode    String?
-  draftRequestedAt DateTime?
-  draftFailedAt    DateTime?
-  lookupEndedAt    DateTime?
-  contactKey       String?
-  companyKey       String?
-  searchKey        String?
-  keysAt           DateTime?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id                 String          @id @default(uuid())
+  organizationId     String
+  productId          String
+  personKey          String
+  personId           String?
+  topSignalId        String?
+  topScore           Int
+  status             LeadStatus      @default(new)
+  statusChangedAt    DateTime        @default(now())
+  messages           Json
+  channel            MessageChannel?
+  channelReason      String?
+  sentChannel        MessageChannel?
+  sentText           String?
+  rejectionReason    String?
+  rejectionCode      String?
+  draftRequestedAt   DateTime?
+  draftFailedAt      DateTime?
+  lookupEndedAt      DateTime?
+  contactKey         String?
+  companyKey         String?
+  searchKey          String?
+  keysAt             DateTime?
+  contactPersonId    String?
+  editedName         String?
+  editedPosition     String?
+  editedCompany      String?
+  editedEmail        String?
+  editedLinkedinUrl  String?
+  editedXUrl         String?
+  contactRequestedAt DateTime?
+  contactSearchedAt  DateTime?
+  contactSearches    Json            @default("{}")
+  contactFailedAt    DateTime?
+  contactRejected    Json            @default("[]")
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  person       Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
-  product      Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  topSignal    Signal?         @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
-  events       LeadEvent[]
-  grades       SignalGrade[]
-  usage        ProviderUsage[]
+  person        Person?         @relation("LeadPerson", fields: [personId], references: [id], onDelete: SetNull)
+  contactPerson Person?         @relation("LeadContactPerson", fields: [contactPersonId], references: [id], onDelete: SetNull)
+  product       Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  organization  Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  topSignal     Signal?         @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
+  events        LeadEvent[]
+  grades        SignalGrade[]
+  usage         ProviderUsage[]
 
   @@unique([productId, personKey])
   @@index([organizationId, createdAt])
@@ -39,6 +52,9 @@ model Lead {
   @@index([organizationId, contactKey])
   @@index([organizationId, companyKey])
   @@index([personId])
+  @@index([contactPersonId])
+  @@index([editedLinkedinUrl])
+  @@index([editedXUrl])
   @@index([personKey])
   @@index([topSignalId])
   @@map("lead")

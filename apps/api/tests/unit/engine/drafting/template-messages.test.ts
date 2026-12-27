@@ -8,6 +8,7 @@ import {
   type TemplateLead,
   templateValuesOf,
 } from "../../../../src/engine/drafting/template-values.js";
+import { newPerson, NO_CONTACT } from "../../../helpers/people.js";
 
 const PROFILE = "https://linkedin.com/in/robin-vale";
 const POST = "https://www.linkedin.com/posts/robin-1";
@@ -23,18 +24,8 @@ interface LeadParts {
 
 function leadWith({ person = null, personKey = PROFILE, signal = {} }: LeadParts): TemplateLead {
   return {
-    person:
-      person === null
-        ? null
-        : {
-            company: null,
-            companyId: null,
-            email: null,
-            name: null,
-            profileUrl: PROFILE,
-            role: null,
-            ...person,
-          },
+    ...NO_CONTACT,
+    person: person === null ? null : newPerson({ profileUrl: PROFILE, ...person }),
     personKey,
     topSignal:
       signal === null

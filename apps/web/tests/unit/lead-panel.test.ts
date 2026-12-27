@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { httpStatus } from "@huglead/shared/constants";
+import { errors, httpStatus } from "@huglead/shared/constants";
 import type {
   LeadCompanyDto,
   LeadDetailsDto,
@@ -12,14 +12,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadPanel } from "../../src/components/leads/LeadPanel";
 import { NO_NEIGHBOURS, type LeadNeighbours } from "../../src/lib/lead-neighbours";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
-import { buttonNamed, click, mount, unmountAll } from "../support/dom";
-import { leadDetailsFixture } from "../support/lead-preview-fixture";
+import {
+  buttonNamed,
+  click,
+  inputNamed,
+  labelledInput,
+  mount,
+  press,
+  typeInto,
+  unmountAll,
+} from "../support/dom";
+import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
 import { ORGANIZATION_ID } from "../support/product-api";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
+/** Long enough for an answer to be shown, and too short for anything else. */
+const ANSWERED_MS = 20;
 const STAYED_MS = 600;
 const DRAFTING_REFRESH_MS = 2000;
 const LOOKUP_REFRESH_MS = 15_000;
@@ -40,7 +51,14 @@ const COMPANY: LeadCompanyDto = {
 
 type Answer = (leadId?: string) => LeadDetailsDto | null | Promise<LeadDetailsDto>;
 
-let answers: Record<"GET" | "opened" | "rejection" | "sent", Answer>;
+interface ContactCall {
+  body: unknown;
+  method: string | undefined;
+}
+
+let answers: Record<"contact" | "contact-lookup" | "GET" | "opened" | "rejection" | "sent", Answer>;
+let contactCalls: ContactCall[];
+let refusal: { code: string; status: number } | null;
 let isListed: boolean;
 let opened: { body: unknown; leadId: string | undefined }[];
 let step: (leadId: string) => void;
@@ -72,6 +90,10 @@ function Panel() {
   });
 }
 
+function isAction(action: string | undefined): action is Exclude<keyof typeof answers, "GET"> {
+  return action !== undefined && action !== "" && action in answers;
+}
+
 const answerCall: typeof fetch = async (input, init) => {
   const { pathname } = new URL(input instanceof Request ? input.url : input);
   const [, leadId, action] =
@@ -84,8 +106,17 @@ const answerCall: typeof fetch = async (input, init) => {
     opened.push({ body: JSON.parse(String(init?.body)), leadId });
   }
 
-  const isAction = action === "opened" || action === "rejection" || action === "sent";
-  const data = await answers[isAction ? action : "GET"](leadId);
+  if (action === "contact" || action === "contact-lookup") {
+    const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    contactCalls.push({ body, method: init?.method });
+
+    if (refusal !== null) {
+      const { code, status } = refusal;
+      return Response.json({ message: code, success: false }, { status });
+    }
+  }
+
+  const data = await answers[isAction(action) ? action : "GET"](leadId);
 
   return data === null
     ? Response.json({ error: "Internal error", success: false }, { status: httpStatus.BAD_GATEWAY })
@@ -114,9 +145,13 @@ async function openPanel(): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   isListed = true;
+  contactCalls = [];
   opened = [];
+  refusal = null;
   const drafting = leadDetailsFixture({ draft: "drafting" });
   answers = {
+    contact: () => leadDetailsFixture(),
+    "contact-lookup": () => leadDetailsFixture({ contactSearch: "searching", id: LEAD_ID }),
     GET: () => leadDetailsFixture(),
     opened: () => drafting,
     rejection: () => leadDetailsFixture({ status: "rejected" }),
@@ -427,5 +462,268 @@ describe("the company of a lead", () => {
     await openPanel();
 
     expect(shownText().match(/No [a-z ]+ found/gu)).toEqual(["No position or company found"]);
+  });
+});
+
+describe("the contact details of a lead", () => {
+  const NOTHING_TYPED = contactFixture().edited;
+  const EMAIL = "robin@orbit.example";
+  const FROM_REDDIT: Partial<LeadDetailsDto> = {
+    contact: contactFixture({ canTypeCompany: true }),
+    contactSearch: "needs_details",
+    name: "late_payer_7",
+    profiles: {
+      linkedin: null,
+      reddit: { url: "https://www.reddit.com/user/late_payer_7", username: "late_payer_7" },
+      x: null,
+    },
+  };
+
+  function shownLead(lead: Partial<LeadDetailsDto>): LeadDetailsDto {
+    return leadDetailsFixture({ draft: "limit_reached", id: LEAD_ID, ...lead });
+  }
+
+  function serve(lead: Partial<LeadDetailsDto>): LeadDetailsDto {
+    const served = shownLead(lead);
+    answers.GET = () => served;
+    answers.opened = () => served;
+
+    return served;
+  }
+
+  function submit(input: HTMLInputElement): Promise<unknown> {
+    return act(async () => {
+      input.form?.requestSubmit();
+      await vi.advanceTimersByTimeAsync(ANSWERED_MS);
+    });
+  }
+
+  it("changes a name in its place, and gives the keyboard back to the pencil", async () => {
+    serve({});
+    answers.contact = () =>
+      shownLead({
+        contact: contactFixture({ edited: { ...NOTHING_TYPED, name: "Robin Quill" } }),
+        name: "Robin Quill",
+      });
+    await openPanel();
+
+    click(buttonNamed("Edit name"));
+    const input = inputNamed("Name");
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("Robin Orbit");
+    typeInto(input, "Robin Quill");
+    await submit(input);
+
+    expect(contactCalls).toEqual([{ body: { name: "Robin Quill" }, method: "PATCH" }]);
+    expect(document.querySelector("h2")?.textContent).toBe("Robin Quill");
+    expect(document.activeElement).toBe(buttonNamed("Edit name"));
+
+    click(buttonNamed("Edit name"));
+    click(buttonNamed("Reset"));
+    await pass(ANSWERED_MS);
+    expect(contactCalls.at(-1)).toEqual({ body: { name: null }, method: "PATCH" });
+  });
+
+  it("closes only the editor on Escape, and sends nothing for a value that stays the same", async () => {
+    serve({});
+    await openPanel();
+
+    click(buttonNamed("Edit position"));
+    typeInto(inputNamed("Position"), "Owner");
+    press("Escape");
+    expect(document.activeElement).toBe(buttonNamed("Edit position"));
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+
+    click(buttonNamed("Edit position"));
+    await submit(inputNamed("Position"));
+    expect(document.activeElement).toBe(buttonNamed("Edit position"));
+    expect(contactCalls).toEqual([]);
+  });
+
+  it("keeps a wrong profile in the field with an example, and says when one can't be added", async () => {
+    serve({});
+    await openPanel();
+
+    click(buttonNamed("Add LinkedIn"));
+    const input = inputNamed("LinkedIn profile");
+    typeInto(input, "linkedin.com/company/orbit");
+    await submit(input);
+    expect(shownText()).toContain("Enter a LinkedIn profile, like linkedin.com/in/name");
+    expect(contactCalls).toEqual([]);
+
+    refusal = { code: errors.PROFILE_UNAVAILABLE, status: httpStatus.BAD_REQUEST };
+    typeInto(input, "robin-orbit");
+    await submit(input);
+    expect(shownText()).toContain("This profile can't be added.");
+    expect(input.value).toBe("robin-orbit");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("asks for the Email message once an email is added", async () => {
+    serve({ contactSearch: "no_email" });
+    await openPanel();
+    await pass(STAYED_MS);
+    expect(shownText()).toContain("No email found.");
+    expect(opened).toHaveLength(1);
+
+    answers.contact = () =>
+      serve({
+        contact: contactFixture({ edited: { ...NOTHING_TYPED, email: EMAIL }, email: EMAIL }),
+      });
+    click(buttonNamed("Add email"));
+    typeInto(inputNamed("Email"), EMAIL);
+    await submit(inputNamed("Email"));
+
+    expect(document.querySelector(`a[href="mailto:${EMAIL}"]`)?.textContent).toBe(EMAIL);
+    expect(document.activeElement).toBe(buttonNamed("Edit email"));
+    await pass(STAYED_MS);
+    expect(opened).toHaveLength(2);
+  });
+
+  it("shows that it searches, then what was found, without a reload", async () => {
+    serve({ contactSearch: "available" });
+    await openPanel();
+    await pass(STAYED_MS);
+
+    click(buttonNamed("Find contact details"));
+    await pass(ANSWERED_MS);
+    expect(contactCalls).toEqual([{ body: {}, method: "POST" }]);
+    expect(document.querySelector("[role=status]")?.textContent).toBe("Searching…");
+    expect(document.querySelector("button[aria-busy]")).not.toBeNull();
+
+    serve({ contact: contactFixture({ email: EMAIL }) });
+    await pass(DRAFTING_REFRESH_MS);
+    expect(shownText()).toContain(EMAIL);
+    expect(shownText()).not.toContain("Searching…");
+    expect(document.activeElement).not.toBe(document.body);
+
+    await pass(STAYED_MS + DRAFTING_REFRESH_MS);
+    expect(opened).toHaveLength(2);
+  });
+
+  it("asks what the reader knows about a Reddit account, and keeps it when it is too little", async () => {
+    serve(FROM_REDDIT);
+    await openPanel();
+    expect(shownText()).toContain("Reddit doesn't show who this is. Do you know?");
+    expect(shownText()).not.toContain("Find contact details");
+
+    click(buttonNamed("Add what you know"));
+    expect(document.activeElement).toBe(labelledInput("LinkedIn or X profile"));
+    typeInto(labelledInput("Full name"), "Robin");
+    refusal = { code: errors.CONTACT_DETAILS_NEEDED, status: httpStatus.BAD_REQUEST };
+    await submit(labelledInput("Full name"));
+
+    expect(contactCalls).toEqual([{ body: { company: null, name: "Robin" }, method: "POST" }]);
+    expect(shownText()).toContain(
+      "Add a LinkedIn profile, or a full name with a company or X profile.",
+    );
+    expect(labelledInput("Full name").value).toBe("Robin");
+
+    press("Escape");
+    expect(document.activeElement).toBe(buttonNamed("Add what you know"));
+  });
+
+  it("saves the details of a Reddit account without a search, or searches with them", async () => {
+    serve(FROM_REDDIT);
+    answers.contact = () => shownLead(FROM_REDDIT);
+    await openPanel();
+
+    click(buttonNamed("Add what you know"));
+    typeInto(labelledInput("Company"), "Orbit");
+    click(buttonNamed("Only save"));
+    await pass(ANSWERED_MS);
+    expect(contactCalls).toEqual([{ body: { company: "Orbit", name: null }, method: "PATCH" }]);
+    expect(document.activeElement).toBe(buttonNamed("Add what you know"));
+
+    click(buttonNamed("Add what you know"));
+    typeInto(labelledInput("LinkedIn or X profile"), "robin-orbit");
+    await submit(labelledInput("LinkedIn or X profile"));
+    expect(shownText()).toContain("Enter the whole address");
+    expect(contactCalls).toHaveLength(1);
+
+    typeInto(labelledInput("LinkedIn or X profile"), "linkedin.com/in/robin-orbit");
+    await submit(labelledInput("LinkedIn or X profile"));
+    expect(contactCalls.at(-1)).toEqual({
+      body: { company: null, linkedinUrl: "https://linkedin.com/in/robin-orbit", name: null },
+      method: "POST",
+    });
+    expect(buttonNamed("Searching…").disabled).toBe(true);
+  });
+
+  it("fills in a profile from the person's bio for the reader to check", async () => {
+    serve({
+      ...FROM_REDDIT,
+      contact: contactFixture({ suggestedProfileUrl: "https://linkedin.com/in/robin-orbit" }),
+    });
+    await openPanel();
+
+    click(buttonNamed("Add what you know"));
+    expect(labelledInput("LinkedIn or X profile").value).toBe("linkedin.com/in/robin-orbit");
+    expect(shownText()).toContain("From their bio. Check that it's them.");
+    expect(contactCalls).toEqual([]);
+  });
+
+  it("takes a wrong person off again", async () => {
+    serve({
+      contact: contactFixture({ email: EMAIL, foundFrom: "added_details" }),
+    });
+    answers["contact-lookup"] = () => shownLead(FROM_REDDIT);
+    await openPanel();
+    expect(shownText()).toContain("Found from what you added.");
+
+    click(buttonNamed("Not them?"));
+    await pass(ANSWERED_MS);
+    expect(contactCalls).toEqual([{ body: null, method: "DELETE" }]);
+    expect(shownText()).toContain("late_payer_7");
+    expect(shownText()).not.toContain(EMAIL);
+  });
+
+  it("takes off somebody Huglead found at the company, and asks who is the right one", async () => {
+    serve({ contact: contactFixture({ foundFrom: "company" }), contactSearch: "available" });
+    answers["contact-lookup"] = () =>
+      shownLead({
+        contact: contactFixture({ isCompanyOnly: true }),
+        contactSearch: "wrong_person",
+        hasPerson: false,
+        name: "Orbit",
+      });
+    await openPanel();
+    expect(shownText()).toContain("Found at this company.");
+
+    click(buttonNamed("Not them?"));
+    await pass(ANSWERED_MS);
+    expect(shownText()).toContain("We haven't found the right person yet.");
+    expect(shownText()).not.toContain("Find a person to contact");
+    expect(buttonNamed("Add what you know")).toBeDefined();
+  });
+
+  it("offers only a search for a person while just the company is known", async () => {
+    serve({
+      contact: contactFixture({ isCompanyOnly: true }),
+      contactSearch: "available",
+      hasPerson: false,
+    });
+    await openPanel();
+
+    expect(buttonNamed("Find a person to contact")).toBeDefined();
+    expect(document.querySelector("button[aria-label^=Edit]")).toBeNull();
+    expect(shownText()).not.toMatch(/Add email|Add LinkedIn/u);
+  });
+
+  it("keeps an edit when the opening answers after it", async () => {
+    const { promise, resolve } = Promise.withResolvers<LeadDetailsDto>();
+    serve({});
+    answers.opened = () => promise;
+    await openPanel();
+    await pass(STAYED_MS);
+
+    answers.contact = () => serve({ role: "Owner" });
+    click(buttonNamed("Edit position"));
+    typeInto(inputNamed("Position"), "Owner");
+    await submit(inputNamed("Position"));
+    resolve(shownLead({}));
+    await pass(ANSWERED_MS);
+
+    expect(shownText()).toContain("Owner\u00a0@ Orbit Studio");
   });
 });

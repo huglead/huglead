@@ -22,6 +22,7 @@ type Portrait = "bakery" | "greg" | "megan" | "rachel";
 interface SeededPerson {
   bio?: string;
   company?: string;
+  email?: string;
   handle: string;
   linkedinUrl?: string;
   location?: string;
@@ -148,6 +149,7 @@ const PEOPLE: readonly SeededPerson[] = [
     source: "linkedin",
     status: "ready",
     photo: "rachel",
+    email: "tamsin@okoro-bakes.example",
     role: "Founder and CEO",
     company: "Okoro Bakes",
     location: "Bristol, United Kingdom",
@@ -200,6 +202,20 @@ const PEOPLE: readonly SeededPerson[] = [
     company: COMPANY_ONLY.name,
   },
   { name: "quietfounder", handle: "quietfounder", source: "reddit", status: "ready" },
+  {
+    name: "tea_shop_ledger",
+    handle: "tea_shop_ledger",
+    source: "reddit",
+    status: "ready",
+    bio: "Tea, spreadsheets and linkedin.com/in/wren-castellan-seeded",
+  },
+  {
+    name: "shipsitdaily",
+    handle: "shipsitdaily_seeded",
+    source: "x",
+    status: "ready",
+    bio: "Ships one small thing a day",
+  },
   {
     name: "Mara Lindqvist",
     handle: "mara-lindqvist",
@@ -476,10 +492,11 @@ async function upload(personId: string, portrait: Portrait): Promise<string> {
 }
 
 async function seedPerson(person: SeededPerson, profileUrl: string): Promise<string> {
-  const { bio, company, linkedinUrl = profileUrl, location, name, photo, role } = person;
+  const { bio, company, email, linkedinUrl = profileUrl, location, name, photo, role } = person;
   const data = {
     company: company ?? null,
     companyId: company === undefined ? null : await seedCompany(company),
+    email: email ?? null,
     enrichedAt: new Date(),
     headline: bio ?? null,
     linkedinUrl: isReadableLinkedIn(linkedinUrl) ? linkedinUrl : null,

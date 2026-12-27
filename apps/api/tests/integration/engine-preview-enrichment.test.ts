@@ -174,10 +174,10 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
       profile: "X",
       signal: {
         authorProfileUrl: X_URL,
-        authorName: "Robin",
+        authorName: "Robin Orbit",
         authorHeadline: "Runs orbit.example",
       },
-      body: { social_urls: [X_URL] },
+      body: { social_urls: [X_URL], name: { first: "Robin", last: "Orbit" } },
       addresses: { linkedinUrl: LINKEDIN_URL, xUrl: X_URL },
     },
   ])(
@@ -226,6 +226,7 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
     const requests = answerLookup(
       candidate(100, {
         name: { full: "x".repeat(301) },
+        social_urls: [LINKEDIN_URL],
         email: "robin at orbit",
         location: { city: "Porto", region: null, country: "Portugal" },
       }),
@@ -250,13 +251,55 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
 
   it("asks about someone on X of whom a paying organization stored only the post", async () => {
     await repositories.person.upsert(X_URL, { ...NOBODY, enrichedAt: new Date() });
-    const requests = answerLookup();
-    const lead = await seedLead({ authorProfileUrl: X_URL });
+    const requests = answerLookup(candidate(80, { ...FOUND, social_urls: [X_URL] }));
+    const lead = await seedLead({ authorName: ROBIN.name, authorProfileUrl: X_URL });
 
     await enrichLead(lead.id);
 
     expect(requests).toHaveLength(1);
     await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
+  });
+
+  it("takes no namesake for someone on X when nothing else about them fits", async () => {
+    answerLookup(candidate(89));
+    const lead = await seedLead({ authorName: ROBIN.name, authorProfileUrl: X_URL });
+
+    await enrichLead(lead.id);
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      person: { email: null, role: null, contactMatched: false },
+    });
+  });
+
+  it.each([
+    { answered: "https://linkedin.com/in/robin-orbit-2", sent: LINKEDIN_URL },
+    { answered: "https://x.com/another_robin", sent: X_URL },
+  ])("takes nobody whose profile is not $sent, but $answered", async ({ answered, sent }) => {
+    const job = { title: "Chef", organization: { name: "Nova" } };
+    answerLookup(candidate(95, { ...FOUND, current_role: job, social_urls: [answered] }));
+    const lead = await seedLead({
+      authorName: ROBIN.name,
+      authorProfileUrl: sent,
+      companyName: "Orbit",
+    });
+
+    await enrichLead(lead.id);
+
+    const { person } = await storedLead(lead.id);
+    expect(person).toMatchObject({ email: null, profileUrl: sent, role: null });
+    expect([person?.linkedinUrl, person?.xUrl]).not.toContain(answered);
+  });
+
+  it("asks nobody about someone on X who gives only a handle or one name", async () => {
+    const requests = answerLookup();
+    const lead = await seedLead({ authorName: "Robin", authorProfileUrl: X_URL });
+
+    await enrichLead(lead.id);
+
+    expect(requests).toEqual([]);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      person: { name: "Robin", contactCheckedAt: null },
+    });
   });
 
   it.each([LINKEDIN_URL, X_URL])(
@@ -280,7 +323,7 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
   it.each([
     [{ city: "Porto", region: null, country: "PT" }, "Porto, Portugal"],
     [{ city: "Porto", region: "Norte", country: "Portugal" }, "Porto, Norte, Portugal"],
-    [{ display: "Porto, PT", city: "Porto", country: "PT" }, "Porto, PT"],
+    [{ display: "Porto, PT", city: "Porto", country: "PT" }, "Porto, Portugal"],
   ])("stores the place %j as %j", async (location, expected) => {
     answerLookup(candidate(100, { ...FOUND, location }));
     const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
@@ -451,6 +494,7 @@ describe("finding a person at a lead's company on D1 (integration)", () => {
     expect(lookups).toHaveLength(1);
     await expect(lookups[0]?.json()).resolves.toEqual({
       social_urls: [LINKEDIN_URL],
+      name: { first: "Robin", last: "Orbit" },
       company: { domain: "orbit.example" },
     });
     await expect(storedLead(lead.id)).resolves.toMatchObject({
@@ -720,7 +764,7 @@ describe("enriching the lead of a removed person on D1 (integration)", () => {
   it("leaves nothing of a person removed while linking them fails", async () => {
     answerLookup();
     const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
-    vi.spyOn(repositories.lead, "updateIfStatus").mockImplementationOnce(async () => {
+    vi.spyOn(repositories.lead, "updateIfContactUnchanged").mockImplementationOnce(async () => {
       await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
       throw new Error("database unavailable");
     });

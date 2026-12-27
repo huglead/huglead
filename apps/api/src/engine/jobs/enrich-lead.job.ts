@@ -14,10 +14,9 @@ import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import {
   canonicalProfileUrl,
+  deleteIfRemoved,
   isPersonProfile,
   isRedditPerson,
-  removedProfilesOf,
-  removePerson,
 } from "../person.js";
 import { previewConstants } from "../preview/constants.js";
 import { enqueuePreviewLeads } from "../preview/resume-paid-work.js";
@@ -30,22 +29,13 @@ import {
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { hideMismatch } from "../targeting/hidden-leads.js";
 import { hasTargets } from "../targeting/targets.js";
+import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 
 const ASKING = "asking";
 
 const PAID_BY_ANOTHER_LEAD_DELAY_SECONDS = time.ONE_MINUTE / time.ONE_SECOND;
 const MAX_COMPANY_WAITS = COMPANY_CLAIM_MS / time.ONE_MINUTE + 1;
-
-async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
-  const removed = (await removedProfilesOf([profileUrl])).size > 0;
-
-  if (removed) {
-    await removePerson(profileUrl);
-  }
-
-  return removed;
-}
 
 async function skipOnVendorFailure<T>(leadId: string, run: () => Promise<T>): Promise<T | null> {
   try {
@@ -73,7 +63,8 @@ async function findEmployeeOnce(
   lead: LeadWithContext,
   companyDomain: string,
 ): Promise<string | null> {
-  const claimKey = `engine:preview-employee:${lead.id}`;
+  const { id: leadId, productId } = lead;
+  const claimKey = `engine:preview-employee:${leadId}`;
 
   if (!(await claimOnce(claimKey, previewConstants.windowMs, ASKING))) {
     const found = await readClaim(claimKey);
@@ -83,7 +74,7 @@ async function findEmployeeOnce(
   let profileUrl: string | null;
 
   try {
-    profileUrl = await findEmployee(lead, companyDomain);
+    profileUrl = await findEmployee(lead, companyDomain, usageRecorder({ leadId, productId }));
   } catch (err) {
     await releaseClaim(claimKey);
     throw err;
@@ -123,7 +114,7 @@ async function linkOrKeep(
   const outcome = await skipOnVendorFailure(lead.id, () => linkPerson(lead, profileUrl));
 
   if (outcome === null && currentUnpaidRun() === undefined) {
-    await storePerson(lead, profileUrl, "not_asked");
+    await storePerson(lead, profileUrl, { answer: "not_asked" });
   }
 
   return outcome;

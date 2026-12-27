@@ -1,10 +1,12 @@
 import type {
+  ContactSearches,
   LeadMessages,
   LeadStatus,
   RejectionCode,
   SignalSource,
 } from "@huglead/storage-values";
 import {
+  ContactSearchesSchema,
   foundLeadStatuses,
   LeadMessagesSchema,
   LeadStatusSchema,
@@ -12,21 +14,32 @@ import {
   SignalKind,
   SignalKindSchema,
 } from "@huglead/storage-values";
-import type { Lead as LeadRow, Person, Signal } from "@prisma/client";
+import type { Company, Lead as LeadRow, Person, Signal } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { chunkBoundParameters, collectChunked, decodeJsonColumn } from "../d1-columns.js";
+import {
+  chunkBoundParameters,
+  collectChunked,
+  decodeJsonColumn,
+  decodeStringList,
+} from "../d1-columns.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 interface DecodedColumns {
+  contactRejected: string[];
+  contactSearches: ContactSearches;
   messages: LeadMessages;
   rejectionCode: RejectionCode | null;
 }
 
 export type Lead = Omit<LeadRow, keyof DecodedColumns> & DecodedColumns;
 
-export type LeadWithContext = Lead & { person: Person | null; topSignal: Signal | null };
+export type LeadWithContext = Lead & {
+  contactPerson: (Person & { employer: Company | null }) | null;
+  person: Person | null;
+  topSignal: Signal | null;
+};
 
 export type LeadUpsert = Pick<
   Lead,
@@ -53,6 +66,35 @@ type LeadOutcomeState = Pick<
 >;
 
 export type LeadDraftState = Pick<Lead, "draftFailedAt" | "draftRequestedAt" | "id">;
+
+export type LeadContactState = Pick<Lead, "id"> &
+  Partial<
+    Pick<
+      Lead,
+      | "contactPersonId"
+      | "contactRequestedAt"
+      | "contactSearchedAt"
+      | "editedCompany"
+      | "editedLinkedinUrl"
+      | "editedName"
+      | "editedXUrl"
+      | "personId"
+    >
+  > & { statuses?: readonly LeadStatus[] };
+
+/** Whom a message was written for. */
+export type MessageRecipient = Pick<Lead, "contactPersonId" | "editedName" | "id" | "personId">;
+
+export interface NewMessages {
+  /** Where the person most likely answers, for a lead that has no channel yet. */
+  best: Pick<Lead, "channel" | "channelReason"> | null;
+  messages: LeadMessages;
+}
+
+interface ContactSearchRequest {
+  now: Date;
+  requestedBefore: Date;
+}
 
 export interface LeadListInput {
   changedAfter?: Date;
@@ -154,23 +196,39 @@ interface UpsertedLead {
   created: boolean;
 }
 
-const leadContext = { person: true, topSignal: true } satisfies Prisma.LeadInclude;
+const leadContext = {
+  contactPerson: { include: { employer: true } },
+  person: true,
+  topSignal: true,
+} satisfies Prisma.LeadInclude;
+
+const personFacts = {
+  avatarUrl: true,
+  company: true,
+  companyId: true,
+  email: true,
+  headline: true,
+  linkedinUrl: true,
+  location: true,
+  name: true,
+  profileUrl: true,
+  role: true,
+  xUrl: true,
+} satisfies Prisma.PersonSelect;
 
 const unsentLead = {
   id: true,
   channel: true,
   messages: true,
   personKey: true,
-  person: {
-    select: {
-      company: true,
-      companyId: true,
-      email: true,
-      name: true,
-      profileUrl: true,
-      role: true,
-    },
-  },
+  editedCompany: true,
+  editedEmail: true,
+  editedLinkedinUrl: true,
+  editedName: true,
+  editedPosition: true,
+  editedXUrl: true,
+  contactPerson: { select: { ...personFacts, employer: { select: { domain: true } } } },
+  person: { select: personFacts },
   topSignal: {
     select: {
       authorHandle: true,
@@ -315,6 +373,12 @@ function decodeMessages(value: unknown): LeadMessages {
 function toLead<T extends LeadRow>(row: T): Omit<T, keyof DecodedColumns> & DecodedColumns {
   return {
     ...row,
+    contactRejected: decodeStringList("lead.contactRejected", row.contactRejected),
+    contactSearches: decodeJsonColumn(
+      "lead.contactSearches",
+      ContactSearchesSchema,
+      row.contactSearches,
+    ),
     messages: decodeMessages(row.messages),
     rejectionCode: decodeJsonColumn(
       "lead.rejectionCode",
@@ -488,12 +552,13 @@ export class LeadRepository {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT l."id" FROM "lead" l
       LEFT JOIN "person" p ON p."id" = l."personId"
+      LEFT JOIN "person" f ON f."id" = l."contactPersonId"
       LEFT JOIN "signal" s ON s."id" = l."topSignalId"
-      WHERE l."keysAt" IS NULL OR p."updatedAt" >= l."keysAt"
+      WHERE l."keysAt" IS NULL OR p."updatedAt" >= l."keysAt" OR f."updatedAt" >= l."keysAt"
         OR EXISTS (
           SELECT 1 FROM "company" c
           WHERE (
-            c."id" = p."companyId" OR c."domain" = s."companyDomain"
+            c."id" = p."companyId" OR c."id" = f."companyId" OR c."domain" = s."companyDomain"
             OR c."linkedinUrl" = l."personKey"
           ) AND c."updatedAt" >= l."keysAt"
         )
@@ -800,9 +865,43 @@ export class LeadRepository {
     return count > 0;
   }
 
-  public async saveMessages(
+  /** Answers false while an earlier request still runs, so a double click starts one search. */
+  public async requestContactSearch(
     id: string,
-    messages: LeadMessages,
+    { now, requestedBefore }: ContactSearchRequest,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: {
+        id,
+        OR: [{ contactRequestedAt: null }, { contactRequestedAt: { lt: requestedBefore } }],
+      },
+      data: { contactFailedAt: null, contactRequestedAt: now },
+    });
+
+    return count > 0;
+  }
+
+  public async updateIfContactUnchanged(
+    { statuses, ...state }: LeadContactState,
+    data: LeadUpdate,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: { ...state, ...(statuses !== undefined && { status: { in: [...statuses] } }) },
+      data: toUpdateData(data),
+    });
+
+    return count > 0;
+  }
+
+  /**
+   * Keeps no message, and no choice of a channel, when somebody else is behind the lead by the time
+   * it is written.
+   */
+  public async saveMessages(
+    { contactPersonId, editedName, id, personId }: MessageRecipient,
+    { best, messages }: NewMessages,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<void> {
     const now = new Date();
@@ -811,8 +910,12 @@ export class LeadRepository {
       await tx.$executeRaw(Prisma.sql`
         UPDATE "lead"
         SET "messages" = json_set("messages", ${`$.${channel}`}, json(${JSON.stringify(message)})),
+          "channel" = coalesce("channel", ${best?.channel ?? null}),
+          "channelReason" = iif("channel" IS NULL, ${best?.channelReason ?? null}, "channelReason"),
           "updatedAt" = ${now}
         WHERE "id" = ${id} AND "status" IN ('ready', 'rejected')
+          AND "contactPersonId" IS ${contactPersonId} AND "editedName" IS ${editedName}
+          AND (${personId} IS NULL OR "personId" = ${personId})
           AND coalesce(json_extract("messages", ${`$.${channel}.templateVersion`}), 0)
             < ${message.templateVersion}
       `);
@@ -826,7 +929,13 @@ export class LeadRepository {
   ): Promise<number> {
     return tx.lead.count({
       where: {
-        OR: [{ personKey: { in: [profileUrl, ...otherKeys] } }, { person: { profileUrl } }],
+        OR: [
+          { personKey: { in: [profileUrl, ...otherKeys] } },
+          { person: { profileUrl } },
+          { contactPerson: { profileUrl } },
+          { editedLinkedinUrl: profileUrl },
+          { editedXUrl: profileUrl },
+        ],
       },
     });
   }
@@ -836,10 +945,12 @@ export class LeadRepository {
     otherKeys: readonly string[] = [],
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
+    const person = Prisma.sql`SELECT "id" FROM "person" WHERE "profileUrl" = ${profileUrl}`;
     const deleted = await tx.$queryRaw(Prisma.sql`
       DELETE FROM "lead"
       WHERE "personKey" IN (${Prisma.join([profileUrl, ...otherKeys])})
-        OR "personId" IN (SELECT "id" FROM "person" WHERE "profileUrl" = ${profileUrl})
+        OR "personId" IN (${person}) OR "contactPersonId" IN (${person})
+        OR "editedLinkedinUrl" = ${profileUrl} OR "editedXUrl" = ${profileUrl}
       RETURNING "id"
     `);
 

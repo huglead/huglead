@@ -126,7 +126,12 @@ export {
   type UnfinishedDeletion,
 } from "./organization.repository.js";
 export { PaddleAddressRepository, type PaddleAddress } from "./paddle-address.repository.js";
-export { PersonRepository, type PersonData, type PersonPicture } from "./person.repository.js";
+export {
+  PersonRepository,
+  type ContactCheck,
+  type PersonData,
+  type PersonPicture,
+} from "./person.repository.js";
 export {
   ProductQueryRepository,
   type BuyerSearch,

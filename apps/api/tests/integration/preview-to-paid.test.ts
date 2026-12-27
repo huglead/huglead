@@ -449,7 +449,7 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
       ["linkedin", LINKEDIN_URL],
       ["x", X_URL],
     ] as const) {
-      const signal = { authorProfileUrl: profileUrl, source };
+      const signal = { authorName: "Robin Orbit", authorProfileUrl: profileUrl, source };
       const { id } = await seedLead(product, { lead: { personKey: profileUrl }, signal });
       leadIds.push(id);
     }

@@ -1,15 +1,18 @@
-import type { Company, LeadWithContext, Signal } from "@huglead/db";
+import type { Company, Signal } from "@huglead/db";
 import type { LeadCompanyDto, LeadProfileDto, LeadProfilesDto } from "@huglead/shared/dtos";
 import { ownDomainOf } from "./enrichment/company-identity.js";
-import { leadCompanyOf, leadTitleOf, type TitledLead } from "./lead-facts.js";
+import {
+  type ContactLead,
+  leadCompanyOf,
+  leadTitleOf,
+  shownPersonOf,
+  type TitledLead,
+} from "./lead-facts.js";
 import {
   canonicalProfileUrl,
   decodedUrl,
   isCompanyKey,
-  isLinkedInPerson,
-  isReadableLinkedIn,
   isRedditPerson,
-  isXPerson,
   linkedInMemberIdOf,
   plainHandle,
 } from "./person.js";
@@ -22,10 +25,10 @@ export function webHref(url: string | null | undefined): string | null {
   return parseWebUrl(url ?? "")?.href ?? null;
 }
 
-function profileOf(url: string | undefined, handle: string): LeadProfileDto | null {
+function profileOf(url: string | null | undefined, handle: string): LeadProfileDto | null {
   const href = webHref(url);
 
-  if (url === undefined || href === null) {
+  if (url == null || href === null) {
     return null;
   }
 
@@ -40,19 +43,23 @@ function profileOf(url: string | undefined, handle: string): LeadProfileDto | nu
   return { url: href, username: cleanUntrustedField(isAuthor ? handle : username) };
 }
 
-type ProfiledLead = Pick<LeadWithContext, "person" | "personKey"> & {
+interface ProfiledLead extends ContactLead {
   topSignal: Pick<Signal, "authorHandle"> | null;
-};
+}
 
-export function profilesOf({ person, personKey, topSignal }: ProfiledLead): LeadProfilesDto {
+export function profilesOf(lead: ProfiledLead): LeadProfilesDto {
+  const { person, personKey, topSignal } = lead;
+  const { linkedinUrl, xUrl } = shownPersonOf(lead);
   const handle = plainHandle(topSignal?.authorHandle ?? "");
-  const known = [person?.linkedinUrl, person?.xUrl, person?.profileUrl, personKey];
-  const urls = known.flatMap((url) => canonicalProfileUrl(url ?? "") ?? []);
+  const found = [person?.profileUrl, personKey].map((url) => canonicalProfileUrl(url ?? ""));
 
   return {
-    linkedin: profileOf(urls.find(isReadableLinkedIn) ?? urls.find(isLinkedInPerson), handle),
-    reddit: profileOf(urls.find(isRedditPerson), handle),
-    x: profileOf(urls.find(isXPerson), handle),
+    linkedin: profileOf(linkedinUrl, handle),
+    reddit: profileOf(
+      found.find((url) => url !== null && isRedditPerson(url)),
+      handle,
+    ),
+    x: profileOf(xUrl, handle),
   };
 }
 

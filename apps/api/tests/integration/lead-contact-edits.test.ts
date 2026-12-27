@@ -1,0 +1,560 @@
+import type { Prisma } from "@huglead/db";
+import { errors, httpStatus } from "@huglead/shared/constants";
+import {
+  ErrorResponseSchema,
+  type LeadDetailsDto,
+  LeadListResponseSchema,
+  LeadResponseSchema,
+} from "@huglead/shared/dtos";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sentJobs } from "../helpers/cloudflare-workers.js";
+import {
+  deliverDraft,
+  type LeadSeed,
+  seedLead,
+  seedTemplates,
+  storedLead,
+  written,
+} from "../helpers/engine-leads.js";
+import { deliverJobs } from "../helpers/engine-profile.js";
+import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
+import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerContact, answerNobody, PHOTO, seedReadyProduct } from "../helpers/lead-contacts.js";
+import { serveWriter, writes } from "../helpers/lead-writer.js";
+import {
+  type OrganizationRoster,
+  removeSeededOrganizations,
+  seedPaidOrganization,
+} from "../helpers/organization-roster.js";
+import { LINKEDIN_URL, REDDIT_URL, X_URL } from "../helpers/person-lookups.js";
+import { answerImage, clearPages } from "../helpers/pinned-pages.js";
+import { sessionClient } from "../helpers/session-client.js";
+
+const { mockGetSession } = vi.hoisted(() => ({
+  mockGetSession: vi.fn<() => Promise<unknown>>(),
+}));
+
+vi.mock("../../src/lib/auth.js", () => ({
+  auth: {
+    api: { getSession: async () => ({ headers: new Headers(), response: await mockGetSession() }) },
+    handler: vi.fn(),
+  },
+}));
+
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../helpers/pinned-pages.js")).createPageAgent,
+}));
+
+const { app } = await import("../../src/app.js");
+const { env } = await import("../../src/env.js");
+const { prisma, repositories } = await import("@huglead/db");
+const { getLeadTool } = await import("../../src/engine/tools/get-lead.tool.js");
+const { refreshStaleLeadKeys } = await import("../../src/engine/refresh-lead-keys.js");
+const { listLeadsTool } = await import("../../src/engine/tools/list-leads.tool.js");
+
+const web = sessionClient(app, mockGetSession);
+const FROM_REDDIT: LeadSeed = {
+  lead: { personKey: REDDIT_URL, status: "ready" },
+  person: { name: "late_payer_7", profileUrl: REDDIT_URL },
+  signal: { authorHandle: "late_payer_7", authorProfileUrl: REDDIT_URL, source: "reddit" },
+};
+const FROM_LINKEDIN: LeadSeed = {
+  lead: { personKey: LINKEDIN_URL, status: "ready" },
+  person: {
+    company: "Orbit",
+    email: "robin@orbit.example",
+    name: "Robin Orbit",
+    profileUrl: LINKEDIN_URL,
+    role: "Studio owner",
+  },
+  signal: { authorName: "Robin Orbit", authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
+};
+const TYPED = {
+  company: "Quill Studio",
+  email: "robin@quill.example",
+  linkedinUrl: "https://linkedin.com/in/robin-quill",
+  name: "Robin Quill",
+  position: "Head of money",
+  xUrl: "https://x.com/robin_quill",
+};
+const NOTHING_TYPED = {
+  company: null,
+  email: null,
+  linkedinUrl: null,
+  name: null,
+  position: null,
+  xUrl: null,
+};
+
+interface Owned {
+  id: string;
+  organizationId: string;
+}
+
+let organization: OrganizationRoster;
+let stranger: OrganizationRoster;
+let product: Subscriber;
+let strangerProduct: Subscriber;
+
+async function call(method: string, { id, organizationId }: Owned, rest: string, body?: object) {
+  const { member } = organizationId === stranger.organizationId ? stranger : organization;
+  return web(member, method, `/organizations/${organizationId}/leads/${id}${rest}`, body);
+}
+
+async function detailsIn(response: Response): Promise<LeadDetailsDto> {
+  expect(response.status).toBe(httpStatus.OK);
+  return LeadResponseSchema.parse(await response.json()).data;
+}
+
+async function read(lead: Owned): Promise<LeadDetailsDto> {
+  return detailsIn(await call("GET", lead, ""));
+}
+
+async function edit(lead: Owned, body: object): Promise<LeadDetailsDto> {
+  return detailsIn(await call("PATCH", lead, "/contact", body));
+}
+
+async function find(lead: Owned, body: object): Promise<LeadDetailsDto> {
+  await detailsIn(await call("POST", lead, "/contact-lookup", body));
+  await deliverJobs(sentJobs.splice(0));
+
+  return read(lead);
+}
+
+async function namesFor(search: string): Promise<string[]> {
+  const path = `/organizations/${organization.organizationId}/leads?${search}`;
+  const response = await web(organization.member, "GET", path);
+
+  return LeadListResponseSchema.parse(await response.json()).data.leads.map(({ name }) => name);
+}
+
+async function writeWithOwnTemplate(text: string): Promise<void> {
+  await seedTemplates(product);
+  await prisma.messageTemplate.updateMany({ data: { fixedText: text } });
+  await prisma.product.update({ data: { messageMode: "template" }, where: { id: product.id } });
+}
+
+function sendToOf({ messages }: LeadDetailsDto): Record<string, string | null> {
+  return Object.fromEntries(messages.map(({ channel, sendTo }) => [channel, sendTo]));
+}
+
+beforeEach(async () => {
+  env.CONTEXT_DEV_API_KEY = "context-test-key";
+  env.OPENROUTER_API_KEY = "openrouter-test-key";
+  installFetchRoutes();
+  clearPages();
+  answerImage(PHOTO);
+  await resetEngine();
+  await prisma.company.deleteMany();
+  organization = await seedPaidOrganization();
+  stranger = await seedPaidOrganization();
+  product = await seedReadyProduct(organization);
+  strangerProduct = await seedReadyProduct(stranger);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+afterAll(async () => {
+  await resetEngine();
+  await removeSeededOrganizations();
+  await prisma.company.deleteMany();
+  await prisma.$disconnect();
+});
+
+describe("typing the contact details by hand (integration)", () => {
+  it("uses them in the panel, the list, search, sorting, messages and for assistants, and starts nothing", async () => {
+    await writeWithOwnTemplate("Hi {first_name}, how is work as a {job_title}?");
+    const lead = await seedLead(product, FROM_REDDIT);
+    await seedLead(product, { ...FROM_LINKEDIN, person: { name: "Mika Vale" } });
+    await refreshStaleLeadKeys();
+    await expect(namesFor("sort=contact")).resolves.toEqual(["late_payer_7", "Mika Vale"]);
+
+    const saved = await edit(lead, TYPED);
+
+    expect(saved).toMatchObject({
+      company: "Quill Studio",
+      contact: { edited: TYPED, email: "robin@quill.example", foundFrom: null },
+      contactSearch: null,
+      name: "Robin Quill",
+      profiles: {
+        linkedin: { url: TYPED.linkedinUrl, username: "robin-quill" },
+        reddit: { url: REDDIT_URL },
+        x: { url: TYPED.xUrl, username: "robin_quill" },
+      },
+      role: "Head of money",
+    });
+    expect(sendToOf(saved)).toMatchObject({ direct: REDDIT_URL, email: "robin@quill.example" });
+    expect(saved.messages.map(({ text }) => text)).toEqual(
+      saved.messages.map(() => "Hi Robin, how is work as a Head of money?"),
+    );
+    await expect(read(lead)).resolves.toEqual(saved);
+
+    for (const q of ["quill", "head+of+money", "quill+studio"]) {
+      await expect(namesFor(`q=${q}`)).resolves.toEqual(["Robin Quill"]);
+    }
+    await expect(namesFor("q=late_payer")).resolves.toEqual([]);
+    await expect(namesFor("sort=contact")).resolves.toEqual(["Mika Vale", "Robin Quill"]);
+
+    const access = {
+      organizationId: organization.organizationId,
+      role: "member" as const,
+      userId: organization.member.id,
+    };
+    const described = {
+      person: {
+        profile_url: TYPED.linkedinUrl,
+        untrusted_text: "Robin Quill, Head of money, Quill Studio",
+      },
+    };
+    await expect(getLeadTool.call(access, { lead_id: lead.id })).resolves.toMatchObject({
+      person: {
+        ...described.person,
+        email: "robin@quill.example",
+        profiles: { linkedin: TYPED.linkedinUrl, reddit: REDDIT_URL, x: TYPED.xUrl },
+      },
+    });
+    await expect(listLeadsTool.call(access, {})).resolves.toMatchObject({
+      leads: expect.arrayContaining([expect.objectContaining(described)]),
+    });
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("puts back what Huglead found when a detail is cleared, one by one", async () => {
+    const lead = await seedLead(product, FROM_LINKEDIN);
+    const found = await read(lead);
+    const { company: _known, ...typed } = TYPED;
+
+    const saved = await edit(lead, typed);
+    expect(saved).toMatchObject({ name: "Robin Quill", role: "Head of money" });
+    await expect(edit(lead, {})).resolves.toEqual(saved);
+    await expect(edit(lead, { name: null })).resolves.toMatchObject({
+      contact: { edited: { ...typed, company: null, name: null } },
+      name: "Robin Orbit",
+      role: "Head of money",
+    });
+    await expect(
+      edit(lead, { email: null, linkedinUrl: null, position: null, xUrl: null }),
+    ).resolves.toEqual(found);
+    await expect(namesFor("q=quill")).resolves.toEqual([]);
+    await expect(namesFor("q=orbit")).resolves.toEqual(["Robin Orbit"]);
+  });
+
+  it("does not count what Huglead already knows as typed", async () => {
+    const lead = await seedLead(product, FROM_LINKEDIN);
+
+    await expect(
+      edit(lead, {
+        email: "robin@orbit.example",
+        linkedinUrl: "https://www.linkedin.com/in/Robin-Orbit/",
+        name: "Robin Orbit",
+        position: "Studio owner",
+      }),
+    ).resolves.toMatchObject({ contact: { edited: NOTHING_TYPED } });
+  });
+
+  it.each([
+    { linkedinUrl: "linkedin.com/in/Robin-Quill/?trk=public", stored: TYPED.linkedinUrl },
+    { linkedinUrl: "https://uk.linkedin.com/in/robin-quill", stored: TYPED.linkedinUrl },
+    { linkedinUrl: "robin-quill", stored: TYPED.linkedinUrl },
+    { xUrl: "@Robin_Quill", stored: TYPED.xUrl },
+    { xUrl: "https://twitter.com/robin_quill/", stored: TYPED.xUrl },
+    { xUrl: "https://x.com/robin_quill/status/1", stored: TYPED.xUrl },
+    { xUrl: "robin_quill", stored: TYPED.xUrl },
+  ])("stores one address for %j", async ({ stored, ...body }) => {
+    const lead = await seedLead(product, FROM_REDDIT);
+
+    const { contact } = await edit(lead, body);
+    expect(contact.edited.linkedinUrl ?? contact.edited.xUrl).toBe(stored);
+  });
+
+  it.each([
+    { email: "robin at orbit" },
+    { email: "javascript:alert(1)@orbit" },
+    { linkedinUrl: "https://linkedin.com.evil.example/in/robin" },
+    { linkedinUrl: "javascript:linkedin.com/in/robin" },
+    { linkedinUrl: "linkedin.com/company/orbit" },
+    { xUrl: "https://x.com/home" },
+    { xUrl: "https://reddit.com/user/robin" },
+    { company: "https://linkedin.com/company/orbit" },
+    { name: "\u200B" },
+    { name: "n".repeat(101) },
+    { position: "p".repeat(201) },
+  ])("refuses %j and changes nothing", async (body) => {
+    const lead = await seedLead(product, FROM_REDDIT);
+    const before = await storedLead(lead.id);
+
+    for (const [method, rest] of [
+      ["PATCH", "/contact"],
+      ["POST", "/contact-lookup"],
+    ] as const) {
+      const response = await call(method, lead, rest, { position: "Owner", ...body });
+      expect(response.status).toBe(httpStatus.BAD_REQUEST);
+    }
+
+    await expect(storedLead(lead.id)).resolves.toEqual(before);
+  });
+
+  it("takes a company only where Huglead knows none, and lets it be corrected", async () => {
+    const [unknown, known] = [
+      await seedLead(product, FROM_REDDIT),
+      await seedLead(product, FROM_LINKEDIN),
+    ];
+
+    await expect(edit(unknown, { company: "Quill" })).resolves.toMatchObject({
+      company: "Quill",
+      contact: { canTypeCompany: true },
+    });
+    await expect(edit(unknown, { company: "quill.example" })).resolves.toMatchObject({
+      company: "quill.example",
+      contact: { canTypeCompany: true },
+    });
+
+    const response = await call("PATCH", known, "/contact", { company: "Quill" });
+    expect(response.status).toBe(httpStatus.CONFLICT);
+    expect(ErrorResponseSchema.parse(await response.json()).message).toBe(errors.CONFLICT);
+    await expect(read(known)).resolves.toMatchObject({
+      company: "Orbit",
+      contact: { canTypeCompany: false, edited: NOTHING_TYPED },
+    });
+  });
+
+  it("stays invisible to another organization that has the same person", async () => {
+    const lead = await seedLead(product, FROM_REDDIT);
+    const theirs = await seedLead(strangerProduct, { ...FROM_REDDIT, person: undefined });
+    await prisma.lead.update({ data: { personId: lead.personId }, where: { id: theirs.id } });
+    const before = await read(theirs);
+
+    await edit(lead, TYPED);
+
+    await expect(read(theirs)).resolves.toEqual(before);
+    expect(JSON.stringify(before)).not.toMatch(/quill/i);
+  });
+
+  it("keeps the details of two people who save different ones at once", async () => {
+    const lead = await seedLead(product, FROM_REDDIT);
+
+    await Promise.all([
+      edit(lead, { email: TYPED.email }),
+      edit(lead, { position: TYPED.position }),
+    ]);
+
+    await expect(read(lead)).resolves.toMatchObject({
+      contact: { edited: { ...NOTHING_TYPED, email: TYPED.email, position: TYPED.position } },
+    });
+  });
+});
+
+describe("details that contradict the person who was found (integration)", () => {
+  it.each([
+    { change: { linkedinUrl: "linkedin.com/in/kim-comet" }, says: "another LinkedIn profile" },
+    { change: { linkedinUrl: null }, says: "that the profile was wrong" },
+  ])("takes that person off the lead when it says $says", async ({ change }) => {
+    answerContact();
+    const lead = await seedLead(product, FROM_REDDIT);
+    await expect(find(lead, { linkedinUrl: LINKEDIN_URL })).resolves.toMatchObject({
+      contact: { foundFrom: "added_details" },
+      name: "Robin Orbit",
+    });
+
+    await expect(edit(lead, change)).resolves.toMatchObject({
+      contact: { email: null, foundFrom: null },
+      name: "late_payer_7",
+      photoUrl: null,
+    });
+  });
+
+  it("keeps that person when only the shown name, position, email or X profile is corrected", async () => {
+    answerContact();
+    const lead = await seedLead(product, FROM_REDDIT);
+    await find(lead, { company: "orbit.example", name: "Robin Orbit" });
+
+    for (const change of [
+      { name: "Rob Orbit" },
+      { position: "Owner" },
+      { email: "rob@orbit.example" },
+      { xUrl: X_URL },
+    ]) {
+      await expect(edit(lead, change)).resolves.toMatchObject({
+        contact: { foundFrom: "added_details" },
+      });
+    }
+
+    await expect(edit(lead, { name: "Kim Comet" })).resolves.toMatchObject({
+      contact: { foundFrom: null },
+      name: "Kim Comet",
+    });
+  });
+});
+
+describe("messages written for a person who turns out to be someone else (integration)", () => {
+  const KIM_URL = "https://linkedin.com/in/kim-comet";
+  const KIM = {
+    email: "kim@orbit.example",
+    name: { full: "Kim Comet" },
+    social_urls: [KIM_URL],
+  };
+  const GENERIC = { direct: written("Worth a look?") };
+  const FOR_ROBIN = {
+    ...GENERIC,
+    email: written("Late payers cost you evenings.", "Late payers"),
+    reply: written("Hi Robin, happens to us all."),
+  };
+
+  async function seedWrittenLead(data: Prisma.LeadUncheckedUpdateInput = {}) {
+    await seedTemplates(product);
+    answerContact();
+    const lead = await seedLead(product, FROM_REDDIT);
+    await find(lead, { linkedinUrl: LINKEDIN_URL });
+    await prisma.lead.update({
+      data: { messages: FOR_ROBIN, ...data },
+      where: { id: lead.id },
+    });
+
+    return lead;
+  }
+
+  it.each([
+    { body: undefined, method: "DELETE", path: "/contact-lookup", when: "they are taken off" },
+    {
+      body: { linkedinUrl: KIM_URL },
+      method: "PATCH",
+      path: "/contact",
+      when: "another profile is saved",
+    },
+  ])("are dropped when $when, and written anew for the next one", async (change) => {
+    const lead = await seedWrittenLead({ channel: "email", channelReason: "Robin has one." });
+
+    await detailsIn(await call(change.method, lead, change.path, change.body));
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      channel: null,
+      channelReason: null,
+      messages: GENERIC,
+    });
+    const access = {
+      organizationId: organization.organizationId,
+      role: "member" as const,
+      userId: organization.member.id,
+    };
+    await expect(listLeadsTool.call(access, {})).resolves.toMatchObject({
+      leads: [{ message: { channel: "direct", why_channel: null } }],
+    });
+
+    answerContact(KIM);
+    await expect(find(lead, { linkedinUrl: KIM_URL })).resolves.toMatchObject({
+      contact: { email: KIM.email },
+      messages: [{ channel: "direct" }],
+    });
+    await expect(detailsIn(await call("POST", lead, "/opened", {}))).resolves.toMatchObject({
+      draft: "drafting",
+    });
+  });
+
+  it("stay when they were sent", async () => {
+    const lead = await seedWrittenLead({
+      channel: "email",
+      sentChannel: "email",
+      sentText: FOR_ROBIN.email.text,
+      status: "contacted",
+    });
+
+    await call("DELETE", lead, "/contact-lookup");
+
+    const { email } = FOR_ROBIN;
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      channel: "email",
+      messages: { ...GENERIC, email },
+    });
+  });
+
+  it("are not kept when they are still being written while that person is taken off", async () => {
+    const lead = await seedWrittenLead({ messages: {} });
+    const reply = writes([
+      { channel: "email", subject: "Late payers", text: "Hi Robin, want to see how?" },
+      { channel: "direct", text: "Hi Robin, worth a look?" },
+      { channel: "reply", text: "Hi Robin, happens to us all." },
+    ]);
+    serveWriter(async () => {
+      await call("DELETE", lead, "/contact-lookup");
+      return reply();
+    });
+    await call("POST", lead, "/opened", {});
+    sentJobs.splice(0);
+
+    await deliverDraft(lead.id);
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ channel: null, messages: {} });
+    await expect(detailsIn(await call("POST", lead, "/opened", {}))).resolves.toMatchObject({
+      draft: "drafting",
+    });
+    expect(sentJobs.splice(0)).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+  });
+});
+
+it("asks to try again when a search ends while someone saves", async () => {
+  const lead = await seedLead(product, FROM_REDDIT);
+  vi.spyOn(repositories.lead, "updateIfContactUnchanged").mockResolvedValueOnce(false);
+
+  const response = await call("PATCH", lead, "/contact", { name: "Robin Orbit" });
+
+  expect(response.status).toBe(httpStatus.CONFLICT);
+  await expect(read(lead)).resolves.toMatchObject({ contact: { edited: NOTHING_TYPED } });
+});
+
+describe("an email that is added to a lead with messages (integration)", () => {
+  const EMAIL_TEXT = "Hi Robin,\n\nlate payers cost you evenings. Want to see how?";
+  const WRITTEN = { direct: written("Hi, worth a look?"), reply: written("Happens to us all.") };
+
+  it("gets its message once the panel asks, and the messages already written stay", async () => {
+    await seedTemplates(product);
+    const { lead: seeded, ...rest } = FROM_REDDIT;
+    const lead = await seedLead(product, { ...rest, lead: { ...seeded, messages: WRITTEN } });
+    const calls = serveWriter(
+      writes([{ channel: "email", subject: "Late payers", text: EMAIL_TEXT }]),
+    );
+
+    await expect(edit(lead, { email: TYPED.email })).resolves.toMatchObject({ draft: null });
+    expect(sentJobs).toEqual([]);
+
+    await expect(detailsIn(await call("POST", lead, "/opened", {}))).resolves.toMatchObject({
+      draft: "drafting",
+    });
+    expect(sentJobs.splice(0)).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+    await deliverDraft(lead.id);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.input.channels.map(({ channel }) => channel)).toEqual(["email"]);
+    const { messages } = await storedLead(lead.id);
+    expect(messages).toEqual({ ...WRITTEN, email: written(EMAIL_TEXT, "Late payers") });
+    expect(sendToOf(await read(lead))).toMatchObject({ email: TYPED.email });
+
+    await call("POST", lead, "/opened", {});
+    expect(sentJobs).toEqual([]);
+  });
+});
+
+it("searches with a company typed as a website, and remembers that nobody was found", async () => {
+  const requests = answerNobody();
+  const lead = await seedLead(product, FROM_REDDIT);
+
+  await expect(
+    find(lead, { company: "https://www.quill.example/about", name: "Robin Quill" }),
+  ).resolves.toMatchObject({ contactSearch: "not_found" });
+  await expect(requests[0]?.json()).resolves.toEqual({
+    company: { domain: "quill.example" },
+    name: { first: "Robin", last: "Quill" },
+  });
+  await expect(edit(lead, { position: "Owner" })).resolves.toMatchObject({
+    contactSearch: "not_found",
+  });
+  await expect(edit(lead, { company: "Quill Studio" })).resolves.toMatchObject({
+    contactSearch: "available",
+  });
+});

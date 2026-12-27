@@ -9,7 +9,20 @@ export type PersonData = Pick<
   Person,
   "company" | "email" | "enrichedAt" | "location" | "name" | "role"
 > &
-  Partial<Pick<Person, "companyId" | "contactCheckedAt" | "headline" | "linkedinUrl" | "xUrl">>;
+  Partial<
+    Pick<
+      Person,
+      | "companyId"
+      | "contactCheckedAt"
+      | "contactClues"
+      | "contactMatched"
+      | "headline"
+      | "linkedinUrl"
+      | "xUrl"
+    >
+  >;
+
+export type ContactCheck = Pick<Person, "contactCheckedAt" | "contactClues" | "contactMatched">;
 
 export type PersonPicture = z.infer<typeof PictureRowSchema>;
 
@@ -29,8 +42,8 @@ const ProfileUrlRowSchema = z.object({ profileUrl: z.string() });
 const NamedProfileRowSchema = ProfileUrlRowSchema.extend({ name: z.string() });
 
 export interface PersonDelegate {
-  findMany(args: { where: { profileUrl: { in: string[] } } }): Promise<Person[]>;
-  findUnique(args: { where: { profileUrl: string } }): Promise<Person | null>;
+  findMany(args: { where: Prisma.PersonWhereInput }): Promise<Person[]>;
+  findUnique(args: { where: { id: string } | { profileUrl: string } }): Promise<Person | null>;
   upsert(args: {
     where: { profileUrl: string };
     create: Prisma.PersonCreateManyInput;
@@ -52,12 +65,20 @@ function hasNoLeadSql(updatedBefore: Date): Prisma.Sql {
   return Prisma.sql`
     "person"."updatedAt" < ${updatedBefore}
     AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."personId" = "person"."id")
+    AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."contactPersonId" = "person"."id")
     AND NOT EXISTS (SELECT 1 FROM "lead" l WHERE l."personKey" = "person"."profileUrl")
   `;
 }
 
 export class PersonRepository {
   public constructor(private readonly prisma: PersonRepositoryParams) {}
+
+  public async findById(
+    id: string,
+    tx: PersonRepositoryParams = this.prisma,
+  ): Promise<Person | null> {
+    return tx.person.findUnique({ where: { id } });
+  }
 
   public async findByProfileUrl(
     profileUrl: string,
@@ -73,6 +94,17 @@ export class PersonRepository {
     return collectChunked([...new Set(profileUrls)], async (chunk) =>
       tx.person.findMany({ where: { profileUrl: { in: chunk } } }),
     );
+  }
+
+  public async listByAddresses(
+    urls: readonly string[],
+    tx: PersonRepositoryParams = this.prisma,
+  ): Promise<Person[]> {
+    const known = { in: [...urls] };
+
+    return tx.person.findMany({
+      where: { OR: [{ profileUrl: known }, { linkedinUrl: known }, { xUrl: known }] },
+    });
   }
 
   public async upsert(
@@ -97,6 +129,33 @@ export class PersonRepository {
       create: { ...data, profileUrl },
       update: { profileUrl },
     });
+  }
+
+  public async update(
+    id: string,
+    data: Partial<PersonData>,
+    tx: PersonRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.person.updateMany({ where: { id }, data });
+  }
+
+  /** Answers false when the check changed since `earlier` was read. */
+  public async replaceContactCheck(
+    id: string,
+    { contactCheckedAt }: Pick<ContactCheck, "contactCheckedAt">,
+    check: ContactCheck,
+    tx: PersonRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.person.updateMany({
+      where: { contactCheckedAt, id },
+      data: {
+        contactCheckedAt: check.contactCheckedAt,
+        contactClues: check.contactClues,
+        contactMatched: check.contactMatched,
+      },
+    });
+
+    return count > 0;
   }
 
   public async linkCompanyIfNone(
@@ -147,8 +206,14 @@ export class PersonRepository {
         SELECT "xUrl" FROM "person" WHERE "xUrl" > ${after}
       )
       UNION
-      SELECT "personKey" FROM "lead"
-      WHERE "personKey" > ${after} AND "personKey" GLOB 'https://*'
+      SELECT "personKey" FROM (
+        SELECT "personKey" FROM "lead"
+        WHERE "personKey" > ${after} AND "personKey" GLOB 'https://*'
+        UNION
+        SELECT "editedLinkedinUrl" FROM "lead" WHERE "editedLinkedinUrl" > ${after}
+        UNION
+        SELECT "editedXUrl" FROM "lead" WHERE "editedXUrl" > ${after}
+      )
       UNION
       SELECT "authorProfileUrl" FROM "signal" WHERE "authorProfileUrl" > ${after}
       UNION

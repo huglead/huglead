@@ -14,6 +14,7 @@ import { reservedTreg } from "../reserved-treg.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
 import { COST_MICROS_PER_USD } from "../vendors/treg.js";
 import { OptionalTextSchema } from "../vendors/vendor-answer.js";
+import { currentJobOf, type Employer } from "./current-job.js";
 import type { ProfileAnswer, ProfileClues } from "./lead-profile.js";
 import { type FoundPerson, NOTHING_FOUND } from "./people.js";
 
@@ -62,14 +63,23 @@ function companyPageOf({
   return companyPageUrl(isPageName ? `https://linkedin.com/company/${name}` : companyLinkedinUrl);
 }
 
-function employerOf([position]: readonly Position[]): Partial<FoundPerson> {
-  return position === undefined
+function currentWorkOf(positions: readonly Position[], known: Employer): Partial<FoundPerson> {
+  const jobs = positions.map((position) => ({
+    companyDomain: null,
+    companyName: cleanUntrustedField(position.companyName),
+    position,
+    startedAt: null,
+    title: cleanUntrustedField(position.position),
+  }));
+  const job = currentJobOf({ main: null, others: jobs }, known);
+
+  return job === null
     ? {}
     : {
-        company: cleanUntrustedField(position.companyName),
-        companyLinkedinUrl: companyPageOf(position),
-        companyLogoUrl: position.companyLogo?.url ?? null,
-        role: cleanUntrustedField(position.position),
+        company: job.companyName,
+        companyLinkedinUrl: companyPageOf(job.position),
+        companyLogoUrl: job.position.companyLogo?.url ?? null,
+        role: job.title,
       };
 }
 
@@ -82,12 +92,12 @@ function profileUrlsOf({ id, publicIdentifier }: Profile): string[] {
   ].filter((url) => url !== null);
 }
 
-function toFoundPerson(profile: Profile): FoundPerson {
+function toFoundPerson(profile: Profile, employer: Employer): FoundPerson {
   const { currentPosition, firstName, headline, lastName, location, photo } = profile;
 
   return {
     ...NOTHING_FOUND,
-    ...employerOf(currentPosition),
+    ...currentWorkOf(currentPosition, employer),
     avatarUrl: photo ?? profile.profilePicture?.url ?? null,
     headline,
     location: cleanUntrustedField(location?.parsed?.text ?? location?.linkedinText),
@@ -105,6 +115,7 @@ function identifierOf(profileUrl: string): Record<string, string> {
 }
 
 export async function lookUpLinkedInProfile({
+  employer,
   leadId,
   productId,
   profileUrl,
@@ -141,5 +152,5 @@ export async function lookUpLinkedInProfile({
     schema: ProfileAnswerSchema,
   });
 
-  return answer?.element == null ? "no_match" : toFoundPerson(answer.element);
+  return answer?.element == null ? "no_match" : toFoundPerson(answer.element, employer);
 }

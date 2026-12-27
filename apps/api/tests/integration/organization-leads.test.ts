@@ -30,7 +30,7 @@ import { sessionClient, type SessionTestUser } from "../helpers/session-client.j
 
 interface LeadCall {
   body?: object;
-  method: "DELETE" | "GET" | "POST" | "PUT";
+  method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   rest: string;
 }
 
@@ -66,6 +66,9 @@ const LEAD_CALLS: readonly LeadCall[] = [
   { body: { status: "contacted" }, method: "PUT", rest: "/status" },
   { body: { status: "ready" }, method: "PUT", rest: "/status" },
   { body: { status: "rejected" }, method: "PUT", rest: "/status" },
+  { body: { email: "robin@orbit.example" }, method: "PATCH", rest: "/contact" },
+  { body: { linkedinUrl: "robin-orbit" }, method: "POST", rest: "/contact-lookup" },
+  { method: "DELETE", rest: "/contact-lookup" },
 ];
 const NO_LEADS: Record<LeadStatus, number> = {
   new: 0,
@@ -546,6 +549,22 @@ describe("one lead (integration)", () => {
         location: "PT",
       },
       companyLookup: null,
+      contact: {
+        canTypeCompany: false,
+        edited: {
+          company: null,
+          email: null,
+          linkedinUrl: null,
+          name: null,
+          position: null,
+          xUrl: null,
+        },
+        email: null,
+        foundFrom: null,
+        isCompanyOnly: false,
+        suggestedProfileUrl: null,
+      },
+      contactSearch: "needs_details",
       draft: null,
       location: "Lisbon",
       profiles: {

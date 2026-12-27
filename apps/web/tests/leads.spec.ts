@@ -10,9 +10,11 @@ const SHORT_SCREEN = { ...SCREEN, height: 480 };
 const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
 const READY_SIGNAL = "How do you all stop missing invoices?";
+const READY_EMAIL = "robin@vale.example";
+const READY_PROFILE = "linkedin.com/in/robin-vale";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 
-test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message and marks it as sent", async ({
+test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message, adds who it is and marks it as sent", async ({
   apiRequest,
   context,
   page,
@@ -140,6 +142,24 @@ test("finds a lead by source and search, steps through the list, changes its sta
 
       await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(READY_MESSAGE);
+    });
+
+    await test.step("adds the profile and the email of somebody Reddit doesn't show", async () => {
+      await panel.getByRole("button", { name: "Add what you know" }).click();
+      await panel.getByRole("textbox", { name: "LinkedIn or X profile" }).fill(READY_PROFILE);
+      await panel.getByRole("button", { name: "Only save" }).click();
+      const profile = panel.getByRole("link", { name: "LinkedIn" });
+      await expect(profile).toHaveAttribute("href", `https://${READY_PROFILE}`);
+
+      await panel.getByRole("button", { name: "Add email" }).click();
+      const email = panel.getByRole("textbox", { name: "Email" });
+      await email.fill(READY_EMAIL);
+      await email.press("Enter");
+      await expect(panel.getByRole("link", { name: READY_EMAIL })).toBeVisible();
+      await page.reload();
+
+      await expect(panel.getByRole("link", { name: READY_EMAIL })).toBeVisible();
+      await expect(profile).toBeVisible();
     });
 
     await test.step("marks it as sent", async () => {

@@ -3,6 +3,8 @@ import type { LeadDraftState } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { engineConstants } from "../constants.js";
 import { dueDraftOf, isRecentlyRequested, requestDraft } from "../drafting/draft-request.js";
+import { shownPersonOf } from "../lead-facts.js";
+import { profilesOf } from "../lead-links.js";
 import { messagesInUseOf } from "../lead-messages.js";
 import { defineTool, ToolError } from "./define-tool.js";
 import {
@@ -93,13 +95,19 @@ export const getLeadTool = defineTool({
     const inUseOf = await messagesInUseOf([lead], product);
     const { bestChannel, issue: templateIssue, messages: inUse } = inUseOf(lead);
     const messages = describeMessages(lead, inUse, templates);
+    const { linkedin, reddit, x } = profilesOf(lead);
+    const profiles = {
+      linkedin: linkedin?.url ?? null,
+      reddit: reddit?.url ?? null,
+      x: x?.url ?? null,
+    };
     const issue = lead.status === "ready" && messages.length === 0 ? templateIssue : null;
 
     return {
       ...(lead.status === "new" ? LEADS_IN_PREPARATION : progress),
       ...summary,
       product_name: product.name,
-      person: person === null ? null : { ...person, email: lead.person?.email ?? null },
+      person: person === null ? null : { ...person, email: shownPersonOf(lead).email, profiles },
       signals: grades.slice(0, MAX_SIGNALS).map((grade) => ({
         ...describeSignal(grade.signal, grade, engineConstants.signalTextMaxLength),
         score: grade.score,

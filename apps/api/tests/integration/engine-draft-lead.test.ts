@@ -656,8 +656,8 @@ describe("writing a lead's messages on D1 (integration)", () => {
       const saveMessages = repositories.lead.saveMessages.bind(repositories.lead);
       const save = vi
         .spyOn(repositories.lead, "saveMessages")
-        .mockImplementationOnce(async (leadId) => {
-          await saveMessages(leadId, messages);
+        .mockImplementationOnce(async (recipient) => {
+          await saveMessages(recipient, { best: null, messages });
           throw new Error("D1 is unavailable");
         });
 

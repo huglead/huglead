@@ -226,9 +226,50 @@ const CompanyLookupStateSchema = z.enum(["searching"]);
 
 export type CompanyLookupState = z.infer<typeof CompanyLookupStateSchema>;
 
+const ContactSearchStateSchema = z.enum([
+  "available",
+  "needs_details",
+  "searching",
+  "not_found",
+  "wrong_person",
+  "no_email",
+  "failed",
+  "limit_reached",
+]);
+
+export type ContactSearchState = z.infer<typeof ContactSearchStateSchema>;
+
+const LeadContactSchema = z.object({
+  canTypeCompany: z.boolean().describe("False where Huglead knows the company itself"),
+  edited: z
+    .object({
+      company: z.string().nullable(),
+      email: z.string().nullable(),
+      linkedinUrl: z.url().nullable(),
+      name: z.string().nullable(),
+      position: z.string().nullable(),
+      xUrl: z.url().nullable(),
+    })
+    .describe("What the organization typed, null where Huglead's own finding is shown"),
+  email: z.string().nullable(),
+  foundFrom: z
+    .enum(["added_details", "company", "name_and_company"])
+    .nullable()
+    .describe("Set for a person who was found by a search and can be taken off the lead again"),
+  isCompanyOnly: z.boolean().describe("Whether a search looks for someone at the company"),
+  suggestedProfileUrl: z
+    .url()
+    .nullable()
+    .describe("A profile the person names in their own bio, for the user to check"),
+});
+
+export type LeadContactDto = z.infer<typeof LeadContactSchema>;
+
 const LeadDetailsSchema = LeadHeadSchema.extend({
   companyDetails: LeadCompanySchema.nullable(),
   companyLookup: CompanyLookupStateSchema.nullable(),
+  contact: LeadContactSchema,
+  contactSearch: ContactSearchStateSchema.nullable(),
   draft: LeadDraftStateSchema.nullable(),
   location: z.string().nullable(),
   messages: z.array(LeadMessageSchema),

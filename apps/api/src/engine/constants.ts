@@ -41,6 +41,13 @@ export const engineConstants = {
     reddit: { maxCostMicros: 4_000, monthlyMaxMicros: 3_000_000, operation: "lead.reddit_profile" },
     triesPerPerson: { count: 2, lifetimeMs: time.ONE_WEEK },
   },
+  contactSearch: {
+    busyRetrySeconds: 10,
+    contact: { maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000, operation: "lead.contact" },
+    employee: { maxCostMicros: 40_000, monthlyMaxMicros: 5_000_000, operation: "lead.employee" },
+    requestLifetimeMs: time.THREE_MINUTES,
+    startsPerDay: 5,
+  },
   pictures: {
     maxBytes: 1024 * 1024,
     previewTimeoutMs: 3 * time.ONE_SECOND,
@@ -117,7 +124,7 @@ export const engineConstants = {
   digestLeadCount: 3,
   digestOptOutMs: 10 * time.ONE_YEAR,
   personRefreshMs: 3 * time.THIRTY_DAYS,
-  personMatchThreshold: 80,
+  personMatchThresholds: { byName: 90, known: 80 },
   dueQueriesPerTick: 500,
   monitorStopsPerTick: 20,
 } as const;

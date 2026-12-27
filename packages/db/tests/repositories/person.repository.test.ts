@@ -60,6 +60,44 @@ describe("PersonRepository on D1", () => {
     await expect(people().listByProfileUrls([])).resolves.toEqual([]);
   });
 
+  it("finds a person by any of their addresses", async () => {
+    const linkedin = "https://linkedin.com/in/ada";
+    const x = "https://x.com/ada";
+    const { id } = await people().upsert(ADA, { ...MATCH, linkedinUrl: linkedin, xUrl: x });
+    const own = await people().upsert(linkedin, MATCH);
+    await people().upsert("https://x.com/bo", NO_MATCH);
+    const idsOf = async (urls: string[]) =>
+      (await people().listByAddresses(urls)).map((person) => person.id).toSorted();
+
+    await expect(idsOf([ADA])).resolves.toEqual([id]);
+    await expect(idsOf([linkedin])).resolves.toEqual([id, own.id].toSorted());
+    await expect(idsOf(["https://x.com/none", x])).resolves.toEqual([id]);
+    await expect(idsOf([])).resolves.toEqual([]);
+  });
+
+  it("notes a contact search once for the state it was read in, and changes a stored person only", async () => {
+    const { id } = await people().upsert(ADA, MATCH);
+    const first = { contactCheckedAt: MATCH.enrichedAt, contactClues: "a", contactMatched: false };
+    const unchecked = { contactCheckedAt: null, contactClues: null, contactMatched: null };
+
+    const noted = await Promise.all(
+      Array.from({ length: 5 }, async () =>
+        people().replaceContactCheck(id, { contactCheckedAt: null }, first),
+      ),
+    );
+
+    expect(noted.filter(Boolean)).toHaveLength(1);
+    await expect(people().findByProfileUrl(ADA)).resolves.toMatchObject({ ...MATCH, ...first });
+    await expect(people().findById(id)).resolves.toMatchObject({ ...MATCH, ...first });
+    await expect(people().findById("deleted")).resolves.toBeNull();
+    await expect(people().replaceContactCheck(id, first, unchecked)).resolves.toBe(true);
+    await people().update(id, { email: "new@acme.example" });
+    await people().update("deleted", { email: "new@acme.example" });
+    await expect(d1.client.person.findMany()).resolves.toMatchObject([
+      { ...MATCH, ...unchecked, email: "new@acme.example" },
+    ]);
+  });
+
   it("creates a person once, also when asked several times at once, and changes nothing after", async () => {
     const created = await Promise.all(
       Array.from({ length: 5 }, async () => people().createIfMissing(ADA, NO_MATCH)),
@@ -139,7 +177,11 @@ describe("PersonRepository on D1", () => {
     await seedLead(d1.client, "l_1", owner, { personKey: "https://x.com/both" });
     await seedLead(d1.client, "l_2", owner, { personKey: "https://x.com/lead" });
     await seedLead(d1.client, "l_3", owner, { personKey: "company:acme.example" });
-    await seedLead(d1.client, "l_4", owner, { personKey: "linkedin:ada" });
+    await seedLead(d1.client, "l_4", owner, {
+      editedLinkedinUrl: "https://linkedin.com/in/typed",
+      editedXUrl: "https://x.com/typed",
+      personKey: "linkedin:ada",
+    });
     await seedSignal(d1.client, "s_1", {
       authorProfileUrl: "https://linkedin.com/in/ada",
       authorMemberUrl: "https://linkedin.com/in/ACoAAAda",
@@ -147,14 +189,18 @@ describe("PersonRepository on D1", () => {
     await seedSignal(d1.client, "s_2", { authorProfileUrl: "https://linkedin.com/in/ada" });
     await seedSignal(d1.client, "s_3");
 
-    const pages = [await people().listStoredProfileUrls("https://", 2)];
-    pages.push(await people().listStoredProfileUrls(String(pages[0]?.at(-1)), 2));
-    pages.push(await people().listStoredProfileUrls(String(pages[1]?.at(-1)), 2));
+    const pages = [await people().listStoredProfileUrls("https://", 3)];
+    pages.push(await people().listStoredProfileUrls(String(pages[0]?.at(-1)), 3));
+    pages.push(await people().listStoredProfileUrls(String(pages[1]?.at(-1)), 3));
 
     expect(pages).toEqual([
-      ["https://linkedin.com/in/ACoAAAda", "https://linkedin.com/in/ada"],
-      ["https://x.com/both", "https://x.com/lead"],
-      ["https://x.com/other"],
+      [
+        "https://linkedin.com/in/ACoAAAda",
+        "https://linkedin.com/in/ada",
+        "https://linkedin.com/in/typed",
+      ],
+      ["https://x.com/both", "https://x.com/lead", "https://x.com/other"],
+      ["https://x.com/typed"],
     ]);
   });
 
@@ -214,9 +260,14 @@ describe("PersonRepository on D1", () => {
       await seedPerson(d1.client, "linked", { updatedAt: OLD });
       await seedPerson(d1.client, "keyed", { updatedAt: OLD });
       await seedPerson(d1.client, "shared", { updatedAt: OLD });
+      await seedPerson(d1.client, "contact", { updatedAt: OLD });
       const first = { organizationId: "t_1", productId: "p_1" };
       const second = { organizationId: "t_2", productId: "p_2" };
-      await seedLead(d1.client, "l_1", first, { personId: "linked", status: "rejected" });
+      await seedLead(d1.client, "l_1", first, {
+        contactPersonId: "contact",
+        personId: "linked",
+        status: "rejected",
+      });
       await seedLead(d1.client, "l_2", first, { personKey: "https://forum.example/user/keyed" });
       await seedLead(d1.client, "l_3", first, { personId: "shared" });
       await seedLead(d1.client, "l_4", second, { personId: "shared", status: "hidden" });
@@ -230,15 +281,16 @@ describe("PersonRepository on D1", () => {
       );
 
       await people().deleteWithoutLead(await storedIds(), CUTOFF);
-      await expect(storedIds()).resolves.toEqual(["keyed", "linked", "shared", "young"]);
+      await expect(storedIds()).resolves.toEqual(["contact", "keyed", "linked", "shared", "young"]);
 
       await d1.client.organization.delete({ where: { id: "t_1" } });
 
       await expect(people().listWithoutLead({ ...page, limit: 10 })).resolves.toMatchObject([
+        { id: "contact" },
         { id: "keyed" },
         { id: "linked" },
       ]);
-      await people().deleteWithoutLead(["keyed"], CUTOFF);
+      await people().deleteWithoutLead(["contact", "keyed"], CUTOFF);
       await expect(storedIds()).resolves.toEqual(["linked", "shared", "young"]);
       await expect(
         d1.client.lead.findMany({ select: { id: true, personId: true } }),
@@ -259,7 +311,7 @@ describe("PersonRepository on D1", () => {
       async () => {
         const ids = ["a", "b", "c", "d"];
         const lead = fc.record({
-          by: fc.constantFrom("id", "key"),
+          by: fc.constantFrom("contact", "id", "key"),
           organization: fc.constantFrom("1", "2"),
           person: fc.constantFrom(...ids),
         });
@@ -292,7 +344,11 @@ describe("PersonRepository on D1", () => {
                   d1.client,
                   id,
                   owner,
-                  by === "id" ? { personId: person } : { personKey: urlOf(person) },
+                  {
+                    contact: { contactPersonId: person },
+                    id: { personId: person },
+                    key: { personKey: urlOf(person) },
+                  }[by],
                 );
               }
 
@@ -301,7 +357,8 @@ describe("PersonRepository on D1", () => {
                 (id, index) =>
                   updatedAt(index) >= CUTOFF ||
                   leads.some(
-                    ({ personId, personKey }) => personId === id || personKey === urlOf(id),
+                    ({ contactPersonId, personId, personKey }) =>
+                      [contactPersonId, personId].includes(id) || personKey === urlOf(id),
                   ),
               );
               const found = await people().listWithoutLead({

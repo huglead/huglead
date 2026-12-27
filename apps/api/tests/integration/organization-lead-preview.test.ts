@@ -22,7 +22,13 @@ import {
   seedPaidOrganization,
   seedUser,
 } from "../helpers/organization-roster.js";
-import { LINKEDIN_URL, PEOPLE_ENRICH_URL, PEOPLE_SEARCH_URL } from "../helpers/person-lookups.js";
+import {
+  COMPANY_URL,
+  LINKEDIN_URL,
+  PEOPLE_ENRICH_URL,
+  PEOPLE_SEARCH_URL,
+  X_URL,
+} from "../helpers/person-lookups.js";
 import { answerImage } from "../helpers/pinned-pages.js";
 import { costRows, endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
@@ -462,8 +468,12 @@ describe("looking up the people of a preview (integration)", () => {
 
   async function seedNetworkLead(product: SeededProduct, profileUrl: string) {
     const isLinkedIn = profileUrl.startsWith("https://linkedin.com/");
-    const data = { authorProfileUrl: profileUrl, source: isLinkedIn ? "linkedin" : "x" } as const;
-    return seedLead(product, { lead: { personKey: profileUrl }, signal: data });
+    const signal = {
+      authorName: "Robin Orbit",
+      authorProfileUrl: profileUrl,
+      source: isLinkedIn ? "linkedin" : "x",
+    } as const;
+    return seedLead(product, { lead: { personKey: profileUrl }, signal });
   }
 
   async function enrichAll(leads: ReadonlyArray<{ id: string }>): Promise<void> {
@@ -471,6 +481,7 @@ describe("looking up the people of a preview (integration)", () => {
   }
 
   afterEach(() => {
+    env.TREG_TOKEN = undefined;
     vi.unstubAllGlobals();
   });
 
@@ -501,6 +512,105 @@ describe("looking up the people of a preview (integration)", () => {
     const sixth = await repositories.lead.findById(leads[5]?.id ?? "");
     expect(sixth?.personId).toBeNull();
   });
+
+  it.each([
+    { shown: true, target: "United States" },
+    { shown: false, target: "Germany" },
+  ])(
+    "reads the real job and the country of someone on X, wanted in $target: $shown",
+    async ({ shown, target }) => {
+      env.TREG_TOKEN = "treg-test-token";
+      installFetchRoutes();
+      const requests = answerFetch(PEOPLE_ENRICH_URL, () =>
+        Response.json(
+          {
+            match: {
+              status: "candidate",
+              score: 88,
+              person: {
+                name: { full: "Robin Orbit" },
+                location: {
+                  display: "Redmond",
+                  city: "Redmond",
+                  region: "Washington",
+                  country: "United States",
+                  country_code: "USA",
+                },
+                current_role: {
+                  title: "Member of the Board of Trustees",
+                  organization: { name: "Lakeside School", domain: "lakeside.example" },
+                },
+                experience: [
+                  "not a job",
+                  {
+                    title: "Member of the Board of Trustees",
+                    organization: { name: "Lakeside School", domain: "lakeside.example" },
+                    start_date: { year: 2025, month: 3 },
+                    is_current: true,
+                  },
+                  {
+                    title: "Operations Director",
+                    organization: { name: "Orbit Inc.", domain: "orbit.example" },
+                    start_date: { year: 2014, month: 2 },
+                    is_current: true,
+                  },
+                ],
+              },
+            },
+          },
+          { headers: { "X-Credits-Used": "20" } },
+        ),
+      );
+      answerFetch(COMPANY_URL, () =>
+        Response.json(
+          { output: { name: "Orbit Inc.", domain: "orbit.example" } },
+          { headers: { "X-Treg-Cost-Micro": "3000" } },
+        ),
+      );
+      const product = await seedProduct({
+        previewEndsAt: previewTimes.searched(),
+        targetLocations: [target],
+      });
+      await seedSearch(product, new Date());
+      const lead = await seedLead(product, {
+        grade: { gradedAt: new Date() },
+        lead: { personKey: X_URL },
+        signal: {
+          authorName: "Robin Orbit",
+          authorProfileUrl: X_URL,
+          companyName: "Orbit",
+          source: "x",
+        },
+      });
+
+      await enrichAll([lead]);
+
+      expect(requests).toHaveLength(1);
+      await expect(requests[0]?.json()).resolves.toEqual({
+        company: { name: "Orbit" },
+        name: { first: "Robin", last: "Orbit" },
+        social_urls: [X_URL],
+      });
+      await expect(prisma.company.count({ where: { domain: "lakeside.example" } })).resolves.toBe(
+        0,
+      );
+      await expect(read()).resolves.toMatchObject({
+        leads: shown
+          ? [
+              {
+                id: lead.id,
+                company: "Orbit Inc.",
+                location: "Redmond, Washington, United States",
+                role: "Operations Director",
+              },
+            ]
+          : [],
+      });
+      await expect(repositories.lead.findById(lead.id)).resolves.toMatchObject({
+        status: shown ? "new" : "hidden",
+      });
+    },
+  );
 
   it.each([
     {
@@ -572,8 +682,11 @@ describe("rejecting a lead before payment (integration)", () => {
     const product = await seedProduct({ previewEndsAt: endWhenStartedAgo(3 * time.ONE_DAY) });
     const [lead] = await seedFound(product, 1);
     const leadId = lead?.id ?? "";
+    await prisma.person.updateMany({ data: { email: "robin@orbit.example" } });
     const locked = {
       companyDetails: null,
+      contact: { email: null, suggestedProfileUrl: null },
+      contactSearch: null,
       messages: [],
       profiles: { linkedin: null, reddit: null, x: null },
       signals: [],

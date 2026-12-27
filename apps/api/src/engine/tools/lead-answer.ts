@@ -2,8 +2,7 @@ import type { LeadWithContext, MessageTemplate, Signal, SignalGradeWithSignal } 
 import type { TemplateIssueDto } from "@huglead/shared/dtos";
 import { templateToken } from "@huglead/shared/utils";
 import { isOutdated } from "../drafting/draft.js";
-import { knownCompanyOf } from "../enrichment/company.js";
-import { profileUrlOf, whyNowOf } from "../lead-facts.js";
+import { profileUrlOf, shownCompanyOf, shownPersonOf, whyNowOf } from "../lead-facts.js";
 import type { ChannelMessage } from "../lead-messages.js";
 import { shownSignalText } from "../sources/engagement.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
@@ -21,11 +20,15 @@ function oneLine(parts: ReadonlyArray<string | null | undefined>): string | null
 
 function describePerson(lead: LeadWithContext) {
   const { person, topSignal } = lead;
-  const company = person === null ? null : knownCompanyOf(lead).name;
+  const { company: employer, location, name: storedName, role } = shownPersonOf(lead);
+  const name = cleanUntrustedField(storedName);
+  const company = person === null && employer === null ? null : shownCompanyOf(lead).name;
+  const facts = oneLine([role, company, location]);
   const profileUrl = profileUrlOf(lead);
   const description =
-    oneLine([person?.name, person?.role, company, person?.location]) ||
-    oneLine([topSignal?.authorName, topSignal?.authorHeadline]) ||
+    (name === null && facts === null
+      ? oneLine([topSignal?.authorName, topSignal?.authorHeadline])
+      : oneLine([name ?? topSignal?.authorName, facts])) ||
     oneLine([topSignal?.authorHandle]) ||
     oneLine([topSignal?.companyName]) ||
     oneLine([topSignal?.companyDomain]);

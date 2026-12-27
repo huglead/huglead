@@ -1,16 +1,10 @@
-import {
-  type BrandCheck,
-  type Company,
-  type LeadStatus,
-  LeadStatus as leadStatuses,
-  type LeadWithContext,
-  repositories,
-} from "@huglead/db";
+import { type BrandCheck, type Company, type LeadWithContext, repositories } from "@huglead/db";
 import type { CompanyLookupState } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
+import { isWorkedOn, shownCompaniesOf, shownCompanyOf } from "../lead-facts.js";
 import { hasUsableKey, isMissingKey, reportMissingKey } from "../missing-key.js";
 import { isMonthlyCapReached, reserveMonthly, settledRead } from "../monthly-cap.js";
 import { copyLogo } from "../pictures.js";
@@ -20,21 +14,12 @@ import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { brandFactsOf, logoUrlsOf } from "./brand-facts.js";
 import { isBrandOfCompany, ownDomainOf } from "./company-identity.js";
-import { companiesOf, knownCompanyOf } from "./company.js";
 
 interface DueCompany extends Pick<Company, "brandCheckedAt" | "id" | "linkedinUrl" | "name"> {
   domain: string;
 }
 
 const { claimMs, refreshMs, requestLifetimeMs, waitMs, ...cap } = engineConstants.companyBrand;
-
-const LOOKED_UP_STATUSES: ReadonlySet<LeadStatus> = new Set([
-  leadStatuses.ready,
-  leadStatuses.contacted,
-  leadStatuses.replied,
-  leadStatuses.meeting,
-  leadStatuses.won,
-]);
 
 function brandCheckNow(): BrandCheck {
   const now = new Date();
@@ -43,7 +28,7 @@ function brandCheckNow(): BrandCheck {
 
 function dueCompanyOf(company: Company, lead: LeadWithContext): DueCompany | null {
   const { brandCheckedAt, id, linkedinUrl } = company;
-  const name = company.name ?? knownCompanyOf(lead).name;
+  const name = company.name ?? shownCompanyOf(lead).name;
   const domain = ownDomainOf({ domain: company.domain, name });
   const isDue = brandCheckedAt === null || brandCheckedAt < brandCheckNow().checkedBefore;
 
@@ -73,16 +58,16 @@ async function sendRequest(companyId: string, leadId: string): Promise<void> {
 
 /** Starts the paid lookup of the company behind a lead that a member opened, when it is due. */
 export async function requestCompanyBrand(lead: LeadWithContext): Promise<void> {
-  const { id: leadId, organizationId, status } = lead;
+  const { id: leadId, organizationId } = lead;
 
-  if (!LOOKED_UP_STATUSES.has(status)) {
+  if (!isWorkedOn(lead)) {
     return;
   }
 
   await reportFailure(
     "company_brand_request",
     async () => {
-      const stored = (await companiesOf([lead])).get(leadId);
+      const stored = (await shownCompaniesOf([lead])).get(leadId);
       const company = stored === undefined ? null : dueCompanyOf(stored, lead);
 
       if (company === null) {

@@ -1,4 +1,9 @@
-import type { LeadDetailsDto, LeadPreviewDto, PreviewLeadDto } from "@huglead/shared/dtos";
+import type {
+  LeadContactDto,
+  LeadDetailsDto,
+  LeadPreviewDto,
+  PreviewLeadDto,
+} from "@huglead/shared/dtos";
 
 export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewLeadDto {
   return {
@@ -24,11 +29,32 @@ export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewL
   };
 }
 
+export function contactFixture(contact: Partial<LeadContactDto> = {}): LeadContactDto {
+  return {
+    canTypeCompany: false,
+    edited: {
+      company: null,
+      email: null,
+      linkedinUrl: null,
+      name: null,
+      position: null,
+      xUrl: null,
+    },
+    email: null,
+    foundFrom: null,
+    isCompanyOnly: false,
+    suggestedProfileUrl: null,
+    ...contact,
+  };
+}
+
 export function leadDetailsFixture(lead: Partial<LeadDetailsDto> = {}): LeadDetailsDto {
   return {
     ...previewLeadFixture(),
     companyDetails: null,
     companyLookup: null,
+    contact: contactFixture(),
+    contactSearch: null,
     draft: null,
     messages: [],
     profiles: { linkedin: null, reddit: null, x: null },

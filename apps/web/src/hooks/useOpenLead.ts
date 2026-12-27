@@ -1,34 +1,41 @@
 "use client";
 
 import { queryKeys } from "@huglead/shared/constants";
-import type { LeadDetailsDto, LeadStatus, OpenLeadBody } from "@huglead/shared/dtos";
+import type { LeadDetailsDto, OpenLeadBody } from "@huglead/shared/dtos";
 import { usePresence } from "@huglead/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { unwrapJson } from "../lib/api-response";
-import { openPurposeOf, type OpenRequest } from "../lib/lead-draft";
+import { openedForOf, openPurposeOf, type OpenRequest } from "../lib/lead-draft";
 import { useApiClient } from "../providers/ApiClientProvider";
 
 const STAYED_MS = 600;
 
 interface UseOpenLeadInput {
+  lead: LeadDetailsDto | undefined;
   leadId: string;
   organizationId: string;
-  status: LeadStatus | undefined;
 }
+
+/** How often the lead had changed here when it was asked for. */
+type OpenedAt = number | undefined;
 
 export interface OpenLead {
   request: OpenRequest;
   retry: () => void;
 }
 
-/** Tells the server that the reader stayed with a lead, which starts the paid work for it. */
-export function useOpenLead({ leadId, organizationId, status }: UseOpenLeadInput): OpenLead {
+/**
+ * Tells the server that the reader stayed with a lead, which starts the paid work for it. A new
+ * name, email or company is told again, because messages and facts are made for them.
+ */
+export function useOpenLead({ lead, leadId, organizationId }: UseOpenLeadInput): OpenLead {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const { exiting } = usePresence();
+  const queryKey = queryKeys.lead(organizationId, leadId);
 
-  const mutation = useMutation<LeadDetailsDto, Error, OpenLeadBody>({
+  const mutation = useMutation<LeadDetailsDto, Error, OpenLeadBody, OpenedAt>({
     mutationFn: async (opened) => {
       const body = await unwrapJson(
         () =>
@@ -41,17 +48,28 @@ export function useOpenLead({ leadId, organizationId, status }: UseOpenLeadInput
 
       return body.data;
     },
-    onSuccess: (opened) => {
-      queryClient.setQueryData<LeadDetailsDto>(queryKeys.lead(organizationId, leadId), (current) =>
-        current?.status === opened.status ? opened : current,
-      );
+    onMutate: () => queryClient.getQueryState(queryKey)?.dataUpdateCount,
+    onSuccess: (opened, _, before) => {
+      const current = queryClient.getQueryState<LeadDetailsDto>(queryKey);
+
+      if (current?.data?.status !== opened.status) {
+        return;
+      }
+
+      // A change made while this was asked is newer than its answer.
+      if (current.dataUpdateCount === before) {
+        queryClient.setQueryData(queryKey, opened);
+      } else {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
   });
   const { isIdle, mutate, reset, variables } = mutation;
-  const purpose = openPurposeOf(status);
+  const purpose = openPurposeOf(lead?.status);
+  const openedFor = lead === undefined ? null : openedForOf(lead);
   const isDue = purpose !== null && isIdle && !exiting;
 
-  useEffect(() => reset, [purpose, reset]);
+  useEffect(() => reset, [openedFor, purpose, reset]);
 
   useEffect(() => {
     if (!isDue) {

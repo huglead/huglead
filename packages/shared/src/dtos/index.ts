@@ -55,8 +55,10 @@ export {
 export type {
   AiScoreLevel,
   CompanyLookupState,
+  ContactSearchState,
   LeadActivity,
   LeadCompanyDto,
+  LeadContactDto,
   LeadCountResponse,
   LeadDetailsDto,
   LeadDraftState,

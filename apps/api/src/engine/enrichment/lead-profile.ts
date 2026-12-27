@@ -1,9 +1,11 @@
 import type { LeadWithContext } from "@huglead/db";
 import { competitorDomain } from "../fingerprint.js";
 import { isCompanyKey, isPersonProfile } from "../person.js";
+import type { Employer } from "./current-job.js";
 import type { FoundPerson } from "./people.js";
 
 export interface ProfileClues {
+  employer: Employer;
   leadId: string;
   productId: string;
   profileUrl: string;
