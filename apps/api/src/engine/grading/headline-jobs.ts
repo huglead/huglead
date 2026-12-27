@@ -59,7 +59,6 @@ const COMPANY_HEAD_TERMS = new Set([
   ...COMPANY_HEADS,
   ...termSet("and business chief co executive"),
 ]);
-// A plural, two names or a kind of business: "E-commerce Brands", "Orbit & Nova", "Dental Practice".
 const NOT_ONE_COMPANY =
   /\s(?:&|and)\s|(?<![aiu]|\blab)s$|\b(?:agency|app|brand|community|company|consultancy|division|firm|practice|region|shop|software|store|studio|year)$/i;
 const DOUBTFUL_TERMS = termSet(
@@ -147,8 +146,6 @@ function isCompanyHead(job: readonly string[]): boolean {
   return COMPANY_HEADS.has(job.at(-1) ?? "") && job.every((term) => COMPANY_HEAD_TERMS.has(term));
 }
 
-// What follows "of" is as often a department, a place or a trade as a company. It counts only when
-// somebody founded it, or when it is written with a legal form.
 function headOfCompany(piece: string): StatedJob[] {
   const { employer = "", job: title = "" } = HEAD_OF_COMPANY.exec(piece)?.groups ?? {};
   const job = textTerms(title);

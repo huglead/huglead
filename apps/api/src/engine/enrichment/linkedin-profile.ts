@@ -37,7 +37,6 @@ const PositionSchema = z
   })
   .refine(({ companyName, position }) => (companyName ?? position) !== null);
 
-// Null when the list is missing or unreadable: the vendor sends an empty list for no jobs.
 const PositionsSchema = usableItems(PositionSchema).nullable().catch(null);
 
 const ProfileSchema = z.object({
@@ -72,7 +71,6 @@ function companyPageOf({
   return companyPageUrl(isPageName ? `https://linkedin.com/company/${name}` : companyLinkedinUrl);
 }
 
-// `currentPosition` often names only the company; `experience` has the title and the page.
 function currentPositionsOf({ currentPosition, experience }: Profile): Position[] {
   const current = (experience ?? []).filter(({ endDate }) => endDate?.text === STILL_THERE);
   const listed = (currentPosition ?? []).map((job) => {

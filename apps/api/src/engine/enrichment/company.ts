@@ -88,7 +88,6 @@ const CompanyAnswerSchema = z.object({
 
 type CompanyAnswer = z.infer<typeof CompanyAnswerSchema>["output"];
 
-// Only a LinkedIn headline is read as stored: a stored bio has lost the line breaks between its parts.
 export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyFields): string | null {
   const stored = isLinkedInPerson(personKey) ? person?.headline : null;
   return stored ?? topSignal?.authorHeadline ?? null;

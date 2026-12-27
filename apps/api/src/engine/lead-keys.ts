@@ -6,8 +6,6 @@ interface ShownLead {
   position: string | null;
 }
 
-// Raise it when the same lead gets another name, position or company than before: the cron then
-// rebuilds the keys that search and sort use, once per lead.
 export const LEAD_KEYS_VERSION = 1;
 
 const ACCENTS = /[\u0300-\u036f]/g;
