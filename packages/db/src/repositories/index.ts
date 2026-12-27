@@ -61,6 +61,8 @@ export { AccountRepository } from "./account.repository.js";
 export { BillingAddressRepository, type BillingAddress } from "./billing-address.repository.js";
 export {
   CompanyRepository,
+  type BrandCheck,
+  type CompanyBrand,
   type CompanyFacts,
   type CompanyIdentity,
   type CompanyKeys,
@@ -76,7 +78,10 @@ export {
   LeadRepository,
   type HiddenLead,
   type Lead,
+  type LeadKeys,
   type LeadListInput,
+  type LeadMatchInput,
+  type LeadPageInput,
   type LeadText,
   type LeadUpdate,
   type LeadUpsert,
@@ -121,7 +126,12 @@ export {
   type UnfinishedDeletion,
 } from "./organization.repository.js";
 export { PaddleAddressRepository, type PaddleAddress } from "./paddle-address.repository.js";
-export { PersonRepository, type PersonData } from "./person.repository.js";
+export {
+  PersonRepository,
+  type ContactCheck,
+  type PersonData,
+  type PersonPicture,
+} from "./person.repository.js";
 export {
   ProductQueryRepository,
   type BuyerSearch,
@@ -140,6 +150,7 @@ export { ProviderHealthRepository } from "./provider-health.repository.js";
 export {
   ProviderUsageRepository,
   type CostReservation,
+  type OrganizationCostReservation,
   type UnpaidRunCost,
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";

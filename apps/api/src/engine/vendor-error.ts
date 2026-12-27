@@ -3,6 +3,8 @@ import type { UsageProvider } from "@huglead/db";
 interface VendorErrorDetails {
   provider: UsageProvider;
   retryable: boolean;
+  isCostUnknown?: boolean;
+  isFree?: boolean;
   code?: string | null;
   status?: number | null;
   retryAfterSeconds?: number | null;
@@ -13,6 +15,10 @@ export class VendorError extends Error {
   public readonly provider: UsageProvider;
 
   public readonly retryable: boolean;
+
+  public readonly isCostUnknown: boolean;
+
+  public readonly isFree: boolean;
 
   public readonly code: string | null;
 
@@ -25,6 +31,8 @@ export class VendorError extends Error {
     this.name = "VendorError";
     this.provider = details.provider;
     this.retryable = details.retryable;
+    this.isCostUnknown = details.isCostUnknown ?? false;
+    this.isFree = details.isFree ?? false;
     this.code = details.code ?? null;
     this.status = details.status ?? null;
     this.retryAfterSeconds = details.retryAfterSeconds ?? null;

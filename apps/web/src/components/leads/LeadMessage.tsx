@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+import { ArrowTopRightOnSquareIcon, DocumentDuplicateIcon } from "@heroicons/react/24/outline";
 import type { LeadMessageDto, LeadStatus } from "@huglead/shared/dtos";
 import { Button, Chip, cn, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
@@ -14,6 +14,7 @@ interface LeadMessageProps {
   changeLead: ChangeLead;
   message: LeadMessageDto;
   noRecipientNote: string;
+  onMarked: () => void;
   status: LeadStatus;
 }
 
@@ -34,6 +35,7 @@ export function LeadMessage({
   changeLead,
   message,
   noRecipientNote,
+  onMarked,
   status,
 }: Readonly<LeadMessageProps>) {
   const { channel, sendTo, sent, text } = message;
@@ -55,6 +57,7 @@ export function LeadMessage({
           onClick={() => void copy(text)}
           status={outcome === "copied" ? "success" : "idle"}
         >
+          <DocumentDuplicateIcon aria-hidden="true" />
           Copy
         </Button>
         {link === null ? null : (
@@ -75,11 +78,18 @@ export function LeadMessage({
           </Chip>
         ) : null}
         {status === "ready" ? (
-          <MarkSentButton changeLead={changeLead} className="ml-auto" message={{ channel, text }} />
+          <MarkSentButton
+            changeLead={changeLead}
+            className="ml-auto"
+            message={{ channel, text }}
+            onSent={onMarked}
+          />
         ) : null}
       </div>
 
-      {sent && status === "contacted" ? <UndoSentRow changeLead={changeLead} /> : null}
+      {sent && status === "contacted" ? (
+        <UndoSentRow changeLead={changeLead} onUndone={onMarked} />
+      ) : null}
 
       <Text className={cn(outcome === "refused" ? "mt-2 text-fg-soft" : "sr-only")} role="status">
         {copyNote(outcome)}

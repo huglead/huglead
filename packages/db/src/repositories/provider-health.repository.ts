@@ -47,7 +47,6 @@ export class ProviderHealthRepository {
 
   public async recordSuccess(
     provider: UsageProvider,
-    askedAt: Date = new Date(),
     tx: ProviderHealthRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
@@ -57,11 +56,8 @@ export class ProviderHealthRepository {
         "failureCount" = 0,
         "suspendedUntil" = NULL,
         "updatedAt" = excluded."updatedAt"
-      WHERE "provider_health"."updatedAt" <= ${askedAt}
-        AND (
-          "provider_health"."failureCount" > 0
-          OR "provider_health"."suspendedUntil" IS NOT NULL
-        )
+      WHERE "provider_health"."failureCount" > 0
+        OR "provider_health"."suspendedUntil" IS NOT NULL
     `);
   }
 

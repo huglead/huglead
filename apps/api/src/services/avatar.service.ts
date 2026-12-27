@@ -1,30 +1,11 @@
 import { repositories } from "@huglead/db";
-import {
-  avatarLimits,
-  errors,
-  httpStatus,
-  isAvatarMediaType,
-  time,
-} from "@huglead/shared/constants";
+import { avatarLimits, errors, httpStatus, time } from "@huglead/shared/constants";
 import type { AvatarPresignBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { reportError } from "../lib/error-reporting.js";
-import { discardBody } from "../lib/http-body.js";
-import { readCappedBody } from "../lib/read-capped-body.js";
-import {
-  createPinnedAgent,
-  redirectTarget,
-  type PinnedAgent,
-  type PinnedHeaders,
-} from "../lib/web/pinned-agent.js";
-import { assertPublicUrlWithDns } from "../lib/web/ssrf.js";
-import {
-  parseMediaType,
-  publicImagePrefix,
-  PublicImages,
-  publicImageUrl,
-  type PresignedImage,
-} from "./public-images.service.js";
+import { fetchPublicImage } from "../lib/web/public-fetch.js";
+import { publicImagePrefix, publicImageUrl } from "../lib/web/public-image-url.js";
+import { type PresignedImage, PublicImages } from "./public-images.service.js";
 import { storageService, type StorageService } from "./storage.service.js";
 
 export interface PresignAvatarInput {
@@ -32,51 +13,10 @@ export interface PresignAvatarInput {
   request: AvatarPresignBody;
 }
 
-const MAX_AVATAR_REDIRECTS = 3;
-const AVATAR_FETCH_TIMEOUT_MS = time.TEN_SECONDS;
-
 const REPLACE_TRIES = 10;
 
 interface StoredImage {
   image: string | null;
-}
-
-interface FetchedAvatar {
-  body: ReadableStream<Uint8Array>;
-  headers: PinnedHeaders;
-}
-
-async function followAvatarUrl(agent: PinnedAgent, rawUrl: string): Promise<FetchedAvatar | null> {
-  const deadline = AbortSignal.timeout(AVATAR_FETCH_TIMEOUT_MS);
-  let target = rawUrl;
-
-  for (let hop = 0; hop <= MAX_AVATAR_REDIRECTS; hop++) {
-    const validated = await assertPublicUrlWithDns(target);
-
-    if (!validated.ok) {
-      return null;
-    }
-
-    agent.pin(validated.url.hostname, validated.addresses);
-
-    const response = await agent.fetch(validated.url.toString(), { signal: deadline });
-    const next = redirectTarget(response, validated.url);
-
-    if (next !== null) {
-      await discardBody(response);
-      target = next;
-      continue;
-    }
-
-    if (!response.ok || response.body === null) {
-      await discardBody(response);
-      return null;
-    }
-
-    return { body: response.body, headers: response.headers };
-  }
-
-  return null;
 }
 
 async function replaceImage(
@@ -134,10 +74,8 @@ export class AvatarService {
       return null;
     }
 
-    const agent = createPinnedAgent();
-
     try {
-      return await this.storeFetchedAvatar(agent, userId, sourceUrl);
+      return await this.storeFetchedAvatar(userId, sourceUrl);
     } catch (err) {
       reportError(err, {
         extra: {
@@ -147,40 +85,20 @@ export class AvatarService {
       });
 
       return null;
-    } finally {
-      await agent.release();
     }
   }
 
-  private async storeFetchedAvatar(
-    agent: PinnedAgent,
-    userId: string,
-    sourceUrl: string,
-  ): Promise<string | null> {
-    const fetched = await followAvatarUrl(agent, sourceUrl);
+  private async storeFetchedAvatar(userId: string, sourceUrl: string): Promise<string | null> {
+    const fetched = await fetchPublicImage(sourceUrl, {
+      maxBytes: avatarLimits.MAX_BYTES,
+      timeoutMs: time.TEN_SECONDS,
+    });
 
-    if (!fetched) {
+    if (!fetched.ok) {
       return null;
     }
 
-    const mediaType = parseMediaType(fetched.headers.get("content-type"));
-
-    if (!mediaType || !isAvatarMediaType(mediaType)) {
-      return null;
-    }
-
-    const declaredLength = Number(fetched.headers.get("content-length"));
-
-    if (Number.isFinite(declaredLength) && declaredLength > avatarLimits.MAX_BYTES) {
-      return null;
-    }
-
-    const body = await readCappedBody(fetched.body, avatarLimits.MAX_BYTES);
-
-    if (!body) {
-      return null;
-    }
-
+    const { body, mediaType } = fetched.image;
     const key = this.imagesOf(userId).newKey(mediaType);
 
     await this.storage.putPublicObject(key, body, mediaType);

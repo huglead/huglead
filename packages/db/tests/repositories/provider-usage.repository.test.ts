@@ -5,6 +5,7 @@ import {
   ProviderUsageRepository,
 } from "../../src/repositories/provider-usage.repository.js";
 import {
+  seedLead,
   seedOrganization,
   seedProduct,
   seedQuery,
@@ -64,6 +65,36 @@ describe("ProviderUsageRepository on D1", () => {
     ]);
   });
 
+  it("says which lead a call was for, as long as that lead exists", async () => {
+    await seedPreview("t_1");
+    const owner = { organizationId: "t_1", productId: "t_1" };
+    await seedLead(d1.client, "l_1", owner);
+    const repository = new ProviderUsageRepository(d1.client);
+    const spend = async (leadId: string) => {
+      const call = { operation: "person", productId: "t_1", provider: "treg", leadId } as const;
+      await repository.create({ ...call, costMicros: 1, units: 1 });
+      await repository.reserveCost(costOf("t_1", { leadId }));
+      await repository.reserveOrganizationCost({
+        ...call,
+        capMicros: 100,
+        id: `r_${leadId}`,
+        maxCostMicros: 1,
+        now: NOW,
+        since: EARLIER,
+      });
+    };
+
+    await spend("l_1");
+    await spend("l_unknown");
+
+    const leadIds = async () =>
+      (await d1.client.providerUsage.findMany()).map(({ leadId }) => leadId).toSorted();
+    await expect(leadIds()).resolves.toEqual(["l_1", "l_1", "l_1", null, null, null]);
+
+    await d1.client.lead.delete({ where: { id: "l_1" } });
+    await expect(leadIds()).resolves.toEqual(Array.from({ length: 6 }, () => null));
+  });
+
   it("adds up the cost since a moment, that moment included, beyond 32 bits", async () => {
     const midnight = new Date("2026-06-02T00:00:00.000Z");
     const repository = new ProviderUsageRepository(d1.client);
@@ -118,6 +149,8 @@ describe("ProviderUsageRepository on D1", () => {
     await spend("p_2");
     await spend("p_1", { operation: "jobs" });
     await spend("p_1", { createdAt: new Date(midnight.getTime() - 1) });
+    const spent = { operation: "people", organizationId: "t_1", since: midnight };
+    await expect(repository.costOfOrganization(spent)).resolves.toBe(3);
 
     await expect(reserve("r_1", 8)).resolves.toBe(false);
     await expect(reserve("r_1", 7)).resolves.toBe(true);
@@ -210,6 +243,7 @@ describe("ProviderUsageRepository.reserveCost on D1", () => {
         costMicros: 10,
         queryId: "q_1",
         productId: "t_1",
+        leadId: null,
         createdAt: NOW,
       },
     ]);

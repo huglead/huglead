@@ -20,7 +20,7 @@ const second = toolNamed("second");
 
 const LEAD_TOOLS = [
   ["list_leads", "List leads", true, false],
-  ["get_lead", "Get one lead", true, false],
+  ["get_lead", "Get one lead", false, false],
   ["get_templates", "Get the message templates", true, false],
   ["update_template", "Change a message template", false, true],
   ["record_outcomes", "Record what happened", false, false],

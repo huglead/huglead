@@ -22,6 +22,8 @@ export type {
 export { UpdateBillingAddressBodySchema } from "./billing.validator.js";
 export type { UpdateBillingAddressBody } from "./billing.validator.js";
 export { FILENAME_MAX_LENGTH, filenameSchema } from "./filename.validator.js";
+export { EditLeadContactBodySchema, leadContactSchemas } from "./lead-contact.validator.js";
+export type { EditLeadContactBody } from "./lead-contact.validator.js";
 export {
   PreviewMessageTemplateBodySchema,
   SaveMessageStyleBodySchema,

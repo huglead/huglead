@@ -10,6 +10,7 @@ export interface JobRun {
 export type JobOutcome = UnfinishedJob | "done" | "dropped" | "failed" | "refused";
 
 const ID_FIELDS: ReadonlySet<string> = new Set([
+  "companyId",
   "leadId",
   "organizationId",
   "productId",

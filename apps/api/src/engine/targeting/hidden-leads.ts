@@ -54,7 +54,7 @@ async function moveBack(leadIds: readonly string[]): Promise<void> {
   const moved = await repositories.lead.moveStatus(leadIds, { from: hidden, to: waiting });
 
   try {
-    await enqueueAll(moved.map((leadId) => ({ type: "lead.draft", leadId })));
+    await enqueueAll(moved.map((leadId) => ({ type: "lead.enrich", leadId })));
   } catch (err) {
     await repositories.lead.moveStatus(moved, { from: waiting, to: hidden });
     throw err;

@@ -1,12 +1,27 @@
-import { LeadStatusSchema, type LeadListDto } from "@huglead/shared/dtos";
+import { leadSearch } from "@huglead/shared/constants";
+import {
+  AiScoreLevelSchema,
+  LeadSortSchema,
+  LeadStatusSchema,
+  SignalSourceSchema,
+  SortDirectionSchema,
+  type LeadListDto,
+} from "@huglead/shared/dtos";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  clearedLeadFilters,
   countFoundLeads,
+  countLeadFilters,
+  defaultLeadsView,
+  hasLeads,
   isFindingLeads,
+  isNarrowed,
   leadsHref,
-  leadStatusFilters,
+  leadStatusTabs,
   readLeadsView,
+  shownLeadStatus,
+  type LeadsView,
 } from "../../src/lib/leads-view";
 
 const NO_LEADS = {
@@ -20,14 +35,24 @@ const NO_LEADS = {
   hidden: 0,
 };
 
-describe("the address of the leads page", () => {
-  it("reads back every view it writes, and leaves out what is the default", () => {
-    const view = fc.record({
-      leadId: fc.option(fc.uuid()),
-      page: fc.integer({ min: 1, max: 10_000 }),
-      status: fc.option(fc.constantFrom(...LeadStatusSchema.options)),
-    });
+const view: fc.Arbitrary<LeadsView> = fc.record({
+  direction: fc.constantFrom(...SortDirectionSchema.options),
+  leadId: fc.option(fc.uuid()),
+  page: fc.integer({ min: 1, max: 10_000 }),
+  scores: fc.subarray(AiScoreLevelSchema.options),
+  search: fc
+    .string({
+      maxLength: leadSearch.MAX_LENGTH / 2,
+      unit: fc.constantFrom("a", "Ğ", " ", "%", "&", "+", ",", "'", "🔥"),
+    })
+    .map((text) => text.trim()),
+  sort: fc.constantFrom(...LeadSortSchema.options),
+  sources: fc.subarray(SignalSourceSchema.options),
+  statuses: fc.subarray(LeadStatusSchema.options),
+});
 
+describe("the address of the leads page", () => {
+  it("reads back every view it writes", () => {
     fc.assert(
       fc.property(view, (shown) => {
         const { pathname, searchParams } = new URL(leadsHref("acme", shown), "https://app.test");
@@ -36,19 +61,102 @@ describe("the address of the leads page", () => {
         expect(readLeadsView(searchParams)).toEqual(shown);
       }),
     );
-    expect(leadsHref("acme", {})).toBe("/acme");
   });
 
-  it.each(["page=0", "page=two", "page=1.5", "status=gone", "status=", "lead="])(
-    "opens the first page of all leads for %s",
-    (search) => {
-      expect(readLeadsView(new URLSearchParams(search))).toEqual({
-        leadId: null,
-        page: 1,
-        status: null,
-      });
-    },
-  );
+  it.each<[Partial<LeadsView>, string]>([
+    [{}, "/acme"],
+    [{ direction: "asc" }, "/acme?dir=asc"],
+    [{ sort: "contact", direction: "asc" }, "/acme?sort=contact"],
+    [{ sort: "contact" }, "/acme?sort=contact&dir=desc"],
+    [
+      { page: 3, search: "o'neil & co", sources: ["reddit", "x"], statuses: ["ready"] },
+      "/acme?q=o%27neil+%26+co&status=ready&source=reddit,x&page=3",
+    ],
+  ])("writes %j without what is the default", (change, href) => {
+    expect(leadsHref("acme", { ...defaultLeadsView, ...change })).toBe(href);
+  });
+
+  it.each([
+    "page=0",
+    "page=two",
+    "page=1.5",
+    "status=gone",
+    "status=",
+    "score=4",
+    "source=email",
+    "sort=name",
+    "dir=up",
+    "q=",
+    "q=+++",
+    "lead=",
+    "unknown=1",
+  ])("opens the first page of all leads for %s", (search) => {
+    expect(readLeadsView(new URLSearchParams(search))).toEqual(defaultLeadsView);
+  });
+
+  it("keeps the known values of a list, each once and in one order", () => {
+    const { sources, statuses } = readLeadsView(
+      new URLSearchParams("source=x,email,reddit,x&status=won,gone,ready"),
+    );
+
+    expect({ sources, statuses }).toEqual({
+      sources: ["reddit", "x"],
+      statuses: ["ready", "won"],
+    });
+  });
+
+  it("keeps no more of a search than the api takes", () => {
+    const { search } = readLeadsView(new URLSearchParams({ q: "a".repeat(200) }));
+
+    expect(search).toHaveLength(leadSearch.MAX_LENGTH);
+  });
+});
+
+describe("what narrows the leads", () => {
+  it.each<{ change: Partial<LeadsView>; filters: number; narrowed: boolean }>([
+    { change: {}, filters: 0, narrowed: false },
+    { change: { page: 2, sort: "found" }, filters: 0, narrowed: false },
+    { change: { statuses: ["ready"] }, filters: 1, narrowed: false },
+    { change: { statuses: ["ready", "won"] }, filters: 1, narrowed: true },
+    { change: { search: "ada" }, filters: 0, narrowed: true },
+    { change: { scores: ["3"] }, filters: 1, narrowed: true },
+    { change: { sources: ["x", "web"], statuses: ["ready"] }, filters: 2, narrowed: true },
+  ])("counts $filters filters for $change", ({ change, filters, narrowed }) => {
+    const shown = { ...defaultLeadsView, ...change };
+
+    expect(countLeadFilters(shown)).toBe(filters);
+    expect(isNarrowed(shown)).toBe(narrowed);
+  });
+
+  it("is gone once the filters and the search are cleared", () => {
+    fc.assert(
+      fc.property(view, (shown) => {
+        const cleared = { ...shown, ...clearedLeadFilters, search: "" };
+
+        expect(countLeadFilters(cleared)).toBe(0);
+        expect(isNarrowed(cleared)).toBe(false);
+      }),
+    );
+  });
+});
+
+describe("shownLeadStatus", () => {
+  it.each<[LeadsView["statuses"], string | null]>([
+    [[], null],
+    [["ready"], "ready"],
+    [["ready", "won"], null],
+  ])("reads %j as %j", (statuses, status) => {
+    expect(shownLeadStatus({ statuses })).toBe(status);
+  });
+});
+
+describe("hasLeads", () => {
+  it.each([
+    [NO_LEADS, false],
+    [{ ...NO_LEADS, hidden: 1 }, true],
+  ])("says for %j %s", (counts, expected) => {
+    expect(hasLeads({ counts })).toBe(expected);
+  });
 });
 
 describe("isFindingLeads", () => {
@@ -59,10 +167,12 @@ describe("isFindingLeads", () => {
     { activity: "watching", preparing: 0, expected: false },
     { activity: "paused", preparing: 0, expected: false },
   ])("is $expected while $activity with $preparing being prepared", (state) => {
+    const counts = { ...NO_LEADS, new: state.preparing };
     const list = {
       activity: state.activity,
       setupIssue: null,
-      counts: { ...NO_LEADS, new: state.preparing },
+      counts,
+      matching: counts,
       leads: [],
       page: 1,
       pageSize: 25,
@@ -86,44 +196,46 @@ describe("countFoundLeads", () => {
       hidden: 128,
     };
 
-    expect(countFoundLeads({ counts })).toBe(63);
+    expect(countFoundLeads(counts)).toBe(63);
   });
 });
 
-describe("leadStatusFilters", () => {
+describe("leadStatusTabs", () => {
   it.each<{
     counts: Partial<LeadListDto["counts"]>;
     expected: string[];
-    shown: LeadListDto["leads"][number]["status"] | null;
+    shown: LeadsView["statuses"];
     when: string;
   }>([
-    { when: "there are no leads", counts: {}, shown: null, expected: [] },
-    { when: "all leads have one status", counts: { ready: 3 }, shown: null, expected: ["ready"] },
+    { when: "there are no leads", counts: {}, shown: [], expected: [] },
+    { when: "all leads have one status", counts: { ready: 3 }, shown: [], expected: ["ready"] },
     {
       when: "leads have two statuses",
       counts: { contacted: 1, ready: 3 },
-      shown: null,
+      shown: [],
       expected: ["ready", "contacted"],
     },
     {
       when: "the only leads are rejected, which All leaves out",
       counts: { rejected: 2 },
-      shown: null,
+      shown: [],
       expected: ["rejected"],
     },
     {
       when: "some leads don't match the targeting",
       counts: { hidden: 2, ready: 1, rejected: 1 },
-      shown: null,
+      shown: [],
       expected: ["ready", "rejected", "hidden"],
     },
     {
-      when: "the open status has just lost its last lead",
+      when: "a shown status has just lost its last lead",
       counts: { contacted: 1 },
-      shown: "ready",
+      shown: ["ready"],
       expected: ["ready", "contacted"],
     },
   ])("offers $expected when $when", ({ counts, expected, shown }) => {
-    expect(leadStatusFilters({ counts: { ...NO_LEADS, ...counts } }, shown)).toEqual(expected);
+    expect(leadStatusTabs({ counts: { ...NO_LEADS, ...counts } }, { statuses: shown })).toEqual(
+      expected,
+    );
   });
 });

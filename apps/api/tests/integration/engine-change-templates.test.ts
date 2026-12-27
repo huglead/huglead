@@ -1,19 +1,27 @@
-import { httpStatus } from "@huglead/shared/constants";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
-import { failNextSend, sentJobs, env as workerEnv } from "../helpers/cloudflare-workers.js";
+import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
-import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
-import { fails, serveWriter, writes } from "../helpers/lead-writer.js";
-import { COMPLETIONS_URL } from "../helpers/openrouter.js";
+import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { serveWriter, writes } from "../helpers/lead-writer.js";
 
-const { OPENROUTER_KEY, mockReportError, mockReportMessage } = vi.hoisted(() => {
+const { OPENROUTER_KEY, mockReportError, mockReportMessage, mockSleep } = vi.hoisted(() => {
   const key = "openrouter-test-key";
   process.env.OPENROUTER_API_KEY = key;
 
-  return { OPENROUTER_KEY: key, mockReportError: vi.fn(), mockReportMessage: vi.fn() };
+  return {
+    OPENROUTER_KEY: key,
+    mockReportError: vi.fn(),
+    mockReportMessage: vi.fn(),
+    mockSleep: vi.fn<(ms: number) => Promise<void>>(),
+  };
 });
+
+vi.mock("node:timers/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:timers/promises")>()),
+  setTimeout: mockSleep,
+}));
 
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
@@ -22,12 +30,12 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { prisma, repositories } = await import("@huglead/db");
-const { claimOnce } = await import("../../src/lib/claims.js");
 const { env } = await import("../../src/env.js");
+const { requestDraft } = await import("../../src/engine/drafting/draft-request.js");
 const { getTemplatesTool } = await import("../../src/engine/tools/get-templates.tool.js");
 const { updateTemplateTool } = await import("../../src/engine/tools/update-template.tool.js");
 const { resetEngine, seedSubscriber } = await import("../helpers/engine-source.js");
-const { deliverDraft, seedLead, seedTemplates, storedLead, TEMPLATES, written } =
+const { deliverDraft, openAndDraft, seedLead, seedTemplates, storedLead, TEMPLATES, written } =
   await import("../helpers/engine-leads.js");
 
 const NEW_TEXT = "{signal}? {offer}. A yes is enough.";
@@ -79,8 +87,12 @@ async function changeReplyTemplate({ id: productId }: Subscriber, version: numbe
   });
 }
 
-function draftJobs(...leadIds: string[]) {
-  return leadIds.map((leadId) => ({ type: "lead.draft", leadId }));
+async function runDraftJobs(): Promise<void> {
+  for (const job of sentJobs.splice(0)) {
+    if (job.type === "lead.draft") {
+      await deliverDraft(job.leadId);
+    }
+  }
 }
 
 function writesReply(text: string) {
@@ -91,6 +103,7 @@ beforeEach(async () => {
   env.OPENROUTER_API_KEY = OPENROUTER_KEY;
   mockReportError.mockClear();
   mockReportMessage.mockClear();
+  mockSleep.mockReset().mockImplementation(runDraftJobs);
   installFetchRoutes();
   await resetEngine();
 });
@@ -176,18 +189,16 @@ describe("get_templates on D1 (integration)", () => {
 });
 
 describe("update_template on D1 (integration)", () => {
-  it("changes the field given, previews the best lead and rewrites only what is not sent", async () => {
+  it("changes the field given, and writes nothing but the preview of the best lead", async () => {
     const product = await seedProduct();
     const best = await seedReadyLead(product, 91);
-    const second = await seedReadyLead(product, 85);
-    const reachedMeanwhile = await seedReadyLead(product, 80);
-    const settled = [
+    const others = [
+      await seedReadyLead(product, 85),
       await seedReadyLead(product, 99, { lead: { status: "contacted", sentText: "Sent as is" } }),
       await seedReadyLead(product, 98, { lead: { status: "rejected" } }),
+      await seedLead(product),
     ];
-    await seedLead(product);
-    const send = vi.spyOn(workerEnv.JOBS, "send");
-    const calls = serveWriter(writesReply(NEW_REPLY), writesReply("Late payers? A yes is enough."));
+    const calls = serveWriter(writesReply(NEW_REPLY));
 
     await expect(updateTemplate(product, { instructions: "Dry humor." })).resolves.toEqual({
       status: "updated",
@@ -206,8 +217,7 @@ describe("update_template on D1 (integration)", () => {
         subject: null,
         text: NEW_REPLY,
       },
-      rewriting: 2,
-      next_step: expect.stringContaining("Show the founder the preview."),
+      next_step: expect.stringMatching(/Show the founder the preview.*opened next/),
     });
 
     expect(calls).toHaveLength(1);
@@ -222,31 +232,9 @@ describe("update_template on D1 (integration)", () => {
     await expect(storedLead(best.id)).resolves.toMatchObject({
       messages: { reply: written(NEW_REPLY, null, 2), direct: OLD_MESSAGES.direct },
     });
-    expect(sentJobs).toHaveLength(3);
-    expect(sentJobs).toEqual(
-      expect.arrayContaining(draftJobs(second.id, reachedMeanwhile.id, best.id)),
-    );
-    expect(send).toHaveBeenCalledExactlyOnceWith(draftJobs(best.id)[0], { delaySeconds: 60 });
+    expect(sentJobs).toEqual([]);
 
-    await repositories.lead.update(reachedMeanwhile.id, { status: "contacted" });
-
-    for (const { id } of [second, reachedMeanwhile, best, ...settled]) {
-      await expect(deliverDraft(id)).resolves.toBe("acknowledged");
-    }
-
-    expect(calls).toHaveLength(2);
-    await expect(storedLead(second.id)).resolves.toMatchObject({
-      status: "ready",
-      messages: {
-        reply: written("Late payers? A yes is enough.", null, 2),
-        direct: OLD_MESSAGES.direct,
-      },
-    });
-    await expect(storedLead(reachedMeanwhile.id)).resolves.toMatchObject({
-      messages: OLD_MESSAGES,
-    });
-
-    for (const lead of settled) {
+    for (const lead of others) {
       await expect(storedLead(lead.id)).resolves.toEqual(lead);
     }
   });
@@ -260,10 +248,7 @@ describe("update_template on D1 (integration)", () => {
         await updateTemplate(product, { channel: "direct", text: NEW_TEXT });
         return writesReply(NEW_REPLY)();
       },
-      writes([
-        { channel: "reply", text: "Late payers? A yes is enough." },
-        { channel: "direct", text: direct },
-      ]),
+      writes([{ channel: "direct", text: direct }]),
     );
 
     await updateTemplate(product);
@@ -272,7 +257,7 @@ describe("update_template on D1 (integration)", () => {
       status: "ready",
       channel: "reply",
       messages: {
-        reply: written("Late payers? A yes is enough.", null, 2),
+        reply: written(NEW_REPLY, null, 2),
         direct: written(direct, null, 2),
       },
     });
@@ -331,8 +316,33 @@ describe("update_template on D1 (integration)", () => {
         subject: "Late payers",
         text: "Hi Robin",
       },
-      rewriting: 1,
     });
+  });
+
+  it("previews the next lead once the best one is used up, and leaves it a draft for whoever opens it", async () => {
+    const product = await seedProduct();
+    const best = await seedReadyLead(product, 90);
+    const second = await seedReadyLead(product, 80);
+    const texts = ["One", "Two", "Three", "Four", "Five", "Six"];
+    serveWriter(...texts.map((text) => writesReply(text)));
+    const previewed: unknown[] = [];
+
+    for (const text of texts) {
+      const { preview } = await updateTemplate(product, { instructions: text });
+      previewed.push(preview);
+    }
+
+    expect(previewed).toMatchObject(
+      texts.map((text, index) => ({ lead_id: index < 4 ? best.id : second.id, text })),
+    );
+    await expect(storedLead(best.id)).resolves.toMatchObject({
+      draftFailedAt: null,
+      draftRequestedAt: null,
+      messages: { reply: written("Four", null, 5) },
+    });
+
+    await requestDraft(await storedLead(best.id));
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: best.id }]);
   });
 
   it("saves the template for the next leads when there is none to preview", async () => {
@@ -344,8 +354,7 @@ describe("update_template on D1 (integration)", () => {
       product_id: product.id,
       template: { channel: "reply", text: NEW_TEXT, instructions: "", version: 2, in_use: true },
       preview: null,
-      rewriting: 0,
-      next_step: expect.stringContaining("next leads"),
+      next_step: expect.stringContaining("no preview for now"),
     });
     expect(sentJobs).toEqual([]);
   });
@@ -365,105 +374,46 @@ describe("update_template on D1 (integration)", () => {
     await expect(
       updateTemplate(product, { text: "{signal}? See acme.example/demo first." }),
     ).resolves.toMatchObject({ preview: { lead_id: best.id, text: withLink } });
-    await deliverDraft(second.id);
+    await openAndDraft(second.id);
 
     await expect(storedLead(second.id)).resolves.toMatchObject({ messages: OLD_MESSAGES });
   });
 
-  it("answers in time when the model is slow, and the job writes the message later", async () => {
+  it("answers after 15 seconds while the message is still being written", async () => {
     const product = await seedProduct();
     const lead = await seedReadyLead(product, 90);
-    const timeout = new DOMException("Timed out", "TimeoutError");
-    const deadline = vi
-      .spyOn(AbortSignal, "timeout")
-      .mockReturnValueOnce(AbortSignal.abort(timeout));
-    routeFetch(COMPLETIONS_URL, async ({ signal }) => {
-      signal.throwIfAborted();
-      return writesReply("Too late")();
-    });
+    mockSleep.mockReset().mockResolvedValue();
 
     await expect(updateTemplate(product)).resolves.toEqual({
       status: "working",
-      check_again_in_seconds: 60,
+      check_again_in_seconds: 15,
       product_id: product.id,
       template: { channel: "reply", text: NEW_TEXT, instructions: "", version: 2, in_use: true },
       preview: null,
       preview_lead_id: lead.id,
-      rewriting: 0,
-      next_step: expect.stringContaining("get_lead"),
+      next_step: expect.stringMatching(/get_lead with the preview_lead_id.*opened next/),
     });
 
-    expect(deadline).toHaveBeenCalledExactlyOnceWith(15_000);
-    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ code: "unreachable" }),
-      { extra: { leadId: lead.id, productId: product.id } },
-    );
-    await expect(replyTemplateOf(product)).resolves.toMatchObject({ text: NEW_TEXT, version: 2 });
-    await expect(storedLead(lead.id)).resolves.toEqual(lead);
-    expect(sentJobs).toEqual(draftJobs(lead.id));
-
-    serveWriter(writesReply(NEW_REPLY));
-    await deliverDraft(lead.id);
-    await expect(storedLead(lead.id)).resolves.toMatchObject({
-      messages: { reply: written(NEW_REPLY, null, 2) },
-    });
+    expect(mockSleep.mock.calls.reduce((waitedMs, [ms]) => waitedMs + ms, 0)).toBe(15_000);
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
   });
 
-  it("leaves a failed preview to the job, without using up its retry", async () => {
-    const product = await seedProduct();
-    const lead = await seedReadyLead(product, 90);
-    serveWriter(fails(httpStatus.SERVICE_UNAVAILABLE), fails(httpStatus.SERVICE_UNAVAILABLE));
-
-    await expect(updateTemplate(product)).resolves.toMatchObject({
-      status: "working",
-      preview: null,
-      preview_lead_id: lead.id,
-    });
-    await expect(deliverDraft(lead.id)).resolves.toEqual({ retryAfterSeconds: 30 });
-  });
-
-  it("leaves the preview to the job when every writer is busy", async () => {
-    const product = await seedProduct();
-    const lead = await seedReadyLead(product, 90);
-    const calls = serveWriter();
-    const places = Array.from({ length: 8 }, (_, index) => `engine:writer:${String(index + 1)}`);
-    await Promise.all(places.map((place) => claimOnce(place, 60_000)));
-
-    await expect(updateTemplate(product)).resolves.toMatchObject({
-      status: "working",
-      preview_lead_id: lead.id,
-    });
-
-    expect(calls).toEqual([]);
-    expect(sentJobs).toEqual(draftJobs(lead.id));
-  });
-
-  it("leaves a refused preview to the job, and reports nothing", async () => {
-    const product = await seedProduct();
-    const lead = await seedReadyLead(product, 90);
-    const calls = serveWriter(writesReply("See evil.example"));
-
-    await expect(updateTemplate(product)).resolves.toMatchObject({
-      status: "working",
-      preview_lead_id: lead.id,
-    });
-
-    expect(calls).toHaveLength(1);
-    await expect(storedLead(lead.id)).resolves.toEqual(lead);
-    expect(mockReportError).not.toHaveBeenCalled();
-    expect(mockReportMessage).not.toHaveBeenCalled();
-  });
-
-  it("reports a missing key once, and still saves the template", async () => {
+  it("still saves the template when its preview cannot be written", async () => {
     const product = await seedProduct();
     await seedReadyLead(product, 90, { lead: { messages: {}, channel: null } });
     env.OPENROUTER_API_KEY = undefined;
 
-    await expect(updateTemplate(product)).resolves.toMatchObject({ status: "working" });
-    await expect(updateTemplate(product, { text: "{offer}" })).resolves.toMatchObject({
-      status: "working",
-      template: { version: 3 },
-    });
+    for (const [text, version] of [
+      [NEW_TEXT, 2],
+      ["{offer}", 3],
+    ] as const) {
+      await expect(updateTemplate(product, { text })).resolves.toMatchObject({
+        status: "updated",
+        preview: null,
+        template: { version },
+        next_step: expect.stringContaining("no preview for now"),
+      });
+    }
 
     expect(mockReportError).not.toHaveBeenCalled();
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
@@ -480,7 +430,7 @@ describe("update_template on D1 (integration)", () => {
     });
 
     await expect(updateTemplate(product)).resolves.toMatchObject({
-      status: "working",
+      status: "updated",
       preview: null,
     });
     await expect(storedLead(lead.id)).resolves.toMatchObject({
@@ -500,42 +450,31 @@ describe("update_template on D1 (integration)", () => {
 
     await expect(updateTemplate(product)).resolves.toMatchObject({
       template: { version: 2 },
-      preview: { text: NEW_REPLY },
+      preview: { text: "The newest reply" },
     });
-    expect(sentJobs).toEqual(draftJobs(lead.id));
-    await deliverDraft(lead.id);
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
       messages: { reply: written("The newest reply", null, 3) },
     });
   });
 
-  it("queues what a failed first call missed, and costs nothing when repeated", async () => {
+  it("writes the preview that a failed first call missed, and costs nothing when repeated", async () => {
     const product = await seedProduct();
     const best = await seedReadyLead(product, 90);
-    const second = await seedReadyLead(product, 80);
-    const calls = serveWriter(writesReply(NEW_REPLY), writesReply(NEW_REPLY));
+    const calls = serveWriter(writesReply(NEW_REPLY));
     failNextSend(new Error("queue unavailable"));
 
     await expect(updateTemplate(product)).rejects.toThrow("queue unavailable");
-    expect(sentJobs).toEqual([]);
 
-    await expect(updateTemplate(product)).resolves.toMatchObject({
-      status: "updated",
-      template: { version: 2 },
-      rewriting: 1,
-    });
-    expect(sentJobs).toEqual(draftJobs(second.id, best.id));
-    await deliverDraft(second.id);
-    await deliverDraft(best.id);
+    for (let call = 0; call < 2; call += 1) {
+      await expect(updateTemplate(product)).resolves.toMatchObject({
+        status: "updated",
+        template: { version: 2 },
+        preview: { lead_id: best.id, text: NEW_REPLY },
+      });
+    }
 
-    await expect(updateTemplate(product)).resolves.toMatchObject({
-      status: "updated",
-      template: { version: 2 },
-      preview: { lead_id: best.id, text: NEW_REPLY },
-    });
-    await deliverDraft(second.id);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   });
 
   it("keeps a change that lands at the same moment, and gives up when it never fits", async () => {

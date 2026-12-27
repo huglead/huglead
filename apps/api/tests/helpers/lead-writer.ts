@@ -1,10 +1,13 @@
-import type { MessageChannel } from "@huglead/db";
+import { MessageChannel } from "@huglead/db";
 import * as z from "zod";
 import { routeFetch } from "./fetch-routes.js";
 import { completion, CompletionRequestSchema, COMPLETIONS_URL } from "./openrouter.js";
 
 const InputSchema = z.looseObject({
-  channels: z.array(z.looseObject({ channel: z.string(), problems: z.array(z.string()) })),
+  channels: z.array(
+    z.looseObject({ channel: z.enum(MessageChannel), problems: z.array(z.string()) }),
+  ),
+  person: z.looseObject({ untrusted_name: z.string().nullable() }),
 });
 
 export interface WriterCall {

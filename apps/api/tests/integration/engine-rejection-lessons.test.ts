@@ -18,7 +18,6 @@ import { storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
-import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
 import { acmePlan, answerModel, modelInput } from "../helpers/engine-profile.js";
@@ -498,8 +497,7 @@ describe("learning from rejected leads on D1 (integration)", () => {
 
     await consumeEngineBatch(batchOf(delivery("enrich", { type: "lead.enrich", leadId: lead.id })));
 
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ topScore: 78, status: "new" });
-    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: lead.id }]);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ topScore: 78, status: "ready" });
   });
 });
 

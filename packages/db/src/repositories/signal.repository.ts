@@ -71,15 +71,16 @@ export class SignalRepository {
       tx.$executeRaw(Prisma.sql`
         INSERT INTO "signal" (
           "id", "source", "externalId", "kind", "url", "authorName", "authorHandle",
-          "authorProfileUrl", "authorMemberUrl", "authorHeadline", "companyName",
-          "companyDomain", "text", "parentUrl", "postedAt", "createdAt"
+          "authorProfileUrl", "authorMemberUrl", "authorHeadline", "authorAvatarUrl",
+          "companyName", "companyDomain", "text", "parentUrl", "postedAt", "createdAt"
         )
         SELECT
           s."value"->>'id', ${source}, s."value"->>'externalId', s."value"->>'kind',
           s."value"->>'url', s."value"->>'authorName', s."value"->>'authorHandle',
           s."value"->>'authorProfileUrl', s."value"->>'authorMemberUrl',
-          s."value"->>'authorHeadline', s."value"->>'companyName', s."value"->>'companyDomain',
-          s."value"->>'text', s."value"->>'parentUrl', s."value"->>'postedAt', ${now}
+          s."value"->>'authorHeadline', s."value"->>'authorAvatarUrl',
+          s."value"->>'companyName', s."value"->>'companyDomain', s."value"->>'text',
+          s."value"->>'parentUrl', s."value"->>'postedAt', ${now}
         FROM json_each(${JSON.stringify(chunk.map(toInsertedRow))}) s
         WHERE true
         ON CONFLICT DO NOTHING
@@ -124,7 +125,16 @@ export class SignalRepository {
     company: Pick<Signal, "companyDomain" | "companyName">,
     tx: SignalRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.signal.updateMany({ where: { id, companyDomain: null }, data: company });
+    const { count } = await tx.signal.updateMany({
+      where: { id, companyDomain: null },
+      data: company,
+    });
+
+    if (count > 0) {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "lead" SET "keysAt" = NULL WHERE "topSignalId" = ${id}
+      `);
+    }
   }
 
   public async deleteWithoutLead(
@@ -176,6 +186,14 @@ export class SignalRepository {
         JOIN "signal" s
           ON s."authorProfileUrl" = c."profileUrl" OR s."authorMemberUrl" = c."profileUrl"
         WHERE s."authorProfileUrl" IS NOT NULL AND s."authorMemberUrl" IS NOT NULL
+        UNION
+        SELECT u."value"
+        FROM "connected" c
+        JOIN "person" p
+          ON p."profileUrl" = c."profileUrl" OR p."linkedinUrl" = c."profileUrl"
+            OR p."xUrl" = c."profileUrl"
+        JOIN json_each(json_array(p."profileUrl", p."linkedinUrl", p."xUrl")) u
+        WHERE u."value" IS NOT NULL
       )
       SELECT "profileUrl" FROM "connected"
     `);

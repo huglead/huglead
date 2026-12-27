@@ -156,17 +156,3 @@ export function formatRelativeDate(iso: string, now: number): string {
   const amount = formatDistance(distance, RELATIVE_DATE_LABELS);
   return offset > 0 ? `in ${amount}` : `${amount} ago`;
 }
-
-function formatElapsed(iso: string, now: number, labels: RelativeTimeLabels): string {
-  const offset = offsetFromNow(iso, now);
-  return offset === null ? "—" : formatDistance(Math.max(0, -offset), labels);
-}
-
-export function formatRelativeTimeShort(iso: string, now: number): string {
-  return formatElapsed(iso, now, {
-    underMinute: "<1m",
-    minute: (minutes) => `${minutes}m`,
-    hour: (hours) => `${hours}h`,
-    day: (days) => `${days}d`,
-  });
-}

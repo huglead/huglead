@@ -1,5 +1,7 @@
-import type { MessageChannel, Person, Signal } from "@huglead/db";
+import type { MessageChannel, Signal } from "@huglead/db";
 import { EVENT_KINDS } from "../grading/lead-score.js";
+import { type ContactLead, shownPersonOf } from "../lead-facts.js";
+import { isLinkedInPerson, isXPerson } from "../person.js";
 import { hasOwnWords } from "../sources/engagement.js";
 import { draftingConstants } from "./constants.js";
 
@@ -9,9 +11,7 @@ export interface LeadChannel {
   sendTo: string | null;
 }
 
-interface ReachableLead {
-  person: Pick<Person, "email" | "profileUrl"> | null;
-  personKey: string;
+interface ReachableLead extends ContactLead {
   topSignal: Pick<Signal, "externalId" | "kind" | "source" | "url"> | null;
 }
 
@@ -38,23 +38,37 @@ function replyTo(signal: ReachableLead["topSignal"]): LeadChannel | null {
   return { channel: "reply", maxLength: replyMaxLength[signal.source], sendTo: signal.url };
 }
 
-function directTo(profileUrl: string | undefined): LeadChannel | null {
+function directTo(profileUrl: string | null): LeadChannel | null {
   const site = PROFILE_SITES.find(({ prefix }) => profileUrl?.startsWith(prefix));
 
-  return site === undefined || profileUrl === undefined
+  return site === undefined || profileUrl == null
     ? null
     : { channel: "direct", maxLength: site.maxLength, sendTo: profileUrl };
 }
 
-function emailTo(address: string | null | undefined): LeadChannel | null {
+function emailTo(address: string | null): LeadChannel | null {
   return address ? { channel: "email", maxLength: emailMaxLength, sendTo: address } : null;
 }
 
-export function leadChannels({ person, personKey, topSignal }: ReachableLead): LeadChannel[] {
+function profileUrlsOf(lead: ReachableLead): Array<string | null> {
+  const { linkedinUrl, xUrl } = shownPersonOf(lead);
+  const foundAt = lead.person?.profileUrl ?? lead.personKey;
+  const shown = [
+    ...(isLinkedInPerson(foundAt) ? [linkedinUrl] : []),
+    ...(isXPerson(foundAt) ? [xUrl] : []),
+  ];
+
+  return [...shown, foundAt, lead.personKey, linkedinUrl, xUrl];
+}
+
+export function leadChannels(lead: ReachableLead): LeadChannel[] {
+  const { email } = shownPersonOf(lead);
   const channels = [
-    replyTo(topSignal),
-    directTo(person?.profileUrl) ?? directTo(personKey),
-    emailTo(person?.email),
+    replyTo(lead.topSignal),
+    profileUrlsOf(lead)
+      .map(directTo)
+      .find((channel) => channel !== null) ?? null,
+    emailTo(email),
   ].filter((channel) => channel !== null);
 
   return channels.length > 0

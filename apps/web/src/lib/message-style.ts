@@ -20,7 +20,6 @@ export interface TemplateCoverage {
   summary: string;
 }
 
-const LEADS_WRITTEN_PER_MINUTE = 10;
 const SENT_STAYS = "Messages you marked as sent stay as they are.";
 
 function unsentLeadCount(count: number): string {
@@ -89,30 +88,14 @@ export function templateCoverage(
 }
 
 export function styleSaveHint(
-  { unsentLeads, unwrittenLeads }: Pick<MessageStyleDto, "unsentLeads" | "unwrittenLeads">,
+  { unsentLeads }: Pick<MessageStyleDto, "unsentLeads">,
   mode: MessageStyleDto["mode"],
 ): string {
-  const writtenLeads = unsentLeads - unwrittenLeads;
-
-  if (mode === "template") {
-    return unsentLeads === 0
-      ? "Every new lead gets this message."
-      : `This changes the message of ${unsentLeadCount(unsentLeads)} right away. ${SENT_STAYS}`;
+  if (mode === "ai") {
+    return "Huglead writes each message when you open the lead.";
   }
 
-  if (unsentLeads === 0) {
-    return "Huglead writes a message for every new lead.";
-  }
-
-  const parts = [
-    unwrittenLeads > 0
-      ? `Huglead writes a message for ${unsentLeadCount(unwrittenLeads)}, about ${LEADS_WRITTEN_PER_MINUTE} a minute.`
-      : null,
-    writtenLeads > 0
-      ? `${unsentLeadCount(writtenLeads)} ${writtenLeads === 1 ? "goes" : "go"} back to what Huglead wrote before.`
-      : null,
-    SENT_STAYS,
-  ];
-
-  return parts.filter((part) => part !== null).join(" ");
+  return unsentLeads === 0
+    ? "Every new lead gets this message."
+    : `This changes the message of ${unsentLeadCount(unsentLeads)} right away. ${SENT_STAYS}`;
 }

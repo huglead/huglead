@@ -88,6 +88,29 @@ describe("the leads step", () => {
     expect(api.loads()).toBe(loads);
   });
 
+  it("adds a picture that arrives after the search, and never waits for one that doesn't", async () => {
+    const photoUrl = "https://cdn.huglead.com/people/robin/1.jpg";
+    let preview: LeadPreviewDto = { ...FOUND, photosPending: true };
+    const api = await openStep(() => preview);
+    expect(hasButton(CONTINUE)).toBe(true);
+    expect(document.querySelector("li")?.textContent).toMatch(/^RO/);
+
+    preview = { ...FOUND, leads: [previewLeadFixture({ photoUrl })] };
+    await pass(3 * time.ONE_SECOND);
+    const photo = document.querySelector("li img");
+    expect(photo?.getAttribute("src")).toBe(photoUrl);
+
+    const loads = api.loads();
+    await pass(time.ONE_MINUTE);
+    expect(api.loads()).toBe(loads);
+
+    act(() => {
+      photo?.dispatchEvent(new Event("error"));
+    });
+    expect(document.querySelector("li img")).toBeNull();
+    expect(document.querySelector("li")?.textContent).toMatch(/^RO/);
+  });
+
   it.each<[string, LeadPreviewDto | undefined]>([
     ["done with a lead", FOUND],
     ["done without a lead", leadPreviewFixture({ status: "done" })],

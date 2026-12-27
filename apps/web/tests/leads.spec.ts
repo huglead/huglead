@@ -5,11 +5,16 @@ import { expectLeadsPage, seedLeadsViaApi } from "./support/leads-page";
 import { expectHydrated } from "./support/react-hydration";
 import { uniqueSlug } from "./support/unique";
 
+const SCREEN = { height: 720, width: 1280 };
+const SHORT_SCREEN = { ...SCREEN, height: 480 };
 const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
+const READY_SIGNAL = "How do you all stop missing invoices?";
+const READY_EMAIL = "robin@vale.example";
+const READY_PROFILE = "linkedin.com/in/robin-vale";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 
-test("rejects a lead, takes it back, copies its message and marks it as sent", async ({
+test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message, adds who it is and marks it as sent", async ({
   apiRequest,
   context,
   page,
@@ -29,21 +34,83 @@ test("rejects a lead, takes it back, copies its message and marks it as sent", a
     await seedLeadsViaApi(apiRequest, id);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
-    await test.step("opens Leads and keeps only the ready ones", async () => {
+    await test.step("opens Leads and shows only the ones found on LinkedIn, also after a reload", async () => {
       await page.goto(routes.organizationHome(slug));
       await expectLeadsPage(page);
-      await expect(repliedLead).toBeVisible();
+      await expect(readyLead).toBeVisible();
 
-      const ready = page.getByRole("tab", { name: "Ready" });
-      await expectHydrated(ready, "the Ready filter");
-      await ready.click();
+      const filters = page.getByRole("button", { name: "Filters" });
+      await expectHydrated(filters, "the Filters button");
+      await filters.click();
+      await page.getByRole("combobox", { name: "Source" }).click();
+      await page.getByRole("option", { name: "LinkedIn" }).click();
+      await expect(readyLead).toHaveCount(0);
+      await page.reload();
+
+      await expect(repliedLead).toBeVisible();
+      await expect(readyLead).toHaveCount(0);
+    });
+
+    await test.step("searches among them without a match, and clears both", async () => {
+      const search = page.getByRole("searchbox", { name: "Search leads" });
+      await expectHydrated(search, "the search");
+      await search.fill("robin");
+      await expect(page.getByRole("heading", { name: "No leads match" })).toBeVisible();
+      await page.getByRole("button", { name: "Clear search and filters" }).click();
+
+      await expect(search).toHaveValue("");
+      await expect(readyLead).toBeVisible();
+      await expect(repliedLead).toBeVisible();
+    });
+
+    await test.step("steps from the first lead to the next one and back, and reads a signal", async () => {
+      await page.setViewportSize(SHORT_SCREEN);
+      await readyLead.click();
+      const nextLead = panel.getByRole("button", { exact: true, name: "Next lead" });
+      await expect(panel.getByRole("button", { name: "Reject" })).toBeVisible();
+      await panel.hover();
+      await page.mouse.wheel(0, SHORT_SCREEN.height);
+      await expect(panel.getByText("Why this lead", { exact: true })).not.toBeInViewport();
+      await expect(nextLead).toBeInViewport();
+      await nextLead.click();
+      const next = page.getByRole("dialog", { exact: true, name: REPLIED_LEAD });
+      await next.getByRole("button", { exact: true, name: "Previous lead" }).click();
+
+      const signal = panel.getByRole("button", { name: `Asked · ${READY_SIGNAL}` });
+      const post = panel.getByRole("link", { exact: true, name: "Open on Reddit" });
+      await expect(post).toBeHidden();
+      await signal.click();
+      await expect(panel.getByText(READY_SIGNAL, { exact: true })).toBeVisible();
+      await expect(post).toBeVisible();
+
+      await page.goBack();
+      await expect(panel).toHaveCount(0);
+      await expect(repliedLead).toBeVisible();
+      await page.setViewportSize(SCREEN);
+    });
+
+    await test.step("keeps only the ready ones", async () => {
+      await page.getByRole("tab", { name: "Ready" }).click();
 
       await expect(repliedLead).toHaveCount(0);
       await expect(readyLead).toBeVisible();
     });
 
+    await test.step("changes the status in the row, which stays in its place, and back", async () => {
+      const row = page.getByRole("row").filter({ has: readyLead });
+      await row.getByRole("button", { name: "Status: Ready" }).click();
+      await page.getByRole("menuitemradio", { name: "Meeting" }).click();
+      await expect(page.getByRole("tab", { name: "Meeting" })).toBeVisible();
+      await expect(panel).toHaveCount(0);
+
+      await row.getByRole("button", { name: "Status: Meeting" }).click();
+      await page.getByRole("menuitemradio", { name: "Ready" }).click();
+      await expect(page.getByRole("tab", { name: "Meeting" })).toHaveCount(0);
+      await expect(row.getByRole("button", { name: "Status: Ready" })).toBeVisible();
+    });
+
     await test.step("rejects the lead in one click and says why", async () => {
-      const row = page.getByRole("listitem").filter({ has: readyLead });
+      const row = page.getByRole("row").filter({ has: readyLead });
       const reason = row.getByRole("button", { name: "Not the right role" });
       await row.getByRole("button", { name: "Reject" }).click();
       await reason.click();
@@ -54,7 +121,7 @@ test("rejects a lead, takes it back, copies its message and marks it as sent", a
 
     await test.step("finds it under Rejected and takes it back", async () => {
       await page.getByRole("tab", { name: "Rejected" }).click();
-      const row = page.getByRole("listitem").filter({ has: readyLead });
+      const row = page.getByRole("row").filter({ has: readyLead });
       await expect(row.getByRole("button", { name: "Not the right role" })).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -69,11 +136,30 @@ test("rejects a lead, takes it back, copies its message and marks it as sent", a
     await test.step("opens the lead and copies the message", async () => {
       await readyLead.click();
       await expect(panel).toBeVisible();
+      await expect(panel.getByText(READY_MESSAGE, { exact: true })).toBeVisible();
       await expect(panel.getByRole("link", { name: "Open profile" })).toBeVisible();
       await panel.getByRole("button", { exact: true, name: "Copy" }).click();
 
       await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(READY_MESSAGE);
+    });
+
+    await test.step("adds the profile and the email of somebody Reddit doesn't show", async () => {
+      await panel.getByRole("button", { name: "Add what you know" }).click();
+      await panel.getByRole("textbox", { name: "LinkedIn or X profile" }).fill(READY_PROFILE);
+      await panel.getByRole("button", { name: "Only save" }).click();
+      const profile = panel.getByRole("link", { name: "LinkedIn" });
+      await expect(profile).toHaveAttribute("href", `https://${READY_PROFILE}`);
+
+      await panel.getByRole("button", { name: "Add email" }).click();
+      const email = panel.getByRole("textbox", { name: "Email" });
+      await email.fill(READY_EMAIL);
+      await email.press("Enter");
+      await expect(panel.getByRole("link", { name: READY_EMAIL })).toBeVisible();
+      await page.reload();
+
+      await expect(panel.getByRole("link", { name: READY_EMAIL })).toBeVisible();
+      await expect(profile).toBeVisible();
     });
 
     await test.step("marks it as sent", async () => {

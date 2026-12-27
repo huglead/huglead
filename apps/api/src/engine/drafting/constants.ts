@@ -1,15 +1,24 @@
 import { time } from "@huglead/shared/constants";
 
+const WRITER_TRIES = 2;
+const WRITER_CALL_MAX_COST_MICROS = 70_000;
+
 export const draftingConstants = {
   writerModel: "anthropic/claude-sonnet-5.6",
   writerMaxTokens: 4000,
   writerTimeoutMs: time.ONE_MINUTE,
-  writerTries: 2,
+  writerTries: WRITER_TRIES,
+  writerCallMaxCostMicros: WRITER_CALL_MAX_COST_MICROS,
   writerPlaces: 8,
   writerPlaceMs: 3 * time.ONE_MINUTE,
-  placeWaitSeconds: 20,
-  longestPlaceWaitSeconds: time.FIVE_MINUTES / time.ONE_SECOND,
-  maxPlaceWaits: 60,
+  placeWaitSeconds: 5,
+  draft: {
+    maxCostMicros: WRITER_TRIES * WRITER_CALL_MAX_COST_MICROS,
+    monthlyMaxMicros: 15_000_000,
+    operation: "lead.draft",
+    previewStartsPerDay: 4,
+    startsPerDay: 5,
+  },
   replyMaxLength: { reddit: 1000, x: 280, linkedin: 1000 },
   directMaxLength: { reddit: 1000, x: 1000, linkedin: 200 },
   unaddressedDirectMaxLength: 200,
@@ -22,11 +31,9 @@ export const draftingConstants = {
   instructionsMaxLength: 1000,
   templateWriteTries: 3,
   checkedLeads: 500,
-  owedAtOnce: 100,
-  owedSecondsApart: 6,
   previewCandidates: 25,
+  previewCheckMs: time.ONE_SECOND,
   previewTimeoutMs: 15 * time.ONE_SECOND,
-  previewJobDelaySeconds: time.ONE_MINUTE / time.ONE_SECOND,
 } as const;
 
 export const templatePlaceholders = {

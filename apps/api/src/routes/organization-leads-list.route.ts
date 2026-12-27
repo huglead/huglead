@@ -1,7 +1,14 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import { createRoute } from "@hono/zod-openapi";
-import { httpStatus, time } from "@huglead/shared/constants";
-import { LeadListResponseSchema, LeadStatusSchema } from "@huglead/shared/dtos";
+import { httpStatus, leadSearch, leadSortDirections, time } from "@huglead/shared/constants";
+import {
+  AiScoreLevelSchema,
+  LeadListResponseSchema,
+  LeadSortSchema,
+  LeadStatusSchema,
+  SignalSourceSchema,
+  SortDirectionSchema,
+} from "@huglead/shared/dtos";
 import * as z from "zod";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
@@ -15,6 +22,14 @@ import {
   organizationUnpaidResponse,
 } from "./organization-route-common.js";
 
+function listOf<T extends string>(option: z.ZodType<T, string>) {
+  return z
+    .string()
+    .transform((values) => [...new Set(values.split(","))])
+    .pipe(z.array(option))
+    .default([]);
+}
+
 export const organizationLeadsListRoute = createRoute({
   method: "get",
   path: "/api/organizations/{organizationId}/leads",
@@ -22,15 +37,20 @@ export const organizationLeadsListRoute = createRoute({
   request: {
     params: OrganizationIdParamsSchema,
     query: z.object({
+      dir: SortDirectionSchema.optional(),
       page: z.coerce.number().int().positive().default(1),
-      status: LeadStatusSchema.optional(),
+      q: z.string().max(leadSearch.MAX_LENGTH).default(""),
+      score: listOf(AiScoreLevelSchema),
+      sort: LeadSortSchema.default("score"),
+      source: listOf(SignalSourceSchema),
+      status: listOf(LeadStatusSchema),
     }),
   },
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: LeadListResponseSchema } },
       description:
-        "One page of leads, best score first; without a status, all but rejected and hidden ones",
+        "One page of the leads that fit, best score first unless sorted otherwise; without a status, all but rejected and hidden ones",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
@@ -43,11 +63,27 @@ export const organizationLeadsListHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
-  const { page, status = null } = c.req.valid("query");
+  const {
+    dir,
+    page,
+    q: search,
+    score: scores,
+    sort,
+    source: sources,
+    status: statuses,
+  } = c.req.valid("query");
   await requirePaidOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
 
-  return c.json(
-    { success: true, data: await leadService.list({ organizationId, page, status }) },
-    httpStatus.OK,
-  );
+  const data = await leadService.list({
+    direction: dir ?? leadSortDirections[sort],
+    organizationId,
+    page,
+    scores,
+    search,
+    sort,
+    sources,
+    statuses,
+  });
+
+  return c.json({ success: true, data }, httpStatus.OK);
 };

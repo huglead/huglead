@@ -17,7 +17,6 @@ const AI_STYLE: MessageStyleDto = {
   checkedLeads: 40,
   knownFor: { first_name: 2, last_name: 2, company: 0, job_title: 1, sender_name: 40 },
   unsentLeads: 40,
-  unwrittenLeads: 0,
 };
 const REACH = { checkedLeads: 40, missing: [], reachedLeads: 40, tooLongLeads: 0 };
 
@@ -134,29 +133,20 @@ describe("templateCoverage", () => {
 });
 
 describe("styleSaveHint", () => {
-  const hint = (mode: MessageStyleDto["mode"], unsentLeads: number, unwrittenLeads = 0) =>
-    styleSaveHint({ unsentLeads, unwrittenLeads }, mode);
-
   it("says how many messages the template changes, and that sent ones stay", () => {
-    expect(hint("template", 40)).toMatch(/40 unsent leads.*marked as sent stay/u);
-    expect(hint("template", 1)).toContain("1 unsent lead right away");
-  });
-
-  it("says how many messages Huglead writes and how many come back", () => {
-    const mixed = hint("ai", 40, 6);
-
-    expect(mixed).toMatch(/writes a message for 6 unsent leads, about 10 a minute/u);
-    expect(mixed).toMatch(/34 unsent leads go back/u);
-    expect(mixed).toMatch(/marked as sent stay/u);
-  });
-
-  it("promises no new writing when every message exists, and no return when none does", () => {
-    expect(hint("ai", 1)).toMatch(/^1 unsent lead goes back/u);
-    expect(hint("ai", 3, 3)).not.toContain("back");
+    expect(styleSaveHint({ unsentLeads: 40 }, "template")).toMatch(
+      /40 unsent leads.*marked as sent stay/u,
+    );
+    expect(styleSaveHint({ unsentLeads: 1 }, "template")).toContain("1 unsent lead right away");
   });
 
   it("speaks of new leads while there are none to change", () => {
-    expect(hint("template", 0)).toMatch(/every new lead/iu);
-    expect(hint("ai", 0)).toMatch(/every new lead/iu);
+    expect(styleSaveHint({ unsentLeads: 0 }, "template")).toMatch(/every new lead/iu);
+  });
+
+  it("says that Huglead writes a message when its lead is opened", () => {
+    expect(styleSaveHint({ unsentLeads: 40 }, "ai")).toBe(
+      "Huglead writes each message when you open the lead.",
+    );
   });
 });

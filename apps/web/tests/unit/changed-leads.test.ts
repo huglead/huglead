@@ -16,11 +16,13 @@ const AFTER = 3;
 function lead(id: string, status: LeadStatus = "ready"): LeadSummaryDto {
   return {
     company: null,
+    companyLogoUrl: null,
     foundAt: "2026-12-25T08:00:00.000Z",
+    hasPerson: true,
     id,
-    lacksContact: false,
     lacksMessage: false,
     name: id,
+    photoUrl: null,
     rejectionCode: null,
     rejectionReason: null,
     role: null,
@@ -40,10 +42,11 @@ const first = lead("first");
 const second = lead("second");
 const third = lead("third");
 const list = [first, second, third];
+const LISTED = { leads: list, start: 0 };
 
 function change(...leads: LeadSummaryDto[]): ChangedLead[] {
   return leads.reduce<ChangedLead[]>(
-    (changed, next) => addChangedLead(changed, list, next, CHANGE),
+    (changed, next) => addChangedLead(changed, LISTED, next, CHANGE),
     [],
   );
 }
@@ -52,40 +55,66 @@ describe("leads the founder just decided on", () => {
   it("shows a rejection at once, and keeps the row in its place when the list drops it", () => {
     const changed = change(rejected("second"));
 
-    expect(withChangedLeads(list, changed, BEFORE)).toEqual([first, rejected("second"), third]);
-    expect(withChangedLeads([first, third], changed, AFTER)).toEqual([
+    expect(withChangedLeads({ fetchedAt: BEFORE, leads: list, start: 0 }, changed)).toEqual([
       first,
       rejected("second"),
       third,
     ]);
+    expect(
+      withChangedLeads({ fetchedAt: AFTER, leads: [first, third], start: 0 }, changed),
+    ).toEqual([first, rejected("second"), third]);
   });
 
   it("keeps several rows in their order, also when nothing else is left", () => {
     const changed = change(rejected("third"), rejected("first"));
 
-    expect(withChangedLeads([second], changed, AFTER)).toEqual([
+    expect(withChangedLeads({ fetchedAt: AFTER, leads: [second], start: 0 }, changed)).toEqual([
       rejected("first"),
       second,
       rejected("third"),
     ]);
-    expect(withChangedLeads([], changed, AFTER)).toEqual([rejected("first"), rejected("third")]);
+    expect(withChangedLeads({ fetchedAt: AFTER, leads: [], start: 0 }, changed)).toEqual([
+      rejected("first"),
+      rejected("third"),
+    ]);
   });
 
   it("shows an undone rejection until the list has the lead again, then what the list says", () => {
-    const changed = addChangedLead(change(rejected("second")), list, second, CHANGE);
+    const changed = addChangedLead(change(rejected("second")), LISTED, second, CHANGE);
     const contacted = lead("second", "contacted");
 
-    expect(withChangedLeads([first, third], changed, BEFORE)).toEqual(list);
-    expect(withChangedLeads([first, contacted, third], changed, AFTER)).toEqual([
-      first,
-      contacted,
-      third,
+    expect(
+      withChangedLeads({ fetchedAt: BEFORE, leads: [first, third], start: 0 }, changed),
+    ).toEqual(list);
+    expect(
+      withChangedLeads({ fetchedAt: AFTER, leads: [first, contacted, third], start: 0 }, changed),
+    ).toEqual([first, contacted, third]);
+    expect(
+      withChangedLeads({ fetchedAt: AFTER, leads: [first, third], start: 0 }, changed),
+    ).toEqual([first, third]);
+  });
+
+  it("puts what is left of an empty page behind the page that is shown instead", () => {
+    const start = list.length;
+    const page = { leads: [lead("fourth"), lead("fifth")], start };
+    const changed = ["fifth", "fourth"].reduce<ChangedLead[]>(
+      (known, id) => addChangedLead(known, page, rejected(id), CHANGE),
+      [],
+    );
+
+    expect(withChangedLeads({ fetchedAt: AFTER, leads: list, start: 0 }, changed)).toEqual([
+      ...list,
+      rejected("fourth"),
+      rejected("fifth"),
     ]);
-    expect(withChangedLeads([first, third], changed, AFTER)).toEqual([first, third]);
+    expect(withChangedLeads({ fetchedAt: AFTER, leads: [], start }, changed)).toEqual([
+      rejected("fourth"),
+      rejected("fifth"),
+    ]);
   });
 
   it("ignores a lead that is not in the list", () => {
-    expect(addChangedLead([], list, rejected("unknown"), CHANGE)).toEqual([]);
+    expect(addChangedLead([], LISTED, rejected("unknown"), CHANGE)).toEqual([]);
   });
 });
 

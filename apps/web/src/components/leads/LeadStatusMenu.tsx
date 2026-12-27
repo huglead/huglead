@@ -1,0 +1,69 @@
+"use client";
+
+import {
+  type LeadHeadDto,
+  type SettableLeadStatus,
+  SettableLeadStatusSchema,
+} from "@huglead/shared/dtos";
+import { ChipMenu, type ChipMenuProps, cn } from "@huglead/ui";
+import { useState } from "react";
+import { toast } from "sonner";
+import type { ChangeLead } from "../../hooks/useChangeLead";
+import { getErrorMessage } from "../../lib/api-response";
+import { leadStatusColors, leadStatusLabels } from "../../lib/lead-labels";
+import { LeadStatusChip } from "./LeadStatusChip";
+
+interface LeadStatusMenuProps {
+  align?: ChipMenuProps<SettableLeadStatus>["align"];
+  changeLead: ChangeLead;
+  lead: Pick<LeadHeadDto, "id" | "name" | "status">;
+  onPick: (leadId: string) => void;
+}
+
+const OPTIONS = SettableLeadStatusSchema.options.map((value) => ({
+  label: leadStatusLabels[value],
+  value,
+}));
+
+export function LeadStatusMenu({
+  align,
+  changeLead: { change, statusOf },
+  lead,
+  onPick,
+}: Readonly<LeadStatusMenuProps>) {
+  const [picked, setPicked] = useState<SettableLeadStatus | null>(null);
+  const current = SettableLeadStatusSchema.safeParse(lead.status);
+
+  if (!current.success) {
+    return <LeadStatusChip lead={lead} />;
+  }
+
+  const isSaving = picked !== null && statusOf("set_status") === "pending";
+  const status = isSaving ? picked : current.data;
+
+  return (
+    <ChipMenu
+      align={align}
+      aria-label={`Status of ${lead.name}`}
+      className={cn("z-10", isSaving ? "opacity-60" : "")}
+      color={leadStatusColors[status]}
+      onPick={(next) => {
+        setPicked(next);
+        onPick(lead.id);
+        change(
+          { status: next, type: "set_status" },
+          {
+            onError: (err) => {
+              toast.error(getErrorMessage(err, "Couldn't change the status. Please try again."));
+            },
+          },
+        );
+      }}
+      options={OPTIONS}
+      value={status}
+    >
+      <span className="sr-only">Status: </span>
+      {leadStatusLabels[status]}
+    </ChipMenu>
+  );
+}

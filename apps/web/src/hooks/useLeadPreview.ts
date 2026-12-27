@@ -26,6 +26,7 @@ export function useLeadPreview(organizationId: string) {
 
       return body.data;
     },
-    refetchInterval: ({ state }) => (state.data?.status === "searching" ? SEARCH_POLL_MS : false),
+    refetchInterval: ({ state: { data } }) =>
+      data?.status === "searching" || data?.photosPending === true ? SEARCH_POLL_MS : false,
   });
 }

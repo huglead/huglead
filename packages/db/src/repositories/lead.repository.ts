@@ -1,28 +1,45 @@
-import type { LeadMessages, LeadStatus, RejectionCode } from "@huglead/storage-values";
+import type {
+  ContactSearches,
+  LeadMessages,
+  LeadStatus,
+  RejectionCode,
+  SignalSource,
+} from "@huglead/storage-values";
 import {
+  ContactSearchesSchema,
   foundLeadStatuses,
   LeadMessagesSchema,
   LeadStatusSchema,
-  MessageMode,
   RejectionCodeSchema,
   SignalKind,
   SignalKindSchema,
 } from "@huglead/storage-values";
-import type { Lead as LeadRow, Person, Signal } from "@prisma/client";
+import type { Company, Lead as LeadRow, Person, Signal } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { collectChunked, decodeJsonColumn } from "../d1-columns.js";
+import {
+  chunkBoundParameters,
+  collectChunked,
+  decodeJsonColumn,
+  decodeStringList,
+} from "../d1-columns.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 interface DecodedColumns {
+  contactRejected: string[];
+  contactSearches: ContactSearches;
   messages: LeadMessages;
   rejectionCode: RejectionCode | null;
 }
 
 export type Lead = Omit<LeadRow, keyof DecodedColumns> & DecodedColumns;
 
-export type LeadWithContext = Lead & { person: Person | null; topSignal: Signal | null };
+export type LeadWithContext = Lead & {
+  contactPerson: (Person & { employer: Company | null }) | null;
+  person: Person | null;
+  topSignal: Signal | null;
+};
 
 export type LeadUpsert = Pick<
   Lead,
@@ -48,12 +65,68 @@ type LeadOutcomeState = Pick<
   "id" | "rejectionCode" | "rejectionReason" | "sentChannel" | "sentText" | "status"
 >;
 
+export type LeadDraftState = Pick<Lead, "draftFailedAt" | "draftRequestedAt" | "id">;
+
+export type LeadContactState = Pick<Lead, "id"> &
+  Partial<
+    Pick<
+      Lead,
+      | "contactPersonId"
+      | "contactRequestedAt"
+      | "contactSearchedAt"
+      | "editedCompany"
+      | "editedLinkedinUrl"
+      | "editedName"
+      | "editedXUrl"
+      | "personId"
+    >
+  > & { statuses?: readonly LeadStatus[] };
+
+export type MessageRecipient = Pick<Lead, "contactPersonId" | "editedName" | "id" | "personId">;
+
+export interface NewMessages {
+  best: Pick<Lead, "channel" | "channelReason"> | null;
+  messages: LeadMessages;
+}
+
+interface ContactSearchRequest {
+  now: Date;
+  requestedBefore: Date;
+}
+
 export interface LeadListInput {
   changedAfter?: Date;
   limit: number;
   skip?: number;
   statuses: readonly LeadStatus[];
   organizationId: string;
+}
+
+export interface LeadKeys {
+  companyKey: string | null;
+  contactKey: string;
+  id: string;
+  searchKey: string;
+}
+
+export interface ScoreRange {
+  below: number | null;
+  from: number | null;
+}
+
+export interface LeadMatchInput {
+  organizationId: string;
+  scores: readonly ScoreRange[];
+  search: string | null;
+  sources: readonly SignalSource[];
+}
+
+export interface LeadPageInput extends LeadMatchInput {
+  direction: "asc" | "desc";
+  limit: number;
+  skip: number;
+  sort: LeadSort;
+  statuses: readonly LeadStatus[];
 }
 
 interface RecentLeadsInput {
@@ -86,21 +159,19 @@ interface UnsentLeadsInput {
   productId: string;
 }
 
-interface WithoutMessageInput {
+interface StuckLeadsInput {
   limit: number;
   now: Date;
-  refusedBefore: Date;
   untouchedSince: Date;
 }
 
-interface TakenLeads {
-  isDue: Prisma.Sql;
+interface WithoutFactsInput {
+  createdBefore: Date;
   limit: number;
-  now: Date;
-  order: Prisma.Sql;
+  triedBefore: Date;
 }
 
-export type LeadWithoutMessage = z.infer<typeof WithoutMessageRowSchema>;
+export type StuckLead = z.infer<typeof StuckLeadRowSchema>;
 
 export interface LeadWindow {
   createdBefore: Date;
@@ -123,23 +194,39 @@ interface UpsertedLead {
   created: boolean;
 }
 
-const leadContext = { person: true, topSignal: true } satisfies Prisma.LeadInclude;
+const leadContext = {
+  contactPerson: { include: { employer: true } },
+  person: true,
+  topSignal: true,
+} satisfies Prisma.LeadInclude;
+
+const personFacts = {
+  avatarUrl: true,
+  company: true,
+  companyId: true,
+  email: true,
+  headline: true,
+  linkedinUrl: true,
+  location: true,
+  name: true,
+  profileUrl: true,
+  role: true,
+  xUrl: true,
+} satisfies Prisma.PersonSelect;
 
 const unsentLead = {
   id: true,
   channel: true,
   messages: true,
   personKey: true,
-  person: {
-    select: {
-      company: true,
-      companyId: true,
-      email: true,
-      name: true,
-      profileUrl: true,
-      role: true,
-    },
-  },
+  editedCompany: true,
+  editedEmail: true,
+  editedLinkedinUrl: true,
+  editedName: true,
+  editedPosition: true,
+  editedXUrl: true,
+  contactPerson: { select: { ...personFacts, employer: { select: { domain: true } } } },
+  person: { select: personFacts },
   topSignal: {
     select: {
       authorHandle: true,
@@ -162,7 +249,7 @@ export type UnsentLead = Omit<UnsentLeadRow, "messages"> & Pick<Lead, "messages"
 
 const StoredRejectionCodeSchema = RejectionCodeSchema.nullable();
 
-const WithoutMessageRowSchema = z.object({
+const StuckLeadRowSchema = z.object({
   id: z.string(),
   createdAt: z.coerce.date(),
 });
@@ -177,13 +264,97 @@ const LeadTextRowSchema = z.object({
 
 export type LeadText = z.infer<typeof LeadTextRowSchema>;
 
+const personalKeySql = Prisma.sql`(
+  l."personKey" GLOB 'https://linkedin.com/in/*' OR l."personKey" GLOB 'https://x.com/*'
+  OR l."personKey" GLOB 'https://reddit.com/user/*'
+)`;
+
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
-const usesOwnTemplateSql = Prisma.sql`EXISTS (
-  SELECT 1 FROM "product" p
-  JOIN "message_template" t ON t."productId" = p."id" AND t."fixedText" IS NOT NULL
-  WHERE p."id" = l."productId" AND p."messageMode" = ${MessageMode.template}
+const statusRanks: Record<LeadStatus, number> = {
+  new: 0,
+  ready: 1,
+  contacted: 2,
+  replied: 3,
+  meeting: 4,
+  won: 5,
+  rejected: 6,
+  hidden: 7,
+};
+
+const signalKindRanks: Record<SignalKind, number> = {
+  asking: 0,
+  complaining: 1,
+  describing: 2,
+  engaging_own: 3,
+  engaging: 4,
+  job_change: 5,
+  hiring: 6,
+  funding: 7,
+  launch: 8,
+};
+
+function rankSql(value: Prisma.Sql, ranks: Readonly<Record<string, number>>): Prisma.Sql {
+  const cases = Object.entries(ranks).map(([name, rank]) => Prisma.sql`WHEN ${name} THEN ${rank}`);
+  return Prisma.sql`CASE ${value} ${Prisma.join(cases, " ")} END`;
+}
+
+const shownKindSql = Prisma.sql`coalesce(
+  (
+    SELECT g."kind" FROM "signal_grade" g
+    WHERE g."leadId" = l."id" AND g."signalId" = l."topSignalId"
+  ),
+  (SELECT s."kind" FROM "signal" s WHERE s."id" = l."topSignalId")
 )`;
+
+const sortSql = {
+  company: Prisma.sql`l."companyKey"`,
+  contact: Prisma.sql`l."contactKey"`,
+  found: Prisma.sql`l."createdAt"`,
+  score: Prisma.sql`l."topScore"`,
+  signal: rankSql(shownKindSql, signalKindRanks),
+  status: rankSql(Prisma.sql`l."status"`, statusRanks),
+};
+
+type LeadSort = keyof typeof sortSql;
+
+const directionSql: Record<LeadPageInput["direction"], Prisma.Sql> = {
+  asc: Prisma.sql`ASC`,
+  desc: Prisma.sql`DESC`,
+};
+
+function scoreSql({ below, from }: ScoreRange): Prisma.Sql {
+  return Prisma.sql`(
+    ${from === null ? Prisma.sql`TRUE` : Prisma.sql`l."topScore" >= ${from}`}
+    AND ${below === null ? Prisma.sql`TRUE` : Prisma.sql`l."topScore" < ${below}`}
+  )`;
+}
+
+function sourceSql(sources: readonly SignalSource[]): Prisma.Sql {
+  const names = Prisma.join([...sources]);
+
+  return Prisma.sql`(
+    EXISTS (
+      SELECT 1 FROM "signal" s WHERE s."id" = l."topSignalId" AND s."source" IN (${names})
+    )
+    OR EXISTS (
+      SELECT 1 FROM "signal_grade" g JOIN "signal" s ON s."id" = g."signalId"
+      WHERE g."leadId" = l."id" AND s."source" IN (${names})
+    )
+  )`;
+}
+
+function matchSql({ organizationId, scores, search, sources }: LeadMatchInput): Prisma.Sql {
+  return Prisma.join(
+    [
+      Prisma.sql`l."organizationId" = ${organizationId}`,
+      ...(search === null ? [] : [Prisma.sql`instr(l."searchKey", ${search}) > 0`]),
+      ...(scores.length === 0 ? [] : [Prisma.sql`(${Prisma.join(scores.map(scoreSql), " OR ")})`]),
+      ...(sources.length === 0 ? [] : [sourceSql(sources)]),
+    ],
+    " AND ",
+  );
+}
 
 export function leadsInWindow({ createdBefore, createdSince, statuses }: LeadWindow) {
   return {
@@ -199,6 +370,12 @@ function decodeMessages(value: unknown): LeadMessages {
 function toLead<T extends LeadRow>(row: T): Omit<T, keyof DecodedColumns> & DecodedColumns {
   return {
     ...row,
+    contactRejected: decodeStringList("lead.contactRejected", row.contactRejected),
+    contactSearches: decodeJsonColumn(
+      "lead.contactSearches",
+      ContactSearchesSchema,
+      row.contactSearches,
+    ),
     messages: decodeMessages(row.messages),
     rejectionCode: decodeJsonColumn(
       "lead.rejectionCode",
@@ -268,7 +445,7 @@ export class LeadRepository {
       const outscored = { productId, personKey, topScore: { lt: topScore } };
       await tx.lead.updateMany({
         where: { ...outscored, status: { in: ["new", "hidden"] } },
-        data: { topScore, topSignalId },
+        data: { keysAt: null, topScore, topSignalId },
       });
       await tx.lead.updateMany({ where: outscored, data: { topScore } });
     }
@@ -349,6 +526,62 @@ export class LeadRepository {
     });
 
     return rows.map(toLead);
+  }
+
+  public async listPage(
+    { direction, limit, skip, sort, statuses, ...match }: LeadPageInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithContext[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      WHERE ${matchSql(match)} AND l."status" IN (${Prisma.join([...statuses])})
+      ORDER BY ${sortSql[sort]} ${directionSql[direction]} NULLS LAST, l."createdAt" DESC, l."id" ASC
+      LIMIT ${limit} OFFSET ${skip}
+    `);
+
+    return this.listInOrder(parseRawRows("listPage", IdRowSchema, rows), tx);
+  }
+
+  public async listWithStaleKeys(
+    limit: number,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithContext[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      LEFT JOIN "person" p ON p."id" = l."personId"
+      LEFT JOIN "person" f ON f."id" = l."contactPersonId"
+      LEFT JOIN "signal" s ON s."id" = l."topSignalId"
+      WHERE l."keysAt" IS NULL OR p."updatedAt" >= l."keysAt" OR f."updatedAt" >= l."keysAt"
+        OR EXISTS (
+          SELECT 1 FROM "company" c
+          WHERE (
+            c."id" = p."companyId" OR c."id" = f."companyId" OR c."domain" = s."companyDomain"
+            OR c."linkedinUrl" = l."personKey"
+          ) AND c."updatedAt" >= l."keysAt"
+        )
+      ORDER BY l."keysAt" ASC, l."id" ASC
+      LIMIT ${limit}
+    `);
+
+    return this.listInOrder(parseRawRows("listWithStaleKeys", IdRowSchema, rows), tx);
+  }
+
+  public async saveKeys(
+    leads: readonly LeadKeys[],
+    keysAt: Date,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    for (const chunk of chunkBoundParameters(leads)) {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "lead" SET
+          "companyKey" = json_extract(k."value", '$.companyKey'),
+          "contactKey" = json_extract(k."value", '$.contactKey'),
+          "searchKey" = json_extract(k."value", '$.searchKey'),
+          "keysAt" = ${keysAt}
+        FROM json_each(${JSON.stringify(chunk)}) k
+        WHERE "lead"."id" = json_extract(k."value", '$.id')
+      `);
+    }
   }
 
   public async listTopOfPayingOrganization(
@@ -476,6 +709,13 @@ export class LeadRepository {
     organizationId: string,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<Record<LeadStatus, number>> {
+    return this.countMatching({ organizationId, scores: [], search: null, sources: [] }, tx);
+  }
+
+  public async countMatching(
+    match: LeadMatchInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<Record<LeadStatus, number>> {
     const counts: Record<LeadStatus, number> = {
       new: 0,
       ready: 0,
@@ -487,13 +727,12 @@ export class LeadRepository {
       hidden: 0,
     };
     const counted = await tx.$queryRaw(Prisma.sql`
-      SELECT "status", count(*) AS "leads"
-      FROM "lead"
-      WHERE "organizationId" = ${organizationId}
-      GROUP BY "status"
+      SELECT l."status", count(*) AS "leads" FROM "lead" l
+      WHERE ${matchSql(match)}
+      GROUP BY l."status"
     `);
 
-    for (const { status, leads } of parseRawRows("countByStatus", StatusCountRowSchema, counted)) {
+    for (const { status, leads } of parseRawRows("countMatching", StatusCountRowSchema, counted)) {
       counts[status] = leads;
     }
 
@@ -554,53 +793,47 @@ export class LeadRepository {
     return moved.map(({ id }) => id);
   }
 
-  public async takeWithoutMessage(
-    { limit, now, refusedBefore, untouchedSince }: WithoutMessageInput,
+  public async takeStuck(
+    { limit, now, untouchedSince }: StuckLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
-  ): Promise<LeadWithoutMessage[]> {
-    const isDue = Prisma.sql`(
-      l."updatedAt" <= ${refusedBefore} OR (
-        l."updatedAt" <= ${untouchedSince}
-        AND unixepoch(${now}) - unixepoch(l."updatedAt")
-          >= unixepoch(l."updatedAt") - unixepoch(l."statusChangedAt")
-      )
-    )`;
-
-    return this.takeUnwritten({ isDue, limit, now, order: Prisma.sql`l."topScore" DESC` }, tx);
-  }
-
-  public async takeLongestWithoutTry(
-    { now, untouchedSince }: Pick<WithoutMessageInput, "now" | "untouchedSince">,
-    tx: LeadRepositoryParams = this.prisma,
-  ): Promise<LeadWithoutMessage | null> {
-    const isDue = Prisma.sql`l."updatedAt" <= ${untouchedSince}`;
-    const order = Prisma.sql`l."updatedAt"`;
-    const [lead = null] = await this.takeUnwritten({ isDue, limit: 1, now, order }, tx);
-
-    return lead;
-  }
-
-  private async takeUnwritten(
-    { isDue, limit, now, order }: TakenLeads,
-    tx: LeadRepositoryParams,
-  ): Promise<LeadWithoutMessage[]> {
+  ): Promise<StuckLead[]> {
     const taken = await tx.$queryRaw(Prisma.sql`
-      UPDATE "lead"
-      SET "status" = 'new', "updatedAt" = ${now},
-        "statusChangedAt" = CASE "status" WHEN 'new' THEN "statusChangedAt" ELSE ${now} END
+      UPDATE "lead" SET "updatedAt" = ${now}
       WHERE "id" IN (
         SELECT l."id" FROM "lead" l
         JOIN "organization" o ON o."id" = l."organizationId" AND o."deletedAt" IS NULL
-        WHERE l."status" IN ('new', 'ready') AND l."messages" = '{}' AND ${paysSql}
-          AND NOT (l."status" = 'ready' AND ${usesOwnTemplateSql})
-          AND ${isDue}
-        ORDER BY ${order}, l."id"
+        WHERE l."status" = 'new' AND ${paysSql} AND l."updatedAt" <= ${untouchedSince}
+          AND unixepoch(${now}) - unixepoch(l."updatedAt")
+            >= unixepoch(l."updatedAt") - unixepoch(l."statusChangedAt")
+        ORDER BY l."topScore" DESC, l."id"
         LIMIT ${limit}
       )
       RETURNING "id", "createdAt"
     `);
 
-    return parseRawRows("takeWithoutMessage", WithoutMessageRowSchema, taken);
+    return parseRawRows("takeStuck", StuckLeadRowSchema, taken);
+  }
+
+  public async listIdsWithoutFacts(
+    { createdBefore, limit, triedBefore }: WithoutFactsInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      JOIN "organization" o ON o."id" = l."organizationId" AND o."deletedAt" IS NULL
+      LEFT JOIN "person" p
+        ON p."id" = l."personId" OR (l."personId" IS NULL AND p."profileUrl" = l."personKey")
+      WHERE l."status" IN (${Prisma.join(foundLeadStatuses)}) AND l."createdAt" < ${createdBefore}
+        AND ${paysSql}
+        AND CASE WHEN p."id" IS NULL THEN ${personalKeySql}
+          ELSE (l."personId" IS NULL OR p."enrichedAt" IS NULL) AND p."updatedAt" < ${triedBefore}
+        END
+      -- Random, so leads whose lookup keeps failing never hold back the others.
+      ORDER BY random()
+      LIMIT ${limit}
+    `);
+
+    return parseRawRows("listIdsWithoutFacts", IdRowSchema, rows).map(({ id }) => id);
   }
 
   public async updateIfOutcomeUnchanged(
@@ -616,9 +849,51 @@ export class LeadRepository {
     return count > 0;
   }
 
-  public async saveReadyMessages(
+  public async updateIfDraftUnchanged(
+    { draftFailedAt, draftRequestedAt, id }: LeadDraftState,
+    data: LeadUpdate,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: { draftFailedAt, draftRequestedAt, id },
+      data: toUpdateData(data),
+    });
+
+    return count > 0;
+  }
+
+  public async requestContactSearch(
     id: string,
-    messages: LeadMessages,
+    { now, requestedBefore }: ContactSearchRequest,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: {
+        id,
+        OR: [{ contactRequestedAt: null }, { contactRequestedAt: { lt: requestedBefore } }],
+      },
+      data: { contactFailedAt: null, contactRequestedAt: now },
+    });
+
+    return count > 0;
+  }
+
+  public async updateIfContactUnchanged(
+    { statuses, ...state }: LeadContactState,
+    data: LeadUpdate,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: { ...state, ...(statuses !== undefined && { status: { in: [...statuses] } }) },
+      data: toUpdateData(data),
+    });
+
+    return count > 0;
+  }
+
+  public async saveMessages(
+    { contactPersonId, editedName, id, personId }: MessageRecipient,
+    { best, messages }: NewMessages,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<void> {
     const now = new Date();
@@ -627,8 +902,12 @@ export class LeadRepository {
       await tx.$executeRaw(Prisma.sql`
         UPDATE "lead"
         SET "messages" = json_set("messages", ${`$.${channel}`}, json(${JSON.stringify(message)})),
+          "channel" = coalesce("channel", ${best?.channel ?? null}),
+          "channelReason" = iif("channel" IS NULL, ${best?.channelReason ?? null}, "channelReason"),
           "updatedAt" = ${now}
-        WHERE "id" = ${id} AND "status" = 'ready'
+        WHERE "id" = ${id} AND "status" IN ('ready', 'rejected')
+          AND "contactPersonId" IS ${contactPersonId} AND "editedName" IS ${editedName}
+          AND (${personId} IS NULL OR "personId" = ${personId})
           AND coalesce(json_extract("messages", ${`$.${channel}.templateVersion`}), 0)
             < ${message.templateVersion}
       `);
@@ -642,7 +921,13 @@ export class LeadRepository {
   ): Promise<number> {
     return tx.lead.count({
       where: {
-        OR: [{ personKey: { in: [profileUrl, ...otherKeys] } }, { person: { profileUrl } }],
+        OR: [
+          { personKey: { in: [profileUrl, ...otherKeys] } },
+          { person: { profileUrl } },
+          { contactPerson: { profileUrl } },
+          { editedLinkedinUrl: profileUrl },
+          { editedXUrl: profileUrl },
+        ],
       },
     });
   }
@@ -652,13 +937,30 @@ export class LeadRepository {
     otherKeys: readonly string[] = [],
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
+    const person = Prisma.sql`SELECT "id" FROM "person" WHERE "profileUrl" = ${profileUrl}`;
     const deleted = await tx.$queryRaw(Prisma.sql`
       DELETE FROM "lead"
       WHERE "personKey" IN (${Prisma.join([profileUrl, ...otherKeys])})
-        OR "personId" IN (SELECT "id" FROM "person" WHERE "profileUrl" = ${profileUrl})
+        OR "personId" IN (${person}) OR "contactPersonId" IN (${person})
+        OR "editedLinkedinUrl" = ${profileUrl} OR "editedXUrl" = ${profileUrl}
       RETURNING "id"
     `);
 
     return parseRawRows("deleteByProfileUrl", IdRowSchema, deleted).length;
+  }
+
+  private async listInOrder(
+    ids: ReadonlyArray<z.infer<typeof IdRowSchema>>,
+    tx: LeadRepositoryParams,
+  ): Promise<LeadWithContext[]> {
+    const rows = await collectChunked(ids, async (chunk) =>
+      tx.lead.findMany({
+        where: { id: { in: chunk.map(({ id }) => id) } },
+        include: leadContext,
+      }),
+    );
+    const leads = new Map(rows.map((row) => [row.id, toLead(row)]));
+
+    return ids.flatMap(({ id }) => leads.get(id) ?? []);
   }
 }

@@ -15,6 +15,7 @@ const TweetSchema = z
       name: xPostFields.name,
       screen_name: xPostFields.handle,
       description: xPostFields.bio,
+      profile_image_url_https: xPostFields.avatarUrl,
     }),
   })
   .transform(({ user, ...tweet }): XPost => ({
@@ -22,6 +23,7 @@ const TweetSchema = z
     handle: user.screen_name,
     name: user.name,
     bio: user.description,
+    avatarUrl: user.profile_image_url_https,
     text: tweet.full_text,
     parentId: tweet.in_reply_to_status_id_str,
     parentHandle: tweet.in_reply_to_screen_name,

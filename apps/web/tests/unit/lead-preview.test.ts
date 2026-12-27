@@ -101,7 +101,7 @@ describe("previewLines", () => {
 
 describe("previewLeadSubtitle", () => {
   it.each([
-    [{}, "Studio owner\u00a0\u00b7 Orbit Studio\u00a0\u00b7 Lisbon, Portugal"],
+    [{}, "Studio owner\u00a0@ Orbit Studio\u00a0\u00b7 Lisbon, Portugal"],
     [{ role: null }, "Orbit Studio\u00a0\u00b7 Lisbon, Portugal"],
     [{ company: null, location: null }, "Studio owner"],
     [{ company: null, role: null }, "Lisbon, Portugal"],

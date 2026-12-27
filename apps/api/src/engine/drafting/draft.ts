@@ -1,7 +1,5 @@
 import {
-  LeadStatus,
   repositories,
-  type LeadUpdate,
   type LeadWithContext,
   type MessageTemplate,
   type Product,
@@ -10,6 +8,7 @@ import {
 import { leadChannels, type LeadChannel } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isEditedTemplate } from "./edited-template.js";
+import { usesOwnTemplate } from "./own-template.js";
 import type { WrittenMessages } from "./write-messages.js";
 
 export interface MessageTask extends LeadChannel {
@@ -34,32 +33,44 @@ function messageTask(channel: LeadChannel, template: MessageTask["template"]): M
   return { ...channel, maxLength, template };
 }
 
-function messageTasks(lead: LeadWithContext, templates: readonly MessageTemplate[]): MessageTask[] {
+export function isOutdated(
+  channel: string,
+  templateVersion: number,
+  templates: ReadonlyArray<Pick<MessageTemplate, "channel" | "version">>,
+): boolean {
+  return templates.some(
+    (template) => template.channel === channel && template.version > templateVersion,
+  );
+}
+
+export function messageTasks(
+  lead: LeadWithContext,
+  product: Product,
+  templates: readonly MessageTemplate[],
+): MessageTask[] {
+  if (lead.status !== "ready" || usesOwnTemplate(product, templates)) {
+    return [];
+  }
+
   return leadChannels(lead).flatMap((channel) => {
     const template = templates.find((candidate) => candidate.channel === channel.channel);
-    const written = lead.messages[channel.channel];
+    const writtenVersion = lead.messages[channel.channel]?.templateVersion ?? 0;
 
-    return template === undefined || written?.templateVersion === template.version
+    return template === undefined || template.version <= writtenVersion
       ? []
       : [messageTask(channel, template)];
   });
 }
 
-export async function prepareDraft(leadId: string): Promise<LeadDraft | null> {
-  const lead = await repositories.lead.findById(leadId);
-
-  if (lead === null || (lead.status !== "new" && lead.status !== "ready")) {
-    return null;
-  }
-
+export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
     repositories.product.findById(lead.productId),
     repositories.messageTemplate.listByProductId(lead.productId),
     repositories.signalGrade.listByLeadIds([lead.id]),
   ]);
-  const tasks = messageTasks(lead, templates);
+  const tasks = product === null ? [] : messageTasks(lead, product, templates);
 
-  if (product === null || (tasks.length === 0 && lead.status === "ready")) {
+  if (product === null || tasks.length === 0) {
     return null;
   }
 
@@ -67,38 +78,8 @@ export async function prepareDraft(leadId: string): Promise<LeadDraft | null> {
   return { grade, lead, product, tasks, templates };
 }
 
-export async function markReady(
-  { id: leadId, organizationId }: Pick<LeadWithContext, "id" | "organizationId">,
-  data: Pick<LeadUpdate, "channel" | "channelReason" | "messages"> = {},
-): Promise<void> {
-  const ready = { ...data, status: LeadStatus.ready };
-
-  if (await repositories.lead.updateIfStatus(leadId, ["new"], ready)) {
-    await repositories.leadEvent.append({ organizationId, leadId, type: "ready" });
-  }
-}
-
-export async function saveDraft(
-  { lead }: LeadDraft,
-  { best, messages: written }: WrittenMessages,
-): Promise<void> {
-  const chosen = lead.channel === null ? best : null;
-  const messages = { ...lead.messages, ...written };
-
-  if (Object.keys(messages).length === 0) {
-    return;
-  }
-
-  if (lead.status === "ready") {
-    if (chosen !== null) {
-      await repositories.lead.updateIfStatus(lead.id, ["ready"], chosen);
-    }
-
-    await repositories.lead.saveReadyMessages(lead.id, written);
-    return;
-  }
-
-  await markReady(lead, { ...chosen, messages });
+export async function saveDraft({ lead }: LeadDraft, written: WrittenMessages): Promise<void> {
+  await repositories.lead.saveMessages(lead, written);
 }
 
 export async function hasNewerTemplate({ product, templates }: LeadDraft): Promise<boolean> {

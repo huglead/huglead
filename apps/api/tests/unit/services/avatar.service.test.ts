@@ -5,10 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockDeep, type DeepMockProxy } from "vitest-mock-extended";
 import type { PinnedAgent, PinnedResponse } from "../../../src/lib/web/pinned-agent.js";
 import type { StorageService } from "../../../src/services/storage.service.js";
+import { imageBytes } from "../../helpers/image-bytes.js";
 
 type MockLookup = (hostname: string, options: { all: true }) => Promise<LookupAddress[]>;
 
 const PUBLIC_ADDRESS: LookupAddress = { address: "93.184.216.34", family: 4 };
+const PNG = imageBytes("image/png");
+const JPEG = imageBytes("image/jpeg");
 
 const { mockRepositories, mockReportError, mockRandomUUID, mockEnv, mockAgent, mockLookup } =
   vi.hoisted(() => ({
@@ -443,9 +446,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
     const storage = makeStorage();
     storage.putPublicObject.mockResolvedValueOnce(undefined);
     mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array([1, 2, 3, 4]), {
-        "content-type": "image/png; charset=utf-8",
-      }),
+      streamingResponse(PNG, { "content-type": "image/png; charset=utf-8" }),
     );
 
     const result = await new AvatarService(storage).storeFromExternalUrl(
@@ -457,7 +458,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
     expect(mockFetch).toHaveBeenCalledWith("https://lh3.googleusercontent.com/a/abc", FETCH_INIT);
     expect(storage.putPublicObject).toHaveBeenCalledWith(
       "avatars/u_1/uuid-1.png",
-      Buffer.from([1, 2, 3, 4]),
+      PNG,
       "image/png",
     );
     expect(mockRepositories.user.updateImage).toHaveBeenCalledWith(
@@ -469,9 +470,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
   it("pins the connection to the addresses the SSRF check already validated", async () => {
     const storage = makeStorage();
     storage.putPublicObject.mockResolvedValueOnce(undefined);
-    mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array([1]), { "content-type": "image/png" }),
-    );
+    mockFetch.mockResolvedValueOnce(streamingResponse(PNG, { "content-type": "image/png" }));
 
     await new AvatarService(storage).storeFromExternalUrl(
       "u_1",
@@ -494,15 +493,13 @@ describe("AvatarService.storeFromExternalUrl", () => {
     expect(mockAgent.release).toHaveBeenCalled();
   });
 
-  it("maps the media type to its extension in the stored key", async () => {
+  it.each<[string, Record<string, string>]>([
+    ["calls it a PNG", { "content-type": "image/png", "content-length": "not-a-number" }],
+    ["does not say", {}],
+  ])("names a JPEG by its bytes when the server %s", async (_case, headers) => {
     const storage = makeStorage();
     storage.putPublicObject.mockResolvedValueOnce(undefined);
-    mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array([9]), {
-        "content-type": "image/jpeg",
-        "content-length": "not-a-number",
-      }),
-    );
+    mockFetch.mockResolvedValueOnce(streamingResponse(JPEG, headers));
 
     const result = await new AvatarService(storage).storeFromExternalUrl(
       "u_1",
@@ -512,7 +509,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
     expect(result).toBe("https://cdn.test/avatars/u_1/uuid-1.jpg");
     expect(storage.putPublicObject).toHaveBeenCalledWith(
       "avatars/u_1/uuid-1.jpg",
-      Buffer.from([9]),
+      JPEG,
       "image/jpeg",
     );
   });
@@ -544,43 +541,19 @@ describe("AvatarService.storeFromExternalUrl", () => {
     expect(storage.putPublicObject).not.toHaveBeenCalled();
   });
 
-  it("returns null when the response has no content-type header", async () => {
-    const storage = makeStorage();
-    mockFetch.mockResolvedValueOnce(streamingResponse(new Uint8Array([1, 2, 3])));
-
-    const result = await new AvatarService(storage).storeFromExternalUrl(
-      "u_1",
-      "https://lh3.googleusercontent.com/a/no-type",
-    );
-
-    expect(result).toBeNull();
-    expect(storage.putPublicObject).not.toHaveBeenCalled();
-  });
-
-  it("returns null when the content-type has no media type before its parameters", async () => {
+  it.each([
+    ["a GIF", "GIF89a"],
+    ["an SVG", '<svg xmlns="http://www.w3.org/2000/svg"/>'],
+    ["empty", ""],
+  ])("returns null when the PNG it is said to be is %s", async (_case, body) => {
     const storage = makeStorage();
     mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array([1]), { "content-type": ";charset=utf-8" }),
+      streamingResponse(Buffer.from(body), { "content-type": "image/png" }),
     );
 
     const result = await new AvatarService(storage).storeFromExternalUrl(
       "u_1",
-      "https://lh3.googleusercontent.com/a/blank-type",
-    );
-
-    expect(result).toBeNull();
-    expect(storage.putPublicObject).not.toHaveBeenCalled();
-  });
-
-  it("returns null for a disallowed media type", async () => {
-    const storage = makeStorage();
-    mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array([1]), { "content-type": "image/gif" }),
-    );
-
-    const result = await new AvatarService(storage).storeFromExternalUrl(
-      "u_1",
-      "https://lh3.googleusercontent.com/a/gif",
+      "https://lh3.googleusercontent.com/a/other",
     );
 
     expect(result).toBeNull();
@@ -590,7 +563,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
   it("returns null when the declared content-length exceeds the size cap", async () => {
     const storage = makeStorage();
     mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array([1]), {
+      streamingResponse(PNG, {
         "content-type": "image/png",
         "content-length": String(avatarLimits.MAX_BYTES + 1),
       }),
@@ -608,7 +581,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
   it("returns null when the streamed body exceeds the size cap mid-download", async () => {
     const storage = makeStorage();
     mockFetch.mockResolvedValueOnce(
-      streamingResponse(new Uint8Array(avatarLimits.MAX_BYTES + 1), {
+      streamingResponse(imageBytes("image/png", avatarLimits.MAX_BYTES + 1), {
         "content-type": "image/png",
       }),
     );
@@ -630,11 +603,11 @@ describe("AvatarService.storeFromExternalUrl", () => {
     const rawStream = new ReadableStream<Uint8Array | undefined>({
       start(controller) {
         controller.enqueue(undefined);
-        controller.enqueue(new Uint8Array([7]));
+        controller.enqueue(PNG);
         controller.close();
       },
     });
-    const response = streamingResponse(new Uint8Array([7]), { "content-type": "image/png" });
+    const response = streamingResponse(PNG, { "content-type": "image/png" });
     mockFetch.mockResolvedValueOnce({
       ...response,
       body: rawStream as ReadableStream<Uint8Array>,
@@ -648,7 +621,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
     expect(result).toBe("https://cdn.test/avatars/u_1/uuid-1.png");
     expect(storage.putPublicObject).toHaveBeenCalledWith(
       "avatars/u_1/uuid-1.png",
-      Buffer.from([7]),
+      PNG,
       "image/png",
     );
   });
@@ -762,25 +735,23 @@ describe("AvatarService.storeFromExternalUrl", () => {
     storage.putPublicObject.mockResolvedValueOnce(undefined);
     mockFetch
       .mockResolvedValueOnce(redirectResponse("https://lh3.googleusercontent.com/a/final"))
-      .mockResolvedValueOnce(
-        streamingResponse(new Uint8Array([5, 6]), { "content-type": "image/png" }),
-      );
+      .mockResolvedValueOnce(streamingResponse(JPEG, { "content-type": "image/jpeg" }));
 
     const result = await new AvatarService(storage).storeFromExternalUrl(
       "u_1",
       "https://lh3.googleusercontent.com/a/redirect",
     );
 
-    expect(result).toBe("https://cdn.test/avatars/u_1/uuid-1.png");
+    expect(result).toBe("https://cdn.test/avatars/u_1/uuid-1.jpg");
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(mockFetch).toHaveBeenLastCalledWith(
       "https://lh3.googleusercontent.com/a/final",
       FETCH_INIT,
     );
     expect(storage.putPublicObject).toHaveBeenCalledWith(
-      "avatars/u_1/uuid-1.png",
-      Buffer.from([5, 6]),
-      "image/png",
+      "avatars/u_1/uuid-1.jpg",
+      JPEG,
+      "image/jpeg",
     );
   });
 
@@ -816,9 +787,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
         ...redirectResponse("https://lh3.googleusercontent.com/a/final"),
         body: trickle,
       })
-      .mockResolvedValueOnce(
-        streamingResponse(new Uint8Array([5]), { "content-type": "image/png" }),
-      );
+      .mockResolvedValueOnce(streamingResponse(PNG, { "content-type": "image/png" }));
 
     const result = await new AvatarService(storage).storeFromExternalUrl(
       "u_1",
@@ -846,9 +815,7 @@ describe("AvatarService.storeFromExternalUrl", () => {
         ...redirectResponse("https://lh3.googleusercontent.com/a/final"),
         body: broken,
       })
-      .mockResolvedValueOnce(
-        streamingResponse(new Uint8Array([5]), { "content-type": "image/png" }),
-      );
+      .mockResolvedValueOnce(streamingResponse(PNG, { "content-type": "image/png" }));
 
     const result = await new AvatarService(storage).storeFromExternalUrl(
       "u_1",

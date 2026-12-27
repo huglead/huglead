@@ -1,15 +1,17 @@
 import { deleteOldSignals, finishRemovals } from "./engine/cleanup.js";
 import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
-import { sendLeadsWithoutMessage } from "./engine/leads-without-message.js";
+import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
 import { planMissingEvents } from "./engine/missing-events.js";
 import { finishPaidOnboardings } from "./engine/preview/resume-paid-work.js";
+import { refreshStaleLeadKeys } from "./engine/refresh-lead-keys.js";
 import {
   replaceDeadSearches,
   replaceRejectedSearches,
   restartClocks,
 } from "./engine/replace-searches.js";
 import { releaseOverdueGrades } from "./engine/signals.js";
+import { sendStuckLeads } from "./engine/stuck-leads.js";
 import { reportError, withErrorScope } from "./lib/error-reporting.js";
 import { deleteUnusedOauthClients } from "./lib/oauth-client-cleanup.js";
 import { deletedOrganizationService, organizationPlanBillingService } from "./services/index.js";
@@ -46,8 +48,16 @@ const cronJobs: Record<string, CronJob[]> = {
       run: () => finishPaidOnboardings(),
     },
     {
-      name: "engine-leads-without-message",
-      run: () => sendLeadsWithoutMessage(),
+      name: "engine-stuck-leads",
+      run: () => sendStuckLeads(),
+    },
+    {
+      name: "engine-leads-without-facts",
+      run: () => sendLeadsWithoutFacts(),
+    },
+    {
+      name: "engine-stale-lead-keys",
+      run: () => refreshStaleLeadKeys(),
     },
   ],
   [cronExpressions.everyMorning]: [

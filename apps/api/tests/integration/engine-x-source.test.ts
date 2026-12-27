@@ -50,6 +50,7 @@ function tweet(id: string, data: object = {}) {
       name: "Robin Example",
       screen_name: "robin_example",
       description: "Runs a two-person studio",
+      profile_image_url_https: "https://pbs.twimg.com/profile_images/1/robin_normal.jpg",
     },
     ...data,
   };
@@ -146,6 +147,7 @@ describe("polling X on D1 (integration)", () => {
       authorHandle: "robin_example",
       authorProfileUrl: "https://x.com/robin_example",
       authorHeadline: "Runs a two-person studio",
+      authorAvatarUrl: "https://pbs.twimg.com/profile_images/1/robin_200x200.jpg",
       companyName: null,
       companyDomain: null,
       text: TEXT,

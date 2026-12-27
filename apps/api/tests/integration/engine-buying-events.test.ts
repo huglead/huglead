@@ -67,6 +67,7 @@ function person(id: string, data: object = {}) {
     full_name: "Robin Example",
     title: "Head of Sales",
     headline: "Selling to shops",
+    profile_picture_url: "https://media.licdn.com/robin",
     company: {
       name: "Tern Labs",
       domain: "tern.example",
@@ -265,6 +266,7 @@ describe("people in a new role on D1 (integration)", () => {
         authorHandle: "robin-example",
         authorProfileUrl: "https://linkedin.com/in/robin-example",
         authorHeadline: "Selling to shops",
+        authorAvatarUrl: "https://media.licdn.com/robin",
         companyName: "Tern Labs",
         companyDomain: "tern.example",
         text: "Started as Head of Sales at Tern Labs in November 2026.\nTern Labs: Retail, 50 employees, Portugal.\nBased in Porto, Portugal.",

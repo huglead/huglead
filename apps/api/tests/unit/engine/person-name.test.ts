@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { personNameOf } from "../../../src/engine/person-name.js";
+import { personNameOf, typedNameOf } from "../../../src/engine/person-name.js";
 
 describe("personNameOf", () => {
   it.each([
@@ -37,5 +37,20 @@ describe("personNameOf", () => {
     "{first_name}",
   ])("finds no name in %s", (text) => {
     expect(personNameOf(text)).toStrictEqual({ first: null, last: null });
+  });
+});
+
+describe("typedNameOf", () => {
+  it.each([
+    ["Robin Vale", "Robin", "Vale"],
+    ["Robin Lee Vale", "Robin", "Vale"],
+    ["Robin Q. Vale", "Robin", "Vale"],
+    ["Jean-Luc van der Berg", "Jean-Luc", "van der Berg"],
+    ["Robin", "Robin", null],
+    ["Robin V.", "Robin", null],
+    ["Robin Lee V.", "Robin", null],
+    ["robin_vale99", null, null],
+  ])("reads %s, and leaves out middle names", (text, first, last) => {
+    expect(typedNameOf(text)).toStrictEqual({ first, last });
   });
 });

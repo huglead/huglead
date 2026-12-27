@@ -6,7 +6,7 @@ import { engineConstants } from "../constants.js";
 import { BudgetRefusedError } from "../preview/unpaid-run.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
-import { contextDevClient, maxCredits } from "../vendors/context-dev.js";
+import { contextDevClient, maxCredits, RETRYABLE_PARSE_ERRORS } from "../vendors/context-dev.js";
 import type { NewSignal, PollResult, SignalSourceModule } from "./adapter.js";
 import { contextDevPhrase } from "./context-dev-phrase.js";
 import { matchesPhrase } from "./phrase-match.js";
@@ -20,13 +20,6 @@ const ALREADY_RECORDED = {
 } as const;
 const MAX_POSTS = 100;
 const MAX_FIRST_READS = 3;
-
-const RETRYABLE_ERROR_CODES: ReadonlySet<string | null | undefined> = new Set([
-  "INTERNAL_ERROR",
-  "REQUEST_TIMEOUT",
-  "WEBSITE_ACCESS_ERROR",
-  "WEBSITE_BLOCKED",
-]);
 
 const PostSchema = z.object({
   id: z.string(),
@@ -120,7 +113,7 @@ async function readPosts(
 
     throw new VendorError(`context_dev ${OPERATION} could not read Reddit: ${code ?? "no code"}`, {
       provider: "context_dev",
-      retryable: RETRYABLE_ERROR_CODES.has(code),
+      retryable: RETRYABLE_PARSE_ERRORS.has(code),
       code,
     });
   }

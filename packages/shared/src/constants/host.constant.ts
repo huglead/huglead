@@ -22,6 +22,7 @@ export const profileHosts: ReadonlySet<string> = new Set([
   "pinterest.com",
   "producthunt.com",
   "reddit.com",
+  "sites.google.com",
   "threads.com",
   "threads.net",
   "tiktok.com",
