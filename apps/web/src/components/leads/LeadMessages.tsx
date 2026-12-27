@@ -3,7 +3,6 @@
 import { routes } from "@huglead/shared/constants";
 import type { LeadDetailsDto, LeadStatus, TemplateIssueDto } from "@huglead/shared/dtos";
 import { cn, Link, Text } from "@huglead/ui";
-import { useState } from "react";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
 import type { OpenLead } from "../../hooks/useOpenLead";
@@ -17,7 +16,6 @@ import { LeadMessage } from "./LeadMessage";
 import { LeadPanelSection } from "./LeadPanelSection";
 import { MarkSentButton } from "./MarkSentButton";
 import { MessageTabs } from "./MessageTabs";
-import type { OpenedMessage } from "./SentQuestion";
 import { UndoSentRow } from "./UndoSentRow";
 
 interface LeadMessagesProps {
@@ -89,11 +87,6 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
   const [best] = messages;
   const { keepFocus, ref } = useKeepFocus<HTMLElement>();
   const draft = shownDraft(lead, openLead.request);
-  const [opened, setOpened] = useState<OpenedMessage | null>(null);
-
-  if (opened !== null && status !== "ready") {
-    setOpened(null);
-  }
 
   const retry = () => {
     keepFocus();
@@ -115,12 +108,6 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
             message={message}
             noRecipientNote={noRecipientNote(lead)}
             onMarked={keepFocus}
-            onNotSent={() => {
-              keepFocus();
-              setOpened(null);
-            }}
-            onOpened={setOpened}
-            opened={opened?.channel === message.channel ? opened : null}
             status={status}
           />
         )}
