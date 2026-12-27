@@ -85,7 +85,6 @@ export const CONNECT_ASSISTANTS: readonly ConnectAssistant[] = [
       { text: "Finish the steps on screen and sign in to Huglead." },
       { text: "In a chat, type `@` and pick Huglead." },
     ],
-    note: "Gemini confirms with you before changing anything.",
     guide: {
       label: "Google's guide",
       url: "https://support.google.com/gemini/answer/17209137",
