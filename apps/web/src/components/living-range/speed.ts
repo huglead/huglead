@@ -1,4 +1,4 @@
-import { time } from "@huglead/shared/constants";
+import { time, type LivingRangeFps } from "@huglead/shared/constants";
 import type { Resolution } from "./engine";
 import { isPhone, isTall, type WindowSize } from "./frame";
 
@@ -33,11 +33,18 @@ const TOO_SLOW_MS = 35.3;
 const COMFORTABLE_MS = 20.5;
 const USUAL_MS = time.ONE_SECOND / 60;
 const HOPELESS_MS = 80;
+/** One long frame says that something got in the way, not how fast the scene runs. */
+const LONGEST_COUNTED_MS = 100;
 
 const WARM_UP_FRAMES = 30;
 const HOPELESS_FRAMES = 8;
 const PATIENCE = 40;
 const LAST_CHANCE_FRAMES = 60;
+
+const ENOUGH_MS = time.TEN_SECONDS;
+/** Longer than the guard ever needs to give up. */
+const ENOUGH_WHEN_SLOW_MS = 2 * time.TEN_SECONDS;
+const ENOUGH_FRAMES_WHEN_LEFT = 60;
 
 interface Lowered {
   readonly level: number;
@@ -60,8 +67,8 @@ export class SpeedGuard {
 
   /** Starts lower when the first pictures were already slow to draw. */
   public startFrom(drawMs: number): SpeedVerdict {
-    if (this.current === LOWEST && drawMs > HOPELESS_MS) {
-      return "stop";
+    if (this.current === LOWEST) {
+      return drawMs > HOPELESS_MS ? "stop" : "keep";
     }
 
     const level = [28, 38, 50, 65, 80].filter((limit) => drawMs > limit).length;
@@ -73,7 +80,7 @@ export class SpeedGuard {
   public frame(gap: number): SpeedVerdict {
     this.frames++;
     this.pace += (Math.min(gap, 200) - this.pace) * 0.08;
-    this.recent.push(gap);
+    this.recent.push(Math.min(gap, LONGEST_COUNTED_MS));
 
     if (this.recent.length > LAST_CHANCE_FRAMES) {
       this.recent.shift();
@@ -129,6 +136,60 @@ export class SpeedGuard {
 
     return "changed";
   }
+}
+
+/** Takes the pace of the frames in view, and calls once there were enough of them to tell it. */
+export class PaceMeter {
+  private drawnMs = 0;
+  private frames = 0;
+  private measuredMs = 0;
+  private readonly onEnough: () => void;
+
+  public constructor(onEnough: () => void) {
+    this.onEnough = onEnough;
+  }
+
+  /** The average of all frames after the warm-up. */
+  public get fps(): LivingRangeFps {
+    const measured = this.frames - WARM_UP_FRAMES;
+
+    return measured > 0 ? fpsRangeOf(this.measuredMs / measured) : "none";
+  }
+
+  /** Takes the time since the last frame, in ms. */
+  public frame(gap: number): void {
+    const ms = Math.min(gap, LONGEST_COUNTED_MS);
+
+    this.frames++;
+    this.drawnMs += ms;
+    this.measuredMs += this.frames > WARM_UP_FRAMES ? ms : 0;
+
+    // Under 30 the guard may be about to give up, or a lower quality may bring the average up again.
+    if (this.drawnMs >= (this.fps === "under_30" ? ENOUGH_WHEN_SLOW_MS : ENOUGH_MS)) {
+      this.onEnough();
+    }
+  }
+
+  /** The scene goes out of sight, perhaps for good. */
+  public leave(): void {
+    if (this.frames >= ENOUGH_FRAMES_WHEN_LEFT) {
+      this.onEnough();
+    }
+  }
+}
+
+function fpsRangeOf(frameMs: number): LivingRangeFps {
+  const fps = Math.round(time.ONE_SECOND / frameMs);
+
+  if (fps < 30) {
+    return "under_30";
+  }
+
+  if (fps < 45) {
+    return "30_45";
+  }
+
+  return fps < 55 ? "45_55" : "55_plus";
 }
 
 export function resolutionFor(level: number, size: WindowSize, deviceScale: number): Resolution {

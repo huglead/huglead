@@ -1,18 +1,26 @@
 // @vitest-environment happy-dom
-import { time } from "@huglead/shared/constants";
+import {
+  analyticsEvents,
+  routes,
+  time,
+  type LivingRangeViewedProperties,
+} from "@huglead/shared/constants";
 import { createElement, StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStep } from "../../src/components/auth/AuthStep";
 import { LivingRangeBackdrop } from "../../src/components/living-range/LivingRangeBackdrop";
 import type { SceneOptions } from "../../src/components/living-range/open-scene";
-import { type Scene, SceneKeeper } from "../../src/components/living-range/scene-keeper";
+import { SceneKeeper, type Scene } from "../../src/components/living-range/scene-keeper";
 import type { SceneStep, SceneTheme } from "../../src/components/living-range/steps";
+import { captureAnalyticsEvent } from "../../src/lib/analytics";
 import { reportError } from "../../src/lib/error-reporting";
 import { buttonNamed, click, mount, unmountAll, wait } from "../support/dom";
 
+vi.mock("../../src/lib/analytics", () => ({ captureAnalyticsEvent: vi.fn() }));
 vi.mock("../../src/lib/error-reporting");
-vi.mock("next/navigation", () => ({ usePathname: () => "/login" }));
+vi.mock("next/navigation", () => ({ usePathname: () => address.pathname }));
 
+const address = vi.hoisted(() => ({ pathname: "" }));
 const scenes = vi.hoisted((): FakeScene[] => []);
 
 vi.mock("../../src/components/living-range/open-scene", () => ({
@@ -48,6 +56,13 @@ class FakeScene implements Scene {
   }
 }
 
+const LIVE: LivingRangeViewedProperties = { fps: "55_plus", mode: "live", reason: "none" };
+const LOST: LivingRangeViewedProperties = {
+  fps: "none",
+  mode: "fallback",
+  reason: "context_lost",
+};
+
 const idle: (() => void)[] = [];
 
 let asked = 0;
@@ -70,6 +85,15 @@ function finishLoading(): void {
   window.dispatchEvent(new Event("load"));
 }
 
+/** What was sent about the scene. */
+function counted(): unknown[] {
+  return vi.mocked(captureAnalyticsEvent).mock.calls.map(([event, properties]) => {
+    expect(event).toBe(analyticsEvents.livingRangeViewed);
+
+    return properties;
+  });
+}
+
 function onlyScene(): FakeScene {
   const [scene, ...others] = scenes;
 
@@ -85,8 +109,10 @@ function onlyScene(): FakeScene {
 beforeEach(() => {
   vi.useFakeTimers();
   asked = 0;
+  address.pathname = routes.login;
   idle.length = 0;
   scenes.length = 0;
+  vi.mocked(captureAnalyticsEvent).mockClear();
   readyState = "complete";
   vi.spyOn(document, "readyState", "get").mockImplementation(() => readyState);
   vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
@@ -228,6 +254,49 @@ describe("SceneKeeper", () => {
     expect(loadScene).toHaveBeenCalledTimes(1);
     expect(reportError).toHaveBeenCalledWith(missing, expect.anything());
     expect(onText.mock.calls).toEqual([[null]]);
+
+    keeper.visit(routes.signup);
+    expect(counted()).toEqual([{ fps: "none", mode: "fallback", reason: "failed" }]);
+  });
+
+  it("counts how the first scene of a page load ran once, on sign-up or onboarding only", async () => {
+    const [login, landing, onboarding] = [0, 1, 2].map(() => document.createElement("div"));
+    const keeper = keep();
+    keeper.enter(login ?? document.body);
+    keeper.visit(routes.login);
+    keeper.show("login");
+    await becomeIdle();
+    onlyScene().options.onOutcome?.(LIVE);
+    keeper.visit(routes.forgotPassword);
+    keeper.leave(login ?? document.body);
+    expect(counted()).toEqual([]);
+
+    await wait(time.FIVE_SECONDS);
+    keeper.enter(landing ?? document.body);
+    keeper.visit(routes.invite("token"));
+    keeper.show("auth");
+    await becomeIdle();
+    scenes.at(-1)?.options.onOutcome?.(LOST);
+    keeper.leave(landing ?? document.body);
+    expect(counted()).toEqual([]);
+
+    keeper.enter(onboarding ?? document.body);
+    keeper.visit(routes.onboarding);
+    keeper.visit(routes.signup);
+    expect(counted()).toEqual([LIVE]);
+  });
+
+  it("counts nothing for a scene that ends after its page was left", async () => {
+    const signup = document.createElement("div");
+    const keeper = keep();
+    keeper.enter(signup);
+    keeper.visit(routes.signup);
+    keeper.show("auth");
+    await becomeIdle();
+    keeper.leave(signup);
+    onlyScene().options.onOutcome?.(LIVE);
+
+    expect(counted()).toEqual([]);
   });
 });
 
@@ -235,7 +304,17 @@ describe("LivingRangeBackdrop", () => {
   function Pages() {
     const [page, setPage] = useState("log in");
     const link = (name: string) =>
-      createElement("button", { key: name, onClick: () => setPage(name) }, name);
+      createElement(
+        "button",
+        {
+          key: name,
+          onClick: () => {
+            address.pathname = name === "sign up" ? routes.signup : routes.home;
+            setPage(name);
+          },
+        },
+        name,
+      );
     const links = [link("sign up"), link("skeleton"), link("app")];
 
     if (page === "app") {
@@ -279,6 +358,19 @@ describe("LivingRangeBackdrop", () => {
     await wait(1);
     expect(scene.destroyed).toBe(true);
     expect(scenes).toHaveLength(1);
+  });
+
+  it("counts how the scene ran once the visitor goes from log in to sign up", async () => {
+    mount(createElement(Pages));
+    await becomeIdle();
+    await vi.waitFor(() => expect(scenes).toHaveLength(1));
+    onlyScene().options.onOutcome?.(LIVE);
+    expect(counted()).toEqual([]);
+
+    click(buttonNamed("sign up"));
+    click(buttonNamed("skeleton"));
+    click(buttonNamed("sign up"));
+    expect(counted()).toEqual([LIVE]);
   });
 
   it("dresses the text the way the scene asks, on the next page too, until the scene is gone", async () => {

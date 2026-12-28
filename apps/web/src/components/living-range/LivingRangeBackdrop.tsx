@@ -117,6 +117,8 @@ export function LivingRangeBackdrop({ children, step }: Readonly<LivingRangeBack
     return () => sceneKeeper.leave(host);
   }, []);
 
+  useLayoutEffect(() => sceneKeeper.visit(pathname), [pathname]);
+
   useLayoutEffect(() => sceneKeeper.show(known), [known]);
 
   return (

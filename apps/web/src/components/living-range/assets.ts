@@ -87,13 +87,45 @@ async function readMap(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<Im
   });
 }
 
+/** Waits for those that are still being decoded when another one has already failed. */
+async function closeAll(opening: readonly Promise<ImageBitmap>[]): Promise<void> {
+  for (const map of await Promise.allSettled(opening)) {
+    if (map.status === "fulfilled") {
+      map.value.close();
+    }
+  }
+}
+
+/** The maps keep their memory until someone closes them: this when it fails, else the caller. */
 export async function readPack(file: ArrayBuffer, turns: Turns): Promise<ScenePack> {
+  const opening: Promise<ImageBitmap>[] = [];
+
+  try {
+    return await unpack(file, turns, opening);
+  } catch (error) {
+    void closeAll(opening);
+
+    throw error;
+  }
+}
+
+async function unpack(
+  file: ArrayBuffer,
+  turns: Turns,
+  opening: Promise<ImageBitmap>[],
+): Promise<ScenePack> {
   turns.resume();
 
   const start = 4 + new DataView(file).getUint32(0, true);
   const index: PackIndex = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, start - 4)));
   const slice = ([from, to]: Range) => new Uint8Array(file, start + from, to - from);
-  const map = (name: MapName) => readMap(slice(index.maps[name]), index.maps[name][2]);
+  const map = (name: MapName) => {
+    const bitmap = readMap(slice(index.maps[name]), index.maps[name][2]);
+
+    opening.push(bitmap);
+
+    return bitmap;
+  };
   const decoded = Promise.all([
     map("albedo"),
     map("cover"),
@@ -123,8 +155,21 @@ export async function readPack(file: ArrayBuffer, turns: Turns): Promise<ScenePa
 
   const skyStart = 2 * (groundLength + snowLength);
   const logSky = readPlane(bytes, skyStart, moments * rows * columns * 3, columns * 3, 3);
+
+  await turns.rest();
+
   const range = (index.skyHigh - index.skyLow) / 8191;
+  const sky = new Float32Array(logSky.length);
+
+  for (let i = 0; i < sky.length; i++) {
+    sky[i] = Math.exp(index.skyLow + range * at(logSky, i));
+  }
+
+  await turns.rest();
+
   const table: LightTable = JSON.parse(new TextDecoder().decode(light));
+
+  await turns.rest();
 
   return {
     ...table,
@@ -132,7 +177,7 @@ export async function readPack(file: ArrayBuffer, turns: Turns): Promise<ScenePa
     ground,
     height: index.height,
     maps: { albedo, cover, depth, mask, normal, suna, sunb },
-    sky: Float32Array.from(logSky, (value) => Math.exp(index.skyLow + range * value)),
+    sky,
     snow,
     width: index.width,
   };

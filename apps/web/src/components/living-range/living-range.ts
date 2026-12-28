@@ -1,4 +1,9 @@
-import { time } from "@huglead/shared/constants";
+import {
+  time,
+  type LivingRangeMode,
+  type LivingRangeReason,
+  type LivingRangeViewedProperties,
+} from "@huglead/shared/constants";
 import { onAnswer } from "./answers";
 import { fetchPack, readPack, type Rest } from "./assets";
 import { TextBacking, zoneBelowCard, type TextBox } from "./backing";
@@ -11,12 +16,12 @@ import {
   type StillLight,
   type TextLook,
 } from "./crossing";
-import { SceneEngine, UnsupportedError } from "./engine";
+import { LostContextError, SceneEngine, UnsupportedError } from "./engine";
 import { frameFor, mapSetFor, textHeightsFor, type MapSet, type WindowSize } from "./frame";
 import { clamp, mix, progressOf } from "./maths";
 import { isTooSlowHere, prefersStill, REDUCED_MOTION, rememberTooSlow } from "./memory";
 import { SceneMotion } from "./motion";
-import { resolutionFor, SpeedGuard, type SpeedVerdict } from "./speed";
+import { PaceMeter, resolutionFor, SpeedGuard, type SpeedVerdict } from "./speed";
 import { StartupWatch } from "./startup";
 import {
   stillFor,
@@ -39,6 +44,8 @@ const SHORTEST_FRAME_MS = 10.5;
 const LONGEST_FRAME_MS = 50;
 const AFTER_STEP_MS = time.ONE_SECOND;
 const KEYBOARD_CLOSES_MS = 300;
+/** A phone may tell only now what it took away while the page was in the background. */
+const WAKING_UP_MS = time.ONE_SECOND;
 const SETTLED_SECONDS = 10;
 /** Finer steps of the halo can't be seen, and each one costs the page a style recalculation. */
 const HALO_STEPS = 100;
@@ -46,8 +53,7 @@ const NO_HELP: SceneWay = { ground: 0, sky: 0, top: 0 };
 
 type Mode = "destroyed" | "idle" | "live" | "loading" | "still";
 
-/** Why there is no live picture. Only what the device can't do is remembered. */
-type StillReason = "context lost" | "failed" | "preference" | "too slow" | "unsupported";
+type StillReason = Exclude<LivingRangeReason, "none">;
 
 /** Where each file is. The build gives them names with a hash of their contents. */
 export interface SceneAssets {
@@ -62,6 +68,8 @@ export interface LivingRangeOptions {
   /** Finds the text that stands below the card, which is the Back button. */
   readonly findTextBelowCard?: () => Element | null;
   readonly onError?: (error: unknown) => void;
+  /** Called once: when a still takes over, or when the scene has run for a while. */
+  readonly onOutcome?: (outcome: LivingRangeViewedProperties) => void;
   /** Called with the first look of the text on the scene and whenever it needs another one. */
   readonly onText?: (text: SceneText) => void;
   /** When the page was first seen, on the clock of `performance.now()`. */
@@ -83,16 +91,21 @@ export class LivingRange {
   private engine: SceneEngine | null = null;
   private frameRequest = 0;
   private guard = new SpeedGuard();
+  private hasTold = false;
   private hiddenAt = Number.NEGATIVE_INFINITY;
   private introWanted: boolean;
   private lastFrame = 0;
   private readonly life = new AbortController();
   private loadedSet: MapSet | null = null;
+  private readonly meter = new PaceMeter(() => this.tell("live", "none"));
   private mode: Mode = "idle";
   private motion: SceneMotion | null = null;
   private readonly options: LivingRangeOptions;
   private readonly resizes: ResizeObserver;
   private readonly root = document.createElement("div");
+  /** Ends with the engine, and with it whatever is still on its way for it. */
+  private run = new AbortController();
+  private shownAt = Number.NEGATIVE_INFINITY;
   private size: WindowSize = { height: 0, width: 0 };
   /** The step whose light is shown: an error keeps the light of the step before it. */
   private litStep: SceneStep;
@@ -114,7 +127,7 @@ export class LivingRange {
       !isTooLateForIntro(options.seenAt ?? Number.POSITIVE_INFINITY);
     this.stills = new StillLayer({
       onChange: () => this.watchText(),
-      onError: (error) => this.report(error),
+      onError: (error) => this.options.onError?.(error),
       urls: options.assets.stills,
     });
     this.resizes = new ResizeObserver(() => this.measure());
@@ -201,6 +214,7 @@ export class LivingRange {
 
   /** Stops everything and gives the graphics memory back. */
   public destroy(): void {
+    this.meter.leave();
     this.mode = "destroyed";
     this.life.abort();
     this.resizes.disconnect();
@@ -242,11 +256,14 @@ export class LivingRange {
   }
 
   private begin(): void {
-    if (prefersStill() || isTooSlowHere()) {
+    const reason = prefersStill() ? "preference" : isTooSlowHere() ? "remembered" : null;
+
+    if (reason !== null) {
       this.introWanted = false;
       this.mode = "still";
       void this.stills.show(this.picture);
       this.watchText();
+      this.tell("fallback", reason);
 
       return;
     }
@@ -260,11 +277,13 @@ export class LivingRange {
   }
 
   private async start(still: Promise<void>): Promise<void> {
-    const { signal } = this.life;
+    this.run = new AbortController();
+
+    const { signal } = this.run;
     const watch = new StartupWatch(signal);
 
     try {
-      const canvas = this.createCanvas();
+      const canvas = this.createCanvas(signal);
       const engine = new SceneEngine(canvas);
 
       this.engine = engine;
@@ -275,44 +294,57 @@ export class LivingRange {
       await this.loadMaps(engine, watch, still);
       watch.stop();
 
-      if (tooSlow || watch.longest > LONGEST_BLOCK_MS) {
-        this.fallBack("too slow");
-      } else if (this.engine === engine) {
+      if (tooSlow) {
+        this.fallBack("slow_frames");
+      } else if (watch.longest > LONGEST_BLOCK_MS) {
+        this.fallBack("startup_block");
+      } else {
         this.open(canvas);
       }
     } catch (error) {
-      if (!signal.aborted && this.mode !== "still") {
-        this.report(error);
-        this.fallBack(error instanceof UnsupportedError ? "unsupported" : "failed");
+      if (!signal.aborted) {
+        this.giveUp(error);
       }
     } finally {
       watch.stop();
     }
   }
 
+  private giveUp(error: unknown): void {
+    if (error instanceof LostContextError) {
+      this.onContextLost();
+    } else if (error instanceof UnsupportedError) {
+      this.fallBack("unsupported");
+    } else {
+      this.options.onError?.(error);
+      this.fallBack("failed");
+    }
+  }
+
   /**
    * Loads the maps that fit the window, and the others when it is turned meanwhile. The still comes
-   * first: the maps are twenty times its size and would only slow it down.
+   * first: the maps are twenty times its size and would only slow it down. Throws when the still takes
+   * over for good while something is on its way.
    */
   private async loadMaps(
     engine: SceneEngine,
     watch: StartupWatch,
     still: Promise<void>,
   ): Promise<void> {
+    const { signal } = this.run;
+
     watch.pause();
     await still;
+    signal.throwIfAborted();
 
-    // The still may take over for good while something is on its way. The engine is gone then.
-    while (this.engine === engine && this.loadedSet !== mapSetFor(this.size)) {
+    while (this.loadedSet !== mapSetFor(this.size)) {
       const set = mapSetFor(this.size);
-      const file = await fetchPack(this.options.assets.packs[set], this.life.signal);
+      const file = await fetchPack(this.options.assets.packs[set], signal);
       const pack = await readPack(file, watch);
 
       await engine.load(pack, watch.rest);
-
-      if (this.engine === engine) {
-        this.loadedSet = set;
-      }
+      signal.throwIfAborted();
+      this.loadedSet = set;
     }
   }
 
@@ -349,12 +381,14 @@ export class LivingRange {
   }
 
   private async whenVisible(): Promise<void> {
-    const { signal } = this.life;
+    const { signal } = this.run;
 
     while (document.visibilityState === "hidden") {
       await new Promise((resolve) => {
         document.addEventListener("visibilitychange", resolve, { once: true, signal });
+        signal.addEventListener("abort", resolve, { once: true });
       });
+      signal.throwIfAborted();
     }
   }
 
@@ -362,7 +396,7 @@ export class LivingRange {
     return new SceneMotion({ intro: this.introWanted, step: this.step, theme: this.theme });
   }
 
-  private createCanvas(): HTMLCanvasElement {
+  private createCanvas(signal: AbortSignal): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
 
     Object.assign(canvas.style, {
@@ -378,7 +412,7 @@ export class LivingRange {
         event.preventDefault();
         this.onContextLost();
       },
-      { signal: this.life.signal },
+      { signal },
     );
     this.canvas = canvas;
     this.root.append(canvas);
@@ -460,12 +494,13 @@ export class LivingRange {
 
     if (!first) {
       this.onVerdict(this.guard.frame(gap));
+      this.meter.frame(gap);
     }
   };
 
   private onVerdict(verdict: SpeedVerdict): void {
     if (verdict === "stop") {
-      this.fallBack("too slow");
+      this.fallBack("slow_frames");
     } else if (verdict === "changed") {
       this.applyResolution();
       this.draw();
@@ -493,9 +528,11 @@ export class LivingRange {
       return;
     }
 
-    if (reason === "too slow") {
+    if (reason === "slow_frames" || reason === "startup_block") {
       rememberTooSlow();
     }
+
+    this.tell("fallback", reason);
 
     const { canvas } = this;
     const wasLive = this.mode === "live";
@@ -504,7 +541,7 @@ export class LivingRange {
     this.introWanted = false;
     this.mode = "still";
 
-    if (wasLive && reason !== "context lost" && canvas !== null) {
+    if (wasLive && reason !== "context_lost" && canvas !== null) {
       void this.uncoverStill(canvas);
     } else {
       if (wasLive) {
@@ -522,20 +559,40 @@ export class LivingRange {
   private async uncoverStill(canvas: HTMLCanvasElement): Promise<void> {
     await this.stills.load(this.picture);
 
-    if (this.canvas !== canvas) {
+    if (this.mode !== "still") {
       return;
     }
 
     void this.stills.show(this.picture);
-    this.fadeCanvas(canvas, 0, STILL_FADE_MS).onfinish = () => {
-      if (this.canvas === canvas) {
-        this.dropEngine();
-      }
-    };
+
+    if (this.canvas === canvas) {
+      this.fadeCanvas(canvas, 0, STILL_FADE_MS).onfinish = () => {
+        if (this.canvas === canvas) {
+          this.dropEngine();
+        }
+      };
+    }
+
     this.watchText();
   }
 
+  /** Tells once how the scene ended up. A still after a live scene was told is no news. */
+  private tell(mode: LivingRangeMode, reason: LivingRangeReason): void {
+    if (this.hasTold) {
+      return;
+    }
+
+    this.hasTold = true;
+    this.options.onOutcome?.({
+      // Slow frames are under 30 by their bar, and slow first pictures were no frames yet.
+      fps: reason === "slow_frames" ? "under_30" : this.meter.fps,
+      mode,
+      reason,
+    });
+  }
+
   private dropEngine(): void {
+    this.run.abort();
     this.pause();
     this.engine?.dispose();
     this.engine = null;
@@ -547,26 +604,32 @@ export class LivingRange {
   }
 
   private onContextLost(): void {
-    const { engine } = this;
+    // The canvas was on its way out over the still anyway, and shows nothing any more.
+    if (this.mode === "still") {
+      this.dropEngine();
 
-    if (engine === null || this.mode === "destroyed") {
       return;
     }
 
     // Phones take the context from pages in the background. That says nothing about the device.
-    if (document.visibilityState === "visible") {
+    if (document.visibilityState === "visible" && performance.now() - this.shownAt > WAKING_UP_MS) {
       rememberTooSlow();
     }
 
-    this.fallBack("context lost");
+    this.fallBack("context_lost");
   }
 
   private onVisibility(): void {
     if (document.visibilityState === "hidden") {
       this.hiddenAt = performance.now();
+      this.meter.leave();
       this.pause();
 
       return;
+    }
+
+    if (this.hiddenAt > this.shownAt) {
+      this.shownAt = performance.now();
     }
 
     if (this.visibleSince === Number.POSITIVE_INFINITY) {
@@ -637,8 +700,15 @@ export class LivingRange {
     this.canvasFade = null;
     canvas.style.opacity = "0";
 
+    // The sun has risen by now, or is about to. The still doesn't take it back to the night.
+    if (this.introWanted) {
+      this.introWanted = false;
+      this.motion = this.createMotion();
+    }
+
+    const { signal } = this.run;
     const still = this.stills.show(this.picture);
-    const watch = new StartupWatch(this.life.signal);
+    const watch = new StartupWatch(signal);
 
     this.watchText();
 
@@ -648,14 +718,10 @@ export class LivingRange {
       this.draw();
       await engine.settle(watch.rest);
       await this.loadMaps(engine, watch, still);
-
-      if (this.engine === engine) {
-        this.reveal(canvas, REVEAL_MS);
-      }
+      this.reveal(canvas, REVEAL_MS);
     } catch (error) {
-      if (!this.life.signal.aborted && this.engine === engine) {
-        this.report(error);
-        this.fallBack("failed");
+      if (!signal.aborted) {
+        this.giveUp(error);
       }
     } finally {
       watch.stop();
@@ -815,12 +881,6 @@ export class LivingRange {
     if (this.text === null || differs(text, this.text)) {
       this.text = text;
       this.options.onText?.(text);
-    }
-  }
-
-  private report(error: unknown): void {
-    if (!(error instanceof UnsupportedError)) {
-      this.options.onError?.(error);
     }
   }
 }

@@ -6,6 +6,7 @@ import { apiBaseUrl, expect, test, webOrigin } from "./fixtures";
 import { startAssistant, type Assistant, type AssistantProtocol } from "./support/assistant";
 import { recordHydrationErrors } from "./support/hydration";
 import { expectLeadsPage } from "./support/leads-page";
+import { websiteHeading } from "./support/onboarding";
 import {
   disposeSubjects,
   signUpSubject,
@@ -23,6 +24,9 @@ const RETURN_PAGE = `${routes.account}?tab=one`;
 
 const NOT_REGISTERED =
   "This account isn't registered. Sign up first, or log in another way and connect Google in your account settings.";
+
+const SCENE_STILL = /-(?<light>[a-z]+)-(?:landscape|portrait)\.[^/]*\.avif$/u;
+const SCENE_MAPS = /\.bin$/u;
 
 const NO_ACCOUNT = "No account found for this email, sign up instead.";
 const GENERIC_LOGIN_ERROR = "Email or password are incorrect.";
@@ -65,6 +69,46 @@ async function stepPose(element: Locator): Promise<StepPose> {
 
     return { opacity, shifted };
   });
+}
+
+/** Which light each still of the scene behind the page shows, in the order they are asked for. */
+function recordSceneStills(page: Page): string[] {
+  const lights: string[] = [];
+
+  page.on("request", (request) => {
+    const light = SCENE_STILL.exec(request.url())?.groups?.light;
+
+    if (light !== undefined) {
+      lights.push(light);
+    }
+  });
+
+  return lights;
+}
+
+function recordSceneMaps(page: Page): string[] {
+  const urls: string[] = [];
+
+  page.on("request", (request) => {
+    if (SCENE_MAPS.test(request.url())) {
+      urls.push(request.url());
+    }
+  });
+
+  return urls;
+}
+
+function recordConsoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
+  });
+
+  return errors;
 }
 
 function loginHeading(page: Page): Locator {
@@ -414,6 +458,47 @@ test.describe("Auth pages with reduced motion (guest)", () => {
 
       await expect(page.getByRole("heading", { name: heading, exact: true }), route).toBeVisible();
       expect(hydrationErrors, `${route} should hydrate cleanly`).toEqual([]);
+    }
+  });
+
+  test("the scene stays a still that gets lighter from log in to onboarding, and never asks for its maps", async ({
+    page,
+  }) => {
+    const consoleErrors = recordConsoleErrors(page);
+    const hydrationErrors = recordHydrationErrors(page);
+    const maps = recordSceneMaps(page);
+    const stills = recordSceneStills(page);
+    const subject = await signUpSubject(subjectTag(), "Scene");
+
+    try {
+      await test.step("open log in, and the sun is up already", async () => {
+        await page.goto(routes.login);
+        await expect(loginHeading(page)).toBeVisible();
+        await expect.poll(() => stills, "log in should show the risen sun").toEqual(["sunrise"]);
+      });
+
+      await test.step("go to sign up and back", async () => {
+        await page.getByRole("link", { name: "Sign up", exact: true }).click();
+        await expect(
+          page.getByRole("heading", { name: "Create your Huglead account", exact: true }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "Log in", exact: true }).click();
+        await expect(loginHeading(page)).toBeVisible();
+      });
+
+      await test.step("log in, and onboarding opens in a lighter morning", async () => {
+        await submitLoginForm(page, subject.email, subject.password);
+        await expect(websiteHeading(page)).toBeVisible();
+        await expect
+          .poll(() => stills, "onboarding should show the dawn")
+          .toEqual(["sunrise", "dawn"]);
+      });
+
+      expect(maps, "a still needs no maps").toEqual([]);
+      expect(hydrationErrors, "every page should hydrate cleanly").toEqual([]);
+      expect(consoleErrors, "the console should stay free of errors").toEqual([]);
+    } finally {
+      await disposeSubjects([subject]);
     }
   });
 });

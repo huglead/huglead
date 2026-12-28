@@ -2,7 +2,10 @@ import type { Rest, Turns } from "./assets";
 
 const LIVE_TURNS = 5;
 
-/** Cuts the startup into short pieces and measures the longest one. */
+/**
+ * Cuts the startup into short pieces and measures the longest one. Only what happens in view counts:
+ * a tab in the background is slow, and nobody waits for it.
+ */
 export class StartupWatch implements Turns {
   /** The longest time in ms that the startup kept the page from answering or from being drawn. */
   public longest = 0;
@@ -16,6 +19,8 @@ export class StartupWatch implements Turns {
     this.signal = signal;
     this.lastFrame = this.since;
     this.frame = requestAnimationFrame(this.watchFrames);
+    signal.addEventListener("abort", () => this.stop(), { once: true });
+    document.addEventListener("visibilitychange", this.startOver);
   }
 
   /** Gives the page a turn. */
@@ -29,7 +34,9 @@ export class StartupWatch implements Turns {
 
   /** Waiting for a download or a decoder is not work: pause before it and resume after it. */
   public readonly pause = (): void => {
-    this.longest = Math.max(this.longest, performance.now() - this.since);
+    if (document.visibilityState === "visible") {
+      this.longest = Math.max(this.longest, performance.now() - this.since);
+    }
   };
 
   public readonly resume = (): void => {
@@ -39,7 +46,14 @@ export class StartupWatch implements Turns {
   public stop(): void {
     this.pause();
     cancelAnimationFrame(this.frame);
+    document.removeEventListener("visibilitychange", this.startOver);
   }
+
+  private readonly startOver = (): void => {
+    this.since = performance.now();
+    this.lastFrame = this.since;
+    this.turns = 0;
+  };
 
   // The graphics process can hold up the page's frames while its scripts still run. That shows as a
   // long wait for a frame with many of our own turns in between.

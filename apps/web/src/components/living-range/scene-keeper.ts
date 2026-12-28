@@ -1,4 +1,10 @@
-import { time } from "@huglead/shared/constants";
+import {
+  analyticsEvents,
+  routes,
+  time,
+  type LivingRangeViewedProperties,
+} from "@huglead/shared/constants";
+import { captureAnalyticsEvent } from "../../lib/analytics";
 import { reportError } from "../../lib/error-reporting";
 import { runWhenLoadedAndIdle } from "../../lib/run-when-idle";
 import { onAnswer } from "./answers";
@@ -20,11 +26,15 @@ export type OpenScene = (options: SceneOptions) => Scene;
 export class SceneKeeper {
   private answered = false;
   private cancelOpening: (() => void) | null = null;
+  private hasCounted = false;
   private hasFailed = false;
   private host: Element | null = null;
   private leaving: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<TextListener>();
   private readonly loadScene: () => Promise<OpenScene>;
+  /** How the first scene of this page load ended up. */
+  private outcome: LivingRangeViewedProperties | null = null;
+  private pathname: string | null = null;
   private scene: Scene | null = null;
   private seenAt: number | undefined;
   private step: SceneStep | null = null;
@@ -60,8 +70,15 @@ export class SceneKeeper {
     }
 
     this.host = null;
+    // The address has changed by now, so what the scene tells from here on can't be counted.
+    this.pathname = null;
     this.cancelOpening?.();
     this.leaving = setTimeout(() => this.close(), LINGER_MS);
+  }
+
+  public visit(pathname: string): void {
+    this.pathname = pathname;
+    this.count();
   }
 
   /** `null` keeps the light of the last step, for while a page doesn't know its step yet. */
@@ -114,6 +131,7 @@ export class SceneKeeper {
           answered: this.answered,
           findTextBelowCard: () => document.querySelector("[data-below-card]"),
           onError: reportSceneError,
+          onOutcome: (outcome) => this.settle(outcome),
           onText: (text) => this.setText(text),
           seenAt: this.seenAt,
           step: this.step,
@@ -124,6 +142,22 @@ export class SceneKeeper {
     } catch (error) {
       this.hasFailed = true;
       reportSceneError(error);
+      this.settle({ fps: "none", mode: "fallback", reason: "failed" });
+    }
+  }
+
+  private settle(outcome: LivingRangeViewedProperties): void {
+    this.outcome ??= outcome;
+    this.count();
+  }
+
+  /** Once per page load, and only where analytics runs anyway: it never does on the log in page. */
+  private count(): void {
+    const isCounted = this.pathname === routes.signup || this.pathname === routes.onboarding;
+
+    if (this.outcome !== null && isCounted && !this.hasCounted) {
+      this.hasCounted = true;
+      captureAnalyticsEvent(analyticsEvents.livingRangeViewed, this.outcome);
     }
   }
 

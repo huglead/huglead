@@ -1,4 +1,12 @@
-import { DOME, TERRAIN, type MapName, type Rest, type ScenePack, type SunSample } from "./assets";
+import {
+  DOME,
+  mapNames,
+  TERRAIN,
+  type MapName,
+  type Rest,
+  type ScenePack,
+  type SunSample,
+} from "./assets";
 import { frameFor, type WindowSize } from "./frame";
 import { lightAt, type LightState, type SceneLight } from "./light";
 import { at, clamp, mapVec3, mix, smoothstep, type Vec2, type Vec3, type Vec4 } from "./maths";
@@ -11,9 +19,13 @@ const HEIGHT_RANGE_KM = 2.5;
 const NOISE_SIZE = 256;
 const SHADOW_SIZE = 256;
 const RIDGE_DISTANCE_KM = 12;
+/** What is kept for each point of the ground that throws light back. See `measureSlopes`. */
+const SLOPE_PARTS = 5;
 const SLICES = 110;
 const SLICE_RANGES: Vec3 = [18, 72, 20];
 const LAST_TEXTURE_UNIT = 15;
+/** Chromium's own, Mesa's, Windows' and Apple's drawing without a graphics card. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/iu;
 
 const sliceDepths = Float32Array.from({ length: SLICES + 1 }, (_, i) => {
   if (i <= 18) {
@@ -142,7 +154,20 @@ export interface SceneFrame extends LightState {
   readonly warp: number;
 }
 
-export class UnsupportedError extends Error {}
+/** This device can't draw the scene. */
+export class UnsupportedError extends Error {
+  public override readonly name = "UnsupportedError";
+}
+
+/** The browser took the graphics context back. */
+export class LostContextError extends Error {
+  public override readonly name = "LostContextError";
+}
+
+/** A shader didn't build on a device that has everything it needs. */
+export class ShaderError extends Error {
+  public override readonly name = "ShaderError";
+}
 
 export class SceneEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -150,11 +175,15 @@ export class SceneEngine {
   private readonly programs: Readonly<Record<ProgramName, Program>>;
   private buffers: Buffers | null = null;
   private drawn = { eye: "", grade: "", sun: "" };
-  private groundHeights = new Float32Array(0);
   private pack: ScenePack | null = null;
   private shadowEdge: Vec2 = [0, 0];
   private shadowHeights = new Float32Array(0);
-  private readonly shadows = new Float32Array(SHADOW_SIZE * SHADOW_SIZE * 2);
+  private readonly shadowMap = new Float32Array(SHADOW_SIZE * SHADOW_SIZE * 2);
+  /** How far away from its shadow the ridge is that casts it. In the order of `shadowTops`. */
+  private readonly shadowReach = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
+  /** The height up to which the ground lies in shadow, column by column. */
+  private readonly shadowTops = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
+  private slopes = new Float64Array(0);
   private size = { columns: 0, columnWidth: 1, key: "", tall: 0 };
   private terrain: Terrain | null = null;
   private view: Vec4 = [0, 0, 1440, 900];
@@ -170,12 +199,17 @@ export class SceneEngine {
       stencil: false,
     });
 
+    if (gl === null) {
+      throw new UnsupportedError("WebGL2 is not available");
+    }
+
     if (
-      gl === null ||
+      isSoftware(gl) ||
       (gl.getExtension("EXT_color_buffer_float") === null &&
         gl.getExtension("EXT_color_buffer_half_float") === null)
     ) {
-      throw new UnsupportedError("WebGL2 with float targets is not available");
+      release(gl);
+      throw new UnsupportedError("A graphics card with float targets is not available");
     }
 
     this.canvas = canvas;
@@ -198,10 +232,6 @@ export class SceneEngine {
       seaTop: start("seaTop"),
       sky: start("sky"),
     };
-  }
-
-  public get isLost(): boolean {
-    return this.gl.isContextLost();
   }
 
   /** Links the programs in short pieces, so that the page stays responsive. */
@@ -229,23 +259,7 @@ export class SceneEngine {
   public async load(pack: ScenePack, rest: Rest): Promise<void> {
     const { gl } = this;
     const before = this.terrain;
-    const upload = async (name: MapName): Promise<Texture> => {
-      const texture = this.createTexture(pack.width, pack.height, "rgba8", false, pack.maps[name]);
-
-      pack.maps[name].close();
-      await rest();
-
-      return texture;
-    };
-    const raw = {
-      tAlbedo: await upload("albedo"),
-      tCover: await upload("cover"),
-      tDepth: await upload("depth"),
-      tMask: await upload("mask"),
-      tNormal: await upload("normal"),
-      tSunA: await upload("suna"),
-      tSunB: await upload("sunb"),
-    };
+    const raw = await this.uploadMaps(pack, rest);
     const fold = async (what: number, format: TextureFormat): Promise<Texture> => {
       const texture = this.createTexture(pack.width, pack.height, format, true);
       const target = this.createTarget(texture);
@@ -268,11 +282,13 @@ export class SceneEngine {
       gl.deleteTexture(texture);
     }
 
-    this.groundHeights = Float32Array.from(
+    const heights = Float32Array.from(
       pack.ground,
       (value) => (value * 8 * HEIGHT_RANGE_KM) / 65535,
     );
-    this.shadowHeights = shrinkGround(this.groundHeights);
+    this.shadowHeights = shrinkGround(heights);
+    await rest();
+    this.slopes = measureSlopes(heights);
     await rest();
 
     const { bounce, ground, ridge } = TERRAIN;
@@ -289,7 +305,7 @@ export class SceneEngine {
         ...maps,
         tBounce: terrain.bounce,
         tDome: terrain.dome,
-        tGround: this.createTexture(ground, ground, "r16f", true, this.groundHeights),
+        tGround: this.createTexture(ground, ground, "r16f", true, heights),
         tRidge: this.createTexture(ridge, 1, "r32f", false, Float32Array.from(pack.ridge)),
         tShadow: terrain.shadow,
         tNoise: this.createTexture(NOISE_SIZE, NOISE_SIZE, "rg16f", true, noiseTable(), gl.REPEAT),
@@ -434,32 +450,48 @@ export class SceneEngine {
     this.drawn = { eye: eyeKey, grade: gradeKey, sun: sunKey };
   }
 
-  /** Resolves when the graphics card has finished everything asked of it. */
+  /**
+   * Resolves when the graphics card has finished everything asked of it. Throws when it refused some
+   * of it: nothing else would tell that the picture is black or broken.
+   */
   public async settle(rest: Rest): Promise<void> {
     const { gl } = this;
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
 
-    if (fence === null) {
-      return;
+    if (fence !== null) {
+      gl.flush();
+
+      while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        await rest();
+      }
+
+      gl.deleteSync(fence);
     }
 
-    gl.flush();
+    this.expectContext();
 
-    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
-      await rest();
+    const error = gl.getError();
+
+    if (error !== gl.NO_ERROR) {
+      throw new Error(`The scene was not drawn: WebGL error ${error}`);
     }
-
-    gl.deleteSync(fence);
   }
 
   /** Gives the memory back at once, instead of when the canvas is collected. */
   public dispose(): void {
-    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    release(this.gl);
     this.canvas.width = 0;
     this.canvas.height = 0;
     this.buffers = null;
     this.pack = null;
     this.terrain = null;
+  }
+
+  /** Without its context every call fails in its own way, and none of them says why. */
+  private expectContext(): void {
+    if (this.gl.isContextLost()) {
+      throw new LostContextError("The graphics context is gone");
+    }
   }
 
   private compile(source: string): Program {
@@ -469,7 +501,7 @@ export class SceneEngine {
       const shader = gl.createShader(type);
 
       if (shader === null) {
-        throw new UnsupportedError("The graphics context is gone");
+        throw new LostContextError("The graphics context is gone");
       }
 
       gl.shaderSource(shader, code);
@@ -492,9 +524,11 @@ export class SceneEngine {
     const { gl } = this;
 
     if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
+      this.expectContext();
+
       const log = gl.getShaderInfoLog(fragment) || gl.getProgramInfoLog(program);
 
-      throw new UnsupportedError(`The ${name} shader did not build: ${log ?? "context lost"}`);
+      throw new ShaderError(`The ${name} shader did not build: ${log ?? "no log"}`);
     }
 
     const count = Number(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS));
@@ -514,6 +548,32 @@ export class SceneEngine {
     }
 
     this.programs[name].uniforms = uniforms;
+  }
+
+  /** Closes each map once it is uploaded, and the rest of them when the scene ends before that. */
+  private async uploadMaps({ height, maps, width }: ScenePack, rest: Rest) {
+    const upload = async (name: MapName): Promise<Texture> => {
+      const texture = this.createTexture(width, height, "rgba8", false, maps[name]);
+
+      maps[name].close();
+      await rest();
+
+      return texture;
+    };
+
+    try {
+      return {
+        tAlbedo: await upload("albedo"),
+        tCover: await upload("cover"),
+        tDepth: await upload("depth"),
+        tMask: await upload("mask"),
+        tNormal: await upload("normal"),
+        tSunA: await upload("suna"),
+        tSunB: await upload("sunb"),
+      };
+    } finally {
+      mapNames.forEach((name) => maps[name].close());
+    }
   }
 
   private createTexture(
@@ -770,7 +830,7 @@ export class SceneEngine {
     sun: Vec3,
     { rise, slope }: SunSlope,
   ): void {
-    const { shadowHeights: heights, shadows } = this;
+    const { shadowHeights: heights, shadowMap, shadowReach, shadowTops } = this;
     const count = SHADOW_SIZE;
     const step = (GROUND_KM / count) * Math.sqrt(1 + slope * slope);
     const drop = step * rise;
@@ -780,44 +840,54 @@ export class SceneEngine {
       const i = Math.floor(along);
       const ridge = mix(at(pack.ridge, i), at(pack.ridge, i + 1), along - i);
 
-      shadows[row * count * 2] = ridge - RIDGE_DISTANCE_KM * rise;
-      shadows[row * count * 2 + 1] = RIDGE_DISTANCE_KM;
+      shadowTops[row] = ridge - RIDGE_DISTANCE_KM * rise;
+      shadowReach[row] = RIDGE_DISTANCE_KM;
     }
 
     const shift = Math.floor(slope);
     const part = slope - shift;
 
+    // What stands in the way of the sun, in the column before: the ground, or the shadow over it.
+    const tops = new Float32Array(count);
+    const reaches = new Float32Array(count);
+
     for (let column = 1; column < count; column++) {
+      const here = column * count;
+      const before = here - count;
+
+      for (let row = 0; row < count; row++) {
+        const height = read(heights, before + row);
+        const shadow = read(shadowTops, before + row);
+        const isLit = height > shadow;
+
+        tops[row] = isLit ? height : shadow;
+        reaches[row] = isLit ? 0 : read(shadowReach, before + row);
+      }
+
       for (let row = 0; row < count; row++) {
         const from = row + shift;
         const first = clamp(from, 0, count - 2);
         const amount = from < 0 ? 0 : from > count - 2 ? 1 : part;
-        const near = first * count + column - 1;
-        const far = near + count;
-        const nearHeight = at(heights, near);
-        const farHeight = at(heights, far);
-        const nearShadow = at(shadows, near * 2);
-        const farShadow = at(shadows, far * 2);
+
+        shadowTops[here + row] = mix(read(tops, first), read(tops, first + 1), amount) - drop;
+        shadowReach[here + row] =
+          mix(read(reaches, first), read(reaches, first + 1), amount) + step;
+      }
+    }
+
+    for (let row = 0; row < count; row++) {
+      for (let column = 0; column < count; column++) {
         const out = (row * count + column) * 2;
 
-        shadows[out] =
-          mix(Math.max(nearHeight, nearShadow), Math.max(farHeight, farShadow), amount) - drop;
-        shadows[out + 1] =
-          mix(
-            nearHeight > nearShadow ? 0 : at(shadows, near * 2 + 1),
-            farHeight > farShadow ? 0 : at(shadows, far * 2 + 1),
-            amount,
-          ) + step;
+        shadowMap[out] = read(shadowTops, column * count + row) - 0.4;
+        shadowMap[out + 1] = read(shadowReach, column * count + row);
       }
     }
 
     const lift = (light.elevation > 0 ? 3 * rise : 0) + 0.4;
 
-    this.shadowEdge = [at(shadows, 0) - lift, at(shadows, (count - 1) * count * 2) - lift];
-    this.update(
-      terrain.shadow,
-      shadows.map((value, i) => (i % 2 === 1 ? value : value - 0.4)),
-    );
+    this.shadowEdge = [read(shadowTops, 0) - lift, read(shadowTops, count - 1) - lift];
+    this.update(terrain.shadow, shadowMap);
 
     if (light.elevation > -0.75) {
       this.update(terrain.bounce, this.bouncedLight(pack, sun));
@@ -826,11 +896,8 @@ export class SceneEngine {
 
   /** Light that the sunlit snow throws back on everything around it. */
   private bouncedLight(pack: ScenePack, sun: Vec3): Float32Array {
-    const { groundHeights: heights, shadows } = this;
-    const { bounce: count, ground } = TERRAIN;
-    const cell = GROUND_KM / ground;
-    const shadowCell = (value: number) =>
-      Math.min(SHADOW_SIZE - 1, Math.floor((value * SHADOW_SIZE) / ground));
+    const { shadowTops, slopes } = this;
+    const { bounce: count } = TERRAIN;
     let light = new Float32Array(count * count);
     let blurred = new Float32Array(count * count);
 
@@ -839,17 +906,17 @@ export class SceneEngine {
         let sum = 0;
 
         for (let corner = 0; corner < 4; corner++) {
-          const x = clamp(column * 4 + (corner % 2 === 0 ? 1 : 3), 1, ground - 2);
-          const z = clamp(row * 4 + (corner < 2 ? 1 : 3), 1, ground - 2);
-          const i = z * ground + x;
-          const slopeX = (at(heights, i + 1) - at(heights, i - 1)) / (2 * cell);
-          const slopeZ = (at(heights, i + ground) - at(heights, i - ground)) / (2 * cell);
-          const shadow = at(shadows, (shadowCell(z) * SHADOW_SIZE + shadowCell(x)) * 2);
-          const facing = Math.max(0, -slopeX * sun[0] + sun[1] - slopeZ * sun[2]);
+          const i = ((row * count + column) * 4 + corner) * SLOPE_PARTS;
+          const facing =
+            -readSlope(slopes, i) * sun[0] + sun[1] - readSlope(slopes, i + 1) * sun[2];
 
-          sum +=
-            (facing / Math.hypot(slopeX, slopeZ, 1)) *
-            smoothstep(-0.03, 0.03, at(heights, i) - shadow);
+          if (facing > 0) {
+            const shadow = read(shadowTops, readSlope(slopes, i + 4));
+
+            sum +=
+              (facing / readSlope(slopes, i + 2)) *
+              smoothstep(-0.03, 0.03, readSlope(slopes, i + 3) - shadow);
+          }
         }
 
         const snow = at(pack.snow, row * count + column) / 255;
@@ -859,19 +926,21 @@ export class SceneEngine {
     }
 
     for (let pass = 0; pass < 6; pass++) {
-      const [step, line] = pass % 2 === 0 ? [1, count] : [count, 1];
+      const step = pass % 2 === 0 ? 1 : count;
+      const line = pass % 2 === 0 ? count : 1;
 
       for (let row = 0; row < count; row++) {
-        for (let column = 0; column < count; column++) {
-          let sum = 0;
+        const start = row * line;
+        const end = start + (count - 1) * step;
 
-          for (let k = -2; k <= 2; k++) {
-            const i = row * line + clamp(column + k, 0, count - 1) * step;
-
-            sum += at(light, i) * (Math.abs(k) === 2 ? 0.875 : 1);
-          }
-
-          blurred[row * line + column * step] = sum / 4.75;
+        for (let i = start; i <= end; i += step) {
+          blurred[i] =
+            (read(light, Math.max(start, i - 2 * step)) * 0.875 +
+              read(light, Math.max(start, i - step)) +
+              read(light, i) +
+              read(light, Math.min(end, i + step)) +
+              read(light, Math.min(end, i + 2 * step)) * 0.875) /
+            4.75;
         }
       }
 
@@ -917,6 +986,18 @@ interface SunPlacement extends SunSlope {
   readonly sky: SunSample;
   readonly sun: Vec3;
   readonly textures: Uniforms;
+}
+
+/** Some browsers hand out software drawing even to a page that refuses it. */
+function isSoftware(gl: WebGL2RenderingContext): boolean {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const names = [gl.RENDERER, ...(info === null ? [] : [info.UNMASKED_RENDERER_WEBGL])];
+
+  return names.some((name) => SOFTWARE.test(String(gl.getParameter(name))));
+}
+
+function release(gl: WebGL2RenderingContext): void {
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
 }
 
 function isTexture(value: UniformValue): value is Texture {
@@ -976,6 +1057,7 @@ function noiseTable(): Float32Array<ArrayBuffer> {
   return table;
 }
 
+/** Column by column, the way the shadows fall. */
 function shrinkGround(ground: Float32Array): Float32Array<ArrayBuffer> {
   const size = TERRAIN.ground;
   const small = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
@@ -988,7 +1070,7 @@ function shrinkGround(ground: Float32Array): Float32Array<ArrayBuffer> {
       const i = Math.floor(z) * size + Math.floor(x);
       const [u, v] = [x % 1, z % 1];
 
-      small[row * SHADOW_SIZE + column] = mix(
+      small[column * SHADOW_SIZE + row] = mix(
         mix(at(ground, i), at(ground, i + 1), u),
         mix(at(ground, i + size), at(ground, i + size + 1), u),
         v,
@@ -997,4 +1079,51 @@ function shrinkGround(ground: Float32Array): Float32Array<ArrayBuffer> {
   }
 
   return small;
+}
+
+/**
+ * Four points for each cell of the bounced light: the slope to the east and to the south, the length
+ * of the normal, the height, and which shadow falls on it. They stay the same while the sun moves.
+ */
+function measureSlopes(heights: Float32Array): Float64Array<ArrayBuffer> {
+  const { bounce: count, ground } = TERRAIN;
+  const cell = GROUND_KM / ground;
+  const slopes = new Float64Array(count * count * 4 * SLOPE_PARTS);
+  const shadowCell = (value: number) =>
+    Math.min(SHADOW_SIZE - 1, Math.floor((value * SHADOW_SIZE) / ground));
+
+  for (let n = 0; n < count * count * 4; n++) {
+    const column = Math.floor(n / 4) % count;
+    const row = Math.floor(n / 4 / count);
+    const x = clamp(column * 4 + (n % 2 === 0 ? 1 : 3), 1, ground - 2);
+    const z = clamp(row * 4 + (n % 4 < 2 ? 1 : 3), 1, ground - 2);
+    const i = z * ground + x;
+    const slopeX = (at(heights, i + 1) - at(heights, i - 1)) / (2 * cell);
+    const slopeZ = (at(heights, i + ground) - at(heights, i - ground)) / (2 * cell);
+
+    slopes.set(
+      [
+        slopeX,
+        slopeZ,
+        Math.hypot(slopeX, slopeZ, 1),
+        at(heights, i),
+        shadowCell(x) * SHADOW_SIZE + shadowCell(z),
+      ],
+      n * SLOPE_PARTS,
+    );
+  }
+
+  return slopes;
+}
+
+/**
+ * `at` for the loops that run with every frame. It must only ever see this one kind of array: a
+ * helper that has met several kinds makes these loops many times slower.
+ */
+function read(values: Float32Array, index: number): number {
+  return values[index] ?? 0;
+}
+
+function readSlope(values: Float64Array, index: number): number {
+  return values[index] ?? 0;
 }
