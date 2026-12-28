@@ -1,0 +1,752 @@
+README.md
+  h_7a810244f30886 5,178,190
+apps/api/scripts/seed-leads.ts
+  h_7a810244f30886 446-467,619,642
+apps/api/src/app.ts
+  h_7a810244f30886 57-64,349-352
+apps/api/src/cron.ts
+  h_7a810244f30886 1,57-60
+apps/api/src/engine/balance-refusal.ts
+  h_7a810244f30886 13,43,47
+apps/api/src/engine/campaign-product.ts
+  h_7a810244f30886 1-224
+apps/api/src/engine/campaign-starts.ts
+  h_7a810244f30886 1-66
+apps/api/src/engine/constants.ts
+  h_7a810244f30886 126-131
+apps/api/src/engine/continue-campaign.ts
+  h_7a810244f30886 1-30
+apps/api/src/engine/dispatcher.ts
+  h_7a810244f30886 22
+apps/api/src/engine/drafting/draft.ts
+  h_7a810244f30886 4,10,12,27,80,90
+apps/api/src/engine/drafting/write-messages.ts
+  h_7a810244f30886 3,46
+apps/api/src/engine/enrichment/find-employee.ts
+  h_7a810244f30886 2,10,62,65
+apps/api/src/engine/enrichment/reddit-links.ts
+  h_7a810244f30886 81-82
+apps/api/src/engine/event-read.ts
+  h_7a810244f30886 1-2,8,19,25,27
+apps/api/src/engine/grading/copied-posts.ts
+  h_7a810244f30886 1,8,22-36
+apps/api/src/engine/grading/count-lead.ts
+  h_7a810244f30886 1-32
+apps/api/src/engine/grading/create-leads.ts
+  h_7a810244f30886 14,18,24,27,29,43-46,50,62-63,66,69-75,84,86,94-97,99-100,118-135,160-173,176-181,183,191
+apps/api/src/engine/grading/free-filters.ts
+  h_7a810244f30886 1,36
+apps/api/src/engine/grading/grader.ts
+  h_7a810244f30886 1,23
+apps/api/src/engine/grading/rejection-lessons.ts
+  h_7a810244f30886 2,16,56,58
+apps/api/src/engine/grading/weigh-grades.ts
+  h_7a810244f30886 2,20-21,67-76,78-92,94-98
+apps/api/src/engine/handlers.ts
+  h_7a810244f30886 17
+apps/api/src/engine/job-access.ts
+  h_7a810244f30886 2,21,52,91,97,109,114-116,125,134-136,139-143
+apps/api/src/engine/job-log.ts
+  h_7a810244f30886 13
+apps/api/src/engine/jobs/apply-targeting.job.ts
+  h_7a810244f30886 1,21,25,42,50-51,68-69,80,83
+apps/api/src/engine/jobs/build-profile.job.ts
+  h_7a810244f30886 1,5-6,16,21,27-28,30-32,34-39,41,43,45-46,49-50,52,56,58-59,62,64-68,70-71,74-75,79-81,83-85,90,105-106,108-112,115-118,122,127,130,156,177
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  h_7a810244f30886 11,32,158,163,182-183,227,244-248,254
+apps/api/src/engine/jobs/extend-searches.job.ts
+  h_7a810244f30886 1-6,10,26,29,35,51,55-56,62-65,82,90,92,100-101,107,117,124,127,133-134
+apps/api/src/engine/jobs/grade-signals.job.ts
+  h_7a810244f30886 2,45,150,159-165,171,173,176,178,187-188,209-210,225
+apps/api/src/engine/jobs/plan-events.job.ts
+  h_7a810244f30886 4,7,31,37-39,45,53,60,94,98,104-105,107,118,128,153-157,188
+apps/api/src/engine/jobs/rejection-changed.job.ts
+  h_7a810244f30886 1,21,26,42,45-50,54,58,62-63,72,79,100,109,115,119-123
+apps/api/src/engine/jobs/replan-searches.job.ts
+  h_7a810244f30886 1,4-8,18,28-29,36,61-63,67-71,75,77,81-82,90,95,105,124,127,138,141,145,149,162,172-174,182,190-196
+apps/api/src/engine/jobs/send-digest.job.ts
+  h_7a810244f30886 1,10,24-28,35,79
+apps/api/src/engine/jobs/settle-targeting.job.ts
+  h_7a810244f30886 2,14
+apps/api/src/engine/jobs/start-campaign.job.ts
+  h_7a810244f30886 1-83
+apps/api/src/engine/jobs/sync-accounts.job.ts
+  h_7a810244f30886 1,6,10-11,13-16
+apps/api/src/engine/jobs/write-customer.job.ts
+  h_7a810244f30886 2-3,16-21,23,30-33,35,38-42,45-46,49-52,55-56,58,62,64-65,67-69,85
+apps/api/src/engine/lead-facts.ts
+  h_7a810244f30886 5,274-277,281-282,284-285
+apps/api/src/engine/messages.ts
+  h_7a810244f30886 1,12-19,44-74,76-95,98-105
+apps/api/src/engine/missing-events.ts
+  h_7a810244f30886 1-2,6,8-9,22-23,26
+apps/api/src/engine/owed-events.ts
+  h_7a810244f30886 7-8,11,13,16-17,20-22,25-26,28
+apps/api/src/engine/preview/resume-paid-work.ts
+  h_7a810244f30886 1-7,10-18,22,81,109,113-114,117-120,130,136,145
+apps/api/src/engine/preview/settle-lead.ts
+  h_7a810244f30886 1,10-12,16
+apps/api/src/engine/preview/setup-failure.ts
+  h_7a810244f30886 5,28-29,51-52
+apps/api/src/engine/profile/build-stalled.ts
+  h_7a810244f30886 2,5-7
+apps/api/src/engine/profile/buying-events.ts
+  h_7a810244f30886 1,5
+apps/api/src/engine/profile/change-tracking.ts
+  h_7a810244f30886 2-3,9,13-18,41,58-59,68,81-85,93,106,113,119,157,170-171,174,185,219,250,263-327,329,410,452-461,463,465,467-483,485,487-488,492
+apps/api/src/engine/profile/complete-competitors.ts
+  h_7a810244f30886 1,3,58-60,82
+apps/api/src/engine/profile/has-customer.ts
+  h_7a810244f30886 1,3
+apps/api/src/engine/profile/keyword-room.ts
+  h_7a810244f30886 1,22,34,45,69
+apps/api/src/engine/profile/keyword-searches.ts
+  h_7a810244f30886 1,28,40,49
+apps/api/src/engine/profile/organization-product.ts
+  h_7a810244f30886 1-8,12-16,37-58,85,98,119,134-140,151,164-165,167-200,211,215-239,246,283,291,293-296,301-363,374-375,387,389,393-419,422-423,425-426,431-432,434-435
+apps/api/src/engine/profile/own-searches.ts
+  h_7a810244f30886 1,19,55-56,58,62
+apps/api/src/engine/profile/plan-events.ts
+  h_7a810244f30886 1,65,90,96-103,116,132,143,159
+apps/api/src/engine/profile/plan-searches.ts
+  h_7a810244f30886 2,102,118-124,186,252,269
+apps/api/src/engine/profile/searches.ts
+  h_7a810244f30886 1,9,33-36,38,79,88-99,101
+apps/api/src/engine/profile/start-build.ts
+  h_7a810244f30886 1-2,5-8,13,16
+apps/api/src/engine/profile/start-searches.ts
+  h_7a810244f30886 1-170
+apps/api/src/engine/profile/store-profile.ts
+  h_7a810244f30886 1,5-9,26,28-32,37-43,49,72,76,80,89,105,157,159,163,175,178
+apps/api/src/engine/profile/write-customer.ts
+  h_7a810244f30886 1,21,29,98-104,114,156-159,186,212,228,240-243,251,263-284
+apps/api/src/engine/profile/write-profile.ts
+  h_7a810244f30886 1,27
+apps/api/src/engine/rejected-searches.ts
+  h_7a810244f30886 5,10-11
+apps/api/src/engine/replace-searches.ts
+  h_7a810244f30886 2-3,11,33,62,80,100-104,108-109,117,125,132,146-147,153,157,163,168-169,171,174,176,187,193-194,204,210-211,215,221
+apps/api/src/engine/signals.ts
+  h_7a810244f30886 13,19,72-88,91,96,160,165,171
+apps/api/src/engine/sources/linkedin-jobs.ts
+  h_7a810244f30886 164
+apps/api/src/engine/sources/linkedin-people.ts
+  h_7a810244f30886 206,211
+apps/api/src/engine/subscriptions.ts
+  h_7a810244f30886 1-6,23,73-78,83,94,98,103
+apps/api/src/engine/swap-searches.ts
+  h_7a810244f30886 1,11,37
+apps/api/src/engine/switched-off-searches.ts
+  h_7a810244f30886 3,14-15,19,30,38,52-55,65
+apps/api/src/engine/targeting/after-wait.ts
+  h_7a810244f30886 1,3,18-19,34,36-37
+apps/api/src/engine/targeting/drop-outdated.ts
+  h_7a810244f30886 1,16,28,42,52-56,58,68
+apps/api/src/engine/targeting/hidden-leads.ts
+  h_7a810244f30886 1-7,10-11,16,18-29,32,35-36,38-44,48,50,56,67,74,78,84
+apps/api/src/engine/targeting/mismatch.ts
+  h_7a810244f30886 1,12,83,99-102
+apps/api/src/engine/targeting/missed-changes.ts
+  h_7a810244f30886 1,3-4,12,14-23,27,29,39,43,46-47,51,64,67-68,70-71,73-80,83-87,90-91,93
+apps/api/src/engine/targeting/place-lead.ts
+  h_7a810244f30886 1-182
+apps/api/src/engine/targeting/plan-inputs.ts
+  h_7a810244f30886 1,5,10
+apps/api/src/engine/targeting/replan-claims.ts
+  h_7a810244f30886 1,5,13-14,21-22,25,30-31,33,41-42,45-53,56,59,63-64,67-68,76,80-85
+apps/api/src/engine/targeting/send-change.ts
+  h_7a810244f30886 1-2,4,7,11,13,15,19,21,23-26,30-38,41-46,48-54,57-60,62-64,67-71,74-78,83-87,89-90,97,99-108,118-136,140-156,158,162-163,166-168,170,175-182,187-188,192-193,199,207-220,225,230,234-237,243-248
+apps/api/src/engine/targeting/settle-targeting.ts
+  h_7a810244f30886 1,3,28,32,40,42-46,49-50,53,63-64,70,92,98,103-105,108-109,112,114,121,125,134-135,147,154-171,173,181,183,189-193,195,199
+apps/api/src/engine/targeting/targeting-change.ts
+  h_7a810244f30886 1,9-12,14,88,95-97,103
+apps/api/src/engine/targeting/targeting-claims.ts
+  h_7a810244f30886 18-19,22-23,26-27,31,34,37-38,41-42,46,49,52-56,59-60,65,68,71-72
+apps/api/src/engine/targeting/targets.ts
+  h_7a810244f30886 1,4
+apps/api/src/engine/targeting/was-started.ts
+  h_7a810244f30886 1-34
+apps/api/src/engine/tools/campaign-answer.ts
+  h_7a810244f30886 1-24
+apps/api/src/engine/tools/create-campaign.tool.ts
+  h_7a810244f30886 1-108
+apps/api/src/engine/tools/define-tool.ts
+  h_7a810244f30886 10-11
+apps/api/src/engine/tools/few-leads.ts
+  h_7a810244f30886 1-8,14,17,22-26,28,46-77,105-123
+apps/api/src/engine/tools/get-lead.tool.ts
+  h_7a810244f30886 81,85,96,102
+apps/api/src/engine/tools/get-product.tool.ts
+  h_7a810244f30886 4-5,10-13,20,23-24
+apps/api/src/engine/tools/get-report.tool.ts
+  h_7a810244f30886 2,10-14,23-37,71-84,93,98-99,101,104,112,115,126-128,132-134,153,156
+apps/api/src/engine/tools/get-started.tool.ts
+  h_7a810244f30886 1,9-14,23,27,46,50,84-87,97,103-116,128,132-133,140-141,158,162,166
+apps/api/src/engine/tools/lead-answer.ts
+  h_7a810244f30886 1,54-67,71,80
+apps/api/src/engine/tools/list-leads.tool.ts
+  h_7a810244f30886 2,19-21,23,71,77,102,110,117,122-123,127-128,130-131,149-157,198,204,231,234-237,239,247-254,258,262-263,266,272,278,289
+apps/api/src/engine/tools/registry.ts
+  h_7a810244f30886 19-20
+apps/api/src/engine/tools/set-product.tool.ts
+  h_7a810244f30886 1,5-12,14,69,78,88-89,91,93-96,101-102,110,118,121,126,136,140,201-204
+apps/api/src/engine/tools/update-campaign.tool.ts
+  h_7a810244f30886 1-80
+apps/api/src/engine/tools/update-product.tool.ts
+  h_7a810244f30886 22-23,25-26,29,139,141,148-160,229-230,238,242-248,252,256,259,261
+apps/api/src/engine/tools/update-tracking.tool.ts
+  h_7a810244f30886 6-13,30-31,37,46,50,81-82,84-100,104,108-112
+apps/api/src/lib/license.ts
+  h_7a810244f30886 45,55
+apps/api/src/mcp/call-tool.ts
+  h_7a810244f30886 1,6,68-72,75,94
+apps/api/src/mcp/choose-organization.ts
+  h_7a810244f30886 15,60-66
+apps/api/src/mcp/instructions.ts
+  h_7a810244f30886 12
+apps/api/src/mcp/setup/confirm-setup.ts
+  h_7a810244f30886 1,34
+apps/api/src/mcp/setup/correct-product.ts
+  h_7a810244f30886 1,12-15,28
+apps/api/src/mcp/setup/set-up-product.ts
+  h_7a810244f30886 2,7,42,62
+apps/api/src/mcp/setup/setup-answer.ts
+  h_7a810244f30886 1,4,53,59,69,73,77,107,118,168
+apps/api/src/mcp/setup/setup-call.ts
+  h_7a810244f30886 1,3-7,18,21-24,28-31
+apps/api/src/mcp/setup/setup-stage.ts
+  h_7a810244f30886 1-6,27,39,65
+apps/api/src/mcp/setup/setup-tools.ts
+  h_7a810244f30886 29-30,39,41
+apps/api/src/routes/index.ts
+  h_7a810244f30886 31-46
+apps/api/src/routes/organization-campaign-create.route.ts
+  h_7a810244f30886 1-66
+apps/api/src/routes/organization-campaign-list.route.ts
+  h_7a810244f30886 1-44
+apps/api/src/routes/organization-campaign-status.route.ts
+  h_7a810244f30886 1-60
+apps/api/src/routes/organization-campaign-update.route.ts
+  h_7a810244f30886 1-93
+apps/api/src/routes/organization-leads-e2e.route.ts
+  h_7a810244f30886 106,145
+apps/api/src/routes/organization-leads-list.route.ts
+  h_7a810244f30886 25-26,31,42,70,82
+apps/api/src/routes/organization-product-e2e.route.ts
+  h_7a810244f30886 2-14,28,30,41,67-68,115-140
+apps/api/src/routes/organization-product-get.route.ts
+  h_7a810244f30886 10,48
+apps/api/src/routes/organization-product-keyword-suggestions.route.ts
+  h_7a810244f30886 10,13,24,34,43-44
+apps/api/src/routes/organization-product-keywords-without-room.route.ts
+  h_7a810244f30886 12,14-15,26,38,48-50,54
+apps/api/src/routes/organization-product-setup-retry.route.ts
+  h_7a810244f30886 6,43
+apps/api/src/routes/organization-product-targeting-draft.route.ts
+  h_7a810244f30886 10,13,24,34,43-44
+apps/api/src/routes/organization-product-update.route.ts
+  h_7a810244f30886 97-99
+apps/api/src/routes/organization-route-common.ts
+  h_7a810244f30886 23-34,64-68
+apps/api/src/services/campaign-limit.ts
+  h_7a810244f30886 1-16
+apps/api/src/services/campaign-save.ts
+  h_7a810244f30886 1-94
+apps/api/src/services/campaign-suggestions.ts
+  h_7a810244f30886 1-70
+apps/api/src/services/campaign.service.ts
+  h_7a810244f30886 1-303
+apps/api/src/services/index.ts
+  h_7a810244f30886 2,29-34
+apps/api/src/services/keyword-ideas.service.ts
+  h_7a810244f30886 1,3,9,13,18,23,27,60-64,81,89,92
+apps/api/src/services/lead-preview.service.ts
+  h_7a810244f30886 2-3,5,12,34,39,46,65,71,87-90,92,114,120,124-126,132,158,168
+apps/api/src/services/lead.service.ts
+  h_7a810244f30886 2-3,6,22,83,94-98,111-117,121-132,135-136,141,159-160,167,183,197,229,245,247,254,286,289,292,301,416,427,433-435,437,455,463-464,469-475
+apps/api/src/services/preview.service.ts
+  h_7a810244f30886 2,9-13,51,66,82,183,185,211-212,225,227-229,238,289,326,369,433,466
+apps/api/src/services/product-draft.service.ts
+  h_7a810244f30886 1,11-12,20,23
+apps/api/src/services/product.service.ts
+  h_7a810244f30886 1-8,14-19,21,29-36,38,44-48,78,95,122,124,153,158,191,204-206,219,224,242,249,252-253,255-256,259,261,276
+apps/api/src/services/requested-campaign.ts
+  h_7a810244f30886 1-24
+apps/api/src/services/setup-request.ts
+  h_7a810244f30886 1,20,24,31-32,34,54,58,78
+apps/api/tests/helpers/campaign-product.ts
+  h_7a810244f30886 1-84
+apps/api/tests/helpers/campaign-searches.ts
+  h_7a810244f30886 1-67
+apps/api/tests/helpers/engine-jobs.ts
+  h_7a810244f30886 1,22,45-47,55-58,63,71-77,80
+apps/api/tests/helpers/engine-leads.ts
+  h_7a810244f30886 38-41,58,65,76,100,109-117
+apps/api/tests/helpers/engine-messages.ts
+  h_7a810244f30886 19,26,29-35,40,57,70
+apps/api/tests/helpers/engine-profile.ts
+  h_7a810244f30886 1,10,206-210,215,217-218,229-236
+apps/api/tests/helpers/engine-source.ts
+  h_7a810244f30886 16,85-91,97
+apps/api/tests/helpers/lead-contacts.ts
+  h_7a810244f30886 3,111-119
+apps/api/tests/helpers/paid-calls.ts
+  h_7a810244f30886 6,17,24-25,31-36,39,41,64-65,130-131,137-150
+apps/api/tests/helpers/people.ts
+  h_7a810244f30886 59
+apps/api/tests/helpers/preview.ts
+  h_7a810244f30886 1,5,24-35,42,82
+apps/api/tests/helpers/tool-caller.ts
+  h_7a810244f30886 1-14
+apps/api/tests/helpers/tool-workspace.ts
+  h_7a810244f30886 1-2,4,11,22-30,47-48,72-73
+apps/api/tests/helpers/web-roles.ts
+  h_7a810244f30886 18,32,37,58,77-81
+apps/api/tests/integration/campaign-create-and-pause.test.ts
+  h_7a810244f30886 1-780
+apps/api/tests/integration/engine-buying-events.test.ts
+  h_7a810244f30886 17,24,174,177,181,186-192,548,552,554,557,581,613-620,646-649,769,857,994,1002-1004,1009,1036,1060-1080,1084-1117
+apps/api/tests/integration/engine-campaigns.test.ts
+  h_7a810244f30886 1-1249
+apps/api/tests/integration/engine-change-templates.test.ts
+  h_7a810244f30886 8,52,59-63,557-560
+apps/api/tests/integration/engine-cleanup.test.ts
+  h_7a810244f30886 48,86,145
+apps/api/tests/integration/engine-company-facts.test.ts
+  h_7a810244f30886 110
+apps/api/tests/integration/engine-competitor-searches.test.ts
+  h_7a810244f30886 1,4,9,23-24,31,36-37,40-44,47,53-54
+apps/api/tests/integration/engine-corrections.test.ts
+  h_7a810244f30886 1,5-8,18,30,32,52,72-83,89-90,106,114,156,190-191,212,248,264,278,296,300,454,605,791,794
+apps/api/tests/integration/engine-digest.test.ts
+  h_7a810244f30886 6,103,113,137,269-315
+apps/api/tests/integration/engine-draft-lead.test.ts
+  h_7a810244f30886 5,44-49,201,209-241
+apps/api/tests/integration/engine-enrichment.test.ts
+  h_7a810244f30886 153
+apps/api/tests/integration/engine-extend-searches.test.ts
+  h_7a810244f30886 16,58,84,97,130-131,147,162,237,274-289,392,411,503,532
+apps/api/tests/integration/engine-fan-out.test.ts
+  h_7a810244f30886 161
+apps/api/tests/integration/engine-grading.test.ts
+  h_7a810244f30886 12,80,128,148,388-393
+apps/api/tests/integration/engine-hidden-leads.test.ts
+  h_7a810244f30886 17,63,78,123-124,132,135-136,285-307,725,732,776
+apps/api/tests/integration/engine-job-access.test.ts
+  h_7a810244f30886 1-7,19,38,59,100,110-139,310,324
+apps/api/tests/integration/engine-lead-campaigns.test.ts
+  h_7a810244f30886 1-920
+apps/api/tests/integration/engine-own-accounts.test.ts
+  h_7a810244f30886 1-7,18,58,64,68,78,81,152,158,274
+apps/api/tests/integration/engine-own-page-followers.test.ts
+  h_7a810244f30886 1,33
+apps/api/tests/integration/engine-own-people.test.ts
+  h_7a810244f30886 1,20,183
+apps/api/tests/integration/engine-preview-enrichment.test.ts
+  h_7a810244f30886 1,81,112,122
+apps/api/tests/integration/engine-product-profile.test.ts
+  h_7a810244f30886 1,6,8,28,77,79-86,129,409,822,844,875
+apps/api/tests/integration/engine-read-leads.test.ts
+  h_7a810244f30886 16,27,59,103,118,122-143,224-232,270-271,277,477,829-840
+apps/api/tests/integration/engine-record-outcomes.test.ts
+  h_7a810244f30886 23,31
+apps/api/tests/integration/engine-rejected-searches.test.ts
+  h_7a810244f30886 1,19,77,107-108,117-120,171-188,205-209,340-359,455,488
+apps/api/tests/integration/engine-rejection-lessons.test.ts
+  h_7a810244f30886 2,15,22,64,67-68,109,111,158,230-249,614-615,622
+apps/api/tests/integration/engine-replace-searches.test.ts
+  h_7a810244f30886 13,75,93-94,125,154-168
+apps/api/tests/integration/engine-replan-searches.test.ts
+  h_7a810244f30886 2,15,23,25,72,74-75,85,100,116,142,145-147,198-201,203,228-230,265,460,650,740,900-927,962,1000-1044,1072,1098,1109,1127
+apps/api/tests/integration/engine-report.test.ts
+  h_7a810244f30886 9,22
+apps/api/tests/integration/engine-search-plan.test.ts
+  h_7a810244f30886 6,39,67,118,255,311,344,350,465-471,475,524-525
+apps/api/tests/integration/engine-signals.test.ts
+  h_7a810244f30886 38-46,178
+apps/api/tests/integration/engine-targeted-searches.test.ts
+  h_7a810244f30886 2,13,26,49,101-102,108-112,116,123,130,139,146-147,151,167,199-202,211,213,337-338,523,553,589,602,621,635,645,654,666-667,670,673,679,681-686,826,842,920,926-933,941,1071
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  h_7a810244f30886 1,9,11-12,18,30,108,110-126,132-133,141,146,159,200,238,246,517,922,955,1039,1451,1687,1848,1870,1991-2004,2017,2105,2110,2244,2413,2460
+apps/api/tests/integration/engine-tool-access.test.ts
+  h_7a810244f30886 7,11,19,28,37-40,70-77,85,92-95,110,113,124,131-132
+apps/api/tests/integration/engine-tools.test.ts
+  h_7a810244f30886 11,13,42,50-57,69,95,132,138-139,148
+apps/api/tests/integration/engine-unpaid-spend.test.ts
+  h_7a810244f30886 6,152,512-514,577-584
+apps/api/tests/integration/engine-untargeted-product.test.ts
+  h_7a810244f30886 1-7,12,18,123,128-129,177,196,215,227,250,253,258,323-334,392,417,436
+apps/api/tests/integration/engine-vendor-usage.test.ts
+  h_7a810244f30886 157-164
+apps/api/tests/integration/engine-x-source.test.ts
+  h_7a810244f30886 213-219
+apps/api/tests/integration/lead-contact-edits.test.ts
+  h_7a810244f30886 37,224-225,227,455-456,458,677-678,680
+apps/api/tests/integration/lead-contact-search.test.ts
+  h_7a810244f30886 7,11,79,81,870-945
+apps/api/tests/integration/lead-contacts-beta.test.ts
+  h_7a810244f30886 89,93
+apps/api/tests/integration/lead-limit.test.ts
+  h_7a810244f30886 117,243,247,370-375
+apps/api/tests/integration/lead-links.test.ts
+  h_7a810244f30886 5,9,26,592,617-649,1152
+apps/api/tests/integration/license.test.ts
+  h_7a810244f30886 114
+apps/api/tests/integration/mcp-campaigns.test.ts
+  h_7a810244f30886 1-1132
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  h_7a810244f30886 1,12,68,77,90,95,230-264
+apps/api/tests/integration/mcp-setup.test.ts
+  h_7a810244f30886 1,6-7,139-146,152-153,200,463,572-579,587,621,700,781,900,945,1055
+apps/api/tests/integration/mcp-several-organizations.test.ts
+  h_7a810244f30886 48-49,59,75,77,181-182,257,268
+apps/api/tests/integration/mcp.test.ts
+  h_7a810244f30886 1,16,57-58,292,296-303,325-326,349
+apps/api/tests/integration/onboarding-profile.test.ts
+  h_7a810244f30886 15,17,226-238,245,596-686
+apps/api/tests/integration/onboarding-setup.test.ts
+  h_7a810244f30886 16,19,210-224,230-231,235,924,956,985,1035,1057,1071,1097,1303,1321
+apps/api/tests/integration/organization-access-e2e.test.ts
+  h_7a810244f30886 9-12,204-232
+apps/api/tests/integration/organization-access.test.ts
+  h_7a810244f30886 5,52-59,61-62,81-86,118,166-169
+apps/api/tests/integration/organization-campaigns.test.ts
+  h_7a810244f30886 1-809
+apps/api/tests/integration/organization-lead-preview.test.ts
+  h_7a810244f30886 13,76-86,312,315
+apps/api/tests/integration/organization-lead-status.test.ts
+  h_7a810244f30886 9,52-59,151-163
+apps/api/tests/integration/organization-leads-view.test.ts
+  h_7a810244f30886 3-9,13-14,17,41,52-59,112,223,233-349
+apps/api/tests/integration/organization-leads.test.ts
+  h_7a810244f30886 11,91-98,209,230,240,259,434,524,533
+apps/api/tests/integration/organization-message-style.test.ts
+  h_7a810244f30886 13,19,59-66,577
+apps/api/tests/integration/organization-product-drafts.test.ts
+  h_7a810244f30886 1,13,15,145-154,166-167,171,254,276,295,369,395,418,459,467,556
+apps/api/tests/integration/organization-product-limits.test.ts
+  h_7a810244f30886 2,4,34,41-47,49,103-116
+apps/api/tests/integration/organization-product.test.ts
+  h_7a810244f30886 14-19,28,41,64,116-132,139-140,145,614,636,643,657,673,781,808-813,824,934,995,1121-1139,1193,1198,1265-1347,1351
+apps/api/tests/integration/preview-start.test.ts
+  h_7a810244f30886 1,5-8,60,66,82,93,99,107-108,111,120,581,585,591-592,776
+apps/api/tests/integration/preview-to-paid.test.ts
+  h_7a810244f30886 1-7,11,107,116-119,128,135-136,139,238-244,258-262,455,608-610
+apps/api/tests/integration/setup-recovery.test.ts
+  h_7a810244f30886 1,10-11,36,65,88-100,106-107,135,159,322,324-329,357
+apps/api/tests/unit/cron.test.ts
+  h_7a810244f30886 27,49,54-56,129,141
+apps/api/tests/unit/engine/consumer.test.ts
+  h_7a810244f30886 75
+apps/api/tests/unit/engine/enqueue.test.ts
+  h_7a810244f30886 33
+apps/api/tests/unit/engine/messages.test.ts
+  h_7a810244f30886 33
+apps/api/tests/unit/engine/tools/define-tool.test.ts
+  h_7a810244f30886 8,10
+apps/api/tests/unit/engine/tools/get-playbook.tool.test.ts
+  h_7a810244f30886 5,36
+apps/api/tests/unit/lib/license.test.ts
+  h_7a810244f30886 63,80
+apps/api/tests/unit/mcp/setup-guide.test.ts
+  h_7a810244f30886 23-25
+apps/api/tests/unit/routes/organization-access-e2e.route.test.ts
+  h_7a810244f30886 5,21-23,30,42-45,72,86,90,134,142-143,208-224,243-244,279,290,294-306
+apps/api/tests/unit/services/campaign-limit.test.ts
+  h_7a810244f30886 1-37
+apps/web/src/app/(organization)/[organizationSlug]/settings/[section]/page.tsx
+  h_7a810244f30886 4,15
+apps/web/src/components/ModalFormShell.tsx
+  h_7a810244f30886 17,33,43-48,50,52-58,62,66
+apps/web/src/components/forms/LabeledNameField.tsx
+  h_7a810244f30886 3,6-9,21,29
+apps/web/src/components/leads/LeadFilters.tsx
+  h_7a810244f30886 5,28-33,37-40,93,142-152
+apps/web/src/components/leads/LeadList.tsx
+  h_7a810244f30886 18,167
+apps/web/src/components/leads/LeadPanel.tsx
+  h_7a810244f30886 28,37,55,91,108,123
+apps/web/src/components/leads/LeadPanelHeader.tsx
+  h_7a810244f30886 20,62,139-141
+apps/web/src/components/leads/LeadRow.tsx
+  h_7a810244f30886 18,44,51-54,142-143,148,155-159,185,212
+apps/web/src/components/leads/LeadToolbar.tsx
+  h_7a810244f30886 1,7-10,15,19
+apps/web/src/components/leads/LeadsEmptyState.tsx
+  h_7a810244f30886 63,109-127,196-199
+apps/web/src/components/leads/LeadsPage.tsx
+  h_7a810244f30886 10-15,40-49,93
+apps/web/src/components/leads/lead-list-styles.ts
+  h_7a810244f30886 50-51,57-61
+apps/web/src/components/organizations/campaigns/CampaignList.tsx
+  h_7a810244f30886 1-56
+apps/web/src/components/organizations/campaigns/CampaignPicker.tsx
+  h_7a810244f30886 1-37
+apps/web/src/components/organizations/campaigns/CampaignRow.tsx
+  h_7a810244f30886 1-125
+apps/web/src/components/organizations/campaigns/CampaignSettingsPage.tsx
+  h_7a810244f30886 1-105
+apps/web/src/components/organizations/campaigns/CampaignsPage.tsx
+  h_7a810244f30886 1-81
+apps/web/src/components/organizations/campaigns/CampaignsSkeleton.tsx
+  h_7a810244f30886 1-34
+apps/web/src/components/organizations/campaigns/NewCampaignDialog.tsx
+  h_7a810244f30886 1-116
+apps/web/src/components/organizations/campaigns/RenameCampaignDialog.tsx
+  h_7a810244f30886 1-81
+apps/web/src/components/organizations/campaigns/campaign-row-styles.ts
+  h_7a810244f30886 1-21
+apps/web/src/components/organizations/goals/GoalsForm.tsx
+  h_7a810244f30886 10,17,19,22-31,33,40,48,55-59,62,64-71,74-87,98-105
+apps/web/src/components/organizations/goals/GoalsPage.tsx
+  h_7a810244f30886 3,5,18-23,25
+apps/web/src/components/organizations/product/ProductSettingsPage.tsx
+  h_7a810244f30886 28,36,81
+apps/web/src/components/organizations/targeting/CompetitorsForm.tsx
+  h_7a810244f30886 5,21
+apps/web/src/components/organizations/targeting/IdealCustomerSection.tsx
+  h_7a810244f30886 1-55
+apps/web/src/components/organizations/targeting/KeywordsForm.tsx
+  h_7a810244f30886 9,16,20,22-23,25,29,31-37,50
+apps/web/src/components/organizations/targeting/KeywordsPage.tsx
+  h_7a810244f30886 3,5,18-24,26
+apps/web/src/components/organizations/targeting/SignalsForm.tsx
+  h_7a810244f30886 5,10-15,17,21
+apps/web/src/components/organizations/targeting/SignalsPage.tsx
+  h_7a810244f30886 3,5,18-23,25
+apps/web/src/components/organizations/targeting/TargetingPage.tsx
+  h_7a810244f30886 3,5,19-21,27
+apps/web/src/components/organizations/targeting/TargetingPageForm.tsx
+  h_7a810244f30886 8,11,20,24,26-27,34-43,60
+apps/web/src/components/organizations/targeting/TargetingSkeleton.tsx
+  h_7a810244f30886 1,9-11
+apps/web/src/components/shell/SidebarNav.tsx
+  h_7a810244f30886 15,23-24,42,75-80,84,87,91,96
+apps/web/src/hooks/useCampaignField.ts
+  h_7a810244f30886 1-30
+apps/web/src/hooks/useCreateCampaign.ts
+  h_7a810244f30886 1-30
+apps/web/src/hooks/useKeywordIdeas.ts
+  h_7a810244f30886 4,7-12,21,36,44,46-49,51-72
+apps/web/src/hooks/useKeywordsWithoutRoom.ts
+  h_7a810244f30886 4,16-17,22-23,26,34,40,47,54,70
+apps/web/src/hooks/useOrganizationCampaigns.ts
+  h_7a810244f30886 1-42
+apps/web/src/hooks/useProductField.ts
+  h_7a810244f30886 5-6,9,17,21-22,24-25
+apps/web/src/hooks/useRequestedCampaignId.ts
+  h_7a810244f30886 1-8
+apps/web/src/hooks/useSetCampaignStatus.ts
+  h_7a810244f30886 1-39
+apps/web/src/hooks/useShowCampaigns.ts
+  h_7a810244f30886 1-23
+apps/web/src/hooks/useStoredField.ts
+  h_7a810244f30886 1-56
+apps/web/src/hooks/useSuggestedTargets.ts
+  h_7a810244f30886 8-13,25-29,35
+apps/web/src/hooks/useTargetingField.ts
+  h_7a810244f30886 3,10,17,22,26-33,37-41,60-61,64-65,67-68,70-74,86,91-119
+apps/web/src/hooks/useTargetingSuggestion.ts
+  h_7a810244f30886 6,9-17,22,27
+apps/web/src/hooks/useUpdateCampaign.ts
+  h_7a810244f30886 1-64
+apps/web/src/hooks/useUpdateProduct.ts
+  h_7a810244f30886 8,16,63-67
+apps/web/src/lib/campaigns.ts
+  h_7a810244f30886 1-254
+apps/web/src/lib/company-profile-form.ts
+  h_7a810244f30886 7
+apps/web/src/lib/keyword-ideas.ts
+  h_7a810244f30886 31-40
+apps/web/src/lib/leads-view.ts
+  h_7a810244f30886 25,41,53,59,68-71,76,89,103,120-133,136-140
+apps/web/src/lib/organization-pages.ts
+  h_7a810244f30886 13,30,91,100-105,110,117,124
+apps/web/src/lib/save-from-latest.ts
+  h_7a810244f30886 1-38
+apps/web/src/lib/targeting-draft.ts
+  h_7a810244f30886 40
+apps/web/tests/organization-settings.spec.ts
+  h_7a810244f30886 29-34,37,177,624,707-852
+apps/web/tests/support/dom.ts
+  h_7a810244f30886 82
+apps/web/tests/support/lead-preview-fixture.ts
+  h_7a810244f30886 2,9-13,16
+apps/web/tests/support/organization-product.ts
+  h_7a810244f30886 2-8,25-47
+apps/web/tests/support/product-api.ts
+  h_7a810244f30886 2-8,14,22,38-39,77,83,88-112,114,120-123,126-129,136-140,144,147,151,157,168-173,188-192,208-209,214,221-229
+apps/web/tests/support/product-fixture.ts
+  h_7a810244f30886 1,46-55
+apps/web/tests/support/settings-page.ts
+  h_7a810244f30886 1,12,17,39,41-46
+apps/web/tests/unit/campaign-settings.test.ts
+  h_7a810244f30886 1-672
+apps/web/tests/unit/campaigns-page.test.ts
+  h_7a810244f30886 1-541
+apps/web/tests/unit/campaigns.test.ts
+  h_7a810244f30886 1-301
+apps/web/tests/unit/changed-leads.test.ts
+  h_7a810244f30886 18
+apps/web/tests/unit/goals-settings.test.ts
+  h_7a810244f30886 3-4,6,17,19,22-30,37,42,44-45,67,83,96-97
+apps/web/tests/unit/keyword-ideas.test.ts
+  h_7a810244f30886 7,26-34
+apps/web/tests/unit/keywords-settings.test.ts
+  h_7a810244f30886 28-32,35,39,150-151
+apps/web/tests/unit/lead-limit-page.test.ts
+  h_7a810244f30886 12,55,161
+apps/web/tests/unit/lead-panel.test.ts
+  h_7a810244f30886 88
+apps/web/tests/unit/leads-page.test.ts
+  h_7a810244f30886 15,58,97-101,106,415-568
+apps/web/tests/unit/leads-view.test.ts
+  h_7a810244f30886 18,25,29-30,43,80-83,96-97,119-126,143,182-196,208
+apps/web/tests/unit/leaving-a-field.test.ts
+  h_7a810244f30886 2,24,55,59-66,77-79
+apps/web/tests/unit/organization-pages.test.ts
+  h_7a810244f30886 29,92
+apps/web/tests/unit/product-settings-page.test.ts
+  h_7a810244f30886 3-4,6-9,11,20-24,36,38-45,82,96,113,127
+apps/web/tests/unit/save-from-latest.test.ts
+  h_7a810244f30886 1-74
+apps/web/tests/unit/targeting-settings.test.ts
+  h_7a810244f30886 38-42,48,637,643-661
+package.json
+  h_7a810244f30886 3
+packages/db/migrations/0025_campaign.sql
+  h_7a810244f30886 1-86
+packages/db/migrations/0026_signal_grade_counted_at.sql
+  h_7a810244f30886 1-14
+packages/db/prisma/schema/campaign.prisma
+  h_7a810244f30886 1-38
+packages/db/prisma/schema/lead.prisma
+  h_7a810244f30886 5,49,57
+packages/db/prisma/schema/organization.prisma
+  h_7a810244f30886 15
+packages/db/prisma/schema/product-query.prisma
+  h_7a810244f30886 5,17,21
+packages/db/prisma/schema/product.prisma
+  h_7a810244f30886 36
+packages/db/prisma/schema/signal-grade.prisma
+  h_7a810244f30886 5,17,22,27-28
+packages/db/src/d1-columns.ts
+  h_7a810244f30886 30-45
+packages/db/src/index.ts
+  h_7a810244f30886 29,54
+packages/db/src/repositories/campaign.repository.ts
+  h_7a810244f30886 1-460
+packages/db/src/repositories/engine-access.repository.ts
+  h_7a810244f30886 65-77,100
+packages/db/src/repositories/index.ts
+  h_7a810244f30886 4,34,64-74,98,112,175
+packages/db/src/repositories/lead-report.repository.ts
+  h_7a810244f30886 9,14,51-54,64,86-88,100-103,106-107,118,138,145,169-182
+packages/db/src/repositories/lead.repository.ts
+  h_7a810244f30886 28-33,37,54,61-66,124,157,172-176,178,190,244,342,376,418-424,431-433,465,520,523,531-532,535-536,541-543,545-547,554-562,631,639,725,729,816,819,821-826,839-842,872-890,892,897,1032-1050,1180-1224
+packages/db/src/repositories/live-subscriber.ts
+  h_7a810244f30886 1-5,45,82
+packages/db/src/repositories/of-campaign.ts
+  h_7a810244f30886 1-14
+packages/db/src/repositories/product-query.repository.ts
+  h_7a810244f30886 1-5,11-16,21-24,27,36,43,51,57,79,91,101,105,113,143,164,168,170-171,174,176-177,183,202,225,245,250-251,254-255,257,269,274,282,287,295,300,309,314,318,331,337,345,356,359-361,363,368,372,377,385,391,404,407-409,414,418,423,430,435,443,449,456,461,475-497,509-522,527,533-534,538-540,545,552,556
+packages/db/src/repositories/product.repository.ts
+  h_7a810244f30886 1-2,5-10,12-30,48,52-53,76,88,94-95,112-130,142-145,147,153,158,203,211,220,230,255-261,292,294,297-298,302,304,306-319,322
+packages/db/src/repositories/row-lock.ts
+  h_7a810244f30886 1-18
+packages/db/src/repositories/signal-grade.repository.ts
+  h_7a810244f30886 6,8,15-17,36,42,50,63,68-73,75,80,120-123,144,147-148,152,154-155,162-163,174,177-183,185,188-189,218,224-229,253,257,265,270,279,284-290,302,312-313,316-317,324,339-368,372,380-399
+packages/db/src/repositories/signal-query.repository.ts
+  h_7a810244f30886 52-53,56
+packages/db/tests/helpers/d1-fixtures.ts
+  h_7a810244f30886 13,49-52,58-66,103-115,121,123-124,128-148,154-158,197-205
+packages/db/tests/helpers/scratch-d1.ts
+  h_7a810244f30886 92-93,96,98,133
+packages/db/tests/migrations/campaign-migration.test.ts
+  h_7a810244f30886 1-179
+packages/db/tests/migrations/foreign-key-cascades.test.ts
+  h_7a810244f30886 209
+packages/db/tests/migrations/schema-drift.test.ts
+  h_7a810244f30886 14
+packages/db/tests/repositories/account-leads.test.ts
+  h_7a810244f30886 52
+packages/db/tests/repositories/beta-access.repository.test.ts
+  h_7a810244f30886 2,95,106-142
+packages/db/tests/repositories/campaign-uniqueness.test.ts
+  h_7a810244f30886 1-139
+packages/db/tests/repositories/campaign.repository.test.ts
+  h_7a810244f30886 1-763
+packages/db/tests/repositories/engine-access.repository.test.ts
+  h_7a810244f30886 72-86,94,98,128-134,143-144
+packages/db/tests/repositories/lead-report.repository.test.ts
+  h_7a810244f30886 21,52,172-267
+packages/db/tests/repositories/lead.repository.test.ts
+  h_7a810244f30886 2,35,77-82,144,159-174,207-351,903,915,925-959,1052,1076,1199-1242,1246,1262,1277,1302-1303,1314,1321-1326,1330,1352,1361,1385,1416-1417,1420,1437
+packages/db/tests/repositories/live-subscriber.test.ts
+  h_7a810244f30886 2,9-11,35,40,53,64,73,86,88,90,110-133,135-147,149-153,157-160,167
+packages/db/tests/repositories/organization.repository.test.ts
+  h_7a810244f30886 306-312
+packages/db/tests/repositories/product-query.repository.test.ts
+  h_7a810244f30886 1,20-21,36,40,52,57,68,71,83,87,100,113,121,139,152,217-222,274-277,292-293,295,306-308,313-314,329,348,376,418-421,423,426,429,440,446,450,472,478,484,487,491-492,494-496,502-503,513,516-521,523-525,531-533,549-550,596,604-818
+packages/db/tests/repositories/product.repository.test.ts
+  h_7a810244f30886 1,6,90-91,153-154,274-277,282,321,337-343,355-356,358-360,364-365
+packages/db/tests/repositories/signal-grade.repository.test.ts
+  h_7a810244f30886 12,40-48,65,100,107,137,151-154,161-162,231-233,257-262,307-308,318,337,373-449,462,487-560
+packages/db/tests/repositories/signal-query.repository.test.ts
+  h_7a810244f30886 159,170-174,176-183,191-193,208,230-231,244
+packages/db/tests/repositories/signal.repository.test.ts
+  h_7a810244f30886 305
+packages/db/tests/storage-values-prisma.test.ts
+  h_7a810244f30886 3,19,38
+packages/demo-video/src/fixtures/index.ts
+  h_7a810244f30886 94-98,109,457,495
+packages/demo-video/src/product/DemoLeadDrawer.tsx
+  h_7a810244f30886 40
+packages/shared/src/changelog/2026-12-28-campaigns.ts
+  h_7a810244f30886 1-19
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 15,60
+packages/shared/src/constants/error.constant.ts
+  h_7a810244f30886 2,4-6
+packages/shared/src/constants/limits.constant.ts
+  h_7a810244f30886 2,4
+packages/shared/src/constants/product.constant.ts
+  h_7a810244f30886 43
+packages/shared/src/constants/query-keys.constant.ts
+  h_7a810244f30886 9-10,35-36
+packages/shared/src/constants/route.constant.ts
+  h_7a810244f30886 53
+packages/shared/src/dtos/campaign.dto.ts
+  h_7a810244f30886 1-117
+packages/shared/src/dtos/index.ts
+  h_7a810244f30886 30-44,79
+packages/shared/src/dtos/lead.dto.ts
+  h_7a810244f30886 42-45,48,147-148
+packages/shared/src/dtos/product.dto.ts
+  h_7a810244f30886 1,246,255,263-266
+packages/shared/src/validators/index.ts
+  h_7a810244f30886 63,65,67,70,78,80,82,85
+packages/shared/src/validators/product.validator.ts
+  h_7a810244f30886 4,145-179,183-212,234-240
+packages/shared/tests/constants/query-keys.constant.test.ts
+  h_7a810244f30886 22
+packages/storage-values/src/engine.ts
+  h_7a810244f30886 39-42,111,121
+packages/ui/src/components/LabeledField.tsx
+  h_7a810244f30886 28
+packages/ui/src/components/RadioCards.tsx
+  h_7a810244f30886 45
+packages/ui/src/components/Select.tsx
+  h_7a810244f30886 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "854762c4f73e6a67dfbffedfc9ee7bf1d82663c2",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
