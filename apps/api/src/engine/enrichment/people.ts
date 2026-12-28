@@ -11,7 +11,9 @@ import type { ContactClues } from "./contact-clues.js";
 import { isPersonAskedFor } from "./contact-match.js";
 import { type CurrentJob, currentJobOf } from "./current-job.js";
 
-export type PersonDetails = Pick<PersonData, "company" | "email" | "location" | "name" | "role">;
+export type PersonDetails = Required<
+  Pick<PersonData, "company" | "email" | "location" | "name" | "role">
+>;
 
 export interface FoundPerson extends PersonDetails {
   avatarUrl: string | null;
@@ -61,7 +63,7 @@ const EMPLOYEE_SENIORITIES = ["executive", "director"];
 
 const TextSchema = z.string().nullish();
 
-const EmailSchema = z
+export const EmailSchema = z
   .string()
   .transform((email) => cleanUntrustedText(email, Number.POSITIVE_INFINITY))
   .pipe(z.email().max(FIELD_MAX_LENGTH))

@@ -1,4 +1,4 @@
-import { type LeadWithContext, repositories } from "@huglead/db";
+import { repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
@@ -6,9 +6,14 @@ import { isBalanceRefusal, reportEmptyBalance } from "../balance-refusal.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import { type ContactTarget, contactTargetOf } from "../enrichment/contact-clues.js";
-import { endContactRequest } from "../enrichment/contact-request.js";
+import { endContactRequest, type RequestedLead } from "../enrichment/contact-request.js";
 import { searchContact } from "../enrichment/contact-search.js";
-import { contactAnswerOf, isSearchingContact, needsContact } from "../enrichment/contact-state.js";
+import {
+  contactAnswerOf,
+  isSearchingContact,
+  needsContact,
+  sharedSearchOf,
+} from "../enrichment/contact-state.js";
 import type { UnfinishedJob } from "../handlers.js";
 import { shownCompaniesOf } from "../lead-facts.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -19,40 +24,55 @@ import { VendorError } from "../vendor-error.js";
 
 interface OpenRequest {
   claimKey: string | null;
-  lead: LeadWithContext;
+  lead: RequestedLead;
   target: ContactTarget | null;
 }
 
+function searchedProfileOf(target: ContactTarget): string | null {
+  switch (target.kind) {
+    case "company":
+      return null;
+    case "linkedin":
+      return target.linkedinUrl;
+    case "person": {
+      const { clues, isTyped, ownProfileUrl } = target;
+      return (isTyped ? null : ownProfileUrl) ?? clues.linkedinUrl ?? clues.xUrl;
+    }
+  }
+}
+
 function claimKeyOf(target: ContactTarget): string {
-  const profileUrl =
-    target.kind === "company"
-      ? null
-      : ((target.isTyped ? null : target.ownProfileUrl) ??
-        target.clues.linkedinUrl ??
-        target.clues.xUrl);
+  const profileUrl = searchedProfileOf(target);
 
   return profileUrl === null
     ? `engine:contact:${target.hash}`
     : `engine:enrich:${profileHash(profileUrl)}`;
 }
 
-function hasAsked({ contactSearchedAt }: LeadWithContext, requestedAt: Date): boolean {
-  return contactSearchedAt !== null && contactSearchedAt >= requestedAt;
+function hasAsked(lead: RequestedLead, target: ContactTarget): boolean {
+  const { contactRequestedAt, contactSearchedAt } = lead;
+  const shared = target.kind === "person" ? sharedSearchOf(lead, target) : null;
+
+  return [contactSearchedAt, shared?.contactCheckedAt].some(
+    (askedAt) => askedAt != null && askedAt >= contactRequestedAt,
+  );
 }
 
 async function openRequestOf(leadId: string): Promise<OpenRequest | null> {
-  const lead = await repositories.lead.findById(leadId);
+  const stored = await repositories.lead.findById(leadId);
+  const contactRequestedAt = stored?.contactRequestedAt ?? null;
 
-  if (lead === null || lead.contactRequestedAt === null) {
+  if (stored === null || contactRequestedAt === null) {
     return null;
   }
 
+  const lead = { ...stored, contactRequestedAt };
   const companies = await shownCompaniesOf([lead]);
   const target = contactTargetOf(lead, companies.get(leadId));
   const isDue =
     target !== null &&
     needsContact(lead) &&
-    !hasAsked(lead, lead.contactRequestedAt) &&
+    !hasAsked(lead, target) &&
     contactAnswerOf(lead, target) === null;
 
   return { claimKey: isDue ? claimKeyOf(target) : null, lead, target };
@@ -60,7 +80,7 @@ async function openRequestOf(leadId: string): Promise<OpenRequest | null> {
 
 async function reportProblem(error: VendorError, leadId: string): Promise<void> {
   if (isMissingKey(error)) {
-    await reportMissingKey("CONTEXT_DEV_API_KEY");
+    await reportMissingKey(error.provider === "treg" ? "TREG_TOKEN" : "CONTEXT_DEV_API_KEY");
   } else if (isBalanceRefusal(error)) {
     await reportEmptyBalance(error);
   } else {
@@ -68,7 +88,7 @@ async function reportProblem(error: VendorError, leadId: string): Promise<void> 
   }
 }
 
-async function searchFor(lead: LeadWithContext, target: ContactTarget): Promise<void> {
+async function searchFor(lead: RequestedLead, target: ContactTarget): Promise<void> {
   try {
     await searchContact(lead, target);
   } catch (err) {

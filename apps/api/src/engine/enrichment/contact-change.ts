@@ -56,6 +56,10 @@ function leadsBackTo({ from, person }: FoundContact, target: ContactTarget): boo
     return from === "company";
   }
 
+  if (target.kind === "linkedin") {
+    return isAddressOf(person, target.linkedinUrl);
+  }
+
   const { company, employer, linkedinUrl, name, profileUrl, xUrl } = person;
 
   return describesPerson(target.clues, {

@@ -5,6 +5,7 @@ export const MEMBER_URL = "https://linkedin.com/in/ACoAAExampleRobin";
 export const X_URL = "https://x.com/robin_orbit";
 export const REDDIT_URL = "https://reddit.com/user/robin";
 export const COMPANY_URL = "https://treg.to/call/treg.companies.enrich";
+export const EMAIL_FINDER_URL = "https://treg.to/call/treg.people.email.find";
 export const PROFILE_OPERATION = "harvestapi.linkedin.user.profile.main";
 
 const PEOPLE_API = "https://api.context.dev/v1/people";

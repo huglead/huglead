@@ -24,7 +24,7 @@ import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import { companiesOf, knownCompanyOf } from "./company.js";
-import { cluesHash, profileCluesOf, typedCluesOf } from "./contact-clues.js";
+import { isEmailSearch, profileCluesOf, typedCluesOf } from "./contact-clues.js";
 import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
 import {
@@ -68,7 +68,9 @@ function isFresh(person: Person | null): person is Person {
   }
 
   const isDescribed = !isXPerson(profileUrl) && (role !== null || location !== null);
-  return isRecent(contactCheckedAt) || (isDescribed && isRecent(enrichedAt));
+  const askedAt = isEmailSearch(person) ? enrichedAt : contactCheckedAt;
+
+  return isRecent(askedAt) || (isDescribed && isRecent(enrichedAt));
 }
 
 function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
@@ -105,6 +107,7 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   }
 
   let isFree = false;
+  const keepsCheck = person !== null && isEmailSearch(person) && isRecent(person.contactCheckedAt);
   const recordUsage = usageRecorder({ leadId, productId });
   const found = await lookUpPerson(clues, async (usage) => {
     isFree = usage.costMicros === 0;
@@ -114,11 +117,9 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   return {
     answer: found ?? "no_match",
     isFreeMiss: found === null && isFree,
-    check: {
-      contactCheckedAt: new Date(),
-      contactClues: cluesHash(clues),
-      contactMatched: found !== null,
-    },
+    ...(!keepsCheck && {
+      check: { contactCheckedAt: new Date(), contactClues: null, contactMatched: null },
+    }),
   };
 }
 
@@ -191,7 +192,7 @@ async function savePerson(
     ...check,
     company: companyId === undefined ? known.company : found.company,
     companyId,
-    email: found.email ?? known.email,
+    ...(found.email !== null && { email: found.email }),
     enrichedAt: enrichedAtAfter(lookup, current),
     headline: headline ?? undefined,
     location: found.location ?? known.location,

@@ -19,7 +19,13 @@ import {
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
-import { answerContact, answerNobody, PHOTO, seedReadyProduct } from "../helpers/lead-contacts.js";
+import {
+  answerContact,
+  answerEmail,
+  answerNobody,
+  PHOTO,
+  seedReadyProduct,
+} from "../helpers/lead-contacts.js";
 import { serveWriter, type WriterCall, writes } from "../helpers/lead-writer.js";
 import {
   type OrganizationRoster,
@@ -157,6 +163,7 @@ function sendToOf({ messages }: LeadDetailsDto): Record<string, string | null> {
 beforeEach(async () => {
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
+  env.TREG_TOKEN = "treg-test-token";
   installFetchRoutes();
   clearPages();
   answerImage(PHOTO);
@@ -169,6 +176,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  env.TREG_TOKEN = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -368,7 +376,7 @@ describe("details that contradict the person who was found (integration)", () =>
     { change: { linkedinUrl: "linkedin.com/in/kim-comet" }, says: "another LinkedIn profile" },
     { change: { linkedinUrl: null }, says: "that the profile was wrong" },
   ])("takes that person off the lead when it says $says", async ({ change }) => {
-    answerContact();
+    answerEmail();
     const lead = await seedLead(product, FROM_FORUM);
     await expect(find(lead, { linkedinUrl: LINKEDIN_URL })).resolves.toMatchObject({
       contact: { foundFrom: "added_details" },
@@ -407,11 +415,7 @@ describe("details that contradict the person who was found (integration)", () =>
 
 describe("messages written for a person who turns out to be someone else (integration)", () => {
   const KIM_URL = "https://linkedin.com/in/kim-comet";
-  const KIM = {
-    email: "kim@orbit.example",
-    name: { full: "Kim Comet" },
-    social_urls: [KIM_URL],
-  };
+  const KIM = { email: "kim@orbit.example", first_name: "Kim", last_name: "Comet" };
   const GENERIC = { direct: written("Worth a look?") };
   const FOR_ROBIN = {
     ...GENERIC,
@@ -421,7 +425,7 @@ describe("messages written for a person who turns out to be someone else (integr
 
   async function seedWrittenLead(data: Prisma.LeadUncheckedUpdateInput = {}) {
     await seedTemplates(product);
-    answerContact();
+    answerEmail();
     const lead = await seedLead(product, FROM_X);
     await find(lead, { linkedinUrl: LINKEDIN_URL });
     await prisma.lead.update({
@@ -458,7 +462,7 @@ describe("messages written for a person who turns out to be someone else (integr
       leads: [{ message: { channel: "direct", why_channel: null } }],
     });
 
-    answerContact(KIM);
+    answerEmail(KIM);
     await expect(find(lead, { linkedinUrl: KIM_URL })).resolves.toMatchObject({
       contact: { email: KIM.email },
       messages: [{ channel: "direct" }],
@@ -811,7 +815,7 @@ describe("details that change while the first messages are written (integration)
 
   it("leave every message there when the typed name is the one that was found", async () => {
     await seedTemplates(product);
-    answerContact();
+    answerEmail();
     const lead = await seedLead(product, FROM_X);
     await find(lead, { linkedinUrl: LINKEDIN_URL });
 
@@ -825,7 +829,7 @@ describe("details that change while the first messages are written (integration)
 
   it("leave every message there when a search finds the email", async () => {
     await seedTemplates(product);
-    answerContact();
+    answerEmail();
     const lead = await seedLead(product, FIRST_NAME);
 
     const calls = await openWhile(lead, async () => find(lead, {}));

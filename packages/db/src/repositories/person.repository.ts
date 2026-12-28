@@ -5,10 +5,7 @@ import { chunkBoundParameters, collectChunked } from "../d1-columns.js";
 import { isSameName, sameNamePattern } from "./name-match.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
-export type PersonData = Pick<
-  Person,
-  "company" | "email" | "enrichedAt" | "location" | "name" | "role"
-> &
+export type PersonData = Pick<Person, "company" | "enrichedAt" | "location" | "name" | "role"> &
   Partial<
     Pick<
       Person,
@@ -16,6 +13,7 @@ export type PersonData = Pick<
       | "contactCheckedAt"
       | "contactClues"
       | "contactMatched"
+      | "email"
       | "headline"
       | "linkedinUrl"
       | "xUrl"

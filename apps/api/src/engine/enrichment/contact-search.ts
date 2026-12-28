@@ -1,10 +1,7 @@
 import { type LeadWithContext, type Person, repositories } from "@huglead/db";
-import { randomUUID } from "node:crypto";
 import { reportError } from "../../lib/error-reporting.js";
 import { engineConstants } from "../constants.js";
 import { hashOf } from "../fingerprint.js";
-import { isMissingKey } from "../missing-key.js";
-import { reserveMonthly, settledRead } from "../monthly-cap.js";
 import {
   deleteIfRemoved,
   isLinkedInPerson,
@@ -16,119 +13,37 @@ import {
 } from "../person.js";
 import { copyPhoto } from "../pictures.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
-import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
+import { askOnce, type Mark, markOnLead, markOnPerson, requestMark } from "./contact-ask.js";
 import { changeContact, foundLinksOf } from "./contact-change.js";
 import {
+  type CompanyTarget,
   type ContactClues,
   type ContactTarget,
   isAddressOf,
+  type LinkedInTarget,
+  type PersonTarget,
   typedCluesOf,
 } from "./contact-clues.js";
 import { isMatchedByAddress } from "./contact-match.js";
-import { endContactRequest } from "./contact-request.js";
+import type { RequestedLead } from "./contact-request.js";
 import {
-  contactCapOf,
   earlierSearchOf,
   isMatched,
+  isRecentCheck,
   withoutSearch,
   withSearch,
 } from "./contact-state.js";
+import { findEmail, type FoundEmail } from "./email-finder.js";
 import { findEmployee } from "./find-employee.js";
 import { addressesOf, employerIdOf, ensurePerson, linkPerson } from "./lead-person.js";
-import { type FoundPerson, lookUpPerson } from "./people.js";
+import { type FoundPerson, lookUpPerson, NO_DETAILS } from "./people.js";
 
-type PersonTarget = Extract<ContactTarget, { kind: "person" }>;
-type CompanyTarget = Extract<ContactTarget, { kind: "company" }>;
+type EmailAnswer = FoundEmail & Pick<Person, "contactCheckedAt">;
 
-interface Mark {
-  end?: () => Promise<void>;
-  set: () => Promise<boolean>;
-  undo: () => Promise<unknown>;
-}
-
-function isUnanswered(err: unknown): boolean {
-  return isMissingKey(err) || (err instanceof VendorError && (err.isCostUnknown || err.isFree));
-}
-
-async function askOnce<T>(
-  lead: LeadWithContext,
-  target: ContactTarget,
-  mark: Mark,
-  ask: (recordUsage: RecordUsage) => Promise<T>,
-): Promise<T | null> {
-  const id = `lead-contact:${randomUUID()}`;
-  const isReserved = await reserveMonthly({
-    ...contactCapOf(target),
-    id,
-    leadId: lead.id,
-    productId: lead.productId,
-    provider: "context_dev",
-  });
-
-  if (!isReserved) {
-    return null;
-  }
-
-  return settledRead(id, "lead_contact_cost", async (recordUsage) => {
-    if (!(await mark.set())) {
-      return null;
-    }
-
-    try {
-      const answer = await ask(recordUsage);
-      await mark.end?.();
-      return answer;
-    } catch (err) {
-      if (isUnanswered(err)) {
-        await endContactRequest(lead, "failed");
-        await mark.undo();
-      } else {
-        await mark.end?.();
-      }
-
-      throw err;
-    }
-  });
-}
-
-function markOnLead(
-  { contactRequestedAt, contactSearchedAt, contactSearches, id }: LeadWithContext,
-  hash: string,
-): Mark {
-  const now = new Date();
-
-  return {
-    set: async () =>
-      repositories.lead.updateIfContactUnchanged(
-        { contactRequestedAt, contactSearchedAt, id },
-        { contactSearchedAt: now, contactSearches: withSearch(contactSearches, hash, null) },
-      ),
-    undo: async () => {
-      const remembered = (await repositories.lead.findById(id))?.contactSearches ?? {};
-
-      return repositories.lead.updateIfContactUnchanged(
-        { contactSearchedAt: now, id },
-        { contactSearchedAt, contactSearches: withoutSearch(remembered, hash) },
-      );
-    },
-  };
-}
-
-function markOnPerson(person: Person, hash: string): Mark {
-  const { contactCheckedAt, contactClues, contactMatched, id } = person;
-  const check = { contactCheckedAt: new Date(), contactClues: hash, contactMatched: null };
-
-  return {
-    end: async () => repositories.person.update(id, { contactMatched: false }),
-    set: async () => repositories.person.replaceContactCheck(id, person, check),
-    undo: async () =>
-      repositories.person.replaceContactCheck(id, check, {
-        contactCheckedAt,
-        contactClues,
-        contactMatched,
-      }),
-  };
+interface AnsweredSearch {
+  address: string | null;
+  hash: string;
 }
 
 async function missingFactsOf(person: Person, found: FoundPerson) {
@@ -175,7 +90,10 @@ async function searchOwnPerson(
   const found = await askOnce(
     lead,
     target,
-    markOnPerson(person, target.hash),
+    {
+      ...markOnPerson(person, target.hash),
+      end: async () => repositories.person.update(person.id, { contactMatched: false }),
+    },
     async (recordUsage) => lookUpPerson(target.clues, recordUsage),
   );
 
@@ -244,7 +162,9 @@ async function knownContactOf(lead: LeadWithContext, target: PersonTarget): Prom
   const address = addressIn(target.clues);
   const stored = address === null ? [] : await repositories.person.listByAddresses([address]);
   const earlier = await foundEarlier(lead, target);
-  const found = [...(earlier === null ? [] : [earlier]), ...stored].filter(isMatched);
+  const found = [...(earlier === null ? [] : [earlier]), ...stored].filter(
+    (person) => person.email !== null || isMatched(person),
+  );
 
   return found.find(({ email }) => email !== null) ?? found[0] ?? null;
 }
@@ -283,7 +203,7 @@ function isSameSearch(lead: LeadWithContext, searched: LeadWithContext): boolean
 
 async function answerWith(
   searched: LeadWithContext,
-  { clues, hash }: PersonTarget,
+  { address, hash }: AnsweredSearch,
   contact: Person,
 ): Promise<void> {
   const lead = await repositories.lead.findById(searched.id);
@@ -297,7 +217,7 @@ async function answerWith(
   const profile = profileHash(contact.profileUrl);
   const isAddedAgain = [editedLinkedinUrl, editedXUrl].some((url) => isAddressOf(contact, url));
   const isRejected = contactRejected.includes(profile) && !isAddedAgain;
-  const isFree = !isRejected && isAddressOf(contact, addressIn(clues));
+  const isFree = !isRejected && isAddressOf(contact, address);
   const change =
     isRejected || !isSameSearch(lead, searched)
       ? {}
@@ -318,11 +238,129 @@ async function answerWith(
 }
 
 async function searchTypedPerson(lead: LeadWithContext, target: PersonTarget): Promise<void> {
+  const { clues, hash } = target;
   const contact = (await knownContactOf(lead, target)) ?? (await askForContact(lead, target));
 
   if (contact !== null) {
-    await answerWith(lead, target, contact);
+    await answerWith(lead, { address: addressIn(clues), hash }, contact);
     await deleteIfRemoved(contact.profileUrl);
+  }
+}
+
+async function knownEmailOf({ hash, linkedinUrl }: LinkedInTarget): Promise<EmailAnswer | null> {
+  const people = await repositories.person.listByAddresses([linkedinUrl]);
+
+  return (
+    people.find(({ email }) => email !== null) ??
+    people.find(
+      ({ contactCheckedAt, contactClues, contactMatched }) =>
+        contactClues === hash && contactMatched === false && isRecentCheck(contactCheckedAt),
+    ) ??
+    null
+  );
+}
+
+async function emailOf(
+  lead: RequestedLead,
+  target: LinkedInTarget,
+  mark: Mark,
+): Promise<EmailAnswer | null> {
+  const { linkedinUrl } = target;
+  const known = await knownEmailOf(target);
+
+  if (known !== null) {
+    return known;
+  }
+
+  const found = await askOnce(lead, target, mark, async (recordUsage) =>
+    findEmail({ leadId: lead.id, linkedinUrl, requestedAt: lead.contactRequestedAt }, recordUsage),
+  );
+
+  return found === null || (await deleteIfRemoved(linkedinUrl))
+    ? null
+    : { ...found, contactCheckedAt: new Date() };
+}
+
+async function saveEmail(
+  person: Person,
+  { hash }: LinkedInTarget,
+  { contactCheckedAt, email, name }: EmailAnswer,
+): Promise<Person> {
+  const found = {
+    contactCheckedAt,
+    contactClues: hash,
+    contactMatched: email !== null,
+    ...(email !== null && { email: person.email ?? email, name: person.name ?? name }),
+  };
+  await repositories.person.update(person.id, found);
+
+  return { ...person, ...found };
+}
+
+async function searchOwnEmail(lead: RequestedLead, target: LinkedInTarget): Promise<void> {
+  const own = lead.person ?? (await ensurePerson(lead, target.linkedinUrl));
+
+  if (own.email !== null) {
+    return;
+  }
+
+  const answer = await emailOf(lead, target, markOnPerson(own, target.hash));
+  const person = await repositories.person.findById(own.id);
+
+  if (answer !== null && person !== null) {
+    await saveEmail(person, target, answer);
+  }
+}
+
+async function rememberMiss(
+  { id }: LeadWithContext,
+  { hash }: LinkedInTarget,
+  { contactCheckedAt }: EmailAnswer,
+): Promise<void> {
+  const lead = await repositories.lead.findById(id);
+
+  if (lead !== null) {
+    const { contactSearchedAt, contactSearches } = lead;
+
+    await repositories.lead.updateIfContactUnchanged(
+      { contactSearchedAt, id },
+      { contactSearches: withSearch(contactSearches, hash, null, contactCheckedAt) },
+    );
+  }
+}
+
+async function searchTypedEmail(lead: RequestedLead, target: LinkedInTarget): Promise<void> {
+  const { hash, linkedinUrl } = target;
+  const { contactPerson } = lead;
+  const answer = await emailOf(lead, target, requestMark(lead));
+
+  if (answer === null) {
+    return;
+  }
+
+  const person =
+    contactPerson !== null && isAddressOf(contactPerson, linkedinUrl)
+      ? contactPerson
+      : await repositories.person.createIfMissing(linkedinUrl, {
+          ...NO_DETAILS,
+          enrichedAt: null,
+          linkedinUrl,
+        });
+  const contact = await saveEmail(person, target, answer);
+
+  if (contact.email === null) {
+    await rememberMiss(lead, target, answer);
+  } else {
+    await answerWith(lead, { address: linkedinUrl, hash }, contact);
+  }
+}
+
+async function searchEmail(lead: RequestedLead, target: LinkedInTarget): Promise<void> {
+  const { isOwn, linkedinUrl } = target;
+
+  if (!(await deleteIfRemoved(linkedinUrl))) {
+    await (isOwn ? searchOwnEmail(lead, target) : searchTypedEmail(lead, target));
+    await deleteIfRemoved(linkedinUrl);
   }
 }
 
@@ -363,9 +401,11 @@ async function findSomeoneAt(lead: LeadWithContext, target: CompanyTarget): Prom
   );
 }
 
-export async function searchContact(lead: LeadWithContext, target: ContactTarget): Promise<void> {
+export async function searchContact(lead: RequestedLead, target: ContactTarget): Promise<void> {
   if (target.kind === "company") {
     await findSomeoneAt(lead, target);
+  } else if (target.kind === "linkedin") {
+    await searchEmail(lead, target);
   } else if (target.isTyped || target.ownProfileUrl === null) {
     await searchTypedPerson(lead, target);
   } else {

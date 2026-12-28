@@ -198,7 +198,7 @@ The script first says which database it uses, `production` with its ID or `local
 
 - Paste the link when the script asks for it. It refuses a link given as an argument, because arguments stay in your shell history.
 - It asks you to confirm a LinkedIn link that has unusual characters and nothing stored under it. Answer `y` only if it is exactly the link the person sent.
-- It shows the other links it knows to be the same person's and removes them too. It also lists links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
+- It shows the other links it knows to be the same person's and removes them too. It also lists links that were typed or found on the person's leads and links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
 - If a run fails, run it again for the same link. Repeating a removal is safe.
 - Never paste the output into a pull request, an issue or a log. It names a person.
 - After restoring the database to an earlier point, run every removal made since that point again. A restore brings the deleted data back and drops the newer fingerprints.

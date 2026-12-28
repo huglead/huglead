@@ -12,6 +12,7 @@ import {
 export type ConfirmProfileUrl = (profileUrl: string) => Promise<boolean>;
 
 export interface StoredPerson {
+  addedProfiles: string[];
   isRemoved: boolean;
   linkedProfiles: string[];
   names: string[];
@@ -20,6 +21,7 @@ export interface StoredPerson {
 }
 
 interface StoredUnderLink {
+  added: string[];
   authors: SignalAuthor[];
   leads: number;
   person: Person | null;
@@ -57,13 +59,14 @@ async function profilesNamed(name: string): Promise<string[]> {
 
 async function storedUnder(profileUrl: string): Promise<StoredUnderLink> {
   const { authors: handleAuthors, leadKeys } = await storedByHandle(profileUrl);
-  const [linkedAuthors, leads, person] = await Promise.all([
+  const [added, linkedAuthors, leads, person] = await Promise.all([
+    repositories.lead.listAddedProfileUrls(profileUrl, leadKeys),
     repositories.signal.listAuthorsByProfileUrl(profileUrl),
     repositories.lead.countByProfileUrl(profileUrl, leadKeys),
     repositories.person.findByProfileUrl(profileUrl),
   ]);
 
-  return { authors: [...linkedAuthors, ...handleAuthors], leads, person };
+  return { added, authors: [...linkedAuthors, ...handleAuthors], leads, person };
 }
 
 export async function findStoredPerson(
@@ -82,9 +85,11 @@ export async function findStoredPerson(
     ...authors.map(({ authorName }) => authorName),
   ].filter((name) => name !== null);
   const names = [...new Set(storedNames)];
+  const added = new Set(stored.flatMap((link) => link.added).filter((url) => !links.includes(url)));
   const sameName = await Promise.all((typedName ? [typedName] : names).map(profilesNamed));
 
   return {
+    addedProfiles: [...added].toSorted(),
     isRemoved: removed.size > 0,
     linkedProfiles: links.filter((url) => url !== profileUrl).toSorted(),
     names,
@@ -94,7 +99,7 @@ export async function findStoredPerson(
       signals: authors.length,
     },
     sameNameProfiles: [...new Set(sameName.flat())]
-      .filter((url) => !links.includes(url))
+      .filter((url) => !links.includes(url) && !added.has(url))
       .toSorted(),
   };
 }

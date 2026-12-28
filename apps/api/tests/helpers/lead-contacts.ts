@@ -3,7 +3,7 @@ import { time } from "@huglead/shared/constants";
 import { storedLead } from "./engine-leads.js";
 import { answerFetch } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
-import { LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "./person-lookups.js";
+import { EMAIL_FINDER_URL, LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "./person-lookups.js";
 
 export const PHOTO = "https://media.context.dev/robin.png";
 
@@ -36,6 +36,29 @@ export function answerNobody(): Request[] {
       { headers: { "X-Credits-Used": "0" } },
     ),
   );
+}
+
+export function emailAnswer(
+  output: object = {},
+  { costMicros = 5000, verdict = "valid" }: { costMicros?: number; verdict?: string | null } = {},
+): Response {
+  const found = { email: "robin@orbit.example", first_name: "Robin", last_name: "Orbit" };
+
+  return Response.json(
+    {
+      output: { ...found, ...output },
+      _treg: { verification: verdict === null ? null : { verdict } },
+    },
+    { headers: { "X-Treg-Cost-Micro": String(costMicros) } },
+  );
+}
+
+export function answerEmail(...answer: Parameters<typeof emailAnswer>): Request[] {
+  return answerFetch(EMAIL_FINDER_URL, () => emailAnswer(...answer));
+}
+
+export function answerNoEmail(): Request[] {
+  return answerEmail({ email: null }, { costMicros: 0, verdict: null });
 }
 
 export async function ageContactSearches(): Promise<void> {

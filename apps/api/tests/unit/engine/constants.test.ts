@@ -1,4 +1,5 @@
 import { SignalSource } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
 import { describe, expect, it } from "vitest";
 import { engineConstants } from "../../../src/engine/constants.js";
 
@@ -16,9 +17,21 @@ describe("engineConstants", () => {
   );
 
   it("pays at most $0.08 for a contact and $10 for all of an organization in 30 days", () => {
-    const { contact, employee } = engineConstants.contactSearch;
+    const { contact, email, employee } = engineConstants.contactSearch;
 
     expect(contact).toMatchObject({ maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000 });
+    expect(email).toMatchObject({
+      maxCostMicros: 8_000,
+      monthlyMaxMicros: 10_000_000,
+      operation: contact.operation,
+    });
     expect(employee).toMatchObject({ maxCostMicros: 40_000, monthlyMaxMicros: 5_000_000 });
+  });
+
+  it("gives up on an email before its search counts as lost", () => {
+    const { emailTimeoutMs, requestLifetimeMs } = engineConstants.contactSearch;
+
+    expect(emailTimeoutMs).toBeGreaterThan(55 * time.ONE_SECOND);
+    expect(emailTimeoutMs).toBeLessThan(requestLifetimeMs);
   });
 });

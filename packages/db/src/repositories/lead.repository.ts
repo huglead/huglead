@@ -375,6 +375,18 @@ export function leadsInWindow({ createdBefore, createdSince, statuses }: LeadWin
   } satisfies Prisma.LeadWhereInput;
 }
 
+function ofProfile(profileUrl: string, otherKeys: readonly string[]): Prisma.LeadWhereInput {
+  return {
+    OR: [
+      { personKey: { in: [profileUrl, ...otherKeys] } },
+      { person: { profileUrl } },
+      { contactPerson: { profileUrl } },
+      { editedLinkedinUrl: profileUrl },
+      { editedXUrl: profileUrl },
+    ],
+  };
+}
+
 function decodeMessages(value: unknown): LeadMessages {
   return decodeJsonColumn("lead.messages", LeadMessagesSchema, value);
 }
@@ -933,17 +945,29 @@ export class LeadRepository {
     otherKeys: readonly string[] = [],
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
-    return tx.lead.count({
-      where: {
-        OR: [
-          { personKey: { in: [profileUrl, ...otherKeys] } },
-          { person: { profileUrl } },
-          { contactPerson: { profileUrl } },
-          { editedLinkedinUrl: profileUrl },
-          { editedXUrl: profileUrl },
-        ],
+    return tx.lead.count({ where: ofProfile(profileUrl, otherKeys) });
+  }
+
+  public async listAddedProfileUrls(
+    profileUrl: string,
+    otherKeys: readonly string[] = [],
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const leads = await tx.lead.findMany({
+      select: {
+        contactPerson: { select: { profileUrl: true } },
+        editedLinkedinUrl: true,
+        editedXUrl: true,
       },
+      where: ofProfile(profileUrl, otherKeys),
     });
+    const added = leads.flatMap(({ contactPerson, editedLinkedinUrl, editedXUrl }) => [
+      contactPerson?.profileUrl ?? null,
+      editedLinkedinUrl,
+      editedXUrl,
+    ]);
+
+    return [...new Set(added)].filter((url) => url !== null);
   }
 
   public async deleteByProfileUrl(

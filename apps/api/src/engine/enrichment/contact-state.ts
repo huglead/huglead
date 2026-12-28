@@ -5,13 +5,19 @@ import { isWorkedOn, shownPersonOf } from "../lead-facts.js";
 import { isMonthlyCapReached } from "../monthly-cap.js";
 import { type ContactTarget, contactTargetOf, isFoundOnReddit } from "./contact-clues.js";
 
-const { contact, employee, requestLifetimeMs } = engineConstants.contactSearch;
+const { contact, email, employee, requestLifetimeMs } = engineConstants.contactSearch;
+
+const paidSearches = {
+  company: { cap: employee, provider: "context_dev", secret: "CONTEXT_DEV_API_KEY" },
+  linkedin: { cap: email, provider: "treg", secret: "TREG_TOKEN" },
+  person: { cap: contact, provider: "context_dev", secret: "CONTEXT_DEV_API_KEY" },
+} as const;
 
 function isRecent(date: Date | null, lifetimeMs: number): boolean {
   return date !== null && date.getTime() > Date.now() - lifetimeMs;
 }
 
-function isRecentCheck(checkedAt: Date | null): boolean {
+export function isRecentCheck(checkedAt: Date | null): boolean {
   return isRecent(checkedAt, engineConstants.personRefreshMs);
 }
 
@@ -28,8 +34,8 @@ export function isMatched({
   return contactMatched === true && isRecentCheck(contactCheckedAt);
 }
 
-export function contactCapOf({ kind }: Pick<ContactTarget, "kind">) {
-  return kind === "company" ? employee : contact;
+export function paidSearchOf({ kind }: Pick<ContactTarget, "kind">) {
+  return paidSearches[kind];
 }
 
 function wasFound({
@@ -44,7 +50,14 @@ function wasFound({
   return searched !== null && isMatched(searched);
 }
 
-function sharedSearchOf({ person }: LeadWithContext, target: ContactTarget): Person | null {
+export function sharedSearchOf(
+  { contactPerson, person }: LeadWithContext,
+  target: ContactTarget,
+): Person | null {
+  if (target.kind === "linkedin") {
+    return [contactPerson, person].find((known) => known?.contactClues === target.hash) ?? null;
+  }
+
   const isShared = target.kind === "person" && !target.isTyped;
   return isShared && person?.contactClues === target.hash ? person : null;
 }
@@ -63,12 +76,14 @@ export function withSearch(
   contactSearches: LeadWithContext["contactSearches"],
   hash: string,
   personId: string | null,
+  searchedAt: Date | null = null,
 ): LeadWithContext["contactSearches"] {
-  const recent = Object.entries(contactSearches).filter(([, { at }]) =>
-    isRecentCheck(new Date(at)),
+  const recent = Object.entries(contactSearches).filter(([, search]) =>
+    isRecentCheck(new Date(search.at)),
   );
 
-  return { ...Object.fromEntries(recent), [hash]: { at: new Date().toISOString(), personId } };
+  const at = (searchedAt ?? new Date()).toISOString();
+  return { ...Object.fromEntries(recent), [hash]: { at, personId } };
 }
 
 export function withoutSearch(
@@ -92,8 +107,13 @@ export function withoutPerson(
 }
 
 function wasMissed(lead: LeadWithContext, target: ContactTarget): boolean {
-  const checkedAt = sharedSearchOf(lead, target)?.contactCheckedAt ?? null;
-  return earlierSearchOf(lead, target)?.personId === null || isRecentCheck(checkedAt);
+  const shared = sharedSearchOf(lead, target);
+  const hasEnded = shared !== null && shared.contactMatched !== null;
+
+  return (
+    earlierSearchOf(lead, target)?.personId === null ||
+    (hasEnded && isRecentCheck(shared.contactCheckedAt))
+  );
 }
 
 function isBeingAsked(lead: LeadWithContext, target: ContactTarget): boolean {
@@ -110,6 +130,10 @@ export function contactAnswerOf(
   lead: LeadWithContext,
   target: ContactTarget | null,
 ): "no_email" | "not_found" | "wrong_person" | null {
+  if (target?.kind === "linkedin") {
+    return wasMissed(lead, target) ? "no_email" : null;
+  }
+
   if (wasFound(lead)) {
     return "no_email";
   }
@@ -153,7 +177,7 @@ export async function contactSearchOf(
     return answer;
   }
 
-  if (await isMonthlyCapReached(lead.organizationId, contactCapOf(target))) {
+  if (await isMonthlyCapReached(lead.organizationId, paidSearchOf(target).cap)) {
     return "limit_reached";
   }
 

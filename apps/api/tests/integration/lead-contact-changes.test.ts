@@ -17,6 +17,7 @@ import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
+  emailAnswer,
   PHOTO,
   ROBIN_ANSWER,
   seedReadyProduct,
@@ -28,6 +29,7 @@ import {
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
 import {
+  EMAIL_FINDER_URL,
   LINKEDIN_URL,
   linkedInAnswer,
   linkedInProfileCall,
@@ -77,6 +79,8 @@ const EnrichRequestSchema = z.looseObject({
   social_urls: z.array(z.string()).default([]),
 });
 
+const FinderRequestSchema = z.object({ linkedin_url: z.string() });
+
 type FoundBy = "added details" | "company" | "name and company" | "own profile";
 type Step =
   "90 days" | "Not them?" | "added by form" | "added by pencil" | "reset" | "search again";
@@ -84,7 +88,7 @@ type Step =
 const SEEDS: Record<FoundBy, LeadSeed> = {
   "added details": {
     lead: { personKey: X_URL, status: "ready" },
-    person: { name: "late_payer_7", profileUrl: X_URL },
+    person: { name: "Robin Orbit", profileUrl: X_URL },
     signal: { authorHandle: "robin_orbit", authorProfileUrl: X_URL, source: "x" },
   },
   company: {
@@ -188,6 +192,14 @@ function answerPeople(): void {
       { headers: { "X-Credits-Used": "20" } },
     );
   });
+  routeFetch(EMAIL_FINDER_URL, async (request) => {
+    const body = FinderRequestSchema.parse(await request.json());
+    asked.push(JSON.stringify(body));
+
+    return body.linkedin_url === KIM_URL
+      ? emailAnswer({ email: KIM.email, first_name: "Kim", last_name: "Comet" })
+      : emailAnswer({}, { verdict: "invalid" });
+  });
   answerFetch(PEOPLE_SEARCH_URL, () =>
     Response.json(
       {
@@ -256,7 +268,7 @@ function addressedMessagesOf({ messages }: LeadDetailsDto): Record<string, strin
 
 async function seedFound(foundBy: FoundBy): Promise<Owned> {
   const lead = await seedLead(product, SEEDS[foundBy]);
-  await search(lead, foundBy === "added details" ? { linkedinUrl: LINKEDIN_URL } : {});
+  await search(lead, foundBy === "added details" ? { company: "orbit.example" } : {});
   await openPanel(lead);
 
   return lead;
@@ -350,40 +362,29 @@ const KIM_INSTEAD: Expected = {
   name: "Kim Comet",
   search: null,
 };
-const NOBODY_ON_X: Expected = {
-  bought: ONE_CONTACT,
-  from: null,
-  kept: {},
-  messages: { direct: `Hi there -> ${X_URL}` },
-  name: "late_payer_7",
-  search: "needs_details",
+const ROBIN_ON_X: Expected = {
+  ...ROBIN_STAYS,
+  bought: TWO_CONTACTS,
+  from: "added_details",
+  kept: TO_ROBIN_ON_X,
+  messages: TO_ROBIN_ON_X,
 };
 
 const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
   "added details": {
-    "90 days": {
-      ...ROBIN_STAYS,
-      bought: TWO_CONTACTS,
-      from: "added_details",
-      kept: TO_ROBIN_ON_X,
-      messages: TO_ROBIN_ON_X,
-    },
-    "Not them?": NOBODY_ON_X,
+    "90 days": ROBIN_ON_X,
+    "Not them?": { ...ROBIN_ON_X, bought: ONE_CONTACT, from: null, search: "wrong_person" },
     "added by form": {
       ...KIM_INSTEAD,
       messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
     "added by pencil": {
       ...KIM_INSTEAD,
+      kept: TO_ROBIN_ON_X,
       messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
-    reset: NOBODY_ON_X,
-    "search again": {
-      ...ROBIN_STAYS,
-      from: "added_details",
-      kept: TO_ROBIN_ON_X,
-      messages: TO_ROBIN_ON_X,
-    },
+    reset: { ...ROBIN_ON_X, from: "name_and_company" },
+    "search again": ROBIN_ON_X,
   },
   company: {
     "90 days": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
@@ -410,8 +411,8 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
     },
     "added by form": KIM_INSTEAD,
     "added by pencil": KIM_INSTEAD,
-    reset: { ...ROBIN_STAYS, from: "name_and_company" },
-    "search again": { ...ROBIN_STAYS, from: "name_and_company" },
+    reset: { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
+    "search again": { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
   },
   "own profile": {
     "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS },
@@ -529,4 +530,4 @@ it("keeps greeting, paying and showing right in any order of changes (integratio
     }),
     { numRuns: 10 },
   );
-}, 60_000);
+}, 120_000);

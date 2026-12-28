@@ -37,16 +37,34 @@ export interface ContactClues {
   xUrl: string | null;
 }
 
-export type ContactTarget =
-  | { domain: string; hash: string; kind: "company" }
-  | {
-      clues: ContactClues;
-      hash: string;
-      isTyped: boolean;
-      kind: "person";
-      ownProfileUrl: string | null;
-    };
+interface NamedClues extends ContactClues {
+  name: FullName;
+}
 
+export interface CompanyTarget {
+  domain: string;
+  hash: string;
+  kind: "company";
+}
+
+export interface LinkedInTarget {
+  hash: string;
+  isOwn: boolean;
+  kind: "linkedin";
+  linkedinUrl: string;
+}
+
+export interface PersonTarget {
+  clues: NamedClues;
+  hash: string;
+  isTyped: boolean;
+  kind: "person";
+  ownProfileUrl: string | null;
+}
+
+export type ContactTarget = CompanyTarget | LinkedInTarget | PersonTarget;
+
+const SEARCH_VERSION = 2;
 const NAME_PART_MAX_LENGTH = 100;
 const COMPANY_NAME_MAX_LENGTH = 200;
 const REDDIT_KEY = "reddit:";
@@ -65,11 +83,9 @@ function fullNameOf(names: readonly PersonName[]): FullName | null {
   return null;
 }
 
-function enoughClues(clues: ContactClues): ContactClues | null {
-  const { employer, linkedinUrl, name, xUrl } = clues;
-  const isNamedSomewhere = xUrl !== null || employer.domain !== null || employer.name !== null;
-
-  return linkedinUrl !== null || (name !== null && isNamedSomewhere) ? clues : null;
+function isNamedSomewhere(clues: ContactClues): clues is NamedClues {
+  const { employer, name, xUrl } = clues;
+  return name !== null && (xUrl !== null || employer.domain !== null || employer.name !== null);
 }
 
 function employerFrom(name: string | null, domain: string | null): Employer {
@@ -100,14 +116,28 @@ export function shownEmployerOf(lead: LeadWithContext, company: Company | undefi
   return employerFrom(name, domain);
 }
 
-export function cluesHash({ employer, linkedinUrl, name, xUrl }: ContactClues): string {
-  return hashOf([
+function searchHash(...clues: ReadonlyArray<string | null>): string {
+  return hashOf([SEARCH_VERSION, ...clues]);
+}
+
+function linkedInHash(linkedinUrl: string): string {
+  return searchHash("linkedin", linkedinUrl);
+}
+
+export function isEmailSearch({ contactClues, linkedinUrl, profileUrl }: Person): boolean {
+  return [linkedinUrl, profileUrl].some(
+    (url) => url !== null && contactClues === linkedInHash(url),
+  );
+}
+
+function cluesHash({ employer, linkedinUrl, name, xUrl }: NamedClues): string {
+  return searchHash(
     linkedinUrl,
     xUrl,
-    name === null ? null : searchable(`${name.first} ${name.last}`),
+    searchable(`${name.first} ${name.last}`),
     employer.domain,
     employer.name === null ? null : companyTerms(employer.name).join(" "),
-  ]);
+  );
 }
 
 export function profileCluesOf(
@@ -117,15 +147,16 @@ export function profileCluesOf(
 ): ContactClues | null {
   const isAuthor = canonicalProfileUrl(lead.personKey) === profileUrl;
   const urls = [person?.linkedinUrl, person?.xUrl, profileUrl].filter((url) => url != null);
-
-  return enoughClues({
+  const clues = {
     employer: foundEmployerOf(knownCompanyOf(lead), lead, company),
     linkedinUrl: urls.find(isReadableLinkedIn) ?? urls.find(isLinkedInPerson) ?? null,
     name: fullNameOf(
       [person?.name, isAuthor ? lead.topSignal?.authorName : null].map(personNameOf),
     ),
     xUrl: urls.find(isXPerson) ?? null,
-  });
+  };
+
+  return clues.linkedinUrl !== null || isNamedSomewhere(clues) ? clues : null;
 }
 
 export function isFoundOnReddit({ person, personKey }: LeadWithContext): boolean {
@@ -180,7 +211,22 @@ function companyTargetOf(
   company: Company | undefined,
 ): ContactTarget | null {
   const { domain } = foundEmployerOf(knownCompanyOf(lead), lead, company);
-  return domain === null ? null : { domain, hash: hashOf(["company", domain]), kind: "company" };
+  return domain === null ? null : { domain, hash: searchHash("company", domain), kind: "company" };
+}
+
+function linkedInTargetOf(
+  { person, personKey }: Pick<LeadWithContext, "person" | "personKey">,
+  linkedinUrl: string,
+): LinkedInTarget {
+  return {
+    hash: linkedInHash(linkedinUrl),
+    isOwn:
+      person === null
+        ? canonicalProfileUrl(personKey) === linkedinUrl
+        : isAddressOf(person, linkedinUrl),
+    kind: "linkedin",
+    linkedinUrl,
+  };
 }
 
 export function contactTargetOf(
@@ -200,23 +246,28 @@ export function contactTargetOf(
   const isOther = hasOtherLinkedIn(lead);
   const asked = isOther ? { ...lead, person: null, topSignal: null } : lead;
   const { linkedinUrl, xUrl } = shownPersonOf(asked);
+
+  if (linkedinUrl !== null && isReadableLinkedIn(linkedinUrl)) {
+    return linkedInTargetOf(lead, linkedinUrl);
+  }
+
   const names = [contactPerson?.name, asked.person?.name, asked.topSignal?.authorName];
   const ownProfileUrl = person?.profileUrl ?? canonicalProfileUrl(personKey);
-  const clues = enoughClues({
+  const clues = {
     employer: shownEmployerOf(asked, isOther && contactPerson === null ? undefined : company),
     linkedinUrl,
     name: fullNameOf(editedName === null ? names.map(personNameOf) : [typedNameOf(editedName)]),
     xUrl,
-  });
+  };
 
-  return clues === null
-    ? null
-    : {
+  return isNamedSomewhere(clues)
+    ? {
         clues,
         hash: cluesHash(clues),
         isTyped: contactPerson !== null || hasTypedClue(lead),
         kind: "person",
         ownProfileUrl:
           ownProfileUrl !== null && isPersonProfile(ownProfileUrl) ? ownProfileUrl : null,
-      };
+      }
+    : null;
 }
