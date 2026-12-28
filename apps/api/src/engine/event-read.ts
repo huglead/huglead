@@ -5,6 +5,7 @@ import { reservedTreg } from "./reserved-treg.js";
 import type { TregClient } from "./vendors/treg.js";
 
 interface EventReadInput {
+  campaignId?: string;
   calls: number;
   events: readonly BuyingEvent[];
   item: number;
@@ -21,9 +22,9 @@ export interface EventRead {
 
 export async function startEventRead(
   query: Pick<SignalQuery, "id" | "nextRunAt">,
-  { events, item, productId, ...budget }: EventReadInput,
+  { campaignId, events, item, productId, ...budget }: EventReadInput,
 ): Promise<EventRead | null> {
-  const product = await findCampaignProduct(productId);
+  const product = await findCampaignProduct(productId, campaignId);
 
   if (product?.status !== "ready" || !events.some((event) => isEventOn(product, event))) {
     return null;

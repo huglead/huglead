@@ -1,5 +1,6 @@
 import {
   type Campaign,
+  type CampaignIds,
   type CampaignProduct,
   type CampaignSettings,
   isOnboarding,
@@ -61,6 +62,13 @@ export function productRowOf(product: CampaignProduct | Product): Product {
   return "rows" in product ? product.rows.product : product;
 }
 
+export function campaignIdsOf({
+  campaignId,
+  id: productId,
+}: Pick<CampaignProduct, "campaignId" | "id">): CampaignIds {
+  return { campaignId, productId };
+}
+
 export async function findCampaignProduct(
   productId: string,
   campaignId: string = productId,
@@ -85,6 +93,31 @@ export async function findFirstCampaignProduct(
   return product === null || first === undefined ? null : productOfCampaign(product, first);
 }
 
+async function campaignProductsOf(product: Product): Promise<CampaignProduct[]> {
+  const campaigns = await repositories.campaign.listByProductId(product.id);
+  return campaigns.map((campaign) => productOfCampaign(product, campaign));
+}
+
+export async function listCampaignProducts(productId: string): Promise<CampaignProduct[]> {
+  const product = await repositories.product.findById(productId);
+  return product === null ? [] : campaignProductsOf(product);
+}
+
+export async function otherCampaignsOf({
+  campaignId,
+  rows,
+}: Pick<CampaignProduct, "campaignId" | "rows">): Promise<CampaignProduct[]> {
+  const products = await campaignProductsOf(rows.product);
+  return products.filter((other) => other.campaignId !== campaignId);
+}
+
+export async function unwrittenCustomer(
+  product: CampaignProduct,
+): Promise<Partial<Pick<CampaignProduct, "icp" | "offer">>> {
+  const isShared = (await otherCampaignsOf(product)).length > 0;
+  return { offer: "", ...(isShared ? {} : { icp: "" }) };
+}
+
 function seenRows(
   { campaign, product }: CampaignProduct["rows"],
   checksVersion: boolean,
@@ -98,7 +131,8 @@ function seenRows(
   return { campaign: seen(campaign), product: seen(product) };
 }
 
-export async function updateCampaignProduct(
+async function saveRows(
+  method: "saveProgress" | "updateIfUnchanged",
   { rows }: Pick<CampaignProduct, "rows">,
   changes: CampaignProductUpdate,
   { checksVersion = false }: SaveOptions = {},
@@ -106,10 +140,11 @@ export async function updateCampaignProduct(
   const { facts, settings } = splitSettings(changes);
   const seen = seenRows(rows, checksVersion);
   const hasNewSettings = hasChanges(settings);
+  const isProgress = method === "saveProgress";
   const isSettingUp = rows.product.status === "building" || isOnboarding(rows.product);
 
   const campaign = hasNewSettings
-    ? await repositories.campaign.updateIfUnchanged(rows.campaign, settings, {
+    ? await repositories.campaign[method](rows.campaign, settings, {
         product: seen.product,
         version: seen.campaign.version,
       })
@@ -119,12 +154,14 @@ export async function updateCampaignProduct(
     return null;
   }
 
-  if (hasNewSettings && !hasChanges(facts) && !isSettingUp) {
+  if (!hasChanges(facts) && (isProgress || (hasNewSettings && !isSettingUp))) {
     return productOfCampaign(rows.product, campaign);
   }
 
-  const product = await repositories.product.updateIfUnchanged(rows.product, facts, {
-    campaign: hasNewSettings ? campaign : seen.campaign,
+  const { id, updatedAt, version } = campaign;
+  const saved = { id, updatedAt, version: isProgress ? undefined : version };
+  const product = await repositories.product[method](rows.product, facts, {
+    campaign: hasNewSettings ? saved : seen.campaign,
     version: seen.product.version,
   });
 
@@ -139,34 +176,18 @@ export async function updateCampaignProduct(
   return null;
 }
 
-export async function saveCampaignProgress(
-  { rows }: Pick<CampaignProduct, "rows">,
+export async function updateCampaignProduct(
+  seen: Pick<CampaignProduct, "rows">,
   changes: CampaignProductUpdate,
-  { checksVersion = false }: SaveOptions = {},
-): Promise<boolean> {
-  const { facts, settings } = splitSettings(changes);
-  const seen = seenRows(rows, checksVersion);
-  const hasNewSettings = hasChanges(settings);
+  options?: SaveOptions,
+): Promise<CampaignProduct | null> {
+  return saveRows("updateIfUnchanged", seen, changes, options);
+}
 
-  const campaign = hasNewSettings
-    ? await repositories.campaign.saveProgress(rows.campaign, settings, {
-        product: seen.product,
-        version: seen.campaign.version,
-      })
-    : rows.campaign;
-
-  if (campaign === null || !hasChanges(facts)) {
-    return campaign !== null;
-  }
-
-  const isStored = await repositories.product.saveProgress(rows.product, facts, {
-    campaign: hasNewSettings ? { id: campaign.id, updatedAt: campaign.updatedAt } : seen.campaign,
-    version: seen.product.version,
-  });
-
-  if (!isStored && hasNewSettings) {
-    await repositories.campaign.undo(campaign, settings, rows.campaign);
-  }
-
-  return isStored;
+export async function saveCampaignProgress(
+  seen: Pick<CampaignProduct, "rows">,
+  changes: CampaignProductUpdate,
+  options?: SaveOptions,
+): Promise<CampaignProduct | null> {
+  return saveRows("saveProgress", seen, changes, options);
 }

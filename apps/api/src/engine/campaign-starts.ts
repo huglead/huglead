@@ -1,0 +1,51 @@
+import { type CampaignProduct, repositories } from "@huglead/db";
+import { claimPlaces } from "../lib/claim-places.js";
+import { claimOnce } from "../lib/claims.js";
+import { campaignIdsOf } from "./campaign-product.js";
+import { engineConstants } from "./constants.js";
+import { enqueue } from "./enqueue.js";
+import { reportFailure } from "./report-failure.js";
+import { needsStart } from "./targeting/was-started.js";
+
+const { againAfterMs, dailyPlaces, oldPlanAfterMs, unchangedForMs } =
+  engineConstants.campaignStarts;
+
+export async function sendCampaignStart(
+  campaign: Pick<CampaignProduct, "campaignId" | "id">,
+): Promise<void> {
+  await enqueue({
+    type: "campaign.start",
+    ...campaignIdsOf(campaign),
+    startedAt: new Date().toISOString(),
+  });
+}
+
+async function mayStartAgain(campaignId: string): Promise<boolean> {
+  const key = `engine:campaign-restart:${campaignId}`;
+
+  return (
+    (await claimOnce(key, againAfterMs)) &&
+    (await claimPlaces([{ ...dailyPlaces, key }], { id: campaignId })) !== null
+  );
+}
+
+async function sendAgainIfOwed(product: CampaignProduct): Promise<void> {
+  if ((await needsStart(product)) && (await mayStartAgain(product.campaignId))) {
+    await sendCampaignStart(product);
+  }
+}
+
+export async function sendOwedCampaignStarts(now: Date = new Date()): Promise<void> {
+  const campaigns = await repositories.campaign.listPayingWithoutOldPlan({
+    plannedBefore: new Date(now.getTime() - oldPlanAfterMs),
+    unchangedSince: new Date(now.getTime() - unchangedForMs),
+  });
+
+  await Promise.all(
+    campaigns.map((product) =>
+      reportFailure("engine_campaign_start", async () => sendAgainIfOwed(product), {
+        ...campaignIdsOf(product),
+      }),
+    ),
+  );
+}

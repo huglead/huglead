@@ -509,7 +509,9 @@ describe("a job the budget stops, on D1 (integration)", () => {
       await reserveCost({ maxCostMicros, operation: "posts", provider: "treg" });
     };
     const message: EngineMessage =
-      type === "signals.grade" ? { type, productId, signalIds: ["s_1"] } : { type, productId };
+      type === "signals.grade"
+        ? { type, productId, campaignId: productId, signalIds: ["s_1"] }
+        : { type, productId };
     outcomes.clear();
     await consumeEngineBatch(batchOf(delivery("job", message, attempts)), {
       "profile.build": spend,
@@ -572,7 +574,14 @@ describe("a job the budget stops, on D1 (integration)", () => {
     };
 
     await consumeEngineBatch(
-      batchOf(delivery("ended", { type: "signals.grade", productId, signalIds: ["s_1"] })),
+      batchOf(
+        delivery("ended", {
+          type: "signals.grade",
+          productId,
+          campaignId: productId,
+          signalIds: ["s_1"],
+        }),
+      ),
       { "signals.grade": endAndSpend },
     );
 

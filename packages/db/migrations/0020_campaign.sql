@@ -81,3 +81,6 @@ CREATE UNIQUE INDEX "product_query_campaignId_queryId_key" ON "product_query"("c
 
 -- CreateIndex
 CREATE UNIQUE INDEX "signal_grade_campaignId_signalId_key" ON "signal_grade"("campaignId", "signalId");
+
+-- CreateIndex
+CREATE INDEX "signal_grade_productId_signalId_idx" ON "signal_grade"("productId", "signalId");

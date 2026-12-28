@@ -346,7 +346,7 @@ describe("planning searches on D1 (integration)", () => {
 
     await expect(watchedPhrases("web")).resolves.toEqual(news);
     expect(sentJobs.filter(({ type }) => type === "events.plan")).toEqual(
-      Array.from({ length: jobs }, () => ({ type: "events.plan", productId: id })),
+      Array.from({ length: jobs }, () => ({ type: "events.plan", productId: id, campaignId: id })),
     );
   });
 

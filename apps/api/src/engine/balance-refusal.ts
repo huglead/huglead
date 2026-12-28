@@ -10,6 +10,7 @@ export const BALANCE_RETRY_MS = time.FIFTEEN_MINUTES;
 const REPORT_EVERY_MS = 6 * time.ONE_HOUR;
 
 const SENT_AGAIN: ReadonlySet<EngineMessage["type"]> = new Set([
+  "campaign.start",
   "events.plan",
   "searches.extend",
   "searches.replan",
@@ -39,11 +40,11 @@ export async function reportEmptyBalance({ code, provider, status }: VendorError
 }
 
 export async function sendAgainLater(job: EngineMessage): Promise<void> {
-  if (!SENT_AGAIN.has(job.type) || !("productId" in job)) {
+  if (!SENT_AGAIN.has(job.type) || !("campaignId" in job)) {
     return;
   }
 
-  const claimKey = `engine:sent-again:${job.type}:${job.productId}`;
+  const claimKey = `engine:sent-again:${job.type}:${job.campaignId}`;
 
   if (await claimOnce(claimKey, BALANCE_RETRY_MS - time.ONE_MINUTE)) {
     await enqueue(job, { delaySeconds: BALANCE_RETRY_MS / time.ONE_SECOND });

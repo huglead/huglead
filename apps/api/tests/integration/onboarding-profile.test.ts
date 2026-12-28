@@ -666,6 +666,24 @@ describe("POST /api/organizations/{organizationId}/product/customer (integration
     });
   });
 
+  it("keeps the stored customer when the owner goes on by hand just before the last write", async () => {
+    await seedProduct({ ...UNWRITTEN, painPoints: [], url: null });
+    answerModel(acmeProfile);
+    answerBrands({ "rival.example": {} });
+    const jobs = await startCustomer();
+    whileNextProductIsChanged(() => startByHand());
+
+    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
+
+    await expect(readProduct()).resolves.toMatchObject({
+      ...WRITTEN_TARGETS,
+      idealCustomer: acmeProfile.ideal_customer,
+      keywords: [],
+      offer: acmeProfile.offer,
+      status: "ready",
+    });
+  });
+
   it("renews only the offer, the customer and the ideas after a changed description", async () => {
     await seedProduct({
       ...TARGETING,

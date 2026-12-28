@@ -55,11 +55,11 @@ async function bringBackSearch(
   { topSignalId }: LeadWithContext,
   now: Date,
 ): Promise<void> {
-  const { campaignId, id: productId } = product;
+  const { campaignId } = product;
   const queryId =
     topSignalId === null
       ? null
-      : await repositories.signalGrade.findQueryId(productId, topSignalId);
+      : await repositories.signalGrade.findQueryId(campaignId, topSignalId);
   const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
   const dropped = subscriptions.find((subscription) => subscription.queryId === queryId);
 
@@ -76,7 +76,7 @@ async function bringBackSearch(
 
   if (
     isStillRejected ||
-    !(await wasDroppedForRejections({ droppedAt, productId, queryId: query.id }))
+    !(await wasDroppedForRejections({ campaignId, droppedAt, queryId: query.id }))
   ) {
     return;
   }
@@ -106,17 +106,21 @@ export async function rejectionChangedJob(
 ): Promise<UnfinishedJob | undefined> {
   const now = new Date();
   const lead = await repositories.lead.findById(message.leadId);
-  const product = lead === null ? null : await findProductAfterWait(lead.productId, message);
+  const product = lead === null ? null : await findProductAfterWait(lead, message);
 
   if (product === "waiting") {
     return product;
   }
 
-  if (lead === null || product === null) {
+  if (lead === null || product === null || product.status === "paused") {
     return undefined;
   }
 
-  await raiseScores(product, await learnFrom(product, await decidedLeadsOf(product.id)), now);
+  await raiseScores(
+    product,
+    await learnFrom(product, await decidedLeadsOf(product.campaignId)),
+    now,
+  );
   await bringBackSearch(product, lead, now);
   return undefined;
 }

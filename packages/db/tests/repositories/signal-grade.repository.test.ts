@@ -9,6 +9,7 @@ import {
   seedSignal,
   seedSubscription,
 } from "../helpers/d1-fixtures.js";
+import { readPlans } from "../helpers/query-plan.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
@@ -39,6 +40,12 @@ async function subscribe(
   await d1.client.productQuery.create({
     data: { campaignId: productId, productId, organizationId, queryId: "q_1" },
   });
+}
+
+async function subscribeSecondCampaign(): Promise<void> {
+  const owner = { organizationId: "t_1", productId: "p_1" };
+  await d1.client.campaign.create({ data: { ...owner, id: "c_2", name: "Second" } });
+  await d1.client.productQuery.create({ data: { ...owner, campaignId: "c_2", queryId: "q_1" } });
 }
 
 async function seedLinkedSignals(ids: readonly string[]): Promise<void> {
@@ -90,14 +97,14 @@ describe("SignalGradeRepository.createPending on D1", () => {
     });
   });
 
-  it("narrows to one product, the given signals and those posted recently enough", async () => {
+  it("narrows to one campaign, the given signals and those posted recently enough", async () => {
     await subscribe("p_1", "t_1");
     await subscribe("p_2", "t_2");
     await seedLinkedSignals(["s_1", "s_2"]);
     await seedSignal(d1.client, "s_old", { postedAt: new Date("2026-05-31T23:59:59.999Z") });
     await d1.client.querySignal.create({ data: { queryId: "q_1", signalId: "s_old" } });
 
-    await grades().createPending({ ...PENDING, productId: "p_1" });
+    await grades().createPending({ ...PENDING, campaignId: "p_1" });
     await expect(gradedPairs()).resolves.toEqual(["p_1 s_1", "p_1 s_2"]);
 
     await grades().createPending({ ...PENDING, signalIds: ["s_2"] });
@@ -127,7 +134,7 @@ describe("SignalGradeRepository.createPending on D1", () => {
 });
 
 describe("SignalGradeRepository on D1", () => {
-  it("lists what was never queued, for the query or for one of its products", async () => {
+  it("lists what was never queued, for the query or for one of its campaigns", async () => {
     await subscribe("p_1", "t_1");
     await subscribe("p_2", "t_2");
     await seedLinkedSignals(["s_1", "s_2"]);
@@ -141,16 +148,18 @@ describe("SignalGradeRepository on D1", () => {
       unqueued.map(({ productId, signalId }) => `${productId} ${signalId}`).toSorted(),
     ).toEqual(["p_1 s_2", "p_2 s_1", "p_2 s_2"]);
     await expect(
-      grades().listUnqueued({ limit: 10, productId: "p_1", queryId: "q_1" }),
-    ).resolves.toEqual([{ id: await gradeId("p_1", "s_2"), productId: "p_1", signalId: "s_2" }]);
+      grades().listUnqueued({ campaignId: "p_1", limit: 10, queryId: "q_1" }),
+    ).resolves.toEqual([
+      { campaignId: "p_1", id: await gradeId("p_1", "s_2"), productId: "p_1", signalId: "s_2" },
+    ]);
   });
 
   it("lists one product's unsent grades before the next one's, even when they are newer", async () => {
     await subscribe("p_1", "t_1");
     await subscribe("p_2", "t_2");
     await seedLinkedSignals(["s_1", "s_2"]);
-    await grades().createPending({ ...PENDING, productId: "p_2" });
-    await grades().createPending({ ...PENDING, now: LATER, productId: "p_1" });
+    await grades().createPending({ ...PENDING, campaignId: "p_2" });
+    await grades().createPending({ ...PENDING, campaignId: "p_1", now: LATER });
 
     const unqueued = await grades().listUnqueued({ limit: 2, queryId: "q_1" });
 
@@ -219,7 +228,9 @@ describe("SignalGradeRepository on D1", () => {
       ...result,
       filterReason: null,
     });
-    await expect(grades().listUngraded("p_1", ["s_1", "s_2"])).resolves.toMatchObject([
+    await expect(
+      grades().listUngraded({ campaignId: "p_1", productId: "p_1" }, ["s_1", "s_2"]),
+    ).resolves.toMatchObject([
       { signalId: "s_2", signal: { id: "s_2", text: "Invented post s_2" } },
     ]);
   });
@@ -243,7 +254,12 @@ describe("SignalGradeRepository on D1", () => {
       await grades().complete(await gradeId(productId, signalId), { gradedAt: NOW, score });
     }
 
-    const wanted = { minScore: 70, productId: "p_1", signalIds: ["s_1", "s_2", "s_3", "s_4"] };
+    const wanted = {
+      campaignId: "p_1",
+      minScore: 70,
+      productId: "p_1",
+      signalIds: ["s_1", "s_2", "s_3", "s_4"],
+    };
     const unlinked = await grades().listUnlinked(wanted);
     expect(unlinked.map(({ score, signal }) => [signal.id, score]).toSorted()).toEqual([
       ["s_1", 70],
@@ -288,8 +304,8 @@ describe("SignalGradeRepository on D1", () => {
     const list = async (limit: number) =>
       grades().listWithoutLead({ gradedAfter: NOW, gradedBefore: LATER, limit, minScore: 70 });
     const [older, newer] = [
-      { id: await gradeId("p_2", "s_1"), productId: "p_2", signalId: "s_1" },
-      { id: await gradeId("p_1", "s_1"), productId: "p_1", signalId: "s_1" },
+      { campaignId: "p_2", id: await gradeId("p_2", "s_1"), productId: "p_2", signalId: "s_1" },
+      { campaignId: "p_1", id: await gradeId("p_1", "s_1"), productId: "p_1", signalId: "s_1" },
     ];
 
     await expect(list(10)).resolves.toEqual([older, newer]);
@@ -389,6 +405,80 @@ describe("SignalGradeRepository on D1", () => {
 
     await expect(grades().findQueryId("p_1", "s_1")).resolves.toBe("q_1");
     await expect(grades().findQueryId("p_2", "s_1")).resolves.toBeNull();
+  });
+
+  it("keeps the grades of two campaigns of one product apart", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribeSecondCampaign();
+    await seedLinkedSignals(["s_1", "s_2"]);
+    await grades().createPending({ ...PENDING, campaignId: "c_2" });
+    await expect(grades().findQueryId("p_1", "s_1")).resolves.toBeNull();
+    await expect(grades().findQueryId("c_2", "s_1")).resolves.toBe("q_1");
+
+    await grades().createPending(PENDING);
+    const listed = async (campaignId?: string) =>
+      (await grades().listUnqueued({ campaignId, limit: 10, queryId: "q_1" }))
+        .map((grade) => `${grade.campaignId} ${grade.productId} ${grade.signalId}`)
+        .toSorted();
+    await expect(listed("c_2")).resolves.toEqual(["c_2 p_1 s_1", "c_2 p_1 s_2"]);
+    await expect(listed()).resolves.toHaveLength(4);
+    await expect(
+      grades().listUngraded({ campaignId: "c_2", productId: "p_1" }, ["s_1"]),
+    ).resolves.toMatchObject([{ campaignId: "c_2" }]);
+
+    await grades().complete(await gradeId("c_2", "s_1"), { gradedAt: NOW, score: 90 });
+    const unlinked = async (campaignId: string) =>
+      grades().listUnlinked({
+        campaignId,
+        minScore: 70,
+        productId: "p_1",
+        signalIds: ["s_1", "s_2"],
+      });
+    await expect(unlinked("c_2")).resolves.toMatchObject([{ campaignId: "c_2", signalId: "s_1" }]);
+    await expect(unlinked("p_1")).resolves.toEqual([]);
+  });
+
+  it("counts a grade that names no campaign as one of the first campaign", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribeSecondCampaign();
+    await seedLinkedSignals(["s_1"]);
+    await d1.client.signalGrade.create({
+      data: { id: "g_1", organizationId: "t_1", productId: "p_1", queryId: "q_1", signalId: "s_1" },
+    });
+    const pending = { campaignId: "p_1", id: "g_1", productId: "p_1", signalId: "s_1" };
+    const lists = async (campaignId: string) => {
+      const unqueued = await grades().listUnqueued({ campaignId, limit: 10, queryId: "q_1" });
+      const ungraded = await grades().listUngraded({ campaignId, productId: "p_1" }, ["s_1"]);
+      return [
+        unqueued,
+        ungraded.map(({ id }) => id),
+        await grades().findQueryId(campaignId, "s_1"),
+      ];
+    };
+
+    await expect(lists("p_1")).resolves.toEqual([[pending], ["g_1"], "q_1"]);
+    await expect(lists("c_2")).resolves.toEqual([[], [], null]);
+
+    await grades().complete("g_1", { gradedAt: NOW, score: 90 });
+    const unlinked = async (campaignId: string) =>
+      grades().listUnlinked({ campaignId, minScore: 70, productId: "p_1", signalIds: ["s_1"] });
+    await expect(unlinked("p_1")).resolves.toMatchObject([{ id: "g_1" }]);
+    await expect(unlinked("c_2")).resolves.toEqual([]);
+  });
+
+  it("looks the grades of a few posts up by the post, not by what is still missing", async () => {
+    const signalIds = Array.from({ length: 20 }, (_, index) => `s_${String(index)}`);
+    const plans = await readPlans(d1, async () => {
+      const ids = { campaignId: "p_1", productId: "p_1" };
+      await grades().listUngraded(ids, signalIds);
+      await grades().listUnlinked({ ...ids, minScore: 70, signalIds });
+    });
+    const steps = plans.flat().filter((step) => step.includes("signal_grade"));
+
+    expect(steps.length).toBeGreaterThanOrEqual(2);
+    for (const step of steps) {
+      expect(step).toMatch(/^SEARCH .+signalId=\?/);
+    }
   });
 
   it("deletes old grades without a lead, but not the one behind a lead's best signal", async () => {

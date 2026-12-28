@@ -48,7 +48,7 @@ async function subscribeAdded(
 }
 
 async function dropTakenBack(product: CampaignProduct, message: TargetingMessage): Promise<void> {
-  const current = await findSettledProduct(product.id);
+  const current = await findSettledProduct(message);
 
   if (current !== null && current.updatedAt > product.updatedAt) {
     await dropOutdated(current, {
@@ -65,8 +65,8 @@ export async function applyTargetingJob(
   message: TargetingMessage,
   sources: SignalSources = signalSources,
 ): Promise<void> {
-  const { haveTargetsChanged, productId } = message;
-  const product = await findSettledProduct(productId);
+  const { campaignId, haveTargetsChanged, productId } = message;
+  const product = await findSettledProduct(message);
 
   if (product === null) {
     return;
@@ -77,8 +77,8 @@ export async function applyTargetingJob(
   await dropTakenBack(product, message);
 
   if (haveTargetsChanged) {
-    await enqueue({ type: "events.plan", productId });
+    await enqueue({ type: "events.plan", productId, campaignId });
   }
 
-  await bringBackLeads(productId);
+  await bringBackLeads(message);
 }

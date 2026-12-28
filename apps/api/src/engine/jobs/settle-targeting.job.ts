@@ -11,7 +11,7 @@ const { longestWaitMs } = engineConstants.targetingChanges;
 export async function settleTargetingJob(
   message: EngineMessageOf<"targeting.settle">,
 ): Promise<void> {
-  const product = await findCampaignProduct(message.productId);
+  const product = await findCampaignProduct(message.productId, message.campaignId);
   const waitMs = msUntilStill(product, message.startedAt, longestWaitMs);
 
   if (waitMs > 0) {

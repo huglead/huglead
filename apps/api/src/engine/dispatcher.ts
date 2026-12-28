@@ -19,7 +19,7 @@ interface RunClaim {
 
 async function waitsForChanges({ spec }: SignalQuery): Promise<boolean> {
   const isEventRead = spec.type === "people" || spec.type === "jobs";
-  return isEventRead && (await targetingSessionStart(spec.productId)) !== null;
+  return isEventRead && (await targetingSessionStart(spec.campaignId ?? spec.productId)) !== null;
 }
 
 async function claimRuns(

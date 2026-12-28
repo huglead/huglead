@@ -322,9 +322,14 @@ describe("a paid setup whose provider account is empty, on D1 (integration)", ()
 
   it("sends a refused step after setup again in fifteen minutes, once", async () => {
     const { id: productId } = await seedPaidSetup({ onboardingStep: null });
-    const job = { type: "events.plan", productId } as const;
+    const job = { type: "events.plan", productId, campaignId: productId } as const;
     const changedAt = new Date().toISOString();
-    const replan = { type: "searches.replan", productId, changedAt } as const;
+    const replan = {
+      type: "searches.replan",
+      productId,
+      campaignId: productId,
+      changedAt,
+    } as const;
     const refuse = async () => {
       const { VendorError } = await import("../../src/engine/vendor-error.js");
       throw new VendorError("refused", {

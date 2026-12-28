@@ -9,6 +9,7 @@ import { updateCampaignProduct } from "../campaign-product.js";
 import { competitorDomain, isSameSearch, queryFingerprint } from "../fingerprint.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
+import { holdOtherCampaigns } from "../targeting/send-change.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
 import { lookUpCompetitorPages, publicCompetitorDomain } from "./competitors.js";
 import { profileConstants } from "./constants.js";
@@ -153,9 +154,11 @@ async function storeCompetitors<T extends CompetitorChange>(
       return { change, product: current };
     }
 
+    await holdOtherCampaigns(current, { competitors });
     const stored = await updateCampaignProduct(current, { competitors });
 
     if (stored !== null) {
+      await holdOtherCampaigns(current, { competitors });
       return { change, product: stored };
     }
 

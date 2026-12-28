@@ -649,7 +649,7 @@ describe("LeadRepository reads on D1", () => {
     });
   });
 
-  it("pages through a product's leads of one status in the order of their ids", async () => {
+  it("pages through a campaign's leads of one status in the order of their ids", async () => {
     await seedPerson(d1.client, "ada", { name: "Ada Invented" });
     await seedOwnLead("l_b", { status: "hidden", personId: "ada", topSignalId: "s_1" });
     await seedOwnLead("l_a", { status: "hidden" });
@@ -661,7 +661,7 @@ describe("LeadRepository reads on D1", () => {
       { organizationId: "t_2", productId: "p_2" },
       { status: "hidden" },
     );
-    const hidden = { limit: 2, productId: "p_1", status: "hidden" } as const;
+    const hidden = { campaignId: "p_1", limit: 2, status: "hidden" } as const;
 
     const first = await leads().listNextByStatus({ ...hidden, afterId: "" });
 
@@ -763,7 +763,7 @@ describe("LeadRepository reads on D1", () => {
     await expect(leads().list({ ...page, skip: 3 })).resolves.toEqual([]);
   });
 
-  it("lists a product's latest outcomes, most recently decided first", async () => {
+  it("lists a campaign's latest outcomes, most recently decided first", async () => {
     await seedOwnLead("l_first", {
       status: "rejected",
       rejectionReason: "Too small",
@@ -787,8 +787,8 @@ describe("LeadRepository reads on D1", () => {
     );
 
     const recent = await leads().listRecentByStatus({
+      campaignId: "p_1",
       limit: 2,
-      productId: "p_1",
       statuses: ["rejected"],
     });
     const ids = await leads().listIdsByStatus("p_1", ["new", "rejected"]);
@@ -909,6 +909,27 @@ describe("LeadRepository reads on D1", () => {
     await seedLead(d1.client, "l_other", { organizationId: "t_2", productId: "p_2" });
 
     await expect(leads().countWithoutEngagement("p_1")).resolves.toBe(2);
+  });
+
+  it("reads the leads of one campaign, and those that name none for the first", async () => {
+    const campaign = { id: "c_2", name: "Second", organizationId: "t_1", productId: "p_1" };
+    await d1.client.campaign.create({ data: campaign });
+    await seedOwnLead("l_first");
+    await seedOwnLead("l_none", { campaignId: null });
+    await seedOwnLead("l_second", { campaignId: "c_2" });
+    const read = async (campaignId: string) => {
+      const next = { afterId: "", campaignId, limit: 10, status: "new" } as const;
+      const recent = { campaignId, limit: 10, statuses: ["new"] } as const;
+
+      return [
+        idsOf(await leads().listNextByStatus(next)),
+        idsOf(await leads().listRecentByStatus(recent)).toSorted(),
+        await leads().countWithoutEngagement(campaignId),
+      ];
+    };
+
+    await expect(read("p_1")).resolves.toEqual([["l_first", "l_none"], ["l_first", "l_none"], 2]);
+    await expect(read("c_2")).resolves.toEqual([["l_second"], ["l_second"], 1]);
   });
 });
 

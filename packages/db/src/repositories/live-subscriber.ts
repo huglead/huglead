@@ -1,4 +1,4 @@
-import { accessibleSubscriptionStatuses } from "@huglead/storage-values";
+import { accessibleSubscriptionStatuses, CampaignStatus } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 
 export const payingOrganization = {
@@ -9,6 +9,7 @@ export const payingOrganization = {
 export function liveSubscriber(previewEndsAfter: Date) {
   return {
     droppedAt: null,
+    campaign: { status: CampaignStatus.active },
     product: { status: { not: "paused" } },
     OR: [
       { organization: payingOrganization },
@@ -39,6 +40,7 @@ function subscriberSql(hasAccess: Prisma.Sql): Prisma.Sql {
     pq."droppedAt" IS NULL
     AND EXISTS (
       SELECT 1 FROM "product" p
+      JOIN "campaign" c ON c."id" = pq."campaignId" AND c."status" = 'active'
       JOIN "organization" o ON o."id" = pq."organizationId" AND o."deletedAt" IS NULL
       WHERE p."id" = pq."productId" AND p."status" <> 'paused' AND ${hasAccess}
     )

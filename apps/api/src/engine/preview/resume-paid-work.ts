@@ -8,15 +8,17 @@ import {
 import type { SetupRetryDto } from "@huglead/shared/dtos";
 import { claimPlaces, type PlaceLimit, releasePlaces } from "../../lib/claim-places.js";
 import {
+  campaignIdsOf,
   findFirstCampaignProduct,
+  otherCampaignsOf,
   productRowOf,
   updateCampaignProduct,
 } from "../campaign-product.js";
+import { sendCampaignStart } from "../campaign-starts.js";
+import { continueCampaign } from "../continue-campaign.js";
 import { enqueue, enqueueAll } from "../enqueue.js";
 import { profileConstants } from "../profile/constants.js";
-import { ownSearches } from "../profile/own-searches.js";
 import { reportFailure } from "../report-failure.js";
-import { sendMissedChanges } from "../targeting/missed-changes.js";
 import { rememberFollowed, settleWaitingChanges } from "../targeting/settle-targeting.js";
 import { previewConstants } from "./constants.js";
 import {
@@ -103,20 +105,19 @@ async function startFullBuild(
   return true;
 }
 
-async function continueWithLeads(product: CampaignProduct): Promise<void> {
+async function continueCampaigns(product: CampaignProduct): Promise<void> {
   try {
     await enqueueWaitingLeads(product.id);
-    const isPlanned = await settleWaitingChanges(product.id);
 
-    if (!isPlanned && product.trackedEvents !== null) {
-      await enqueue({ type: "events.plan", productId: product.id });
+    if (product.rows.campaign.status === "active") {
+      await continueCampaign(product, async () => settleWaitingChanges(campaignIdsOf(product)));
     }
 
-    if (ownSearches(product).length > 0) {
-      await enqueue({ type: "accounts.sync", productId: product.id });
+    for (const other of await otherCampaignsOf(product)) {
+      if (other.status === "ready") {
+        await sendCampaignStart(other);
+      }
     }
-
-    await sendMissedChanges(product, new Date());
   } catch (err) {
     await reportFailure(
       "engine_followed_targeting",
@@ -140,7 +141,7 @@ export async function resumePaidWork(organizationId: string): Promise<void> {
   if (owesBuild(product)) {
     await startFullBuild(product, product.onboardingStep ?? "payment");
   } else {
-    await continueWithLeads(product);
+    await continueCampaigns(product);
   }
 }
 

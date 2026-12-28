@@ -232,7 +232,13 @@ describe("from the analysis to the first payment, on D1 (integration)", () => {
       const asked = requests.length;
 
       await consumeEngineBatch(
-        batchOf(delivery("events", { type: "events.plan", productId: product.id })),
+        batchOf(
+          delivery("events", {
+            type: "events.plan",
+            productId: product.id,
+            campaignId: product.id,
+          }),
+        ),
       );
 
       expect(sentTypes()).toEqual(["query.poll"]);
@@ -246,7 +252,11 @@ describe("from the analysis to the first payment, on D1 (integration)", () => {
       });
 
       expect(sentJobs.filter(({ type }) => type === "events.plan")).toEqual(
-        Array.from({ length: jobs }, () => ({ type: "events.plan", productId: product.id })),
+        Array.from({ length: jobs }, () => ({
+          type: "events.plan",
+          productId: product.id,
+          campaignId: product.id,
+        })),
       );
     },
   );
@@ -586,7 +596,9 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     await resumePaidWork(product.organizationId);
 
-    expect(sentJobs).toEqual([{ type: "events.plan", productId: product.id }]);
+    expect(sentJobs).toEqual([
+      { type: "events.plan", productId: product.id, campaignId: product.id },
+    ]);
   });
 
   it.each([

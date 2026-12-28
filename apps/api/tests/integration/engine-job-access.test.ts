@@ -17,6 +17,7 @@ import {
 } from "../../src/engine/preview/unpaid-run.js";
 import { subscribeProduct, type SubscribeInput } from "../../src/engine/subscriptions.js";
 import { targetingOf } from "../../src/engine/targeting/targeting-change.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
@@ -34,6 +35,7 @@ type Ran = Partial<Record<EngineMessageType, UnpaidRun["kind"] | "paid">>;
 const { sources } = memorySource();
 const PAID: Ran = {
   "accounts.sync": "paid",
+  "campaign.start": "paid",
   "company.brand": "paid",
   "customer.write": "paid",
   "digest.send": "paid",
@@ -92,6 +94,7 @@ async function deliverEach(messages: readonly EngineMessage[]): Promise<Ran> {
 
   await consumeEngineBatch(batchOf(...messages.map((job) => delivery(job.type, job))), {
     "accounts.sync": load,
+    "campaign.start": load,
     "company.brand": load,
     "lead.contact": load,
     "customer.write": load,
@@ -114,8 +117,8 @@ async function deliverEach(messages: readonly EngineMessage[]): Promise<Ran> {
 }
 
 async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]> {
-  const { id: productId, organizationId } = product;
-  const { query } = await subscribeProduct(phraseQuery(product, `rival ${productId}`), new Date());
+  const { campaignId, id: productId, organizationId } = product;
+  const { query } = await subscribeProduct(phraseQuery(product, `rival ${campaignId}`), new Date());
   const { id: leadId } = await seedLead(product, { grade: { queryId: query.id } });
   const changedAt = product.updatedAt.toISOString();
   sentJobs.length = 0;
@@ -123,13 +126,15 @@ async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]> {
   return [
     { type: "profile.build", productId },
     { type: "customer.write", productId, startedAt: changedAt },
-    { type: "searches.extend", productId, round: 2, queryIds: [query.id] },
-    { type: "searches.replan", productId, changedAt },
-    { type: "events.plan", productId },
+    { type: "campaign.start", productId, campaignId, startedAt: changedAt },
+    { type: "searches.extend", productId, campaignId, round: 2, queryIds: [query.id] },
+    { type: "searches.replan", productId, campaignId, changedAt },
+    { type: "events.plan", productId, campaignId },
     { type: "accounts.sync", productId },
     {
       type: "targeting.apply",
       productId,
+      campaignId,
       changedAt,
       haveTargetsChanged: true,
       addedCompetitors: [],
@@ -137,10 +142,16 @@ async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]> {
       removedCompetitors: [],
       removedKeywords: [],
     },
-    { type: "targeting.settle", productId, startedAt: changedAt, before: targetingOf(product) },
+    {
+      type: "targeting.settle",
+      productId,
+      campaignId,
+      startedAt: changedAt,
+      before: targetingOf(product),
+    },
     { type: "query.poll", queryId: query.id },
     { type: "query.collect", queryId: query.id, externalRunId: "run-1" },
-    { type: "signals.grade", productId, signalIds: ["signal-1"] },
+    { type: "signals.grade", productId, campaignId, signalIds: ["signal-1"] },
     { type: "lead.enrich", leadId },
     { type: "lead.draft", leadId },
     { type: "lead.contact", leadId },
@@ -169,6 +180,35 @@ describe("the gate in front of every engine job, on D1 (integration)", () => {
         return product;
       },
       PAID,
+    ],
+    [
+      "everything for an active campaign next to a paused first one",
+      async () => {
+        const product = await seedUnpaid();
+        await subscribePaying(product.organizationId);
+        await prisma.campaign.update({ where: { id: product.id }, data: { status: "paused" } });
+        return addCampaign(product);
+      },
+      PAID,
+    ],
+    [
+      "nothing that searches, grades or plans for a paused campaign, only its leads and the company",
+      async () => {
+        const product = await seedUnpaid();
+        await subscribePaying(product.organizationId);
+        return addCampaign(product, { status: "paused" });
+      },
+      {
+        ...NOTHING,
+        "accounts.sync": "paid",
+        "company.brand": "paid",
+        "customer.write": "paid",
+        "lead.contact": "paid",
+        "lead.draft": "paid",
+        "lead.enrich": "paid",
+        "profile.build": "paid",
+        "rejection.changed": "paid",
+      },
     ],
     ["nothing for one that never paid", async () => seedUnpaid(), NOTHING],
     [
@@ -354,7 +394,7 @@ describe("the gate in front of every engine job, on D1 (integration)", () => {
     sentJobs.length = 0;
 
     await deliverEach([
-      { type: "signals.grade", productId: product.id, signalIds: ids },
+      { type: "signals.grade", productId: product.id, campaignId: product.id, signalIds: ids },
       { type: "query.poll", queryId: query.id },
     ]);
 

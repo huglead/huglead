@@ -9,27 +9,27 @@ type ReplanMessage = EngineMessageOf<"searches.replan">;
 
 const { dailyPlaces, expiresMs, missedForMs } = engineConstants.searchReplans;
 
-function sessionKey(productId: string): string {
-  return `engine:replan-session:${productId}`;
+function sessionKey(campaignId: string): string {
+  return `engine:replan-session:${campaignId}`;
 }
 
 function owedCustomerKey(productId: string): string {
   return `engine:owed-customer:${productId}`;
 }
 
-function plannedForKey({ id }: CampaignProduct): string {
-  return `engine:planned-for:${id}`;
+function plannedForKey({ campaignId }: CampaignProduct): string {
+  return `engine:planned-for:${campaignId}`;
 }
 
-async function rememberPlannedFor(product: CampaignProduct): Promise<void> {
+export async function rememberPlannedFor(product: CampaignProduct): Promise<void> {
   await claimOnce(plannedForKey(product), missedForMs, planInputsHash(product));
 }
 
 export async function startReplanSession(
-  { changedAt, productId }: ReplanMessage,
+  { campaignId, changedAt }: ReplanMessage,
   before: CampaignProduct,
 ): Promise<boolean> {
-  if (!(await claimOnce(sessionKey(productId), expiresMs, changedAt))) {
+  if (!(await claimOnce(sessionKey(campaignId), expiresMs, changedAt))) {
     return false;
   }
 
@@ -37,8 +37,8 @@ export async function startReplanSession(
   return true;
 }
 
-export async function endReplanSession(productId: string, startedBy?: string): Promise<void> {
-  await releaseClaim(sessionKey(productId), startedBy);
+export async function endReplanSession(campaignId: string, startedBy?: string): Promise<void> {
+  await releaseClaim(sessionKey(campaignId), startedBy);
 }
 
 export async function oweCustomer(productId: string, since: string): Promise<void> {
@@ -55,8 +55,8 @@ export async function settleCustomer(productId: string, owedSince?: string): Pro
   await releaseClaim(owedCustomerKey(productId), owedSince);
 }
 
-export async function takeReplanPlace({ changedAt, productId }: ReplanMessage): Promise<boolean> {
-  const places = await claimPlaces([{ ...dailyPlaces, key: `engine:replan:${productId}` }], {
+export async function takeReplanPlace({ campaignId, changedAt }: ReplanMessage): Promise<boolean> {
+  const places = await claimPlaces([{ ...dailyPlaces, key: `engine:replan:${campaignId}` }], {
     id: changedAt,
     reuseAfterMs: 0,
   });
@@ -66,6 +66,11 @@ export async function takeReplanPlace({ changedAt, productId }: ReplanMessage): 
 
 export async function isPlannedFor(product: CampaignProduct): Promise<boolean> {
   return (await readClaim(plannedForKey(product))) === planInputsHash(product);
+}
+
+export async function wasPlannedForOther(product: CampaignProduct): Promise<boolean> {
+  const plannedFor = await readClaim(plannedForKey(product));
+  return plannedFor !== null && plannedFor !== planInputsHash(product);
 }
 
 export async function markPlannedFor(product: CampaignProduct): Promise<void> {

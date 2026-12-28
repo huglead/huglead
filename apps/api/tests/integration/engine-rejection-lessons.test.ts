@@ -19,7 +19,7 @@ import { storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
 import { acmePlan, answerModel, modelInput } from "../helpers/engine-profile.js";
@@ -106,9 +106,9 @@ function answerByLabel(): GraderRequest[] {
   );
 }
 
-async function gradesOf({ id: productId }: Subscriber): Promise<Map<string, SignalGrade>> {
+async function gradesOf({ campaignId }: Subscriber): Promise<Map<string, SignalGrade>> {
   const grades = await prisma.signalGrade.findMany({
-    where: { productId, gradedAt: { not: null } },
+    where: { campaignId, gradedAt: { not: null } },
     include: { signal: true },
   });
 
@@ -225,6 +225,26 @@ describe("learning from rejected leads on D1 (integration)", () => {
       [74, 66],
       [86, 78],
     ]);
+  });
+
+  it("lowers posts only in the campaign whose leads were rejected", async () => {
+    const second = await addCampaign(product);
+    await subscribe(second);
+    await rejectAll(wrong_role, ["Owner, Tidewaiter", "Shop owner"].map(withRole), second);
+
+    answerByLabel();
+    await gradeAll(labelledSignals);
+
+    const [lowered, kept] = [await scoresOf(second), await scoresOf(product)];
+    const owners = labelledSignals.filter(({ authorHeadline }) =>
+      /\bowner\b/i.test(authorHeadline ?? ""),
+    );
+    expect(Object.keys(kept)).toHaveLength(labelledSignals.length);
+    expect(
+      Object.keys(kept)
+        .filter((id) => lowered[id] !== kept[id])
+        .toSorted(),
+    ).toEqual(owners.map(({ externalId }) => externalId).toSorted());
   });
 
   it.each([

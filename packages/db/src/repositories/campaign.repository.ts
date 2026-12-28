@@ -1,9 +1,14 @@
 import type { BuyingEvent } from "@huglead/storage-values";
-import { BuyingEventSchema, CampaignStatus, ProductStatus } from "@huglead/storage-values";
+import {
+  BuyingEventSchema,
+  CampaignStatus,
+  ProductQueryOrigin,
+  ProductStatus,
+} from "@huglead/storage-values";
 import type { Campaign as CampaignRow } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { decodeJsonColumn, decodeStringList } from "../d1-columns.js";
+import { decodeJsonColumn, decodeSentLists, decodeStringList } from "../d1-columns.js";
 import { payingOrganization } from "./live-subscriber.js";
 import { columnsOfCampaign, type Product, toProduct } from "./product.repository.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
@@ -76,17 +81,10 @@ function toCampaign(row: CampaignRow): Campaign {
 
 function toUpdateData(data: CampaignUpdate): Prisma.CampaignUncheckedUpdateManyInput {
   const { trackedEvents } = data;
-  const lists: Partial<Record<StringListColumn, string[]>> = {};
-
-  for (const column of stringListColumns) {
-    if (data[column] !== undefined) {
-      lists[column] = decodeListColumn(column, data[column]);
-    }
-  }
 
   return {
     ...data,
-    ...lists,
+    ...decodeSentLists(stringListColumns, data, decodeListColumn),
     trackedEvents: trackedEvents === null ? Prisma.DbNull : trackedEvents,
     ...(isNewVersion(data, columnsOutsideVersion) ? { version: { increment: 1 } } : {}),
   };
@@ -123,6 +121,11 @@ interface CampaignConditions {
 
 interface ProgressConditions extends CampaignConditions {
   product: SeenRow;
+}
+
+interface WithoutOldPlanInput {
+  plannedBefore: Date;
+  unchangedSince: Date;
 }
 
 function valuesBefore(
@@ -186,17 +189,24 @@ export class CampaignRepository {
   public async listPayingWithChosenEvents(
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<CampaignProduct[]> {
-    const rows = await tx.campaign.findMany({
-      include: withProduct,
-      where: {
-        product: { organization: payingOrganization, status: ProductStatus.ready },
-        status: CampaignStatus.active,
-        trackedEvents: { not: Prisma.DbNull },
-      },
-    });
+    return this.listPaying({ trackedEvents: { not: Prisma.DbNull } }, {}, tx);
+  }
 
-    return rows.map(({ product, ...campaign }) =>
-      productOfCampaign(toProduct(product), toCampaign(campaign)),
+  public async listPayingWithoutOldPlan(
+    { plannedBefore, unchangedSince }: WithoutOldPlanInput,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<CampaignProduct[]> {
+    const isUnchanged = { updatedAt: { lte: unchangedSince } };
+
+    return this.listPaying(
+      {
+        ...isUnchanged,
+        queries: {
+          none: { createdAt: { lt: plannedBefore }, origin: { not: ProductQueryOrigin.keyword } },
+        },
+      },
+      { ...isUnchanged, onboardingStep: null, previewEndsAt: null },
+      tx,
     );
   }
 
@@ -256,6 +266,25 @@ export class CampaignRepository {
         version: isNewVersion(changed, columnsOutsideVersion) ? version - 1 : version,
       },
     });
+  }
+
+  private async listPaying(
+    where: Prisma.CampaignWhereInput,
+    ofProduct: Prisma.ProductWhereInput,
+    tx: CampaignRepositoryParams,
+  ): Promise<CampaignProduct[]> {
+    const rows = await tx.campaign.findMany({
+      include: withProduct,
+      where: {
+        ...where,
+        product: { ...ofProduct, organization: payingOrganization, status: ProductStatus.ready },
+        status: CampaignStatus.active,
+      },
+    });
+
+    return rows.map(({ product, ...campaign }) =>
+      productOfCampaign(toProduct(product), toCampaign(campaign)),
+    );
   }
 
   private async listOldestFirst(

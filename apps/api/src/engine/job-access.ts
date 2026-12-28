@@ -1,5 +1,5 @@
 import { type ProductAccess, repositories } from "@huglead/db";
-import { findCampaignProduct } from "./campaign-product.js";
+import { listCampaignProducts } from "./campaign-product.js";
 import type { EngineMessage } from "./messages.js";
 import { previewConstants, searchingPreviewEndsAfter } from "./preview/constants.js";
 import { inUnpaidRun, type UnpaidRun } from "./preview/unpaid-run.js";
@@ -90,7 +90,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
       return pollAccess(message.queryId, now);
     case "signals.grade":
       return leadSearchAccess(
-        await engineAccess.ofProduct(message.productId),
+        await engineAccess.ofActiveCampaign(message.campaignId),
         searchingPreviewEndsAfter(now),
       );
     case "lead.enrich":
@@ -101,11 +101,13 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "lead.contact":
     case "company.brand":
       return paidOnly(await engineAccess.ofLead(message.leadId));
+    case "campaign.start":
     case "searches.extend":
     case "searches.replan":
     case "events.plan":
-    case "accounts.sync":
     case "targeting.apply":
+      return paidOnly(await engineAccess.ofActiveCampaign(message.campaignId));
+    case "accounts.sync":
       return paidOnly(await engineAccess.ofProduct(message.productId));
     case "digest.send":
     case "targeting.settle":
@@ -115,8 +117,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
 
 export async function dropJob(message: EngineMessage, now: Date = new Date()): Promise<void> {
   if (message.type === "signals.grade") {
-    const { productId, signalIds } = message;
-    const ungraded = await repositories.signalGrade.listUngraded(productId, signalIds);
+    const ungraded = await repositories.signalGrade.listUngraded(message, message.signalIds);
     await repositories.signalGrade.release(ungraded.map(({ id }) => id));
   }
 
@@ -125,8 +126,9 @@ export async function dropJob(message: EngineMessage, now: Date = new Date()): P
   }
 
   if (message.type === "accounts.sync") {
-    const product = await findCampaignProduct(message.productId);
-    await (product === null ? undefined : dropRemovedAccounts(product));
+    for (const product of await listCampaignProducts(message.productId)) {
+      await dropRemovedAccounts(product);
+    }
   }
 
   if (message.type === "targeting.apply" || message.type === "searches.replan") {

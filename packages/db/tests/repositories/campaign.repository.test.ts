@@ -10,7 +10,12 @@ import {
   productOfCampaign,
 } from "../../src/repositories/campaign.repository.js";
 import { type Product, ProductRepository } from "../../src/repositories/product.repository.js";
-import { seedOrganization, seedProduct, seedSubscription } from "../helpers/d1-fixtures.js";
+import {
+  seedOrganization,
+  seedProduct,
+  seedQuery,
+  seedSubscription,
+} from "../helpers/d1-fixtures.js";
 import { readPlans } from "../helpers/query-plan.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
@@ -224,6 +229,84 @@ describe("CampaignRepository on D1", () => {
       ["p_chose_none", "p_chose_none"],
       ["p_chosen", "p_chosen"],
     ]);
+  });
+});
+
+describe("campaigns without an old search plan on D1", () => {
+  const SINCE = new Date("2026-06-02T00:00:00.000Z");
+  const EARLIER = new Date(SINCE.getTime() - 1);
+  const LATER = new Date(SINCE.getTime() + 1);
+  const PLANNED_BEFORE = new Date("2026-06-01T00:00:00.000Z");
+
+  it("are the active ones of set-up, paying products that nobody changed for a while", async () => {
+    const owner = { organizationId: "t_1", productId: "p_1", updatedAt: SINCE };
+    await seedSubscription(d1.client, "t_1");
+    await d1.client.product.update({
+      where: { id: "p_1" },
+      data: { status: "ready", updatedAt: SINCE },
+    });
+    await seedQuery(d1.client, "q_1");
+    const cases: Record<string, Partial<Prisma.CampaignUncheckedCreateInput>> = {
+      c_new: {},
+      c_changed: { updatedAt: LATER },
+      c_paused: { status: "paused" },
+      c_keywords_only: {
+        queries: {
+          create: { ...owner, createdAt: new Date(0), origin: "keyword", queryId: "q_1" },
+        },
+      },
+      c_partly_planned: {
+        queries: {
+          create: { ...owner, createdAt: PLANNED_BEFORE, origin: "planned", queryId: "q_1" },
+        },
+      },
+      c_planned: {
+        queries: {
+          create: {
+            ...owner,
+            createdAt: new Date(PLANNED_BEFORE.getTime() - 1),
+            droppedAt: SINCE,
+            origin: "planned",
+            queryId: "q_1",
+          },
+        },
+      },
+    };
+
+    for (const [id, data] of Object.entries(cases)) {
+      await seedSecondCampaign(id, { ...owner, ...data });
+    }
+
+    const list = async (unchangedSince = SINCE) =>
+      (
+        await campaigns().listPayingWithoutOldPlan({
+          plannedBefore: PLANNED_BEFORE,
+          unchangedSince,
+        })
+      )
+        .map(({ campaignId }) => campaignId)
+        .toSorted();
+    await expect(list()).resolves.toEqual(["c_keywords_only", "c_new", "c_partly_planned"]);
+    await expect(list(EARLIER)).resolves.toEqual([]);
+
+    const unfinished = [
+      { onboardingStep: "payment" },
+      { previewEndsAt: SINCE },
+      { status: "building" },
+      { updatedAt: LATER },
+    ] as const;
+
+    for (const data of unfinished) {
+      await d1.client.product.update({ where: { id: "p_1" }, data: { updatedAt: SINCE, ...data } });
+      await expect(list()).resolves.toEqual([]);
+      await d1.client.product.update({
+        where: { id: "p_1" },
+        data: { onboardingStep: null, previewEndsAt: null, status: "ready", updatedAt: SINCE },
+      });
+    }
+
+    await d1.client.organizationSubscription.updateMany({ data: { status: "canceled" } });
+    await expect(list()).resolves.toEqual([]);
   });
 });
 

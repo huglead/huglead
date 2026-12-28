@@ -25,8 +25,9 @@ interface TrackedProduct {
 
 type PlanMessage = EngineMessageOf<"events.plan">;
 
-async function findTracked({ events, productId }: PlanMessage): Promise<TrackedProduct | null> {
-  const product = await findSettledProduct(productId);
+async function findTracked(message: PlanMessage): Promise<TrackedProduct | null> {
+  const { events } = message;
+  const product = await findSettledProduct(message);
 
   if (product?.status !== "ready") {
     return null;
@@ -58,7 +59,7 @@ async function planAgainIfOutdated(
   queryIds: readonly string[],
   message: PlanMessage,
 ): Promise<void> {
-  const product = await findSettledProduct(message.productId);
+  const product = await findSettledProduct(message);
 
   if (product === null || haveSameTargets(product, planned)) {
     return;
@@ -121,7 +122,7 @@ export async function planEventsJob(
   message: PlanMessage,
   sources: SignalSources = signalSources,
 ): Promise<void> {
-  await runClaimed(`engine:plan-events:${message.productId}`, message, async () =>
+  await runClaimed(`engine:plan-events:${message.campaignId}`, message, async () =>
     matchSearches(message, sources),
   );
 }

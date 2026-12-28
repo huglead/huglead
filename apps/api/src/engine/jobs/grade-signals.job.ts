@@ -173,9 +173,9 @@ async function gradePosts(found: CampaignProduct, signalIds: readonly string[]):
   const { campaignId, id: productId } = found;
   const product = { ...found, ownPeople: await ownPeopleOf(found) };
 
-  const pending = await repositories.signalGrade.listUngraded(productId, signalIds);
+  const pending = await repositories.signalGrade.listUngraded({ campaignId, productId }, signalIds);
   const { filtered, passed } = await applyFreeFilters(product, pending, now);
-  const decided = await decidedLeadsOf(productId);
+  const decided = await decidedLeadsOf(campaignId);
   const learned = await learnFrom(product, decided);
   const context = { decided, learned, now, product };
   const [answer] = await Promise.allSettled([askGrader(context, passed)]);
@@ -206,8 +206,8 @@ async function gradePosts(found: CampaignProduct, signalIds: readonly string[]):
 export async function gradeSignalsJob(
   message: EngineMessageOf<"signals.grade">,
 ): Promise<UnfinishedJob | undefined> {
-  const { productId, signalIds, waitedFor } = message;
-  const product = await findProductAfterWait(productId, message);
+  const { campaignId, signalIds, waitedFor } = message;
+  const product = await findProductAfterWait(message, message);
 
   if (product === "waiting") {
     return product;
@@ -222,7 +222,7 @@ export async function gradeSignalsJob(
     return undefined;
   }
 
-  await runClaimed(`engine:grade:${hashOf([productId, signalIds])}`, message, async () =>
+  await runClaimed(`engine:grade:${hashOf([campaignId, signalIds])}`, message, async () =>
     gradePosts(product, signalIds),
   );
   return undefined;

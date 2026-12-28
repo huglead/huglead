@@ -1,5 +1,6 @@
 import { type CampaignProduct, type Prisma, prisma } from "@huglead/db";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 
 function splitColumns<T extends Prisma.ProductUncheckedUpdateInput>({
@@ -34,8 +35,8 @@ function splitColumns<T extends Prisma.ProductUncheckedUpdateInput>({
   };
 }
 
-export async function storedProduct(id: string): Promise<CampaignProduct> {
-  const product = await findCampaignProduct(id);
+export async function storedProduct(id: string, campaignId: string = id): Promise<CampaignProduct> {
+  const product = await findCampaignProduct(id, campaignId);
   assert.ok(product !== null);
 
   return product;
@@ -50,6 +51,25 @@ export async function createProduct(
   await prisma.campaign.update({ where: { id }, data: { ...settings, updatedAt } });
 
   return storedProduct(id);
+}
+
+export async function addCampaign(
+  { id: productId, organizationId }: Pick<CampaignProduct, "id" | "organizationId">,
+  data: Partial<Prisma.CampaignUncheckedCreateInput> = {},
+): Promise<CampaignProduct> {
+  const now = new Date();
+  const { id } = await prisma.campaign.create({
+    data: {
+      organizationId,
+      productId,
+      name: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      ...data,
+    },
+  });
+
+  return storedProduct(productId, id);
 }
 
 export async function changeProduct(

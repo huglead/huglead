@@ -1,4 +1,4 @@
-import { BuyingEvent } from "@huglead/db";
+import { BuyingEvent, type CampaignIds } from "@huglead/db";
 import { ProductSchema } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
@@ -8,6 +8,14 @@ export const MAX_SIGNALS_PER_GRADE = 20;
 const IdSchema = z.string().min(1);
 
 const WaitedForSchema = z.iso.datetime().optional();
+
+const campaignIds = { productId: IdSchema, campaignId: IdSchema.optional() };
+
+function withCampaign<T extends { campaignId?: string; productId: string }>(
+  message: T,
+): CampaignIds & Omit<T, "campaignId"> {
+  return { ...message, campaignId: message.campaignId ?? message.productId };
+}
 
 export const TargetingSchema = ProductSchema.pick({
   competitors: true,
@@ -33,48 +41,67 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     productId: IdSchema,
     startedAt: z.iso.datetime(),
   }),
-  z.object({
-    type: z.literal("searches.extend"),
-    productId: IdSchema,
-    round: z.int().min(2).max(profileConstants.searchRounds),
-    queryIds: z.array(IdSchema).min(1),
-    waitedFor: WaitedForSchema,
-  }),
-  z.object({
-    type: z.literal("searches.replan"),
-    productId: IdSchema,
-    changedAt: z.iso.datetime(),
-  }),
-  z.object({
-    type: z.literal("events.plan"),
-    productId: IdSchema,
-    events: z.array(z.enum(BuyingEvent)).min(1).optional(),
-  }),
+  z
+    .object({
+      type: z.literal("searches.extend"),
+      ...campaignIds,
+      round: z.int().min(2).max(profileConstants.searchRounds),
+      queryIds: z.array(IdSchema).min(1),
+      waitedFor: WaitedForSchema,
+    })
+    .transform(withCampaign),
+  z
+    .object({
+      type: z.literal("searches.replan"),
+      ...campaignIds,
+      changedAt: z.iso.datetime(),
+    })
+    .transform(withCampaign),
+  z
+    .object({
+      type: z.literal("events.plan"),
+      ...campaignIds,
+      events: z.array(z.enum(BuyingEvent)).min(1).optional(),
+    })
+    .transform(withCampaign),
+  z
+    .object({
+      type: z.literal("campaign.start"),
+      ...campaignIds,
+      startedAt: z.iso.datetime(),
+    })
+    .transform(withCampaign),
   z.object({ type: z.literal("accounts.sync"), productId: IdSchema }),
-  z.object({
-    type: z.literal("targeting.settle"),
-    productId: IdSchema,
-    startedAt: z.iso.datetime(),
-    before: TargetingSchema,
-  }),
-  z.object({
-    type: z.literal("targeting.apply"),
-    productId: IdSchema,
-    changedAt: z.iso.datetime(),
-    addedCompetitors: z.array(z.string()),
-    addedKeywords: z.array(z.string()),
-    haveTargetsChanged: z.boolean(),
-    removedCompetitors: z.array(z.string()),
-    removedKeywords: z.array(z.string()),
-  }),
+  z
+    .object({
+      type: z.literal("targeting.settle"),
+      ...campaignIds,
+      startedAt: z.iso.datetime(),
+      before: TargetingSchema,
+    })
+    .transform(withCampaign),
+  z
+    .object({
+      type: z.literal("targeting.apply"),
+      ...campaignIds,
+      changedAt: z.iso.datetime(),
+      addedCompetitors: z.array(z.string()),
+      addedKeywords: z.array(z.string()),
+      haveTargetsChanged: z.boolean(),
+      removedCompetitors: z.array(z.string()),
+      removedKeywords: z.array(z.string()),
+    })
+    .transform(withCampaign),
   z.object({ type: z.literal("query.poll"), queryId: IdSchema }),
   z.object({ type: z.literal("query.collect"), queryId: IdSchema, externalRunId: IdSchema }),
-  z.object({
-    type: z.literal("signals.grade"),
-    productId: IdSchema,
-    signalIds: z.array(IdSchema).min(1).max(MAX_SIGNALS_PER_GRADE),
-    waitedFor: WaitedForSchema,
-  }),
+  z
+    .object({
+      type: z.literal("signals.grade"),
+      ...campaignIds,
+      signalIds: z.array(IdSchema).min(1).max(MAX_SIGNALS_PER_GRADE),
+      waitedFor: WaitedForSchema,
+    })
+    .transform(withCampaign),
   z.object({
     type: z.literal("lead.enrich"),
     leadId: IdSchema,

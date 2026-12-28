@@ -63,6 +63,21 @@ describe("EngineAccessRepository on D1", () => {
     });
   });
 
+  it("says what a campaign may spend on, only while it is active", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedSubscription(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1");
+    const campaign = { name: "Second", organizationId: "t_1", productId: "p_1" };
+    await d1.client.campaign.create({ data: { ...campaign, id: "c_2" } });
+    await d1.client.campaign.update({ where: { id: "p_1" }, data: { status: "paused" } });
+
+    await expect(access().ofActiveCampaign("c_2")).resolves.toEqual(
+      await access().ofProduct("p_1"),
+    );
+    await expect(access().ofActiveCampaign("p_1")).resolves.toBeNull();
+    await expect(access().ofActiveCampaign("c_none")).resolves.toBeNull();
+  });
+
   it("knows no product, lead or subscriber of a deleted organization", async () => {
     await seedOrganization(d1.client, "t_1", { deletedAt: NOW });
     await seedSubscription(d1.client, "t_1");
@@ -74,6 +89,7 @@ describe("EngineAccessRepository on D1", () => {
     });
 
     await expect(access().ofProduct("p_1")).resolves.toBeNull();
+    await expect(access().ofActiveCampaign("p_1")).resolves.toBeNull();
     await expect(access().ofLead("l_1")).resolves.toBeNull();
     await expect(access().ofLead("l_unknown")).resolves.toBeNull();
     await expect(access().ofQuery({ previewEndsAfter: NOW, queryId: "q_1" })).resolves.toEqual([]);
@@ -118,6 +134,8 @@ describe("EngineAccessRepository on D1", () => {
     await subscribe("never", {});
     await subscribe("dropped", { previewEndsAt: LATER }, NOW);
     await subscribe("paused", { previewEndsAt: LATER, status: "paused" });
+    await subscribe("resting", { previewEndsAt: LATER });
+    await d1.client.campaign.update({ where: { id: "p_resting" }, data: { status: "paused" } });
     await subscribe("lapsed", { previewEndsAt: LATER });
     await seedSubscription(d1.client, "t_lapsed", { status: "canceled" });
     await subscribe("paying", {});

@@ -1,4 +1,10 @@
-import { type CampaignProduct, LeadStatus, type LeadWithContext, repositories } from "@huglead/db";
+import {
+  type CampaignIds,
+  type CampaignProduct,
+  LeadStatus,
+  type LeadWithContext,
+  repositories,
+} from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
 import { companiesOf } from "../enrichment/company.js";
 import { isMismatch, isOwnEmployee } from "./mismatch.js";
@@ -23,7 +29,7 @@ async function mismatchesOf(
 }
 
 async function isMismatchNow(lead: LeadWithContext): Promise<boolean> {
-  const product = await findSettledProduct(lead.productId);
+  const product = await findSettledProduct(lead);
   return product !== null && (await mismatchesOf([lead], product)).size > 0;
 }
 
@@ -68,18 +74,18 @@ export async function releaseHiddenLeads(productId: string): Promise<void> {
   await repositories.lead.moveStatus(leadIds, { from: hidden, to: waiting });
 }
 
-export async function bringBackLeads(productId: string): Promise<void> {
+export async function bringBackLeads(ids: CampaignIds): Promise<void> {
   let leads: LeadWithContext[];
   let afterId = "";
 
   do {
     leads = await repositories.lead.listNextByStatus({
       afterId,
+      campaignId: ids.campaignId,
       limit: LEADS_PER_CHECK,
-      productId,
       status: LeadStatus.hidden,
     });
-    const product = await findSettledProduct(productId);
+    const product = await findSettledProduct(ids);
 
     if (product === null) {
       return;

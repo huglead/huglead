@@ -78,7 +78,7 @@ export async function subscribeProduct(
 ): Promise<Subscription> {
   const search: QueryDescription = { kind, source, spec };
   const { created, query: found } = await findOrCreateQuery(search, now);
-  const target = { now, productId: product.id, queryId: found.id };
+  const target = { campaignId: product.campaignId, now, queryId: found.id };
   const isCompetitor = watchedCompetitor({ query: search }) !== null;
 
   if (isCompetitor) {
@@ -87,7 +87,7 @@ export async function subscribeProduct(
 
   const subscribed = await repositories.productQuery.subscribe({
     ...target,
-    campaignId: product.campaignId,
+    productId: product.id,
     origin: isCompetitor ? "competitor" : origin,
     organizationId: product.organizationId,
   });

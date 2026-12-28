@@ -385,7 +385,12 @@ describe("grading signals on D1 (integration)", () => {
     await prisma.product.update({ where: { id: product.id }, data: { status: "paused" } });
 
     await deliverGradeJobs();
-    await enqueue({ type: "signals.grade", productId: "gone", signalIds: ["signal-1"] });
+    await enqueue({
+      type: "signals.grade",
+      productId: "gone",
+      campaignId: "gone",
+      signalIds: ["signal-1"],
+    });
     await deliverGradeJobs();
 
     expect([...outcomes.values()]).toEqual(["acknowledged", "acknowledged"]);

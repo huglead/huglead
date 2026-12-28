@@ -175,6 +175,5 @@ export async function storeProfile(
     return updateCampaignProduct(product, changes);
   }
 
-  const isStored = await saveCampaignProgress(product, changes);
-  return isStored ? { ...product, ...changes } : null;
+  return saveCampaignProgress(product, changes);
 }

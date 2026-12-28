@@ -520,7 +520,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
       trackedEvents: ["job_change", "decision_maker", "job_opening"],
     });
 
-    await deliverJobs([{ type: "events.plan", productId: product.id }]);
+    await deliverJobs([{ type: "events.plan", productId: product.id, campaignId: product.id }]);
 
     const filters = {
       companySizes: ["51_200", "10001"],
@@ -550,7 +550,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
   it("asks the vendor for exactly that", async () => {
     answerEvents();
     const product = await customer({ ...TARGETS, trackedEvents: ["job_change"] });
-    await deliverJobs([{ type: "events.plan", productId: product.id }]);
+    await deliverJobs([{ type: "events.plan", productId: product.id, campaignId: product.id }]);
     const bodies: unknown[] = [];
     routeFetch(PEOPLE_URL, async (request) => {
       bodies.push(await request.json());
@@ -586,7 +586,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
       trackedEvents: ["job_change"],
     });
 
-    await deliverJobs([{ type: "events.plan", productId: product.id }]);
+    await deliverJobs([{ type: "events.plan", productId: product.id, campaignId: product.id }]);
 
     expect((await searchesOf(product)).map(({ query: { spec } }) => spec)).toMatchObject([
       { industries: [], titles: ["buyer"], companySizes: ["1_10"], locations: ["Portugal"] },
@@ -599,7 +599,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
       await change(product, { targetTitles: ["Store owner"] });
       return completion(EVENT_PLAN, { total_tokens: 900, cost: 0.1 });
     });
-    const message = { type: "events.plan", productId: product.id } as const;
+    const message = { type: "events.plan", productId: product.id, campaignId: product.id } as const;
 
     await deliverJobs([message]);
 
@@ -618,7 +618,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
       return completion(EVENT_PLAN, { total_tokens: 900, cost: 0.1 });
     });
 
-    await deliverJobs([{ type: "events.plan", productId: product.id }]);
+    await deliverJobs([{ type: "events.plan", productId: product.id, campaignId: product.id }]);
 
     await expect(searchesOf(product)).resolves.toEqual([]);
     expect(sentJobs).toEqual([]);
@@ -632,7 +632,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
       await change(product, { targetTitles: ["Store owner"] });
       return subscribe(...input);
     });
-    const message = { type: "events.plan", productId: product.id } as const;
+    const message = { type: "events.plan", productId: product.id, campaignId: product.id } as const;
 
     await deliverJobs([message]);
 
@@ -678,7 +678,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     assert.ok(search !== undefined);
     const { queryId } = search;
     const droppedAt = new Date();
-    await rememberRejected({ droppedAt, productId: product.id, queryId });
+    await rememberRejected({ campaignId: product.campaignId, droppedAt, queryId });
     await repositories.productQuery.drop({
       campaignId: product.campaignId,
       now: droppedAt,
@@ -917,7 +917,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
       ...TARGETS,
       trackedEvents: ["job_change", "funding"],
     });
-    await deliverJobs([{ type: "events.plan", productId: product.id }]);
+    await deliverJobs([{ type: "events.plan", productId: product.id, campaignId: product.id }]);
     await subscribedAMinuteAgo();
     const before = await searchesOf(product);
     const lead = { messages: {}, organizationId: product.organizationId, topScore: 80 };
@@ -938,7 +938,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     await saveAndApply(product, { targetTitles: ["Store owner"] });
 
     expect(sentJobs.filter(({ type }) => type !== "query.poll")).toEqual([
-      { type: "events.plan", productId: product.id },
+      { type: "events.plan", productId: product.id, campaignId: product.id },
     ]);
     await expect(phrasesOf(product)).resolves.toEqual({
       reddit: ["assistant phrase", "planned phrase"],

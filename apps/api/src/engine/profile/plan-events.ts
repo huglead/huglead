@@ -1,4 +1,4 @@
-import { BuyingEvent, type CampaignProduct } from "@huglead/db";
+import { BuyingEvent, type CampaignIds, type CampaignProduct } from "@huglead/db";
 import * as z from "zod";
 import { type QueryDescription, textTerms } from "../fingerprint.js";
 import { targetLists } from "../targeting/targets.js";
@@ -93,8 +93,14 @@ function locationsOf({ targetLocations }: CampaignProduct, { locations }: EventP
     : cleanFilters(locations, MAX_LOCATIONS);
 }
 
+function readerOf({ campaignId, id: productId }: CampaignProduct): Partial<CampaignIds> & {
+  productId: string;
+} {
+  return campaignId === productId ? { productId } : { productId, campaignId };
+}
+
 function peopleSearches(product: CampaignProduct, plan: EventPlan) {
-  const { id, targetCompanySizes, targetIndustries, targetTitles } = product;
+  const { targetCompanySizes, targetIndustries, targetTitles } = product;
   const chosenTitles = titleFilters(targetTitles);
   const titles = chosenTitles.length > 0 ? chosenTitles : titleFilters(plan.titles);
 
@@ -107,7 +113,7 @@ function peopleSearches(product: CampaignProduct, plan: EventPlan) {
     kind: "job_change",
     spec: {
       type: "people",
-      productId: id,
+      ...readerOf(product),
       event,
       titles: event === BuyingEvent.job_change ? titles : [],
       industries:
@@ -134,7 +140,7 @@ function jobSearch(product: CampaignProduct, plan: EventPlan) {
   return {
     source: "linkedin",
     kind: "hiring",
-    spec: { type: "jobs", productId: product.id, search, location },
+    spec: { type: "jobs", ...readerOf(product), search, location },
   } satisfies QueryDescription;
 }
 

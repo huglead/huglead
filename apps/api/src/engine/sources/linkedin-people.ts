@@ -203,11 +203,12 @@ export async function pollPeople(
   query: SignalQuery,
   spec: PeopleSpec,
 ): Promise<Pick<PollResult, "cursor" | "signals">> {
-  const { event, productId } = spec;
+  const { campaignId, event, productId } = spec;
   const { maxCostMicros, monthlyMaxMicros, pageSize } = engineConstants.peopleSearches[event];
   const page = PageCursorSchema.parse(query.cursor);
   const read = await startEventRead(query, {
     calls: 1,
+    campaignId,
     events: [event],
     item: page,
     maxCostMicros,

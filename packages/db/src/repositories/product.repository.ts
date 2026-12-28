@@ -2,7 +2,12 @@ import type { MessageMode, OwnAccounts, ProductCompetitor } from "@huglead/stora
 import { OwnAccountsSchema, ProductCompetitorSchema, ProductStatus } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { collectChunked, decodeJsonColumn, decodeStringList } from "../d1-columns.js";
+import {
+  collectChunked,
+  decodeJsonColumn,
+  decodeSentLists,
+  decodeStringList,
+} from "../d1-columns.js";
 import { payingOrganization } from "./live-subscriber.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
 
@@ -81,19 +86,12 @@ export function toProduct(row: ProductRow): Product {
 
 function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInput {
   const { competitors, ownAccounts } = data;
-  const lists: Partial<Record<StringListColumn, string[]>> = {};
-
-  for (const column of stringListColumns) {
-    if (data[column] !== undefined) {
-      lists[column] = decodeListColumn(column, data[column]);
-    }
-  }
 
   return {
     ...data,
     ...(competitors === undefined ? {} : { competitors: decodeCompetitors(competitors) }),
     ...(ownAccounts === undefined ? {} : { ownAccounts: decodeOwnAccounts(ownAccounts) }),
-    ...lists,
+    ...decodeSentLists(stringListColumns, data, decodeListColumn),
     ...(isNewVersion(data, columnsOutsideVersion) ? { version: { increment: 1 } } : {}),
   };
 }
@@ -293,30 +291,34 @@ export class ProductRepository {
   public async updateIfUnchanged(
     lock: ProductLock,
     data: ProductUpdate,
-    conditions: ProductConditions = {},
+    conditions?: ProductConditions,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const [row] = await tx.product.updateManyAndReturn({
-      omit: columnsOfCampaign,
-      where: isAsSeen(lock, conditions),
-      data: { ...toUpdateData(data), updatedAt: nextUpdatedAt(lock.updatedAt) },
-    });
-
-    return row === undefined ? null : toProduct(row);
+    const updatedAt = nextUpdatedAt(lock.updatedAt);
+    return this.updateAsSeen(lock, { ...data, updatedAt }, tx, conditions);
   }
 
   public async saveProgress(
     lock: ProductLock,
     data: ProductUpdate,
-    conditions: ProductConditions = {},
+    conditions?: ProductConditions,
     tx: ProductRepositoryParams = this.prisma,
-  ): Promise<boolean> {
-    const rows = await tx.product.updateManyAndReturn({
+  ): Promise<Product | null> {
+    return this.updateAsSeen(lock, { ...data, updatedAt: lock.updatedAt }, tx, conditions);
+  }
+
+  private async updateAsSeen(
+    lock: ProductLock,
+    data: ProductUpdate,
+    tx: ProductRepositoryParams,
+    conditions: ProductConditions = {},
+  ): Promise<Product | null> {
+    const [row] = await tx.product.updateManyAndReturn({
       omit: columnsOfCampaign,
       where: isAsSeen(lock, conditions),
-      data: { ...toUpdateData(data), updatedAt: lock.updatedAt },
+      data: toUpdateData(data),
     });
 
-    return rows.length > 0;
+    return row === undefined ? null : toProduct(row);
   }
 }

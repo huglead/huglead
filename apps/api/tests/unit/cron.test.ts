@@ -22,6 +22,7 @@ const {
   mockReplaceRejectedSearches,
   mockRestartClocks,
   mockSendLeadsWithoutFacts,
+  mockSendOwedCampaignStarts,
   mockSendStuckLeads,
   mockOrganizationPlanBillingService,
 } = vi.hoisted(() => ({
@@ -41,10 +42,14 @@ const {
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
   mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
+  mockSendOwedCampaignStarts: vi.fn(async () => undefined),
   mockSendStuckLeads: vi.fn(async () => undefined),
   mockOrganizationPlanBillingService: { applyDuePendingChanges: vi.fn(async () => undefined) },
 }));
 
+vi.mock("../../src/engine/campaign-starts.js", () => ({
+  sendOwedCampaignStarts: mockSendOwedCampaignStarts,
+}));
 vi.mock("../../src/engine/cleanup.js", () => ({
   deleteOldSignals: mockDeleteOldSignals,
   finishRemovals: mockFinishRemovals,
@@ -111,7 +116,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, refreshes lead names and sends leads without facts or stuck ones again every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, starts campaigns that did not start, refreshes lead names and sends leads without facts or stuck ones again every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -121,6 +126,7 @@ describe("runCron", () => {
     expect(mockFinishPaidOnboardings).toHaveBeenCalledExactlyOnceWith();
     expect(mockRefreshStaleLeadKeys).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendLeadsWithoutFacts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockSendOwedCampaignStarts).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
     expect(mockCheckMonitors).not.toHaveBeenCalled();

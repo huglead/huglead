@@ -3,8 +3,10 @@ import { productLimits, routes } from "@huglead/shared/constants";
 import * as z from "zod";
 import { env } from "../../env.js";
 import {
+  type CampaignProductUpdate,
   findCampaignProduct,
   findFirstCampaignProduct,
+  unwrittenCustomer,
   updateCampaignProduct,
 } from "../campaign-product.js";
 import { needsDescription } from "../profile/build-stalled.js";
@@ -15,7 +17,6 @@ import { isAtWebsite, organizationWebsite, type OrganizationWebsite } from "../p
 import { defineTool, ToolError } from "./define-tool.js";
 
 const SET_TRIES = 10;
-const UNWRITTEN_PROFILE = { offer: "", icp: "", voice: "", painPoints: [] };
 
 interface WantedProduct {
   description: string | undefined;
@@ -69,12 +70,15 @@ function refuseAnother({ name }: Product): ToolError {
   );
 }
 
-function unwrittenProfile(
+async function unwrittenProfile(
   current: CampaignProduct,
   description: string | undefined,
-): Partial<typeof UNWRITTEN_PROFILE> {
+): Promise<CampaignProductUpdate> {
   const isRewritten = current.status === "building" && description !== undefined;
-  return isRewritten && !isOnboarding(current) ? UNWRITTEN_PROFILE : {};
+
+  return isRewritten && !isOnboarding(current)
+    ? { ...(await unwrittenCustomer(current)), voice: "", painPoints: [] }
+    : {};
 }
 
 async function markBuilding(
@@ -99,7 +103,7 @@ async function markBuilding(
     return updateCampaignProduct(current, {
       status: "building",
       description,
-      ...unwrittenProfile(current, description),
+      ...(await unwrittenProfile(current, description)),
     });
   }
 

@@ -24,6 +24,7 @@ import {
   decodeStringList,
 } from "../d1-columns.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
+import { ofCampaign } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 interface DecodedColumns {
@@ -143,8 +144,8 @@ export interface LeadPageInput extends LeadMatchInput {
 }
 
 interface RecentLeadsInput {
+  campaignId: string;
   limit: number;
-  productId: string;
   statuses: readonly LeadStatus[];
 }
 
@@ -157,8 +158,8 @@ export type HiddenLead = Pick<Lead, "createdAt" | "id" | "statusChangedAt">;
 
 interface NextLeadsInput {
   afterId: string;
+  campaignId: string;
   limit: number;
-  productId: string;
   status: LeadStatus;
 }
 
@@ -617,11 +618,11 @@ export class LeadRepository {
   }
 
   public async listRecentByStatus(
-    { limit, productId, statuses }: RecentLeadsInput,
+    { campaignId, limit, statuses }: RecentLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
     const rows = await tx.lead.findMany({
-      where: { productId, status: { in: [...statuses] } },
+      where: { ...ofCampaign(campaignId), status: { in: [...statuses] } },
       include: leadContext,
       orderBy: { statusChangedAt: "desc" },
       take: limit,
@@ -708,11 +709,11 @@ export class LeadRepository {
   }
 
   public async listNextByStatus(
-    { afterId, limit, productId, status }: NextLeadsInput,
+    { afterId, campaignId, limit, status }: NextLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
     const rows = await tx.lead.findMany({
-      where: { id: { gt: afterId }, productId, status },
+      where: { ...ofCampaign(campaignId), id: { gt: afterId }, status },
       include: leadContext,
       orderBy: { id: "asc" },
       take: limit,
@@ -756,12 +757,12 @@ export class LeadRepository {
   }
 
   public async countWithoutEngagement(
-    productId: string,
+    campaignId: string,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
     return tx.lead.count({
       where: {
-        productId,
+        ...ofCampaign(campaignId),
         status: { in: [...foundLeadStatuses] },
         NOT: { topSignal: { kind: { in: [SignalKind.engaging, SignalKind.engaging_own] } } },
       },

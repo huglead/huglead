@@ -12,10 +12,11 @@ import type { SaveOnboardingStepBody, UpdateProductBody } from "@huglead/shared/
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
 import {
+  campaignIdsOf,
   type CampaignProductUpdate,
-  findCampaignProduct,
   findFirstCampaignProduct,
   saveCampaignProgress,
+  unwrittenCustomer,
   updateCampaignProduct,
 } from "../engine/campaign-product.js";
 import { enqueue } from "../engine/enqueue.js";
@@ -110,9 +111,9 @@ async function owesBuild(product: Product, { description }: UpdateProductBody): 
   );
 }
 
-function buildChanges(product: Product): CampaignProductUpdate {
+async function buildChanges(product: CampaignProduct): Promise<CampaignProductUpdate> {
   const isRewritten = product.status === "building" && !isOnboarding(product);
-  return { status: "building", ...(isRewritten ? { offer: "", icp: "" } : {}) };
+  return { status: "building", ...(isRewritten ? await unwrittenCustomer(product) : {}) };
 }
 
 function voiceOfTone(product: Product, tone: UpdateProductBody["tone"]): string | undefined {
@@ -222,7 +223,7 @@ export class ProductService {
         }
 
         if (changes.trackedEvents !== undefined && isOnboarding(product)) {
-          await enqueue({ type: "events.plan", productId: updated.id });
+          await enqueue({ type: "events.plan", ...campaignIdsOf(updated) });
         }
 
         if (changes.ownAccounts !== undefined && !isOnboarding(updated)) {
@@ -257,7 +258,7 @@ export class ProductService {
     const update: CampaignProductUpdate = {
       ...(await this.websiteAndName(product, changes)),
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
-      ...(startsBuild ? buildChanges(product) : {}),
+      ...(startsBuild ? await buildChanges(product) : {}),
       ...(offer === undefined ? {} : { offer }),
       ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
       description: changes.description,
@@ -286,8 +287,7 @@ export class ProductService {
     await holdTargetingChange(product, changes);
 
     if (isBuilding && !startsBuild) {
-      const isStored = await saveCampaignProgress(product, update, { checksVersion: true });
-      return isStored ? findCampaignProduct(product.id) : null;
+      return saveCampaignProgress(product, update, { checksVersion: true });
     }
 
     return updateCampaignProduct(product, update, { checksVersion: true });

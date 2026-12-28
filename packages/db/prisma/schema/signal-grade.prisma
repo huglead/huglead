@@ -24,6 +24,7 @@ model SignalGrade {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([campaignId, signalId])
+  @@index([productId, signalId])
   @@index([queryId, queuedAt])
   @@index([signalId])
   @@index([leadId])

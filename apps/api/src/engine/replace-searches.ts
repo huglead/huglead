@@ -1,4 +1,5 @@
 import {
+  type CampaignIds,
   type CampaignProduct,
   type DeadSearchLimits,
   type ProductQueryWithQuery,
@@ -96,8 +97,11 @@ async function subscribeToAll(
   return subscribed;
 }
 
-async function findOutsideWait(productId: string): Promise<CampaignProduct | null> {
-  const product = await findCampaignProduct(productId);
+async function findOutsideWait({
+  campaignId,
+  productId,
+}: CampaignIds): Promise<CampaignProduct | null> {
+  const product = await findCampaignProduct(productId, campaignId);
   return product !== null && (await openWaitOf(product)) === null ? product : null;
 }
 
@@ -139,8 +143,8 @@ async function replace(
   await drop();
 }
 
-async function replaceDeadOf(productId: string, context: ReplaceContext): Promise<void> {
-  const product = await findOutsideWait(productId);
+async function replaceDeadOf(ids: CampaignIds, context: ReplaceContext): Promise<void> {
+  const product = await findOutsideWait(ids);
 
   if (product === null) {
     return;
@@ -162,12 +166,12 @@ async function replaceDeadOf(productId: string, context: ReplaceContext): Promis
 }
 
 async function replaceRejectedOf(product: CampaignProduct, context: ReplaceContext): Promise<void> {
-  const { campaignId, id: productId } = product;
+  const { campaignId } = product;
   const { now } = context;
   const queryIds = await repositories.productQuery.listRejectedIds({ campaignId, minRejected });
   const drop = async () => {
     await Promise.all(
-      queryIds.map((queryId) => rememberRejected({ droppedAt: now, productId, queryId })),
+      queryIds.map((queryId) => rememberRejected({ campaignId, droppedAt: now, queryId })),
     );
     await repositories.productQuery.dropRejected({ campaignId, minRejected, now, queryIds });
   };
@@ -180,16 +184,14 @@ export async function replaceDeadSearches(
   sources: SignalSources = signalSources,
   plan: SearchPlanner = planSearches,
 ): Promise<void> {
-  const productIds = await repositories.productQuery.listProductIdsWithDead({
+  const campaigns = await repositories.productQuery.listCampaignsWithDead({
     limit: productReplansPerTick,
     limits: deadSearchLimits(now),
   });
 
   await Promise.all(
-    productIds.map((productId) =>
-      reportFailure("engine_replace", () => replaceDeadOf(productId, { now, plan, sources }), {
-        productId,
-      }),
+    campaigns.map((ids) =>
+      reportFailure("engine_replace", () => replaceDeadOf(ids, { now, plan, sources }), { ...ids }),
     ),
   );
 }
@@ -199,24 +201,24 @@ export async function replaceRejectedSearches(
   sources: SignalSources = signalSources,
   plan: SearchPlanner = planSearches,
 ): Promise<void> {
-  const productIds = await repositories.productQuery.listProductIdsWithRejected({
+  const campaigns = await repositories.productQuery.listCampaignsWithRejected({
     limit: candidatesPerTick,
     minRejected,
   });
   let replans = 0;
 
-  for (const productId of productIds) {
-    const product = replans < productReplansPerTick ? await findOutsideWait(productId) : null;
+  for (const ids of campaigns) {
+    const product = replans < productReplansPerTick ? await findOutsideWait(ids) : null;
 
     if (
       product !== null &&
-      (await claimOnce(`engine:replace-rejected:${productId}`, replanEveryMs))
+      (await claimOnce(`engine:replace-rejected:${ids.campaignId}`, replanEveryMs))
     ) {
       replans += 1;
       await reportFailure(
         "engine_replace_rejected",
         () => replaceRejectedOf(product, { now, plan, sources }),
-        { productId },
+        { ...ids },
       );
     }
   }

@@ -4,11 +4,20 @@ import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { countChunked } from "../d1-columns.js";
 import { payingSubscriberSql } from "./live-subscriber.js";
+import {
+  type CampaignIds,
+  CampaignIdsRowSchema,
+  campaignOfGradeSql,
+  campaignOfLeadSql,
+} from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import type { SignalQuery } from "./signal-query.repository.js";
 import { toSignalQuery } from "./signal-query.repository.js";
 
-export type ProductQueryWithQuery = ProductQuery & { query: SignalQuery };
+export type ProductQueryWithQuery = Omit<ProductQuery, "campaignId"> & {
+  campaignId: string;
+  query: SignalQuery;
+};
 
 interface SubscribeInput {
   campaignId: string;
@@ -40,6 +49,7 @@ interface StartedSearchInput {
 }
 
 const BuyerSearchRowSchema = z.object({
+  campaignId: z.string(),
   gradedCount: z.number(),
   leadCount: z.number(),
   progress: z.enum(["not_run", "grading", "finished"]),
@@ -124,7 +134,7 @@ function canFindLeadsSql({
     )
     AND NOT EXISTS (
       SELECT 1 FROM "signal_grade" g
-      WHERE g."productId" = pq."productId" AND g."queryId" = pq."queryId"
+      WHERE ${campaignOfGradeSql} = pq."campaignId" AND g."queryId" = pq."queryId"
         AND g."gradedAt" IS NULL
         AND g."createdAt" BETWEEN ${noLeadSince} AND ${gradeOverdueBefore}
     )
@@ -145,6 +155,7 @@ function decidedLeadsSql(ofSearch: Prisma.Sql): Prisma.Sql {
     WHERE ${ofSearch}
       AND l."status" IN ('contacted', 'replied', 'meeting', 'won', 'rejected')
       AND g."productId" = l."productId" AND g."signalId" = l."topSignalId"
+      AND ${campaignOfGradeSql} = ${campaignOfLeadSql}
   `;
 }
 
@@ -152,6 +163,7 @@ const creatingQueryIdSql = Prisma.sql`(
   SELECT g."queryId" FROM "signal_grade" g
   JOIN "signal" s ON s."id" = g."signalId"
   WHERE g."leadId" = l."id" AND g."gradedAt" <= l."createdAt"
+    AND ${campaignOfGradeSql} = ${campaignOfLeadSql}
   ORDER BY g."gradedAt" DESC, s."postedAt" ASC
   LIMIT 1
 )`;
@@ -159,13 +171,13 @@ const creatingQueryIdSql = Prisma.sql`(
 function ofCampaignSql(campaignId: string): Prisma.Sql {
   return Prisma.sql`
     l."organizationId" = (SELECT c."organizationId" FROM "campaign" c WHERE c."id" = ${campaignId})
-    AND coalesce(l."campaignId", l."productId") = ${campaignId}
+    AND ${campaignOfLeadSql} = ${campaignId}
   `;
 }
 
 function hiddenLeadsSql(ofLeads: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
-    SELECT l."productId", ${creatingQueryIdSql} AS "queryId", count(*) AS "hidden"
+    SELECT ${campaignOfLeadSql} AS "campaignId", ${creatingQueryIdSql} AS "queryId", count(*) AS "hidden"
     FROM "lead" l
     WHERE ${ofLeads} AND l."status" = 'hidden'
     GROUP BY 1, 2
@@ -184,7 +196,7 @@ const isTurnedDownSql = Prisma.sql`(l."status" = 'rejected' AND l."sentChannel" 
 function foundOnlyRejectedSql(minRejected: number): Prisma.Sql {
   return Prisma.sql`EXISTS (
     SELECT count(*) FROM ${decidedLeadsSql(Prisma.sql`
-      l."organizationId" = pq."organizationId" AND l."productId" = pq."productId"
+      l."organizationId" = pq."organizationId" AND ${campaignOfLeadSql} = pq."campaignId"
       AND g."queryId" = pq."queryId"
     `)}
     HAVING count(*) FILTER (
@@ -311,13 +323,13 @@ export class ProductQueryRepository {
     tx: ProductQueryRepositoryParams = this.prisma,
   ): Promise<BuyerSearch[]> {
     const searches = await tx.$queryRaw(Prisma.sql`
-      SELECT pq."gradedCount", ${shownLeadsSql(Prisma.sql`h."hidden"`)} AS "leadCount",
+      SELECT pq."campaignId", pq."gradedCount", ${shownLeadsSql(Prisma.sql`h."hidden"`)} AS "leadCount",
         pq."queryId", q."source",
         CASE
           WHEN q."lastRunAt" IS NULL THEN 'not_run'
           WHEN EXISTS (
             SELECT 1 FROM "signal_grade" g
-            WHERE g."productId" = pq."productId" AND g."queryId" = pq."queryId"
+            WHERE ${campaignOfGradeSql} = pq."campaignId" AND g."queryId" = pq."queryId"
               AND g."gradedAt" IS NULL
           ) THEN 'grading'
           ELSE 'finished'
@@ -325,7 +337,7 @@ export class ProductQueryRepository {
       FROM "product_query" pq
       JOIN "signal_query" q ON q."id" = pq."queryId"
       LEFT JOIN (${hiddenLeadsSql(Prisma.sql`l."organizationId" = ${organizationId}`)}) h
-        ON h."productId" = pq."productId" AND h."queryId" = pq."queryId"
+        ON h."campaignId" = pq."campaignId" AND h."queryId" = pq."queryId"
       WHERE pq."organizationId" = ${organizationId}
         AND ${payingSubscriberSql}
         AND ${ofReadyProductSql}
@@ -336,19 +348,19 @@ export class ProductQueryRepository {
     return parseRawRows("listBuyerSearches", BuyerSearchRowSchema, searches);
   }
 
-  public async listProductIdsWithDead(
+  public async listCampaignsWithDead(
     { limit, limits }: ListWithDeadInput,
     tx: ProductQueryRepositoryParams = this.prisma,
-  ): Promise<string[]> {
-    const products = await tx.$queryRaw(Prisma.sql`
-      SELECT pq."productId" AS "id" FROM "product_query" pq
+  ): Promise<CampaignIds[]> {
+    const campaigns = await tx.$queryRaw(Prisma.sql`
+      SELECT pq."campaignId", pq."productId" FROM "product_query" pq
       WHERE ${isDeadSql(limits)}
-      GROUP BY pq."productId"
+      GROUP BY pq."campaignId", pq."productId"
       ORDER BY min(${lastSignOfLifeSql}) ASC
       LIMIT ${limit}
     `);
 
-    return parseRawRows("listProductIdsWithDead", IdRowSchema, products).map(({ id }) => id);
+    return parseRawRows("listCampaignsWithDead", CampaignIdsRowSchema, campaigns);
   }
 
   public async claimDead(
@@ -384,17 +396,17 @@ export class ProductQueryRepository {
     });
   }
 
-  public async listProductIdsWithRejected(
+  public async listCampaignsWithRejected(
     { limit, minRejected }: ListWithRejectedInput,
     tx: ProductQueryRepositoryParams = this.prisma,
-  ): Promise<string[]> {
-    const products = await tx.$queryRaw(Prisma.sql`
-      SELECT DISTINCT pq."productId" AS "id" FROM "product_query" pq
+  ): Promise<CampaignIds[]> {
+    const campaigns = await tx.$queryRaw(Prisma.sql`
+      SELECT DISTINCT pq."campaignId", pq."productId" FROM "product_query" pq
       WHERE ${isReplaceableSql(minRejected)}
       LIMIT ${limit}
     `);
 
-    return parseRawRows("listProductIdsWithRejected", IdRowSchema, products).map(({ id }) => id);
+    return parseRawRows("listCampaignsWithRejected", CampaignIdsRowSchema, campaigns);
   }
 
   public async listRejectedIds(
@@ -436,12 +448,12 @@ export class ProductQueryRepository {
   }
 
   public async countRejected(
-    { id: productId, organizationId }: Readonly<Record<"id" | "organizationId", string>>,
+    { campaignId, organizationId }: Readonly<Record<"campaignId" | "organizationId", string>>,
     tx: ProductQueryRepositoryParams = this.prisma,
   ): Promise<Map<string, number>> {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT g."queryId", count(*) AS "rejected" FROM ${decidedLeadsSql(Prisma.sql`
-        l."organizationId" = ${organizationId} AND l."productId" = ${productId}
+        l."organizationId" = ${organizationId} AND ${campaignOfLeadSql} = ${campaignId}
         AND g."queryId" IS NOT NULL AND ${isTurnedDownSql}
       `)}
       GROUP BY g."queryId"
@@ -490,6 +502,7 @@ export class ProductQueryRepository {
 
     return rows.map((row) => ({
       ...row,
+      campaignId,
       leadCount: shown.get(row.queryId) ?? row.leadCount,
       query: toSignalQuery(row.query),
     }));

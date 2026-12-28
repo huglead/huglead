@@ -157,27 +157,24 @@ async function lookUpEmployer(leadId: string): Promise<CompanyLookup> {
   }
 }
 
-async function mustWaitFor(
-  lookup: CompanyLookup,
-  { productId }: LeadWithContext,
-): Promise<boolean> {
+async function mustWaitFor(lookup: CompanyLookup, lead: LeadWithContext): Promise<boolean> {
   if (lookup !== "asked_by_another_lead") {
     return lookup === "named_by_another_lead";
   }
 
-  const product = await findSettledProduct(productId);
+  const product = await findSettledProduct(lead);
   return product !== null && hasTargets(product);
 }
 
 async function weighWithDetails(leadId: string): Promise<void> {
   const lead = await repositories.lead.findById(leadId);
-  const product = lead === null ? null : await findSettledProduct(lead.productId);
+  const product = lead === null ? null : await findSettledProduct(lead);
 
   if (lead === null || product === null) {
     return;
   }
 
-  const learned = await learnFrom(product, await decidedLeadsOf(product.id));
+  const learned = await learnFrom(product, await decidedLeadsOf(product.campaignId));
 
   if (learned.lessons.length > 0) {
     await weighLead(lead, learned);
@@ -273,7 +270,7 @@ async function enrichLead(
   }
 
   const product =
-    lead?.status === LeadStatus.new ? await findProductAfterWait(lead.productId, message) : null;
+    lead?.status === LeadStatus.new ? await findProductAfterWait(lead, message) : null;
 
   if (product === "waiting") {
     return product;

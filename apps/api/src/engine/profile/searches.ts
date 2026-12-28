@@ -81,6 +81,18 @@ export function isChosenKeyword(
   );
 }
 
+export function isReplaceable(
+  product: CampaignProduct,
+  { leadCount, origin, query }: ProductQueryWithQuery,
+): boolean {
+  return (
+    origin === "planned" &&
+    leadCount === 0 &&
+    isBuyerSearch(query) &&
+    !isChosenKeyword(product, query)
+  );
+}
+
 export function searchMixOf(
   product: Pick<CampaignProduct, "keywords">,
   subscriptions: readonly ProductQueryWithQuery[],

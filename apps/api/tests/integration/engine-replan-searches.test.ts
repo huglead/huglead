@@ -20,8 +20,9 @@ import { profileConstants } from "../../src/engine/profile/constants.js";
 import { BUYER_SOURCES, competitorSearches } from "../../src/engine/profile/searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { sendTargetingChange } from "../../src/engine/targeting/send-change.js";
+import { rememberFollowed } from "../../src/engine/targeting/settle-targeting.js";
 import { env } from "../../src/env.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct, storedProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLeads } from "../helpers/engine-leads.js";
 import {
@@ -70,8 +71,8 @@ const PlanInputSchema = z.object({
 
 let product: CampaignProduct;
 
-async function stored(): Promise<CampaignProduct> {
-  const found = await findCampaignProduct(product.id);
+async function stored({ campaignId } = product): Promise<CampaignProduct> {
+  const found = await findCampaignProduct(product.id, campaignId);
   assert.ok(found !== null);
 
   return found;
@@ -81,7 +82,7 @@ async function addSearch(
   phrase: string,
   { graded = 5, leads = 0, origin = "planned", source = "reddit" }: SearchSeed = {},
 ): Promise<string> {
-  const { id: productId, organizationId } = product;
+  const { campaignId, id: productId, organizationId } = product;
   const createdAt = new Date(Date.now() - time.ONE_HOUR);
   const { id: queryId } = await prisma.signalQuery.create({
     data: {
@@ -96,7 +97,7 @@ async function addSearch(
   });
   await prisma.productQuery.create({
     data: {
-      campaignId: productId,
+      campaignId,
       productId,
       queryId,
       organizationId,
@@ -112,7 +113,7 @@ async function addSearch(
 }
 
 async function watching(source?: SignalSource): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByCampaignId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
 
   return subscriptions
     .filter(
@@ -261,6 +262,7 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
       {
         type: "searches.replan",
         productId: product.id,
+        campaignId: product.id,
         changedAt: (await stored()).updatedAt.toISOString(),
       },
     ]);
@@ -735,8 +737,7 @@ describe("a replan that breaks off, on D1 (integration)", () => {
         fc.nat(8),
         async (searches, planned, failingCall) => {
           const { id } = await seedReadySubscriber("replanned");
-          product = { ...product, id };
-          product = await stored();
+          product = await storedProduct(id);
           const run = randomUUID().slice(0, 8);
           const withLead: string[] = [];
 
@@ -968,6 +969,51 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
   });
 });
 
+describe("a new description of a product with two campaigns, on D1 (integration)", () => {
+  it("writes the offer once, while the other campaign waits for it, and no ideal customer", async () => {
+    await addSearch("old first");
+    const first = product;
+    const second = await addCampaign(first, { icp: "Second customer" });
+    await rememberFollowed(second);
+    product = second;
+    await addSearch("old second");
+    product = first;
+    await save({ description: "Books meetings" });
+    const replans = takeReplans();
+    expect(replans.map(({ campaignId }) => campaignId)).toEqual([first.id, second.campaignId]);
+    const requests = answerModel(
+      async () => {
+        await deliverAtOnce(replans.slice(1));
+        return acmeProfile;
+      },
+      planOf({ reddit: ["fresh one"] }),
+    );
+
+    await deliverJobs(replans.slice(0, 1));
+
+    await expect(watching()).resolves.toEqual(["fresh one"]);
+    const waiting = takeReplans();
+    expect(waiting).toEqual(replans.slice(1));
+    await expect(deliverJobs(waiting)).resolves.toEqual(["acknowledged"]);
+
+    product = second;
+    await expect(watching()).resolves.toEqual(["fresh one"]);
+    await expect(questionsIn(requests)).resolves.toEqual([
+      "product_profile",
+      "search_plan",
+      "search_plan",
+    ]);
+    await expect(planInput(requests[2])).resolves.toMatchObject({
+      profile: { offer: acmeProfile.offer },
+    });
+    await expect(stored(first)).resolves.toMatchObject({
+      icp: "Old customer",
+      offer: acmeProfile.offer,
+    });
+    await expect(stored(second)).resolves.toMatchObject({ icp: "Second customer" });
+  });
+});
+
 describe("a change while the plan has lapsed, on D1 (integration)", () => {
   const rival = {
     name: "Rival",
@@ -1021,6 +1067,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
       {
         type: "targeting.apply",
         productId: product.id,
+        campaignId: product.id,
         changedAt: expect.any(String),
         addedCompetitors: ["twin.example"],
         addedKeywords: ["added keyword"],
@@ -1031,6 +1078,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
       {
         type: "searches.replan",
         productId: product.id,
+        campaignId: product.id,
         changedAt: expect.any(String),
       },
     ]);

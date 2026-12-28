@@ -320,8 +320,18 @@ describe("a product without targeting on D1 (integration)", () => {
       },
     ]);
 
-    await run({ type: "signals.grade", productId: PRODUCT_ID, signalIds: posts });
-    await run({ type: "signals.grade", productId: PRODUCT_ID, signalIds: facts });
+    await run({
+      type: "signals.grade",
+      productId: PRODUCT_ID,
+      campaignId: PRODUCT_ID,
+      signalIds: posts,
+    });
+    await run({
+      type: "signals.grade",
+      productId: PRODUCT_ID,
+      campaignId: PRODUCT_ID,
+      signalIds: facts,
+    });
 
     const [forPosts = "", forFacts = "", ...more] = asked.get("signal_grades") ?? [];
     expect(more).toEqual([]);
@@ -379,7 +389,7 @@ describe("a product without targeting on D1 (integration)", () => {
       trackedEvents: ["decision_maker", "funding", "hiring_surge", "job_change", "job_opening"],
     });
 
-    await run({ type: "events.plan", productId: PRODUCT_ID });
+    await run({ type: "events.plan", productId: PRODUCT_ID, campaignId: PRODUCT_ID });
 
     const [plan = "", ...more] = asked.get("event_plan") ?? [];
     expect(more).toEqual([]);

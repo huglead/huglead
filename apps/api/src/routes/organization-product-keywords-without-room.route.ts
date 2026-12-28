@@ -44,7 +44,8 @@ export const organizationProductKeywordsWithoutRoomHandler: RouteHandler<
   const { organizationId } = c.req.valid("param");
   await requirePaidOrganizationActionOf("readProduct", organizationId, requireUser(c).id);
   const product = await findFirstCampaignProduct(organizationId);
-  const isKnown = product?.status === "ready" && (await targetingSessionStart(product.id)) === null;
+  const isKnown =
+    product?.status === "ready" && (await targetingSessionStart(product.campaignId)) === null;
   const data = isKnown
     ? await keywordsWithoutRoom(
         product,

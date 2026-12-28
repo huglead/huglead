@@ -142,6 +142,7 @@ export async function createLeads({
   signalIds,
 }: CreateLeadsInput): Promise<void> {
   const grades = await repositories.signalGrade.listUnlinked({
+    campaignId,
     minScore: engineConstants.leadScoreThreshold,
     productId,
     signalIds,

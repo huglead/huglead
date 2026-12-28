@@ -212,6 +212,7 @@ describe("update_product on D1 (integration)", () => {
       {
         type: "searches.replan",
         productId: product.id,
+        campaignId: product.id,
         changedAt: expect.any(String),
       },
     ]);
@@ -277,6 +278,7 @@ describe("update_product on D1 (integration)", () => {
       {
         type: "targeting.apply",
         productId: product.id,
+        campaignId: product.id,
         changedAt: expect.any(String),
         haveTargetsChanged: false,
         addedCompetitors: [],

@@ -79,6 +79,5 @@ export async function completeCompetitors(
     }
   }
 
-  const isStored = await saveCampaignProgress(product, { competitors });
-  return isStored ? { ...product, competitors } : null;
+  return saveCampaignProgress(product, { competitors });
 }

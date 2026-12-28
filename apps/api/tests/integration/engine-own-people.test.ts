@@ -180,6 +180,7 @@ describe("people who are no new leads though they engaged, on D1 (integration)",
         delivery("apply", {
           type: "targeting.apply",
           productId,
+          campaignId: productId,
           changedAt: new Date(0).toISOString(),
           addedCompetitors: [],
           addedKeywords: [],

@@ -266,7 +266,7 @@ export async function planSearches(
     return competitors;
   }
 
-  const { turnedDownFor } = await learnFrom(product, await decidedLeadsOf(product.id));
+  const { turnedDownFor } = await learnFrom(product, await decidedLeadsOf(product.campaignId));
   const plan = await proposeSearches(product, states, turnedDownFor);
 
   return [

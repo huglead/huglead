@@ -108,6 +108,7 @@ export const SignalQuerySpecSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("people"),
     productId: z.string().min(1),
+    campaignId: z.string().min(1).optional(),
     event: BuyingEventSchema.extract(["job_change", "decision_maker"]),
     titles: z.array(z.string().min(1)),
     industries: z.array(z.string().min(1)),
@@ -117,6 +118,7 @@ export const SignalQuerySpecSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("jobs"),
     productId: z.string().min(1),
+    campaignId: z.string().min(1).optional(),
     search: z.string().min(1),
     location: z.string().min(1).nullable(),
   }),

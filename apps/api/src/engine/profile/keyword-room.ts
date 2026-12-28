@@ -19,7 +19,7 @@ export interface KeywordWithoutRoom {
 const NOTHING_ADDED: AddedKeywords = { addedAt: new Date(0), keywords: [] };
 
 async function mayReturn(
-  { droppedAt, productId, query, queryId, subscribedAt }: ProductQueryWithQuery,
+  { campaignId, droppedAt, query, queryId, subscribedAt }: ProductQueryWithQuery,
   { addedAt, keywords }: AddedKeywords,
 ): Promise<boolean> {
   if (droppedAt === null) {
@@ -31,7 +31,7 @@ async function mayReturn(
   return (
     isWantedAgain ||
     (isChosenKeyword({ keywords }, query) &&
-      (droppedAt < addedAt || !(await wasDroppedForRejections({ droppedAt, productId, queryId }))))
+      (droppedAt < addedAt || !(await wasDroppedForRejections({ campaignId, droppedAt, queryId }))))
   );
 }
 

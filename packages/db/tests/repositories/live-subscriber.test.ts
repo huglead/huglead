@@ -1,4 +1,8 @@
-import { OrganizationPlanStatusSchema, ProductStatusSchema } from "@huglead/storage-values";
+import {
+  CampaignStatusSchema,
+  OrganizationPlanStatusSchema,
+  ProductStatusSchema,
+} from "@huglead/storage-values";
 import { describe, expect, it } from "vitest";
 import { SignalGradeRepository } from "../../src/repositories/signal-grade.repository.js";
 import { SignalQueryRepository } from "../../src/repositories/signal-query.repository.js";
@@ -24,26 +28,29 @@ const PREVIEWS = {
 const PREVIEW_STATES = ["none", "ended", "open"] as const;
 
 const states = [false, true].flatMap((dropped) =>
-  ProductStatusSchema.options.flatMap((product) =>
-    [false, true].flatMap((deleted) =>
-      [null, ...OrganizationPlanStatusSchema.options].flatMap((subscription) =>
-        (subscription === null ? PREVIEW_STATES : (["open"] as const)).map((preview) => ({
-          dropped,
-          product,
-          deleted,
-          subscription,
-          preview,
-        })),
+  CampaignStatusSchema.options.flatMap((campaign) =>
+    ProductStatusSchema.options.flatMap((product) =>
+      [false, true].flatMap((deleted) =>
+        [null, ...OrganizationPlanStatusSchema.options].flatMap((subscription) =>
+          (subscription === null ? PREVIEW_STATES : (["open"] as const)).map((preview) => ({
+            dropped,
+            campaign,
+            product,
+            deleted,
+            subscription,
+            preview,
+          })),
+        ),
       ),
     ),
   ),
 );
 
 function isLive(state: (typeof states)[number]): boolean {
-  const { deleted, dropped, preview, product, subscription } = state;
+  const { campaign, deleted, dropped, preview, product, subscription } = state;
   const hasAccess = subscription === null ? preview === "open" : PAYING.includes(subscription);
 
-  return !dropped && product !== "paused" && !deleted && hasAccess;
+  return !dropped && campaign === "active" && product !== "paused" && !deleted && hasAccess;
 }
 
 describe("a live subscriber on D1", () => {
@@ -62,6 +69,7 @@ describe("a live subscriber on D1", () => {
           previewEndsAt: PREVIEWS[state.preview],
           status: state.product,
         });
+        await d1.client.campaign.update({ where: { id }, data: { status: state.campaign } });
         await seedQuery(d1.client, id);
 
         if (state.subscription !== null) {

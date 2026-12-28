@@ -333,10 +333,12 @@ describe("the version of a product on D1", () => {
     const read = await readProduct("p_1");
     const { version } = read;
 
-    await expect(products().saveProgress(read, { name: "First" }, { version })).resolves.toBe(true);
-    await expect(products().saveProgress(read, { name: "Second" }, { version })).resolves.toBe(
-      false,
-    );
+    await expect(
+      products().saveProgress(read, { name: "First" }, { version }),
+    ).resolves.toMatchObject({ name: "First", version: version + 1 });
+    await expect(
+      products().saveProgress(read, { name: "Second" }, { version }),
+    ).resolves.toBeNull();
     await expect(
       products().updateIfUnchanged(read, { name: "Third" }, { version }),
     ).resolves.toBeNull();
@@ -353,14 +355,14 @@ describe("ProductRepository.saveProgress on D1", () => {
     const pains = { painPoints: ["Late payers"] };
     const rivals = { competitors: [RIVAL] };
 
-    await expect(products().saveProgress(read, pains)).resolves.toBe(true);
-    await expect(products().saveProgress(read, rivals)).resolves.toBe(true);
+    await products().saveProgress(read, pains);
     const progressed = { ...read, ...pains, ...rivals, version: read.version + 2 };
+    await expect(products().saveProgress(read, rivals)).resolves.toEqual(progressed);
     await expect(products().findById("p_1")).resolves.toEqual(progressed);
 
     const changed = await products().updateIfUnchanged(read, { status: "ready" });
     expect(changed).toMatchObject({ ...pains, ...rivals, status: "ready" });
-    await expect(products().saveProgress(read, { painPoints: ["Late"] })).resolves.toBe(false);
+    await expect(products().saveProgress(read, { painPoints: ["Late"] })).resolves.toBeNull();
     await expect(products().findById("p_1")).resolves.toEqual(changed);
   });
 });

@@ -11,7 +11,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeProduct, createProduct, storedProduct } from "../helpers/campaign-product.js";
+import {
+  addCampaign,
+  changeProduct,
+  createProduct,
+  storedProduct,
+} from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -632,6 +637,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       {
         type: "searches.replan",
         productId: id,
+        campaignId: id,
         changedAt: expect.any(String),
       },
     ]);
@@ -645,7 +651,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       trackedEvents: ["job_change", "job_opening"],
     });
     expect(sentJobs).toEqual([
-      expect.objectContaining({ type: "targeting.settle", productId: id }),
+      expect.objectContaining({ type: "targeting.settle", productId: id, campaignId: id }),
     ]);
     await expect(productOf(await read())).resolves.toMatchObject({
       trackedEvents: ["job_change", "job_opening"],
@@ -661,7 +667,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
 
     expect((await update({ trackedEvents: ["job_change"] })).status).toBe(httpStatus.OK);
 
-    expect(sentJobs).toEqual([{ type: "events.plan", productId: id }]);
+    expect(sentJobs).toEqual([{ type: "events.plan", productId: id, campaignId: id }]);
   });
 
   it("changes only the accounts it is sent, and confirms no other", async () => {
@@ -769,6 +775,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       {
         type: "targeting.settle",
         productId: id,
+        campaignId: id,
         startedAt: expect.any(String),
         before: {
           competitors: [kept, gone],
@@ -795,7 +802,12 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     expect((await update(targeting)).status).toBe(httpStatus.OK);
     const { updatedAt } = await stored(id);
     expect(sentJobs.splice(0)).toEqual([
-      { type: "searches.replan", productId: id, changedAt: updatedAt.toISOString() },
+      {
+        type: "searches.replan",
+        productId: id,
+        campaignId: id,
+        changedAt: updatedAt.toISOString(),
+      },
     ]);
     await update({ ...targeting, name: "Acme" });
     expect(sentJobs).toEqual([]);
@@ -806,6 +818,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       {
         type: "targeting.apply",
         productId: id,
+        campaignId: id,
         changedAt: new Date().toISOString(),
         haveTargetsChanged: true,
         addedCompetitors: ["added.example"],
@@ -1104,6 +1117,25 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       voice: "Calm",
     });
     await expectRefusedUpdate({ voice: "Warm" }, httpStatus.CONFLICT, errors.PRODUCT_BUILDING);
+  });
+
+  it("clears only the offer when a stalled build of a company with two campaigns starts again", async () => {
+    const id = await seedProduct({
+      icp: "Typed customer",
+      offer: "Written offer",
+      status: "building",
+      updatedAt: new Date(Date.now() - profileConstants.buildStalledAfterMs),
+    });
+    await addCampaign(await storedProduct(id));
+
+    expect((await update(DESCRIBE)).status).toBe(httpStatus.OK);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      ...DESCRIBE,
+      icp: "Typed customer",
+      offer: "",
+      status: "building",
+    });
   });
 
   it("keeps the offer typed during onboarding when a description starts a stalled build again", async () => {
