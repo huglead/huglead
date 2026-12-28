@@ -17,6 +17,7 @@ import { ownDomainOf } from "./company-identity.js";
 import { knownCompanyOf } from "./company.js";
 import type { Employer } from "./current-job.js";
 import { companyDomainOf } from "./lead-profile.js";
+import { companyInBio } from "./proof.js";
 
 export type ContactPerson = NonNullable<LeadWithContext["contactPerson"]>;
 
@@ -228,12 +229,12 @@ function linkedInTargetOf(
   };
 }
 
-function ownSiteOf(
+function ownBioOf(
   { person, personKey, topSignal }: Pick<LeadWithContext, "person" | "personKey" | "topSignal">,
   xUrl: string | null,
 ): string | null {
   const isAuthor = xUrl !== null && canonicalProfileUrl(personKey) === xUrl;
-  return isAuthor ? siteInBio(person?.headline ?? topSignal?.authorHeadline) : null;
+  return isAuthor ? (person?.headline ?? topSignal?.authorHeadline ?? null) : null;
 }
 
 export function contactTargetOf(
@@ -262,10 +263,16 @@ export function contactTargetOf(
   }
 
   const names = [contactPerson?.name, asked.person?.name, asked.topSignal?.authorName];
+  const name = fullNameOf(
+    editedName === null ? names.map(personNameOf) : [typedNameOf(editedName)],
+  );
+  const known = shownEmployerOf(asked, isOther && contactPerson === null ? undefined : company);
+  const bio = ownBioOf(asked, xUrl);
+  const isKnown = known.domain !== null || known.name !== null;
   const clues = {
-    employer: shownEmployerOf(asked, isOther && contactPerson === null ? undefined : company),
-    name: fullNameOf(editedName === null ? names.map(personNameOf) : [typedNameOf(editedName)]),
-    site: ownSiteOf(asked, xUrl),
+    employer: (isKnown || name === null ? null : companyInBio(bio, name)) ?? known,
+    name,
+    site: siteInBio(bio),
     xUrl,
   };
 

@@ -28,7 +28,7 @@ const JOB_TITLE_TERMS = termSet(
     "the to transformation ui ux user visual web",
 );
 export const NOT_STAFF_TERMS = termSet("ex former formerly previously prev looking trying using");
-const TITLE_TERMS = termSet(
+export const TITLE_TERMS = termSet(
   "founder cofounder owner partner president vp svp evp chief ceo cto coo cfo cmo cpo cro ciso " +
     "head director manager lead engineer developer designer architect analyst scientist " +
     "researcher specialist associate representative rep executive recruiter marketer writer " +
@@ -175,7 +175,7 @@ export function statedEmployer(headline: string | null): string | null {
   return statedJobIn(headline)?.employer ?? null;
 }
 
-function isTitleTerm(term: string): boolean {
+export function isTitleTerm(term: string): boolean {
   return TITLE_TERMS.has(term) || JOB_TITLE_TERMS.has(term) || FUNCTION_NAMES.has(term);
 }
 

@@ -89,8 +89,19 @@ describe("isTitledAfter", () => {
 
 it("judges a text in a moment, whatever it repeats", () => {
   const pieces = [
-    ...Array.from(" a-.@|,("),
-    ...["a.", "a-a.", "at ", "at A", "@Nova ", "founder, ", "Inc ", "experience:", "https://a.co/"],
+    ...Array.from(" a-.@|,(_"),
+    ...[
+      "a.",
+      "a-a.",
+      "at ",
+      "at A",
+      "@Nova ",
+      "@a_",
+      "founder, ",
+      "Inc ",
+      "experience:",
+      "https://a.co/",
+    ],
   ];
 
   fc.assert(

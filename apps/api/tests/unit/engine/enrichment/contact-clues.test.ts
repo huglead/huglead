@@ -1,6 +1,7 @@
 import type { Company } from "@huglead/db";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { siteInBio } from "../../../../src/engine/enrichment/bio.js";
 import {
   contactTargetOf,
   isCompanyOnly,
@@ -274,6 +275,109 @@ describe("contactTargetOf", () => {
     });
 
     expect(contactTargetOf(lead, undefined)).toBeNull();
+  });
+
+  it.each([
+    ["CEO of @nova_labs. The platform for invoices", "nova labs"],
+    ["Co-Founder & CRO @nova_labs | Creator @9_to_5X", "nova labs"],
+    ["Founder & CEO @ nova.example - One API", "nova.example"],
+    ["Researcher | Co-Founder @novax_ | 5M views", "novax"],
+    ["Founder, @nova", "nova"],
+    ["building @nova \u{1F680} from Lisbon", "nova"],
+    ["Now building https://www.nova.example/about", "nova.example"],
+    ["Proud founder of @nova helping teams get paid", "nova"],
+    ["Investor and founder of @nova", "nova"],
+    ["CEO @nova making invoices simple", "nova"],
+    ["Head of AI at @nova", "nova"],
+    ["Software Engineer @nova, ex @comet", "nova"],
+    ["Working on @nova", "nova"],
+    ["Creator of @nova", "nova"],
+    ["Founder of @nova, @comet & @quill", "nova"],
+    ["ex-CTO @comet, now CEO @nova", "nova"],
+    ["Building @comet apps. CTO at @nova", "nova"],
+    ["Founder of @robinorbit | CEO at @nova", "nova"],
+  ])("searches with the company that an X bio names after a job: %s", (headline, named) => {
+    const known = { headline, name: "Robin Orbit", profileUrl: X };
+    const employer = named.includes(".")
+      ? { domain: named, name: null }
+      : { domain: null, name: named };
+    const unread = {
+      person: null,
+      personKey: X,
+      topSignal: newStoredSignal({
+        authorHeadline: headline,
+        authorName: "Robin Orbit",
+        source: "x",
+      }),
+    };
+
+    expect(cluesOf(newLead(person(known)), undefined)).toMatchObject({ employer, xUrl: X });
+    expect(hashOf(unread)).toBe(hashOf(person(known)));
+  });
+
+  it.each([
+    "ex-CTO @nova",
+    "Formerly CTO of @nova",
+    "Previously founder @nova",
+    "Looking for a CTO @nova",
+    "Aspiring founder of @nova",
+    "Founder. Backed by @nova",
+    "Founder backed by @nova",
+    "Investor @nova",
+    "Founder & investor at @nova",
+    "Founder & advisor at @nova",
+    "Official partner @nova",
+    "Happy customer of @nova",
+    "Founder and happy customer at @nova",
+    "Building on @nova",
+    "Building at @nova",
+    "Building @nova templates",
+    "Owner of @nova stores",
+    "Building nova.example plugins",
+    "Building with my co-founder @nova",
+    "Podcast by founder @nova",
+    "Husband of the founder of @nova",
+    "Founder speaking at @nova",
+    "Of course the founder @nova",
+    "Engineer who studied at @nova",
+    "Speaking about growth at @nova",
+    "I love the product @nova",
+    "I support @nova",
+    "Currently @nova",
+    "Creator @nova",
+    "Follow @nova",
+    "Working with @nova",
+    "Write to founder@nova.example",
+    "Building @nova's checkout",
+    "CEO at @nova's parent company",
+    "Building @___",
+    "Founder of @robinorbit",
+    "Founder at robin-orbit.example",
+    "Founder at kim.substack.com",
+    "Creator of youtube.com/@nova",
+    "CEO of acme",
+  ])("reads no company in an X bio that may not name theirs: %s", (headline) => {
+    const site = siteInBio(headline);
+    const clues = cluesOf(
+      newLead(person({ headline, name: "Robin Orbit", profileUrl: X })),
+      undefined,
+    );
+
+    expect(clues?.employer ?? NO_EMPLOYER).toEqual(NO_EMPLOYER);
+    expect(clues === null).toBe(site === null);
+  });
+
+  it("reads the company in a bio only for the X account's owner of whom no company is known", () => {
+    const headline = "CEO of @nova_labs";
+    const robin = person({ headline, name: "Robin Orbit", profileUrl: X });
+    const known = { ...robin, person: { ...robin.person, company: "Orbit" } };
+    const typed = { ...robin, editedCompany: "Quill" };
+
+    expect(cluesOf(newLead(known), undefined)?.employer.name).toBe("Orbit");
+    expect(cluesOf(newLead(typed), undefined)?.employer.name).toBe("Quill");
+    expect(hashOf({ ...robin, editedXUrl: "https://x.com/kim_comet" })).toBeUndefined();
+    expect(hashOf(person({ headline, name: "Robin", profileUrl: X }))).toBeUndefined();
+    expect(hashOf(person({ headline, name: "Robin Orbit", profileUrl: FORUM }))).toBeUndefined();
   });
 
   it("reads a typed website as the company's website and not as its name", () => {

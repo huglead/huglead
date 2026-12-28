@@ -25,6 +25,7 @@ import {
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
+import { newPerson } from "../helpers/people.js";
 import { EMAIL_FINDER_URL, LINKEDIN_URL, X_ACCOUNT_URL, X_URL } from "../helpers/person-lookups.js";
 import { answerHtml, answerPage, clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
@@ -63,6 +64,7 @@ vi.mock("../../src/lib/web/pinned-agent.js", async (importActual) => ({
 const { app } = await import("../../src/app.js");
 const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
+const { contactTargetOf } = await import("../../src/engine/enrichment/contact-clues.js");
 const { profileHash, removePerson } = await import("../../src/engine/person.js");
 
 const web = sessionClient(app, mockGetSession);
@@ -88,6 +90,14 @@ const AT_ORBIT: LeadSeed = {
 const AT_ORBIT_WITH_SITE: LeadSeed = {
   ...AT_ORBIT,
   person: { ...AT_ORBIT.person, headline: "Late payers, mostly. orbit.example" },
+};
+const NOVA_IN_BIO = {
+  ...FROM_X,
+  person: {
+    headline: "CEO of @nova_labs. Late payers, mostly.",
+    name: "Robin Vega",
+    profileUrl: X_URL,
+  },
 };
 const FROM_FORUM: LeadSeed = {
   lead: { personKey: FORUM_URL, status: "ready" },
@@ -442,6 +452,47 @@ describe("finding somebody by name and company on the web (integration)", () => 
     await expect(paid()).resolves.toEqual([200, 2000, 5000]);
     await expect(personAt(X_URL)).resolves.toMatchObject({ email: null, linkedinUrl: null });
     await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject({ email: EMAIL });
+  });
+
+  it("searches with the account their bio names after a job, and never shows it as their company", async () => {
+    answerXAccount({ name: "Robin Vega" });
+    const title = "Robin Vega - CEO - Nova Labs | LinkedIn";
+    const searches = answerProfiles(webResult(LINKEDIN_URL, { title }));
+    answerEmail({ email: "robin@nova.example", last_name: "Vega" });
+    const lead = await seedLead(product, NOVA_IN_BIO);
+    const unnamed = { company: null, contact: { canTypeCompany: true } };
+    await expect(read(lead)).resolves.toMatchObject({ ...unnamed, contactSearch: "available" });
+
+    await expect(search(lead)).resolves.toMatchObject({
+      ...unnamed,
+      contact: {
+        ...unnamed.contact,
+        email: "robin@nova.example",
+        emailAt: { kind: "unconfirmed" },
+        foundFrom: "name_and_company",
+      },
+      name: "Robin Vega",
+      profiles: { linkedin: { url: LINKEDIN_URL }, x: { url: X_URL } },
+    });
+    await expect(searches[0]?.json()).resolves.toMatchObject({ query: "Robin Vega nova labs" });
+    await expect(personAt(X_URL)).resolves.toMatchObject({ company: null });
+    await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject({ company: null });
+  });
+
+  it("offers another search when nobody was found before the company in their bio counted", async () => {
+    const { person } = NOVA_IN_BIO;
+    const lead = await seedLead(product, {
+      ...NOVA_IN_BIO,
+      person: { ...person, headline: `${person.headline} orbit.example` },
+    });
+    const before = { ...lead, person: newPerson({ ...person, headline: "orbit.example" }) };
+    const hash = contactTargetOf(before, undefined)?.hash ?? "";
+    const contactSearches = { [hash]: { at: new Date().toISOString(), personId: null } };
+    await prisma.lead.update({ data: { contactSearches }, where: { id: lead.id } });
+
+    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "available" });
+    expect(sentJobs).toEqual([]);
+    expect(requestedUrls()).toEqual([]);
   });
 
   it("starts with the web when there is no X account, and shows them also without an email", async () => {

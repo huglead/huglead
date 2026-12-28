@@ -1,9 +1,17 @@
 import { hostWithoutWww } from "@huglead/shared/utils";
-import { isWorkTerm, NO_EMPLOYER_NAMES, NOT_STAFF_TERMS } from "../grading/headline-jobs.js";
+import {
+  isTitleTerm,
+  isWorkTerm,
+  NO_EMPLOYER_NAMES,
+  NOT_STAFF_TERMS,
+  TITLE_TERMS,
+} from "../grading/headline-jobs.js";
 import type { PersonName } from "../person-name.js";
 import { companyTerms } from "../targeting/company-name.js";
 import { parseWebUrl } from "../web-url.js";
+import { siteInBio } from "./bio.js";
 import { siteOf } from "./company-identity.js";
+import type { Employer } from "./current-job.js";
 import { plainTerms, squashed } from "./plain-terms.js";
 
 // What ties an address, a page or a text to one person or company. A name proves something only as the
@@ -32,7 +40,7 @@ const JOB_LABELS = /\b(ceo|cofounder|cto|founder|owner)\s?[,:]\s/gi;
 const EXPERIENCE_LABEL = /\bexperience:/gi;
 const LIKE_A_NAME = /[\p{Lu}\p{Lo}\p{N}]/u;
 const TOKENS =
-  /(?<link>(?<![\p{L}\p{N}_.@/-])(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{Ll}\p{Lo}]{2,}(?![\p{L}\p{N}_@-])(?:\/\S*)?)|(?<end>[|,;:()[\]"\u201C\u201D/\r\n\u00B7\u2022]|\s[-\u2013\u2014+]\s|[.!?](?=\s|$)|\p{Extended_Pictographic})|(?<word>@?[\p{L}\p{N}][\p{L}\p{M}\p{N}+#'\u2019]*)|(?<at>@)/gu;
+  /(?<link>(?<![\p{L}\p{N}_.@/-])(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{Ll}\p{Lo}]{2,}(?![\p{L}\p{N}_@-])(?:\/\S*)?)|(?<end>[|,;:()[\]"\u201C\u201D/\r\n\u00B7\u2022]|\s[-\u2013\u2014+]\s|[.!?](?=\s|$)|\p{Extended_Pictographic})|(?<word>(?<![\p{L}\p{N}_])@[\p{L}\p{N}_][\p{L}\p{M}\p{N}_+#'\u2019]*|[\p{L}\p{N}][\p{L}\p{M}\p{N}+#'\u2019]*)|(?<at>@)/gu;
 const AFTER_A_NAME: ReadonlySet<string> = new Set([
   "from",
   "in",
@@ -62,6 +70,32 @@ const OWNER_WORDS: ReadonlySet<string> = new Set([
   "owner",
   "running",
 ]);
+const JOB_TERMS: ReadonlySet<string> = new Set([...TITLE_TERMS, "work", "working", "works"]);
+const LINKING_WORDS: ReadonlySet<string> = new Set(["at", "of", "on"]);
+const AFTER_A_HANDLE: ReadonlySet<string> = new Set([
+  ...AFTER_A_NAME,
+  ...OWNER_WORDS,
+  "and",
+  "for",
+  "helping",
+]);
+const NOT_THEIR_OWN: ReadonlySet<string> = new Set([
+  "advisor",
+  "aspiring",
+  "by",
+  "for",
+  "future",
+  "her",
+  "his",
+  "my",
+  "our",
+  "partner",
+  "to",
+  "with",
+  "your",
+]);
+const MAKERS: ReadonlySet<string> = new Set(["creator", "maker"]);
+const HANDLE = /^@\w{1,15}$/;
 
 export function fullNameIn({ first, last }: PersonName): string | null {
   return first === null || last === null ? null : `${first} ${last}`;
@@ -180,12 +214,75 @@ function isNamedAt(words: readonly Word[], start: number, companies: readonly st
   return !isIdiom && (isSameName(name, companies) || isSameName(first.site, companies));
 }
 
+function statedIn(words: readonly Word[]): readonly Word[] {
+  const doubt = words.findIndex(({ term }) => NOT_STAFF_TERMS.has(term));
+  return doubt === -1 ? words : words.slice(0, doubt);
+}
+
 // "Founder of Acme", "Building Acme", "at Acme" and "@Acme" after a job name a company. "On Acme" doesn't.
 export function claims(text: string | null, companies: readonly string[]): boolean {
-  return phrasesIn(text ?? "").some((words) => {
-    const doubt = words.findIndex(({ term }) => NOT_STAFF_TERMS.has(term));
-    const stated = doubt === -1 ? words : words.slice(0, doubt);
+  return phrasesIn(text ?? "")
+    .map(statedIn)
+    .some((words) => words.some((_, start) => isNamedAt(words, start, companies)));
+}
 
-    return stated.some((_, start) => isNamedAt(stated, start, companies));
-  });
+// "Proud founder of", "Head of AI at" and "building" are about the person. "My co-founder", "husband of the
+// founder of" and "founder speaking at" are not.
+function isAfterOwnJob(words: readonly Word[], start: number): boolean {
+  if (!isAfterClaim(words, start)) {
+    return false;
+  }
+
+  const before = words.slice(0, start).map(({ term }) => term);
+  const [link = null] = before.slice(-1).filter((term) => LINKING_WORDS.has(term));
+  const terms = link === null ? before : before.slice(0, -1);
+  const job = terms.findLastIndex(
+    (term) => JOB_TERMS.has(term) || (link !== "at" && OWNER_WORDS.has(term)),
+  );
+  const isMadeThere = link === null && terms.slice(-1).some((term) => MAKERS.has(term));
+  const isSomebodyElses = terms.some(
+    (term, index) =>
+      NOT_THEIR_OWN.has(term) || (term === "of" && !isTitleTerm(terms[index - 1] ?? "")),
+  );
+
+  return job !== -1 && terms.slice(job + 1).every(isTitleTerm) && !isMadeThere && !isSomebodyElses;
+}
+
+// "Building @acme templates" is about a thing made for Acme, while "CEO @acme making templates" is at Acme.
+function isWholeClaim(words: readonly Word[], start: number): boolean {
+  const isAtWork = words
+    .slice(start - 1, start)
+    .some(({ term }) => term === "at" || TITLE_TERMS.has(term));
+  const next = words[start + 1];
+
+  return (
+    isAtWork ||
+    next === undefined ||
+    next.isMention ||
+    next.site !== null ||
+    AFTER_A_HANDLE.has(next.term)
+  );
+}
+
+function employerAt({ isMention, site, text }: Word, person: KnownPerson): Employer | null {
+  if (isMention) {
+    const name = HANDLE.test(text) ? text.slice(1).replaceAll("_", " ").trim() : "";
+    return name === "" || isWholeName(name, person) ? null : { domain: null, name };
+  }
+
+  const domain = site === null || isWholeName(site, person) ? null : siteInBio(text);
+  return domain === null ? null : { domain, name: null };
+}
+
+// The account or site that a bio names right after the person's own job: "CEO of @acme_labs", "Founder @
+// acme.dev". A handle is not how a company writes its name, so this is only good to search with.
+export function companyInBio(bio: string | null, name: PersonName): Employer | null {
+  const [employer = null] = phrasesIn(bio ?? "")
+    .map(statedIn)
+    .flatMap((words) =>
+      words.filter((_, start) => isAfterOwnJob(words, start) && isWholeClaim(words, start)),
+    )
+    .flatMap((word) => employerAt(word, { handle: null, name }) ?? []);
+
+  return employer;
 }
