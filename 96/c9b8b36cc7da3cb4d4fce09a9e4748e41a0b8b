@@ -1,0 +1,53 @@
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_ff625dd7174e1e 122
+apps/api/src/engine/jobs/plan-events.job.ts
+  s_c8ce0f90135e56::t_dc0dcaa7810d13 2,11-17,20,23,31,43-71,77,86,94,99,107,110-116,118-124,128,134,147-175
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_12d1dca27adebc 52
+apps/api/src/engine/owed-events.ts
+  s_c8ce0f90135e56::t_4d9c97028b50f2 1-31
+apps/api/src/engine/profile/buying-events.ts
+  s_c8ce0f90135e56::t_1f6888b6d71ac5 28-31,43
+apps/api/src/engine/sources/linkedin-jobs.ts
+  s_c8ce0f90135e56::t_f1b10535644860 160,171
+apps/api/src/engine/sources/linkedin-people.ts
+  s_c8ce0f90135e56::t_08ee9c188596e9 205,220
+apps/api/src/engine/sources/linkedin.ts
+  s_c8ce0f90135e56::t_928b6dc06c778b 47
+apps/api/src/engine/subscriptions.ts
+  s_c8ce0f90135e56::t_69463f8965836c 2,11,44-54,97-99,103
+apps/api/src/engine/switched-off-searches.ts
+  s_c8ce0f90135e56::t_8d72a041b0b1c8 1-81
+apps/api/src/engine/targeting/settle-targeting.ts
+  s_c8ce0f90135e56::t_7a69ddfad8f871 6,21,82-92,97-99,104,115,119,126-127,129,135-138,142,162-165
+apps/api/src/engine/targeting/targeting-change.ts
+  s_c8ce0f90135e56::t_2e4283201a018c 1,5,95-98
+apps/api/src/engine/targeting/targeting-claims.ts
+  s_c8ce0f90135e56::t_e892c1bac518d1 12
+apps/api/tests/helpers/paid-calls.ts
+  s_c8ce0f90135e56::t_cba94dc424d95e 7,19,34,69-72
+apps/api/tests/integration/engine-buying-events.test.ts
+  s_c8ce0f90135e56::t_349bb76e833600 441-470,875-956,969-990
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_dad152cf2dafe8 29,34,47,698-709,711,794-1161,2391-2404
+apps/api/tests/integration/engine-web-monitors.test.ts
+  s_c8ce0f90135e56::t_81e7ed1e67b07e 322-352
+packages/db/src/repositories/signal-query.repository.ts
+  s_c8ce0f90135e56::t_2ed92b3d107aa4 186,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96c9b8b36cc7da3cb4d4fce09a9e4748e41a0b8b",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
