@@ -75,7 +75,7 @@ export class StillLayer {
     ];
   }
 
-  public resize(size: WindowSize): void {
+  public resize(size: WindowSize, isSeen = true): void {
     this.size = size;
 
     if (this.picture === null) {
@@ -84,7 +84,7 @@ export class StillLayer {
 
     this.paint(this.picture);
 
-    if (this.coming === null && !this.isSettled(this.picture)) {
+    if (isSeen && this.coming === null && !this.isSettled(this.picture)) {
       void this.bring(this.picture, ARRIVAL_FADE_MS);
     }
   }
