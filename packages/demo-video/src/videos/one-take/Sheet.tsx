@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { lerp } from "../../kit/math/motion";
 import { useSeconds } from "../../kit/useSeconds";
 import { shadeAt, sunAt, toneAt } from "./daylight";
-import { cameraPose, FRAME } from "./timeline";
+import { cameraPose, useFormat } from "./format";
 
 export interface Rect {
   height: number;
@@ -79,12 +79,13 @@ export function Sheet({
   y,
 }: Readonly<SheetProps>) {
   const seconds = useSeconds();
-  const camera = cameraPose(seconds);
-  const sun = sunAt(seconds);
-  const shadow = shadeAt(seconds);
+  const format = useFormat();
+  const camera = cameraPose(format, seconds);
+  const sun = sunAt(format, seconds);
+  const shadow = shadeAt(format, seconds);
   const size = camera.zoom * scale;
   const pixel = FINE / size;
-  const left = FRAME.width / 2 + (x - camera.x) * camera.zoom;
+  const left = format.frame.width / 2 + (x - camera.x) * camera.zoom;
   const from = ((sun.x - left) / (width * size)) * 100;
   const warmth = sun.warmth * sun.power;
   const near = `rgb(255 ${255 - 13 * warmth} ${255 - 34 * warmth})`;

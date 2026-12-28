@@ -8,26 +8,29 @@ import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
 import { RACHEL } from "./cast";
+import { carryAt, riseAt, useFormat } from "./format";
 import { swell } from "./path";
 import { PhotosInFrame, useFound } from "./Photos";
 import { Sheet } from "./Sheet";
-import { at, CARD, carryAt, clicked, part, RISE, riseAt, ROW } from "./timeline";
+import { at, clicked, part } from "./timeline";
 import { StepHead, WebsiteForm } from "./Website";
 
 /** First light already touches the near end of the card. */
 const DAWN = 0.7;
+const LINE_TOP = 28;
 
 interface SpinnerStyle extends CSSProperties {
   "--spin": string;
 }
 
 function RunningLine({ rows }: Readonly<{ rows: number }>) {
+  const { row } = useFormat();
   const style: SpinnerStyle = { "--spin": `${((useSeconds() - at.search) * 400) % 360}deg` };
 
   return (
     <div
       className="absolute flex items-center gap-3"
-      style={{ left: ROW.side, right: ROW.side, top: ROW.side + rows * ROW.height }}
+      style={{ left: row.side, right: row.side, top: LINE_TOP + rows * row.height }}
     >
       <div
         className="absolute inset-x-0 -top-4.25 h-px bg-border"
@@ -43,6 +46,8 @@ function RunningLine({ rows }: Readonly<{ rows: number }>) {
 
 export function Found() {
   const seconds = useSeconds();
+  const format = useFormat();
+  const { card, rise, row } = format;
   const found = useFound();
   const isNextDay = seconds > at.home;
   const picked = progress(seconds, { at: clicked.pick - 0.05, duration: 0.45 });
@@ -73,19 +78,21 @@ export function Found() {
       ? { angle: 112, reach: sunrise, shade: 1 }
       : { angle: 90, reach: 1 - shaded * 1.4, shade: 0.8 };
 
-  const above = isNextDay ? { x: carryAt(seconds), y: riseAt(seconds) - RISE } : { x: 0, y: 0 };
+  const above = isNextDay
+    ? { x: carryAt(format, seconds), y: riseAt(format, seconds) - rise }
+    : { x: 0, y: 0 };
 
   return (
     <>
       {searched < 1 ? <StepHead opacity={head} {...above} /> : null}
       <Sheet
-        height={lerp(CARD.form, CARD.line + rows * ROW.height, searched)}
+        height={lerp(card.form, card.line + rows * row.height, searched)}
         lift={0.7}
         light={light}
         opacity={isNextDay ? 1 : 1 - gone}
-        radius={CARD.radius}
-        width={CARD.width}
-        x={above.x - CARD.width / 2}
+        radius={card.radius}
+        width={lerp(card.formWidth, card.width, searched)}
+        x={above.x + card.left}
         y={above.y + (isNextDay ? 0 : gone * 70)}
       >
         {searched < 0.6 ? (
@@ -94,7 +101,7 @@ export function Found() {
           </div>
         ) : null}
         <div className="absolute inset-0" style={{ opacity: part(searched, 0.45, 1) }}>
-          <ProductStage width={CARD.width}>
+          <ProductStage width={card.width}>
             <PhotosInFrame>
               {found.map((lead, index) => {
                 const shown = isNextDay ? 0 : (landed[index] ?? 0);
@@ -104,11 +111,11 @@ export function Found() {
                     className="absolute"
                     key={lead.id}
                     style={{
-                      left: ROW.side,
+                      left: row.side,
                       clipPath: `inset(-1px 0 ${(1 - shown) * 100}% 0)`,
                       opacity: index === RACHEL && picked > 0 ? 0 : part(shown, 0.3, 0.95),
-                      right: ROW.side,
-                      top: ROW.top + index * ROW.height,
+                      right: row.side,
+                      top: row.top + index * row.height,
                     }}
                   >
                     {index > 0 ? (

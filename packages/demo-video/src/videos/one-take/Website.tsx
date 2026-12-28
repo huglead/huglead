@@ -11,12 +11,11 @@ import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
 import { WEBSITE } from "./cast";
+import { useFormat } from "./format";
 import { TILT } from "./Sheet";
-import { at, CARD, clicked } from "./timeline";
+import { at, clicked } from "./timeline";
 
 const STEP = { count: 13, position: 1 } as const;
-/** Where the app puts its logo when its window is this wide and 700 px high. */
-const WINDOW = { top: 250, width: 1036 } as const;
 
 const start: OnboardingStart = {
   analyze: refuseInteraction,
@@ -54,6 +53,7 @@ interface StepHeadProps {
 }
 
 export function StepHead({ opacity, x, y }: Readonly<StepHeadProps>) {
+  const { card, head } = useFormat();
   useSettled();
 
   return (
@@ -63,22 +63,24 @@ export function StepHead({ opacity, x, y }: Readonly<StepHeadProps>) {
     >
       <div
         className="absolute bottom-0 flex flex-col items-center"
-        style={{ left: -CARD.width / 2, width: CARD.width }}
+        style={{ left: card.left, width: card.formWidth }}
       >
         <div className={stepProgressClassName}>
           <OnboardingProgress progress={STEP} />
         </div>
-        <Heading
-          className="text-center text-heading-28 text-balance sm:text-heading-36 sm:tracking-display"
-          level={2}
-        >
+        <Heading className={cn("text-center text-balance", head.heading)} level={2}>
           Start with your website
         </Heading>
-        <Text className="mt-2.5 mb-8 max-w-full text-center text-base/6 tracking-snug text-balance text-fg-soft">
+        <Text
+          className={cn(
+            "mt-2.5 max-w-full text-center text-base/6 tracking-snug text-balance text-fg-soft",
+            head.intro,
+          )}
+        >
           Enter your company&apos;s website. We read it and write your company profile from it.
         </Text>
       </div>
-      <div className="absolute" style={{ left: -WINDOW.width / 2 + 32, top: -WINDOW.top }}>
+      <div className="absolute" style={head.logo}>
         <LogoLockup />
       </div>
     </div>
@@ -87,13 +89,14 @@ export function StepHead({ opacity, x, y }: Readonly<StepHeadProps>) {
 
 export function WebsiteForm() {
   const seconds = useSeconds();
+  const { card, head } = useFormat();
   const isFocused = seconds > clicked.field && seconds < clicked.analyze;
 
   return (
     <ProductStage
-      className={cn("p-7", isFocused ? "[&_input]:ring-2 [&_input]:ring-accent" : null)}
+      className={cn(head.form, isFocused ? "[&_input]:ring-2 [&_input]:ring-accent" : null)}
       presses={[{ at: clicked.analyze, label: "Analyze" }]}
-      width={CARD.width}
+      width={card.formWidth}
     >
       <SessionViewerContext value={visitor}>
         <OnboardingWebsiteForm

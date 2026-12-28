@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useDelayRender } from "remotion";
 import { useSeconds } from "../../kit/useSeconds";
 import { sunAt, toneAt } from "./daylight";
-import { cameraPose, DURATION, FRAME, type CameraPose } from "./timeline";
+import { cameraPose, useFormat, type CameraPose, type Format, type RidgePlace } from "./format";
+import { DURATION } from "./timeline";
 import { Valley, type Uniform, type ValleyPictures } from "./valley";
 
 const PICTURES: Record<keyof ValleyPictures, string> = {
@@ -13,22 +14,6 @@ const PICTURES: Record<keyof ValleyPictures, string> = {
 };
 
 const REST: CameraPose = { x: 0, y: 30, zoom: 2.2 };
-const SKYLINE = 770;
-
-interface RidgePlace {
-  scale: number;
-  swell: number;
-  travel: number;
-  x: number;
-  y: number;
-}
-
-const ridges = {
-  farPlace: { scale: 1.3, swell: 0.12, travel: 0.24, x: 1400, y: 800 },
-  middlePlace: { scale: 1.62, swell: 0.24, travel: 0.52, x: 1845, y: 735 },
-  nearPlace: { scale: 1.95, swell: 0.42, travel: 1.05, x: 2010, y: 698 },
-} satisfies Record<string, RidgePlace>;
-
 function placeOf(
   { scale, swell, travel, x, y }: RidgePlace,
   camera: CameraPose,
@@ -45,16 +30,17 @@ function placeOf(
   ];
 }
 
-function uniformsAt(seconds: number): Record<string, Uniform> {
-  const camera = cameraPose(seconds);
-  const { power, warmth, x, y } = sunAt(seconds);
+function uniformsAt(format: Format, seconds: number): Record<string, Uniform> {
+  const { frame, ridges, skyline } = format;
+  const camera = cameraPose(format, seconds);
+  const { power, warmth, x, y } = sunAt(format, seconds);
   const sink = camera.y - REST.y;
 
   return {
     ...Object.fromEntries(
       Object.entries(ridges).map(([name, ridge]) => [name, placeOf(ridge, camera)]),
     ),
-    frame: [FRAME.width, FRAME.height],
+    frame: [frame.width, frame.height],
     glow: toneAt(seconds, "glow"),
     high: toneAt(seconds, "high"),
     horizon: toneAt(seconds, "horizon"),
@@ -62,7 +48,7 @@ function uniformsAt(seconds: number): Record<string, Uniform> {
     low: toneAt(seconds, "low"),
     mist: toneAt(seconds, "mist"),
     shadow: toneAt(seconds, "shadow"),
-    skyline: SKYLINE - sink * 0.3,
+    skyline: skyline - sink * 0.3,
     sun: [x - camera.x * 0.1, y - sink * 0.2, power],
     turn: seconds / DURATION,
     warmth,
@@ -90,6 +76,7 @@ async function loadPictures(): Promise<ValleyPictures> {
 
 export function Landscape() {
   const seconds = useSeconds();
+  const format = useFormat();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [valley, setValley] = useState<Valley | null>(null);
   const { cancelRender, continueRender, delayRender } = useDelayRender();
@@ -113,10 +100,15 @@ export function Landscape() {
   }, [cancelRender, continueRender, delayRender]);
 
   useLayoutEffect(() => {
-    valley?.draw(uniformsAt(seconds));
-  }, [seconds, valley]);
+    valley?.draw(uniformsAt(format, seconds));
+  }, [format, seconds, valley]);
 
   return (
-    <canvas className="absolute inset-0" height={FRAME.height} ref={canvas} width={FRAME.width} />
+    <canvas
+      className="absolute inset-0"
+      height={format.frame.height}
+      ref={canvas}
+      width={format.frame.width}
+    />
   );
 }

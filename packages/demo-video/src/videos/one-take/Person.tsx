@@ -7,22 +7,15 @@ import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
 import { publicPost, RACHEL } from "./cast";
+import { carryAt, useFormat } from "./format";
 import { along, glide } from "./path";
 import { PhotosInFrame, useFound } from "./Photos";
 import { mix, Sheet, type Rect } from "./Sheet";
-import { at, CARD, carryAt, clicked, part, POST, POST_PATH, ROW, TAKE } from "./timeline";
+import { at, clicked, part, TAKE } from "./timeline";
 
 const FACE = { from: 36, to: 46 } as const;
 const HEAD = { inset: 24, top: 22 } as const;
 const GROW = 7;
-
-const row: Rect = {
-  height: ROW.height,
-  radius: 16,
-  width: CARD.width,
-  x: -CARD.width / 2,
-  y: ROW.top + RACHEL * ROW.height,
-};
 
 function lineMask(seconds: number): string {
   const edge = lerp(
@@ -37,26 +30,28 @@ export function Person() {
   const seconds = useSeconds();
   const picked = progress(seconds, { at: clicked.pick - 0.05, duration: 0.45 });
   const lead = useFound()[RACHEL];
+  const format = useFormat();
+  const { card, post, row } = format;
 
   if (picked === 0 || seconds > at.sent || lead === undefined) {
     return null;
   }
 
   const open = progress(seconds, { at: at.open, duration: TAKE.open, easing: glide });
-  const { scale, x, y } = along(POST_PATH, seconds);
+  const { scale, x, y } = along(format.postPath, seconds);
   const lifted: Rect = {
     height: row.height + 2 * GROW * picked,
-    radius: row.radius,
-    width: row.width + 2 * GROW * picked,
-    x: row.x - GROW * picked,
-    y: row.y - GROW * picked,
+    radius: 16,
+    width: card.width + 2 * GROW * picked,
+    x: card.left - GROW * picked,
+    y: row.top + RACHEL * row.height - GROW * picked,
   };
-  const { height, radius, width, ...place } = mix(lifted, { ...POST, x, y }, open);
+  const { height, radius, width, ...place } = mix(lifted, { ...post, x, y }, open);
   const asked = progress(seconds, { at: at.ask, duration: 1, easing: ease.travel });
   const face = {
     size: lerp(FACE.from, FACE.to, open),
-    x: lerp(ROW.side + GROW * picked, HEAD.inset, open),
-    y: lerp(ROW.pad + GROW * picked, HEAD.top, open),
+    x: lerp(row.side + GROW * picked, HEAD.inset, open),
+    y: lerp(row.pad + GROW * picked, HEAD.top, open),
   };
   const plain = progress(seconds, { at: at.open - 0.16, duration: 0.18, easing: ease.linear });
   const size = face.size / FACE.from;
@@ -70,20 +65,20 @@ export function Person() {
       radius={radius}
       scale={lerp(1, scale, open)}
       width={width}
-      x={place.x + carryAt(seconds) * open}
+      x={place.x + carryAt(format, seconds) * open}
       y={place.y}
     >
       <div
         className="absolute"
         style={{
-          left: ROW.side + GROW * picked,
+          left: row.side + GROW * picked,
           opacity: 1 - plain,
           top: GROW * picked,
-          width: CARD.width - 2 * ROW.side,
+          width: card.width - 2 * row.side,
         }}
       >
         {plain < 1 ? (
-          <ProductStage width={CARD.width - 2 * ROW.side}>
+          <ProductStage width={card.width - 2 * row.side}>
             <PhotosInFrame>
               <ul>
                 <PreviewLeadRow

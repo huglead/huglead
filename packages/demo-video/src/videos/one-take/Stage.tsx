@@ -2,14 +2,16 @@ import type { ReactNode } from "react";
 import { AbsoluteFill } from "remotion";
 import { useSeconds } from "../../kit/useSeconds";
 import { Landscape } from "./Landscape";
-import { cameraPose, FRAME } from "./timeline";
+import { cameraPose, useFormat } from "./format";
 
 interface StageProps {
   children: ReactNode;
 }
 
 export function Stage({ children }: Readonly<StageProps>) {
-  const { x, y, zoom } = cameraPose(useSeconds());
+  const format = useFormat();
+  const { frame } = format;
+  const { x, y, zoom } = cameraPose(format, useSeconds());
 
   return (
     <AbsoluteFill className="overflow-clip font-sans text-fg [text-rendering:geometricPrecision]">
@@ -17,7 +19,7 @@ export function Stage({ children }: Readonly<StageProps>) {
       <div
         className="absolute top-0 left-0 size-0"
         style={{
-          transform: `translate(${FRAME.width / 2}px, ${FRAME.height / 2}px) scale(${zoom}) translate(${-x}px, ${-y}px)`,
+          transform: `translate(${frame.width / 2}px, ${frame.height / 2}px) scale(${zoom}) translate(${-x}px, ${-y}px)`,
         }}
       >
         {children}

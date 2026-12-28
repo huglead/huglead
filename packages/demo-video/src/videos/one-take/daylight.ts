@@ -1,6 +1,7 @@
 import { interpolate, interpolateColors } from "remotion";
 import { ease, lerp, progress } from "../../kit/math/motion";
-import { DURATION, FRAME } from "./timeline";
+import type { Format } from "./format";
+import { DURATION } from "./timeline";
 
 type Tone = "glow" | "high" | "horizon" | "lit" | "low" | "mist" | "shadow" | "zenith";
 
@@ -106,8 +107,6 @@ const HOURS: readonly Hour[] = [
 const HOUR_TIMES = HOURS.map(({ at }) => at);
 const SUNSET = 13.4;
 const SUNRISE = 17;
-const HORIZON = { evening: 640, morning: 640 } as const;
-const NOON = -520;
 
 export type Rgb = readonly [red: number, green: number, blue: number];
 
@@ -134,7 +133,7 @@ export interface Sun {
   y: number;
 }
 
-export function sunAt(seconds: number): Sun {
+export function sunAt({ frame, sun }: Format, seconds: number): Sun {
   const isNextDay = seconds > (SUNSET + SUNRISE) / 2;
   const passed = isNextDay
     ? interpolate(seconds, [SUNRISE, DURATION], [-0.07, 0])
@@ -142,15 +141,14 @@ export function sunAt(seconds: number): Sun {
   const height = Math.sin(Math.PI * lerp(0.02, 0.985, passed));
   const above = Math.sign(height) * Math.abs(height) ** 1.5;
   const across = lerp(0.1, 0.9, ease.linear(passed));
-  const evening = Math.min(1, Math.max(0, passed));
 
   return {
     power: isNextDay
       ? progress(seconds, { at: SUNRISE - 0.3, duration: 1.3, easing: ease.linear })
       : 1 - progress(seconds, { at: SUNSET - 0.5, duration: 1.1, easing: ease.linear }),
     warmth: Math.max(0, 1 - Math.max(0, above) * 1.25),
-    x: across * FRAME.width,
-    y: lerp(lerp(HORIZON.morning, HORIZON.evening, evening), NOON, above),
+    x: across * frame.width,
+    y: lerp(sun.horizon, sun.noon, above),
   };
 }
 
@@ -163,9 +161,9 @@ export interface Shade {
 }
 
 /** The shadow falls away from the sun: long and soft when it is low, short at noon. */
-export function shadeAt(seconds: number): Shade {
-  const { power, warmth, x } = sunAt(seconds);
-  const across = x / FRAME.width;
+export function shadeAt(format: Format, seconds: number): Shade {
+  const { power, warmth, x } = sunAt(format, seconds);
+  const across = x / format.frame.width;
   const [red, green, blue] = toneAt(seconds, "shadow").map((value) => Math.round(value * 90));
 
   return {

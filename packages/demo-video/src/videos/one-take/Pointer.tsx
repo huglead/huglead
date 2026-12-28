@@ -1,19 +1,19 @@
 import { Img } from "remotion";
 import { cursorAt } from "../../kit/math/cursor";
 import { useSeconds } from "../../kit/useSeconds";
-import { cameraPose, carryAt, STOPS } from "./timeline";
+import { cameraPose, carryAt, useFormat } from "./format";
 
 const ARROW = new URL("./pointer.svg", import.meta.url).href;
-const HEIGHT = 84;
 const RATIO = 32 / 40;
 const TIP = { x: 5 / 32, y: 4 / 40 } as const;
 const LEAN = 0.14;
 
 export function Pointer() {
   const seconds = useSeconds();
-  const { zoom } = cameraPose(seconds);
-  const { press, rotation, x, y } = cursorAt(STOPS, seconds);
-  const height = HEIGHT / zoom;
+  const format = useFormat();
+  const { zoom } = cameraPose(format, seconds);
+  const { press, rotation, x, y } = cursorAt(format.stops, seconds);
+  const height = format.pointer / zoom;
   const width = height * RATIO;
   const tip = { x: width * TIP.x, y: height * TIP.y };
 
@@ -26,7 +26,7 @@ export function Pointer() {
         filter: `drop-shadow(0 ${height * 0.05}px ${height * 0.07}px rgb(14 28 51 / 0.3))`,
         height,
         transform: [
-          `translate(${x + carryAt(seconds) - tip.x}px, ${y - tip.y}px)`,
+          `translate(${x + carryAt(format, seconds) - tip.x}px, ${y - tip.y}px)`,
           `rotate(${rotation * LEAN}deg)`,
           `scale(${1 - 0.1 * press})`,
         ].join(" "),

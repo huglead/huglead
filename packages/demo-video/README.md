@@ -2,6 +2,8 @@
 
 The landing page's demo videos, in code. They import the real lead components, `globals.css`, tokens, fonts and logos from `apps/web` and `packages/ui`, so after a redesign one command renders them again.
 
+There is one film in two formats. `one-take` is 1920 x 1080 at 60 fps for wide screens, and `one-take-phone` is 1080 x 1350 at 30 fps for phones: closer and upright. Both draw the same scenes from `src/videos/one-take/`; what differs between them (sizes, places, camera) is in `desktop.ts` and `phone.ts` there, so check both after a change.
+
 Nothing here is part of the app, of `build` or of CI rendering. CI only type-checks, lints and runs the unit tests of `src/kit/math`.
 
 ## Commands
@@ -32,20 +34,20 @@ The first commands need the built packages (`./dx.sh bun run turbo run build --f
 3. `stills all`, and compare the sheets with the last videos. Stop here if nothing changed: a video that looks the same needs no new render.
 4. `render <id>` for each video that changed, one after the other. Keep the machine otherwise idle.
 
-To publish, copy the files into `packages/iac/assets/` under **new names** (the CDN caches each name for good) and declare them in `assets` in `packages/iac/environments/{dev,prod}/main.tf`.
+To publish, copy the files into `packages/iac/assets/demo/` with the first 8 characters of their `sha256sum` in the name (`demo-phone.877a4924.mp4`), because the CDN caches each name for good. Put the names in `demo_files` in `packages/iac/environments/{dev,prod}/main.tf`. The upload is a Terraform apply. Don't open a new address before it: the CDN would remember that the file is missing.
 
 ## Add a video
 
-1. Create `src/videos/<id>/index.tsx` with a default export of type `DemoVideo` (`src/video.ts`). `id` equals the folder name. Keep everything the video needs in that folder.
+1. Create `src/videos/<id>/index.tsx` with a default export of type `DemoVideo` (`src/video.ts`). `id` equals the folder name. Keep everything the video needs in that folder. A second format of a video gets its own folder too, whose `index.tsx` only exports it, as `one-take-phone` does.
 2. Add one line to `src/videos/registry.ts`.
 
 `stills <id>` and `render <id>` bundle that video alone, so a broken neighbour does not stop them. The test scene `test-kit` in `src/test-scenes/` shows the kit in use.
 
-`DemoVideo` fields: `durationInSeconds`, `fps` (60), `width` and `height` (1920 x 1080), `posterAt` in seconds and `motionBlur` (below).
+`DemoVideo` fields: `durationInSeconds`, `fps` (60 unless set), `width` and `height` (1920 x 1080 unless set), `posterAt` in seconds and `motionBlur` (below).
 
 ## Encoding
 
-An mp4 starts at quality 20 (`crf`, lower is better) and drops to 29 at worst to stay under 3 MB. When a video needs other settings, add its id to `TUNED` in `scripts/mp4-settings.ts` instead of encoding by hand, so that the next `render` gives the same quality. `one-take` has such an entry.
+An mp4 starts at quality 20 (`crf`, lower is better) and drops to 29 at worst to stay under 3 MB. When a video needs other settings, add its id to `TUNED` in `scripts/mp4-settings.ts` instead of encoding by hand, so that the next `render` gives the same quality. `one-take` and `one-take-phone` have such entries.
 
 Clips use the settings of their video. The frames are converted to video colours with `zscale`; ffmpeg's plain `scale` turns white slightly green.
 

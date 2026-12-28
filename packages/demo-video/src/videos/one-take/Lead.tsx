@@ -10,12 +10,11 @@ import { CopyButton } from "../../product/MessageCard";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
 import { draft } from "./cast";
+import { carryAt, riseAt, useFormat } from "./format";
 import { glide } from "./path";
 import { Sheet, type SheetLight } from "./Sheet";
-import { at, carryAt, clicked, PANEL, part, riseAt, TAKE } from "./timeline";
+import { at, clicked, part, TAKE } from "./timeline";
 
-const TRUCKED = 705;
-const ENTRY = 420;
 /** Finds the button both as "Copy" and as "Copied", so it always comes back from its press. */
 const COPY = "Cop";
 /** As much room above the blue card as beside it. */
@@ -61,6 +60,7 @@ function CopiedFace() {
 }
 
 function LeadSections({ why }: Readonly<{ why: number }>) {
+  const { panel } = useFormat();
   const seconds = useSeconds();
   const lead = seconds > clicked.sent ? draft.sent : draft.ready;
   const changeLead = useChangeLead({
@@ -74,7 +74,10 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
       <div className={WHY_SPACE} style={{ opacity: why }}>
         <LeadWhy lead={lead} />
       </div>
-      <div className="relative overflow-hidden" style={{ height: PANEL.message - UNDO_GAP }}>
+      <div
+        className="relative overflow-hidden"
+        style={{ height: panel.message - (lead === draft.sent ? panel.spare : 0) - UNDO_GAP }}
+      >
         <LeadMessages changeLead={changeLead} lead={lead} openLead={opened} />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>
@@ -102,6 +105,8 @@ function lightAt(seconds: number): SheetLight {
 
 export function Lead() {
   const seconds = useSeconds();
+  const format = useFormat();
+  const { panel } = format;
 
   if (seconds < at.panel || seconds > at.home + TAKE.home) {
     return null;
@@ -109,16 +114,20 @@ export function Lead() {
 
   const enter = progress(seconds, { at: at.panel, duration: 1.5, easing: glide });
   const trimmed = progress(seconds, { at: at.push, duration: 0.75, easing: glide });
-  const cut = PANEL.why * trimmed;
+  const cut = panel.why * trimmed;
+  // In step with the camera, so the panel's lower edge only ever rises.
+  const pushed = progress(seconds, { at: at.push, duration: TAKE.push, easing: glide });
+  const spare =
+    panel.spare * (1 - pushed + progress(seconds, { at: clicked.sent, duration: 0.45 }));
 
   return (
     <Sheet
-      height={PANEL.why + PANEL.message - cut}
+      height={panel.why + panel.message - cut - spare}
       light={lightAt(seconds)}
-      radius={PANEL.radius}
-      width={PANEL.width}
-      x={PANEL.x - TRUCKED + carryAt(seconds) + (1 - enter) * ENTRY}
-      y={PANEL.y - PANEL.why + cut + riseAt(seconds)}
+      radius={panel.radius}
+      width={panel.width}
+      x={panel.x + carryAt(format, seconds) + (1 - enter) * panel.entry}
+      y={panel.y - panel.why + cut + riseAt(format, seconds)}
     >
       <div style={{ transform: `translateY(${-cut}px)` }}>
         <ProductStage
@@ -126,7 +135,7 @@ export function Lead() {
             { at: clicked.copy, label: COPY },
             { at: clicked.sent, label: "Mark as sent" },
           ]}
-          width={PANEL.width}
+          width={panel.width}
         >
           <LeadSections why={1 - part(trimmed, 0, 0.45)} />
         </ProductStage>
