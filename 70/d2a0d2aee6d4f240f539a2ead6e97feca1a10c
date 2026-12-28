@@ -1,0 +1,195 @@
+.claude/guidance/frontend-rule.md
+  s_c8ce0f90135e56::t_d549b96f8019d8 6
+README.md
+  s_c8ce0f90135e56::t_f32a9d99dfb842 51,53,121-123,152
+apps/api/.env.example
+  s_c8ce0f90135e56::t_9972518e953a9e 16-18,53-58
+apps/api/src/app.ts
+  s_c8ce0f90135e56::t_602ef5322c4723 150-155,189,197,252-255,285,383-385
+apps/api/src/constants/http-request.constant.ts
+  s_c8ce0f90135e56::t_f75ebb05747c15 3-4
+apps/api/src/engine/handlers.ts
+  s_c8ce0f90135e56::t_42cad060a023dc 33-34
+apps/api/src/engine/job-access.ts
+  s_c8ce0f90135e56::t_5b8b76c16c17df 118-119
+apps/api/src/engine/job-log.ts
+  s_c8ce0f90135e56::t_76874046e9b4b5 19
+apps/api/src/engine/jobs/sending-account.job.ts
+  s_c8ce0f90135e56::t_31036410b9fda2 1-38
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_2552b1b7615dcc 123-128
+apps/api/src/engine/sending/attempts.ts
+  s_c8ce0f90135e56::t_8b09c3d04c9225 1-17
+apps/api/src/engine/sending/look-at-account.ts
+  s_c8ce0f90135e56::t_27371aa37f2906 1-36
+apps/api/src/engine/vendors/unipile-webhook.ts
+  s_c8ce0f90135e56::t_3a9c6d239d1dec 1-28
+apps/api/src/engine/vendors/unipile.ts
+  s_c8ce0f90135e56::t_361208f697abb0 1-203
+apps/api/src/env.ts
+  s_c8ce0f90135e56::t_ccc0da898faf28 55-63,114-116,138-145
+apps/api/src/lib/feature-flags.ts
+  s_c8ce0f90135e56::t_1ac15f0de9040b 1-87
+apps/api/src/lib/same-text.ts
+  s_c8ce0f90135e56::t_1d40ae5160eb0e 1-8
+apps/api/src/lib/signed-url.ts
+  s_c8ce0f90135e56::t_2b893b4e96d593 1,3,26
+apps/api/src/middlewares/sending.middleware.ts
+  s_c8ce0f90135e56::t_28f0c54166e2b7 1-27
+apps/api/src/routes/index.ts
+  s_c8ce0f90135e56::t_67508fc00d48bf 207-218
+apps/api/src/routes/organization-route-common.ts
+  s_c8ce0f90135e56::t_b4f578dd915237 79-90
+apps/api/src/routes/organization-sending-confirm.route.ts
+  s_c8ce0f90135e56::t_b90338a1ad984c 1-65
+apps/api/src/routes/organization-sending-connect.route.ts
+  s_c8ce0f90135e56::t_8f3951211bd9f9 1-63
+apps/api/src/routes/organization-sending-get.route.ts
+  s_c8ce0f90135e56::t_7c483940831746 1-61
+apps/api/src/routes/webhooks-unipile.route.ts
+  s_c8ce0f90135e56::t_26bd5ada893fdc 1-41
+apps/api/src/services/index.ts
+  s_c8ce0f90135e56::t_bf0fe1f7da0a8d 22,24,70-71
+apps/api/src/services/sending-view.ts
+  s_c8ce0f90135e56::t_eb602985dc9842 1-71
+apps/api/src/services/sending.service.ts
+  s_c8ce0f90135e56::t_7f166856e844e6 1-133
+apps/api/src/services/unipile-webhook.service.ts
+  s_c8ce0f90135e56::t_d835397c55eaeb 1-80
+apps/api/tests/helpers/engine-messages.ts
+  s_c8ce0f90135e56::t_827a8a992df9af 80-85
+apps/api/tests/helpers/fake-unipile-server.ts
+  s_c8ce0f90135e56::t_6d070f09fac355 1-86
+apps/api/tests/helpers/fake-unipile.ts
+  s_c8ce0f90135e56::t_81752c6d186700 1-268
+apps/api/tests/helpers/fetch-routes.ts
+  s_c8ce0f90135e56::t_a430b8bee507eb 7,26,32-35,54-57
+apps/api/tests/helpers/sending.ts
+  s_c8ce0f90135e56::t_7c59acd2d048cb 1-85
+apps/api/tests/integration/organization-sending.test.ts
+  s_c8ce0f90135e56::t_4aa3037c610fd2 1-249
+apps/api/tests/integration/sending-connect.test.ts
+  s_c8ce0f90135e56::t_d2d1405d66f487 1-493
+apps/api/tests/integration/webhooks-unipile.test.ts
+  s_c8ce0f90135e56::t_c5a2d274236d53 1-194
+apps/api/tests/setup.ts
+  s_c8ce0f90135e56::t_bd9cd67f63ee0d 14,19-21
+apps/api/tests/unit/engine/consumer.test.ts
+  s_c8ce0f90135e56::t_18056eaf0534c2 79-80
+apps/api/tests/unit/engine/enqueue.test.ts
+  s_c8ce0f90135e56::t_02de1af00bd872 33
+apps/api/tests/unit/engine/vendors/unipile.test.ts
+  s_c8ce0f90135e56::t_08085657652eb3 1-231
+apps/api/tests/unit/env.test.ts
+  s_c8ce0f90135e56::t_35779d49c710fd 206-207,222,233-258
+apps/web/src/app/(organization)/[organizationSlug]/settings/[section]/page.tsx
+  s_c8ce0f90135e56::t_3506f20a845e33 8,22
+apps/web/src/components/organizations/sending/ConnectAccountDialog.tsx
+  s_c8ce0f90135e56::t_1e71bd85701720 1-103
+apps/web/src/components/organizations/sending/SendingAccountRow.tsx
+  s_c8ce0f90135e56::t_2eb9dcbba00ddf 1-80
+apps/web/src/components/organizations/sending/SendingAccountsPage.tsx
+  s_c8ce0f90135e56::t_23876f34b31c78 1-102
+apps/web/src/components/organizations/sending/SendingAccountsSkeleton.tsx
+  s_c8ce0f90135e56::t_af5819680330b9 1-38
+apps/web/src/components/shell/AppSidebar.tsx
+  s_c8ce0f90135e56::t_e25dd27452c0ad 7,36-40,101
+apps/web/src/components/shell/SidebarNav.tsx
+  s_c8ce0f90135e56::t_5e430e5fef182d 16,31,54,76-81,84
+apps/web/src/components/shell/useSidebarList.ts
+  s_c8ce0f90135e56::t_82645f646bc38a 13,24
+apps/web/src/hooks/useConnectSending.ts
+  s_c8ce0f90135e56::t_92b72773872167 1-50
+apps/web/src/hooks/useIsSendingOffered.ts
+  s_c8ce0f90135e56::t_9a95480d4449b0 1-15
+apps/web/src/hooks/useSending.ts
+  s_c8ce0f90135e56::t_3ba26a82f8e64f 1-44
+apps/web/src/hooks/useSendingReturn.ts
+  s_c8ce0f90135e56::t_7ffe38fadff125 1-68
+apps/web/src/lib/analytics.ts
+  s_c8ce0f90135e56::t_6fa6833a963c80 148-151
+apps/web/src/lib/organization-pages.ts
+  s_c8ce0f90135e56::t_b622bca94cffd0 8,23,48-54,158-163
+apps/web/src/lib/sending.ts
+  s_c8ce0f90135e56::t_4c4bf645e17adc 1-86
+apps/web/src/proxy.ts
+  s_c8ce0f90135e56::t_b5c2ad37241964 12,73-80,82,104-111
+apps/web/tests/organization-sending.spec.ts
+  s_c8ce0f90135e56::t_76619b49be829a 1-152
+apps/web/tests/organization-settings.spec.ts
+  s_c8ce0f90135e56::t_432cb68275f94b 57,186,1091
+apps/web/tests/ports.ts
+  s_c8ce0f90135e56::t_ec2004bb86b396 56,59
+apps/web/tests/support/port-bases.ts
+  s_c8ce0f90135e56::t_60a2e377803ac6 7
+apps/web/tests/unit/analytics.test.ts
+  s_c8ce0f90135e56::t_e828080c1a8e62 37-39,154-165
+apps/web/tests/unit/campaign-settings.test.ts
+  s_c8ce0f90135e56::t_b1e215eb96c5be 231
+apps/web/tests/unit/connect-account-dialog.test.ts
+  s_c8ce0f90135e56::t_386fcd1c873beb 1-25
+apps/web/tests/unit/organization-pages.test.ts
+  s_c8ce0f90135e56::t_b02e980dbccbff 5-7,80-87,118-129
+apps/web/tests/unit/sending.test.ts
+  s_c8ce0f90135e56::t_a989c15f9db196 1-102
+apps/web/tests/unit/use-sending-return.test.ts
+  s_c8ce0f90135e56::t_1bf2ae0a994a33 1-87
+apps/web/tests/web-servers.ts
+  s_c8ce0f90135e56::t_6692e73b135f68 10-11,24-26,37,49-51,111-118,136-141
+packages/db/migrations/0027_sending_account.sql
+  s_c8ce0f90135e56::t_4447d2d358ac8f 1-38
+packages/db/prisma/schema/organization.prisma
+  s_c8ce0f90135e56::t_3ebb04511e5efb 24
+packages/db/prisma/schema/sending-account.prisma
+  s_c8ce0f90135e56::t_f5d5eef0586074 1-47
+packages/db/prisma/schema/user.prisma
+  s_c8ce0f90135e56::t_fdae9ac8736941 19
+packages/db/src/index.ts
+  s_c8ce0f90135e56::t_1b6090721b0991 42-43,67
+packages/db/src/repositories/index.ts
+  s_c8ce0f90135e56::t_bb1554ede09402 24,51,174-179
+packages/db/src/repositories/sending-account.repository.ts
+  s_c8ce0f90135e56::t_c8f7d3bfac2a7a 1-197
+packages/db/tests/repositories/sending-account.repository.test.ts
+  s_c8ce0f90135e56::t_7929b9f442f25b 1-233
+packages/db/tests/storage-values-prisma.test.ts
+  s_c8ce0f90135e56::t_7f3b3082c9d6ff 12-13,30-31,48-49
+packages/iac/environments/prod/main.tf
+  s_c8ce0f90135e56::t_800ffed2d41474 62-63
+packages/iac/environments/prod/terraform.tfvars.example
+  s_c8ce0f90135e56::t_d1c4349ca64541 19-25
+packages/iac/environments/prod/variables.tf
+  s_c8ce0f90135e56::t_1211c8cbf307f9 154-167
+packages/shared/src/constants/query-keys.constant.ts
+  s_c8ce0f90135e56::t_f4d0a9e021823a 44-45
+packages/shared/src/constants/route.constant.ts
+  s_c8ce0f90135e56::t_6c5bc28fe866ef 65
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_885cb456629700 243-255
+packages/shared/src/dtos/sending.dto.ts
+  s_c8ce0f90135e56::t_3ce4afc667f797 1-51
+packages/shared/src/validators/index.ts
+  s_c8ce0f90135e56::t_2e1dea692e65de 90-97
+packages/shared/src/validators/sending.validator.ts
+  s_c8ce0f90135e56::t_97a806dadbe79a 1-17
+packages/storage-values/src/engine.ts
+  s_c8ce0f90135e56::t_835186a653043c 205-219
+scripts/port-offset.sh
+  s_c8ce0f90135e56::t_0d2a9c14e5fed5 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70d2a0d2aee6d4f240f539a2ead6e97feca1a10c",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
