@@ -24,7 +24,6 @@ export interface SiteOwner extends KnownPerson {
   profileUrl: string;
 }
 
-// More people than this is a directory. It tells nothing about one of them, and each of them is a lookup.
 const MAX_PEOPLE = 500;
 const DIGITS = /\d+/g;
 const PROFILE_ID = /-(?=[a-z]*\d)[a-z\d]+$/i;

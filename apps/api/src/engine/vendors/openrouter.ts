@@ -71,10 +71,8 @@ export interface StructuredCompletionRequest<T> {
   messages: ReadonlyArray<{ role: "system" | "user"; content: string }>;
   maxTokens: number;
   maxTokensWhenCutOff?: number;
-  // Lower than the price that is known for the model, for a call that may cost less.
   maxPrice?: TokenPrice;
   reasoningEffort?: ReasoningEffort;
-  // What the caller set aside for the call. An answer that comes without a price is booked at it.
   reservedCostMicros?: number;
   temperature?: number;
   sendsMaxPrice?: boolean;

@@ -83,7 +83,6 @@ describe("mustBeLeftAlone", () => {
     expect(isLeftAlone({ bios: [text] })).toBe(true);
   });
 
-  // In a post these words are often about a product, so there the question decides.
   it.each([
     "As a 14yo I can't open a bank account",
     "16 y/o founder here",

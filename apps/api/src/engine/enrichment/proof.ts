@@ -14,10 +14,6 @@ import { siteOf } from "./company-identity.js";
 import type { Employer } from "./current-job.js";
 import { plainTerms, squashed } from "./plain-terms.js";
 
-// What ties an address, a page or a text to one person or company. A name proves something only as the
-// whole of it: all of a mailbox, all of a title's part, or all that a text claims. A part of a longer
-// word or name belongs to somebody else, and in doubt nothing is proven.
-
 export interface KnownPerson {
   handle: string | null;
   name: PersonName;
@@ -79,8 +75,6 @@ const AFTER_A_HANDLE: ReadonlySet<string> = new Set([
   "for",
   "helping",
 ]);
-// All that may stand before somebody's own job. Any other word can make it about another person, as in
-// "I interviewed the founder of", so in doubt there is no job.
 const BEFORE_OWN_JOB: ReadonlySet<string> = new Set([
   "a",
   "also",
@@ -119,7 +113,6 @@ const HANDLE = /^@\w{1,15}$/;
 const LEADS_ON = /^[:(]$/;
 const GOES_ON = /^(?:[,;:([\]"\u201C\u201D/]|\s[-\u2013\u2014+]\s)$/;
 const NOT_THEMSELVES = /\b(?:fan|parody|satire|unofficial)\b/i;
-// Stands before a job for the words that led to it: "Past guests:" makes the job somebody else's.
 const LED_TO: Word = { isLikeAName: false, isMention: false, site: null, term: "", text: "" };
 
 export function fullNameIn({ first, last }: PersonName): string | null {
@@ -161,7 +154,6 @@ export function isBareName(text: string, { name: { first, last } }: KnownPerson)
   return whole !== "" && [first, last].some((name) => squashed(name ?? "") === whole);
 }
 
-// A page below somebody else's address says nothing about a company: jane.substack.com is not Substack.
 export function siteNameOf(domain: string): string | null {
   const site = siteOf(domain);
   const [label = ""] = site.split(".");
@@ -189,7 +181,6 @@ function linkedSiteOf(link: string): string | null {
   return url === null ? null : siteNameOf(url.hostname);
 }
 
-// "Past guests: CEO of" and "My husband, founder of" are about somebody else. "CEO:" and "Now:" are not.
 function isLeadingOn(words: readonly Word[], mark: string): boolean {
   const terms = words.map(({ term }) => term);
   const isJob = terms.slice(-1).some((term) => TITLE_TERMS.has(term) || OWNER_WORDS.has(term));
@@ -258,14 +249,12 @@ function statedIn(words: readonly Word[]): readonly Word[] {
   return doubt === -1 ? words : words.slice(0, doubt);
 }
 
-// "Founder of Acme", "Building Acme", "at Acme" and "@Acme" after a job name a company. "On Acme" doesn't.
 export function claims(text: string | null, companies: readonly string[]): boolean {
   return phrasesIn(text ?? "")
     .map(statedIn)
     .some((words) => words.some((_, start) => isNamedAt(words, start, companies)));
 }
 
-// "Head of AI" is one job, and "assistant of the CEO" is about two people.
 function isInTitle(terms: readonly string[], index: number): boolean {
   const [before = "", term = "", after = ""] = [terms[index - 1], terms[index], terms[index + 1]];
 
@@ -279,8 +268,6 @@ function isInTitle(terms: readonly string[], index: number): boolean {
         !NOT_THEIR_OWN.has(term);
 }
 
-// The job that a bio gives right before a company: "Proud founder of", "Head of AI at" and "building" are
-// about the person. "My co-founder", "suing the founder of" and "founder speaking at" are not.
 function ownJobBefore(words: readonly Word[], start: number): string | null {
   if (!isAfterClaim(words, start)) {
     return null;
@@ -307,7 +294,6 @@ function ownPhrasesIn(bio: string | null): (readonly Word[])[] {
   return NOT_THEMSELVES.test(bio ?? "") ? [] : phrasesIn(bio ?? "").map(statedIn);
 }
 
-// Whether a bio calls the person a founder or maker of one of these. An employer is not their own.
 export function isMakerOf(bio: string | null, companies: readonly string[]): boolean {
   return ownPhrasesIn(bio).some((words) =>
     words.some(
@@ -317,7 +303,6 @@ export function isMakerOf(bio: string | null, companies: readonly string[]): boo
   );
 }
 
-// "Building @acme templates" is about a thing made for Acme, while "CEO @acme making templates" is at Acme.
 function isWholeClaim(words: readonly Word[], start: number): boolean {
   const isAtWork = words
     .slice(start - 1, start)
@@ -343,8 +328,6 @@ function employerAt({ isMention, site, text }: Word, person: KnownPerson): Emplo
   return domain === null ? null : { domain, name: null };
 }
 
-// The account or site that a bio names right after the person's own job: "CEO of @acme_labs", "Founder @
-// acme.dev". A handle is not how a company writes its name, so this is only good to search with.
 export function companyInBio(bio: string | null, name: PersonName): Employer | null {
   const [employer = null] = ownPhrasesIn(bio)
     .flatMap((words) =>

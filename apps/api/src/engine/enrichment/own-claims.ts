@@ -4,11 +4,6 @@ import { siteInBio } from "./bio.js";
 import { squashed } from "./plain-terms.js";
 import { siteNameOf } from "./proof.js";
 
-// Which sites and products people may call their own in a post or bio. A claim has to lead to the very link
-// or name: "I run a shop and use toggl.com" claims nothing. Whose it is after "I built" or "we run" takes
-// the meaning of the whole text, so that is left to the question in author-question.ts. A site is its
-// address, or its address and page: a page says nothing about the whole site.
-
 interface Token {
   isLink: boolean;
   isMark: boolean;
@@ -62,7 +57,6 @@ function wordSet(words: string): ReadonlySet<string> {
   return new Set(words.split(" "));
 }
 
-// A link to one of these is a page there, and says nothing about whose home page it is.
 const PLATFORMS: ReadonlySet<string> = wordSet(
   "airtable.com amazon.com apple.com behance.net buymeacoffee.com canva.com clutch.co dev.to " +
     "discord.com dribbble.com ebay.com etsy.com eventbrite.com figma.com fiverr.com forms.gle " +
@@ -72,7 +66,6 @@ const PLATFORMS: ReadonlySet<string> = wordSet(
     "steamcommunity.com steampowered.com stripe.com tally.so telegram.me twitch.tv typeform.com " +
     "udemy.com upwork.com vimeo.com whatsapp.com wa.me ycombinator.com",
 );
-// Here everybody gets a name of their own in front, and only the bare address is nobody's.
 const SHARED_ADDRESSES = wordSet(
   "gumroad.com itch.io substack.com tumblr.com wix.com wordpress.com",
 );
@@ -148,7 +141,6 @@ const OBJECTS = wordSet("it that this");
 const CONTRACTED = wordSet(
   "hers heres hes hows its lets ours shes thats theres theyres todays whats wheres whos yours",
 );
-// Everyday words. A name like Flow or Scale stands in many posts without meaning the product.
 const EVERYDAY_WORDS = wordSet(
   "able about above account action active admin advice agent agents alert alpha amber anchor angel " +
     "answer apex apple arcade arch arena arrow article asset atlas audio audit aura auto automation " +
@@ -218,7 +210,6 @@ function siteAt(link: string): string | null {
     return null;
   }
 
-  // The marks of a campaign say where a visitor came from, not which page it is.
   for (const name of [...url.searchParams.keys()].filter((key) => key.startsWith("utm_"))) {
     url.searchParams.delete(name);
   }
@@ -248,14 +239,12 @@ function hostOf(link: string): string | null {
   return url === null ? null : hostWithoutWww(url);
 }
 
-// "[acme.com](https://acme.com/x)" is one link, and "[Acme](https://acme.com)" is a name and its link.
 function withPlainLinks(text: string): string {
   return text.replace(MARKDOWN_LINK, (_, label: string, address: string) =>
     hostOf(label.trim()) === hostOf(address) ? address : `${label} (${address})`,
   );
 }
 
-// A quote goes on until an empty line, as Reddit shows it.
 function ownLinesOf(text: string): string[] {
   let isQuote = false;
 
@@ -306,7 +295,6 @@ function isSubject(token: Token | undefined): boolean {
   return token !== undefined && (SUBJECTS.has(token.term) || WE_ARE.test(token.raw));
 }
 
-// "I built", "we're building", "I spent months developing", and "Building" or "Launched" as the first word.
 function madeClaimAt(tokens: readonly Token[], start: number): Claim | null {
   const isLeftOut = start === 0 && MADE_WITHOUT_SUBJECT.has(termAt(tokens, start));
 
@@ -317,7 +305,6 @@ function madeClaimAt(tokens: readonly Token[], start: number): Claim | null {
   const next = isLeftOut
     ? start
     : skipWhile(tokens, start + 1, ({ term: word }) => FILLERS.has(word) || NUMBER.test(word));
-  // "Started" only fills in "I started building", and is the verb in "I started Acme".
   const verb = MADE.has(termAt(tokens, next)) ? next : next - 1;
   const made = termAt(tokens, verb);
   const end = NEEDS_ON.has(made) ? verb + 2 : verb + 1;
@@ -331,7 +318,6 @@ function isOwnKind({ raw, term }: Token): boolean {
   return OWN_KINDS.has(term) || (POSSESSIVE.test(raw) && THINGS.has(term.replace(/s$/, "")));
 }
 
-// "My site", "our new app" and "my company's website", but not "my favorite tool" or "my client's site".
 function ownThingAt(tokens: readonly Token[], start: number): Claim | null {
   if (!POSSESSIVES.has(termAt(tokens, start))) {
     return null;
@@ -343,7 +329,6 @@ function ownThingAt(tokens: readonly Token[], start: number): Claim | null {
     (token) => isOwnKind(token) && !THINGS.has(token.term),
   );
 
-  // In "our newsletter platform" the platform is somebody else's, in "my company website" it is their own.
   return THINGS.has(termAt(tokens, thing))
     ? {
         end: skipWhile(tokens, thing + 1, ({ term }) => PAGES.has(term)),
@@ -352,8 +337,6 @@ function ownThingAt(tokens: readonly Token[], start: number): Claim | null {
     : null;
 }
 
-// "I'm the founder of", "As the solo dev behind", and "Founder of" as the first words. A developer "at" a
-// company only works there.
 function roleClaimAt(tokens: readonly Token[], start: number): Claim | null {
   if (!ROLES.has(termAt(tokens, start))) {
     return null;
@@ -387,7 +370,6 @@ function isNobodyInParticular({ isName, term }: Token): boolean {
   return !isName && !ARTICLES.has(term) && !POSSESSIVES.has(term);
 }
 
-// "An app for students called Acme", but not "an integration for an app called Toggl".
 function isAudienceAt(said: readonly Token[], index: number): boolean {
   return (
     termAt(said, index) === "for" && said.slice(index + 1, index + 2).some(isNobodyInParticular)
@@ -404,7 +386,6 @@ function isSomebodyElses({ raw, term }: Token): boolean {
   return POSSESSIVE.test(raw) && !CONTRACTED.has(term) && !THINGS.has(term.replace(/s$/, ""));
 }
 
-// What stands between "I built" or "my app" and the link or name has to lead to it.
 function leadsTo(gap: readonly Token[], { isPossessive }: Claim, name: string | null): boolean {
   if (gap.some((token) => token.isLink || isSomebodyElses(token))) {
     return false;
@@ -445,7 +426,6 @@ function isClaimedBefore(tokens: readonly Token[], { name, start }: Span): boole
   });
 }
 
-// "acme.com, my side project", "acme.com is our app" and "Acme, which I built last year".
 function isClaimedAfter(tokens: readonly Token[], { end }: Span): boolean {
   const isStated = termAt(tokens, end) === "is";
   const next = isStated ? end + 1 : skipWhile(tokens, end, ({ isMark }) => isMark);
@@ -495,7 +475,6 @@ function canStartName({ isName, term }: Token): boolean {
   return isName && ![ARTICLES, BLOCKED, FILLERS, POSSESSIVES].some((words) => words.has(term));
 }
 
-// Only the whole name counts: "I launched Google Ads" says nothing about Google.
 function namesAt(tokens: readonly Token[], start: number): OwnName[] {
   const words = tokens.slice(start, start + MAX_NAME_WORDS + 1);
   const length = skipWhile(words, 0, ({ isName }) => isName);
@@ -512,7 +491,6 @@ function namesAt(tokens: readonly Token[], start: number): OwnName[] {
     : [];
 }
 
-// Their page on a platform that isn't on the list above.
 function isPageOf(username: string, link: string): boolean {
   return urlOf(link)?.pathname.toLowerCase().includes(username) ?? false;
 }
@@ -526,7 +504,6 @@ export function siteHostOf(site: string): string {
   return host;
 }
 
-// A short name or an everyday word stands in posts that have nothing to do with the product.
 export function isTelling(name: string): boolean {
   return name.replace(NOT_LETTERS, "").length >= MIN_NAME_LETTERS && !EVERYDAY_WORDS.has(name);
 }

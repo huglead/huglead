@@ -36,7 +36,6 @@ interface AuthorAnswer extends Judgement {
 
 export const QUESTION_MICROS = 50;
 
-// The question about an X account lists no items, and "account" is its answer.
 export function answerAuthor({
   account = {},
   cost = QUESTION_MICROS / 1_000_000,

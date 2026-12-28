@@ -97,7 +97,6 @@ async function readAccount(
   return asked === null ? null : { account: asked.answer, reached: "site" };
 }
 
-// Only the account's own words count here: what a user typed must never decide what a shared person gets.
 async function describedOwnerOf(
   lead: RequestedLead,
   { isOwn, person }: StoredAccount,
@@ -152,7 +151,6 @@ async function findingsOn(
   };
 }
 
-// Somebody on the site who asked to be removed may be behind anything it shows.
 function siteDetailsOf(
   { siteEmail, siteUrl }: RequestedLead,
   found: SiteFindings,
@@ -216,7 +214,6 @@ export async function searchOwnSite(
     return null;
   }
 
-  // The answers took a while, and somebody else may have stored more about this person.
   const known =
     stored.person === null ? null : await repositories.person.findById(stored.person.id);
   await storeName(known, name);

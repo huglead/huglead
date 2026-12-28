@@ -36,7 +36,6 @@ const SearchAnswerSchema = z.object({
 
 type SearchResult = z.infer<typeof SearchAnswerSchema>["results"][number];
 
-// The title of a profile starts with whose it is. Any other page only mentions them.
 function shownNameIn(title: string, fullName: string): string | null {
   const name = fullNameIn(personNameOf(title.split(TITLE_PARTS)[0]));
 

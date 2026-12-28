@@ -33,7 +33,6 @@ export function siteAfter(
   before: LeadWithContext,
   after: LeadWithContext,
 ): Partial<Pick<Lead, "siteEmail" | "siteUrl">> {
-  // On X the site belongs to the shown account. On Reddit the user named it, whoever is added by hand.
   const isSameOwner = isFoundOnReddit(before)
     ? before.contactFromSite === null || before.contactPersonId === after.contactPersonId
     : shownPersonOf(before).xUrl === shownPersonOf(after).xUrl;

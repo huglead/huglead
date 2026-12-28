@@ -35,7 +35,6 @@ const LEADER =
   "(?:(?:co[\\s-]?)?founders?|c[efot]os?|chief\\s(?:executive|(?:\\w+\\s){1,2}officers?)|owners?|partners?|presidents?)";
 const LEADERS = `${LEADER}(?:\\s?(?:&|/|\\+|\\band\\b)\\s?${LEADER})*`;
 
-// "Advisor to our CEO", "Former Co-Founder" and "Founder's Associate" name a role the person doesn't hold.
 const ROLE_NOT_HELD = new RegExp(
   [
     `\\b(?:for|of|to)\\s(?:(?!and\\b)\\w[\\w'’-]*\\s){0,3}${LEADERS}\\b`,

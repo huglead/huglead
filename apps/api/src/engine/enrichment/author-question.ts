@@ -5,10 +5,6 @@ import type { RecordUsage } from "../usage.js";
 import { completeStructured } from "../vendors/openrouter.js";
 import type { Published } from "./same-person.js";
 
-// The question about a Reddit author: may their contact details be looked up, and what is their own. Word
-// rules can't tell "we run Acme", said by its founder, from the same words of a customer. The X account that
-// was found for them is asked about too, because its bio may say what the posts don't.
-
 export interface AuthorWords {
   bios: readonly string[];
   posts: readonly string[];
@@ -89,7 +85,6 @@ function itemsOf({ names, sites }: Published): Item[] {
     .slice(0, MAX_ITEMS);
 }
 
-// What was cut when it was stored, or is too long to send, may lack the very words that ask for distance.
 export function canAskAbout({ bios, posts }: AuthorWords, step: QuestionStep): boolean {
   const isCut =
     bios.some((bio) => bio.length >= FIELD_MAX_LENGTH - 1) ||
@@ -117,8 +112,6 @@ function answerSchemaFor(count: number) {
     );
 }
 
-// Null when the author has to be left alone. The answer only picks from the numbered items, so no text can
-// add one, and an answer that doesn't fit throws.
 async function askQuestion(
   { bios, posts }: AuthorWords,
   items: readonly Item[],
@@ -170,7 +163,6 @@ async function askQuestion(
       );
 }
 
-// The sites and names that are the author's own, or null when there is none or they have to be left alone.
 export async function askAboutAuthor(
   words: AuthorWords,
   published: Published,
@@ -185,7 +177,6 @@ export async function askAboutAuthor(
   return names.length + sites.length === 0 ? null : { names, sites };
 }
 
-// Whether nothing on an account asks to leave the person alone.
 export async function mayUseAccount(
   words: AuthorWords,
   recordUsage: RecordUsage,

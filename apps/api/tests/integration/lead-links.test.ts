@@ -509,7 +509,6 @@ describe("people on Reddit who are left alone (integration)", () => {
     expect(requestedUrls()).toEqual([]);
   });
 
-  // What the model says about such texts is checked live, so here it only says what it found.
   it.each([
     { post: "16 here, I built acmely.example", said: { mayBeMinor: "yes" } },
     { post: `I'm a kid. ${OWN_SITE}`, said: { mayBeMinor: "yes" } },

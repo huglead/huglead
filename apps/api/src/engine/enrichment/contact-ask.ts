@@ -118,7 +118,6 @@ export async function askOnce<T>(
     }
   };
 
-  // What the lost first try of the same click cost is unknown, so its reservation stays counted.
   return reservation.isRepeat
     ? askMarked(async () => undefined)
     : settledRead(reservation.id, "lead_contact_cost", askMarked);

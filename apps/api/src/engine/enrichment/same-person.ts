@@ -10,9 +10,6 @@ import {
 } from "./own-claims.js";
 import { isMakerOf, siteNameOf } from "./proof.js";
 
-// Whether an X account and a Reddit user with the same username are one person. Only a site or product that
-// both call their own counts. A picture, a name, a place, a language, a topic or an employer never does.
-
 export interface Published {
   names: OwnName[];
   sites: string[];
@@ -56,7 +53,6 @@ function addressOf(published: string): string {
   return domain.replace(APP_SUBDOMAIN, "") === site ? site : domain;
 }
 
-// Two pages of one site may belong to two people. A page and the whole site are the same address.
 function isSameSite(left: string, right: string): boolean {
   return isPage(left) && isPage(right) ? left === right : addressOf(left) === addressOf(right);
 }

@@ -20,7 +20,6 @@ import { VendorError } from "../vendor-error.js";
 
 type JobStep = SearchStep | "waiting";
 
-// The stored person, their own site, the web search and the email, with one step to spare.
 const MAX_STEPS = 5;
 
 interface OpenRequest {

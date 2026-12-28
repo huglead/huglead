@@ -22,8 +22,6 @@ const vendors: Record<LinksStep, StepVendor> = {
   question: { provider: "openrouter", secret: "OPENROUTER_API_KEY" },
 };
 
-// One paid call of the check. The job runs once for a lead, so a lost answer is never asked for again: it is
-// null, as it is without the key or the budget.
 export async function askForLinks<T>(
   { id: leadId, productId }: LeadWithContext,
   step: LinksStep,

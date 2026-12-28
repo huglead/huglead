@@ -33,7 +33,6 @@ import { isBareName, isWholeName, siteNameOf } from "./proof.js";
 
 const MAX_SEARCHED_LEADS = 20;
 
-// Other organizations have leads of the same person, and the same clues are paid for only once.
 async function foundElsewhere(
   { personId }: RequestedLead,
   target: PersonTarget,
@@ -77,7 +76,6 @@ async function linkContact(
   return isLinked ? "go_on" : "done";
 }
 
-// The name of jane-doe.example is found wherever a Jane Doe is, so it is no second proof.
 function siteNamesOf(domain: string | null, isOwn: (name: string) => boolean): string[] {
   const name = domain === null ? null : siteNameOf(domain);
   return name === null || isOwn(name) ? [] : [name];
@@ -96,7 +94,6 @@ function profileCluesOf(
   const site = siteUrl === null ? null : new URL(siteUrl).hostname;
   const companies = [
     ...(employer.name === null ? [] : [employer.name]),
-    // An employer may share their last name or handle. A site they share is then about themselves.
     ...siteNamesOf(employer.domain, (text) => isWholeName(text, { handle: null, name })),
     ...siteNamesOf(site, (text) => isWholeName(text, person) || isBareName(text, person)),
   ];

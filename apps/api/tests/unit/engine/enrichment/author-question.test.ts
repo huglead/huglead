@@ -24,7 +24,6 @@ const {
   questions: { maxPrice, maxTokens },
   steps,
 } = engineConstants.redditLinks;
-// The most that a provider counted for the system message and the answer's schema in the live check.
 const SYSTEM_TOKENS = 1_600;
 
 const usage: ProviderUsageInput[] = [];
@@ -210,7 +209,6 @@ describe("askAboutAuthor", () => {
               ? askAboutAuthor(words, { names: [], sites }, recordUsage)
               : mayUseAccount(words, recordUsage));
 
-            // A token is never shorter than one byte.
             const tokens = SYSTEM_TOKENS + bytesOf(requests[0]?.user);
             const micros = tokens * maxPrice.prompt + maxTokens * maxPrice.completion;
             expect(requests).toHaveLength(1);

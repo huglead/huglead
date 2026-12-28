@@ -23,7 +23,6 @@ const SITE_LINK =
 const FILE_NAME = /\.[jt]sx?$/;
 const LINK_WORDS = /[^a-z\d]+/;
 
-// Pages that many people share, so their home page says nothing about the one who links them.
 const LINK_SERVICES: ReadonlySet<string> = new Set([
   "beacons.ai",
   "bento.me",

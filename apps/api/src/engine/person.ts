@@ -73,7 +73,6 @@ function lowerCased(segment: string): string {
     .replace(NON_ASCII, (letters) => encodeURIComponent(letters).toLowerCase());
 }
 
-// A follow button and the old "#!/name" address name the profile outside the path.
 function xHandleIn({ hash, searchParams }: URL, page: string): string | null {
   const named = page === "" ? X_HASH_PATH.exec(hash)?.[1] : searchParams.get("screen_name");
   return page === "" || page === "intent" ? (X_HANDLE.exec(named ?? "")?.[1] ?? null) : null;

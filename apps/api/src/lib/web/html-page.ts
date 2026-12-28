@@ -5,7 +5,6 @@ export interface HtmlPage {
   title: string | null;
 }
 
-// Every alternative ends at the end of the page too, so hostile markup is still read only once.
 const TOKENS =
   /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<[a-z/!?][^>]*(?:>|$)|[^<]+|</gi;
 const TITLE_START = /^<title[\s>]/i;

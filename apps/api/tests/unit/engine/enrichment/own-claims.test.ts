@@ -97,7 +97,6 @@ describe("ownSitesIn", () => {
     expect(sitesIn(text)).toEqual([]);
   });
 
-  // Whose it is can't be told from single words, so the question decides.
   it.each([
     ["a client in an earlier one", "This one is for my first client. I built toggl.example"],
     ["a site made for a client", "I built toggl.example for a client"],
@@ -173,7 +172,6 @@ describe("ownSitesIn", () => {
       "- ",
     ];
 
-    // A Worker stalls for every other job while one text is read, so the time may only grow with its length.
     for (const part of parts) {
       const text = part.repeat(40_000 / part.length);
       const startedAt = performance.now();
@@ -210,7 +208,6 @@ describe("ownNamesIn", () => {
     expect(namesIn(text)).toEqual(names);
   });
 
-  // The words of a customer are the same as those of an owner, so the question decides.
   it.each([
     ["We run HubSpot", ["HubSpot"]],
     ["HubSpot, which I run", ["HubSpot"]],

@@ -10,7 +10,6 @@ const { timeoutMs } = engineConstants.redditLinks.steps.account;
 
 export type SameUsernameAccount = Pick<XAccount, "avatarUrl" | "bio" | "name" | "website">;
 
-// The vendor reads some usernames as ids, so its answer has to be the account that was asked for.
 export async function accountNamed(
   username: string,
   lead: LeadWithContext,

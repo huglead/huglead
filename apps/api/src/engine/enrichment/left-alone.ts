@@ -1,9 +1,5 @@
 import { plainTerms } from "./plain-terms.js";
 
-// Who must not be looked up: people who may be under 18, who write from an account that hides who they are,
-// or who don't want to be identified, linked or contacted. A wrong hit only costs a match, so in doubt
-// somebody is left alone.
-
 interface PersonWords {
   bios: ReadonlyArray<string | null>;
   posts: readonly string[];
@@ -63,7 +59,6 @@ const OWN_AGE = [
 ];
 const YEARS_OLD = `\\b${UNDER_18} ?(?:yo|y o|(?:years?|yrs?) ?(?:olds?|young)|years of age)\\b(?! ${BUSINESS}\\b)`;
 
-// Said about themselves in so many words, so it holds in a post too.
 const SAID_OF_THEMSELVES = [
   ...OWN_AGE,
   "\\bthrow ?aways?\\b|\\bthrowra|\\bburners?\\b",
@@ -87,8 +82,6 @@ const SAID_OF_THEMSELVES = [
   `\\b(?:dont|do not|never|stop|cant|cannot|shouldnt|not)(?: \\w+){0,3} ${CONTACT}(?: (?:to|with|at))? me\\b`,
 ].map((rule) => new RegExp(rule));
 
-// In a bio every word is about the person. In a post "anonymous feedback", "minor bugs" and "for high school
-// teachers" are about a product, so there the question decides.
 const SAID_IN_A_BIO = [
   YEARS_OLD,
   `\\bage[ds]? (?:of )?${UNDER_18}\\b(?! ${NOT_YEARS_OLD}\\b)`,
@@ -116,7 +109,6 @@ const SAID_IN_A_BIO = [
   `\\b(?:not|isnt|arent|never|wont|dont|do not)(?: \\w+){0,2} (?:open|available|interested|accepting|accept|taking|take|reading|read|checking|check|answering|answer|responding|respond|replying|reply|receptive|want|need)(?: \\w+){0,3} (?:messages?|dms?|pms?|e ?mails?|calls|contact|contacted|offers|pitch(?:es)?|outreach|solicit\\w*|proposals)\\b`,
 ].map((rule) => new RegExp(rule));
 
-// On a page most ages are about its users or the past: "under 13", "for 10 year olds", "when I was 12".
 const OTHER_AGES = new RegExp(
   `\\b(?:under|below|over|above|least|than|minimum|for|to|was|were|since|from|between)(?: (?:the|a|an|age|ages|aged|of|only|just|about))* (?:${UNDER_18}|18)\\b(?: (?:years?|yrs?)(?: olds?| of age)?)?`,
   "g",
@@ -128,7 +120,6 @@ const SAID_ON_A_PAGE = [
   "\\b(?:im|i am)(?: (?:still|only|just|a|an|in|currently|at|now|my|the))* (?:minor|underaged?|teen(?:ager|aged?)?|high ?schooler|(?:high|middle|secondary) ?school(?! (?:teacher|coach))|\\d+(?:th|st|nd|rd)? grade(?:r)?|grade \\d+)\\b",
 ].map((rule) => new RegExp(rule));
 
-// Said to everybody, so it needs no "me". "Clients don't reach out" and "I don't cold email" are no such wish.
 const WANTS_NO_MESSAGE_CLAUSE = [
   `^(?:${ASKING} )*${DONT}(?: \\w+){0,3} ${CONTACT}\\b`,
   `\\b(?:please|pls|plz|kindly) ${DONT}(?: \\w+){0,3} ${CONTACT}\\b`,
@@ -137,7 +128,6 @@ const WANTS_NO_MESSAGE_CLAUSE = [
   `\\bno(?: \\w+){0,2} ${CONTACTS} (?:please|pls|plz|thanks|thank you)\\b`,
 ].map((rule) => new RegExp(rule));
 
-// "15M founder" and "M15 here". "$15M", "15M users" and "15m read" are about something else.
 const AGE_AND_SEX = [
   /(?<![\p{L}\p{N}$\u20AC\u00A3.,~+])1[0-7]\s?(?:m|f|nb)(?![\p{L}\p{N}])(?!\s*(?:a?rr|mrr|usd|users?|people|views?|visits?|visitors|downloads?|rows?|records|tokens?|customers?|followers?|requests?|dollars?|in\s+(?:a?rr|mrr|debt|funding|profit|revenue|sales)|raised?|round|seed|series|valuation|revenue|budget|exit|ago|read|walk|drive|away|long|wide|tall|high|deep|[/x]))/iu,
   /(?<![\p{L}\p{N}'\u2019])(?:m|f|nb)\s?\/?\s?1[0-7](?![\p{L}\p{N}])(?!\s*(?:chip|pro|max|bolt|screw|mac|laptop))/iu,
@@ -200,7 +190,6 @@ function sentencesIn(text: string | null): string[] {
   return (text ?? "").split(SENTENCE_ENDS);
 }
 
-// Whether a page says that the person behind it may be under 18.
 export function isPageOfMinor(text: string, now: Date = new Date()): boolean {
   return text
     .replace(WHITESPACE, " ")

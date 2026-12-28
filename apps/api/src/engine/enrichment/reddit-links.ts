@@ -68,7 +68,6 @@ function xUrlOf(username: string, { contactRejected }: LeadWithContext): string 
   return url === null || contactRejected.includes(profileHash(url)) ? null : url;
 }
 
-// Null for somebody who has to be left alone, or who published nothing that could lead anywhere.
 async function redditUserOf(lead: LeadWithContext): Promise<RedditUser | null> {
   const { id, person, personKey, topSignal } = lead;
   const grades = await repositories.signalGrade.listByLeadIds([id]);
@@ -100,7 +99,6 @@ async function redditUserOf(lead: LeadWithContext): Promise<RedditUser | null> {
     : null;
 }
 
-// A page on a site says nothing about whose site it is, so nothing is read for it.
 async function openFirstSite(
   sites: readonly string[],
   phrases: readonly string[],
@@ -155,7 +153,6 @@ async function provenAccountOf(
   };
 }
 
-// Once a site proved the account, the details come from that site only: the others may be somebody else's.
 async function siteOfAccount(
   { account, owner, proof }: ProvenAccount,
   { username }: RedditUser,
@@ -173,7 +170,6 @@ async function siteOfAccount(
   );
 }
 
-// The bio of the account may say what the posts don't, so it gets its own question.
 async function isAccountUsable(
   lead: LeadWithContext,
   { account: { bio, name } }: ProvenAccount,
@@ -223,7 +219,6 @@ function findingsOn(
   };
 }
 
-// Another lead may already show this account, and what is known there stays.
 async function storeAccount(
   { account: { bio, name }, owner: { profileUrl } }: ProvenAccount,
   { email, linkedinUrl }: Findings,
@@ -284,7 +279,6 @@ export async function checkRedditLinks(leadId: string): Promise<void> {
     return;
   }
 
-  // The rules above only find what may be their own. Without a clear answer nothing is opened or asked.
   const own = await askForLinks(lead, "question", async (recordUsage) =>
     askAboutAuthor(found.words, found.published, recordUsage),
   );
@@ -328,7 +322,6 @@ export async function checkRedditLinks(leadId: string): Promise<void> {
   }
 
   if (await store(lead, proven, findings)) {
-    // A removal may have come in since the check above.
     for (const url of [...addresses, findings.linkedinUrl].filter((known) => known !== null)) {
       await deleteIfRemoved(url);
     }
