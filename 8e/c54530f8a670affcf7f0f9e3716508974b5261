@@ -1,0 +1,91 @@
+apps/api/src/engine/tools/get-templates.tool.ts
+  s_c8ce0f90135e56::t_1f9e7c3f6d56d4 24
+apps/api/src/engine/tools/update-template.tool.ts
+  s_c8ce0f90135e56::t_580bad097c0d8b 38
+apps/api/tests/integration/lead-contact-x-leads.test.ts
+  s_c8ce0f90135e56::t_6985659dc17016 1380-1388,1443
+apps/web/src/components/CampaignName.tsx
+  s_c8ce0f90135e56::t_24e0f787fb1ea7 1-49
+apps/web/src/components/layouts/AppBootSkeleton.tsx
+  s_c8ce0f90135e56::t_cb90c09936d864 7,12-13,15-16,19,25-29,39-41,49-58,64,78-82,110-119
+apps/web/src/components/leads/LeadMessages.tsx
+  s_c8ce0f90135e56::t_cb703f2f3fda29 9,42,46,52-54,67,75
+apps/web/src/components/organizations/OrganizationSettingsPage.tsx
+  s_c8ce0f90135e56::t_82dd71b73c1965 20
+apps/web/src/components/organizations/OrganizationWebsiteForm.tsx
+  s_c8ce0f90135e56::t_62fe35c06809b1 41
+apps/web/src/components/organizations/campaigns/CampaignBreadcrumb.tsx
+  s_c8ce0f90135e56::t_8da13bad8b57fb 1-2,4-5,7-10,13-17,19-36,38
+apps/web/src/components/organizations/campaigns/CampaignRow.tsx
+  s_c8ce0f90135e56::t_6518e4bf3c0661 5,11,19,73-79,81-88,92,100,108
+apps/web/src/components/organizations/campaigns/CampaignSettingsPage.tsx
+  s_c8ce0f90135e56::t_69db8f2c2b4432 13,40,45-47,79
+apps/web/src/components/organizations/campaigns/CampaignsPage.tsx
+  s_c8ce0f90135e56::t_2ff150910eb954 19-20
+apps/web/src/components/organizations/campaigns/campaign-row-styles.ts
+  s_c8ce0f90135e56::t_74af1b0a4bd3bb 6,14-16,21-24
+apps/web/src/components/organizations/product/ProductSettingsPage.tsx
+  s_c8ce0f90135e56::t_3ddb1691919c73 24,33,52,60,68,76,83
+apps/web/src/components/shell/SidebarAccount.tsx
+  s_c8ce0f90135e56::t_7e530857e60bd0 80
+apps/web/src/components/shell/SidebarCampaignMenu.tsx
+  s_c8ce0f90135e56::t_ddea6d238eddab 1-71
+apps/web/src/components/shell/SidebarNav.tsx
+  s_c8ce0f90135e56::t_451ff57914530e 7-10,42-43,47-59,61-74
+apps/web/src/components/shell/SidebarNavItem.tsx
+  s_c8ce0f90135e56::t_1cf49ac9aa3317 5,21,28,87,98,110
+apps/web/src/components/shell/SidebarPageLink.tsx
+  s_c8ce0f90135e56::t_4ad22599ee58e8 1-65
+apps/web/src/components/shell/useKeepLinkFocus.ts
+  s_c8ce0f90135e56::t_6921af5d196e3c 1-23
+apps/web/src/hooks/useChosenCampaign.ts
+  s_c8ce0f90135e56::t_9ad7c2ce73934d 20,27-34
+apps/web/src/lib/campaigns.ts
+  s_c8ce0f90135e56::t_81e38f2a615313 84-96,119,124
+apps/web/src/lib/organization-pages.ts
+  s_c8ce0f90135e56::t_c4d729336d6010 4,27,59-64,108,126-146
+apps/web/src/lib/organization-switch.ts
+  s_c8ce0f90135e56::t_877bdc3bd1d33e 2,15-17
+apps/web/tests/account-settings.spec.ts
+  s_c8ce0f90135e56::t_53fcb97132e863 168
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_4f1fe256eafc4c 269,1089-1090
+apps/web/tests/organization-settings.spec.ts
+  s_c8ce0f90135e56::t_0f58f8d9d16049 18,45,56,174,181,187,192-200,213,217,441,585-586,641,688,715,732-750,754-755,759,762,764,767-784,813,831,853-860,871,894,930,1114-1115
+apps/web/tests/support/campaigns.ts
+  s_c8ce0f90135e56::t_f42605ca806a2d 1-25
+apps/web/tests/support/sidebar.ts
+  s_c8ce0f90135e56::t_b57ecf3fa1401f 26,68
+apps/web/tests/unit/campaign-settings.test.ts
+  s_c8ce0f90135e56::t_8452d6e4470b3d 13,43-52,54-55,62,147-152,155-156,160-161,192-193,195-196,198-202,208,211-212,214,218,230-238,240,242,245-246,249-250,253-255,257-261,263-272,277-281,283-331,408,414,443,462,552,578,607,663,746,768,788,791,796,808-809,816
+apps/web/tests/unit/campaigns-page.test.ts
+  s_c8ce0f90135e56::t_bf6e93fdc132f2 35-36,46,179,198,536,538-539
+apps/web/tests/unit/campaigns.test.ts
+  s_c8ce0f90135e56::t_2d6649784918a1 9,17,61-72,101-102
+apps/web/tests/unit/lead-messages.test.ts
+  s_c8ce0f90135e56::t_864b353699a87c 8,11-18,36-43,100-115
+apps/web/tests/unit/organization-pages.test.ts
+  s_c8ce0f90135e56::t_3a53259a761f69 21-23,27,29,31,33-34,36-37,55-58,88,93-127
+apps/web/tests/unit/organization-switch-href.test.ts
+  s_c8ce0f90135e56::t_1a26a99714affc 30-38
+packages/db/tests/repositories/account-leads.test.ts
+  s_c8ce0f90135e56::t_0e18d9e3e8b8f0 10
+packages/ui/src/components/Select.tsx
+  s_c8ce0f90135e56::t_5a6f471cdd31a3 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ec54530f8a670affcf7f0f9e3716508974b5261",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
