@@ -77,6 +77,12 @@ export const messageOfType: MessageOfEachType = {
   "company.brand": { type: "company.brand", companyId: "company-1", leadId: "lead-1" },
   "rejection.changed": { type: "rejection.changed", leadId: "lead-1" },
   "digest.send": { type: "digest.send", organizationId: "organization-1" },
+  "sending.added": {
+    type: "sending.added",
+    sendingAccountId: "sending-account-1",
+    unipileAccountId: "acc_1",
+  },
+  "sending.look": { type: "sending.look", sendingAccountId: "sending-account-1" },
 };
 
 export const allMessages: readonly EngineMessage[] = Object.values(messageOfType);

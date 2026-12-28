@@ -11,10 +11,14 @@ process.env.PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = "";
 process.env.PADDLE_TEAM_PLAN_PRODUCT_ID = "";
 process.env.APIFY_TOKEN = "";
 process.env.CONTEXT_DEV_API_KEY = "";
+process.env.FEATURE_FLAGS_ON = "";
 process.env.LICENSE_KEY = "";
 process.env.OPENROUTER_API_KEY = "";
 process.env.SOCIALDATA_API_KEY = "";
 process.env.TREG_TOKEN = "";
+process.env.UNIPILE_API_KEY = "";
+process.env.UNIPILE_BASE_URL = "";
+process.env.UNIPILE_WEBHOOK_SECRET = "";
 process.env.WEBHOOK_SECRET = "";
 
 installOutboundGuard();

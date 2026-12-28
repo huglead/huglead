@@ -21,6 +21,7 @@ import { ProductRepository } from "./product.repository.js";
 import { ProviderHealthRepository } from "./provider-health.repository.js";
 import { ProviderUsageRepository } from "./provider-usage.repository.js";
 import { RemovedPersonRepository } from "./removed-person.repository.js";
+import { SendingAccountRepository } from "./sending-account.repository.js";
 import { SignalGradeRepository } from "./signal-grade.repository.js";
 import { SignalQueryRepository } from "./signal-query.repository.js";
 import { SignalRepository } from "./signal.repository.js";
@@ -47,6 +48,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     providerHealth: new ProviderHealthRepository(client),
     providerUsage: new ProviderUsageRepository(client),
     removedPerson: new RemovedPersonRepository(client),
+    sendingAccount: new SendingAccountRepository(client),
     signal: new SignalRepository(client),
     signalGrade: new SignalGradeRepository(client),
     signalQuery: new SignalQueryRepository(client),
@@ -169,6 +171,12 @@ export {
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";
 export { RemovedPersonRepository } from "./removed-person.repository.js";
+export {
+  SendingAccountRepository,
+  type SendingAccount,
+  type SendingAccountFacts,
+  type SendingAttempt,
+} from "./sending-account.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,

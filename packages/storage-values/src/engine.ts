@@ -202,3 +202,18 @@ export const ContactSearchesSchema = z.record(
   }),
 );
 export type ContactSearches = z.infer<typeof ContactSearchesSchema>;
+
+export const SendingAccountKindSchema = z.enum(["linkedin", "email"]);
+export type SendingAccountKind = z.infer<typeof SendingAccountKindSchema>;
+export const SendingAccountKind = SendingAccountKindSchema.enum;
+
+export const SendingAccountStatusSchema = z.enum([
+  "running",
+  "disconnected",
+  "errored",
+  "partial",
+  "degraded",
+  "locked",
+]);
+export type SendingAccountStatus = z.infer<typeof SendingAccountStatusSchema>;
+export const SendingAccountStatus = SendingAccountStatusSchema.enum;

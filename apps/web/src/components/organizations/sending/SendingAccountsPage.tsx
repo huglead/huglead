@@ -1,0 +1,102 @@
+"use client";
+
+import type { SendingAccountDto, SendingAccountKind } from "@huglead/shared/dtos";
+import { Presence, Text } from "@huglead/ui";
+import { notFound } from "next/navigation";
+import { useState } from "react";
+import { useConnectSending } from "../../../hooks/useConnectSending";
+import { useSending } from "../../../hooks/useSending";
+import { useSendingReturn } from "../../../hooks/useSendingReturn";
+import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
+import { AccountSection } from "../../account/AccountSection";
+import { SectionPanel } from "../../account/SectionPanel";
+import { LoadErrorRetry } from "../../LoadErrorRetry";
+import { Note } from "../../Note";
+import { AppPage } from "../../shell/AppPage";
+import { ConnectAccountDialog } from "./ConnectAccountDialog";
+import { SendingAccountRow } from "./SendingAccountRow";
+import { SendingAccountsSkeleton } from "./SendingAccountsSkeleton";
+
+interface SendingAccountListProps {
+  accounts: readonly SendingAccountDto[];
+  organizationId: string;
+}
+
+function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccountListProps>) {
+  const { connect, leavingFor } = useConnectSending(organizationId);
+  const [askedKind, setAskedKind] = useState<SendingAccountKind | null>(null);
+
+  return (
+    <>
+      <ul className="flex flex-col gap-4.5">
+        {accounts.map((account) => (
+          <SendingAccountRow
+            account={account}
+            isLeaving={leavingFor === account.kind}
+            key={account.kind}
+            onConnect={() => setAskedKind(account.kind)}
+            onReconnect={() => connect(account.kind)}
+          />
+        ))}
+      </ul>
+
+      <Presence>
+        {askedKind === null ? null : (
+          <ConnectAccountDialog
+            isLeaving={leavingFor === askedKind}
+            kind={askedKind}
+            onClose={() => setAskedKind(null)}
+            onConnect={() => connect(askedKind)}
+          />
+        )}
+      </Presence>
+    </>
+  );
+}
+
+export function SendingAccountsPage() {
+  const { id: organizationId } = useActiveOrganization();
+  const { isConfirming, problem } = useSendingReturn(organizationId);
+  const {
+    data: sending,
+    isError,
+    refetch,
+  } = useSending(organizationId, { enabled: !isConfirming, isWatched: true });
+
+  if (sending === undefined || isConfirming) {
+    return (
+      <AppPage capped title="Settings">
+        {isError ? (
+          <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
+        ) : (
+          <SendingAccountsSkeleton />
+        )}
+      </AppPage>
+    );
+  }
+
+  if (sending.status === "off") {
+    notFound();
+  }
+
+  return (
+    <AppPage capped title="Sending accounts">
+      <SectionPanel>
+        <AccountSection title="Send from Huglead">
+          {problem === null ? null : (
+            <Note role="alert" tone="danger">
+              {problem}
+            </Note>
+          )}
+          {sending.status === "on" ? (
+            <SendingAccountList accounts={sending.accounts} organizationId={organizationId} />
+          ) : (
+            <Text className="text-fg-soft">
+              Sending isn&apos;t available yet. Huglead&apos;s Unipile key is missing.
+            </Text>
+          )}
+        </AccountSection>
+      </SectionPanel>
+    </AppPage>
+  );
+}

@@ -87,4 +87,12 @@ export type {
   WriteProfileDraftBody,
 } from "./product.validator.js";
 export { refineSafeName } from "./safe-name.validator.js";
+export {
+  ConfirmSendingConnectionBodySchema,
+  StartSendingConnectionBodySchema,
+} from "./sending.validator.js";
+export type {
+  ConfirmSendingConnectionBody,
+  StartSendingConnectionBody,
+} from "./sending.validator.js";
 export { visibleTextListSchema, visibleTextSchema } from "./visible-text.validator.js";

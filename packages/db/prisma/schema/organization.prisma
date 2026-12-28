@@ -21,6 +21,7 @@ model Organization {
   paddleAddresses PaddleAddress[]
   product         Product?
   productQueries  ProductQuery[]
+  sendingAccounts SendingAccount[]
   signalGrades    SignalGrade[]
   subscription    OrganizationSubscription?
   templates       MessageTemplate[]

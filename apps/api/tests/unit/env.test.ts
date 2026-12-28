@@ -203,6 +203,8 @@ const LEAD_ENGINE_SECRETS = [
   "OPENROUTER_API_KEY",
   "SOCIALDATA_API_KEY",
   "TREG_TOKEN",
+  "UNIPILE_API_KEY",
+  "UNIPILE_WEBHOOK_SECRET",
   "WEBHOOK_SECRET",
 ] as const;
 
@@ -217,7 +219,7 @@ describe("env lead engine secrets", () => {
   it.each([
     ["missing", undefined],
     ["blank", "  "],
-  ])("boots in production with all six %s", async (_case, raw) => {
+  ])("boots in production with all of them %s", async (_case, raw) => {
     stubProductionEnv("false");
 
     expect(await readSecrets(raw)).toEqual(LEAD_ENGINE_SECRETS.map(() => undefined));
@@ -225,6 +227,32 @@ describe("env lead engine secrets", () => {
 
   it("drops the whitespace pasted around a key", async () => {
     expect(await readSecrets(" key-1\n")).toEqual(LEAD_ENGINE_SECRETS.map(() => "key-1"));
+  });
+});
+
+describe("env settings for tests and local work", () => {
+  it.each([
+    { name: "FEATURE_FLAGS_ON", value: "send-from-huglead" },
+    { name: "UNIPILE_BASE_URL", value: "http://localhost:31440/v2" },
+  ])("refuses $name in production, and boots there while it is blank", async ({ name, value }) => {
+    stubProductionEnv("false");
+    vi.stubEnv(name, value);
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(import("../../src/env.js")).rejects.toThrow("Invalid environment variables");
+    consoleErrorSpy.mockRestore();
+
+    vi.resetModules();
+    vi.stubEnv(name, " ");
+    await expect(import("../../src/env.js")).resolves.toHaveProperty("env.NODE_ENV", "production");
+  });
+
+  it("reads the flags to turn on from a list", async () => {
+    vi.stubEnv("FEATURE_FLAGS_ON", " send-from-huglead, ,other ");
+
+    const { env } = await import("../../src/env.js");
+
+    expect(env.FEATURE_FLAGS_ON).toEqual(["send-from-huglead", "other"]);
   });
 });
 

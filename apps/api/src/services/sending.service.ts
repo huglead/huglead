@@ -1,0 +1,133 @@
+import { repositories, type SendingAccount, type SendingAccountKind } from "@huglead/db";
+import { errors, httpStatus, routes } from "@huglead/shared/constants";
+import type { SendingAccountDto } from "@huglead/shared/dtos";
+import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
+import { HTTPException } from "hono/http-exception";
+import { reportFailure } from "../engine/report-failure.js";
+import { connectIfProven, openAttemptsSince } from "../engine/sending/attempts.js";
+import { lookAtAccount } from "../engine/sending/look-at-account.js";
+import { createAuthLink, isAccountGone } from "../engine/vendors/unipile.js";
+import { env } from "../env.js";
+import { isSignedOut, toSendingAccountDtos } from "./sending-view.js";
+
+export interface SendingMember {
+  organizationId: string;
+  userId: string;
+}
+
+interface StartConnectionInput extends SendingMember {
+  kind: SendingAccountKind;
+  organizationSlug: string;
+}
+
+type ConfirmConnectionInput = ConfirmSendingConnectionBody & SendingMember;
+
+function conflict(): HTTPException {
+  return new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+}
+
+export class SendingService {
+  public async listAccounts(member: SendingMember): Promise<SendingAccountDto[]> {
+    return toSendingAccountDtos(await this.listRows(member), new Date());
+  }
+
+  public async startConnection({
+    kind,
+    organizationId,
+    organizationSlug,
+    userId,
+  }: StartConnectionInput): Promise<string> {
+    const attempt = { attemptedAt: new Date(), state: crypto.randomUUID() };
+    const rows = await this.listRows({ organizationId, userId });
+    const connected = rows.find((row) => row.kind === kind && row.connectedAt !== null);
+
+    if (connected === undefined) {
+      await repositories.sendingAccount.createAttempt({ ...attempt, kind, organizationId, userId });
+    } else if (
+      !isSignedOut(connected) ||
+      !(await repositories.sendingAccount.startReconnect(connected.id, attempt))
+    ) {
+      throw conflict();
+    }
+
+    const accountId = connected?.unipileAccountId ?? undefined;
+
+    try {
+      return await createAuthLink({
+        accountId,
+        kind,
+        redirectUrl: new URL(routes.organizationSending(organizationSlug), env.APP_URL).href,
+        state: attempt.state,
+      });
+    } catch (err) {
+      if (accountId !== undefined && isAccountGone(err)) {
+        await repositories.sendingAccount.deleteByUnipileAccountId(accountId);
+        throw conflict();
+      }
+
+      throw new HTTPException(httpStatus.SERVICE_UNAVAILABLE, {
+        message: errors.SERVICE_UNAVAILABLE,
+        cause: err,
+      });
+    }
+  }
+
+  public async confirmConnection({
+    accountId,
+    organizationId,
+    state,
+    userId,
+  }: ConfirmConnectionInput): Promise<void> {
+    const attempt = await repositories.sendingAccount.findByState(state);
+
+    if (attempt?.organizationId !== organizationId || attempt.userId !== userId) {
+      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+    }
+
+    if (attempt.unipileAccountId !== null && attempt.unipileAccountId !== accountId) {
+      throw conflict();
+    }
+
+    await repositories.sendingAccount.confirm(attempt.id, {
+      confirmedAt: new Date(),
+      returnedAccountId: accountId,
+    });
+
+    if (attempt.connectedAt !== null) {
+      await reportFailure(
+        "sending_reconnect",
+        async () => lookAtAccount({ ...attempt, unipileAccountId: accountId }),
+        { sendingAccountId: attempt.id },
+      );
+      return;
+    }
+
+    if (
+      !(await connectIfProven(attempt.id)) &&
+      !(await this.canStillConnect({ ...attempt, organizationId, userId }))
+    ) {
+      throw conflict();
+    }
+  }
+
+  private async canStillConnect({
+    id,
+    kind,
+    organizationId,
+    userId,
+  }: SendingAccount & SendingMember): Promise<boolean> {
+    const rows = await this.listRows({ organizationId, userId });
+    const ofKind = rows.filter((row) => row.kind === kind);
+    const current = ofKind.find(({ connectedAt }) => connectedAt !== null) ?? ofKind[0];
+
+    return current?.id === id;
+  }
+
+  private async listRows({ organizationId, userId }: SendingMember): Promise<SendingAccount[]> {
+    return repositories.sendingAccount.listForMember({
+      attemptedSince: openAttemptsSince(new Date()),
+      organizationId,
+      userId,
+    });
+  }
+}

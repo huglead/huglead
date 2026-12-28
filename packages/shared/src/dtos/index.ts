@@ -240,5 +240,18 @@ export type {
   TargetingDraftDto,
   TargetingDraftResponse,
 } from "./product.dto.js";
+export {
+  SendingAccountStateSchema,
+  SendingLinkResponseSchema,
+  SendingResponseSchema,
+} from "./sending.dto.js";
+export type {
+  SendingAccountDto,
+  SendingAccountKind,
+  SendingAccountState,
+  SendingDto,
+  SendingLinkResponse,
+  SendingResponse,
+} from "./sending.dto.js";
 export { SuccessResponseSchema, toSuccessResponseDto } from "./success-response.dto.js";
 export type { SuccessResponse } from "./success-response.dto.js";

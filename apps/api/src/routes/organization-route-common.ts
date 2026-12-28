@@ -76,6 +76,18 @@ export const organizationLeadNotFoundResponse = {
   description: "Lead or organization not found, or caller is not a member",
 } as const;
 
+export const organizationSendingNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the login, or the whole feature, " +
+    "which isn't on for every user",
+} as const;
+
+export const organizationSendingUnavailableResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "Huglead has no Unipile key, or Unipile doesn't answer",
+} as const;
+
 export const organizationUnpaidResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "The organization has no active subscription",

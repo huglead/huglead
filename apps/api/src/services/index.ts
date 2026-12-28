@@ -19,7 +19,9 @@ import { PaddleWebhookService } from "./paddle-webhook.service.js";
 import { PreviewService } from "./preview.service.js";
 import { ProductDraftService } from "./product-draft.service.js";
 import { ProductService } from "./product.service.js";
+import { SendingService } from "./sending.service.js";
 import { storageService } from "./storage.service.js";
+import { UnipileWebhookService } from "./unipile-webhook.service.js";
 
 async function resumePaidWork(organizationId: string): Promise<void> {
   const { resumePaidWork: resume } = await import("../engine/preview/resume-paid-work.js");
@@ -65,6 +67,8 @@ export const productService = new ProductService({
   nameOrganizationAfter: (organizationId, companyName) =>
     organizationService.nameAfterCompany(organizationId, companyName),
 });
+export const sendingService = new SendingService();
+export const unipileWebhookService = new UnipileWebhookService();
 const paddleAccountService = new PaddleAccountService(paddleProvider);
 
 const organizationSubscriptionSyncService = new OrganizationSubscriptionSyncService({

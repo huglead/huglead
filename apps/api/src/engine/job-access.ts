@@ -115,6 +115,8 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "accounts.sync":
       return paidOnly(ifSearching(await engineAccess.ofProduct(message.productId)));
     case "digest.send":
+    case "sending.added":
+    case "sending.look":
     case "targeting.settle":
       return "paid";
   }

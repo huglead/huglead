@@ -151,6 +151,20 @@ variable "treg_token" {
   default     = ""
 }
 
+variable "unipile_api_key" {
+  type        = string
+  description = "Optional Unipile Service Key (API v2) deployed as a Worker secret. Empty turns sending from Huglead off."
+  sensitive   = true
+  default     = ""
+}
+
+variable "unipile_webhook_secret" {
+  type        = string
+  description = "Optional signing secret of the Unipile webhook endpoint, deployed as a Worker secret. Empty turns sending from Huglead off."
+  sensitive   = true
+  default     = ""
+}
+
 variable "openrouter_api_key" {
   type        = string
   description = "Optional OpenRouter API key deployed as a Worker secret. Empty turns that source off."

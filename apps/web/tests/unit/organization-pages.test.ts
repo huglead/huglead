@@ -2,7 +2,9 @@ import type { OrganizationDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
-type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole">;
+type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole"> & {
+  isSendingOffered?: boolean;
+};
 type Group = [label: string, pages: string[]];
 
 const paidOwner: Viewer = {
@@ -75,6 +77,14 @@ describe("openPageGroups", () => {
     await expect(labelsAt("paid", viewer)).resolves.toEqual(groups);
   });
 
+  it("lists the sending accounts after the members once sending is offered", async () => {
+    await expect(labelsAt("beta", { ...member, isSendingOffered: true })).resolves.toEqual([
+      HOME,
+      PROSPECTING,
+      ["Organization", ["Organization settings", "Members", "Sending accounts"]],
+    ]);
+  });
+
   it("lists everything but billing for everybody during the beta", async () => {
     for (const viewer of [paidOwner, admin, member]) {
       await expect(labelsAt("beta", viewer)).resolves.toEqual(WITHOUT_BILLING);
@@ -103,5 +113,17 @@ describe("openPageGroups", () => {
       "Social accounts": "/acme/settings/accounts",
       Targeting: "/acme/settings/targeting",
     });
+  });
+});
+
+describe("mayAskAboutSending", () => {
+  it.each<[boolean, string, Viewer]>([
+    [true, "a paying organization", member],
+    [false, "an organization whose plan ended", { ...paidOwner, ...ended }],
+    [false, "an organization in its onboarding", { ...paidOwner, onboardingRequired: true }],
+  ])("is %s for %s", async (expected, _viewer, viewer) => {
+    const { mayAskAboutSending } = await import("../../src/lib/organization-pages");
+
+    expect(mayAskAboutSending(viewer)).toBe(expected);
   });
 });

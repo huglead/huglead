@@ -54,7 +54,7 @@ import { uniqueSlug } from "./support/unique";
 const ONLY_ORGANIZATION_BLOCK = "You can't delete your only organization.";
 const LAST_PAGE =
   launchStage === "beta"
-    ? { href: routes.organizationMembers, label: "Members" }
+    ? { href: routes.organizationSending, label: "Sending accounts" }
     : { href: routes.organizationBilling, label: "Billing" };
 
 async function createOrganization(
@@ -183,6 +183,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
           "Organization settings",
           "Members",
+          "Sending accounts",
           ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
       });
@@ -1087,6 +1088,7 @@ test.describe("Organization settings page (member)", () => {
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
           "Organization settings",
           "Members",
+          "Sending accounts",
         ]);
         await sidebarLink(page, "Targeting").click();
         await expect(page.getByRole("heading", { level: 1, name: "Targeting" })).toBeVisible();

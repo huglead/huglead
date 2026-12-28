@@ -39,6 +39,8 @@ export {
   ProductQueryOrigin,
   ProductStatus,
   RejectionCode,
+  SendingAccountKind,
+  SendingAccountStatus,
   SignalKind,
   SignalQueryStatus,
   SignalSource,
@@ -62,4 +64,5 @@ export type {
 } from "./repositories/organization-subscription.repository.js";
 export type { Organization } from "./repositories/organization.repository.js";
 export type { Product } from "./repositories/product.repository.js";
+export type { SendingAccount } from "./repositories/sending-account.repository.js";
 export type { SignalQuery } from "./repositories/signal-query.repository.js";

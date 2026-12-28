@@ -120,6 +120,12 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     waitedFor: WaitedForSchema,
   }),
   z.object({ type: z.literal("digest.send"), organizationId: IdSchema }),
+  z.object({
+    type: z.literal("sending.added"),
+    sendingAccountId: IdSchema,
+    unipileAccountId: IdSchema,
+  }),
+  z.object({ type: z.literal("sending.look"), sendingAccountId: IdSchema }),
 ]);
 
 export type EngineMessage = z.infer<typeof EngineMessageSchema>;

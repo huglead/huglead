@@ -52,6 +52,15 @@ const schema = z
       .enum(["true", "false"])
       .default("false")
       .transform((it) => it === "true"),
+    FEATURE_FLAGS_ON: z
+      .string()
+      .default("")
+      .transform((keys) =>
+        keys
+          .split(",")
+          .map((key) => key.trim())
+          .filter(Boolean),
+      ),
     LICENSE_KEY: optionalTrimmedString(),
     MCP_BASE_URL: optionalTrimmedUrl(),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -102,6 +111,9 @@ const schema = z
     SOCIALDATA_API_KEY: optionalTrimmedString(),
     TREG_TOKEN: optionalTrimmedString(),
     TURNSTILE_SECRET_KEY: z.string().min(1),
+    UNIPILE_API_KEY: optionalTrimmedString(),
+    UNIPILE_BASE_URL: optionalTrimmedUrl(),
+    UNIPILE_WEBHOOK_SECRET: optionalTrimmedString(),
     WEBHOOK_SECRET: optionalTrimmedString(),
   })
   .refine(
@@ -122,6 +134,14 @@ const schema = z
   .refine((env) => env.NODE_ENV !== "production" || !env.R2_FORCE_PATH_STYLE, {
     path: ["R2_FORCE_PATH_STYLE"],
     message: "R2_FORCE_PATH_STYLE=true is test-only and not allowed in production",
+  })
+  .refine((env) => env.NODE_ENV !== "production" || env.FEATURE_FLAGS_ON.length === 0, {
+    path: ["FEATURE_FLAGS_ON"],
+    message: "FEATURE_FLAGS_ON is test-only and not allowed in production",
+  })
+  .refine((env) => env.NODE_ENV !== "production" || env.UNIPILE_BASE_URL === undefined, {
+    path: ["UNIPILE_BASE_URL"],
+    message: "UNIPILE_BASE_URL is test-only and not allowed in production",
   })
   .transform(({ PADDLE_TEAM_PLAN_PRODUCT_ID: formerProductId, ...env }) => {
     const productId = env.PADDLE_ORGANIZATION_PLAN_PRODUCT_ID;

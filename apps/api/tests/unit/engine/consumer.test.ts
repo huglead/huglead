@@ -76,6 +76,8 @@ describe("consumeEngineBatch", () => {
         "customer.write": load,
         "searches.extend": load,
         "searches.replan": load,
+        "sending.added": load,
+        "sending.look": load,
         "events.plan": load,
         "accounts.sync": load,
         "query.poll": load,

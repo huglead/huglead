@@ -228,6 +228,7 @@ describe("the sidebar links", () => {
     mount(
       createElement(SidebarNav, {
         activeOrganization: ORGANIZATION,
+        isSendingOffered: false,
         onNavigate: vi.fn(),
         ref: () => undefined,
       }),

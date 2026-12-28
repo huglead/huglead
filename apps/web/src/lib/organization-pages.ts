@@ -5,7 +5,7 @@ import { canManageOrganization } from "./organization-permissions";
 type OrganizationViewer = Pick<
   OrganizationDto,
   "accessState" | "onboardingRequired" | "viewerRole"
->;
+> & { isSendingOffered?: boolean };
 
 export type OrganizationPageId =
   | "accounts"
@@ -20,6 +20,7 @@ export type OrganizationPageId =
   | "messages"
   | "organization"
   | "profile"
+  | "sending"
   | "signals"
   | "targeting";
 
@@ -42,6 +43,13 @@ function canOpenWithAccess({ accessState, viewerRole }: OrganizationViewer): boo
 
 function canOpenAfterOnboarding(viewer: OrganizationViewer): boolean {
   return !viewer.onboardingRequired && canOpenWithAccess(viewer);
+}
+
+export function mayAskAboutSending({
+  accessState,
+  onboardingRequired,
+}: Pick<OrganizationViewer, "accessState" | "onboardingRequired">): boolean {
+  return accessState === "normal" && !onboardingRequired;
 }
 
 function canOpenBilling(viewer: OrganizationViewer): boolean {
@@ -146,6 +154,12 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationMembers,
         id: "members",
         label: "Members",
+      },
+      {
+        canOpen: ({ isSendingOffered = false }) => isSendingOffered,
+        href: routes.organizationSending,
+        id: "sending",
+        label: "Sending accounts",
       },
       {
         canOpen: canOpenBilling,

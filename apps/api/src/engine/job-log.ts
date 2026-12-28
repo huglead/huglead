@@ -16,6 +16,7 @@ const ID_FIELDS: ReadonlySet<string> = new Set([
   "organizationId",
   "productId",
   "queryId",
+  "sendingAccountId",
 ]);
 const MAX_ERROR_LENGTH = 300;
 
