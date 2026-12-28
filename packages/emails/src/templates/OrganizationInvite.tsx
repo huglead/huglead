@@ -5,7 +5,6 @@ import { heading, note, paragraph, strong } from "../styles.js";
 
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const ACCEPT_URL_TOKEN = "{{acceptUrl}}";
 export const ORGANIZATION_NAME_TOKEN = "{{organizationName}}";
 export const INVITER_NAME_TOKEN = "{{inviterName}}";
@@ -13,11 +12,7 @@ export const ROLE_TOKEN = "{{role}}";
 
 export function OrganizationInvite(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="You've been invited to an organization on Huglead."
-    >
+    <BaseEmailLayout preview="You've been invited to an organization on Huglead.">
       <Text style={heading}>You&apos;ve been invited to {ORGANIZATION_NAME_TOKEN}</Text>
 
       <Text style={paragraph}>

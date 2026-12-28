@@ -134,7 +134,7 @@ it(
     await dispatchDueQueries();
     await expect(storedQuery(query)).resolves.toMatchObject({ status: "stopped" });
     await expect(usage()).resolves.toEqual({
-      found: LIMIT,
+      found: LIMIT + 4,
       license: { status: "expired", expiresOn: license.expiresOn },
       limit: LIMIT,
     });

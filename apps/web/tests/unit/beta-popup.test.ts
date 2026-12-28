@@ -23,6 +23,9 @@ const START = "Start finding leads";
 const OWN_APP_URL = "https://huglead.com";
 const SELF_HOSTED_APP_URL = "https://leads.acme.example";
 const AT_LIMIT: LeadUsageDto = { found: 500, license: null, limit: 500 };
+const EXPIRED: LeadUsageDto["license"] = { status: "expired", expiresOn: "2027-03-01" };
+const INVALID: LeadUsageDto["license"] = { status: "invalid", expiresOn: null };
+const EMAIL_US = "Email us for a license";
 const SETTLED_AFTER_ANSWERS = 12;
 
 function found(leads: number): Usage {
@@ -204,7 +207,7 @@ describe("the end of the beta", () => {
 
     await loadPage(found(500));
     expect(title()).toBe(END);
-    expect(linkTo("Email us for a license")?.getAttribute("href")).toBe(
+    expect(linkTo(EMAIL_US)?.getAttribute("href")).toBe(
       "mailto:hello@huglead.com?subject=Huglead%20license",
     );
     expect(linkTo("View the code on GitHub")?.getAttribute("href")).toBe(
@@ -286,16 +289,8 @@ describe("a self-hosted installation without a license key that counts", () => {
 
   it.each<[string, LeadUsageDto["license"], string | null]>([
     ["there is no key", null, null],
-    [
-      "the key has expired",
-      { status: "expired", expiresOn: "2027-03-01" },
-      "Your license key expired on March 1, 2027.",
-    ],
-    [
-      "the key isn't valid",
-      { status: "invalid", expiresOn: null },
-      "The key in LICENSE_KEY isn't valid.",
-    ],
+    ["the key has expired", EXPIRED, "Your license key expired on March 1, 2027."],
+    ["the key isn't valid", INVALID, "The key in LICENSE_KEY isn't valid."],
   ])("says at the limit that a license key lifts it, when %s", async (_case, license, reason) => {
     await loadPage(() => Promise.resolve({ ...AT_LIMIT, license }));
 
@@ -305,19 +300,66 @@ describe("a self-hosted installation without a license key that counts", () => {
       /Your license key expired on.*?\.|The key in.*?\./u.exec(dialogText())?.[0] ?? null,
     ).toBe(reason);
     expect(dialogText()).not.toMatch(/beta|launch/iu);
-    expect(linkTo("Email us for a license")?.getAttribute("href")).toBe(
+    expect(linkTo(EMAIL_US)?.getAttribute("href")).toBe(
       "mailto:hello@huglead.com?subject=Huglead%20license",
     );
     expect(linkTo("View the code on GitHub")).toBeUndefined();
     expect(document.body.textContent).toContain(
       "This account has reached 500 leads, so Huglead has stopped looking for new ones.",
     );
+    expect(document.body.textContent).not.toContain("this account finds up to");
 
     click(buttonNamed("Close"));
     await settle();
     click(buttonNamed("Beta500 of 500 leads"));
     await settle();
     expect(title()).toBe("This account has reached 500 leads");
+  });
+
+  it("counts the leads that an expired key found beyond the limit", async () => {
+    await loadPage(() => Promise.resolve({ found: 1536, license: EXPIRED, limit: 500 }));
+
+    expect(title()).toBe("This account has reached 500 leads");
+    expect(rowText()).toBe("Beta1,536 leads, limit 500");
+  });
+});
+
+describe("the note about a refused license key", () => {
+  it.each<[string, string, LeadUsageDto["license"], string]>([
+    [
+      "invalid",
+      SELF_HOSTED_APP_URL,
+      INVALID,
+      "The key in LICENSE_KEY isn't valid. Without a valid one, this account finds up to 500 leads.",
+    ],
+    [
+      "expired",
+      "http://localhost:26440",
+      EXPIRED,
+      "Your license key expired on March 1, 2027. Without a valid one, this account finds up to 500 leads.",
+    ],
+  ])("shows an %s key at %s before the limit is reached", async (_case, appUrl, license, note) => {
+    clientEnv.NEXT_PUBLIC_APP_URL = appUrl;
+    await loadPage(() => Promise.resolve({ found: 132, license, limit: 500 }));
+
+    expect(document.body.textContent).toContain(note);
+    expect(linkTo(EMAIL_US)?.getAttribute("href")).toBe(
+      "mailto:hello@huglead.com?subject=Huglead%20license",
+    );
+  });
+
+  it.each<[string, Usage, Stage]>([
+    ["there is no key", found(132), "beta"],
+    ["the key is valid", () => Promise.resolve({ found: 132, license: null, limit: null }), "beta"],
+    [
+      "the beta is over",
+      () => Promise.resolve({ found: 132, license: INVALID, limit: 500 }),
+      "paid",
+    ],
+  ])("doesn't show when %s", async (_case, usage, stage) => {
+    await loadPage(usage, stage);
+
+    expect(linkTo(EMAIL_US)).toBeUndefined();
   });
 });
 

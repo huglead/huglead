@@ -41,7 +41,7 @@ export { leadPreview } from "./lead-preview.constant.js";
 export { LICENSE_EMAIL } from "./license.constant.js";
 export { limits } from "./limits.constant.js";
 export { HUGLEAD_LINK_DOMAIN, partnerLinkDomains } from "./link-rel.constant.js";
-export { MCP_URL, SETUP_GUIDE_URL } from "./mcp.constant.js";
+export { MCP_URL } from "./mcp.constant.js";
 export {
   isReservedOrganizationSlug,
   organization,

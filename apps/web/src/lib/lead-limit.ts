@@ -25,6 +25,12 @@ export function leadLimitCopy(limit: number): LeadLimitCopy {
       };
 }
 
+export function leadCountLabel(found: number, limit: number): string {
+  return found > limit
+    ? `${found.toLocaleString("en-US")} leads, limit ${String(limit)}`
+    : `${String(found)} of ${String(limit)} leads`;
+}
+
 export function reachedLeadLimit(usage: LeadUsageDto | undefined): number | null {
   const limit = usage?.limit ?? null;
 

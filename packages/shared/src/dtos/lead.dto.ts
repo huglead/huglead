@@ -170,7 +170,10 @@ const LicenseProblemSchema = z.discriminatedUnion("status", [
 export type LicenseProblemDto = z.infer<typeof LicenseProblemSchema>;
 
 const LeadUsageSchema = z.object({
-  found: z.int().nonnegative().describe("The leads of the account, never more than the limit"),
+  found: z
+    .int()
+    .nonnegative()
+    .describe("The leads of the account, more than the limit when a license key once lifted it"),
   license: LicenseProblemSchema.nullable().describe(
     "Why the key in LICENSE_KEY does not lift the limit, null when it does or there is none",
   ),

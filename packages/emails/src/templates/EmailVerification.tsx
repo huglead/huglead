@@ -5,16 +5,11 @@ import { heading, note, paragraph } from "../styles.js";
 
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const VERIFY_URL_TOKEN = "{{verifyUrl}}";
 
 export function EmailVerification(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="Confirm your email address for Huglead."
-    >
+    <BaseEmailLayout preview="Confirm your email address for Huglead.">
       <Text style={heading}>Confirm your email</Text>
 
       <Text style={paragraph}>
