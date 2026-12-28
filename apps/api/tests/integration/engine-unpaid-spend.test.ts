@@ -3,6 +3,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { gradeSignals } from "../../src/engine/grading/grader.js";
@@ -148,7 +149,7 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     ["apify", () => Response.json([{}, {}]), 2, 4000],
   ])("is the real cost once %s has said it", async (name, answer, units, costMicros) => {
     const run = await openPreview();
-    const product = await repositories.product.findById(run.productId);
+    const product = await findCampaignProduct(run.productId);
     assert.ok(product !== null);
     const { id: leadId } = await seedLead(product);
     answerAll(answer);
@@ -508,7 +509,9 @@ describe("a job the budget stops, on D1 (integration)", () => {
       await reserveCost({ maxCostMicros, operation: "posts", provider: "treg" });
     };
     const message: EngineMessage =
-      type === "signals.grade" ? { type, productId, signalIds: ["s_1"] } : { type, productId };
+      type === "signals.grade"
+        ? { type, productId, campaignId: productId, signalIds: ["s_1"] }
+        : { type, productId };
     outcomes.clear();
     await consumeEngineBatch(batchOf(delivery("job", message, attempts)), {
       "profile.build": spend,
@@ -571,7 +574,14 @@ describe("a job the budget stops, on D1 (integration)", () => {
     };
 
     await consumeEngineBatch(
-      batchOf(delivery("ended", { type: "signals.grade", productId, signalIds: ["s_1"] })),
+      batchOf(
+        delivery("ended", {
+          type: "signals.grade",
+          productId,
+          campaignId: productId,
+          signalIds: ["s_1"],
+        }),
+      ),
       { "signals.grade": endAndSpend },
     );
 

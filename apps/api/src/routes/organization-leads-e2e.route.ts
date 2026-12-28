@@ -103,6 +103,7 @@ async function seedLead(
   for (const topSignalId of ids) {
     const upserted = await repositories.lead.upsertForPerson({
       accountLimit: await accountLeadLimit(),
+      campaignId: productId,
       organizationId,
       personKey: profileUrl,
       productId,
@@ -141,6 +142,7 @@ async function reachLeadLimit(organizationId: string, productId: string): Promis
       chunk.map((personKey) =>
         repositories.lead.upsertForPerson({
           accountLimit,
+          campaignId: productId,
           organizationId,
           personKey,
           productId,

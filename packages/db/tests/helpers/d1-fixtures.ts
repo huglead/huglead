@@ -6,11 +6,11 @@ import type {
   Person,
   Prisma,
   PrismaClient,
-  Product,
   Signal,
   SignalQuery,
   User,
 } from "@prisma/client";
+import { columnsOfCampaign } from "../../src/repositories/product.repository.js";
 
 type SeedRow<Input, Key extends keyof Input> = Partial<Input> & Required<Pick<Input, Key>>;
 
@@ -46,13 +46,24 @@ export async function seedUsers(
   await client.user.createMany({ data: rows.map((row) => userInput(row.id, row)) });
 }
 
+function organizationInput(id: string) {
+  return { id, name: id, slug: id.replaceAll("_", "-") };
+}
+
 export async function seedOrganization(
   client: PrismaClient,
   id: string,
   data: Partial<Prisma.OrganizationUncheckedCreateInput> = {},
 ): Promise<Organization> {
-  return client.organization.create({
-    data: { id, name: id, slug: id.replaceAll("_", "-"), ...data },
+  return client.organization.create({ data: { ...organizationInput(id), ...data } });
+}
+
+export async function seedOrganizations(
+  client: PrismaClient,
+  rows: readonly SeedRow<Prisma.OrganizationCreateManyInput, "id">[],
+): Promise<void> {
+  await client.organization.createMany({
+    data: rows.map((row) => ({ ...organizationInput(row.id), ...row })),
   });
 }
 
@@ -89,25 +100,50 @@ export const NO_ACCOUNTS: OwnAccounts = {
   confirmed: [],
 };
 
+function productInput(id: string, organizationId: string) {
+  return {
+    id,
+    organizationId,
+    url: `https://${id.replaceAll("_", "-")}.example`,
+    name: id,
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ownAccounts: NO_ACCOUNTS,
+  };
+}
+
 export async function seedProduct(
   client: PrismaClient,
   id: string,
   organizationId: string,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<Prisma.ProductGetPayload<{ omit: typeof columnsOfCampaign }>> {
   return client.product.create({
-    data: {
-      id,
-      organizationId,
-      url: `https://${id.replaceAll("_", "-")}.example`,
-      name: id,
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ownAccounts: NO_ACCOUNTS,
-      ...data,
-    },
+    omit: columnsOfCampaign,
+    data: { ...productInput(id, organizationId), ...data },
   });
+}
+
+export async function seedProducts(
+  client: PrismaClient,
+  rows: readonly SeedRow<Prisma.ProductCreateManyInput, "id" | "organizationId">[],
+): Promise<void> {
+  await client.product.createMany({
+    data: rows.map((row) => ({ ...productInput(row.id, row.organizationId), ...row })),
+  });
+}
+
+function queryInput(id: string) {
+  return {
+    id,
+    fingerprint: `reddit:asking:${id}`,
+    source: "reddit",
+    kind: "asking",
+    spec: { type: "phrase", phrase: id },
+    intervalMinutes: 180,
+    nextRunAt: new Date("2026-06-01T00:00:00.000Z"),
+  } satisfies Prisma.SignalQueryCreateManyInput;
 }
 
 export async function seedQuery(
@@ -115,18 +151,11 @@ export async function seedQuery(
   id: string,
   data: Partial<Prisma.SignalQueryUncheckedCreateInput> = {},
 ): Promise<SignalQuery> {
-  return client.signalQuery.create({
-    data: {
-      id,
-      fingerprint: `reddit:asking:${id}`,
-      source: "reddit",
-      kind: "asking",
-      spec: { type: "phrase", phrase: id },
-      intervalMinutes: 180,
-      nextRunAt: new Date("2026-06-01T00:00:00.000Z"),
-      ...data,
-    },
-  });
+  return client.signalQuery.create({ data: { ...queryInput(id), ...data } });
+}
+
+export async function seedQueries(client: PrismaClient, ids: readonly string[]): Promise<void> {
+  await client.signalQuery.createMany({ data: ids.map(queryInput) });
 }
 
 export async function seedSignal(
@@ -165,6 +194,14 @@ export async function seedLead(
   data: Partial<Prisma.LeadUncheckedCreateInput> = {},
 ): Promise<Lead> {
   return client.lead.create({
-    data: { id, personKey: `reddit:${id}`, topScore: 80, messages: {}, ...owner, ...data },
+    data: {
+      id,
+      campaignId: owner.productId,
+      personKey: `reddit:${id}`,
+      topScore: 80,
+      messages: {},
+      ...owner,
+      ...data,
+    },
   });
 }

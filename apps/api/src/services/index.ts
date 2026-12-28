@@ -1,4 +1,5 @@
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
+import { CampaignService } from "./campaign.service.js";
 import { CompanySearchService } from "./company-search.service.js";
 import { DeletedOrganizationService } from "./deleted-organization.service.js";
 import { emailService } from "./email.service.js";
@@ -25,6 +26,12 @@ async function resumePaidWork(organizationId: string): Promise<void> {
   await resume(organizationId);
 }
 
+export const campaignService = new CampaignService({
+  draftTargets: async (product) =>
+    (await import("../engine/profile/write-customer.js")).draftTargets(product),
+  draftWords: async (product) =>
+    (await import("../engine/profile/write-customer.js")).draftWords(product),
+});
 export const companySearchService = new CompanySearchService({
   lookUpCompanyDetails: async (company, productId) =>
     (await import("../engine/profile/competitors.js")).lookUpCompanyDetails(company, productId),

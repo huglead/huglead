@@ -25,6 +25,7 @@ interface ProductSettingsPageProps {
   skeleton: ReactNode;
   title: string;
   titleInfo?: ReactNode;
+  toolbar?: ReactNode;
 }
 
 export function ProductSettingsPage({
@@ -32,6 +33,7 @@ export function ProductSettingsPage({
   skeleton,
   title,
   titleInfo,
+  toolbar,
 }: Readonly<ProductSettingsPageProps>) {
   const { accessState, id, slug, viewerRole } = useActiveOrganization();
   const {
@@ -76,7 +78,7 @@ export function ProductSettingsPage({
   }
 
   return (
-    <AppPage capped title={title} titleInfo={titleInfo}>
+    <AppPage capped title={title} titleInfo={titleInfo} toolbar={toolbar}>
       <div className="flex flex-col gap-3.5">
         {canManage ? null : (
           <Note tone="neutral">Only owners and admins can change these settings.</Note>

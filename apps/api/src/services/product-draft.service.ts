@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import type { ProfileDraftDto, TargetingDraftDto } from "@huglead/shared/dtos";
 import type { DailyCount } from "../engine/preview/daily-counts.js";
 import { isBuildStalled } from "../engine/profile/build-stalled.js";
@@ -8,8 +8,8 @@ import type { VendorSecret } from "../engine/sources/registry.js";
 import { askVendor, findSetup, type SetupRefusal, type SetupRequest } from "./setup-request.js";
 
 export interface ProductDraftServiceDeps {
-  draftProfile: (product: Product) => Promise<ProfileDraft | null>;
-  draftTargets: (product: Product) => Promise<CustomerTargets | null>;
+  draftProfile: (product: CampaignProduct) => Promise<ProfileDraft | null>;
+  draftTargets: (product: CampaignProduct) => Promise<CustomerTargets | null>;
 }
 
 type DraftOutcome<Draft> =
@@ -17,10 +17,10 @@ type DraftOutcome<Draft> =
   | SetupRefusal<"limit_reached" | "not_allowed" | "not_ready" | "not_understood" | "unavailable">;
 
 interface DraftOrder<Draft> {
-  isWritable: (product: Product) => boolean;
+  isWritable: (product: CampaignProduct) => boolean;
   name: Extract<DailyCount, "profileDraft" | "targetingDraft">;
   secrets: readonly VendorSecret[];
-  write: (product: Product) => Promise<Draft | null>;
+  write: (product: CampaignProduct) => Promise<Draft | null>;
 }
 
 async function writeDraft<Draft>(

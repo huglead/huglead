@@ -33,6 +33,7 @@ model Product {
   updatedAt          DateTime      @updatedAt
 
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaigns    Campaign[]
   grades       SignalGrade[]
   leads        Lead[]
   queries      ProductQuery[]

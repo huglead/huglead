@@ -2,11 +2,11 @@ import {
   type Company,
   foundLeadStatuses,
   type Lead,
+  type LeadGrade,
   LeadStatus,
   type LeadWithContext,
   type Person,
   type Signal,
-  type SignalGradeWithSignal,
   type UnsentLead,
 } from "@huglead/db";
 import { companyAddress } from "@huglead/shared/utils";
@@ -271,16 +271,17 @@ export function profileUrlOf(lead: ContactLead): string | null {
 }
 
 export function topGradeOf(
-  { topSignalId }: Pick<LeadWithContext, "topSignalId">,
-  grades: readonly SignalGradeWithSignal[],
-): SignalGradeWithSignal | undefined {
-  return grades.find(({ signalId }) => signalId === topSignalId);
+  { campaignId, topSignalId }: Pick<LeadWithContext, "campaignId" | "topSignalId">,
+  grades: readonly LeadGrade[],
+): LeadGrade | undefined {
+  return grades.find((grade) => grade.campaignId === campaignId && grade.signalId === topSignalId);
 }
 
 export function whyNowOf(
-  lead: Pick<LeadWithContext, "topSignalId">,
-  grades: readonly SignalGradeWithSignal[],
+  lead: Pick<LeadWithContext, "campaignId" | "topSignalId">,
+  grades: readonly LeadGrade[],
 ): string | null {
-  const reasons = [topGradeOf(lead, grades), ...grades].map((grade) => grade?.whyNow);
+  const ofCampaign = grades.filter(({ campaignId }) => campaignId === lead.campaignId);
+  const reasons = [topGradeOf(lead, grades), ...ofCampaign].map((grade) => grade?.whyNow);
   return reasons.find(Boolean) ?? null;
 }

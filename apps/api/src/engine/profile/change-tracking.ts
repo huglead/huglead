@@ -1,13 +1,21 @@
 import {
-  type Product,
+  type CampaignProduct,
+  productOfCampaign,
   type ProductQueryWithQuery,
   repositories,
   type SignalSource,
 } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
+import { findCampaignProduct, updateCampaignProduct } from "../campaign-product.js";
 import { competitorDomain, isSameSearch, queryFingerprint } from "../fingerprint.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
+import {
+  holdOtherCampaigns,
+  holdTargetingChange,
+  sendTargetingChange,
+} from "../targeting/send-change.js";
+import { wasStarted } from "../targeting/was-started.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
 import { lookUpCompetitorPages, publicCompetitorDomain } from "./competitors.js";
 import { profileConstants } from "./constants.js";
@@ -30,7 +38,7 @@ import {
   watchedCompetitor,
 } from "./searches.js";
 
-type Competitor = Product["competitors"][number];
+type Competitor = CampaignProduct["competitors"][number];
 
 type SkipReason =
   | "limit_reached"
@@ -47,6 +55,8 @@ export interface SkippedItem {
   source?: SignalSource;
 }
 
+type PhraseChange = Pick<TrackingChange, "addPhrases" | "removePhrases">;
+
 export interface TrackingChange {
   addCompetitors: readonly string[];
   addPhrases: readonly string[];
@@ -55,7 +65,7 @@ export interface TrackingChange {
 }
 
 interface ChangedProduct {
-  product: Product;
+  product: CampaignProduct;
   skipped: SkippedItem[];
 }
 
@@ -68,6 +78,11 @@ interface CompetitorChange {
   competitors: Competitor[] | null;
 }
 
+interface KeywordChange {
+  keywords: string[];
+  skipped: SkippedItem[];
+}
+
 interface CompetitorAddition extends CompetitorChange {
   added: Competitor[];
   refused: SkippedItem[];
@@ -75,7 +90,7 @@ interface CompetitorAddition extends CompetitorChange {
 
 interface StoredChange<T> {
   change: T;
-  product: Product;
+  product: CampaignProduct;
 }
 
 interface PhraseOptions extends PhraseRoomOptions {
@@ -88,20 +103,20 @@ const STORE_TRIES = 10;
 const { trackingLimits } = profileConstants;
 
 async function dropSearches(
-  { id: productId }: Product,
+  { campaignId }: CampaignProduct,
   searches: Iterable<ProductQueryWithQuery>,
 ): Promise<void> {
   const now = new Date();
 
   await Promise.all(
     Array.from(searches, ({ queryId }) =>
-      repositories.productQuery.drop({ now, productId, queryId }),
+      repositories.productQuery.drop({ campaignId, now, queryId }),
     ),
   );
 }
 
 async function removePhrases(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   live: readonly ProductQueryWithQuery[],
 ): Promise<SkippedItem[]> {
@@ -139,7 +154,7 @@ function competitorNamed(
 }
 
 async function storeCompetitors<T extends CompetitorChange>(
-  product: Product,
+  product: CampaignProduct,
   changeOf: (known: readonly Competitor[]) => T,
 ): Promise<StoredChange<T>> {
   let current = product;
@@ -152,9 +167,11 @@ async function storeCompetitors<T extends CompetitorChange>(
       return { change, product: current };
     }
 
-    const stored = await repositories.product.updateIfUnchanged(current, { competitors });
+    await holdOtherCampaigns(current, { competitors });
+    const stored = await updateCampaignProduct(current, { competitors });
 
     if (stored !== null) {
+      await holdOtherCampaigns(current, { competitors });
       return { change, product: stored };
     }
 
@@ -165,7 +182,7 @@ async function storeCompetitors<T extends CompetitorChange>(
 }
 
 async function removeCompetitors(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   live: readonly ProductQueryWithQuery[],
 ): Promise<ChangedProduct> {
@@ -199,7 +216,7 @@ async function removeCompetitors(
 
 async function addPhrasesOn(
   source: BuyerSource,
-  product: Product,
+  product: CampaignProduct,
   phrases: readonly WantedPhrase[],
   subscriptions: readonly ProductQueryWithQuery[],
   options: PhraseOptions,
@@ -230,7 +247,7 @@ async function addPhrasesOn(
 }
 
 export async function addPhrases(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   subscriptions: readonly ProductQueryWithQuery[],
   options: PhraseOptions = { limits: trackingLimits, sources: signalSources },
@@ -243,8 +260,73 @@ export async function addPhrases(
   return [...refused.map((item) => ({ item, reason: "not_a_phrase" as const })), ...skipped.flat()];
 }
 
+function isSamePhrase(left: string, right: string): boolean {
+  const [leftKey, rightKey] = [left, right].map((text) => phraseKey(storedPhrase(text) ?? ""));
+  return leftKey !== "" && leftKey === rightKey;
+}
+
+function withPhrases(
+  known: readonly string[],
+  { addPhrases: added, removePhrases: removed }: PhraseChange,
+): KeywordChange {
+  const { ITEM_MAX_LENGTH, MAX_ITEMS } = productLimits.keywords;
+  const { phrases, refused } = searchablePhrases(added);
+  const kept = known.filter((keyword) => !removed.some((item) => isSamePhrase(item, keyword)));
+  const missing = phrases.filter(
+    ({ item }) => !kept.some((keyword) => isSamePhrase(item, keyword)),
+  );
+  const short = missing.filter(({ phrase }) => phrase.length <= ITEM_MAX_LENGTH);
+  const long = missing.filter(({ phrase }) => phrase.length > ITEM_MAX_LENGTH);
+  const room = Math.max(MAX_ITEMS - kept.length, 0);
+  const skip = (items: readonly string[], reason: SkipReason): SkippedItem[] =>
+    items.map((item) => ({ item, reason }));
+
+  return {
+    keywords: [...kept, ...short.slice(0, room).map(({ phrase }) => phrase)],
+    skipped: [
+      ...skip(
+        removed.filter((item) => !known.some((keyword) => isSamePhrase(item, keyword))),
+        "not_tracked",
+      ),
+      ...skip([...refused, ...long.map(({ item }) => item)], "not_a_phrase"),
+      ...skip(
+        short.slice(room).map(({ item }) => item),
+        "limit_reached",
+      ),
+    ],
+  };
+}
+
+async function changeKeywords(
+  campaign: CampaignProduct,
+  change: PhraseChange,
+): Promise<ChangedProduct> {
+  const { campaignId, id: productId } = campaign;
+  let current: CampaignProduct | null = campaign;
+
+  for (let attempt = 0; attempt < STORE_TRIES && current !== null; attempt += 1) {
+    const { keywords, skipped } = withPhrases(current.keywords, change);
+
+    if (keywords.join("\n") === current.keywords.join("\n")) {
+      return { product: current, skipped };
+    }
+
+    await holdTargetingChange(current, { keywords });
+    const stored = await updateCampaignProduct(current, { keywords });
+
+    if (stored !== null) {
+      await sendTargetingChange(current, stored);
+      return { product: stored, skipped };
+    }
+
+    current = await findCampaignProduct(productId, campaignId);
+  }
+
+  throw new Error(`The keywords of campaign ${campaignId} kept changing`);
+}
+
 async function findCompetitor(
-  { competitors, id: productId }: Product,
+  { competitors, id: productId }: CampaignProduct,
   domain: string,
 ): Promise<Competitor | SkipReason> {
   const known = competitors.find((competitor) => competitorKey(competitor) === domain);
@@ -325,7 +407,7 @@ function withFound(
 }
 
 async function addCompetitors(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   subscriptions: readonly ProductQueryWithQuery[],
 ): Promise<ChangedProduct> {
@@ -367,22 +449,47 @@ async function addCompetitors(
   return { product: stored, skipped: [...skipped, ...change.refused] };
 }
 
-export async function changeTracking(
-  product: Product,
-  change: TrackingChange,
-): Promise<ChangedProduct> {
-  const live = liveOf(await repositories.productQuery.listByProductId(product.id));
-  const phrasesNotRemoved = await removePhrases(product, change.removePhrases, live);
-  const removal = await removeCompetitors(product, change.removeCompetitors, live);
+function inCampaign(product: CampaignProduct, { campaignId, rows }: CampaignProduct) {
+  return product.campaignId === campaignId
+    ? product
+    : productOfCampaign(product.rows.product, rows.campaign);
+}
 
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+async function searchesOf({ campaignId }: CampaignProduct): Promise<ProductQueryWithQuery[]> {
+  return repositories.productQuery.listByCampaignId(campaignId);
+}
+
+export async function changeTracking(
+  first: CampaignProduct,
+  change: TrackingChange,
+  campaign: CampaignProduct = first,
+): Promise<ChangedProduct> {
+  if (!(await wasStarted(campaign))) {
+    const { product: changed, skipped } = await changeKeywords(campaign, change);
+    const rest = await changeTracking(first, { ...change, addPhrases: [], removePhrases: [] });
+
+    return { product: inCampaign(rest.product, changed), skipped: [...skipped, ...rest.skipped] };
+  }
+
+  const phrasesNotRemoved = await removePhrases(
+    campaign,
+    change.removePhrases,
+    liveOf(await searchesOf(campaign)),
+  );
+  const removal = await removeCompetitors(
+    first,
+    change.removeCompetitors,
+    liveOf(await searchesOf(first)),
+  );
+
+  const [ownSearches, firstSearches] = await Promise.all([searchesOf(campaign), searchesOf(first)]);
   const [phrasesNotAdded, addition] = await Promise.all([
-    addPhrases(product, change.addPhrases, subscriptions),
-    addCompetitors(removal.product, change.addCompetitors, subscriptions),
+    addPhrases(campaign, change.addPhrases, ownSearches),
+    addCompetitors(removal.product, change.addCompetitors, firstSearches),
   ]);
 
   return {
-    product: addition.product,
+    product: inCampaign(addition.product, campaign),
     skipped: [...phrasesNotRemoved, ...removal.skipped, ...phrasesNotAdded, ...addition.skipped],
   };
 }

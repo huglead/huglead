@@ -1,4 +1,4 @@
-import type { OrganizationWithViewerAccess, Product } from "@huglead/db";
+import type { CampaignProduct, OrganizationWithViewerAccess } from "@huglead/db";
 import { emails, launchStage, type OnboardingStep } from "@huglead/shared/constants";
 import { confirmSetupInput } from "../../engine/tools/confirm-setup.tool.js";
 import type { ToolResult } from "../../engine/tools/define-tool.js";
@@ -31,7 +31,7 @@ const NO_SEARCH = `Huglead can't start another search from here right now. Give 
 interface Confirmed {
   caller: McpCaller;
   organization: OrganizationWithViewerAccess;
-  product: Product;
+  product: CampaignProduct;
 }
 
 interface Fallback {

@@ -2,6 +2,7 @@ model SignalGrade {
   id             String      @id @default(uuid())
   organizationId String
   productId      String
+  campaignId     String?
   signalId       String
   queryId        String?
   leadId         String?
@@ -13,15 +14,18 @@ model SignalGrade {
   filterReason   String?
   queuedAt       DateTime?
   gradedAt       DateTime?
+  countedAt      DateTime?
   createdAt      DateTime    @default(now())
 
   lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
   product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  campaign     Campaign?    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   query        SignalQuery? @relation(fields: [queryId], references: [id], onDelete: SetNull)
   signal       Signal       @relation(fields: [signalId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@unique([productId, signalId])
+  @@unique([campaignId, signalId])
+  @@index([productId, signalId])
   @@index([queryId, queuedAt])
   @@index([signalId])
   @@index([leadId])

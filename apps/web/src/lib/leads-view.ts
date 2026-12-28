@@ -22,6 +22,7 @@ export interface LeadOrder {
 }
 
 export interface LeadsView extends LeadOrder {
+  campaigns: readonly string[];
   leadId: string | null;
   page: number;
   scores: readonly AiScoreLevel[];
@@ -37,6 +38,7 @@ export const WORKING_REFRESH_MS = time.ONE_SECOND * 15;
 const DEFAULT_SORT: LeadSort = "score";
 
 export const defaultLeadsView: LeadsView = {
+  campaigns: [],
   direction: leadSortDirections[DEFAULT_SORT],
   leadId: null,
   page: 1,
@@ -48,11 +50,13 @@ export const defaultLeadsView: LeadsView = {
 };
 
 export const clearedLeadFilters = {
+  campaigns: [],
   scores: [],
   sources: [],
   statuses: [],
 } satisfies Partial<LeadsView>;
 
+const CampaignIdSchema = z.uuid();
 const PageSchema = z.coerce.number().int().positive().catch(1);
 const WORKING_ACTIVITIES: ReadonlySet<LeadActivity> = new Set(["reading_website", "searching"]);
 
@@ -61,10 +65,15 @@ function knownValues<T extends string>(options: readonly T[], list: string | nul
   return options.filter((option) => values.has(option));
 }
 
+function campaignIds(list: string | null): string[] {
+  return [...new Set(list?.split(","))].filter((id) => CampaignIdSchema.safeParse(id).success);
+}
+
 export function readLeadsView(params: Pick<URLSearchParams, "get">): LeadsView {
   const sort = LeadSortSchema.catch(DEFAULT_SORT).parse(params.get("sort"));
 
   return {
+    campaigns: campaignIds(params.get("campaign")),
     direction: SortDirectionSchema.catch(leadSortDirections[sort]).parse(params.get("dir")),
     leadId: params.get("lead") || null,
     page: PageSchema.parse(params.get("page") ?? 1),
@@ -77,6 +86,7 @@ export function readLeadsView(params: Pick<URLSearchParams, "get">): LeadsView {
 }
 
 export function leadListQuery({
+  campaigns,
   direction,
   page,
   scores,
@@ -90,6 +100,7 @@ export function leadListQuery({
     ...(statuses.length > 0 && { status: statuses.join(",") }),
     ...(scores.length > 0 && { score: scores.join(",") }),
     ...(sources.length > 0 && { source: sources.join(",") }),
+    ...(campaigns.length > 0 && { campaign: campaigns.join(",") }),
     ...(sort !== DEFAULT_SORT && { sort }),
     ...(direction !== leadSortDirections[sort] && { dir: direction }),
     ...(page > 1 && { page: String(page) }),
@@ -106,12 +117,27 @@ export function leadsHref(organizationSlug: string, view: LeadsView): string {
   return params.size === 0 ? home : `${home}?${params.toString().replaceAll("%2C", ",")}`;
 }
 
-export function countLeadFilters({ scores, sources, statuses }: LeadsView): number {
-  return [scores, sources, statuses].filter((picked) => picked.length > 0).length;
+export function countLeadFilters({ campaigns, scores, sources, statuses }: LeadsView): number {
+  return [campaigns, scores, sources, statuses].filter((picked) => picked.length > 0).length;
 }
 
-export function isNarrowed({ scores, search, sources, statuses }: LeadsView): boolean {
-  return search !== "" || scores.length > 0 || sources.length > 0 || statuses.length > 1;
+export function isNarrowed({ campaigns, scores, search, sources, statuses }: LeadsView): boolean {
+  return (
+    search !== "" ||
+    [campaigns, scores, sources].some((picked) => picked.length > 0) ||
+    statuses.length > 1
+  );
+}
+
+export function hasSeveralCampaigns({ campaigns }: Pick<LeadListDto, "campaigns">): boolean {
+  return campaigns.length > 1;
+}
+
+export function showsSeveralCampaigns(
+  list: Pick<LeadListDto, "campaigns">,
+  { campaigns }: Pick<LeadsView, "campaigns">,
+): boolean {
+  return hasSeveralCampaigns(list) && campaigns.length !== 1;
 }
 
 export function hasLeads({ counts }: Pick<LeadListDto, "counts">): boolean {

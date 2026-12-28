@@ -1,4 +1,10 @@
-import { BuyingEvent, prisma, repositories, type Product, type SignalQuery } from "@huglead/db";
+import {
+  BuyingEvent,
+  prisma,
+  repositories,
+  type CampaignProduct,
+  type SignalQuery,
+} from "@huglead/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
@@ -10,6 +16,7 @@ import {
   type UnpaidRun,
 } from "../../src/engine/preview/unpaid-run.js";
 import { subscribeProduct, type SubscribeInput } from "../../src/engine/subscriptions.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { deliverEach, jobsOf, type JobsRun } from "../helpers/engine-jobs.js";
@@ -28,6 +35,7 @@ await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restar
 const { sources } = memorySource();
 const PAID: JobsRun = {
   "accounts.sync": "paid",
+  "campaign.start": "paid",
   "company.brand": "paid",
   "customer.write": "paid",
   "digest.send": "paid",
@@ -48,7 +56,7 @@ const PAID: JobsRun = {
 };
 const NOTHING: JobsRun = { "digest.send": "paid", "targeting.settle": "paid" };
 
-function paidSearch(product: Product, type: SignalQuery["spec"]["type"]): SubscribeInput {
+function paidSearch(product: CampaignProduct, type: SignalQuery["spec"]["type"]): SubscribeInput {
   const { id: productId } = product;
 
   if (type === "own_mentions") {
@@ -89,7 +97,7 @@ afterAll(async () => {
 });
 
 describe("the gate in front of every engine job, on D1 (integration)", () => {
-  it.each<[string, () => Promise<Product>, JobsRun]>([
+  it.each<[string, () => Promise<CampaignProduct>, JobsRun]>([
     [
       "everything for an organization that pays",
       async () => {
@@ -98,6 +106,36 @@ describe("the gate in front of every engine job, on D1 (integration)", () => {
         return product;
       },
       PAID,
+    ],
+    [
+      "everything for an active campaign next to a paused first one",
+      async () => {
+        const product = await seedUnpaid();
+        await subscribePaying(product.organizationId);
+        await prisma.campaign.update({ where: { id: product.id }, data: { status: "paused" } });
+        return addCampaign(product);
+      },
+      PAID,
+    ],
+    [
+      "nothing that searches, grades or plans for a paused campaign, only its leads and the company",
+      async () => {
+        const product = await seedUnpaid();
+        await subscribePaying(product.organizationId);
+        return addCampaign(product, { status: "paused" });
+      },
+      {
+        ...NOTHING,
+        "accounts.sync": "paid",
+        "company.brand": "paid",
+        "customer.write": "paid",
+        "lead.contact": "paid",
+        "lead.draft": "paid",
+        "lead.enrich": "paid",
+        "lead.links": "paid",
+        "profile.build": "paid",
+        "rejection.changed": "paid",
+      },
     ],
     ["nothing for one that never paid", async () => seedUnpaid(), NOTHING],
     [
@@ -269,6 +307,7 @@ describe("the gate in front of every engine job, on D1 (integration)", () => {
     await prisma.signalGrade.create({
       data: {
         organizationId: product.organizationId,
+        campaignId: product.id,
         productId: product.id,
         queryId: query.id,
         queuedAt: new Date(),
@@ -282,7 +321,7 @@ describe("the gate in front of every engine job, on D1 (integration)", () => {
     sentJobs.length = 0;
 
     await deliverEach([
-      { type: "signals.grade", productId: product.id, signalIds: ids },
+      { type: "signals.grade", productId: product.id, campaignId: product.id, signalIds: ids },
       { type: "query.poll", queryId: query.id },
     ]);
 

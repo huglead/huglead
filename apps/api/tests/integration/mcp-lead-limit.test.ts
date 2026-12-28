@@ -1,4 +1,4 @@
-import { prisma, type Prisma, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, type Prisma, prisma, repositories } from "@huglead/db";
 import { limits, routes, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
@@ -9,6 +9,7 @@ import { env } from "../../src/env.js";
 import { callTool } from "../../src/mcp/call-tool.js";
 import type { McpCaller } from "../../src/mcp/setup/setup-call.js";
 import { setupTools } from "../../src/mcp/setup/setup-tools.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads } from "../helpers/engine-leads.js";
 import { resetEngine } from "../helpers/engine-source.js";
@@ -64,7 +65,7 @@ async function ask(name: string, input: Answer = {}): Promise<Answer> {
 
 async function seedOfAccount(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   const product = await seedOwned(founder, data);
   await setCreator(product.organizationId, founder.id);
 
@@ -73,7 +74,7 @@ async function seedOfAccount(
 
 async function seedStarted(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   const product = await seedOfAccount(data);
   await repositories.organization.startBeta(product.organizationId, new Date());
 
@@ -86,12 +87,12 @@ async function useUpLeads(): Promise<void> {
   await seedLeads(elsewhere, LIMIT, "won");
 }
 
-function inputsFor(product: Product, leadId: string = randomUUID()): [string, Answer][] {
+function inputsFor(product: CampaignProduct, leadId: string = randomUUID()): [string, Answer][] {
   const workspace = { leadId, phrase: "late payers", product, spellings: [product.url ?? ""] };
   return Object.entries<Answer>(toolInputs(workspace)).filter(([name]) => tools.has(name));
 }
 
-function setupPage({ organizationId }: Product): string {
+function setupPage({ organizationId }: CampaignProduct): string {
   return `${env.APP_URL}${routes.onboardingOrganization(organizationId)}`;
 }
 
@@ -226,6 +227,41 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
       expect([name, nextStep]).toEqual([name, expect.not.stringMatching(PROMISE)]);
     }
   });
+
+  it.each(["active", "paused"] as const)(
+    "hears the same about several campaigns while they are %s, and may still change them",
+    async (status) => {
+      const product = await seedStarted();
+      const { campaignId: campaign_id } = await addCampaign(product, { name: "Vets", status });
+      await prisma.campaign.update({ where: { id: product.id }, data: { status } });
+      await useUpLeads();
+
+      for (const [name, input] of [
+        ["get_started", {}],
+        ["get_product", {}],
+        ["get_product", { campaign_id }],
+        ["list_leads", {}],
+        ["list_leads", { campaign_id }],
+        ["update_product", { voice: "Calm" }],
+        ["update_product", { campaign_id, ideal_customer: "Vets" }],
+        ["update_tracking", { campaign_id, add_phrases: ["vet billing"] }],
+        ["create_campaign", { name: "Farms", ideal_customer: "Farmers" }],
+        ["update_campaign", { campaign_id, status: "paused" }],
+        ["update_campaign", { campaign_id, status: "active" }],
+      ] as const) {
+        const { next_step: nextStep } = await ask(name, input);
+        expect([name, nextStep]).toEqual([name, expect.stringContaining(USED_UP)]);
+        expect([name, nextStep]).toEqual([
+          name,
+          expect.not.stringMatching(/search starts|starts within|resumed|every active/u),
+        ]);
+        expect([name, nextStep]).toEqual([name, expect.not.stringMatching(PROMISE)]);
+      }
+
+      const { next_step: compared } = await ask("get_report");
+      expect(compared).toEqual(expect.not.stringMatching(PROMISE));
+    },
+  );
 });
 
 describe("the setup of another organization of that account (integration)", () => {

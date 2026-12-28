@@ -210,7 +210,13 @@ describe("polling X on D1 (integration)", () => {
     cutFirstReadShort(tweet("999", { full_text: "Orbit is down again" }));
 
     await poll(query);
-    await enqueue({ type: "searches.extend", productId, round: 2, queryIds: [query.id] });
+    await enqueue({
+      type: "searches.extend",
+      productId,
+      campaignId: productId,
+      round: 2,
+      queryIds: [query.id],
+    });
     await deliverGradeJobs();
 
     await expect(prisma.productQuery.findMany({ where: { productId } })).resolves.toMatchObject([

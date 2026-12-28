@@ -10,11 +10,13 @@ import type { SaveMessageStyleBodySchema } from "@huglead/shared/validators";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as z from "zod";
+import { createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { serveWriter } from "../helpers/lead-writer.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession } = vi.hoisted(() => {
   process.env.OPENROUTER_API_KEY = "openrouter-test-key";
@@ -54,16 +56,14 @@ let product: Awaited<ReturnType<typeof seedProduct>>;
 let writerCalls: ReturnType<typeof serveWriter>;
 
 async function seedProduct({ organizationId }: { organizationId: string }) {
-  const seeded = await prisma.product.create({
-    data: {
-      organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const seeded = await createProduct({
+    organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
   await seedTemplates(seeded);
 
@@ -574,10 +574,7 @@ describe("previewing a template (integration)", () => {
 
 describe("the founder's own template in the assistant's tools (integration)", () => {
   async function call(tool: typeof getLeadTool, input: object) {
-    return tool.call(
-      { organizationId: organization.organizationId, role: "owner", userId: "user-1" },
-      input,
-    );
+    return tool.call(toolCaller(organization.organizationId), input);
   }
 
   it("gives the message of the template, and names what is missing instead of asking to write", async () => {

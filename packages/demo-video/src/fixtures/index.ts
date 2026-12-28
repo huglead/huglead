@@ -91,6 +91,11 @@ function leadId(index: number, part: number): string {
   return `7c2e4b1a-3f60-4d8e-8b21-${tail}`;
 }
 
+const campaign: LeadSummaryDto["campaign"] = {
+  id: "7c2e4b1a-3f60-4d8e-8b21-0000000fffff",
+  name: "Main campaign",
+};
+
 function buildLead(input: LeadInput, index: number): DemoLead {
   const { company, hoursOld, industry, kind, location, message, name, post, role } = input;
   const { score, signalText, source, whyNow } = input;
@@ -101,6 +106,7 @@ function buildLead(input: LeadInput, index: number): DemoLead {
 
   return {
     details: {
+      campaign,
       company,
       companyDetails:
         company === null
@@ -448,6 +454,7 @@ export function summaryOf({ details, kind, source }: DemoLead): LeadSummaryDto {
   const { rejectionCode, rejectionReason, role, score, signals, status, whyNow } = details;
 
   return {
+    campaign: details.campaign,
     company,
     companyLogoUrl,
     foundAt,
@@ -485,6 +492,7 @@ export function listOf(shown: readonly DemoLead[]): LeadListDto {
 
   return {
     activity: "watching",
+    campaigns: [campaign],
     counts,
     leads: shown.map(summaryOf),
     matching: counts,

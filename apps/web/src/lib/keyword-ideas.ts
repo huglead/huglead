@@ -28,6 +28,16 @@ export function canSuggestKeywords(product: ProductDto | null): boolean {
     : hasWrittenCustomer(product);
 }
 
+export function withSuggestions<Stored extends Pick<ProductDto, "keywordSuggestions">>(
+  stored: Stored,
+  keywordSuggestions: string[],
+): Stored {
+  const known = new Set(stored.keywordSuggestions);
+  const isOlder = keywordSuggestions.every((suggestion) => known.has(suggestion));
+
+  return isOlder ? stored : { ...stored, keywordSuggestions };
+}
+
 export function openSuggestions(
   product: Pick<ProductDto, "keywordSuggestions"> | null,
   chosen: readonly string[],

@@ -1,4 +1,4 @@
-import { prisma, type Product, type SignalQuery } from "@huglead/db";
+import { type CampaignProduct, prisma, type SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import assert from "node:assert/strict";
@@ -30,7 +30,7 @@ const OPERATION = "own_accounts.page_followers";
 const DEPARTMENTS = ["Engineering", "Marketing"];
 const LEVELS = ["CXO", "Director", "Entry Level", "Entry Level Manager", "Senior"];
 
-let product: Product;
+let product: CampaignProduct;
 let query: SignalQuery;
 
 function follower(slug: string, data: object = {}) {

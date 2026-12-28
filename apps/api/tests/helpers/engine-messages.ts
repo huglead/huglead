@@ -16,19 +16,28 @@ export const messageOfType: MessageOfEachType = {
   "searches.extend": {
     type: "searches.extend",
     productId: "product-1",
+    campaignId: "product-1",
     round: 2,
     queryIds: ["query-1", "query-2"],
   },
   "searches.replan": {
     type: "searches.replan",
     productId: "product-1",
+    campaignId: "product-1",
     changedAt: "2026-12-24T00:00:00.000Z",
   },
-  "events.plan": { type: "events.plan", productId: "product-1" },
+  "events.plan": { type: "events.plan", productId: "product-1", campaignId: "product-1" },
+  "campaign.start": {
+    type: "campaign.start",
+    productId: "product-1",
+    campaignId: "product-1",
+    startedAt: "2026-12-24T00:00:00.000Z",
+  },
   "accounts.sync": { type: "accounts.sync", productId: "product-1" },
   "targeting.settle": {
     type: "targeting.settle",
     productId: "product-1",
+    campaignId: "product-1",
     startedAt: "2026-12-24T00:00:00.000Z",
     before: {
       competitors: [],
@@ -45,6 +54,7 @@ export const messageOfType: MessageOfEachType = {
   "targeting.apply": {
     type: "targeting.apply",
     productId: "product-1",
+    campaignId: "product-1",
     changedAt: "2026-12-24T00:00:00.000Z",
     addedCompetitors: [],
     addedKeywords: ["invoice tool"],
@@ -57,6 +67,7 @@ export const messageOfType: MessageOfEachType = {
   "signals.grade": {
     type: "signals.grade",
     productId: "product-1",
+    campaignId: "product-1",
     signalIds: ["signal-1", "signal-2"],
   },
   "lead.enrich": { type: "lead.enrich", leadId: "lead-1" },

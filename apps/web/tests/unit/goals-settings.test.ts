@@ -1,75 +1,48 @@
 // @vitest-environment happy-dom
 import { time } from "@huglead/shared/constants";
-import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
-import { act, createElement } from "react";
+import type { ProductDto } from "@huglead/shared/dtos";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GoalsForm } from "../../src/components/organizations/goals/GoalsForm";
+import { GoalsPage } from "../../src/components/organizations/goals/GoalsPage";
 import { hasUnsavedChanges, unsavedChangesStore } from "../../src/lib/unsaved-changes";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import {
   buttonNamed,
   chooseRadio,
   click,
   inputNamed,
-  mount,
   typeInto,
   unmountAll,
   wait,
 } from "../support/dom";
-import {
-  createProductApi,
-  ORGANIZATION_ID,
-  storeChanges,
-  useStoredProduct,
-} from "../support/product-api";
+import { storeChanges } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
+import { openSettingsPage } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
-const ORGANIZATION: OrganizationDto = {
-  accessState: "normal",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  id: ORGANIZATION_ID,
-  logoUrl: null,
-  name: "Acme",
-  onboardingRequired: false,
-  slug: "acme",
-  viewerRole: "owner",
-};
 const PRODUCT = productFixture({
   campaignGoal: "meetings",
+  onboardingStep: null,
   painPoints: ["Clients pay late"],
   status: "ready",
 });
 
-type Answers = Parameters<typeof createProductApi>[1];
+type Answer = typeof storeChanges;
 
-function Settings() {
-  const product = useStoredProduct();
-
-  return product === null
-    ? null
-    : createElement(GoalsForm, {
-        canManage: true,
-        isLapsed: false,
-        organizationId: ORGANIZATION_ID,
-        product,
-      });
-}
-
-function openGoals(product: ProductDto = PRODUCT, answer: Answers[string] = storeChanges) {
-  const api = createProductApi(product, { "PATCH product": answer });
-  const page = createElement(ActiveOrganizationProvider, {
-    children: createElement(Settings),
-    organization: ORGANIZATION,
-  });
-  mount(createElement(api.Provider, null, page));
-
-  return api;
+function openGoals(product: ProductDto = PRODUCT, answer: Answer = storeChanges) {
+  return openSettingsPage(GoalsPage, product, { answers: { "PATCH product": answer } });
 }
 
 function pageText(): string {
@@ -91,7 +64,7 @@ afterEach(() => {
 
 describe("GoalsForm", () => {
   it("saves the last of several clicks after 1 s, or as soon as the user goes on", async () => {
-    const api = openGoals();
+    const api = await openGoals();
     chooseRadio("Professional");
     chooseRadio("Direct");
     await wait(time.HALF_SECOND);
@@ -107,7 +80,7 @@ describe("GoalsForm", () => {
   });
 
   it("saves pain points once a row is left or removed, down to none", async () => {
-    const api = openGoals();
+    const api = await openGoals();
     typeInto(inputNamed("Add pain point"), "Unpaid work");
     act(() => inputNamed("Add pain point").focus());
     await wait(0);
@@ -120,8 +93,8 @@ describe("GoalsForm", () => {
   });
 
   it("keeps a choice that couldn't be saved, and saves it with Try again", async () => {
-    const answer = vi.fn<Answers[string]>(storeChanges).mockResolvedValueOnce(undefined);
-    const api = openGoals(PRODUCT, answer);
+    const answer = vi.fn<Answer>(storeChanges).mockResolvedValueOnce(undefined);
+    const api = await openGoals(PRODUCT, answer);
     chooseRadio("Direct");
     await wait(time.ONE_SECOND);
     expect(pageText()).toContain("Couldn't save your changes");

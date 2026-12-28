@@ -206,6 +206,7 @@ describe("foreign key actions on D1", () => {
         ).toEqual([]);
         expect(actual.organization?.removed).toEqual(
           expect.arrayContaining([
+            "campaign",
             "lead",
             "lead_event",
             "message_template",

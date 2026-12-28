@@ -1,6 +1,7 @@
 import {
   BuyingEventSchema,
   CampaignGoalSchema,
+  CampaignStatusSchema,
   MessageToneSchema,
   type OwnAccountName,
 } from "@huglead/storage-values";
@@ -141,42 +142,73 @@ function choicesSchema<Choice extends string>(
     });
 }
 
-export const UpdateProductBodySchema = z
-  .object({
-    name: visibleTextSchema(productLimits.name.MAX_LENGTH).optional(),
-    website: WebsiteSchema.nullable().optional(),
-    description: visibleTextSchema(productLimits.description.MAX_LENGTH).nullable().optional(),
-    offer: visibleTextSchema(productLimits.offer.MAX_LENGTH).optional(),
-    idealCustomer: visibleTextSchema(productLimits.idealCustomer.MAX_LENGTH).optional(),
-    voice: visibleTextSchema(productLimits.voice.MAX_LENGTH).optional(),
-    painPoints: visibleTextListSchema(productLimits.painPoints).optional(),
-    exclusions: visibleTextListSchema(productLimits.exclusions).optional(),
-    competitors: CompetitorsSchema.optional(),
-    industry: visibleTextSchema(productLimits.industry.MAX_LENGTH).nullable().optional(),
-    keyFeatures: visibleTextListSchema(productLimits.keyFeatures).optional(),
-    socialProof: visibleTextListSchema(productLimits.socialProof).optional(),
-    campaignGoal: CampaignGoalSchema.optional(),
-    tone: MessageToneSchema.optional(),
-    ownAccounts: UpdateOwnAccountsSchema.optional(),
-    trackedEvents: choicesSchema(BuyingEventSchema.options).optional(),
-    targetTitles: visibleTextListSchema(productLimits.targetTitles).optional(),
-    targetIndustries: choicesSchema(
-      industries,
-      productLimits.targetIndustries.MAX_ITEMS,
-    ).optional(),
-    targetLocations: choicesSchema(
-      targetLocations,
-      productLimits.targetLocations.MAX_ITEMS,
-    ).optional(),
-    targetCompanyTypes: choicesSchema(companyTypes).optional(),
-    targetCompanySizes: choicesSchema(companySizes).optional(),
-    keywords: KeywordsSchema.optional(),
-  })
-  .refine((changes) => Object.values(changes).some((value) => value !== undefined), {
-    error: "Provide at least one field to update",
-  });
+const ProductChangesSchema = z.object({
+  name: visibleTextSchema(productLimits.name.MAX_LENGTH).optional(),
+  website: WebsiteSchema.nullable().optional(),
+  description: visibleTextSchema(productLimits.description.MAX_LENGTH).nullable().optional(),
+  offer: visibleTextSchema(productLimits.offer.MAX_LENGTH).optional(),
+  idealCustomer: visibleTextSchema(productLimits.idealCustomer.MAX_LENGTH).optional(),
+  voice: visibleTextSchema(productLimits.voice.MAX_LENGTH).optional(),
+  painPoints: visibleTextListSchema(productLimits.painPoints).optional(),
+  exclusions: visibleTextListSchema(productLimits.exclusions).optional(),
+  competitors: CompetitorsSchema.optional(),
+  industry: visibleTextSchema(productLimits.industry.MAX_LENGTH).nullable().optional(),
+  keyFeatures: visibleTextListSchema(productLimits.keyFeatures).optional(),
+  socialProof: visibleTextListSchema(productLimits.socialProof).optional(),
+  campaignGoal: CampaignGoalSchema.optional(),
+  tone: MessageToneSchema.optional(),
+  ownAccounts: UpdateOwnAccountsSchema.optional(),
+  trackedEvents: choicesSchema(BuyingEventSchema.options).optional(),
+  targetTitles: visibleTextListSchema(productLimits.targetTitles).optional(),
+  targetIndustries: choicesSchema(industries, productLimits.targetIndustries.MAX_ITEMS).optional(),
+  targetLocations: choicesSchema(
+    targetLocations,
+    productLimits.targetLocations.MAX_ITEMS,
+  ).optional(),
+  targetCompanyTypes: choicesSchema(companyTypes).optional(),
+  targetCompanySizes: choicesSchema(companySizes).optional(),
+  keywords: KeywordsSchema.optional(),
+});
+
+function hasChange(changes: object): boolean {
+  return Object.values(changes).some((value) => value !== undefined);
+}
+
+const NO_CHANGE = { error: "Provide at least one field to update" };
+
+export const UpdateProductBodySchema = ProductChangesSchema.refine(hasChange, NO_CHANGE);
 
 export type UpdateProductBody = z.infer<typeof UpdateProductBodySchema>;
+
+const CampaignNameSchema = visibleTextSchema(productLimits.campaignName.MAX_LENGTH);
+
+export const CreateCampaignBodySchema = z.object({
+  name: CampaignNameSchema,
+  idealCustomer: visibleTextSchema(productLimits.idealCustomer.MAX_LENGTH),
+});
+
+export type CreateCampaignBody = z.infer<typeof CreateCampaignBodySchema>;
+
+export const SetCampaignStatusBodySchema = z.object({ status: CampaignStatusSchema });
+
+export type SetCampaignStatusBody = z.infer<typeof SetCampaignStatusBodySchema>;
+
+export const UpdateCampaignBodySchema = ProductChangesSchema.pick({
+  idealCustomer: true,
+  exclusions: true,
+  campaignGoal: true,
+  trackedEvents: true,
+  targetTitles: true,
+  targetIndustries: true,
+  targetLocations: true,
+  targetCompanyTypes: true,
+  targetCompanySizes: true,
+  keywords: true,
+})
+  .extend({ name: CampaignNameSchema.optional() })
+  .refine(hasChange, NO_CHANGE);
+
+export type UpdateCampaignBody = z.infer<typeof UpdateCampaignBodySchema>;
 
 export const WriteProfileDraftBodySchema = z.object({
   description: visibleTextSchema(productLimits.description.MAX_LENGTH)
@@ -199,3 +231,10 @@ export const SeedProductE2eBodySchema = z.object({
 });
 
 export type SeedProductE2eBody = z.infer<typeof SeedProductE2eBodySchema>;
+
+export const SeedCampaignE2eBodySchema = z.object({
+  name: CampaignNameSchema,
+  status: CampaignStatusSchema,
+});
+
+export type SeedCampaignE2eBody = z.infer<typeof SeedCampaignE2eBodySchema>;

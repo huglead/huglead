@@ -20,6 +20,18 @@ export const OrganizationIdParamsSchema = z.object({
   organizationId: z.uuid(),
 });
 
+export const OrganizationCampaignParamsSchema = z.object({
+  organizationId: z.uuid(),
+  campaignId: z.uuid(),
+});
+
+export const CampaignQuerySchema = z.object({
+  campaign: z
+    .uuid()
+    .optional()
+    .describe("The campaign that is meant. Omit it to mean the organization's first one."),
+});
+
 export const OrganizationInviteParamsSchema = z.object({
   organizationId: z.uuid(),
   inviteId: z.uuid(),
@@ -47,6 +59,11 @@ export const invalidRequestResponse = {
 export const organizationNotFoundResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "Organization not found or caller is not a member",
+} as const;
+
+export const organizationCampaignNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "Campaign or organization not found, or caller is not a member",
 } as const;
 
 export const organizationRestrictedResponse = {

@@ -1,7 +1,14 @@
-import { BuyingEvent, prisma, type Product, repositories, type SignalSource } from "@huglead/db";
+import {
+  BuyingEvent,
+  type CampaignProduct,
+  prisma,
+  repositories,
+  type SignalSource,
+} from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
 import { contactSearchOf } from "../../src/engine/enrichment/contact-state.js";
@@ -97,7 +104,7 @@ const ANALYSED = {
 const LONG_AGO = new Date(Date.now() - 2 * profileConstants.buildStalledAfterMs);
 
 async function deliverBuild(
-  { id: productId }: Product,
+  { id: productId }: CampaignProduct,
   sources: SignalSources = memorySource().sources,
 ): Promise<unknown[]> {
   sentJobs.push({ type: "profile.build", productId });
@@ -106,8 +113,10 @@ async function deliverBuild(
   });
 }
 
-async function searchCounts({ id }: Product): Promise<Partial<Record<SignalSource, number>>> {
-  const searches = await repositories.productQuery.listByProductId(id);
+async function searchCounts({
+  id,
+}: CampaignProduct): Promise<Partial<Record<SignalSource, number>>> {
+  const searches = await repositories.productQuery.listByCampaignId(id);
   const bySource = Map.groupBy(
     searches.filter(({ droppedAt }) => droppedAt === null),
     ({ query }) => (query.spec.type === "phrase" ? query.source : query.spec.type),
@@ -116,18 +125,18 @@ async function searchCounts({ id }: Product): Promise<Partial<Record<SignalSourc
   return Object.fromEntries([...bySource].map(([source, { length }]) => [source, length]));
 }
 
-async function openPreview({ id }: Product): Promise<void> {
+async function openPreview({ id }: CampaignProduct): Promise<void> {
   await prisma.product.update({
     where: { id },
     data: { previewEndsAt: previewTimes.searching(), status: "building" },
   });
 }
 
-async function stored({ id }: Product) {
-  return repositories.product.findById(id);
+async function stored({ id }: CampaignProduct) {
+  return findCampaignProduct(id);
 }
 
-function buildOf({ id: productId }: Product) {
+function buildOf({ id: productId }: CampaignProduct) {
   return { type: "profile.build", productId, startedAt: expect.any(String) };
 }
 
@@ -226,7 +235,13 @@ describe("from the analysis to the first payment, on D1 (integration)", () => {
       const asked = requests.length;
 
       await consumeEngineBatch(
-        batchOf(delivery("events", { type: "events.plan", productId: product.id })),
+        batchOf(
+          delivery("events", {
+            type: "events.plan",
+            productId: product.id,
+            campaignId: product.id,
+          }),
+        ),
       );
 
       expect(sentTypes()).toEqual(["query.poll"]);
@@ -240,7 +255,11 @@ describe("from the analysis to the first payment, on D1 (integration)", () => {
       });
 
       expect(sentJobs.filter(({ type }) => type === "events.plan")).toEqual(
-        Array.from({ length: jobs }, () => ({ type: "events.plan", productId: product.id })),
+        Array.from({ length: jobs }, () => ({
+          type: "events.plan",
+          productId: product.id,
+          campaignId: product.id,
+        })),
       );
     },
   );
@@ -433,7 +452,7 @@ describe("from the analysis to the first payment, on D1 (integration)", () => {
 });
 
 describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => {
-  async function seedPaid(data: Parameters<typeof seedUnpaid>[0] = {}): Promise<Product> {
+  async function seedPaid(data: Parameters<typeof seedUnpaid>[0] = {}): Promise<CampaignProduct> {
     const product = await seedUnpaid(data);
     await subscribePaying(product.organizationId);
     return product;
@@ -586,7 +605,9 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
 
     await resumePaidWork(product.organizationId);
 
-    expect(sentJobs).toEqual([{ type: "events.plan", productId: product.id }]);
+    expect(sentJobs).toEqual([
+      { type: "events.plan", productId: product.id, campaignId: product.id },
+    ]);
   });
 
   it.each([

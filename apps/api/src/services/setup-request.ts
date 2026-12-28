@@ -1,9 +1,4 @@
-import {
-  type OrganizationAccessProjection,
-  type OrganizationRole,
-  type Product,
-  repositories,
-} from "@huglead/db";
+import type { CampaignProduct, OrganizationAccessProjection, OrganizationRole } from "@huglead/db";
 import { hasUsableKey, reportMissingKey } from "../engine/missing-key.js";
 import { previewConstants } from "../engine/preview/constants.js";
 import { countForToday, type DailyCount, giveBackHits } from "../engine/preview/daily-counts.js";
@@ -22,17 +17,21 @@ import {
   organizationPlanService,
 } from "./organization-plan.service.js";
 import { isOrganizationAdmin, isOrganizationOwner } from "./organization.service.js";
+import { findRequestedCampaign } from "./requested-campaign.js";
 
 export interface SetupRequest {
   access: OrganizationAccessProjection | null;
+  campaignId?: string;
   ipAddress: string;
   organizationId: string;
   user: { email: string; id: string };
   viewerRole: OrganizationRole;
 }
 
+export type VendorRequest = Pick<SetupRequest, "ipAddress" | "user">;
+
 export interface Setup {
-  product: Product;
+  product: CampaignProduct;
   run: UnpaidRun | null;
 }
 
@@ -52,10 +51,11 @@ type VendorOutcome<Answer> =
 
 export async function findSetup({
   access,
+  campaignId,
   organizationId,
   viewerRole,
 }: SetupRequest): Promise<Setup | null> {
-  const product = await repositories.product.findByOrganizationId(organizationId);
+  const product = await findRequestedCampaign(organizationId, campaignId);
 
   if (product === null || access === null) {
     return null;
@@ -75,7 +75,7 @@ export async function findSetup({
 }
 
 export async function askVendor<Answer>(
-  request: SetupRequest,
+  request: VendorRequest,
   { product: { id: productId }, run }: Setup,
   { ask, name, secrets }: VendorQuestion<Answer>,
 ): Promise<VendorOutcome<Answer>> {

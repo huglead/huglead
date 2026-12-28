@@ -37,6 +37,7 @@ function SeededLeadPanel({ container, lead, scroll }: Readonly<SeededLeadPanelPr
           onPickStatus={refuseInteraction}
           onStep={refuseInteraction}
           organizationId={organization.id}
+          showsCampaign={false}
           summary={lead}
         />
       </UiScopeProvider>

@@ -8,7 +8,9 @@ import type { ToolOrganization } from "../../src/engine/tools/define-tool.js";
 import { getStarted } from "../../src/engine/tools/get-started.tool.js";
 import { manageBilling } from "../../src/engine/tools/manage-billing.tool.js";
 import { env } from "../../src/env.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { phraseQuery } from "../helpers/engine-source.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
 
@@ -37,7 +39,7 @@ async function paidOrganization(): Promise<ToolOrganization> {
     },
   });
 
-  return { organizationId, role: "owner", userId };
+  return toolCaller(organizationId, { userId });
 }
 
 async function addProduct(
@@ -45,16 +47,14 @@ async function addProduct(
   name: string,
   status: ProductStatus,
 ) {
-  return prisma.product.create({
-    data: {
-      organizationId,
-      name,
-      url: `https://${name}.example`,
-      status,
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId,
+    name,
+    url: `https://${name}.example`,
+    status,
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }
 
@@ -66,6 +66,7 @@ async function addLeads(
   await prisma.lead.createMany({
     data: statuses.map((status) => ({
       organizationId,
+      campaignId: productId,
       productId,
       status,
       personKey: randomUUID(),
@@ -91,6 +92,7 @@ describe("get_started (integration)", () => {
       plan: "active",
       role: "owner",
       products: [],
+      campaigns: [],
       leads_ready: 0,
       next_step: expect.stringMatching(/website.*set_product/u),
     });
@@ -127,12 +129,14 @@ describe("get_started (integration)", () => {
     const organization = await paidOrganization();
     const { id, name, status, url } = await addProduct(organization, "acme", productStatus);
     await addLeads(organization, id, leadStatuses);
+    const ready = leadStatuses.filter((leadStatus) => leadStatus === "ready").length;
 
     await expect(getStarted.call(organization, {})).resolves.toEqual({
       plan: "active",
       role: "owner",
       products: [{ product_id: id, name, website: url, status }],
-      leads_ready: leadStatuses.filter((leadStatus) => leadStatus === "ready").length,
+      campaigns: [{ campaign_id: id, name: "Main campaign", status: "active", leads_ready: ready }],
+      leads_ready: ready,
       next_step: expect.stringMatching(nextStep),
     });
   });
@@ -141,7 +145,7 @@ describe("get_started (integration)", () => {
     const organization = await paidOrganization();
     const { id } = await addProduct(organization, "acme", "building");
     const updatedAt = new Date(Date.now() - profileConstants.buildStalledAfterMs);
-    await prisma.product.update({ where: { id }, data: { updatedAt } });
+    await changeProduct(id, { updatedAt });
 
     await expect(getStarted.call(organization, {})).resolves.toMatchObject({
       products: [{ product_id: id, status: "building" }],

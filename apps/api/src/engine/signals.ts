@@ -10,13 +10,13 @@ import { cleanUntrustedField, cleanUntrustedText } from "./untrusted-text.js";
 import { parseWebUrl } from "./web-url.js";
 
 interface UnqueuedGrades {
+  campaignId?: string;
   now: Date;
-  productId?: string;
   queryId: string;
 }
 
 interface GradeStoredSignalsInput extends UnqueuedGrades {
-  productId: string;
+  campaignId: string;
 }
 
 interface GradeJob {
@@ -69,25 +69,32 @@ function toStorable(signal: NewSignal, source: SignalSource, postedAfter: Date):
 }
 
 function toGradeJobs(grades: readonly PendingGrade[]): GradeJob[] {
-  return [...Map.groupBy(grades, ({ productId }) => productId)].flatMap(([productId, pending]) =>
-    chunksOf(pending, MAX_SIGNALS_PER_GRADE).map((chunk) => ({
-      gradeIds: chunk.map(({ id }) => id),
-      message: {
-        type: "signals.grade",
-        productId,
-        signalIds: chunk.map(({ signalId }) => signalId),
-      },
-    })),
-  );
+  const jobs: GradeJob[] = [];
+
+  for (const { campaignId, id, productId, signalId } of grades) {
+    const open = jobs.findLast(({ message }) => message.campaignId === campaignId);
+
+    if (open === undefined || open.gradeIds.length === MAX_SIGNALS_PER_GRADE) {
+      jobs.push({
+        gradeIds: [id],
+        message: { type: "signals.grade", productId, campaignId, signalIds: [signalId] },
+      });
+    } else {
+      open.gradeIds.push(id);
+      open.message.signalIds.push(signalId);
+    }
+  }
+
+  return jobs;
 }
 
-async function sendUnqueuedGrades({ now, productId, queryId }: UnqueuedGrades): Promise<void> {
+async function sendUnqueuedGrades({ campaignId, now, queryId }: UnqueuedGrades): Promise<void> {
   let grades: PendingGrade[];
 
   do {
     grades = await repositories.signalGrade.listUnqueued({
+      campaignId,
       limit: UNQUEUED_PAGE_SIZE,
-      productId,
       queryId,
     });
 
@@ -150,16 +157,16 @@ export async function storeSignals(
 }
 
 export async function gradeStoredSignals({
+  campaignId,
   now,
-  productId,
   queryId,
 }: GradeStoredSignalsInput): Promise<void> {
   await repositories.signalGrade.createPending({
+    campaignId,
     now,
     postedAfter: oldestPostedAt(now),
     previewEndsAfter: searchingPreviewEndsAfter(new Date()),
-    productId,
     queryId,
   });
-  await sendUnqueuedGrades({ now, productId, queryId });
+  await sendUnqueuedGrades({ campaignId, now, queryId });
 }

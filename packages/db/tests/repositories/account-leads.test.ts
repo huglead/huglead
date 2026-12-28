@@ -49,6 +49,7 @@ function findPerson(
 ) {
   return leads().upsertForPerson({
     accountLimit,
+    campaignId: organizationId,
     organizationId,
     personKey,
     productId: organizationId,

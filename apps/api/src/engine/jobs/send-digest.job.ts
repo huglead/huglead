@@ -1,9 +1,4 @@
-import {
-  type Company,
-  type LeadWithContext,
-  repositories,
-  type SignalGradeWithSignal,
-} from "@huglead/db";
+import { type Company, type LeadGrade, type LeadWithContext, repositories } from "@huglead/db";
 import type { NewLead } from "@huglead/emails";
 import { routes, time } from "@huglead/shared/constants";
 import { env } from "../../env.js";
@@ -12,7 +7,7 @@ import { emailService } from "../../services/email.service.js";
 import { engineConstants } from "../constants.js";
 import { digestUnsubscribeUrl, isDigestOff } from "../digest-opt-out.js";
 import { digestWindow } from "../digest.js";
-import { leadTitleOf, shownCompaniesOf } from "../lead-facts.js";
+import { leadTitleOf, shownCompaniesOf, topGradeOf } from "../lead-facts.js";
 import type { EngineMessageOf } from "../messages.js";
 import { reportMissingKey } from "../missing-key.js";
 import { reportFailure } from "../report-failure.js";
@@ -26,19 +21,18 @@ function nameOf(lead: LeadWithContext, company: Company | undefined): string {
   return name.length > NAME_MAX_LENGTH ? `${cleanUntrustedText(name, NAME_MAX_LENGTH - 1)}…` : name;
 }
 
-function whyNowOf(
-  { id, topSignalId }: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
-): string | null {
-  const ofLead = grades.filter(({ leadId }) => leadId === id);
-  const best = ofLead.find(({ signalId }) => signalId === topSignalId) ?? ofLead[0];
+function whyNowOf(lead: LeadWithContext, grades: readonly LeadGrade[]): string | null {
+  const ofLead = grades.filter(
+    ({ campaignId, leadId }) => campaignId === lead.campaignId && leadId === lead.id,
+  );
+  const best = topGradeOf(lead, ofLead) ?? ofLead[0];
 
   return best?.whyNow ?? null;
 }
 
 function toNewLead(
   lead: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
+  grades: readonly LeadGrade[],
   company: Company | undefined,
 ): NewLead {
   const source = sourceNames[lead.topSignal?.source ?? "web"];
@@ -82,7 +76,7 @@ export async function sendDigestJob({
   }
 
   const [grades, companies] = await Promise.all([
-    repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id)),
+    repositories.signalGrade.listShownByLeads(leads),
     shownCompaniesOf(leads),
   ]);
   const claimKey = `engine:digest:${organizationId}:${day}`;

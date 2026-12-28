@@ -1,6 +1,10 @@
-import type { OrganizationWithViewerAccess, Product } from "@huglead/db";
+import type { CampaignProduct, OrganizationWithViewerAccess } from "@huglead/db";
 import type * as z from "zod";
-import { productNotFound } from "../../engine/profile/organization-product.js";
+import {
+  campaignNotFound,
+  type NamedRecords,
+  productNotFound,
+} from "../../engine/profile/organization-product.js";
 import { parseToolInput, type ToolResult } from "../../engine/tools/define-tool.js";
 import type { OnboardingStarter } from "../../services/preview.service.js";
 
@@ -11,12 +15,19 @@ export interface McpCaller extends OnboardingStarter {
 export interface SetupCall {
   caller: McpCaller;
   organization: OrganizationWithViewerAccess | null;
-  product: Product | null;
+  product: CampaignProduct | null;
 }
 
-export function assertNamed(product: Product | null, productId: string | undefined): void {
+export function assertNamed(
+  product: CampaignProduct | null,
+  { campaign_id: campaignId, product_id: productId }: NamedRecords,
+): void {
   if (productId !== undefined && productId !== product?.id) {
     throw productNotFound();
+  }
+
+  if (campaignId !== undefined && campaignId !== product?.campaignId) {
+    throw campaignNotFound();
   }
 }
 

@@ -25,13 +25,18 @@ vi.mock("../../src/env/client", () => ({
   },
 }));
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 const IDEAS = "POST keyword-suggestions";
 const ROOM = "GET keywords-without-room";
-const SAVE = "PATCH product";
+const SAVE = "PATCH campaign";
 const CHOICE_MS = time.ONE_SECOND;
 const QUIET_MS = 2 * time.ONE_MINUTE;
 const LONGEST_MS = 10 * time.ONE_MINUTE;
-const STARTING_MS = 15 * time.ONE_SECOND;
+const STARTING_MS = 15 * time.ONE_SECOND + 1;
 const NO_ROOM = "no room left";
 
 const PRODUCT = productFixture({
@@ -142,7 +147,8 @@ describe("Keywords", () => {
     click(buttonNamed("Add late invoice"));
     await wait(LONGEST_MS);
 
-    expect(api.calls).toEqual([{ body: { keywords: ["late invoice"] }, name: SAVE }]);
+    expect(api.names()).toEqual([SAVE]);
+    expect(api.saves()).toEqual([{ keywords: ["late invoice"] }]);
   });
 
   it("has no empty suggestions to look at once the plan lapsed", async () => {

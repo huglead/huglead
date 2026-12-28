@@ -12,6 +12,7 @@ type ChoiceStatus = "choose_organization" | "unknown_organization";
 
 const NamedOrganizationSchema = z.object({ organization: z.string().optional() });
 const NamedProductSchema = z.object({ product_id: z.string() });
+const NamedCampaignSchema = z.object({ campaign_id: z.string() });
 const NamedLeadSchema = z.object({ lead_id: z.string() });
 const NamedLeadsSchema = z.object({ outcomes: z.array(NamedLeadSchema).min(1) });
 
@@ -53,6 +54,13 @@ async function ownersOfNamedRecords(input: unknown): Promise<string[] | null> {
 
   if (product.success) {
     const found = await repositories.product.findById(product.data.product_id);
+    return found === null ? [] : [found.organizationId];
+  }
+
+  const campaign = NamedCampaignSchema.safeParse(input);
+
+  if (campaign.success) {
+    const found = await repositories.campaign.findById(campaign.data.campaign_id);
     return found === null ? [] : [found.organizationId];
   }
 

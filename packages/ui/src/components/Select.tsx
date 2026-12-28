@@ -78,7 +78,7 @@ interface SelectTriggerValueProps {
 
 function SelectTriggerValue({ options, placeholder }: Readonly<SelectTriggerValueProps>) {
   if (!options.some((option) => option.leading !== undefined || option.badge !== undefined)) {
-    return <BaseSelect.Value placeholder={placeholder} />;
+    return <BaseSelect.Value className="min-w-0 truncate" placeholder={placeholder} />;
   }
 
   return (

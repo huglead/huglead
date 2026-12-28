@@ -26,6 +26,7 @@ export {
   BillingInterval,
   BuyingEvent,
   CampaignGoal,
+  CampaignStatus,
   foundLeadStatuses,
   LeadEventType,
   LeadStatus,
@@ -50,6 +51,7 @@ export * from "./d1-columns.js";
 export * from "./parse-env.js";
 export * from "./repositories/index.js";
 
+export type { Campaign } from "./repositories/campaign.repository.js";
 export type { Lead } from "./repositories/lead.repository.js";
 export type { OrganizationInvite } from "./repositories/organization-invite.repository.js";
 export type { OrganizationMember } from "./repositories/organization-member.repository.js";

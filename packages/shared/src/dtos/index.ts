@@ -27,6 +27,21 @@ export type {
   BillingResponse,
   BillingViewInput,
 } from "./billing.dto.js";
+export {
+  CampaignListResponseSchema,
+  CampaignResponseSchema,
+  CreatedCampaignResponseSchema,
+  toCampaignDto,
+} from "./campaign.dto.js";
+export type {
+  CampaignDto,
+  CampaignListDto,
+  CampaignListResponse,
+  CampaignResponse,
+  CampaignState,
+  CreatedCampaignDto,
+  CreatedCampaignResponse,
+} from "./campaign.dto.js";
 export { ErrorResponseSchema, toErrorResponseDto } from "./error-response.dto.js";
 export type { ErrorResponse } from "./error-response.dto.js";
 export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto.js";
@@ -61,6 +76,7 @@ export type {
   CompanyLookupState,
   ContactSearchState,
   LeadActivity,
+  LeadCampaignDto,
   LeadCompanyDto,
   LeadContactDto,
   LeadCountResponse,

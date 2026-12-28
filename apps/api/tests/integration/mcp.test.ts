@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { httpStatus, routes, time } from "@huglead/shared/constants";
 import { ErrorScope } from "@huglead/shared/error-tracking";
 import fc from "fast-check";
@@ -13,6 +13,7 @@ import {
   ToolError,
   type ToolOrganization,
 } from "../../src/engine/tools/define-tool.js";
+import { createProduct } from "../helpers/campaign-product.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { seedLead, seedTemplates } from "../helpers/engine-leads.js";
 import { resetEngine } from "../helpers/engine-source.js";
@@ -53,6 +54,8 @@ const TOOLS = [
   { name: "update_product", readOnly: false },
   { name: "confirm_setup", readOnly: false },
   { name: "update_tracking", readOnly: false },
+  { name: "create_campaign", readOnly: false },
+  { name: "update_campaign", readOnly: false },
   { name: "list_leads", readOnly: true },
   { name: "get_lead", readOnly: false },
   { name: "get_templates", readOnly: true },
@@ -286,20 +289,18 @@ async function signOutEverywhere(person: Person): Promise<Person> {
 
 interface Workspace {
   leadId: string;
-  product: Pick<Product, "id" | "url">;
+  product: Pick<CampaignProduct, "id" | "url">;
 }
 
 async function seedWorkspace(organizationId: string, name: string): Promise<Workspace> {
-  const product = await prisma.product.create({
-    data: {
-      organizationId,
-      name,
-      url: `https://${name}.example`,
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const product = await createProduct({
+    organizationId,
+    name,
+    url: `https://${name}.example`,
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
   await seedTemplates(product);
   const { id: leadId } = await seedLead(product, {
@@ -321,6 +322,8 @@ function callsWith({ leadId, product }: Workspace): Record<ToolName, Record<stri
     update_product: { product_id: id, voice: "Warm and direct" },
     confirm_setup: { confirmation: "of-an-earlier-answer" },
     update_tracking: { product_id: id, remove_phrases: ["late invoices"] },
+    create_campaign: { name: "Dental clinics", ideal_customer: "Dentists with late payers" },
+    update_campaign: { campaign_id: id, status: "active" },
     list_leads: { product_id: id },
     get_lead: { lead_id: leadId },
     get_templates: { product_id: id },
@@ -343,7 +346,7 @@ async function storedRows(organizationId: string) {
 }
 
 function toolsNamedIn(text: string): string[] {
-  return text.match(/\b(?:confirm|get|list|manage|record|set|update)_[a-z_]+\b/gu) ?? [];
+  return text.match(/\b(?:confirm|create|get|list|manage|record|set|update)_[a-z_]+\b/gu) ?? [];
 }
 
 function afterOneMinute(): void {

@@ -12,7 +12,9 @@ import {
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findFirstCampaignProduct } from "../../src/engine/campaign-product.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
+import { createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -221,28 +223,26 @@ function goByHandWhileTemplatesAreStored(): void {
 }
 
 async function seedProduct(columns: ProductColumns = {}): Promise<string> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId: organization.organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      description: "Reminds late payers",
-      offer: "Chases invoices",
-      icp: "Small studios",
-      competitors: [],
-      painPoints: ["clients pay late"],
-      exclusions: [],
-      onboardingStep: "profile",
-      status: "ready",
-      ...columns,
-    },
+  const { id } = await createProduct({
+    organizationId: organization.organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    description: "Reminds late payers",
+    offer: "Chases invoices",
+    icp: "Small studios",
+    competitors: [],
+    painPoints: ["clients pay late"],
+    exclusions: [],
+    onboardingStep: "profile",
+    status: "ready",
+    ...columns,
   });
 
   return id;
 }
 
 async function stored() {
-  return repositories.product.findByOrganizationId(organization.organizationId);
+  return findFirstCampaignProduct(organization.organizationId);
 }
 
 async function storedOrganization(id: string = organization.organizationId) {
@@ -591,6 +591,97 @@ describe("POST /api/organizations/{organizationId}/product/customer (integration
     await expect(
       save({ ...WRITTEN_TARGETS, competitors, exclusions, keywords }),
     ).resolves.toMatchObject({ ...WRITTEN_TARGETS, competitors, exclusions, keywords });
+  });
+
+  it.each(["profile", "targets", "words"] as const)(
+    "keeps what the owner types while the model writes the %s",
+    async (question) => {
+      await seedProduct({ ...UNWRITTEN, painPoints: [], url: null });
+      let typed: ProductDto | undefined;
+      const answers = { profile: acmeProfile, targets: acmeTargets, words: acmeWords };
+      const typeFirst = async () => {
+        await startByHand();
+        typed = await save({
+          idealCustomer: "Typed customer",
+          keywords: ["typed keyword"],
+          targetTitles: ["Typed title"],
+          voice: "Typed voice",
+        });
+        return answers[question];
+      };
+      const answerOf = (name: typeof question) => (name === question ? typeFirst : answers[name]);
+      answerModel(answerOf("profile"), undefined, {
+        targets: answerOf("targets"),
+        words: answerOf("words"),
+      });
+      answerBrands({ "rival.example": {} });
+
+      await expect(deliverJobs(await startCustomer())).resolves.toEqual(["acknowledged"]);
+
+      expect(typed).toMatchObject({
+        idealCustomer: "Typed customer",
+        keywords: ["typed keyword"],
+        status: "ready",
+        targetTitles: ["Typed title"],
+        voice: "Typed voice",
+      });
+      await expect(readProduct()).resolves.toEqual(typed);
+    },
+  );
+
+  it("stores no half of the customer when the owner goes on by hand while it is stored", async () => {
+    await seedProduct({ ...TARGETING, keywords: [], keywordSuggestions: [], exclusions: [] });
+    answerModel(acmeProfile);
+    const jobs = await startCustomer();
+    whileNextProductIsChanged(() => startByHand());
+
+    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
+
+    await expect(readProduct()).resolves.toMatchObject({
+      exclusions: [],
+      keywords: [],
+      keywordSuggestions: [],
+      status: "ready",
+    });
+  });
+
+  it("stores no half of the first profile when the owner goes on by hand while it is stored", async () => {
+    await seedProduct({ ...UNWRITTEN, painPoints: [], url: null });
+    answerModel(acmeProfile);
+    answerBrands({ "rival.example": {} });
+    const jobs = await startCustomer();
+    const save = repositories.product.saveProgress.bind(repositories.product);
+    vi.spyOn(repositories.product, "saveProgress").mockImplementationOnce(async (...input) => {
+      await startByHand();
+      return save(...input);
+    });
+
+    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
+
+    await expect(readProduct()).resolves.toMatchObject({
+      idealCustomer: "",
+      offer: "",
+      painPoints: [],
+      status: "ready",
+    });
+  });
+
+  it("keeps the stored customer when the owner goes on by hand just before the last write", async () => {
+    await seedProduct({ ...UNWRITTEN, painPoints: [], url: null });
+    answerModel(acmeProfile);
+    answerBrands({ "rival.example": {} });
+    const jobs = await startCustomer();
+    whileNextProductIsChanged(() => startByHand());
+
+    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
+
+    await expect(readProduct()).resolves.toMatchObject({
+      ...WRITTEN_TARGETS,
+      idealCustomer: acmeProfile.ideal_customer,
+      keywords: [],
+      offer: acmeProfile.offer,
+      status: "ready",
+    });
   });
 
   it("renews only the offer, the customer and the ideas after a changed description", async () => {

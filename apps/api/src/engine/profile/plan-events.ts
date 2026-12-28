@@ -1,4 +1,4 @@
-import { BuyingEvent, type Product } from "@huglead/db";
+import { BuyingEvent, type CampaignIds, type CampaignProduct } from "@huglead/db";
 import * as z from "zod";
 import { type QueryDescription, textTerms } from "../fingerprint.js";
 import { targetLists } from "../targeting/targets.js";
@@ -62,7 +62,7 @@ function titleFilters(titles: readonly string[]): string[] {
   );
 }
 
-async function askForPlan(product: Product): Promise<EventPlan> {
+async function askForPlan(product: CampaignProduct): Promise<EventPlan> {
   return completeStructured(
     {
       operation: "profile.events",
@@ -87,14 +87,20 @@ async function askForPlan(product: Product): Promise<EventPlan> {
   );
 }
 
-function locationsOf({ targetLocations }: Product, { locations }: EventPlan): string[] {
+function locationsOf({ targetLocations }: CampaignProduct, { locations }: EventPlan): string[] {
   return targetLocations.length > 0
     ? vendorLocations(targetLocations)
     : cleanFilters(locations, MAX_LOCATIONS);
 }
 
-function peopleSearches(product: Product, plan: EventPlan) {
-  const { id, targetCompanySizes, targetIndustries, targetTitles } = product;
+function readerOf({ campaignId, id: productId }: CampaignProduct): Partial<CampaignIds> & {
+  productId: string;
+} {
+  return campaignId === productId ? { productId } : { productId, campaignId };
+}
+
+function peopleSearches(product: CampaignProduct, plan: EventPlan) {
+  const { targetCompanySizes, targetIndustries, targetTitles } = product;
   const chosenTitles = titleFilters(targetTitles);
   const titles = chosenTitles.length > 0 ? chosenTitles : titleFilters(plan.titles);
 
@@ -107,7 +113,7 @@ function peopleSearches(product: Product, plan: EventPlan) {
     kind: "job_change",
     spec: {
       type: "people",
-      productId: id,
+      ...readerOf(product),
       event,
       titles: event === BuyingEvent.job_change ? titles : [],
       industries:
@@ -123,7 +129,7 @@ function peopleSearches(product: Product, plan: EventPlan) {
   }));
 }
 
-function jobSearch(product: Product, plan: EventPlan) {
+function jobSearch(product: CampaignProduct, plan: EventPlan) {
   const [search] = titleFilters([plan.opening]);
   const [location = null] = locationsOf(product, plan);
 
@@ -134,7 +140,7 @@ function jobSearch(product: Product, plan: EventPlan) {
   return {
     source: "linkedin",
     kind: "hiring",
-    spec: { type: "jobs", productId: product.id, search, location },
+    spec: { type: "jobs", ...readerOf(product), search, location },
   } satisfies QueryDescription;
 }
 
@@ -150,7 +156,7 @@ function fundingSearches({ funding_news: news }: EventPlan): QueryDescription[] 
 }
 
 export async function planEventSearches(
-  product: Product,
+  product: CampaignProduct,
   missing: readonly BuyingEvent[],
 ): Promise<QueryDescription[]> {
   const plan = await askForPlan(product);

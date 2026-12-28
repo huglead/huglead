@@ -6,6 +6,7 @@ import {
 } from "@huglead/shared/dtos";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, written } from "../helpers/engine-leads.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
@@ -48,16 +49,14 @@ let organization: OrganizationRoster;
 let product: Subscriber;
 
 async function seedProduct({ organizationId }: OrganizationRoster): Promise<Subscriber> {
-  return prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }
 
@@ -147,6 +146,19 @@ describe("setting the status of a lead (integration)", () => {
     await expect(eventsOf(id)).resolves.toEqual(["replied"]);
     await expect(reported()).resolves.toMatchObject({ contacted: 1, meetings: 0, replied: 1 });
     expect(sentJobs).toEqual([]);
+  });
+
+  it("changes the lead of a paused campaign like any other, and leaves its place alone", async () => {
+    const paused = await addCampaign(product, { name: "Dental clinics", status: "paused" });
+    const { id } = await seedLead(paused, { lead: READY });
+
+    const lead = await pick(id, "contacted", "replied");
+
+    expect(lead).toMatchObject({ campaign: { name: "Dental clinics" }, status: "replied" });
+    await expect(storedLead(id)).resolves.toMatchObject({
+      campaignId: paused.campaignId,
+      topScore: 80,
+    });
   });
 
   it("moves a lead back, and the report no longer counts the steps after it", async () => {

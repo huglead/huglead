@@ -12,6 +12,7 @@ import {
   HashtagIcon,
   InboxIcon,
   LinkIcon,
+  MegaphoneIcon,
   ScaleIcon,
   UsersIcon,
 } from "@heroicons/react/24/outline";
@@ -19,6 +20,8 @@ import type { OrganizationDto } from "@huglead/shared/dtos";
 import { Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { useId, type ReactNode, type Ref } from "react";
+import { useRequestedCampaignId } from "../../hooks/useRequestedCampaignId";
+import { campaignHref } from "../../lib/campaigns";
 import { openPageGroups, type OrganizationPageId } from "../../lib/organization-pages";
 import { SidebarNavItem } from "./SidebarNavItem";
 
@@ -36,6 +39,7 @@ interface SidebarNavGroupProps {
 const PAGE_ICONS: Readonly<Record<OrganizationPageId, ReactNode>> = {
   accounts: <AtSymbolIcon className="size-4.5 shrink-0" />,
   billing: <CreditCardIcon className="size-4.5 shrink-0" />,
+  campaigns: <MegaphoneIcon className="size-4.5 shrink-0" />,
   competitors: <ScaleIcon className="size-4.5 shrink-0" />,
   connect: <LinkIcon className="size-4.5 shrink-0" />,
   goals: <FlagIcon className="size-4.5 shrink-0" />,
@@ -68,22 +72,28 @@ function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
 
 export function SidebarNav({ activeOrganization, onNavigate, ref }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
+  const requestedCampaignId = useRequestedCampaignId();
+  const pageGroups = openPageGroups(activeOrganization);
+  const openPage = pageGroups
+    .flatMap(({ pages }) => pages)
+    .find(({ href }) => href(activeOrganization.slug) === pathname);
+  const keptCampaignId = openPage?.isPerCampaign === true ? requestedCampaignId : null;
 
   return (
     <nav aria-label="Sidebar" className="flex flex-col gap-3.5" ref={ref}>
-      {openPageGroups(activeOrganization).map(({ label, pages }) => (
+      {pageGroups.map(({ label, pages }) => (
         <SidebarNavGroup key={label} label={label}>
           {pages.map((page) => {
-            const href = page.href(activeOrganization.slug);
+            const path = page.href(activeOrganization.slug);
 
             return (
               <SidebarNavItem
-                href={href}
+                href={page.isPerCampaign === true ? campaignHref(path, keptCampaignId) : path}
                 icon={PAGE_ICONS[page.id]}
                 key={page.id}
                 label={page.label}
                 onClick={onNavigate}
-                tone={pathname === href ? "active" : "default"}
+                tone={page === openPage ? "active" : "default"}
               />
             );
           })}

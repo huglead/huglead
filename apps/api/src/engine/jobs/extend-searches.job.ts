@@ -1,7 +1,13 @@
-import { type Product, type ProductQueryWithQuery, repositories } from "@huglead/db";
+import {
+  type CampaignIds,
+  type CampaignProduct,
+  type ProductQueryWithQuery,
+  repositories,
+} from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
+import { campaignIdsOf, findCampaignProduct } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import type { QueryDescription } from "../fingerprint.js";
 import type { UnfinishedJob } from "../handlers.js";
@@ -17,16 +23,16 @@ import { findProductAfterWait } from "../targeting/after-wait.js";
 
 const { leadGoal, roundPauseSeconds, searchRounds } = profileConstants;
 
-async function isShortOfLeads(product: Product | null): Promise<boolean> {
+async function isShortOfLeads(product: CampaignProduct | null): Promise<boolean> {
   return (
     product?.status === "ready" &&
-    (await repositories.lead.countWithoutEngagement(product.id)) < leadGoal &&
+    (await repositories.lead.countWithoutEngagement(product.campaignId)) < leadGoal &&
     !(await isSpendAlarmOn(new Date()))
   );
 }
 
 async function planOrReportMissingKey(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
 ): Promise<QueryDescription[]> {
   try {
@@ -42,18 +48,21 @@ async function planOrReportMissingKey(
 }
 
 async function runRound(
-  product: Product,
+  product: CampaignProduct,
   queryIds: readonly string[],
   replacements: Map<string, string>,
 ): Promise<string[]> {
-  const { id: productId, organizationId } = product;
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const { campaignId, id: productId, organizationId } = product;
+  const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
   const own = liveOf(subscriptions)
     .map(({ queryId }) => queryId)
     .filter((queryId) => queryIds.includes(queryId));
   const searches = await repositories.productQuery.listBuyerSearches(organizationId);
   const ownFinished = searches.filter(
-    ({ progress, queryId }) => progress === "finished" && own.includes(queryId),
+    (search) =>
+      search.campaignId === campaignId &&
+      search.progress === "finished" &&
+      own.includes(search.queryId),
   );
   const dead = ownFinished.filter(({ leadCount }) => leadCount === 0);
 
@@ -70,7 +79,7 @@ async function runRound(
     markDropped(subscriptions, new Set(leavingRoom), new Date()),
   );
 
-  if (!(await isShortOfLeads(await repositories.product.findById(productId)))) {
+  if (!(await isShortOfLeads(await findCampaignProduct(productId, campaignId)))) {
     return [];
   }
 
@@ -78,9 +87,9 @@ async function runRound(
   return replacements.size === 0 ? [] : own.map((id) => replacements.get(id) ?? id);
 }
 
-async function startNextRound(productId: string, round: number, queryIds: string[]): Promise<void> {
+async function startNextRound(ids: CampaignIds, round: number, queryIds: string[]): Promise<void> {
   await enqueue(
-    { type: "searches.extend", productId, round: round + 1, queryIds },
+    { type: "searches.extend", ...ids, round: round + 1, queryIds },
     { delaySeconds: roundPauseSeconds },
   );
 }
@@ -88,14 +97,14 @@ async function startNextRound(productId: string, round: number, queryIds: string
 export async function extendSearchesJob(
   message: EngineMessageOf<"searches.extend">,
 ): Promise<UnfinishedJob | undefined> {
-  const { productId, queryIds, round } = message;
-  const product = await findProductAfterWait(productId, message);
+  const { campaignId, queryIds, round } = message;
+  const product = await findProductAfterWait(message, message);
 
   if (product === "waiting") {
     return product;
   }
 
-  const claimKey = `engine:extend:${productId}:${String(round)}`;
+  const claimKey = `engine:extend:${campaignId}:${String(round)}`;
 
   if (
     product === null ||
@@ -105,23 +114,24 @@ export async function extendSearchesJob(
     return undefined;
   }
 
+  const ids = campaignIdsOf(product);
   const replacements = new Map<string, string>();
 
   try {
     const nextIds = await runRound(product, queryIds, replacements);
 
     if (nextIds.length > 0 && round < searchRounds) {
-      await startNextRound(productId, round, nextIds);
+      await startNextRound(ids, round, nextIds);
     }
   } catch (err) {
-    await reportFailure("engine_extend_release", () => releaseClaim(claimKey), { productId });
+    await reportFailure("engine_extend_release", () => releaseClaim(claimKey), { ...ids });
 
     if (replacements.size === 0 || round >= searchRounds) {
       throw err;
     }
 
-    reportError(err, { extra: { productId, round } });
-    await startNextRound(productId, round, [...queryIds, ...replacements.values()]);
+    reportError(err, { extra: { ...ids, round } });
+    await startNextRound(ids, round, [...queryIds, ...replacements.values()]);
   }
 
   return undefined;

@@ -2,6 +2,7 @@ import { type Product, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import type { SetupIssue } from "@huglead/shared/dtos";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
+import { productRowOf } from "../campaign-product.js";
 import { profileHash } from "../person.js";
 import { isBuildStalled } from "../profile/build-stalled.js";
 
@@ -24,10 +25,8 @@ export async function forgetSetupFailure(productId: string): Promise<void> {
   await releaseClaim(failureKey(productId));
 }
 
-export async function recordSetupFailure(
-  { id, updatedAt }: Product,
-  kind: FailureKind,
-): Promise<void> {
+export async function recordSetupFailure(product: Product, kind: FailureKind): Promise<void> {
+  const { id, updatedAt } = productRowOf(product);
   await forgetSetupFailure(id);
   await claimOnce(failureKey(id), KEPT_MS, [kind, updatedAt.getTime()].join(SEPARATOR));
 }
@@ -49,7 +48,8 @@ export async function recordStalledSetup(product: Product): Promise<void> {
   }
 }
 
-async function failureOfLastTry({ id, updatedAt }: Product): Promise<SetupFailure | null> {
+async function failureOfLastTry(product: Product): Promise<SetupFailure | null> {
+  const { id, updatedAt } = productRowOf(product);
   const failure = await lastSetupFailure(id);
   return failure?.startedAt === updatedAt.getTime() ? failure : null;
 }

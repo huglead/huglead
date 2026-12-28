@@ -1,3 +1,4 @@
+import { sendOwedCampaignStarts } from "./engine/campaign-starts.js";
 import { deleteOldSignals, finishRemovals } from "./engine/cleanup.js";
 import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
@@ -52,6 +53,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "engine-lead-limit",
       run: () => resumeStoppedSearches(),
+    },
+    {
+      name: "engine-campaign-starts",
+      run: () => sendOwedCampaignStarts(),
     },
     {
       name: "engine-stuck-leads",
