@@ -34,7 +34,6 @@ export function readPrivateKey(encoded: string): KeyObject | null {
     const key = createPrivateKey({ format: "der", key: der, type: "pkcs8" });
     return key.asymmetricKeyType === "ed25519" ? key : null;
   } catch {
-    // The error could quote the key, so the caller says only that it can't be read.
     return null;
   }
 }

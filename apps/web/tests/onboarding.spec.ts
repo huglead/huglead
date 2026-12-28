@@ -94,7 +94,6 @@ const CHECKOUT_REFUSED = /^Checkout is unavailable right now\./u;
 const CHECKOUT_NOT_CONFIGURED = /^Checkout isn't available right now\./u;
 const STILL_PROCESSING = /^Your last payment is still being processed\./u;
 const CONFIRMATION_DELAYED = /^This is taking longer than usual\./u;
-/** The servers of a run have no vendor keys, so the setup of the searches may already be delayed. */
 const LEADS_PAGE_AFTER_START =
   /^(Setting up your searches|Looking for leads|Setup is taking longer than it should)$/;
 const PAYMENT_REQUEST = /paddle|\/organizations\/[^/]+\/(?:billing|subscription)/u;

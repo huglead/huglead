@@ -17,7 +17,6 @@ const storedLicense = once(async (): Promise<StoredLicense> => {
   try {
     return await openLicenseKey(env.LICENSE_KEY, LICENSE_PUBLIC_KEY);
   } catch {
-    // The report names no cause, because a parse error quotes the key.
     return "invalid";
   }
 });
