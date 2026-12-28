@@ -521,7 +521,6 @@ describe("changes to the company of two campaigns (integration)", () => {
 
   it.each<[string, UpdateProductBody, number]>([
     ["the offer", { offer: "Collects unpaid money" }, 0],
-    ["the pain points", { painPoints: ["nobody answers the phone"] }, 0],
     ["the description, with one new offer for all", { description: "Collects money" }, 1],
   ])("plans every campaign again after a change of %s", async (_case, change, offersWritten) => {
     const campaignId = await seedCampaigns();
@@ -541,16 +540,20 @@ describe("changes to the company of two campaigns (integration)", () => {
     });
   });
 
-  it("plans only one of them again after a change of its ideal customer", async () => {
+  it.each<[string, UpdateCampaignBody]>([
+    ["ideal customer", { idealCustomer: "Bookkeepers of studios" }],
+    ["pain points", { painPoints: ["nobody answers the phone"] }],
+  ])("plans only one of them again after a change of its %s", async (_case, change) => {
     const campaignId = await seedCampaigns();
     await settle(time.ONE_DAY);
+    const first = await stored();
     forgetRuns();
 
-    await saveCampaign(campaignId, { idealCustomer: "Bookkeepers of studios" });
+    await saveCampaign(campaignId, change);
     await settle(2 * time.ONE_HOUR);
 
     expect(plannedTitles()).toEqual(new Set(["Bookkeeper"]));
-    await expect(stored()).resolves.toMatchObject({ icp: "Small studios" });
+    await expect(stored()).resolves.toEqual(first);
   });
 
   it.each<["searches.replan" | "targeting.settle", UpdateProductBody]>([

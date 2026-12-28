@@ -611,7 +611,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expect(stored(id)).resolves.toEqual({
       ...before,
       ...after,
-      version: before.version + 2,
+      version: before.version + 1,
       updatedAt: expect.any(Date),
     });
 
@@ -633,7 +633,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       ...after,
       ...columns,
       url: "https://www.renamed.example/app",
-      version: before.version + 4,
+      version: before.version + 3,
       updatedAt: expect.any(Date),
     });
     expect(sentJobs).toEqual([
@@ -1263,7 +1263,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
   });
 
   const CHANGES = {
-    facts: async (id: string) => repositories.product.update(id, { voice: "Calm" }),
+    facts: async (id: string) => repositories.product.update(id, { industry: "Software" }),
     campaign: async (id: string) =>
       updateCampaignProduct(await storedProduct(id), { targetTitles: ["Bookkeeper"] }),
   };
@@ -1305,7 +1305,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
 
     const { campaign, product } = (await storedProduct(id)).rows;
     expect(campaign).toEqual(rows.campaign);
-    expect(product).toMatchObject({ name: "Acme", voice: "Calm" });
+    expect(product).toMatchObject({ name: "Acme", industry: "Software" });
   });
 
   it("changes the first campaign for a browser tab from before there were campaigns", async () => {

@@ -65,7 +65,7 @@ export const createCampaignTool = defineTool({
   name: "create_campaign",
   title: "Create a campaign",
   description:
-    "Creates a campaign: one more kind of customer for the same product, with its own targets, keywords, watched phrases and leads. Call it only when the founder wants to look for another kind of customer; to correct whom an existing campaign looks for, use update_product. Huglead suggests the targets and keywords from the company's profile, which can take a minute, and takes the goal and the tracked events from the first campaign.",
+    "Creates a campaign: one more kind of customer for the same product, with its own targets, keywords, watched phrases and leads. Call it only when the founder wants to look for another kind of customer; to correct whom an existing campaign looks for, use update_product. Huglead suggests the targets and keywords from the company's profile, which can take a minute, and copies the goal, the tracked events, the pain points, the tone and the message templates from the first campaign. After that, each campaign has its own.",
   input: z.object({
     name: visibleTextSchema(productLimits.campaignName.MAX_LENGTH).describe(
       "A short name for this kind of customer, such as Dental clinics. No other campaign may have it.",

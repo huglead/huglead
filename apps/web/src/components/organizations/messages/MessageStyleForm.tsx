@@ -5,8 +5,8 @@ import { RadioCards, Text, type RadioCardOption } from "@huglead/ui";
 import { useMessageStyleForm } from "../../../hooks/useMessageStyleForm";
 import { AccountSection } from "../../account/AccountSection";
 import { AutosaveField } from "../../forms/AutosaveField";
+import type { CampaignSection } from "../campaigns/CampaignSettingsPage";
 import { ProductSettingsFields } from "../product/ProductSettingsForm";
-import type { ProductSection } from "../product/ProductSettingsPage";
 import { TemplateSection } from "./TemplateSection";
 
 const MODES: readonly (RadioCardOption & { value: MessageMode })[] = [
@@ -22,17 +22,19 @@ const MODES: readonly (RadioCardOption & { value: MessageMode })[] = [
   },
 ];
 
-interface MessageStyleFormProps extends Omit<ProductSection, "product"> {
+interface MessageStyleFormProps extends Omit<CampaignSection, "product"> {
   style: MessageStyleDto;
 }
 
 export function MessageStyleForm({
+  campaign,
   canManage,
   isLapsed,
   organizationId,
+  page,
   style,
 }: Readonly<MessageStyleFormProps>) {
-  const form = useMessageStyleForm(organizationId, style);
+  const form = useMessageStyleForm({ campaignId: campaign.id, organizationId, page, style });
   const { autosave, chooseMode, mode, saveOf } = form;
   const isWaitingForTemplate =
     mode === "template" && style.mode === "ai" && autosave.status !== "saving";
@@ -40,7 +42,7 @@ export function MessageStyleForm({
   return (
     <ProductSettingsFields canManage={canManage}>
       <AccountSection
-        description="One choice for every lead in this organization."
+        description="One choice for every lead in this campaign."
         title="How messages are written"
       >
         <AutosaveField autosave={saveOf("mode")}>
@@ -63,6 +65,7 @@ export function MessageStyleForm({
 
       {mode === "template" ? (
         <TemplateSection
+          campaign={campaign}
           canManage={canManage}
           form={form}
           isLapsed={isLapsed}

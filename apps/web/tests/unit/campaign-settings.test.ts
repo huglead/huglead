@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { errors, httpStatus, time } from "@huglead/shared/constants";
-import type { CampaignDto, ProductDto } from "@huglead/shared/dtos";
+import type { CampaignDto, MessageStyleDto, ProductDto } from "@huglead/shared/dtos";
 import { act, createElement, useSyncExternalStore, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GoalsPage } from "../../src/components/organizations/goals/GoalsPage";
+import { MessagesPage } from "../../src/components/organizations/messages/MessagesPage";
 import { KeywordsPage } from "../../src/components/organizations/targeting/KeywordsPage";
 import { SignalsPage } from "../../src/components/organizations/targeting/SignalsPage";
 import { TargetingPage } from "../../src/components/organizations/targeting/TargetingPage";
@@ -56,7 +57,6 @@ vi.mock("next/navigation", () => ({
 
 const PAUSED_NOTE = "This campaign is paused. Changes are saved and used when you resume it.";
 const ALSO_PAUSED_NOTE = "This campaign is also paused. Changes wait until you resume it.";
-const SAME_FOR_ALL = "The same for every campaign.";
 const EMPTY_TEXT = "An empty text isn't saved. Describe who needs this most.";
 const LOAD_FAILED = "We couldn't load this page.";
 const POLL_MS = 5 * time.ONE_SECOND + 1;
@@ -69,6 +69,7 @@ const PRODUCT = productFixture({
   name: "Studios",
   offer: "Reminds late payers",
   onboardingStep: null,
+  painPoints: ["Clients pay late"],
   status: "ready",
   targetTitles: ["Owner"],
   tone: "direct",
@@ -85,13 +86,31 @@ const SECOND = campaignOf(PRODUCT, {
 });
 const PAUSED: CampaignDto = { ...SECOND, state: "paused" };
 
+const STYLE: MessageStyleDto = {
+  checkedLeads: 144,
+  knownFor: { company: 84, first_name: 144, job_title: 0, last_name: 144, sender_name: 144 },
+  mode: "template",
+  senderName: "Ada Lovelace",
+  subject: null,
+  text: "Do clients pay you late?",
+  unsentLeads: 144,
+};
+const SECOND_STYLE: MessageStyleDto = {
+  ...STYLE,
+  checkedLeads: 7,
+  text: "Who answers your phone?",
+  unsentLeads: 7,
+};
+
 const PATHS = new Map<ComponentType, string>([
   [GoalsPage, "/acme/settings/goals"],
   [KeywordsPage, "/acme/settings/keywords"],
+  [MessagesPage, "/acme/settings/messages"],
   [SignalsPage, "/acme/settings/signals"],
   [TargetingPage, "/acme/settings/targeting"],
 ]);
 const PAGES = [...PATHS.keys()].map((page) => [page.name, page] as const);
+const SEARCH_PAGES = PAGES.filter(([, page]) => page !== MessagesPage);
 
 type Options = NonNullable<Parameters<typeof openSettingsPage>[2]>;
 
@@ -102,14 +121,22 @@ interface OpenOptions extends Options {
 
 async function open(
   page: ComponentType,
-  { campaigns = [SECOND], chosen, product = PRODUCT, ...options }: OpenOptions = {},
+  { answers, campaigns = [SECOND], chosen, product = PRODUCT, ...options }: OpenOptions = {},
 ) {
   const search = chosen === undefined ? "" : `?campaign=${chosen}`;
   window.history.replaceState(null, "", `${PATHS.get(page) ?? ""}${search}`);
-  const api = await openSettingsPage(page, product, { campaigns, ...options });
+  const api = await openSettingsPage(page, product, {
+    answers: { "GET messages": storedStyle, ...answers },
+    campaigns,
+    ...options,
+  });
   await wait(1);
 
   return api;
+}
+
+function storedStyle(_body: unknown, search: URLSearchParams): Promise<MessageStyleDto> {
+  return Promise.resolve(search.get("campaign") === SECOND.id ? SECOND_STYLE : STYLE);
 }
 
 function pageText(): string {
@@ -238,11 +265,11 @@ describe("the sidebar links", () => {
     return [...document.querySelectorAll("nav a")].map((link) => link.getAttribute("href") ?? "");
   }
 
-  it("keep the campaign between its four pages, and only there", () => {
+  it("keep the campaign between its five pages, and only there", () => {
     openSidebar(`/acme/settings/signals?campaign=${SECOND.id}`);
 
     expect(links().filter((href) => href.includes("?"))).toEqual(
-      ["goals", "targeting", "signals", "keywords"].map(
+      ["goals", "messages", "targeting", "signals", "keywords"].map(
         (section) => `/acme/settings/${section}?campaign=${SECOND.id}`,
       ),
     );
@@ -288,6 +315,13 @@ describe("a change of the chosen campaign", () => {
       () => chooseRadio("Start conversations"),
       { campaignGoal: "conversations" },
     ],
+    ["the tone", GoalsPage, () => chooseRadio("Professional"), { tone: "professional" }],
+    [
+      "the pain points",
+      GoalsPage,
+      () => click(buttonNamed("Remove pain point 1")),
+      { painPoints: [] },
+    ],
   ])("saves %s to it alone", async (_case, page, change, changes) => {
     const api = await open(page, { chosen: SECOND.id });
 
@@ -312,17 +346,18 @@ describe("a change of the chosen campaign", () => {
     expect(api.campaign(SECOND.id)?.targetTitles).toEqual(["Nurse", "Surgeon"]);
   });
 
-  it("is saved next to one of the company at the same moment, and both are kept", async () => {
-    const api = await open(GoalsPage, { chosen: SECOND.id, saveMs: SLOW_MS });
+  it("is kept next to another one that is still being saved", async () => {
+    const api = await open(GoalsPage, { chosen: SECOND.id, saveMs: autosaveWait.choice });
 
     chooseRadio("Start conversations");
     chooseRadio("Professional");
-    await wait(autosaveWait.choice);
-    expect(api.names()).toEqual(["PATCH campaign", "PATCH product"]);
-    await wait(SLOW_MS);
+    await wait(3 * autosaveWait.choice);
 
-    expect(api.campaign(SECOND.id)?.campaignGoal).toBe("conversations");
-    expect(api.stored()).toEqual({ ...PRODUCT, tone: "professional" });
+    expect(api.campaign(SECOND.id)).toMatchObject({
+      campaignGoal: "conversations",
+      tone: "professional",
+    });
+    expect(api.stored()).toEqual(PRODUCT);
   });
 });
 
@@ -439,25 +474,105 @@ describe("the ideal customer", () => {
 });
 
 describe("Goals", () => {
-  it("stays in two sections with one campaign", async () => {
-    await open(GoalsPage, { campaigns: [] });
+  it.each([
+    ["one campaign", []],
+    ["several", [SECOND]],
+  ])("has the same two sections with %s", async (_case, campaigns) => {
+    await open(GoalsPage, { campaigns });
 
     expect(sectionTitles()).toEqual(["Messages", "Pain points"]);
-    expect(pageText()).not.toContain(SAME_FOR_ALL);
-  });
-
-  it("sets the goal apart with several, and says what they share", async () => {
-    await open(GoalsPage);
-    const [goal, ...shared] = [...document.querySelectorAll("section")];
-
-    expect(sectionTitles()).toEqual(["Campaign goal", "Messages", "Pain points"]);
-    expect(goal?.textContent).not.toContain(SAME_FOR_ALL);
-    expect(shared.every(({ textContent }) => textContent.includes(SAME_FOR_ALL))).toBe(true);
   });
 });
 
+describe("Messages", () => {
+  it("shows nothing of the campaign it came from, also while the other one loads", async () => {
+    await open(MessagesPage, {
+      answers: {
+        "GET messages": async (body, search) => {
+          await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+          return storedStyle(body, search);
+        },
+        "POST preview": (_body, search) =>
+          Promise.resolve({
+            checkedLeads: 1,
+            choices: [],
+            lead: {
+              id: FIRST.id,
+              isDisclosureAdded: false,
+              messages: [
+                {
+                  channel: "reply",
+                  sendTo: null,
+                  sent: false,
+                  subject: null,
+                  text: `Example of ${search.get("campaign") ?? ""}`,
+                },
+              ],
+              templateIssue: null,
+            },
+            missing: [],
+            reachedLeads: 1,
+            tooLongLeads: 0,
+          }),
+      },
+    });
+    await wait(time.ONE_SECOND);
+    expect(document.querySelector("textarea")?.value).toBe(STYLE.text);
+    expect(pageText()).toContain(`Example of ${FIRST.id}`);
+    expect(document.querySelector('[aria-label="About Messages"]')).not.toBeNull();
+
+    await pick("Clinics");
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(pageText()).not.toContain("Example of");
+    expect(document.querySelector('[aria-label="About Messages"]')).toBeNull();
+
+    await wait(SLOW_MS + 1);
+    expect(document.querySelector("textarea")?.value).toBe(SECOND_STYLE.text);
+    expect(pageText()).not.toContain(`Example of ${FIRST.id}`);
+    await wait(time.ONE_SECOND);
+    expect(pageText()).toContain(`Example of ${SECOND.id}`);
+  });
+
+  it("saves to the campaign it was written for, and leads back there when it can't", async () => {
+    const saved: (string | null)[] = [];
+    await open(MessagesPage, {
+      answers: {
+        "PUT messages": async (_body, search) => {
+          saved.push(search.get("campaign"));
+          await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+          return refusal("No");
+        },
+      },
+      chosen: SECOND.id,
+    });
+    chooseRadio("AI-powered icebreaker");
+
+    await pick("Studios");
+    await wait(SLOW_MS);
+
+    expect(saved).toEqual([SECOND.id]);
+    expect(document.querySelector("textarea")?.value).toBe(STYLE.text);
+    expect(toastError.mock.calls.map(([text, { id }]) => [text, id])).toEqual([
+      [
+        "Your last change on Messages wasn't saved.",
+        `/acme/settings/messages?campaign=${SECOND.id}`,
+      ],
+    ]);
+  });
+
+  it.each(["paused", "starting"] as const)(
+    "doesn't say that its campaign is %s, because messages go on",
+    async (state) => {
+      await open(MessagesPage, { campaigns: [{ ...SECOND, state }], chosen: SECOND.id });
+
+      expect(document.querySelector("textarea")?.value).toBe(SECOND_STYLE.text);
+      expect(pageText()).not.toMatch(/This campaign is|The search starts/);
+    },
+  );
+});
+
 describe("a paused campaign", () => {
-  it.each(PAGES)("says so on %s, and an active one doesn't", async (_name, page) => {
+  it.each(SEARCH_PAGES)("says so on %s, and an active one doesn't", async (_name, page) => {
     await open(page, { campaigns: [PAUSED], chosen: SECOND.id });
     expect(pageText()).toContain(PAUSED_NOTE);
 
@@ -512,7 +627,7 @@ describe("a campaign that is new", () => {
   const CHOSEN = "Huglead chose these from your profile.";
   const PANEL = "Choose who Huglead looks for";
 
-  it.each(PAGES)("says on %s when it starts, until it does", async (_name, page) => {
+  it.each(SEARCH_PAGES)("says on %s when it starts, until it does", async (_name, page) => {
     await open(page, { campaigns: [STARTING], chosen: SECOND.id });
     expect(pageText()).toContain(STARTS);
     expect(pageText().includes(CHOSEN)).toBe(page === TargetingPage || page === KeywordsPage);

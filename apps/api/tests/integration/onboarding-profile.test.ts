@@ -443,7 +443,7 @@ describe("POST /api/organizations/{organizationId}/product/analysis (integration
     await deliverBuildJobs();
 
     const product = await stored();
-    const templates = await repositories.messageTemplate.listByProductId(product?.id ?? "");
+    const templates = await repositories.messageTemplate.listByCampaignId(product?.id ?? "");
     expect(templates).toHaveLength(3);
     expect(templates[0]).toMatchObject({ text: "{signal} is why we built Other. Try it?" });
   });

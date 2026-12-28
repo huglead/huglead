@@ -1,4 +1,4 @@
-import { BuyingEvent } from "@huglead/storage-values";
+import { BuyingEvent, MessageMode } from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import fc from "fast-check";
 import assert from "node:assert/strict";
@@ -31,12 +31,16 @@ const settings = fc.record({
   exclusions: stringList,
   keywords: stringList,
   keywordSuggestions: stringList,
+  messageMode: fc.constantFrom(...Object.values(MessageMode)),
+  painPoints: stringList,
   targetTitles: stringList,
   targetIndustries: stringList,
   targetLocations: stringList,
   targetCompanyTypes: stringList,
   targetCompanySizes: stringList,
+  tone: fc.option(fc.string({ unit: "binary", maxLength: 30 }), { nil: null }),
   trackedEvents: fc.option(fc.subarray(Object.values(BuyingEvent)), { freq: 1, nil: null }),
+  voice: fc.string({ unit: "binary", maxLength: 30 }),
 });
 
 const renamed = fc
@@ -95,13 +99,17 @@ describe("the first campaign of a product on D1", () => {
         exclusions: [],
         keywords: [],
         keywordSuggestions: [],
+        messageMode: "ai",
+        painPoints: [],
         targetCompanySizes: [],
         targetCompanyTypes: [],
         targetIndustries: [],
         targetLocations: [],
         targetTitles: [],
+        tone: null,
         trackedEvents: null,
         version: 0,
+        voice: "",
         createdAt,
         updatedAt,
       },
@@ -504,11 +512,16 @@ describe("changing a campaign on D1", () => {
         return campaigns()[writer](await readCampaign(), data, { product });
       };
 
-      await write({ icp: undefined, keywordSuggestions: ["unpaid work"], status: "active" });
+      await write({
+        icp: undefined,
+        keywordSuggestions: ["unpaid work"],
+        messageMode: "template",
+        status: "active",
+      });
       await expect(readCampaign()).resolves.toMatchObject({ version: 0 });
 
-      await write({ keywords: ["late invoices"] });
-      await write({ campaignGoal: null, keywordSuggestions: [] });
+      await write({ painPoints: ["late invoices"] });
+      await write({ keywordSuggestions: [], tone: null });
       await expect(readCampaign()).resolves.toMatchObject({ version: 2 });
     },
   );
@@ -526,6 +539,18 @@ describe("changing a campaign on D1", () => {
     ).resolves.toBeNull();
 
     await expect(readCampaign()).resolves.toMatchObject({ icp: "First" });
+  });
+});
+
+describe("CampaignRepository.saveMessageMode on D1", () => {
+  it("saves the choice of one campaign and touches nothing else", async () => {
+    await seedSecondCampaign("c_2");
+    const [first, second] = [await readCampaign(), await readCampaign("c_2")];
+
+    await campaigns().saveMessageMode("c_2", "template");
+
+    await expect(readCampaign("c_2")).resolves.toEqual({ ...second, messageMode: "template" });
+    await expect(readCampaign()).resolves.toEqual(first);
   });
 });
 
@@ -641,9 +666,16 @@ describe("places for campaigns on D1", () => {
     return d1.client.campaign.count({ where: { productId: "p_1", ...where } });
   }
 
-  it("creates a campaign with its settings and with the goal and signals of the first one", async () => {
+  it("creates a campaign with its settings, and with the goal, signals, mode, tone, voice and pain points of the first one", async () => {
     await setUp();
-    const inherited = { campaignGoal: "Book a call", trackedEvents: [BuyingEvent.funding] };
+    const inherited = {
+      campaignGoal: "Book a call",
+      messageMode: MessageMode.template,
+      painPoints: ["phones ring all day"],
+      tone: "direct",
+      trackedEvents: [BuyingEvent.funding],
+      voice: "Short",
+    };
     await d1.client.campaign.update({ where: { id: "p_1" }, data: inherited });
 
     const created = await campaigns().createIfRoom("p_1", NEW, ROOM);

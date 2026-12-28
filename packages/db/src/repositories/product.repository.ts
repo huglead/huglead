@@ -1,4 +1,4 @@
-import type { MessageMode, OwnAccounts, ProductCompetitor } from "@huglead/storage-values";
+import type { OwnAccounts, ProductCompetitor } from "@huglead/storage-values";
 import { OwnAccountsSchema, ProductCompetitorSchema, ProductStatus } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
@@ -11,11 +11,17 @@ import {
 import { payingSearchingOrganization } from "./live-subscriber.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
 
-export const unusedColumns = { exclusions: true } as const satisfies Prisma.ProductOmit;
+export const unusedColumns = {
+  exclusions: true,
+  messageMode: true,
+  painPoints: true,
+  tone: true,
+  voice: true,
+} as const satisfies Prisma.ProductOmit;
 
 type ProductRow = Prisma.ProductGetPayload<{ omit: typeof unusedColumns }>;
 
-const stringListColumns = ["painPoints", "keyFeatures", "socialProof"] as const;
+const stringListColumns = ["keyFeatures", "socialProof"] as const;
 
 type StringListColumn = (typeof stringListColumns)[number];
 
@@ -40,7 +46,6 @@ export type ProductUpdate = Omit<
 type ProductLock = RowLock & { campaignId?: never };
 
 const columnsOutsideVersion: ReadonlySet<string> = new Set<keyof ProductUpdate>([
-  "messageMode",
   "onboardingStep",
   "previewEndsAt",
   "status",
@@ -65,7 +70,6 @@ export function toProduct(row: ProductRow): Product {
   return {
     ...row,
     competitors: decodeCompetitors(row.competitors),
-    painPoints: decodeListColumn("painPoints", row.painPoints),
     keyFeatures: decodeListColumn("keyFeatures", row.keyFeatures),
     socialProof: decodeListColumn("socialProof", row.socialProof),
     ownAccounts: decodeOwnAccounts(row.ownAccounts),
@@ -172,11 +176,11 @@ export class ProductRepository {
     const now = new Date();
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "product" (
-        "id", "organizationId", "url", "name", "description", "competitors", "painPoints",
-        "status", "onboardingStep", "createdAt", "updatedAt"
+        "id", "organizationId", "url", "name", "description", "competitors", "status",
+        "onboardingStep", "createdAt", "updatedAt"
       )
-      SELECT ${id}, ${organizationId}, ${url}, ${name}, ${description ?? null}, '[]', '[]',
-        ${status}, ${onboardingStep ?? null}, ${now}, ${now}
+      SELECT ${id}, ${organizationId}, ${url}, ${name}, ${description ?? null}, '[]', ${status},
+        ${onboardingStep ?? null}, ${now}, ${now}
       WHERE NOT EXISTS (SELECT 1 FROM "product" WHERE "organizationId" = ${organizationId})
       ON CONFLICT DO NOTHING
     `);
@@ -264,16 +268,6 @@ export class ProductRepository {
     `);
 
     return saved > 0;
-  }
-
-  public async saveMessageMode(
-    id: string,
-    messageMode: MessageMode,
-    tx: ProductRepositoryParams = this.prisma,
-  ): Promise<void> {
-    await tx.$executeRaw(Prisma.sql`
-      UPDATE "product" SET "messageMode" = ${messageMode} WHERE "id" = ${id}
-    `);
   }
 
   public async updateIfUnchanged(

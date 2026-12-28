@@ -1,4 +1,4 @@
-import { MessageChannel, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, MessageChannel, repositories } from "@huglead/db";
 import { containsLink } from "@huglead/shared/utils";
 import { placeholderPattern } from "../drafting/constants.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
@@ -65,12 +65,17 @@ export function templateOrDefault(
 }
 
 export async function createTemplates(
-  { id: productId, organizationId }: Product,
+  {
+    campaignId,
+    id: productId,
+    organizationId,
+  }: Pick<CampaignProduct, "campaignId" | "id" | "organizationId">,
   drafts?: Record<MessageChannel, TemplateDraft>,
 ): Promise<void> {
   await repositories.messageTemplate.createMissing(
     Object.values(MessageChannel).map((channel) => ({
       ...templateOrDefault(channel, drafts?.[channel]),
+      campaignId,
       channel,
       productId,
       organizationId,

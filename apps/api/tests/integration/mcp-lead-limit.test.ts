@@ -9,7 +9,7 @@ import { env } from "../../src/env.js";
 import { callTool } from "../../src/mcp/call-tool.js";
 import type { McpCaller } from "../../src/mcp/setup/setup-call.js";
 import { setupTools } from "../../src/mcp/setup/setup-tools.js";
-import { addCampaign, type ProductData } from "../helpers/campaign-product.js";
+import { addCampaign, type ProductData, storedProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads } from "../helpers/engine-leads.js";
 import { resetEngine } from "../helpers/engine-source.js";
@@ -185,9 +185,7 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
         /could not be done.*Everything else in this call was done\. The beta's 500 leads are used up/u,
       ),
     });
-    await expect(repositories.product.findById(product.id)).resolves.toMatchObject({
-      voice: "Calm",
-    });
+    await expect(storedProduct(product.id)).resolves.toMatchObject({ voice: "Calm" });
   });
 
   it.each(["building", "needs_description"] as const)(
@@ -238,7 +236,7 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
         ["get_product", { campaign_id }],
         ["list_leads", {}],
         ["list_leads", { campaign_id }],
-        ["update_product", { voice: "Calm" }],
+        ["update_product", { offer: "Collects money" }],
         ["update_product", { campaign_id, ideal_customer: "Vets" }],
         ["update_tracking", { campaign_id, add_phrases: ["vet billing"] }],
         ["create_campaign", { name: "Farms", ideal_customer: "Farmers" }],

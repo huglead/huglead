@@ -7,7 +7,7 @@ model Product {
   industry       String?
   offer          String        @default("")
   competitors    Json
-  painPoints     Json
+  painPoints     Json          @default("[]")
   exclusions     Json          @default("[]")
   keyFeatures    Json          @default("[]")
   socialProof    Json          @default("[]")

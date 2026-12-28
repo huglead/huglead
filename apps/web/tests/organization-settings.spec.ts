@@ -745,9 +745,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await sidebarLink(page, "Goals").click();
         await expect(pageHeading("Goals")).toBeVisible();
         await expect(picker).toHaveText(/^Clinics/u);
-        await expect(
-          main.getByRole("heading", { name: "Campaign goal", exact: true }),
-        ).toBeVisible();
+        await expect(main.getByRole("heading", { name: "Messages", exact: true })).toBeVisible();
       });
 
       await test.step("the owner finds both after a reload and on the way back", async () => {

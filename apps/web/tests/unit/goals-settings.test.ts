@@ -42,7 +42,7 @@ const PRODUCT = productFixture({
 type Answer = typeof storeChanges;
 
 function openGoals(product: ProductDto = PRODUCT, answer: Answer = storeChanges) {
-  return openSettingsPage(GoalsPage, product, { answers: { "PATCH product": answer } });
+  return openSettingsPage(GoalsPage, product, { answers: { "PATCH campaign": answer } });
 }
 
 function pageText(): string {

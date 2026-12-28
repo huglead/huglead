@@ -1842,7 +1842,7 @@ describe("changes that meet a run (integration)", () => {
     async ({ isSentAgain, runsWanted }) => {
       const { version } = await seedWatched();
       whileNextCampaignIsChanged(async () =>
-        repositories.product.update(productId, { voice: "Calm" }),
+        repositories.product.update(productId, { industry: "Software" }),
       );
 
       const refused = await send(ADDED, "owner", version);

@@ -513,9 +513,9 @@ describe("list_leads on D1 (integration)", () => {
     const ready = await seedLead(product, { lead: READY });
     await seedLead(product, { lead: { ...READY, status: "contacted" } });
     await repositories.messageTemplate.updateIfVersion({
+      campaignId: product.campaignId,
       channel: "reply",
       instructions: "",
-      productId: product.id,
       text: "{signal}? {offer}.",
       version: 1,
     });

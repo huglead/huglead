@@ -10,12 +10,16 @@ type CampaignSettings = Pick<
   | "icp"
   | "keywords"
   | "keywordSuggestions"
+  | "messageMode"
+  | "painPoints"
   | "targetCompanySizes"
   | "targetCompanyTypes"
   | "targetIndustries"
   | "targetLocations"
   | "targetTitles"
+  | "tone"
   | "trackedEvents"
+  | "voice"
 >;
 
 export type ProductData = CampaignSettings &
@@ -27,12 +31,16 @@ function splitColumns<T extends CampaignSettings>({
   icp,
   keywords,
   keywordSuggestions,
+  messageMode,
+  painPoints,
   targetCompanySizes,
   targetCompanyTypes,
   targetIndustries,
   targetLocations,
   targetTitles,
+  tone,
   trackedEvents,
+  voice,
   ...facts
 }: T) {
   return {
@@ -43,12 +51,16 @@ function splitColumns<T extends CampaignSettings>({
       icp,
       keywords,
       keywordSuggestions,
+      messageMode,
+      painPoints,
       targetCompanySizes,
       targetCompanyTypes,
       targetIndustries,
       targetLocations,
       targetTitles,
+      tone,
       trackedEvents,
+      voice,
     },
   };
 }

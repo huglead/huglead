@@ -528,7 +528,14 @@ describe("what the founder sees and can do while setup is delayed (integration)"
     });
     const ownText = "Hi {first_name}, do clients pay you late?";
     await prisma.messageTemplate.create({
-      data: { channel: "direct", fixedText: ownText, organizationId, productId: id, text: "Hi" },
+      data: {
+        campaignId: id,
+        channel: "direct",
+        fixedText: ownText,
+        organizationId,
+        productId: id,
+        text: "Hi",
+      },
     });
     answerScrape(acmePage);
     answerBrands({});

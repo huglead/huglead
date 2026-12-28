@@ -186,7 +186,6 @@ describe("PUT /api/e2e/organizations/:organizationId/leads (integration)", () =>
         competitors: [],
         name: "Acme",
         organizationId,
-        painPoints: [],
         status: "building",
       },
     });

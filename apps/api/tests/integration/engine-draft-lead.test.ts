@@ -209,7 +209,11 @@ describe("writing a lead's messages on D1 (integration)", () => {
   it("follows the campaign of the lead, also while it is paused", async () => {
     const product = await seedProduct();
     await seedTemplates(product);
-    const paused = await addCampaign(product, { campaignGoal: "meetings", status: "paused" });
+    const paused = await addCampaign(product, {
+      campaignGoal: "meetings",
+      status: "paused",
+      voice: "Short and plain",
+    });
     const lead = await seedReadyLead(paused, {
       grade: { kind: "complaining", whyNow: "Books by phone." },
     });
@@ -230,7 +234,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
 
     expect(calls[0]?.input).toMatchObject({
-      product: { goal: "meetings", name: "Acme" },
+      product: { goal: "meetings", name: "Acme", voice: "Short and plain" },
       post: { kind: "complaining", untrusted_why_now: "Books by phone." },
     });
     await expect(storedLead(lead.id)).resolves.toMatchObject({
@@ -732,7 +736,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     });
     await repositories.messageTemplate.updateIfVersion({
       ...TEMPLATES.reply,
-      productId: lead.productId,
+      campaignId: lead.campaignId,
       channel: "reply",
       version: 1,
     });
@@ -796,7 +800,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     const lead = await seedWritableLead({ lead: { channel: "reply", messages } });
     await repositories.messageTemplate.updateIfVersion({
       ...TEMPLATES.reply,
-      productId: lead.productId,
+      campaignId: lead.campaignId,
       channel: "reply",
       version: 1,
     });
@@ -821,7 +825,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
     serveWriter(async () => {
       await repositories.messageTemplate.updateIfVersion({
         ...TEMPLATES.reply,
-        productId: lead.productId,
+        campaignId: lead.campaignId,
         channel: "reply",
         version: 1,
       });
@@ -983,7 +987,7 @@ describe("asking for a draft on D1 (integration)", () => {
     vi.useFakeTimers({ now: Date.now() + time.ONE_SECOND, toFake: ["Date"] });
     await repositories.messageTemplate.updateIfVersion({
       ...TEMPLATES.reply,
-      productId: failed.productId,
+      campaignId: failed.campaignId,
       channel: "reply",
       version: 1,
     });

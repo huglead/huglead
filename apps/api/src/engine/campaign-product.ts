@@ -34,12 +34,16 @@ function splitSettings<T extends Partial<CampaignSettings>>({
   icp,
   keywords,
   keywordSuggestions,
+  messageMode,
+  painPoints,
   targetCompanySizes,
   targetCompanyTypes,
   targetIndustries,
   targetLocations,
   targetTitles,
+  tone,
   trackedEvents,
+  voice,
   ...facts
 }: T) {
   return {
@@ -50,12 +54,16 @@ function splitSettings<T extends Partial<CampaignSettings>>({
       icp,
       keywords,
       keywordSuggestions,
+      messageMode,
+      painPoints,
       targetCompanySizes,
       targetCompanyTypes,
       targetIndustries,
       targetLocations,
       targetTitles,
+      tone,
       trackedEvents,
+      voice,
     } satisfies Record<keyof CampaignSettings, unknown>,
   };
 }
@@ -102,6 +110,13 @@ export function firstCampaignOf(campaigns: readonly CampaignProduct[]): Campaign
   return campaigns.find(({ campaignId, id }) => campaignId === id) ?? null;
 }
 
+export function campaignWithId(
+  campaigns: readonly CampaignProduct[],
+  id: string | undefined,
+): CampaignProduct | null {
+  return campaigns.find(({ campaignId }) => campaignId === id) ?? null;
+}
+
 export async function findFirstCampaignProduct(
   organizationId: string,
 ): Promise<CampaignProduct | null> {
@@ -138,11 +153,14 @@ export async function otherCampaignsOf({
   return products.filter((other) => other.campaignId !== campaignId);
 }
 
+export async function isOnlyCampaign(product: CampaignProduct): Promise<boolean> {
+  return (await otherCampaignsOf(product)).length === 0;
+}
+
 export async function unwrittenCustomer(
   product: CampaignProduct,
 ): Promise<Partial<Pick<CampaignProduct, "icp" | "offer">>> {
-  const isShared = (await otherCampaignsOf(product)).length > 0;
-  return { offer: "", ...(isShared ? {} : { icp: "" }) };
+  return { offer: "", ...((await isOnlyCampaign(product)) ? { icp: "" } : {}) };
 }
 
 function seenRows(

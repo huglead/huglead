@@ -46,7 +46,6 @@ const ownAccounts: fc.Arbitrary<OwnAccounts> = fc.record({
 const jsonColumns = fc.record({
   ownAccounts,
   competitors: fc.array(competitor, { maxLength: 4 }),
-  painPoints: stringList,
   keyFeatures: stringList,
   socialProof: stringList,
 });
@@ -149,7 +148,6 @@ describe("ProductRepository on D1", () => {
 
   it.each([
     ["competitors", [{ name: "Rival" }]],
-    ["painPoints", "slow"],
     ["keyFeatures", [1]],
     ["socialProof", [null]],
     ["ownAccounts", { companyXHandle: "not a handle" }],
@@ -162,7 +160,7 @@ describe("ProductRepository on D1", () => {
 
   it("refuses a column it could not read back, before anything is stored", async () => {
     await seedOrganization(d1.client, "t_1");
-    const product = await seedProduct(d1.client, "p_1", "t_1", { painPoints: ["slow"] });
+    const product = await seedProduct(d1.client, "p_1", "t_1", { keyFeatures: ["reminders"] });
     const malformed = [{ ...RIVAL, linkedinUrl: "linkedin.com/company/rival" }];
 
     await expect(
@@ -182,7 +180,6 @@ describe("ProductRepository on D1", () => {
       status: "building",
       offer: "",
       competitors: [],
-      painPoints: [],
     });
 
     await expect(create({ name: "Other", description: "Other" })).resolves.toBe(false);
@@ -272,14 +269,14 @@ describe("ProductRepository on D1", () => {
   it("leaves the lists alone when an update does not name them", async () => {
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1", {
-      painPoints: ["slow"],
       keyFeatures: ["reminders"],
+      socialProof: ["40 studios"],
     });
 
     await expect(products().update("p_1", { name: "Renamed" })).resolves.toMatchObject({
       name: "Renamed",
-      painPoints: ["slow"],
       keyFeatures: ["reminders"],
+      socialProof: ["40 studios"],
     });
   });
 
@@ -318,7 +315,7 @@ describe("the version of a product on D1", () => {
       const write = writers[writer];
       const { version } = await readProduct("p_1");
 
-      await write({ messageMode: "template", name: undefined, status: "ready" });
+      await write({ name: undefined, onboardingStep: "profile", status: "ready" });
       await expect(readProduct("p_1")).resolves.toMatchObject({ version });
 
       await write({ competitors: [RIVAL] });
@@ -352,30 +349,18 @@ describe("ProductRepository.saveProgress on D1", () => {
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1", { status: "building" });
     const read = await readProduct("p_1");
-    const pains = { painPoints: ["Late payers"] };
+    const features = { keyFeatures: ["Reminders"] };
     const rivals = { competitors: [RIVAL] };
 
-    await products().saveProgress(read, pains);
-    const progressed = { ...read, ...pains, ...rivals, version: read.version + 2 };
+    await products().saveProgress(read, features);
+    const progressed = { ...read, ...features, ...rivals, version: read.version + 2 };
     await expect(products().saveProgress(read, rivals)).resolves.toEqual(progressed);
     await expect(products().findById("p_1")).resolves.toEqual(progressed);
 
     const changed = await products().updateIfUnchanged(read, { status: "ready" });
-    expect(changed).toMatchObject({ ...pains, ...rivals, status: "ready" });
-    await expect(products().saveProgress(read, { painPoints: ["Late"] })).resolves.toBeNull();
+    expect(changed).toMatchObject({ ...features, ...rivals, status: "ready" });
+    await expect(products().saveProgress(read, { keyFeatures: ["Late"] })).resolves.toBeNull();
     await expect(products().findById("p_1")).resolves.toEqual(changed);
-  });
-});
-
-describe("ProductRepository.saveMessageMode on D1", () => {
-  it("saves the choice and touches nothing else", async () => {
-    await seedOrganization(d1.client, "t_1");
-    await seedProduct(d1.client, "p_1", "t_1");
-    const before = await readProduct("p_1");
-
-    await products().saveMessageMode("p_1", "template");
-
-    await expect(readProduct("p_1")).resolves.toEqual({ ...before, messageMode: "template" });
   });
 });
 

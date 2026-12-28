@@ -95,6 +95,7 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         canOpen: canOpenAfterOnboarding,
         href: routes.organizationMessages,
         id: "messages",
+        isPerCampaign: true,
         label: "Messages",
       },
       {

@@ -89,13 +89,13 @@ function withDatabase<T>(file: string, run: (db: DatabaseSync) => T): T {
   }
 }
 
-function migrationNames(): string[] {
+export function migrationNames(): string[] {
   return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(".sql"))
     .sort();
 }
 
-function applyMigrations(db: DatabaseSync, names: readonly string[]): void {
+export function applyMigrations(db: DatabaseSync, names: readonly string[]): void {
   for (const name of names) {
     db.exec(readFileSync(path.join(MIGRATIONS_DIR, name), "utf8"));
   }

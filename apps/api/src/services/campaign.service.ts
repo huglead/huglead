@@ -194,7 +194,7 @@ export class CampaignService {
       const updated = await saveCampaignChange(product, {
         changes,
         rename: await renameOf(product, name),
-        update: toCampaignSettings(changes),
+        update: toCampaignSettings(product, changes),
       });
 
       if (updated !== null) {

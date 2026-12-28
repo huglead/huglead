@@ -106,11 +106,12 @@ function isUnchanged(before: ChangeMarks, after: ChangeMarks): boolean {
 
 async function takeBack(before: CampaignProduct, after: CampaignProduct): Promise<void> {
   const { campaign, product } = before.rows;
-  const { competitors, description, offer, painPoints, status } = product;
+  const { competitors, description, offer, status } = product;
   const {
     exclusions,
     icp,
     keywords,
+    painPoints,
     targetCompanySizes,
     targetCompanyTypes,
     targetIndustries,
@@ -122,13 +123,14 @@ async function takeBack(before: CampaignProduct, after: CampaignProduct): Promis
   await updateCampaignProduct(after, {
     ...(isUnchanged(product, after.rows.product)
       ? {}
-      : { competitors, description, offer, painPoints, status }),
+      : { competitors, description, offer, status }),
     ...(isUnchanged(campaign, after.rows.campaign)
       ? {}
       : {
           exclusions,
           icp,
           keywords,
+          painPoints,
           targetCompanySizes,
           targetCompanyTypes,
           targetIndustries,

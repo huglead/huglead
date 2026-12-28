@@ -6,10 +6,14 @@ import { MessagesTitleInfo } from "../../src/components/organizations/messages/M
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { mount, unmountAll, wait } from "../support/dom";
 import { createProductApi, ORGANIZATION_ID } from "../support/product-api";
-import { productFixture } from "../support/product-fixture";
+import { campaignOf, productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+}));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const OWNED: OrganizationDto = {
@@ -32,10 +36,15 @@ const STYLE: MessageStyleDto = {
   unsentLeads: 144,
 };
 
+const PRODUCT = productFixture({ status: "ready" });
+const SECOND = campaignOf(PRODUCT, { id: "8c2f4f0a-6f4e-4f0f-9f55-3d2d0f5c9b10" });
+
 async function openTitle(organization: OrganizationDto) {
-  const api = createProductApi(productFixture({ status: "ready" }), {
-    "GET messages": () => Promise.resolve(STYLE),
-  });
+  const answers = {
+    "GET messages": (_body: unknown, search: URLSearchParams) =>
+      Promise.resolve(search.get("campaign") === SECOND.id ? { ...STYLE, unsentLeads: 7 } : STYLE),
+  };
+  const api = createProductApi(PRODUCT, answers, 0, [SECOND]);
   const title = createElement(ActiveOrganizationProvider, {
     children: createElement(MessagesTitleInfo),
     organization,
@@ -60,13 +69,19 @@ afterEach(() => {
 });
 
 describe("MessagesTitleInfo", () => {
-  it("says how many leads a change reaches right now", async () => {
+  it.each([
+    ["the first campaign", "", 144],
+    ["the campaign in the address", `?campaign=${SECOND.id}`, 7],
+  ])("says how many leads of %s a change reaches right now", async (_case, search, leads) => {
+    window.history.replaceState(null, "", `/acme/settings/messages${search}`);
     await openTitle(OWNED);
 
     act(() => icon()?.click());
     await wait(1);
 
-    expect(document.body.textContent).toContain("the message of 144 unsent leads right away");
+    expect(document.body.textContent).toContain(
+      `the message of ${String(leads)} unsent leads right away`,
+    );
   });
 
   it.each([

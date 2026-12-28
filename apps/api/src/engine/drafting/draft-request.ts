@@ -1,7 +1,8 @@
-import { type LeadWithContext, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, type LeadWithContext, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import type { LeadDraftState } from "@huglead/shared/dtos";
 import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
+import { findCampaignProduct } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import { isMonthlyCapReached } from "../monthly-cap.js";
 import { draftingConstants } from "./constants.js";
@@ -35,13 +36,13 @@ export function isDrafting(marks: DraftMarks): boolean {
 
 export async function dueDraftOf(
   lead: LeadWithContext,
-  product: Product | null,
+  product: CampaignProduct | null,
 ): Promise<DueDraft> {
   if (product === null || lead.status !== "ready") {
     return { state: null, tasks: [] };
   }
 
-  const templates = await repositories.messageTemplate.listByProductId(product.id);
+  const templates = await repositories.messageTemplate.listByCampaignId(product.campaignId);
   const tasks = messageTasks(lead, product, templates);
 
   if (tasks.length === 0) {
@@ -109,7 +110,7 @@ export async function requestDraft(
   lead: LeadWithContext,
   { isPreview = false, isRetry = false }: DraftRequestOptions = {},
 ): Promise<DraftStart> {
-  const product = await repositories.product.findById(lead.productId);
+  const product = await findCampaignProduct(lead.productId, lead.campaignId);
   const { state, tasks } = await dueDraftOf(lead, product);
 
   if (state === "drafting") {
@@ -126,7 +127,7 @@ export async function requestLeftOut({
   id,
 }: LeadWithContext): Promise<boolean> {
   const lead = await repositories.lead.findById(id);
-  const product = lead === null ? null : await repositories.product.findById(lead.productId);
+  const product = lead === null ? null : await findCampaignProduct(lead.productId, lead.campaignId);
 
   if (lead === null || (await dueDraftOf(lead, product)).tasks.length === 0) {
     return false;

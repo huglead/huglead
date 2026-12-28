@@ -107,7 +107,6 @@ function productInput(id: string, organizationId: string) {
     url: `https://${id.replaceAll("_", "-")}.example`,
     name: id,
     competitors: [],
-    painPoints: [],
     ownAccounts: NO_ACCOUNTS,
   };
 }
