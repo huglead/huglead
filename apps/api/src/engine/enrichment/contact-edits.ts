@@ -109,7 +109,7 @@ function isStillThem(
   before: TypedDetails,
   after: TypedDetails,
 ): boolean {
-  if (from === "company") {
+  if (from === "company" || from === "own_site") {
     return isWhoWasTyped(person, after);
   }
 

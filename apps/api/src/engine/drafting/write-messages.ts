@@ -229,6 +229,7 @@ async function askWriter(
         ],
         maxTokens: writerMaxTokens,
         reasoningEffort: "low",
+        reservedCostMicros: writerCallMaxCostMicros,
         timeoutMs: writerTimeoutMs,
       },
       recordUsage,

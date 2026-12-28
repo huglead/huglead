@@ -70,8 +70,10 @@ const { profileHash, removePerson } = await import("../../src/engine/person.js")
 const web = sessionClient(app, mockGetSession);
 const { contact, requestLifetimeMs, startsPerDay } = engineConstants.contactSearch;
 const EMAIL = "robin@orbit.example";
+const INBOX = "hello@orbit.example";
 const SITE = "https://orbit.example/";
 const KIM_URL = "https://linkedin.com/in/kim-comet";
+const KIM_ON_X = "https://x.com/kim_comet";
 const FORUM_URL = "https://forum.example/members/late_payer_7";
 const LINKS_THEIR_ACCOUNT = `<a href="${X_URL}">Me on X</a>`;
 const LINKS_THEIR_PROFILE = `<a href="https://www.linkedin.com/in/robin-orbit/">LinkedIn</a>`;
@@ -1004,6 +1006,58 @@ describe("taking somebody off, and removed people (integration)", () => {
     expect((await call("GET", lead, "")).status).toBe(httpStatus.NOT_FOUND);
     await expect(personAt(X_URL)).resolves.toBeNull();
     expect(requestedUrls()).toEqual([X_ACCOUNT_URL]);
+  });
+
+  it.each([
+    { link: "https://x.com/kim_comet", removed: KIM_ON_X, seed: WITH_SITE, who: "an X lead" },
+    { link: "https://x.com/@kim_comet", removed: KIM_ON_X, seed: WITH_SITE, who: "an X lead" },
+    {
+      link: "https://twitter.com/intent/follow?screen_name=kim_comet",
+      removed: KIM_ON_X,
+      seed: WITH_SITE,
+      who: "an X lead",
+    },
+    { link: KIM_URL, removed: KIM_URL, seed: WITH_SITE, who: "an X lead" },
+    {
+      link: "https://x.com/kim_comet",
+      removed: KIM_ON_X,
+      seed: FROM_FORUM,
+      typed: { ...NAME_AND_COMPANY, xUrl: X_URL },
+      who: "a web lead with a typed X profile",
+    },
+  ])("takes nothing for $who from a site that links $link, who was removed", async (known) => {
+    const { link, removed, seed, typed } = known;
+    const kim = `<a href="${link}">Kim</a>`;
+    answerXAccount({ name: "Robin Orbit", url: SITE });
+    answerProfiles();
+    answerHtml(SITE, `${LINKS_THEIR_ACCOUNT} ${LINKS_THEIR_PROFILE} ${kim} ${EMAIL} ${INBOX}`);
+    const lead = await seedLead(product, seed);
+    await prisma.lead.update({
+      data: { siteEmail: INBOX, siteUrl: SITE },
+      where: { id: lead.id },
+    });
+    await repositories.removedPerson.add(profileHash(removed));
+
+    await expect(search(lead, typed)).resolves.toMatchObject({
+      contact: { email: null, site: null },
+      profiles: { linkedin: null },
+    });
+    await expect(storedLead(lead.id)).resolves.toMatchObject({ siteEmail: null, siteUrl: null });
+    const person = await personAt(X_URL);
+    expect([person?.email ?? null, person?.linkedinUrl ?? null]).toEqual([null, null]);
+  });
+
+  it("takes nothing from a site with more profiles than can be checked", async () => {
+    const profiles = Array.from(
+      { length: 501 },
+      (_, index) => `<a href="https://x.com/kim_${String(index)}">Kim</a>`,
+    );
+    answerXAccount({ name: "Robin Orbit" });
+    answerHtml(SITE, `${LINKS_THEIR_ACCOUNT} ${EMAIL} ${INBOX} ${profiles.join("")}`);
+    const lead = await seedLead(product, WITH_SITE);
+
+    await expect(search(lead)).resolves.toMatchObject({ contact: { email: null, site: null } });
+    await expect(personAt(X_URL)).resolves.toMatchObject({ email: null });
   });
 
   it("shows nobody when the web finds a profile of somebody who asked to be removed", async () => {

@@ -742,6 +742,7 @@ describe("get_lead on D1 (integration)", () => {
         email: "robin@orbit.example",
         email_at: { kind: "unconfirmed", name: "orbit.example" },
         profiles: { linkedin: null, reddit: profileUrl, x: null },
+        site: null,
       },
       signals: [
         {

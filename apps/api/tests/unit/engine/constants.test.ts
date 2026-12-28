@@ -35,6 +35,17 @@ describe("engineConstants", () => {
     }
   });
 
+  it("pays at most $0.002 for the check of a Reddit lead and $0.50 for all of an organization in 30 days", () => {
+    const { check, steps } = engineConstants.redditLinks;
+
+    expect(check).toEqual({ monthlyMaxMicros: 500_000, operation: "lead.reddit_links" });
+    expect(
+      steps.question.maxCostMicros +
+        steps.account.maxCostMicros +
+        steps.accountQuestion.maxCostMicros,
+    ).toBe(2_000);
+  });
+
   it("gives up on every step before the search counts as lost", () => {
     const { requestLifetimeMs, steps } = engineConstants.contactSearch;
     const { account, email, web } = steps;

@@ -53,6 +53,21 @@ export const engineConstants = {
       web: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
     },
   },
+  redditLinks: {
+    check: { monthlyMaxMicros: 500_000, operation: "lead.reddit_links" },
+    questions: {
+      maxPrice: { completion: 0.3, prompt: 0.1 },
+      maxTokens: 900,
+      timeoutMs: time.THIRTY_SECONDS,
+    },
+    leadsPerTick: 10,
+    minAgeMs: time.ONE_HOUR,
+    steps: {
+      account: { maxCostMicros: 200, timeoutMs: time.TEN_SECONDS },
+      accountQuestion: { maxCostMicros: 580, maxTextBytes: 1_400 },
+      question: { maxCostMicros: 1_220, maxTextBytes: 7_000 },
+    },
+  },
   pictures: {
     maxBytes: 3 * 1024 * 1024,
     maxStoredBytes: 1024 * 1024,

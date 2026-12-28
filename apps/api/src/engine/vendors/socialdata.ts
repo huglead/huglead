@@ -1,6 +1,7 @@
 import { httpStatus, time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { env } from "../../env.js";
+import { XPictureSchema } from "../sources/x-post.js";
 import type { RecordUsage } from "../usage.js";
 import { OptionalTextSchema, reportedStatus, usableItems } from "./vendor-answer.js";
 import {
@@ -25,10 +26,21 @@ const XAccountSchema = z
   .object({
     description: OptionalTextSchema,
     name: OptionalTextSchema,
+    profile_image_url_https: XPictureSchema,
+    protected: z.boolean().catch(true),
     screen_name: z.string(),
     url: OptionalTextSchema,
   })
-  .transform(({ description, name, url }) => ({ bio: description, name, website: url }));
+  .transform(
+    ({
+      description,
+      name,
+      profile_image_url_https: avatarUrl,
+      protected: isProtected,
+      screen_name: handle,
+      url,
+    }) => ({ avatarUrl, bio: description, handle, isProtected, name, website: url }),
+  );
 
 export type XAccount = z.infer<typeof XAccountSchema>;
 

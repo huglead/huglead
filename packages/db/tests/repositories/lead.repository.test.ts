@@ -615,6 +615,104 @@ describe("LeadRepository.listIdsWithoutFacts on D1", () => {
   });
 });
 
+describe("LeadRepository and the links of Reddit leads on D1", () => {
+  const now = new Date("2026-03-01T12:00:00.000Z");
+  const minutesAgo = (minutes: number): Date => new Date(now.getTime() - minutes * 60_000);
+  const reddit = (name: string): string => `https://reddit.com/user/${name}`;
+  const list = async (limit = 20): Promise<string[]> =>
+    leads().listIdsWithUncheckedLinks({ createdBefore: minutesAgo(60), limit });
+
+  async function seedReddit(
+    id: string,
+    data: Partial<Prisma.LeadUncheckedCreateInput> = {},
+  ): Promise<void> {
+    await seedOwnLead(id, {
+      createdAt: minutesAgo(120),
+      personKey: reddit(id),
+      status: "ready",
+      ...data,
+    });
+  }
+
+  beforeEach(async () => {
+    await seedSubscription(d1.client, "t_1", { status: "active" });
+  });
+
+  it("lists open Reddit leads of paying organizations, the newest first", async () => {
+    const other = { organizationId: "t_2", productId: "p_2" };
+    await seedReddit("ready", { createdAt: minutesAgo(90) });
+    await seedReddit("contacted", { createdAt: minutesAgo(80), status: "contacted" });
+    await seedReddit("won", { createdAt: minutesAgo(40_000), status: "won" });
+    await seedReddit("new", { status: "new" });
+    await seedReddit("rejected", { status: "rejected" });
+    await seedReddit("hidden", { status: "hidden" });
+    await seedReddit("x", { personKey: "https://x.com/robin" });
+    await seedLead(d1.client, "unpaid", other, {
+      createdAt: minutesAgo(120),
+      personKey: reddit("robin"),
+      status: "ready",
+    });
+
+    await expect(list()).resolves.toEqual(["contacted", "ready", "won"]);
+    await expect(list(1)).resolves.toEqual(["contacted"]);
+  });
+
+  it("waits for the profile of a new lead, but not longer than an hour", async () => {
+    await seedPerson(d1.client, "read", { enrichedAt: now, profileUrl: reddit("read") });
+    await seedPerson(d1.client, "waiting", { profileUrl: reddit("waiting") });
+    const fresh = { createdAt: minutesAgo(10) };
+    await seedReddit("read", { ...fresh, personId: "read" });
+    await seedReddit("waiting", { ...fresh, personId: "waiting" });
+    await seedReddit("unknown", fresh);
+    await seedReddit("late", { createdAt: minutesAgo(61), personId: "waiting" });
+
+    await expect(list()).resolves.toEqual(["read", "late"]);
+  });
+
+  it("leaves out and never takes a lead with typed details, a found person or an earlier check", async () => {
+    await seedPerson(d1.client, "found");
+    const settled: Array<Partial<Prisma.LeadUncheckedCreateInput>> = [
+      { contactPersonId: "found" },
+      { editedCompany: "Acme" },
+      { editedEmail: "robin@acme.example" },
+      { editedLinkedinUrl: "https://linkedin.com/in/robin" },
+      { editedName: "Robin" },
+      { editedPosition: "CEO" },
+      { editedXUrl: "https://x.com/robin" },
+      { linksCheckedAt: minutesAgo(5) },
+      { status: "rejected" },
+    ];
+
+    for (const [index, data] of settled.entries()) {
+      await seedReddit(`settled_${index}`, data);
+      await expect(leads().takeLinksCheck(`settled_${index}`, now)).resolves.toBe(false);
+    }
+
+    await expect(list()).resolves.toEqual([]);
+  });
+
+  it("takes each lead for one check only", async () => {
+    await seedReddit("open");
+
+    const taken = await Promise.all([
+      leads().takeLinksCheck("open", now),
+      leads().takeLinksCheck("open", now),
+    ]);
+
+    expect(taken.toSorted()).toEqual([false, true]);
+    await expect(leads().findById("open")).resolves.toMatchObject({ linksCheckedAt: now });
+    await expect(list()).resolves.toEqual([]);
+    await expect(leads().takeLinksCheck("unknown", now)).resolves.toBe(false);
+  });
+
+  it("reads only the Reddit leads, not every lead", async () => {
+    const plans = await readPlans(d1, list);
+
+    expect(plans).toHaveLength(1);
+    expect(plans.flat().filter((step) => /^SCAN/.test(step))).toEqual([]);
+  });
+});
+
 describe("LeadRepository reads on D1", () => {
   it("lists a product's ready leads with their messages, best first", async () => {
     await seedPerson(d1.client, "ada", { name: "Ada Invented" });

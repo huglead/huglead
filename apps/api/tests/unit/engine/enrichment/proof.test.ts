@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   claims,
   isBareName,
+  isMakerOf,
   isTitledAfter,
   isWholeName,
   siteNameOf,
@@ -84,6 +85,39 @@ describe("isTitledAfter", () => {
     [null, false],
   ])("knows whose title %j is", (title, isTheirs) => {
     expect(isTitledAfter(title, ["Orbit"])).toBe(isTheirs);
+  });
+});
+
+describe("isMakerOf", () => {
+  it.each([
+    "Founder of Orbit",
+    "Co-founder & CEO at Orbit",
+    "Proud maker of Orbit",
+    "Late payers. Building Orbit",
+    "I'm the owner of Orbit",
+    "Engineer | Founder, Orbit",
+  ])("knows who calls it their own: %s", (bio) => {
+    expect(isMakerOf(bio, ["Orbit"])).toBe(true);
+  });
+
+  it.each([
+    "Software Engineer at Orbit",
+    "Account Executive at Orbit",
+    "CTO at Orbit",
+    "@Orbit",
+    "Founder, engineer at Orbit",
+    "Founder and engineer at Orbit",
+    "Founder working at Orbit",
+    "Not the founder of Orbit",
+    "I love the maker of Orbit",
+    "Ex founder of Orbit",
+    "Founder of Orbit Ads",
+    "Building on Orbit",
+    "Running Orbit campaigns",
+    "Working on Orbit",
+    null,
+  ])("knows who doesn't: %s", (bio) => {
+    expect(isMakerOf(bio, ["Orbit"])).toBe(false);
   });
 });
 

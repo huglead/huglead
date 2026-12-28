@@ -124,18 +124,29 @@ describe("readXAccount", () => {
       Response.json({
         description: "Building Orbit",
         name: "Robin Orbit",
-        screen_name: "robin_orbit",
+        profile_image_url_https: "https://pbs.twimg.com/profile_images/7/robin_normal.jpg",
+        protected: false,
+        screen_name: "Robin_Orbit",
         url: "https://t.co/orbit",
       }),
     );
 
     await expect(readAccount()).resolves.toEqual({
+      avatarUrl: "https://pbs.twimg.com/profile_images/7/robin_200x200.jpg",
       bio: "Building Orbit",
+      handle: "Robin_Orbit",
+      isProtected: false,
       name: "Robin Orbit",
       website: "https://t.co/orbit",
     });
     expect(requests[0]?.method).toBe("GET");
     expect(usage).toEqual([accountUsage]);
+  });
+
+  it.each([{ protected: true }, {}])("counts an account as protected for %o", async (answer) => {
+    answerFetch(ACCOUNT_URL, () => Response.json({ screen_name: "robin_orbit", ...answer }));
+
+    await expect(readAccount()).resolves.toMatchObject({ avatarUrl: null, isProtected: true });
   });
 
   it.each([

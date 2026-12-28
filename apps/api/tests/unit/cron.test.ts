@@ -22,6 +22,7 @@ const {
   mockReplaceRejectedSearches,
   mockRestartClocks,
   mockSendLeadsWithoutFacts,
+  mockSendLeadsWithUncheckedLinks,
   mockSendStuckLeads,
   mockOrganizationPlanBillingService,
 } = vi.hoisted(() => ({
@@ -41,6 +42,7 @@ const {
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
   mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
+  mockSendLeadsWithUncheckedLinks: vi.fn(async () => undefined),
   mockSendStuckLeads: vi.fn(async () => undefined),
   mockOrganizationPlanBillingService: { applyDuePendingChanges: vi.fn(async () => undefined) },
 }));
@@ -73,6 +75,9 @@ vi.mock("../../src/engine/replace-searches.js", () => ({
 }));
 vi.mock("../../src/engine/signals.js", () => ({ releaseOverdueGrades: mockReleaseOverdueGrades }));
 vi.mock("../../src/engine/stuck-leads.js", () => ({ sendStuckLeads: mockSendStuckLeads }));
+vi.mock("../../src/engine/unchecked-links.js", () => ({
+  sendLeadsWithUncheckedLinks: mockSendLeadsWithUncheckedLinks,
+}));
 
 vi.mock("../../src/lib/oauth-client-cleanup.js", () => ({
   deleteUnusedOauthClients: mockDeleteUnusedOauthClients,
@@ -111,7 +116,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, refreshes lead names and sends leads without facts or stuck ones again every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, refreshes lead names, sends leads without facts or stuck ones again and has the links of Reddit leads checked every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -121,6 +126,7 @@ describe("runCron", () => {
     expect(mockFinishPaidOnboardings).toHaveBeenCalledExactlyOnceWith();
     expect(mockRefreshStaleLeadKeys).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendLeadsWithoutFacts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockSendLeadsWithUncheckedLinks).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
     expect(mockCheckMonitors).not.toHaveBeenCalled();

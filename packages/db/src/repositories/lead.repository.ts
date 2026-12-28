@@ -75,8 +75,10 @@ export type LeadContactState = Pick<Lead, "id"> &
       | "contactRequestedAt"
       | "contactSearchedAt"
       | "editedCompany"
+      | "editedEmail"
       | "editedLinkedinUrl"
       | "editedName"
+      | "editedPosition"
       | "editedXUrl"
       | "personId"
     >
@@ -183,6 +185,11 @@ interface WithoutFactsInput {
   triedBefore: Date;
 }
 
+interface UncheckedLinksInput {
+  createdBefore: Date;
+  limit: number;
+}
+
 export type StuckLead = z.infer<typeof StuckLeadRowSchema>;
 
 export interface LeadWindow {
@@ -285,6 +292,17 @@ const companyKeySql = Prisma.sql`(
   l."personKey" GLOB 'company:*' OR (
     l."personKey" GLOB 'https://linkedin.com/*' AND l."personKey" NOT GLOB 'https://linkedin.com/in/*'
   )
+)`;
+
+const openStatuses = foundLeadStatuses.filter((status) => status !== "new");
+
+const hasUncheckedLinksSql = Prisma.sql`(
+  l."linksCheckedAt" IS NULL AND l."personKey" GLOB 'https://reddit.com/user/*'
+  AND l."status" IN (${Prisma.join(openStatuses)}) AND l."contactPersonId" IS NULL
+  AND coalesce(
+    l."editedCompany", l."editedEmail", l."editedLinkedinUrl", l."editedName", l."editedPosition",
+    l."editedXUrl"
+  ) IS NULL
 )`;
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
@@ -867,6 +885,36 @@ export class LeadRepository {
     `);
 
     return parseRawRows("listIdsWithoutFacts", IdRowSchema, rows).map(({ id }) => id);
+  }
+
+  public async listIdsWithUncheckedLinks(
+    { createdBefore, limit }: UncheckedLinksInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      JOIN "organization" o ON o."id" = l."organizationId" AND o."deletedAt" IS NULL
+      LEFT JOIN "person" p ON p."id" = l."personId"
+      WHERE ${hasUncheckedLinksSql} AND ${paysSql}
+        AND (p."enrichedAt" IS NOT NULL OR l."createdAt" < ${createdBefore})
+      ORDER BY l."createdAt" DESC, l."id"
+      LIMIT ${limit}
+    `);
+
+    return parseRawRows("listIdsWithUncheckedLinks", IdRowSchema, rows).map(({ id }) => id);
+  }
+
+  public async takeLinksCheck(
+    id: string,
+    now: Date,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const taken = await tx.$executeRaw(Prisma.sql`
+      UPDATE "lead" AS l SET "linksCheckedAt" = ${now}, "updatedAt" = ${now}
+      WHERE l."id" = ${id} AND ${hasUncheckedLinksSql}
+    `);
+
+    return taken > 0;
   }
 
   public async updateIfOutcomeUnchanged(

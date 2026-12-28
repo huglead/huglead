@@ -10,6 +10,7 @@ import {
   type FoundContact,
   foundContactOf,
   isAddressOf,
+  isFoundOnReddit,
 } from "./contact-clues.js";
 import { withoutPerson, withSearch } from "./contact-state.js";
 
@@ -32,8 +33,12 @@ export function siteAfter(
   before: LeadWithContext,
   after: LeadWithContext,
 ): Partial<Pick<Lead, "siteEmail" | "siteUrl">> {
-  const isSameAccount = shownPersonOf(before).xUrl === shownPersonOf(after).xUrl;
-  return isSameAccount ? {} : { siteEmail: null, siteUrl: null };
+  // On X the site belongs to the shown account. On Reddit the user named it, whoever is added by hand.
+  const isSameOwner = isFoundOnReddit(before)
+    ? before.contactFromSite === null || before.contactPersonId === after.contactPersonId
+    : shownPersonOf(before).xUrl === shownPersonOf(after).xUrl;
+
+  return isSameOwner ? {} : { siteEmail: null, siteUrl: null };
 }
 
 export function changeContact(
@@ -58,6 +63,7 @@ export function changeContact(
       ...own,
       ...draftsAfter(lead, changed),
       ...siteAfter(lead, changed),
+      contactFromSite: null,
       contactPersonId,
     },
     lead: changed,
@@ -84,7 +90,8 @@ export async function rejectContact(lead: LeadWithContext): Promise<void> {
 
   const { from, person } = found;
   const { contactRejected, contactSearches, editedLinkedinUrl, editedXUrl, id } = lead;
-  const isTheirProfile = from !== "company" || isAddressOf(person, editedLinkedinUrl);
+  const isFoundByClues = from === "added_details" || from === "name_and_company";
+  const isTheirProfile = isFoundByClues || isAddressOf(person, editedLinkedinUrl);
   const { data, lead: changed } = changeContact(lead, null, {
     editedLinkedinUrl: isTheirProfile ? null : editedLinkedinUrl,
     editedXUrl: isAddressOf(person, editedXUrl) ? null : editedXUrl,

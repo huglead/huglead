@@ -14,6 +14,7 @@ export interface ReadSite {
   emails: string[];
   links: string[];
   shown: ReadonlySet<string>;
+  texts: string[];
   title: string | null;
 }
 
@@ -119,6 +120,7 @@ export async function readSite(
     emails: [...new Set(pages.flatMap((page) => emailsOn(domain, page)))],
     links: [...new Set(pages.flatMap(webLinksOf))],
     shown: shownOn(pages, phrases),
+    texts: pages.map(({ text }) => text),
     title: home.title,
   };
 }

@@ -270,9 +270,13 @@ const LeadContactSchema = z.object({
     "Whose address the email is, null without one and for an email that somebody typed",
   ),
   foundFrom: z
-    .enum(["added_details", "company", "name_and_company"])
+    .enum(["added_details", "company", "name_and_company", "own_site"])
     .nullable()
-    .describe("Set for a person who was found by a search and can be taken off the lead again"),
+    .describe("Set for a person whom Huglead found and who can be taken off the lead again"),
+  foundThrough: z
+    .string()
+    .nullable()
+    .describe("With `own_site`: the site or product that the person calls their own"),
   isCompanyOnly: z.boolean().describe("Whether a search looks for someone at the company"),
   site: z
     .object({ email: z.string(), url: z.url() })

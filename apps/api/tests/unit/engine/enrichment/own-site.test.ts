@@ -3,7 +3,9 @@ import {
   generalInboxIn,
   isTheirSite,
   linkedInIn,
+  peopleOn,
   personalEmailIn,
+  siteEmailIn,
   type SiteOwner,
 } from "../../../../src/engine/enrichment/own-site.js";
 import type { ReadSite } from "../../../../src/engine/enrichment/site-reader.js";
@@ -19,7 +21,7 @@ const ROBIN: SiteOwner = {
 };
 
 function site(data: Partial<ReadSite> = {}): ReadSite {
-  return { emails: [], links: [], shown: new Set(), title: null, ...data };
+  return { emails: [], links: [], shown: new Set(), texts: [], title: null, ...data };
 }
 
 describe("isTheirSite", () => {
@@ -240,5 +242,46 @@ describe("linkedInIn", () => {
     expect(found([VEGA, `${VEGA}/`, "https://uk.linkedin.com/in/robin-vega-1a2b3c"])).toBe(VEGA);
     expect(found([VEGA, OTHER])).toBeNull();
     expect(found([VEGA, OTHER], {}, [OTHER])).toBe(VEGA);
+  });
+});
+
+describe("siteEmailIn", () => {
+  it.each([
+    { emails: ["kim@acme.example", "hello@acme.example"], is: "hello@acme.example" },
+    { emails: ["kim@acme.example"], is: "kim@acme.example" },
+    { emails: ["kim@acme.example", "jo@acme.example"], is: null },
+    { emails: [], is: null },
+  ])("is $is of $emails", ({ emails, is }) => {
+    expect(siteEmailIn(site({ emails }), null)).toBe(is);
+  });
+
+  it("is never the person's own email", () => {
+    const emails = ["robin@acme.example"];
+    expect(siteEmailIn(site({ emails }), "robin@acme.example")).toBeNull();
+  });
+});
+
+describe("peopleOn", () => {
+  it("lists each LinkedIn, X and Reddit profile once, also one known only by its id, and no company", () => {
+    const links = [
+      "https://www.linkedin.com/in/Robin-Vega/",
+      "https://de.linkedin.com/in/robin-vega",
+      "https://linkedin.com/in/ACoAAExampleKim",
+      "https://linkedin.com/company/acme",
+      "mailto:hello@acme.example",
+      "https://twitter.com/Robin_Orbit/status/1",
+      "https://twitter.com/intent/follow?screen_name=robin_orbit",
+      "https://x.com/@Robin_Orbit",
+      X,
+      "https://old.reddit.com/u/Kim_Comet",
+      "https://reddit.com/r/invoices",
+    ];
+
+    expect(peopleOn(site({ links }))).toEqual([
+      "https://linkedin.com/in/robin-vega",
+      "https://linkedin.com/in/ACoAAExampleKim",
+      X,
+      "https://reddit.com/user/kim_comet",
+    ]);
   });
 });

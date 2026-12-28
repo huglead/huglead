@@ -1,4 +1,10 @@
-import { canonicalProfileUrl, decodedUrl, isReadableLinkedIn } from "../person.js";
+import {
+  canonicalProfileUrl,
+  decodedUrl,
+  isPersonProfile,
+  isReadableLinkedIn,
+  isRedditPerson,
+} from "../person.js";
 import { plainTerms } from "./plain-terms.js";
 import {
   claims,
@@ -10,7 +16,7 @@ import {
   type KnownPerson,
   siteNameOf,
 } from "./proof.js";
-import type { ReadSite } from "./site-reader.js";
+import { type ReadSite, readSite } from "./site-reader.js";
 
 export interface SiteOwner extends KnownPerson {
   bio: string | null;
@@ -18,6 +24,8 @@ export interface SiteOwner extends KnownPerson {
   profileUrl: string;
 }
 
+// More people than this is a directory. It tells nothing about one of them, and each of them is a lookup.
+const MAX_PEOPLE = 500;
 const DIGITS = /\d+/g;
 const PROFILE_ID = /-(?=[a-z]*\d)[a-z\d]+$/i;
 
@@ -97,6 +105,13 @@ export function generalInboxIn({ emails }: ReadSite): string | null {
   return found[0]?.email ?? null;
 }
 
+export function siteEmailIn(site: ReadSite, personalEmail: string | null): string | null {
+  const [only = null, ...others] = site.emails;
+  const isOnlyAddress = others.length === 0 && personalEmail === null;
+
+  return generalInboxIn(site) ?? (isOnlyAddress ? only : null);
+}
+
 function isTheirProfile(profileUrl: string, owner: SiteOwner): boolean {
   const slug = profileUrl.slice(profileUrl.lastIndexOf("/") + 1);
   const shown = decodedUrl(slug).replace(PROFILE_ID, "");
@@ -118,4 +133,17 @@ export function linkedInIn(
   );
 
   return profile === undefined || others.length > 0 ? null : profile;
+}
+
+export function peopleOn({ links }: ReadSite): string[] {
+  const profiles = links.map(canonicalProfileUrl).filter((url) => url !== null);
+  return [...new Set(profiles.filter((url) => isPersonProfile(url) || isRedditPerson(url)))];
+}
+
+export async function readOwnSite(
+  domain: string,
+  phrases: readonly string[],
+): Promise<ReadSite | null> {
+  const site = await readSite(domain, phrases);
+  return site === null || peopleOn(site).length > MAX_PEOPLE ? null : site;
 }

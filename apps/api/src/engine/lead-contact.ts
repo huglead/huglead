@@ -27,6 +27,7 @@ export const NO_CONTACT: LeadContactDto = {
   email: null,
   emailAt: null,
   foundFrom: null,
+  foundThrough: null,
   isCompanyOnly: false,
   site: null,
   suggestedProfileUrl: null,
@@ -46,7 +47,7 @@ async function suggestedProfileOf(lead: LeadWithContext): Promise<string | null>
   return url === null || (await removedProfilesOf([url])).size > 0 ? null : url;
 }
 
-function siteOf(lead: LeadWithContext): LeadContactDto["site"] {
+export function siteOf(lead: LeadWithContext): LeadContactDto["site"] {
   const { siteEmail: email, siteUrl: url } = lead;
   const isHidden = hasOtherLinkedIn(lead) || shownPersonOf(lead).email !== null;
 
@@ -58,6 +59,8 @@ export async function leadContactOf(
   company: Company | undefined,
   search: ContactSearchState | null,
 ): Promise<LeadContactDto> {
+  const found = foundContactOf(lead);
+
   return {
     canTypeCompany: canTypeCompany(lead, company),
     edited: {
@@ -70,7 +73,8 @@ export async function leadContactOf(
     },
     email: shownPersonOf(lead).email,
     emailAt: await emailAtOf(lead, company),
-    foundFrom: foundContactOf(lead)?.from ?? null,
+    foundFrom: found?.from ?? null,
+    foundThrough: found?.from === "own_site" ? lead.contactFromSite : null,
     isCompanyOnly: isCompanyOnly(lead),
     site: siteOf(lead),
     suggestedProfileUrl: ASKING.has(search) ? await suggestedProfileOf(lead) : null,

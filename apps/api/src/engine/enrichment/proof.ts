@@ -79,23 +79,48 @@ const AFTER_A_HANDLE: ReadonlySet<string> = new Set([
   "for",
   "helping",
 ]);
-const NOT_THEIR_OWN: ReadonlySet<string> = new Set([
-  "advisor",
-  "aspiring",
-  "by",
-  "for",
-  "future",
-  "her",
-  "his",
-  "my",
-  "our",
-  "partner",
-  "to",
-  "with",
-  "your",
+// All that may stand before somebody's own job. Any other word can make it about another person, as in
+// "I interviewed the founder of", so in doubt there is no job.
+const BEFORE_OWN_JOB: ReadonlySet<string> = new Set([
+  "a",
+  "also",
+  "am",
+  "an",
+  "and",
+  "currently",
+  "i",
+  "im",
+  "just",
+  "now",
+  "proud",
+  "proudly",
+  "solo",
+  "still",
+  "we",
+  "were",
 ]);
+const ABOUT_THEMSELVES: ReadonlySet<string> = new Set(["am", "im"]);
+const NOT_THEIR_OWN: ReadonlySet<string> = new Set(["advisor", "partner", "to"]);
 const MAKERS: ReadonlySet<string> = new Set(["creator", "maker"]);
+const FOUNDER_WORDS: ReadonlySet<string> = new Set([
+  ...MAKERS,
+  "building",
+  "built",
+  "ceo",
+  "cofounder",
+  "created",
+  "founded",
+  "founder",
+  "made",
+  "making",
+  "owner",
+]);
 const HANDLE = /^@\w{1,15}$/;
+const LEADS_ON = /^[:(]$/;
+const GOES_ON = /^(?:[,;:([\]"\u201C\u201D/]|\s[-\u2013\u2014+]\s)$/;
+const NOT_THEMSELVES = /\b(?:fan|parody|satire|unofficial)\b/i;
+// Stands before a job for the words that led to it: "Past guests:" makes the job somebody else's.
+const LED_TO: Word = { isLikeAName: false, isMention: false, site: null, term: "", text: "" };
 
 export function fullNameIn({ first, last }: PersonName): string | null {
   return first === null || last === null ? null : `${first} ${last}`;
@@ -164,15 +189,27 @@ function linkedSiteOf(link: string): string | null {
   return url === null ? null : siteNameOf(url.hostname);
 }
 
+// "Past guests: CEO of" and "My husband, founder of" are about somebody else. "CEO:" and "Now:" are not.
+function isLeadingOn(words: readonly Word[], mark: string): boolean {
+  const terms = words.map(({ term }) => term);
+  const isJob = terms.slice(-1).some((term) => TITLE_TERMS.has(term) || OWNER_WORDS.has(term));
+  const isAboutOthers = terms.some((term) => !BEFORE_OWN_JOB.has(term));
+  const isLead = LEADS_ON.test(mark) || (terms[0] === "my" && GOES_ON.test(mark));
+
+  return isAboutOthers && !isJob && isLead;
+}
+
 function phrasesIn(text: string): Word[][] {
-  const phrases: Word[][] = [[]];
+  let words: Word[] = [];
+  const phrases = [words];
+  let isLedTo = false;
   const stated = text.replace(JOB_LABELS, "$1 of ").replace(EXPERIENCE_LABEL, " at ");
 
   for (const { 0: token, groups = {} } of stated.matchAll(TOKENS)) {
     const isMention = token.length > 1 && token.startsWith("@");
 
     if (groups["end"] === undefined) {
-      phrases.at(-1)?.push({
+      words.push({
         isLikeAName: isMention || groups["link"] !== undefined || LIKE_A_NAME.test(token),
         isMention,
         site: groups["link"] === undefined ? null : linkedSiteOf(token),
@@ -180,7 +217,9 @@ function phrasesIn(text: string): Word[][] {
         text: token,
       });
     } else {
-      phrases.push([]);
+      isLedTo = (isLedTo && GOES_ON.test(token)) || isLeadingOn(words, token);
+      words = isLedTo ? [LED_TO] : [];
+      phrases.push(words);
     }
   }
 
@@ -226,26 +265,56 @@ export function claims(text: string | null, companies: readonly string[]): boole
     .some((words) => words.some((_, start) => isNamedAt(words, start, companies)));
 }
 
-// "Proud founder of", "Head of AI at" and "building" are about the person. "My co-founder", "husband of the
-// founder of" and "founder speaking at" are not.
-function isAfterOwnJob(words: readonly Word[], start: number): boolean {
+// "Head of AI" is one job, and "assistant of the CEO" is about two people.
+function isInTitle(terms: readonly string[], index: number): boolean {
+  const [before = "", term = "", after = ""] = [terms[index - 1], terms[index], terms[index + 1]];
+
+  if (term === "the") {
+    return ABOUT_THEMSELVES.has(before);
+  }
+
+  return term === "of"
+    ? isTitleTerm(before) && !OWNER_WORDS.has(after)
+    : (isTitleTerm(term) || JOB_TERMS.has(term) || OWNER_WORDS.has(term)) &&
+        !NOT_THEIR_OWN.has(term);
+}
+
+// The job that a bio gives right before a company: "Proud founder of", "Head of AI at" and "building" are
+// about the person. "My co-founder", "suing the founder of" and "founder speaking at" are not.
+function ownJobBefore(words: readonly Word[], start: number): string | null {
   if (!isAfterClaim(words, start)) {
-    return false;
+    return null;
   }
 
   const before = words.slice(0, start).map(({ term }) => term);
   const [link = null] = before.slice(-1).filter((term) => LINKING_WORDS.has(term));
   const terms = link === null ? before : before.slice(0, -1);
-  const job = terms.findLastIndex(
+  const job = terms.findLast(
     (term) => JOB_TERMS.has(term) || (link !== "at" && OWNER_WORDS.has(term)),
   );
-  const isMadeThere = link === null && terms.slice(-1).some((term) => MAKERS.has(term));
-  const isSomebodyElses = terms.some(
-    (term, index) =>
-      NOT_THEIR_OWN.has(term) || (term === "of" && !isTitleTerm(terms[index - 1] ?? "")),
-  );
+  const title = terms.findIndex((term) => !BEFORE_OWN_JOB.has(term));
+  const isOwn = terms.every((_, index) => index < title || isInTitle(terms, index));
 
-  return job !== -1 && terms.slice(job + 1).every(isTitleTerm) && !isMadeThere && !isSomebodyElses;
+  return job !== undefined && isOwn ? job : null;
+}
+
+function isAfterOwnJob(words: readonly Word[], start: number): boolean {
+  const [before = ""] = words.slice(start - 1, start).map(({ term }) => term);
+  return ownJobBefore(words, start) !== null && !MAKERS.has(before);
+}
+
+function ownPhrasesIn(bio: string | null): (readonly Word[])[] {
+  return NOT_THEMSELVES.test(bio ?? "") ? [] : phrasesIn(bio ?? "").map(statedIn);
+}
+
+// Whether a bio calls the person a founder or maker of one of these. An employer is not their own.
+export function isMakerOf(bio: string | null, companies: readonly string[]): boolean {
+  return ownPhrasesIn(bio).some((words) =>
+    words.some(
+      (_, start) =>
+        FOUNDER_WORDS.has(ownJobBefore(words, start) ?? "") && isNamedAt(words, start, companies),
+    ),
+  );
 }
 
 // "Building @acme templates" is about a thing made for Acme, while "CEO @acme making templates" is at Acme.
@@ -277,8 +346,7 @@ function employerAt({ isMention, site, text }: Word, person: KnownPerson): Emplo
 // The account or site that a bio names right after the person's own job: "CEO of @acme_labs", "Founder @
 // acme.dev". A handle is not how a company writes its name, so this is only good to search with.
 export function companyInBio(bio: string | null, name: PersonName): Employer | null {
-  const [employer = null] = phrasesIn(bio ?? "")
-    .map(statedIn)
+  const [employer = null] = ownPhrasesIn(bio)
     .flatMap((words) =>
       words.filter((_, start) => isAfterOwnJob(words, start) && isWholeClaim(words, start)),
     )

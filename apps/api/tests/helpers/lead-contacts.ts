@@ -16,7 +16,13 @@ export const ROBIN_ON_LINKEDIN = webResult(LINKEDIN_URL, {
 });
 
 export function xAccountAnswer(account: object = {}): Response {
-  const nothing = { description: null, name: "robin", screen_name: "robin_orbit", url: null };
+  const nothing = {
+    description: null,
+    name: "robin",
+    protected: false,
+    screen_name: "robin_orbit",
+    url: null,
+  };
   return Response.json({ ...nothing, ...account });
 }
 

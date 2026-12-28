@@ -45,6 +45,10 @@ describe("contactLineOf", () => {
   it.each([
     ["somebody typed a detail", { edited: { ...NOTHING_TYPED, name: "Robin Orbit" } }],
     ["a person was found", { foundFrom: "added_details" as const }],
+    [
+      "their site gives an address",
+      { site: { email: "hello@orbit.example", url: "https://orbit.example/" } },
+    ],
   ])("keeps both buttons but not the sentence on Reddit once %s", (_, known) => {
     expect(contactLineOf(searching("not_offered", { contact: contactFixture(known) }))).toEqual({
       action: "add_details",
@@ -100,12 +104,14 @@ describe("emailNoteOf", () => {
 
 describe("foundNoteOf", () => {
   it.each([
-    [null, null],
-    ["added_details", "Found from what you added."],
-    ["company", "Found at this company."],
-    ["name_and_company", "Found by name and company."],
-  ] as const)("says how a person was found: %s", (foundFrom, note) => {
-    expect(foundNoteOf({ foundFrom })).toBe(note);
+    [null, null, null],
+    ["added_details", null, "Found from what you added."],
+    ["company", null, "Found at this company."],
+    ["name_and_company", null, "Found by name and company."],
+    ["own_site", "orbit.example", "Found through their site, orbit.example."],
+    ["own_site", "Orbit", "Found through their product, Orbit."],
+  ] as const)("says how a person was found: %s, %s", (foundFrom, foundThrough, note) => {
+    expect(foundNoteOf({ foundFrom, foundThrough })).toBe(note);
   });
 });
 

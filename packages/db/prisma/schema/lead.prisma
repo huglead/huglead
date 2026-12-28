@@ -37,6 +37,8 @@ model Lead {
   contactRejected    Json            @default("[]")
   siteUrl            String?
   siteEmail          String?
+  linksCheckedAt     DateTime?
+  contactFromSite    String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 

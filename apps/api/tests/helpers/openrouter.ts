@@ -14,7 +14,7 @@ interface BilledUsage {
   total_tokens: number;
 }
 
-export function completion(answer: unknown, usage: BilledUsage): Response {
+export function completion(answer: unknown, usage?: BilledUsage): Response {
   return Response.json({
     choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }],
     usage,

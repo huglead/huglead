@@ -51,6 +51,7 @@ describe("readSite", () => {
       emails: ["robin@orbit.example"],
       links: ["https://x.com/robin_orbit", `${HOME}about`],
       shown: new Set(["Robin Orbit"]),
+      texts: [expect.stringContaining("Made by"), "Write to robin@orbit.example"],
       title: "Orbit",
     });
   });

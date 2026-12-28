@@ -65,6 +65,7 @@ const foundNotes: Record<NonNullable<LeadContactDto["foundFrom"]>, string> = {
   added_details: "Found from what you added.",
   company: "Found at this company.",
   name_and_company: "Found by name and company.",
+  own_site: "Found through their own site.",
 };
 
 export function findContactLabel({ isCompanyOnly }: Pick<LeadContactDto, "isCompanyOnly">): string {
@@ -82,7 +83,7 @@ export function contactLineOf({ contact, contactSearch }: SearchableLead): Conta
 
   const line = { ...searchLines[contactSearch], canAddEmail: !contact.isCompanyOnly };
 
-  if (contactSearch === "not_offered" && isSomeoneKnown(contact)) {
+  if (contactSearch === "not_offered" && (isSomeoneKnown(contact) || contact.site !== null)) {
     return { ...line, text: null };
   }
 
@@ -116,7 +117,14 @@ export function siteNoteOf({ url }: NonNullable<LeadContactDto["site"]>): string
   return `From the site they shared, ${new URL(url).hostname}`;
 }
 
-export function foundNoteOf({ foundFrom }: Pick<LeadContactDto, "foundFrom">): string | null {
+export function foundNoteOf({
+  foundFrom,
+  foundThrough,
+}: Pick<LeadContactDto, "foundFrom" | "foundThrough">): string | null {
+  if (foundThrough !== null) {
+    return `Found through their ${foundThrough.includes(".") ? "site" : "product"}, ${foundThrough}.`;
+  }
+
   return foundFrom === null ? null : foundNotes[foundFrom];
 }
 

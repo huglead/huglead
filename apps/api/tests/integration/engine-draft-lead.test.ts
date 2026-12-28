@@ -522,6 +522,25 @@ describe("writing a lead's messages on D1 (integration)", () => {
     await expect(costsOf(lead.id)).resolves.toEqual([70_000]);
   });
 
+  it("counts messages that came without a price at what is set aside for them", async () => {
+    const lead = await seedWritableLead();
+    serveWriter(
+      writes(
+        [
+          { channel: "reply", text: REPLY },
+          { channel: "direct", text: DIRECT },
+          { channel: "email", subject: "Late payers", text: EMAIL },
+        ],
+        {},
+        false,
+      ),
+    );
+
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
+
+    await expect(costsOf(lead.id)).resolves.toEqual([70_000]);
+  });
+
   it("fails at once when the balance is empty, and asks for money", async () => {
     const lead = await seedWritableLead();
     const calls = serveWriter(fails(httpStatus.PAYMENT_REQUIRED, { "Retry-After": "90" }));

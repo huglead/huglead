@@ -1,4 +1,4 @@
-import { type Person, repositories } from "@huglead/db";
+import { type Lead, type Person, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { engineConstants } from "../constants.js";
 import { statedEmployer } from "../grading/headline-jobs.js";
@@ -17,12 +17,13 @@ import {
   generalInboxIn,
   isTheirSite,
   linkedInIn,
+  peopleOn,
   personalEmailIn,
+  readOwnSite,
   type SiteOwner,
 } from "./own-site.js";
 import { NO_DETAILS } from "./people.js";
 import { fullNameIn } from "./proof.js";
-import { readSite } from "./site-reader.js";
 
 export type OwnSiteStep = "bio" | "site";
 
@@ -45,6 +46,7 @@ interface SiteFindings {
   email: string | null;
   inbox: string | null;
   linkedinUrl: string | null;
+  people: string[];
   siteUrl: string | null;
 }
 
@@ -52,6 +54,7 @@ const NOTHING_ON_SITE: SiteFindings = {
   email: null,
   inbox: null,
   linkedinUrl: null,
+  people: [],
   siteUrl: null,
 };
 
@@ -129,10 +132,14 @@ async function findingsOn(
   { owner, site: domain }: DescribedOwner,
   { contactRejected }: RequestedLead,
 ): Promise<SiteFindings> {
-  const fullName = fullNameIn(owner.name);
-  const site = domain === null ? null : await readSite(domain, fullName === null ? [] : [fullName]);
+  if (domain === null) {
+    return NOTHING_ON_SITE;
+  }
 
-  if (domain === null || site === null || !isTheirSite(domain, site, owner)) {
+  const fullName = fullNameIn(owner.name);
+  const site = await readOwnSite(domain, fullName === null ? [] : [fullName]);
+
+  if (site === null || !isTheirSite(domain, site, owner)) {
     return NOTHING_ON_SITE;
   }
 
@@ -140,8 +147,24 @@ async function findingsOn(
     email: personalEmailIn(site, owner),
     inbox: generalInboxIn(site),
     linkedinUrl: linkedInIn(site, owner, (url) => contactRejected.includes(profileHash(url))),
+    people: peopleOn(site),
     siteUrl: `https://${domain}/`,
   };
+}
+
+// Somebody on the site who asked to be removed may be behind anything it shows.
+function siteDetailsOf(
+  { siteEmail, siteUrl }: RequestedLead,
+  found: SiteFindings,
+  isAnyoneRemoved: boolean,
+): Pick<Lead, "siteEmail" | "siteUrl"> {
+  if (isAnyoneRemoved) {
+    return { siteEmail: null, siteUrl: null };
+  }
+
+  return found.siteUrl === null
+    ? { siteEmail, siteUrl }
+    : { siteEmail: found.inbox, siteUrl: found.siteUrl };
 }
 
 async function storeName(person: Person | null, name: string | null): Promise<void> {
@@ -171,23 +194,22 @@ export async function searchOwnSite(
   const { account, reached } = read;
   const stored = await storedAccountOf(lead, profileUrl);
   const described = await describedOwnerOf(lead, stored, { account, profileUrl });
-  const findings = await findingsOn(described, lead);
-  const { email, inbox, linkedinUrl, siteUrl } = findings;
+  const onSite = await findingsOn(described, lead);
   const name = fullNameIn(described.owner.name);
+  const removed = await removedProfilesOf(onSite.people);
 
-  if (linkedinUrl !== null && (await removedProfilesOf([linkedinUrl])).size > 0) {
+  if ([profileUrl, onSite.linkedinUrl].some((url) => url !== null && removed.has(url))) {
     await removePerson(profileUrl);
     return null;
   }
 
+  const isAnyoneRemoved = removed.size > 0;
+  const findings = isAnyoneRemoved ? NOTHING_ON_SITE : onSite;
+  const { email, linkedinUrl } = findings;
   const { contactRequestedAt, id } = lead;
-  const site =
-    siteUrl === null
-      ? { siteEmail: lead.siteEmail, siteUrl: lead.siteUrl }
-      : { siteEmail: inbox, siteUrl };
   const isUnchanged = await repositories.lead.updateIfContactUnchanged(
     { ...typedCluesOf(lead), contactRequestedAt, id },
-    site,
+    siteDetailsOf(lead, onSite, isAnyoneRemoved),
   );
 
   if (!isUnchanged) {

@@ -98,6 +98,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
       return lessonAccess(await engineAccess.ofLead(message.leadId));
     case "lead.draft":
     case "lead.contact":
+    case "lead.links":
     case "company.brand":
       return paidOnly(await engineAccess.ofLead(message.leadId));
     case "searches.extend":

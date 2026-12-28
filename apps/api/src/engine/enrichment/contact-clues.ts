@@ -22,7 +22,7 @@ import { companyInBio } from "./proof.js";
 export type ContactPerson = NonNullable<LeadWithContext["contactPerson"]>;
 
 export interface FoundContact {
-  from: "added_details" | "company" | "name_and_company";
+  from: "added_details" | "company" | "name_and_company" | "own_site";
   person: ContactPerson;
 }
 
@@ -175,13 +175,11 @@ function hasTypedClue(lead: LeadWithContext): boolean {
 }
 
 export function foundContactOf(lead: LeadWithContext): FoundContact | null {
-  const { contactPerson, person, personKey } = lead;
+  const { contactFromSite, contactPerson, person, personKey } = lead;
 
   if (contactPerson !== null) {
-    return {
-      from: hasTypedClue(lead) ? "added_details" : "name_and_company",
-      person: contactPerson,
-    };
+    const from = hasTypedClue(lead) ? "added_details" : "name_and_company";
+    return { from: contactFromSite === null ? from : "own_site", person: contactPerson };
   }
 
   return person !== null && isCompanyKey(personKey)
