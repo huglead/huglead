@@ -1,0 +1,532 @@
+.claude/guidance/e2e-fixtures.md
+  h_7a810244f30886 18
+.claude/guidance/ui-craft.md
+  h_7a810244f30886 10,14
+README.md
+  h_7a810244f30886 5,105,156-234
+apps/api/.env.example
+  h_7a810244f30886 19-21
+apps/api/package.json
+  h_7a810244f30886 40,63-64
+apps/api/scripts/ask.ts
+  h_7a810244f30886 1-15
+apps/api/scripts/issue-license.ts
+  h_7a810244f30886 1-106
+apps/api/scripts/license-pair.ts
+  h_7a810244f30886 1-39
+apps/api/scripts/make-license-keys.ts
+  h_7a810244f30886 1-14
+apps/api/scripts/remove-person.ts
+  h_7a810244f30886 5
+apps/api/src/app.ts
+  h_7a810244f30886 53-54,71-72,335,343
+apps/api/src/constants/license.constant.ts
+  h_7a810244f30886 1
+apps/api/src/constants/plan-names.constant.ts
+  h_7a810244f30886 1-6
+apps/api/src/cron.ts
+  h_7a810244f30886 14,51-54
+apps/api/src/engine/campaign-starts.ts
+  h_7a810244f30886 7,14-17,21-25
+apps/api/src/engine/constants.ts
+  h_7a810244f30886 140
+apps/api/src/engine/grading/create-leads.ts
+  h_7a810244f30886 11,61,63-64,72-77,108-111
+apps/api/src/engine/job-access.ts
+  h_7a810244f30886 21-24,52,91,97,113,115,138-142
+apps/api/src/engine/lead-limit.ts
+  h_7a810244f30886 1-83
+apps/api/src/engine/preview/constants.ts
+  h_7a810244f30886 10,35-37
+apps/api/src/engine/preview/resume-paid-work.ts
+  h_7a810244f30886 22,113
+apps/api/src/engine/profile/organization-product.ts
+  h_7a810244f30886 6,160-167,200
+apps/api/src/engine/resume-searches.ts
+  h_7a810244f30886 1-33
+apps/api/src/engine/targeting/missed-changes.ts
+  h_7a810244f30886 4,12,67,70-71,73-80
+apps/api/src/engine/tools/confirm-setup.tool.ts
+  h_7a810244f30886 1,14-18,23
+apps/api/src/engine/tools/get-playbook.tool.ts
+  h_7a810244f30886 42
+apps/api/src/engine/tools/get-started.tool.ts
+  h_7a810244f30886 4,7,15-17,20,27-38,42,47-50,60,77,91-94,106,110,117,131-139
+apps/api/src/engine/tools/list-leads.tool.ts
+  h_7a810244f30886 11,36-40,69,89-127,140,156,171,221,233,250
+apps/api/src/engine/tools/playbook.ts
+  h_7a810244f30886 137
+apps/api/src/engine/tools/registry.ts
+  h_7a810244f30886 1,6-10,13
+apps/api/src/engine/tools/set-product.tool.ts
+  h_7a810244f30886 2,27-40,83,185,193
+apps/api/src/engine/tools/update-product.tool.ts
+  h_7a810244f30886 6,20,208-214,219,229-234
+apps/api/src/engine/tools/update-tracking.tool.ts
+  h_7a810244f30886 3,23-30,32,85-90
+apps/api/src/env.ts
+  h_7a810244f30886 55
+apps/api/src/lib/license-key.ts
+  h_7a810244f30886 1-50
+apps/api/src/lib/license.ts
+  h_7a810244f30886 1-58
+apps/api/src/mcp/call-tool.ts
+  h_7a810244f30886 2,5,28-30,51-62,75,92
+apps/api/src/mcp/choose-organization.ts
+  h_7a810244f30886 3,21,77
+apps/api/src/mcp/instructions.ts
+  h_7a810244f30886 1-2,6-10,12,14
+apps/api/src/mcp/setup/confirm-setup.ts
+  h_7a810244f30886 2,12,14,29-30,51,77-95,112
+apps/api/src/mcp/setup/set-up-product.ts
+  h_7a810244f30886 1-6,113-114,166-169,180
+apps/api/src/mcp/setup/setup-answer.ts
+  h_7a810244f30886 2-3,5,34-39,44-46,91,98-106,164-174,176-177,181-182,202,204-212,224,231
+apps/api/src/mcp/setup/setup-stage.ts
+  h_7a810244f30886 1-7,10,26,29-30,32,35,53-64,70,72,77,80,88
+apps/api/src/mcp/setup/setup-tools.ts
+  h_7a810244f30886 1-2,4,15-26,42-45
+apps/api/src/middlewares/organization.middleware.ts
+  h_7a810244f30886 14,22,104,121
+apps/api/src/routes/index.ts
+  h_7a810244f30886 21-24,57-60
+apps/api/src/routes/organization-beta.route.ts
+  h_7a810244f30886 1-58
+apps/api/src/routes/organization-lead-usage.route.ts
+  h_7a810244f30886 1-38
+apps/api/src/routes/organization-leads-e2e.route.ts
+  h_7a810244f30886 4,6,19-21,104-105,113-118,133-156,174-184
+apps/api/src/routes/organizations-update.route.ts
+  h_7a810244f30886 17,21,61,64-68
+apps/api/src/services/index.ts
+  h_7a810244f30886 24-28,49,67
+apps/api/src/services/organization-plan.service.ts
+  h_7a810244f30886 3-8,12-14,21-42,44,54-55,59-60,63,75,80-83
+apps/api/src/services/preview.service.ts
+  h_7a810244f30886 1-8,15,42,61,72-77,116-119,122-132,134,182-210,251-252,256-259,320-323,363-366,376,419-465
+apps/api/src/services/product.service.ts
+  h_7a810244f30886 32,153
+apps/api/src/services/setup-request.ts
+  h_7a810244f30886 16-19,60
+apps/api/tests/helpers/engine-jobs.ts
+  h_7a810244f30886 1-87
+apps/api/tests/helpers/launch-stage.ts
+  h_7a810244f30886 1-13
+apps/api/tests/helpers/license-keys.ts
+  h_7a810244f30886 1-38
+apps/api/tests/helpers/organization-access.ts
+  h_7a810244f30886 14-18
+apps/api/tests/helpers/preview.ts
+  h_7a810244f30886 21-22,27,39-50,73-78
+apps/api/tests/helpers/web-roles.ts
+  h_7a810244f30886 20,34
+apps/api/tests/integration/beta-start.test.ts
+  h_7a810244f30886 1-379
+apps/api/tests/integration/engine-campaigns.test.ts
+  h_7a810244f30886 1-2,20,31,43-44,54,170-177,939-1069
+apps/api/tests/integration/engine-cleanup.test.ts
+  h_7a810244f30886 3,83-84,92-93
+apps/api/tests/integration/engine-job-access.test.ts
+  h_7a810244f30886 8,11,22,33,36,56,99
+apps/api/tests/integration/engine-product-profile.test.ts
+  h_7a810244f30886 111
+apps/api/tests/integration/engine-tools.test.ts
+  h_7a810244f30886 4,14-15
+apps/api/tests/integration/lead-limit.test.ts
+  h_7a810244f30886 1-447
+apps/api/tests/integration/license.test.ts
+  h_7a810244f30886 1-151
+apps/api/tests/integration/mcp-beta.test.ts
+  h_7a810244f30886 1-483
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  h_7a810244f30886 1-307
+apps/api/tests/integration/mcp-roles.test.ts
+  h_7a810244f30886 26-27
+apps/api/tests/integration/mcp-setup.test.ts
+  h_7a810244f30886 39-40
+apps/api/tests/integration/mcp-several-organizations.test.ts
+  h_7a810244f30886 29-30
+apps/api/tests/integration/mcp.test.ts
+  h_7a810244f30886 41-42
+apps/api/tests/integration/onboarding-setup.test.ts
+  h_7a810244f30886 53-54
+apps/api/tests/integration/organization-access-e2e.test.ts
+  h_7a810244f30886 18-19
+apps/api/tests/integration/organization-lead-preview.test.ts
+  h_7a810244f30886 46-47
+apps/api/tests/integration/organization-product.test.ts
+  h_7a810244f30886 52-53
+apps/api/tests/integration/preview-start.test.ts
+  h_7a810244f30886 34-35
+apps/api/tests/integration/preview-to-paid.test.ts
+  h_7a810244f30886 70-71
+apps/api/tests/setup.ts
+  h_7a810244f30886 14
+apps/api/tests/unit/cron.test.ts
+  h_7a810244f30886 24,45,81-83,124,132
+apps/api/tests/unit/engine/lead-limit.test.ts
+  h_7a810244f30886 1-65
+apps/api/tests/unit/lib/license-key.test.ts
+  h_7a810244f30886 1-90
+apps/api/tests/unit/lib/license.test.ts
+  h_7a810244f30886 1-98
+apps/api/tests/unit/mcp/setup-guide.test.ts
+  h_7a810244f30886 2,7-8,10,14-18,23-25,29
+apps/api/tests/unit/middlewares/organization.middleware.test.ts
+  h_7a810244f30886 48-49
+apps/api/tests/unit/routes/organization-access-e2e.route.test.ts
+  h_7a810244f30886 87
+apps/api/tests/unit/routes/organization-invites.route.test.ts
+  h_7a810244f30886 50-51
+apps/api/tests/unit/routes/organization-members.route.test.ts
+  h_7a810244f30886 51-52
+apps/api/tests/unit/routes/organizations.route.test.ts
+  h_7a810244f30886 14,38-42,58,94-95,172,178-179,189,193,244-246,248
+apps/api/tests/unit/services/organization-plan-beta.service.test.ts
+  h_7a810244f30886 1-33
+apps/api/tests/unit/services/organization-plan-billing.service.test.ts
+  h_7a810244f30886 73-74
+apps/api/tests/unit/services/organization-plan.service.test.ts
+  h_7a810244f30886 8-10,17-21,29-33,64,80,82,127,134,141-147
+apps/api/tests/unit/services/organization.service.test.ts
+  h_7a810244f30886 79-80
+apps/web/next.config.ts
+  h_7a810244f30886 1,140-147
+apps/web/src/app/(organization)/[organizationSlug]/settings/billing/page.tsx
+  h_7a810244f30886 1-2,5-12
+apps/web/src/app/(public)/home-old/page.tsx
+  h_7a810244f30886 1-19
+apps/web/src/app/(public)/page.tsx
+  h_7a810244f30886 1,3-4,16
+apps/web/src/app/global-error.tsx
+  h_7a810244f30886 19-20,26
+apps/web/src/app/setup.md/route.ts
+  h_7a810244f30886 1-15
+apps/web/src/app/sitemap.ts
+  h_7a810244f30886 1,9-10,13-15,20-22
+apps/web/src/components/LogoLockup.tsx
+  h_7a810244f30886 2,9-14
+apps/web/src/components/beta/BetaPopup.tsx
+  h_7a810244f30886 1-26
+apps/web/src/components/beta/BetaPopupDialog.tsx
+  h_7a810244f30886 1-181
+apps/web/src/components/beta/BetaTag.tsx
+  h_7a810244f30886 1-14
+apps/web/src/components/dialog-width.ts
+  h_7a810244f30886 8-9
+apps/web/src/components/invites/InviteAcceptView.tsx
+  h_7a810244f30886 4,31-33
+apps/web/src/components/landing/LandingBeta.tsx
+  h_7a810244f30886 1-21
+apps/web/src/components/landing/LandingBetaSections.tsx
+  h_7a810244f30886 1-24
+apps/web/src/components/landing/LandingFaq.tsx
+  h_7a810244f30886 7,15-18,26-28,67-72,75,94-95
+apps/web/src/components/landing/LandingFooter.tsx
+  h_7a810244f30886 1,5,9,64-68,110
+apps/web/src/components/landing/LandingHeader.tsx
+  h_7a810244f30886 3,9-10,100,103,119-125,131-134,163
+apps/web/src/components/landing/LandingHero.tsx
+  h_7a810244f30886 8-11,14,63-66
+apps/web/src/components/landing/LandingOffer.tsx
+  h_7a810244f30886 1-151
+apps/web/src/components/landing/LandingPricing.tsx
+  h_7a810244f30886 2-4,7,9,30
+apps/web/src/components/landing/LandingSections.tsx
+  h_7a810244f30886 1-24
+apps/web/src/components/landing/LandingSelfHosting.tsx
+  h_7a810244f30886 1-50
+apps/web/src/components/layouts/AppBootSkeleton.tsx
+  h_7a810244f30886 3,73-79
+apps/web/src/components/layouts/CardPageFrame.tsx
+  h_7a810244f30886 5,19
+apps/web/src/components/layouts/SiteFooter.tsx
+  h_7a810244f30886 9,34
+apps/web/src/components/layouts/SiteHeader.tsx
+  h_7a810244f30886 6,35-39
+apps/web/src/components/layouts/site-nav.constant.ts
+  h_7a810244f30886 1,9-16,18,20-32,37-40
+apps/web/src/components/leads/LeadList.tsx
+  h_7a810244f30886 11,88-89,98
+apps/web/src/components/leads/LeadsEmptyState.tsx
+  h_7a810244f30886 9,15,24,112,156-166
+apps/web/src/components/leads/LockedLeads.tsx
+  h_7a810244f30886 3,52-56
+apps/web/src/components/organizations/DeleteOrganizationDialog.tsx
+  h_7a810244f30886 3,25-28
+apps/web/src/components/organizations/OnboardingAgentMenu.tsx
+  h_7a810244f30886 4,16-19,144
+apps/web/src/components/organizations/OnboardingFlow.tsx
+  h_7a810244f30886 3,11,27-31,46-47,54-65,83,93-98
+apps/web/src/components/organizations/OnboardingNewOrganization.tsx
+  h_7a810244f30886 8,28
+apps/web/src/components/organizations/OnboardingReviewStep.tsx
+  h_7a810244f30886 12-13,34-42,60
+apps/web/src/components/organizations/OnboardingSteps.tsx
+  h_7a810244f30886 3,14,27,130,141-142,180-182,192-195,203,295,297
+apps/web/src/components/organizations/OnboardingTargetingStep.tsx
+  h_7a810244f30886 14,19,42,58,87,96-100
+apps/web/src/components/organizations/OnboardingTopBar.tsx
+  h_7a810244f30886 15,49
+apps/web/src/components/organizations/OnboardingWebsiteIssue.tsx
+  h_7a810244f30886 19,24,35,37,39-41
+apps/web/src/components/organizations/OrganizationAccessBanner.tsx
+  h_7a810244f30886 4,7-9,12,16-24,28,31-40,51,53,59,62,72
+apps/web/src/components/organizations/RestrictedOrganizationAccess.tsx
+  h_7a810244f30886 3,15-25,53
+apps/web/src/components/organizations/UnpaidOrganizationLinks.tsx
+  h_7a810244f30886 3,11-12
+apps/web/src/components/shell/AppShell.tsx
+  h_7a810244f30886 8,55
+apps/web/src/components/shell/AppSidebar.tsx
+  h_7a810244f30886 8,111-112
+apps/web/src/components/shell/SidebarBetaRow.tsx
+  h_7a810244f30886 1-47
+apps/web/src/content/legal/privacy.ts
+  h_7a810244f30886 1-22,38,45,80,87,117
+apps/web/src/content/legal/terms.ts
+  h_7a810244f30886 1,4-43,70,95-96
+apps/web/src/content/marketing-copy.ts
+  h_7a810244f30886 1,10-11,41-42,207-213,215-217,223-247,260-262,264,295-311
+apps/web/src/hooks/useBetaPopup.ts
+  h_7a810244f30886 1-86
+apps/web/src/hooks/useLeadUsage.ts
+  h_7a810244f30886 1-37
+apps/web/src/hooks/useLeads.ts
+  h_7a810244f30886 5,17,24-27
+apps/web/src/hooks/useOnboardingSetup.ts
+  h_7a810244f30886 3,5,7,13-15,27-47,61,66,71-74,76-77,87,91,103-104
+apps/web/src/hooks/useOnboardingStart.ts
+  h_7a810244f30886 4,172
+apps/web/src/hooks/useOrganizationPlan.ts
+  h_7a810244f30886 16,58
+apps/web/src/hooks/useOrganizationProduct.ts
+  h_7a810244f30886 17,20,24-39,43,49,57-61
+apps/web/src/hooks/useStartBeta.ts
+  h_7a810244f30886 1-45
+apps/web/src/lib/beta-popup-state.ts
+  h_7a810244f30886 1-13
+apps/web/src/lib/changelog.util.ts
+  h_7a810244f30886 1,17
+apps/web/src/lib/customer-progress.ts
+  h_7a810244f30886 2,10,14,20-29
+apps/web/src/lib/landing-route.ts
+  h_7a810244f30886 1,14
+apps/web/src/lib/lead-limit.ts
+  h_7a810244f30886 1-32
+apps/web/src/lib/license-email.ts
+  h_7a810244f30886 1-3
+apps/web/src/lib/license-note.ts
+  h_7a810244f30886 1-8
+apps/web/src/lib/onboarding-progress.ts
+  h_7a810244f30886 15
+apps/web/src/lib/onboarding-steps.ts
+  h_7a810244f30886 3,10-11,13-18,43-44,142-143,159,161-162,184,186,222-232
+apps/web/src/lib/organization-pages.ts
+  h_7a810244f30886 1,46-50
+apps/web/src/lib/search-start.ts
+  h_7a810244f30886 1-18
+apps/web/src/lib/self-hosted.ts
+  h_7a810244f30886 1-4
+apps/web/src/lib/storage-keys.ts
+  h_7a810244f30886 2-3
+apps/web/src/lib/website-issue.ts
+  h_7a810244f30886 1,4,15,25-29,34,40,46,52,57,62-65,71
+apps/web/src/proxy.ts
+  h_7a810244f30886 26
+apps/web/tests/account-settings.spec.ts
+  h_7a810244f30886 17,566,606
+apps/web/tests/beta-popup.spec.ts
+  h_7a810244f30886 1-93
+apps/web/tests/fixtures.ts
+  h_7a810244f30886 4,93
+apps/web/tests/invite-accept.spec.ts
+  h_7a810244f30886 1,233-234,278,280,304-307
+apps/web/tests/landing.spec.ts
+  h_7a810244f30886 1-8,21,23-26,35,47-52,61-73,75,77-89,122-128,163,167,197,199-201,205,207,214,228-229,233,239,244,248-249,360-361,384,518
+apps/web/tests/leads.spec.ts
+  h_7a810244f30886 1,3,5,7-12,193-249
+apps/web/tests/login.spec.ts
+  h_7a810244f30886 1,393
+apps/web/tests/onboarding.spec.ts
+  h_7a810244f30886 6,25,40,46,97-100,195-203,227,237,246-247,457,459-460,470,498,507,554-555,594,606-611,613,635-636,718,765,767-780,924,930,942-943,982-983,1008-1009,1022-1023,1048,1063,1081,1117-1187,1189-1190,1201
+apps/web/tests/organization-billing.spec.ts
+  h_7a810244f30886 1,105-106
+apps/web/tests/organization-members.spec.ts
+  h_7a810244f30886 1,10,27-29,337,356-357,426
+apps/web/tests/organization-plan.spec.ts
+  h_7a810244f30886 1,16,43,194-195,406-407,569-570,792-793,810,845,847-850
+apps/web/tests/organization-settings.spec.ts
+  h_7a810244f30886 1-7,17,49-52,179,209-210,212-214,800,897
+apps/web/tests/support/beta-popup.ts
+  h_7a810244f30886 1-16
+apps/web/tests/support/launch-stage.ts
+  h_7a810244f30886 1-11
+apps/web/tests/support/leads-page.ts
+  h_7a810244f30886 24-34
+apps/web/tests/support/onboarding.ts
+  h_7a810244f30886 1,94-99,105-106,109,124-128
+apps/web/tests/support/product-api.ts
+  h_7a810244f30886 1-2,30-31,77-79,87-90
+apps/web/tests/support/subject.ts
+  h_7a810244f30886 12,44-47,132,141-145
+apps/web/tests/unit/beta-popup.test.ts
+  h_7a810244f30886 1-331
+apps/web/tests/unit/beta-tag.test.ts
+  h_7a810244f30886 1-61
+apps/web/tests/unit/changelog.util.test.ts
+  h_7a810244f30886 1,16,35,48
+apps/web/tests/unit/competitors-settings.test.ts
+  h_7a810244f30886 26-29
+apps/web/tests/unit/customer-progress.test.ts
+  h_7a810244f30886 2,5-8,65
+apps/web/tests/unit/first-description.test.ts
+  h_7a810244f30886 24-27
+apps/web/tests/unit/keywords-settings.test.ts
+  h_7a810244f30886 22-25
+apps/web/tests/unit/landing-route.test.ts
+  h_7a810244f30886 3,6,9-18,20,23-28,31-33
+apps/web/tests/unit/lead-limit-page.test.ts
+  h_7a810244f30886 1-259
+apps/web/tests/unit/leads-page.test.ts
+  h_7a810244f30886 20-23
+apps/web/tests/unit/leaving-a-field.test.ts
+  h_7a810244f30886 30-33
+apps/web/tests/unit/onboarding-beta-page.test.ts
+  h_7a810244f30886 1-249
+apps/web/tests/unit/onboarding-progress.test.ts
+  h_7a810244f30886 10-13
+apps/web/tests/unit/onboarding-steps-beta.test.ts
+  h_7a810244f30886 1-96
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  h_7a810244f30886 32-36,38-41
+apps/web/tests/unit/onboarding-steps.test.ts
+  h_7a810244f30886 2,17-21
+apps/web/tests/unit/onboarding-targeting-steps.test.ts
+  h_7a810244f30886 33-37,66
+apps/web/tests/unit/organization-name-slug-form.test.ts
+  h_7a810244f30886 31-34
+apps/web/tests/unit/organization-pages.test.ts
+  h_7a810244f30886 1,3,5,40-56,62,73-80,83-84,86
+apps/web/tests/unit/product-settings-page.test.ts
+  h_7a810244f30886 16-19
+apps/web/tests/unit/public-pages.test.ts
+  h_7a810244f30886 1-186
+apps/web/tests/unit/search-start.test.ts
+  h_7a810244f30886 1-39
+apps/web/tests/unit/setup-guide-route.test.ts
+  h_7a810244f30886 1-19
+apps/web/tests/unit/targeting-settings.test.ts
+  h_7a810244f30886 32-35
+apps/web/tests/unit/use-onboarding-customer.test.ts
+  h_7a810244f30886 14-17
+apps/web/tests/unit/use-onboarding-step.test.ts
+  h_7a810244f30886 202,204,268
+apps/web/tests/unit/website-issue.test.ts
+  h_7a810244f30886 2,5,8-11,28-31,33-36,39-52
+apps/web/tests/web-servers.ts
+  h_7a810244f30886 18,23,29,31,35-36
+bun.lock
+  h_7a810244f30886 51
+package.json
+  h_7a810244f30886 3
+packages/db/migrations/0020_organization_beta_started_at.sql
+  h_7a810244f30886 1-2
+packages/db/migrations/0021_organization_lead_limit_reached_at.sql
+  h_7a810244f30886 1-5
+packages/db/prisma/schema/organization.prisma
+  h_7a810244f30886 2-12,30
+packages/db/src/repositories/account-leads.ts
+  h_7a810244f30886 1-18
+packages/db/src/repositories/campaign.repository.ts
+  h_7a810244f30886 12,280-284
+packages/db/src/repositories/engine-access.repository.ts
+  h_7a810244f30886 4,16,34,103
+packages/db/src/repositories/lead.repository.ts
+  h_7a810244f30886 26,47,52-61,297-298,434,455-463,465,467-470,476,479,493,497-514,1011-1022
+packages/db/src/repositories/live-subscriber.ts
+  h_7a810244f30886 1-5,8-11,14-41,48,50,57,63-71,84-85
+packages/db/src/repositories/organization.repository.ts
+  h_7a810244f30886 10,12,28,63-64,71-72,95,159-163,182,230-239,256,292-326
+packages/db/src/repositories/product.repository.ts
+  h_7a810244f30886 11,232
+packages/db/tests/helpers/d1-fixtures.ts
+  h_7a810244f30886 49-52,58-66,103-115,124,128-148,154-158
+packages/db/tests/migrations/campaign-migration.test.ts
+  h_7a810244f30886 48-52,109,124-127
+packages/db/tests/repositories/account-leads.test.ts
+  h_7a810244f30886 1-226
+packages/db/tests/repositories/beta-access.repository.test.ts
+  h_7a810244f30886 1-160
+packages/db/tests/repositories/campaign-uniqueness.test.ts
+  h_7a810244f30886 95-100
+packages/db/tests/repositories/engine-access.repository.test.ts
+  h_7a810244f30886 1,12-16,53
+packages/db/tests/repositories/lead.repository.test.ts
+  h_7a810244f30886 38,143,158,161-165,181-183,196-198
+packages/db/tests/repositories/live-subscriber.test.ts
+  h_7a810244f30886 3,7,9-11,28-36,39-47,51-102,104-108,110-160,165,167,171-185,188-195
+packages/db/tests/repositories/organization.repository.test.ts
+  h_7a810244f30886 26-30,424-425,468-469,553-554
+packages/db/tests/repositories/provider-usage.repository.test.ts
+  h_7a810244f30886 2,16-20
+packages/shared/package.json
+  h_7a810244f30886 29-32
+packages/shared/src/changelog/2026-12-22-initial-release.ts
+  h_7a810244f30886 14
+packages/shared/src/changelog/2026-12-25-landing-first-light.ts
+  h_7a810244f30886 10
+packages/shared/src/changelog/2026-12-28-free-beta.ts
+  h_7a810244f30886 1-18
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 1,15,24,56,63-67
+packages/shared/src/constants/analytics.constant.ts
+  h_7a810244f30886 40
+packages/shared/src/constants/index.ts
+  h_7a810244f30886 41,50
+packages/shared/src/constants/license.constant.ts
+  h_7a810244f30886 1
+packages/shared/src/constants/limits.constant.ts
+  h_7a810244f30886 2
+packages/shared/src/constants/organization.constant.ts
+  h_7a810244f30886 31
+packages/shared/src/constants/plan.constant.ts
+  h_7a810244f30886 3
+packages/shared/src/constants/query-keys.constant.ts
+  h_7a810244f30886 21-22
+packages/shared/src/constants/route.constant.ts
+  h_7a810244f30886 31
+packages/shared/src/dtos/index.ts
+  h_7a810244f30886 36,45,59-60,84-86
+packages/shared/src/dtos/lead.dto.ts
+  h_7a810244f30886 98,102,106,110,115-123,165-188
+packages/shared/src/dtos/product.dto.ts
+  h_7a810244f30886 82-89
+packages/shared/src/setup-guide/index.ts
+  h_7a810244f30886 1-51,55,61,63,67,70,74,77,79,81,83,92,98,100-102,104,108,110,114,118-119,121,123,127,129,131,135,137,141,143-144,147-153
+packages/shared/src/utils/index.ts
+  h_7a810244f30886 28
+packages/shared/src/utils/installation.util.ts
+  h_7a810244f30886 1-5
+packages/shared/tests/changelog/index.test.ts
+  h_7a810244f30886 3,10,15,134-158,172
+packages/shared/tests/setup-guide/setup-guide.test.ts
+  h_7a810244f30886 1-25
+packages/shared/tests/utils/installation.util.test.ts
+  h_7a810244f30886 1-17
+packages/storage-values/src/index.ts
+  h_7a810244f30886 29-32
+packages/ui/src/components/Chip.tsx
+  h_7a810244f30886 6,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2015382f254ab12fa44f0954c23ff6e1aef80e1",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
