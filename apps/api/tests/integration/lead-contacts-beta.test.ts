@@ -86,10 +86,11 @@ async function clickAndCheck(clicked: Owned): Promise<void> {
 }
 
 async function reachLeadLimit(): Promise<void> {
-  const { id: productId, organizationId } = product;
+  const { campaignId, id: productId, organizationId } = product;
   await seedLeads(product, LIMIT - 1 - (await prisma.lead.count()), "ready");
   await repositories.lead.upsertForPerson({
     accountLimit: LIMIT,
+    campaignId,
     organizationId,
     personKey: "https://linkedin.com/in/kim-comet",
     productId,

@@ -44,6 +44,7 @@ export const engineConstants = {
   contactSearch: {
     busyRetrySeconds: 10,
     contact: { maxCostMicros: 13_000, monthlyMaxMicros: 3_000_000, operation: "lead.contact" },
+    photoTimeoutMs: 3 * time.ONE_SECOND,
     requestLifetimeMs: time.THREE_MINUTES,
     startsPerDay: 5,
     steps: {
@@ -122,6 +123,12 @@ export const engineConstants = {
     minRejected: 3,
     replanEveryMs: time.ONE_DAY,
     undoableForMs: 3 * time.THIRTY_DAYS,
+  },
+  campaignStarts: {
+    againAfterMs: time.ONE_HOUR,
+    dailyPlaces: { count: 3, lifetimeMs: time.ONE_DAY },
+    oldPlanAfterMs: time.ONE_DAY,
+    unchangedForMs: time.FIFTEEN_MINUTES,
   },
   searchReplans: {
     dailyPlaces: { count: 4, lifetimeMs: time.ONE_DAY },

@@ -3,6 +3,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { gradeSignals } from "../../src/engine/grading/grader.js";
@@ -148,7 +149,7 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     ["apify", () => Response.json([{}, {}]), 2, 4000],
   ])("is the real cost once %s has said it", async (name, answer, units, costMicros) => {
     const run = await openPreview();
-    const product = await repositories.product.findById(run.productId);
+    const product = await findCampaignProduct(run.productId);
     assert.ok(product !== null);
     const { id: leadId } = await seedLead(product);
     answerAll(answer);
@@ -348,7 +349,7 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     await expect(calls.treg()).rejects.toMatchObject({ retryable: true });
   });
 
-  it("records a paid model answer that does not say its cost as free, as before", async () => {
+  it("records a paid model answer that does not say its cost at the most it can cost", async () => {
     const { productId } = await openPreview();
     answerAll(() => Response.json({ ...completion, usage: { total_tokens: 700 } }));
 
@@ -364,8 +365,10 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
       usageRecorder({ productId }),
     );
 
+    const promptTokens = 1000 + ((await requests[0]?.text())?.length ?? 0);
+    const costMicros = Math.ceil(promptTokens * 0.3 + 10 * 1.2);
     await expect(costRows(productId)).resolves.toEqual([
-      { costMicros: 0, operation: "grade", units: 700 },
+      { costMicros, operation: "grade", units: 700 },
     ]);
   });
 
@@ -508,7 +511,9 @@ describe("a job the budget stops, on D1 (integration)", () => {
       await reserveCost({ maxCostMicros, operation: "posts", provider: "treg" });
     };
     const message: EngineMessage =
-      type === "signals.grade" ? { type, productId, signalIds: ["s_1"] } : { type, productId };
+      type === "signals.grade"
+        ? { type, productId, campaignId: productId, signalIds: ["s_1"] }
+        : { type, productId };
     outcomes.clear();
     await consumeEngineBatch(batchOf(delivery("job", message, attempts)), {
       "profile.build": spend,
@@ -571,7 +576,14 @@ describe("a job the budget stops, on D1 (integration)", () => {
     };
 
     await consumeEngineBatch(
-      batchOf(delivery("ended", { type: "signals.grade", productId, signalIds: ["s_1"] })),
+      batchOf(
+        delivery("ended", {
+          type: "signals.grade",
+          productId,
+          campaignId: productId,
+          signalIds: ["s_1"],
+        }),
+      ),
       { "signals.grade": endAndSpend },
     );
 

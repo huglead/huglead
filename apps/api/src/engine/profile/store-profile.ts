@@ -1,7 +1,12 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, isOnboarding, type Product, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, readClaim } from "../../lib/claims.js";
 import { isBalanceRefusal } from "../balance-refusal.js";
+import {
+  findCampaignProduct,
+  saveCampaignProgress,
+  updateCampaignProduct,
+} from "../campaign-product.js";
 import { profileHash } from "../person.js";
 import { forgetSetupFailure, rememberWebsite } from "../preview/setup-failure.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
@@ -18,22 +23,30 @@ type CompanyProfile = Pick<
 >;
 
 export type ProfileChanges = Partial<CompanyProfile & Pick<Product, "name">> &
-  Pick<Product, "competitors" | "icp" | "offer" | "painPoints" | "voice">;
+  Pick<CampaignProduct, "competitors" | "icp" | "offer" | "painPoints" | "voice">;
 
-export async function isStillCurrent({ id, updatedAt }: Product): Promise<boolean> {
+export async function isStillCurrent({
+  rows: {
+    product: { id, updatedAt },
+  },
+}: CampaignProduct): Promise<boolean> {
   const stored = await repositories.product.findById(id);
   return stored?.updatedAt.getTime() === updatedAt.getTime();
 }
 
-export async function findBuilding(productId: string, startedAt?: string): Promise<Product | null> {
-  const product = await repositories.product.findById(productId);
-  const isSameRun = startedAt === undefined || product?.updatedAt.toISOString() === startedAt;
+export async function findBuilding(
+  productId: string,
+  startedAt?: string,
+): Promise<CampaignProduct | null> {
+  const product = await findCampaignProduct(productId);
+  const runStartedAt = product?.rows.product.updatedAt.toISOString();
+  const isSameRun = startedAt === undefined || runStartedAt === startedAt;
 
   return product?.status === "building" && isSameRun ? product : null;
 }
 
 async function companyProfile(
-  product: Product,
+  product: CampaignProduct,
   profile: WrittenProfile,
 ): Promise<Partial<CompanyProfile>> {
   const { description, id: productId, url } = product;
@@ -56,15 +69,15 @@ async function companyProfile(
   };
 }
 
-function hasChosenLists(product: Product): boolean {
+function hasChosenLists(product: CampaignProduct): boolean {
   return isOnboarding(product) && product.keywordSuggestions.length > 0;
 }
 
-function keepsCompetitors(product: Product): boolean {
+function keepsCompetitors(product: CampaignProduct): boolean {
   return hasChosenLists(product) || (isOnboarding(product) && product.competitors.length > 0);
 }
 
-function keepsPainPoints(product: Product): boolean {
+function keepsPainPoints(product: CampaignProduct): boolean {
   return hasChosenLists(product) || product.painPoints.length > 0;
 }
 
@@ -73,7 +86,7 @@ function pageKey({ id, url }: Product): string {
 }
 
 async function writeFrom(
-  product: Product,
+  product: CampaignProduct,
   pageText: string | null,
   write: typeof writeProfile,
 ): Promise<WrittenProfile | null> {
@@ -89,7 +102,7 @@ async function writeFrom(
 }
 
 export async function describeProduct(
-  product: Product,
+  product: CampaignProduct,
   write: typeof writeProfile = writeProfile,
 ): Promise<ProfileChanges | null> {
   const { description } = product;
@@ -141,13 +154,13 @@ export async function describeProduct(
 }
 
 export async function storeProfile(
-  product: Product,
+  product: CampaignProduct,
   startedAt: string | undefined,
-): Promise<Product | null> {
+): Promise<CampaignProduct | null> {
   const changes = await describeProduct(product);
 
   if (changes === null) {
-    const stopped = await repositories.product.updateIfUnchanged(product, {
+    const stopped = await updateCampaignProduct(product, {
       status: "needs_description",
     });
 
@@ -159,9 +172,8 @@ export async function storeProfile(
   }
 
   if (startedAt === undefined) {
-    return repositories.product.updateIfUnchanged(product, changes);
+    return updateCampaignProduct(product, changes);
   }
 
-  const isStored = await repositories.product.saveProgress(product, changes);
-  return isStored ? { ...product, ...changes } : null;
+  return saveCampaignProgress(product, changes);
 }

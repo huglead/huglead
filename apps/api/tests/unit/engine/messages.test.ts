@@ -30,7 +30,7 @@ describe("EngineMessageSchema", () => {
       removedKeywords: ["late invoices"],
     };
 
-    expect(EngineMessageSchema.parse(change)).toEqual(change);
+    expect(EngineMessageSchema.parse(change)).toEqual({ ...change, campaignId: id });
   });
 
   it("refuses an empty id", () => {

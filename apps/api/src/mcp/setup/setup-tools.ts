@@ -26,8 +26,8 @@ export const setupTools: ReadonlyMap<string, SetupHandler> = new Map([
   ],
   [
     "get_product",
-    setupHandler(getProductInput, async (call, { product_id: productId }) => {
-      assertNamed(call.product, productId);
+    setupHandler(getProductInput, async (call, input) => {
+      assertNamed(call.product, input);
       return describeSetup(call);
     }),
   ],
@@ -36,9 +36,9 @@ export const setupTools: ReadonlyMap<string, SetupHandler> = new Map([
   ["confirm_setup", confirmSetup],
   [
     "list_leads",
-    setupHandler(listLeadsInput, async (call, { product_id: productId }) => {
+    setupHandler(listLeadsInput, async (call, input) => {
       const { organization, product } = call;
-      assertNamed(product, productId);
+      assertNamed(product, input);
       const preview =
         launchStage === "beta" || organization === null
           ? null

@@ -1,4 +1,4 @@
-import { prisma, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,7 +78,7 @@ const SEARCHED = {
   email: null,
 };
 
-let product: Product;
+let product: CampaignProduct;
 
 function candidate(score: number, person: unknown = FOUND) {
   return { status: "candidate", score, person };
@@ -109,6 +109,7 @@ async function seedLead(signal: Partial<NewSignal>, owner = product) {
   return prisma.lead.create({
     data: {
       organizationId: owner.organizationId,
+      campaignId: owner.id,
       productId: owner.id,
       personKey: personKey(topSignal),
       topSignalId: topSignal.id,
@@ -118,7 +119,7 @@ async function seedLead(signal: Partial<NewSignal>, owner = product) {
   });
 }
 
-async function seedPreview(): Promise<Product> {
+async function seedPreview(): Promise<CampaignProduct> {
   return seedUnpaid({
     icp: "Operations leads in small teams",
     previewEndsAt: previewTimes.searching(),

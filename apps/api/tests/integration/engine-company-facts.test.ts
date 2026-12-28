@@ -107,6 +107,7 @@ async function seedLead(signal: Partial<NewSignal>, owner = product, kind?: Sign
   return prisma.lead.create({
     data: {
       organizationId: owner.organizationId,
+      campaignId: owner.id,
       productId: owner.id,
       personKey: personKey(topSignal),
       topSignalId: topSignal.id,

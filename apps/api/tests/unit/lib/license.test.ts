@@ -60,7 +60,7 @@ describe("licenseState", () => {
     await expect(licenseState()).resolves.toEqual(expired);
 
     expect(reportError).toHaveBeenCalledExactlyOnceWith(
-      new Error("The key in LICENSE_KEY has expired, so the lead limit holds"),
+      new Error("The key in LICENSE_KEY has expired, so the limits on leads and campaigns hold"),
       { extra: { expiresOn: "2027-03-01" } },
     );
   });
@@ -77,7 +77,7 @@ describe("licenseState", () => {
     await expect(licenseState()).resolves.toEqual(invalid);
 
     expect(reportError).toHaveBeenCalledExactlyOnceWith(
-      new Error("The key in LICENSE_KEY isn't valid, so the lead limit holds"),
+      new Error("The key in LICENSE_KEY isn't valid, so the limits on leads and campaigns hold"),
       { extra: { expiresOn: null } },
     );
     expect(reportError.mock.lastCall?.[0]).not.toHaveProperty("cause");

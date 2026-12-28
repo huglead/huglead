@@ -1,22 +1,24 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
 import { useTargetingField } from "../../../hooks/useTargetingField";
-import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AutosaveField } from "../../forms/AutosaveField";
+import type { CampaignSection } from "../campaigns/CampaignSettingsPage";
 import { ProductSettingsFields } from "../product/ProductSettingsForm";
-import type { ProductSection } from "../product/ProductSettingsPage";
 import { SignalsField } from "./SignalsField";
 import { SingleFieldSection } from "./SingleFieldSection";
 
-export function SignalsForm({ canManage, organizationId, product }: Readonly<ProductSection>) {
-  const { slug } = useActiveOrganization();
+export function SignalsForm({
+  campaign,
+  canManage,
+  organizationId,
+  page,
+}: Readonly<CampaignSection>) {
   const { autosave, targeting } = useTargetingField({
+    campaign,
     canManage,
     field: "trackedEvents",
     organizationId,
-    page: { href: routes.organizationSignals(slug), name: "Signals" },
-    product,
+    page,
   });
 
   return (

@@ -443,22 +443,28 @@ async function productOf(slug: string): Promise<Pick<Product, "id" | "organizati
     throw new Error(`No organization has the slug "${slug}".`);
   }
 
-  return (
-    organization.product ??
-    prisma.product.create({
-      data: {
-        organizationId: organization.id,
-        url: "https://seeded.example",
-        name: "Seeded",
-        offer: "Finds people who already ask for what you sell",
-        icp: "Founders and sales leads of small companies",
-        status: "ready",
-        competitors: [],
-        painPoints: [],
-        exclusions: [],
-      },
-    })
-  );
+  if (organization.product !== null) {
+    return organization.product;
+  }
+
+  const product = await prisma.product.create({
+    data: {
+      organizationId: organization.id,
+      url: "https://seeded.example",
+      name: "Seeded",
+      offer: "Finds people who already ask for what you sell",
+      status: "ready",
+      competitors: [],
+      painPoints: [],
+      exclusions: [],
+    },
+  });
+  await prisma.campaign.update({
+    where: { id: product.id },
+    data: { icp: "Founders and sales leads of small companies" },
+  });
+
+  return product;
 }
 
 async function seedCompany(name: string): Promise<string | null> {
@@ -610,6 +616,7 @@ async function seedLead(
       personId,
       personKey,
       productId,
+      campaignId: productId,
       status: person.status,
       topScore: score,
       topSignalId: signalIds[0],
@@ -632,6 +639,7 @@ async function seedLead(
         leadId,
         organizationId,
         productId,
+        campaignId: productId,
         score: Math.max(score - index * 3, 40),
         signalId,
         whyNow: isCompany ? "Hires for sales this month" : whyNow,

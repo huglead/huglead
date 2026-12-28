@@ -1,7 +1,11 @@
-import { type Prisma, prisma, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, type Prisma, prisma, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  findCampaignProduct,
+  findFirstCampaignProduct,
+} from "../../src/engine/campaign-product.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import { profileConstants } from "../../src/engine/profile/constants.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
@@ -53,13 +57,13 @@ function newEmail(): string {
   return `${randomUUID()}@studio.example`;
 }
 
-async function startPreview(user: Starter, product: Product, ipAddress = newIpAddress()) {
+async function startPreview(user: Starter, product: CampaignProduct, ipAddress = newIpAddress()) {
   return previewService.startPreview({ ipAddress, organizationId: product.organizationId, user });
 }
 
 async function startAnalysis(
   user: Starter,
-  { organizationId }: Pick<Product, "organizationId">,
+  { organizationId }: Pick<CampaignProduct, "organizationId">,
   input: { description?: string; ipAddress?: string; website?: string } = {},
 ) {
   return previewService.startAnalysis({
@@ -75,7 +79,7 @@ async function startAnalysis(
 async function seedDescribed(
   starter: Pick<Starter, "id">,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   return seedOwned(starter, {
     description: "Reminds late payers",
     offer: "",
@@ -86,13 +90,13 @@ async function seedDescribed(
 
 async function startCustomer(
   user: Starter,
-  { organizationId }: Pick<Product, "organizationId">,
+  { organizationId }: Pick<CampaignProduct, "organizationId">,
   ipAddress = newIpAddress(),
 ) {
   return previewService.startCustomer({ ipAddress, organizationId, user });
 }
 
-async function usedAt({ organizationId }: Product): Promise<Date | null> {
+async function usedAt({ organizationId }: CampaignProduct): Promise<Date | null> {
   const organization = await prisma.organization.findUniqueOrThrow({
     where: { id: organizationId },
   });
@@ -100,11 +104,11 @@ async function usedAt({ organizationId }: Product): Promise<Date | null> {
   return organization.previewUsedAt;
 }
 
-async function stored({ id }: Product) {
-  return repositories.product.findById(id);
+async function stored({ id }: CampaignProduct) {
+  return findCampaignProduct(id);
 }
 
-async function deleteOrganization({ organizationId }: Product): Promise<void> {
+async function deleteOrganization({ organizationId }: CampaignProduct): Promise<void> {
   await prisma.organization.update({
     where: { id: organizationId },
     data: { deletedAt: new Date() },
@@ -113,7 +117,7 @@ async function deleteOrganization({ organizationId }: Product): Promise<void> {
 
 async function expectOneStart(
   starter: Starter,
-  product: Product,
+  product: CampaignProduct,
   ipAddress = newIpAddress(),
 ): Promise<void> {
   const starts = Array.from({ length: 6 }, async () => startPreview(starter, product, ipAddress));
@@ -574,18 +578,18 @@ describe("PreviewService.startAnalysis, on D1 (integration)", () => {
   async function seedAnalysed(
     starter: Starter,
     data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-  ): Promise<Product> {
+  ): Promise<CampaignProduct> {
     return seedOwned(starter, { onboardingStep: "address", ...data });
   }
 
-  async function withoutProduct(starter: Starter): Promise<Product> {
+  async function withoutProduct(starter: Starter): Promise<CampaignProduct> {
     const product = await seedAnalysed(starter);
     await prisma.product.delete({ where: { id: product.id } });
     return product;
   }
 
-  async function productOf({ organizationId }: Product): Promise<Product | null> {
-    return repositories.product.findByOrganizationId(organizationId);
+  async function productOf({ organizationId }: CampaignProduct): Promise<CampaignProduct | null> {
+    return findFirstCampaignProduct(organizationId);
   }
 
   it("creates the product and queues its build, and saves the step", async () => {
@@ -769,6 +773,7 @@ describe("PreviewService.startCustomer, on D1 (integration)", () => {
     expect(building).toEqual({
       ...product,
       onboardingStep: "customer",
+      rows: expect.anything(),
       status: "building",
       updatedAt: building?.updatedAt,
     });

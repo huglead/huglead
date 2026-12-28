@@ -1,7 +1,8 @@
 "use client";
 
+import { routes } from "@huglead/shared/constants";
 import { InfoHint } from "@huglead/ui";
-import { ProductSettingsPage } from "../product/ProductSettingsPage";
+import { CampaignSettingsPage } from "../campaigns/CampaignSettingsPage";
 import { GoalsForm } from "./GoalsForm";
 import { GoalsSkeleton } from "./GoalsSkeleton";
 
@@ -14,8 +15,13 @@ const GOALS_INFO = (
 
 export function GoalsPage() {
   return (
-    <ProductSettingsPage skeleton={<GoalsSkeleton />} title="Goals" titleInfo={GOALS_INFO}>
+    <CampaignSettingsPage
+      route={routes.organizationGoals}
+      skeleton={<GoalsSkeleton />}
+      title="Goals"
+      titleInfo={GOALS_INFO}
+    >
       {(section) => <GoalsForm {...section} />}
-    </ProductSettingsPage>
+    </CampaignSettingsPage>
   );
 }

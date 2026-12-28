@@ -114,6 +114,7 @@ async function seedStarted(data: Parameters<typeof seedOwned>[1] = {}): Promise<
 async function findLast({ id: productId, organizationId }: Product): Promise<void> {
   await repositories.lead.upsertForPerson({
     accountLimit: LIMIT,
+    campaignId: productId,
     organizationId,
     personKey: randomUUID(),
     productId,
@@ -239,11 +240,11 @@ describe("the leads of an account during the beta, on D1 (integration)", () => {
     await expect(deliverEach(jobs)).resolves.toEqual(JOBS_FOR_FOUND_LEADS);
 
     const finding = jobs.filter(({ type }) =>
-      /^(?:accounts|customer|events|profile|query|searches|signals)\.|^targeting\.apply$/u.test(
+      /^(?:accounts|campaign|customer|events|profile|query|searches|signals)\.|^targeting\.apply$/u.test(
         type,
       ),
     );
-    expect(finding).toHaveLength(10);
+    expect(finding).toHaveLength(11);
     outcomes.clear();
     await consumeEngineBatch(batchOf(...finding.map((job) => delivery(job.type, job))));
 
@@ -366,7 +367,12 @@ describe("the end of the lead limit, on D1 (integration)", () => {
     expect(restarted).toEqual(
       expect.arrayContaining([
         { type: "query.poll", queryId: query.id },
-        { type: "searches.replan", productId, changedAt: expect.any(String) },
+        {
+          type: "searches.replan",
+          productId,
+          campaignId: productId,
+          changedAt: expect.any(String),
+        },
       ]),
     );
   });

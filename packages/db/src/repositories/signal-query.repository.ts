@@ -49,9 +49,11 @@ interface CompletedRun {
 }
 
 function eventReadsTouchedAfter(untouchedSince: Date): Prisma.SignalQueryWhereInput {
+  const isTouched = { updatedAt: { gt: untouchedSince } };
+
   return {
     OR: ["people", "jobs"].map((type) => ({ spec: { path: "$.type", equals: type } })),
-    products: { some: { product: { updatedAt: { gt: untouchedSince } } } },
+    products: { some: { OR: [{ product: isTouched }, { campaign: isTouched }] } },
   };
 }
 

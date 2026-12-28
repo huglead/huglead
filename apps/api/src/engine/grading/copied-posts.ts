@@ -1,10 +1,11 @@
-import { type LeadText, repositories } from "@huglead/db";
+import { type Lead, type LeadText, repositories, type SignalGradeWithSignal } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
 import { textTerms } from "../fingerprint.js";
+import { personKey } from "../person.js";
 import { reportFailure } from "../report-failure.js";
 import { isPost } from "./lead-score.js";
 
@@ -16,6 +17,21 @@ const TURN_TRIES = TURN_MS / TURN_WAIT_MS + 1;
 export function postKeyOf(post: Pick<LeadText, "kind" | "source" | "text">): string | null {
   const terms = isPost(post) ? textTerms(post.text) : [];
   return terms.length < MIN_TERMS ? null : `${post.source} ${terms.join(" ")}`;
+}
+
+export function isCopiedPost(
+  { signal }: SignalGradeWithSignal,
+  lead: Pick<Lead, "personKey">,
+  linked: readonly SignalGradeWithSignal[],
+): boolean {
+  const author = personKey(signal);
+  const key = postKeyOf(signal);
+
+  return (
+    key !== null &&
+    author !== lead.personKey &&
+    linked.some((other) => personKey(other.signal) !== author && postKeyOf(other.signal) === key)
+  );
 }
 
 export async function leadsByPost(productId: string, now: Date): Promise<Map<string, LeadText>> {

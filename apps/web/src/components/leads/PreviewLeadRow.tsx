@@ -6,6 +6,7 @@ import { useChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
 import { canReject } from "../../lib/changed-leads";
 import { sourceNames } from "../../lib/lead-labels";
+import { missingPositionAndCompany } from "../../lib/lead-position";
 import { previewLeadSubtitle } from "../../lib/lead-preview";
 import { LeadPhoto } from "./LeadPhoto";
 import { LeadStatusChip } from "./LeadStatusChip";
@@ -39,7 +40,7 @@ export function PreviewLeadRow({ lead, onChanged, organizationId }: Readonly<Pre
   const { id, industry, name, signal, status, whyNow } = lead;
   const { keepFocus, ref } = useKeepFocus<HTMLLIElement>();
   const changeLead = useChangeLead({ leadId: id, onChanged, organizationId });
-  const subtitle = previewLeadSubtitle(lead);
+  const subtitle = previewLeadSubtitle(lead) || missingPositionAndCompany(lead);
 
   return (
     <li className="flex flex-col gap-2.5 py-4 outline-none" ref={ref} tabIndex={-1}>
@@ -47,25 +48,23 @@ export function PreviewLeadRow({ lead, onChanged, organizationId }: Readonly<Pre
         <LeadPhoto className="size-9" lead={lead} />
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex items-start gap-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Text as="span" className="text-card/5.5 font-medium wrap-anywhere">
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-start gap-3">
+              <Text as="span" className="min-w-0 flex-1 text-card/5.5 font-medium wrap-anywhere">
                 {name}
                 {signal === null ? null : <LeadSource source={signal.source} />}
               </Text>
-              {subtitle === "" ? null : (
-                <Text as="span" className="wrap-anywhere text-fg-muted">
-                  {subtitle}
-                </Text>
+              {canReject(status) ? (
+                <div className="-my-1.25 -mr-3 shrink-0">
+                  <RejectButton changeLead={changeLead} name={name} onRejected={keepFocus} />
+                </div>
+              ) : (
+                <LeadStatusChip lead={lead} />
               )}
             </div>
-            {canReject(status) ? (
-              <div className="-my-1.25 -mr-3 shrink-0">
-                <RejectButton changeLead={changeLead} name={name} onRejected={keepFocus} />
-              </div>
-            ) : (
-              <LeadStatusChip lead={lead} />
-            )}
+            <Text as="span" className="truncate text-fg-muted" title={subtitle}>
+              {subtitle}
+            </Text>
           </div>
 
           {whyNow === null ? null : <Text className="text-pretty wrap-anywhere">{whyNow}</Text>}

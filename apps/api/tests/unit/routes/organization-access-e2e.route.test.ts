@@ -2,6 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { e2e, errors, httpStatus } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import {
+  type SeedCampaignE2eBody,
   type SeedOrganizationSubscriptionE2eBody,
   type SeedProductE2eBody,
   UpdateProductBodySchema,
@@ -17,13 +18,16 @@ const h = vi.hoisted(() => ({
   mockCreateSubscription: vi.fn<(data: unknown) => Promise<unknown>>(),
   mockCreateProduct: vi.fn<(data: unknown) => Promise<boolean>>(),
   mockFindProduct: vi.fn<(organizationId: string) => Promise<{ id: string } | null>>(),
-  mockUpdateProduct: vi.fn<(id: string, data: unknown) => Promise<unknown>>(),
+  mockFindCampaignProduct: vi.fn<(productId: string) => Promise<{ id: string } | null>>(),
+  mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
+  mockUpsertCampaign: vi.fn<(args: unknown) => Promise<unknown>>(),
   mockRequireOrganizationOwner: vi.fn<(c: unknown, organizationId: string) => Promise<unknown>>(),
   userLimits: [] as Array<[number, number]>,
 }));
 
 vi.mock("../../../src/env.js", () => ({ env: h.mockEnv }));
 vi.mock("@huglead/db", () => ({
+  prisma: { campaign: { upsert: h.mockUpsertCampaign } },
   repositories: {
     organizationSubscription: {
       deleteByOrganizationId: h.mockDeleteSubscription,
@@ -32,9 +36,12 @@ vi.mock("@huglead/db", () => ({
     product: {
       createIfOrganizationHasNone: h.mockCreateProduct,
       findByOrganizationId: h.mockFindProduct,
-      update: h.mockUpdateProduct,
     },
   },
+}));
+vi.mock("../../../src/engine/campaign-product.js", () => ({
+  findCampaignProduct: h.mockFindCampaignProduct,
+  updateCampaignProduct: h.mockUpdateProduct,
 }));
 vi.mock("../../../src/middlewares/organization.middleware.js", () => ({
   requireOrganizationOwner: h.mockRequireOrganizationOwner,
@@ -62,6 +69,7 @@ const FIXTURE_HEADERS = {
 };
 const PAST_DUE_SEED: SeedOrganizationSubscriptionE2eBody = { status: "past_due" };
 const FINISHED_SEED: SeedProductE2eBody = { state: "finished" };
+const CAMPAIGN_SEED: SeedCampaignE2eBody = { name: "Dental clinics", status: "active" };
 
 const owner: NonNullable<AppEnv["Variables"]["user"]> = {
   id: "u_owner",
@@ -75,10 +83,11 @@ const owner: NonNullable<AppEnv["Variables"]["user"]> = {
 
 interface GuardedRouteCase {
   segment: string;
-  body?: SeedOrganizationSubscriptionE2eBody | SeedProductE2eBody;
+  body?: SeedCampaignE2eBody | SeedOrganizationSubscriptionE2eBody | SeedProductE2eBody;
 }
 
 const SEED_ROUTE_CASES: ReadonlyArray<GuardedRouteCase> = [
+  { segment: "campaigns", body: CAMPAIGN_SEED },
   { segment: "lapsed" },
   { segment: "lead-limit" },
   { segment: "leads" },
@@ -122,6 +131,7 @@ function expectNothingWritten(): void {
   expect(h.mockCreateSubscription).not.toHaveBeenCalled();
   expect(h.mockCreateProduct).not.toHaveBeenCalled();
   expect(h.mockUpdateProduct).not.toHaveBeenCalled();
+  expect(h.mockUpsertCampaign).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -129,6 +139,8 @@ beforeEach(() => {
   h.mockEnv.E2E = true;
   h.userLimits.length = 0;
   h.mockRequireOrganizationOwner.mockResolvedValue({});
+  h.mockFindCampaignProduct.mockImplementation(async (id) => ({ id }));
+  h.mockUpdateProduct.mockResolvedValue({});
   h.mockDeleteSubscription.mockResolvedValue(undefined);
   h.mockCreateSubscription.mockResolvedValue({});
   h.mockFindProduct.mockResolvedValue(null);
@@ -193,6 +205,23 @@ describe("PUT /api/e2e/organizations/:organizationId/subscription body", () => {
   });
 });
 
+describe("PUT /api/e2e/organizations/:organizationId/campaigns", () => {
+  const path = `/api/e2e/organizations/${ORGANIZATION_ID}/campaigns`;
+
+  it.each([
+    ["a status no campaign has", { ...CAMPAIGN_SEED, status: "starting" }],
+    ["a missing name", { status: "active" }],
+  ])("answers 400 and seeds nothing for %s", async (_label, body) => {
+    await expectError(await makeApp().request(path, put(body)), 400, errors.INVALID_DATA);
+    expectNothingWritten();
+  });
+
+  it("answers 404 for an organization without a product", async () => {
+    await expectError(await makeApp().request(path, put(CAMPAIGN_SEED)), 404, errors.NOT_FOUND);
+    expectNothingWritten();
+  });
+});
+
 describe("PUT /api/e2e/organizations/:organizationId/product", () => {
   const path = `/api/e2e/organizations/${ORGANIZATION_ID}/product`;
 
@@ -211,9 +240,8 @@ describe("PUT /api/e2e/organizations/:organizationId/product", () => {
       expect(res.status).toBe(httpStatus.OK);
     }
 
-    const [[analyzingId, analyzing] = [], [finishedId, finished] = []] =
-      h.mockUpdateProduct.mock.calls;
-    expect(finishedId).toBe(analyzingId);
+    const [[analyzed, analyzing] = [], [described, finished] = []] = h.mockUpdateProduct.mock.calls;
+    expect(described).toEqual(analyzed);
     expect(analyzing).toMatchObject({ onboardingStep: "website", status: "building" });
     expect(finished).toMatchObject({ onboardingStep: null, status: "ready" });
   });
@@ -248,7 +276,7 @@ describe("PUT /api/e2e/organizations/:organizationId/product", () => {
     await makeApp().request(path, put({ state }));
 
     expect(h.mockUpdateProduct).toHaveBeenCalledExactlyOnceWith(
-      expect.any(String),
+      { id: expect.any(String) },
       expect.objectContaining(expected),
     );
   });
@@ -259,8 +287,21 @@ describe("PUT /api/e2e/organizations/:organizationId/product", () => {
     await makeApp().request(path, put({ state: "analyzing" }));
 
     expect(h.mockUpdateProduct).toHaveBeenCalledExactlyOnceWith(
-      "described-by-hand",
+      { id: "described-by-hand" },
       expect.objectContaining({ status: "building" }),
+    );
+  });
+
+  it.each([
+    ["is deleted", () => h.mockFindCampaignProduct.mockResolvedValue(null)],
+    ["changes", () => h.mockUpdateProduct.mockResolvedValue(null)],
+  ])("answers 409 when the product %s meanwhile", async (_case, change) => {
+    change();
+
+    await expectError(
+      await makeApp().request(path, put(FINISHED_SEED)),
+      httpStatus.CONFLICT,
+      errors.CONFLICT,
     );
   });
 });

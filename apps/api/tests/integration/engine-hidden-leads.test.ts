@@ -14,6 +14,7 @@ import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
 import { claimOnce } from "../../src/lib/claims.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import {
   failNextSend,
   jobDelays,
@@ -59,7 +60,7 @@ const TARGETS = {
   targetLocations: ["Germany"],
   targetTitles: ["Operations manager"],
 };
-const NOTHING_CHANGED: Omit<EngineMessageOf<"targeting.apply">, "productId"> = {
+const NOTHING_CHANGED: Omit<EngineMessageOf<"targeting.apply">, "campaignId" | "productId"> = {
   type: "targeting.apply",
   addedCompetitors: [],
   addedKeywords: [],
@@ -74,7 +75,7 @@ type ProductChange = Prisma.ProductUncheckedUpdateInput;
 let product: Subscriber;
 
 async function change(data: ProductChange): Promise<void> {
-  await prisma.product.update({ where: { id: product.id }, data });
+  await changeProduct(product.id, data);
 }
 
 function answerCompany(output: object = {}): Request[] {
@@ -119,7 +120,8 @@ async function enrich(leadId: string) {
 }
 
 async function applyChange() {
-  return deliver({ ...NOTHING_CHANGED, productId: product.id });
+  const { campaignId, id: productId } = product;
+  return deliver({ ...NOTHING_CHANGED, productId, campaignId });
 }
 
 async function statusOf(leadId: string): Promise<LeadStatus> {
@@ -127,11 +129,11 @@ async function statusOf(leadId: string): Promise<LeadStatus> {
 }
 
 function onceHidden(run: () => Promise<void>): void {
-  const update = repositories.lead.updateIfStatus.bind(repositories.lead);
+  const update = repositories.lead.updateIfPlaceUnchanged.bind(repositories.lead);
   let wasHidden = false;
 
-  vi.spyOn(repositories.lead, "updateIfStatus").mockImplementation(async (...input) => {
-    const [, , data] = input;
+  vi.spyOn(repositories.lead, "updateIfPlaceUnchanged").mockImplementation(async (...input) => {
+    const [, data] = input;
     const isUpdated = await update(...input);
 
     if (data.status === "hidden" && !wasHidden) {
@@ -278,6 +280,29 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     await enrich(kept);
 
     await expect(statusOf(kept)).resolves.toBe("ready");
+  });
+
+  it("goes by the targets of the campaign that found the lead, and brings back only its leads", async () => {
+    const { id: ofFirst } = await seedAtOrbit();
+    const { id: hiddenInFirst } = await seedHidden({ country: "DE" });
+    product = await addCampaign(product, { targetLocations: ["France"] });
+    const { id: ofSecond } = await seedAtOrbit();
+    answerCompany();
+
+    await enrich(ofFirst);
+    await enrich(ofSecond);
+
+    await expect(statusOf(ofFirst)).resolves.toBe("ready");
+    await expect(statusOf(ofSecond)).resolves.toBe("hidden");
+
+    await prisma.campaign.update({
+      where: { id: product.campaignId },
+      data: { targetLocations: ["Germany"] },
+    });
+    await applyChange();
+
+    expect(lookedUpAgain()).toEqual([ofSecond]);
+    await expect(statusOf(hiddenInFirst)).resolves.toBe("hidden");
   });
 
   it("makes a lead ready when the targeting changes at the moment it is hidden", async () => {
@@ -697,12 +722,14 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
         ...Array.from({ length: count }, () => ({
           ...hidden,
           organizationId: product.organizationId,
+          campaignId: product.id,
           productId: product.id,
           personKey: randomUUID(),
         })),
         {
           ...hidden,
           organizationId: other.organizationId,
+          campaignId: other.id,
           productId: other.id,
           personKey: randomUUID(),
         },
@@ -746,7 +773,7 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
   });
 
   it("does nothing for a product that is gone, or that goes while its leads are checked", async () => {
-    const message = { ...NOTHING_CHANGED, productId: product.id };
+    const message = { ...NOTHING_CHANGED, productId: product.id, campaignId: product.id };
     await seedHidden({ country: "FR" });
     await change({ targetLocations: ["France"] });
     const list = repositories.lead.listNextByStatus.bind(repositories.lead);

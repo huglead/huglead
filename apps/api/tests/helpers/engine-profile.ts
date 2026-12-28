@@ -1,4 +1,4 @@
-import { prisma, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
@@ -7,6 +7,7 @@ import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import type { JobHandlers } from "../../src/engine/handlers.js";
 import type { EngineMessage, EngineMessageType } from "../../src/engine/messages.js";
 import type { ToolOrganization } from "../../src/engine/tools/define-tool.js";
+import { changeProduct, storedProduct } from "./campaign-product.js";
 import { sentJobs } from "./cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "./engine-batch.js";
 import { answerFetch, routeFetch } from "./fetch-routes.js";
@@ -202,20 +203,32 @@ export async function modelInput(request: Request | undefined): Promise<unknown>
   return JSON.parse(messages[1].content);
 }
 
-export async function storedProducts({ organizationId }: ToolOrganization) {
-  return prisma.product.findMany({ where: { organizationId } });
+export async function storedProducts({
+  organizationId,
+}: ToolOrganization): Promise<CampaignProduct[]> {
+  const products = await prisma.product.findMany({ where: { organizationId } });
+  return Promise.all(products.map(async ({ id }) => storedProduct(id)));
 }
 
 export async function changeProducts(
   { organizationId }: ToolOrganization,
-  data: Partial<Pick<Product, "name" | "offer" | "status" | "updatedAt" | "url">>,
+  data: Partial<Pick<CampaignProduct, "name" | "offer" | "status" | "updatedAt" | "url">>,
 ): Promise<void> {
-  await prisma.product.updateMany({ where: { organizationId }, data });
+  const { id } = await prisma.product.findFirstOrThrow({ where: { organizationId } });
+  await changeProduct(id, data);
 }
 
 export function whileNextProductIsChanged(run: () => Promise<unknown>): void {
   const update = repositories.product.updateIfUnchanged.bind(repositories.product);
   vi.spyOn(repositories.product, "updateIfUnchanged").mockImplementationOnce(async (...input) => {
+    await run();
+    return update(...input);
+  });
+}
+
+export function whileNextCampaignIsChanged(run: () => Promise<unknown>): void {
+  const update = repositories.campaign.updateIfUnchanged.bind(repositories.campaign);
+  vi.spyOn(repositories.campaign, "updateIfUnchanged").mockImplementationOnce(async (...input) => {
     await run();
     return update(...input);
   });

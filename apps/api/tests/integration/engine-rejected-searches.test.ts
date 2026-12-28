@@ -1,4 +1,4 @@
-import { type Lead, prisma, RejectionCode, repositories } from "@huglead/db";
+import { type CampaignStatus, type Lead, prisma, RejectionCode, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ import {
   endTargetingSession,
   startTargetingSession,
 } from "../../src/engine/targeting/targeting-claims.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
@@ -73,7 +74,7 @@ async function foundBy(queryId: string, seed: LeadSeed = {}, owner = product): P
     graded: 1,
     leads: 1,
     now: new Date(),
-    productId: owner.id,
+    campaignId: owner.campaignId,
     queryId,
   });
 
@@ -103,14 +104,18 @@ async function replaceWith(...phrases: string[]) {
   return plan;
 }
 
-async function watched({ id }: Subscriber = product): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByProductId(id);
+async function watched({ campaignId }: Subscriber = product): Promise<string[]> {
+  const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
 
   return subscriptions
     .flatMap(({ droppedAt, query: { spec } }) =>
       droppedAt === null && spec.type === "phrase" ? [spec.phrase] : [],
     )
     .toSorted();
+}
+
+async function setStatus({ campaignId: id }: Subscriber, status: CampaignStatus): Promise<void> {
+  await prisma.campaign.update({ where: { id }, data: { status } });
 }
 
 async function undo(lead: Lead | undefined): Promise<void> {
@@ -163,6 +168,24 @@ describe("replacing searches with only rejected leads on D1 (integration)", () =
     await expect(watched(other)).resolves.toEqual(["orbit shared"]);
   });
 
+  it("swaps a search only in the campaign that rejected its leads, once a day in each", async () => {
+    const second = await addCampaign(product);
+    const shared = await watch("orbit shared");
+    await watch("orbit shared", second);
+    await rejectedBy(shared, 2);
+    await rejectedBy(shared, 3, second);
+
+    const plan = await replaceWith("orbit fresh");
+
+    expect(plan.mock.calls.map(([{ campaignId }]) => campaignId)).toEqual([second.campaignId]);
+    await expect(watched()).resolves.toEqual(["orbit shared"]);
+    await expect(watched(second)).resolves.toEqual(["orbit fresh"]);
+
+    await rejectedBy(shared, 1);
+    await replaceWith("orbit first");
+    await expect(watched()).resolves.toEqual(["orbit first"]);
+  });
+
   it.each<[string, (queryId: string) => Promise<unknown>]>([
     [
       "found a lead that was written to",
@@ -179,8 +202,11 @@ describe("replacing searches with only rejected leads on D1 (integration)", () =
     [
       "was added again after those rejections",
       async (queryId) => {
-        const target = { productId: product.id, queryId };
-        await repositories.productQuery.drop({ ...target, now: moveTo(1) });
+        await repositories.productQuery.drop({
+          campaignId: product.campaignId,
+          now: moveTo(1),
+          queryId,
+        });
         await subscribeProduct(phraseQuery(product, "orbit kept"), moveTo(2), sources);
       },
     ],
@@ -311,6 +337,26 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
     });
   });
 
+  it("brings a search back only in the campaign of the lead, and not while it is paused", async () => {
+    const second = await addCampaign(product);
+    const shared = await watch("orbit shared");
+    await watch("orbit shared", second);
+    await rejectedBy(shared, 3);
+    const [lead, other] = await rejectedBy(shared, 4, second);
+    moveTo(1);
+    await replaceWith("orbit fresh");
+    await setStatus(second, "paused");
+
+    await undo(lead);
+    await undo(other);
+    await expect(watched(second)).resolves.toEqual(["orbit fresh"]);
+
+    await setStatus(second, "active");
+    await rejectionChangedJob({ type: "rejection.changed", leadId: lead?.id ?? "" });
+    await expect(watched(second)).resolves.toEqual(["orbit shared"]);
+    await expect(watched()).resolves.toEqual(["orbit fresh"]);
+  });
+
   it("brings it back next to its replacements while there is room", async () => {
     const [lead, , , ...others] = await rejectedBy(await watch("orbit shared"), 3);
     expect(others).toEqual([]);
@@ -406,7 +452,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
   it("leaves a search alone that was dropped by hand", async () => {
     const queryId = await watch("orbit removed");
     const [lead] = await rejectedBy(queryId, 1);
-    await repositories.productQuery.drop({ now: moveTo(1), productId: product.id, queryId });
+    await repositories.productQuery.drop({ now: moveTo(1), campaignId: product.id, queryId });
     moveTo(2);
     await watch("orbit other");
 
@@ -439,6 +485,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
         ...lowered,
         intent: 70,
         organizationId: product.organizationId,
+        campaignId: product.id,
         productId: product.id,
         queryId,
         score: 66,

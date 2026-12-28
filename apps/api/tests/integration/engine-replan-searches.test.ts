@@ -1,7 +1,7 @@
 import {
+  type CampaignProduct,
   type Prisma,
   prisma,
-  type Product,
   type ProductQueryOrigin,
   repositories,
   type SignalSource,
@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
 import { resumePaidWork } from "../../src/engine/preview/resume-paid-work.js";
@@ -19,7 +20,9 @@ import { profileConstants } from "../../src/engine/profile/constants.js";
 import { BUYER_SOURCES, competitorSearches } from "../../src/engine/profile/searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { sendTargetingChange } from "../../src/engine/targeting/send-change.js";
+import { rememberFollowed } from "../../src/engine/targeting/settle-targeting.js";
 import { env } from "../../src/env.js";
+import { addCampaign, changeProduct, storedProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLeads } from "../helpers/engine-leads.js";
 import {
@@ -66,10 +69,10 @@ const PlanInputSchema = z.object({
   targets: z.unknown().optional(),
 });
 
-let product: Product;
+let product: CampaignProduct;
 
-async function stored(): Promise<Product> {
-  const found = await repositories.product.findById(product.id);
+async function stored({ campaignId } = product): Promise<CampaignProduct> {
+  const found = await findCampaignProduct(product.id, campaignId);
   assert.ok(found !== null);
 
   return found;
@@ -79,7 +82,7 @@ async function addSearch(
   phrase: string,
   { graded = 5, leads = 0, origin = "planned", source = "reddit" }: SearchSeed = {},
 ): Promise<string> {
-  const { id: productId, organizationId } = product;
+  const { campaignId, id: productId, organizationId } = product;
   const createdAt = new Date(Date.now() - time.ONE_HOUR);
   const { id: queryId } = await prisma.signalQuery.create({
     data: {
@@ -94,6 +97,7 @@ async function addSearch(
   });
   await prisma.productQuery.create({
     data: {
+      campaignId,
       productId,
       queryId,
       organizationId,
@@ -109,7 +113,7 @@ async function addSearch(
 }
 
 async function watching(source?: SignalSource): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
 
   return subscriptions
     .filter(
@@ -135,12 +139,12 @@ function planOf(phrases: Partial<Record<SignalSource, string[]>>) {
   };
 }
 
-async function save(data: Prisma.ProductUncheckedUpdateInput): Promise<Product> {
+async function save(data: Prisma.ProductUncheckedUpdateInput): Promise<CampaignProduct> {
   vi.setSystemTime(Date.now() + time.ONE_SECOND);
   const before = await stored();
-  await prisma.product.update({
-    where: { id: product.id },
-    data: { ...data, updatedAt: new Date(Math.max(Date.now(), before.updatedAt.getTime() + 1)) },
+  await changeProduct(product.id, {
+    ...data,
+    updatedAt: new Date(Math.max(Date.now(), before.updatedAt.getTime() + 1)),
   });
   const after = await stored();
   await sendTargetingChange(before, after);
@@ -191,11 +195,12 @@ beforeEach(async () => {
   installFetchRoutes();
   await resetEngine();
   const { id } = await seedReadySubscriber("replanned");
-  await prisma.product.update({
-    where: { id },
-    data: { description: "Reminds late payers", offer: "Old offer", icp: "Old customer" },
+  await changeProduct(id, {
+    description: "Reminds late payers",
+    offer: "Old offer",
+    icp: "Old customer",
   });
-  const found = await repositories.product.findById(id);
+  const found = await findCampaignProduct(id);
   assert.ok(found !== null);
   product = found;
 });
@@ -220,9 +225,9 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
       xHandle: null,
       logoUrl: null,
     };
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { competitors: [rival], keywords: ["chosen keyword", "planned keyword"] },
+    await changeProduct(product.id, {
+      competitors: [rival],
+      keywords: ["chosen keyword", "planned keyword"],
     });
     await addSearch("few posts", { graded: 1 });
     await addSearch("many posts", { graded: 90 });
@@ -257,6 +262,7 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
       {
         type: "searches.replan",
         productId: product.id,
+        campaignId: product.id,
         changedAt: (await stored()).updatedAt.toISOString(),
       },
     ]);
@@ -451,7 +457,7 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
         graded: 0,
         leads: 1,
         now: new Date(),
-        productId,
+        campaignId: productId,
         queryId,
       });
       return planOf({ reddit: ["fresh one", "fresh two"] });
@@ -641,7 +647,7 @@ describe("a replan that cannot replace anything, on D1 (integration)", () => {
 
     for (const data of others) {
       sentJobs.length = 0;
-      await prisma.product.update({ where: { id }, data });
+      await changeProduct(id, data);
       await expect(deliverJobs([message])).resolves.toEqual(["acknowledged"]);
       expect(sentJobs).toEqual([]);
     }
@@ -731,8 +737,7 @@ describe("a replan that breaks off, on D1 (integration)", () => {
         fc.nat(8),
         async (searches, planned, failingCall) => {
           const { id } = await seedReadySubscriber("replanned");
-          product = { ...product, id };
-          product = await stored();
+          product = await storedProduct(id);
           const run = randomUUID().slice(0, 8);
           const withLead: string[] = [];
 
@@ -881,7 +886,6 @@ describe("a changed description of a customer, on D1 (integration)", () => {
 
   it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
     ["sets the offer", { description: "Books meetings", offer: "Written by hand" }],
-    ["sets the ideal customer", { description: "Books meetings", icp: "Written by hand" }],
     ["clears the description", { description: null }],
     ["changes the pain points", { painPoints: ["clients pay late"] }],
   ])("asks for no new offer in a change that also %s", async (_case, data) => {
@@ -891,6 +895,34 @@ describe("a changed description of a customer, on D1 (integration)", () => {
 
     expect(requests).toEqual([]);
     await expect(stored()).resolves.toMatchObject(data);
+  });
+
+  it.each<[string, Prisma.ProductUncheckedUpdateInput[], string]>([
+    ["keeps", [{ description: "Books meetings" }, { icp: "Written by hand" }], "Written by hand"],
+    ["keeps", [{ description: "Books meetings", icp: "Written by hand" }], "Written by hand"],
+    [
+      "keeps",
+      [{ description: "Books meetings" }, { icp: "Written by hand" }, { icp: "Old customer" }],
+      "Old customer",
+    ],
+    [
+      "replaces",
+      [{ icp: "Written by hand" }, { description: "Books meetings" }],
+      acmeProfile.ideal_customer,
+    ],
+  ])("writes the offer again and %s the ideal customer after %j", async (_does, saves, icp) => {
+    await addSearch("old one");
+    const requests = answerModel(acmeProfile, planOf({ reddit: ["fresh one"] }));
+
+    for (const data of saves) {
+      await save(data);
+    }
+
+    await deliverJobs(takeReplans());
+
+    await expect(stored()).resolves.toMatchObject({ icp, offer: acmeProfile.offer });
+    await expect(questionsIn(requests)).resolves.toEqual(["product_profile", "search_plan"]);
+    await expect(watching()).resolves.toEqual(["fresh one"]);
   });
 
   it("forgets the new offer when the description is cleared before it is written", async () => {
@@ -927,6 +959,7 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
 
   it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
     ["another description", { description: "Pays invoices early" }],
+    ["an ideal customer written by hand", { icp: "Written by hand" }],
     ["an offer written by hand", { offer: "Written by hand" }],
   ])("still writes the offer for the description before %s", async (_case, data) => {
     const waiting = await saveAndTake({ description: "Books meetings" });
@@ -964,6 +997,51 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
   });
 });
 
+describe("a new description of a product with two campaigns, on D1 (integration)", () => {
+  it("writes the offer once, while the other campaign waits for it, and no ideal customer", async () => {
+    await addSearch("old first");
+    const first = product;
+    const second = await addCampaign(first, { icp: "Second customer" });
+    await rememberFollowed(second);
+    product = second;
+    await addSearch("old second");
+    product = first;
+    await save({ description: "Books meetings" });
+    const replans = takeReplans();
+    expect(replans.map(({ campaignId }) => campaignId)).toEqual([first.id, second.campaignId]);
+    const requests = answerModel(
+      async () => {
+        await deliverAtOnce(replans.slice(1));
+        return acmeProfile;
+      },
+      planOf({ reddit: ["fresh one"] }),
+    );
+
+    await deliverJobs(replans.slice(0, 1));
+
+    await expect(watching()).resolves.toEqual(["fresh one"]);
+    const waiting = takeReplans();
+    expect(waiting).toEqual(replans.slice(1));
+    await expect(deliverJobs(waiting)).resolves.toEqual(["acknowledged"]);
+
+    product = second;
+    await expect(watching()).resolves.toEqual(["fresh one"]);
+    await expect(questionsIn(requests)).resolves.toEqual([
+      "product_profile",
+      "search_plan",
+      "search_plan",
+    ]);
+    await expect(planInput(requests[2])).resolves.toMatchObject({
+      profile: { offer: acmeProfile.offer },
+    });
+    await expect(stored(first)).resolves.toMatchObject({
+      icp: "Old customer",
+      offer: acmeProfile.offer,
+    });
+    await expect(stored(second)).resolves.toMatchObject({ icp: "Second customer" });
+  });
+});
+
 describe("a change while the plan has lapsed, on D1 (integration)", () => {
   const rival = {
     name: "Rival",
@@ -991,10 +1069,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
   }
 
   it("stops after the wait what costs nothing to stop, and does the rest when the organization pays again", async () => {
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { competitors: [rival], keywords: ["removed keyword"] },
-    });
+    await changeProduct(product.id, { competitors: [rival], keywords: ["removed keyword"] });
     await addSearch("old one");
     await addSearch("removed keyword", { origin: "keyword" });
     await watch(rival);
@@ -1020,6 +1095,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
       {
         type: "targeting.apply",
         productId: product.id,
+        campaignId: product.id,
         changedAt: expect.any(String),
         addedCompetitors: ["twin.example"],
         addedKeywords: ["added keyword"],
@@ -1030,6 +1106,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
       {
         type: "searches.replan",
         productId: product.id,
+        campaignId: product.id,
         changedAt: expect.any(String),
       },
     ]);
@@ -1047,10 +1124,7 @@ describe("a change while the plan has lapsed, on D1 (integration)", () => {
 
   it("stops the searches for people when the targets change, and plans them when it pays again", async () => {
     const { id: productId } = product;
-    await prisma.product.update({
-      where: { id: productId },
-      data: { trackedEvents: ["job_change"] },
-    });
+    await changeProduct(productId, { trackedEvents: ["job_change"] });
     await subscribeProduct(
       {
         product,

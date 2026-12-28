@@ -1,28 +1,42 @@
 "use client";
 
-import type { ProductDto } from "@huglead/shared/dtos";
+import type { CampaignDto, ProductDto } from "@huglead/shared/dtos";
 import type { SettingsPage } from "../components/forms/SaveFailedToast";
 import { autosaveWait } from "../lib/autosave";
 import {
   storedTargeting,
   targetingMerges,
   typedFieldLimits,
+  type StoredTargeting,
   type Targeting,
   type TargetingChanges,
   type TargetingField,
   type TypedField,
 } from "../lib/targeting-draft";
 import type { Autosave } from "./useAutosave";
+import { useCampaignField } from "./useCampaignField";
 import { useProductField } from "./useProductField";
 import type { TargetingForm, TypedTargetingForm } from "./useTargetingDraft";
 import { useTypedText } from "./useTypedText";
 
-interface TargetingFieldOptions<Field extends TargetingField> {
+interface PageFieldOptions {
   canManage: boolean;
-  field: Field;
   organizationId: string;
   page: SettingsPage;
+}
+
+interface TargetingFieldOptions<Field extends TargetingField> extends PageFieldOptions {
+  campaign: CampaignDto;
+  field: Field;
+}
+
+interface CompetitorsFieldOptions extends PageFieldOptions {
   product: ProductDto;
+}
+
+interface ShownTargeting {
+  canManage: boolean;
+  stored: StoredTargeting;
 }
 
 export interface SavedTargetingField<
@@ -43,24 +57,21 @@ function changeOf<Field extends TargetingField>(
   return changes;
 }
 
-export function useTargetingField<Field extends TargetingField>({
-  canManage,
-  field,
-  organizationId,
-  page,
-  product,
-}: Readonly<TargetingFieldOptions<Field>>): SavedTargetingField<Field> {
-  const autosave = useProductField<Targeting[Field]>({
+function listFieldOf<Field extends TargetingField>(field: Field) {
+  return {
     failedText: "Couldn't save this.",
     merge: targetingMerges[field],
-    organizationId,
-    page,
-    product,
-    read: (stored) => storedTargeting(stored)[field],
-    toChanges: (list) => changeOf(field, list),
+    read: (stored: StoredTargeting) => storedTargeting(stored)[field],
+    toChanges: (list: Targeting[Field]) => changeOf(field, list),
     waitMs: autosaveWait.choice,
-  });
+  };
+}
 
+function savedFieldOf<Field extends TargetingField>(
+  field: Field,
+  autosave: Autosave<Targeting[Field]>,
+  { canManage, stored }: ShownTargeting,
+): SavedTargetingField<Field> {
   return {
     autosave,
     targeting: {
@@ -72,9 +83,38 @@ export function useTargetingField<Field extends TargetingField>({
         }
       },
       isReadOnly: !canManage,
-      values: { ...storedTargeting(product), ...changeOf(field, autosave.value) },
+      values: { ...storedTargeting(stored), ...changeOf(field, autosave.value) },
     },
   };
+}
+
+export function useTargetingField<Field extends Exclude<TargetingField, "competitors">>({
+  campaign,
+  canManage,
+  field,
+  organizationId,
+  page,
+}: Readonly<TargetingFieldOptions<Field>>): SavedTargetingField<Field> {
+  const autosave = useCampaignField<Targeting[Field]>({
+    ...listFieldOf(field),
+    campaign,
+    organizationId,
+    page,
+  });
+
+  return savedFieldOf(field, autosave, { canManage, stored: campaign });
+}
+
+export function useCompetitorsField({
+  canManage,
+  organizationId,
+  page,
+  product,
+}: Readonly<CompetitorsFieldOptions>): SavedTargetingField<"competitors"> {
+  const field = "competitors";
+  const autosave = useProductField({ ...listFieldOf(field), organizationId, page, product });
+
+  return savedFieldOf(field, autosave, { canManage, stored: product });
 }
 
 export function useTypedTargetingField(

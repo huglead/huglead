@@ -1,6 +1,6 @@
 import {
+  type CampaignProduct,
   type LeadWithContext,
-  type Product,
   repositories,
   type SignalGradeResult,
   type SignalGradeWithSignal,
@@ -42,7 +42,7 @@ interface GradingContext {
   decided: DecidedLeads;
   learned: RejectionLessons;
   now: Date;
-  product: Product & FilterProfile;
+  product: CampaignProduct & FilterProfile;
 }
 
 const { gradeExamplesPerOutcome } = engineConstants;
@@ -147,7 +147,7 @@ async function toUpdates(
 }
 
 async function countGrades(
-  productId: string,
+  campaignId: string,
   grades: readonly SignalGradeWithSignal[],
   now: Date,
 ): Promise<void> {
@@ -156,20 +156,26 @@ async function countGrades(
   await Promise.all(
     [...byQuery].map(async ([queryId, { length: graded }]) => {
       if (queryId !== null) {
-        await repositories.productQuery.recordGrades({ graded, leads: 0, now, productId, queryId });
+        await repositories.productQuery.recordGrades({
+          campaignId,
+          graded,
+          leads: 0,
+          now,
+          queryId,
+        });
       }
     }),
   );
 }
 
-async function gradePosts(found: Product, signalIds: readonly string[]): Promise<void> {
+async function gradePosts(found: CampaignProduct, signalIds: readonly string[]): Promise<void> {
   const now = new Date();
-  const { id: productId } = found;
+  const { campaignId, id: productId } = found;
   const product = { ...found, ownPeople: await ownPeopleOf(found) };
 
-  const pending = await repositories.signalGrade.listUngraded(productId, signalIds);
+  const pending = await repositories.signalGrade.listUngraded({ campaignId, productId }, signalIds);
   const { filtered, passed } = await applyFreeFilters(product, pending, now);
-  const decided = await decidedLeadsOf(productId);
+  const decided = await decidedLeadsOf(campaignId);
   const learned = await learnFrom(product, decided);
   const context = { decided, learned, now, product };
   const [answer] = await Promise.allSettled([askGrader(context, passed)]);
@@ -178,8 +184,8 @@ async function gradePosts(found: Product, signalIds: readonly string[]): Promise
   const unanswered = passed.filter(({ signalId }) => !answers.has(signalId));
 
   await repositories.signalGrade.release(unanswered.map(({ id }) => id));
-  await countGrades(productId, [...filtered, ...graded], now);
-  await createLeads({ now, productId, signalIds });
+  await countGrades(campaignId, [...filtered, ...graded], now);
+  await createLeads({ campaignId, now, productId, signalIds });
 
   if (answer.status === "rejected") {
     if (!isMissingKey(answer.reason)) {
@@ -200,8 +206,8 @@ async function gradePosts(found: Product, signalIds: readonly string[]): Promise
 export async function gradeSignalsJob(
   message: EngineMessageOf<"signals.grade">,
 ): Promise<UnfinishedJob | undefined> {
-  const { productId, signalIds, waitedFor } = message;
-  const product = await findProductAfterWait(productId, message);
+  const { campaignId, signalIds, waitedFor } = message;
+  const product = await findProductAfterWait(message, message);
 
   if (product === "waiting") {
     return product;
@@ -216,7 +222,7 @@ export async function gradeSignalsJob(
     return undefined;
   }
 
-  await runClaimed(`engine:grade:${hashOf([productId, signalIds])}`, message, async () =>
+  await runClaimed(`engine:grade:${hashOf([campaignId, signalIds])}`, message, async () =>
     gradePosts(product, signalIds),
   );
   return undefined;

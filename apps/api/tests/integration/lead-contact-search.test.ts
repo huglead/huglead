@@ -4,10 +4,11 @@ import { ErrorResponseSchema, LeadResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
-import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
+import { newSignal, resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch, urlOf } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
@@ -75,7 +76,9 @@ const { app } = await import("../../src/app.js");
 const claims = await import("../../src/lib/claims.js");
 const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
+const { createLeads } = await import("../../src/engine/grading/create-leads.js");
 const { sendLeadsWithoutFacts } = await import("../../src/engine/leads-without-facts.js");
+const { undoOutcome } = await import("../../src/engine/outcomes.js");
 const { profileHash, removePerson } = await import("../../src/engine/person.js");
 
 const web = sessionClient(app, mockGetSession);
@@ -863,6 +866,82 @@ describe("finding someone at a company (integration)", () => {
       role: "Founder & CEO",
     });
   });
+
+  it.each([
+    { campaign: "the first campaign", name: "Robin Orbit", status: null },
+    { campaign: "a second campaign", name: "Kim Comet", status: "active" },
+    { campaign: "a paused campaign", name: "Kim Comet", status: "paused" },
+  ] as const)(
+    "finds who fits the ideal customer of $campaign best, with their email",
+    async ({ name, status }) => {
+      const icp = "Dental practice managers";
+      const campaign = status === null ? product : await addCampaign(product, { icp, status });
+      answerPeopleAtOrbit(personAtOrbit({ title: "Operations Lead and CEO" }), {
+        ...KIM_AT_ORBIT,
+        title: "Dental Practice Manager and Co-Founder",
+      });
+      const finds = answerEmail();
+      const lead = await seedLead(campaign, FROM_COMPANY);
+
+      await expect(search(lead)).resolves.toMatchObject({
+        contact: { email: "robin@orbit.example", foundFrom: "company" },
+        contactSearch: null,
+        name,
+      });
+      expect(finds).toHaveLength(1);
+      await expect(paid()).resolves.toEqual([3650, 5000]);
+    },
+  );
+
+  it.each([
+    {
+      answer: "nobody",
+      kept: { contact: { isCompanyOnly: true }, contactSearch: "not_found" },
+      people: [],
+      spent: [3650],
+    },
+    {
+      answer: "a person",
+      kept: { contact: { email: "robin@orbit.example" }, contactSearch: null, name: "Robin Orbit" },
+      people: [ROBIN_AT_ORBIT],
+      spent: [3650, 5000],
+    },
+  ])(
+    "keeps the answer of $answer when another campaign takes the lead, and pays for no second search",
+    async ({ kept, people, spent }) => {
+      const now = new Date();
+      await prisma.company.create({
+        data: { domain: "orbit.example", enrichedAt: now, name: "Orbit" },
+      });
+      answerPeopleAtOrbit(...people);
+      answerEmail();
+      answerLinkedIn({ publicIdentifier: "robin-orbit" });
+      const lead = await seedLead(product, {
+        ...FROM_COMPANY,
+        lead: { ...FROM_COMPANY.lead, status: "contacted" },
+      });
+      await expect(search(lead)).resolves.toMatchObject(kept);
+      await undoOutcome(lead.organizationId, lead.id, "contacted");
+
+      const { campaignId, id: productId, organizationId } = await addCampaign(product);
+      const { id: signalId } = await prisma.signal.create({
+        data: {
+          ...newSignal(randomUUID(), { companyDomain: "orbit.example", kind: "launch" }),
+          source: "web",
+        },
+      });
+      await prisma.signalGrade.create({
+        data: { campaignId, organizationId, productId, score: 90, signalId },
+      });
+      await createLeads({ campaignId, now, productId, signalIds: [signalId] });
+      await runJobs();
+
+      await expect(storedLead(lead.id)).resolves.toMatchObject({ campaignId, status: "ready" });
+      await expect(read(lead)).resolves.toMatchObject(kept);
+      await expect(search(lead)).resolves.toMatchObject(kept);
+      await expect(paid()).resolves.toEqual(spent);
+    },
+  );
 
   it.each([
     { asked: "careers.orbit.example", given: { company_domain: "orbit.example" }, isSame: true },

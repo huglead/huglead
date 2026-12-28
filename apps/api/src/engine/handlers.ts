@@ -14,6 +14,7 @@ export const jobHandlers: JobHandlers = {
   "searches.extend": async () => (await import("./jobs/extend-searches.job.js")).extendSearchesJob,
   "searches.replan": async () => (await import("./jobs/replan-searches.job.js")).replanSearchesJob,
   "events.plan": async () => (await import("./jobs/plan-events.job.js")).planEventsJob,
+  "campaign.start": async () => (await import("./jobs/start-campaign.job.js")).startCampaignJob,
   "accounts.sync": async () => (await import("./jobs/sync-accounts.job.js")).syncAccountsJob,
   "targeting.settle": async () =>
     (await import("./jobs/settle-targeting.job.js")).settleTargetingJob,

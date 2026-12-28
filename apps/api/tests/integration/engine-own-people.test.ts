@@ -1,4 +1,4 @@
-import { prisma, type Product, type SignalQuery } from "@huglead/db";
+import { type CampaignProduct, prisma, type SignalQuery } from "@huglead/db";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
@@ -17,7 +17,7 @@ import { deleteStarters, seedStarter, seedUnpaid, subscribePaying } from "../hel
 const MEMBER_URL = "https://linkedin.com/in/ACoAAExample";
 const COMPANY_PAGE = "https://www.linkedin.com/company/novadesk";
 
-let product: Product;
+let product: CampaignProduct;
 let query: SignalQuery;
 
 function reactionOf(name: string, data: Partial<NewSignal> = {}): NewSignal {
@@ -180,6 +180,7 @@ describe("people who are no new leads though they engaged, on D1 (integration)",
         delivery("apply", {
           type: "targeting.apply",
           productId,
+          campaignId: productId,
           changedAt: new Date(0).toISOString(),
           addedCompetitors: [],
           addedKeywords: [],

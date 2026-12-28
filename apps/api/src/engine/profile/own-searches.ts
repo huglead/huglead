@@ -1,4 +1,4 @@
-import { type Product, repositories, type SignalQuery } from "@huglead/db";
+import { type CampaignProduct, repositories, type SignalQuery } from "@huglead/db";
 import { confirmedAccounts } from "@huglead/shared/utils";
 import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import { liveOf } from "./searches.js";
@@ -16,7 +16,7 @@ export type OwnSpec<T extends OwnSpecType = OwnSpecType> = Extract<
   { type: T }
 >;
 
-type AccountOwner = Pick<Product, "id" | "ownAccounts">;
+type AccountOwner = Pick<CampaignProduct, "id" | "ownAccounts">;
 
 export function isOwnSearch({ spec }: Pick<QueryDescription, "spec">): boolean {
   return OWN_SPEC_TYPES.some((type) => type === spec.type);
@@ -52,14 +52,14 @@ export function ownSearches({ id: productId, ownAccounts }: AccountOwner): Query
   ];
 }
 
-export async function dropRemovedAccounts(product: Product): Promise<void> {
-  const { id: productId } = product;
+export async function dropRemovedAccounts(product: CampaignProduct): Promise<void> {
+  const { campaignId } = product;
   const wanted = ownSearches(product);
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
 
   for (const { query, queryId } of live) {
     if (isOwnSearch(query) && !wanted.some((search) => isSameSearch(search, query))) {
-      await repositories.productQuery.drop({ now: new Date(), productId, queryId });
+      await repositories.productQuery.drop({ campaignId, now: new Date(), queryId });
     }
   }
 }

@@ -1,15 +1,15 @@
 import {
+  CampaignStatusSchema,
   type LaunchStage,
   OrganizationPlanStatusSchema,
   ProductStatusSchema,
 } from "@huglead/storage-values";
 import { describe, expect, it, vi } from "vitest";
 import {
-  seedOrganization,
-  seedProduct,
-  seedQuery,
+  seedOrganizations,
+  seedProducts,
+  seedQueries,
   seedSignal,
-  seedSubscription,
 } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
@@ -32,11 +32,12 @@ const accessStates = [null, ...OrganizationPlanStatusSchema.options].flatMap((su
   })),
 );
 
-const states = [
+const states = CampaignStatusSchema.options.flatMap((campaign) => [
   ...[false, true].flatMap((dropped) =>
     ProductStatusSchema.options.flatMap((product) =>
       [false, true].flatMap((deleted) =>
         accessStates.map((access) => ({
+          campaign,
           dropped,
           product,
           deleted,
@@ -49,6 +50,7 @@ const states = [
   ),
   ...[false, true].flatMap((deleted) =>
     accessStates.map((access) => ({
+      campaign,
       dropped: false,
       product: "ready" as const,
       deleted,
@@ -59,6 +61,7 @@ const states = [
   ),
   ...[false, true].flatMap((startedBeta) =>
     accessStates.map((access) => ({
+      campaign,
       dropped: false,
       product: "ready" as const,
       deleted: false,
@@ -67,7 +70,7 @@ const states = [
       ...access,
     })),
   ),
-];
+]);
 
 type State = (typeof states)[number];
 
@@ -80,10 +83,11 @@ function hasAccess({ preview, startedBeta, subscription }: State, stage: LaunchS
 }
 
 function isLive(state: State, stage: LaunchStage): boolean {
-  const { deleted, dropped, limited, product } = state;
+  const { campaign, deleted, dropped, limited, product } = state;
   const isStopped = stage === "beta" && limited;
+  const mayBeSearched = !dropped && campaign === "active" && product !== "paused" && !deleted;
 
-  return !dropped && product !== "paused" && !deleted && !isStopped && hasAccess(state, stage);
+  return mayBeSearched && !isStopped && hasAccess(state, stage);
 }
 
 async function repositoriesAt(launchStage: LaunchStage) {
@@ -103,43 +107,66 @@ async function repositoriesAt(launchStage: LaunchStage) {
   };
 }
 
-async function seedState(state: State, index: number): Promise<void> {
-  const id = String(index);
-  await seedOrganization(d1.client, id, {
-    betaStartedAt: state.startedBeta ? NOW : null,
-    deletedAt: state.deleted ? NOW : null,
-    leadLimitReachedAt: state.limited ? NOW : null,
+async function seedStates(): Promise<void> {
+  const { client } = d1;
+  const rows = states.map((state, index) => ({ ...state, id: String(index) }));
+  await seedOrganizations(
+    client,
+    rows.map(({ deleted, id, limited, startedBeta }) => ({
+      id,
+      betaStartedAt: startedBeta ? NOW : null,
+      deletedAt: deleted ? NOW : null,
+      leadLimitReachedAt: limited ? NOW : null,
+    })),
+  );
+  await seedProducts(
+    client,
+    rows.map(({ id, preview, product: status }) => ({
+      id,
+      organizationId: id,
+      previewEndsAt: PREVIEWS[preview],
+      status,
+    })),
+  );
+  await client.campaign.updateMany({
+    where: { id: { in: rows.flatMap(({ campaign, id }) => (campaign === "paused" ? [id] : [])) } },
+    data: { status: "paused" },
   });
-  await seedProduct(d1.client, id, id, {
-    previewEndsAt: PREVIEWS[state.preview],
-    status: state.product,
+  await client.organizationSubscription.createMany({
+    data: rows.flatMap(({ id, subscription: status }) =>
+      status === null
+        ? []
+        : [
+            {
+              organizationId: id,
+              paddleSubscriptionId: `sub_${id}`,
+              plan: "solo" as const,
+              status,
+            },
+          ],
+    ),
   });
-  await seedQuery(d1.client, id);
-
-  if (state.subscription !== null) {
-    await seedSubscription(d1.client, id, { status: state.subscription });
-  }
-
-  for (const queryId of [id, "shared"]) {
-    await d1.client.productQuery.create({
-      data: {
+  await seedQueries(client, ["shared", ...rows.map(({ id }) => id)]);
+  await client.productQuery.createMany({
+    data: rows.flatMap(({ dropped, id }) =>
+      [id, "shared"].map((queryId) => ({
+        campaignId: id,
         organizationId: id,
         productId: id,
         queryId,
-        droppedAt: state.dropped ? NOW : null,
-      },
-    });
-  }
+        droppedAt: dropped ? NOW : null,
+      })),
+    ),
+  });
 }
 
 describe("a live subscriber on D1", () => {
   it(
     "is the same for keeping a search active and for grading what it finds, in every state and stage",
     async () => {
-      await seedQuery(d1.client, "shared");
+      await seedStates();
       await seedSignal(d1.client, "s_1", { postedAt: NOW });
       await d1.client.querySignal.create({ data: { queryId: "shared", signalId: "s_1" } });
-      await Promise.all(states.map(seedState));
 
       for (const [stage, count] of [
         ["paid", 24],

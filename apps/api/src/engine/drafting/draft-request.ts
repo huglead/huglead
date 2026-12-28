@@ -14,6 +14,8 @@ export interface DueDraft {
   tasks: MessageTask[];
 }
 
+type DraftStart = "drafting" | "not_due" | "refused" | "started";
+
 interface DraftRequestOptions {
   isPreview?: boolean;
   isRetry?: boolean;
@@ -64,12 +66,12 @@ export async function dueDraftOf(
 async function startDraft(
   { draftFailedAt, draftRequestedAt, id: leadId }: LeadWithContext,
   isPreview: boolean,
-): Promise<boolean> {
+): Promise<DraftStart> {
   const earlier = { draftFailedAt, draftRequestedAt };
   const request = { draftFailedAt: null, draftRequestedAt: new Date() };
 
   if (!(await repositories.lead.updateIfDraftUnchanged({ ...earlier, id: leadId }, request))) {
-    return true;
+    return "drafting";
   }
 
   const requested = { ...request, id: leadId };
@@ -86,7 +88,7 @@ async function startDraft(
         requested,
         isPreview ? earlier : { draftFailedAt: new Date() },
       );
-      return false;
+      return "refused";
     }
 
     try {
@@ -96,7 +98,7 @@ async function startDraft(
       throw err;
     }
 
-    return true;
+    return "started";
   } catch (err) {
     await repositories.lead.updateIfDraftUnchanged(requested, earlier);
     throw err;
@@ -106,12 +108,16 @@ async function startDraft(
 export async function requestDraft(
   lead: LeadWithContext,
   { isPreview = false, isRetry = false }: DraftRequestOptions = {},
-): Promise<boolean> {
+): Promise<DraftStart> {
   const product = await repositories.product.findById(lead.productId);
   const { state, tasks } = await dueDraftOf(lead, product);
 
+  if (state === "drafting") {
+    return state;
+  }
+
   const isDue = tasks.length > 0 && (state === null || (state === "failed" && isRetry));
-  return isDue ? startDraft(lead, isPreview) : true;
+  return isDue ? startDraft(lead, isPreview) : "not_due";
 }
 
 export async function requestLeftOut({

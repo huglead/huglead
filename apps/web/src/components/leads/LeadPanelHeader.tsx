@@ -17,6 +17,7 @@ interface LeadPanelHeaderProps {
   lead: LeadHeadDto | undefined;
   onPickStatus: (leadId: string) => void;
   organizationId: string;
+  showsCampaign: boolean;
   titleId: string;
 }
 
@@ -58,6 +59,7 @@ export function LeadPanelHeader({
   lead,
   onPickStatus,
   organizationId,
+  showsCampaign,
   titleId,
 }: Readonly<LeadPanelHeaderProps>) {
   const name = lead?.name ?? "Lead";
@@ -134,6 +136,9 @@ export function LeadPanelHeader({
             <span>
               Found <HumanDate format="past" hintPrefix="Found" value={lead.foundAt} />
             </span>
+            {showsCampaign ? (
+              <span className="min-w-0 wrap-anywhere">{lead.campaign.name}</span>
+            ) : null}
           </>
         )}
       </div>

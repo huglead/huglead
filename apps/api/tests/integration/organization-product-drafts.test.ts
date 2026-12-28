@@ -1,4 +1,4 @@
-import { type Prisma, prisma, repositories } from "@huglead/db";
+import { type Prisma, prisma } from "@huglead/db";
 import { errors, httpStatus, productLimits } from "@huglead/shared/constants";
 import {
   ErrorResponseSchema,
@@ -10,7 +10,9 @@ import {
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { profileConstants } from "../../src/engine/profile/constants.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { durableObjectCalls, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import {
@@ -140,18 +142,16 @@ async function draftTargeting(asker = owner): Promise<TargetingDraftDto> {
 }
 
 async function seedProductOf(organizationId: string): Promise<string> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      offer: "Chases invoices",
-      icp: "Small studios",
-      competitors: [],
-      painPoints: ["clients pay late"],
-      exclusions: [],
-      status: "ready",
-    },
+  const { id } = await createProduct({
+    organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    offer: "Chases invoices",
+    icp: "Small studios",
+    competitors: [],
+    painPoints: ["clients pay late"],
+    exclusions: [],
+    status: "ready",
   });
 
   return id;
@@ -163,12 +163,12 @@ async function seedAnotherOwner(): Promise<Asker> {
   return { organizationId, user };
 }
 
-async function changeProduct(data: Prisma.ProductUncheckedUpdateInput): Promise<void> {
-  await prisma.product.update({ where: { id: productId }, data });
+async function change(data: Prisma.ProductUncheckedUpdateInput): Promise<void> {
+  await changeProduct(productId, data);
 }
 
 async function stored() {
-  return repositories.product.findById(productId);
+  return findCampaignProduct(productId);
 }
 
 async function systemMessage(request: Request | undefined): Promise<string> {
@@ -251,7 +251,7 @@ describe("POST /api/organizations/{organizationId}/product/profile-draft (integr
   });
 
   it("lets the website win over the typed description, and sends nothing else that is stored", async () => {
-    await changeProduct({
+    await change({
       description: "Did the books by hand",
       industry: "Finance",
       keyFeatures: ["Paper ledgers"],
@@ -273,7 +273,7 @@ describe("POST /api/organizations/{organizationId}/product/profile-draft (integr
   });
 
   it("starts from the website alone while the form holds no description", async () => {
-    await changeProduct({ description: "Saved, but cleared in the form" });
+    await change({ description: "Saved, but cleared in the form" });
     answerScrape(acmePage);
     const model = answerModel(acmeProfile);
 
@@ -292,7 +292,7 @@ describe("POST /api/organizations/{organizationId}/product/profile-draft (integr
 
     await expect(draftProfile()).resolves.toMatchObject(fromDescription);
 
-    await changeProduct({ url: null });
+    await change({ url: null });
     await expect(draftProfile()).resolves.toMatchObject(fromDescription);
     const inputs = await Promise.all(model.map(async (request) => modelInput(request.clone())));
     expect(inputs).toMatchObject([
@@ -366,7 +366,7 @@ describe("POST /api/organizations/{organizationId}/product/profile-draft (integr
   });
 
   it("has nothing to write from without a website and a description", async () => {
-    await changeProduct({ url: null });
+    await change({ url: null });
     const model = answerModel(acmeProfile);
 
     await expect(draftProfile(null)).resolves.toEqual(NOT_READY);
@@ -392,7 +392,7 @@ describe("POST /api/organizations/{organizationId}/product/profile-draft (integr
 
 describe("POST /api/organizations/{organizationId}/product/targeting-draft (integration)", () => {
   it("writes whom to look for as if nobody was chosen, and stores nothing", async () => {
-    await changeProduct({ targetLocations: ["Japan"], targetTitles: ["Bookkeeper"] });
+    await change({ targetLocations: ["Japan"], targetTitles: ["Bookkeeper"] });
     const before = await stored();
     const model = answerModel({});
 
@@ -415,7 +415,7 @@ describe("POST /api/organizations/{organizationId}/product/targeting-draft (inte
   });
 
   it("has nothing to write from while the product is not described", async () => {
-    await changeProduct({ icp: "", offer: "", status: "needs_description" });
+    await change({ icp: "", offer: "", status: "needs_description" });
     const model = answerModel({});
 
     await expect(draftTargeting()).resolves.toEqual(NOT_READY);
@@ -456,7 +456,7 @@ describe.each([
   }
 
   it("waits while the product is being built", async () => {
-    await changeProduct({ status: "building" });
+    await change({ status: "building" });
 
     await expect(draft()).resolves.toEqual(NOT_READY);
     await expectNothingSpent();
@@ -464,7 +464,7 @@ describe.each([
 
   it("writes again once a build has stalled", async () => {
     const updatedAt = new Date(Date.now() - profileConstants.buildStalledAfterMs);
-    await changeProduct({ status: "building", updatedAt });
+    await change({ status: "building", updatedAt });
 
     await expect(draft()).resolves.toMatchObject({ status: "written" });
   });
@@ -553,7 +553,7 @@ describe.each([
     });
 
     for (const onboardingStep of ["profile", null]) {
-      await changeProduct({ onboardingStep });
+      await change({ onboardingStep });
       await expect(draft()).resolves.toEqual(NOT_ALLOWED);
     }
 

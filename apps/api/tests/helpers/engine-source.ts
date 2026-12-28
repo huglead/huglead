@@ -13,6 +13,7 @@ import type {
 } from "../../src/engine/sources/adapter.js";
 import { createSignalSources, type SignalSources } from "../../src/engine/sources/registry.js";
 import type { SubscribeInput } from "../../src/engine/subscriptions.js";
+import { changeProduct, createProduct } from "./campaign-product.js";
 import { sentJobs } from "./cloudflare-workers.js";
 import { serveDurableObjects } from "./durable-objects.js";
 import { batchOf, delivery, outcomes } from "./engine-batch.js";
@@ -81,21 +82,19 @@ export async function seedOrganization(name: string): Promise<string> {
 }
 
 export async function seedSubscriber(name: string): Promise<Subscriber> {
-  return prisma.product.create({
-    data: {
-      organizationId: await seedOrganization(name),
-      url: `https://${name}.example`,
-      name,
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId: await seedOrganization(name),
+    url: `https://${name}.example`,
+    name,
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }
 
 export async function seedReadySubscriber(name: string): Promise<Subscriber> {
   const { id } = await seedSubscriber(name);
-  return prisma.product.update({ where: { id }, data: { status: "ready" } });
+  return changeProduct(id, { status: "ready" });
 }
 
 export function phraseQuery(product: Subscriber, phrase: string) {

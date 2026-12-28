@@ -1,11 +1,24 @@
-import { isOnboarding, isSetUp, type Product, type ProductUpdate, repositories } from "@huglead/db";
+import {
+  type CampaignProduct,
+  isOnboarding,
+  isSetUp,
+  type Product,
+  type ProductUpdate,
+  repositories,
+} from "@huglead/db";
 import { errors, httpStatus, type OnboardingStep, toneVoices } from "@huglead/shared/constants";
 import { isPlanningPreview } from "@huglead/shared/dtos";
 import type { SaveOnboardingStepBody, UpdateProductBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
+import {
+  type CampaignProductUpdate,
+  findFirstCampaignProduct,
+  unwrittenCustomer,
+  updateCampaignProduct,
+} from "../engine/campaign-product.js";
 import { enqueue } from "../engine/enqueue.js";
-import { isBuildStalled, needsDescription } from "../engine/profile/build-stalled.js";
+import { needsDescription } from "../engine/profile/build-stalled.js";
 import { savedAccounts } from "../engine/profile/own-accounts.js";
 import { startBuild } from "../engine/profile/start-build.js";
 import {
@@ -13,12 +26,25 @@ import {
   organizationWebsite,
   type OrganizationWebsite,
 } from "../engine/profile/website.js";
-import { holdTargetingChange, sendTargetingChange } from "../engine/targeting/send-change.js";
+import {
+  assertNotBuilding,
+  hasNeverPaid,
+  isBeingSetUp,
+  saveCampaignChange,
+  sendCampaignChange,
+  toCampaignSettings,
+} from "./campaign-save.js";
 import { organizationPlanService } from "./organization-plan.service.js";
+import { findRequestedCampaign } from "./requested-campaign.js";
 import { requirePublicWebsite } from "./require-public-website.js";
 
 const UPDATE_TRIES = 10;
 const MANUAL_STEP: OnboardingStep = "profile";
+
+interface UpdateOptions {
+  campaignId?: string;
+  seenVersion?: number;
+}
 
 interface UpdateMode {
   isSettingUp: boolean;
@@ -37,10 +63,6 @@ async function requireWebsite(
   return organizationWebsite(organizationId, await requirePublicWebsite(website, hasDescription));
 }
 
-async function hasNeverPaid({ id }: Product): Promise<boolean> {
-  return (await repositories.engineAccess.ofProduct(id))?.hasNeverPaid === true;
-}
-
 async function requireChangeableWebsite(product: Product, newUrl: string | null): Promise<void> {
   if (product.url !== newUrl && (await hasNeverPaid(product))) {
     throw new HTTPException(httpStatus.PAYMENT_REQUIRED, {
@@ -53,7 +75,7 @@ function onboardingChanges(
   product: Product,
   { description = product.description }: UpdateProductBody,
   isSettingUp: boolean,
-): ProductUpdate {
+): CampaignProductUpdate {
   const isDescribed = description !== null;
   const isRewritten = isSettingUp && description !== product.description;
 
@@ -70,7 +92,7 @@ function manualUrl(product: Product, site: OrganizationWebsite | null | undefine
 function manualChanges(
   product: Product,
   site: OrganizationWebsite | null | undefined,
-): ProductUpdate {
+): CampaignProductUpdate {
   const url = manualUrl(product, site);
   const isKnown = product.offer !== "" || product.description !== null;
   const status = isKnown ? "ready" : "needs_description";
@@ -97,9 +119,9 @@ async function owesBuild(product: Product, { description }: UpdateProductBody): 
   );
 }
 
-function buildChanges(product: Product): ProductUpdate {
+async function buildChanges(product: CampaignProduct): Promise<CampaignProductUpdate> {
   const isRewritten = product.status === "building" && !isOnboarding(product);
-  return { status: "building", ...(isRewritten ? { offer: "", icp: "" } : {}) };
+  return { status: "building", ...(isRewritten ? await unwrittenCustomer(product) : {}) };
 }
 
 function voiceOfTone(product: Product, tone: UpdateProductBody["tone"]): string | undefined {
@@ -128,12 +150,12 @@ export class ProductService {
   public async startManually(
     organizationId: string,
     website: string | null | undefined,
-  ): Promise<Product> {
+  ): Promise<CampaignProduct> {
     const site =
       typeof website === "string" ? await requireWebsite(organizationId, website, true) : website;
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
-      const product = await repositories.product.findByOrganizationId(organizationId);
+      const product = await findFirstCampaignProduct(organizationId);
 
       if (!(await organizationPlanService.needsOnboarding(organizationId))) {
         throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
@@ -166,7 +188,7 @@ export class ProductService {
         return product;
       }
 
-      const started = await repositories.product.updateIfUnchanged(product, changes);
+      const started = await updateCampaignProduct(product, changes);
 
       if (started !== null) {
         return started;
@@ -179,9 +201,9 @@ export class ProductService {
   public async updateOfOrganization(
     organizationId: string,
     changes: UpdateProductBody,
-    seenVersion?: number,
-  ): Promise<Product> {
-    let product = await repositories.product.findByOrganizationId(organizationId);
+    { campaignId, seenVersion }: UpdateOptions = {},
+  ): Promise<CampaignProduct> {
+    let product = await findRequestedCampaign(organizationId, campaignId);
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       if (product === null) {
@@ -194,20 +216,16 @@ export class ProductService {
         });
       }
 
-      const isSettingUp = product.onboardingStep !== null && (await hasNeverPaid(product));
+      const isSettingUp = await isBeingSetUp(product);
       const startsBuild = await owesBuild(product, changes);
       const updated = await this.updateIfUnchanged(product, changes, { isSettingUp, startsBuild });
 
       if (updated !== null) {
-        await sendTargetingChange(product, updated);
+        await sendCampaignChange(product, updated, changes);
 
         if (startsBuild) {
           const { description, icp, offer } = product;
           await startBuild(updated, { description, icp, offer });
-        }
-
-        if (changes.trackedEvents !== undefined && isOnboarding(product)) {
-          await enqueue({ type: "events.plan", productId: updated.id });
         }
 
         if (changes.ownAccounts !== undefined && !isOnboarding(updated)) {
@@ -221,61 +239,41 @@ export class ProductService {
         return updated;
       }
 
-      product = await repositories.product.findByOrganizationId(organizationId);
+      product = await findRequestedCampaign(organizationId, campaignId);
     }
 
     throw new Error(`The product of organization ${organizationId} kept changing`);
   }
 
   private async updateIfUnchanged(
-    product: Product,
+    product: CampaignProduct,
     changes: UpdateProductBody,
     { isSettingUp, startsBuild }: UpdateMode,
-  ): Promise<Product | null> {
-    const isBuilding = product.status === "building";
+  ): Promise<CampaignProduct | null> {
+    assertNotBuilding(product, isSettingUp);
 
-    if (isBuilding && (isSettingUp || !isBuildStalled(product))) {
-      throw new HTTPException(httpStatus.CONFLICT, { message: errors.PRODUCT_BUILDING });
-    }
-
-    const { offer, idealCustomer, tone, voice } = changes;
-    const update: ProductUpdate = {
+    const { offer, tone, voice } = changes;
+    const update: CampaignProductUpdate = {
       ...(await this.websiteAndName(product, changes)),
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
-      ...(startsBuild ? buildChanges(product) : {}),
+      ...(startsBuild ? await buildChanges(product) : {}),
       ...(offer === undefined ? {} : { offer }),
-      ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
+      ...toCampaignSettings(changes),
       description: changes.description,
       voice: voice ?? voiceOfTone(product, tone),
       painPoints: changes.painPoints,
-      exclusions: changes.exclusions,
       competitors: changes.competitors,
       industry: changes.industry,
       keyFeatures: changes.keyFeatures,
       socialProof: changes.socialProof,
-      campaignGoal: changes.campaignGoal,
       tone,
       ownAccounts:
         changes.ownAccounts === undefined
           ? undefined
           : savedAccounts(product.ownAccounts, changes.ownAccounts),
-      trackedEvents: changes.trackedEvents,
-      targetTitles: changes.targetTitles,
-      targetIndustries: changes.targetIndustries,
-      targetLocations: changes.targetLocations,
-      targetCompanyTypes: changes.targetCompanyTypes,
-      targetCompanySizes: changes.targetCompanySizes,
-      keywords: changes.keywords,
     };
 
-    await holdTargetingChange(product, changes);
-
-    if (isBuilding && !startsBuild) {
-      const isStored = await repositories.product.saveProgress(product, update, product.version);
-      return isStored ? repositories.product.findById(product.id) : null;
-    }
-
-    return repositories.product.updateIfUnchanged(product, update, product.version);
+    return saveCampaignChange(product, { changes, startsBuild, update });
   }
 
   private async websiteAndName(

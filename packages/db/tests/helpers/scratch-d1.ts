@@ -89,11 +89,13 @@ function withDatabase<T>(file: string, run: (db: DatabaseSync) => T): T {
   }
 }
 
-function applyMigrations(db: DatabaseSync): void {
-  const names = readdirSync(MIGRATIONS_DIR)
+export function migrationNames(): string[] {
+  return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(".sql"))
     .sort();
+}
 
+export function applyMigrations(db: DatabaseSync, names: readonly string[]): void {
   for (const name of names) {
     db.exec(readFileSync(path.join(MIGRATIONS_DIR, name), "utf8"));
   }
@@ -128,7 +130,7 @@ export async function buildScratchD1Template(): Promise<ScratchD1Location> {
     throw new Error("Miniflare created no D1 database file");
   }
 
-  withDatabase(path.join(dir, OBJECT_DIR, fileName), applyMigrations);
+  withDatabase(path.join(dir, OBJECT_DIR, fileName), (db) => applyMigrations(db, migrationNames()));
   return { dir, fileName };
 }
 

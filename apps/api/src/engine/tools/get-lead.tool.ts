@@ -78,10 +78,11 @@ export const getLeadTool = defineTool({
       await requestDraft(opened, { isRetry: !isRecentlyRequested(opened) });
     }
 
-    const [lead, product, templates] = await Promise.all([
+    const [lead, product, templates, campaigns] = await Promise.all([
       repositories.lead.findByIdAndOrganizationId(leadId, organizationId),
       repositories.product.findByOrganizationId(organizationId),
       repositories.messageTemplate.listByOrganizationId(organizationId),
+      repositories.campaign.listByOrganizationId(organizationId),
     ]);
 
     if (lead === null || product === null) {
@@ -92,13 +93,13 @@ export const getLeadTool = defineTool({
     }
 
     const [grades, events, { state: draft }, companies] = await Promise.all([
-      repositories.signalGrade.listByLeadIds([lead.id]),
+      repositories.signalGrade.listShownByLeads([lead]),
       repositories.leadEvent.listByLeadId(lead.id),
       dueDraftOf(lead, product),
       shownCompaniesOf([lead]),
     ]);
     const progress = draft === "drafting" ? DRAFT_IN_PROGRESS : { status: "found" };
-    const { person, ...summary } = describeLead(lead, grades);
+    const { person, ...summary } = describeLead(lead, grades, campaigns);
     const inUseOf = await messagesInUseOf([lead], product);
     const { bestChannel, issue: templateIssue, messages: inUse } = inUseOf(lead);
     const messages = describeMessages(lead, inUse, templates);

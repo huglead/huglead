@@ -158,7 +158,7 @@ describe("signal fan-out on D1 (integration)", () => {
     const input = phraseQuery(product, "orbit export");
     const { query } = await subscribeProduct(input, NOW, sources);
     await deliverQueryJobs(sources);
-    await repositories.productQuery.drop({ now: NOW, productId: product.id, queryId: query.id });
+    await repositories.productQuery.drop({ now: NOW, campaignId: product.id, queryId: query.id });
     await tick(NEXT_RUN, sources);
     await expect(storedQuery(query)).resolves.toMatchObject({ status: "stopped" });
 

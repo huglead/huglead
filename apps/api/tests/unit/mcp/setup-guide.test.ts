@@ -20,9 +20,9 @@ describe.each([
     const usable = [...setupTools.keys()].toSorted();
 
     expect(toolNames).toEqual(expect.arrayContaining(usable));
-    expect(namedIn(guide, /\b(?:confirm|get|list|manage|record|set|update)_[a-z_]+/gu)).toEqual(
-      usable,
-    );
+    expect(
+      namedIn(guide, /\b(?:confirm|create|get|list|manage|record|set|update)_[a-z_]+/gu),
+    ).toEqual(usable);
   });
 
   it("sends agents and people to addresses that exist", () => {

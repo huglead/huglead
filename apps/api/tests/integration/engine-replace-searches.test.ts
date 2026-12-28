@@ -10,6 +10,7 @@ import {
   endTargetingSession,
   startTargetingSession,
 } from "../../src/engine/targeting/targeting-claims.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   memorySource,
@@ -71,7 +72,7 @@ async function findLead(product: Subscriber, queryId: string, now: Date): Promis
     graded: 1,
     leads: 1,
     now,
-    productId: product.id,
+    campaignId: product.campaignId,
     queryId,
   });
 }
@@ -89,8 +90,8 @@ function phrasesOf(subscriptions: readonly ProductQueryWithQuery[]): string[] {
     .toSorted();
 }
 
-async function watched({ id }: Subscriber): Promise<string[]> {
-  return phrasesOf(await repositories.productQuery.listByProductId(id));
+async function watched({ campaignId }: Subscriber): Promise<string[]> {
+  return phrasesOf(await repositories.productQuery.listByCampaignId(campaignId));
 }
 
 function plannedProducts(plan: ReturnType<typeof plannerOf>): string[] {
@@ -121,7 +122,7 @@ describe("replacing dead searches on D1 (integration)", () => {
     await watch(other, "orbit shared", day(1));
     await findLead(founder, await watch(founder, "orbit lead"), day(0, 1));
     const gone = await watch(founder, "orbit gone");
-    await repositories.productQuery.drop({ now: day(2), productId: founder.id, queryId: gone });
+    await repositories.productQuery.drop({ now: day(2), campaignId: founder.id, queryId: gone });
     const plan = plannerOf("orbit first", "orbit second");
 
     await replaceAt(day(7, -1), plan);
@@ -148,6 +149,21 @@ describe("replacing dead searches on D1 (integration)", () => {
     await dispatchDueQueries(day(7, time.ONE_MINUTE), sources);
     const stopped = await prisma.signalQuery.findMany({ where: { status: "stopped" } });
     expect(stopped.map(({ id }) => id).toSorted()).toEqual([dead, gone].toSorted());
+  });
+
+  it("swaps a dead search only in the campaign for which it found nothing", async () => {
+    const first = await seedReadySubscriber("founder");
+    const second = await addCampaign(first);
+    const shared = await watch(first, "orbit shared");
+    await watch(second, "orbit shared");
+    await findLead(first, shared, day(3));
+    const plan = plannerOf("orbit fresh");
+
+    await replaceAt(day(8), plan);
+
+    expect(plan.mock.calls.map(([{ campaignId }]) => campaignId)).toEqual([second.campaignId]);
+    await expect(watched(first)).resolves.toEqual(["orbit shared"]);
+    await expect(watched(second)).resolves.toEqual(["orbit fresh"]);
   });
 
   it("takes two products per tick, and plans a failed one again a day later with its searches kept", async () => {

@@ -15,6 +15,7 @@ import { AiScore } from "./AiScore";
 import {
   LEAD_ACTION_CLASS,
   LEAD_ANSWER_CLASS,
+  LEAD_CAMPAIGN_CLASS,
   LEAD_COMPANY_CLASS,
   LEAD_CONTACT_CLASS,
   LEAD_MISSING_CLASS,
@@ -40,10 +41,15 @@ interface LeadRowProps {
   onOpen: (leadId: string) => void;
   onPickStatus: (leadId: string) => void;
   organizationId: string;
+  showsCampaign: boolean;
 }
 
 interface LeadCellProps {
   lead: LeadSummaryDto;
+}
+
+interface LeadSignalProps extends LeadCellProps {
+  showsCampaign: boolean;
 }
 
 interface LeadContactProps extends LeadCellProps {
@@ -133,19 +139,24 @@ function LeadCompany({ lead }: Readonly<LeadCellProps>) {
   );
 }
 
-function LeadSignal({ lead }: Readonly<LeadCellProps>) {
-  const { lacksMessage, signal, signalCount, whyNow } = lead;
+function LeadSignal({ lead, showsCampaign }: Readonly<LeadSignalProps>) {
+  const { campaign, lacksMessage, signal, signalCount, whyNow } = lead;
   const Icon = signal === null ? null : signalKindIcons[signal.kind];
   const others = signalCount - 1;
 
   return (
-    <div className={LEAD_SIGNAL_CLASS} role="cell">
+    <div className={cn(LEAD_SIGNAL_CLASS, showsCampaign ? "gap-y-1" : "")} role="cell">
       {signal === null || Icon === null ? null : (
         <span className={LEAD_SIGNAL_KIND_CLASS}>
           <Icon className="size-4 shrink-0 text-fg-muted" />
           <span className="truncate font-medium text-fg">{shortSignalLabels[signal.kind]}</span>
         </span>
       )}
+      {showsCampaign ? (
+        <Chip className={LEAD_CAMPAIGN_CLASS}>
+          <span className="truncate">{campaign.name}</span>
+        </Chip>
+      ) : null}
       <span className={LEAD_SIGNAL_WHY_CLASS}>
         {whyNow === null ? null : (
           <span className="truncate text-fg-soft">
@@ -171,6 +182,7 @@ export function LeadRow({
   onOpen,
   onPickStatus,
   organizationId,
+  showsCampaign,
 }: Readonly<LeadRowProps>) {
   const { id, name, score, status } = lead;
   const { keepFocus, ref } = useKeepFocus<HTMLDivElement>();
@@ -197,7 +209,7 @@ export function LeadRow({
     >
       <LeadContact lead={lead} openLink={openLink} />
       <LeadCompany lead={lead} />
-      <LeadSignal lead={lead} />
+      <LeadSignal lead={lead} showsCampaign={showsCampaign} />
 
       <div className={LEAD_SCORE_CLASS} role="cell">
         <span aria-hidden="true" className="md:hidden">

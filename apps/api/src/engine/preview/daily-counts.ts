@@ -37,7 +37,7 @@ function limitsOf(name: DailyCount, { ipAddress, user }: CountedPerson): DailyLi
   ].map(({ count, key }) => ({ count, key: `onboarding:${name}:${key}` }));
 }
 
-async function countHit({ count, key }: DailyLimit): Promise<CountedHit> {
+export async function countHit({ count, key }: DailyLimit): Promise<CountedHit> {
   const { resetTime, totalHits } = await store.increment(key);
   return { isWithin: totalHits <= count, key, resetTime };
 }

@@ -1,5 +1,4 @@
-import { LeadStatus, repositories } from "@huglead/db";
-import { hideMismatch } from "../targeting/hidden-leads.js";
+import { placeLead } from "../targeting/place-lead.js";
 import { enqueuePreviewLeads } from "./resume-paid-work.js";
 
 interface LookedUpLead {
@@ -8,10 +7,11 @@ interface LookedUpLead {
 }
 
 export async function settlePreviewLead({ leadId, productId }: LookedUpLead): Promise<boolean> {
-  if (await hideMismatch(leadId)) {
+  const placed = await placeLead(leadId, { lookupEndedAt: new Date() });
+
+  if (placed === "hidden") {
     await enqueuePreviewLeads(productId);
-    return false;
   }
 
-  return repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { lookupEndedAt: new Date() });
+  return placed === "fitting";
 }

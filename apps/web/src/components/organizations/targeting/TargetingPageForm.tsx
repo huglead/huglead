@@ -1,15 +1,14 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
 import { useSuggestedTargets } from "../../../hooks/useSuggestedTargets";
 import { useTargetingField, useTypedTargetingField } from "../../../hooks/useTargetingField";
 import { isProfileWritten } from "../../../lib/targeting-suggestion";
-import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../../account/AccountSection";
 import { AutosaveField } from "../../forms/AutosaveField";
+import type { CampaignSection } from "../campaigns/CampaignSettingsPage";
 import { ProductSettingsFields } from "../product/ProductSettingsForm";
-import type { ProductSection } from "../product/ProductSettingsPage";
 import { ExclusionsField } from "./ExclusionsField";
+import { IdealCustomerSection } from "./IdealCustomerSection";
 import { TargetCompanySizesField } from "./TargetCompanySizesField";
 import { TargetCompanyTypesField } from "./TargetCompanyTypesField";
 import { TargetIndustriesField } from "./TargetIndustriesField";
@@ -18,30 +17,30 @@ import { TargetLocationsField } from "./TargetLocationsField";
 import { TargetTitlesField } from "./TargetTitlesField";
 
 export function TargetingPageForm({
+  campaign,
   canManage,
   isLapsed,
   organizationId,
+  page,
   product,
-}: Readonly<ProductSection>) {
-  const { slug } = useActiveOrganization();
-  const shared = {
-    canManage,
-    organizationId,
-    page: { href: routes.organizationTargeting(slug), name: "Targeting" },
-    product,
-  };
+}: Readonly<CampaignSection>) {
+  const shared = { campaign, canManage, organizationId, page };
   const titles = useTypedTargetingField({ ...shared, field: "targetTitles" });
   const industries = useTargetingField({ ...shared, field: "targetIndustries" });
   const locations = useTargetingField({ ...shared, field: "targetLocations" });
   const types = useTargetingField({ ...shared, field: "targetCompanyTypes" });
   const sizes = useTargetingField({ ...shared, field: "targetCompanySizes" });
   const exclusions = useTypedTargetingField({ ...shared, field: "exclusions" });
-  const suggestion = useSuggestedTargets(organizationId, {
-    targetTitles: titles.autosave,
-    targetIndustries: industries.autosave,
-    targetLocations: locations.autosave,
-    targetCompanyTypes: types.autosave,
-    targetCompanySizes: sizes.autosave,
+  const suggestion = useSuggestedTargets({
+    campaignId: campaign.id,
+    organizationId,
+    savers: {
+      targetTitles: titles.autosave,
+      targetIndustries: industries.autosave,
+      targetLocations: locations.autosave,
+      targetCompanyTypes: types.autosave,
+      targetCompanySizes: sizes.autosave,
+    },
   });
 
   return (
@@ -58,6 +57,7 @@ export function TargetingPageForm({
       ) : null}
 
       <ProductSettingsFields canManage={canManage} isLocked={suggestion.isAsking}>
+        <IdealCustomerSection campaign={campaign} organizationId={organizationId} page={page} />
         <AccountSection
           description="Similar titles count too, so a few are enough."
           title="Who to look for"

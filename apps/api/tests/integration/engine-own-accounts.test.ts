@@ -1,4 +1,10 @@
-import { type Prisma, prisma, type Product, repositories, type SignalQuery } from "@huglead/db";
+import {
+  type CampaignProduct,
+  type Prisma,
+  prisma,
+  repositories,
+  type SignalQuery,
+} from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +15,7 @@ import { signalSources } from "../../src/engine/sources/registry.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
 import { reportMessage } from "../../src/lib/error-reporting.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { poll, RETRIED, storedIds } from "../helpers/engine-poll.js";
@@ -48,17 +55,17 @@ const PERSONAL = { personalLinkedinUrl: PROFILE, confirmed: ["personalLinkedinUr
 const X = { companyXHandle: "Orbit_HQ", confirmed: ["companyXHandle"] };
 const BOTH = { confirmed: ["companyLinkedinUrl", "companyXHandle"] };
 
-async function seedPaying(ownAccounts: OwnAccounts): Promise<Product> {
+async function seedPaying(ownAccounts: OwnAccounts): Promise<CampaignProduct> {
   const product = await seedUnpaid({ ownAccounts });
   await subscribePaying(product.organizationId);
   return product;
 }
 
-async function sync({ id: productId }: Product): Promise<void> {
+async function sync({ id: productId }: CampaignProduct): Promise<void> {
   await consumeEngineBatch(batchOf(delivery("sync", { type: "accounts.sync", productId })));
 }
 
-async function liveSpecs({ id: productId }: Product): Promise<unknown[]> {
+async function liveSpecs({ id: productId }: CampaignProduct): Promise<unknown[]> {
   const live = await prisma.productQuery.findMany({
     where: { productId, droppedAt: null },
     include: { query: true },
@@ -68,10 +75,10 @@ async function liveSpecs({ id: productId }: Product): Promise<unknown[]> {
 }
 
 async function searchOf(
-  { id: productId }: Product,
+  { id: productId }: CampaignProduct,
   type: SignalQuery["spec"]["type"],
 ): Promise<SignalQuery> {
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const subscriptions = await repositories.productQuery.listByCampaignId(productId);
   const found = subscriptions.find(({ query }) => query.spec.type === type);
   assert.ok(found !== undefined);
 
@@ -142,13 +149,13 @@ function answerFollowers(...ids: number[]): Request[] {
   );
 }
 
-async function spend({ id: productId }: Product, costMicros: number): Promise<void> {
+async function spend({ id: productId }: CampaignProduct, costMicros: number): Promise<void> {
   await prisma.providerUsage.create({
     data: { costMicros, operation, productId, provider: "treg", units: 1 },
   });
 }
 
-async function spent({ id: productId }: Product) {
+async function spent({ id: productId }: CampaignProduct) {
   return prisma.providerUsage.findMany({
     where: { productId },
     select: { costMicros: true, operation: true, units: true },
@@ -264,7 +271,7 @@ describe("the searches of an organization's own accounts on D1 (integration)", (
   ] as const)("read nothing of an account that is %s", async (_case, change) => {
     const { product, query } = await seedSearch(COMPANY, "own_posts");
     const requests = answerPosts("company", () => tregPage([post("71")]));
-    await prisma.product.update({ where: { id: product.id }, data: change });
+    await changeProduct(product.id, change);
 
     await expect(poll(query)).resolves.toBe("acknowledged");
 

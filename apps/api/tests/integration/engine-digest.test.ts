@@ -3,6 +3,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import {
@@ -99,7 +100,7 @@ async function seedOwnedProduct(name: string, userId: string): Promise<Subscribe
 }
 
 async function seedLead(
-  { id: productId, organizationId }: Subscriber,
+  { campaignId, id: productId, organizationId }: Subscriber,
   { person, signal, whyNow, ...data }: SeededLead = {},
 ): Promise<void> {
   const key = randomUUID();
@@ -109,6 +110,7 @@ async function seedLead(
       : await prisma.signal.create({ data: { ...newSignal(key), source: "reddit", ...signal } });
   const lead = await prisma.lead.create({
     data: {
+      campaignId,
       productId,
       organizationId,
       personKey: key,
@@ -132,6 +134,7 @@ async function seedLead(
   if (topSignal !== null) {
     await prisma.signalGrade.create({
       data: {
+        campaignId,
         productId,
         organizationId,
         signalId: topSignal.id,
@@ -261,6 +264,53 @@ describe("the daily email on D1 (integration)", () => {
     ]);
     expect(email.html).toContain("Cy &lt;b&gt;Invented&lt;/b&gt;");
     expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it("sends the best new leads of all campaigns in one email, each with its own campaign's reason", async () => {
+    const owner = await seedOwner();
+    const product = await seedOwnedProduct("orbit", owner.id);
+    const second = await addCampaign(product);
+    const signal = { url: "https://forum.example/posts/1" };
+    await seedLead(product, {
+      topScore: 80,
+      person: "Ada Invented",
+      signal,
+      whyNow: "Ends Friday.",
+    });
+    await seedLead(second, {
+      topScore: 90,
+      person: "Bo Invented",
+      signal,
+      whyNow: "Books by phone.",
+    });
+    const grade = await prisma.signalGrade.findFirstOrThrow({
+      where: { campaignId: second.campaignId },
+    });
+    await prisma.signalGrade.create({
+      data: {
+        ...grade,
+        id: randomUUID(),
+        campaignId: product.campaignId,
+        score: 99,
+        whyNow: "Chases invoices.",
+      },
+    });
+
+    await enqueueDigests();
+    expect(sentJobs).toEqual([{ type: "digest.send", organizationId: product.organizationId }]);
+    await deliver([product.organizationId]);
+
+    const link = "On Reddit · Open the link https://forum.example/posts/1";
+    expect(leadRows(await onlyEmail())).toEqual([
+      "2 new leads for orbit",
+      "Bo Invented",
+      "Books by phone.",
+      link,
+      "Ada Invented",
+      "Ends Friday.",
+      link,
+      await leadsButton(product),
+    ]);
   });
 
   it("names a lead by its company or its source, cuts a long name and copes without a post", async () => {

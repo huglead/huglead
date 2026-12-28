@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
+import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
@@ -30,6 +31,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
   return {
     account: new AccountRepository(client),
     billingAddress: new BillingAddressRepository(client),
+    campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
@@ -60,6 +62,17 @@ export function createRepositories(client: Prisma.TransactionClient) {
 export { AccountRepository } from "./account.repository.js";
 export { BillingAddressRepository, type BillingAddress } from "./billing-address.repository.js";
 export {
+  CampaignRepository,
+  productOfCampaign,
+  type Campaign,
+  type CampaignChanges,
+  type CampaignProduct,
+  type CampaignRoom,
+  type CampaignSettings,
+  type CampaignUpdate,
+  type NewCampaign,
+} from "./campaign.repository.js";
+export {
   CompanyRepository,
   type BrandCheck,
   type CompanyBrand,
@@ -82,6 +95,7 @@ export {
   type LeadListInput,
   type LeadMatchInput,
   type LeadPageInput,
+  type LeadPlace,
   type LeadText,
   type LeadUpdate,
   type LeadUpsert,
@@ -95,6 +109,7 @@ export {
 } from "./message-template.repository.js";
 export { OauthClientRepository } from "./oauth-client.repository.js";
 export { OauthConsentRepository } from "./oauth-consent.repository.js";
+export type { CampaignIds } from "./of-campaign.js";
 export {
   OrganizationInviteRepository,
   type OrganizationInvitePreview,
@@ -157,6 +172,7 @@ export { RemovedPersonRepository } from "./removed-person.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,
+  type LeadGrade,
   type PendingGrade,
   type ScoredGradeWithSignal,
   type SignalGradeResult,
