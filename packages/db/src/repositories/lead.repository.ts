@@ -292,7 +292,7 @@ const personalKeySql = Prisma.sql`(
   OR l."personKey" GLOB 'https://reddit.com/user/*'
 )`;
 
-const CountRowSchema = z.object({ count: z.number() });
+const CountRowsSchema = z.tuple([z.object({ count: z.number() })]);
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
@@ -498,7 +498,9 @@ export class LeadRepository {
       Prisma.sql`SELECT ${accountLeadCountSql(organizationId)} AS "count"`,
     );
 
-    return parseRawRows("countOfAccount", CountRowSchema, rows)[0]?.count ?? 0;
+    const [{ count }] = CountRowsSchema.parse(rows);
+
+    return count;
   }
 
   public async listPostTexts(

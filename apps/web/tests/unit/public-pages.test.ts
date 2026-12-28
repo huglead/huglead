@@ -2,7 +2,7 @@ import { limits, routes } from "@huglead/shared/constants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
 vi.mock("../../src/env/client", () => ({
@@ -32,6 +32,7 @@ vi.mock("next/navigation", () => ({
 
 const PAYMENT_WORDS = /\$\d|refund|payment|pricing|paddle|per month/iu;
 const PAID_PATHS = [routes.pricing, routes.refunds];
+const FIRST_LOAD_MS = 60_000;
 const LICENSE_EMAIL = "mailto:hello@huglead.com?subject=Huglead%20license";
 
 function htmlOf(page: ReactElement): string {
@@ -96,6 +97,11 @@ async function legalTextsAt(stage: Stage): Promise<Record<"privacy" | "terms", s
 
   return { privacy: PRIVACY_CONTENT, terms: `${TERMS_PAGE_DESCRIPTION}\n${TERMS_CONTENT}` };
 }
+
+beforeAll(async () => {
+  await homepageAt("beta");
+  await oldHomepageAt("beta");
+}, FIRST_LOAD_MS);
 
 describe("the homepage", () => {
   it("offers the free beta and hosting it yourself, without a word about paying", async () => {
