@@ -254,5 +254,14 @@ export async function searchPerson(lead: RequestedLead, target: PersonTarget): P
   }
 
   const reached = await searchOwnSite(lead, target, xUrl);
-  return reached === null ? "done" : rememberOwnSite(lead, target, reached);
+
+  switch (reached) {
+    case "bio":
+    case "site":
+      return rememberOwnSite(lead, target, reached);
+    case "left_alone":
+      return rememberMiss(lead, target);
+    case null:
+      return "done";
+  }
 }

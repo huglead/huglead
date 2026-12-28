@@ -15,6 +15,7 @@ Multi-user Playwright fixtures for web e2e specs, signed in through Better Auth.
 
 - Authenticated specs use the default `test` from fixtures; flow specs wrap each user step in `test.step("<what the user does>")`.
 - State comes from real seams (the api's E2E routes, `apps/api/src/routes/*-e2e*.route.ts`, or a second account), never `route.fulfill`, `routeWebSocket` or a faked event standing in for our own api.
+- A signed-in context that a spec opens itself calls `seedConsentCookie` and `closeBetaPopups` first, like `openSubjectPage` and the fixtures; otherwise the beta popup covers the page.
 - Guest specs call `await context.clearCookies()` in `beforeEach`. Mutating specs reset state via the API in `beforeEach`.
 - Sign-out specs declare `test.use({ signsOut: true })` on a describe holding only the sign-out test.
 - The signup spec uses a unique email per run (`Date.now()` + `parallelIndex` + random suffix).

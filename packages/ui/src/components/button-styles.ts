@@ -81,7 +81,7 @@ const whiteStyles = cn(
   "hover:bg-bg-control-hover data-popup-open:bg-bg-control-hover",
 );
 const inverseStyles = cn(
-  "bg-bg-control text-accent hover:bg-accent-wash focus-visible:outline-accent-fg",
+  "bg-white text-banner hover:bg-banner-wash focus-visible:outline-accent-fg",
 );
 const secondaryNeutralStyles = cn(
   "bg-bg-hover text-fg hover:bg-bg-press data-popup-open:bg-bg-press",
@@ -92,7 +92,7 @@ const marketingFocusStyles = cn(
   "aria-expanded:outline-3 aria-expanded:outline-landing-focus",
 );
 const marketingAccentStyles = cn(
-  "bg-accent text-accent-fg hover:bg-landing-accent-hover",
+  "bg-accent-fill text-accent-fg hover:bg-landing-accent-hover",
   marketingFocusStyles,
 );
 const marketingWhiteStyles = cn("bg-bg text-fg", marketingFocusStyles);
@@ -102,12 +102,12 @@ const marketingNightFocusStyles = cn(
 );
 const marketingStyles = cn(marketingAccentStyles, "shadow-landing-cta");
 const marketingChipStyles = cn(
-  "bg-white/60 text-accent-ink inset-ring inset-ring-white/85 hover:bg-white",
+  "bg-glass/60 text-accent-ink inset-ring inset-ring-glass/85 hover:bg-glass",
   marketingFocusStyles,
 );
 const marketingFlatStyles = cn(marketingAccentStyles, "shadow-landing-cta-flat");
 const marketingNightStyles = cn(
-  "bg-accent text-accent-fg shadow-landing-cta-night hover:bg-landing-accent-hover",
+  "bg-accent-fill text-accent-fg shadow-landing-cta-night hover:bg-landing-accent-hover",
   marketingNightFocusStyles,
 );
 const marketingTintStyles = cn(
@@ -116,10 +116,10 @@ const marketingTintStyles = cn(
 );
 
 const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
-  "solid-primary": cn("bg-accent text-accent-fg shadow-solid hover:bg-accent-hover"),
+  "solid-primary": cn("bg-accent-fill text-accent-fg shadow-solid hover:bg-accent-hover"),
   "solid-neutral": solidNeutralStyles,
   "solid-strong": solidNeutralStyles,
-  "solid-danger": cn("bg-danger text-bg shadow-solid-danger hover:bg-danger-hover"),
+  "solid-danger": cn("bg-danger-fill text-accent-fg shadow-solid-danger hover:bg-danger-hover"),
   "outline-primary": whiteStyles,
   "outline-neutral": whiteStyles,
   "outline-strong": whiteStyles,

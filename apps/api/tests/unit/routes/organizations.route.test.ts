@@ -10,9 +10,8 @@ import type { CreateOrganizationBody, UpdateOrganizationBody } from "@huglead/sh
 import { HTTPException } from "hono/http-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../../../src/lib/factory.js";
-import type { OrganizationPlanService } from "../../../src/services/organization-plan.service.js";
 import type { OrganizationService } from "../../../src/services/organization.service.js";
-import { withPaidAccess } from "../../helpers/organization-access.js";
+import { paidOrganizationAccess, withPaidAccess } from "../../helpers/organization-access.js";
 
 const {
   mockCreate,
@@ -22,7 +21,6 @@ const {
   mockSoftDelete,
   mockResolveLandingOrganizationWithAccess,
   mockGetMembershipAccess,
-  mockGetPlanView,
 } = vi.hoisted(() => ({
   mockCreate: vi.fn<OrganizationService["create"]>(),
   mockListWithAccessAndLastOrganizationForUser:
@@ -33,10 +31,14 @@ const {
   mockResolveLandingOrganizationWithAccess:
     vi.fn<OrganizationService["resolveLandingOrganizationWithAccess"]>(),
   mockGetMembershipAccess: vi.fn<OrganizationService["getMembershipAccess"]>(),
-  mockGetPlanView: vi.fn<OrganizationPlanService["getPlanView"]>(),
 }));
 
 const mockEnv = vi.hoisted(() => ({ E2E: true }));
+
+vi.mock("@huglead/storage-values", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+  launchStage: "beta",
+}));
 
 vi.mock("../../../src/env.js", () => ({ env: mockEnv }));
 
@@ -53,9 +55,7 @@ vi.mock("../../../src/services/index.js", async () => {
       resolveLandingOrganizationWithAccess: mockResolveLandingOrganizationWithAccess,
       getMembershipAccess: mockGetMembershipAccess,
     },
-    organizationPlanService: Object.assign(await actualOrganizationPlanService(), {
-      getPlanView: mockGetPlanView,
-    }),
+    organizationPlanService: await actualOrganizationPlanService(),
   };
 });
 
@@ -91,6 +91,8 @@ const baseOrganization = {
   slug: "alpha",
   logoKey: null,
   previewUsedAt: null,
+  betaStartedAt: null,
+  leadLimitReachedAt: null,
   createdAt: new Date("2026-04-01T00:00:00.000Z"),
   updatedAt: new Date("2026-04-01T00:00:00.000Z"),
   deletedAt: null,
@@ -134,13 +136,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockEnv.E2E = true;
   mockGetMembershipAccess.mockResolvedValue(withPaidAccess(baseOrganizationWithRole));
-  mockGetPlanView.mockResolvedValue({
-    accessState: "normal",
-    status: "active",
-    currentPeriodStart: null,
-    currentPeriodEnd: null,
-    cancelsAt: null,
-  });
 });
 
 describe("POST /api/organizations", () => {
@@ -174,12 +169,14 @@ describe("POST /api/organizations", () => {
 });
 
 describe("GET /api/organizations", () => {
-  it("requires onboarding only for an owner whose organization has never selected a plan", async () => {
+  it("requires onboarding only for an owner whose organization hasn't started", async () => {
     mockListWithAccessAndLastOrganizationForUser.mockResolvedValueOnce({
       lastOrganization: null,
       organizations: [
         { ...baseOrganizationWithRole, subscription: null },
         { ...baseOrganizationWithRole, subscription: { plan: "organization", status: "canceled" } },
+        { ...baseOrganizationWithRole, betaStartedAt: new Date(), subscription: null },
+        baseOrganizationWithAccess,
         { ...memberOrganizationWithRole, subscription: null },
       ],
     });
@@ -190,6 +187,8 @@ describe("GET /api/organizations", () => {
     const json = (await res.json()) as OrganizationListResponse;
     expect(json.data.map((organization) => organization.onboardingRequired)).toEqual([
       true,
+      true,
+      false,
       false,
       false,
     ]);
@@ -242,14 +241,11 @@ describe("GET /api/organizations/slug-available", () => {
 
 describe("PATCH /api/organizations/:organizationId", () => {
   it("keeps onboarding required after updating an owner organization with no subscription", async () => {
-    mockUpdate.mockResolvedValueOnce({ ...baseOrganization, name: "Renamed" });
-    mockGetPlanView.mockResolvedValueOnce({
-      accessState: "restricted",
-      status: null,
-      currentPeriodStart: null,
-      currentPeriodEnd: null,
-      cancelsAt: null,
+    mockGetMembershipAccess.mockResolvedValueOnce({
+      organization: baseOrganizationWithRole,
+      access: { ...paidOrganizationAccess(ORGANIZATION_ID), subscription: null },
     });
+    mockUpdate.mockResolvedValueOnce({ ...baseOrganization, name: "Renamed" });
 
     const res = await makeApp(true).request(`/api/organizations/${ORGANIZATION_ID}`, {
       method: "PATCH",

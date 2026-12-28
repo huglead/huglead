@@ -23,7 +23,10 @@ import { productFixture } from "../support/product-fixture";
 import { openSettingsPage } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 const SAVE = "PATCH product";

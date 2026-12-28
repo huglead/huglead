@@ -1,4 +1,4 @@
-import { changelogItems } from "@huglead/shared/changelog";
+import { shownChangelogItems } from "@huglead/shared/changelog";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changelogMonthLabel, groupChangelogByMonth } from "../../src/lib/changelog.util";
 
@@ -13,7 +13,7 @@ describe("groupChangelogByMonth", () => {
   it("keeps every item in order and starts a group at each month change", () => {
     const groups = groupChangelogByMonth();
 
-    expect(groups.flatMap((group) => group.items)).toEqual(changelogItems);
+    expect(groups.flatMap((group) => group.items)).toEqual(shownChangelogItems);
     for (const group of groups) {
       for (const item of group.items) {
         expect(changelogMonthLabel(item.date)).toBe(group.label);
@@ -32,7 +32,7 @@ describe("groupChangelogByMonth with several items", () => {
   });
 
   it("groups items of one month together", async () => {
-    const [item] = changelogItems;
+    const [item] = shownChangelogItems;
 
     if (item === undefined) {
       throw new Error("the changelog has no items");
@@ -45,7 +45,7 @@ describe("groupChangelogByMonth with several items", () => {
     ];
 
     vi.resetModules();
-    vi.doMock("@huglead/shared/changelog", () => ({ changelogItems: items }));
+    vi.doMock("@huglead/shared/changelog", () => ({ shownChangelogItems: items }));
     const isolated = await import("../../src/lib/changelog.util");
 
     expect(isolated.groupChangelogByMonth()).toEqual([

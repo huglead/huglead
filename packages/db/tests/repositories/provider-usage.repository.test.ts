@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type CostReservation,
   ProviderUsageRepository,
@@ -12,6 +12,11 @@ import {
   seedSubscription,
 } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
+
+vi.mock("@huglead/storage-values", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+  launchStage: "paid",
+}));
 
 const d1 = useScratchPrisma();
 

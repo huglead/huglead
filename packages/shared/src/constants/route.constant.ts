@@ -28,6 +28,7 @@ export const routes = {
   dashboard: "/dashboard",
   forgotPassword: "/forgot-password",
   home: "/",
+  homeOld: "/home-old",
   invite: (token: string) => `/invite/${token}`,
   login: "/login",
   loginLinkSent: "/login-link-sent",

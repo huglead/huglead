@@ -23,6 +23,8 @@ import {
 } from "../helpers/tool-workspace.js";
 import { mayDoOnTheWeb, type Role, webCounterparts } from "../helpers/web-roles.js";
 
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
+
 vi.mock("node:dns/promises", () => ({
   lookup: async (): Promise<LookupAddress[]> => [{ address: "203.0.113.10", family: 4 }],
 }));

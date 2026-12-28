@@ -96,6 +96,7 @@ describe("dispatching searches on D1 (integration)", () => {
       now: NEXT_RUN,
       sources: ["reddit"],
       limit: 10,
+      untouchedSince: NEXT_RUN,
     });
 
     const sent = await Promise.all([

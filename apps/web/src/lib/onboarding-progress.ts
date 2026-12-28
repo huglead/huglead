@@ -12,7 +12,7 @@ export function onboardingProgress(
 ): OnboardingProgressState | null {
   const counted = steps.filter((candidate) => candidate !== LOADING_STEP);
 
-  if (counted.every((candidate) => CHECKOUT_STEPS.has(candidate))) {
+  if (counted.length === 1 || counted.every((candidate) => CHECKOUT_STEPS.has(candidate))) {
     return null;
   }
 

@@ -1,4 +1,4 @@
-import { cdnOrigins, imageOrigins } from "@huglead/shared/constants";
+import { cdnOrigins, imageOrigins, launchStage, routes } from "@huglead/shared/constants";
 import type { NextConfig } from "next";
 import path from "node:path";
 
@@ -136,6 +136,14 @@ const nextConfig: NextConfig = {
       hostname: new URL(origin).hostname,
       pathname: "/**",
     })),
+  },
+  async redirects() {
+    return launchStage === "beta"
+      ? [
+          { source: routes.pricing, destination: routes.home, permanent: false },
+          { source: routes.refunds, destination: routes.terms, permanent: false },
+        ]
+      : [];
   },
   async headers() {
     return [

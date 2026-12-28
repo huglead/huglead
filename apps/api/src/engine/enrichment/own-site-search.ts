@@ -15,6 +15,7 @@ import { unfinishedSearchOf } from "./contact-state.js";
 import { answerWith } from "./contact-store.js";
 import {
   generalInboxIn,
+  isSiteOfMinor,
   isTheirSite,
   linkedInIn,
   peopleOn,
@@ -45,6 +46,7 @@ interface DescribedOwner {
 interface SiteFindings {
   email: string | null;
   inbox: string | null;
+  isOfMinor: boolean;
   linkedinUrl: string | null;
   people: string[];
   siteUrl: string | null;
@@ -53,6 +55,7 @@ interface SiteFindings {
 const NOTHING_ON_SITE: SiteFindings = {
   email: null,
   inbox: null,
+  isOfMinor: false,
   linkedinUrl: null,
   people: [],
   siteUrl: null,
@@ -138,13 +141,20 @@ async function findingsOn(
   const fullName = fullNameIn(owner.name);
   const site = await readOwnSite(domain, fullName === null ? [] : [fullName]);
 
-  if (site === null || !isTheirSite(domain, site, owner)) {
+  if (site === null) {
     return NOTHING_ON_SITE;
+  }
+
+  const isOfMinor = isSiteOfMinor(site);
+
+  if (!isTheirSite(domain, site, owner)) {
+    return { ...NOTHING_ON_SITE, isOfMinor };
   }
 
   return {
     email: personalEmailIn(site, owner),
     inbox: generalInboxIn(site),
+    isOfMinor,
     linkedinUrl: linkedInIn(site, owner, (url) => contactRejected.includes(profileHash(url))),
     people: peopleOn(site),
     siteUrl: `https://${domain}/`,
@@ -154,9 +164,9 @@ async function findingsOn(
 function siteDetailsOf(
   { siteEmail, siteUrl }: RequestedLead,
   found: SiteFindings,
-  isAnyoneRemoved: boolean,
+  isLeftOut: boolean,
 ): Pick<Lead, "siteEmail" | "siteUrl"> {
-  if (isAnyoneRemoved) {
+  if (isLeftOut) {
     return { siteEmail: null, siteUrl: null };
   }
 
@@ -182,7 +192,7 @@ export async function searchOwnSite(
   lead: RequestedLead,
   target: PersonTarget,
   profileUrl: string,
-): Promise<OwnSiteStep | null> {
+): Promise<OwnSiteStep | "left_alone" | null> {
   const read = await readAccount(lead, target, handleOf(profileUrl));
 
   if (read === null) {
@@ -201,17 +211,21 @@ export async function searchOwnSite(
     return null;
   }
 
-  const isAnyoneRemoved = removed.size > 0;
-  const findings = isAnyoneRemoved ? NOTHING_ON_SITE : onSite;
+  const isLeftOut = onSite.isOfMinor || removed.size > 0;
+  const findings = isLeftOut ? NOTHING_ON_SITE : onSite;
   const { email, linkedinUrl } = findings;
   const { contactRequestedAt, id } = lead;
   const isUnchanged = await repositories.lead.updateIfContactUnchanged(
     { ...typedCluesOf(lead), contactRequestedAt, id },
-    siteDetailsOf(lead, onSite, isAnyoneRemoved),
+    siteDetailsOf(lead, onSite, isLeftOut),
   );
 
   if (!isUnchanged) {
     return null;
+  }
+
+  if (onSite.isOfMinor) {
+    return "left_alone";
   }
 
   const known =

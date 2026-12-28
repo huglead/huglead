@@ -31,6 +31,7 @@ const apiVars: Readonly<Record<string, string>> = {
   E2E: "true",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
+  LICENSE_KEY: "",
   MCP_BASE_URL: "",
   OPENROUTER_API_KEY: "",
   PADDLE_API_KEY: "",

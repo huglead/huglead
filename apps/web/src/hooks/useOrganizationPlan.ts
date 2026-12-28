@@ -13,6 +13,7 @@ import {
 
 interface UseOrganizationPlanOptions {
   activationPollPace?: ActivationPollPace | null;
+  enabled?: boolean;
 }
 
 const ACTIVATION_POLL_BASE_MS = 1_500;
@@ -54,6 +55,7 @@ export function useOrganizationPlan(organizationId: string, options?: UseOrganiz
 
   return useQuery({
     ...organizationPlanQueryOptions(apiClient, organizationId),
+    enabled: options?.enabled,
     refetchInterval: (query) => {
       if (pace === null || !awaitsActivation(query.state.data)) {
         return false;

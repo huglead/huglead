@@ -14,6 +14,7 @@ import {
   type OrganizationWebsite,
 } from "../engine/profile/website.js";
 import { holdTargetingChange, sendTargetingChange } from "../engine/targeting/send-change.js";
+import { organizationPlanService } from "./organization-plan.service.js";
 import { requirePublicWebsite } from "./require-public-website.js";
 
 const UPDATE_TRIES = 10;
@@ -101,6 +102,11 @@ function buildChanges(product: Product): ProductUpdate {
   return { status: "building", ...(isRewritten ? { offer: "", icp: "" } : {}) };
 }
 
+function voiceOfTone(product: Product, tone: UpdateProductBody["tone"]): string | undefined {
+  const isKept = tone === product.tone && product.voice !== "";
+  return tone === undefined || isKept ? undefined : toneVoices[tone];
+}
+
 export class ProductService {
   public constructor(private readonly deps: ProductServiceDeps) {}
 
@@ -128,10 +134,8 @@ export class ProductService {
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       const product = await repositories.product.findByOrganizationId(organizationId);
-      const subscription =
-        await repositories.organizationSubscription.findByOrganizationId(organizationId);
 
-      if (subscription !== null) {
+      if (!(await organizationPlanService.needsOnboarding(organizationId))) {
         throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
       }
 
@@ -242,7 +246,7 @@ export class ProductService {
       ...(offer === undefined ? {} : { offer }),
       ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
       description: changes.description,
-      voice: voice ?? (tone === undefined ? undefined : toneVoices[tone]),
+      voice: voice ?? voiceOfTone(product, tone),
       painPoints: changes.painPoints,
       exclusions: changes.exclusions,
       competitors: changes.competitors,

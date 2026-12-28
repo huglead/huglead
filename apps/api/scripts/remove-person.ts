@@ -1,28 +1,14 @@
 import { disconnectDatabase, remoteDatabaseId } from "@huglead/db/node";
-import * as readline from "node:readline";
 import { findStoredPerson, removableProfileUrl } from "../src/engine/person-lookup.js";
 import { type PersonRecords, removePerson } from "../src/engine/person.js";
 import { env } from "../src/env.js";
+import { ask } from "./ask.js";
 
 const EXAMPLE_LINK = "https://www.linkedin.com/in/robin-example";
 const YES = ["y", "yes"];
 const CHECK_EACH =
   "They may be the same person or someone else, and this run does not delete them.\n" +
   "Run the script again for each one that is the same person.";
-
-async function ask(question: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-
-    rl.once("close", () => {
-      reject(new Error("\nStopped. Nothing was changed."));
-    });
-    rl.question(question, (answer) => {
-      resolve(answer.trim());
-      rl.close();
-    });
-  });
-}
 
 async function agrees(question: string): Promise<boolean> {
   return YES.includes((await ask(`${question} [y/N] `)).toLowerCase());

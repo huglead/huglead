@@ -386,6 +386,34 @@ describe("reading the site of somebody on X (integration)", () => {
     await expect(paid()).resolves.toEqual([200]);
   });
 
+  it.each([
+    { page: SITE, whose: "on its first page" },
+    { page: `${SITE}about`, whose: "on another page" },
+    { page: "https://nova.example/", whose: "on a site that isn't proven to be theirs" },
+  ])("ends the search when somebody says $whose that they are under 18", async ({ page }) => {
+    const site = new URL("/", page).href;
+    const theirs =
+      site === SITE ? `${LINKS_THEIR_ACCOUNT} ${LINKS_THEIR_PROFILE} ${EMAIL} ${INBOX}` : "";
+    answerHtml(site, `${theirs} <a href="/about">About</a>`);
+    answerHtml(page, `${theirs} <p>Hi, I'm a 15-year-old developer.</p>`);
+    answerXAccount({ name: "Robin Orbit", url: site });
+    answerProfiles(ROBIN_ON_LINKEDIN);
+    const lead = await seedLead(product, {
+      ...AT_ORBIT,
+      lead: { ...AT_ORBIT.lead, siteEmail: INBOX, siteUrl: SITE },
+    });
+
+    await expect(search(lead)).resolves.toMatchObject({
+      ...NOBODY,
+      contact: { ...NOBODY.contact, site: null },
+      profiles: { linkedin: null },
+    });
+    await search(lead);
+
+    expect(requestedUrls()).toEqual([X_ACCOUNT_URL]);
+    await expect(personAt(X_URL)).resolves.toMatchObject({ email: null, linkedinUrl: null });
+  });
+
   it("reads the site of somebody whose name nobody knows", async () => {
     answerXAccount({ name: null });
     answerHtml(SITE, `${LINKS_THEIR_ACCOUNT} ${EMAIL} robin.orbit@orbit.example`);

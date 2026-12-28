@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  canBePublicAddress,
   companyAddress,
   confirmedAccounts,
   isMailboxHost,
@@ -86,6 +87,38 @@ describe("publicHostName", () => {
     ["", null],
   ])("reads the host name %j", (text, expected) => {
     expect(publicHostName(text)).toBe(expected);
+  });
+});
+
+describe("canBePublicAddress", () => {
+  it.each([
+    "acme.example",
+    " HTTP://WWW.Acme.example:8080/About?x=1#y ",
+    "github.com/acme",
+    "m\u00fcller.example",
+    "my_shop.acme.example",
+    "acme.example.",
+    "203.0.113.10",
+  ])("takes %j", (text) => {
+    expect(canBePublicAddress(text)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "acme",
+    "acme.",
+    "my site.com",
+    "https://localhost:3000",
+    "printer.local",
+    "crm.internal.",
+    "192.168.1.10",
+    "127.1",
+    "[2001:db8::1]",
+    "ftp://acme.example",
+    "robin@acme.example",
+    "https://:secret@acme.example",
+  ])("refuses %j", (text) => {
+    expect(canBePublicAddress(text)).toBe(false);
   });
 });
 

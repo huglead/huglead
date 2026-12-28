@@ -14,32 +14,39 @@ const FOLLOW_POLL_MS = 5 * time.ONE_SECOND;
 interface UseOrganizationProductOptions {
   enabled?: boolean;
   followsChanges?: boolean;
+  onRead?: (product: ProductDto | null) => Promise<void>;
+}
+
+async function fetchOrganizationProduct(
+  apiClient: RpcClient,
+  organizationId: string,
+  failedText = "Failed to load the company profile",
+): Promise<ProductDto | null> {
+  const body = await unwrapJson(
+    () =>
+      apiClient.api.organizations[":organizationId"].product.$get({
+        param: { organizationId },
+      }),
+    failedText,
+  );
+
+  return body.data;
 }
 
 export function organizationProductQuery(
   apiClient: RpcClient,
   organizationId: string,
-  failedText = "Failed to load the company profile",
+  failedText?: string,
 ) {
   return queryOptions<ProductDto | null>({
     queryKey: queryKeys.organizationProduct(organizationId),
-    queryFn: async () => {
-      const body = await unwrapJson(
-        () =>
-          apiClient.api.organizations[":organizationId"].product.$get({
-            param: { organizationId },
-          }),
-        failedText,
-      );
-
-      return body.data;
-    },
+    queryFn: () => fetchOrganizationProduct(apiClient, organizationId, failedText),
   });
 }
 
 export function useOrganizationProduct(
   organizationId: string,
-  { enabled = true, followsChanges = false }: UseOrganizationProductOptions = {},
+  { enabled = true, followsChanges = false, onRead }: UseOrganizationProductOptions = {},
 ) {
   const apiClient = useApiClient();
   const idlePollMs = followsChanges ? FOLLOW_POLL_MS : false;
@@ -47,6 +54,11 @@ export function useOrganizationProduct(
   return useQuery({
     ...organizationProductQuery(apiClient, organizationId),
     enabled,
+    queryFn: async () => {
+      const product = await fetchOrganizationProduct(apiClient, organizationId);
+      await onRead?.(product);
+      return product;
+    },
     refetchInterval: ({ state: { data } }) => {
       if (data?.status !== "building") {
         return idlePollMs;

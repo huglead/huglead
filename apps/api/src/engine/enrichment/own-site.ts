@@ -5,6 +5,7 @@ import {
   isReadableLinkedIn,
   isRedditPerson,
 } from "../person.js";
+import { isPageOfMinor } from "./left-alone.js";
 import { plainTerms } from "./plain-terms.js";
 import {
   claims,
@@ -137,6 +138,10 @@ export function linkedInIn(
 export function peopleOn({ links }: ReadSite): string[] {
   const profiles = links.map(canonicalProfileUrl).filter((url) => url !== null);
   return [...new Set(profiles.filter((url) => isPersonProfile(url) || isRedditPerson(url)))];
+}
+
+export function isSiteOfMinor({ texts }: ReadSite): boolean {
+  return texts.some((text) => isPageOfMinor(text));
 }
 
 export async function readOwnSite(

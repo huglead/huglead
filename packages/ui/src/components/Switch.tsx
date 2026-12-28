@@ -185,7 +185,7 @@ export function Switch({
       className={cn(
         "group/switch flex h-5.25 w-9 shrink-0 cursor-pointer touch-pan-y items-center rounded-full p-0.5",
         touchTarget,
-        "bg-control-off transition-colors duration-150 ease-quick data-checked:bg-accent",
+        "bg-control-off transition-colors duration-150 ease-quick data-checked:bg-accent-fill",
         "data-disabled:cursor-not-allowed data-disabled:data-checked:bg-control-locked",
         "data-disabled:data-unchecked:opacity-60",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",

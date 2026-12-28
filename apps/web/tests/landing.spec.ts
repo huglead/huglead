@@ -1,4 +1,11 @@
-import { emails, GITHUB_REPOSITORY_URL, MCP_URL, routes } from "@huglead/shared/constants";
+import {
+  emails,
+  GITHUB_REPOSITORY_URL,
+  launchStage,
+  limits,
+  MCP_URL,
+  routes,
+} from "@huglead/shared/constants";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { webOrigin } from "./ports";
@@ -11,7 +18,12 @@ import {
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
 
+const HOME_LINK = /^Huglead(?:, beta)? home$/u;
 const SIGNED_OUT = { cookies: [], origins: [] };
+const PRICE_REGION = "One plan, no limit on leads";
+const IS_BETA = launchStage === "beta";
+const NEEDS_PAYMENTS = "Huglead takes no payments during the beta";
+const NEEDS_BETA = "Only the beta has no price";
 
 function heroConnectButton(page: Page): Locator {
   return page.getByRole("button", { name: "Connect Huglead" }).first();
@@ -20,7 +32,7 @@ function heroConnectButton(page: Page): Locator {
 test.describe("landing page", () => {
   test.use({ storageState: SIGNED_OUT });
 
-  test("leads from the page to sign up and the refund policy", async ({ page }) => {
+  test("leads from every section with a button to sign up", async ({ page }) => {
     await page.goto(routes.home);
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -32,7 +44,12 @@ test.describe("landing page", () => {
     );
     for (const [region, button] of [
       ["Start with your website, see who to write to", "Find my leads"],
-      ["One plan, no limit on leads", "Get started"],
+      IS_BETA
+        ? [
+            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads on us`,
+            "Find my leads",
+          ]
+        : [PRICE_REGION, "Get started"],
       ["See who is asking for what you sell", "Find my leads"],
     ] as const) {
       const section = main.getByRole("region", { name: region });
@@ -41,10 +58,35 @@ test.describe("landing page", () => {
         routes.signup,
       );
     }
-    await expect(main.getByRole("link", { name: /refund/i })).toHaveAttribute(
-      "href",
-      routes.refunds,
+  });
+
+  test("keeps the homepage with the price at an address search engines leave out", async ({
+    page,
+  }) => {
+    await page.goto(routes.homeOld);
+
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow",
     );
+    const price = page.getByRole("region", { name: PRICE_REGION });
+    await expect(price.getByRole("link", { name: "Get started" })).toHaveAttribute(
+      "href",
+      routes.signup,
+    );
+
+    await price.getByRole("link", { name: /refund/i }).click();
+    await expect(page).toHaveURL(IS_BETA ? routes.terms : routes.refunds);
+  });
+
+  test("leads old links to the pricing and refund pages elsewhere", async ({ page }) => {
+    test.skip(!IS_BETA, NEEDS_BETA);
+
+    await page.goto(routes.pricing);
+    await expect(page).toHaveURL(routes.home);
+
+    await page.goto(routes.refunds);
+    await expect(page).toHaveURL(routes.terms);
   });
 
   test("names the outreach section as something that comes soon", async ({ page }) => {
@@ -77,7 +119,13 @@ test.describe("landing page", () => {
 
       await page.keyboard.press("Enter");
       await expect(chat.getByRole("heading").last()).toHaveText("What does it cost?");
-      await expect(faq.getByRole("button", { name: "Is Huglead open source?" })).toBeFocused();
+      await expect(
+        faq.getByRole("button", {
+          name: IS_BETA
+            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`
+            : "Is Huglead open source?",
+        }),
+      ).toBeFocused();
     },
   );
 
@@ -112,19 +160,13 @@ test.describe("landing page", () => {
     });
   }
 
-  test("links the header to pricing, connect, the changelog, GitHub and the auth pages", async ({
-    page,
-  }) => {
+  test("links the header to the product pages, GitHub and the auth pages", async ({ page }) => {
     await page.goto(routes.home);
 
     const header = page.getByRole("navigation", { name: "Primary" });
-    await expect(header.getByRole("link", { name: "Huglead home" })).toHaveAttribute(
+    await expect(header.getByRole("link", { name: HOME_LINK })).toHaveAttribute(
       "href",
       routes.home,
-    );
-    await expect(header.getByRole("link", { name: "Pricing" })).toHaveAttribute(
-      "href",
-      routes.pricing,
     );
     await expect(header.getByRole("link", { name: "Connect" })).toHaveAttribute(
       "href",
@@ -152,24 +194,24 @@ test.describe("landing page", () => {
     await page.goto(routes.home);
 
     const header = page.getByRole("navigation", { name: "Primary" });
-    const pricing = header.getByRole("link", { name: "Pricing" });
+    const connect = header.getByRole("link", { name: "Connect" });
     const stars = header.getByRole("link", { name: "Star Huglead on GitHub" });
-    await expect(pricing).toBeVisible();
-    await expectHydrated(pricing, "the header");
-    await pricing.focus();
+    await expect(connect).toBeVisible();
+    await expectHydrated(connect, "the header");
+    await connect.focus();
 
     await test.step("scroll down", async () => {
       await page.mouse.wheel(0, 600);
-      await expect(pricing).toHaveCount(0);
+      await expect(connect).toHaveCount(0);
       await expect(stars).toHaveCount(0);
-      await expect(header.getByRole("link", { name: "Huglead home" })).toBeFocused();
+      await expect(header.getByRole("link", { name: HOME_LINK })).toBeFocused();
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
     });
 
     await test.step("scroll back to the top", async () => {
       await page.mouse.wheel(0, -600);
-      await expect(pricing).toBeVisible();
+      await expect(connect).toBeVisible();
       await expect(stars).toBeVisible();
     });
   });
@@ -183,29 +225,28 @@ test.describe("landing page", () => {
 
       const header = page.getByRole("navigation", { name: "Primary" });
       const menuButton = header.getByRole("button", { name: "Menu" });
-      const pricing = header.getByRole("link", { name: "Pricing" });
-      await expect(pricing).toHaveCount(0);
+      const changelog = header.getByRole("link", { name: "Changelog" });
+      await expect(changelog).toHaveCount(0);
 
       await expectHydrated(menuButton, "the menu button");
       await menuButton.click();
-      await expect(pricing).toBeVisible();
+      await expect(changelog).toBeVisible();
       await expect(header.getByRole("link", { name: "Connect" })).toBeVisible();
-      await expect(header.getByRole("link", { name: "Changelog" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
 
       await page.keyboard.press("Escape");
-      await expect(pricing).toHaveCount(0);
+      await expect(changelog).toHaveCount(0);
       await expect(menuButton).toBeFocused();
 
       await menuButton.click();
       await page.getByRole("main").click({ position: { x: 195, y: 700 } });
-      await expect(pricing).toHaveCount(0);
+      await expect(changelog).toHaveCount(0);
       await expect(menuButton).toBeFocused();
 
       await menuButton.click();
-      await pricing.click();
-      await expect(page).toHaveURL(routes.pricing);
+      await changelog.click();
+      await expect(page).toHaveURL(routes.changelog);
     },
   );
 
@@ -286,14 +327,6 @@ test.describe("landing page", () => {
       routes.privacy,
     );
     await expect(footer.getByRole("link", { name: "Terms" })).toHaveAttribute("href", routes.terms);
-    await expect(footer.getByRole("link", { name: "Refunds" })).toHaveAttribute(
-      "href",
-      routes.refunds,
-    );
-    await expect(footer.getByRole("link", { name: "Pricing" })).toHaveAttribute(
-      "href",
-      routes.pricing,
-    );
     await expect(footer.getByRole("link", { name: "Connect" })).toHaveAttribute(
       "href",
       routes.connect,
@@ -324,6 +357,8 @@ test.describe("landing page", () => {
   });
 
   test("opens the refund policy, with the address to write to, from pricing", async ({ page }) => {
+    test.skip(IS_BETA, NEEDS_PAYMENTS);
+
     await page.goto(routes.pricing);
 
     await page
@@ -346,7 +381,7 @@ test.describe("landing page without JavaScript", () => {
 
     const faq = page.getByRole("region", { name: "Questions to ask before you sign up" });
     const answered = faq.getByRole("listitem").filter({ has: page.getByRole("heading") });
-    await expect(answered).toHaveCount(6);
+    await expect(answered).toHaveCount(IS_BETA ? 7 : 6);
     for (const entry of await answered.all()) {
       await expect(entry.getByRole("paragraph")).toBeVisible();
     }
@@ -480,7 +515,7 @@ test.describe("public pages, signed in", () => {
     });
   });
 
-  for (const path of [routes.home, routes.pricing, routes.changelog]) {
+  for (const path of [routes.home, routes.changelog]) {
     test(`the header of ${path} shows Account in place of the links to log in and sign up`, async ({
       page,
     }) => {

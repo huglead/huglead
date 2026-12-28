@@ -1,11 +1,11 @@
 "use client";
 
-import { onboardingSteps } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { useRouter } from "next/navigation";
 import type { OnboardingStart } from "../../hooks/useOnboardingStart";
 import { landingRoute } from "../../lib/landing-route";
 import { onboardingProgress } from "../../lib/onboarding-progress";
+import { onboardingStepsOf } from "../../lib/onboarding-steps";
 import { OnboardingWebsiteStep } from "./OnboardingWebsiteStep";
 
 interface OnboardingNewOrganizationProps {
@@ -25,7 +25,7 @@ export function OnboardingNewOrganization({
       heading="Start a new organization"
       organizationId={null}
       product={null}
-      progress={onboardingProgress("website", onboardingSteps)}
+      progress={onboardingProgress("website", onboardingStepsOf(null))}
       start={start}
     />
   );

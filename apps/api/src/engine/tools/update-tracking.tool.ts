@@ -1,5 +1,6 @@
 import { productLimits } from "@huglead/shared/constants";
 import * as z from "zod";
+import { leadLimitStep } from "../lead-limit.js";
 import { changeTracking, type SkippedItem } from "../profile/change-tracking.js";
 import { profileConstants } from "../profile/constants.js";
 import { changeProduct, productAnswer, productIdSchema } from "../profile/organization-product.js";
@@ -19,10 +20,16 @@ function skippedLabel({ item, reason, source }: SkippedItem): string {
   return `"${cleanUntrustedText(item, phraseMaxLength)}"${place} (${reason.replaceAll("_", " ")})`;
 }
 
-function nextStep(skipped: readonly SkippedItem[]): string {
-  return skipped.length === 0
+function nextStep(skipped: readonly SkippedItem[], limitStep: string | null): string {
+  const news = limitStep === null ? "" : ` ${limitStep}`;
+
+  if (skipped.length > 0) {
+    return `Tell the founder what could not be done, and why: ${skipped.map(skippedLabel).join(", ")}. Everything else in this call was done.${news}`;
+  }
+
+  return limitStep === null
     ? "Tell the founder that the change is made, and that new leads from it arrive over the next hours."
-    : `Tell the founder what could not be done, and why: ${skipped.map(skippedLabel).join(", ")}. Everything else in this call was done.`;
+    : `Tell the founder that the change is saved.${news}`;
 }
 
 export const updateTrackingTool = defineTool({
@@ -75,6 +82,11 @@ export const updateTrackingTool = defineTool({
         await startWaitingKeywords(changed);
       }
 
-      return { ...(await productAnswer(changed)), skipped, next_step: nextStep(skipped) };
+      const [answer, limitStep] = await Promise.all([
+        productAnswer(changed),
+        leadLimitStep(organizationId),
+      ]);
+
+      return { ...answer, skipped, next_step: nextStep(skipped, limitStep) };
     }),
 });

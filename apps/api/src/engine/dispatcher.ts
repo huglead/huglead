@@ -9,11 +9,17 @@ import { searchingPreviewEndsAfter } from "./preview/constants.js";
 import { reportFailure } from "./report-failure.js";
 import { signalSources, type SignalSources, type SourceSecrets } from "./sources/registry.js";
 import { isSpendAlarmOn } from "./spend-alarm.js";
+import { targetingSessionStart } from "./targeting/targeting-claims.js";
 
 interface RunClaim {
   id: string;
   from: Date;
   to: Date;
+}
+
+async function waitsForChanges({ spec }: SignalQuery): Promise<boolean> {
+  const isEventRead = spec.type === "people" || spec.type === "jobs";
+  return isEventRead && (await targetingSessionStart(spec.productId)) !== null;
 }
 
 async function claimRuns(
@@ -24,11 +30,15 @@ async function claimRuns(
   const claims: RunClaim[] = [];
 
   await Promise.all(
-    queries.map(({ id, intervalMinutes, nextRunAt: from }) =>
+    queries.map((query) =>
       reportFailure("engine_claim", async () => {
+        const { id, intervalMinutes, nextRunAt: from } = query;
         const to = new Date(now.getTime() + intervalMinutes * intervalFactor * time.ONE_MINUTE);
 
-        if (await repositories.signalQuery.moveNextRun(id, from, to)) {
+        if (
+          !(await waitsForChanges(query)) &&
+          (await repositories.signalQuery.moveNextRun(id, from, to))
+        ) {
           claims.push({ id, from, to });
         }
       }),
@@ -129,6 +139,7 @@ export async function dispatchDueQueries(
     now,
     sources: sources.enabled(),
     limit: engineConstants.dueQueriesPerTick,
+    untouchedSince: new Date(now.getTime() - engineConstants.targetingChanges.expiresMs),
   });
   await dispatchQueries(due, now, intervalFactor);
 }

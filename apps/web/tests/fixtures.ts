@@ -1,6 +1,7 @@
 import { authStorageStatePath, e2e, type E2ETestUser } from "@huglead/shared/constants";
 import { test as base, request, type APIRequestContext } from "@playwright/test";
 import { apiBaseUrl, webOrigin } from "./ports";
+import { closeBetaPopups } from "./support/beta-popup";
 import { seedConsentCookie } from "./support/consent";
 
 export { apiBaseUrl, webOrigin } from "./ports";
@@ -89,6 +90,7 @@ export const test = base.extend<Fixtures>({
       await seedConsentCookie(context);
     }
 
+    await closeBetaPopups(context);
     await use(context);
   },
   page: async ({ page }, use) => {

@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { MENU_ASSISTANTS } from "../../content/connect-assistants";
 import {
   LANDING_FAQ,
-  LANDING_FAQ_ANSWERS,
   type LandingChannel,
+  type LandingFaqAnswers,
   type LandingFaqId,
 } from "../../content/marketing-copy";
 import { AssistantLogo } from "../AssistantLogo";
@@ -12,12 +12,19 @@ import { LandingChannelIcon } from "./LandingChannelIcon";
 import { LandingFaqChat, type LandingFaqEntry } from "./LandingFaqChat";
 import { LandingHeadline } from "./LandingHeadline";
 
+interface LandingFaqProps {
+  answers: LandingFaqAnswers;
+}
+
 interface LogoDisc {
   id: string;
   logo: ReactNode;
 }
 
 const HEADING_ID = "questions-heading";
+
+const OPENING: readonly LandingFaqId[] = ["difference", "sources", "messages"];
+const WAITING: readonly LandingFaqId[] = ["assistants", "cost", "limit", "license"];
 
 const CHANNELS: ReadonlyArray<{ channel: LandingChannel; className: string }> = [
   { channel: "reddit", className: cn("size-4.25") },
@@ -57,11 +64,15 @@ const LOGOS: Partial<Record<LandingFaqId, ReactNode>> = {
   ),
 };
 
-function entry(id: LandingFaqId): LandingFaqEntry {
-  return { ...LANDING_FAQ_ANSWERS[id], id, logos: LOGOS[id] };
+function entriesOf(ids: readonly LandingFaqId[], answers: LandingFaqAnswers): LandingFaqEntry[] {
+  return ids.flatMap((id) => {
+    const copy = answers[id];
+
+    return copy === undefined ? [] : [{ ...copy, id, logos: LOGOS[id] }];
+  });
 }
 
-export function LandingFaq() {
+export function LandingFaq({ answers }: Readonly<LandingFaqProps>) {
   return (
     <section
       aria-labelledby={HEADING_ID}
@@ -80,8 +91,8 @@ export function LandingFaq() {
         />
         <LandingFaqChat
           hint={LANDING_FAQ.hint}
-          opening={[entry("difference"), entry("sources"), entry("messages")]}
-          waiting={[entry("assistants"), entry("cost"), entry("license")]}
+          opening={entriesOf(OPENING, answers)}
+          waiting={entriesOf(WAITING, answers)}
         />
       </div>
     </section>

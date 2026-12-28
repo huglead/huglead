@@ -15,11 +15,12 @@ import {
 import { copyPhoto } from "../pictures.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { askAboutAuthor, type AuthorWords, canAskAbout, mayUseAccount } from "./author-question.js";
-import { isPageOfMinor, mustBeLeftAlone } from "./left-alone.js";
+import { mustBeLeftAlone } from "./left-alone.js";
 import { askForLinks } from "./links-ask.js";
 import { isPage } from "./own-claims.js";
 import { handleOf } from "./own-site-search.js";
 import {
+  isSiteOfMinor,
   isTheirSite,
   linkedInIn,
   peopleOn,
@@ -110,9 +111,7 @@ async function openFirstSite(
   }
 
   const site = await readOwnSite(domain, phrases);
-  return site === null
-    ? null
-    : { domain, isOfMinor: site.texts.some((text) => isPageOfMinor(text)), site };
+  return site === null ? null : { domain, isOfMinor: isSiteOfMinor(site), site };
 }
 
 function linksTo(opened: OpenSite | null, profileUrl: string): Proof | null {

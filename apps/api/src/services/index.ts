@@ -20,6 +20,11 @@ import { ProductDraftService } from "./product-draft.service.js";
 import { ProductService } from "./product.service.js";
 import { storageService } from "./storage.service.js";
 
+async function resumePaidWork(organizationId: string): Promise<void> {
+  const { resumePaidWork: resume } = await import("../engine/preview/resume-paid-work.js");
+  await resume(organizationId);
+}
+
 export const companySearchService = new CompanySearchService({
   lookUpCompanyDetails: async (company, productId) =>
     (await import("../engine/profile/competitors.js")).lookUpCompanyDetails(company, productId),
@@ -39,7 +44,7 @@ export const productDraftService = new ProductDraftService({
 export const leadPreviewService = new LeadPreviewService();
 export const leadService = new LeadService();
 export const messageStyleService = new MessageStyleService();
-export const previewService = new PreviewService();
+export const previewService = new PreviewService({ resumePaidWork });
 export const organizationBillingService = new OrganizationBillingService();
 export const organizationLogoService = new OrganizationLogoService(storageService);
 export const deletedOrganizationService = new DeletedOrganizationService({
@@ -57,8 +62,7 @@ const paddleAccountService = new PaddleAccountService(paddleProvider);
 
 const organizationSubscriptionSyncService = new OrganizationSubscriptionSyncService({
   paddle: paddleProvider,
-  resumePaidWork: async (organizationId) =>
-    (await import("../engine/preview/resume-paid-work.js")).resumePaidWork(organizationId),
+  resumePaidWork,
 });
 
 export const organizationPlanBillingService = new OrganizationPlanBillingService({

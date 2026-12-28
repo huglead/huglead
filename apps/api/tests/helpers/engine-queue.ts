@@ -53,8 +53,16 @@ export class EngineQueue {
 
     this.waiting.splice(this.waiting.indexOf(next), 1);
     vi.setSystemTime(Math.max(next.dueAt, Date.now() + 1));
-    await this.deliver(next);
+    await this.deliver([next]);
     return true;
+  }
+
+  public async deliverTogether(): Promise<void> {
+    this.receive();
+    const due = this.waiting.filter(({ dueAt }) => dueAt <= Date.now());
+    this.waiting = this.waiting.filter((job) => !due.includes(job));
+    vi.setSystemTime(Date.now() + 1);
+    await this.deliver(due);
   }
 
   public async runFor(ms: number): Promise<void> {
@@ -74,15 +82,20 @@ export class EngineQueue {
     }
   }
 
-  private async deliver({ attempts, job }: WaitingJob): Promise<void> {
-    const id = randomUUID();
-    this.ran.push({ ranAt: Date.now(), type: job.type });
-    await consumeEngineBatch(batchOf(delivery(id, job, attempts)));
-    const outcome = outcomes.get(id);
+  private async deliver(jobs: readonly WaitingJob[]): Promise<void> {
+    const batch = jobs.map((waiting) => ({ ...waiting, id: randomUUID() }));
+    this.ran.push(...batch.map(({ job }) => ({ ranAt: Date.now(), type: job.type })));
+    await consumeEngineBatch(
+      batchOf(...batch.map(({ attempts, id, job }) => delivery(id, job, attempts))),
+    );
 
-    if (typeof outcome === "object" && attempts < MAX_ATTEMPTS) {
-      const delayMs = (outcome.retryAfterSeconds ?? 0) * time.ONE_SECOND;
-      this.waiting.push({ attempts: attempts + 1, dueAt: Date.now() + delayMs, job });
+    for (const { attempts, id, job } of batch) {
+      const outcome = outcomes.get(id);
+
+      if (typeof outcome === "object" && attempts < MAX_ATTEMPTS) {
+        const delayMs = (outcome.retryAfterSeconds ?? 0) * time.ONE_SECOND;
+        this.waiting.push({ attempts: attempts + 1, dueAt: Date.now() + delayMs, job });
+      }
     }
   }
 }

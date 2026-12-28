@@ -7,8 +7,9 @@ import type { Organization as OrganizationRow } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { countChunked, D1DateSchema } from "../d1-columns.js";
+import { accountLeadCountSql } from "./account-leads.js";
 import { leadsInWindow, type LeadWindow } from "./lead.repository.js";
-import { neverPaidSql, payingOrganization, paysSql } from "./live-subscriber.js";
+import { hasSubscriptionSql, neverPaidSql, payingOrganization } from "./live-subscriber.js";
 import { unpaidCostSinceSql } from "./provider-usage.repository.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -24,6 +25,7 @@ export type OrganizationWithViewerRole = Prisma.OrganizationGetPayload<{
 
 export const organizationAccessSelect = {
   id: true,
+  betaStartedAt: true,
   subscription: { select: { plan: true, status: true } },
 } satisfies Prisma.OrganizationSelect;
 
@@ -58,13 +60,16 @@ const OrganizationColumnsSchema = z.object({
   slug: z.string(),
   logoKey: z.string().nullable(),
   previewUsedAt: D1DateSchema.nullable(),
+  betaStartedAt: D1DateSchema.nullable(),
+  leadLimitReachedAt: D1DateSchema.nullable(),
   createdAt: D1DateSchema,
   updatedAt: D1DateSchema,
   deletedAt: D1DateSchema.nullable(),
 });
 
 const organizationColumns = Prisma.sql`
-  o."id", o."name", o."slug", o."logoKey", o."previewUsedAt", o."createdAt", o."updatedAt", o."deletedAt"
+  o."id", o."name", o."slug", o."logoKey", o."previewUsedAt", o."betaStartedAt",
+  o."leadLimitReachedAt", o."createdAt", o."updatedAt", o."deletedAt"
 `;
 
 const OrganizationMembershipAccessRowsSchema = z.array(
@@ -87,6 +92,7 @@ function toOrganizationMembershipAccess(
     organization: { ...organization, members: [{ role: memberRole }] },
     access: {
       id: organization.id,
+      betaStartedAt: organization.betaStartedAt,
       subscription: toSubscriptionAccess({ subscriptionPlan, subscriptionStatus }),
     },
   };
@@ -150,6 +156,11 @@ interface OwnerLimits {
   unpaid: number;
 }
 
+interface LeadLimitLiftInput {
+  accountLimit: number | null;
+  take: number;
+}
+
 export interface PreviewUseInput {
   budget: { capMicros: number; previewMicros: number; since: Date };
   maxUnpaid: number;
@@ -168,7 +179,7 @@ function ownedSql(userId: string, hasAccess: Prisma.Sql): Prisma.Sql {
 }
 
 function unpaidOwnedCountSql(userId: string): Prisma.Sql {
-  return Prisma.sql`(SELECT count(*) FROM (${ownedSql(userId, Prisma.sql`NOT ${paysSql}`)}))`;
+  return Prisma.sql`(SELECT count(*) FROM (${ownedSql(userId, Prisma.sql`NOT ${hasSubscriptionSql}`)}))`;
 }
 
 export interface OrganizationDelegate {
@@ -214,9 +225,18 @@ export class OrganizationRepository {
     limits: OwnerLimits,
     tx: OrganizationRepositoryParams = this.prisma,
   ): Promise<Organization | null> {
+    const now = new Date();
     const inserted = await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "organization" ("id", "name", "slug", "createdByUserId", "createdAt", "updatedAt")
-      SELECT ${data.id}, ${data.name}, ${data.slug}, ${userId}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      INSERT INTO "organization" (
+        "id", "name", "slug", "createdByUserId", "leadLimitReachedAt", "createdAt", "updatedAt"
+      )
+      SELECT
+        ${data.id}, ${data.name}, ${data.slug}, ${userId},
+        (
+          SELECT max(account."leadLimitReachedAt") FROM "organization" account
+          WHERE account."createdByUserId" = ${userId}
+        ),
+        ${now}, ${now}
       WHERE (
         SELECT count(*) FROM "organization_member" membership
         JOIN "organization" existing ON existing."id" = membership."organizationId"
@@ -233,7 +253,7 @@ export class OrganizationRepository {
     userId: string,
     tx: OrganizationRepositoryParams = this.prisma,
   ): Promise<boolean> {
-    const owned = await tx.$queryRaw(Prisma.sql`${ownedSql(userId, paysSql)} LIMIT 1`);
+    const owned = await tx.$queryRaw(Prisma.sql`${ownedSql(userId, hasSubscriptionSql)} LIMIT 1`);
     return parseRawRows("ownsPaying", IdRowSchema, owned).length > 0;
   }
 
@@ -267,6 +287,41 @@ export class OrganizationRepository {
       where: { id, previewUsedAt: usedAt },
       data: { previewUsedAt: null },
     });
+  }
+
+  public async startBeta(
+    id: string,
+    startedAt: Date,
+    tx: OrganizationRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.organization.updateMany({
+      where: { id, betaStartedAt: null, deletedAt: null },
+      data: { betaStartedAt: startedAt },
+    });
+
+    return count > 0;
+  }
+
+  public async liftLeadLimit(
+    { accountLimit, take }: LeadLimitLiftInput,
+    tx: OrganizationRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const hasRoom =
+      accountLimit === null
+        ? Prisma.sql`TRUE`
+        : Prisma.sql`${accountLeadCountSql(Prisma.sql`stopped."id"`)} < ${accountLimit}`;
+    const lifted = await tx.$queryRaw(Prisma.sql`
+      UPDATE "organization" SET "leadLimitReachedAt" = NULL
+      WHERE "id" IN (
+        SELECT stopped."id" FROM "organization" stopped
+        WHERE stopped."leadLimitReachedAt" IS NOT NULL AND ${hasRoom}
+        ORDER BY stopped."leadLimitReachedAt" ASC
+        LIMIT ${take}
+      )
+      RETURNING "id"
+    `);
+
+    return parseRawRows("liftLeadLimit", IdRowSchema, lifted).map(({ id }) => id);
   }
 
   public async findById(

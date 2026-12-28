@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema } from "../d1-columns.js";
-import { hasOpenPreviewSql, neverPaidSql, paysSql } from "./live-subscriber.js";
+import { hasOpenPreviewSql, maySearchSql, neverPaidSql, paysSql } from "./live-subscriber.js";
 import { parseRawRows } from "./row-page.js";
 
 const PAYING_OR_PREVIEWING_PER_QUERY = 20;
@@ -13,6 +13,7 @@ const ProductAccessRowSchema = z.object({
   isOnboarding: FlagSchema,
   isPaying: FlagSchema,
   leadCount: z.number(),
+  maySearch: FlagSchema,
   organizationId: z.string(),
   previewEndsAt: D1DateSchema.nullable(),
   productId: z.string(),
@@ -30,7 +31,7 @@ function accessColumns(countedLeads: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
     p."id" AS "productId", p."organizationId", p."previewEndsAt", p."updatedAt",
     p."onboardingStep" IS NOT NULL AS "isOnboarding",
-    ${paysSql} AS "isPaying", ${neverPaidSql} AS "hasNeverPaid",
+    ${paysSql} AS "isPaying", ${neverPaidSql} AS "hasNeverPaid", ${maySearchSql} AS "maySearch",
     CASE WHEN ${paysSql} THEN 0 ELSE (
       SELECT count(*) FROM "lead" l
       WHERE l."productId" = p."id" AND l."status" <> 'hidden' ${countedLeads}
@@ -85,7 +86,7 @@ export class EngineAccessRepository {
       SELECT ${accessColumns(Prisma.empty)} FROM "product_query" pq
       JOIN "product" p ON p."id" = pq."productId" ${ownerSql}
       WHERE pq."queryId" = ${queryId} AND pq."droppedAt" IS NULL AND p."status" <> 'paused'
-        AND (${paysSql} OR ${hasOpenPreviewSql(previewEndsAfter)})
+        AND ${maySearchSql} AND (${paysSql} OR ${hasOpenPreviewSql(previewEndsAfter)})
       ORDER BY "isPaying" DESC, p."previewEndsAt" ASC
       LIMIT ${PAYING_OR_PREVIEWING_PER_QUERY}
     `);
