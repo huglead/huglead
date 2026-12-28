@@ -1,0 +1,29 @@
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  s_c8ce0f90135e56::t_596b65c7514981 205,213-214
+apps/api/src/engine/targeting/new-employer.ts
+  s_c8ce0f90135e56::t_d307e00954f427 1-71
+apps/api/src/engine/targeting/place-lead.ts
+  s_c8ce0f90135e56::t_4a8c5df58491ff 10,16,27-31,131,133-146,152,176,178-179,182,204-209
+apps/api/tests/integration/engine-lead-campaigns.test.ts
+  s_c8ce0f90135e56::t_39f320d922b5aa 36-41,53-56,80-83,189-193,195-207,658,685-886,923-937
+packages/shared/src/changelog/2026-12-28-free-beta.ts
+  s_c8ce0f90135e56::t_db4591c4d95033 1,18
+packages/shared/tests/changelog/index.test.ts
+  s_c8ce0f90135e56::t_100a6a112395ab 13,125,128-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06b68454d1d4045f855e24e442eb97dad2f889e8",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
