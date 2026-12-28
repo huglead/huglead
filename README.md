@@ -167,7 +167,6 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
    - In `packages/iac/environments/prod/variables.tf`, `web_hostname`, `api_hostname`, `mcp_hostname` and `cdn_hostname`, and the check on `cdn_hostname`, which only accepts `cdn.huglead.com`. Keep the api's hostname under the web app's, because the session cookie is set for `web_hostname`.
    - In `packages/iac/environments/prod/backend.hcl`, the state bucket and the account ID in `endpoints`.
    - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key.
-   - The addresses in `packages/shared/src/setup-guide/index.ts`, the guide that assistants read at `/setup.md`, the `footerLinkLabel` of the templates in `packages/emails/src/templates`, and the address in `apps/web/src/components/organizations/SlugAvailabilityHint.tsx`.
    - `posthog.json`, if you turn PostHog on.
    - The name, which starts in `apps/web/src/lib/brand.ts`, the logo and its images (listed under [First-time setup](#first-time-setup)), and the terms and the privacy page in `apps/web/src/content/legal/`. Use your own.
    - The tests that name an old value. A push to `main` runs them before it deploys.
@@ -188,7 +187,7 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 - on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
 
-When the key is accepted, the sidebar no longer counts leads. After the key's last day the limit is back, and all leads stay.
+When the key is accepted, the sidebar no longer counts leads. When it isn't valid or has expired, the app says so. After the key's last day the limit is back, and all leads stay.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 
@@ -203,15 +202,7 @@ Huglead is in a free beta: a new account starts its full search without paying, 
 
 ## Issue a license key
 
-People who [host Huglead themselves](#host-it-yourself) write to hello@huglead.com for a license key. The api checks it with the public key in the code and sends no request anywhere.
-
-**Once**, make the key pair:
-
-```sh
-./dx.sh bun run --silent --cwd apps/api license:keys
-```
-
-It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_KEY` in `apps/api/src/constants/license.constant.ts`. While that is empty, no license key is accepted. Keep the private key in a password manager, and never commit it or send it to anybody. A new pair ends every license key made with the old one, as soon as an installation runs the code with the new public key.
+People who [host Huglead themselves](#host-it-yourself) write to hello@huglead.com for a license key. The api checks it with a public key, `LICENSE_PUBLIC_KEY` in `apps/api/src/constants/license.constant.ts`, and sends no request anywhere. The founder has the private key that belongs to it.
 
 **For each email**, make a license key. `read -rs` takes the private key without showing it or leaving it in your shell history. Run it on its own, paste the private key and press Enter:
 
@@ -231,6 +222,14 @@ unset LICENSE_SIGNING_KEY
 - It prints the license key to send. Anybody who has it can read the name and the dates in it.
 - It refuses a private key given as an argument, because arguments stay in your shell history.
 - Nothing is stored, so note who got a key and until when. A single key can't be taken back before its last day.
+
+**Replace the key pair** only when the private key is lost or somebody else has seen it. A new pair ends every license key made with the old one, as soon as an installation runs the code with the new public key, so everybody then needs a new license key.
+
+```sh
+./dx.sh bun run --silent --cwd apps/api license:keys
+```
+
+It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_KEY`. Keep the private key in a password manager, and never commit it or send it to anybody.
 
 ## Removing a person
 

@@ -5,8 +5,10 @@ import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { reopenBetaPopup } from "../../hooks/useBetaPopup";
-import { useReachedLeadLimit } from "../../hooks/useLeadUsage";
-import { leadLimitCopy } from "../../lib/lead-limit";
+import { useLeadUsage } from "../../hooks/useLeadUsage";
+import { leadLimitCopy, reachedLeadLimit } from "../../lib/lead-limit";
+import { licenseEmailHref } from "../../lib/license-email";
+import { refusedLicenseNoteOf } from "../../lib/license-note";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 
 interface AccessNoteLink {
@@ -25,7 +27,9 @@ type AccessNoteProps = (AccessNoteButton | AccessNoteLink) & {
 export function OrganizationAccessBanner() {
   const { accessState, id, onboardingRequired, slug, viewerRole } = useActiveOrganization();
   const pathname = usePathname();
-  const leadLimit = useReachedLeadLimit(id);
+  const { data: usage } = useLeadUsage(id);
+  const leadLimit = reachedLeadLimit(usage);
+  const licenseNote = refusedLicenseNoteOf(usage);
   const billingHref = routes.organizationBilling(slug);
 
   if (leadLimit !== null) {
@@ -38,8 +42,8 @@ export function OrganizationAccessBanner() {
     );
   }
 
-  if (onboardingRequired) {
-    return pathname === routes.organizationHome(slug) ? null : (
+  if (onboardingRequired && pathname !== routes.organizationHome(slug)) {
+    return (
       <AccessNote
         action="Finish setup"
         href={routes.onboardingOrganization(id)}
@@ -48,7 +52,17 @@ export function OrganizationAccessBanner() {
     );
   }
 
-  const canRenew = launchStage === "paid" && accessState === "restricted" && viewerRole === "owner";
+  if (licenseNote !== null) {
+    return (
+      <AccessNote action="Email us for a license" href={licenseEmailHref} message={licenseNote} />
+    );
+  }
+
+  const canRenew =
+    launchStage === "paid" &&
+    accessState === "restricted" &&
+    viewerRole === "owner" &&
+    !onboardingRequired;
 
   return canRenew && pathname !== billingHref ? (
     <AccessNote

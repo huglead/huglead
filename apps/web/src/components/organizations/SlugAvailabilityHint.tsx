@@ -3,6 +3,7 @@
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { ErrorMessage, Text } from "@huglead/ui";
 import type { SlugStatus } from "../../hooks/useSlugAvailability";
+import { siteHost } from "../../lib/site-url";
 
 interface SlugAvailabilityHintProps {
   slug: string;
@@ -10,12 +11,12 @@ interface SlugAvailabilityHintProps {
 }
 
 export function SlugAvailabilityHint({ slug, status }: Readonly<SlugAvailabilityHintProps>) {
-  const organizationUrl = `huglead.com/${slug}`;
+  const organizationUrl = `${siteHost}/${slug}`;
 
   if (status.state === "idle") {
     return (
       <Text className="text-label/5 wrap-anywhere text-fg-muted">
-        Your organization&apos;s URL: huglead.com/your-organization
+        {`Your organization's URL: ${siteHost}/your-organization`}
       </Text>
     );
   }

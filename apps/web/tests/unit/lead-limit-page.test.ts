@@ -114,6 +114,17 @@ async function openPage(...page: Parameters<typeof renderPage>) {
   return api;
 }
 
+async function openBannerBeforeSetup(usage: LeadUsageDto, path: string): Promise<void> {
+  const api = createProductApi(null, { [READ_USAGE]: () => Promise.resolve(usage) });
+  const banner = createElement(ActiveOrganizationProvider, {
+    children: createElement(OrganizationAccessBanner),
+    organization: { ...ORGANIZATION, accessState: "restricted", onboardingRequired: true },
+  });
+  window.history.replaceState(null, "", path);
+  mount(createElement(api.Provider, null, banner));
+  await settle();
+}
+
 function pageText(): string {
   return document.body.textContent;
 }
@@ -182,17 +193,24 @@ describe("a page of an organization whose account used up the beta's leads", () 
   });
 
   it("asks nobody to finish a setup that can't start a search", async () => {
-    const api = createProductApi(null, { [READ_USAGE]: () => Promise.resolve(AT_LIMIT) });
-    const banner = createElement(ActiveOrganizationProvider, {
-      children: createElement(OrganizationAccessBanner),
-      organization: { ...ORGANIZATION, accessState: "restricted", onboardingRequired: true },
-    });
-    window.history.replaceState(null, "", "/acme/settings");
-    mount(createElement(api.Provider, null, banner));
-    await settle();
+    await openBannerBeforeSetup(AT_LIMIT, "/acme/settings");
 
     expect(pageText()).toContain(USED_UP);
     expect(pageText()).not.toContain("Finish setup");
+  });
+});
+
+describe("a page of an organization that isn't set up, with a refused license key", () => {
+  it.each([
+    ["asks to finish the setup first", "/acme/settings", "Finish setup"],
+    ["speaks of the key where the page itself is the setup", "/acme", "Email us for a license"],
+  ])("%s", async (_case, path, action) => {
+    const license = { status: "invalid", expiresOn: null } as const;
+    await openBannerBeforeSetup({ found: 0, license, limit: 500 }, path);
+
+    expect([...document.querySelectorAll("a")].map(({ textContent }) => textContent)).toEqual([
+      action,
+    ]);
   });
 });
 

@@ -5,6 +5,7 @@ import { Button, cn } from "@huglead/ui";
 import { reopenBetaPopup } from "../../hooks/useBetaPopup";
 import { useLeadUsage } from "../../hooks/useLeadUsage";
 import { betaPopupStateOf } from "../../lib/beta-popup-state";
+import { leadCountLabel } from "../../lib/lead-limit";
 import { BetaTag } from "../beta/BetaTag";
 
 interface SidebarBetaRowProps {
@@ -25,7 +26,7 @@ export function SidebarBetaRow({ organizationId }: Readonly<SidebarBetaRowProps>
       <BetaTag />
       {usage === undefined || usage.limit === null ? null : (
         <span className="text-sm/5 font-normal text-sidebar-muted tabular-nums">
-          {usage.found} of {usage.limit} leads
+          {leadCountLabel(usage.found, usage.limit)}
         </span>
       )}
     </>
