@@ -88,6 +88,7 @@ export function OnboardingPaymentStep({
       heading="Start your subscription"
       notice={notice}
       progress={progress}
+      scene="payment"
     >
       {failure !== null ? (
         <Note

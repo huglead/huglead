@@ -32,6 +32,7 @@ export function OnboardingAddressStep({
       heading="Your billing address"
       notice={notice}
       progress={progress}
+      scene="address"
     >
       <BillingAddressForm
         address={address}

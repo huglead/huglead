@@ -10,7 +10,7 @@ interface OauthConsentLoadErrorProps {
 
 export function OauthConsentLoadError({ onRetry }: Readonly<OauthConsentLoadErrorProps>) {
   return (
-    <InviteShell>
+    <InviteShell step="error">
       <AuthBadgeIcon kind="failed" />
       <div className="mb-6" role="alert">
         <AuthHeading

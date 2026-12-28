@@ -5,7 +5,7 @@ const BAR = cn("skeleton rounded-chip");
 
 export function OauthConsentSkeleton() {
   return (
-    <InviteShell>
+    <InviteShell step="auth">
       <div aria-hidden="true">
         <div className="skeleton mb-5 size-13 rounded-[28%]" />
         <div className="flex h-7.25 items-center">

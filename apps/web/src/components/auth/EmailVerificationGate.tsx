@@ -102,7 +102,7 @@ function VerificationBlock({ email }: Readonly<{ email: string }>) {
       : RESEND_LABEL_BY_STATUS[status];
 
   return (
-    <CardPageFrame>
+    <CardPageFrame step="inbox">
       <AuthBadgeIcon kind="mail-open" />
       <AuthHeading
         subtitle={

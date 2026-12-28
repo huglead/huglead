@@ -2,11 +2,11 @@ import { storageKeys } from "./storage-keys";
 
 export type Theme = "dark" | "light" | "system";
 
-type ResolvedTheme = Exclude<Theme, "system">;
+export type ResolvedTheme = Exclude<Theme, "system">;
 
 export const THEME_ATTRIBUTE = "data-theme";
 
-const DARK_SYSTEM_QUERY = "(prefers-color-scheme: dark)";
+export const DARK_SYSTEM_QUERY = "(prefers-color-scheme: dark)";
 
 const [savedKey, attribute] = [storageKeys.theme, THEME_ATTRIBUTE].map((part) =>
   JSON.stringify(part),

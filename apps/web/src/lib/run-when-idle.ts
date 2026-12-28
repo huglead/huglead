@@ -12,3 +12,25 @@ export function runWhenIdle(callback: () => void): () => void {
   const id = window.setTimeout(callback, FALLBACK_DELAY_MS);
   return () => window.clearTimeout(id);
 }
+
+export function runWhenLoadedAndIdle(callback: () => void): () => void {
+  if (document.readyState === "complete") {
+    return runWhenIdle(callback);
+  }
+
+  const waiting = new AbortController();
+  let cancelIdle: (() => void) | null = null;
+
+  window.addEventListener(
+    "load",
+    () => {
+      cancelIdle = runWhenIdle(callback);
+    },
+    { once: true, signal: waiting.signal },
+  );
+
+  return () => {
+    waiting.abort();
+    cancelIdle?.();
+  };
+}

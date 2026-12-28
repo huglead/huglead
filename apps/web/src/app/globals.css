@@ -134,6 +134,12 @@
   --color-skeleton: light-dark(rgb(28 60 122 / 0.06), rgb(160 190 255 / 0.08));
   --color-skeleton-sheen: light-dark(rgb(255 255 255 / 0.7), rgb(200 218 255 / 0.07));
 
+  --color-scene-glow: #e6efff;
+  --color-scene-ink-dark: #0e1c33;
+  --color-scene-ink-light: #ffffff;
+  --color-scene-mist: #ffeedc;
+  --color-scene-shade: #14204e;
+
   --shadow-panel:
     0 0 0 1px light-dark(rgb(28 60 122 / 0.08), rgb(160 190 255 / 0.1)),
     0 1px 2px light-dark(rgb(28 60 122 / 0.05), rgb(0 0 0 / 0.3)),
@@ -173,6 +179,9 @@
   --transition-press:
     background-color 150ms var(--ease-quick), color 150ms var(--ease-quick),
     box-shadow 150ms var(--ease-quick), opacity 150ms var(--ease-quick);
+  --transition-press-scene:
+    background-color 150ms var(--ease-quick), box-shadow 150ms var(--ease-quick),
+    opacity 150ms var(--ease-quick);
 
   --radius-check: 5px;
   --radius-chip: 6px;
@@ -283,6 +292,12 @@
   }
 }
 
+@theme inline {
+  --color-scene-ground: var(--scene-ink-ground);
+  --color-scene-sky: var(--scene-ink-sky);
+  --color-scene-top: var(--scene-ink-top);
+}
+
 @layer base {
   :root {
     color-scheme: light dark;
@@ -346,6 +361,81 @@
     animation: var(--animate-skeleton-sweep);
     animation-delay: var(--skeleton-delay, 0ms);
   }
+}
+
+@utility skeleton-on-scene {
+  --color-skeleton: color-mix(in srgb, currentColor 18%, transparent);
+  --color-skeleton-sheen: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+@utility scene-text {
+  --scene-halo-ground: light-dark(var(--scene-halo-ground-light), var(--scene-halo-ground-dark));
+  --scene-halo-sky: light-dark(var(--scene-halo-sky-light), var(--scene-halo-sky-dark));
+  --scene-halo-top: light-dark(var(--scene-halo-top-light), var(--scene-halo-top-dark));
+  --scene-ink-ground: light-dark(var(--scene-ink-ground-light), var(--scene-ink-ground-dark));
+  --scene-ink-sky: light-dark(var(--scene-ink-sky-light), var(--scene-ink-sky-dark));
+  --scene-ink-top: light-dark(var(--scene-ink-top-light), var(--scene-ink-top-dark));
+}
+
+@utility scene-halo {
+  position: relative;
+
+  &::before {
+    --halo-core: var(--scene-halo-core, 50%);
+    --halo-edge: calc(100% - var(--halo-core));
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--scene-halo-y, 6rem)) calc(-1 * var(--scene-halo-x, 12rem));
+    background-image: radial-gradient(
+      closest-side,
+      var(--scene-halo) var(--halo-core),
+      --alpha(var(--scene-halo) / 90%) calc(var(--halo-core) + 0.2 * var(--halo-edge)),
+      --alpha(var(--scene-halo) / 65%) calc(var(--halo-core) + 0.4 * var(--halo-edge)),
+      --alpha(var(--scene-halo) / 35%) calc(var(--halo-core) + 0.6 * var(--halo-edge)),
+      --alpha(var(--scene-halo) / 10%) calc(var(--halo-core) + 0.8 * var(--halo-edge)),
+      transparent
+    );
+    pointer-events: none;
+  }
+}
+
+@utility scene-halo-ground {
+  --scene-halo: var(--scene-halo-ground);
+  --scene-halo-core: 20%;
+  --scene-halo-y: 3rem;
+
+  @variant sm {
+    --scene-halo-y: 5rem;
+  }
+}
+
+@utility scene-halo-sky {
+  --scene-halo: var(--scene-halo-sky);
+}
+
+@utility scene-halo-top {
+  --scene-halo: var(--scene-halo-top);
+  --scene-halo-core: 40%;
+}
+
+@utility scene-wash {
+  --scene-wash-1: light-dark(var(--scene-wash-light-1), var(--scene-wash-dark-1));
+  --scene-wash-2: light-dark(var(--scene-wash-light-2), var(--scene-wash-dark-2));
+  --scene-wash-3: light-dark(var(--scene-wash-light-3), var(--scene-wash-dark-3));
+  --scene-wash-4: light-dark(var(--scene-wash-light-4), var(--scene-wash-dark-4));
+  --scene-wash-5: light-dark(var(--scene-wash-light-5), var(--scene-wash-dark-5));
+  --scene-wash-6: light-dark(var(--scene-wash-light-6), var(--scene-wash-dark-6));
+  --scene-wash-7: light-dark(var(--scene-wash-light-7), var(--scene-wash-dark-7));
+  background-image: linear-gradient(
+    var(--scene-wash-1),
+    var(--scene-wash-2),
+    var(--scene-wash-3),
+    var(--scene-wash-4),
+    var(--scene-wash-5),
+    var(--scene-wash-6),
+    var(--scene-wash-7)
+  );
 }
 
 @utility scrollbar-subtle {

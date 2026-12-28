@@ -20,6 +20,7 @@ export const analyticsEvents = {
   checkoutPaymentInitiated: "checkout_payment_initiated",
   ctaClicked: "cta_clicked",
   emailVerificationViewed: "email_verification_viewed",
+  livingRangeViewed: "living_range_viewed",
   onboardingCompleted: "onboarding_completed",
   onboardingStepViewed: "onboarding_step_viewed",
   signupCompleted: "signup_completed",
@@ -71,6 +72,26 @@ export interface CtaClickedProperties {
   location: AnalyticsCtaLocation;
 }
 
+export type LivingRangeMode = "fallback" | "live";
+
+export type LivingRangeReason =
+  | "context_lost"
+  | "failed"
+  | "none"
+  | "preference"
+  | "remembered"
+  | "slow_frames"
+  | "startup_block"
+  | "unsupported";
+
+export type LivingRangeFps = "30_45" | "45_55" | "55_plus" | "none" | "under_30";
+
+export interface LivingRangeViewedProperties {
+  fps: LivingRangeFps;
+  mode: LivingRangeMode;
+  reason: LivingRangeReason;
+}
+
 interface SignupProperties {
   invited: boolean;
 }
@@ -116,6 +137,7 @@ export interface AnalyticsEventProperties {
   [analyticsEvents.checkoutPaymentInitiated]: CheckoutProperties;
   [analyticsEvents.ctaClicked]: CtaClickedProperties;
   [analyticsEvents.emailVerificationViewed]: NoAnalyticsProperties;
+  [analyticsEvents.livingRangeViewed]: LivingRangeViewedProperties;
   [analyticsEvents.onboardingCompleted]: OnboardingCompletedProperties;
   [analyticsEvents.onboardingStepViewed]: OnboardingStepViewedProperties;
   [analyticsEvents.signupCompleted]: SignupCompletedProperties;

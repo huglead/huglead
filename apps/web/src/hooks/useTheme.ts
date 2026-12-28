@@ -25,7 +25,7 @@ function getServerSnapshot(): Theme {
   return "system";
 }
 
-function subscribe(listener: Listener): () => void {
+export function subscribeToTheme(listener: Listener): () => void {
   listeners.add(listener);
 
   return () => {
@@ -67,7 +67,10 @@ function setTheme(theme: Theme): void {
 }
 
 export function useTheme(): UseTheme {
-  return { setTheme, theme: useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot) };
+  return {
+    setTheme,
+    theme: useSyncExternalStore(subscribeToTheme, getSnapshot, getServerSnapshot),
+  };
 }
 
 export function useThemeSync(): void {

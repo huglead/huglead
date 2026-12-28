@@ -3,12 +3,14 @@
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useIsHydrated } from "../../hooks/useIsHydrated";
+import { useSceneStep } from "../../hooks/useSceneStep";
+import { authSceneSteps, type AuthStepKey } from "./auth-scene.constant";
 import { focusQuietly, watchInputModality } from "./input-modality";
 
 interface AuthStepProps {
   autoFocus?: boolean;
   children: ReactNode;
-  stepKey: string;
+  stepKey: AuthStepKey;
 }
 
 const AUTOFOCUS_SELECTOR = "input:not([type=checkbox]):not([type=hidden]):not([disabled])";
@@ -22,6 +24,8 @@ export function AuthStep({ autoFocus = true, children, stepKey }: Readonly<AuthS
   const reducedMotion = useReducedMotion() ?? false;
   const animatesIn = useIsHydrated() && !reducedMotion;
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useSceneStep(authSceneSteps[stepKey]);
 
   useEffect(() => {
     const container = containerRef.current;
