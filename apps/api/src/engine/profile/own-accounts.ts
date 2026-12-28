@@ -24,11 +24,28 @@ export function savedAccounts(stored: OwnAccounts, saved: Partial<SocialAccounts
   };
 }
 
-export function withFoundAccounts(accounts: OwnAccounts, found: CompanyAccounts): OwnAccounts {
+export function withoutCompanyAccounts(accounts: OwnAccounts): OwnAccounts {
   return {
     ...accounts,
-    companyLinkedinUrl: found.companyLinkedinUrl,
-    companyXHandle: found.companyXHandle,
+    companyLinkedinUrl: null,
+    companyXHandle: null,
     confirmed: accounts.confirmed.filter((name) => !COMPANY_ACCOUNTS.has(name)),
+  };
+}
+
+export function withFoundAccounts(
+  accounts: OwnAccounts,
+  found: CompanyAccounts,
+  read: OwnAccounts = accounts,
+): OwnAccounts {
+  const savedOrFound = (name: keyof CompanyAccounts) =>
+    accounts.confirmed.includes(name) || accounts[name] !== read[name]
+      ? accounts[name]
+      : found[name];
+
+  return {
+    ...accounts,
+    companyLinkedinUrl: savedOrFound("companyLinkedinUrl"),
+    companyXHandle: savedOrFound("companyXHandle"),
   };
 }
