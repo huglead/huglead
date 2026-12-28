@@ -370,6 +370,83 @@ describe("SignalGradeRepository on D1", () => {
     ]);
   });
 
+  it("counts a lead for one post of each campaign, whichever is first, until that is undone", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribeSecondCampaign();
+    await seedLinkedSignals(["s_1", "s_2", "s_3"]);
+    const owner = { leadId: "l_1", organizationId: "t_1", productId: "p_1" };
+    await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
+    await d1.client.signalGrade.createMany({
+      data: [
+        { ...owner, campaignId: null, queryId: "q_1", signalId: "s_1" },
+        { ...owner, campaignId: "p_1", queryId: "q_1", signalId: "s_2" },
+        { ...owner, campaignId: "c_2", queryId: null, signalId: "s_1" },
+        { ...owner, campaignId: "c_2", queryId: "q_1", signalId: "s_2" },
+        { ...owner, campaignId: "c_2", leadId: null, queryId: "q_1", signalId: "s_3" },
+      ],
+    });
+    const mark = async (campaignId: string, signalId: string) =>
+      grades().markCounted({ campaignId, leadId: "l_1", signalId }, NOW);
+
+    const atOnce = await Promise.all([mark("p_1", "s_1"), mark("p_1", "s_2")]);
+
+    expect(atOnce.filter((queryId) => queryId !== null)).toEqual(["q_1"]);
+    await expect(mark("c_2", "s_1")).resolves.toBeNull();
+    await expect(mark("c_2", "s_3")).resolves.toBeNull();
+    await expect(mark("c_2", "s_2")).resolves.toBe("q_1");
+    await expect(mark("c_2", "s_2")).resolves.toBeNull();
+
+    await grades().unmarkCounted({ campaignId: "c_2", leadId: "l_1", signalId: "s_2" });
+
+    await expect(mark("p_1", "s_1")).resolves.toBeNull();
+    await expect(mark("c_2", "s_2")).resolves.toBe("q_1");
+  });
+
+  it("shows each post of a lead once, with the grade of the lead's campaign when it has one", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribeSecondCampaign();
+    await seedLinkedSignals(["s_1", "s_2"]);
+    const owner = { organizationId: "t_1", productId: "p_1" };
+    await seedLead(d1.client, "l_first", owner, { campaignId: null });
+    await seedLead(d1.client, "l_second", owner, { campaignId: "c_2" });
+    const graded = [
+      ["l_first", null, "s_1", 75],
+      ["l_first", "c_2", "s_1", 95],
+      ["l_first", "c_2", "s_2", 90],
+    ] as const;
+    await d1.client.signalGrade.createMany({
+      data: graded.map(([leadId, campaignId, signalId, score]) => ({
+        ...owner,
+        campaignId,
+        leadId,
+        score,
+        signalId,
+      })),
+    });
+    const shownFor = async (leads: Parameters<SignalGradeRepository["listShownByLeads"]>[0]) =>
+      (await grades().listShownByLeads(leads)).map((grade) => [
+        grade.leadId,
+        grade.campaignId,
+        grade.signalId,
+        grade.score,
+      ]);
+
+    await expect(
+      shownFor([
+        { campaignId: "p_1", id: "l_first" },
+        { campaignId: "c_2", id: "l_second" },
+      ]),
+    ).resolves.toEqual([
+      ["l_first", "c_2", "s_2", 90],
+      ["l_first", "p_1", "s_1", 75],
+    ]);
+    await expect(shownFor([{ campaignId: "c_2", id: "l_first" }])).resolves.toEqual([
+      ["l_first", "c_2", "s_1", 95],
+      ["l_first", "c_2", "s_2", 90],
+    ]);
+    await expect(shownFor([])).resolves.toEqual([]);
+  });
+
   it("lists the grades filtered for one reason, latest first, until they are weighed again", async () => {
     await subscribe("p_1", "t_1");
     await subscribe("p_2", "t_2");

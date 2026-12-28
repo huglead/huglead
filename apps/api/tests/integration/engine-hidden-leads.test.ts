@@ -129,11 +129,11 @@ async function statusOf(leadId: string): Promise<LeadStatus> {
 }
 
 function onceHidden(run: () => Promise<void>): void {
-  const update = repositories.lead.updateIfStatus.bind(repositories.lead);
+  const update = repositories.lead.updateIfPlaceUnchanged.bind(repositories.lead);
   let wasHidden = false;
 
-  vi.spyOn(repositories.lead, "updateIfStatus").mockImplementation(async (...input) => {
-    const [, , data] = input;
+  vi.spyOn(repositories.lead, "updateIfPlaceUnchanged").mockImplementation(async (...input) => {
+    const [, data] = input;
     const isUpdated = await update(...input);
 
     if (data.status === "hidden" && !wasHidden) {

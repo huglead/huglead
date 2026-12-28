@@ -4,6 +4,7 @@ import { ErrorResponseSchema, LeadResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
@@ -1113,6 +1114,34 @@ describe("finding someone at a company (integration)", () => {
     await expect(search(lead)).resolves.toMatchObject({
       contact: { email: "robin@orbit.example" },
       contactSearch: null,
+    });
+  });
+
+  it("picks who fits the lead's campaign, also while it is paused", async () => {
+    await prisma.campaign.update({
+      where: { id: product.campaignId },
+      data: { icp: "Operations leads" },
+    });
+    const paused = await addCampaign(product, {
+      icp: "Dental practice managers",
+      status: "paused",
+    });
+    const kim = {
+      ...EMPLOYEE,
+      name: "Kim Comet",
+      profiles: [KIM_URL],
+      role: { title: "Practice manager", company: { name: "Orbit" } },
+    };
+    answerEmployees(EMPLOYEE, kim);
+    answerFetch(linkedInProfileCall(KIM_URL), () =>
+      linkedInAnswer({ firstName: "Kim", lastName: "Comet" }),
+    );
+    const lead = await seedLead(paused, FROM_COMPANY);
+
+    await expect(search(lead)).resolves.toMatchObject({
+      contact: { foundFrom: "company" },
+      name: "Kim Comet",
+      profiles: { linkedin: { url: KIM_URL } },
     });
   });
 

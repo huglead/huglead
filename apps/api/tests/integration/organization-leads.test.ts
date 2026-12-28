@@ -227,6 +227,7 @@ describe("listing an organization's leads (integration)", () => {
 
     await expect(readList()).resolves.toEqual({
       activity: "watching",
+      campaigns: [{ id: product.id, name: "Main campaign" }],
       setupIssue: null,
       counts: { ...NO_LEADS, new: 1, ready: 1 },
       matching: { ...NO_LEADS, new: 1, ready: 1 },
@@ -236,6 +237,7 @@ describe("listing an organization's leads (integration)", () => {
       leads: [
         {
           id: best.id,
+          campaign: { id: product.id, name: "Main campaign" },
           status: "ready",
           score: 95,
           foundAt: best.createdAt.toISOString(),
@@ -254,6 +256,7 @@ describe("listing an organization's leads (integration)", () => {
         },
         {
           id: unknown.id,
+          campaign: { id: product.id, name: "Main campaign" },
           status: "new",
           score: 80,
           foundAt: unknown.createdAt.toISOString(),
@@ -428,6 +431,7 @@ describe("listing an organization's leads (integration)", () => {
           data: {
             organization: { connect: { id: organization.organizationId } },
             product: { connect: { id: product.id } },
+            campaign: { connect: { id: product.campaignId } },
             origin: "planned",
             query: {
               create: {
@@ -526,6 +530,7 @@ describe("one lead (integration)", () => {
 
     await expect(readLead(lead.id)).resolves.toEqual({
       id: lead.id,
+      campaign: { id: product.id, name: "Main campaign" },
       status: "ready",
       score: 80,
       foundAt: lead.createdAt.toISOString(),

@@ -484,24 +484,16 @@ describe("searches with hidden leads on D1", () => {
   const FOUND = { campaignId: "p_found", productId: "p_found", organizationId: "t_p_found" };
 
   interface LinkedPost {
-    gradedAt: Date;
-    postedAt?: Date;
+    countedAt?: Date;
     queryId: string | null;
   }
 
-  async function seedLinked(
-    id: string,
-    posts: readonly LinkedPost[],
-    createdAt = SECOND,
-  ): Promise<void> {
-    await seedLead(d1.client, id, FOUND, { createdAt, status: "hidden", topSignalId: null });
+  async function seedLinked(id: string, posts: readonly LinkedPost[]): Promise<void> {
+    await seedLead(d1.client, id, FOUND, { status: "hidden" });
 
-    for (const [index, { gradedAt, postedAt = FIRST, queryId }] of posts.entries()) {
-      const { id: signalId } = await seedSignal(d1.client, `${id}_${String(index)}`, { postedAt });
-      await d1.client.signalGrade.create({
-        data: { ...FOUND, gradedAt, leadId: id, queryId, signalId },
-      });
-      await d1.client.lead.update({ where: { id }, data: { topSignalId: signalId } });
+    for (const [index, post] of posts.entries()) {
+      const { id: signalId } = await seedSignal(d1.client, `${id}_${String(index)}`);
+      await d1.client.signalGrade.create({ data: { ...FOUND, ...post, leadId: id, signalId } });
     }
   }
 
@@ -521,44 +513,23 @@ describe("searches with hidden leads on D1", () => {
     await seedCustomer(FOUND.productId);
   });
 
-  it("do not count them, on the search whose post made each lead", async () => {
+  it("do not count them, on the search that each lead was counted for", async () => {
     await seedJudged("q_first", FOUND.productId, { subscription: { leadCount: 3 } });
     await seedJudged("q_later", FOUND.productId, { subscription: { leadCount: 1 } });
-    await seedLinked("by_grade", [
-      { gradedAt: SECOND, queryId: "q_first" },
-      { gradedAt: THIRD, queryId: "q_later" },
+    await seedLinked("l_first", [
+      { countedAt: SECOND, queryId: "q_first" },
+      { queryId: "q_later" },
     ]);
-    await seedLinked("by_post", [
-      { gradedAt: SECOND, postedAt: FIRST, queryId: "q_first" },
-      { gradedAt: SECOND, postedAt: SECOND, queryId: "q_later" },
-    ]);
-    await seedLinked("without_search", [
-      { gradedAt: SECOND, queryId: null },
-      { gradedAt: THIRD, queryId: "q_later" },
-    ]);
-    await seedLinked("not_linked_yet", []);
+    await seedLinked("l_last", [{ queryId: "q_later" }, { countedAt: SECOND, queryId: "q_first" }]);
+    await seedLinked("l_uncounted", [{ queryId: "q_later" }]);
+    await seedLinked("l_not_linked_yet", []);
 
     await expect(shownCounts()).resolves.toEqual({ q_first: 1, q_later: 1 });
   });
 
-  it("do not count them on the search of an older post that was linked afterwards", async () => {
-    await seedJudged("q_older", FOUND.productId, { subscription: { leadCount: 1 } });
-    await seedJudged("q_creating", FOUND.productId, { subscription: { leadCount: 1 } });
-    await seedLinked(
-      "l_relinked",
-      [
-        { gradedAt: FIRST, queryId: "q_older" },
-        { gradedAt: SECOND, queryId: "q_creating" },
-      ],
-      new Date(SECOND.getTime() + 1000),
-    );
-
-    await expect(shownCounts()).resolves.toEqual({ q_creating: 0, q_older: 1 });
-  });
-
   it("may be dropped as searches without leads until one is shown again", async () => {
     await seedJudged("q_hidden", FOUND.productId, { subscription: { leadCount: 1 } });
-    await seedLinked("l_hidden", [{ gradedAt: SECOND, queryId: "q_hidden" }]);
+    await seedLinked("l_hidden", [{ countedAt: SECOND, queryId: "q_hidden" }]);
     const search = { campaignId: FOUND.campaignId, queryId: "q_hidden", now: NOW };
     const setStatus = async (status: "hidden" | "new") =>
       d1.client.lead.update({ where: { id: "l_hidden" }, data: { status } });
@@ -576,7 +547,7 @@ describe("searches with hidden leads on D1", () => {
 
   it("never count fewer than none", async () => {
     await seedJudged("q_uncounted", FOUND.productId, {});
-    await seedLinked("l_uncounted", [{ gradedAt: SECOND, queryId: "q_uncounted" }]);
+    await seedLinked("l_uncounted", [{ countedAt: SECOND, queryId: "q_uncounted" }]);
 
     await expect(shownCounts()).resolves.toEqual({ q_uncounted: 0 });
   });
@@ -643,7 +614,7 @@ describe("the searches of two campaigns of one product on D1", () => {
     lead: Partial<Prisma.LeadUncheckedCreateInput>,
   ): Promise<void> {
     await d1.client.signalGrade.create({
-      data: { ...owner, campaignId, gradedAt: FIRST, queryId: "q_shared", signalId: "s_shared" },
+      data: { ...owner, campaignId, countedAt: FIRST, queryId: "q_shared", signalId: "s_shared" },
     });
     await seedLead(d1.client, id, owner, { campaignId, topSignalId: "s_shared", ...lead });
     await d1.client.signalGrade.updateMany({ where: { campaignId }, data: { leadId: id } });
@@ -706,9 +677,8 @@ describe("the searches of two campaigns of one product on D1", () => {
   });
 
   it("hide a hidden lead from the count of its own campaign only", async () => {
-    const createdAt = SECOND;
-    await seedFoundBy(FIRST_CAMPAIGN, "l_first", { createdAt, status: "new" });
-    await seedFoundBy(SECOND_CAMPAIGN, "l_second", { createdAt, status: "hidden" });
+    await seedFoundBy(FIRST_CAMPAIGN, "l_first", { status: "new" });
+    await seedFoundBy(SECOND_CAMPAIGN, "l_second", { status: "hidden" });
     const counts = (await subscriptions().listBuyerSearches("t_p_two")).map(
       (search) => `${search.campaignId} ${String(search.leadCount)}`,
     );
@@ -717,5 +687,52 @@ describe("the searches of two campaigns of one product on D1", () => {
     await expect(subscriptions().listByCampaignId("c_2")).resolves.toMatchObject([
       { campaignId: "c_2", leadCount: 0 },
     ]);
+  });
+
+  it("hide a lead that moved here on the search of the post it moved for", async () => {
+    await seedQuery(d1.client, "q_later", { lastRunAt: daysAgo(1) });
+    await d1.client.productQuery.create({
+      data: { ...owner, campaignId: "c_2", leadCount: 1, queryId: "q_later" },
+    });
+    await seedFoundBy(FIRST_CAMPAIGN, "l_moved", { status: "hidden" });
+    await seedSignal(d1.client, "s_moved");
+    await d1.client.signalGrade.create({
+      data: {
+        ...owner,
+        campaignId: "c_2",
+        countedAt: SECOND,
+        leadId: "l_moved",
+        queryId: "q_later",
+        signalId: "s_moved",
+      },
+    });
+    await d1.client.lead.update({
+      where: { id: "l_moved" },
+      data: { campaignId: "c_2", topSignalId: "s_moved" },
+    });
+    const countsOf = async (campaignId: string) =>
+      (await subscriptions().listByCampaignId(campaignId))
+        .map(({ leadCount, queryId }) => `${queryId} ${String(leadCount)}`)
+        .toSorted();
+
+    await expect(countsOf("c_2")).resolves.toEqual(["q_later 0", "q_shared 1"]);
+    await expect(countsOf("p_two")).resolves.toEqual(["q_shared 1"]);
+  });
+
+  it("are the first searches only while their campaign is active", async () => {
+    const started = async () =>
+      subscriptions().hasStartedForReadyProduct({
+        organizationId: "t_p_two",
+        startedAfter: daysAgo(1),
+      });
+    const setStatus = async (id: string, status: "active" | "paused") =>
+      d1.client.campaign.update({ where: { id }, data: { status } });
+    await expect(started()).resolves.toBe(true);
+
+    await setStatus("p_two", "paused");
+    await expect(started()).resolves.toBe(true);
+
+    await setStatus("c_2", "paused");
+    await expect(started()).resolves.toBe(false);
   });
 });

@@ -25,6 +25,7 @@ interface LeadPanelProps extends LeadRef {
   onClose: () => void;
   onPickStatus: (leadId: string) => void;
   onStep: (step: LeadStep) => void;
+  showsCampaign: boolean;
   summary: LeadHeadDto | undefined;
 }
 
@@ -33,6 +34,7 @@ interface OpenLeadContentProps extends LeadRef {
   lead: LeadDetailsDto | undefined;
   onPickStatus: (leadId: string) => void;
   onRetry: () => void;
+  showsCampaign: boolean;
   summary: LeadHeadDto | undefined;
   titleId: string;
 }
@@ -50,6 +52,7 @@ export function LeadPanel({
   onPickStatus,
   onStep,
   organizationId,
+  showsCampaign,
   summary,
 }: Readonly<LeadPanelProps>) {
   const titleId = useId();
@@ -85,6 +88,7 @@ export function LeadPanel({
           onPickStatus={onPickStatus}
           onRetry={() => void refetch()}
           organizationId={organizationId}
+          showsCampaign={showsCampaign}
           summary={summary}
           titleId={titleId}
         />
@@ -101,6 +105,7 @@ function OpenLeadContent({
   onPickStatus,
   onRetry,
   organizationId,
+  showsCampaign,
   summary,
   titleId,
 }: Readonly<OpenLeadContentProps>) {
@@ -115,6 +120,7 @@ function OpenLeadContent({
         lead={lead ?? summary}
         onPickStatus={onPickStatus}
         organizationId={organizationId}
+        showsCampaign={showsCampaign}
         titleId={titleId}
       />
 

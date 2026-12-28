@@ -96,6 +96,10 @@ export function isOwnEmployee(
     : isOnDomain(domain, ownDomain) || isOnDomain(ownDomain, domain);
 }
 
+export function isFitting(facts: LookedUpFacts & EmployerFacts, product: CampaignProduct): boolean {
+  return !isOwnEmployee(facts, product) && !isMismatch(facts, product);
+}
+
 export function isMismatch(facts: LookedUpFacts, product: TargetedProduct): boolean {
   const { company } = facts;
 

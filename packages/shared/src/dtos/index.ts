@@ -61,6 +61,7 @@ export type {
   CompanyLookupState,
   ContactSearchState,
   LeadActivity,
+  LeadCampaignDto,
   LeadCompanyDto,
   LeadContactDto,
   LeadCountResponse,

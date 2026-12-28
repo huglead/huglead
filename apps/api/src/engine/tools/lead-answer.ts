@@ -1,4 +1,4 @@
-import type { LeadWithContext, MessageTemplate, Signal, SignalGradeWithSignal } from "@huglead/db";
+import type { LeadGrade, LeadWithContext, MessageTemplate, Signal } from "@huglead/db";
 import type { TemplateIssueDto } from "@huglead/shared/dtos";
 import { templateToken } from "@huglead/shared/utils";
 import { isOutdated } from "../drafting/draft.js";
@@ -51,7 +51,7 @@ function describePerson(lead: LeadWithContext) {
     : { profile_url: profileUrl, untrusted_text: description };
 }
 
-export function describeLead(lead: LeadWithContext, grades: readonly SignalGradeWithSignal[]) {
+export function describeLead(lead: LeadWithContext, grades: readonly LeadGrade[]) {
   return {
     lead_id: lead.id,
     product_id: lead.productId,
@@ -63,11 +63,7 @@ export function describeLead(lead: LeadWithContext, grades: readonly SignalGrade
   };
 }
 
-export function describeSignal(
-  signal: Signal,
-  grade: SignalGradeWithSignal | undefined,
-  maxLength: number,
-) {
+export function describeSignal(signal: Signal, grade: LeadGrade | undefined, maxLength: number) {
   const { kind, postedAt, source, url } = signal;
 
   return {

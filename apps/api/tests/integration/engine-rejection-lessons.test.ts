@@ -611,8 +611,8 @@ describe("what rejected leads tell the models on D1 (integration)", () => {
     for (const [index, role] of ["Consultant", "Coach", "Nurse"].entries()) {
       await seedLead(product, {
         ...withRole(role),
-        grade: { ...grade, gradedAt: NOW },
-        lead: { createdAt: NOW, status: "hidden" },
+        grade: { ...grade, countedAt: NOW, gradedAt: NOW },
+        lead: { status: "hidden" },
         signal: { authorHeadline: role, text: `Hidden post ${String(index)}` },
       });
       await repositories.productQuery.recordGrades({

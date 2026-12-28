@@ -7,63 +7,53 @@ import {
 } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
 import { companiesOf } from "../enrichment/company.js";
-import { isMismatch, isOwnEmployee } from "./mismatch.js";
+import { isFitting } from "./mismatch.js";
+import { leadIn } from "./place-lead.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
 const LEADS_PER_CHECK = 50;
 
-async function mismatchesOf(
+async function fittingOf(
   leads: readonly LeadWithContext[],
   product: CampaignProduct,
-): Promise<Set<string>> {
-  const companies = await companiesOf(leads);
-
-  return new Set(
-    leads
-      .filter(({ id, person }) => {
-        const facts = { company: companies.get(id), person };
-        return isOwnEmployee(facts, product) || isMismatch(facts, product);
-      })
-      .map(({ id }) => id),
+): Promise<LeadWithContext[]> {
+  const grades = await repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id));
+  const byLead = Map.groupBy(grades, ({ leadId }) => leadId);
+  const here = leads.flatMap(
+    (lead) => leadIn(product.campaignId, lead, byLead.get(lead.id) ?? []) ?? [],
   );
-}
-
-async function isMismatchNow(lead: LeadWithContext): Promise<boolean> {
-  const product = await findSettledProduct(lead);
-  return product !== null && (await mismatchesOf([lead], product)).size > 0;
-}
-
-export async function hideMismatch(leadId: string): Promise<boolean> {
-  const lead = await repositories.lead.findById(leadId);
-
-  if (
-    lead === null ||
-    !(await isMismatchNow(lead)) ||
-    !(await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], {
-      status: LeadStatus.hidden,
-    }))
-  ) {
-    return false;
-  }
-
-  const wasTargetingChanged = !(await isMismatchNow(lead));
-
-  return !(
-    wasTargetingChanged &&
-    (await repositories.lead.updateIfStatus(leadId, [LeadStatus.hidden], {
-      status: LeadStatus.new,
-    }))
+  const companies = await companiesOf(here);
+  const fitting = new Set(
+    here.flatMap(({ id, person }) =>
+      isFitting({ company: companies.get(id), person }, product) ? [id] : [],
+    ),
   );
+
+  return leads.filter(({ id }) => fitting.has(id));
 }
 
-async function moveBack(leadIds: readonly string[]): Promise<void> {
+async function hideAgain(leads: readonly LeadWithContext[]): Promise<void> {
   const { hidden, new: waiting } = LeadStatus;
+
+  await Promise.all(
+    leads.map((lead) =>
+      repositories.lead.updateIfPlaceUnchanged(
+        { ...lead, statuses: [waiting] },
+        { status: hidden },
+      ),
+    ),
+  );
+}
+
+async function moveBack(leads: readonly LeadWithContext[]): Promise<void> {
+  const { hidden, new: waiting } = LeadStatus;
+  const leadIds = leads.map(({ id }) => id);
   const moved = await repositories.lead.moveStatus(leadIds, { from: hidden, to: waiting });
 
   try {
     await enqueueAll(moved.map((leadId) => ({ type: "lead.enrich", leadId })));
   } catch (err) {
-    await repositories.lead.moveStatus(moved, { from: waiting, to: hidden });
+    await hideAgain(leads.filter(({ id }) => moved.includes(id)));
     throw err;
   }
 }
@@ -81,7 +71,7 @@ export async function bringBackLeads(ids: CampaignIds): Promise<void> {
   do {
     leads = await repositories.lead.listNextByStatus({
       afterId,
-      campaignId: ids.campaignId,
+      ...ids,
       limit: LEADS_PER_CHECK,
       status: LeadStatus.hidden,
     });
@@ -91,9 +81,7 @@ export async function bringBackLeads(ids: CampaignIds): Promise<void> {
       return;
     }
 
-    const mismatches = await mismatchesOf(leads, product);
-    const fitting = leads.map(({ id }) => id).filter((id) => !mismatches.has(id));
-    await moveBack(fitting);
+    await moveBack(await fittingOf(leads, product));
     afterId = leads.at(-1)?.id ?? afterId;
   } while (leads.length === LEADS_PER_CHECK);
 }

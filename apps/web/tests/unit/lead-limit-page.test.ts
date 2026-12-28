@@ -9,7 +9,7 @@ import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFr
 import { WORKING_REFRESH_MS } from "../../src/lib/leads-view";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { mount, unmountAll } from "../support/dom";
-import { previewLeadFixture } from "../support/lead-preview-fixture";
+import { CAMPAIGN, previewLeadFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID, refusal } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
@@ -52,6 +52,7 @@ const NO_LEADS = {
 };
 const EMPTY: LeadListDto = {
   activity: "watching",
+  campaigns: [CAMPAIGN],
   counts: NO_LEADS,
   leads: [],
   matching: NO_LEADS,
@@ -146,6 +147,7 @@ describe("a page of an organization whose account used up the beta's leads", () 
     ["was reading the website", { activity: "reading_website" }],
     ["had a delayed setup", { activity: "reading_website", setupIssue: "delayed" }],
     ["waited for a description", { activity: "needs_description" }],
+    ["had every campaign paused", { activity: "paused" }],
   ])("says that the search has stopped when Huglead %s", async (_case, list) => {
     await openPage(() => AT_LIMIT, list);
 

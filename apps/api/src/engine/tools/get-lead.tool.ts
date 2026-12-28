@@ -86,7 +86,7 @@ export const getLeadTool = defineTool({
     }
 
     const [grades, events, { state: draft }] = await Promise.all([
-      repositories.signalGrade.listByLeadIds([lead.id]),
+      repositories.signalGrade.listShownByLeads([lead]),
       repositories.leadEvent.listByLeadId(lead.id),
       dueDraftOf(lead, product),
     ]);

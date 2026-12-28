@@ -1,4 +1,5 @@
 import {
+  type LeadGrade,
   LeadStatus,
   type LeadWithContext,
   repositories,
@@ -15,6 +16,8 @@ interface Weighing {
   fitLoss: number;
   gradedAt: Date;
 }
+
+type ScoredLeadGrade = LeadGrade & { score: number };
 
 interface WeighedGrade {
   filterReason: string | null;
@@ -61,17 +64,37 @@ export async function weighAgain(
   return weighed.score;
 }
 
-export async function weighLead(lead: LeadWithContext, learned: RejectionLessons): Promise<void> {
-  const [grades, facts] = await Promise.all([
-    repositories.signalGrade.listByLeadIds([lead.id]),
-    factsOf([lead]),
-  ]);
-  const fitLoss = Math.max(0, ...Array.from(facts.values(), (known) => fitLossFor(known, learned)));
-  const weighed = await Promise.all(grades.map((grade) => weighAgain(grade, fitLoss)));
-  const scores = weighed.filter((score) => score !== null);
-  const topScore = Math.max(...scores);
+function isScored(grade: LeadGrade): grade is ScoredLeadGrade {
+  return grade.score !== null;
+}
 
-  if (scores.length > 0 && topScore !== lead.topScore) {
-    await repositories.lead.updateIfStatus(lead.id, Object.values(LeadStatus), { topScore });
+export async function weighGrades(
+  lead: LeadWithContext,
+  grades: readonly LeadGrade[],
+  learned: RejectionLessons,
+): Promise<ScoredLeadGrade[]> {
+  const facts = await factsOf([lead]);
+  const fitLoss = Math.max(0, ...Array.from(facts.values(), (known) => fitLossFor(known, learned)));
+  const weighed = await Promise.all(
+    grades.map(async (grade) => ({ ...grade, score: await weighAgain(grade, fitLoss) })),
+  );
+
+  return weighed.filter(isScored).toSorted((left, right) => right.score - left.score);
+}
+
+export async function weighLead(
+  lead: LeadWithContext,
+  campaignId: string,
+  learned: RejectionLessons,
+): Promise<void> {
+  const grades = await repositories.signalGrade.listByLeadIds([lead.id]);
+  const ofCampaign = grades.filter((grade) => grade.campaignId === campaignId);
+  const [best] = await weighGrades(lead, ofCampaign, learned);
+
+  if (best !== undefined && lead.campaignId === campaignId && best.score !== lead.topScore) {
+    await repositories.lead.updateIfPlaceUnchanged(
+      { ...lead, statuses: Object.values(LeadStatus) },
+      { topScore: best.score },
+    );
   }
 }

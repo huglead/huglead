@@ -13,7 +13,7 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
 import { getLeadTool } from "../../src/engine/tools/get-lead.tool.js";
 import { listLeadsTool } from "../../src/engine/tools/list-leads.tool.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads, seedTemplates, storedLead } from "../helpers/engine-leads.js";
 import {
@@ -118,6 +118,28 @@ async function addSignal(
   });
 }
 
+async function seedLeadGradedTwice(product: Subscriber) {
+  const second = await addCampaign(product);
+  const lead = await seedLead(second, {
+    grade: { kind: "complaining", whyNow: "Books by phone." },
+    lead: READY,
+  });
+  await prisma.signalGrade.create({
+    data: {
+      campaignId: product.campaignId,
+      kind: "describing",
+      leadId: lead.id,
+      organizationId: lead.organizationId,
+      productId: lead.productId,
+      score: 95,
+      signalId: String(lead.topSignalId),
+      whyNow: "Compares invoice tools.",
+    },
+  });
+
+  return lead;
+}
+
 beforeEach(resetEngine);
 
 afterAll(async () => {
@@ -195,6 +217,15 @@ describe("list_leads on D1 (integration)", () => {
       more: false,
       preparing: 1,
       next_step: expect.stringMatching(/get_playbook.*record_outcomes/),
+    });
+  });
+
+  it("gives the reason of the lead's campaign for a post that another campaign graded too", async () => {
+    const product = await seedSubscriber("acme");
+    const lead = await seedLeadGradedTwice(product);
+
+    await expect(listLeads(product)).resolves.toMatchObject({
+      leads: [{ lead_id: lead.id, signal: { kind: "complaining" }, why_now: "Books by phone." }],
     });
   });
 
@@ -788,6 +819,18 @@ describe("get_lead on D1 (integration)", () => {
       ],
       next_step: expect.stringContaining("record_outcomes"),
     });
+  });
+
+  it("gives a post that two campaigns graded once, with the reason of the lead's campaign", async () => {
+    const product = await seedSubscriber("acme");
+    const { id } = await seedLeadGradedTwice(product);
+
+    const answer = await getLead(product, id);
+
+    expect(answer).toMatchObject({ why_now: "Books by phone." });
+    expect(answer.signals).toEqual([
+      expect.objectContaining({ kind: "complaining", score: 80, why_now: "Books by phone." }),
+    ]);
   });
 
   it.each([

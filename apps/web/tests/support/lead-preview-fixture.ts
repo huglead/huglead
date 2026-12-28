@@ -1,12 +1,19 @@
 import type {
+  LeadCampaignDto,
   LeadContactDto,
   LeadDetailsDto,
   LeadPreviewDto,
   PreviewLeadDto,
 } from "@huglead/shared/dtos";
 
+export const CAMPAIGN: LeadCampaignDto = {
+  id: "4d9f6a0e-7c1b-4b59-9a3f-2f6f0f1f7a11",
+  name: "Design studios",
+};
+
 export function previewLeadFixture(lead: Partial<PreviewLeadDto> = {}): PreviewLeadDto {
   return {
+    campaign: CAMPAIGN,
     company: "Orbit Studio",
     companyLogoUrl: null,
     foundAt: "2026-06-01T08:00:00.000Z",

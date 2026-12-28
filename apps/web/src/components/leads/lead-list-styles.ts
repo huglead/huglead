@@ -47,13 +47,18 @@ export const LEAD_COMPANY_CLASS = cn(
 );
 
 export const LEAD_SIGNAL_CLASS = cn(
-  "flex min-w-0 flex-col text-sm/5 @lead-line:flex-row @lead-line:items-center @lead-line:gap-x-1",
+  "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm/5",
+  "@lead-line:flex @lead-line:items-center @lead-line:gap-x-1",
   "max-md:order-2 max-md:col-span-full max-md:mt-2 max-md:pl-12",
 );
 
 export const LEAD_SIGNAL_KIND_CLASS = cn("flex min-w-0 items-center gap-2 @lead-line:shrink-0");
 
-export const LEAD_SIGNAL_WHY_CLASS = cn("flex min-w-0 items-center gap-2");
+export const LEAD_CAMPAIGN_CLASS = cn(
+  "max-w-[min(100%,10rem)] justify-self-start @lead-line:order-last @lead-line:ml-1",
+);
+
+export const LEAD_SIGNAL_WHY_CLASS = cn("col-span-full flex min-w-0 items-center gap-2");
 
 export const LEAD_SCORE_CLASS = cn(
   "flex items-center gap-1.5 text-dense/4.75 text-fg-muted max-md:order-3 max-md:mt-2.5",

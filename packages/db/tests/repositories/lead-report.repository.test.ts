@@ -18,6 +18,7 @@ const d1 = useScratchPrisma();
 
 const SINCE = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD = { foundAfter: SINCE, organizationId: "t_1" };
+const OWNER = { organizationId: "t_1", productId: "p_1" };
 const NOTHING = { found: 0, contacted: 0, replied: 0, meetings: 0, won: 0, rejected: 0 };
 
 interface FoundLead extends Partial<Omit<Prisma.LeadUncheckedCreateInput, "events">> {
@@ -167,6 +168,37 @@ describe("LeadReportRepository.countOutcomes on D1", () => {
     await expect(countOutcomes(undefined, 1)).resolves.toMatchObject({
       bySearch: [{ spec: competitor }],
     });
+  });
+
+  it("counts a post that two campaigns graded once, by the grade of the lead's campaign", async () => {
+    await d1.client.campaign.create({ data: { ...OWNER, id: "c_2", name: "Second" } });
+    const first = { type: "phrase", phrase: "first search" };
+    const second = { type: "phrase", phrase: "second search" };
+    await seedQuery(d1.client, "q_first", { spec: first });
+    await seedQuery(d1.client, "q_second", { spec: second });
+    await seedFound("l_first", {
+      campaignId: null,
+      grade: { campaignId: null, queryId: "q_first" },
+    });
+    await seedFound("l_second", { campaignId: "c_2", grade: { queryId: "q_first" } });
+
+    for (const signalId of ["s_l_first", "s_l_second"]) {
+      await d1.client.signalGrade.create({
+        data: { ...OWNER, campaignId: "c_2", kind: "complaining", queryId: "q_second", signalId },
+      });
+    }
+
+    const { bySearch, bySignal, totals } = await countOutcomes();
+
+    expect(totals).toMatchObject({ found: 2 });
+    expect(bySignal.map(({ found, kind }) => [kind, found])).toEqual([
+      ["asking", 1],
+      ["complaining", 1],
+    ]);
+    expect(bySearch.map(({ found, spec }) => [spec, found])).toEqual([
+      [first, 1],
+      [second, 1],
+    ]);
   });
 });
 

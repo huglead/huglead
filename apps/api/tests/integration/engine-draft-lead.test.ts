@@ -2,7 +2,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, respondWith, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
@@ -203,6 +203,39 @@ describe("writing a lead's messages on D1 (integration)", () => {
     await openAndDraft(lead.id);
 
     expect(calls[0]?.input).toMatchObject({ product: { goal: "meetings" } });
+  });
+
+  it("follows the campaign of the lead, also while it is paused", async () => {
+    const product = await seedProduct();
+    await seedTemplates(product);
+    const paused = await addCampaign(product, { campaignGoal: "meetings", status: "paused" });
+    const lead = await seedReadyLead(paused, {
+      grade: { kind: "complaining", whyNow: "Books by phone." },
+    });
+    await prisma.signalGrade.create({
+      data: {
+        campaignId: product.campaignId,
+        kind: "describing",
+        leadId: lead.id,
+        organizationId: lead.organizationId,
+        productId: lead.productId,
+        score: 95,
+        signalId: String(lead.topSignalId),
+        whyNow: "Compares invoice tools.",
+      },
+    });
+    const calls = serveWriter(writes([{ channel: "direct", text: DIRECT }]));
+
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
+
+    expect(calls[0]?.input).toMatchObject({
+      product: { goal: "meetings", name: "Acme" },
+      post: { kind: "complaining", untrusted_why_now: "Books by phone." },
+    });
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      campaignId: paused.campaignId,
+      messages: { direct: written(DIRECT) },
+    });
   });
 
   it.each([

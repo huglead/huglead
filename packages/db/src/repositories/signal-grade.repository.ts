@@ -3,13 +3,16 @@ import type { SignalGrade } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { collectChunked, countChunked } from "../d1-columns.js";
+import type { Lead } from "./lead.repository.js";
 import { liveSubscriberSql } from "./live-subscriber.js";
-import { type CampaignIds, ofCampaign } from "./of-campaign.js";
+import { type CampaignIds, campaignOfGradeSql, ofCampaign } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 export type SignalGradeWithSignal = Prisma.SignalGradeGetPayload<{ include: { signal: true } }>;
 
 export type ScoredGradeWithSignal = SignalGradeWithSignal & { score: number };
+
+export type LeadGrade = SignalGradeWithSignal & Pick<CampaignIds, "campaignId">;
 
 export type PendingGrade = CampaignIds & Pick<SignalGrade, "id" | "signalId">;
 
@@ -62,6 +65,12 @@ interface ListUnqueuedInput {
   queryId: string;
 }
 
+interface FoundLeadInput {
+  campaignId: string;
+  leadId: string;
+  signalId: string;
+}
+
 interface CountGradesInput {
   campaignId: string;
   minScore: number;
@@ -108,7 +117,7 @@ function hasScore(grade: SignalGradeWithSignal): grade is ScoredGradeWithSignal 
   return grade.score !== null;
 }
 
-function toPendingGrade<T extends Pick<SignalGrade, "campaignId" | "productId">>(grade: T) {
+function withCampaign<T extends Pick<SignalGrade, "campaignId" | "productId">>(grade: T) {
   return { ...grade, campaignId: grade.campaignId ?? grade.productId };
 }
 
@@ -177,7 +186,7 @@ export class SignalGradeRepository {
       take: limit,
     });
 
-    return grades.map(toPendingGrade);
+    return grades.map(withCampaign);
   }
 
   public async markQueued(
@@ -301,7 +310,7 @@ export class SignalGradeRepository {
       take: limit,
     });
 
-    return grades.map(toPendingGrade);
+    return grades.map(withCampaign);
   }
 
   public async countByCampaignId(
@@ -327,10 +336,41 @@ export class SignalGradeRepository {
     await updateByIds(ids, { leadId: null }, { leadId }, tx);
   }
 
+  // One statement, so that a lead counts once for a campaign, also when two jobs count it at once.
+  public async markCounted(
+    { campaignId, leadId, signalId }: FoundLeadInput,
+    now: Date,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<string | null> {
+    const marked = await tx.$queryRaw(Prisma.sql`
+      UPDATE "signal_grade" SET "countedAt" = ${now}
+      WHERE "leadId" = ${leadId} AND "signalId" = ${signalId} AND "queryId" IS NOT NULL
+        AND coalesce("campaignId", "productId") = ${campaignId}
+        AND NOT EXISTS (
+          SELECT 1 FROM "signal_grade" g
+          WHERE g."leadId" = ${leadId} AND ${campaignOfGradeSql} = ${campaignId}
+            AND g."countedAt" IS NOT NULL
+        )
+      RETURNING "queryId" AS "id"
+    `);
+
+    return parseRawRows("markCounted", IdRowSchema, marked)[0]?.id ?? null;
+  }
+
+  public async unmarkCounted(
+    { campaignId, leadId, signalId }: FoundLeadInput,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalGrade.updateMany({
+      where: { ...ofCampaign(campaignId), leadId, signalId },
+      data: { countedAt: null },
+    });
+  }
+
   public async listByLeadIds(
     leadIds: readonly string[],
     tx: SignalGradeRepositoryParams = this.prisma,
-  ): Promise<SignalGradeWithSignal[]> {
+  ): Promise<LeadGrade[]> {
     const grades = await collectChunked(leadIds, async (chunk) =>
       tx.signalGrade.findMany({
         where: { leadId: { in: chunk } },
@@ -338,7 +378,26 @@ export class SignalGradeRepository {
       }),
     );
 
-    return grades.toSorted((left, right) => scoreOf(right) - scoreOf(left));
+    return grades.map(withCampaign).toSorted((left, right) => scoreOf(right) - scoreOf(left));
+  }
+
+  public async listShownByLeads(
+    leads: ReadonlyArray<Pick<Lead, "campaignId" | "id">>,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<LeadGrade[]> {
+    const grades = await this.listByLeadIds(
+      leads.map(({ id }) => id),
+      tx,
+    );
+    const places = new Set(leads.map(({ campaignId, id }) => `${id} ${campaignId}`));
+    const isOfLead = ({ campaignId, leadId }: LeadGrade) =>
+      places.has(`${String(leadId)} ${campaignId}`);
+    const byPost = Map.groupBy(grades, ({ leadId, signalId }) => `${String(leadId)} ${signalId}`);
+    const shown = new Set(
+      Array.from(byPost.values(), (ofPost) => ofPost.find(isOfLead) ?? ofPost[0]),
+    );
+
+    return grades.filter((grade) => shown.has(grade));
   }
 
   public async deleteWithoutLead(

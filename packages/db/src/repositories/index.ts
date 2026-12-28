@@ -92,6 +92,7 @@ export {
   type LeadListInput,
   type LeadMatchInput,
   type LeadPageInput,
+  type LeadPlace,
   type LeadText,
   type LeadUpdate,
   type LeadUpsert,
@@ -168,6 +169,7 @@ export { RemovedPersonRepository } from "./removed-person.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,
+  type LeadGrade,
   type PendingGrade,
   type ScoredGradeWithSignal,
   type SignalGradeResult,

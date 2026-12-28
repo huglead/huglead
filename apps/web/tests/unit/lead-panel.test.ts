@@ -85,6 +85,7 @@ function Panel() {
     onPickStatus: vi.fn(),
     onStep: (neighbour) => setLeadId(neighbour.leadId),
     organizationId: ORGANIZATION_ID,
+    showsCampaign: false,
     summary: undefined,
   });
 }

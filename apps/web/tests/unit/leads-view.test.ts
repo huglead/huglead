@@ -15,15 +15,19 @@ import {
   countLeadFilters,
   defaultLeadsView,
   hasLeads,
+  hasSeveralCampaigns,
   isFindingLeads,
   isNarrowed,
   leadsHref,
   leadStatusTabs,
   readLeadsView,
   shownLeadStatus,
+  showsSeveralCampaigns,
   type LeadsView,
 } from "../../src/lib/leads-view";
 
+const STUDIOS = "4d9f6a0e-7c1b-4b59-9a3f-2f6f0f1f7a11";
+const CLINICS = "0c8f1d52-3b6a-4a0e-9d57-6f2f0b7c4e21";
 const NO_LEADS = {
   new: 0,
   ready: 0,
@@ -36,6 +40,7 @@ const NO_LEADS = {
 };
 
 const view: fc.Arbitrary<LeadsView> = fc.record({
+  campaigns: fc.uniqueArray(fc.uuid(), { maxLength: 4 }),
   direction: fc.constantFrom(...SortDirectionSchema.options),
   leadId: fc.option(fc.uuid()),
   page: fc.integer({ min: 1, max: 10_000 }),
@@ -72,6 +77,10 @@ describe("the address of the leads page", () => {
       { page: 3, search: "o'neil & co", sources: ["reddit", "x"], statuses: ["ready"] },
       "/acme?q=o%27neil+%26+co&status=ready&source=reddit,x&page=3",
     ],
+    [
+      { campaigns: [STUDIOS, CLINICS], sources: ["x"] },
+      `/acme?source=x&campaign=${STUDIOS},${CLINICS}`,
+    ],
   ])("writes %j without what is the default", (change, href) => {
     expect(leadsHref("acme", { ...defaultLeadsView, ...change })).toBe(href);
   });
@@ -84,6 +93,8 @@ describe("the address of the leads page", () => {
     "status=",
     "score=4",
     "source=email",
+    "campaign=",
+    "campaign=clinics",
     "sort=name",
     "dir=up",
     "q=",
@@ -105,6 +116,14 @@ describe("the address of the leads page", () => {
     });
   });
 
+  it("keeps each campaign once, and nothing that isn't an id", () => {
+    const { campaigns } = readLeadsView(
+      new URLSearchParams({ campaign: [CLINICS, "studios", STUDIOS, CLINICS].join(",") }),
+    );
+
+    expect(campaigns).toEqual([CLINICS, STUDIOS]);
+  });
+
   it("keeps no more of a search than the api takes", () => {
     const { search } = readLeadsView(new URLSearchParams({ q: "a".repeat(200) }));
 
@@ -121,6 +140,7 @@ describe("what narrows the leads", () => {
     { change: { search: "ada" }, filters: 0, narrowed: true },
     { change: { scores: ["3"] }, filters: 1, narrowed: true },
     { change: { sources: ["x", "web"], statuses: ["ready"] }, filters: 2, narrowed: true },
+    { change: { campaigns: [CLINICS] }, filters: 1, narrowed: true },
   ])("counts $filters filters for $change", ({ change, filters, narrowed }) => {
     const shown = { ...defaultLeadsView, ...change };
 
@@ -159,6 +179,21 @@ describe("hasLeads", () => {
   });
 });
 
+describe("the campaigns of a list", () => {
+  const studios = { id: STUDIOS, name: "Design studios" };
+  const clinics = { id: CLINICS, name: "Dental clinics" };
+
+  it.each([
+    { all: [studios], picked: [], several: false, shown: false },
+    { all: [studios, clinics], picked: [], several: true, shown: true },
+    { all: [studios, clinics], picked: [CLINICS], several: true, shown: false },
+    { all: [studios, clinics], picked: [STUDIOS, CLINICS], several: true, shown: true },
+  ])("are several: $several, shown: $shown for $picked", ({ all, picked, several, shown }) => {
+    expect(hasSeveralCampaigns({ campaigns: all })).toBe(several);
+    expect(showsSeveralCampaigns({ campaigns: all }, { campaigns: picked })).toBe(shown);
+  });
+});
+
 describe("isFindingLeads", () => {
   it.each<{ activity: LeadListDto["activity"]; preparing: number; expected: boolean }>([
     { activity: "reading_website", preparing: 0, expected: true },
@@ -170,6 +205,7 @@ describe("isFindingLeads", () => {
     const counts = { ...NO_LEADS, new: state.preparing };
     const list = {
       activity: state.activity,
+      campaigns: [],
       setupIssue: null,
       counts,
       matching: counts,

@@ -1,0 +1,185 @@
+import {
+  type CampaignProduct,
+  type LeadGrade,
+  type LeadPlace,
+  LeadStatus,
+  type LeadUpdate,
+  type LeadWithContext,
+  repositories,
+} from "@huglead/db";
+import { companiesOf } from "../enrichment/company.js";
+import { isCopiedPost } from "../grading/copied-posts.js";
+import { countLead } from "../grading/count-lead.js";
+import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
+import { weighGrades } from "../grading/weigh-grades.js";
+import { isFitting, isOwnEmployee } from "./mismatch.js";
+import { findSettledProduct } from "./settle-targeting.js";
+
+const PLACE_TRIES = 3;
+
+interface Candidate {
+  grades: readonly LeadGrade[];
+  place: LeadPlace;
+  product: CampaignProduct;
+}
+
+function placeIn(
+  campaignId: string,
+  lead: LeadWithContext,
+  [best]: readonly LeadGrade[],
+): LeadPlace | null {
+  if (campaignId === lead.campaignId) {
+    return { campaignId, topScore: lead.topScore, topSignalId: lead.topSignalId };
+  }
+
+  return best === undefined || best.score === null
+    ? null
+    : { campaignId, topScore: best.score, topSignalId: best.signalId };
+}
+
+function gradesIn(
+  campaignId: string,
+  lead: LeadWithContext,
+  linked: readonly LeadGrade[],
+): LeadGrade[] {
+  return linked.filter(
+    (grade) =>
+      grade.campaignId === campaignId &&
+      (campaignId === lead.campaignId || !isCopiedPost(grade, lead, linked)),
+  );
+}
+
+function placedIn(
+  lead: LeadWithContext,
+  { grades, place }: Pick<Candidate, "grades" | "place">,
+): LeadWithContext {
+  const { topSignalId } = place;
+  const top = grades.find(({ signalId }) => signalId === topSignalId)?.signal ?? lead.topSignal;
+
+  return { ...lead, ...place, topSignal: top?.id === topSignalId ? top : null };
+}
+
+export function leadIn(
+  campaignId: string,
+  lead: LeadWithContext,
+  linked: readonly LeadGrade[],
+): LeadWithContext | null {
+  const grades = gradesIn(campaignId, lead, linked);
+  const place = placeIn(campaignId, lead, grades);
+
+  return place === null ? null : placedIn(lead, { grades, place });
+}
+
+export async function candidatesOf(lead: LeadWithContext): Promise<Candidate[]> {
+  const { campaignId: current, id, productId } = lead;
+  const linked = await repositories.signalGrade.listByLeadIds([id]);
+  const candidates = await Promise.all(
+    [...new Set([current, ...linked.map(({ campaignId }) => campaignId)])].map(
+      async (campaignId) => {
+        const grades = gradesIn(campaignId, lead, linked);
+        const place = placeIn(campaignId, lead, grades);
+        const product = await findSettledProduct({ campaignId, productId });
+
+        return place === null || product === null ? [] : [{ grades, place, product }];
+      },
+    ),
+  );
+
+  return candidates.flat();
+}
+
+async function weighed(lead: LeadWithContext, candidate: Candidate): Promise<Candidate> {
+  const { grades, place, product } = candidate;
+  const learned = await learnFrom(product, await decidedLeadsOf(place.campaignId));
+  const lighter = learned.lessons.length === 0 ? [] : await weighGrades(lead, grades, learned);
+  const topScore = lighter[0]?.score ?? place.topScore;
+
+  return {
+    ...candidate,
+    place: { ...(placeIn(place.campaignId, lead, lighter) ?? place), topScore },
+  };
+}
+
+async function fittingOf(
+  lead: LeadWithContext,
+  candidates: readonly Candidate[],
+): Promise<Candidate | undefined> {
+  // Their employer depends on the post, and each campaign shows its own.
+  const companies = await companiesOf(
+    candidates.map((candidate) => ({
+      ...placedIn(lead, candidate),
+      id: candidate.place.campaignId,
+    })),
+  );
+  const looked = candidates.map((candidate) => ({
+    candidate,
+    facts: { company: companies.get(candidate.place.campaignId), person: lead.person },
+  }));
+
+  return looked.some(({ candidate, facts }) => isOwnEmployee(facts, candidate.product))
+    ? undefined
+    : looked.find(({ candidate, facts }) => isFitting(facts, candidate.product))?.candidate;
+}
+
+export async function placeLead(
+  leadId: string,
+  whenFitting: LeadUpdate,
+): Promise<"fitting" | "hidden" | null> {
+  let seen: LeadWithContext | null = null;
+
+  for (let attempt = 0; attempt < PLACE_TRIES; attempt += 1) {
+    const lead: LeadWithContext | null = await repositories.lead.findById(leadId);
+    const { hidden, new: waiting } = LeadStatus;
+
+    if (lead?.status !== waiting || (seen !== null && seen.campaignId !== lead.campaignId)) {
+      return null;
+    }
+
+    const candidates = await Promise.all(
+      (await candidatesOf(lead)).map((candidate) => weighed(lead, candidate)),
+    );
+    // The campaign that has the lead comes first, so it wins on equal scores.
+    const ranked = candidates.toSorted((left, right) => right.place.topScore - left.place.topScore);
+    const fitting = await fittingOf(lead, ranked);
+    const chosen = fitting ?? ranked[0];
+
+    if (chosen === undefined) {
+      return null;
+    }
+
+    const { place } = chosen;
+    const isWritten = await repositories.lead.updateIfPlaceUnchanged(
+      { ...lead, statuses: [waiting] },
+      {
+        ...place,
+        ...(place.campaignId === lead.campaignId ? {} : { keysAt: null }),
+        ...(fitting === undefined ? { status: hidden } : whenFitting),
+      },
+    );
+    seen = isWritten ? null : lead;
+
+    if (!isWritten) {
+      continue;
+    }
+
+    const { campaignId, topSignalId: signalId } = place;
+    await countLead({ campaignId, leadId, signalId }, new Date());
+
+    if (fitting !== undefined) {
+      return "fitting";
+    }
+
+    // The targets may have changed, or another campaign graded the person, since they were read.
+    const placed = placedIn(lead, chosen);
+
+    if ((await fittingOf(placed, await candidatesOf(placed))) === undefined) {
+      return "hidden";
+    }
+
+    if (!(await repositories.lead.updateIfStatus(leadId, [hidden], { status: waiting }))) {
+      return null;
+    }
+  }
+
+  throw new Error(`Lead ${leadId} kept changing`);
+}

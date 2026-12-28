@@ -39,7 +39,7 @@ async function raiseScores(
   const leads = await Promise.all([...leadIds].map((id) => repositories.lead.findById(id)));
 
   for (const lead of leads.filter((found) => found !== null)) {
-    await weighLead(lead, learned);
+    await weighLead(lead, campaignId, learned);
   }
 
   await createLeads({

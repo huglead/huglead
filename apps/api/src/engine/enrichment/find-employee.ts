@@ -51,13 +51,17 @@ async function listReachable(
 }
 
 export async function findEmployee(
-  { contactRejected, productId }: Pick<LeadWithContext, "contactRejected" | "productId">,
+  {
+    campaignId,
+    contactRejected,
+    productId,
+  }: Pick<LeadWithContext, "campaignId" | "contactRejected" | "productId">,
   companyDomain: string,
   recordUsage: RecordUsage,
 ): Promise<string | null> {
   const results = await searchEmployees(companyDomain, recordUsage);
   const employees = await listReachable(results, contactRejected);
-  const product = await findCampaignProduct(productId);
+  const product = await findCampaignProduct(productId, campaignId);
   const best = product === null ? undefined : bestEmployee(employees, product.icp);
 
   if (best === undefined) {

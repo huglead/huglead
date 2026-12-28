@@ -6,6 +6,7 @@ import {
 } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
+import { campaignOfGradeSql, campaignOfLeadSql } from "./of-campaign.js";
 import { parseRawRows } from "./row-page.js";
 import { decodeSpec } from "./signal-query.repository.js";
 
@@ -76,6 +77,9 @@ const outcomeCounts = Prisma.sql`
   count(*) FILTER (WHERE l."progress" >= 4) AS "won",
   count(*) FILTER (WHERE l."status" = 'rejected') AS "rejected"
 `;
+const isGradeOfLead = Prisma.sql`(
+  g."productId" = l."productId" AND ${campaignOfGradeSql} = ${campaignOfLeadSql}
+)`;
 const bestFirst = Prisma.sql`ORDER BY "replied" DESC, "contacted" DESC, "found" DESC, 1, 2`;
 
 function progressOf(column: Prisma.Sql): Prisma.Sql {
@@ -90,8 +94,8 @@ function progressOf(column: Prisma.Sql): Prisma.Sql {
 function withFoundLeads({ foundAfter, organizationId }: LeadReportPeriod): Prisma.Sql {
   return Prisma.sql`
     WITH "found_lead" AS (
-      SELECT l."id", l."productId", l."topSignalId", l."status", l."statusChangedAt",
-        l."sentChannel", l."sentText",
+      SELECT l."id", l."productId", l."campaignId", l."topSignalId", l."status",
+        l."statusChangedAt", l."sentChannel", l."sentText",
         max(
           ${progressOf(Prisma.sql`l."status"`)},
           l."status" = 'rejected' AND l."sentChannel" IS NOT NULL,
@@ -122,14 +126,14 @@ export class LeadReportRepository {
         SELECT s."source", coalesce(g."kind", s."kind") AS "kind", ${outcomeCounts}
         FROM "found_lead" l
         JOIN "signal" s ON s."id" = l."topSignalId"
-        LEFT JOIN "signal_grade" g ON g."productId" = l."productId" AND g."signalId" = s."id"
+        LEFT JOIN "signal_grade" g ON ${isGradeOfLead} AND g."signalId" = s."id"
         GROUP BY 1, 2 ${bestFirst}
       `),
       tx.$queryRaw(Prisma.sql`
         ${foundLeads}
         SELECT q."spec", q."source", ${outcomeCounts}
         FROM "found_lead" l
-        JOIN "signal_grade" g ON g."productId" = l."productId" AND g."signalId" = l."topSignalId"
+        JOIN "signal_grade" g ON ${isGradeOfLead} AND g."signalId" = l."topSignalId"
         JOIN "signal_query" q ON q."id" = g."queryId"
         GROUP BY 1, 2 ${bestFirst}
         LIMIT ${searchLimit}

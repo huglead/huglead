@@ -35,7 +35,10 @@ const ALL_CHANNELS: readonly MessageChannel[] = ["reply", "direct", "email"];
 
 export interface LeadSeed {
   grade?: Partial<
-    Pick<SignalGrade, "gradedAt" | "intent" | "kind" | "leadId" | "queryId" | "score" | "whyNow">
+    Pick<
+      SignalGrade,
+      "countedAt" | "gradedAt" | "intent" | "kind" | "leadId" | "queryId" | "score" | "whyNow"
+    >
   >;
   lead?: Partial<Omit<Lead, "id" | "productId" | "organizationId">>;
   person?: Partial<Person>;

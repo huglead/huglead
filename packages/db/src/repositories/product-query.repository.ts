@@ -1,4 +1,8 @@
-import { type ProductQueryOrigin, SignalSourceSchema } from "@huglead/storage-values";
+import {
+  CampaignStatus,
+  type ProductQueryOrigin,
+  SignalSourceSchema,
+} from "@huglead/storage-values";
 import type { ProductQuery } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
@@ -159,13 +163,10 @@ function decidedLeadsSql(ofSearch: Prisma.Sql): Prisma.Sql {
   `;
 }
 
-const creatingQueryIdSql = Prisma.sql`(
+const countedQueryIdSql = Prisma.sql`(
   SELECT g."queryId" FROM "signal_grade" g
-  JOIN "signal" s ON s."id" = g."signalId"
-  WHERE g."leadId" = l."id" AND g."gradedAt" <= l."createdAt"
-    AND ${campaignOfGradeSql} = ${campaignOfLeadSql}
-  ORDER BY g."gradedAt" DESC, s."postedAt" ASC
-  LIMIT 1
+  WHERE g."leadId" = l."id" AND ${campaignOfGradeSql} = ${campaignOfLeadSql}
+    AND g."countedAt" IS NOT NULL
 )`;
 
 function ofCampaignSql(campaignId: string): Prisma.Sql {
@@ -177,7 +178,7 @@ function ofCampaignSql(campaignId: string): Prisma.Sql {
 
 function hiddenLeadsSql(ofLeads: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
-    SELECT ${campaignOfLeadSql} AS "campaignId", ${creatingQueryIdSql} AS "queryId", count(*) AS "hidden"
+    SELECT ${campaignOfLeadSql} AS "campaignId", ${countedQueryIdSql} AS "queryId", count(*) AS "hidden"
     FROM "lead" l
     WHERE ${ofLeads} AND l."status" = 'hidden'
     GROUP BY 1, 2
@@ -311,6 +312,7 @@ export class ProductQueryRepository {
         organizationId,
         droppedAt: null,
         createdAt: { gt: startedAfter },
+        campaign: { status: CampaignStatus.active },
         product: { status: "ready" },
       },
     });

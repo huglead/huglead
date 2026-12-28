@@ -11,6 +11,7 @@ import { enqueueAll } from "../enqueue.js";
 import { accountLeadLimit } from "../lead-limit.js";
 import { authorProfileUrlOf, personKey, removedAuthorsOf, removePerson } from "../person.js";
 import { inTurnOf, leadsByPost, postKeyOf } from "./copied-posts.js";
+import { countLead } from "./count-lead.js";
 import { knownPersonKey } from "./known-lead.js";
 
 interface CreateLeadsInput {
@@ -23,7 +24,9 @@ interface CreateLeadsInput {
 type MakeLeadsInput = Omit<CreateLeadsInput, "signalIds">;
 
 interface GradedLead {
+  countsHere: boolean;
   grade: ScoredGradeWithSignal;
+  isCopy: boolean;
   isNew: boolean;
   leadId: string;
 }
@@ -37,32 +40,14 @@ function isBy({ signal }: ScoredGradeWithSignal, authors: ReadonlySet<string>): 
   return profileUrl !== null && authors.has(profileUrl);
 }
 
-async function recordCreated(
-  { grade, leadId }: GradedLead,
-  { campaignId, now }: MakeLeadsInput,
-): Promise<void> {
-  const { queryId, organizationId } = grade;
-
-  await repositories.leadEvent.append({
-    leadId,
-    organizationId,
-    type: LeadEventType.created,
-  });
-
-  if (queryId !== null) {
-    await repositories.signalQuery.recordLead(queryId, now);
-    await repositories.productQuery.recordGrades({ campaignId, graded: 0, leads: 1, now, queryId });
-  }
-}
-
 async function upsertLead(
   grade: ScoredGradeWithSignal,
-  input: MakeLeadsInput,
+  { campaignId }: MakeLeadsInput,
 ): Promise<GradedLead | null> {
   const { productId, score, signal, organizationId } = grade;
   const upserted = await repositories.lead.upsertForPerson({
     accountLimit: await accountLeadLimit(),
-    campaignId: input.campaignId,
+    campaignId,
     personKey: await knownPersonKey(productId, signal),
     productId,
     organizationId,
@@ -74,14 +59,20 @@ async function upsertLead(
     return null;
   }
 
-  const { created, lead } = upserted;
-  const graded = { grade, isNew: lead.status === LeadStatus.new, leadId: lead.id };
+  const { created, lead, moved } = upserted;
+  const { id: leadId } = lead;
 
   if (created) {
-    await recordCreated(graded, input);
+    await repositories.leadEvent.append({ leadId, organizationId, type: LeadEventType.created });
   }
 
-  return graded;
+  return {
+    countsHere: created || moved || lead.campaignId === campaignId,
+    grade,
+    isCopy: false,
+    isNew: lead.status === LeadStatus.new,
+    leadId,
+  };
 }
 
 function hasPost(grades: readonly ScoredGradeWithSignal[]): boolean {
@@ -100,9 +91,12 @@ async function upsertLeads(
     const { signal } = grade;
     const key = postKeyOf(signal);
     const known = key === null ? undefined : posted.get(key);
-    const isCopy = known !== undefined && known.personKey !== personKey(signal);
+    const isCopy =
+      known !== undefined &&
+      known.personKey !== personKey(signal) &&
+      known.personKey !== (await knownPersonKey(productId, signal));
     const graded = isCopy
-      ? { grade, isNew: false, leadId: known.leadId }
+      ? { countsHere: false, grade, isCopy, isNew: false, leadId: known.leadId }
       : await upsertLead(grade, input);
 
     if (graded === null) {
@@ -119,6 +113,24 @@ async function upsertLeads(
   }
 
   return upserted;
+}
+
+async function takeHiddenMeanwhile(
+  graded: readonly GradedLead[],
+  { campaignId }: MakeLeadsInput,
+): Promise<GradedLead[]> {
+  const [best] = graded
+    .filter(({ isCopy }) => !isCopy)
+    .toSorted((left, right) => right.grade.score - left.grade.score);
+
+  if (best === undefined) {
+    return [];
+  }
+
+  const { grade, leadId } = best;
+  const place = { campaignId, topScore: grade.score, topSignalId: grade.signalId };
+
+  return (await repositories.lead.moveToCampaign(leadId, place)) ? [best] : [];
 }
 
 async function makeLeads(
@@ -143,6 +155,21 @@ async function makeLeads(
         graded.map(({ grade }) => grade.id),
         leadId,
       ),
+    ),
+  );
+
+  // A lookup that read the grades before they were linked may have hidden the lead elsewhere since.
+  const taken = await Promise.all(
+    Array.from(byLead.values(), (graded) => takeHiddenMeanwhile(graded, input)),
+  );
+  await enqueueAll(taken.flat().map(({ leadId }) => ({ type: "lead.enrich", leadId })));
+
+  const found = [...byLead.values()].flatMap(
+    (graded) => graded.find(({ countsHere }) => countsHere) ?? [],
+  );
+  await Promise.all(
+    [...found, ...taken.flat()].map(({ grade: { signalId }, leadId }) =>
+      countLead({ campaignId: input.campaignId, leadId, signalId }, input.now),
     ),
   );
 }

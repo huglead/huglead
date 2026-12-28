@@ -7,6 +7,7 @@ import {
   type SignalGradeWithSignal,
 } from "@huglead/db";
 import { findCampaignProduct } from "../campaign-product.js";
+import { topGradeOf } from "../lead-facts.js";
 import { leadChannels, type LeadChannel } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isEditedTemplate } from "./edited-template.js";
@@ -66,7 +67,7 @@ export function messageTasks(
 
 export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
-    findCampaignProduct(lead.productId),
+    findCampaignProduct(lead.productId, lead.campaignId),
     repositories.messageTemplate.listByProductId(lead.productId),
     repositories.signalGrade.listByLeadIds([lead.id]),
   ]);
@@ -76,8 +77,7 @@ export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | n
     return null;
   }
 
-  const grade = grades.find(({ signalId }) => signalId === lead.topSignalId);
-  return { grade, lead, product, tasks, templates };
+  return { grade: topGradeOf(lead, grades), lead, product, tasks, templates };
 }
 
 export async function saveDraft({ lead }: LeadDraft, written: WrittenMessages): Promise<void> {

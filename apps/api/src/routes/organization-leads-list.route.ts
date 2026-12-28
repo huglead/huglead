@@ -22,11 +22,13 @@ import {
   organizationUnpaidResponse,
 } from "./organization-route-common.js";
 
+const MAX_CHOICES = 50;
+
 function listOf<T extends string>(option: z.ZodType<T, string>) {
   return z
     .string()
     .transform((values) => [...new Set(values.split(","))])
-    .pipe(z.array(option))
+    .pipe(z.array(option).max(MAX_CHOICES))
     .default([]);
 }
 
@@ -37,6 +39,7 @@ export const organizationLeadsListRoute = createRoute({
   request: {
     params: OrganizationIdParamsSchema,
     query: z.object({
+      campaign: listOf(z.uuid()),
       dir: SortDirectionSchema.optional(),
       page: z.coerce.number().int().positive().default(1),
       q: z.string().max(leadSearch.MAX_LENGTH).default(""),
@@ -64,6 +67,7 @@ export const organizationLeadsListHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   const {
+    campaign: campaignIds,
     dir,
     page,
     q: search,
@@ -75,6 +79,7 @@ export const organizationLeadsListHandler: RouteHandler<
   await requirePaidOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
 
   const data = await leadService.list({
+    campaignIds,
     direction: dir ?? leadSortDirections[sort],
     organizationId,
     page,

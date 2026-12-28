@@ -1,11 +1,12 @@
 import {
+  type Campaign,
   type CampaignProduct,
   type Company,
+  type LeadGrade,
   LeadStatus,
   type LeadWithContext,
   type ProductQueryWithQuery,
   repositories,
-  type SignalGradeWithSignal,
 } from "@huglead/db";
 import { isPlanningPreview, type LeadPreviewDto, type PreviewLeadDto } from "@huglead/shared/dtos";
 import { findFirstCampaignProduct } from "../engine/campaign-product.js";
@@ -30,7 +31,7 @@ import { OrganizationAccessRestrictedError } from "./organization-plan.service.j
 
 interface PreviewLead extends PreviewLeadProgress {
   company: Company | undefined;
-  grades: readonly SignalGradeWithSignal[];
+  grades: readonly LeadGrade[];
   isMismatch: boolean;
   lead: LeadWithContext;
 }
@@ -61,10 +62,7 @@ function isPhotoPending({ lead, listedAt }: PreviewLead, now: Date): boolean {
   return isBeingLookedUp({ isLookedUp, listedAt }, now);
 }
 
-function isReasonKnown(
-  { topSignal }: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
-): boolean {
+function isReasonKnown({ topSignal }: LeadWithContext, grades: readonly LeadGrade[]): boolean {
   return topSignal === null || grades.length > 0;
 }
 
@@ -86,9 +84,12 @@ function toPreviewLead(
   };
 }
 
-function toPreviewLeadDto({ company, grades, lead }: PreviewLead): PreviewLeadDto {
+function toPreviewLeadDto(
+  { company, grades, lead }: PreviewLead,
+  campaign: Campaign,
+): PreviewLeadDto {
   return {
-    ...toLeadSummary(lead, grades, company),
+    ...toLeadSummary(lead, grades, [campaign], company),
     industry: cleanUntrustedField(company?.industry),
     location: cleanUntrustedField(lead.person?.location ?? company?.location ?? company?.country),
   };
@@ -128,7 +129,7 @@ export class LeadPreviewService {
     ]);
     const now = new Date();
     const [grades, companies] = await Promise.all([
-      repositories.signalGrade.listByLeadIds(firstLeads.map(({ id }) => id)),
+      repositories.signalGrade.listShownByLeads(firstLeads),
       companiesOf(firstLeads),
     ]);
     const gradesOf = Map.groupBy(grades, ({ leadId }) => leadId);
@@ -154,7 +155,7 @@ export class LeadPreviewService {
       status,
       leads: leads
         .filter((lead) => !lead.isMismatch && !isBeingLookedUp(lead, now))
-        .map(toPreviewLeadDto),
+        .map((lead) => toPreviewLeadDto(lead, product.rows.campaign)),
       photosPending: leads.some((lead) => isPhotoPending(lead, now)),
       posts: { found: counts.found, read: counts.graded },
       retryAt:

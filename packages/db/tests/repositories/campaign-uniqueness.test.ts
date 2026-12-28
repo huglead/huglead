@@ -48,7 +48,7 @@ async function twiceAtOnce(run: () => Promise<unknown>): Promise<void> {
 
 describe("two jobs at once on D1", () => {
   it(
-    "leave one subscription per campaign and search, one grade per campaign and post, one lead per person",
+    "leave one subscription per campaign and search, one grade per campaign and post, one lead per person in the best campaign",
     async () => {
       const { client } = d1;
       const subscriptions = new ProductQueryRepository(client);
@@ -121,6 +121,15 @@ describe("two jobs at once on D1", () => {
           expect(people.map(({ personKey }) => personKey).toSorted()).toEqual(
             distinct(found.map(({ personKey }) => personKey)),
           );
+
+          for (const { campaignId: takenBy, personKey, topScore } of people) {
+            const ofPerson = found.filter((lead) => lead.personKey === personKey);
+            const best = Math.max(...ofPerson.map((lead) => lead.topScore));
+            expect(topScore).toBe(best);
+            expect(
+              ofPerson.filter((lead) => lead.topScore === best).map((lead) => lead.campaignId),
+            ).toContain(takenBy);
+          }
         }),
         { numRuns: 10 },
       );

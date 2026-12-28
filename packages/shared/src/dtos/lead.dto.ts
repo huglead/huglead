@@ -39,8 +39,13 @@ const SetupIssueSchema = z.enum(["delayed", "unreadable_website"]);
 
 export type SetupIssue = z.infer<typeof SetupIssueSchema>;
 
+const LeadCampaignSchema = z.object({ id: z.uuid(), name: z.string() });
+
+export type LeadCampaignDto = z.infer<typeof LeadCampaignSchema>;
+
 const LeadHeadSchema = z.object({
   id: z.uuid(),
+  campaign: LeadCampaignSchema,
   status: LeadStatusSchema,
   score: z.int(),
   foundAt: z.iso.datetime(),
@@ -139,7 +144,8 @@ const LeadListSchema = z.object({
   activity: LeadActivitySchema,
   setupIssue: SetupIssueSchema.nullable(),
   counts: LeadCountsSchema.describe("Every lead of the organization"),
-  matching: LeadCountsSchema.describe("The leads that fit the search, score and source"),
+  matching: LeadCountsSchema.describe("The leads that fit the search, score, source and campaign"),
+  campaigns: z.array(LeadCampaignSchema).describe("Every campaign, oldest first"),
   leads: z.array(LeadSummarySchema),
   page: z.int().positive(),
   pageSize: z.int().positive(),

@@ -239,7 +239,7 @@ export const listLeadsTool = defineTool({
 
     const page = leads.slice(0, limit);
     const [pageGrades, inUseOf] = await Promise.all([
-      repositories.signalGrade.listByLeadIds(page.map(({ id }) => id)),
+      repositories.signalGrade.listShownByLeads(page),
       messagesInUseOf(page, product),
     ]);
     const grades = Map.groupBy(pageGrades, ({ leadId }) => leadId);
