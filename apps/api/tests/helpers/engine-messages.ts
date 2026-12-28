@@ -62,6 +62,7 @@ export const messageOfType: MessageOfEachType = {
   "lead.enrich": { type: "lead.enrich", leadId: "lead-1" },
   "lead.draft": { type: "lead.draft", leadId: "lead-1" },
   "lead.contact": { type: "lead.contact", leadId: "lead-1" },
+  "lead.links": { type: "lead.links", leadId: "lead-1" },
   "company.brand": { type: "company.brand", companyId: "company-1", leadId: "lead-1" },
   "rejection.changed": { type: "rejection.changed", leadId: "lead-1" },
   "digest.send": { type: "digest.send", organizationId: "organization-1" },

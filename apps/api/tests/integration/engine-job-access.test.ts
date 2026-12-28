@@ -35,6 +35,7 @@ const PAID: JobsRun = {
   "lead.contact": "paid",
   "lead.draft": "paid",
   "lead.enrich": "paid",
+  "lead.links": "paid",
   "profile.build": "paid",
   "query.collect": "paid",
   "query.poll": "paid",

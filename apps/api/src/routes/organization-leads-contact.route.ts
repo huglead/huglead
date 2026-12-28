@@ -84,8 +84,9 @@ export const organizationLeadsContactLookupRoute = createRoute({
     [httpStatus.BAD_REQUEST]: {
       ...invalidRequestResponse,
       description:
-        "Invalid request, a profile that can't be stored, or too little to search for " +
-        "(`INVALID_DATA`, `PROFILE_UNAVAILABLE`, `CONTACT_DETAILS_NEEDED`)",
+        "Invalid request, a profile that can't be stored, or too little to search for, which is " +
+        "always so for a lead from Reddit (`INVALID_DATA`, `PROFILE_UNAVAILABLE`, " +
+        "`CONTACT_DETAILS_NEEDED`)",
     },
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
     [httpStatus.NOT_FOUND]: organizationLeadNotFoundResponse,

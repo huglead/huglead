@@ -99,6 +99,19 @@ describe("completeStructured", () => {
     ]);
   });
 
+  it("asks for no provider above the price it is given", async () => {
+    const requests = answerFetch(COMPLETIONS_URL, () =>
+      Response.json({ choices: [choice(JSON.stringify(graded))], usage: billed }),
+    );
+    const maxPrice = { completion: 0.3, prompt: 0.1 };
+
+    await completeStructured({ ...grade, maxPrice }, recordUsage);
+
+    await expect(requests[0]?.json()).resolves.toMatchObject({
+      provider: { max_price: maxPrice, require_parameters: true },
+    });
+  });
+
   it("sends the reasoning effort it is given", async () => {
     const requests = answerFetch(COMPLETIONS_URL, () =>
       Response.json({ choices: [choice(JSON.stringify(graded))], usage: billed }),
@@ -159,6 +172,44 @@ describe("completeStructured", () => {
     await expect(failure).rejects.toThrow(place);
     await expect(failure).rejects.not.toThrow("Jane Example");
     expect(usage).toMatchObject([{ units: 120, costMicros: 123 }]);
+  });
+
+  it.each([
+    { answer: "without a price", body: { usage: { total_tokens: 120 } }, units: 120 },
+    {
+      answer: "with an empty price",
+      body: { usage: { cost: null, total_tokens: 120 } },
+      units: 120,
+    },
+    { answer: "without any usage", body: {}, units: 0 },
+  ])("books what was set aside for an answer $answer", async ({ body, units }) => {
+    answerFetch(COMPLETIONS_URL, () =>
+      Response.json({ choices: [choice(JSON.stringify(graded))], ...body }),
+    );
+
+    await completeStructured({ ...grade, reservedCostMicros: 800 }, recordUsage);
+    await completeStructured(grade, recordUsage);
+
+    expect(usage).toEqual([
+      { costMicros: 800, operation: "grade", provider: "openrouter", units },
+      { costMicros: 0, operation: "grade", provider: "openrouter", units },
+    ]);
+  });
+
+  it("also books it for an unpriced answer that can't be read, and nothing for an error", async () => {
+    const reserved = { ...grade, reservedCostMicros: 800 };
+    answerFetch(COMPLETIONS_URL, () => Response.json({ choices: [choice("no JSON")] }));
+    await expect(completeStructured(reserved, recordUsage)).rejects.toMatchObject({
+      code: "invalid_response",
+    });
+    expect(usage).toMatchObject([{ costMicros: 800 }]);
+
+    for (const status of [httpStatus.OK, httpStatus.INTERNAL_SERVER_ERROR]) {
+      usage.length = 0;
+      answerFetch(COMPLETIONS_URL, () => Response.json({ error: { code: 502 } }, { status }));
+      await expect(completeStructured(reserved, recordUsage)).rejects.toThrow("openrouter");
+      expect(usage).toEqual([]);
+    }
   });
 
   it("asks once more with more room when the answer was cut off, and never uses half of one", async () => {

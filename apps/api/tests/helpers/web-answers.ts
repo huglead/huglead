@@ -1,6 +1,6 @@
 export const SEARCH_URL = "https://api.context.dev/v1/search";
 
-interface WebResultAnswer {
+export interface WebResultAnswer {
   url: string;
   title: string;
   description: string;

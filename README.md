@@ -116,7 +116,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
 6. **PostHog** (optional). Copy the project token. Leaving it empty keeps analytics and error tracking off. For readable stack traces, let the deploy upload source maps; it signs in with GitHub's OIDC token, so you store no key:
    - put your PostHog host and project ID in `posthog.json`;
    - in the PostHog project settings, under **Trusted workloads**, add a GitHub Actions workload for this repository with the deployment environment `production` and the scope `error_tracking:write`.
-7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. To add one later, apply and deploy again.
+7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. The contact search needs the treg key; without the context.dev or SocialData key, it skips the steps that use them. The check of Reddit leads needs the OpenRouter key. To add one later, apply and deploy again.
 8. **GitHub.** Create an environment named `production` in the repository settings and limit its deployments to the `main` branch; the deploy job runs in it. Then create a token that can manage the repository's Actions variables and that environment's secrets.
 9. **Apply.** Copy `packages/iac/environments/prod/terraform.tfvars.example` to `terraform.tfvars` and fill it in. The example's `paddle_environment` is `production`. For a first test deploy, set it to `sandbox` and leave the vendor keys empty (step 4). Then run:
 
@@ -276,7 +276,7 @@ The script first says which database it uses, `production` with its ID or `local
 
 - Paste the link when the script asks for it. It refuses a link given as an argument, because arguments stay in your shell history.
 - It asks you to confirm a LinkedIn link that has unusual characters and nothing stored under it. Answer `y` only if it is exactly the link the person sent.
-- It shows the other links it knows to be the same person's and removes them too. It also lists links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
+- It shows the other links it knows to be the same person's and removes them too. It also lists links that were typed or found on the person's leads and links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
 - If a run fails, run it again for the same link. Repeating a removal is safe.
 - Never paste the output into a pull request, an issue or a log. It names a person.
 - After restoring the database to an earlier point, run every removal made since that point again. A restore brings the deleted data back and drops the newer fingerprints.

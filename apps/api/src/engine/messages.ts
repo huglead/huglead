@@ -84,6 +84,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("lead.draft"), leadId: IdSchema }),
   z.object({ type: z.literal("lead.contact"), leadId: IdSchema }),
+  z.object({ type: z.literal("lead.links"), leadId: IdSchema }),
   z.object({ type: z.literal("company.brand"), companyId: IdSchema, leadId: IdSchema }),
   z.object({
     type: z.literal("rejection.changed"),

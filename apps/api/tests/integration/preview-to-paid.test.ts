@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
+import { contactSearchOf } from "../../src/engine/enrichment/contact-state.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessageType } from "../../src/engine/messages.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
@@ -16,7 +17,7 @@ import type { SignalSources } from "../../src/engine/sources/registry.js";
 import { env } from "../../src/env.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
-import { seedLead } from "../helpers/engine-leads.js";
+import { seedLead, storedLead } from "../helpers/engine-leads.js";
 import {
   acmePage,
   acmeProfile,
@@ -505,7 +506,7 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
     },
   );
 
-  it("pays for nobody again whose lookup in the preview was charged", async () => {
+  it("pays for nobody again whose lookup in the preview was charged, and offers to find their email", async () => {
     const product = await seedUnpaid({ previewEndsAt: previewTimes.searching() });
     const lookups = answerFetch(PEOPLE_ENRICH_URL, () =>
       Response.json({ match: { status: "not_found" } }, { headers: { "X-Credits-Used": "20" } }),
@@ -555,6 +556,12 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
       { status: "ready" },
       { status: "ready" },
       { status: "ready" },
+    ]);
+    const offers = leadIds.map(async (id) => contactSearchOf(await storedLead(id), undefined));
+    await expect(Promise.all(offers)).resolves.toEqual([
+      "available",
+      "needs_details",
+      "not_offered",
     ]);
   });
 

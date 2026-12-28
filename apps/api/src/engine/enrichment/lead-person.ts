@@ -24,7 +24,7 @@ import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import { companiesOf, knownCompanyOf } from "./company.js";
-import { cluesHash, profileCluesOf, typedCluesOf } from "./contact-clues.js";
+import { profileCluesOf, typedCluesOf } from "./contact-clues.js";
 import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
 import {
@@ -61,25 +61,30 @@ function isFresh(person: Person | null): person is Person {
     return false;
   }
 
-  const { contactCheckedAt, enrichedAt, location, profileUrl, role } = person;
+  const { contactCheckedAt, contactClues, enrichedAt, location, profileUrl, role } = person;
 
   if (currentUnpaidRun() === undefined || isRedditPerson(profileUrl)) {
     return isRecent(enrichedAt);
   }
 
   const isDescribed = !isXPerson(profileUrl) && (role !== null || location !== null);
-  return isRecent(contactCheckedAt) || (isDescribed && isRecent(enrichedAt));
+  const askedAt = contactClues === null ? contactCheckedAt : enrichedAt;
+
+  return isRecent(askedAt) || (isDescribed && isRecent(enrichedAt));
 }
 
-function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
+export function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
   return isRecent(enrichedAt ?? createdAt);
 }
 
-async function linkTo(lead: LeadWithContext, { id: personId }: Person): Promise<void> {
+export async function linkTo(
+  lead: LeadWithContext,
+  { id: personId }: Pick<Person, "id">,
+): Promise<boolean> {
   const { contactPersonId, id, personKey } = lead;
   const asSearched = { ...typedCluesOf(lead), contactPersonId };
 
-  await repositories.lead.updateIfContactUnchanged(
+  return repositories.lead.updateIfContactUnchanged(
     { id, statuses: foundLeadStatuses, ...(isCompanyKey(personKey) && asSearched) },
     { personId },
   );
@@ -105,6 +110,8 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   }
 
   let isFree = false;
+  const keepsCheck =
+    person !== null && person.contactClues !== null && isRecent(person.contactCheckedAt);
   const recordUsage = usageRecorder({ leadId, productId });
   const found = await lookUpPerson(clues, async (usage) => {
     isFree = usage.costMicros === 0;
@@ -114,11 +121,9 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   return {
     answer: found ?? "no_match",
     isFreeMiss: found === null && isFree,
-    check: {
-      contactCheckedAt: new Date(),
-      contactClues: cluesHash(clues),
-      contactMatched: found !== null,
-    },
+    ...(!keepsCheck && {
+      check: { contactCheckedAt: new Date(), contactClues: null, contactMatched: null },
+    }),
   };
 }
 
@@ -191,7 +196,7 @@ async function savePerson(
     ...check,
     company: companyId === undefined ? known.company : found.company,
     companyId,
-    email: found.email ?? known.email,
+    ...(found.email !== null && { email: found.email }),
     enrichedAt: enrichedAtAfter(lookup, current),
     headline: headline ?? undefined,
     location: found.location ?? known.location,

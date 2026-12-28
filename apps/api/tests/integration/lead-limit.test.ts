@@ -81,6 +81,7 @@ const JOBS_FOR_FOUND_LEADS: JobsRun = {
   "lead.contact": "paid",
   "lead.draft": "paid",
   "lead.enrich": "paid",
+  "lead.links": "paid",
   "rejection.changed": "paid",
   "targeting.settle": "paid",
 };

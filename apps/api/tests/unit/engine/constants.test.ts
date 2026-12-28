@@ -1,4 +1,5 @@
 import { SignalSource } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
 import { describe, expect, it } from "vitest";
 import { engineConstants } from "../../../src/engine/constants.js";
 
@@ -15,10 +16,44 @@ describe("engineConstants", () => {
     },
   );
 
-  it("pays at most $0.08 for a contact and $10 for all of an organization in 30 days", () => {
-    const { contact, employee } = engineConstants.contactSearch;
+  it("pays at most $0.013 for a click on a contact and $3 for all of an organization in 30 days", () => {
+    const { contact, steps } = engineConstants.contactSearch;
+    const { account, email, people, web } = steps;
 
-    expect(contact).toMatchObject({ maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000 });
-    expect(employee).toMatchObject({ maxCostMicros: 40_000, monthlyMaxMicros: 5_000_000 });
+    expect(contact).toEqual({
+      maxCostMicros: 13_000,
+      monthlyMaxMicros: 3_000_000,
+      operation: "lead.contact",
+    });
+
+    for (const click of [
+      [account, web, email],
+      [people, email],
+    ]) {
+      const micros = click.reduce((sum, { maxCostMicros }) => sum + maxCostMicros, 0);
+      expect(micros).toBeLessThanOrEqual(contact.maxCostMicros);
+    }
+  });
+
+  it("pays at most $0.002 for the check of a Reddit lead and $0.50 for all of an organization in 30 days", () => {
+    const { check, steps } = engineConstants.redditLinks;
+
+    expect(check).toEqual({ monthlyMaxMicros: 500_000, operation: "lead.reddit_links" });
+    expect(
+      steps.question.maxCostMicros +
+        steps.account.maxCostMicros +
+        steps.accountQuestion.maxCostMicros,
+    ).toBe(2_000);
+  });
+
+  it("gives up on every step before the search counts as lost", () => {
+    const { requestLifetimeMs, steps } = engineConstants.contactSearch;
+    const { account, email, web } = steps;
+    const ownSiteMs = 25 * time.ONE_SECOND;
+
+    expect(email.timeoutMs).toBeGreaterThan(55 * time.ONE_SECOND);
+    expect(account.timeoutMs + ownSiteMs + web.timeoutMs + email.timeoutMs).toBeLessThan(
+      requestLifetimeMs,
+    );
   });
 });

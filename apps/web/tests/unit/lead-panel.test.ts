@@ -467,10 +467,14 @@ describe("the company of a lead", () => {
 describe("the contact details of a lead", () => {
   const NOTHING_TYPED = contactFixture().edited;
   const EMAIL = "robin@orbit.example";
-  const FROM_REDDIT: Partial<LeadDetailsDto> = {
+  const UNKNOWN: Partial<LeadDetailsDto> = {
     contact: contactFixture({ canTypeCompany: true }),
     contactSearch: "needs_details",
     name: "late_payer_7",
+  };
+  const FROM_REDDIT: Partial<LeadDetailsDto> = {
+    ...UNKNOWN,
+    contactSearch: "not_offered",
     profiles: {
       linkedin: null,
       reddit: { url: "https://www.reddit.com/user/late_payer_7", username: "late_payer_7" },
@@ -600,10 +604,67 @@ describe("the contact details of a lead", () => {
     expect(opened).toHaveLength(2);
   });
 
-  it("asks what the reader knows about a Reddit account, and keeps it when it is too little", async () => {
+  it("only saves what the reader knows about a Reddit account, and then says no more about it", async () => {
     serve(FROM_REDDIT);
     await openPanel();
-    expect(shownText()).toContain("Reddit doesn't show who this is. Do you know?");
+    expect(shownText()).toContain("Reddit doesn't show who this is.");
+    expect(buttonNamed("Add email")).toBeDefined();
+    expect(shownText()).not.toMatch(/Find contact details|Searching/u);
+
+    click(buttonNamed("Add what you know"));
+    const profile = labelledInput("LinkedIn or X profile");
+    expect(shownText()).toContain("Only your team sees this.");
+    expect([...(profile.form?.querySelectorAll("button") ?? [])]).toEqual([buttonNamed("Save")]);
+
+    const linkedinUrl = "https://linkedin.com/in/robin-orbit";
+    answers.contact = () =>
+      shownLead({
+        ...FROM_REDDIT,
+        contact: contactFixture({ edited: { ...NOTHING_TYPED, linkedinUrl } }),
+      });
+    typeInto(profile, linkedinUrl);
+    await submit(profile);
+
+    expect(contactCalls).toEqual([
+      { body: { company: null, linkedinUrl, name: null }, method: "PATCH" },
+    ]);
+    expect(document.activeElement).toBe(buttonNamed("Add what you know"));
+    expect(shownText()).not.toMatch(/Reddit doesn't show|Find contact details/u);
+  });
+
+  it("says under a found email that it is at another company", async () => {
+    serve({
+      contact: contactFixture({
+        email: "robin@globex.example",
+        emailAt: { kind: "other_company", name: "globex.example" },
+      }),
+    });
+    await openPanel();
+
+    expect(shownText()).toContain("At globex.example, not Orbit Studio");
+  });
+
+  it("shows the address of the site they shared to copy, but not as their own email", async () => {
+    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
+    serve({ contact: contactFixture({ site }), contactSearch: "available" });
+    await openPanel();
+
+    expect(shownText()).toContain("hello@orbit.example");
+    expect(shownText()).toContain("From the site they shared, orbit.example");
+    expect(buttonNamed("Copy email")).toBeDefined();
+    expect(buttonNamed("Find contact details")).toBeDefined();
+    expect(buttonNamed("Add email")).toBeDefined();
+    expect(document.querySelector("[aria-label='Edit email']")).toBeNull();
+
+    serve({ contact: contactFixture({ site }) });
+    await openPanel();
+    expect(shownText()).toContain("hello@orbit.example");
+  });
+
+  it("asks what the reader knows about an unknown author, and keeps it when it is too little", async () => {
+    serve(UNKNOWN);
+    await openPanel();
+    expect(shownText()).toContain("We know too little to search.");
     expect(shownText()).not.toContain("Find contact details");
 
     click(buttonNamed("Add what you know"));
@@ -613,18 +674,16 @@ describe("the contact details of a lead", () => {
     await submit(labelledInput("Full name"));
 
     expect(contactCalls).toEqual([{ body: { company: null, name: "Robin" }, method: "POST" }]);
-    expect(shownText()).toContain(
-      "Add a LinkedIn profile, or a full name with a company or X profile.",
-    );
+    expect(shownText()).toContain("Add a LinkedIn profile, or a full name with a company.");
     expect(labelledInput("Full name").value).toBe("Robin");
 
     press("Escape");
     expect(document.activeElement).toBe(buttonNamed("Add what you know"));
   });
 
-  it("saves the details of a Reddit account without a search, or searches with them", async () => {
-    serve(FROM_REDDIT);
-    answers.contact = () => shownLead(FROM_REDDIT);
+  it("saves the details of an unknown author without a search, or searches with them", async () => {
+    serve(UNKNOWN);
+    answers.contact = () => shownLead(UNKNOWN);
     await openPanel();
 
     click(buttonNamed("Add what you know"));

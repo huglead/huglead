@@ -1,4 +1,4 @@
-import { prisma } from "@huglead/db";
+import { type Prisma, prisma } from "@huglead/db";
 import { randomUUID } from "node:crypto";
 import type { SessionTestUser } from "./session-client.js";
 
@@ -21,9 +21,11 @@ export async function seedUser(): Promise<SessionTestUser> {
   return user;
 }
 
-export async function seedPaidOrganization(): Promise<OrganizationRoster> {
+async function seedRoster(
+  organizationId: string,
+  access: Pick<Prisma.OrganizationCreateInput, "betaStartedAt" | "subscription">,
+): Promise<OrganizationRoster> {
   const [owner, admin, member] = await Promise.all([seedUser(), seedUser(), seedUser()]);
-  const organizationId = randomUUID();
 
   await prisma.organization.create({
     data: {
@@ -37,17 +39,24 @@ export async function seedPaidOrganization(): Promise<OrganizationRoster> {
           { userId: member.id, role: "member" },
         ],
       },
-      subscription: {
-        create: {
-          plan: "organization",
-          status: "active",
-          paddleSubscriptionId: `sub_${organizationId}`,
-        },
-      },
+      ...access,
     },
   });
   organizationIds.push(organizationId);
   return { admin, member, owner, organizationId };
+}
+
+export async function seedPaidOrganization(): Promise<OrganizationRoster> {
+  const organizationId = randomUUID();
+  const paddleSubscriptionId = `sub_${organizationId}`;
+
+  return seedRoster(organizationId, {
+    subscription: { create: { paddleSubscriptionId, plan: "organization", status: "active" } },
+  });
+}
+
+export async function seedBetaOrganization(): Promise<OrganizationRoster> {
+  return seedRoster(randomUUID(), { betaStartedAt: new Date() });
 }
 
 export async function endPlan({
