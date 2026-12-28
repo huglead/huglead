@@ -3,7 +3,7 @@ import { SignalQuerySpecSchema, SignalSource } from "@huglead/storage-values";
 import type { SignalQuery as SignalQueryRow } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { collectChunked, countChunked, decodeJsonColumn } from "../d1-columns.js";
-import { liveSubscriber } from "./live-subscriber.js";
+import { liveSubscriber, liveSubscriberSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 export type SignalQuery = Omit<SignalQueryRow, "spec"> & { spec: SignalQuerySpec };
@@ -47,6 +47,15 @@ interface CompletedRun {
   newSignals: number;
   startedAt: Date;
 }
+
+const isReadOnReturnSql = Prisma.sql`(
+  (q."source" = 'web' AND q."kind" <> 'funding')
+  OR json_extract(q."spec", '$.type') = 'own_page_followers'
+)`;
+
+const nextReadSql = Prisma.sql`strftime(
+  '%Y-%m-%dT%H:%M:%f+00:00', q."lastRunAt", q."intervalMinutes" || ' minutes'
+)`;
 
 function eventReadsTouchedAfter(untouchedSince: Date): Prisma.SignalQueryWhereInput {
   const isTouched = { updatedAt: { gt: untouchedSince } };
@@ -211,17 +220,23 @@ export class SignalQueryRepository {
     { now, previewEndsAfter }: SyncStatusesInput,
     tx: SignalQueryRepositoryParams = this.prisma,
   ): Promise<StatusSync> {
-    const subscriber = liveSubscriber(previewEndsAfter);
-    const stopped = await tx.signalQuery.updateMany({
-      where: { status: "active", products: { none: subscriber } },
+    const { count: stopped } = await tx.signalQuery.updateMany({
+      where: { status: "active", products: { none: liveSubscriber(previewEndsAfter) } },
       data: { status: "stopped" },
     });
-    const activated = await tx.signalQuery.updateMany({
-      where: { status: "stopped", products: { some: subscriber } },
-      data: { status: "active", nextRunAt: now },
-    });
+    const activated = await tx.$executeRaw(Prisma.sql`
+      UPDATE "signal_query" AS q
+      SET "status" = 'active', "updatedAt" = ${new Date()}, "nextRunAt" = CASE
+        WHEN ${isReadOnReturnSql} THEN ${now}
+        ELSE coalesce(max(${now}, ${nextReadSql}), ${now})
+      END
+      WHERE q."status" = 'stopped' AND EXISTS (
+        SELECT 1 FROM "product_query" pq
+        WHERE pq."queryId" = q."id" AND ${liveSubscriberSql(previewEndsAfter)}
+      )
+    `);
 
-    return { activated: activated.count, stopped: stopped.count };
+    return { activated, stopped };
   }
 
   public async listActiveBySource(

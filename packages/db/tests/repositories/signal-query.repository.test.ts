@@ -1,6 +1,6 @@
 import type { SignalQuerySpec } from "@huglead/storage-values";
 import { SignalQuerySpecSchema } from "@huglead/storage-values";
-import type { SignalQuery as SignalQueryRow } from "@prisma/client";
+import type { Prisma, SignalQuery as SignalQueryRow } from "@prisma/client";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,6 +17,8 @@ import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
 const PROPERTY_TIMEOUT_MS = 60_000;
+const MINUTE_MS = 60_000;
+const WEEK_MINUTES = 10_080;
 
 const DUE_AT = new Date("2026-06-01T00:00:00.000Z");
 const NOW = new Date("2026-06-01T12:00:00.000Z");
@@ -224,6 +226,107 @@ describe("SignalQueryRepository scheduling on D1", () => {
 });
 
 describe("SignalQueryRepository.syncStatuses on D1", () => {
+  async function seedWatched(
+    id: string,
+    data: Partial<Prisma.SignalQueryUncheckedCreateInput>,
+  ): Promise<void> {
+    await seedQuery(d1.client, id, { status: "stopped", ...data });
+    await d1.client.productQuery.create({
+      data: { campaignId: "p_1", organizationId: "t_1", productId: "p_1", queryId: id },
+    });
+  }
+
+  async function seedCampaign(): Promise<void> {
+    await seedOrganization(d1.client, "t_1");
+    await seedSubscription(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1");
+  }
+
+  it("brings a query back an interval after its last read, or at once when it cannot wait", async () => {
+    const readAt = new Date("2026-05-30T07:03:09.007Z");
+    const returnsAt = new Date("2026-06-06T07:03:09.007Z");
+    const claimedUntil = new Date("2026-06-08T11:00:00.000Z");
+    const weekly = { intervalMinutes: WEEK_MINUTES, updatedAt: DUE_AT };
+    await seedCampaign();
+    await seedWatched("q_read", { ...weekly, lastRunAt: readAt, nextRunAt: DUE_AT });
+    await seedWatched("q_overdue", {
+      ...weekly,
+      lastRunAt: new Date("2026-05-25T11:59:59.999Z"),
+      nextRunAt: DUE_AT,
+    });
+    await seedWatched("q_never", { ...weekly, lastRunAt: null, nextRunAt: claimedUntil });
+    await seedWatched("q_claimed", {
+      ...weekly,
+      lastRunAt: new Date("2026-05-20T00:00:00.000Z"),
+      nextRunAt: claimedUntil,
+    });
+    const read = { ...weekly, lastRunAt: readAt, nextRunAt: claimedUntil };
+    await seedWatched("q_funding", { ...read, source: "web", kind: "funding" });
+    await seedWatched("q_openings", { ...read, source: "web", kind: "hiring" });
+    await seedWatched("q_page_followers", {
+      ...read,
+      source: "linkedin",
+      kind: "engaging_own",
+      spec: {
+        type: "own_page_followers",
+        productId: "p_1",
+        linkedinUrl: "https://linkedin.com/company/orbit",
+      },
+    });
+
+    await expect(queries().syncStatuses({ now: NOW, previewEndsAfter: NOW })).resolves.toEqual({
+      activated: 7,
+      stopped: 0,
+    });
+
+    const back = await d1.client.signalQuery.findMany();
+    expect(Object.fromEntries(back.map(({ id, nextRunAt }) => [id, nextRunAt]))).toEqual({
+      q_read: returnsAt,
+      q_overdue: NOW,
+      q_never: NOW,
+      q_claimed: NOW,
+      q_funding: returnsAt,
+      q_openings: NOW,
+      q_page_followers: NOW,
+    });
+    expect(
+      back.filter(({ status, updatedAt }) => status !== "active" || updatedAt <= DUE_AT),
+    ).toEqual([]);
+  });
+
+  it(
+    "stores a time to the millisecond that the query is due at and can be claimed from",
+    async () => {
+      await seedCampaign();
+      await seedWatched("q_1", {});
+
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 1, max: 2 * WEEK_MINUTES * MINUTE_MS }),
+          fc.integer({ min: 1, max: 2 * WEEK_MINUTES }),
+          async (msAgo, intervalMinutes) => {
+            const lastRunAt = new Date(NOW.getTime() - msAgo);
+            const nextRead = lastRunAt.getTime() + intervalMinutes * MINUTE_MS;
+            const expected = new Date(Math.max(NOW.getTime(), nextRead));
+            await d1.client.signalQuery.update({
+              where: { id: "q_1" },
+              data: { intervalMinutes, lastRunAt, nextRunAt: DUE_AT, status: "stopped" },
+            });
+            await queries().syncStatuses({ now: NOW, previewEndsAfter: NOW });
+
+            const dueAt = async (now: Date) =>
+              queries().listDue({ now, sources: ["reddit"], limit: 1, untouchedSince: NOW });
+            await expect(dueAt(new Date(expected.getTime() - 1))).resolves.toEqual([]);
+            await expect(dueAt(expected)).resolves.toMatchObject([{ nextRunAt: expected }]);
+            await expect(queries().moveNextRun("q_1", expected, DUE_AT)).resolves.toBe(true);
+          },
+        ),
+        { numRuns: 40 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+
   it("stops queries without a live subscriber and makes them due again once they have one", async () => {
     for (const name of ["live", "dropped"]) {
       const organizationId = `t_${name}`;

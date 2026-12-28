@@ -4,9 +4,11 @@ import fc from "fast-check";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
+import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
 import { signalSources } from "../../src/engine/sources/registry.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
+import { campaignService } from "../../src/services/index.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { poll } from "../helpers/engine-poll.js";
@@ -127,19 +129,25 @@ async function bought() {
   });
 }
 
+async function watchPage(): Promise<SignalQuery> {
+  const subscription = await subscribeProduct({
+    kind: "engaging_own",
+    origin: "own",
+    product,
+    source: "linkedin",
+    spec: { type: "own_page_followers", productId: product.id, linkedinUrl: PAGE },
+  });
+
+  return subscription.query;
+}
+
 async function seedPage(): Promise<void> {
   await resetEngine();
   product = await seedUnpaid({
     ownAccounts: { companyLinkedinUrl: PAGE, confirmed: ["companyLinkedinUrl"] },
   });
   await subscribePaying(product.organizationId);
-  ({ query } = await subscribeProduct({
-    kind: "engaging_own",
-    origin: "own",
-    product,
-    source: "linkedin",
-    spec: { type: "own_page_followers", productId: product.id, linkedinUrl: PAGE },
-  }));
+  query = await watchPage();
   sentJobs.length = 0;
 }
 
@@ -266,6 +274,30 @@ describe("the followers of an own LinkedIn page on D1 (integration)", () => {
     await poll(query);
 
     await expect(searches[0]?.json()).resolves.not.toHaveProperty("departments");
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["the five-minute job", async () => dispatchDueQueries()],
+    ["the resume", watchPage],
+  ])("are fetched once %s finds a job that a pause cut off", async (_case, bringBack) => {
+    const searches = answerSearch();
+    answerStatus("in_progress");
+    await poll(query);
+    await campaignService.pause(product.organizationId, product.campaignId);
+    await collect();
+    await dispatchDueQueries();
+    expect(sentJobs).toEqual([]);
+    answerStatus("completed", 1);
+    answerResults(follower("kim-example"));
+    vi.setSystemTime(NOW.getTime() + time.ONE_HOUR);
+
+    await campaignService.resume(product.organizationId, product.campaignId);
+    await bringBack();
+    await collect();
+    await collect();
+
+    await expect(prisma.signal.count()).resolves.toBe(1);
+    expect(searches).toHaveLength(1);
   });
 
   it("end at no cost and without a warning when the group is empty, and the next one follows", async () => {

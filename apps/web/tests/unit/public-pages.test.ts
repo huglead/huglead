@@ -114,7 +114,7 @@ describe("the homepage", () => {
     expect(text).toContain(`after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`);
     expect(text).not.toMatch(PAYMENT_WORDS);
     expect(linksIn(html)).toContain("https://github.com/huglead/huglead");
-    expect(linksIn(html)).toContain(LICENSE_EMAIL);
+    expect(linksIn(html)).not.toContain(LICENSE_EMAIL);
   });
 
   it("is the one kept at /home-old once Huglead takes payments", async () => {

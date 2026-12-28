@@ -38,6 +38,7 @@ const { checkMonitors, dispatchDueQueries } = await import("../../src/engine/dis
 const { enqueue } = await import("../../src/engine/enqueue.js");
 const { signalSources } = await import("../../src/engine/sources/registry.js");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
+const { campaignService } = await import("../../src/services/index.js");
 const { deliverQueryJobs, gradeJobsOf, phraseQuery, resetEngine, seedSubscriber, storedQuery } =
   await import("../helpers/engine-source.js");
 
@@ -348,6 +349,36 @@ describe("stopping a web monitor on D1 (integration)", () => {
     await dispatchDueQueries(new Date(NEXT_DAY.getTime() + time.ONE_HOUR));
     await deliverQueryJobs(signalSources);
     expect([created.length, left.size, searches.length]).toEqual(isKept ? [1, 1, 1] : [2, 1, 2]);
+  });
+
+  it.each([
+    ["at once for openings, whose pages often tell no date", "hiring", true],
+    ["with its next daily read for funding", "funding", false],
+  ] as const)("gets a new monitor after a pause %s", async (_case, kind, isAtOnce) => {
+    const { organizationId, ...product } = await seedSubscriber("subscriber");
+    const { query } = await subscribeProduct(
+      {
+        ...phraseQuery({ ...product, organizationId }, "studio hires or raises"),
+        source: "web",
+        kind,
+      },
+      NOW,
+    );
+    const { created, left } = serveMonitors(query.id);
+    const searches = answerSearches();
+    await deliverQueryJobs(signalSources);
+
+    await campaignService.pause(organizationId, product.campaignId);
+    await dispatchDueQueries(NOW);
+    expect(left.size).toBe(0);
+    await campaignService.resume(organizationId, product.campaignId);
+    await dispatchDueQueries(new Date(NOW.getTime() + time.FIVE_MINUTES));
+    await deliverQueryJobs(signalSources);
+    expect([created.length, left.size, searches.length]).toEqual(isAtOnce ? [2, 1, 2] : [1, 0, 1]);
+
+    await dispatchDueQueries(new Date(NEXT_DAY.getTime() + time.ONE_HOUR));
+    await deliverQueryJobs(signalSources);
+    expect([created.length, left.size, searches.length]).toEqual([2, 1, 2]);
   });
 
   it("counts a monitor that is already gone as deleted", async () => {

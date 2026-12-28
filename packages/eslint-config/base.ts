@@ -129,6 +129,7 @@ const TAB_PANEL: RestrictedSyntax[] = [
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 const LITERAL_STATUS_WORKSPACES = ["apps/state-worker", "packages/db"];
 const FRONTEND_WORKSPACES = ["apps/web", "packages/ui"];
+const BROWSER_WORKSPACES = [...FRONTEND_WORKSPACES, "packages/shared"];
 const CODE_DIRS = ["src", "tests", "test", "e2e"];
 const TEST_SUFFIXES = ["test", "spec"];
 const CODE_FILES = [
@@ -191,6 +192,21 @@ export default defineConfig(
       rules: restrictSyntax(EVERYWHERE, DURATION, HTTP_STATUS, CLASS_NAME),
     },
   ]),
+  BROWSER_WORKSPACES.map((workspace) => ({
+    basePath: join(REPO_ROOT, workspace),
+    files: ["src/**"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "URL",
+          property: "parse",
+          message:
+            "Some browsers have no `URL.parse`, and Next only polyfills `URL.canParse`. Check with `URL.canParse`, then use `new URL`.",
+        },
+      ],
+    },
+  })),
   {
     basePath: join(REPO_ROOT, "apps/web"),
     files: ["tests/**/*.ts"],

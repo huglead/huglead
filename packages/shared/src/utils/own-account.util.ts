@@ -2,6 +2,7 @@ import type { OwnAccountName, OwnAccounts } from "@huglead/storage-values";
 import * as z from "zod";
 import { mailboxHosts, profileHosts } from "../constants/host.constant.js";
 import { hostWithoutWww, isOnDomain } from "./host-name.util.js";
+import { parseUrl } from "./parse-url.util.js";
 import { isPrivateIpv4 } from "./private-ipv4.util.js";
 
 const LINKEDIN_HOST = "linkedin.com";
@@ -39,7 +40,7 @@ export type CompanyAddress =
   | { type: "unusable" };
 
 function parseAddress(text: string): URL | null {
-  const url = URL.parse(text.includes("://") ? text : `https://${text}`);
+  const url = parseUrl(text.includes("://") ? text : `https://${text}`);
   return url !== null && WEB_PROTOCOLS.has(url.protocol) ? url : null;
 }
 

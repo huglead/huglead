@@ -1,4 +1,4 @@
-import { LANDING_BETA_FAQ_ANSWERS, LANDING_BETA_NOTE } from "../../content/marketing-copy";
+import { LANDING_BETA_FAQ_ANSWERS } from "../../content/marketing-copy";
 import { LandingBeta } from "./LandingBeta";
 import { LandingClosing } from "./LandingClosing";
 import { LandingFaq } from "./LandingFaq";
@@ -11,7 +11,7 @@ import { LandingSignals } from "./LandingSignals";
 export function LandingBetaSections() {
   return (
     <>
-      <LandingHero note={LANDING_BETA_NOTE} />
+      <LandingHero />
       <LandingSignals />
       <LandingFirstLeads />
       <LandingScoring />

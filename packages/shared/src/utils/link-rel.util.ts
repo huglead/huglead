@@ -1,5 +1,6 @@
 import { HUGLEAD_LINK_DOMAIN, partnerLinkDomains } from "../constants/link-rel.constant.js";
 import { isOnDomain } from "./host-name.util.js";
+import { parseUrl } from "./parse-url.util.js";
 
 const PARTNER_REL = "noopener";
 const EXTERNAL_REL = "nofollow noopener noreferrer";
@@ -8,10 +9,6 @@ const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
 const SCHEME_PATTERN = /^([a-z][a-z0-9+.-]*):/i;
 
 const PROBE_BASES = ["https://a.relative.invalid/", "https://b.relative.invalid/"] as const;
-
-function parseUrl(href: string, base?: string): URL | null {
-  return URL.canParse(href, base) ? new URL(href, base) : null;
-}
 
 function hasNonHttpScheme(href: string): boolean {
   const scheme = SCHEME_PATTERN.exec(href.trim())?.[1];
