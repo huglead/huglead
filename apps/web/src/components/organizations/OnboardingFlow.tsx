@@ -8,6 +8,7 @@ import { useOnboardingFlow } from "../../hooks/useOnboardingFlow";
 import { useOnboardingStart, type OnboardingStart } from "../../hooks/useOnboardingStart";
 import { useOrganizationPlanActivationPending } from "../../hooks/useOrganizationPlanActivationPending";
 import { landingRoute } from "../../lib/landing-route";
+import { BetaPopup } from "../beta/BetaPopup";
 import { OnboardingBackdrop } from "./OnboardingBackdrop";
 import { OnboardingErrorStep } from "./OnboardingErrorStep";
 import { OnboardingSetupSkeleton } from "./OnboardingSetupSkeleton";
@@ -50,15 +51,18 @@ function OnboardingCheckout({
   }
 
   return (
-    <Suspense fallback={<OnboardingSetupSkeleton />}>
-      <OnboardingSetup
-        key={organization.id}
-        onRetryLoad={onRetryLoad}
-        organization={organization}
-        returnPath={returnPath}
-        start={start}
-      />
-    </Suspense>
+    <>
+      <Suspense fallback={<OnboardingSetupSkeleton />}>
+        <OnboardingSetup
+          key={organization.id}
+          onRetryLoad={onRetryLoad}
+          organization={organization}
+          returnPath={returnPath}
+          start={start}
+        />
+      </Suspense>
+      <BetaPopup organizationId={organization.id} />
+    </>
   );
 }
 
@@ -86,9 +90,12 @@ function OnboardingContent({ onRetryLoad }: Readonly<OnboardingContentProps>) {
       );
     case "new":
       return (
-        <Suspense fallback={<OnboardingSetupSkeleton />}>
-          <OnboardingNewOrganization current={flow.current} start={start} />
-        </Suspense>
+        <>
+          <Suspense fallback={<OnboardingSetupSkeleton />}>
+            <OnboardingNewOrganization current={flow.current} start={start} />
+          </Suspense>
+          <BetaPopup organizationId={flow.current.id} />
+        </>
       );
     case "pending":
       return <OnboardingSetupSkeleton />;

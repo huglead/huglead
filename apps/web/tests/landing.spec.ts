@@ -11,6 +11,7 @@ import {
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
 
+const HOME_LINK = /^Huglead(?:, beta)? home$/u;
 const SIGNED_OUT = { cookies: [], origins: [] };
 
 function heroConnectButton(page: Page): Locator {
@@ -118,7 +119,7 @@ test.describe("landing page", () => {
     await page.goto(routes.home);
 
     const header = page.getByRole("navigation", { name: "Primary" });
-    await expect(header.getByRole("link", { name: "Huglead home" })).toHaveAttribute(
+    await expect(header.getByRole("link", { name: HOME_LINK })).toHaveAttribute(
       "href",
       routes.home,
     );
@@ -162,7 +163,7 @@ test.describe("landing page", () => {
       await page.mouse.wheel(0, 600);
       await expect(pricing).toHaveCount(0);
       await expect(stars).toHaveCount(0);
-      await expect(header.getByRole("link", { name: "Huglead home" })).toBeFocused();
+      await expect(header.getByRole("link", { name: HOME_LINK })).toBeFocused();
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
     });

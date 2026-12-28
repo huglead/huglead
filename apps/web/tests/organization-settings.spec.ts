@@ -14,6 +14,7 @@ import type { APIRequestContext, BrowserContext, Locator, Page } from "@playwrig
 import { expect, test, webOrigin } from "./fixtures";
 import { PNG_1X1, stubCdnLogos, stubR2Storage } from "./support/attachments";
 import { expectAutosaved } from "./support/autosave";
+import { closeBetaPopups } from "./support/beta-popup";
 import {
   addColleague,
   removeColleague,
@@ -796,6 +797,7 @@ test.describe("Organization settings page (authenticated)", () => {
         storageState: await soloRequest.storageState(),
       });
       await seedConsentCookie(soloContext);
+      await closeBetaPopups(soloContext);
       const page = await soloContext.newPage();
 
       await test.step("the owner of a single empty organization opens its settings", async () => {
@@ -892,6 +894,7 @@ test.describe("Organization settings page (member)", () => {
         storageState: await colleague.apiRequest.storageState(),
       });
       await seedConsentCookie(mateContext);
+      await closeBetaPopups(mateContext);
       const page = await mateContext.newPage();
       const main = page.getByRole("main");
 

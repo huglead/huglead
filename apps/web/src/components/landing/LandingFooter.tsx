@@ -2,10 +2,11 @@ import { emails, GITHUB_REPOSITORY_URL, routes } from "@huglead/shared/constants
 import { cn, Link, Text, Wordmark } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { LANDING_FOOTER } from "../../content/marketing-copy";
+import { BetaTag } from "../beta/BetaTag";
 import { CookieSettingsLink } from "../consent/CookieSettingsLink";
 import { CopyrightYear } from "../CopyrightYear";
 import { HoverPrefetchLink } from "../HoverPrefetchLink";
-import { SITE_PRIMARY_LINKS, type SiteNavLink } from "../layouts/site-nav.constant";
+import { SITE_PRIMARY_LINKS, SPOKEN_BRAND, type SiteNavLink } from "../layouts/site-nav.constant";
 import { LandingReveal } from "./LandingReveal";
 
 interface FooterColumnProps {
@@ -66,8 +67,11 @@ export function LandingFooter() {
           <div className="flex flex-col gap-9 sm:gap-12 lg:flex-row lg:justify-between lg:gap-10">
             <div className="flex flex-col gap-5 sm:gap-6 lg:max-w-100">
               <span className="flex text-white">
-                <Wordmark className="h-11 sm:h-13" />
-                <span className="sr-only">Huglead</span>
+                <span aria-hidden="true" className="flex items-center gap-3">
+                  <Wordmark className="h-11 sm:h-13" />
+                  <BetaTag className="h-7 bg-white/14 px-2.5 text-sm text-white" />
+                </span>
+                <span className="sr-only">{SPOKEN_BRAND}</span>
               </span>
               <Text
                 className={cn(

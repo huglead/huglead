@@ -1,12 +1,13 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, Link, Wordmark } from "@huglead/ui";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { LANDING_COPY } from "../../content/marketing-copy";
 import { useScrolledPast } from "../../hooks/useScrolledPast";
 import { analyticsCtaAttributes, type AnalyticsCtaAttributes } from "../../lib/analytics-cta";
-import { SITE_PRIMARY_LINKS } from "../layouts/site-nav.constant";
+import { BetaTag } from "../beta/BetaTag";
+import { HOME_LINK_LABEL, SITE_PRIMARY_LINKS } from "../layouts/site-nav.constant";
 import { SiteNavLinkItem } from "../layouts/SiteNavLinkItem";
 import { VisitorSwitch } from "../layouts/VisitorSwitch";
 import { LandingHeaderGlass } from "./LandingHeaderGlass";
@@ -96,10 +97,10 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
         <LandingHeaderGlass />
 
         <Link
-          aria-label="Huglead home"
+          aria-label={HOME_LINK_LABEL}
           className={cn(
             travelClassName,
-            "relative shrink-0 rounded-chip transition-[translate]",
+            "relative flex shrink-0 items-center gap-2 rounded-chip transition-[translate]",
             "-translate-x-(--slide) -translate-y-(--rise)",
             "max-[22.5rem]:-translate-x-[calc(var(--slide)_-_--spacing(1.5))]",
             "lg:-translate-x-[calc(var(--slide)_+_--spacing(5))]",
@@ -115,13 +116,22 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
               "h-8 text-fg transition-[height] group-data-bar/header:h-6",
             )}
           />
+          <BetaTag
+            className={cn(
+              travelClassName,
+              "origin-left transition-[scale,background-color] max-[22.5rem]:hidden",
+              "group-data-bar/header:scale-86 group-data-bar/header:bg-landing-tint",
+            )}
+          />
         </Link>
 
         <ul
           className={cn(
             topPartClassName,
-            "absolute top-0 left-[calc(var(--top-side)_+_--spacing(40))] flex h-18 items-center gap-8",
-            "max-lg:hidden",
+            "absolute top-0 flex h-18 items-center gap-8 max-lg:hidden",
+            launchStage === "beta"
+              ? "left-[calc(var(--top-side)_+_--spacing(49))]"
+              : "left-[calc(var(--top-side)_+_--spacing(40))]",
           )}
           data-header-part={TOP_PART}
         >
@@ -150,7 +160,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
           <div
             className={cn(
               phoneBarPartClassName,
-              "flex items-center gap-4.5 max-[22.5rem]:gap-3 sm:gap-6",
+              "flex items-center gap-4.5 max-[23.125rem]:gap-3 sm:gap-6",
             )}
             data-header-part={PHONE_BAR_PART}
           >

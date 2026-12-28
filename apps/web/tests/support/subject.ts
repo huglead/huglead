@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import * as z from "zod";
 import { apiBaseUrl, expect, webOrigin } from "../fixtures";
+import { closeBetaPopups } from "./beta-popup";
 import { seedConsentCookie } from "./consent";
 import type { ActiveOrganization } from "./organization";
 
@@ -38,6 +39,10 @@ export interface Subject {
 
 interface SignUpSubjectOptions {
   user?: SubjectUser;
+}
+
+interface OpenSubjectPageOptions {
+  seesBetaPopup?: boolean;
 }
 
 interface SubjectOrganizationOptions {
@@ -124,6 +129,7 @@ export async function createSubjectOrganization(
 export async function openSubjectPage(
   browser: Browser,
   subject: Subject,
+  { seesBetaPopup = false }: OpenSubjectPageOptions = {},
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({
     baseURL: webOrigin,
@@ -132,6 +138,11 @@ export async function openSubjectPage(
 
   try {
     await seedConsentCookie(context);
+
+    if (!seesBetaPopup) {
+      await closeBetaPopups(context);
+    }
+
     return { context, page: await context.newPage() };
   } catch (error) {
     await context.close();

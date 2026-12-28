@@ -4,6 +4,7 @@ import { launchStage, queryKeys } from "@huglead/shared/constants";
 import type { LeadUsageDto } from "@huglead/shared/dtos";
 import { useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
+import { reachedLeadLimit } from "../lib/lead-limit";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useAfterPageData } from "./useAfterPageData";
 
@@ -31,7 +32,6 @@ export function useLeadUsage(organizationId: string) {
 
 export function useReachedLeadLimit(organizationId: string): number | null {
   const { data: usage } = useLeadUsage(organizationId);
-  const limit = usage?.limit ?? null;
 
-  return usage !== undefined && limit !== null && usage.found >= limit ? limit : null;
+  return reachedLeadLimit(usage);
 }

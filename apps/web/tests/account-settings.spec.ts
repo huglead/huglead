@@ -14,6 +14,7 @@ import {
 } from "./support/account";
 import { PNG_1X1, stubR2Storage } from "./support/attachments";
 import { AUTOSAVE_SAVED, autosaveStatus, expectAutosaved } from "./support/autosave";
+import { closeBetaPopups } from "./support/beta-popup";
 import { seedConsentCookie } from "./support/consent";
 import { emailsSentTo, latestEmailLink } from "./support/mail-outbox";
 import { recordRequests } from "./support/page-data";
@@ -562,6 +563,7 @@ test.describe("Account settings — changing email (new account)", () => {
 
     try {
       await seedConsentCookie(context);
+      await closeBetaPopups(context);
       const page = await context.newPage();
 
       await test.step("the emailed link opens the approval page, not the login page", async () => {
@@ -601,6 +603,7 @@ test.describe("Account settings — changing email (new account)", () => {
 
     try {
       await seedConsentCookie(context);
+      await closeBetaPopups(context);
       const page = await context.newPage();
 
       await test.step("approve the change from the current inbox", async () => {

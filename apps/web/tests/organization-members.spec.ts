@@ -7,6 +7,7 @@ import {
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import * as z from "zod";
 import { expect, test, webOrigin } from "./fixtures";
+import { closeBetaPopups } from "./support/beta-popup";
 import { addColleague, removeColleague, type Colleague } from "./support/colleague";
 import { seedConsentCookie } from "./support/consent";
 import { expectNotFoundPage } from "./support/not-found";
@@ -333,6 +334,7 @@ test.describe("Organization members page (authenticated, owner)", () => {
         storageState: await colleague.apiRequest.storageState(),
       });
       await seedConsentCookie(mateContext);
+      await closeBetaPopups(mateContext);
       const matePage = await mateContext.newPage();
       const mateInvite = matePage.getByRole("button", { name: "Invite member", exact: true });
 
@@ -421,6 +423,7 @@ test.describe("Organization members page (authenticated, owner)", () => {
         storageState: await colleague.apiRequest.storageState(),
       });
       await seedConsentCookie(mateContext);
+      await closeBetaPopups(mateContext);
       const matePage = await mateContext.newPage();
       const mateRow = page
         .getByRole("listitem")

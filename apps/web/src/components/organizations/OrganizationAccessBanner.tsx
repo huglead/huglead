@@ -4,14 +4,22 @@ import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
+import { reopenBetaPopup } from "../../hooks/useBetaPopup";
 import { useReachedLeadLimit } from "../../hooks/useLeadUsage";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 
-interface AccessNoteProps {
-  action: string;
+interface AccessNoteLink {
   href: string;
-  message: string;
 }
+
+interface AccessNoteButton {
+  onClick: () => void;
+}
+
+type AccessNoteProps = (AccessNoteButton | AccessNoteLink) & {
+  action: string;
+  message: string;
+};
 
 export function OrganizationAccessBanner() {
   const { accessState, id, onboardingRequired, slug, viewerRole } = useActiveOrganization();
@@ -23,8 +31,8 @@ export function OrganizationAccessBanner() {
     return (
       <AccessNote
         action="What now?"
-        href={`${routes.home}#beta`}
         message={`The beta's ${String(leadLimit)} leads are used up, so Huglead has stopped looking for new ones.`}
+        onClick={reopenBetaPopup}
       />
     );
   }
@@ -50,7 +58,7 @@ export function OrganizationAccessBanner() {
   ) : null;
 }
 
-function AccessNote({ action, href, message }: Readonly<AccessNoteProps>) {
+function AccessNote({ action, message, ...target }: Readonly<AccessNoteProps>) {
   return (
     <div
       className={cn(
@@ -60,7 +68,7 @@ function AccessNote({ action, href, message }: Readonly<AccessNoteProps>) {
     >
       <ExclamationTriangleIcon className="size-4.75 shrink-0 text-warning-ink" />
       <Text className="min-w-0 flex-1 text-warning-ink">{message}</Text>
-      <Button className="shrink-0 max-sm:w-full" color="primary" href={href} size="sm">
+      <Button className="shrink-0 max-sm:w-full" color="primary" size="sm" {...target}>
         {action}
       </Button>
     </div>

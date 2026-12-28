@@ -3,7 +3,7 @@ import { cn, Link } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { LogoLockup } from "../LogoLockup";
 import { marketingContainerClassName } from "../marketing/marketing-layout.constant";
-import { SITE_PRIMARY_LINKS, siteLinkFocusClassName } from "./site-nav.constant";
+import { HOME_LINK_LABEL, SITE_PRIMARY_LINKS, siteLinkFocusClassName } from "./site-nav.constant";
 import { SiteHeaderAuthButtons } from "./SiteHeaderAuthButtons";
 import { SiteHeaderBar } from "./SiteHeaderBar";
 import { SiteHeaderMenu } from "./SiteHeaderMenu";
@@ -32,7 +32,7 @@ export function SiteHeader({
           className={cn(marketingContainerClassName, "flex h-full items-center max-sm:pr-2.5")}
         >
           <Link
-            aria-label="Huglead home"
+            aria-label={HOME_LINK_LABEL}
             className={cn("mr-7 flex shrink-0 items-center rounded-chip", siteLinkFocusClassName)}
             href={routes.home}
           >

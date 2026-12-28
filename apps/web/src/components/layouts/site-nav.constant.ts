@@ -1,4 +1,4 @@
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { cn } from "@huglead/ui";
 
 export interface SiteNavLink {
@@ -13,6 +13,10 @@ export const SITE_PRIMARY_LINKS: ReadonlyArray<SiteNavLink> = [
 ];
 
 export const SITE_MAIN_ID = "main";
+
+export const SPOKEN_BRAND = launchStage === "beta" ? "Huglead, beta" : "Huglead";
+
+export const HOME_LINK_LABEL = `${SPOKEN_BRAND} home`;
 
 export const siteLinkFocusClassName = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",

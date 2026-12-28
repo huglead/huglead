@@ -119,8 +119,10 @@ function emptyTitle(): string | undefined {
   return document.querySelector("h4")?.textContent;
 }
 
-function whatNow(): HTMLAnchorElement | undefined {
-  return [...document.querySelectorAll("a")].find(({ textContent }) => textContent === "What now?");
+function whatNow(): HTMLButtonElement | undefined {
+  return [...document.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === "What now?",
+  );
 }
 
 beforeEach(() => {
@@ -145,7 +147,7 @@ describe("a page of an organization whose account used up the beta's leads", () 
     await openPage(() => AT_LIMIT, list);
 
     expect(pageText()).toContain(USED_UP);
-    expect(whatNow()?.getAttribute("href")).toBe("/#beta");
+    expect(whatNow()).toBeDefined();
     expect(emptyTitle()).toBe("No new leads");
     expect(pageText()).toContain(STOPPED);
     expect(pageText()).not.toContain("Setup is taking longer");

@@ -223,7 +223,7 @@ test("says on every page that the beta's leads are used up, and keeps the leads"
       await page.reload();
 
       await expect(note).toBeVisible();
-      await expect(page.getByRole("link", { name: "What now?" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "What now?" })).toBeVisible();
       await expect(lead).toBeVisible();
     });
 

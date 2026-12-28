@@ -13,6 +13,7 @@ import type {
   Route,
 } from "@playwright/test";
 import { expect, test, webOrigin } from "./fixtures";
+import { closeBetaPopups } from "./support/beta-popup";
 import { addColleague, setColleagueRole, type Colleague } from "./support/colleague";
 import { expectInAppConnectPage } from "./support/connect-page";
 import { seedConsentCookie } from "./support/consent";
@@ -806,6 +807,7 @@ test.describe("A live subscription (authenticated, admin)", () => {
         storageState: await colleague.apiRequest.storageState(),
       });
       await seedConsentCookie(mateContext);
+      await closeBetaPopups(mateContext);
       const matePage = await mateContext.newPage();
       const section = subscriptionSection(matePage);
 
@@ -840,6 +842,7 @@ test.describe("Without a subscription (authenticated, member)", () => {
         storageState: await colleague.apiRequest.storageState(),
       });
       await seedConsentCookie(mateContext);
+      await closeBetaPopups(mateContext);
       const matePage = await mateContext.newPage();
       const restricted = matePage.getByRole("heading", {
         exact: true,
