@@ -6,13 +6,9 @@ import { LandingDemo } from "./LandingDemo";
 import { LandingHeroBackdrop } from "./LandingHeroBackdrop";
 import { LandingSignupButton } from "./LandingSignupButton";
 
-interface LandingHeroProps {
-  note?: string;
-}
-
 const CONTEXT_DEV_URL = "https://context.dev";
 
-export function LandingHero({ note }: Readonly<LandingHeroProps>) {
+export function LandingHero() {
   return (
     <section className="relative isolate z-1 bg-landing-fog">
       <div
@@ -62,12 +58,6 @@ export function LandingHero({ note }: Readonly<LandingHeroProps>) {
           <LandingSignupButton label={LANDING_COPY.findLeadsLabel} location="landing_hero" />
           <ConnectMenu className="max-sm:hidden" />
         </div>
-
-        {note === undefined ? null : (
-          <Text className="mt-4 text-card/5.75 tracking-landing-ui text-landing-fg-sky">
-            {note}
-          </Text>
-        )}
       </div>
 
       <div className="relative -mt-48 px-5 sm:-mt-60 sm:px-6">

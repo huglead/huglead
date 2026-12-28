@@ -7,7 +7,7 @@ import {
   type LeadWithContext,
   repositories,
 } from "@huglead/db";
-import { companiesOf } from "../enrichment/company.js";
+import { companiesOf, knownCompanyOf, namedEmployerOf } from "../enrichment/company.js";
 import { isCopiedPost } from "../grading/copied-posts.js";
 import { countLead } from "../grading/count-lead.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
@@ -22,6 +22,8 @@ interface Candidate {
   place: LeadPlace;
   product: CampaignProduct;
 }
+
+export type Placement = LeadWithContext | "fitting" | "hidden" | null;
 
 function placeIn(
   campaignId: string,
@@ -120,10 +122,29 @@ async function fittingOf(
     : looked.find(({ candidate, facts }) => isFitting(facts, candidate.product))?.candidate;
 }
 
+function employerKeyOf(lead: LeadWithContext): string | null {
+  const { domain, id, linkedinUrl } = knownCompanyOf(lead);
+  return id ?? domain ?? linkedinUrl ?? namedEmployerOf(lead)?.id ?? null;
+}
+
+function hasNewEmployer(
+  lead: LeadWithContext,
+  chosen: Candidate,
+  lookedUp: readonly Candidate[],
+): boolean {
+  const employer = employerKeyOf(placedIn(lead, chosen));
+
+  return (
+    employer !== null &&
+    lookedUp.every((candidate) => employerKeyOf(placedIn(lead, candidate)) !== employer)
+  );
+}
+
 export async function placeLead(
   leadId: string,
   whenFitting: LeadUpdate,
-): Promise<"fitting" | "hidden" | null> {
+  lookedUpIn?: ReadonlySet<string>,
+): Promise<Placement> {
   let seen: LeadWithContext | null = null;
 
   for (let attempt = 0; attempt < PLACE_TRIES; attempt += 1) {
@@ -146,6 +167,13 @@ export async function placeLead(
     }
 
     const { place } = chosen;
+    const placed = placedIn(lead, chosen);
+    const lookedUp = ranked.filter((candidate) => lookedUpIn?.has(candidate.place.campaignId));
+
+    if (lookedUpIn !== undefined && hasNewEmployer(lead, chosen, lookedUp)) {
+      return placed;
+    }
+
     const isWritten = await repositories.lead.updateIfPlaceUnchanged(
       { ...lead, statuses: [waiting] },
       {
@@ -166,8 +194,6 @@ export async function placeLead(
     if (fitting !== undefined) {
       return "fitting";
     }
-
-    const placed = placedIn(lead, chosen);
 
     if ((await fittingOf(placed, await candidatesOf(placed))) === undefined) {
       return "hidden";

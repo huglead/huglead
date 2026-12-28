@@ -1,10 +1,9 @@
 import { GITHUB_REPOSITORY_URL } from "@huglead/shared/constants";
 import { Button, cn, GitHubLogo, Heading, Text } from "@huglead/ui";
 import { LANDING_SELF_HOSTING } from "../../content/marketing-copy";
-import { licenseEmailHref } from "../../lib/license-email";
 
 export function LandingSelfHosting() {
-  const { detail, emailLabel, githubLabel, heading } = LANDING_SELF_HOSTING;
+  const { detail, githubLabel, heading } = LANDING_SELF_HOSTING;
 
   return (
     <div
@@ -15,7 +14,7 @@ export function LandingSelfHosting() {
         "landing-panel:justify-between landing-panel:gap-12",
       )}
     >
-      <div className="landing-panel:max-w-130">
+      <div className="landing-panel:max-w-160">
         <Heading className="text-xl/6.75 font-normal tracking-landing-quote" level={3}>
           {heading}
         </Heading>
@@ -29,22 +28,18 @@ export function LandingSelfHosting() {
         </Text>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row landing-panel:shrink-0">
-        <Button
-          color="neutral"
-          href={GITHUB_REPOSITORY_URL}
-          rel="noopener"
-          size="marketing"
-          target="_blank"
-          variant="marketing"
-        >
-          <GitHubLogo className="size-4.5" />
-          {githubLabel}
-        </Button>
-        <Button color="neutral" href={licenseEmailHref} size="marketing" variant="marketing">
-          {emailLabel}
-        </Button>
-      </div>
+      <Button
+        className="sm:self-start landing-panel:shrink-0 landing-panel:self-center"
+        color="neutral"
+        href={GITHUB_REPOSITORY_URL}
+        rel="noopener"
+        size="marketing"
+        target="_blank"
+        variant="marketing"
+      >
+        <GitHubLogo className="size-4.5" />
+        {githubLabel}
+      </Button>
     </div>
   );
 }

@@ -45,8 +45,6 @@ export const LANDING_DEMO = {
   playLabel: "Play the film",
 } as const;
 
-export const LANDING_BETA_NOTE = `Free beta. Your first ${BETA_LEADS} leads are on us.`;
-
 export const LANDING_EXAMPLE = {
   company: "Brindlewick Cargo",
   person: "Rachel Bennett",
@@ -246,8 +244,7 @@ export const LANDING_BETA: LandingOfferCopy = {
 export const LANDING_BETA_DETAIL = "No card and no plan to pick. The public launch is coming soon.";
 
 export const LANDING_SELF_HOSTING = {
-  detail: `Huglead is open source. Host it on your own Cloudflare account, with your own API keys. A license key lifts the limit of ${BETA_LEADS} leads for each account. Email us to get one.`,
-  emailLabel: "Email us for a license",
+  detail: `Huglead is open source. Host it on your own Cloudflare account, with your own API keys. A license key lifts the limit of ${BETA_LEADS} leads for each account.`,
   githubLabel: "View on GitHub",
   heading: "Or run it yourself",
 } as const;

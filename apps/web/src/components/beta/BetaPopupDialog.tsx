@@ -39,7 +39,7 @@ interface EndCopy {
 
 const CONTENT_CLASS = cn("relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 sm:px-12");
 const ACTIONS_CLASS = cn(
-  "relative flex shrink-0 flex-col gap-2.5 px-6 pt-4 pb-6 sm:flex-row sm:px-12 sm:pt-7 sm:pb-12",
+  "relative flex shrink-0 flex-col px-6 pt-4 pb-6 sm:flex-row sm:px-12 sm:pt-7 sm:pb-12",
 );
 
 function Welcome({ isReopened, onClose, titleId, usage }: Readonly<WelcomeProps>) {
@@ -86,7 +86,7 @@ function endCopy(limit: number): EndCopy {
       }
     : {
         body: `That's all ${String(limit)} leads, hidden and rejected ones included. They stay yours to work with, but Huglead has stopped looking for new ones. The public launch is coming soon.`,
-        offer: `Run Huglead yourself. The code is on GitHub. Finding more than ${String(limit)} leads there takes a license key. Email us to get one.`,
+        offer: `Huglead is open source, so you can host it yourself, with your own API keys. It stops at ${String(limit)} leads for each account there too, until you add a license key.`,
         offerTitle: "Don't want to wait?",
         title: "You've reached the end of the beta",
       };
@@ -117,20 +117,14 @@ function End({ license, limit, titleId }: Readonly<EndProps>) {
         <Text className="mt-1.5 text-base/6 text-pretty text-fg-soft">{offer}</Text>
       </div>
       <div className={ACTIONS_CLASS}>
-        <Button href={licenseEmailHref} size="lg">
-          Email us for a license
-        </Button>
-        {isSelfHosted ? null : (
-          <Button
-            color="neutral"
-            href={GITHUB_REPOSITORY_URL}
-            rel="noopener"
-            size="lg"
-            target="_blank"
-            variant="outline"
-          >
+        {isSelfHosted ? (
+          <Button href={licenseEmailHref} size="lg">
+            Email us for a license
+          </Button>
+        ) : (
+          <Button href={GITHUB_REPOSITORY_URL} rel="noopener" size="lg" target="_blank">
             <GitHubLogo className="size-4.5" />
-            View the code on GitHub
+            View on GitHub
           </Button>
         )}
       </div>

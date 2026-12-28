@@ -1,4 +1,5 @@
 import { imageOrigins, type ImageSource } from "../constants/cdn.constant.js";
+import { parseUrl } from "./parse-url.util.js";
 
 const MAX_LENGTH = 2048;
 
@@ -6,7 +7,7 @@ export function externalImageSrc(
   image: string | null | undefined,
   sources: readonly ImageSource[],
 ): string | null {
-  const url = URL.parse(image ?? "");
+  const url = parseUrl(image ?? "");
   const isKnown =
     url?.protocol === "https:" &&
     url.username === "" &&

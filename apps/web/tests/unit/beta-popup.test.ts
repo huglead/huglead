@@ -26,6 +26,7 @@ const AT_LIMIT: LeadUsageDto = { found: 500, license: null, limit: 500 };
 const EXPIRED: LeadUsageDto["license"] = { status: "expired", expiresOn: "2027-03-01" };
 const INVALID: LeadUsageDto["license"] = { status: "invalid", expiresOn: null };
 const EMAIL_US = "Email us for a license";
+const EMAIL_LINK = [EMAIL_US, "mailto:hello@huglead.com?subject=Huglead%20license"];
 const SETTLED_AFTER_ANSWERS = 12;
 
 function found(leads: number): Usage {
@@ -85,6 +86,13 @@ function dialogText(): string {
 
 function linkTo(name: string): HTMLAnchorElement | undefined {
   return [...document.querySelectorAll("a")].find(({ textContent }) => textContent === name);
+}
+
+function dialogLinks(): (string | null)[][] {
+  return [...(openDialog()?.querySelectorAll("a") ?? [])].map((link) => [
+    link.textContent,
+    link.getAttribute("href"),
+  ]);
 }
 
 function rowText(selector = "button"): string | undefined {
@@ -200,20 +208,15 @@ describe("the welcome to the beta", () => {
 });
 
 describe("the end of the beta", () => {
-  it("shows where the welcome was closed, and leads to a license and the code", async () => {
+  it("shows where the welcome was closed, and leads to the code only", async () => {
     await loadPage(found(499));
     click(buttonNamed(START));
     await settle();
 
     await loadPage(found(500));
     expect(title()).toBe(END);
-    expect(linkTo(EMAIL_US)?.getAttribute("href")).toBe(
-      "mailto:hello@huglead.com?subject=Huglead%20license",
-    );
-    expect(linkTo("View the code on GitHub")?.getAttribute("href")).toBe(
-      "https://github.com/huglead/huglead",
-    );
-    expect(linkTo("View the code on GitHub")?.target).toBe("_blank");
+    expect(dialogLinks()).toEqual([["View on GitHub", "https://github.com/huglead/huglead"]]);
+    expect(linkTo("View on GitHub")?.target).toBe("_blank");
 
     click(buttonNamed("Close"));
     await settle();
@@ -285,6 +288,7 @@ describe("a self-hosted installation without a license key that counts", () => {
     expect(openDialog()).toBeNull();
     expect(rowText()).toBeUndefined();
     expect(rowText("div")).toBe(row);
+    expect(linkTo(EMAIL_US)).toBeUndefined();
   });
 
   it.each<[string, LeadUsageDto["license"], string | null]>([
@@ -300,10 +304,7 @@ describe("a self-hosted installation without a license key that counts", () => {
       /Your license key expired on.*?\.|The key in.*?\./u.exec(dialogText())?.[0] ?? null,
     ).toBe(reason);
     expect(dialogText()).not.toMatch(/beta|launch/iu);
-    expect(linkTo(EMAIL_US)?.getAttribute("href")).toBe(
-      "mailto:hello@huglead.com?subject=Huglead%20license",
-    );
-    expect(linkTo("View the code on GitHub")).toBeUndefined();
+    expect(dialogLinks()).toEqual([EMAIL_LINK]);
     expect(document.body.textContent).toContain(
       "This account has reached 500 leads, so Huglead has stopped looking for new ones.",
     );
