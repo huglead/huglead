@@ -127,7 +127,10 @@ const nextConfig: NextConfig = {
   },
   turbopack: {
     root: path.join(appDir, "../.."),
-    ignoreIssue: [{ path: "**/landing/photos/*.avif", title: /AVIF image not supported/ }],
+    ignoreIssue: [
+      { path: "**/landing/photos/*.avif", title: /AVIF image not supported/ },
+      { path: "**/living-range/assets/*.avif", title: /AVIF image not supported/ },
+    ],
   },
   images: {
     qualities: [75, 85],

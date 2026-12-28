@@ -7,7 +7,7 @@ import { useOnboardingFlow } from "../../hooks/useOnboardingFlow";
 import { useOnboardingStart, type OnboardingStart } from "../../hooks/useOnboardingStart";
 import { useOrganizationPlanActivationPending } from "../../hooks/useOrganizationPlanActivationPending";
 import { landingRoute } from "../../lib/landing-route";
-import { OnboardingBackdrop } from "./OnboardingBackdrop";
+import { LivingRangeBackdrop } from "../living-range/LivingRangeBackdrop";
 import { OnboardingErrorStep } from "./OnboardingErrorStep";
 import { OnboardingSetupSkeleton } from "./OnboardingSetupSkeleton";
 import { OnboardingTopBar } from "./OnboardingTopBar";
@@ -105,13 +105,14 @@ export function OnboardingFlow() {
   }, []);
 
   return (
-    <div className="flex min-h-dvh shrink-0 flex-col">
-      <OnboardingBackdrop />
-      <OnboardingTopBar />
+    <LivingRangeBackdrop step={null}>
+      <div className="flex min-h-dvh shrink-0 flex-col">
+        <OnboardingTopBar />
 
-      <div className="flex flex-1 flex-col outline-none" ref={contentRef} tabIndex={-1}>
-        <OnboardingContent onRetryLoad={handleRetryLoad} />
+        <div className="flex flex-1 flex-col outline-none" ref={contentRef} tabIndex={-1}>
+          <OnboardingContent onRetryLoad={handleRetryLoad} />
+        </div>
       </div>
-    </div>
+    </LivingRangeBackdrop>
   );
 }

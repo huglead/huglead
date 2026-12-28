@@ -3,7 +3,9 @@
 import { ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { Button, cn, Heading, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
+import { useSceneStep } from "../../hooks/useSceneStep";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
+import type { SceneStep } from "../living-range/steps";
 import { Note } from "../Note";
 import {
   stepCardClassName,
@@ -28,6 +30,7 @@ interface OnboardingStepShellProps {
   narrow?: boolean;
   notice?: string | null;
   progress?: OnboardingProgressState | null;
+  scene: SceneStep;
   wide?: boolean;
 }
 
@@ -40,8 +43,11 @@ export function OnboardingStepShell({
   narrow = false,
   notice = null,
   progress = null,
+  scene,
   wide = false,
 }: Readonly<OnboardingStepShellProps>) {
+  useSceneStep(scene);
+
   return (
     <div className={stepPageClassName}>
       <div
@@ -57,7 +63,7 @@ export function OnboardingStepShell({
 
         <Heading
           className={cn(
-            "text-center text-heading-28 text-balance outline-none",
+            "text-center text-heading-28 text-balance text-scene-sky outline-none",
             "sm:text-heading-36 sm:tracking-display",
           )}
           id={stepHeadingId}
@@ -68,7 +74,8 @@ export function OnboardingStepShell({
         </Heading>
         <Text
           className={cn(
-            "mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-fg-soft",
+            "mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-scene-sky",
+            "[&_a]:text-current [&_a]:underline",
             "text-balance max-sm:px-2.5 sm:mt-2.5 sm:mb-8 sm:text-base/6 sm:tracking-snug",
             wide ? "max-w-full" : null,
           )}
@@ -96,10 +103,12 @@ export function OnboardingStepShell({
         )}
 
         {back === undefined ? null : (
-          <Button className="mt-3 sm:mt-4.5" color="neutral" onClick={back.onClick} variant="plain">
-            <ChevronLeftIcon />
-            {back.label}
-          </Button>
+          <div className="mt-3 text-scene-ground sm:mt-4.5">
+            <Button data-below-card="" onClick={back.onClick} variant="scene">
+              <ChevronLeftIcon />
+              {back.label}
+            </Button>
+          </div>
         )}
       </div>
     </div>

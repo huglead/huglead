@@ -12,7 +12,7 @@ import { useOrganizations } from "../../hooks/useOrganizations";
 import { useSessionViewer } from "../../hooks/useSessionUser";
 import { landingRoute } from "../../lib/landing-route";
 import { AccountAvatar } from "../account/AccountAvatar";
-import { siteLinkFocusClassName } from "../layouts/site-nav.constant";
+import { sceneLogoLinkClassName } from "../layouts/site-nav.constant";
 import { LogoLockup } from "../LogoLockup";
 
 export function OnboardingTopBar() {
@@ -45,12 +45,8 @@ export function OnboardingTopBar() {
   return (
     <header className="flex h-16 shrink-0 items-center gap-4 px-4 sm:h-site-header sm:gap-5 sm:px-8">
       <ActionHint className="shrink-0" hint="Huglead home">
-        <Link
-          aria-label="Huglead home"
-          className={cn("flex items-center rounded-chip", siteLinkFocusClassName)}
-          href={routes.home}
-        >
-          <LogoLockup />
+        <Link aria-label="Huglead home" className={sceneLogoLinkClassName} href={routes.home}>
+          <LogoLockup className="text-current" />
         </Link>
       </ActionHint>
 
@@ -59,17 +55,16 @@ export function OnboardingTopBar() {
           className="relative ml-auto flex min-w-0 justify-end sm:-mr-3"
           onClick={(event) => event.stopPropagation()}
         >
-          <ActionHint className="max-w-full min-w-0" hint={open ? null : email}>
+          <ActionHint className="max-w-full min-w-0 text-scene-sky" hint={open ? null : email}>
             <Button
               aria-controls={menuId}
               aria-expanded={open}
               className="max-w-full min-w-0 shrink max-sm:size-8 max-sm:px-0 sm:gap-2 sm:px-3"
-              color="neutral"
               data-popup-open={open ? "" : undefined}
               onClick={() => setOpen((previous) => !previous)}
               ref={triggerRef}
               shape="pill"
-              variant="plain"
+              variant="scene"
             >
               <AccountAvatar
                 className="size-8 sm:hidden"
@@ -79,7 +74,7 @@ export function OnboardingTopBar() {
                 shape="round"
               />
               <span className="min-w-0 truncate font-normal max-sm:sr-only">
-                Logged in as <span className="font-medium text-fg">{email}</span>
+                Logged in as <span className="font-medium">{email}</span>
               </span>
               <ChevronDownIcon className="max-sm:hidden" />
             </Button>

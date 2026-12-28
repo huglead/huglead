@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runWhenIdle } from "../../src/lib/run-when-idle";
+import { runWhenIdle, runWhenLoadedAndIdle } from "../../src/lib/run-when-idle";
 
 const FALLBACK_DELAY_MS = 200;
 
@@ -55,5 +55,53 @@ describe("runWhenIdle", () => {
     vi.advanceTimersByTime(1);
 
     expect({ beforeDelay, afterDelay: ran }).toEqual({ beforeDelay: [], afterDelay: ["second"] });
+  });
+});
+
+describe("runWhenLoadedAndIdle", () => {
+  function openPage(readyState: DocumentReadyState) {
+    const idle = new Set<() => void>();
+    const page = Object.assign(new EventTarget(), {
+      cancelIdleCallback: (callback: () => void) => idle.delete(callback),
+      requestIdleCallback: (callback: () => void) => {
+        idle.add(callback);
+        return callback;
+      },
+    });
+    vi.stubGlobal("window", page);
+    vi.stubGlobal("document", { readyState });
+
+    return {
+      becomeIdle: () => idle.forEach((callback) => callback()),
+      load: () => page.dispatchEvent(new Event("load")),
+    };
+  }
+
+  it("waits for the page's load event first, unless it was cancelled before or after it", () => {
+    const { becomeIdle, load } = openPage("interactive");
+    const ran: string[] = [];
+    runWhenLoadedAndIdle(() => ran.push("kept"));
+    runWhenLoadedAndIdle(() => ran.push("cancelled before load"))();
+    const cancelAfterLoad = runWhenLoadedAndIdle(() => ran.push("cancelled after load"));
+
+    becomeIdle();
+    expect(ran).toEqual([]);
+
+    load();
+    cancelAfterLoad();
+    expect(ran).toEqual([]);
+
+    becomeIdle();
+    expect(ran).toEqual(["kept"]);
+  });
+
+  it("only waits for an idle moment on a page that has loaded", () => {
+    const { becomeIdle } = openPage("complete");
+    const ran: string[] = [];
+    runWhenLoadedAndIdle(() => ran.push("ran"));
+
+    expect(ran).toEqual([]);
+    becomeIdle();
+    expect(ran).toEqual(["ran"]);
   });
 });

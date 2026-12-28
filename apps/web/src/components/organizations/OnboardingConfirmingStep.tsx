@@ -14,6 +14,7 @@ export function OnboardingConfirmingStep({ timedOut }: Readonly<OnboardingConfir
       }
       heading="Confirming your payment…"
       narrow
+      scene="confirming"
     >
       <OnboardingStepLoader label={timedOut ? "Still checking…" : "Checking…"} />
     </OnboardingStepShell>

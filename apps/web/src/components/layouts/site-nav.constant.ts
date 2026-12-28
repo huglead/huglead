@@ -17,3 +17,9 @@ export const SITE_MAIN_ID = "main";
 export const siteLinkFocusClassName = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
 );
+
+export const sceneLogoLinkClassName = cn(
+  "flex items-center rounded-chip text-scene-sky",
+  siteLinkFocusClassName,
+  "focus-visible:outline-current",
+);

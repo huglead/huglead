@@ -134,6 +134,9 @@
   --color-skeleton: light-dark(rgb(28 60 122 / 0.06), rgb(160 190 255 / 0.08));
   --color-skeleton-sheen: light-dark(rgb(255 255 255 / 0.7), rgb(200 218 255 / 0.07));
 
+  --color-scene-ink-dark: #0e1c33;
+  --color-scene-ink-light: #ffffff;
+
   --shadow-panel:
     0 0 0 1px light-dark(rgb(28 60 122 / 0.08), rgb(160 190 255 / 0.1)),
     0 1px 2px light-dark(rgb(28 60 122 / 0.05), rgb(0 0 0 / 0.3)),
@@ -283,6 +286,53 @@
   }
 }
 
+@theme inline {
+  --color-scene-ground: var(--scene-ink-ground);
+  --color-scene-sky: var(--scene-ink-sky);
+}
+
+@property --scene-wash-1 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --scene-wash-2 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --scene-wash-3 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --scene-wash-4 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --scene-wash-5 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --scene-wash-6 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --scene-wash-7 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
 @layer base {
   :root {
     color-scheme: light dark;
@@ -346,6 +396,39 @@
     animation: var(--animate-skeleton-sweep);
     animation-delay: var(--skeleton-delay, 0ms);
   }
+}
+
+@utility skeleton-on-scene {
+  --color-skeleton: color-mix(in srgb, currentColor 18%, transparent);
+  --color-skeleton-sheen: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+@utility scene-inks {
+  --scene-ink-ground: light-dark(var(--scene-ground-light), var(--scene-ground-dark));
+  --scene-ink-sky: light-dark(var(--scene-sky-light), var(--scene-sky-dark));
+}
+
+@utility scene-wash {
+  --scene-wash-1: light-dark(var(--scene-wash-light-1), var(--scene-wash-dark-1));
+  --scene-wash-2: light-dark(var(--scene-wash-light-2), var(--scene-wash-dark-2));
+  --scene-wash-3: light-dark(var(--scene-wash-light-3), var(--scene-wash-dark-3));
+  --scene-wash-4: light-dark(var(--scene-wash-light-4), var(--scene-wash-dark-4));
+  --scene-wash-5: light-dark(var(--scene-wash-light-5), var(--scene-wash-dark-5));
+  --scene-wash-6: light-dark(var(--scene-wash-light-6), var(--scene-wash-dark-6));
+  --scene-wash-7: light-dark(var(--scene-wash-light-7), var(--scene-wash-dark-7));
+  background-image: linear-gradient(
+    var(--scene-wash-1),
+    var(--scene-wash-2),
+    var(--scene-wash-3),
+    var(--scene-wash-4),
+    var(--scene-wash-5),
+    var(--scene-wash-6),
+    var(--scene-wash-7)
+  );
+  transition-duration: 300ms;
+  transition-property:
+    --scene-wash-1, --scene-wash-2, --scene-wash-3, --scene-wash-4, --scene-wash-5, --scene-wash-6,
+    --scene-wash-7;
 }
 
 @utility scrollbar-subtle {

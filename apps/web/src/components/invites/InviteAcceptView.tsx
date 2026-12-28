@@ -58,7 +58,7 @@ export function InviteAcceptView({ invite, sessionUser, token }: Readonly<Invite
   };
 
   return (
-    <InviteShell>
+    <InviteShell step={invite.expired && !invite.alreadyAccepted ? "error" : "auth"}>
       <OrganizationTile
         className="mb-5 size-13 text-heading-20"
         logoUrl={null}

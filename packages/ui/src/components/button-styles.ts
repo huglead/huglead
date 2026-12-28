@@ -11,6 +11,7 @@ export type ButtonVariant =
   | "secondary"
   | "elevated"
   | "inverse"
+  | "scene"
   | "marketing"
   | "marketing-chip"
   | "marketing-flat"
@@ -82,6 +83,13 @@ const whiteStyles = cn(
 );
 const inverseStyles = cn(
   "bg-white text-banner hover:bg-banner-wash focus-visible:outline-accent-fg",
+);
+/** On the scene of the auth pages, where a fill over 4% takes a label under 4.5:1. The ring shows. */
+const sceneStyles = cn(
+  "hover:bg-current/4 hover:inset-ring hover:inset-ring-current/16",
+  "data-popup-open:bg-current/4 data-popup-open:inset-ring data-popup-open:inset-ring-current/16",
+  "active:bg-current/4 active:inset-ring active:inset-ring-current/32",
+  "focus-visible:outline-current",
 );
 const secondaryNeutralStyles = cn(
   "bg-bg-hover text-fg hover:bg-bg-press data-popup-open:bg-bg-press",
@@ -159,6 +167,10 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   "inverse-neutral": inverseStyles,
   "inverse-strong": inverseStyles,
   "inverse-danger": inverseStyles,
+  "scene-primary": sceneStyles,
+  "scene-neutral": sceneStyles,
+  "scene-strong": sceneStyles,
+  "scene-danger": sceneStyles,
   "marketing-primary": marketingStyles,
   "marketing-neutral": cn(marketingWhiteStyles, "shadow-landing-button"),
   "marketing-strong": marketingStyles,

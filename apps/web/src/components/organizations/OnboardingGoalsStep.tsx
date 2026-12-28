@@ -58,6 +58,7 @@ export function OnboardingGoalsStep({
       description="We write a message for each lead. Tell us what problems you solve, what your goal is and how you want to sound."
       heading="What do you want from your leads?"
       progress={progress}
+      scene="goals"
       wide
     >
       <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>
