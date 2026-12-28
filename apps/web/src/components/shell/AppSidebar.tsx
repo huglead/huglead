@@ -5,6 +5,7 @@ import type { OrganizationDto } from "@huglead/shared/dtos";
 import { cn } from "@huglead/ui";
 import type { Ref } from "react";
 import { SidebarAccount } from "./SidebarAccount";
+import { SidebarBetaRow } from "./SidebarBetaRow";
 import { SidebarNav } from "./SidebarNav";
 import { SidebarOrganizationSwitcher } from "./SidebarOrganizationSwitcher";
 import { SidebarUpdateCards } from "./SidebarUpdateCards";
@@ -106,6 +107,8 @@ export function AppSidebar({
             <SidebarUpdateCards cards={updateCards} collapsed={false} />
           </div>
         </div>
+
+        <SidebarBetaRow organizationId={activeOrganization.id} />
 
         <SidebarAccount
           collapsed={false}

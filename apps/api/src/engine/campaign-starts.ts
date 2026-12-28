@@ -4,20 +4,25 @@ import { claimOnce } from "../lib/claims.js";
 import { campaignIdsOf } from "./campaign-product.js";
 import { engineConstants } from "./constants.js";
 import { enqueue } from "./enqueue.js";
+import type { EngineMessageOf } from "./messages.js";
 import { reportFailure } from "./report-failure.js";
 import { needsStart } from "./targeting/was-started.js";
 
 const { againAfterMs, dailyPlaces, oldPlanAfterMs, unchangedForMs } =
   engineConstants.campaignStarts;
 
-export async function sendCampaignStart(
-  campaign: Pick<CampaignProduct, "campaignId" | "id">,
-): Promise<void> {
-  await enqueue({
+type Campaign = Pick<CampaignProduct, "campaignId" | "id">;
+
+export function campaignStartOf(campaign: Campaign): EngineMessageOf<"campaign.start"> {
+  return {
     type: "campaign.start",
     ...campaignIdsOf(campaign),
     startedAt: new Date().toISOString(),
-  });
+  };
+}
+
+export async function sendCampaignStart(campaign: Campaign): Promise<void> {
+  await enqueue(campaignStartOf(campaign));
 }
 
 async function mayStartAgain(campaignId: string): Promise<boolean> {

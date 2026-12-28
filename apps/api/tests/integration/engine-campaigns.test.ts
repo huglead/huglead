@@ -1,5 +1,5 @@
-import type { BuyingEvent, CampaignProduct, Prisma } from "@huglead/db";
-import { httpStatus, time } from "@huglead/shared/constants";
+import type { BuyingEvent, Campaign, CampaignProduct, Prisma } from "@huglead/db";
+import { httpStatus, limits, time } from "@huglead/shared/constants";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -17,6 +17,7 @@ import {
 } from "../helpers/campaign-product.js";
 import { liveSubscriptionsOf, wantedAndLive } from "../helpers/campaign-searches.js";
 import { env, failNextSend, resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
+import { seedLeads } from "../helpers/engine-leads.js";
 import { acmeProfile, answerBrands } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import { newSignal, resetEngine, storedQuery } from "../helpers/engine-source.js";
@@ -27,6 +28,7 @@ import {
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
 import { PaidCalls } from "../helpers/paid-calls.js";
+import { setCreator } from "../helpers/preview.js";
 import { sessionClient } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
@@ -38,6 +40,8 @@ const { mockGetSession } = vi.hoisted(() => {
   return { mockGetSession: vi.fn<() => Promise<unknown>>() };
 });
 
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("beta"));
+
 vi.mock("../../src/lib/auth.js", () => ({
   auth: {
     api: { getSession: async () => ({ headers: new Headers(), response: await mockGetSession() }) },
@@ -47,6 +51,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 
 const { app } = await import("../../src/app.js");
 const { prisma, repositories } = await import("@huglead/db");
+const { cronExpressions, runCron } = await import("../../src/cron.js");
 const { sendCampaignStart, sendOwedCampaignStarts } =
   await import("../../src/engine/campaign-starts.js");
 const { dispatchDueQueries } = await import("../../src/engine/dispatcher.js");
@@ -160,6 +165,14 @@ async function saveCampaign(campaignId: string, changes: CampaignProductUpdate):
   const after = await updateCampaignProduct(before, changes);
   assert.ok(after !== null);
   await sendTargetingChange(before, after);
+}
+
+async function pause(campaignId: string): Promise<Campaign> {
+  return campaignService.pause(organization.organizationId, campaignId);
+}
+
+async function resume(campaignId: string): Promise<Campaign> {
+  return campaignService.resume(organization.organizationId, campaignId);
 }
 
 async function patch(changes: UpdateProductBody): Promise<number> {
@@ -753,11 +766,6 @@ describe("a campaign whose start was lost (integration)", () => {
 });
 
 describe("a paused campaign (integration)", () => {
-  const pause = async (campaignId: string) =>
-    campaignService.pause(organization.organizationId, campaignId);
-  const resume = async (campaignId: string) =>
-    campaignService.resume(organization.organizationId, campaignId);
-
   it("costs nothing, whatever was waiting, and what only it searched for stops", async () => {
     const campaignId = await seedCampaigns();
     const own = await redditSearchFor(campaignId, "unpaid bills");
@@ -925,6 +933,137 @@ describe("campaigns of an organization that gets access again (integration)", ()
     await resumePaidWork(organization.organizationId);
 
     expect(queue.jobs()).toMatchObject([{ type: "campaign.start", campaignId }]);
+  });
+});
+
+describe("campaigns of an account in the beta (integration)", { timeout: time.ONE_MINUTE }, () => {
+  async function seedThird(): Promise<string> {
+    const campaignId = await addSecond({ keywords: ["money owed"], targetTitles: ["Accountant"] });
+    await start(campaignId);
+    await settle();
+
+    return campaignId;
+  }
+
+  async function runCrons(): Promise<void> {
+    await runCron(cronExpressions.everyFiveMinutes);
+    await runCron(cronExpressions.everyMorning);
+    await settle(2 * time.ONE_HOUR);
+  }
+
+  async function useUpLeads(): Promise<void> {
+    const { organizationId } = organization;
+    const accountLimit = limits.MAX_BETA_LEADS_PER_ACCOUNT;
+    await seedLeads(await stored(), accountLimit, "won");
+    const oneMore = await repositories.lead.upsertForPerson({
+      accountLimit,
+      campaignId: productId,
+      organizationId,
+      personKey: randomUUID(),
+      productId,
+      topScore: 80,
+      topSignalId: null,
+    });
+
+    expect(oneMore).toBeNull();
+  }
+
+  async function makeRoomForLeads(): Promise<void> {
+    const { organizationId } = organization;
+    await prisma.lead.deleteMany({ where: { organizationId } });
+    await runCron(cronExpressions.everyFiveMinutes);
+    await settle(2 * time.ONE_HOUR);
+  }
+
+  beforeEach(async () => {
+    const { organizationId, owner } = organization;
+    await prisma.organizationSubscription.delete({ where: { organizationId } });
+    await setCreator(organizationId, owner.id);
+    await repositories.organization.startBeta(organizationId, new Date());
+  });
+
+  it("search, plan and grade below the limit, except a paused one", async () => {
+    const campaignId = await seedCampaigns();
+    const paused = await seedThird();
+    const before = await searchesOf(paused);
+    const [ownOfPaused, ownOfSecond] = [
+      await redditSearchFor(paused, "money owed"),
+      await redditSearchFor(campaignId, "unpaid bills"),
+    ];
+    await pause(paused);
+    await settle(time.ONE_DAY);
+    forgetRuns();
+
+    await save({ description: "Collects money" });
+    await saveCampaign(campaignId, { keywords: ["unpaid bills", "new words"] });
+    await saveCampaign(paused, { keywords: ["money owed", "quiet words"] });
+    await storeSignals(ownOfSecond, [newSignal("found")], new Date());
+    await storeSignals(ownOfPaused, [newSignal("ignored")], new Date());
+    await settle(time.ONE_WEEK);
+    await runCrons();
+
+    await expectSearchesToMatch(productId, campaignId);
+    expect(plannedTitles()).toEqual(new Set(["Bookkeeper", "Studio owner"]));
+    await expect(gradesOf(campaignId)).resolves.toEqual([
+      { externalId: "found", filterReason: null, isGraded: true },
+    ]);
+    await expect(searchesOf(paused)).resolves.toEqual(before);
+    await expect(gradesOf(paused)).resolves.toEqual([]);
+    await expect(storedQuery(ownOfPaused)).resolves.toMatchObject({ status: "stopped" });
+    expect(paid.inputs("search:reddit")).toContain("new words");
+    expect(paid.inputs("search:reddit")).not.toContain("money owed");
+    expect(paid.inputs("search:reddit")).not.toContain("quiet words");
+  });
+
+  it("search and plan nothing at the lead limit, and all but a paused one go on once it lifts", async () => {
+    const campaignId = await seedCampaigns();
+    const paused = await seedThird();
+    const before = await searchesOf(paused);
+    await pause(paused);
+    const unstarted = await addSecond({ targetTitles: ["Controller"] });
+    const own = await redditSearchFor(campaignId, "unpaid bills");
+    await useUpLeads();
+    forgetRuns();
+
+    await start(unstarted);
+    await save({ competitors: [twin], description: "Collects money" });
+    await saveCampaign(campaignId, { keywords: ["unpaid bills", "changed at the limit"] });
+    await storeSignals(own, [newSignal("waiting")], new Date());
+    await settle(time.ONE_WEEK);
+    await runCrons();
+
+    expect(paid.calls).toEqual([]);
+    await expect(searchesOf(unstarted)).resolves.toEqual([]);
+    await expect(storedQuery(own)).resolves.toMatchObject({ status: "stopped" });
+
+    await makeRoomForLeads();
+
+    await expectSearchesToMatch(productId, campaignId, unstarted);
+    expect(plannedTitles()).toEqual(new Set(["Bookkeeper", "Controller", "Studio owner"]));
+    await expect(storedQuery(own)).resolves.toMatchObject({ status: "active" });
+    await expect(gradesOf(campaignId)).resolves.toEqual([
+      { externalId: "waiting", filterReason: null, isGraded: true },
+    ]);
+    await expect(stored(paused)).resolves.toMatchObject({ status: "paused" });
+    await expect(searchesOf(paused)).resolves.toEqual(before);
+  });
+
+  it("follow the edits of a first campaign that was resumed at the lead limit, once it lifts", async () => {
+    await seedCampaigns();
+    await settle(time.ONE_DAY);
+    await pause(productId);
+    await saveCampaign(productId, { keywords: ["edited"], targetTitles: ["Agency owner"] });
+    await useUpLeads();
+    forgetRuns();
+
+    await resume(productId);
+    await settle();
+    expect(paid.calls).toEqual([]);
+
+    await makeRoomForLeads();
+
+    await expectSearchesToMatch(productId);
+    expect(plannedTitles()).toEqual(new Set(["Agency owner"]));
   });
 });
 

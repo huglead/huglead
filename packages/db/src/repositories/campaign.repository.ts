@@ -9,7 +9,7 @@ import type { Campaign as CampaignRow } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { decodeJsonColumn, decodeSentLists, decodeStringList } from "../d1-columns.js";
-import { payingOrganization } from "./live-subscriber.js";
+import { payingSearchingOrganization } from "./live-subscriber.js";
 import { columnsOfCampaign, type Product, toProduct } from "./product.repository.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
 
@@ -277,7 +277,11 @@ export class CampaignRepository {
       include: withProduct,
       where: {
         ...where,
-        product: { ...ofProduct, organization: payingOrganization, status: ProductStatus.ready },
+        product: {
+          ...ofProduct,
+          organization: payingSearchingOrganization,
+          status: ProductStatus.ready,
+        },
         status: CampaignStatus.active,
       },
     });

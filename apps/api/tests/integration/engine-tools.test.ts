@@ -1,7 +1,7 @@
 import type { LeadStatus, ProductStatus } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { profileConstants } from "../../src/engine/profile/constants.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import type { ToolOrganization } from "../../src/engine/tools/define-tool.js";
@@ -10,6 +10,8 @@ import { manageBilling } from "../../src/engine/tools/manage-billing.tool.js";
 import { env } from "../../src/env.js";
 import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { phraseQuery } from "../helpers/engine-source.js";
+
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
 
 const { prisma } = await import("@huglead/db");
 

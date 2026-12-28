@@ -11,6 +11,7 @@ import {
   replaceRejectedSearches,
   restartClocks,
 } from "./engine/replace-searches.js";
+import { resumeStoppedSearches } from "./engine/resume-searches.js";
 import { releaseOverdueGrades } from "./engine/signals.js";
 import { sendStuckLeads } from "./engine/stuck-leads.js";
 import { reportError, withErrorScope } from "./lib/error-reporting.js";
@@ -47,6 +48,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "engine-paid-onboardings",
       run: () => finishPaidOnboardings(),
+    },
+    {
+      name: "engine-lead-limit",
+      run: () => resumeStoppedSearches(),
     },
     {
       name: "engine-campaign-starts",

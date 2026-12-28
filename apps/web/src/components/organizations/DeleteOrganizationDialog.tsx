@@ -1,5 +1,6 @@
 "use client";
 
+import { launchStage } from "@huglead/shared/constants";
 import type { ButtonStatus } from "@huglead/ui";
 import { DeleteConfirmDialog } from "../DeleteConfirmDialog";
 
@@ -21,8 +22,10 @@ export function DeleteOrganizationDialog({
       description={
         <>
           Every member loses access to{" "}
-          <span className="font-medium wrap-anywhere text-fg">{organizationName}</span>, all its
-          searches stop, and any subscription is canceled at once.
+          <span className="font-medium wrap-anywhere text-fg">{organizationName}</span>,{" "}
+          {launchStage === "beta"
+            ? "and all its searches stop."
+            : "all its searches stop, and any subscription is canceled at once."}
         </>
       }
       entityLabel="organization"

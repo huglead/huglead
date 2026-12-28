@@ -18,6 +18,8 @@ export const queryKeys = {
     ["organizations", organizationId, "leads", "list"] as const,
   leadPreview: (organizationId: string) =>
     ["organizations", organizationId, "leads", "list", "preview"] as const,
+  leadUsage: (organizationId: string) =>
+    ["organizations", organizationId, "leads", "usage"] as const,
   leadsWaiting: (organizationId: string) =>
     ["organizations", organizationId, "leads", "waiting"] as const,
   messagePreview: (

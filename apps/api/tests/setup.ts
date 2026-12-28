@@ -11,6 +11,7 @@ process.env.PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = "";
 process.env.PADDLE_TEAM_PLAN_PRODUCT_ID = "";
 process.env.APIFY_TOKEN = "";
 process.env.CONTEXT_DEV_API_KEY = "";
+process.env.LICENSE_KEY = "";
 process.env.OPENROUTER_API_KEY = "";
 process.env.SOCIALDATA_API_KEY = "";
 process.env.TREG_TOKEN = "";

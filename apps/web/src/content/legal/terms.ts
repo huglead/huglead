@@ -1,7 +1,46 @@
-import { emails, routes } from "@huglead/shared/constants";
+import { emails, launchStage, limits, routes } from "@huglead/shared/constants";
 import { PLAN_MONTHLY_PRICE } from "../plan-price";
 
-export const TERMS_CONTENT = `Huglead is operated and sold by Aaron Delasy, an individual based in Ukraine ("we", "us"). These terms are an agreement between you and Aaron Delasy. You accept them when you create an account or use the service.
+const stageTexts = {
+  beta: {
+    cost: `## 6. The beta
+
+Huglead is in beta and free to use. Each account can find up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads, counted over all its organizations and including leads that are hidden, rejected or in a deleted organization. After that Huglead stops looking for new leads. The ones you have stay in your account.
+
+We may change or end the beta. We never charge you for using it.
+
+## 7. Refunds
+
+There is nothing to refund, because the beta is free.`,
+    lastUpdated: "December 28, 2026",
+    pageDescription:
+      "What Huglead does, what the free beta includes, and what you are responsible for.",
+    role: "operated",
+  },
+  paid: {
+    cost: `## 6. Price and payment
+
+Huglead costs ${PLAN_MONTHLY_PRICE}, charged in advance every month until you cancel. Tax may be added at checkout.
+
+Paddle is our reseller and the merchant of record. It sells you the subscription, takes the payment, handles tax and sends the invoice. Aaron Delasy provides Huglead to you under these terms.
+
+You can cancel in billing at any time. Cancelling takes effect at the end of the month you have paid for.
+
+We announce a price change by email at least 30 days ahead.
+
+## 7. Refunds
+
+The [refund policy](${routes.refunds}) says when you get your money back and how to ask.`,
+    lastUpdated: "December 24, 2026",
+    pageDescription:
+      "What Huglead does, what it costs, how to cancel, and what you are responsible for.",
+    role: "operated and sold",
+  },
+};
+
+const { cost, lastUpdated, pageDescription, role } = stageTexts[launchStage];
+
+export const TERMS_CONTENT = `Huglead is ${role} by Aaron Delasy, an individual based in Ukraine ("we", "us"). These terms are an agreement between you and Aaron Delasy. You accept them when you create an account or use the service.
 
 ## 1. What Huglead does
 
@@ -28,19 +67,7 @@ You may not:
 - use Huglead in a way that breaks another service's rules;
 - try to break or overload the service.
 
-## 6. Price and payment
-
-Huglead costs ${PLAN_MONTHLY_PRICE}, charged in advance every month until you cancel. Tax may be added at checkout.
-
-Paddle is our reseller and the merchant of record. It sells you the subscription, takes the payment, handles tax and sends the invoice. Aaron Delasy provides Huglead to you under these terms.
-
-You can cancel in billing at any time. Cancelling takes effect at the end of the month you have paid for.
-
-We announce a price change by email at least 30 days ahead.
-
-## 7. Refunds
-
-The [refund policy](${routes.refunds}) says when you get your money back and how to ask.
+${cost}
 
 ## 8. Ending your account
 
@@ -65,6 +92,5 @@ Write to Aaron Delasy at ${emails.legal}.
 
 export const TERMS_TITLE = "Huglead Terms of Service";
 export const TERMS_PAGE_TITLE = "Terms of Service · Huglead";
-export const TERMS_PAGE_DESCRIPTION =
-  "What Huglead does, what it costs, how to cancel, and what you are responsible for.";
-export const TERMS_LAST_UPDATED = "December 24, 2026";
+export const TERMS_PAGE_DESCRIPTION = pageDescription;
+export const TERMS_LAST_UPDATED = lastUpdated;

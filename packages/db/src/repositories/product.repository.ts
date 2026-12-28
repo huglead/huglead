@@ -8,7 +8,7 @@ import {
   decodeSentLists,
   decodeStringList,
 } from "../d1-columns.js";
-import { payingOrganization } from "./live-subscriber.js";
+import { payingSearchingOrganization } from "./live-subscriber.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
 
 export const columnsOfCampaign = {
@@ -229,7 +229,7 @@ export class ProductRepository {
     const rows = await tx.product.findMany({
       omit: columnsOfCampaign,
       where: {
-        organization: payingOrganization,
+        organization: payingSearchingOrganization,
         OR: [
           { status: "building", updatedAt: { lt: untouchedSince } },
           {

@@ -1,5 +1,6 @@
 import { Prisma, prisma, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOldSignals, finishRemovals } from "../../src/engine/cleanup.js";
 import { engineConstants } from "../../src/engine/constants.js";
@@ -79,7 +80,8 @@ describe("the daily cleanup on D1 (integration)", () => {
       const person = await prisma.person.create({
         data: { profileUrl: "https://forum.example/user/ada", createdAt: OLD },
       });
-      const { lead } = await repositories.lead.upsertForPerson({
+      const upserted = await repositories.lead.upsertForPerson({
+        accountLimit: null,
         personKey: person.profileUrl,
         campaignId: finder.campaignId,
         productId: finder.id,
@@ -87,6 +89,8 @@ describe("the daily cleanup on D1 (integration)", () => {
         topScore: 90,
         topSignalId: "lead-1",
       });
+      assert.ok(upserted !== null);
+      const { lead } = upserted;
       await seedGrade(finder, "lead-1", { gradedAt: OLD, leadId: lead.id, score: 90 });
       await seedGrade(other, "lead-1", { gradedAt: OLD, score: 10 });
       await seedGrade(other, "young-1", { gradedAt: YOUNG, score: 10 });

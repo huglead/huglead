@@ -92,7 +92,12 @@ describe("two jobs at once on D1", () => {
           });
           await twiceAtOnce(async () => {
             for (const lead of found) {
-              await leads.upsertForPerson({ ...OWNER, ...lead, topSignalId: "s_1" });
+              await leads.upsertForPerson({
+                ...OWNER,
+                ...lead,
+                accountLimit: null,
+                topSignalId: "s_1",
+              });
             }
           });
 

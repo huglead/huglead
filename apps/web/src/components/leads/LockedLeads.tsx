@@ -1,6 +1,6 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import { redirect } from "next/navigation";
@@ -49,7 +49,11 @@ export function LockedLeads({ organization }: Readonly<LockedLeadsProps>) {
   return (
     <AccessLockedNotice
       heading={lockedHeading(count)}
-      reason="Subscribe to open them and see what to write."
+      reason={
+        launchStage === "beta"
+          ? "Finish the setup to open them and see what to write."
+          : "Subscribe to open them and see what to write."
+      }
     >
       <Button className="mt-5" href={routes.onboardingOrganization(id)}>
         Finish setup

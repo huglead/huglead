@@ -108,7 +108,7 @@ async function expectAnotherRefused(
 
   for (const part of [
     "nothing was added",
-    "own organization with its own subscription",
+    "Each product needs its own organization",
     routes.onboardingNewOrganization,
     ...names.map((name) => `"${name}"`),
   ]) {

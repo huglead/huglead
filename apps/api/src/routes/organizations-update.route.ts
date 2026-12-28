@@ -4,7 +4,6 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import {
   ErrorResponseSchema,
   OrganizationResponseSchema,
-  toOrganizationDto,
   type OrganizationDto,
 } from "@huglead/shared/dtos";
 import {
@@ -15,11 +14,11 @@ import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requireOrganizationAdminOf } from "../middlewares/organization.middleware.js";
-import { organizationPlanService, organizationService } from "../services/index.js";
+import { organizationService } from "../services/index.js";
 import {
   OrganizationIdParamsSchema,
-  organizationLogoUrl,
   organizationNotFoundResponse,
+  toViewerOrganizationDto,
 } from "./organization-route-common.js";
 
 export const organizationsUpdateRoute = createRoute({
@@ -59,18 +58,14 @@ export async function updateOrganization(
   organizationId: string,
   body: UpdateOrganizationBody,
 ): Promise<OrganizationDto> {
-  const { viewerRole } = await requireOrganizationAdminOf(organizationId, userId);
+  const { access, viewerRole } = await requireOrganizationAdminOf(organizationId, userId);
   const organization = await organizationService.update(organizationId, body);
-  const { accessState, status } = await organizationPlanService.getPlanView(organizationId);
-  const onboardingRequired = viewerRole === "owner" && status === null;
 
-  return toOrganizationDto(
-    organization,
-    viewerRole,
-    accessState,
-    onboardingRequired,
-    organizationLogoUrl(organization),
-  );
+  return toViewerOrganizationDto({
+    ...organization,
+    members: [{ role: viewerRole }],
+    subscription: access.subscription,
+  });
 }
 
 export const organizationsUpdateHandler: RouteHandler<

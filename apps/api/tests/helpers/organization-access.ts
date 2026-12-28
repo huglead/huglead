@@ -11,7 +11,11 @@ export async function actualOrganizationPlanService(): Promise<OrganizationPlanS
 }
 
 export function paidOrganizationAccess(organizationId: string): OrganizationAccessProjection {
-  return { id: organizationId, subscription: { plan: "organization", status: "active" } };
+  return {
+    id: organizationId,
+    betaStartedAt: null,
+    subscription: { plan: "organization", status: "active" },
+  };
 }
 
 export function lapsedOrganizationAccess(organizationId: string): OrganizationAccessProjection {

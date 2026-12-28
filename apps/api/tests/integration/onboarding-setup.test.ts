@@ -50,6 +50,8 @@ const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => 
   };
 });
 
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
+
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
   reportError: mockReportError,

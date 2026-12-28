@@ -1,6 +1,6 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { Button } from "@huglead/ui";
 import { useOrganizations } from "../../hooks/useOrganizations";
 
@@ -8,7 +8,8 @@ export function UnpaidOrganizationLinks() {
   const { data: organizations } = useOrganizations();
   const unpaid =
     organizations?.filter(
-      ({ onboardingRequired, viewerRole }) => onboardingRequired && viewerRole === "owner",
+      ({ onboardingRequired, viewerRole }) =>
+        viewerRole === "owner" && (launchStage === "beta" || onboardingRequired),
     ) ?? [];
 
   return (

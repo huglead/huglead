@@ -19,6 +19,7 @@ import { continueCampaign } from "../continue-campaign.js";
 import { enqueue, enqueueAll } from "../enqueue.js";
 import { profileConstants } from "../profile/constants.js";
 import { reportFailure } from "../report-failure.js";
+import { sendMissedStart } from "../targeting/missed-changes.js";
 import { rememberFollowed, settleWaitingChanges } from "../targeting/settle-targeting.js";
 import { previewConstants } from "./constants.js";
 import {
@@ -109,7 +110,7 @@ async function continueCampaigns(product: CampaignProduct): Promise<void> {
   try {
     await enqueueWaitingLeads(product.id);
 
-    if (product.rows.campaign.status === "active") {
+    if (product.rows.campaign.status === "active" && !(await sendMissedStart(product))) {
       await continueCampaign(product, async () => settleWaitingChanges(campaignIdsOf(product)));
     }
 

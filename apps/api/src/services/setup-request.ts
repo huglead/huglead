@@ -13,7 +13,10 @@ import type { VendorSecret } from "../engine/sources/registry.js";
 import { VendorError } from "../engine/vendor-error.js";
 import { runInBackground } from "../lib/background.js";
 import { reportError } from "../lib/error-reporting.js";
-import { organizationPlanService } from "./organization-plan.service.js";
+import {
+  organizationNeedsOnboarding,
+  organizationPlanService,
+} from "./organization-plan.service.js";
 import { isOrganizationAdmin, isOrganizationOwner } from "./organization.service.js";
 
 export interface SetupRequest {
@@ -54,7 +57,7 @@ export async function findSetup({
     return null;
   }
 
-  if (access.subscription === null) {
+  if (organizationNeedsOnboarding(access)) {
     const { countedSince: since, unansweredSetupMs } = previewConstants;
     const unansweredSince = new Date(Date.now() - unansweredSetupMs);
 

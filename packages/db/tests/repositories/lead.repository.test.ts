@@ -35,6 +35,7 @@ const OWNER = { campaignId: "p_1", organizationId: "t_1", productId: "p_1" };
 const LONG_AGO = new Date("2026-01-01T00:00:00.000Z");
 const FOUND = {
   ...OWNER,
+  accountLimit: null,
   personKey: ADA,
   topScore: 75,
   topSignalId: "s_1",
@@ -139,7 +140,7 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     });
     const weaker = await leads().upsertForPerson({ ...FOUND, topScore: 89 });
 
-    expect(results.map(({ created }) => created).toSorted()).toEqual([false, true]);
+    expect(results.map((result) => result?.created).toSorted()).toEqual([false, true]);
     expect(elsewhere).toMatchObject({ created: true, lead: { topScore: 75, topSignalId: "s_1" } });
     expect(weaker).toMatchObject({
       created: false,
@@ -154,11 +155,14 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     });
     await seedOwnLead("l_before", { campaignId: null });
 
-    const { lead } = await leads().upsertForPerson({ ...FOUND, campaignId: "c_2" });
+    const found = await leads().upsertForPerson({ ...FOUND, campaignId: "c_2" });
     const again = await leads().upsertForPerson({ ...FOUND, topScore: 90 });
 
-    expect(lead).toMatchObject({ campaignId: "c_2", productId: "p_1" });
-    expect(again).toMatchObject({ created: false, lead: { id: lead.id, campaignId: "c_2" } });
+    expect(found).toMatchObject({ created: true, lead: { campaignId: "c_2", productId: "p_1" } });
+    expect(again).toMatchObject({
+      created: false,
+      lead: { id: found?.lead.id, campaignId: "c_2" },
+    });
     await expect(leads().findById("l_before")).resolves.toMatchObject({ campaignId: "p_1" });
   });
 
@@ -174,13 +178,9 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     } as const;
     await seedOwnLead("l_1", { ...worked, topScore: 75 });
 
-    const { lead } = await leads().upsertForPerson({
-      ...FOUND,
-      topScore: 76,
-      topSignalId: "s_2",
-    });
-
-    expect(lead).toMatchObject({ ...worked, id: "l_1", topScore: 76 });
+    await expect(
+      leads().upsertForPerson({ ...FOUND, topScore: 76, topSignalId: "s_2" }),
+    ).resolves.toMatchObject({ lead: { ...worked, id: "l_1", topScore: 76 } });
   });
 
   it("moves a hidden lead to a better signal and keeps it hidden", async () => {
@@ -193,14 +193,9 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     });
 
     await leads().upsertForPerson({ ...FOUND, topScore: 90, topSignalId: "s_2" });
-    const { lead } = await leads().upsertForPerson({ ...FOUND, topScore: 89 });
 
-    expect(lead).toMatchObject({
-      ...hidden,
-      id: "l_1",
-      keysAt: null,
-      topScore: 90,
-      topSignalId: "s_2",
+    await expect(leads().upsertForPerson({ ...FOUND, topScore: 89 })).resolves.toMatchObject({
+      lead: { ...hidden, id: "l_1", keysAt: null, topScore: 90, topSignalId: "s_2" },
     });
   });
 });

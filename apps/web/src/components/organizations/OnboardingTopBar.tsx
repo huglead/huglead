@@ -12,7 +12,7 @@ import { useOrganizations } from "../../hooks/useOrganizations";
 import { useSessionViewer } from "../../hooks/useSessionUser";
 import { landingRoute } from "../../lib/landing-route";
 import { AccountAvatar } from "../account/AccountAvatar";
-import { siteLinkFocusClassName } from "../layouts/site-nav.constant";
+import { HOME_LINK_LABEL, siteLinkFocusClassName } from "../layouts/site-nav.constant";
 import { LogoLockup } from "../LogoLockup";
 
 export function OnboardingTopBar() {
@@ -46,7 +46,7 @@ export function OnboardingTopBar() {
     <header className="flex h-16 shrink-0 items-center gap-4 px-4 sm:h-site-header sm:gap-5 sm:px-8">
       <ActionHint className="shrink-0" hint="Huglead home">
         <Link
-          aria-label="Huglead home"
+          aria-label={HOME_LINK_LABEL}
           className={cn("flex items-center rounded-chip", siteLinkFocusClassName)}
           href={routes.home}
         >

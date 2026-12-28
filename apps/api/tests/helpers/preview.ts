@@ -18,17 +18,13 @@ export const previewTimes = {
   searched: () => endWhenStartedAgo(searchMs),
 };
 
-export async function seedUnpaid(
+export async function seedProductOf(
+  organizationId: string,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-  organization: Partial<Prisma.OrganizationUncheckedCreateInput> = {},
 ): Promise<CampaignProduct> {
-  const key = randomUUID();
-  const { id: organizationId } = await prisma.organization.create({
-    data: { name: "Unpaid", slug: `${ORGANIZATION_SLUG_PREFIX}${key}`, ...organization },
-  });
   return createProduct({
     organizationId,
-    url: `https://${key}.example`,
+    url: `https://${randomUUID()}.example`,
     name: "Acme",
     offer: "Reminds late payers",
     icp: "Owners of small design studios",
@@ -38,6 +34,18 @@ export async function seedUnpaid(
     exclusions: [],
     ...data,
   });
+}
+
+export async function seedUnpaid(
+  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
+  organization: Partial<Prisma.OrganizationUncheckedCreateInput> = {},
+): Promise<CampaignProduct> {
+  const slug = `${ORGANIZATION_SLUG_PREFIX}${randomUUID()}`;
+  const { id } = await prisma.organization.create({
+    data: { name: "Unpaid", slug, ...organization },
+  });
+
+  return seedProductOf(id, data);
 }
 
 export async function subscribePaying(
@@ -60,6 +68,12 @@ export async function seedStarter(email: string): Promise<PreviewStart["user"]> 
   });
 
   return { email, emailVerified: true, id };
+}
+
+export async function setCreator(organizationId: string, userId: string): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "organization" SET "createdByUserId" = ${userId} WHERE "id" = ${organizationId}
+  `;
 }
 
 export async function seedOwned(

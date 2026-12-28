@@ -1,7 +1,8 @@
+import type { OrganizationDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
-import { openPageGroups } from "../../src/lib/organization-pages";
+import { restartInStage, type Stage } from "../support/launch-stage";
 
-type Viewer = Parameters<typeof openPageGroups>[0];
+type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole">;
 type Group = [label: string, pages: string[]];
 
 const paidOwner: Viewer = {
@@ -36,16 +37,29 @@ const EVERYTHING: Group[] = [
   PROSPECTING,
   ["Organization", ["Organization settings", "Members", "Billing"]],
 ];
+const WITHOUT_BILLING: Group[] = [
+  HOME,
+  PROSPECTING,
+  ["Organization", ["Organization settings", "Members"]],
+];
+
+async function groupsAt(launchStage: Stage, viewer: Viewer) {
+  restartInStage(launchStage);
+  const { openPageGroups } = await import("../../src/lib/organization-pages");
+
+  return openPageGroups(viewer);
+}
+
+async function labelsAt(launchStage: Stage, viewer: Viewer): Promise<Group[]> {
+  const groups = await groupsAt(launchStage, viewer);
+  return groups.map(({ label, pages }) => [label, pages.map((page) => page.label)]);
+}
 
 describe("openPageGroups", () => {
   it.each<[string, Viewer, Group[]]>([
     ["everything for the owner", paidOwner, EVERYTHING],
     ["everything for an admin", admin, EVERYTHING],
-    [
-      "everything but billing for a member",
-      member,
-      [HOME, PROSPECTING, ["Organization", ["Organization settings", "Members"]]],
-    ],
+    ["everything but billing for a member", member, WITHOUT_BILLING],
     ["everything for the owner after the plan ended", { ...paidOwner, ...ended }, EVERYTHING],
     [
       "the leads, Connect and the organization itself for the owner before the first payment",
@@ -56,17 +70,20 @@ describe("openPageGroups", () => {
     ["Connect for a member after the plan ended", { ...member, ...ended }, [["Home", ["Connect"]]]],
     ["Connect for an admin before the payment", { ...admin, ...unpaid }, [["Home", ["Connect"]]]],
     ["Connect for a member before the payment", { ...member, ...unpaid }, [["Home", ["Connect"]]]],
-  ])("lists %s", (_viewer, viewer, groups) => {
-    expect(
-      openPageGroups(viewer).map(({ label, pages }) => [label, pages.map((page) => page.label)]),
-    ).toEqual(groups);
+  ])("lists %s", async (_viewer, viewer, groups) => {
+    await expect(labelsAt("paid", viewer)).resolves.toEqual(groups);
   });
 
-  it("gives every page its own address", () => {
+  it("lists everything but billing for everybody during the beta", async () => {
+    for (const viewer of [paidOwner, admin, member]) {
+      await expect(labelsAt("beta", viewer)).resolves.toEqual(WITHOUT_BILLING);
+    }
+  });
+
+  it("gives every page its own address", async () => {
+    const groups = await groupsAt("paid", paidOwner);
     const hrefs = Object.fromEntries(
-      openPageGroups(paidOwner).flatMap(({ pages }) =>
-        pages.map(({ href, label }) => [label, href("acme")]),
-      ),
+      groups.flatMap(({ pages }) => pages.map(({ href, label }) => [label, href("acme")])),
     );
 
     expect(hrefs).toEqual({

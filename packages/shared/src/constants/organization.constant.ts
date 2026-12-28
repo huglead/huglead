@@ -28,6 +28,7 @@ export const reservedOrganizationSlugs: ReadonlySet<string> = new Set([
   "feedback",
   "forgot-password",
   "help",
+  "home-old",
   "invite",
   "join",
   "learn",

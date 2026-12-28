@@ -1,8 +1,10 @@
 import { type LeadStatus, type Product, repositories } from "@huglead/db";
 import type { SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
+import { planNames } from "../../constants/plan-names.constant.js";
 import { organizationPlanService } from "../../services/index.js";
 import { findFirstCampaignProduct } from "../campaign-product.js";
+import { leadLimitStepOf, type LimitedLeadUsage, limitedLeadUsageOf } from "../lead-limit.js";
 import { leadsFound } from "../leads-found.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
 import { askWithReason, SETUP_DELAYED_STEP } from "../profile/organization-product.js";
@@ -10,21 +12,42 @@ import { areFirstSearchesRunning } from "../profile/searches.js";
 import { defineTool } from "./define-tool.js";
 import { describeFewLeads } from "./few-leads.js";
 
+const LOOKING_UP =
+  "Tell the founder that people were found and are being looked up, and call list_leads in a minute.";
+
 interface Standing {
   issue: SetupIssue | null;
+  limitStep: string | null;
   leads: Record<LeadStatus, number>;
   product: Product | null;
   searching: boolean;
   organizationId: string;
 }
 
+function readyStep(leads: Standing["leads"]): string {
+  return `Call list_leads and show the founder the leads that are ready: ${String(leads.ready)}.`;
+}
+
+function stepAtLimit(leads: Standing["leads"], limitStep: string): string {
+  if (leads.ready > 0) {
+    return `${readyStep(leads)} ${limitStep}`;
+  }
+
+  return leads.new > 0 ? `${LOOKING_UP} ${limitStep}` : limitStep;
+}
+
 async function nextStepFor({
   issue,
   leads,
+  limitStep,
   product,
   searching,
   organizationId,
 }: Standing): Promise<string> {
+  if (limitStep !== null) {
+    return stepAtLimit(leads, limitStep);
+  }
+
   if (product === null) {
     return "Ask the founder for the address of their website, then call set_product with it.";
   }
@@ -34,7 +57,7 @@ async function nextStepFor({
   }
 
   if (leads.ready > 0) {
-    const step = `Call list_leads and show the founder the leads that are ready: ${String(leads.ready)}.`;
+    const step = readyStep(leads);
     return issue === "delayed" ? `${step} ${SETUP_DELAYED_STEP}` : step;
   }
 
@@ -51,7 +74,7 @@ async function nextStepFor({
   }
 
   if (leads.new > 0) {
-    return "Tell the founder that people were found and are being looked up, and call list_leads in a minute.";
+    return LOOKING_UP;
   }
 
   if (searching) {
@@ -65,6 +88,10 @@ async function nextStepFor({
   return "Tell the founder that nothing is waiting right now, and call get_started again tomorrow.";
 }
 
+export function describeLeadUsage(usage: LimitedLeadUsage | null) {
+  return usage === null ? {} : { leads_found: usage.found, lead_limit: usage.limit };
+}
+
 export const getStartedInput = z.object({});
 
 export const getStarted = defineTool({
@@ -76,17 +103,18 @@ export const getStarted = defineTool({
   input: getStartedInput,
   hints: { readOnly: true, destructive: false },
   handler: async ({ organizationId, role }) => {
-    const [product, leads, searching] = await Promise.all([
+    const [product, leads, searching, usage] = await Promise.all([
       findFirstCampaignProduct(organizationId),
       repositories.lead.countByStatus(organizationId),
       areFirstSearchesRunning(organizationId),
+      limitedLeadUsageOf(organizationId),
       organizationPlanService.assertOrganizationAccessible(organizationId),
     ]);
 
     const issue = product === null ? null : await setupIssueOf(product);
 
     return {
-      plan: "active",
+      plan: planNames.withAccess,
       role,
       products:
         product === null
@@ -100,7 +128,15 @@ export const getStarted = defineTool({
               },
             ],
       leads_ready: leads.ready,
-      next_step: await nextStepFor({ issue, leads, product, searching, organizationId }),
+      ...describeLeadUsage(usage),
+      next_step: await nextStepFor({
+        issue,
+        leads,
+        limitStep: leadLimitStepOf(usage),
+        product,
+        searching,
+        organizationId,
+      }),
     };
   },
 });

@@ -45,6 +45,11 @@ const UNDECIDED = {
   updatedAt: "2026-03-04T05:06:07.000+00:00",
 };
 
+const STOPPED_BETA = {
+  betaStartedAt: "2026-01-02T03:04:05.000+00:00",
+  leadLimitReachedAt: "2026-02-03T04:05:06.000+00:00",
+};
+
 const SEARCHES_EACH = 3;
 
 let db: DatabaseSync;
@@ -101,7 +106,7 @@ describe("the campaign migration", () => {
     const { earlier, migration } = split();
     applyMigrations(db, earlier);
     const schema = readSchema(db);
-    seedGraph(db, schema, "paused", { product: PAUSED });
+    seedGraph(db, schema, "paused", { organization: STOPPED_BETA, product: PAUSED });
     seedGraph(db, schema, "undecided", { product: UNDECIDED });
     addMoreOf("signal_query", ["id", "fingerprint"]);
     addMoreOf("signal", ["id", "externalId"]);
@@ -116,6 +121,10 @@ describe("the campaign migration", () => {
     const { campaign, ...after } = Object.fromEntries(readRows());
 
     expect(products).toHaveLength(2);
+    expect(after.organization).toMatchObject([
+      STOPPED_BETA,
+      { betaStartedAt: null, leadLimitReachedAt: null },
+    ]);
     expect(before.get("lead_event")).toHaveLength(2 * SEARCHES_EACH);
     expect(after).toEqual(
       Object.fromEntries(

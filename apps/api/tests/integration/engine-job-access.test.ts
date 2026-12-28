@@ -5,10 +5,10 @@ import {
   type CampaignProduct,
   type SignalQuery,
 } from "@huglead/db";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
-import type { EngineMessage, EngineMessageType } from "../../src/engine/messages.js";
+import type { EngineMessage } from "../../src/engine/messages.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import {
   currentUnpaidRun,
@@ -16,10 +16,10 @@ import {
   type UnpaidRun,
 } from "../../src/engine/preview/unpaid-run.js";
 import { subscribeProduct, type SubscribeInput } from "../../src/engine/subscriptions.js";
-import { targetingOf } from "../../src/engine/targeting/targeting-change.js";
 import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
+import { deliverEach, jobsOf, type JobsRun } from "../helpers/engine-jobs.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import {
   memorySource,
@@ -30,10 +30,10 @@ import {
 } from "../helpers/engine-source.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
 
-type Ran = Partial<Record<EngineMessageType, UnpaidRun["kind"] | "paid">>;
+await vi.hoisted(async () => (await import("../helpers/launch-stage.js")).restartInStage("paid"));
 
 const { sources } = memorySource();
-const PAID: Ran = {
+const PAID: JobsRun = {
   "accounts.sync": "paid",
   "campaign.start": "paid",
   "company.brand": "paid",
@@ -53,7 +53,7 @@ const PAID: Ran = {
   "targeting.apply": "paid",
   "targeting.settle": "paid",
 };
-const NOTHING: Ran = { "digest.send": "paid", "targeting.settle": "paid" };
+const NOTHING: JobsRun = { "digest.send": "paid", "targeting.settle": "paid" };
 
 function paidSearch(product: CampaignProduct, type: SignalQuery["spec"]["type"]): SubscribeInput {
   const { id: productId } = product;
@@ -86,81 +86,6 @@ function paidSearch(product: CampaignProduct, type: SignalQuery["spec"]["type"])
       };
 }
 
-async function deliverEach(messages: readonly EngineMessage[]): Promise<Ran> {
-  const ran: Ran = {};
-  const load = async () => async (message: EngineMessage) => {
-    ran[message.type] = currentUnpaidRun()?.kind ?? "paid";
-  };
-
-  await consumeEngineBatch(batchOf(...messages.map((job) => delivery(job.type, job))), {
-    "accounts.sync": load,
-    "campaign.start": load,
-    "company.brand": load,
-    "lead.contact": load,
-    "customer.write": load,
-    "digest.send": load,
-    "events.plan": load,
-    "lead.draft": load,
-    "lead.enrich": load,
-    "profile.build": load,
-    "query.collect": load,
-    "query.poll": load,
-    "rejection.changed": load,
-    "searches.extend": load,
-    "searches.replan": load,
-    "signals.grade": load,
-    "targeting.apply": load,
-    "targeting.settle": load,
-  });
-
-  return ran;
-}
-
-async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]> {
-  const { campaignId, id: productId, organizationId } = product;
-  const { query } = await subscribeProduct(phraseQuery(product, `rival ${campaignId}`), new Date());
-  const { id: leadId } = await seedLead(product, { grade: { queryId: query.id } });
-  const changedAt = product.updatedAt.toISOString();
-  sentJobs.length = 0;
-
-  return [
-    { type: "profile.build", productId },
-    { type: "customer.write", productId, startedAt: changedAt },
-    { type: "campaign.start", productId, campaignId, startedAt: changedAt },
-    { type: "searches.extend", productId, campaignId, round: 2, queryIds: [query.id] },
-    { type: "searches.replan", productId, campaignId, changedAt },
-    { type: "events.plan", productId, campaignId },
-    { type: "accounts.sync", productId },
-    {
-      type: "targeting.apply",
-      productId,
-      campaignId,
-      changedAt,
-      haveTargetsChanged: true,
-      addedCompetitors: [],
-      addedKeywords: [],
-      removedCompetitors: [],
-      removedKeywords: [],
-    },
-    {
-      type: "targeting.settle",
-      productId,
-      campaignId,
-      startedAt: changedAt,
-      before: targetingOf(product),
-    },
-    { type: "query.poll", queryId: query.id },
-    { type: "query.collect", queryId: query.id, externalRunId: "run-1" },
-    { type: "signals.grade", productId, campaignId, signalIds: ["signal-1"] },
-    { type: "lead.enrich", leadId },
-    { type: "lead.draft", leadId },
-    { type: "lead.contact", leadId },
-    { type: "company.brand", companyId: "company-1", leadId },
-    { type: "rejection.changed", leadId },
-    { type: "digest.send", organizationId },
-  ];
-}
-
 beforeEach(async () => {
   await resetEngine();
 });
@@ -171,7 +96,7 @@ afterAll(async () => {
 });
 
 describe("the gate in front of every engine job, on D1 (integration)", () => {
-  it.each<[string, () => Promise<CampaignProduct>, Ran]>([
+  it.each<[string, () => Promise<CampaignProduct>, JobsRun]>([
     [
       "everything for an organization that pays",
       async () => {

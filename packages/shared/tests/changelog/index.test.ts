@@ -1,16 +1,18 @@
 import fc from "fast-check";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import {
   changelogCards,
   changelogItems,
   compareChangelogItemsDesc,
   productVersion,
+  shownChangelogItems,
   type ChangelogItem,
 } from "../../src/changelog/index.js";
 
 const MARKDOWN_LINK_PATTERN = /\]\(([^)]+)\)/g;
+const PRICE_ENTRIES: ReadonlySet<string> = new Set(["initial-release", "landing-first-light"]);
 
 function linksIn(body: string): string[] {
   return [...body.matchAll(MARKDOWN_LINK_PATTERN)].map((match) => match[1] ?? "");
@@ -129,6 +131,31 @@ describe("changelogItems", () => {
   });
 });
 
+describe("shownChangelogItems", () => {
+  afterEach(() => {
+    vi.doUnmock("@huglead/storage-values");
+    vi.resetModules();
+  });
+
+  it.each([
+    ["beta", false],
+    ["paid", true],
+  ])("shows the entries about the price in the %s stage: %s", async (launchStage, isShown) => {
+    vi.resetModules();
+    vi.doMock("@huglead/storage-values", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+      launchStage,
+    }));
+    const changelog = await import("../../src/changelog/index.js");
+    const idsOf = (items: readonly ChangelogItem[]) => items.map(({ id }) => id);
+
+    expect(idsOf(changelog.changelogItems)).toEqual(idsOf(changelogItems));
+    expect(idsOf(changelog.shownChangelogItems)).toEqual(
+      idsOf(changelogItems).filter((id) => isShown || !PRICE_ENTRIES.has(id)),
+    );
+  });
+});
+
 describe("productVersion", () => {
   it("is the version in the root package.json", () => {
     const manifest: unknown = JSON.parse(
@@ -142,7 +169,7 @@ describe("productVersion", () => {
 describe("changelogCards", () => {
   it("mirrors the newest entries as slim cards with their date", () => {
     expect(changelogCards).toEqual(
-      changelogItems
+      shownChangelogItems
         .slice(0, changelogCards.length)
         .map(({ date, description, id, title }) => ({ date, id, title, description })),
     );

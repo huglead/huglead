@@ -8,6 +8,7 @@ import {
 } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { enqueueAll } from "../enqueue.js";
+import { accountLeadLimit } from "../lead-limit.js";
 import { authorProfileUrlOf, personKey, removedAuthorsOf, removePerson } from "../person.js";
 import { inTurnOf, leadsByPost, postKeyOf } from "./copied-posts.js";
 import { knownPersonKey } from "./known-lead.js";
@@ -57,9 +58,10 @@ async function recordCreated(
 async function upsertLead(
   grade: ScoredGradeWithSignal,
   input: MakeLeadsInput,
-): Promise<GradedLead> {
+): Promise<GradedLead | null> {
   const { productId, score, signal, organizationId } = grade;
-  const { created, lead } = await repositories.lead.upsertForPerson({
+  const upserted = await repositories.lead.upsertForPerson({
+    accountLimit: await accountLeadLimit(),
     campaignId: input.campaignId,
     personKey: await knownPersonKey(productId, signal),
     productId,
@@ -67,6 +69,12 @@ async function upsertLead(
     topScore: score,
     topSignalId: signal.id,
   });
+
+  if (upserted === null) {
+    return null;
+  }
+
+  const { created, lead } = upserted;
   const graded = { grade, isNew: lead.status === LeadStatus.new, leadId: lead.id };
 
   if (created) {
@@ -96,6 +104,10 @@ async function upsertLeads(
     const graded = isCopy
       ? { grade, isNew: false, leadId: known.leadId }
       : await upsertLead(grade, input);
+
+    if (graded === null) {
+      continue;
+    }
 
     if (key !== null && !isCopy) {
       const { kind, source, text } = signal;
