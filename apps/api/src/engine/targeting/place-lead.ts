@@ -23,7 +23,6 @@ interface Candidate {
   product: CampaignProduct;
 }
 
-// A lead is one that was not placed yet: its employer in that campaign has to be looked up first.
 export type Placement = LeadWithContext | "fitting" | "hidden" | null;
 
 function placeIn(
