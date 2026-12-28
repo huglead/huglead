@@ -47,7 +47,6 @@ const assets: SceneAssets = {
 
 export type SceneOptions = Omit<LivingRangeOptions, "assets">;
 
-/** Everything the scene needs in one chunk: a page asks for it with `import()`. */
 export function openScene(options: SceneOptions): LivingRange {
   return new LivingRange({ ...options, assets });
 }

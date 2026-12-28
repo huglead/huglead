@@ -19,12 +19,10 @@ const HEIGHT_RANGE_KM = 2.5;
 const NOISE_SIZE = 256;
 const SHADOW_SIZE = 256;
 const RIDGE_DISTANCE_KM = 12;
-/** What is kept for each point of the ground that throws light back. See `measureSlopes`. */
 const SLOPE_PARTS = 5;
 const SLICES = 110;
 const SLICE_RANGES: Vec3 = [18, 72, 20];
 const LAST_TEXTURE_UNIT = 15;
-/** Chromium's own, Mesa's, Windows' and Apple's drawing without a graphics card. */
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/iu;
 
 const sliceDepths = Float32Array.from({ length: SLICES + 1 }, (_, i) => {
@@ -110,23 +108,18 @@ interface Buffers {
 }
 
 export interface Resolution {
-  /** Fog pixels per css pixel. */
   readonly fog: number;
-  /** Device pixels per css pixel. */
   readonly scale: number;
 }
 
-/** A soft area behind text: stage x and y, one over its half width, strength. */
 export type SoftArea = Vec4;
 
 export const noArea: SoftArea = [0, 0, 1, 0];
 
-/** How far each layer of the wind has travelled, in km. */
 export interface WindClocks {
   readonly bank: number;
   readonly banner: number;
   readonly cirrus: number;
-  /** How far the high clouds have changed their shape. */
   readonly cirrusTurn: number;
   readonly detail: number;
   readonly fast: number;
@@ -139,13 +132,10 @@ export interface WindClocks {
 }
 
 export interface SceneFrame extends LightState {
-  /** Between which stage x the high clouds leave room for the heading: fading, clear, clear, fading. */
   readonly cirrusGap: Vec4;
   readonly clocks: WindClocks;
   readonly eye: Vec2;
-  /** Mist behind dark text. */
   readonly mist: readonly [SoftArea, SoftArea];
-  /** Cloud shadows behind light text. */
   readonly shade: readonly [SoftArea, SoftArea];
   readonly shadeGround: number;
   readonly shadeSky: number;
@@ -154,17 +144,14 @@ export interface SceneFrame extends LightState {
   readonly warp: number;
 }
 
-/** This device can't draw the scene. */
 export class UnsupportedError extends Error {
   public override readonly name = "UnsupportedError";
 }
 
-/** The browser took the graphics context back. */
 export class LostContextError extends Error {
   public override readonly name = "LostContextError";
 }
 
-/** A shader didn't build on a device that has everything it needs. */
 export class ShaderError extends Error {
   public override readonly name = "ShaderError";
 }
@@ -179,16 +166,13 @@ export class SceneEngine {
   private shadowEdge: Vec2 = [0, 0];
   private shadowHeights = new Float32Array(0);
   private readonly shadowMap = new Float32Array(SHADOW_SIZE * SHADOW_SIZE * 2);
-  /** How far away from its shadow the ridge is that casts it. In the order of `shadowTops`. */
   private readonly shadowReach = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
-  /** The height up to which the ground lies in shadow, column by column. */
   private readonly shadowTops = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
   private slopes = new Float64Array(0);
   private size = { columns: 0, columnWidth: 1, key: "", tall: 0 };
   private terrain: Terrain | null = null;
   private view: Vec4 = [0, 0, 1440, 900];
 
-  /** Starts compiling at once, while the maps are still on their way. */
   public constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", {
       alpha: false,
@@ -234,7 +218,6 @@ export class SceneEngine {
     };
   }
 
-  /** Links the programs in short pieces, so that the page stays responsive. */
   public async prepare(rest: Rest): Promise<void> {
     const { gl } = this;
     const parallel = gl.getExtension("KHR_parallel_shader_compile");
@@ -255,7 +238,6 @@ export class SceneEngine {
     }
   }
 
-  /** Uploads the maps, again in short pieces. Replaces the maps of another window shape. */
   public async load(pack: ScenePack, rest: Rest): Promise<void> {
     const { gl } = this;
     const before = this.terrain;
@@ -450,10 +432,6 @@ export class SceneEngine {
     this.drawn = { eye: eyeKey, grade: gradeKey, sun: sunKey };
   }
 
-  /**
-   * Resolves when the graphics card has finished everything asked of it. Throws when it refused some
-   * of it: nothing else would tell that the picture is black or broken.
-   */
   public async settle(rest: Rest): Promise<void> {
     const { gl } = this;
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -477,7 +455,6 @@ export class SceneEngine {
     }
   }
 
-  /** Gives the memory back at once, instead of when the canvas is collected. */
   public dispose(): void {
     release(this.gl);
     this.canvas.width = 0;
@@ -487,7 +464,6 @@ export class SceneEngine {
     this.terrain = null;
   }
 
-  /** Without its context every call fails in its own way, and none of them says why. */
   private expectContext(): void {
     if (this.gl.isContextLost()) {
       throw new LostContextError("The graphics context is gone");
@@ -550,7 +526,6 @@ export class SceneEngine {
     this.programs[name].uniforms = uniforms;
   }
 
-  /** Closes each map once it is uploaded, and the rest of them when the scene ends before that. */
   private async uploadMaps({ height, maps, width }: ScenePack, rest: Rest) {
     const upload = async (name: MapName): Promise<Texture> => {
       const texture = this.createTexture(width, height, "rgba8", false, maps[name]);
@@ -822,7 +797,6 @@ export class SceneEngine {
     };
   }
 
-  /** Follows the shadow of the terrain over the ground: its altitude, and how far away it was cast. */
   private castShadows(
     pack: ScenePack,
     terrain: Terrain,
@@ -847,7 +821,6 @@ export class SceneEngine {
     const shift = Math.floor(slope);
     const part = slope - shift;
 
-    // What stands in the way of the sun, in the column before: the ground, or the shadow over it.
     const tops = new Float32Array(count);
     const reaches = new Float32Array(count);
 
@@ -894,7 +867,6 @@ export class SceneEngine {
     }
   }
 
-  /** Light that the sunlit snow throws back on everything around it. */
   private bouncedLight(pack: ScenePack, sun: Vec3): Float32Array {
     const { shadowTops, slopes } = this;
     const { bounce: count } = TERRAIN;
@@ -988,7 +960,6 @@ interface SunPlacement extends SunSlope {
   readonly textures: Uniforms;
 }
 
-/** Some browsers hand out software drawing even to a page that refuses it. */
 function isSoftware(gl: WebGL2RenderingContext): boolean {
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const names = [gl.RENDERER, ...(info === null ? [] : [info.UNMASKED_RENDERER_WEBGL])];
@@ -1034,7 +1005,6 @@ function sampleTrack(track: readonly SunSample[], position: number): SunSample {
   };
 }
 
-/** The same generator as the baked maps. The second channel holds the next layer. */
 function noiseTable(): Float32Array<ArrayBuffer> {
   const table = new Float32Array(NOISE_SIZE * NOISE_SIZE * 2);
   let seed = 97;
@@ -1057,7 +1027,6 @@ function noiseTable(): Float32Array<ArrayBuffer> {
   return table;
 }
 
-/** Column by column, the way the shadows fall. */
 function shrinkGround(ground: Float32Array): Float32Array<ArrayBuffer> {
   const size = TERRAIN.ground;
   const small = new Float32Array(SHADOW_SIZE * SHADOW_SIZE);
@@ -1081,10 +1050,6 @@ function shrinkGround(ground: Float32Array): Float32Array<ArrayBuffer> {
   return small;
 }
 
-/**
- * Four points for each cell of the bounced light: the slope to the east and to the south, the length
- * of the normal, the height, and which shadow falls on it. They stay the same while the sun moves.
- */
 function measureSlopes(heights: Float32Array): Float64Array<ArrayBuffer> {
   const { bounce: count, ground } = TERRAIN;
   const cell = GROUND_KM / ground;
@@ -1116,10 +1081,6 @@ function measureSlopes(heights: Float32Array): Float64Array<ArrayBuffer> {
   return slopes;
 }
 
-/**
- * `at` for the loops that run with every frame. It must only ever see this one kind of array: a
- * helper that has met several kinds makes these loops many times slower.
- */
 function read(values: Float32Array, index: number): number {
   return values[index] ?? 0;
 }

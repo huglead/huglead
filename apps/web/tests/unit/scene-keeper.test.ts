@@ -85,7 +85,6 @@ function finishLoading(): void {
   window.dispatchEvent(new Event("load"));
 }
 
-/** What was sent about the scene. */
 function counted(): unknown[] {
   return vi.mocked(captureAnalyticsEvent).mock.calls.map(([event, properties]) => {
     expect(event).toBe(analyticsEvents.livingRangeViewed);

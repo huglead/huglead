@@ -4,16 +4,12 @@ import { cirrusGapFor, standsAboveFog, standsOnSky, type WindowSize } from "./fr
 import { mix, smoothstep, type Vec4 } from "./maths";
 import type { InkZone, SceneTheme } from "./steps";
 
-/** Text below the card, in css pixels from the corner of the scene: x, y, width, height. */
 export type TextBox = Vec4;
 
 interface Area {
-  /** How much of it is still there, after the text has moved on. */
   amount: number;
   box: TextBox;
-  /** The share of mist, for dark text. Without any it is all shadow, for white text. */
   mist: number;
-  /** Dark text on a bright sky reads by itself. */
   needsMist: number;
 }
 
@@ -24,24 +20,16 @@ export type BackingFrame = Pick<
 
 const GROUND_SHADE: Readonly<Record<SceneTheme, number>> = { dark: 0.55, light: 0.45 };
 const JUMP = 24;
-/** A larger step of the mist than any light takes in one frame: the text has moved to another zone. */
 const OTHER_ZONE = 0.5;
 const MIST = 0.8;
-/** The dark theme's fog is darker by itself: a full, narrow shadow would look like a hole in it. */
 const SHADE: Readonly<Record<SceneTheme, number>> = { dark: 0.89, light: 1 };
 const SMALL_SHADE: Readonly<Record<SceneTheme, number>> = { dark: 0.93, light: 1 };
 const SHADE_WIDTH: Readonly<Record<SceneTheme, number>> = { dark: 1.45, light: 1 };
 
-/** Sky and sunlit rock take the ink of the sky, only fog takes the ink of the ground. */
 export function zoneBelowCard(box: TextBox | null, view: Vec4, size: WindowSize): InkZone {
   return box !== null && standsAboveFog(box, view, size) ? "sky" : "ground";
 }
 
-/**
- * Keeps text below the card readable: a cloud's shadow lies behind white text, a wisp of mist behind
- * dark text, wherever the layout or a scroll puts it. Where the light crosses from one ink to the
- * other, the shadow turns into mist with it.
- */
 export class TextBacking {
   private areas: readonly [Area, Area] = [
     { amount: 0, box: [0, 0, 0, 0], mist: 0, needsMist: 1 },
@@ -49,7 +37,6 @@ export class TextBacking {
   ];
   private mayJump = true;
 
-  /** The next jump of the text is a change of layout, not a scroll. */
   public expectJump(): void {
     this.mayJump = true;
   }
@@ -79,7 +66,6 @@ export class TextBacking {
 
     const isElsewhere = this.mayJump && jump > JUMP;
 
-    // The ink changes in one frame, so its backing does too. Only a place the text has left fades.
     if (isElsewhere || Math.abs(mist - current.mist) > OTHER_ZONE) {
       current.amount = isElsewhere ? current.amount : 0;
       other.needsMist = needsMist;

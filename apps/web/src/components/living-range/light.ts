@@ -3,10 +3,8 @@ import type { SceneTheme } from "./steps";
 
 type Curve<Value> = (position: number) => Value;
 
-/** Rows of every curve: positions of the sun between night (0) and morning (1). */
 const ROWS = [0, 0.3, 0.38, 0.455, 0.515, 0.56, 0.605, 0.64, 0.72, 0.85, 1];
 
-/** A monotone cubic (Fritsch and Carlson): no value overshoots or changes speed abruptly. */
 function curve(values: readonly number[]): Curve<number> {
   const last = ROWS.length - 1;
   const row = (index: number) => ROWS[index] ?? 0;
@@ -58,7 +56,6 @@ function colourCurve(rows: readonly Vec3[]): Curve<Vec3> {
   return (position) => [red(position), green(position), blue(position)];
 }
 
-/** These follow the grade. */
 const grades = {
   bank: curve([0, 0, 0.03, 0.1, 0.22, 0.34, 0.5, 0.75, 0.75, 0.3, 0]),
   banner: curve([0.25, 0.5, 0.75, 1, 0.9, 0.87, 0.9, 0.9, 0.87, 0.8, 0.6]),
@@ -167,7 +164,6 @@ const grades = {
   ]),
 };
 
-/** These follow the sun itself. */
 const suns = {
   sunOnFog: curve([1, 0.95, 0.86, 0.77, 0.7, 0.66, 0.62, 0.62, 0.62, 0.62, 0.62]),
   sunStrength: curve([1, 3.1, 2.95, 2.85, 2.75, 2.7, 2.6, 2.2, 1.5, 1.3, 1.2]),
@@ -186,21 +182,13 @@ const suns = {
   ]),
 };
 
-/** Changes to the clear weather that the curves describe. */
 export interface Weather {
-  /** Added to the bank of fog between the two ranges. */
   readonly bank: number;
-  /** Times the cloud that hangs off the summit. */
   readonly banner: number;
-  /** Times the thin high cloud. */
   readonly cirrus: number;
-  /** Times the brightness of everything, the sunlight included. */
   readonly exposure: number;
-  /** Times the loose cloud in front of the faces. */
   readonly looseCloud: number;
-  /** Added to the altitude of the sea of fog, in km. */
   readonly sea: number;
-  /** Times the sunlight. */
   readonly sunlight: number;
 }
 
@@ -266,7 +254,6 @@ export function lightAt({ grade: gradePosition, sun: sunPosition, theme, weather
     skyHigh: grades.skyHigh(grade) * deeper(0.78),
     skyLow: grades.skyLow(grade) * deeper(0.85),
     sun,
-    /** The sunlight keeps the exposure of the sun's own position, however dark the grade still is. */
     sunExposure: grades.exposure(sun) * weather.exposure,
     sunOnFog: suns.sunOnFog(sun) * deeper(0.7),
     sunStrength: suns.sunStrength(sun) * weather.sunlight,

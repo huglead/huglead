@@ -14,7 +14,6 @@ const WIDE_LEVELS: readonly Resolution[] = [
   { fog: 0.25, scale: 0.65 },
 ];
 
-/** Tall windows are small and look at the summit from further away. */
 const TALL_LEVELS: readonly Resolution[] = [
   { fog: 0.75, scale: 2 },
   { fog: 0.65, scale: 1.75 },
@@ -28,12 +27,10 @@ const TALL_LEVELS: readonly Resolution[] = [
 const LOWEST = WIDE_LEVELS.length - 1;
 const TABLET_FOG_PIXELS = 432_000;
 
-/** 30 frames a second, with a little room for the clock's own jitter. */
 const TOO_SLOW_MS = 35.3;
 const COMFORTABLE_MS = 20.5;
 const USUAL_MS = time.ONE_SECOND / 60;
 const HOPELESS_MS = 80;
-/** One long frame says that something got in the way, not how fast the scene runs. */
 const LONGEST_COUNTED_MS = 100;
 
 const WARM_UP_FRAMES = 30;
@@ -42,7 +39,6 @@ const PATIENCE = 40;
 const LAST_CHANCE_FRAMES = 60;
 
 const ENOUGH_MS = time.TEN_SECONDS;
-/** Longer than the guard ever needs to give up. */
 const ENOUGH_WHEN_SLOW_MS = 2 * time.TEN_SECONDS;
 const ENOUGH_FRAMES_WHEN_LEFT = 60;
 
@@ -51,7 +47,6 @@ interface Lowered {
   readonly pace: number;
 }
 
-/** Lowers the resolution until the scene is smooth, and gives up when the lowest one is not. */
 export class SpeedGuard {
   private comfortable = COMFORTABLE_MS;
   private current = 0;
@@ -65,7 +60,6 @@ export class SpeedGuard {
     return this.current;
   }
 
-  /** Starts lower when the first pictures were already slow to draw. */
   public startFrom(drawMs: number): SpeedVerdict {
     if (this.current === LOWEST) {
       return drawMs > HOPELESS_MS ? "stop" : "keep";
@@ -76,7 +70,6 @@ export class SpeedGuard {
     return level === 0 ? "keep" : this.moveTo(Math.min(LOWEST, this.current + level + 1));
   }
 
-  /** Takes the time since the last frame, in ms. */
   public frame(gap: number): SpeedVerdict {
     this.frames++;
     this.pace += (Math.min(gap, 200) - this.pace) * 0.08;
@@ -114,8 +107,6 @@ export class SpeedGuard {
   private lower(): SpeedVerdict {
     const { lowered, pace } = this;
 
-    // Fewer pixels made no difference, so something else sets the pace: a screen or a battery mode
-    // that is capped at 30 or 40 frames a second. The sharper picture costs nothing there.
     if (lowered !== null && pace > lowered.pace * 0.92 && pace < TOO_SLOW_MS) {
       this.comfortable = TOO_SLOW_MS;
 
@@ -138,7 +129,6 @@ export class SpeedGuard {
   }
 }
 
-/** Takes the pace of the frames in view, and calls once there were enough of them to tell it. */
 export class PaceMeter {
   private drawnMs = 0;
   private frames = 0;
@@ -149,14 +139,12 @@ export class PaceMeter {
     this.onEnough = onEnough;
   }
 
-  /** The average of all frames after the warm-up. */
   public get fps(): LivingRangeFps {
     const measured = this.frames - WARM_UP_FRAMES;
 
     return measured > 0 ? fpsRangeOf(this.measuredMs / measured) : "none";
   }
 
-  /** Takes the time since the last frame, in ms. */
   public frame(gap: number): void {
     const ms = Math.min(gap, LONGEST_COUNTED_MS);
 
@@ -164,13 +152,11 @@ export class PaceMeter {
     this.drawnMs += ms;
     this.measuredMs += this.frames > WARM_UP_FRAMES ? ms : 0;
 
-    // Under 30 the guard may be about to give up, or a lower quality may bring the average up again.
     if (this.drawnMs >= (this.fps === "under_30" ? ENOUGH_WHEN_SLOW_MS : ENOUGH_MS)) {
       this.onEnough();
     }
   }
 
-  /** The scene goes out of sight, perhaps for good. */
   public leave(): void {
     if (this.frames >= ENOUGH_FRAMES_WHEN_LEFT) {
       this.onEnough();

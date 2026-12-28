@@ -6,7 +6,6 @@ import {
   type StillPicture,
 } from "./steps";
 
-/** The colours of each still from top to bottom, for the moment before any file has arrived. */
 const COLOURS = {
   dark: {
     dawn: ["#1a2a5d", "#1f3063", "#4f4c76", "#5c4c65", "#47354d", "#2e305c", "#202954"],
@@ -27,7 +26,6 @@ type ZoneHalos = Readonly<Record<InkZone, number>>;
 
 const NO_HALOS: ZoneHalos = { ground: 0, sky: 0, top: 0 };
 
-/** Opacities: a halo helps until the still is here where the ink alone misses 4.5:1 on its colours. */
 const HALOS: Readonly<Record<SceneTheme, Partial<Record<StillPicture["name"], ZoneHalos>>>> = {
   dark: { gold: { ground: 0.24, sky: 0, top: 0 } },
   light: {
@@ -52,17 +50,12 @@ export function washOf(picture: StillPicture): string {
   return `linear-gradient(${coloursOf(picture).join(", ")})`;
 }
 
-/** The picture whose colours lie behind a page of a step while nothing has arrived. */
 export function washFor(step: SceneStep, theme: SceneTheme): StillPicture {
   return { name: step === "login" ? "night" : stillFor(step, theme), theme };
 }
 
 export type WashProperty = `--scene-wash-${SceneTheme}-${number}`;
 
-/**
- * The colours of a step's still in both themes, from top to bottom, for the first html. The
- * `scene-wash` utility in `globals.css` takes those of the page's theme.
- */
 export function washProperties(step: SceneStep): Readonly<Record<WashProperty, string>> {
   const properties: Record<WashProperty, string> = {};
 

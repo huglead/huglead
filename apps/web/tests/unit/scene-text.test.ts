@@ -52,7 +52,6 @@ function textAt(way: SceneWay): SceneText {
   };
 }
 
-/** The windows whose text stands highest and lowest on the sky, and one between them. */
 const HEIGHTS = [
   { height: 844, width: 390 },
   { height: 900, width: 1440 },
@@ -147,7 +146,6 @@ describe("text on the live scene", () => {
         suns.push(motion.frame().sun);
       }
 
-      // At rest the light creeps on from `end`, by `creep` at most.
       const last = suns.at(-1) ?? start;
       const left = Math.max(end - last, last - end - creep);
       const change = `${from} to ${to}`;

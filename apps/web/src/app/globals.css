@@ -377,10 +377,6 @@
   --scene-ink-top: light-dark(var(--scene-ink-top-light), var(--scene-ink-top-dark));
 }
 
-/*
- * Soft shade or light behind text on the scene while neither ink reads by itself. It lies over the
- * scene and under everything else on the page. The text stands on its even core.
- */
 @utility scene-halo {
   position: relative;
 
@@ -404,7 +400,6 @@
   }
 }
 
-/* It fills the room below the last text of a page. Reaching further would make the page longer. */
 @utility scene-halo-ground {
   --scene-halo: var(--scene-halo-ground);
   --scene-halo-core: 20%;
@@ -424,7 +419,6 @@
   --scene-halo-core: 40%;
 }
 
-/* It changes in one frame, like the ink on it: between two washes neither ink reads. */
 @utility scene-wash {
   --scene-wash-1: light-dark(var(--scene-wash-light-1), var(--scene-wash-dark-1));
   --scene-wash-2: light-dark(var(--scene-wash-light-2), var(--scene-wash-dark-2));

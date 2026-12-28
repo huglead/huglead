@@ -38,7 +38,6 @@ interface LightTable {
 }
 
 export interface ScenePack extends LightTable {
-  /** The part of the stage the maps cover. */
   readonly crop: Vec4;
   readonly ground: Uint16Array;
   readonly height: number;
@@ -50,7 +49,6 @@ export interface ScenePack extends LightTable {
 
 export type Rest = () => Promise<void>;
 
-/** Tells a watch when this code works and when it only waits. */
 export interface Turns {
   readonly pause: () => void;
   readonly rest: Rest;
@@ -63,7 +61,6 @@ async function inflate(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer();
 }
 
-/** Reads one plane of 16 bit values, stored as differences from their neighbours. */
 function readPlane(bytes: Uint8Array, start: number, length: number, width: number, step: number) {
   const plane = new Uint16Array(length);
 
@@ -87,7 +84,6 @@ async function readMap(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<Im
   });
 }
 
-/** Waits for those that are still being decoded when another one has already failed. */
 async function closeAll(opening: readonly Promise<ImageBitmap>[]): Promise<void> {
   for (const map of await Promise.allSettled(opening)) {
     if (map.status === "fulfilled") {
@@ -96,7 +92,6 @@ async function closeAll(opening: readonly Promise<ImageBitmap>[]): Promise<void>
   }
 }
 
-/** The maps keep their memory until someone closes them: this when it fails, else the caller. */
 export async function readPack(file: ArrayBuffer, turns: Turns): Promise<ScenePack> {
   const opening: Promise<ImageBitmap>[] = [];
 

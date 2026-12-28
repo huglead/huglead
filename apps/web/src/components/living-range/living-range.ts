@@ -33,7 +33,6 @@ import {
 import { StillLayer, type StillFile } from "./stills";
 import { washFor } from "./wash";
 
-/** The sunrise is for someone who is still looking: later than this the scene opens sunlit. */
 const INTRO_PATIENCE_MS = 4 * time.ONE_SECOND;
 const SOFT_FADE_MS = 1.6 * time.ONE_SECOND;
 const REVEAL_MS = 500;
@@ -44,10 +43,8 @@ const SHORTEST_FRAME_MS = 10.5;
 const LONGEST_FRAME_MS = 50;
 const AFTER_STEP_MS = time.ONE_SECOND;
 const KEYBOARD_CLOSES_MS = 300;
-/** A phone may tell only now what it took away while the page was in the background. */
 const WAKING_UP_MS = time.ONE_SECOND;
 const SETTLED_SECONDS = 10;
-/** Finer steps of the halo can't be seen, and each one costs the page a style recalculation. */
 const HALO_STEPS = 100;
 const NO_HELP: SceneWay = { ground: 0, sky: 0, top: 0 };
 
@@ -55,30 +52,23 @@ type Mode = "destroyed" | "idle" | "live" | "loading" | "still";
 
 type StillReason = Exclude<LivingRangeReason, "none">;
 
-/** Where each file is. The build gives them names with a hash of their contents. */
 export interface SceneAssets {
   readonly packs: Readonly<Record<MapSet, string>>;
   readonly stills: Readonly<Record<StillFile, string>>;
 }
 
 export interface LivingRangeOptions {
-  /** Someone clicked, typed or focused a field before the scene was made. */
   readonly answered?: boolean;
   readonly assets: SceneAssets;
-  /** Finds the text that stands below the card, which is the Back button. */
   readonly findTextBelowCard?: () => Element | null;
   readonly onError?: (error: unknown) => void;
-  /** Called once: when a still takes over, or when the scene has run for a while. */
   readonly onOutcome?: (outcome: LivingRangeViewedProperties) => void;
-  /** Called with the first look of the text on the scene and whenever it needs another one. */
   readonly onText?: (text: SceneText) => void;
-  /** When the page was first seen, on the clock of `performance.now()`. */
   readonly seenAt?: number;
   readonly step: SceneStep;
   readonly theme: SceneTheme;
 }
 
-/** The canvas on its way in over the still, or out again. */
 interface CanvasFade {
   readonly animation: Animation;
   readonly to: 0 | 1;
@@ -103,11 +93,9 @@ export class LivingRange {
   private readonly options: LivingRangeOptions;
   private readonly resizes: ResizeObserver;
   private readonly root = document.createElement("div");
-  /** Ends with the engine, and with it whatever is still on its way for it. */
   private run = new AbortController();
   private shownAt = Number.NEGATIVE_INFINITY;
   private size: WindowSize = { height: 0, width: 0 };
-  /** The step whose light is shown: an error keeps the light of the step before it. */
   private litStep: SceneStep;
   private step: SceneStep;
   private readonly stills: StillLayer;
@@ -141,7 +129,6 @@ export class LivingRange {
     this.root.append(this.stills.element);
   }
 
-  /** Puts the scene into a positioned element. Call it again to move it to another page. */
   public mount(host: Element): void {
     if (this.mode === "destroyed") {
       return;
@@ -197,7 +184,6 @@ export class LivingRange {
     this.updateText(this.textBox());
   }
 
-  /** Shows the risen sun without the sunrise. */
   public skipIntro(): void {
     if (!this.introWanted || this.mode === "destroyed") {
       return;
@@ -212,7 +198,6 @@ export class LivingRange {
     }
   }
 
-  /** Stops everything and gives the graphics memory back. */
   public destroy(): void {
     this.meter.leave();
     this.mode = "destroyed";
@@ -321,11 +306,6 @@ export class LivingRange {
     }
   }
 
-  /**
-   * Loads the maps that fit the window, and the others when it is turned meanwhile. The still comes
-   * first: the maps are twenty times its size and would only slow it down. Throws when the still takes
-   * over for good while something is on its way.
-   */
   private async loadMaps(
     engine: SceneEngine,
     watch: StartupWatch,
@@ -348,7 +328,6 @@ export class LivingRange {
     }
   }
 
-  /** Draws the first pictures while nobody sees them, and picks the quality from the time they take. */
   private async isTooSlowToOpen(engine: SceneEngine, rest: Rest): Promise<boolean> {
     this.motion = this.createMotion();
 
@@ -364,7 +343,6 @@ export class LivingRange {
     }
   }
 
-  /** In a tab in the background everything is slow, so only what was drawn in view counts. */
   private async timeDraw(engine: SceneEngine, rest: Rest): Promise<number> {
     for (;;) {
       await this.whenVisible();
@@ -464,7 +442,6 @@ export class LivingRange {
   }
 
   private readonly onFrame = (now: number): void => {
-    // Between two pages the scene belongs to neither. It goes on from here once it is mounted again.
     if (!this.root.isConnected) {
       this.pause();
 
@@ -522,7 +499,6 @@ export class LivingRange {
     );
   }
 
-  /** Fades to the still. The graphics memory is freed once nothing shows the canvas any more. */
   private fallBack(reason: StillReason): void {
     if (this.mode === "still" || this.mode === "destroyed") {
       return;
@@ -555,7 +531,6 @@ export class LivingRange {
     this.watchText();
   }
 
-  /** The last live picture stands still until the still has arrived, then it fades away. */
   private async uncoverStill(canvas: HTMLCanvasElement): Promise<void> {
     await this.stills.load(this.picture);
 
@@ -576,7 +551,6 @@ export class LivingRange {
     this.watchText();
   }
 
-  /** Tells once how the scene ended up. A still after a live scene was told is no news. */
   private tell(mode: LivingRangeMode, reason: LivingRangeReason): void {
     if (this.hasTold) {
       return;
@@ -584,7 +558,6 @@ export class LivingRange {
 
     this.hasTold = true;
     this.options.onOutcome?.({
-      // Slow frames are under 30 by their bar, and slow first pictures were no frames yet.
       fps: reason === "slow_frames" ? "under_30" : this.meter.fps,
       mode,
       reason,
@@ -604,14 +577,12 @@ export class LivingRange {
   }
 
   private onContextLost(): void {
-    // The canvas was on its way out over the still anyway, and shows nothing any more.
     if (this.mode === "still") {
       this.dropEngine();
 
       return;
     }
 
-    // Phones take the context from pages in the background. That says nothing about the device.
     if (document.visibilityState === "visible" && performance.now() - this.shownAt > WAKING_UP_MS) {
       rememberTooSlow();
     }
@@ -662,7 +633,6 @@ export class LivingRange {
     const { size } = this;
     const shorterOnly = width === size.width && height < size.height;
 
-    // An open keyboard covers the picture, it doesn't squeeze it.
     if (width === 0 || height === 0 || (shorterOnly && isTyping())) {
       return;
     }
@@ -687,7 +657,6 @@ export class LivingRange {
     }
   }
 
-  /** A phone turned sideways shows more than the phone maps cover. */
   private async changeMaps(): Promise<void> {
     const { canvas, engine } = this;
 
@@ -700,7 +669,6 @@ export class LivingRange {
     this.canvasFade = null;
     canvas.style.opacity = "0";
 
-    // The sun has risen by now, or is about to. The still doesn't take it back to the night.
     if (this.introWanted) {
       this.introWanted = false;
       this.motion = this.createMotion();
@@ -737,7 +705,6 @@ export class LivingRange {
     }
   }
 
-  /** The theme changes under a copy of the last picture, which then fades away. */
   private leaveCopy(): void {
     const { canvas } = this;
 
@@ -783,7 +750,6 @@ export class LivingRange {
     this.backing.follow(box, way, frameFor(this.size), this.size, seconds);
   }
 
-  /** The live scene follows the text with every frame. A still does it while something may change. */
   private watchText(): void {
     if (this.mode === "live") {
       return;
@@ -827,7 +793,6 @@ export class LivingRange {
     });
   }
 
-  /** How much of the live picture is seen over the still. */
   private get liveShare(): number {
     if (this.canvasFade === null) {
       return 0;
@@ -839,7 +804,6 @@ export class LivingRange {
     return to === 1 ? progress : 1 - progress;
   }
 
-  /** The light behind the text, from the pictures and the live scene over them. */
   private lightBehind(box: TextBox | null): SeenLight {
     const share = this.liveShare;
 
@@ -864,7 +828,6 @@ export class LivingRange {
     return { help: both(under.help, NO_HELP), way: both(under.way, way) };
   }
 
-  /** The ink and the halo of all text change here, in one frame. A settled light changes nothing. */
   private updateText(box: TextBox | null): void {
     const { help, way } = this.lightBehind(box);
     const look = (zone: InkZone, across: number, needed: number): TextLook => {

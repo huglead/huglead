@@ -23,7 +23,6 @@ const assets: SceneAssets = {
 };
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-/** Slow enough for the lowest quality from the start, and quick enough to open. */
 const LOWEST_QUALITY_DRAW_MS = 70;
 
 let device: SceneDevice;
@@ -48,7 +47,6 @@ function open(step: SceneStep = "goals"): LivingRange {
   return scene;
 }
 
-/** The picture on top. */
 function still(): string | undefined {
   return [...host.querySelectorAll("div")]
     .map(({ style }) => /url\("?([^")]+)"?\)/u.exec(style.backgroundImage)?.[1])
@@ -108,18 +106,14 @@ afterEach(() => {
 });
 
 interface Fallback {
-  /** Sets the device up before the scene opens. */
   readonly before?: () => void;
-  /** Part of the error that is reported. Nothing is reported without it. */
   readonly error?: string;
   readonly fps?: LivingRangeViewedProperties["fps"];
   readonly isRemembered?: boolean;
   readonly name: string;
   readonly needsMaps: boolean;
   readonly reason: LivingRangeViewedProperties["reason"];
-  /** Goes on from the live scene. */
   readonly whileLive?: () => Promise<void> | void;
-  /** Goes on while the maps are on their way. */
   readonly whileLoading?: () => Promise<void> | void;
 }
 
@@ -436,7 +430,6 @@ describe("LivingRange stays live", () => {
   it("after a slow start in the background, and at the best quality", async () => {
     const { drawMs } = device.card;
     device.during("linkProgram", 1, () => device.block(250));
-    // The first picture warms the card up. The second one is timed.
     device.during("fenceSync", 2, () => {
       device.hide();
       device.card.drawMs = time.ONE_SECOND;

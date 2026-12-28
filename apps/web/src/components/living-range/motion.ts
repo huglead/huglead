@@ -12,7 +12,6 @@ import { clearWeather, type Weather } from "./light";
 import { clamp, smoothstep, type Vec2 } from "./maths";
 import { sceneFor, type SceneStep, type SceneTheme } from "./steps";
 
-/** The grades at which text changes its ink in the light theme. The dark one stays dark enough. */
 const GROUND_CROSSING: Crossing = { flip: 0.604, from: 0.5995, to: 0.6085 };
 const SKY_CROSSING: SkyCrossing = {
   flip: 0.687,
@@ -21,16 +20,13 @@ const SKY_CROSSING: SkyCrossing = {
   sooner: 0.016,
   to: 0.731,
 };
-/** From the first text that needs help to the last one, wherever on the sky they stand. */
 const WHOLE_SKY_CROSSING: Crossing = { flip: 0.684, from: 0.656, to: 0.743 };
-/** The sky brightens more between two steps here than anywhere else, so it takes up to 6 s. */
 const CROSSING_LAG = 0.92;
 const NIGHT = 0.255;
 const INTRO = { gradeDelay: 0.3, gradeLag: 0.84, sunDelay: 0.3, sunLag: 0.7 };
 const SETTLE_SECONDS = 9;
 const GUST = 1.8;
 
-/** Speed of each layer in km per second, and its share of the gust while the light changes. */
 const WIND: Readonly<Record<keyof WindClocks, Vec2>> = {
   bank: [0.028, 1],
   banner: [0.026, 0.5],
@@ -46,13 +42,8 @@ const WIND: Readonly<Record<keyof WindClocks, Vec2>> = {
   warp: [0.05, 0.7],
 };
 
-/**
- * In seconds of calm wind: the high clouds drift past `middle` once, then they swing to and fro around
- * it. If they drifted on, they would lie behind the text above the card after a minute or two.
- */
 const CIRRUS_SWING = { middle: 38, reach: 26 };
 
-/** Chases its target through three equal lags: it starts softly and never overshoots. */
 class Chase {
   public value: number;
   private pull = 0;
@@ -82,7 +73,6 @@ interface LightPosition {
 }
 
 export interface MotionStart {
-  /** Opens in the blue hour and lets the sun rise. */
   readonly intro: boolean;
   readonly step: SceneStep;
   readonly theme: SceneTheme;
@@ -93,7 +83,6 @@ export type MotionFrame = Pick<
   "clocks" | "eye" | "grade" | "skyRelief" | "sun" | "sunPatches" | "theme" | "warp" | "weather"
 >;
 
-/** Everything that moves, as a function of time: no canvas and no page in here. */
 export class SceneMotion {
   private base: LightPosition;
   private readonly clocks: Record<keyof WindClocks, number> = {
@@ -114,7 +103,6 @@ export class SceneMotion {
   private readonly grade: Chase;
   private lag = 0.5;
   private openedAt = 0;
-  /** The step whose light is shown: an error keeps the light of the step before it. */
   private placed: SceneStep;
   private pointer: Vec2 = [0, 0];
   private rising: boolean;
@@ -152,7 +140,6 @@ export class SceneMotion {
     }
   }
 
-  /** Which ink the light carries right now, at the heights where the text stands. */
   public wayAt({ sky, top }: TextHeights): SceneWay {
     const crossing = (height: number): Crossing => {
       const { flip, from, to } = crossingAt(height, SKY_CROSSING);
@@ -168,7 +155,6 @@ export class SceneMotion {
     const next = sceneFor(step)[this.theme];
     const held = { grade: this.grade.value, sun: this.sun.value };
 
-    // The light never comes to rest where neither ink reads by itself.
     if (step === "error") {
       this.base = this.restsClear(held, step) ? held : this.base;
     } else if (next.sun >= before.sun) {
@@ -192,7 +178,6 @@ export class SceneMotion {
     this.rising = false;
   }
 
-  /** Jumps to the other theme's light. The caller fades between the two pictures. */
   public changeTheme(theme: SceneTheme): void {
     const from = sceneFor(this.placed)[this.theme];
     const to = sceneFor(this.placed)[theme];
@@ -204,7 +189,6 @@ export class SceneMotion {
     this.base = { grade: this.base.grade + shift.grade, sun: this.base.sun + shift.sun };
   }
 
-  /** The sun is up within a second instead of rising at its own pace. */
   public finishIntro(): void {
     if (this.rising && this.sun.value < this.base.sun - 0.02) {
       this.rising = false;
@@ -289,12 +273,10 @@ export class SceneMotion {
     };
   }
 
-  /** The way of all text together: at 0 and at 1 none of it needs help any more. */
   private wholeWay(grade: number): SceneWay {
     return wayBy(this.theme, grade, WHOLE_SKY_CROSSING, WHOLE_SKY_CROSSING);
   }
 
-  /** Whether text reads by itself at a light, and as far as it creeps on from there. */
   private restsClear({ grade }: LightPosition, step: SceneStep): boolean {
     const [creep] = sceneFor(step).creep;
 

@@ -5,7 +5,6 @@ import { PaceMeter, SpeedGuard, type SpeedVerdict } from "../../src/components/l
 
 const SECOND = 1000;
 const SMOOTH_MS = SECOND / 60;
-/** What a screen capped at 30 frames a second measures. */
 const CAPPED_MS = 33.4;
 const LOWEST = 6;
 
@@ -16,7 +15,6 @@ const RANGES: Readonly<Record<Exclude<LivingRangeFps, "none">, readonly [number,
   under_30: [0, 30],
 };
 
-/** A guard whose first pictures took so long that it starts at the lowest quality. */
 function guardAtLowest(): SpeedGuard {
   const guard = new SpeedGuard();
 
@@ -35,7 +33,6 @@ function steady(frames: number, gap: number): number[] {
   return Array.from({ length: frames }, () => gap);
 }
 
-/** A steady pace with one frame that takes much longer. */
 function hitch(gap: number): fc.Arbitrary<number[]> {
   return fc
     .record({

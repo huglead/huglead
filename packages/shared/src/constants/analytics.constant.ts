@@ -73,7 +73,6 @@ export interface CtaClickedProperties {
 
 export type LivingRangeMode = "fallback" | "live";
 
-/** Why the scene behind sign-up and onboarding is a still, or `none` while it is live. */
 export type LivingRangeReason =
   | "context_lost"
   | "failed"

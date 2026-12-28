@@ -6,7 +6,6 @@ import { vi } from "vitest";
 
 const ASSETS = resolve(import.meta.dirname, "../../src/components/living-range/assets");
 
-/** The scene's maps, read once: the tests unpack the files that the app ships. */
 const MAPS: ReadonlyMap<string, Uint8Array<ArrayBuffer>> = new Map(
   ["phone.bin", "wide.bin"].map((name) => [
     `/${name}`,
@@ -15,7 +14,6 @@ const MAPS: ReadonlyMap<string, Uint8Array<ArrayBuffer>> = new Map(
 );
 
 export const SMOOTH_MS = 1000 / 60;
-/** What a screen capped at 30 frames a second measures. */
 export const CAPPED_MS = 33.4;
 export const SLOW_MS = 1000 / 25;
 
@@ -31,27 +29,20 @@ export const PHONE: WindowShape = { height: 844, width: 390 };
 export const PHONE_ON_ITS_SIDE: WindowShape = { height: 390, width: 844 };
 
 type CanvasEvents = Pick<HTMLCanvasElement, "dispatchEvent">;
-/** `texImage2D` counts only with a picture. */
 type DeviceCall =
   "createImageBitmap" | "fenceSync" | "getProgramParameter" | "linkProgram" | "texImage2D";
 
-/** What the graphics card and its driver do. */
 interface Card {
-  /** How long it takes for one picture, in ms. */
   drawMs: number;
-  /** What the driver complains about once a picture is drawn. 0 is nothing. */
   error: number;
   hasFloatTargets: boolean;
-  /** A browser that knows its drawing as `software` gives it only to a page that didn't refuse that. */
   kind: "hardware" | "none" | "software";
-  /** What draws, in the words of the driver. */
   name: string;
   shadersBuild: boolean;
 }
 
 const codes = new Map<string, number>();
 
-/** Every constant of WebGL gets a number of its own. */
 function code(name: string): number {
   const known = codes.get(name) ?? (name === "NO_ERROR" ? 0 : 1000 * (codes.size + 1));
 
@@ -60,15 +51,12 @@ function code(name: string): number {
   return known;
 }
 
-/** A decoded picture. The page has to close it: the browser may collect it much later. */
 class Bitmap {
   public readonly close = vi.fn();
 }
 
-/** A graphics context that draws nothing and keeps the time that drawing takes. */
 export class Context {
   public isLost = false;
-  /** What the page gets. */
   public readonly api: object;
   private readonly canvas: CanvasEvents;
   private readonly card: Card;
@@ -88,7 +76,6 @@ export class Context {
     });
   }
 
-  /** The page hears about it later, as in a browser. */
   public lose(): void {
     if (!this.isLost) {
       this.isLost = true;
@@ -155,14 +142,8 @@ export class Context {
   }
 }
 
-/**
- * Everything the scene meets outside its own code: the window, the graphics card, the files, the
- * visitor's settings, and a clock that only the test moves.
- */
 export class SceneDevice {
-  /** The files that were asked for, in order. */
   public readonly asked: string[] = [];
-  /** The maps that were decoded. */
   public readonly bitmaps: Bitmap[] = [];
   public readonly card: Card = {
     drawMs: 4,
@@ -173,11 +154,9 @@ export class SceneDevice {
     shadersBuild: true,
   };
   public readonly contexts: Context[] = [];
-  /** Files that aren't on the server. */
   public readonly missing = new Set<string>();
   private blockedMs = 0;
   private readonly calls = new Map<DeviceCall, number>();
-  /** What happens during a call, by the call and how many there were with it. */
   private readonly events = new Map<string, () => void>();
   private frameId = 0;
   private frames = new Map<number, FrameRequestCallback>();
@@ -199,7 +178,6 @@ export class SceneDevice {
     this.fakeWindow();
   }
 
-  /** Puts everything back. */
   public restore(): void {
     Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
     Reflect.deleteProperty(Element.prototype, "animate");
@@ -209,7 +187,6 @@ export class SceneDevice {
     vi.useRealTimers();
   }
 
-  /** Shows this many frames, each one `gap` ms after the one before. None of them in a hidden tab. */
   public async show(count: number, gap = SMOOTH_MS): Promise<void> {
     for (let i = 0; i < count; i++) {
       await vi.advanceTimersByTimeAsync(gap);
@@ -221,7 +198,6 @@ export class SceneDevice {
         frames.forEach((callback) => callback(performance.now()));
       }
 
-      // Lets go on whatever waits for a file or a stream, beside the clock of the test.
       await new Promise((goOn) => {
         setImmediate(goOn);
       });
@@ -238,17 +214,14 @@ export class SceneDevice {
     }
   }
 
-  /** Lets something happen during the nth call of this kind. */
   public during(call: DeviceCall, nth: number, event: () => void): void {
     this.events.set(`${call} ${nth}`, event);
   }
 
-  /** Something keeps the page from doing anything else for this long. */
   public block(ms: number): void {
     this.blockedMs += ms;
   }
 
-  /** How many frames the page is waiting for. A scene that is through waits for none. */
   public get waitingFrames(): number {
     return this.frames.size;
   }
@@ -266,7 +239,6 @@ export class SceneDevice {
     this.resized.forEach((callback) => callback());
   }
 
-  /** Turns a setting of the system on or off, as a media query. */
   public set(query: string, isOn: boolean): void {
     if (isOn) {
       this.settings.add(query);
@@ -277,7 +249,6 @@ export class SceneDevice {
     this.queries.get(query)?.dispatchEvent(new Event("change"));
   }
 
-  /** Keeps files on their way until they are let go. */
   public hold(file: string): () => void {
     const waiting: (() => void)[] = [];
 
@@ -289,7 +260,6 @@ export class SceneDevice {
     };
   }
 
-  /** Tells how many calls of this kind there were with this one. */
   private readonly count = (call: DeviceCall): number => {
     const nth = (this.calls.get(call) ?? 0) + 1;
 
@@ -370,7 +340,6 @@ export class SceneDevice {
         : new Response(MAPS.get(file)?.slice());
     });
 
-    /** The real one works in a thread of its own, and the clock of the test can't wait for that. */
     class Inflate extends TransformStream<Uint8Array, Uint8Array> {
       public constructor() {
         const parts: Uint8Array[] = [];
@@ -390,7 +359,6 @@ export class SceneDevice {
       const bitmap = new Bitmap();
       const nth = this.count("createImageBitmap");
 
-      // One after the other, so that one can fail while others are on their way.
       await new Promise((goOn) => {
         setTimeout(goOn, nth);
       });

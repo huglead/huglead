@@ -20,7 +20,6 @@ const INK: Readonly<Record<SceneInk, string>> = {
   light: "var(--color-scene-ink-light)",
 };
 
-/** Light behind dark text looks like the brighter sky, or like mist on the ground. */
 const LIGHT: Readonly<Record<InkZone, string>> = {
   ground: "var(--color-scene-mist)",
   sky: "var(--color-scene-glow)",
@@ -33,7 +32,6 @@ function haloColour(zone: InkZone, { halo, ink }: TextLook): string {
   return halo === 0 ? "transparent" : `color-mix(in srgb, ${tone} ${100 * halo}%, transparent)`;
 }
 
-/** The light of a page whose own step isn't known yet, as in the first html of log in. */
 function firstStepOf(pathname: string): SceneStep {
   switch (pathname) {
     case routes.login:
@@ -45,7 +43,6 @@ function firstStepOf(pathname: string): SceneStep {
   }
 }
 
-/** The text on the bare colours. `scene-text` in `globals.css` takes those of the page's theme. */
 function textOnWash(step: SceneStep): TextStyle {
   const style: TextStyle = {};
 
@@ -66,7 +63,6 @@ function textOnWash(step: SceneStep): TextStyle {
   return style;
 }
 
-/** The scene's own look of the text wins. It can change with every frame, so React isn't asked. */
 function dress({ style }: HTMLElement, text: SceneText | null): void {
   for (const zone of ZONES) {
     if (text === null) {
@@ -84,10 +80,6 @@ interface LivingRangeBackdropProps {
   step: SceneStep | null;
 }
 
-/**
- * The scene behind a page. `null` is for a frame that stays while the pages inside it change: they
- * name their step with `useSceneStep`.
- */
 export function LivingRangeBackdrop({ children, step }: Readonly<LivingRangeBackdropProps>) {
   const pathname = usePathname();
   const [pageStep, setPageStep] = useState<SceneStep | null>(null);

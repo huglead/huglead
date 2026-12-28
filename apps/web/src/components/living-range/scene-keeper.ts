@@ -13,16 +13,13 @@ import type { LivingRange } from "./living-range";
 import type { SceneOptions } from "./open-scene";
 import type { SceneStep, SceneTheme } from "./steps";
 
-/** Long enough for the next page to arrive, so the scene moves there instead of starting again. */
 const LINGER_MS = time.FIVE_SECONDS;
 
-/** Gets how the text on the scene should look, or `null` while there is no scene. */
 type TextListener = (text: SceneText | null) => void;
 
 export type Scene = Pick<LivingRange, "destroy" | "mount" | "setStep" | "setTheme">;
 export type OpenScene = (options: SceneOptions) => Scene;
 
-/** Owns the one scene of the tab and carries it from page to page. */
 export class SceneKeeper {
   private answered = false;
   private cancelOpening: (() => void) | null = null;
@@ -32,7 +29,6 @@ export class SceneKeeper {
   private leaving: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<TextListener>();
   private readonly loadScene: () => Promise<OpenScene>;
-  /** How the first scene of this page load ended up. */
   private outcome: LivingRangeViewedProperties | null = null;
   private pathname: string | null = null;
   private scene: Scene | null = null;
@@ -40,14 +36,12 @@ export class SceneKeeper {
   private step: SceneStep | null = null;
   private text: SceneText | null = null;
   private theme: SceneTheme = "light";
-  /** Notices what someone does on the log in page while the scene is still on its way. */
   private watch: AbortController | null = null;
 
   public constructor(loadScene: () => Promise<OpenScene>) {
     this.loadScene = loadScene;
   }
 
-  /** Tells the listener at once and with every change, which can be every frame. */
   public readonly followText = (listener: TextListener): (() => void) => {
     this.listeners.add(listener);
     listener(this.text);
@@ -70,7 +64,6 @@ export class SceneKeeper {
     }
 
     this.host = null;
-    // The address has changed by now, so what the scene tells from here on can't be counted.
     this.pathname = null;
     this.cancelOpening?.();
     this.leaving = setTimeout(() => this.close(), LINGER_MS);
@@ -81,7 +74,6 @@ export class SceneKeeper {
     this.count();
   }
 
-  /** `null` keeps the light of the last step, for while a page doesn't know its step yet. */
   public show(step: SceneStep | null): void {
     if (step === null) {
       return;
@@ -151,7 +143,6 @@ export class SceneKeeper {
     this.count();
   }
 
-  /** Once per page load, and only where analytics runs anyway: it never does on the log in page. */
   private count(): void {
     const isCounted = this.pathname === routes.signup || this.pathname === routes.onboarding;
 
@@ -171,7 +162,6 @@ export class SceneKeeper {
     this.watch = null;
   }
 
-  /** The sunrise is for someone who has just come and hasn't done anything yet. */
   private watchVisitor(): void {
     if (this.scene !== null || this.watch !== null) {
       return;

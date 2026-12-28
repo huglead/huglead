@@ -3,7 +3,6 @@ import type { Weather } from "./light";
 export type SceneInk = "dark" | "light";
 export type SceneTheme = "dark" | "light";
 
-/** The bar at the top and the words above the card stand on the sky, the button below it on fog. */
 export type InkZone = "ground" | "sky" | "top";
 export type SceneInks = Readonly<Record<InkZone, SceneInk>>;
 
@@ -44,20 +43,16 @@ export interface StillPicture {
 }
 
 interface StepLight {
-  /** Where the exposure and the fog are on the way from night (0) to morning (1). */
   readonly grade: number;
   readonly still: StillName;
-  /** Where the sun is on that way. */
   readonly sun: number;
 }
 
 interface StepScene {
-  /** How far the light creeps on while the step is open, and how slowly, in seconds. */
   readonly creep: readonly [distance: number, seconds: number];
   readonly dark: StepLight;
   readonly light: StepLight;
   readonly weather?: Partial<Weather>;
-  /** Speed of the wind. */
   readonly wind?: number;
 }
 
@@ -163,7 +158,6 @@ export function stillFor(step: SceneStep, theme: SceneTheme): StillName {
   return scenes[step][theme].still;
 }
 
-/** The dark theme stays dark enough for white text in all its lights. */
 export function inksOn({ name, theme }: StillPicture): SceneInks {
   const isDay = theme === "light" && name === "morning";
   const isGold = theme === "light" && name === "gold";

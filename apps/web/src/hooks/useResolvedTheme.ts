@@ -20,7 +20,6 @@ function getServerSnapshot(): ResolvedTheme {
   return "light";
 }
 
-/** The theme the page shows right now: the saved choice, or the system's while none is saved. */
 export function useResolvedTheme(): ResolvedTheme {
   return useSyncExternalStore(subscribe, resolveTheme, getServerSnapshot);
 }

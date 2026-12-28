@@ -9,7 +9,6 @@ import { sceneLogoLinkClassName } from "./site-nav.constant";
 interface CardPageFrameProps {
   children: ReactNode;
   className?: string;
-  /** `null` while the pages inside the frame name their own. */
   step: SceneStep | null;
 }
 

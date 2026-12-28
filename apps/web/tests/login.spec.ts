@@ -71,7 +71,6 @@ async function stepPose(element: Locator): Promise<StepPose> {
   });
 }
 
-/** Which light each still of the scene behind the page shows, in the order they are asked for. */
 function recordSceneStills(page: Page): string[] {
   const lights: string[] = [];
 
