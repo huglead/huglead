@@ -12,8 +12,14 @@ import {
 
 export type CampaignProductUpdate = Partial<CampaignSettings> & ProductUpdate;
 
+export interface CampaignRename {
+  name: string;
+  otherNames: readonly string[];
+}
+
 interface SaveOptions {
   checksVersion?: boolean;
+  rename?: CampaignRename;
 }
 
 interface SeenRow {
@@ -93,6 +99,18 @@ export async function findFirstCampaignProduct(
   return product === null || first === undefined ? null : productOfCampaign(product, first);
 }
 
+export async function findCampaignOfOrganization(
+  organizationId: string,
+  campaignId: string,
+): Promise<CampaignProduct | null> {
+  const [product, campaign] = await Promise.all([
+    repositories.product.findByOrganizationId(organizationId),
+    repositories.campaign.findOfOrganization(organizationId, campaignId),
+  ]);
+
+  return product === null || campaign === null ? null : productOfCampaign(product, campaign);
+}
+
 async function campaignProductsOf(product: Product): Promise<CampaignProduct[]> {
   const campaigns = await repositories.campaign.listByProductId(product.id);
   return campaigns.map((campaign) => productOfCampaign(product, campaign));
@@ -135,19 +153,23 @@ async function saveRows(
   method: "saveProgress" | "updateIfUnchanged",
   { rows }: Pick<CampaignProduct, "rows">,
   changes: CampaignProductUpdate,
-  { checksVersion = false }: SaveOptions = {},
+  { checksVersion = false, rename }: SaveOptions = {},
 ): Promise<CampaignProduct | null> {
   const { facts, settings } = splitSettings(changes);
+  const ofCampaign = { ...settings, name: rename?.name };
   const seen = seenRows(rows, checksVersion);
-  const hasNewSettings = hasChanges(settings);
+  const hasNewSettings = hasChanges(ofCampaign);
   const isProgress = method === "saveProgress";
   const isSettingUp = rows.product.status === "building" || isOnboarding(rows.product);
 
   const campaign = hasNewSettings
-    ? await repositories.campaign[method](rows.campaign, settings, {
-        product: seen.product,
-        version: seen.campaign.version,
-      })
+    ? await repositories.campaign[method](
+        rows.campaign,
+        ofCampaign,
+        rename === undefined
+          ? { product: seen.product, version: seen.campaign.version }
+          : { otherNames: rename.otherNames, product: rows.product },
+      )
     : rows.campaign;
 
   if (campaign === null) {
@@ -170,7 +192,7 @@ async function saveRows(
   }
 
   if (hasNewSettings) {
-    await repositories.campaign.undo(campaign, settings, rows.campaign);
+    await repositories.campaign.undo(campaign, ofCampaign, rows.campaign);
   }
 
   return null;

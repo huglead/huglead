@@ -11,7 +11,7 @@ import * as z from "zod";
 import { decodeJsonColumn, decodeSentLists, decodeStringList } from "../d1-columns.js";
 import { payingSearchingOrganization } from "./live-subscriber.js";
 import { columnsOfCampaign, type Product, toProduct } from "./product.repository.js";
-import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
+import { isNewVersion, nextUpdatedAt, type SeenRow } from "./row-lock.js";
 
 const stringListColumns = [
   "exclusions",
@@ -31,6 +31,8 @@ const settingColumns = [
   "trackedEvents",
 ] as const satisfies readonly (keyof typeof columnsOfCampaign)[];
 
+const writtenColumns = [...settingColumns, "name", "status"] as const;
+
 type StringListColumn = (typeof stringListColumns)[number];
 
 interface CampaignJsonColumns extends Record<StringListColumn, string[]> {
@@ -41,7 +43,9 @@ export type Campaign = Omit<CampaignRow, keyof CampaignJsonColumns> & CampaignJs
 
 export type CampaignSettings = Pick<Campaign, keyof typeof columnsOfCampaign>;
 
-export type CampaignUpdate = Partial<CampaignSettings & Pick<Campaign, "name" | "status">>;
+export type CampaignChanges = Partial<CampaignSettings & Pick<Campaign, "name">>;
+
+export type CampaignUpdate = CampaignChanges & Partial<Pick<Campaign, "status">>;
 
 export type CampaignProduct = CampaignSettings &
   Product & {
@@ -123,27 +127,45 @@ interface ProgressConditions extends CampaignConditions {
   product: SeenRow;
 }
 
+interface NameConditions {
+  otherNames: readonly string[];
+  product: Required<SeenRow>;
+}
+
+interface NamedUpdate {
+  conditions: NameConditions;
+  data: CampaignUpdate;
+  productStatus?: ProductStatus;
+  updatedAt: Date;
+}
+
 interface WithoutOldPlanInput {
   plannedBefore: Date;
   unchangedSince: Date;
 }
 
-function valuesBefore(
-  before: CampaignSettings,
-  changed: Partial<CampaignSettings>,
-): Partial<CampaignSettings> {
-  const values: Partial<CampaignSettings> = {};
-  const keep = <Column extends keyof CampaignSettings>(column: Column): void => {
-    values[column] = before[column];
+function valuesOf(source: CampaignUpdate, changed: CampaignUpdate): CampaignUpdate {
+  const values: CampaignUpdate = {};
+  const keep = <Column extends keyof CampaignUpdate>(column: Column): void => {
+    values[column] = source[column];
   };
 
-  for (const column of settingColumns) {
+  for (const column of writtenColumns) {
     if (changed[column] !== undefined) {
       keep(column);
     }
   }
 
   return values;
+}
+
+function assignmentsSql(values: CampaignUpdate): Prisma.Sql {
+  return Prisma.join(
+    Object.entries(values).map(
+      ([column, value]) =>
+        Prisma.sql`${Prisma.raw(`"${column}"`)} = ${Array.isArray(value) ? JSON.stringify(value) : value}`,
+    ),
+  );
 }
 
 export interface CampaignDelegate {
@@ -159,6 +181,7 @@ export interface CampaignDelegate {
 
 export interface CampaignRepositoryParams {
   campaign: CampaignDelegate;
+  $executeRaw(query: Prisma.Sql): Promise<number>;
 }
 
 export class CampaignRepository {
@@ -169,6 +192,15 @@ export class CampaignRepository {
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<Campaign | null> {
     const row = await tx.campaign.findFirst({ where: { id } });
+    return row === null ? null : toCampaign(row);
+  }
+
+  public async findOfOrganization(
+    organizationId: string,
+    id: string,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<Campaign | null> {
+    const row = await tx.campaign.findFirst({ where: { id, organizationId } });
     return row === null ? null : toCampaign(row);
   }
 
@@ -211,11 +243,19 @@ export class CampaignRepository {
   }
 
   public async updateIfUnchanged(
-    { id, updatedAt }: RowLock,
+    campaign: Campaign,
     data: CampaignUpdate,
-    { product, version }: CampaignConditions = {},
+    conditions: CampaignConditions | NameConditions = {},
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<Campaign | null> {
+    const { id, updatedAt } = campaign;
+    const next = nextUpdatedAt(updatedAt);
+
+    if ("otherNames" in conditions) {
+      return this.updateWithName(campaign, { conditions, data, updatedAt: next }, tx);
+    }
+
+    const { product, version } = conditions;
     const [row] = await tx.campaign.updateManyAndReturn({
       where: {
         id,
@@ -223,23 +263,31 @@ export class CampaignRepository {
         updatedAt,
         version,
       },
-      data: { ...toUpdateData(data), updatedAt: nextUpdatedAt(updatedAt) },
+      data: { ...toUpdateData(data), updatedAt: next },
     });
 
     return row === undefined ? null : toCampaign(row);
   }
 
   public async saveProgress(
-    { id, updatedAt }: RowLock,
+    campaign: Campaign,
     data: CampaignUpdate,
-    { product, version }: ProgressConditions,
+    conditions: NameConditions | ProgressConditions,
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<Campaign | null> {
+    const { id, updatedAt } = campaign;
+    const productStatus = ProductStatus.building;
+
+    if ("otherNames" in conditions) {
+      return this.updateWithName(campaign, { conditions, data, productStatus, updatedAt }, tx);
+    }
+
+    const { product, version } = conditions;
     const [row] = await tx.campaign.updateManyAndReturn({
       where: {
         id,
         product: {
-          status: ProductStatus.building,
+          status: productStatus,
           updatedAt: product.updatedAt,
           version: product.version,
         },
@@ -254,18 +302,45 @@ export class CampaignRepository {
 
   public async undo(
     { id, updatedAt, version }: Campaign,
-    changed: Partial<CampaignSettings>,
+    changed: CampaignChanges,
     before: Campaign,
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.campaign.updateManyAndReturn({
       where: { id, updatedAt, version },
       data: {
-        ...toUpdateData(valuesBefore(before, changed)),
+        ...toUpdateData(valuesOf(before, changed)),
         updatedAt: before.updatedAt,
         version: isNewVersion(changed, columnsOutsideVersion) ? version - 1 : version,
       },
     });
+  }
+
+  private async updateWithName(
+    campaign: Campaign,
+    { conditions: { otherNames, product }, data, productStatus, updatedAt }: NamedUpdate,
+    tx: CampaignRepositoryParams,
+  ): Promise<Campaign | null> {
+    const { id, version } = campaign;
+    const values = valuesOf(data, data);
+    const written = await tx.$executeRaw(Prisma.sql`
+      UPDATE "campaign" AS c
+      SET ${assignmentsSql(values)}, "updatedAt" = ${updatedAt}, "version" = ${version + 1}
+      WHERE c."id" = ${id} AND c."updatedAt" = ${campaign.updatedAt} AND c."version" = ${version}
+        AND EXISTS (
+          SELECT 1 FROM "product" p
+          WHERE p."id" = c."productId" AND p."updatedAt" = ${product.updatedAt}
+            AND p."version" = ${product.version}
+            AND ${productStatus === undefined ? Prisma.sql`TRUE` : Prisma.sql`p."status" = ${productStatus}`}
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "campaign" other
+          WHERE other."productId" = c."productId" AND other."id" <> c."id"
+            AND other."name" NOT IN (SELECT "value" FROM json_each(${JSON.stringify(otherNames)}))
+        )
+    `);
+
+    return written === 0 ? null : { ...campaign, ...values, updatedAt, version: version + 1 };
   }
 
   private async listPaying(

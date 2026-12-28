@@ -8,8 +8,9 @@ import type { Targeting } from "../messages.js";
 import { reportFailure } from "../report-failure.js";
 import { isPlanOutdated } from "./plan-inputs.js";
 import {
-  customerOwedSince,
+  customerDebt,
   endReplanSession,
+  findCustomerDebt,
   oweCustomer,
   rememberPlannedFor,
   settleCustomer,
@@ -37,20 +38,19 @@ async function forAllTogether<T>(
   }
 }
 
-async function hasNewCustomer({ after, before }: CampaignChange): Promise<boolean> {
-  return (
-    before.offer !== after.offer ||
-    (before.icp !== after.icp && (await otherCampaignsOf(after)).length === 0)
-  );
-}
+async function noteOwedCustomer(
+  { after, before }: CampaignChange,
+  changedAt: string,
+  debtBefore: string | null,
+): Promise<void> {
+  const { description, icp, id: productId, offer } = after;
 
-async function noteOwedCustomer(change: CampaignChange, changedAt: string): Promise<void> {
-  const { description, id: productId } = change.after;
-
-  if (await hasNewCustomer(change)) {
+  if (offer !== before.offer) {
     await settleCustomer(productId);
-  } else if (description !== null && description !== change.before.description) {
-    await oweCustomer(productId, changedAt);
+  } else if (description !== null && description !== before.description) {
+    await oweCustomer(productId, customerDebt(changedAt, before.icp));
+  } else if (debtBefore !== null && icp !== before.icp) {
+    await oweCustomer(productId, customerDebt(changedAt));
   }
 }
 
@@ -72,10 +72,10 @@ async function startReplan({ after, before }: CampaignChange, changedAt: string)
 }
 
 async function giveUpReplans(
+  { after: { id: productId }, before: { icp } }: CampaignChange,
   outdated: readonly CampaignChange[],
   changedAt: string,
-  owedBefore: string | null,
-  productId: string,
+  debtBefore: string | null,
 ): Promise<void> {
   await reportFailure(
     "engine_replan_release",
@@ -84,10 +84,10 @@ async function giveUpReplans(
         await endReplanSession(after.campaignId, changedAt);
       }
 
-      await settleCustomer(productId, changedAt);
+      await settleCustomer(productId, customerDebt(changedAt, icp));
 
-      if (owedBefore !== null) {
-        await oweCustomer(productId, owedBefore);
+      if (debtBefore !== null) {
+        await oweCustomer(productId, debtBefore);
       }
     },
     { productId },
@@ -160,14 +160,14 @@ async function sendReplans(
   }
 
   const changedAt = updatedAt.toISOString();
-  const owedBefore = await customerOwedSince(productId);
+  const debtBefore = await findCustomerDebt(productId);
 
   try {
-    await noteOwedCustomer(saved, changedAt);
+    await noteOwedCustomer(saved, changedAt, debtBefore);
 
     await forAllTogether(outdated, async (change) => startReplan(change, changedAt));
   } catch (err) {
-    await giveUpReplans(outdated, changedAt, owedBefore, productId);
+    await giveUpReplans(saved, outdated, changedAt, debtBefore);
     throw err;
   }
 }

@@ -12,15 +12,13 @@ import type { SaveOnboardingStepBody, UpdateProductBody } from "@huglead/shared/
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
 import {
-  campaignIdsOf,
   type CampaignProductUpdate,
   findFirstCampaignProduct,
-  saveCampaignProgress,
   unwrittenCustomer,
   updateCampaignProduct,
 } from "../engine/campaign-product.js";
 import { enqueue } from "../engine/enqueue.js";
-import { isBuildStalled, needsDescription } from "../engine/profile/build-stalled.js";
+import { needsDescription } from "../engine/profile/build-stalled.js";
 import { savedAccounts } from "../engine/profile/own-accounts.js";
 import { startBuild } from "../engine/profile/start-build.js";
 import {
@@ -28,7 +26,14 @@ import {
   organizationWebsite,
   type OrganizationWebsite,
 } from "../engine/profile/website.js";
-import { holdTargetingChange, sendTargetingChange } from "../engine/targeting/send-change.js";
+import {
+  assertNotBuilding,
+  hasNeverPaid,
+  isBeingSetUp,
+  saveCampaignChange,
+  sendCampaignChange,
+  toCampaignSettings,
+} from "./campaign-save.js";
 import { organizationPlanService } from "./organization-plan.service.js";
 import { requirePublicWebsite } from "./require-public-website.js";
 
@@ -50,10 +55,6 @@ async function requireWebsite(
   hasDescription: boolean,
 ): Promise<OrganizationWebsite> {
   return organizationWebsite(organizationId, await requirePublicWebsite(website, hasDescription));
-}
-
-async function hasNeverPaid({ id }: Product): Promise<boolean> {
-  return (await repositories.engineAccess.ofProduct(id))?.hasNeverPaid === true;
 }
 
 async function requireChangeableWebsite(product: Product, newUrl: string | null): Promise<void> {
@@ -209,20 +210,16 @@ export class ProductService {
         });
       }
 
-      const isSettingUp = product.onboardingStep !== null && (await hasNeverPaid(product));
+      const isSettingUp = await isBeingSetUp(product);
       const startsBuild = await owesBuild(product, changes);
       const updated = await this.updateIfUnchanged(product, changes, { isSettingUp, startsBuild });
 
       if (updated !== null) {
-        await sendTargetingChange(product, updated);
+        await sendCampaignChange(product, updated, changes);
 
         if (startsBuild) {
           const { description, icp, offer } = product;
           await startBuild(updated, { description, icp, offer });
-        }
-
-        if (changes.trackedEvents !== undefined && isOnboarding(product)) {
-          await enqueue({ type: "events.plan", ...campaignIdsOf(updated) });
         }
 
         if (changes.ownAccounts !== undefined && !isOnboarding(updated)) {
@@ -247,49 +244,30 @@ export class ProductService {
     changes: UpdateProductBody,
     { isSettingUp, startsBuild }: UpdateMode,
   ): Promise<CampaignProduct | null> {
-    const isBuilding = product.status === "building";
+    assertNotBuilding(product, isSettingUp);
 
-    if (isBuilding && (isSettingUp || !isBuildStalled(product))) {
-      throw new HTTPException(httpStatus.CONFLICT, { message: errors.PRODUCT_BUILDING });
-    }
-
-    const { offer, idealCustomer, tone, voice } = changes;
+    const { offer, tone, voice } = changes;
     const update: CampaignProductUpdate = {
       ...(await this.websiteAndName(product, changes)),
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
       ...(startsBuild ? await buildChanges(product) : {}),
       ...(offer === undefined ? {} : { offer }),
-      ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
+      ...toCampaignSettings(changes),
       description: changes.description,
       voice: voice ?? voiceOfTone(product, tone),
       painPoints: changes.painPoints,
-      exclusions: changes.exclusions,
       competitors: changes.competitors,
       industry: changes.industry,
       keyFeatures: changes.keyFeatures,
       socialProof: changes.socialProof,
-      campaignGoal: changes.campaignGoal,
       tone,
       ownAccounts:
         changes.ownAccounts === undefined
           ? undefined
           : savedAccounts(product.ownAccounts, changes.ownAccounts),
-      trackedEvents: changes.trackedEvents,
-      targetTitles: changes.targetTitles,
-      targetIndustries: changes.targetIndustries,
-      targetLocations: changes.targetLocations,
-      targetCompanyTypes: changes.targetCompanyTypes,
-      targetCompanySizes: changes.targetCompanySizes,
-      keywords: changes.keywords,
     };
 
-    await holdTargetingChange(product, changes);
-
-    if (isBuilding && !startsBuild) {
-      return saveCampaignProgress(product, update, { checksVersion: true });
-    }
-
-    return updateCampaignProduct(product, update, { checksVersion: true });
+    return saveCampaignChange(product, { changes, startsBuild, update });
   }
 
   private async websiteAndName(

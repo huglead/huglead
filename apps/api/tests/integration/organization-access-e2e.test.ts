@@ -6,7 +6,10 @@ import {
   type OrganizationListResponse,
   type SuccessResponse,
 } from "@huglead/shared/dtos";
-import type { SeedOrganizationSubscriptionE2eBody } from "@huglead/shared/validators";
+import type {
+  SeedCampaignE2eBody,
+  SeedOrganizationSubscriptionE2eBody,
+} from "@huglead/shared/validators";
 import fc from "fast-check";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -195,6 +198,35 @@ describe("PUT /api/e2e/organizations/:organizationId/leads (integration)", () =>
       product,
     ]);
     await expect(prisma.lead.count({ where: { productId: product.id } })).resolves.toBe(2);
+  });
+});
+
+describe("PUT /api/e2e/organizations/:organizationId/campaigns (integration)", () => {
+  it("adds a campaign to the product once, and moves it from status to status", async () => {
+    const organizationId = await createOrganization();
+    await seedLeads(organizationId);
+    const seeds: SeedCampaignE2eBody[] = [
+      { name: "Dental clinics", status: "active" },
+      { name: "Dental clinics", status: "paused" },
+    ];
+
+    for (const seed of seeds) {
+      const res = await app.request(`/api/e2e/organizations/${organizationId}/campaigns`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...FIXTURE_HEADERS },
+        body: JSON.stringify(seed),
+      });
+      expect(res.status).toBe(httpStatus.OK);
+    }
+
+    const { campaigns, id } = await prisma.product.findFirstOrThrow({
+      where: { organizationId },
+      include: { campaigns: { orderBy: { createdAt: "asc" } } },
+    });
+    expect(campaigns).toMatchObject([
+      { id, status: "active" },
+      { name: "Dental clinics", organizationId, status: "paused" },
+    ]);
   });
 });
 

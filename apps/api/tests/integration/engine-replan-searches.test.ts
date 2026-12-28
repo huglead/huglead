@@ -886,7 +886,6 @@ describe("a changed description of a customer, on D1 (integration)", () => {
 
   it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
     ["sets the offer", { description: "Books meetings", offer: "Written by hand" }],
-    ["sets the ideal customer", { description: "Books meetings", icp: "Written by hand" }],
     ["clears the description", { description: null }],
     ["changes the pain points", { painPoints: ["clients pay late"] }],
   ])("asks for no new offer in a change that also %s", async (_case, data) => {
@@ -896,6 +895,34 @@ describe("a changed description of a customer, on D1 (integration)", () => {
 
     expect(requests).toEqual([]);
     await expect(stored()).resolves.toMatchObject(data);
+  });
+
+  it.each<[string, Prisma.ProductUncheckedUpdateInput[], string]>([
+    ["keeps", [{ description: "Books meetings" }, { icp: "Written by hand" }], "Written by hand"],
+    ["keeps", [{ description: "Books meetings", icp: "Written by hand" }], "Written by hand"],
+    [
+      "keeps",
+      [{ description: "Books meetings" }, { icp: "Written by hand" }, { icp: "Old customer" }],
+      "Old customer",
+    ],
+    [
+      "replaces",
+      [{ icp: "Written by hand" }, { description: "Books meetings" }],
+      acmeProfile.ideal_customer,
+    ],
+  ])("writes the offer again and %s the ideal customer after %j", async (_does, saves, icp) => {
+    await addSearch("old one");
+    const requests = answerModel(acmeProfile, planOf({ reddit: ["fresh one"] }));
+
+    for (const data of saves) {
+      await save(data);
+    }
+
+    await deliverJobs(takeReplans());
+
+    await expect(stored()).resolves.toMatchObject({ icp, offer: acmeProfile.offer });
+    await expect(questionsIn(requests)).resolves.toEqual(["product_profile", "search_plan"]);
+    await expect(watching()).resolves.toEqual(["fresh one"]);
   });
 
   it("forgets the new offer when the description is cleared before it is written", async () => {
@@ -932,6 +959,7 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
 
   it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
     ["another description", { description: "Pays invoices early" }],
+    ["an ideal customer written by hand", { icp: "Written by hand" }],
     ["an offer written by hand", { offer: "Written by hand" }],
   ])("still writes the offer for the description before %s", async (_case, data) => {
     const waiting = await saveAndTake({ description: "Books meetings" });

@@ -309,6 +309,7 @@ const personalKeySql = Prisma.sql`(
 const CountRowsSchema = z.tuple([z.object({ count: z.number() })]);
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
+const CampaignCountRowSchema = z.object({ campaignId: z.string(), leads: z.number() });
 
 const statusRanks: Record<LeadStatus, number> = {
   new: 0,
@@ -824,6 +825,24 @@ export class LeadRepository {
     }
 
     return counts;
+  }
+
+  public async countFoundByCampaign(
+    organizationId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<Map<string, number>> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT ${campaignOfLeadSql} AS "campaignId", count(*) AS "leads" FROM "lead" l
+      WHERE l."organizationId" = ${organizationId}
+        AND l."status" IN (${Prisma.join(foundLeadStatuses)})
+      GROUP BY 1
+    `);
+
+    return new Map(
+      parseRawRows("countFoundByCampaign", CampaignCountRowSchema, rows).map(
+        ({ campaignId, leads }) => [campaignId, leads],
+      ),
+    );
   }
 
   public async countWithoutEngagement(

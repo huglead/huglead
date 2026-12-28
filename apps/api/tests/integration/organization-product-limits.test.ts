@@ -1,7 +1,7 @@
 import { httpStatus } from "@huglead/shared/constants";
-import type { UpdateProductBody } from "@huglead/shared/validators";
+import type { UpdateCampaignBody, UpdateProductBody } from "@huglead/shared/validators";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProduct } from "../helpers/campaign-product.js";
+import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { resetRateLimitFakes } from "../helpers/cloudflare-workers.js";
 import { resetEngine } from "../helpers/engine-source.js";
 import {
@@ -31,13 +31,14 @@ const { prisma } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
 
+let campaignId: string;
 let organization: OrganizationRoster;
 
 beforeEach(async () => {
   resetRateLimitFakes();
   await resetEngine();
   organization = await seedPaidOrganization();
-  await createProduct({
+  const product = await createProduct({
     organizationId: organization.organizationId,
     name: "Acme",
     offer: "Chases invoices",
@@ -45,6 +46,7 @@ beforeEach(async () => {
     painPoints: [],
     status: "ready",
   });
+  ({ campaignId } = await addCampaign(product));
 });
 
 afterEach(async () => {
@@ -98,4 +100,18 @@ describe("the limit of product saves (integration)", () => {
       await expect(statusOf(SUGGESTED)).resolves.toBe(httpStatus.OK);
     },
   );
+
+  it("stores ten saves in ten seconds of the signals of a campaign, and any other setting still", async () => {
+    const path = `/organizations/${organization.organizationId}/campaigns/${campaignId}`;
+    const save = async (changes: UpdateCampaignBody) =>
+      (await web(organization.owner, "PATCH", path, changes)).status;
+    const statuses: number[] = [];
+
+    for (let sent = 0; sent < 12; sent += 1) {
+      statuses.push(await save({ trackedEvents: ["job_change"] }));
+    }
+
+    expect(statuses.indexOf(httpStatus.TOO_MANY_REQUESTS)).toBe(10);
+    await expect(save(SUGGESTED)).resolves.toBe(httpStatus.OK);
+  });
 });

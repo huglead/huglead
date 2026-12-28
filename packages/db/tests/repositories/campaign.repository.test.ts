@@ -37,6 +37,10 @@ const settings = fc.record({
   trackedEvents: fc.option(fc.subarray(Object.values(BuyingEvent)), { freq: 1, nil: null }),
 });
 
+const renamed = fc
+  .tuple(settings, fc.string({ unit: "binary", minLength: 1, maxLength: 30 }))
+  .map(([changes, name]) => ({ ...changes, name }));
+
 function campaigns(): CampaignRepository {
   return new CampaignRepository(d1.client);
 }
@@ -195,6 +199,20 @@ describe("CampaignRepository on D1", () => {
     await expect(campaigns().findById("c_none")).resolves.toBeNull();
   });
 
+  it("finds a campaign only together with its own organization", async () => {
+    await seedSecondCampaign("c_2");
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_2", "t_2");
+
+    await expect(campaigns().findOfOrganization("t_1", "c_2")).resolves.toMatchObject({
+      id: "c_2",
+      productId: "p_1",
+    });
+    await expect(campaigns().findOfOrganization("t_2", "c_2")).resolves.toBeNull();
+    await expect(campaigns().findOfOrganization("t_1", "p_2")).resolves.toBeNull();
+    await expect(campaigns().findOfOrganization("t_1", "c_none")).resolves.toBeNull();
+  });
+
   it("reads the campaigns of an organization without scanning those of others", async () => {
     const [plan] = await readPlans(d1, async () => campaigns().listByOrganizationId("t_1"));
 
@@ -338,6 +356,92 @@ describe("changing a campaign on D1", () => {
     ).resolves.toMatchObject({ icp: "Studios" });
   });
 
+  it.each(["saveProgress", "updateIfUnchanged"] as const)(
+    "gives a name with %s only while the other names are those that were seen",
+    async (writer) => {
+      await seedSecondCampaign("c_2");
+      await seedOrganization(d1.client, "t_2");
+      await seedProduct(d1.client, "p_2", "t_2");
+      const product = await readProduct();
+      const rename = async (otherNames: readonly string[]) =>
+        campaigns()[writer](
+          await readCampaign("c_2"),
+          { name: "Clinics" },
+          { otherNames, product },
+        );
+
+      await expect(rename([])).resolves.toBeNull();
+      await expect(readCampaign("c_2")).resolves.toMatchObject({ name: "c_2", version: 0 });
+
+      await campaigns()[writer](await readCampaign(), { icp: "Studios" }, { product });
+      await expect(rename(["Main campaign"])).resolves.toMatchObject({
+        name: "Clinics",
+        version: 1,
+      });
+    },
+  );
+
+  it.each(["saveProgress", "updateIfUnchanged"] as const)(
+    "gives a name with %s next to more campaigns than a query has parameters",
+    async (writer) => {
+      const others = Array.from({ length: 120 }, (_, index) => `Campaign ${String(index)}`);
+
+      for (const name of others) {
+        await seedSecondCampaign(name);
+      }
+
+      const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+      const written = await campaigns()[writer](
+        campaign,
+        { name: "Clinics" },
+        { otherNames: others, product },
+      );
+
+      expect(written).toMatchObject({ name: "Clinics", version: 1 });
+    },
+  );
+
+  it.each(["saveProgress", "updateIfUnchanged"] as const)(
+    "gives no name with %s once the campaign or its product changed",
+    async (writer) => {
+      const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+      const rename = async () =>
+        campaigns()[writer](campaign, { name: "Clinics" }, { otherNames: [], product });
+      await products().updateIfUnchanged(product, { name: "Renamed" });
+      await expect(rename()).resolves.toBeNull();
+
+      await d1.client.product.update({ where: { id: "p_1" }, data: product });
+      await campaigns().updateIfUnchanged(campaign, { icp: "Studios" });
+      await expect(rename()).resolves.toBeNull();
+
+      await expect(readCampaign()).resolves.toMatchObject({
+        icp: "Studios",
+        name: "Main campaign",
+      });
+    },
+  );
+
+  it(
+    "stores and reads back every setting that is saved together with a name",
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(renamed, async (changes) => {
+          const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+
+          const written = await campaigns().updateIfUnchanged(campaign, changes, {
+            otherNames: [],
+            product,
+          });
+
+          expect(written).toMatchObject({ ...changes, version: campaign.version + 1 });
+          await expect(readCampaign()).resolves.toEqual(written);
+        }),
+        { numRuns: 25 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+
   it("stops a save of the product once its campaign changed", async () => {
     const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
     await campaigns().updateIfUnchanged(campaign, { icp: "Studios" });
@@ -358,7 +462,7 @@ describe("changing a campaign on D1", () => {
     "undoes a write as if it never happened, and nothing that was written since",
     async () => {
       await fc.assert(
-        fc.asyncProperty(settings, settings, async (stored, changes) => {
+        fc.asyncProperty(settings, renamed, async (stored, changes) => {
           await campaigns().updateIfUnchanged(await readCampaign(), stored);
           const before = await readCampaign();
           const written = await campaigns().updateIfUnchanged(before, changes);

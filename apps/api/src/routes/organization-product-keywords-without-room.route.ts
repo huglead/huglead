@@ -3,16 +3,17 @@ import { createRoute } from "@hono/zod-openapi";
 import { repositories } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema, KeywordsWithoutRoomResponseSchema } from "@huglead/shared/dtos";
-import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { keywordsWithoutRoom } from "../engine/profile/keyword-room.js";
 import { targetingSessionStart } from "../engine/targeting/targeting-claims.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requirePaidOrganizationActionOf } from "../middlewares/organization.middleware.js";
+import { findRequestedCampaign } from "../services/requested-campaign.js";
 import {
+  CampaignQuerySchema,
+  organizationCampaignNotFoundResponse,
   OrganizationIdParamsSchema,
-  organizationNotFoundResponse,
   organizationRestrictedResponse,
 } from "./organization-route-common.js";
 
@@ -22,6 +23,7 @@ export const organizationProductKeywordsWithoutRoomRoute = createRoute({
   middleware: [userLimiter(time.ONE_SECOND * 5, 30)],
   request: {
     params: OrganizationIdParamsSchema,
+    query: CampaignQuerySchema,
   },
   responses: {
     [httpStatus.OK]: {
@@ -33,7 +35,7 @@ export const organizationProductKeywordsWithoutRoomRoute = createRoute({
       description: "Invalid request",
     },
     [httpStatus.PAYMENT_REQUIRED]: organizationRestrictedResponse,
-    [httpStatus.NOT_FOUND]: organizationNotFoundResponse,
+    [httpStatus.NOT_FOUND]: organizationCampaignNotFoundResponse,
   },
 });
 
@@ -43,7 +45,7 @@ export const organizationProductKeywordsWithoutRoomHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   await requirePaidOrganizationActionOf("readProduct", organizationId, requireUser(c).id);
-  const product = await findFirstCampaignProduct(organizationId);
+  const product = await findRequestedCampaign(organizationId, c.req.valid("query").campaign);
   const isKnown =
     product?.status === "ready" && (await targetingSessionStart(product.campaignId)) === null;
   const data = isKnown

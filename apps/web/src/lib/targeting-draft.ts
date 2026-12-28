@@ -37,7 +37,7 @@ export type Targets = Pick<Targeting, (typeof targetFields)[number]>;
 
 export type TargetingChanges = Partial<Targeting>;
 
-type StoredTargeting = Partial<Pick<ProductDto, TargetingField>>;
+export type StoredTargeting = Partial<Pick<ProductDto, TargetingField>>;
 
 export const typedFieldLimits = {
   exclusions: { ...productLimits.exclusions, hasCompanyNames: true },

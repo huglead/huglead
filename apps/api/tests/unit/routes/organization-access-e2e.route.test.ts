@@ -2,6 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { e2e, errors, httpStatus } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import {
+  type SeedCampaignE2eBody,
   type SeedOrganizationSubscriptionE2eBody,
   type SeedProductE2eBody,
   UpdateProductBodySchema,
@@ -19,12 +20,14 @@ const h = vi.hoisted(() => ({
   mockFindProduct: vi.fn<(organizationId: string) => Promise<{ id: string } | null>>(),
   mockFindCampaignProduct: vi.fn<(productId: string) => Promise<{ id: string } | null>>(),
   mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
+  mockUpsertCampaign: vi.fn<(args: unknown) => Promise<unknown>>(),
   mockRequireOrganizationOwner: vi.fn<(c: unknown, organizationId: string) => Promise<unknown>>(),
   userLimits: [] as Array<[number, number]>,
 }));
 
 vi.mock("../../../src/env.js", () => ({ env: h.mockEnv }));
 vi.mock("@huglead/db", () => ({
+  prisma: { campaign: { upsert: h.mockUpsertCampaign } },
   repositories: {
     organizationSubscription: {
       deleteByOrganizationId: h.mockDeleteSubscription,
@@ -66,6 +69,7 @@ const FIXTURE_HEADERS = {
 };
 const PAST_DUE_SEED: SeedOrganizationSubscriptionE2eBody = { status: "past_due" };
 const FINISHED_SEED: SeedProductE2eBody = { state: "finished" };
+const CAMPAIGN_SEED: SeedCampaignE2eBody = { name: "Dental clinics", status: "active" };
 
 const owner: NonNullable<AppEnv["Variables"]["user"]> = {
   id: "u_owner",
@@ -79,10 +83,11 @@ const owner: NonNullable<AppEnv["Variables"]["user"]> = {
 
 interface GuardedRouteCase {
   segment: string;
-  body?: SeedOrganizationSubscriptionE2eBody | SeedProductE2eBody;
+  body?: SeedCampaignE2eBody | SeedOrganizationSubscriptionE2eBody | SeedProductE2eBody;
 }
 
 const SEED_ROUTE_CASES: ReadonlyArray<GuardedRouteCase> = [
+  { segment: "campaigns", body: CAMPAIGN_SEED },
   { segment: "lapsed" },
   { segment: "lead-limit" },
   { segment: "leads" },
@@ -126,6 +131,7 @@ function expectNothingWritten(): void {
   expect(h.mockCreateSubscription).not.toHaveBeenCalled();
   expect(h.mockCreateProduct).not.toHaveBeenCalled();
   expect(h.mockUpdateProduct).not.toHaveBeenCalled();
+  expect(h.mockUpsertCampaign).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -195,6 +201,23 @@ describe("PUT /api/e2e/organizations/:organizationId/subscription body", () => {
     ["a status no subscription has", { status: "unpaid" }],
   ])("answers 400 and seeds nothing for %s", async (_label, body) => {
     await expectError(await makeApp().request(path, put(body)), 400, errors.INVALID_DATA);
+    expectNothingWritten();
+  });
+});
+
+describe("PUT /api/e2e/organizations/:organizationId/campaigns", () => {
+  const path = `/api/e2e/organizations/${ORGANIZATION_ID}/campaigns`;
+
+  it.each([
+    ["a status no campaign has", { ...CAMPAIGN_SEED, status: "starting" }],
+    ["a missing name", { status: "active" }],
+  ])("answers 400 and seeds nothing for %s", async (_label, body) => {
+    await expectError(await makeApp().request(path, put(body)), 400, errors.INVALID_DATA);
+    expectNothingWritten();
+  });
+
+  it("answers 404 for an organization without a product", async () => {
+    await expectError(await makeApp().request(path, put(CAMPAIGN_SEED)), 404, errors.NOT_FOUND);
     expectNothingWritten();
   });
 });

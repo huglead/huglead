@@ -4,7 +4,7 @@ import { visibleTextSchema } from "@huglead/shared/validators";
 import * as z from "zod";
 import { writtenTextListSchema } from "./visible-text-list";
 
-function requiredTextSchema(maxLength: number, missing: string) {
+export function requiredTextSchema(maxLength: number, missing: string) {
   return z.string().trim().min(1, missing).pipe(visibleTextSchema(maxLength));
 }
 

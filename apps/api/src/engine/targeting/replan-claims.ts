@@ -2,6 +2,7 @@ import type { CampaignProduct } from "@huglead/db";
 import { claimPlaces } from "../../lib/claim-places.js";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
+import { hashOf } from "../fingerprint.js";
 import type { EngineMessageOf } from "../messages.js";
 import { planInputsHash } from "./plan-inputs.js";
 
@@ -41,18 +42,26 @@ export async function endReplanSession(campaignId: string, startedBy?: string): 
   await releaseClaim(sessionKey(campaignId), startedBy);
 }
 
-export async function oweCustomer(productId: string, since: string): Promise<void> {
-  const key = owedCustomerKey(productId);
-  await releaseClaim(key);
-  await claimOnce(key, missedForMs, since);
+export function customerDebt(since: string, outdatedIcp?: string): string {
+  return outdatedIcp === undefined ? since : `${since} ${hashOf(outdatedIcp)}`;
 }
 
-export async function customerOwedSince(productId: string): Promise<string | null> {
+export function isOutdatedIcp(debt: string, icp: string): boolean {
+  return debt.endsWith(` ${hashOf(icp)}`);
+}
+
+export async function oweCustomer(productId: string, debt: string): Promise<void> {
+  const key = owedCustomerKey(productId);
+  await releaseClaim(key);
+  await claimOnce(key, missedForMs, debt);
+}
+
+export async function findCustomerDebt(productId: string): Promise<string | null> {
   return readClaim(owedCustomerKey(productId));
 }
 
-export async function settleCustomer(productId: string, owedSince?: string): Promise<void> {
-  await releaseClaim(owedCustomerKey(productId), owedSince);
+export async function settleCustomer(productId: string, debt?: string): Promise<void> {
+  await releaseClaim(owedCustomerKey(productId), debt);
 }
 
 export async function takeReplanPlace({ campaignId, changedAt }: ReplanMessage): Promise<boolean> {

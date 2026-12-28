@@ -480,6 +480,18 @@ export class ProductQueryRepository {
     `);
   }
 
+  public async listSearchedCampaignIds(
+    organizationId: string,
+    tx: ProductQueryRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const campaigns = await tx.$queryRaw(Prisma.sql`
+      SELECT DISTINCT coalesce(pq."campaignId", pq."productId") AS "id" FROM "product_query" pq
+      WHERE pq."organizationId" = ${organizationId}
+    `);
+
+    return parseRawRows("listSearchedCampaignIds", IdRowSchema, campaigns).map(({ id }) => id);
+  }
+
   public async listByCampaignId(
     campaignId: string,
     tx: ProductQueryRepositoryParams = this.prisma,

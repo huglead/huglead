@@ -1059,6 +1059,24 @@ describe("LeadRepository reads on D1", () => {
     await expect(leads().countWithoutEngagement("p_1")).resolves.toBe(2);
   });
 
+  it("counts the leads of each campaign without the rejected and the hidden", async () => {
+    await seedSecondCampaign();
+    await seedOwnLead("l_first");
+    await seedOwnLead("l_none", { campaignId: null, status: "won" });
+    await seedOwnLead("l_second", { campaignId: "c_2", status: "contacted" });
+    await seedOwnLead("l_rejected", { campaignId: "c_2", status: "rejected" });
+    await seedOwnLead("l_hidden", { campaignId: "c_2", status: "hidden" });
+    await seedLead(d1.client, "l_other", { organizationId: "t_2", productId: "p_2" });
+
+    await expect(leads().countFoundByCampaign("t_1")).resolves.toEqual(
+      new Map([
+        ["p_1", 2],
+        ["c_2", 1],
+      ]),
+    );
+    await expect(leads().countFoundByCampaign("t_none")).resolves.toEqual(new Map());
+  });
+
   it("reads the leads of one campaign, and those that name none for the first", async () => {
     await seedSecondCampaign();
     await seedOwnLead("l_first");

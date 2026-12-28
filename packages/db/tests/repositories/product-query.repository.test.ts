@@ -639,6 +639,19 @@ describe("the searches of two campaigns of one product on D1", () => {
     }
   });
 
+  it("name the campaigns of an organization that ever had one", async () => {
+    await d1.client.campaign.create({ data: { ...owner, id: "c_new", name: "New" } });
+    await d1.client.productQuery.updateMany({
+      where: { campaignId: "c_2" },
+      data: { droppedAt: FIRST },
+    });
+
+    const searched = await subscriptions().listSearchedCampaignIds("t_p_two");
+
+    expect(new Set(searched)).toEqual(new Set(["p_two", "c_2"]));
+    await expect(subscriptions().listSearchedCampaignIds("t_none")).resolves.toEqual([]);
+  });
+
   it("are dead, or alive because of a waiting grade, each on its own", async () => {
     const list = async () => subscriptions().listCampaignsWithDead({ limit: 50, limits: LIMITS });
     await expect(list()).resolves.toEqual(

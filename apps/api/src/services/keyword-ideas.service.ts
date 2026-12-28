@@ -1,6 +1,6 @@
 import { type CampaignProduct, isOnboarding } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
-import { findFirstCampaignProduct, updateCampaignProduct } from "../engine/campaign-product.js";
+import { findCampaignProduct, updateCampaignProduct } from "../engine/campaign-product.js";
 import { hasCustomer } from "../engine/profile/has-customer.js";
 import { withoutRepeats } from "../engine/profile/search-phrase.js";
 import { askVendor, findSetup, type SetupRefusal, type SetupRequest } from "./setup-request.js";
@@ -61,7 +61,6 @@ export class KeywordIdeasService {
     asked: CampaignProduct,
     ideas: readonly string[],
   ): Promise<KeywordIdeasOutcome> {
-    const { organizationId } = asked;
     let product: CampaignProduct | null = asked;
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
@@ -87,9 +86,9 @@ export class KeywordIdeasService {
         return { added: added.length, product: updated, status: "found" };
       }
 
-      product = await findFirstCampaignProduct(organizationId);
+      product = await findCampaignProduct(asked.id, asked.campaignId);
     }
 
-    throw new Error(`The product of organization ${organizationId} kept changing`);
+    throw new Error(`The campaign ${asked.campaignId} kept changing`);
   }
 }

@@ -25,7 +25,7 @@ export function LabeledField({
   status,
 }: Readonly<LabeledFieldProps>) {
   const labelNode = (
-    <div className={labelStyles}>
+    <div className={labelStyles} data-group-label="">
       <label htmlFor={htmlFor}>{label}</label>
       {required ? <RequiredMark /> : null}
     </div>

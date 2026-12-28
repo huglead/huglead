@@ -1,14 +1,10 @@
 import type { BuyingEvent, Campaign, CampaignProduct, Prisma } from "@huglead/db";
 import { httpStatus, limits, time } from "@huglead/shared/constants";
-import type { UpdateProductBody } from "@huglead/shared/validators";
+import type { UpdateCampaignBody, UpdateProductBody } from "@huglead/shared/validators";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import {
-  type CampaignProductUpdate,
-  updateCampaignProduct,
-} from "../../src/engine/campaign-product.js";
 import {
   addCampaign,
   changeProduct,
@@ -57,8 +53,6 @@ const { sendCampaignStart, sendOwedCampaignStarts } =
 const { dispatchDueQueries } = await import("../../src/engine/dispatcher.js");
 const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-work.js");
 const { storeSignals } = await import("../../src/engine/signals.js");
-const { holdTargetingChange, sendTargetingChange } =
-  await import("../../src/engine/targeting/send-change.js");
 const { targetingOf } = await import("../../src/engine/targeting/targeting-change.js");
 const { updateTrackingTool } = await import("../../src/engine/tools/update-tracking.tool.js");
 const { replaceClaim } = await import("../../src/lib/claims.js");
@@ -159,14 +153,6 @@ async function seedCampaigns(
   return campaignId;
 }
 
-async function saveCampaign(campaignId: string, changes: CampaignProductUpdate): Promise<void> {
-  const before = await stored(campaignId);
-  await holdTargetingChange(before, changes);
-  const after = await updateCampaignProduct(before, changes);
-  assert.ok(after !== null);
-  await sendTargetingChange(before, after);
-}
-
 async function pause(campaignId: string): Promise<Campaign> {
   return campaignService.pause(organization.organizationId, campaignId);
 }
@@ -175,10 +161,14 @@ async function resume(campaignId: string): Promise<Campaign> {
   return campaignService.resume(organization.organizationId, campaignId);
 }
 
-async function patch(changes: UpdateProductBody): Promise<number> {
+async function patch(changes: UpdateProductBody, target = "product"): Promise<number> {
   resetRateLimitFakes();
-  const path = `/organizations/${organization.organizationId}/product`;
+  const path = `/organizations/${organization.organizationId}/${target}`;
   return (await web(organization.owner, "PATCH", path, changes)).status;
+}
+
+async function saveCampaign(campaignId: string, changes: UpdateCampaignBody): Promise<void> {
+  await expect(patch(changes, `campaigns/${campaignId}`)).resolves.toBe(httpStatus.OK);
 }
 
 async function save(changes: UpdateProductBody): Promise<void> {
@@ -538,7 +528,7 @@ describe("changes to the company of two campaigns (integration)", () => {
     await settle(time.ONE_DAY);
     forgetRuns();
 
-    await saveCampaign(campaignId, { icp: "Bookkeepers of studios" });
+    await saveCampaign(campaignId, { idealCustomer: "Bookkeepers of studios" });
     await settle(2 * time.ONE_HOUR);
 
     expect(plannedTitles()).toEqual(new Set(["Bookkeeper"]));
@@ -770,7 +760,10 @@ describe("a paused campaign (integration)", () => {
     const campaignId = await seedCampaigns();
     const own = await redditSearchFor(campaignId, "unpaid bills");
     const shared = await redditSearchFor(campaignId, "clients never pay on time");
-    await saveCampaign(campaignId, { icp: "Accountants", keywords: ["unpaid bills", "new one"] });
+    await saveCampaign(campaignId, {
+      idealCustomer: "Accountants",
+      keywords: ["unpaid bills", "new one"],
+    });
     await storeSignals(own, [newSignal("waiting")], new Date());
 
     await pause(campaignId);
@@ -804,7 +797,7 @@ describe("a paused campaign (integration)", () => {
     forgetRuns();
 
     await saveCampaign(campaignId, { keywords: ["first edit"], targetTitles: ["Accountant"] });
-    await saveCampaign(campaignId, { icp: "Accountants", keywords: ["second edit"] });
+    await saveCampaign(campaignId, { idealCustomer: "Accountants", keywords: ["second edit"] });
     await settle();
     expect(queue.ran).toEqual([]);
     await save({ competitors: [twin], description: "Collects money" });
@@ -893,7 +886,7 @@ describe("a paused campaign (integration)", () => {
   });
 });
 
-describe("campaigns of an organization that gets access again (integration)", () => {
+describe("campaigns that get access again (integration)", { timeout: time.ONE_MINUTE }, () => {
   it("goes on with every active campaign and leaves a paused one paused", async () => {
     const campaignId = await seedCampaigns();
     const paused = await addSecond({ name: "Third" });

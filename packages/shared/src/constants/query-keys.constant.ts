@@ -6,8 +6,8 @@ export const queryKeys = {
     ["organizations", organizationId, "companies", query] as const,
   connectedAccounts: () => ["account", "connected-accounts"] as const,
   invitePreview: (token: string) => ["invites", token, "preview"] as const,
-  keywordsWithoutRoom: (organizationId: string, keywords: readonly string[]) =>
-    ["organizations", organizationId, "keywords-without-room", keywords] as const,
+  keywordsWithoutRoom: (organizationId: string, campaignId: string, keywords: readonly string[]) =>
+    ["organizations", organizationId, "keywords-without-room", campaignId, keywords] as const,
   lead: (organizationId: string, leadId: string) =>
     ["organizations", organizationId, "leads", "details", leadId] as const,
   leadDetails: (organizationId: string) =>
@@ -32,6 +32,8 @@ export const queryKeys = {
     ["organizations", organizationId, "messages", "style"] as const,
   oauthClient: (clientId: string) => ["oauth-client", clientId] as const,
   organizationsRoot: () => ["organizations"] as const,
+  organizationCampaigns: (organizationId: string) =>
+    ["organizations", organizationId, "campaigns"] as const,
   organizationLast: (userId: string) => ["organizations", userId, "last"] as const,
   organizationMembers: (organizationId: string) =>
     ["organizations", organizationId, "members"] as const,

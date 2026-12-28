@@ -2,55 +2,26 @@
 
 import type { ProductDto } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
-import { getErrorMessage } from "../lib/api-response";
-import { useAutosave, type Autosave, type UseAutosaveInput } from "./useAutosave";
-import { SAVE_FAILED_TEXTS } from "./useProductForm";
+import type { Autosave } from "./useAutosave";
+import { useStoredField, type StoredFieldOptions } from "./useStoredField";
 import { useUpdateProduct } from "./useUpdateProduct";
 
-interface ProductFieldOptions<T> extends Pick<
-  UseAutosaveInput<T>,
-  "isHeld" | "merge" | "page" | "validate" | "waitMs"
-> {
-  explain?: (err: unknown) => string | null;
-  failedText: string;
+interface ProductFieldOptions<T> extends StoredFieldOptions<T, ProductDto, UpdateProductBody> {
   organizationId: string;
   product: ProductDto;
-  read: (product: ProductDto) => T;
-  toChanges: (value: T) => UpdateProductBody;
 }
 
 export function useProductField<T>({
-  explain,
-  failedText,
-  isHeld,
-  merge,
   organizationId,
-  page,
   product,
-  read,
-  toChanges,
-  validate,
-  waitMs,
+  ...field
 }: Readonly<ProductFieldOptions<T>>): Autosave<T> {
   const { mutateAsync: updateProduct } = useUpdateProduct();
 
-  return useAutosave<T>({
-    failureText: (err) => explain?.(err) ?? getErrorMessage(err, failedText, SAVE_FAILED_TEXTS),
-    isHeld,
-    merge,
-    page,
-    save: async (value, toStore) => {
-      const changesFrom = (latest: ProductDto) => {
-        const stored = toStore === null ? value : toStore(read(latest));
-        return stored === null ? null : toChanges(stored);
-      };
-      const changes = toStore === null ? toChanges(value) : changesFrom;
-
-      return read(await updateProduct({ changes, organizationId }));
-    },
-    savedValue: read(product),
+  return useStoredField({
+    ...field,
     scope: `product:${organizationId}`,
-    validate,
-    waitMs,
+    stored: product,
+    update: (changes) => updateProduct({ changes, organizationId }),
   });
 }

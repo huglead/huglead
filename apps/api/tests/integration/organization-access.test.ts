@@ -2,7 +2,7 @@ import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { createProduct } from "../helpers/campaign-product.js";
+import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import {
   documentedRoutes,
@@ -58,7 +58,8 @@ async function seedTarget() {
     painPoints: [],
     exclusions: [],
   });
-  const [{ id: leadId }, { id: inviteId }] = await Promise.all([
+  const [{ campaignId }, { id: leadId }, { id: inviteId }] = await Promise.all([
+    addCampaign(product),
     seedLead(product, {
       lead: { status: "ready" },
       person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
@@ -77,7 +78,12 @@ async function seedTarget() {
     }),
   ]);
 
-  return { admin, ids: { inviteId, leadId, organizationId, userId: admin.id }, member, owner };
+  return {
+    admin,
+    ids: { campaignId, inviteId, leadId, organizationId, userId: admin.id },
+    member,
+    owner,
+  };
 }
 
 async function seedStranger(): Promise<SessionTestUser> {
@@ -109,6 +115,7 @@ async function stored({ organizationId }: TargetIds) {
     where: { id: organizationId },
     include: {
       billingAddress: true,
+      campaigns: { orderBy: { id: "asc" } },
       invites: true,
       leadEvents: true,
       leads: true,

@@ -24,8 +24,9 @@ import { writeProfile } from "../profile/write-profile.js";
 import { swapOneForOne } from "../swap-searches.js";
 import { isPlanOutdated } from "../targeting/plan-inputs.js";
 import {
-  customerOwedSince,
   endReplanSession,
+  findCustomerDebt,
+  isOutdatedIcp,
   isPlannedFor,
   markPlannedFor,
   settleCustomer,
@@ -57,28 +58,28 @@ function roomForAsMany(live: readonly ProductQueryWithQuery[]): SearchMix {
   };
 }
 
-async function settleIfOwed(productId: string, owedSince: string | null): Promise<void> {
-  if (owedSince !== null) {
-    await settleCustomer(productId, owedSince);
+async function settleIfOwed(productId: string, debt: string | null): Promise<void> {
+  if (debt !== null) {
+    await settleCustomer(productId, debt);
   }
 }
 
 async function rewriteIfOwed(
   product: CampaignProduct,
-  owedSince: string | null,
+  debt: string | null,
 ): Promise<CampaignProduct> {
-  if (owedSince === null) {
+  if (debt === null) {
     return product;
   }
 
-  const { description, id: productId } = product;
+  const { description, icp, id: productId } = product;
   const profile = description === null ? null : await writeProfile(product, null);
   const isShared = (await otherCampaignsOf(product)).length > 0;
   const written =
     profile === null
       ? product
       : await updateCampaignProduct(product, {
-          ...(isShared ? {} : { icp: profile.icp }),
+          ...(!isShared && isOutdatedIcp(debt, icp) ? { icp: profile.icp } : {}),
           offer: profile.offer,
         });
 
@@ -86,7 +87,7 @@ async function rewriteIfOwed(
     throw new Error(`Product ${productId} changed while its offer was written again`);
   }
 
-  await settleCustomer(productId, owedSince);
+  await settleCustomer(productId, debt);
   return written;
 }
 
@@ -134,10 +135,10 @@ async function replan(message: ReplanMessage): Promise<void> {
     return;
   }
 
-  const owedSince = await customerOwedSince(productId);
+  const debt = await findCustomerDebt(productId);
 
   if (await isPlannedFor(found)) {
-    await settleIfOwed(productId, owedSince);
+    await settleIfOwed(productId, debt);
     return;
   }
 
@@ -145,7 +146,7 @@ async function replan(message: ReplanMessage): Promise<void> {
   const replaceable = liveOf(subscriptions).filter((search) => isReplaceable(found, search));
   const old = replaceable.filter(({ createdAt }) => createdAt < changedAt);
 
-  if (owedSince === null && old.length === 0) {
+  if (debt === null && old.length === 0) {
     if (replaceable.length === 0) {
       await markPlannedFor(found);
     }
@@ -158,7 +159,7 @@ async function replan(message: ReplanMessage): Promise<void> {
     return;
   }
 
-  const product = await rewriteIfOwed(found, owedSince);
+  const product = await rewriteIfOwed(found, debt);
 
   if (replaceable.length === 0) {
     await markPlannedFor(product);
@@ -186,7 +187,7 @@ export async function replanSearchesJob(message: ReplanMessage): Promise<void> {
   }
 
   try {
-    if ((await customerOwedSince(productId)) === null) {
+    if ((await findCustomerDebt(productId)) === null) {
       await replan(message);
     } else {
       await runClaimed(`engine:rewrite-customer:${productId}`, message, async () =>

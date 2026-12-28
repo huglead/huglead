@@ -26,7 +26,12 @@ import { CORS_HEADERS } from "./support/cors";
 import { expectLeadsPage } from "./support/leads-page";
 import { expectNotFoundPage } from "./support/not-found";
 import { startWithoutWebsite } from "./support/onboarding";
-import { productOf, seedProductViaApi } from "./support/organization-product";
+import {
+  campaignsOf,
+  productOf,
+  seedCampaignViaApi,
+  seedProductViaApi,
+} from "./support/organization-product";
 import { isOrganizationSeenRequest, recordRequests } from "./support/page-data";
 import { expectHydrated } from "./support/react-hydration";
 import {
@@ -614,7 +619,7 @@ test.describe("Organization settings page (authenticated)", () => {
 
     try {
       await seedProductViaApi(apiRequest, organizationId, "finished");
-      await page.route("**/product/targeting-draft", (route) =>
+      await page.route("**/product/targeting-draft*", (route) =>
         route.fulfill({
           headers: CORS_HEADERS,
           json: { data: { draft, status: "written" }, success: true },
@@ -692,6 +697,71 @@ test.describe("Organization settings page (authenticated)", () => {
         await openSection("Leads");
         await expectLeadsPage(page);
       });
+    } finally {
+      await deleteOrganizationIfPresent(apiRequest, organizationId);
+    }
+  });
+
+  test("another campaign is picked, changed, and stays chosen on the next page and after a reload", async ({
+    apiRequest,
+    page,
+  }) => {
+    const slug = uniqueSlug("ts-campaigns");
+    const organizationId = await createOrganization(apiRequest, "Campaigns Organization", slug);
+    const main = page.getByRole("main");
+    const picker = main.getByRole("combobox", { exact: true, name: "Campaign" });
+    const idealCustomer = main.getByLabel("Ideal customer", { exact: true });
+    const pausedNote = main.getByText(
+      "This campaign is paused. Changes are saved and used when you resume it.",
+      { exact: true },
+    );
+    const pageHeading = (name: string) =>
+      page.getByRole("heading", { exact: true, level: 1, name });
+    const pick = async (name: string) => {
+      await picker.click();
+      await page.getByRole("option", { name }).click();
+      await expect(picker).toHaveText(new RegExp(`^${name}`, "u"));
+    };
+
+    try {
+      await seedProductViaApi(apiRequest, organizationId, "finished");
+      await seedCampaignViaApi(apiRequest, organizationId, { name: "Clinics", status: "paused" });
+      const [first] = await campaignsOf(apiRequest, organizationId);
+      const firstCustomer = first?.idealCustomer ?? "";
+
+      await test.step("the owner picks the other campaign, which is paused", async () => {
+        await page.goto(routes.organizationTargeting(slug));
+        await expect(idealCustomer).toHaveValue(firstCustomer);
+        await expect(pausedNote).toHaveCount(0);
+        await pick("Clinics");
+        await expect(idealCustomer).toHaveValue("");
+        await expect(pausedNote).toBeVisible();
+      });
+
+      await test.step("the owner says who it is for, and goes on to Goals at once", async () => {
+        await idealCustomer.fill("Clinics that lose calls after hours");
+        await sidebarLink(page, "Goals").click();
+        await expect(pageHeading("Goals")).toBeVisible();
+        await expect(picker).toHaveText(/^Clinics/u);
+        await expect(
+          main.getByRole("heading", { name: "Campaign goal", exact: true }),
+        ).toBeVisible();
+      });
+
+      await test.step("the owner finds both after a reload and on the way back", async () => {
+        await page.reload();
+        await expect(picker).toHaveText(/^Clinics/u);
+        await sidebarLink(page, "Targeting").click();
+        await expect(idealCustomer).toHaveValue("Clinics that lose calls after hours");
+        await pick(first?.name ?? "");
+        await expect(idealCustomer).toHaveValue(firstCustomer);
+      });
+
+      const stored = await campaignsOf(apiRequest, organizationId);
+      expect(stored.map(({ idealCustomer: text, state }) => ({ state, text }))).toEqual([
+        { state: expect.not.stringMatching("paused"), text: firstCustomer },
+        { state: "paused", text: "Clinics that lose calls after hours" },
+      ]);
     } finally {
       await deleteOrganizationIfPresent(apiRequest, organizationId);
     }

@@ -26,6 +26,7 @@ interface OrganizationPage {
   canOpen?: (viewer: OrganizationViewer) => boolean;
   href: (organizationSlug: string) => string;
   id: OrganizationPageId;
+  isPerCampaign?: boolean;
   label: string;
 }
 
@@ -86,6 +87,7 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         canOpen: canOpenAfterOnboarding,
         href: routes.organizationGoals,
         id: "goals",
+        isPerCampaign: true,
         label: "Goals",
       },
       {
@@ -98,18 +100,21 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         canOpen: canOpenAfterOnboarding,
         href: routes.organizationTargeting,
         id: "targeting",
+        isPerCampaign: true,
         label: "Targeting",
       },
       {
         canOpen: canOpenAfterOnboarding,
         href: routes.organizationSignals,
         id: "signals",
+        isPerCampaign: true,
         label: "Signals",
       },
       {
         canOpen: canOpenAfterOnboarding,
         href: routes.organizationKeywords,
         id: "keywords",
+        isPerCampaign: true,
         label: "Keywords",
       },
       {

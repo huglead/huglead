@@ -19,6 +19,8 @@ import type { OrganizationDto } from "@huglead/shared/dtos";
 import { Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { useId, type ReactNode, type Ref } from "react";
+import { useRequestedCampaignId } from "../../hooks/useRequestedCampaignId";
+import { campaignHref } from "../../lib/campaigns";
 import { openPageGroups, type OrganizationPageId } from "../../lib/organization-pages";
 import { SidebarNavItem } from "./SidebarNavItem";
 
@@ -68,22 +70,28 @@ function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
 
 export function SidebarNav({ activeOrganization, onNavigate, ref }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
+  const requestedCampaignId = useRequestedCampaignId();
+  const pageGroups = openPageGroups(activeOrganization);
+  const openPage = pageGroups
+    .flatMap(({ pages }) => pages)
+    .find(({ href }) => href(activeOrganization.slug) === pathname);
+  const keptCampaignId = openPage?.isPerCampaign === true ? requestedCampaignId : null;
 
   return (
     <nav aria-label="Sidebar" className="flex flex-col gap-3.5" ref={ref}>
-      {openPageGroups(activeOrganization).map(({ label, pages }) => (
+      {pageGroups.map(({ label, pages }) => (
         <SidebarNavGroup key={label} label={label}>
           {pages.map((page) => {
-            const href = page.href(activeOrganization.slug);
+            const path = page.href(activeOrganization.slug);
 
             return (
               <SidebarNavItem
-                href={href}
+                href={page.isPerCampaign === true ? campaignHref(path, keptCampaignId) : path}
                 icon={PAGE_ICONS[page.id]}
                 key={page.id}
                 label={page.label}
                 onClick={onNavigate}
-                tone={pathname === href ? "active" : "default"}
+                tone={page === openPage ? "active" : "default"}
               />
             );
           })}

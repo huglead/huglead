@@ -65,6 +65,7 @@ export {
   CampaignRepository,
   productOfCampaign,
   type Campaign,
+  type CampaignChanges,
   type CampaignProduct,
   type CampaignSettings,
   type CampaignUpdate,

@@ -1,0 +1,632 @@
+// @vitest-environment happy-dom
+import { errors, httpStatus, time } from "@huglead/shared/constants";
+import type { CampaignDto, ProductDto } from "@huglead/shared/dtos";
+import { act, createElement, useSyncExternalStore, type ComponentType } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GoalsPage } from "../../src/components/organizations/goals/GoalsPage";
+import { KeywordsPage } from "../../src/components/organizations/targeting/KeywordsPage";
+import { SignalsPage } from "../../src/components/organizations/targeting/SignalsPage";
+import { TargetingPage } from "../../src/components/organizations/targeting/TargetingPage";
+import { SidebarNav } from "../../src/components/shell/SidebarNav";
+import { autosaveWait } from "../../src/lib/autosave";
+import { isAskingToLeave, leavePage, unsavedChangesStore } from "../../src/lib/unsaved-changes";
+import {
+  buttonNamed,
+  chooseRadio,
+  click,
+  inputNamed,
+  leaveField,
+  mount,
+  removableNames,
+  switchNamed,
+  typeInto,
+  unmountAll,
+  wait,
+} from "../support/dom";
+import { refusal, storeChanges } from "../support/product-api";
+import { campaignOf, productFixture } from "../support/product-fixture";
+import { openSettingsPage, ORGANIZATION } from "../support/settings-page";
+
+const { listeners } = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
+}));
+
+const toastError = vi.hoisted(() => vi.fn<(text: string, options: { id: string }) => void>());
+
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        (notify) => {
+          listeners.add(notify);
+          return () => listeners.delete(notify);
+        },
+        () => window.location.search,
+      ),
+    ),
+}));
+
+const PAUSED_NOTE = "This campaign is paused. Changes are saved and used when you resume it.";
+const ALSO_PAUSED_NOTE = "This campaign is also paused. Changes wait until you resume it.";
+const SAME_FOR_ALL = "The same for every campaign.";
+const EMPTY_TEXT = "An empty text isn't saved. Describe who needs this most.";
+const LOAD_FAILED = "We couldn't load this page.";
+const POLL_MS = 5 * time.ONE_SECOND + 1;
+const SLOW_MS = 300;
+
+const PRODUCT = productFixture({
+  campaignGoal: "meetings",
+  idealCustomer: "Owners of small studios",
+  keywords: ["late invoice"],
+  name: "Studios",
+  offer: "Reminds late payers",
+  onboardingStep: null,
+  status: "ready",
+  targetTitles: ["Owner"],
+  tone: "direct",
+  trackedEvents: ["funding"],
+});
+const FIRST = campaignOf(PRODUCT);
+const SECOND = campaignOf(PRODUCT, {
+  id: "8c2f4f0a-6f4e-4f0f-9f55-3d2d0f5c9b10",
+  idealCustomer: "Small clinics",
+  keywords: ["missed calls"],
+  name: "Clinics",
+  targetTitles: ["Dentist"],
+  trackedEvents: ["job_change"],
+});
+const PAUSED: CampaignDto = { ...SECOND, state: "paused" };
+
+const PATHS = new Map<ComponentType, string>([
+  [GoalsPage, "/acme/settings/goals"],
+  [KeywordsPage, "/acme/settings/keywords"],
+  [SignalsPage, "/acme/settings/signals"],
+  [TargetingPage, "/acme/settings/targeting"],
+]);
+const PAGES = [...PATHS.keys()].map((page) => [page.name, page] as const);
+
+type Options = NonNullable<Parameters<typeof openSettingsPage>[2]>;
+
+interface OpenOptions extends Options {
+  chosen?: string;
+  product?: ProductDto;
+}
+
+async function open(
+  page: ComponentType,
+  { campaigns = [SECOND], chosen, product = PRODUCT, ...options }: OpenOptions = {},
+) {
+  const search = chosen === undefined ? "" : `?campaign=${chosen}`;
+  window.history.replaceState(null, "", `${PATHS.get(page) ?? ""}${search}`);
+  const api = await openSettingsPage(page, product, { campaigns, ...options });
+  await wait(1);
+
+  return api;
+}
+
+function pageText(): string {
+  return document.body.textContent;
+}
+
+function picker(): HTMLElement | null {
+  const label = [...document.querySelectorAll("label")].find(
+    ({ textContent }) => textContent === "Campaign",
+  );
+
+  return label === undefined ? null : document.getElementById(label.htmlFor);
+}
+
+async function openPicker(): Promise<HTMLElement[]> {
+  click(picker() ?? expect.fail("No campaign picker"));
+  await wait(0);
+
+  return [...document.querySelectorAll<HTMLElement>("[role=option]")];
+}
+
+async function pick(name: string): Promise<void> {
+  const options = await openPicker();
+  const option = options.find(({ textContent }) => textContent.startsWith(name));
+  click(option ?? expect.fail(`No campaign "${name}"`));
+  await wait(0);
+}
+
+function idealCustomer(): HTMLTextAreaElement {
+  const field = document.querySelector("textarea");
+  return field ?? expect.fail("No ideal customer");
+}
+
+function sectionTitles(): string[] {
+  return [...document.querySelectorAll("section h5")].map(({ textContent }) => textContent);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method].bind(window.history);
+    vi.spyOn(window.history, method).mockImplementation((...input) => {
+      original(...input);
+      queueMicrotask(() => listeners.forEach((notify) => notify()));
+    });
+  }
+});
+
+afterEach(() => {
+  unmountAll();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  toastError.mockReset();
+});
+
+describe("the campaign picker", () => {
+  it.each(PAGES)("is not on %s with one campaign", async (_name, page) => {
+    await open(page, { campaigns: [] });
+
+    expect(picker()).toBeNull();
+    expect(sectionTitles()).not.toEqual([]);
+  });
+
+  it.each(PAGES)("on %s lists the campaigns and marks a paused one", async (_name, page) => {
+    await open(page, { campaigns: [PAUSED] });
+
+    const options = await openPicker();
+
+    expect(picker()?.textContent).toBe("Studios");
+    expect(options.map(({ textContent }) => textContent)).toEqual(["Studios", "ClinicsPaused"]);
+  });
+
+  it("opens the campaign and keeps it in the address, back to the first one too", async () => {
+    await open(TargetingPage);
+    expect(idealCustomer().value).toBe("Owners of small studios");
+    expect(removableNames()).toEqual(["Owner"]);
+
+    await pick("Clinics");
+    expect(window.location.search).toBe(`?campaign=${SECOND.id}`);
+    expect(idealCustomer().value).toBe("Small clinics");
+    expect(removableNames()).toEqual(["Dentist"]);
+
+    await pick("Studios");
+    expect(window.location.search).toBe(`?campaign=${FIRST.id}`);
+    expect(idealCustomer().value).toBe("Owners of small studios");
+  });
+
+  it("opens the campaign of the address, or the first when there is no such campaign", async () => {
+    await open(TargetingPage, { chosen: SECOND.id });
+    expect(idealCustomer().value).toBe("Small clinics");
+    unmountAll();
+
+    await open(TargetingPage, { chosen: "7a1c3a55-0000-4000-8000-000000000000" });
+    expect(picker()?.textContent).toBe("Studios");
+    expect(idealCustomer().value).toBe("Owners of small studios");
+  });
+
+  it("is there for a member, who can change nothing", async () => {
+    await open(TargetingPage, { organization: { viewerRole: "member" } });
+    await pick("Clinics");
+
+    expect(idealCustomer().value).toBe("Small clinics");
+    expect(pageText()).toContain("Only owners and admins can change these settings.");
+    expect(
+      document.querySelectorAll(
+        "fieldset button:enabled, fieldset input:enabled, fieldset textarea:enabled",
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+describe("the sidebar links", () => {
+  function openSidebar(path: string): void {
+    window.history.replaceState(null, "", path);
+    mount(
+      createElement(SidebarNav, {
+        activeOrganization: ORGANIZATION,
+        onNavigate: vi.fn(),
+        ref: () => undefined,
+      }),
+    );
+  }
+
+  function links(): string[] {
+    return [...document.querySelectorAll("nav a")].map((link) => link.getAttribute("href") ?? "");
+  }
+
+  it("keep the campaign between its four pages, and only there", () => {
+    openSidebar(`/acme/settings/signals?campaign=${SECOND.id}`);
+
+    expect(links().filter((href) => href.includes("campaign"))).toEqual(
+      ["goals", "targeting", "signals", "keywords"].map(
+        (section) => `/acme/settings/${section}?campaign=${SECOND.id}`,
+      ),
+    );
+    expect(document.querySelector("nav [aria-current=page]")?.textContent).toBe("Signals");
+  });
+
+  it.each([
+    "/acme/settings/signals",
+    `/acme/settings/profile?campaign=${SECOND.id}`,
+    `/acme?campaign=${SECOND.id}`,
+  ])("name no campaign on %s", (path) => {
+    openSidebar(path);
+
+    expect(links()).toContain("/acme/settings/targeting");
+    expect(links().filter((href) => href.includes("?"))).toEqual([]);
+  });
+});
+
+describe("a change of the chosen campaign", () => {
+  it.each<[string, ComponentType, () => void, Partial<CampaignDto>]>([
+    [
+      "the ideal customer",
+      TargetingPage,
+      () => typeInto(idealCustomer(), "Clinics with two chairs"),
+      { idealCustomer: "Clinics with two chairs" },
+    ],
+    [
+      "a title",
+      TargetingPage,
+      () => typeInto(inputNamed("Add job title"), "Nurse,"),
+      { targetTitles: ["Dentist", "Nurse"] },
+    ],
+    ["a signal", SignalsPage, () => click(switchNamed("New job")), { trackedEvents: [] }],
+    [
+      "a keyword",
+      KeywordsPage,
+      () => typeInto(inputNamed("Add keyword"), "no show,"),
+      { keywords: ["missed calls", "no show"] },
+    ],
+    [
+      "the goal",
+      GoalsPage,
+      () => chooseRadio("Start conversations"),
+      { campaignGoal: "conversations" },
+    ],
+  ])("saves %s to it alone", async (_case, page, change, changes) => {
+    const api = await open(page, { chosen: SECOND.id });
+
+    change();
+    await wait(autosaveWait.text);
+
+    expect(api.saves()).toEqual([changes]);
+    expect(api.campaign(SECOND.id)).toEqual({ ...SECOND, ...changes, version: 1 });
+    expect(api.stored()).toEqual(PRODUCT);
+  });
+
+  it("shows what somebody else stores there, and keeps both entries", async () => {
+    const api = await open(TargetingPage, { chosen: SECOND.id });
+
+    api.editCampaignElsewhere(SECOND.id, { targetTitles: ["Dentist", "Nurse"] });
+    await wait(POLL_MS);
+    expect(removableNames()).toEqual(["Dentist", "Nurse"]);
+
+    api.editCampaignElsewhere(SECOND.id, { targetTitles: ["Nurse"] });
+    typeInto(inputNamed("Add job title"), "Surgeon,");
+    await wait(autosaveWait.choice);
+    expect(api.campaign(SECOND.id)?.targetTitles).toEqual(["Nurse", "Surgeon"]);
+  });
+
+  it("is saved next to one of the company at the same moment, and both are kept", async () => {
+    const api = await open(GoalsPage, { chosen: SECOND.id, saveMs: SLOW_MS });
+
+    chooseRadio("Start conversations");
+    chooseRadio("Professional");
+    await wait(autosaveWait.choice);
+    expect(api.names()).toEqual(["PATCH campaign", "PATCH product"]);
+    await wait(SLOW_MS);
+
+    expect(api.campaign(SECOND.id)?.campaignGoal).toBe("conversations");
+    expect(api.stored()).toEqual({ ...PRODUCT, tone: "professional" });
+  });
+});
+
+describe("an edit that waits while another campaign is picked", () => {
+  it("is saved to the campaign it was typed for, next to a change of the other", async () => {
+    const api = await open(TargetingPage, { saveMs: SLOW_MS });
+    typeInto(idealCustomer(), "Owners of large studios");
+    typeInto(inputNamed("Add job title"), "Founder");
+
+    await pick("Clinics");
+    typeInto(inputNamed("Add job title"), "Nurse,");
+    await wait(autosaveWait.choice + 3 * SLOW_MS);
+
+    expect(api.stored()).toEqual({
+      ...PRODUCT,
+      idealCustomer: "Owners of large studios",
+      targetTitles: ["Owner", "Founder"],
+    });
+    expect(api.campaign(SECOND.id)).toMatchObject({
+      idealCustomer: "Small clinics",
+      targetTitles: ["Dentist", "Nurse"],
+    });
+    expect(toastError).not.toHaveBeenCalled();
+    expect(idealCustomer().value).toBe("Small clinics");
+  });
+
+  it("doesn't hold up a save of the other campaign", async () => {
+    const api = await open(TargetingPage, {
+      answers: {
+        "PATCH campaign": async (body, search, stored) => {
+          await new Promise((resolve) =>
+            setTimeout(resolve, stored?.id === FIRST.id ? time.ONE_MINUTE : SLOW_MS),
+          );
+          return storeChanges(body, search, stored);
+        },
+      },
+    });
+    typeInto(inputNamed("Add job title"), "Founder,");
+    await pick("Clinics");
+    typeInto(inputNamed("Add job title"), "Nurse,");
+    await wait(autosaveWait.choice + SLOW_MS);
+
+    expect(api.campaign(SECOND.id)?.targetTitles).toEqual(["Dentist", "Nurse"]);
+    expect(api.stored()?.targetTitles).toEqual(["Owner"]);
+
+    await wait(time.ONE_MINUTE);
+    expect(api.stored()?.targetTitles).toEqual(["Owner", "Founder"]);
+  });
+
+  it("asks before it is lost, because it couldn't be saved", async () => {
+    await open(TargetingPage, {
+      answers: { "PATCH campaign": () => Promise.resolve(refusal("No")) },
+      chosen: SECOND.id,
+    });
+    click(buttonNamed("Startup"));
+
+    await pick("Studios");
+    expect(isAskingToLeave(unsavedChangesStore.getState())).toBe(true);
+    expect(idealCustomer().value).toBe("Small clinics");
+
+    act(leavePage);
+    await wait(0);
+    expect(idealCustomer().value).toBe("Owners of small studios");
+  });
+
+  it("leads back to that campaign when it can't be saved afterwards", async () => {
+    await open(TargetingPage, {
+      answers: { "PATCH campaign": () => Promise.resolve(refusal("No")) },
+      chosen: SECOND.id,
+      saveMs: SLOW_MS,
+    });
+    click(buttonNamed("Startup"));
+
+    await pick("Studios");
+    await wait(SLOW_MS);
+
+    expect(toastError.mock.calls.map(([text, { id }]) => [text, id])).toEqual([
+      [
+        "Your last change on Targeting wasn't saved.",
+        `/acme/settings/targeting?campaign=${SECOND.id}`,
+      ],
+    ]);
+  });
+});
+
+describe("the ideal customer", () => {
+  it("is there with one campaign too, and saves itself", async () => {
+    const api = await open(TargetingPage, { campaigns: [] });
+    expect(sectionTitles()[0]).toBe("Ideal customer");
+    expect(idealCustomer().labels[0]?.textContent).toBe("Ideal customer");
+    expect(idealCustomer().maxLength).toBe(500);
+
+    typeInto(idealCustomer(), " Owners of large studios ");
+    await leaveField();
+
+    expect(api.saves()).toEqual([{ idealCustomer: "Owners of large studios" }]);
+    expect(pageText()).toContain("Saved");
+  });
+
+  it("isn't saved while it is empty, and says so", async () => {
+    const api = await open(TargetingPage);
+
+    typeInto(idealCustomer(), " ");
+    await leaveField();
+    await wait(time.ONE_MINUTE);
+    expect(pageText()).toContain(EMPTY_TEXT);
+    expect(api.saves()).toEqual([]);
+
+    typeInto(idealCustomer(), "Owners of large studios");
+    await leaveField();
+    expect(pageText()).not.toContain(EMPTY_TEXT);
+    expect(api.stored()?.idealCustomer).toBe("Owners of large studios");
+  });
+});
+
+describe("Goals", () => {
+  it("stays in two sections with one campaign", async () => {
+    await open(GoalsPage, { campaigns: [] });
+
+    expect(sectionTitles()).toEqual(["Messages", "Pain points"]);
+    expect(pageText()).not.toContain(SAME_FOR_ALL);
+  });
+
+  it("sets the goal apart with several, and says what they share", async () => {
+    await open(GoalsPage);
+    const [goal, ...shared] = [...document.querySelectorAll("section")];
+
+    expect(sectionTitles()).toEqual(["Campaign goal", "Messages", "Pain points"]);
+    expect(goal?.textContent).not.toContain(SAME_FOR_ALL);
+    expect(shared.every(({ textContent }) => textContent.includes(SAME_FOR_ALL))).toBe(true);
+  });
+});
+
+describe("a paused campaign", () => {
+  it.each(PAGES)("says so on %s, and an active one doesn't", async (_name, page) => {
+    await open(page, { campaigns: [PAUSED], chosen: SECOND.id });
+    expect(pageText()).toContain(PAUSED_NOTE);
+
+    await pick("Studios");
+    expect(pageText()).not.toContain("paused");
+  });
+
+  it("can be changed", async () => {
+    const api = await open(TargetingPage, { campaigns: [PAUSED], chosen: SECOND.id });
+
+    typeInto(idealCustomer(), "Clinics with two chairs");
+    await leaveField();
+
+    expect(api.campaign(SECOND.id)?.idealCustomer).toBe("Clinics with two chairs");
+  });
+
+  it("is not a member's to resume", async () => {
+    await open(TargetingPage, {
+      campaigns: [PAUSED],
+      chosen: SECOND.id,
+      organization: { viewerRole: "member" },
+    });
+
+    expect(pageText()).toContain("This campaign is paused.");
+    expect(pageText()).not.toContain("resume");
+  });
+
+  it("promises no more than is true while the plan has lapsed, or the leads are used up", async () => {
+    const paused = { campaigns: [PAUSED], chosen: SECOND.id };
+    await open(TargetingPage, { ...paused, organization: { accessState: "restricted" } });
+    expect(pageText()).toContain("start when your plan is active again.");
+    expect(pageText()).toContain(ALSO_PAUSED_NOTE);
+    unmountAll();
+
+    await open(TargetingPage, {
+      ...paused,
+      answers: {
+        "GET lead-usage": () => Promise.resolve({ found: 500, license: null, limit: 500 }),
+      },
+    });
+    await wait(time.ONE_SECOND);
+    await wait(time.ONE_SECOND);
+    expect(pageText()).toContain("leads are used up");
+    expect(pageText()).toContain(ALSO_PAUSED_NOTE);
+    expect(pageText()).not.toContain(PAUSED_NOTE);
+  });
+});
+
+describe("what is asked for the chosen campaign", () => {
+  function noting(asked: (string | null)[], answer: (stored: ProductDto | null) => unknown) {
+    return (_body: unknown, search: URLSearchParams, stored: ProductDto | null) => {
+      asked.push(search.get("campaign"));
+      return Promise.resolve(answer(stored));
+    };
+  }
+
+  it("is a suggestion of who to look for, which is saved to it", async () => {
+    const asked: (string | null)[] = [];
+    const draft = {
+      targetCompanySizes: [],
+      targetCompanyTypes: [],
+      targetIndustries: [],
+      targetLocations: ["Ireland"],
+      targetTitles: ["Dentist"],
+    };
+    const api = await open(TargetingPage, {
+      answers: {
+        "POST targeting-draft": noting(asked, () => ({ draft, status: "written" })),
+      },
+      campaigns: [{ ...SECOND, targetTitles: [] }],
+      chosen: SECOND.id,
+    });
+
+    click(buttonNamed("Suggest from my profile"));
+    await wait(0);
+
+    expect(asked).toEqual([SECOND.id]);
+    expect(api.campaign(SECOND.id)).toMatchObject({
+      targetLocations: ["Ireland"],
+      targetTitles: ["Dentist"],
+    });
+    expect(api.stored()).toEqual(PRODUCT);
+  });
+
+  it("are more keywords, which are shown there alone", async () => {
+    const asked: (string | null)[] = [];
+    await open(KeywordsPage, {
+      answers: {
+        "POST keyword-suggestions": noting(asked, (stored) => ({
+          added: 1,
+          product: { ...stored, keywordSuggestions: ["no show"] },
+          status: "found",
+        })),
+      },
+      chosen: SECOND.id,
+    });
+
+    click(buttonNamed("Suggest keywords"));
+    await wait(0);
+    expect(asked).toEqual([SECOND.id]);
+    expect(buttonNamed("Add no show")).toBeDefined();
+
+    await pick("Studios");
+    expect(() => buttonNamed("Add no show")).toThrow();
+  });
+
+  it("are the keywords without room, also while only the first campaign is paused", async () => {
+    const asked: (string | null)[] = [];
+    await open(KeywordsPage, {
+      answers: {
+        "GET keywords-without-room": noting(asked, () => [
+          { keyword: "missed calls", sources: ["x"] },
+        ]),
+      },
+      chosen: SECOND.id,
+      product: { ...PRODUCT, status: "paused" },
+    });
+    await wait(time.ONE_SECOND);
+    await wait(time.ONE_SECOND);
+
+    expect(new Set(asked)).toEqual(new Set([SECOND.id]));
+    expect(pageText()).toContain("has no room left for any of them.");
+    const { length } = asked;
+
+    await pick("Studios");
+    await wait(POLL_MS);
+    expect(asked).toHaveLength(length);
+    expect(pageText()).not.toContain("no room left");
+  });
+});
+
+describe("a page whose campaigns are not there yet", () => {
+  it("says that it couldn't be loaded, and loads with Try again", async () => {
+    let isDown = true;
+    await open(TargetingPage, {
+      answers: {
+        "GET campaigns": () =>
+          Promise.resolve(
+            isDown
+              ? refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.NOT_FOUND)
+              : { activeLimit: 2, campaigns: [FIRST] },
+          ),
+      },
+    });
+    await wait(time.ONE_MINUTE);
+    expect(pageText()).toContain(LOAD_FAILED);
+
+    isDown = false;
+    click(buttonNamed("Try again"));
+    await wait(0);
+    expect(idealCustomer().value).toBe("Owners of small studios");
+  });
+
+  it("asks for them only once the profile is written", async () => {
+    let status: ProductDto["status"] = "building";
+    const api = await open(TargetingPage, {
+      answers: {
+        "GET product": (_body, _search, stored) => Promise.resolve({ ...stored, status }),
+      },
+      product: { ...PRODUCT, status },
+    });
+    expect(picker()).toBeNull();
+    api.editCampaignElsewhere(SECOND.id, { idealCustomer: "Written by the build" });
+    await wait(POLL_MS);
+    expect(document.querySelector("textarea")).toBeNull();
+
+    status = "ready";
+    await wait(POLL_MS);
+    await pick("Clinics");
+    expect(idealCustomer().value).toBe("Written by the build");
+  });
+});
