@@ -1,0 +1,204 @@
+.claude/guidance/ui-craft.md
+  h_7a810244f30886 7-12
+apps/api/src/engine/dispatcher.ts
+  h_7a810244f30886 12,20-24,33,35,38-41,142
+apps/api/src/engine/jobs/build-profile.job.ts
+  h_7a810244f30886 196,199
+apps/api/src/engine/preview/resume-paid-work.ts
+  h_7a810244f30886 109,111
+apps/api/src/engine/targeting/settle-targeting.ts
+  h_7a810244f30886 75-82,85,88,91,94,100,117,119-120,123-130,136-138,147-152,157-158
+apps/api/src/lib/web/ssrf.ts
+  h_7a810244f30886 1
+apps/api/src/routes/email-unsubscribe.route.ts
+  h_7a810244f30886 39,42-45,48-72,76-77,89,91,114-116,121
+apps/api/src/routes/organization-product-update.route.ts
+  h_7a810244f30886 14-15,39-49,53
+apps/api/src/services/message-style.service.ts
+  h_7a810244f30886 33-34,186,193-208,210
+apps/api/src/services/product.service.ts
+  h_7a810244f30886 118-122,264
+apps/api/tests/helpers/engine-queue.ts
+  h_7a810244f30886 56,60-67,85-93,95-98
+apps/api/tests/helpers/paid-calls.ts
+  h_7a810244f30886 48-49,53
+apps/api/tests/integration/engine-buying-events.test.ts
+  h_7a810244f30886 8,12,14,17,21,23,711-731
+apps/api/tests/integration/engine-polling.test.ts
+  h_7a810244f30886 99
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  h_7a810244f30886 1,27,49,51,203-207,576,578,580,627-776,1604,1968-2082
+apps/api/tests/integration/onboarding-profile.test.ts
+  h_7a810244f30886 104,1499-1520
+apps/api/tests/integration/organization-message-style.test.ts
+  h_7a810244f30886 243-308
+apps/api/tests/integration/organization-product-limits.test.ts
+  h_7a810244f30886 1-101
+apps/api/tests/unit/lib/web/ssrf-cidr-differential.test.ts
+  h_7a810244f30886 4,11,13,15-16
+apps/api/tests/unit/lib/web/ssrf.test.ts
+  h_7a810244f30886 1,12,325-376
+apps/web/src/app/global-error.tsx
+  h_7a810244f30886 4,6,10,24-27,39,51
+apps/web/src/app/globals.css
+  h_7a810244f30886 66-83,85-93,95-96,98-105,109-124,126-128,130-135,138-145,147-148,151-154,288-291,295-298
+apps/web/src/app/landing.css
+  h_7a810244f30886 32-37,39-49,57-63,65-72,81,86-89,91-117
+apps/web/src/app/layout.tsx
+  h_7a810244f30886 12,42
+apps/web/src/app/not-found.tsx
+  h_7a810244f30886 29
+apps/web/src/app/providers.tsx
+  h_7a810244f30886 27,127-128
+apps/web/src/components/BluePanel.tsx
+  h_7a810244f30886 13
+apps/web/src/components/ImageTile.tsx
+  h_7a810244f30886 25
+apps/web/src/components/LogoTile.tsx
+  h_7a810244f30886 12
+apps/web/src/components/landing/LandingFirstLeads.tsx
+  h_7a810244f30886 12,98,100
+apps/web/src/components/landing/LandingHero.tsx
+  h_7a810244f30886 22-25
+apps/web/src/components/landing/LandingHeroBackdrop.tsx
+  h_7a810244f30886 2,7-12,14
+apps/web/src/components/landing/LandingNightfall.tsx
+  h_7a810244f30886 1-19
+apps/web/src/components/landing/LandingPricing.tsx
+  h_7a810244f30886 13,36-45
+apps/web/src/components/landing/LandingScoring.tsx
+  h_7a810244f30886 41,52,63
+apps/web/src/components/landing/LandingShell.tsx
+  h_7a810244f30886 20
+apps/web/src/components/landing/LandingTile.tsx
+  h_7a810244f30886 4,27,31-32
+apps/web/src/components/layouts/SiteHeader.tsx
+  h_7a810244f30886 48-49
+apps/web/src/components/organizations/OnboardingProgress.tsx
+  h_7a810244f30886 31,35
+apps/web/src/components/organizations/OrganizationWebsiteForm.tsx
+  h_7a810244f30886 5,8,23-30,45
+apps/web/src/components/paddle/PaddleCheckoutFrame.tsx
+  h_7a810244f30886 89
+apps/web/src/components/shell/SidebarAccount.tsx
+  h_7a810244f30886 19,85-86
+apps/web/src/components/shell/SidebarNavItem.tsx
+  h_7a810244f30886 43,45
+apps/web/src/components/shell/SidebarOrganizationSwitcher.tsx
+  h_7a810244f30886 47
+apps/web/src/components/shell/SidebarTheme.tsx
+  h_7a810244f30886 1-30
+apps/web/src/components/shell/SidebarUpdateCards.tsx
+  h_7a810244f30886 95
+apps/web/src/hooks/useAutosave.ts
+  h_7a810244f30886 25,70
+apps/web/src/hooks/useMessageStyle.ts
+  h_7a810244f30886 3,6,14-15,17,19,27,32-43
+apps/web/src/hooks/useMessageStyleForm.ts
+  h_7a810244f30886 9,11-16,20,26,29,44,47,49,51-62,66-75,77-78,80,82,89,91,94-95,97,99,103
+apps/web/src/hooks/useOnboardingForms.ts
+  h_7a810244f30886 10,76,80-84
+apps/web/src/hooks/usePaddle.ts
+  h_7a810244f30886 148-150
+apps/web/src/hooks/useSaveMessageStyle.ts
+  h_7a810244f30886 9-13,18-33,38,41,46-49
+apps/web/src/hooks/useTheme.ts
+  h_7a810244f30886 1-76
+apps/web/src/hooks/useTurnstile.ts
+  h_7a810244f30886 6,121
+apps/web/src/lib/autosave.ts
+  h_7a810244f30886 39-40,46,228,312,505,519,521,577-586
+apps/web/src/lib/message-style.ts
+  h_7a810244f30886 1-2,4,9-13,32-36,39-40,43-50,61-63,66-71,81-150
+apps/web/src/lib/storage-keys.ts
+  h_7a810244f30886 8
+apps/web/src/lib/theme.ts
+  h_7a810244f30886 1-45
+apps/web/tests/organization-messages.spec.ts
+  h_7a810244f30886 2-3,10,12,33-49,121-133
+apps/web/tests/unit/message-style-form.test.ts
+  h_7a810244f30886 4,6,21,83-90,92-99,109-116,121-123,139,239-244,259,280,295,348,368,411,429,449,469,506,538-584,616,645,712,724-884
+apps/web/tests/unit/message-style.test.ts
+  h_7a810244f30886 5,8,10,12-14,18,32-39,44-46,51-104,106-157
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  h_7a810244f30886 2,13,26,361-363,462-506
+apps/web/tests/unit/organization-name-slug-form.test.ts
+  h_7a810244f30886 169-229
+apps/web/tests/unit/paddle-checkout-frame.test.ts
+  h_7a810244f30886 1-79
+apps/web/tests/unit/theme.test.ts
+  h_7a810244f30886 1-99
+apps/web/tests/unit/use-onboarding-forms.test.ts
+  h_7a810244f30886 82-96
+apps/web/tests/unit/use-theme.test.ts
+  h_7a810244f30886 1-163
+package.json
+  h_7a810244f30886 3
+packages/db/src/repositories/message-template.repository.ts
+  h_7a810244f30886 11,95
+packages/db/src/repositories/organization.repository.ts
+  h_7a810244f30886 217,220
+packages/db/src/repositories/signal-query.repository.ts
+  h_7a810244f30886 31,51-59,150,163
+packages/db/tests/repositories/message-template.repository.test.ts
+  h_7a810244f30886 84-99
+packages/db/tests/repositories/organization.repository.test.ts
+  h_7a810244f30886 8,80-83,103-120
+packages/db/tests/repositories/signal-query.repository.test.ts
+  h_7a810244f30886 111,151-153,159-215,219-221
+packages/shared/src/changelog/2026-12-27-dark-theme.ts
+  h_7a810244f30886 1-17
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 11,52
+packages/shared/src/utils/index.ts
+  h_7a810244f30886 39,57
+packages/shared/src/utils/own-account.util.ts
+  h_7a810244f30886 5,13-14,46-58
+packages/shared/src/utils/private-ipv4.util.ts
+  h_7a810244f30886 1-80
+packages/shared/src/validators/index.ts
+  h_7a810244f30886 28
+packages/shared/src/validators/message-style.validator.ts
+  h_7a810244f30886 24-28,33-38,44,46
+packages/shared/tests/utils/message-template.util.test.ts
+  h_7a810244f30886 10-13,101-116
+packages/shared/tests/utils/own-account.util.test.ts
+  h_7a810244f30886 4,92-123
+packages/shared/tests/utils/private-ipv4.util.test.ts
+  h_7a810244f30886 1-72
+packages/ui/src/components/ButtonIcon.tsx
+  h_7a810244f30886 74,83
+packages/ui/src/components/ChatGptLogo.tsx
+  h_7a810244f30886 14
+packages/ui/src/components/GrokLogo.tsx
+  h_7a810244f30886 14,18,22
+packages/ui/src/components/GrokMark.tsx
+  h_7a810244f30886 15
+packages/ui/src/components/IconRadios.tsx
+  h_7a810244f30886 1-59
+packages/ui/src/components/Peaks.tsx
+  h_7a810244f30886 30-31
+packages/ui/src/components/RadioCards.tsx
+  h_7a810244f30886 82
+packages/ui/src/components/Select.tsx
+  h_7a810244f30886 163-168
+packages/ui/src/components/Switch.tsx
+  h_7a810244f30886 188
+packages/ui/src/components/button-styles.ts
+  h_7a810244f30886 84,95,105,110,119,122
+packages/ui/src/components/checkbox-styles.ts
+  h_7a810244f30886 6-7
+packages/ui/src/index.ts
+  h_7a810244f30886 79-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27cf0a08a7c243e6e89be4dcfcb3f0204d55b052",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
