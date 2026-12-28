@@ -1,0 +1,28 @@
+apps/web/src/components/living-range/living-range.ts
+  h_7a810244f30886 57,85-89,94,187-190,192,661,731,741-742,745-755,847-855,857,880-889
+apps/web/src/components/living-range/memory.ts
+  h_7a810244f30886 2,18
+apps/web/src/components/living-range/motion.ts
+  h_7a810244f30886 189-192
+apps/web/src/components/living-range/stills.ts
+  h_7a810244f30886 78,87
+apps/web/src/lib/saves-data.ts
+  h_7a810244f30886 2-8
+apps/web/tests/support/scene-device.ts
+  h_7a810244f30886 30-31,160,415-427
+apps/web/tests/unit/living-range-fallbacks.test.ts
+  h_7a810244f30886 4,6,17-18,36,43,103,457-494
+apps/web/tests/unit/scene-text.test.ts
+  h_7a810244f30886 34,190,194,200-210,213,223,226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c54894a5a5f43d6bcf1107121c72b056b178737",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
