@@ -31,6 +31,7 @@ interface Change {
 interface Visit {
   seconds: number;
   step: SceneStep;
+  theme: SceneTheme;
 }
 
 const FRAME = 1 / 60;
@@ -186,20 +187,30 @@ describe("text on the live scene", () => {
     }
   });
 
-  it("never comes to rest where text needs a halo, whatever way someone takes", () => {
+  it("never comes to rest where text needs a halo, whatever way someone takes in either theme", () => {
     const visit = fc.record({
       seconds: fc.double({ max: 6, min: 0, noNaN: true }),
       step: fc.constantFrom(...sceneSteps),
+      theme: fc.constantFrom(...THEMES),
     });
     const creepsThroughTheGroundCrossing: [SceneTheme, SceneStep, Visit[]] = [
       "light",
       "accounts",
       [
-        { seconds: 0, step: "login" },
-        { seconds: 0, step: "auth" },
+        { seconds: 0, step: "login", theme: "light" },
+        { seconds: 0, step: "auth", theme: "light" },
       ],
     ];
-    const examples = [creepsThroughTheGroundCrossing];
+    const creepsAheadInTheDark: [SceneTheme, SceneStep, Visit[]] = [
+      "dark",
+      "customer",
+      [
+        { seconds: 60, step: "customer", theme: "dark" },
+        { seconds: 60, step: "titles", theme: "dark" },
+        { seconds: 60, step: "companies", theme: "light" },
+      ],
+    ];
+    const examples = [creepsThroughTheGroundCrossing, creepsAheadInTheDark];
 
     fc.assert(
       fc.property(
@@ -209,9 +220,10 @@ describe("text on the live scene", () => {
         (theme, first, visits) => {
           const motion = opened(first, theme);
 
-          for (const { seconds, step } of visits) {
+          for (const { seconds, step, theme: next } of visits) {
             motion.goTo(step);
             wait(motion, seconds);
+            motion.changeTheme(next);
           }
 
           wait(motion, 40);
