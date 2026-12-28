@@ -1,0 +1,18 @@
+package.json
+  h_7a810244f30886 3
+packages/shared/src/changelog/2026-12-28-campaigns.ts
+  h_7a810244f30886 1-19
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 15,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbe86612b60fcf07b0b3abe49a3e7014fd688732",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
