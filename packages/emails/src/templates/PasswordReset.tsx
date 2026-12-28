@@ -5,16 +5,11 @@ import { heading, note, paragraph } from "../styles.js";
 
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const RESET_URL_TOKEN = "{{resetUrl}}";
 
 export function PasswordReset(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="Reset your Huglead password."
-    >
+    <BaseEmailLayout preview="Reset your Huglead password.">
       <Text style={heading}>Reset your password</Text>
 
       <Text style={paragraph}>

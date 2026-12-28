@@ -96,12 +96,14 @@ interface OnboardingStepViewedProperties {
   organization_id?: string;
 }
 
-interface OnboardingPlanProperties {
-  plan: HugleadPlanKey;
+interface OnboardingCompletedProperties {
   organization_id: string;
+  plan?: HugleadPlanKey;
 }
 
-interface CheckoutProperties extends OnboardingPlanProperties {
+interface CheckoutProperties {
+  plan: HugleadPlanKey;
+  organization_id: string;
   error_code?: string;
 }
 
@@ -114,7 +116,7 @@ export interface AnalyticsEventProperties {
   [analyticsEvents.checkoutPaymentInitiated]: CheckoutProperties;
   [analyticsEvents.ctaClicked]: CtaClickedProperties;
   [analyticsEvents.emailVerificationViewed]: NoAnalyticsProperties;
-  [analyticsEvents.onboardingCompleted]: OnboardingPlanProperties;
+  [analyticsEvents.onboardingCompleted]: OnboardingCompletedProperties;
   [analyticsEvents.onboardingStepViewed]: OnboardingStepViewedProperties;
   [analyticsEvents.signupCompleted]: SignupCompletedProperties;
   [analyticsEvents.signupFailed]: SignupFailedProperties;

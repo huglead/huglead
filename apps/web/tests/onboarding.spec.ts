@@ -6,7 +6,6 @@ import {
   launchStage,
   MCP_URL,
   routes,
-  SETUP_GUIDE_URL,
   time,
 } from "@huglead/shared/constants";
 import {
@@ -728,11 +727,11 @@ test.describe("Setting up a new account (throwaway founder)", () => {
       await expect(claude).toBeFocused();
       await expect(claude).toHaveAttribute("href", `${routes.connect}#claude`);
       expect(await copySetupPrompt(page)).toBe(
-        `Set up Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
+        `Set up Huglead for me: read ${webOrigin}${routes.setupGuide} and follow it.`,
       );
 
       const guest = await request.newContext({ baseURL: webOrigin });
-      const guide = await guest.get(new URL(SETUP_GUIDE_URL).pathname);
+      const guide = await guest.get(routes.setupGuide);
       expect(guide.headers()["content-type"]).toContain("text/markdown");
       expect(await guide.text()).toContain(MCP_URL);
       await guest.dispose();
@@ -796,7 +795,7 @@ test.describe("Setting up a new account (throwaway founder)", () => {
     const startedId = started?.id ?? "";
     expect(organizations).toHaveLength(2);
     expect(prompt).toBe(
-      `Set up Untitled (${started?.slug}) on Huglead for me: read ${SETUP_GUIDE_URL} and follow it.`,
+      `Set up Untitled (${started?.slug}) on Huglead for me: read ${webOrigin}${routes.setupGuide} and follow it.`,
     );
     await expectOnboardingStep(page, startedId, "website");
     await expect(newHeading).toBeVisible();

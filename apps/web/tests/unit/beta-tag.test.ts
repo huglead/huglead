@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 vi.mock("../../src/components/consent/CookieSettingsLink", () => ({

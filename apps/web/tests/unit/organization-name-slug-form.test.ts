@@ -30,7 +30,7 @@ import { productFixture } from "../support/product-fixture";
 vi.mock("../../src/env/client", () => ({
   clientEnv: {
     NEXT_PUBLIC_API_URL: "https://api.huglead.test",
-    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+    NEXT_PUBLIC_APP_URL: "https://leads.acme.example",
   },
 }));
 
@@ -231,6 +231,13 @@ describe("OrganizationWebsiteForm with an address that nobody else can open", ()
 });
 
 describe("OrganizationNameSlugForm", () => {
+  it("shows a free slug under the address of this installation", async () => {
+    openOrganizationSettings();
+    await typeSlug("acme-next");
+
+    expect(pageText()).toContain("leads.acme.example/acme-next is available");
+  });
+
   it("changes nothing before Save", async () => {
     const api = openOrganizationSettings();
     typeInto(labelledInput("Organization name"), "Acme Next");
