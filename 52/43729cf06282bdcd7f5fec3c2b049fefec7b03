@@ -1,0 +1,19 @@
+apps/web/src/components/landing/landing-demo-files.ts
+  s_c8ce0f90135e56::t_aa1cd6c8cdb467 31-32,35-36,38,44-45,48-49,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5243729cf06282bdcd7f5fec3c2b049fefec7b03",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
