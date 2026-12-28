@@ -1,0 +1,51 @@
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_ff625dd7174e1e 149
+apps/api/src/engine/jobs/plan-events.job.ts
+  s_c8ce0f90135e56::t_dc0dcaa7810d13 2,12-18,21,24,32,46-52,54-59,61-74,80,89,97,101,111,114-117,119-120,122-127,132,138,151-152,158-181
+apps/api/src/engine/owed-events.ts
+  s_c8ce0f90135e56::t_4d9c97028b50f2 1-6,9-10,12,14-15,18-19,23-24,27,29-31
+apps/api/src/engine/profile/buying-events.ts
+  s_c8ce0f90135e56::t_1f6888b6d71ac5 28-31,43
+apps/api/src/engine/sources/linkedin-jobs.ts
+  s_c8ce0f90135e56::t_f1b10535644860 160,172
+apps/api/src/engine/sources/linkedin-people.ts
+  s_c8ce0f90135e56::t_08ee9c188596e9 205,221
+apps/api/src/engine/sources/linkedin.ts
+  s_c8ce0f90135e56::t_928b6dc06c778b 47
+apps/api/src/engine/subscriptions.ts
+  s_c8ce0f90135e56::t_69463f8965836c 7,16,49-59,107-109,113
+apps/api/src/engine/switched-off-searches.ts
+  s_c8ce0f90135e56::t_8d72a041b0b1c8 1-2,4,5-13,16-18,20-29,31-37,39-51,56-64,66-84
+apps/api/src/engine/targeting/settle-targeting.ts
+  s_c8ce0f90135e56::t_7a69ddfad8f871 7,22,87-91,93-97,102,120,124,132-133,141-144,148
+apps/api/src/engine/targeting/targeting-change.ts
+  s_c8ce0f90135e56::t_2e4283201a018c 5,100-102
+apps/api/src/engine/targeting/targeting-claims.ts
+  s_c8ce0f90135e56::t_e892c1bac518d1 12
+apps/api/tests/helpers/paid-calls.ts
+  s_c8ce0f90135e56::t_cba94dc424d95e 8,21,43,80-83
+apps/api/tests/integration/engine-buying-events.test.ts
+  s_c8ce0f90135e56::t_349bb76e833600 449-478,890-971,984-993,995-1001,1005-1006
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_dad152cf2dafe8 33,38,51,650-661,663,746-921,923-954,956,957-1038,1040-1113,2353-2366
+apps/api/tests/integration/engine-web-monitors.test.ts
+  s_c8ce0f90135e56::t_81e7ed1e67b07e 322-352
+packages/db/src/repositories/signal-query.repository.ts
+  s_c8ce0f90135e56::t_2ed92b3d107aa4 188,193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bf81963a30470828ef3f1c8dc20cc528c520ab5",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
