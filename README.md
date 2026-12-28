@@ -5,7 +5,7 @@ Huglead finds people who show buying intent in public and hands them to your own
 - `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, campaigns, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
-- `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs) and `iac`, the Terraform for the Cloudflare account and the GitHub repo settings.
+- `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs), `iac`, the Terraform for the Cloudflare account and the GitHub repo settings, and [`demo-video`](packages/demo-video/README.md), the landing page's demo videos in code.
 
 Bun workspaces and Turborepo tie it together. GitHub Actions runs CI on pull requests and deploys `main`.
 
