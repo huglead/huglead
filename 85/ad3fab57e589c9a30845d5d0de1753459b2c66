@@ -1,0 +1,89 @@
+apps/api/src/engine/targeting/place-lead.ts
+  s_c8ce0f90135e56::t_2bc8cb2f0b9995 45-46,50,93-102,106,108,157-158,163
+apps/api/src/engine/targeting/send-change.ts
+  s_c8ce0f90135e56::t_811db9dd747838 8,10,22,177-190,192-197
+apps/api/tests/helpers/campaign-product.ts
+  s_c8ce0f90135e56::t_aaddb05ab64fb0 6-24,63,65,92
+apps/api/tests/helpers/engine-source.ts
+  s_c8ce0f90135e56::t_fa9342828839df 150-152
+apps/api/tests/helpers/preview.ts
+  s_c8ce0f90135e56::t_6bef32c224a37a 5,23,40,81
+apps/api/tests/integration/engine-campaigns.test.ts
+  s_c8ce0f90135e56::t_2211f256b9f836 12,110,407-422,878-896,1185
+apps/api/tests/integration/engine-grading.test.ts
+  s_c8ce0f90135e56::t_a3e8f7981ff874 12,59
+apps/api/tests/integration/engine-hidden-leads.test.ts
+  s_c8ce0f90135e56::t_2b1a6de930eafa 17,73
+apps/api/tests/integration/engine-lead-campaigns.test.ts
+  s_c8ce0f90135e56::t_cedd1f235e397e 481-507,509,511-538
+apps/api/tests/integration/engine-rejection-lessons.test.ts
+  s_c8ce0f90135e56::t_4606b63044b325 22,60
+apps/api/tests/integration/engine-replan-searches.test.ts
+  s_c8ce0f90135e56::t_d7fe6005d20eb7 24-29,146,168,349,535,555,646,891,904,964
+apps/api/tests/integration/engine-targeted-searches.test.ts
+  s_c8ce0f90135e56::t_4536c597db60f6 25,109,115,120,196,206,639,1029
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_7fe2585731a0f7 1,11,106,137,1071,1177,2058
+apps/api/tests/integration/engine-unpaid-spend.test.ts
+  s_c8ce0f90135e56::t_c90c7b9752b50f 26,285
+apps/api/tests/integration/engine-untargeted-product.test.ts
+  s_c8ce0f90135e56::t_c07edd02f09f0b 18,68,112
+apps/api/tests/integration/mcp-beta.test.ts
+  s_c8ce0f90135e56::t_6f750a906a77d3 1,15,69,101,250
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  s_c8ce0f90135e56::t_fc401190b044ab 1,12,49,66,73
+apps/api/tests/integration/mcp-setup.test.ts
+  s_c8ce0f90135e56::t_420ba619ff6f55 1,7,76,85,138,453,1126
+apps/api/tests/integration/onboarding-profile.test.ts
+  s_c8ce0f90135e56::t_69e06e111a406d 16,112
+apps/api/tests/integration/onboarding-setup.test.ts
+  s_c8ce0f90135e56::t_e7005005fe399c 1,19,104,230,1022,1066
+apps/api/tests/integration/organization-lead-preview.test.ts
+  s_c8ce0f90135e56::t_f1a2e2e2de9ceb 12,74
+apps/api/tests/integration/organization-product-drafts.test.ts
+  s_c8ce0f90135e56::t_2083b1c4488766 1,15,166
+apps/api/tests/integration/organization-product.test.ts
+  s_c8ce0f90135e56::t_dbe3985800ec7c 18,105
+apps/api/tests/integration/preview-start.test.ts
+  s_c8ce0f90135e56::t_0aaf36f7062137 1,15,82,424,581,705,818
+apps/api/tests/integration/setup-recovery.test.ts
+  s_c8ce0f90135e56::t_7bc61ebb3a2e68 1,11,86
+apps/web/tests/unit/use-keyword-ideas.test.ts
+  s_c8ce0f90135e56::t_76b85d48e77cbf 6,35,37-45,57-59,67,86,104,113,115
+packages/db/migrations/0027_drop_product_campaign_columns.sql
+  s_c8ce0f90135e56::t_7551025f262f77 1-23
+packages/db/prisma/schema/product.prisma
+  s_c8ce0f90135e56::t_376a45c067b499 2-23
+packages/db/src/repositories/campaign.repository.ts
+  s_c8ce0f90135e56::t_941af7f4c994c8 13,27,39,113
+packages/db/src/repositories/product.repository.ts
+  s_c8ce0f90135e56::t_109062d4407b62 14-16,36,131,135,141,146,176,178,191,199,208,218,245,305
+packages/db/src/repositories/signal-grade.repository.ts
+  s_c8ce0f90135e56::t_36513123183b3c 1,183
+packages/db/tests/helpers/d1-fixtures.ts
+  s_c8ce0f90135e56::t_ea5d38e371caa7 13,120,122
+packages/db/tests/helpers/scratch-d1.ts
+  s_c8ce0f90135e56::t_afc03f4fce2e1e 92,98
+packages/db/tests/migrations/schema-graph.ts
+  s_c8ce0f90135e56::t_93c04af7b9cec8 199
+packages/db/tests/repositories/product.repository.test.ts
+  s_c8ce0f90135e56::t_9e2957942d4f9b 9,91
+packages/db/tests/repositories/signal-grade.repository.test.ts
+  s_c8ce0f90135e56::t_023752135b7e64 518-535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85ad3fab57e589c9a30845d5d0de1753459b2c66",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
