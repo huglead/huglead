@@ -336,7 +336,6 @@ export class SignalGradeRepository {
     await updateByIds(ids, { leadId: null }, { leadId }, tx);
   }
 
-  // One statement, so that a lead counts once for a campaign, also when two jobs count it at once.
   public async markCounted(
     { campaignId, leadId, signalId }: FoundLeadInput,
     now: Date,

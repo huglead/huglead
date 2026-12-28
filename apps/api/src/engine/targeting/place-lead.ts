@@ -104,7 +104,6 @@ async function fittingOf(
   lead: LeadWithContext,
   candidates: readonly Candidate[],
 ): Promise<Candidate | undefined> {
-  // Their employer depends on the post, and each campaign shows its own.
   const companies = await companiesOf(
     candidates.map((candidate) => ({
       ...placedIn(lead, candidate),
@@ -138,7 +137,6 @@ export async function placeLead(
     const candidates = await Promise.all(
       (await candidatesOf(lead)).map((candidate) => weighed(lead, candidate)),
     );
-    // The campaign that has the lead comes first, so it wins on equal scores.
     const ranked = candidates.toSorted((left, right) => right.place.topScore - left.place.topScore);
     const fitting = await fittingOf(lead, ranked);
     const chosen = fitting ?? ranked[0];
@@ -169,7 +167,6 @@ export async function placeLead(
       return "fitting";
     }
 
-    // The targets may have changed, or another campaign graded the person, since they were read.
     const placed = placedIn(lead, chosen);
 
     if ((await fittingOf(placed, await candidatesOf(placed))) === undefined) {

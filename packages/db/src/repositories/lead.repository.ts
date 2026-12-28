@@ -542,7 +542,6 @@ export class LeadRepository {
     let improved = created ? null : await this.improve(found, tx);
     let row = await tx.lead.findUnique(stored);
 
-    // Between the statements of one try, another campaign can take the lead with a lower score.
     while (!created && improved === null && row?.status === "new" && row.topScore < topScore) {
       improved = await this.improve(found, tx);
       row = await tx.lead.findUnique(stored);

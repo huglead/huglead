@@ -242,7 +242,6 @@ async function enrichLead(
   }
 
   if (lead !== null && lead.status !== LeadStatus.new) {
-    // An earlier try may have placed the lead and failed to count it.
     const { campaignId, topSignalId: signalId } = lead;
     await countLead({ campaignId, leadId, signalId }, new Date());
   }

@@ -745,7 +745,6 @@ describe("a lead that two jobs change at the same moment on D1 (integration)", (
             };
             const upsert = lead.upsertForPerson.bind(lead);
             const step: Step = (run) => scheduler.scheduleFunction(run);
-            // One campaign reads the lead only once a lookup that another one asked for is over.
             const slowRead: Step =
               (run) =>
               async (...input) => {

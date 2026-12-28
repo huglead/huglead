@@ -158,7 +158,6 @@ async function makeLeads(
     ),
   );
 
-  // A lookup that read the grades before they were linked may have hidden the lead elsewhere since.
   const taken = await Promise.all(
     Array.from(byLead.values(), (graded) => takeHiddenMeanwhile(graded, input)),
   );
