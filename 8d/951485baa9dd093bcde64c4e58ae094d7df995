@@ -1,0 +1,23 @@
+package.json
+  s_c8ce0f90135e56::t_5794dd3baf67be 3
+packages/shared/src/changelog/2026-12-29-campaign-menu.ts
+  s_c8ce0f90135e56::t_c6ed965f78269e 1-19
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_e8956211650005 19,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d951485baa9dd093bcde64c4e58ae094d7df995",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
