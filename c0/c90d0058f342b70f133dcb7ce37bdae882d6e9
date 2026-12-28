@@ -1,0 +1,57 @@
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_eb4139e704de01 47
+apps/api/src/engine/drafting/change-template.ts
+  s_c8ce0f90135e56::t_c9140eba327922 8,16,85-86,89-111
+apps/api/src/engine/drafting/constants.ts
+  s_c8ce0f90135e56::t_fd89ef5a938574 35
+apps/api/src/engine/drafting/draft-request.ts
+  s_c8ce0f90135e56::t_cd6b6a2eafe3ff 17-18,69,74,91,101,111,115-118,120
+apps/api/src/engine/enrichment/own-site-search.ts
+  s_c8ce0f90135e56::t_3ae6ce0b05d4c5 8,65-66,94,103-108,192-197,248
+apps/api/src/engine/pictures.ts
+  s_c8ce0f90135e56::t_7b5f8e70b8a960 91,95-98
+apps/api/src/engine/preview/daily-counts.ts
+  s_c8ce0f90135e56::t_4482ca56f3b773 40
+apps/api/src/engine/vendors/openrouter.ts
+  s_c8ce0f90135e56::t_a01b3dac6d1339 122,141-142,149,162-163
+apps/api/tests/integration/engine-change-templates.test.ts
+  s_c8ce0f90135e56::t_2ad10b1b77d02e 3,35,565-702
+apps/api/tests/integration/engine-enrichment.test.ts
+  s_c8ce0f90135e56::t_80406a4eb35f4e 949,952-960,965-970,976-981,985-987,989,991,993,995,998-1014
+apps/api/tests/integration/engine-unpaid-spend.test.ts
+  s_c8ce0f90135e56::t_8e6b93bbadbe0d 351,367-368,370
+apps/api/tests/integration/lead-contact-x-leads.test.ts
+  s_c8ce0f90135e56::t_8cd4167e576bae 30,78,239-284,1193,1198,1203
+apps/api/tests/integration/organization-leads-view.test.ts
+  s_c8ce0f90135e56::t_60cd25fe076364 5,33,123-127,318-355
+apps/api/tests/unit/engine/constants.test.ts
+  s_c8ce0f90135e56::t_ddd1e717346660 50,53,56-58
+apps/api/tests/unit/engine/pictures.test.ts
+  s_c8ce0f90135e56::t_88eff573adce88 76,113-114,120,128
+apps/api/tests/unit/engine/vendors/openrouter.test.ts
+  s_c8ce0f90135e56::t_31a2d26054843f 4-5,201-221
+apps/web/src/components/leads/PreviewLeadRow.tsx
+  s_c8ce0f90135e56::t_3c2adf6ec08661 9,43,51-53,57-62,65-67
+apps/web/tests/unit/onboarding-leads-step.test.ts
+  s_c8ce0f90135e56::t_222575d24eadcb 114-132
+packages/db/src/repositories/lead.repository.ts
+  s_c8ce0f90135e56::t_4d99fc0a344a59 637-638
+packages/db/tests/repositories/lead.repository.test.ts
+  s_c8ce0f90135e56::t_531b9ec6aa4f2d 1208,1210,1225-1227,1229,1232,1234,1237,1240-1242,1256,1263-1283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0c90d0058f342b70f133dcb7ce37bdae882d6e9",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
