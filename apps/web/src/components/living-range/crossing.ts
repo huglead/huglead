@@ -62,7 +62,7 @@ const STILL_SKY_CROSSING: SkyCrossing = {
   from: 0.28,
   later: 0.085,
   sooner: 0.18,
-  to: 0.745,
+  to: 0.8,
 };
 
 export interface SeenPicture {

@@ -17,7 +17,14 @@ import {
   type TextLook,
 } from "./crossing";
 import { LostContextError, SceneEngine, UnsupportedError } from "./engine";
-import { frameFor, mapSetFor, textHeightsFor, type MapSet, type WindowSize } from "./frame";
+import {
+  frameFor,
+  mapSetFor,
+  textHeightsFor,
+  type MapSet,
+  type TextHeights,
+  type WindowSize,
+} from "./frame";
 import { clamp, mix, progressOf } from "./maths";
 import { isTooSlowHere, prefersStill, REDUCED_MOTION, rememberTooSlow } from "./memory";
 import { SceneMotion } from "./motion";
@@ -731,6 +738,10 @@ export class LivingRange {
     this.stills.fadeTo(this.picture, duration);
   }
 
+  private get textHeights(): TextHeights {
+    return textHeightsFor(this.size, window.scrollY);
+  }
+
   private textBox(): TextBox | null {
     const text = this.options.findTextBelowCard?.() ?? null;
 
@@ -745,7 +756,7 @@ export class LivingRange {
   }
 
   private followText(box: TextBox | null, seconds: number): void {
-    const way = this.motion?.wayAt(textHeightsFor(this.size)) ?? NO_HELP;
+    const way = this.motion?.wayAt(this.textHeights) ?? NO_HELP;
 
     this.backing.follow(box, way, frameFor(this.size), this.size, seconds);
   }
@@ -789,7 +800,7 @@ export class LivingRange {
   private lightOnStills(box: TextBox | null): StillLight {
     return lightOnStills(this.stills.seenOver(washFor(this.step, this.theme)), {
       below: this.zoneBelowCard(box),
-      heights: textHeightsFor(this.size),
+      heights: this.textHeights,
     });
   }
 
@@ -811,7 +822,7 @@ export class LivingRange {
       return this.lightOnStills(box);
     }
 
-    const zones = this.motion.wayAt(textHeightsFor(this.size));
+    const zones = this.motion.wayAt(this.textHeights);
     const way = { ...zones, ground: zones[this.zoneBelowCard(box)] };
 
     if (share === 1) {

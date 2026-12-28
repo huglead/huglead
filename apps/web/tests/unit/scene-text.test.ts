@@ -54,9 +54,11 @@ function textAt(way: SceneWay): SceneText {
 
 const HEIGHTS = [
   { height: 844, width: 390 },
+  { height: 1024, width: 768 },
+  { height: 768, width: 1024 },
   { height: 900, width: 1440 },
   { height: 1080, width: 2560 },
-].map(textHeightsFor);
+].flatMap((size) => [0, 130].map((scrolled) => textHeightsFor(size, scrolled)));
 
 function textsIn(motion: SceneMotion): SceneText[] {
   return HEIGHTS.map((heights) => textAt(motion.wayAt(heights)));
@@ -127,6 +129,29 @@ describe("text on the live scene", () => {
         }
       }
     }
+  });
+
+  it("turns dark later behind words that a scroll has taken higher in the sky", () => {
+    const size = { height: 768, width: 1024 };
+    const motion = opened("exclusions", "light");
+    const darkFrames = [0, 0];
+
+    motion.goTo("signals");
+
+    for (let i = 0; i < 6 / FRAME; i++) {
+      motion.advance(FRAME);
+
+      for (const [n, scrolled] of [0, 130].entries()) {
+        const { ink } = textAt(motion.wayAt(textHeightsFor(size, scrolled))).sky;
+
+        darkFrames[n] = (darkFrames[n] ?? 0) + (ink === "dark" ? 1 : 0);
+      }
+    }
+
+    const [atTop = 0, scrolledDown = 0] = darkFrames;
+
+    expect(scrolledDown).toBeGreaterThan(0);
+    expect(atTop).toBeGreaterThan(scrolledDown);
   });
 
   it("settles within 4 s, or 6 s where the sky changes its ink, and never overshoots", () => {

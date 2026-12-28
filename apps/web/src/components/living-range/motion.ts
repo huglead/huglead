@@ -16,7 +16,7 @@ const GROUND_CROSSING: Crossing = { flip: 0.604, from: 0.5995, to: 0.6085 };
 const SKY_CROSSING: SkyCrossing = {
   flip: 0.687,
   from: 0.667,
-  later: 0.012,
+  later: 0.007,
   sooner: 0.016,
   to: 0.731,
 };

@@ -78,12 +78,15 @@ export interface TextHeights {
   readonly top: number;
 }
 
-export function textHeightsFor(size: WindowSize): TextHeights {
+export function textHeightsFor(size: WindowSize, scrolled: number): TextHeights {
   const view = frameFor(size);
   const [words, bar] = size.width < PHONE_BELOW ? [190, 32] : [250, 40];
   const scale = view[2] / size.width;
 
-  return { sky: view[1] + words * scale, top: view[1] + bar * scale };
+  return {
+    sky: view[1] + (words - scrolled) * scale,
+    top: view[1] + (bar - scrolled) * scale,
+  };
 }
 
 export function cirrusGapFor(size: WindowSize): Vec4 {
