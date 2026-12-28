@@ -28,6 +28,11 @@ interface Change {
   to: SceneStep;
 }
 
+interface Visit {
+  seconds: number;
+  step: SceneStep;
+}
+
 const FRAME = 1 / 60;
 const ZONES = ["ground", "sky", "top"] as const satisfies readonly InkZone[];
 const THEMES = ["dark", "light"] as const;
@@ -186,6 +191,15 @@ describe("text on the live scene", () => {
       seconds: fc.double({ max: 6, min: 0, noNaN: true }),
       step: fc.constantFrom(...sceneSteps),
     });
+    const creepsThroughTheGroundCrossing: [SceneTheme, SceneStep, Visit[]] = [
+      "light",
+      "accounts",
+      [
+        { seconds: 0, step: "login" },
+        { seconds: 0, step: "auth" },
+      ],
+    ];
+    const examples = [creepsThroughTheGroundCrossing];
 
     fc.assert(
       fc.property(
@@ -206,7 +220,7 @@ describe("text on the live scene", () => {
           );
         },
       ),
-      { numRuns: 60 },
+      { examples, numRuns: 60 + examples.length },
     );
   });
 });

@@ -54,7 +54,7 @@ export class SceneKeeper {
   public enter(host: Element): void {
     clearTimeout(this.leaving);
     this.host = host;
-    this.scene?.mount(host);
+    this.guard(() => this.scene?.mount(host));
     this.open();
   }
 
@@ -66,7 +66,7 @@ export class SceneKeeper {
     this.host = null;
     this.pathname = null;
     this.cancelOpening?.();
-    this.leaving = setTimeout(() => this.close(), LINGER_MS);
+    this.leaving = setTimeout(() => this.close(host), LINGER_MS);
   }
 
   public visit(pathname: string): void {
@@ -80,7 +80,7 @@ export class SceneKeeper {
     }
 
     this.step = step;
-    this.scene?.setStep(step);
+    this.guard(() => this.scene?.setStep(step));
 
     if (step === "login") {
       this.watchVisitor();
@@ -91,17 +91,47 @@ export class SceneKeeper {
 
   public setTheme(theme: SceneTheme): void {
     this.theme = theme;
-    this.scene?.setTheme(theme);
+    this.guard(() => this.scene?.setTheme(theme));
   }
 
-  private close(): void {
-    this.scene?.destroy();
-    this.scene = null;
+  private close(host: Element): void {
+    this.drop(host);
     this.step = null;
     this.stopWatching();
     this.answered = false;
     this.seenAt = undefined;
+  }
+
+  private drop(host: Element | null): void {
+    const { scene } = this;
+
+    if (scene === null) {
+      return;
+    }
+
+    this.scene = null;
+    this.guard(() => scene.destroy());
+    host?.replaceChildren();
     this.setText(null);
+  }
+
+  private guard(call: () => void): void {
+    try {
+      call();
+    } catch (error) {
+      this.giveUp(error);
+    }
+  }
+
+  private giveUp(error: unknown): void {
+    if (this.hasFailed) {
+      return;
+    }
+
+    this.hasFailed = true;
+    reportSceneError(error);
+    this.settle({ fps: "none", mode: "fallback", reason: "failed" });
+    this.drop(this.host);
   }
 
   private open(): void {
@@ -117,14 +147,14 @@ export class SceneKeeper {
     try {
       const openScene = await this.loadScene();
 
-      if (this.scene === null && this.host !== null && this.step !== null) {
+      if (this.scene === null && this.host !== null && this.step !== null && !this.hasFailed) {
         this.stopWatching();
         this.scene = openScene({
           answered: this.answered,
           findTextBelowCard: () => document.querySelector("[data-below-card]"),
           onError: reportSceneError,
           onOutcome: (outcome) => this.settle(outcome),
-          onText: (text) => this.setText(text),
+          onText: (text) => this.setText(this.hasFailed ? null : text),
           seenAt: this.seenAt,
           step: this.step,
           theme: this.theme,
@@ -132,9 +162,7 @@ export class SceneKeeper {
         this.scene.mount(this.host);
       }
     } catch (error) {
-      this.hasFailed = true;
-      reportSceneError(error);
-      this.settle({ fps: "none", mode: "fallback", reason: "failed" });
+      this.giveUp(error);
     }
   }
 

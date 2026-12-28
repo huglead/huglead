@@ -9,8 +9,13 @@ import { createElement, StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStep } from "../../src/components/auth/AuthStep";
 import { LivingRangeBackdrop } from "../../src/components/living-range/LivingRangeBackdrop";
+import type { SceneText } from "../../src/components/living-range/crossing";
 import type { SceneOptions } from "../../src/components/living-range/open-scene";
-import { SceneKeeper, type Scene } from "../../src/components/living-range/scene-keeper";
+import {
+  SceneKeeper,
+  type OpenScene,
+  type Scene,
+} from "../../src/components/living-range/scene-keeper";
 import type { SceneStep, SceneTheme } from "../../src/components/living-range/steps";
 import { captureAnalyticsEvent } from "../../src/lib/analytics";
 import { reportError } from "../../src/lib/error-reporting";
@@ -56,6 +61,55 @@ class FakeScene implements Scene {
   }
 }
 
+type SceneCall = "constructor" | keyof Scene;
+
+const broken = new Set<SceneCall>();
+
+function breakAt(call: SceneCall): void {
+  if (broken.has(call)) {
+    throw new Error(`${call} broke`);
+  }
+}
+
+class BreakableScene extends FakeScene {
+  private readonly canvas = document.createElement("canvas");
+
+  public constructor(options: SceneOptions) {
+    super(options);
+    breakAt("constructor");
+  }
+
+  public override destroy(): void {
+    breakAt("destroy");
+    super.destroy();
+    this.canvas.remove();
+  }
+
+  public override mount(host: Element): void {
+    super.mount(host);
+    host.append(this.canvas);
+    this.options.onText?.(ON_THE_SCENE);
+    breakAt("mount");
+  }
+
+  public override setStep(step: SceneStep): void {
+    super.setStep(step);
+    breakAt("setStep");
+  }
+
+  public override setTheme(theme: SceneTheme): void {
+    super.setTheme(theme);
+    breakAt("setTheme");
+  }
+}
+
+const ON_THE_SCENE: SceneText = {
+  ground: { halo: 0, ink: "dark" },
+  sky: { halo: 0, ink: "dark" },
+  top: { halo: 0, ink: "dark" },
+};
+
+const FAILED: LivingRangeViewedProperties = { fps: "none", mode: "fallback", reason: "failed" };
 const LIVE: LivingRangeViewedProperties = { fps: "55_plus", mode: "live", reason: "none" };
 const LOST: LivingRangeViewedProperties = {
   fps: "none",
@@ -68,10 +122,12 @@ const idle: (() => void)[] = [];
 let asked = 0;
 let readyState: DocumentReadyState = "complete";
 
-function keep(): SceneKeeper {
+function keep(
+  openScene: OpenScene = (options: SceneOptions) => new FakeScene(options),
+): SceneKeeper {
   return new SceneKeeper(() => {
     asked += 1;
-    return Promise.resolve((options) => new FakeScene(options));
+    return Promise.resolve(openScene);
   });
 }
 
@@ -93,6 +149,10 @@ function counted(): unknown[] {
   });
 }
 
+function reported(): string[] {
+  return vi.mocked(reportError).mock.calls.map(([error]) => String(error));
+}
+
 function onlyScene(): FakeScene {
   const [scene, ...others] = scenes;
 
@@ -109,9 +169,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   asked = 0;
   address.pathname = routes.login;
+  broken.clear();
   idle.length = 0;
   scenes.length = 0;
   vi.mocked(captureAnalyticsEvent).mockClear();
+  vi.mocked(reportError).mockClear();
   readyState = "complete";
   vi.spyOn(document, "readyState", "get").mockImplementation(() => readyState);
   vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
@@ -255,7 +317,7 @@ describe("SceneKeeper", () => {
     expect(onText.mock.calls).toEqual([[null]]);
 
     keeper.visit(routes.signup);
-    expect(counted()).toEqual([{ fps: "none", mode: "fallback", reason: "failed" }]);
+    expect(counted()).toEqual([FAILED]);
   });
 
   it("counts how the first scene of a page load ran once, on sign-up or onboarding only", async () => {
@@ -296,6 +358,116 @@ describe("SceneKeeper", () => {
     onlyScene().options.onOutcome?.(LIVE);
 
     expect(counted()).toEqual([]);
+  });
+});
+
+interface Breakdown {
+  readonly at: SceneCall;
+  readonly name: string;
+  readonly when?: (keeper: SceneKeeper, page: Element, next: Element) => Promise<void> | void;
+}
+
+const breakdowns: readonly Breakdown[] = [
+  { at: "constructor", name: "it is made" },
+  { at: "mount", name: "it opens" },
+  {
+    at: "mount",
+    name: "it moves to the next page",
+    when: (keeper, _, next) => keeper.enter(next),
+  },
+  { at: "setStep", name: "the step changes", when: (keeper) => keeper.show("auth") },
+  { at: "setTheme", name: "the theme changes", when: (keeper) => keeper.setTheme("dark") },
+  {
+    at: "destroy",
+    name: "it is destroyed",
+    when: async (keeper, page) => {
+      keeper.leave(page);
+      await wait(time.FIVE_SECONDS);
+    },
+  },
+];
+
+describe("SceneKeeper with a scene that breaks", () => {
+  const openBreakable = (options: SceneOptions) => new BreakableScene(options);
+
+  it.each(breakdowns)(
+    "reports it once and leaves the page bare for good, when $name",
+    async ({ at, when }) => {
+      const [page, next] = [document.createElement("div"), document.createElement("div")];
+      const onText = vi.fn();
+      const keeper = keep(openBreakable);
+
+      keeper.followText(onText);
+      keeper.enter(page);
+      keeper.show("login");
+
+      if (when === undefined) {
+        broken.add(at);
+        await becomeIdle();
+      } else {
+        await becomeIdle();
+        expect(onText).toHaveBeenLastCalledWith(ON_THE_SCENE);
+        expect(page.childElementCount).toBe(1);
+
+        broken.add(at);
+        await when(keeper, page, next);
+      }
+
+      expect(reported()).toEqual([`Error: ${at} broke`]);
+      expect(onText).toHaveBeenLastCalledWith(null);
+      expect([page, next].map(({ childElementCount }) => childElementCount)).toEqual([0, 0]);
+      expect(onlyScene().destroyed).toBe(at !== "constructor" && at !== "destroy");
+
+      broken.clear();
+      keeper.enter(next);
+      keeper.visit(routes.signup);
+      keeper.show("inbox");
+      keeper.setTheme("light");
+      await becomeIdle();
+
+      expect(asked).toBe(1);
+      expect(scenes).toHaveLength(1);
+      expect(next.childElementCount).toBe(0);
+      expect(reported()).toHaveLength(1);
+      expect(counted()).toEqual([FAILED]);
+    },
+  );
+
+  it("clears the page and ignores the scene from then on, when it can't be destroyed either", async () => {
+    const page = document.createElement("div");
+    const onText = vi.fn();
+    const keeper = keep(openBreakable);
+
+    keeper.followText(onText);
+    keeper.enter(page);
+    keeper.show("login");
+    await becomeIdle();
+
+    broken.add("setStep").add("destroy");
+    keeper.show("auth");
+    onlyScene().options.onText?.(ON_THE_SCENE);
+
+    expect(reported()).toEqual(["Error: setStep broke"]);
+    expect(page.childElementCount).toBe(0);
+    expect(onText).toHaveBeenLastCalledWith(null);
+  });
+
+  it("opens no second scene from a request that was already on its way", async () => {
+    const arrival = Promise.withResolvers<OpenScene>();
+    const keeper = new SceneKeeper(() => arrival.promise);
+
+    keeper.enter(document.createElement("div"));
+    keeper.show("login");
+    await becomeIdle();
+    keeper.show("auth");
+    await becomeIdle();
+
+    broken.add("mount");
+    arrival.resolve(openBreakable);
+    await wait(0);
+
+    expect(scenes).toHaveLength(1);
+    expect(reported()).toEqual(["Error: mount broke"]);
   });
 });
 

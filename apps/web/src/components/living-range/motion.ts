@@ -10,7 +10,7 @@ import type { SceneFrame, WindClocks } from "./engine";
 import type { TextHeights } from "./frame";
 import { clearWeather, type Weather } from "./light";
 import { clamp, smoothstep, type Vec2 } from "./maths";
-import { sceneFor, type SceneStep, type SceneTheme } from "./steps";
+import { sceneFor, type InkZone, type SceneStep, type SceneTheme } from "./steps";
 
 const GROUND_CROSSING: Crossing = { flip: 0.604, from: 0.5995, to: 0.6085 };
 const SKY_CROSSING: SkyCrossing = {
@@ -279,8 +279,10 @@ export class SceneMotion {
 
   private restsClear({ grade }: LightPosition, step: SceneStep): boolean {
     const [creep] = sceneFor(step).creep;
+    const start = this.wholeWay(grade);
+    const end = this.wholeWay(grade + creep);
 
-    return !isCrossing(this.wholeWay(grade)) && !isCrossing(this.wholeWay(grade + creep));
+    return !isCrossing(start) && zoneNames.every((zone) => start[zone] === end[zone]);
   }
 }
 
@@ -308,6 +310,8 @@ const windNames = [
   "swell",
   "warp",
 ] as const satisfies readonly (keyof WindClocks)[];
+
+const zoneNames = ["ground", "sky", "top"] as const satisfies readonly InkZone[];
 
 function wayBy(theme: SceneTheme, grade: number, sky: Crossing, top: Crossing): SceneWay {
   return theme === "dark"
