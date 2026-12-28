@@ -63,6 +63,18 @@ packages/shared/src/changelog/2026-12-28-cheaper-contact-search.ts
   s_c8ce0f90135e56::t_7da1ababff9d81 1-18
 packages/shared/src/changelog/index.ts
   s_c8ce0f90135e56::t_91626b29b7a469 15,58
+apps/web/src/lib/competitor-merge.ts
+  s_c8ce0f90135e56::t_fe018847d51b5e 76,78-79,82-96
+apps/web/src/lib/targeting-draft.ts
+  s_c8ce0f90135e56::t_6a6b8f6cc52229 12,221
+apps/web/tests/unit/autosave-editors.test.ts
+  s_c8ce0f90135e56::t_39b177ddd16985 40-46,642,645-648,654-664,676,681-682,684-686,745
+apps/web/tests/unit/beta-tag.test.ts
+  s_c8ce0f90135e56::t_fb26555d7a7615 4,44-47
+apps/web/tests/unit/competitor-merge-edits.test.ts
+  s_c8ce0f90135e56::t_27936c12ace04f 125-148,188,190,231,240-243
+apps/web/tests/unit/competitor-merge.test.ts
+  s_c8ce0f90135e56::t_368a51b7f12308 5,156,164-192
 ---
 {
   "schema_version": "authorship/3.0.0",

@@ -1,0 +1,89 @@
+README.md
+  s_c8ce0f90135e56::t_e7c93b3a7cdff0 205,226-233
+apps/api/src/constants/license.constant.ts
+  s_c8ce0f90135e56::t_6304c05a020b0d 1
+apps/api/tests/unit/mcp/setup-guide.test.ts
+  s_c8ce0f90135e56::t_4dd2a655986caa 1-2,7,15-16,30
+apps/api/vitest.config.ts
+  s_c8ce0f90135e56::t_eb3341cff67f37 7-9
+apps/web/src/app/setup.md/route.ts
+  s_c8ce0f90135e56::t_1ff5c1ca2d6c1e 2-3,10
+apps/web/src/components/organizations/SlugAvailabilityHint.tsx
+  s_c8ce0f90135e56::t_d2f98c727e146b 6,14,19
+apps/web/src/hooks/useStartBeta.ts
+  s_c8ce0f90135e56::t_b4358cf46a5066 3,6,36-38
+apps/web/src/lib/setup-prompt.ts
+  s_c8ce0f90135e56::t_dd50861b62deb1 1,3,11
+apps/web/src/lib/site-url.ts
+  s_c8ce0f90135e56::t_c0c105b63c4d6c 23-24
+apps/web/tests/onboarding.spec.ts
+  s_c8ce0f90135e56::t_72d56e1b6847cc 730,734,798
+apps/web/tests/support/dom.ts
+  s_c8ce0f90135e56::t_03a3e8a11810a6 159-165
+apps/web/tests/unit/beta-tag.test.ts
+  s_c8ce0f90135e56::t_73a0e3afa6f474 8-11
+apps/web/tests/unit/leads-page.test.ts
+  s_c8ce0f90135e56::t_1bb48702a101fb 14,104-106,119,177-181,207-209,231-233,237,241-248,258-260,310-312,337,402
+apps/web/tests/unit/onboarding-beta-page.test.ts
+  s_c8ce0f90135e56::t_12f0326d184e3a 2,11-12,28-32,156-162,165,202-223
+apps/web/tests/unit/organization-name-slug-form.test.ts
+  s_c8ce0f90135e56::t_d924e5cfe96cd2 33,234-240
+apps/web/tests/unit/setup-guide-route.test.ts
+  s_c8ce0f90135e56::t_3826a1198db981 1-2,5-8,20
+apps/web/tests/unit/setup-prompt.test.ts
+  s_c8ce0f90135e56::t_58d694f62b81a9 1,4-7,9,11,17
+apps/web/tests/unit/site-url.test.ts
+  s_c8ce0f90135e56::t_6899f782e9577c 3,14
+packages/emails/src/BaseEmailLayout.tsx
+  s_c8ce0f90135e56::t_a70261964ca0a7 18-19,63-64
+packages/emails/src/index.ts
+  s_c8ce0f90135e56::t_6a4a35742b0758 20,53-65,79,107,133,154,175,196,217,241,317
+packages/emails/src/templates/ChangeEmailConfirmation.tsx
+  s_c8ce0f90135e56::t_726aade04c782a 13
+packages/emails/src/templates/ChangeEmailVerification.tsx
+  s_c8ce0f90135e56::t_d4a60b50de7012 12
+packages/emails/src/templates/EmailChanged.tsx
+  s_c8ce0f90135e56::t_ba1796aa208c88 13
+packages/emails/src/templates/EmailVerification.tsx
+  s_c8ce0f90135e56::t_1b02e52a4b8aa7 12
+packages/emails/src/templates/MagicLink.tsx
+  s_c8ce0f90135e56::t_3966607039c177 12
+packages/emails/src/templates/NewLeads.tsx
+  s_c8ce0f90135e56::t_fd65c5a366b09f 82
+packages/emails/src/templates/OrganizationInvite.tsx
+  s_c8ce0f90135e56::t_ca6b936eae740f 15
+packages/emails/src/templates/PasswordChanged.tsx
+  s_c8ce0f90135e56::t_f2b81708cda4ce 3,12
+packages/emails/src/templates/PasswordReset.tsx
+  s_c8ce0f90135e56::t_97153bbb4522c1 12
+packages/emails/tests/render.test.ts
+  s_c8ce0f90135e56::t_e57672d75a98d7 22,90,117,129,141,165,204,279,281-282,289,291
+packages/shared/src/constants/analytics.constant.ts
+  s_c8ce0f90135e56::t_c593d6dc397123 99,101,104-106,119
+packages/shared/src/constants/index.ts
+  s_c8ce0f90135e56::t_a9d20eca99f458 44
+packages/shared/src/constants/route.constant.ts
+  s_c8ce0f90135e56::t_1fdcc686da6bc5 48
+packages/shared/src/setup-guide/index.ts
+  s_c8ce0f90135e56::t_028b5cd85e770a 2-4,15,30,46,51-54,68,73,80,87,92,96,141,151
+packages/shared/tests/setup-guide/setup-guide.test.ts
+  s_c8ce0f90135e56::t_d926f5891e46a6 2-8,17-27,29-30,34,36
+scripts/tf-apply.sh
+  s_c8ce0f90135e56::t_a5946477ef59ad 41-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db63b7e26d90fe0a08cdf31ba538273d20a1c0de",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
