@@ -1,0 +1,40 @@
+apps/api/package.json
+  h_7a810244f30886 61-62
+apps/api/scripts/stub-cloudflare-workers.ts
+  h_7a810244f30886 1-11
+apps/api/src/engine/enrichment/company-brand.ts
+  h_7a810244f30886 9-14,65,83-85
+apps/api/src/engine/missing-events.ts
+  h_7a810244f30886 1-6,10,12,15-24,27,29-31
+apps/api/src/engine/monthly-cap.ts
+  h_7a810244f30886 17-24,45-56
+apps/api/src/engine/profile/change-tracking.ts
+  h_7a810244f30886 9,11-12,22,121-135,158
+apps/api/src/engine/sources/own-mentions.ts
+  h_7a810244f30886 6-12,17-23,43-73,78,87,91-108,112-113
+apps/api/src/engine/sources/own-posts.ts
+  h_7a810244f30886 42-46
+apps/api/src/env.ts
+  h_7a810244f30886 123
+apps/api/tests/integration/engine-buying-events.test.ts
+  h_7a810244f30886 12,1147-1215
+apps/api/tests/integration/engine-company-brand.test.ts
+  h_7a810244f30886 11,430,440-445,447-455
+apps/api/tests/integration/engine-own-accounts.test.ts
+  h_7a810244f30886 20,22,118,122,141-147,339-341,344-347,475-540,568
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  h_7a810244f30886 1050,1062
+apps/api/tests/unit/env.test.ts
+  h_7a810244f30886 174-176,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72ed281f393c9112084816d8c9764f2f13939d20",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
