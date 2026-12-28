@@ -1,3 +1,4 @@
+import { GITHUB_REPOSITORY_URL } from "../constants/github.constant.js";
 import type { ChangelogItem } from "./index.js";
 
 export const freeBetaEntry: ChangelogItem = {
@@ -14,5 +15,5 @@ export const freeBetaEntry: ChangelogItem = {
 - Use the 500 leads for one product, or share them between two organizations.
 - Keep working with every lead after the search stops at 500.
 
-To find more than 500 leads, host Huglead yourself and email hello@huglead.com for a license key.`,
+To find more than 500 leads, [host Huglead yourself](${GITHUB_REPOSITORY_URL}) with a license key.`,
 };

@@ -10,6 +10,7 @@ import {
   shownChangelogItems,
   type ChangelogItem,
 } from "../../src/changelog/index.js";
+import { GITHUB_REPOSITORY_URL } from "../../src/constants/index.js";
 
 const MARKDOWN_LINK_PATTERN = /\]\(([^)]+)\)/g;
 const PRICE_ENTRIES: ReadonlySet<string> = new Set(["initial-release", "landing-first-light"]);
@@ -121,11 +122,13 @@ describe("changelogItems", () => {
     expect(changelogItems).toEqual([...changelogItems].sort(compareChangelogItemsDesc));
   });
 
-  it("keeps every in-text link root-relative so the changelog renders it as a same-tab link", () => {
+  it("links in the text only to root-relative paths and Huglead's GitHub repository", () => {
     for (const item of changelogItems) {
       for (const href of linksIn(item.body)) {
-        expect(href.startsWith("/")).toBe(true);
-        expect(href.startsWith("//")).toBe(false);
+        if (href !== GITHUB_REPOSITORY_URL) {
+          expect(href.startsWith("/")).toBe(true);
+          expect(href.startsWith("//")).toBe(false);
+        }
       }
     }
   });
