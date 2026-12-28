@@ -1,0 +1,57 @@
+packages/demo-video/README.md
+  s_c8ce0f90135e56::t_ebd87ca4f025e6 5-6,37,41,46,50
+packages/demo-video/scripts/mp4-settings.ts
+  s_c8ce0f90135e56::t_ffd50be7c373c8 11-22,27-31
+packages/demo-video/src/videos/one-take-phone/index.tsx
+  s_c8ce0f90135e56::t_bd6f275c1b97ae 1
+packages/demo-video/src/videos/one-take/Found.tsx
+  s_c8ce0f90135e56::t_e9aba30adae190 11,15,20,27,33,49-50,81-83,89,93-95,104,114,117-118
+packages/demo-video/src/videos/one-take/Landscape.tsx
+  s_c8ce0f90135e56::t_f65e6a5b327445 5-6,33-36,43,51,79,103-104,107-112
+packages/demo-video/src/videos/one-take/Lead.tsx
+  s_c8ce0f90135e56::t_e671ae4a6915d6 13,16,63,77-80,108-109,117-121,125,127-130,138
+packages/demo-video/src/videos/one-take/Person.tsx
+  s_c8ce0f90135e56::t_c07c3ce468e379 10,14,33-34,41,44-47,49,53-54,68,74,77,81
+packages/demo-video/src/videos/one-take/Pointer.tsx
+  s_c8ce0f90135e56::t_2fe3be8ef42f35 4,13-16,29
+packages/demo-video/src/videos/one-take/Sheet.tsx
+  s_c8ce0f90135e56::t_6812464885dd6f 5,82-85,88
+packages/demo-video/src/videos/one-take/Stage.tsx
+  s_c8ce0f90135e56::t_76b6cc9b00b911 5,12-14,22
+packages/demo-video/src/videos/one-take/Website.tsx
+  s_c8ce0f90135e56::t_bdfb7d01ce6ee2 14,16,56,66,71,74-79,83,92,97,99
+packages/demo-video/src/videos/one-take/daylight.ts
+  s_c8ce0f90135e56::t_55cd26ba83fc8b 3-4,136,150-151,164-166
+packages/demo-video/src/videos/one-take/desktop.ts
+  s_c8ce0f90135e56::t_7fa58db8b9191e 1-79
+packages/demo-video/src/videos/one-take/format.ts
+  s_c8ce0f90135e56::t_7c4c0f4ac5c64e 1-96
+packages/demo-video/src/videos/one-take/index.tsx
+  s_c8ce0f90135e56::t_ee9b47ff802e7f 3-5,9,15-23,25-34,39,42,46-55
+packages/demo-video/src/videos/one-take/phone.ts
+  s_c8ce0f90135e56::t_3ad3762d401d4c 1-80
+packages/demo-video/src/videos/one-take/timeline.ts
+  s_c8ce0f90135e56::t_2384c5b4104aba 1
+packages/demo-video/src/videos/registry.ts
+  s_c8ce0f90135e56::t_4d4fcd7777e371 2
+packages/iac/environments/dev/main.tf
+  s_c8ce0f90135e56::t_042c8112702f7d 12-24,39,48-53
+packages/iac/environments/prod/main.tf
+  s_c8ce0f90135e56::t_f78f036ce9b82b 18-30,86,95-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8275ae85316a5a881996887c05a1fa5df7a1ccb",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
