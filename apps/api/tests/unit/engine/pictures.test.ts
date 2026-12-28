@@ -73,7 +73,7 @@ describe("isDefaultPicture", () => {
 
 describe("copyPhoto", () => {
   it("takes the first picture that is not a default one", async () => {
-    const taken = answerPage("https://media.example/robin.png", () => redirectTo("not a url"));
+    const taken = answerImage("https://media.example/robin.png");
 
     await copyPhoto(
       PERSON,
@@ -110,12 +110,13 @@ describe("copyPhoto", () => {
     expect(mockRepositories.person.replaceAvatar).toHaveBeenCalledOnce();
   });
 
-  it("gives up on a picture that is not shrunk in time, and tries the next one", async () => {
-    answerPage(
+  it("gives up on a picture that is not shrunk in time twice, and tries the next one", async () => {
+    const tries = answerPage(
       "https://media.example/large.png",
       () => new Response(imageBytes("image/png", MAX_STORED_BYTES + 1)),
     );
     answerImage("https://media.example/robin.png", "image/png");
+    stallNextShrink();
     stallNextShrink();
 
     await copyPhoto(
@@ -124,6 +125,7 @@ describe("copyPhoto", () => {
       200,
     );
 
+    expect(tries).toHaveLength(2);
     expect(mockStorage.putPublicObject).toHaveBeenCalledExactlyOnceWith(
       expect.any(String),
       imageBytes("image/png"),

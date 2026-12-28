@@ -671,6 +671,8 @@ export class LeadRepository {
       LEFT JOIN "person" f ON f."id" = l."contactPersonId"
       LEFT JOIN "signal" s ON s."id" = l."topSignalId"
       WHERE l."keysAt" IS NULL OR l."keysVersion" IS NOT ${keysVersion}
+        -- keysAt is earlier than the read, so a lead changed at that very moment has its keys.
+        OR l."updatedAt" > l."keysAt"
         OR p."updatedAt" >= l."keysAt" OR f."updatedAt" >= l."keysAt"
         OR EXISTS (
           SELECT 1 FROM "company" c

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
-import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
+import { durableObjectCalls, failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
@@ -33,6 +33,7 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 const { prisma, repositories } = await import("@huglead/db");
 const { env } = await import("../../src/env.js");
 const { requestDraft } = await import("../../src/engine/drafting/draft-request.js");
+const { countHit } = await import("../../src/engine/preview/daily-counts.js");
 const { getTemplatesTool } = await import("../../src/engine/tools/get-templates.tool.js");
 const { updateTemplateTool } = await import("../../src/engine/tools/update-template.tool.js");
 const { resetEngine, seedSubscriber } = await import("../helpers/engine-source.js");
@@ -559,5 +560,143 @@ describe("update_template on D1 (integration)", () => {
       updateTemplate({ ...product, id: "unknown", organizationId }),
     ).rejects.toMatchObject(NOT_FOUND);
     await expect(replyTemplateOf(product)).resolves.toMatchObject({ version: 1 });
+  });
+});
+
+describe("the style previews of a day on D1 (integration)", () => {
+  const NO_PREVIEW = {
+    preview: null,
+    next_step: expect.stringMatching(/template is saved and that there is no preview for now/),
+  };
+
+  const previewsKey = ({ organizationId }: Subscriber) => `engine:style-previews:${organizationId}`;
+
+  async function usePreviews(product: Subscriber, used: number): Promise<void> {
+    for (let preview = 0; preview < used; preview += 1) {
+      await countHit({ count: used, key: previewsKey(product) });
+    }
+  }
+
+  it("are twenty for an organization, and only those that were started count", async () => {
+    const product = await seedProduct();
+    const rival = await seedSubscriber("rival");
+    await seedTemplates(rival);
+    const calls = serveWriter(...Array.from({ length: 6 }, () => writesReply(NEW_REPLY)));
+    let changes = 0;
+    const change = async (owner = product) => {
+      changes += 1;
+      return updateTemplate(owner, { instructions: `Style ${String(changes)}` });
+    };
+
+    await usePreviews(product, 14);
+    const lead = await seedReadyLead(product, 90);
+    failNextSend(new Error("queue unavailable"));
+    await expect(change()).rejects.toThrow("queue unavailable");
+
+    for (let preview = 0; preview < 4; preview += 1) {
+      await expect(change()).resolves.toMatchObject({ preview: { lead_id: lead.id } });
+    }
+
+    await expect(
+      updateTemplate(product, { instructions: `Style ${String(changes)}` }),
+    ).resolves.toMatchObject({ preview: { lead_id: lead.id } });
+    await expect(change()).resolves.toMatchObject(NO_PREVIEW);
+
+    await seedReadyLead(product, 80);
+    env.OPENROUTER_API_KEY = undefined;
+    await expect(change()).resolves.toMatchObject(NO_PREVIEW);
+    env.OPENROUTER_API_KEY = OPENROUTER_KEY;
+    await expect(change()).resolves.toMatchObject({ preview: { text: NEW_REPLY } });
+
+    expect(calls).toHaveLength(5);
+    await expect(change()).resolves.toMatchObject({
+      status: "updated",
+      template: { instructions: `Style ${String(changes)}`, version: changes + 1 },
+      ...NO_PREVIEW,
+    });
+    expect(calls).toHaveLength(5);
+    expect(sentJobs).toEqual([]);
+
+    await seedReadyLead(rival, 90);
+    await expect(change(rival)).resolves.toMatchObject({ preview: { text: NEW_REPLY } });
+  });
+
+  it("count a change made while a preview is written, which is then paid once more", async () => {
+    const product = await seedProduct();
+    const lead = await seedReadyLead(product, 90);
+    await usePreviews(product, 18);
+    const calls = serveWriter(
+      async () => {
+        await expect(
+          updateTemplate(product, { instructions: "Changed meanwhile." }),
+        ).resolves.toMatchObject({ status: "working", preview_lead_id: lead.id });
+        return writesReply("The first reply")();
+      },
+      writesReply(NEW_REPLY),
+      writesReply("One too many"),
+    );
+
+    await expect(updateTemplate(product, { instructions: "First." })).resolves.toMatchObject({
+      preview: { lead_id: lead.id, text: NEW_REPLY },
+    });
+    expect(calls).toHaveLength(2);
+
+    await expect(updateTemplate(product, { instructions: "Last." })).resolves.toMatchObject(
+      NO_PREVIEW,
+    );
+    expect(calls).toHaveLength(2);
+  });
+
+  it("count a preview whose lead someone else has written at that very moment", async () => {
+    const product = await seedProduct();
+    const lead = await seedReadyLead(product, 90);
+    await usePreviews(product, 19);
+    const calls = serveWriter(writesReply(NEW_REPLY), writesReply("One too many"));
+    const list = repositories.lead.list.bind(repositories.lead);
+    const listing = vi.spyOn(repositories.lead, "list").mockImplementationOnce(async (options) => {
+      const leads = await list(options);
+      await requestDraft(await storedLead(lead.id));
+      return leads;
+    });
+
+    await expect(updateTemplate(product, { instructions: "First." })).resolves.toMatchObject({
+      preview: { lead_id: lead.id, text: NEW_REPLY },
+    });
+    listing.mockRestore();
+    await expect(updateTemplate(product, { instructions: "Last." })).resolves.toMatchObject(
+      NO_PREVIEW,
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  it("are counted by one object, which a refused preview leaves at twenty", async () => {
+    const product = await seedProduct();
+    await seedReadyLead(product, 90);
+    await usePreviews(product, 19);
+    serveWriter(writesReply(NEW_REPLY));
+    await changeReplyTemplate(product, 1);
+    const earlierCalls = durableObjectCalls.length;
+
+    const answers = await Promise.all(
+      Array.from({ length: 3 }, async () =>
+        updateTemplate(product, { instructions: "Changed meanwhile." }),
+      ),
+    );
+
+    expect(answers.filter(({ preview }) => preview !== null)).toHaveLength(1);
+    const counting = durableObjectCalls
+      .slice(earlierCalls)
+      .filter(({ name }) => name.includes(previewsKey(product)));
+    expect(new Set(counting.map(({ name }) => name)).size).toBe(1);
+    expect(counting.map(({ action }) => action).sort()).toEqual([
+      "window-increment",
+      "window-increment",
+      "window-increment",
+      "window-release",
+      "window-release",
+    ]);
+    await expect(countHit({ count: 20, key: previewsKey(product) })).resolves.toMatchObject({
+      isWithin: false,
+    });
   });
 });

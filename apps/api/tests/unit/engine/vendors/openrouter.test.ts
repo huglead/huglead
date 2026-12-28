@@ -1,6 +1,8 @@
 import { httpStatus } from "@huglead/shared/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { engineConstants } from "../../../../src/engine/constants.js";
+import { profileConstants } from "../../../../src/engine/profile/constants.js";
 import type { ProviderUsageInput } from "../../../../src/engine/usage.js";
 import {
   completeStructured,
@@ -195,6 +197,27 @@ describe("completeStructured", () => {
       { costMicros: 0, operation: "grade", provider: "openrouter", units },
     ]);
   });
+
+  it.each([
+    { completion: 1.2, model: engineConstants.graderModel, prompt: 0.3 },
+    { completion: 15, model: profileConstants.model, prompt: 3 },
+  ])(
+    "books the most an unpriced answer of $model can cost when nothing was set aside",
+    async ({ completion, model, prompt }) => {
+      const requests = answerFetch(COMPLETIONS_URL, () =>
+        Response.json({ choices: [choice(JSON.stringify(graded))] }),
+      );
+
+      await completeStructured({ ...grade, model }, recordUsage);
+      await completeStructured({ ...grade, model, reservedCostMicros: 800 }, recordUsage);
+
+      const promptTokens = 1000 + ((await requests[0]?.text())?.length ?? 0);
+      expect(usage.map(({ costMicros }) => costMicros)).toEqual([
+        Math.ceil(promptTokens * prompt + grade.maxTokens * completion),
+        800,
+      ]);
+    },
+  );
 
   it("also books it for an unpriced answer that can't be read, and nothing for an error", async () => {
     const reserved = { ...grade, reservedCostMicros: 800 };

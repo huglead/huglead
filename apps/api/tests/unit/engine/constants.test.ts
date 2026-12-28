@@ -47,13 +47,14 @@ describe("engineConstants", () => {
   });
 
   it("gives up on every step before the search counts as lost", () => {
-    const { requestLifetimeMs, steps } = engineConstants.contactSearch;
+    const { photoTimeoutMs, requestLifetimeMs, steps } = engineConstants.contactSearch;
     const { account, email, web } = steps;
     const ownSiteMs = 25 * time.ONE_SECOND;
+    const photoTriesMs = 2 * photoTimeoutMs;
 
     expect(email.timeoutMs).toBeGreaterThan(55 * time.ONE_SECOND);
-    expect(account.timeoutMs + ownSiteMs + web.timeoutMs + email.timeoutMs).toBeLessThan(
-      requestLifetimeMs,
-    );
+    expect(
+      account.timeoutMs + ownSiteMs + photoTriesMs + web.timeoutMs + email.timeoutMs,
+    ).toBeLessThan(requestLifetimeMs);
   });
 });

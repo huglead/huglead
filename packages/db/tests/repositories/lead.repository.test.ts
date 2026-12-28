@@ -1466,8 +1466,9 @@ describe("LeadRepository keys on D1", () => {
   const LATER = new Date("2026-06-01T00:00:00.001Z");
   const EARLIER = new Date("2026-05-31T23:59:59.999Z");
   const KEYS = { keysAt: KEYS_AT, keysVersion: 2 };
+  const KEYED = { ...KEYS, updatedAt: EARLIER };
 
-  it("lists the leads without keys first, then those whose person, company or rules changed since", async () => {
+  it("lists the leads without keys first, then those changed since, or whose person, company or rules did", async () => {
     await seedSignal(d1.client, "s_new_job", { companyDomain: "nova.example", kind: "job_change" });
     await d1.client.company.createMany({
       data: [
@@ -1482,23 +1483,24 @@ describe("LeadRepository keys on D1", () => {
     await seedPerson(d1.client, "employed", { companyId: "c_employer", updatedAt: EARLIER });
     await seedPerson(d1.client, "same", { companyId: "c_same", updatedAt: EARLIER });
     await seedPerson(d1.client, "contact", { companyId: "c_of_contact", updatedAt: EARLIER });
-    await seedOwnLead("l_1_changed", { ...KEYS, personId: "changed" });
-    await seedOwnLead("l_2_employed", { ...KEYS, personId: "employed" });
-    await seedOwnLead("l_3_new_job", { ...KEYS, topSignalId: "s_new_job" });
+    await seedOwnLead("l_1_changed", { ...KEYED, personId: "changed" });
+    await seedOwnLead("l_2_employed", { ...KEYED, personId: "employed" });
+    await seedOwnLead("l_3_new_job", { ...KEYED, topSignalId: "s_new_job" });
     await seedOwnLead("l_4_page", {
-      ...KEYS,
+      ...KEYED,
       personKey: "https://linkedin.com/company/orbit",
     });
-    await seedOwnLead("l_5_same", { ...KEYS, personId: "same", topSignalId: "s_1" });
+    await seedOwnLead("l_5_same", { ...KEYED, personId: "same", topSignalId: "s_1" });
     await seedOwnLead("l_6_none");
-    await seedOwnLead("l_7_contact", { ...KEYS, contactPersonId: "changed" });
+    await seedOwnLead("l_7_contact", { ...KEYED, contactPersonId: "changed" });
     await seedOwnLead("l_8_contact_employed", {
       contactPersonId: "contact",
-      ...KEYS,
+      ...KEYED,
       personId: "same",
     });
-    await seedOwnLead("l_9_older_rules", { ...KEYS, keysVersion: 1 });
-    await seedOwnLead("m_1_before_versions", { keysAt: KEYS_AT });
+    await seedOwnLead("l_9_older_rules", { ...KEYED, keysVersion: 1 });
+    await seedOwnLead("m_1_before_versions", { keysAt: KEYS_AT, updatedAt: EARLIER });
+    await seedOwnLead("m_2_renamed", { ...KEYS, updatedAt: LATER });
 
     const stale = await leads().listWithStaleKeys({ keysVersion: 2, limit: 10 });
 
@@ -1512,10 +1514,32 @@ describe("LeadRepository keys on D1", () => {
       "l_8_contact_employed",
       "l_9_older_rules",
       "m_1_before_versions",
+      "m_2_renamed",
     ]);
     expect(idsOf(await leads().listWithStaleKeys({ keysVersion: 2, limit: 1 }))).toEqual([
       "l_6_none",
     ]);
+  });
+
+  it("lists a changed lead until its keys are at least as new as the change, and saving them is no change", async () => {
+    const listed = async () =>
+      idsOf(await leads().listWithStaleKeys({ keysVersion: 2, limit: 10 }));
+    const save = async (keysAt: Date) =>
+      leads().saveKeys([{ companyKey: null, contactKey: "robin", id: "l_1", searchKey: "robin" }], {
+        keysAt,
+        keysVersion: 2,
+      });
+    await seedOwnLead("l_1", { updatedAt: KEYS_AT });
+
+    await save(EARLIER);
+    await expect(listed()).resolves.toEqual(["l_1"]);
+
+    for (const keysAt of [KEYS_AT, LATER]) {
+      await save(keysAt);
+      await expect(listed()).resolves.toEqual([]);
+    }
+
+    await expect(leads().findById("l_1")).resolves.toMatchObject({ updatedAt: KEYS_AT });
   });
 
   it("saves the keys of more leads than one statement can name, and changes nothing else", async () => {
