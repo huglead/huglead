@@ -94,7 +94,9 @@ export async function updateOrganizationProduct(
 ): Promise<ProductDto> {
   await requireOrganizationActionOf("changeProduct", organizationId, userId);
 
-  const product = await productService.updateOfOrganization(organizationId, body, seenVersion);
+  const product = await productService.updateOfOrganization(organizationId, body, {
+    seenVersion,
+  });
 
   return toProductDto(product, await setupIssueOf(product));
 }

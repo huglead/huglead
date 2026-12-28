@@ -11,6 +11,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  addCampaign,
+  changeProduct,
+  createProduct,
+  storedProduct,
+} from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -19,6 +25,7 @@ import {
   answerScrape,
   deliverBuildJobs,
   deliverJobs,
+  whileNextCampaignIsChanged,
   whileNextProductIsChanged,
 } from "../helpers/engine-profile.js";
 import { memorySource, resetEngine } from "../helpers/engine-source.js";
@@ -31,6 +38,7 @@ import {
   type OrganizationRoster,
 } from "../helpers/organization-roster.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession, mockLookup } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -53,6 +61,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
+const { updateCampaignProduct } = await import("../../src/engine/campaign-product.js");
 const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-work.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { setProductTool } = await import("../../src/engine/tools/set-product.tool.js");
@@ -104,36 +113,36 @@ async function seedProduct(
 ): Promise<string> {
   const id = randomUUID();
 
-  await prisma.product.create({
-    data: {
-      id,
-      organizationId,
-      url: `https://${id}.example`,
-      name: "Acme",
-      description: "Reminds late payers",
-      offer: "Chases invoices",
-      icp: "Small studios",
-      voice: "Warm",
-      competitors: [],
-      painPoints: ["clients pay late"],
-      exclusions: ["agencies"],
-      industry: "Software",
-      keyFeatures: ["reminders"],
-      socialProof: ["500 studios"],
-      status: "ready",
-      ...columns,
-    },
+  await createProduct({
+    id,
+    organizationId,
+    url: `https://${id}.example`,
+    name: "Acme",
+    description: "Reminds late payers",
+    offer: "Chases invoices",
+    icp: "Small studios",
+    voice: "Warm",
+    competitors: [],
+    painPoints: ["clients pay late"],
+    exclusions: ["agencies"],
+    industry: "Software",
+    keyFeatures: ["reminders"],
+    socialProof: ["500 studios"],
+    status: "ready",
+    ...columns,
   });
 
   return id;
 }
 
 async function stored(id: string) {
-  return prisma.product.findUniqueOrThrow({ where: { id } });
+  const { rows: _rows, ...product } = await storedProduct(id);
+  return product;
 }
 
 async function allStored() {
   return prisma.product.findMany({
+    include: { campaigns: true },
     where: { organizationId: { in: [organization.organizationId, stranger.organizationId] } },
     orderBy: { id: "asc" },
   });
@@ -602,7 +611,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expect(stored(id)).resolves.toEqual({
       ...before,
       ...after,
-      version: before.version + 1,
+      version: before.version + 2,
       updatedAt: expect.any(Date),
     });
 
@@ -624,13 +633,14 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       ...after,
       ...columns,
       url: "https://www.renamed.example/app",
-      version: before.version + 2,
+      version: before.version + 4,
       updatedAt: expect.any(Date),
     });
     expect(sentJobs).toEqual([
       {
         type: "searches.replan",
         productId: id,
+        campaignId: id,
         changedAt: expect.any(String),
       },
     ]);
@@ -644,7 +654,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       trackedEvents: ["job_change", "job_opening"],
     });
     expect(sentJobs).toEqual([
-      expect.objectContaining({ type: "targeting.settle", productId: id }),
+      expect.objectContaining({ type: "targeting.settle", productId: id, campaignId: id }),
     ]);
     await expect(productOf(await read())).resolves.toMatchObject({
       trackedEvents: ["job_change", "job_opening"],
@@ -660,7 +670,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
 
     expect((await update({ trackedEvents: ["job_change"] })).status).toBe(httpStatus.OK);
 
-    expect(sentJobs).toEqual([{ type: "events.plan", productId: id }]);
+    expect(sentJobs).toEqual([{ type: "events.plan", productId: id, campaignId: id }]);
   });
 
   it("changes only the accounts it is sent, and confirms no other", async () => {
@@ -768,6 +778,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       {
         type: "targeting.settle",
         productId: id,
+        campaignId: id,
         startedAt: expect.any(String),
         before: {
           competitors: [kept, gone],
@@ -794,7 +805,12 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     expect((await update(targeting)).status).toBe(httpStatus.OK);
     const { updatedAt } = await stored(id);
     expect(sentJobs.splice(0)).toEqual([
-      { type: "searches.replan", productId: id, changedAt: updatedAt.toISOString() },
+      {
+        type: "searches.replan",
+        productId: id,
+        campaignId: id,
+        changedAt: updatedAt.toISOString(),
+      },
     ]);
     await update({ ...targeting, name: "Acme" });
     expect(sentJobs).toEqual([]);
@@ -805,6 +821,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       {
         type: "targeting.apply",
         productId: id,
+        campaignId: id,
         changedAt: new Date().toISOString(),
         haveTargetsChanged: true,
         addedCompetitors: ["added.example"],
@@ -914,7 +931,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     const id = await seedProduct({ status: "needs_description", offer: "" });
     const { url } = await stored(id);
     await setProductTool.call(
-      { organizationId: organization.organizationId, role: "owner", userId: organization.owner.id },
+      toolCaller(organization.organizationId, { userId: organization.owner.id }),
       { website: url },
     );
     await expect(stored(id)).resolves.toMatchObject({ status: "building" });
@@ -975,11 +992,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       expect((await update(changes)).status).toBe(httpStatus.OK);
 
       await setProductTool.call(
-        {
-          organizationId: organization.organizationId,
-          role: "owner",
-          userId: organization.owner.id,
-        },
+        toolCaller(organization.organizationId, { userId: organization.owner.id }),
         { website, description: "Reminds late payers" },
       );
       await expect(deliverBuildJobs()).resolves.toEqual(["acknowledged"]);
@@ -1105,6 +1118,25 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expectRefusedUpdate({ voice: "Warm" }, httpStatus.CONFLICT, errors.PRODUCT_BUILDING);
   });
 
+  it("clears only the offer when a stalled build of a company with two campaigns starts again", async () => {
+    const id = await seedProduct({
+      icp: "Typed customer",
+      offer: "Written offer",
+      status: "building",
+      updatedAt: new Date(Date.now() - profileConstants.buildStalledAfterMs),
+    });
+    await addCampaign(await storedProduct(id));
+
+    expect((await update(DESCRIBE)).status).toBe(httpStatus.OK);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      ...DESCRIBE,
+      icp: "Typed customer",
+      offer: "",
+      status: "building",
+    });
+  });
+
   it("keeps the offer typed during onboarding when a description starts a stalled build again", async () => {
     const id = await seedProduct({
       icp: "Typed customer",
@@ -1158,12 +1190,12 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
   it("answers 404 when the product is deleted just before the change, and changes no other", async () => {
     const id = await seedProduct();
     const other = await seedProduct({}, stranger);
-    const untouched = await stored(other);
+    const untouched = (await allStored()).filter(({ id: productId }) => productId === other);
     whileNextProductIsChanged(() => prisma.product.delete({ where: { id } }));
 
     await expectError(await update(RENAME), httpStatus.NOT_FOUND, errors.NOT_FOUND);
 
-    await expect(allStored()).resolves.toEqual([untouched]);
+    await expect(allStored()).resolves.toEqual(untouched);
   });
 
   async function save(version: number, body: object): Promise<Response> {
@@ -1230,10 +1262,93 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     });
   });
 
+  const CHANGES = {
+    facts: async (id: string) => repositories.product.update(id, { voice: "Calm" }),
+    campaign: async (id: string) =>
+      updateCampaignProduct(await storedProduct(id), { targetTitles: ["Bookkeeper"] }),
+  };
+  const SAVES = {
+    both: { name: "Mine", keywords: ["mine"] },
+    facts: { name: "Mine" },
+    campaign: { keywords: ["mine"] },
+  };
+
+  it.each(
+    (["facts", "campaign"] as const).flatMap((changed) =>
+      (["both", "facts", "campaign"] as const).map((saved) => ({ changed, saved })),
+    ),
+  )(
+    "refuses a save of $saved from a version whose $changed changed since, also right after its read",
+    async ({ changed, saved }) => {
+      const id = await seedProduct();
+      const { version } = await productOf(await read());
+      const whileNextIsWritten =
+        saved === "facts" ? whileNextProductIsChanged : whileNextCampaignIsChanged;
+      whileNextIsWritten(async () => CHANGES[changed](id));
+
+      await expectChangedMeanwhile(await save(version, SAVES[saved]));
+      const changedMeanwhile = await stored(id);
+      expect(changedMeanwhile).toMatchObject({ keywords: [], name: "Acme" });
+      expect(changedMeanwhile.version).toBe(version + 1);
+
+      await expectChangedMeanwhile(await save(version, SAVES[saved]));
+      await expect(stored(id)).resolves.toEqual(changedMeanwhile);
+    },
+  );
+
+  it("stores nothing of a save whose second half is refused", async () => {
+    const id = await seedProduct();
+    const { rows, version } = await storedProduct(id);
+    whileNextProductIsChanged(() => CHANGES.facts(id));
+
+    await expectChangedMeanwhile(await save(version, SAVES.both));
+
+    const { campaign, product } = (await storedProduct(id)).rows;
+    expect(campaign).toEqual(rows.campaign);
+    expect(product).toMatchObject({ name: "Acme", voice: "Calm" });
+  });
+
+  it("changes the first campaign for a browser tab from before there were campaigns", async () => {
+    const id = await seedProduct();
+    const { organizationId } = organization;
+    const second = await prisma.campaign.create({
+      data: { name: "Second", organizationId, productId: id },
+    });
+    const { rows } = await storedProduct(id);
+    const targeting: UpdateProductBody = {
+      campaignGoal: "conversations",
+      exclusions: ["recruiters"],
+      idealCustomer: "Studios of 2",
+      keywords: ["late invoices"],
+      targetCompanySizes: ["1-10"],
+      targetCompanyTypes: ["Private company"],
+      targetIndustries: ["Design"],
+      targetLocations: ["Germany"],
+      targetTitles: ["Studio owner"],
+      trackedEvents: ["job_change"],
+    };
+
+    await expect(productOf(await update(targeting))).resolves.toMatchObject(targeting);
+
+    const { idealCustomer: icp, ...settings } = targeting;
+    const { campaign, product } = (await storedProduct(id)).rows;
+    expect(campaign).toEqual({
+      ...rows.campaign,
+      ...settings,
+      icp,
+      updatedAt: expect.any(Date),
+      version: rows.campaign.version + 1,
+    });
+    expect(product).toEqual(rows.product);
+    await expect(prisma.campaign.findUniqueOrThrow({ where: { id: second.id } })).resolves.toEqual(
+      second,
+    );
+  });
+
   it("does not refuse a save for what the person cannot edit", async () => {
     const id = await seedProduct({ onboardingStep: "keywords" });
     const { version } = await productOf(await read());
-    await repositories.product.update(id, { keywordSuggestions: ["unpaid work"] });
+    await changeProduct(id, { keywordSuggestions: ["unpaid work"] });
     await repositories.product.saveOnboardingStep(organization.organizationId, { step: "review" });
     whileNextProductIsChanged(() => repositories.product.update(id, { previewEndsAt: new Date() }));
 

@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import {
   BuyingEventSchema,
   CampaignGoalSchema,
@@ -243,7 +243,7 @@ export const TargetingDraftResponseSchema = z.object({
 export type TargetingDraftResponse = z.infer<typeof TargetingDraftResponseSchema>;
 
 export function isPlanningPreview(
-  { previewEndsAt, status }: Pick<Product, "previewEndsAt" | "status">,
+  { previewEndsAt, status }: Pick<CampaignProduct, "previewEndsAt" | "status">,
   now: Date = new Date(),
 ): boolean {
   const { SEARCH_MS, WINDOW_MS } = leadPreview;
@@ -252,7 +252,7 @@ export function isPlanningPreview(
   return status === "building" && now.getTime() < searchEndsAt;
 }
 
-function previewOf(product: Product): ProductDto["preview"] {
+function previewOf(product: CampaignProduct): ProductDto["preview"] {
   if (product.previewEndsAt === null) {
     return null;
   }
@@ -260,7 +260,10 @@ function previewOf(product: Product): ProductDto["preview"] {
   return isPlanningPreview(product) ? "planning" : "started";
 }
 
-export function toProductDto(product: Product, setupIssue: SetupIssue | null = null): ProductDto {
+export function toProductDto(
+  product: CampaignProduct,
+  setupIssue: SetupIssue | null = null,
+): ProductDto {
   return {
     id: product.id,
     name: product.name,

@@ -1,4 +1,4 @@
-import { type Product, type ProductQueryWithQuery, repositories } from "@huglead/db";
+import { type CampaignProduct, type ProductQueryWithQuery, repositories } from "@huglead/db";
 import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import { profileConstants } from "./constants.js";
 import { phraseKey, storedPhrase } from "./search-phrase.js";
@@ -6,7 +6,7 @@ import { phraseKey, storedPhrase } from "./search-phrase.js";
 export type SearchBucket = keyof typeof profileConstants.searchMix;
 export type SearchMix = Readonly<Record<SearchBucket, number>>;
 
-type Competitor = Product["competitors"][number];
+type Competitor = CampaignProduct["competitors"][number];
 
 export const BUYER_KINDS = ["asking", "complaining", "describing"] as const;
 export const BUYER_SOURCES = ["reddit", "x", "linkedin"] as const;
@@ -30,8 +30,12 @@ export function markDropped(
   );
 }
 
-export async function areFirstSearchesRunning(organizationId: string): Promise<boolean> {
+export async function areFirstSearchesRunning(
+  organizationId: string,
+  campaignId?: string,
+): Promise<boolean> {
   return repositories.productQuery.hasStartedForReadyProduct({
+    campaignId,
     startedAfter: new Date(Date.now() - profileConstants.firstSearchesMs),
     organizationId,
   });
@@ -72,7 +76,7 @@ export function roomIn(
 }
 
 export function isChosenKeyword(
-  { keywords }: Pick<Product, "keywords">,
+  { keywords }: Pick<CampaignProduct, "keywords">,
   { spec }: Pick<QueryDescription, "spec">,
 ): boolean {
   return (
@@ -81,8 +85,20 @@ export function isChosenKeyword(
   );
 }
 
+export function isReplaceable(
+  product: CampaignProduct,
+  { leadCount, origin, query }: ProductQueryWithQuery,
+): boolean {
+  return (
+    origin === "planned" &&
+    leadCount === 0 &&
+    isBuyerSearch(query) &&
+    !isChosenKeyword(product, query)
+  );
+}
+
 export function searchMixOf(
-  product: Pick<Product, "keywords">,
+  product: Pick<CampaignProduct, "keywords">,
   subscriptions: readonly ProductQueryWithQuery[],
 ): SearchMix {
   const { searchMix, trackingLimits } = profileConstants;

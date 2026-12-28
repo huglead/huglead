@@ -1,7 +1,8 @@
 "use client";
 
+import { routes } from "@huglead/shared/constants";
 import { InfoHint } from "@huglead/ui";
-import { ProductSettingsPage } from "../product/ProductSettingsPage";
+import { CampaignSettingsPage } from "../campaigns/CampaignSettingsPage";
 import { KeywordsForm } from "./KeywordsForm";
 import { KeywordsSkeleton } from "./KeywordsSkeleton";
 
@@ -14,8 +15,14 @@ const KEYWORDS_INFO = (
 
 export function KeywordsPage() {
   return (
-    <ProductSettingsPage skeleton={<KeywordsSkeleton />} title="Keywords" titleInfo={KEYWORDS_INFO}>
+    <CampaignSettingsPage
+      route={routes.organizationKeywords}
+      shows="keywords"
+      skeleton={<KeywordsSkeleton />}
+      title="Keywords"
+      titleInfo={KEYWORDS_INFO}
+    >
       {(section) => <KeywordsForm {...section} />}
-    </ProductSettingsPage>
+    </CampaignSettingsPage>
   );
 }

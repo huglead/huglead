@@ -1,5 +1,6 @@
 import {
   BillingIntervalSchema,
+  CampaignStatusSchema,
   LeadEventTypeSchema,
   LeadStatusSchema,
   MessageChannelSchema,
@@ -15,6 +16,7 @@ import {
 } from "@huglead/storage-values";
 import {
   BillingInterval,
+  CampaignStatus,
   LeadEventType,
   LeadStatus,
   MessageChannel,
@@ -33,6 +35,7 @@ import type { ZodEnum } from "zod";
 
 const compatibilities = [
   ["BillingInterval", BillingInterval, BillingIntervalSchema],
+  ["CampaignStatus", CampaignStatus, CampaignStatusSchema],
   ["LeadEventType", LeadEventType, LeadEventTypeSchema],
   ["LeadStatus", LeadStatus, LeadStatusSchema],
   ["MessageChannel", MessageChannel, MessageChannelSchema],

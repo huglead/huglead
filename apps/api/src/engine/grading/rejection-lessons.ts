@@ -1,7 +1,7 @@
 import {
+  type CampaignProduct,
   LeadStatus,
   type LeadWithContext,
-  type Product,
   RejectionCode,
   repositories,
 } from "@huglead/db";
@@ -13,7 +13,7 @@ import { cleanUntrustedField } from "../untrusted-text.js";
 import { factsOf, isJobTerm, type KnownFacts, placeTerms } from "./known-facts.js";
 
 export type TargetProfile = Pick<
-  Product,
+  CampaignProduct,
   "icp" | "targetIndustries" | "targetLocations" | "targetTitles"
 >;
 
@@ -53,9 +53,9 @@ const ACCEPTED_STATUSES = [
   LeadStatus.won,
 ];
 
-export async function decidedLeadsOf(productId: string): Promise<DecidedLeads> {
+export async function decidedLeadsOf(campaignId: string): Promise<DecidedLeads> {
   const listRecent = async (statuses: LeadStatus[]) =>
-    repositories.lead.listRecentByStatus({ limit: decidedLeads, productId, statuses });
+    repositories.lead.listRecentByStatus({ campaignId, limit: decidedLeads, statuses });
   const [accepted, rejected] = await Promise.all([
     listRecent(ACCEPTED_STATUSES),
     listRecent([LeadStatus.rejected]),

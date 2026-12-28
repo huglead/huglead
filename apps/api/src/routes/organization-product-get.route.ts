@@ -1,6 +1,5 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import { createRoute } from "@hono/zod-openapi";
-import { repositories } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import {
   ErrorResponseSchema,
@@ -8,6 +7,7 @@ import {
   type ProductDto,
   toProductDto,
 } from "@huglead/shared/dtos";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
@@ -45,7 +45,7 @@ export async function getOrganizationProduct(
   organizationId: string,
 ): Promise<ProductDto | null> {
   await requireOrganizationActionOf("readProduct", organizationId, userId);
-  const product = await repositories.product.findByOrganizationId(organizationId);
+  const product = await findFirstCampaignProduct(organizationId);
 
   return product === null ? null : toProductDto(product, await setupIssueOf(product));
 }

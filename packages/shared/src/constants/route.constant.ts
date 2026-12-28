@@ -50,6 +50,7 @@ export const routes = {
   sitemapXml: "/sitemap.xml",
   organizationAccounts: (organizationSlug: string) => `/${organizationSlug}/settings/accounts`,
   organizationBilling: (organizationSlug: string) => `/${organizationSlug}/settings/billing`,
+  organizationCampaigns: (organizationSlug: string) => `/${organizationSlug}/settings/campaigns`,
   organizationCompetitors: (organizationSlug: string) =>
     `/${organizationSlug}/settings/competitors`,
   organizationConnect: (organizationSlug: string) => `/${organizationSlug}/connect`,

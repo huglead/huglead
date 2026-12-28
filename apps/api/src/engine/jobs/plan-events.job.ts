@@ -1,9 +1,10 @@
 import {
   repositories,
   type BuyingEvent,
-  type Product,
+  type CampaignProduct,
   type ProductQueryWithQuery,
 } from "@huglead/db";
+import { campaignIdsOf } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import type { QueryDescription } from "../fingerprint.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -27,20 +28,21 @@ import { CLAIMED_DELAY_SECONDS, runClaimed } from "./run-claimed.js";
 
 interface TrackedProduct {
   missing: BuyingEvent[];
-  product: Product;
+  product: CampaignProduct;
   subscriptions: ProductQueryWithQuery[];
 }
 
 type PlanMessage = EngineMessageOf<"events.plan">;
 
-async function findTracked({ events, productId }: PlanMessage): Promise<TrackedProduct | null> {
-  const product = await findSettledProduct(productId);
+async function findTracked(message: PlanMessage): Promise<TrackedProduct | null> {
+  const { events } = message;
+  const product = await findSettledProduct(message);
 
   if (product?.status !== "ready") {
     return null;
   }
 
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
   const missing = missingEvents(product, liveOf(subscriptions)).filter(
     (event) => events?.includes(event) ?? true,
   );
@@ -48,13 +50,14 @@ async function findTracked({ events, productId }: PlanMessage): Promise<TrackedP
 }
 
 async function dropSwitchedOff({ product, subscriptions }: TrackedProduct): Promise<void> {
+  const { campaignId } = product;
   const now = new Date();
   const switchedOff = liveOf(subscriptions).filter(({ query }) => !isSearchWanted(product, query));
 
   await rememberSwitchedOff(product, switchedOff, now);
 
   for (const { queryId } of switchedOff) {
-    await repositories.productQuery.drop({ now, productId: product.id, queryId });
+    await repositories.productQuery.drop({ campaignId, now, queryId });
   }
 }
 
@@ -88,19 +91,20 @@ async function planOrReportMissingKey({
 }
 
 async function planAgainIfOutdated(
-  planned: Product,
+  planned: CampaignProduct,
   queryIds: readonly string[],
   message: PlanMessage,
 ): Promise<boolean> {
-  const { productId } = message;
-  const product = await findSettledProduct(productId);
+  const product = await findSettledProduct(message);
 
   if (product === null || haveSameTargets(product, planned)) {
     return false;
   }
 
+  const { campaignId } = product;
+
   for (const queryId of queryIds) {
-    await repositories.productQuery.drop({ now: new Date(), productId, queryId });
+    await repositories.productQuery.drop({ campaignId, now: new Date(), queryId });
   }
 
   await enqueue(message, { delaySeconds: CLAIMED_DELAY_SECONDS });
@@ -111,7 +115,7 @@ async function needsPlan(
   { missing, product }: TrackedProduct,
   { switchedOn = missing }: PlanMessage,
 ): Promise<boolean> {
-  const wanted: string[] = [...switchedOn, ...(await owedEvents(product.id))];
+  const wanted: string[] = [...switchedOn, ...(await owedEvents(product.campaignId))];
   return missing.some((event) => wanted.includes(event));
 }
 
@@ -121,7 +125,7 @@ async function planMissing(
   sources: SignalSources,
 ): Promise<void> {
   const { missing, product } = tracked;
-  await oweEvents(product.id, missing);
+  await oweEvents(product.campaignId, missing);
   const planned = await planOrReportMissingKey(tracked);
   const current = await findTracked(message);
 
@@ -146,9 +150,11 @@ async function planMissing(
 
   if (!(await planAgainIfOutdated(product, added, message))) {
     const answered = missing.filter((event) => current.missing.includes(event));
-    await reportFailure("engine_owed_events", async () => settleEvents(product.id, answered), {
-      productId: product.id,
-    });
+    await reportFailure(
+      "engine_owed_events",
+      async () => settleEvents(product.campaignId, answered),
+      { ...campaignIdsOf(product) },
+    );
   }
 }
 
@@ -179,7 +185,7 @@ export async function planEventsJob(
   message: PlanMessage,
   sources: SignalSources = signalSources,
 ): Promise<void> {
-  await runClaimed(`engine:plan-events:${message.productId}`, message, async () =>
+  await runClaimed(`engine:plan-events:${message.campaignId}`, message, async () =>
     matchSearches(message, sources),
   );
 }

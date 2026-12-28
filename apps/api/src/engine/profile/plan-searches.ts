@@ -1,5 +1,5 @@
 import {
-  type Product,
+  type CampaignProduct,
   type ProductQueryWithQuery,
   repositories,
   type SignalKind,
@@ -99,7 +99,7 @@ Kinds for "reddit", "x" and "linkedin": "asking" (wants a recommendation or an a
 const TARGETS_MESSAGE = `"targets" is whom the founder looks for: job "titles", "industries", "locations" (countries and regions), "company_types" and "company_sizes". A list that is not there means no choice. Choose phrases that people with these or similar titles, in such companies and places, would write themselves about their own work. The languages people post in there count: when the places have another language than English, write part of the phrases in it. Do not put a title, a place or a company size into a phrase only because it is a target.`;
 
 function planCompetitors(
-  { competitors }: Product,
+  { competitors }: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
   mix: SearchMix,
 ): QueryDescription[] {
@@ -115,7 +115,13 @@ function planCompetitors(
   );
 }
 
-function distinctiveTerms({ competitors, icp, name, offer, painPoints }: Product): string[] {
+function distinctiveTerms({
+  competitors,
+  icp,
+  name,
+  offer,
+  painPoints,
+}: CampaignProduct): string[] {
   const rivals = competitors.flatMap((competitor) => [competitor.name, competitor.domain]);
   const phrase = [name, offer, icp, ...painPoints, ...rivals].join(" ");
   const terms = new Set(queryTerms({ type: "phrase", phrase }));
@@ -177,7 +183,7 @@ function perSource<T>(
 }
 
 async function proposeSearches(
-  product: Product,
+  product: CampaignProduct,
   states: readonly SourceState[],
   turnedDownFor: readonly TurnedDownFor[],
 ): Promise<z.infer<typeof SearchPlanSchema>> {
@@ -243,7 +249,7 @@ function usableSearches(
 }
 
 export async function planSearches(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
   mix: SearchMix = searchMixOf(product, subscriptions),
 ): Promise<QueryDescription[]> {
@@ -260,7 +266,7 @@ export async function planSearches(
     return competitors;
   }
 
-  const { turnedDownFor } = await learnFrom(product, await decidedLeadsOf(product.id));
+  const { turnedDownFor } = await learnFrom(product, await decidedLeadsOf(product.campaignId));
   const plan = await proposeSearches(product, states, turnedDownFor);
 
   return [

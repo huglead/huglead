@@ -8,8 +8,7 @@ import { COMPANY_CLAIM_MS, type CompanyLookup, lookUpCompany } from "../enrichme
 import { findEmployee } from "../enrichment/find-employee.js";
 import { linkPerson, type LookupOutcome, storePerson } from "../enrichment/lead-person.js";
 import { employerToAsk } from "../enrichment/lead-profile.js";
-import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
-import { weighLead } from "../grading/weigh-grades.js";
+import { countLead } from "../grading/count-lead.js";
 import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
@@ -30,8 +29,7 @@ import {
 } from "../preview/unpaid-run.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { findProductAfterWait } from "../targeting/after-wait.js";
-import { hideMismatch } from "../targeting/hidden-leads.js";
-import { findSettledProduct } from "../targeting/settle-targeting.js";
+import { candidatesOf, placeLead } from "../targeting/place-lead.js";
 import { hasTargets } from "../targeting/targets.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
@@ -157,31 +155,12 @@ async function lookUpEmployer(leadId: string): Promise<CompanyLookup> {
   }
 }
 
-async function mustWaitFor(
-  lookup: CompanyLookup,
-  { productId }: LeadWithContext,
-): Promise<boolean> {
+async function mustWaitFor(lookup: CompanyLookup, lead: LeadWithContext): Promise<boolean> {
   if (lookup !== "asked_by_another_lead") {
     return lookup === "named_by_another_lead";
   }
 
-  const product = await findSettledProduct(productId);
-  return product !== null && hasTargets(product);
-}
-
-async function weighWithDetails(leadId: string): Promise<void> {
-  const lead = await repositories.lead.findById(leadId);
-  const product = lead === null ? null : await findSettledProduct(lead.productId);
-
-  if (lead === null || product === null) {
-    return;
-  }
-
-  const learned = await learnFrom(product, await decidedLeadsOf(product.id));
-
-  if (learned.lessons.length > 0) {
-    await weighLead(lead, learned);
-  }
+  return (await candidatesOf(lead)).some(({ product }) => hasTargets(product));
 }
 
 async function addMissingFacts(lead: LeadWithContext): Promise<void> {
@@ -200,10 +179,8 @@ async function addPreviewPhoto(lead: LeadWithContext): Promise<void> {
   }
 }
 
-async function markReady({ id: leadId, organizationId }: LeadWithContext): Promise<void> {
-  if (
-    await repositories.lead.updateIfStatus(leadId, [LeadStatus.new], { status: LeadStatus.ready })
-  ) {
+async function settleLead({ id: leadId, organizationId }: LeadWithContext): Promise<void> {
+  if ((await placeLead(leadId, { status: LeadStatus.ready })) === "fitting") {
     await repositories.leadEvent.append({ organizationId, leadId, type: "ready" });
   }
 }
@@ -246,12 +223,8 @@ async function enrichNewLead(
     return;
   }
 
-  await weighWithDetails(leadId);
-
   if (!isUnpaid) {
-    if (!(await hideMismatch(leadId))) {
-      await markReady(lead);
-    }
+    await settleLead(lead);
   } else if (await settlePreviewLead({ leadId, productId: lead.productId })) {
     await addPreviewPhoto(lead);
   }
@@ -268,12 +241,17 @@ async function enrichLead(
     return undefined;
   }
 
+  if (lead !== null && lead.status !== LeadStatus.new) {
+    const { campaignId, topSignalId: signalId } = lead;
+    await countLead({ campaignId, leadId, signalId }, new Date());
+  }
+
   if (lead?.status === LeadStatus.hidden && currentUnpaidRun() !== undefined) {
     await enqueuePreviewLeads(lead.productId);
   }
 
   const product =
-    lead?.status === LeadStatus.new ? await findProductAfterWait(lead.productId, message) : null;
+    lead?.status === LeadStatus.new ? await findProductAfterWait(lead, message) : null;
 
   if (product === "waiting") {
     return product;

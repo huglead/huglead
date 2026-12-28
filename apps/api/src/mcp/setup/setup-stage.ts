@@ -1,4 +1,9 @@
-import { isSetUp, type OrganizationWithViewerAccess, type Product } from "@huglead/db";
+import {
+  type CampaignProduct,
+  isSetUp,
+  type OrganizationWithViewerAccess,
+  type Product,
+} from "@huglead/db";
 import { launchStage, onboardingSteps } from "@huglead/shared/constants";
 import { isBuildStalled } from "../../engine/profile/build-stalled.js";
 import { hasCustomer } from "../../engine/profile/has-customer.js";
@@ -19,7 +24,7 @@ const CHECKOUT_STEPS: ReadonlySet<string> = new Set(["address", "payment"]);
 
 export function isOpenForSetup(
   organization: OrganizationWithViewerAccess,
-  product: Product | null,
+  product: CampaignProduct | null,
 ): boolean {
   const [viewer] = organization.members;
 
@@ -31,7 +36,7 @@ export function isOpenForSetup(
   );
 }
 
-export function missingDetails(product: Product): string[] {
+export function missingDetails(product: CampaignProduct): string[] {
   const { campaignGoal, description, industry, keyFeatures, name, tone } = product;
   const isMissing = {
     name: name === "",
@@ -57,7 +62,7 @@ function stageWithoutStep(product: Product): SetupStage {
   return isWorking(product) ? "working" : "targeting_to_confirm";
 }
 
-export function setupStageOf(product: Product | null): SetupStage {
+export function setupStageOf(product: CampaignProduct | null): SetupStage {
   if (product === null) {
     return "no_product";
   }

@@ -1,4 +1,4 @@
-import { BuyingEvent } from "@huglead/db";
+import { BuyingEvent, type CampaignIds } from "@huglead/db";
 import { defaultTrackedEvents } from "@huglead/shared/constants";
 import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import type { EngineMessage, EngineMessageOf, Targeting } from "../messages.js";
@@ -6,14 +6,16 @@ import { isEventOn } from "../profile/buying-events.js";
 import { wantedCompetitorSearches, watchedCompetitor } from "../profile/searches.js";
 import { hasTargets, haveSameTargets } from "./targets.js";
 
-type SearchChange = Omit<EngineMessageOf<"targeting.apply">, "changedAt" | "productId" | "type">;
+type SearchChange = Omit<
+  EngineMessageOf<"targeting.apply">,
+  "campaignId" | "changedAt" | "productId" | "type"
+>;
 
-interface ChangedTargeting {
+interface ChangedTargeting extends CampaignIds {
   after: Targeting;
   before: Targeting;
   changedAt: string;
   live: readonly QueryDescription[];
-  productId: string;
 }
 
 export function targetingOf(product: Targeting, changes: Partial<Targeting> = {}): Targeting {
@@ -83,19 +85,22 @@ export function startsWork(before: Targeting, after: Targeting): boolean {
 export function workFor({
   after,
   before,
+  campaignId,
   changedAt,
   live,
   productId,
 }: ChangedTargeting): EngineMessage[] {
   const change = searchChange(before, after, live);
   const work: EngineMessage[] =
-    change === null ? [] : [{ type: "targeting.apply", productId, changedAt, ...change }];
+    change === null
+      ? []
+      : [{ type: "targeting.apply", productId, campaignId, changedAt, ...change }];
 
   if (change?.haveTargetsChanged !== true && !haveSameEvents(before, after)) {
     const switchedOn = Object.values(BuyingEvent).filter(
       (event) => isEventOn(after, event) && !isEventOn(before, event),
     );
-    work.push({ type: "events.plan", productId, switchedOn });
+    work.push({ type: "events.plan", productId, campaignId, switchedOn });
   }
 
   return work;

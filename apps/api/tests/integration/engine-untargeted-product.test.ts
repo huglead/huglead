@@ -1,13 +1,21 @@
-import { type Prisma, prisma, type Product, repositories, type SignalQuery } from "@huglead/db";
+import {
+  type CampaignProduct,
+  type Prisma,
+  prisma,
+  repositories,
+  type SignalQuery,
+} from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { readFile } from "node:fs/promises";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
 import { personKey } from "../../src/engine/person.js";
 import { replaceRejectedSearches } from "../../src/engine/replace-searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
+import { createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { poll } from "../helpers/engine-poll.js";
 import { acmePlan, deliverJobs } from "../helpers/engine-profile.js";
@@ -112,15 +120,13 @@ async function seedProduct(data: Partial<Prisma.ProductUncheckedCreateInput> = {
       },
     },
   });
-  await prisma.product.create({
-    data: { id: PRODUCT_ID, organizationId: ORGANIZATION_ID, ...PROFILE, ...data },
-  });
+  await createProduct({ id: PRODUCT_ID, organizationId: ORGANIZATION_ID, ...PROFILE, ...data });
 
   return storedProduct();
 }
 
-async function storedProduct(): Promise<Product> {
-  const product = await repositories.product.findById(PRODUCT_ID);
+async function storedProduct(): Promise<CampaignProduct> {
+  const product = await findCampaignProduct(PRODUCT_ID);
 
   if (product === null) {
     throw new Error("The product is gone");
@@ -168,6 +174,7 @@ async function seedDecidedLeads(queryId?: string): Promise<void> {
       data: {
         id,
         organizationId: ORGANIZATION_ID,
+        campaignId: PRODUCT_ID,
         productId: PRODUCT_ID,
         personId: person.id,
         personKey: personKey(signal),
@@ -186,6 +193,7 @@ async function seedDecidedLeads(queryId?: string): Promise<void> {
     if (queryId !== undefined && status === "rejected") {
       await prisma.signalGrade.create({
         data: {
+          campaignId: PRODUCT_ID,
           productId: PRODUCT_ID,
           organizationId: ORGANIZATION_ID,
           signalId: signal.id,
@@ -204,6 +212,7 @@ async function seedPending(...signals: ReadonlyArray<Parameters<typeof seedSigna
     await prisma.signalGrade.create({
       data: {
         id: `grade-${id}`,
+        campaignId: PRODUCT_ID,
         productId: PRODUCT_ID,
         organizationId: ORGANIZATION_ID,
         signalId: signal.id,
@@ -215,7 +224,7 @@ async function seedPending(...signals: ReadonlyArray<Parameters<typeof seedSigna
   return signals.map(([id]) => id);
 }
 
-async function seedSearches(product: Product): Promise<SignalQuery> {
+async function seedSearches(product: CampaignProduct): Promise<SignalQuery> {
   let subscribedAt = NOW.getTime() - time.ONE_DAY;
   const phrase = async (
     source: "linkedin" | "reddit" | "x",
@@ -238,15 +247,15 @@ async function seedSearches(product: Product): Promise<SignalQuery> {
     graded: 9,
     leads: 3,
     now: NOW,
-    productId: product.id,
+    campaignId: product.id,
     queryId: ran.id,
   });
-  await repositories.productQuery.drop({ now: NOW, productId: product.id, queryId: dropped.id });
+  await repositories.productQuery.drop({ now: NOW, campaignId: product.id, queryId: dropped.id });
   return ran;
 }
 
 async function searchesOf(productId: string): Promise<string> {
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const subscriptions = await repositories.productQuery.listByCampaignId(productId);
   const lines = subscriptions.map(({ droppedAt, origin, query: { kind, source, spec } }) =>
     JSON.stringify({ source, kind, spec, origin, isLive: droppedAt === null }),
   );
@@ -311,8 +320,18 @@ describe("a product without targeting on D1 (integration)", () => {
       },
     ]);
 
-    await run({ type: "signals.grade", productId: PRODUCT_ID, signalIds: posts });
-    await run({ type: "signals.grade", productId: PRODUCT_ID, signalIds: facts });
+    await run({
+      type: "signals.grade",
+      productId: PRODUCT_ID,
+      campaignId: PRODUCT_ID,
+      signalIds: posts,
+    });
+    await run({
+      type: "signals.grade",
+      productId: PRODUCT_ID,
+      campaignId: PRODUCT_ID,
+      signalIds: facts,
+    });
 
     const [forPosts = "", forFacts = "", ...more] = asked.get("signal_grades") ?? [];
     expect(more).toEqual([]);
@@ -370,7 +389,7 @@ describe("a product without targeting on D1 (integration)", () => {
       trackedEvents: ["decision_maker", "funding", "hiring_surge", "job_change", "job_opening"],
     });
 
-    await run({ type: "events.plan", productId: PRODUCT_ID });
+    await run({ type: "events.plan", productId: PRODUCT_ID, campaignId: PRODUCT_ID });
 
     const [plan = "", ...more] = asked.get("event_plan") ?? [];
     expect(more).toEqual([]);
@@ -395,7 +414,7 @@ describe("a product without targeting on D1 (integration)", () => {
       return Response.json({ elements: [], status: "ok" });
     });
 
-    for (const { query } of await repositories.productQuery.listByProductId(PRODUCT_ID)) {
+    for (const { query } of await repositories.productQuery.listByCampaignId(PRODUCT_ID)) {
       if (query.spec.type === "people" || query.spec.type === "jobs") {
         sentJobs.length = 0;
         await expect(poll(query)).resolves.toBe("acknowledged");
@@ -414,6 +433,7 @@ describe("a product without targeting on D1 (integration)", () => {
       data: {
         id: "lead-1",
         organizationId: ORGANIZATION_ID,
+        campaignId: PRODUCT_ID,
         productId: PRODUCT_ID,
         personKey: personKey(signal),
         topSignalId: signal.id,

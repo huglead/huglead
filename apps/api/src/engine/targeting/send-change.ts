@@ -1,142 +1,202 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { settledValue } from "@huglead/async-utils";
+import { type CampaignProduct, isOnboarding, type Product, productOfCampaign } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { campaignIdsOf, otherCampaignsOf, updateCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
-import type { EngineMessageOf, Targeting } from "../messages.js";
+import type { Targeting } from "../messages.js";
 import { reportFailure } from "../report-failure.js";
 import { isPlanOutdated } from "./plan-inputs.js";
 import {
-  customerOwedSince,
+  customerDebt,
   endReplanSession,
+  findCustomerDebt,
   oweCustomer,
+  rememberPlannedFor,
   settleCustomer,
   startReplanSession,
 } from "./replan-claims.js";
-import { startWaiting } from "./settle-targeting.js";
+import { rememberFollowed, startWaiting } from "./settle-targeting.js";
 import { startsWork, targetingOf } from "./targeting-change.js";
+import { wasStarted } from "./was-started.js";
 
-type ReplanMessage = EngineMessageOf<"searches.replan">;
+interface CampaignChange {
+  after: CampaignProduct;
+  before: CampaignProduct;
+}
 
 const REPLAN_DELAY_SECONDS = engineConstants.searchReplans.sessionMs / time.ONE_SECOND;
 
-function hasSameCustomer(before: Product, after: Product): boolean {
-  return before.offer === after.offer && before.icp === after.icp;
+async function forAllTogether<T>(
+  items: readonly T[],
+  run: (item: T) => Promise<void>,
+): Promise<void> {
+  const results = await Promise.allSettled(items.map(async (item) => run(item)));
+
+  for (const result of results) {
+    settledValue(result);
+  }
 }
 
-function replanOf(before: Product, after: Product): ReplanMessage | null {
-  const { id: productId, status, updatedAt } = after;
+async function noteOwedCustomer(
+  { after, before }: CampaignChange,
+  changedAt: string,
+  debtBefore: string | null,
+): Promise<void> {
+  const { description, icp, id: productId, offer } = after;
 
-  return status === "ready" && isPlanOutdated(before, after)
-    ? { type: "searches.replan", productId, changedAt: updatedAt.toISOString() }
-    : null;
-}
-
-async function claimReplan(
-  message: ReplanMessage,
-  before: Product,
-  after: Product,
-): Promise<boolean> {
-  const { changedAt, productId } = message;
-
-  if (!hasSameCustomer(before, after)) {
+  if (offer !== before.offer) {
     await settleCustomer(productId);
-  } else if (after.description !== null && after.description !== before.description) {
-    await oweCustomer(productId, changedAt);
+  } else if (description !== null && description !== before.description) {
+    await oweCustomer(productId, customerDebt(changedAt, before.icp));
+  } else if (debtBefore !== null && icp !== before.icp) {
+    await oweCustomer(productId, customerDebt(changedAt));
+  }
+}
+
+async function startReplan({ after, before }: CampaignChange, changedAt: string): Promise<void> {
+  if (!(await wasStarted(after))) {
+    return;
   }
 
-  return startReplanSession(message, before);
+  if (after.status === "paused") {
+    await rememberPlannedFor(before);
+    return;
+  }
+
+  const replan = { type: "searches.replan", ...campaignIdsOf(after), changedAt } as const;
+
+  if (await startReplanSession(replan, before)) {
+    await enqueue(replan, { delaySeconds: REPLAN_DELAY_SECONDS });
+  }
 }
 
-async function giveUpReplan(
-  { changedAt, productId }: ReplanMessage,
-  owedBefore: string | null,
+async function giveUpReplans(
+  { after: { id: productId }, before: { icp } }: CampaignChange,
+  outdated: readonly CampaignChange[],
+  changedAt: string,
+  debtBefore: string | null,
 ): Promise<void> {
   await reportFailure(
     "engine_replan_release",
     async () => {
-      await endReplanSession(productId, changedAt);
-      await settleCustomer(productId, changedAt);
+      for (const { after } of outdated) {
+        await endReplanSession(after.campaignId, changedAt);
+      }
 
-      if (owedBefore !== null) {
-        await oweCustomer(productId, owedBefore);
+      await settleCustomer(productId, customerDebt(changedAt, icp));
+
+      if (debtBefore !== null) {
+        await oweCustomer(productId, debtBefore);
       }
     },
     { productId },
   );
 }
 
-async function takeBack(before: Product, after: Product): Promise<void> {
-  const {
-    competitors,
-    description,
-    exclusions,
-    icp,
-    keywords,
-    offer,
-    painPoints,
-    status,
-    targetCompanySizes,
-    targetCompanyTypes,
-    targetIndustries,
-    targetLocations,
-    targetTitles,
-    trackedEvents,
-  } = before;
+type ChangeMarks = Pick<Product, "updatedAt" | "version">;
 
-  await repositories.product.updateIfUnchanged(after, {
-    competitors,
-    description,
+function isUnchanged(before: ChangeMarks, after: ChangeMarks): boolean {
+  return (
+    before.version === after.version && before.updatedAt.getTime() === after.updatedAt.getTime()
+  );
+}
+
+async function takeBack(before: CampaignProduct, after: CampaignProduct): Promise<void> {
+  const { campaign, product } = before.rows;
+  const { competitors, description, offer, painPoints, status } = product;
+  const {
     exclusions,
     icp,
     keywords,
-    offer,
-    painPoints,
-    status,
     targetCompanySizes,
     targetCompanyTypes,
     targetIndustries,
     targetLocations,
     targetTitles,
     trackedEvents,
+  } = campaign;
+
+  await updateCampaignProduct(after, {
+    ...(isUnchanged(product, after.rows.product)
+      ? {}
+      : { competitors, description, offer, painPoints, status }),
+    ...(isUnchanged(campaign, after.rows.campaign)
+      ? {}
+      : {
+          exclusions,
+          icp,
+          keywords,
+          targetCompanySizes,
+          targetCompanyTypes,
+          targetIndustries,
+          targetLocations,
+          targetTitles,
+          trackedEvents,
+        }),
   });
 }
 
-async function sendReplan(before: Product, after: Product): Promise<void> {
-  const replan = replanOf(before, after);
+async function changesOfOthers({ after, before }: CampaignChange): Promise<CampaignChange[]> {
+  if (isUnchanged(before.rows.product, after.rows.product)) {
+    return [];
+  }
 
-  if (replan === null) {
+  return (await otherCampaignsOf(after)).map((other) => ({
+    after: other,
+    before: productOfCampaign(before.rows.product, other.rows.campaign),
+  }));
+}
+
+async function sendReplans(
+  saved: CampaignChange,
+  others: readonly CampaignChange[],
+): Promise<void> {
+  const { id: productId, rows, updatedAt } = saved.after;
+  const outdated = [saved, ...others].filter(({ after, before }) => isPlanOutdated(before, after));
+
+  if (rows.product.status !== "ready" || outdated.length === 0) {
     return;
   }
 
-  const owedBefore = await customerOwedSince(replan.productId);
+  const changedAt = updatedAt.toISOString();
+  const debtBefore = await findCustomerDebt(productId);
 
   try {
-    if (await claimReplan(replan, before, after)) {
-      await enqueue(replan, { delaySeconds: REPLAN_DELAY_SECONDS });
-    }
+    await noteOwedCustomer(saved, changedAt, debtBefore);
+
+    await forAllTogether(outdated, async (change) => startReplan(change, changedAt));
   } catch (err) {
-    await giveUpReplan(replan, owedBefore);
+    await giveUpReplans(saved, outdated, changedAt, debtBefore);
     throw err;
   }
 }
 
-async function waitIfChanged(before: Product, after: Targeting): Promise<void> {
-  if (startsWork(before, after)) {
+async function waitIfChanged(before: CampaignProduct, after: Targeting): Promise<void> {
+  if (!startsWork(before, after) || !(await wasStarted(before))) {
+    return;
+  }
+
+  if (before.rows.campaign.status === "paused") {
+    await rememberFollowed(before);
+  } else {
     await startWaiting(before);
   }
 }
 
-export async function startWaitingKeywords({ id: productId, keywords }: Product): Promise<void> {
-  if (keywords.length === 0) {
+export async function startWaitingKeywords(product: CampaignProduct): Promise<void> {
+  if (product.keywords.length === 0 || !(await wasStarted(product))) {
     return;
   }
+
+  const ids = campaignIdsOf(product);
 
   await reportFailure(
     "engine_waiting_keywords",
     async () =>
       enqueue({
         type: "targeting.apply",
-        productId,
+        ...ids,
         changedAt: new Date().toISOString(),
         addedCompetitors: [],
         addedKeywords: [],
@@ -144,27 +204,48 @@ export async function startWaitingKeywords({ id: productId, keywords }: Product)
         removedCompetitors: [],
         removedKeywords: [],
       }),
-    { productId },
+    { ...ids },
+  );
+}
+
+export async function holdOtherCampaigns(
+  product: CampaignProduct,
+  { competitors }: Partial<Targeting>,
+): Promise<void> {
+  if (competitors === undefined) {
+    return;
+  }
+
+  await forAllTogether(await otherCampaignsOf(product), async (other) =>
+    waitIfChanged(other, targetingOf(other, { competitors })),
   );
 }
 
 export async function holdTargetingChange(
-  product: Product,
+  product: CampaignProduct,
   changes: Partial<Targeting>,
 ): Promise<void> {
   if (!isOnboarding(product)) {
     await waitIfChanged(product, targetingOf(product, changes));
+    await holdOtherCampaigns(product, changes);
   }
 }
 
-export async function sendTargetingChange(before: Product, after: Product): Promise<void> {
+export async function sendTargetingChange(
+  before: CampaignProduct,
+  after: CampaignProduct,
+): Promise<void> {
   if (isOnboarding(before)) {
     return;
   }
 
   try {
-    await waitIfChanged(before, after);
-    await sendReplan(before, after);
+    const others = await changesOfOthers({ after, before });
+
+    await forAllTogether([{ after, before }, ...others], async (change) =>
+      waitIfChanged(change.before, change.after),
+    );
+    await sendReplans({ after, before }, others);
   } catch (err) {
     await takeBack(before, after);
     throw err;

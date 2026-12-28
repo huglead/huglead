@@ -15,56 +15,59 @@ const AppliedTargetingSchema = z.object({
 
 export type AppliedTargeting = z.infer<typeof AppliedTargetingSchema>;
 
-function sessionKey(productId: string): string {
-  return `engine:targeting-session:${productId}`;
+function sessionKey(campaignId: string): string {
+  return `engine:targeting-session:${campaignId}`;
 }
 
-function appliedKey(productId: string): string {
-  return `engine:targeting-applied:${productId}`;
+function appliedKey(campaignId: string): string {
+  return `engine:targeting-applied:${campaignId}`;
 }
 
-function sentKey(productId: string): string {
-  return `engine:targeting-sent:${productId}`;
+function sentKey(campaignId: string): string {
+  return `engine:targeting-sent:${campaignId}`;
 }
 
 export async function startTargetingSession(
-  productId: string,
+  campaignId: string,
   startedAt: string,
 ): Promise<boolean> {
-  return claimOnce(sessionKey(productId), expiresMs, startedAt);
+  return claimOnce(sessionKey(campaignId), expiresMs, startedAt);
 }
 
-export async function targetingSessionStart(productId: string): Promise<string | null> {
-  return readClaim(sessionKey(productId));
+export async function targetingSessionStart(campaignId: string): Promise<string | null> {
+  return readClaim(sessionKey(campaignId));
 }
 
-export async function endTargetingSession(productId: string, startedAt: string): Promise<void> {
-  await releaseClaim(sessionKey(productId), startedAt);
+export async function endTargetingSession(campaignId: string, startedAt: string): Promise<void> {
+  await releaseClaim(sessionKey(campaignId), startedAt);
 }
 
 export async function rememberFirstApplied(
-  productId: string,
+  campaignId: string,
   applied: AppliedTargeting,
 ): Promise<boolean> {
-  return claimOnce(appliedKey(productId), appliedForMs, JSON.stringify(applied));
+  return claimOnce(appliedKey(campaignId), appliedForMs, JSON.stringify(applied));
 }
 
-export async function rememberApplied(productId: string, applied: AppliedTargeting): Promise<void> {
-  await replaceClaim(appliedKey(productId), appliedForMs, JSON.stringify(applied));
+export async function rememberApplied(
+  campaignId: string,
+  applied: AppliedTargeting,
+): Promise<void> {
+  await replaceClaim(appliedKey(campaignId), appliedForMs, JSON.stringify(applied));
 }
 
-export async function lastApplied(productId: string): Promise<AppliedTargeting | null> {
-  const stored = await readClaim(appliedKey(productId));
+export async function lastApplied(campaignId: string): Promise<AppliedTargeting | null> {
+  const stored = await readClaim(appliedKey(campaignId));
   return stored === null ? null : JsonTextSchema.pipe(AppliedTargetingSchema).parse(stored);
 }
 
 export async function markWorkSent(
-  productId: string,
+  campaignId: string,
   { id }: Pick<AppliedTargeting, "id">,
 ): Promise<void> {
-  await replaceClaim(sentKey(productId), appliedForMs, id);
+  await replaceClaim(sentKey(campaignId), appliedForMs, id);
 }
 
-export async function isWorkSent(productId: string, applied: AppliedTargeting): Promise<boolean> {
-  return applied.work.length === 0 || (await readClaim(sentKey(productId))) === applied.id;
+export async function isWorkSent(campaignId: string, applied: AppliedTargeting): Promise<boolean> {
+  return applied.work.length === 0 || (await readClaim(sentKey(campaignId))) === applied.id;
 }

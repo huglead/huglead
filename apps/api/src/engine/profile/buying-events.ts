@@ -1,8 +1,8 @@
-import { BuyingEvent, type Product, type ProductQueryWithQuery } from "@huglead/db";
+import { BuyingEvent, type CampaignProduct, type ProductQueryWithQuery } from "@huglead/db";
 import { defaultTrackedEvents } from "@huglead/shared/constants";
 import type { QueryDescription } from "../fingerprint.js";
 
-type EventChoice = Pick<Product, "trackedEvents">;
+type EventChoice = Pick<CampaignProduct, "trackedEvents">;
 
 export const OPENING_EVENTS: readonly BuyingEvent[] = [
   BuyingEvent.job_opening,

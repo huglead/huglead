@@ -62,6 +62,19 @@ export class EngineAccessRepository {
     return parseRawRows("ofProduct", ProductAccessRowSchema, rows)[0] ?? null;
   }
 
+  public async ofActiveCampaign(
+    campaignId: string,
+    tx: EngineAccessRepositoryParams = this.prisma,
+  ): Promise<ProductAccess | null> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT ${accessColumns(Prisma.empty)} FROM "campaign" c
+      JOIN "product" p ON p."id" = c."productId" ${ownerSql}
+      WHERE c."id" = ${campaignId} AND c."status" = 'active'
+    `);
+
+    return parseRawRows("ofActiveCampaign", ProductAccessRowSchema, rows)[0] ?? null;
+  }
+
   public async ofLead(
     leadId: string,
     tx: EngineAccessRepositoryParams = this.prisma,
@@ -84,6 +97,7 @@ export class EngineAccessRepository {
   ): Promise<ProductAccess[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT ${accessColumns(Prisma.empty)} FROM "product_query" pq
+      JOIN "campaign" c ON c."id" = pq."campaignId" AND c."status" = 'active'
       JOIN "product" p ON p."id" = pq."productId" ${ownerSql}
       WHERE pq."queryId" = ${queryId} AND pq."droppedAt" IS NULL AND p."status" <> 'paused'
         AND ${maySearchSql} AND (${paysSql} OR ${hasOpenPreviewSql(previewEndsAfter)})

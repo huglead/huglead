@@ -35,12 +35,17 @@ vi.mock("../../src/env/client", () => ({
   },
 }));
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 const toastError = vi.hoisted(() => vi.fn<(text: string) => void>());
 
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
 const ASK = "POST targeting-draft";
-const SAVE = "PATCH product";
+const SAVE = "PATCH campaign";
 const SUGGEST = "Suggest from my profile";
 const CHOICE_MS = time.ONE_SECOND;
 const SLOW_MS = 300;
@@ -629,10 +634,29 @@ describe("a suggestion of who to look for", () => {
 
     expect(api.saves().slice(0, 2)).toEqual([
       { targetTitles: [] },
-      { targetIndustries: ["Design"] },
+      { targetTitles: ["Studio owner"] },
     ]);
     expect(api.stored()).toEqual({ ...PRODUCT, ...DRAFT });
     expect(removableNames()).toEqual(["Studio owner", "Design", "Ireland"]);
+  });
+
+  it("is asked for only once the ideal customer that was typed right before is stored", async () => {
+    const readFrom: (string | undefined)[] = [];
+    await openSettingsPage(TargetingPage, PRODUCT, {
+      answers: {
+        [ASK]: (_body, _search, stored) => {
+          readFrom.push(stored?.idealCustomer);
+          return Promise.resolve({ draft: DRAFT, status: "written" });
+        },
+      },
+      saveMs: SLOW_MS,
+    });
+
+    typeInto(document.querySelector("textarea") ?? expect.fail(), "Clinics with two chairs");
+    click(buttonNamed(SUGGEST));
+    await wait(time.ONE_MINUTE);
+
+    expect(readFrom).toEqual(["Clinics with two chairs"]);
   });
 
   it("does not touch a field whose own change could not be saved", async () => {

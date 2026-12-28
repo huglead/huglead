@@ -7,6 +7,8 @@ import {
 } from "../../services/organization-actions.js";
 
 export interface ToolOrganization {
+  email: string;
+  ipAddress: string;
   organizationId: string;
   role: OrganizationRole;
   userId: string;

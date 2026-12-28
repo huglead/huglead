@@ -1,4 +1,4 @@
-import { type BuyerSearch, type Product, repositories } from "@huglead/db";
+import { type BuyerSearch, type CampaignProduct, repositories } from "@huglead/db";
 import type { QueryDescription } from "./fingerprint.js";
 import { isBuyerSearch } from "./profile/searches.js";
 import { subscribeProduct } from "./subscriptions.js";
@@ -8,7 +8,7 @@ export type SwappableSearch = Pick<BuyerSearch, "gradedCount" | "queryId" | "sou
 interface SearchSwap {
   old: readonly SwappableSearch[];
   planned: readonly QueryDescription[];
-  product: Product;
+  product: CampaignProduct;
   replacements: Map<string, string>;
   subscribedAt: Date;
 }
@@ -34,9 +34,9 @@ export async function swapOneForOne({
       if (subscribed) {
         replacements.set(queryId, query.id);
         await repositories.productQuery.drop({
+          campaignId: product.campaignId,
           leadCount: 0,
           now: new Date(),
-          productId: product.id,
           queryId,
         });
       }

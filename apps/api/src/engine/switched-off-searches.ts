@@ -1,7 +1,7 @@
 import {
   type BuyingEvent,
+  type CampaignProduct,
   isOnboarding,
-  type Product,
   type ProductQueryWithQuery,
 } from "@huglead/db";
 import { claimOnce, readClaim } from "../lib/claims.js";
@@ -11,12 +11,12 @@ import { planInputsHash } from "./targeting/plan-inputs.js";
 import { type AppliedTargeting, lastApplied } from "./targeting/targeting-claims.js";
 import { haveSameTargets } from "./targeting/targets.js";
 
-function claimKeyOf(droppedAt: Date, { productId, queryId }: ProductQueryWithQuery): string {
-  return `engine:switched-off-search:${productId}:${queryId}:${droppedAt.toISOString()}`;
+function claimKeyOf(droppedAt: Date, { campaignId, queryId }: ProductQueryWithQuery): string {
+  return `engine:switched-off-search:${campaignId}:${queryId}:${droppedAt.toISOString()}`;
 }
 
 function isPlannedForTargets(
-  product: Product,
+  product: CampaignProduct,
   { targeting, targetsChangedAt }: AppliedTargeting,
   { subscribedAt }: ProductQueryWithQuery,
 ): boolean {
@@ -27,7 +27,7 @@ function isPlannedForTargets(
 }
 
 export async function rememberSwitchedOff(
-  product: Product,
+  product: CampaignProduct,
   switchedOff: readonly ProductQueryWithQuery[],
   droppedAt: Date,
 ): Promise<void> {
@@ -35,7 +35,7 @@ export async function rememberSwitchedOff(
     return;
   }
 
-  const applied = await lastApplied(product.id);
+  const applied = await lastApplied(product.campaignId);
   const returnable = switchedOff.filter(
     (subscription) => applied === null || isPlannedForTargets(product, applied, subscription),
   );
@@ -49,7 +49,10 @@ export async function rememberSwitchedOff(
   }
 }
 
-async function mayReturn(product: Product, subscription: ProductQueryWithQuery): Promise<boolean> {
+async function mayReturn(
+  product: CampaignProduct,
+  subscription: ProductQueryWithQuery,
+): Promise<boolean> {
   const { droppedAt } = subscription;
 
   return (
@@ -59,7 +62,7 @@ async function mayReturn(product: Product, subscription: ProductQueryWithQuery):
 }
 
 export async function findReturning(
-  product: Product,
+  product: CampaignProduct,
   events: readonly BuyingEvent[],
   subscriptions: readonly ProductQueryWithQuery[],
 ): Promise<ProductQueryWithQuery[]> {

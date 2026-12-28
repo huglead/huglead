@@ -42,7 +42,7 @@ export function RadioCards({
 
   return (
     <Field invalid={error !== undefined}>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3" data-group-label="">
         <div className={labelStyles}>
           <Label nativeLabel={false} render={<span />}>
             {label}

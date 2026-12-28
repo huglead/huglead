@@ -1,5 +1,6 @@
-import { type Product, repositories } from "@huglead/db";
+import { type CampaignIds, type CampaignProduct, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { campaignIdsOf, findCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue, enqueueTogether } from "../enqueue.js";
 import { runClaimed } from "../jobs/run-claimed.js";
@@ -24,11 +25,11 @@ type SettleMessage = EngineMessageOf<"targeting.settle">;
 
 const QUIET_SECONDS = engineConstants.targetingChanges.quietMs / time.ONE_SECOND;
 
-async function sendSettle(product: Product, startedAt: string): Promise<void> {
+async function sendSettle(product: CampaignProduct, startedAt: string): Promise<void> {
   await enqueue(
     {
       type: "targeting.settle",
-      productId: product.id,
+      ...campaignIdsOf(product),
       startedAt,
       before: targetingOf(product),
     },
@@ -36,16 +37,20 @@ async function sendSettle(product: Product, startedAt: string): Promise<void> {
   );
 }
 
-export async function rememberFollowed(product: Product): Promise<boolean> {
+export async function rememberFollowed(product: CampaignProduct): Promise<boolean> {
   const id = new Date().toISOString();
-  return rememberFirstApplied(product.id, { id, targeting: targetingOf(product), work: [] });
+  return rememberFirstApplied(product.campaignId, {
+    id,
+    targeting: targetingOf(product),
+    work: [],
+  });
 }
 
-export async function startWaiting(product: Product): Promise<void> {
-  const { id: productId } = product;
+export async function startWaiting(product: CampaignProduct): Promise<void> {
+  const { campaignId, id: productId } = product;
   const startedAt = new Date().toISOString();
 
-  if (!(await startTargetingSession(productId, startedAt))) {
+  if (!(await startTargetingSession(campaignId, startedAt))) {
     return;
   }
 
@@ -55,14 +60,14 @@ export async function startWaiting(product: Product): Promise<void> {
   } catch (err) {
     await reportFailure(
       "engine_targeting_release",
-      async () => endTargetingSession(productId, startedAt),
-      { productId },
+      async () => endTargetingSession(campaignId, startedAt),
+      { campaignId, productId },
     );
     throw err;
   }
 }
 
-export async function queueSetupChanges(product: Product): Promise<string | null> {
+export async function queueSetupChanges(product: CampaignProduct): Promise<string | null> {
   if (await rememberFollowed(product)) {
     return null;
   }
@@ -84,39 +89,40 @@ function planningEverything(job: EngineMessage): EngineMessage {
 }
 
 async function sendWork(
-  productId: string,
+  campaignId: string,
   applied: AppliedTargeting,
   plansEverything: boolean,
 ): Promise<boolean> {
   const work = plansEverything ? applied.work.map(planningEverything) : applied.work;
   await enqueueTogether(work.map((body) => ({ body })));
-  await markWorkSent(productId, applied);
+  await markWorkSent(campaignId, applied);
   return plansSignals(applied);
 }
 
 async function settle(message: SettleMessage, plansEverything: boolean): Promise<boolean> {
-  const { productId } = message;
-  await endTargetingSession(productId, message.startedAt);
-  const last = await lastApplied(productId);
+  const { campaignId, productId, startedAt } = message;
+  await endTargetingSession(campaignId, startedAt);
+  const last = await lastApplied(campaignId);
   let isPlanned = false;
 
-  if (last !== null && !(await isWorkSent(productId, last))) {
-    isPlanned = await sendWork(productId, last, plansEverything);
+  if (last !== null && !(await isWorkSent(campaignId, last))) {
+    isPlanned = await sendWork(campaignId, last, plansEverything);
   }
 
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId, campaignId);
 
-  if (product === null || (await targetingSessionStart(productId)) !== null) {
+  if (product === null || (await targetingSessionStart(campaignId)) !== null) {
     return isPlanned;
   }
 
   const id = new Date().toISOString();
   const after = targetingOf(product);
   const before = last?.targeting ?? message.before;
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
   const work = workFor({
     after,
     before,
+    campaignId,
     changedAt: id,
     live: live.map(({ query }) => query),
     productId,
@@ -125,8 +131,8 @@ async function settle(message: SettleMessage, plansEverything: boolean): Promise
   if (work.length > 0) {
     const targetsChangedAt = haveSameTargets(before, after) ? last?.targetsChangedAt : id;
     const applied = { id, targeting: after, targetsChangedAt, work };
-    await rememberApplied(productId, applied);
-    isPlanned = (await sendWork(productId, applied, plansEverything)) || isPlanned;
+    await rememberApplied(campaignId, applied);
+    isPlanned = (await sendWork(campaignId, applied, plansEverything)) || isPlanned;
   }
 
   return isPlanned;
@@ -138,15 +144,33 @@ export async function settleTargeting(
 ): Promise<boolean> {
   let isPlanned = false;
 
-  await runClaimed(`engine:settle-targeting:${message.productId}`, message, async () => {
+  await runClaimed(`engine:settle-targeting:${message.campaignId}`, message, async () => {
     isPlanned = await settle(message, plansEverything);
   });
 
   return isPlanned;
 }
 
+export async function settleChangesSince(
+  { campaignId, productId }: CampaignIds,
+  queuedAt: string | null,
+): Promise<boolean> {
+  const startedAt = (await targetingSessionStart(campaignId)) ?? queuedAt;
+  const applied = await lastApplied(campaignId);
+
+  if (startedAt === null || applied === null) {
+    return false;
+  }
+
+  const { targeting: before } = applied;
+  return settleTargeting(
+    { type: "targeting.settle", productId, campaignId, startedAt, before },
+    true,
+  );
+}
+
 export async function settleWaitingChanges(
-  productId: string,
+  ids: CampaignIds,
   queuedAt: string | null = null,
 ): Promise<boolean> {
   let isPlanned = false;
@@ -154,29 +178,23 @@ export async function settleWaitingChanges(
   await reportFailure(
     "engine_waiting_changes",
     async () => {
-      const startedAt = (await targetingSessionStart(productId)) ?? queuedAt;
-      const applied = startedAt === null ? null : await lastApplied(productId);
-
-      if (startedAt !== null && applied !== null) {
-        const { targeting: before } = applied;
-        isPlanned = await settleTargeting(
-          { type: "targeting.settle", productId, startedAt, before },
-          true,
-        );
-      }
+      isPlanned = await settleChangesSince(ids, queuedAt);
     },
-    { productId },
+    { ...ids },
   );
 
   return isPlanned;
 }
 
-export async function findSettledProduct(productId: string): Promise<Product | null> {
-  const product = await repositories.product.findById(productId);
+export async function findSettledProduct({
+  campaignId,
+  productId,
+}: CampaignIds): Promise<CampaignProduct | null> {
+  const product = await findCampaignProduct(productId, campaignId);
 
-  if (product === null || (await targetingSessionStart(productId)) === null) {
+  if (product === null || (await targetingSessionStart(campaignId)) === null) {
     return product;
   }
 
-  return { ...product, ...(await lastApplied(productId))?.targeting };
+  return { ...product, ...(await lastApplied(campaignId))?.targeting };
 }

@@ -1,4 +1,4 @@
-import type { Company, Person, Product } from "@huglead/db";
+import type { CampaignProduct, Company, Person } from "@huglead/db";
 import { isOnDomain } from "@huglead/shared/utils";
 import { competitorDomain } from "../fingerprint.js";
 import { canonicalProfileUrl } from "../person.js";
@@ -9,7 +9,7 @@ import { isExcludedCompany, isExcludedWebsite } from "./exclusions.js";
 import { ANY_INDUSTRY, industriesMeant } from "./industries.js";
 import { hasTargets, type Targets } from "./targets.js";
 
-export type TargetedProduct = Pick<Product, "exclusions"> & Targets;
+export type TargetedProduct = Pick<CampaignProduct, "exclusions"> & Targets;
 
 type CompanyFacts = Pick<
   Company,
@@ -80,7 +80,7 @@ function isExcluded({ domain, name }: CompanyFacts, { exclusions }: TargetedProd
 
 export function isOwnEmployee(
   { company, person }: EmployerFacts,
-  { name, ownAccounts, url }: Pick<Product, "name" | "ownAccounts" | "url">,
+  { name, ownAccounts, url }: Pick<CampaignProduct, "name" | "ownAccounts" | "url">,
 ): boolean {
   const ownDomain = competitorDomain(url);
   const domain = competitorDomain(company?.domain ?? null);
@@ -94,6 +94,10 @@ export function isOwnEmployee(
   return ownDomain === null || domain === null
     ? isSameCompanyName(employer, name)
     : isOnDomain(domain, ownDomain) || isOnDomain(ownDomain, domain);
+}
+
+export function isFitting(facts: LookedUpFacts & EmployerFacts, product: CampaignProduct): boolean {
+  return !isOwnEmployee(facts, product) && !isMismatch(facts, product);
 }
 
 export function isMismatch(facts: LookedUpFacts, product: TargetedProduct): boolean {

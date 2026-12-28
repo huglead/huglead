@@ -72,6 +72,7 @@ describe("consumeEngineBatch", () => {
       batchOf(...allMessages.map((message) => delivery(message.type, message))),
       {
         "profile.build": load,
+        "campaign.start": load,
         "customer.write": load,
         "searches.extend": load,
         "searches.replan": load,

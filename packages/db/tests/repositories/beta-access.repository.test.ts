@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { CampaignRepository } from "../../src/repositories/campaign.repository.js";
 import { EngineAccessRepository } from "../../src/repositories/engine-access.repository.js";
 import { OrganizationRepository } from "../../src/repositories/organization.repository.js";
 import { ProductRepository } from "../../src/repositories/product.repository.js";
@@ -91,7 +92,7 @@ describe("an organization of the beta on D1", () => {
       await seedOrganization(d1.client, id, { betaStartedAt: NOW, leadLimitReachedAt });
       await seedProduct(d1.client, id, id, { status: "ready" });
       await d1.client.productQuery.create({
-        data: { organizationId: id, productId: id, queryId: "q_1" },
+        data: { campaignId: id, organizationId: id, productId: id, queryId: "q_1" },
       });
     }
 
@@ -100,6 +101,43 @@ describe("an organization of the beta on D1", () => {
       queryId: "q_1",
     });
     expect(subscribers.map(({ productId }) => productId)).toEqual(["searching"]);
+  });
+
+  it("starts and plans its active campaigns until its account is out of leads", async () => {
+    for (const [id, betaStartedAt, leadLimitReachedAt] of [
+      ["started", NOW, null],
+      ["stopped", NOW, NOW],
+      ["waiting", null, null],
+    ] as const) {
+      await seedOrganization(d1.client, id, { betaStartedAt, leadLimitReachedAt });
+      await seedProduct(d1.client, id, id, { status: "ready" });
+      await d1.client.campaign.createMany({
+        data: (["active", "paused"] as const).map((status) => ({
+          id: `${id}_${status}`,
+          name: status,
+          organizationId: id,
+          productId: id,
+          status,
+        })),
+      });
+    }
+
+    await d1.client.campaign.updateMany({ data: { trackedEvents: ["job_change"] } });
+    const campaigns = new CampaignRepository(d1.client);
+    const inOneMinute = new Date(Date.now() + 60_000);
+
+    for (const listed of [
+      await campaigns.listPayingWithChosenEvents(),
+      await campaigns.listPayingWithoutOldPlan({
+        plannedBefore: NOW,
+        unchangedSince: inOneMinute,
+      }),
+    ]) {
+      expect(listed.map(({ campaignId }) => campaignId).toSorted()).toEqual([
+        "started",
+        "started_active",
+      ]);
+    }
   });
 
   it("isn't a paying one when an owner starts another organization", async () => {

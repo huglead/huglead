@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { isPlanningPreview } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import { toProductChanges, updateProductInput } from "../../engine/tools/update-product.tool.js";
@@ -9,7 +9,10 @@ import { setupStageOf } from "./setup-stage.js";
 
 const STILL_WORKING = "Nothing was changed, because Huglead is still working on it.";
 
-function keepCustomer({ icp, offer }: Product, changes: UpdateProductBody): UpdateProductBody {
+function keepCustomer(
+  { icp, offer }: CampaignProduct,
+  changes: UpdateProductBody,
+): UpdateProductBody {
   return offer === ""
     ? changes
     : {
@@ -22,7 +25,7 @@ function keepCustomer({ icp, offer }: Product, changes: UpdateProductBody): Upda
 export const correctProduct = setupHandler(updateProductInput, async (call, input) => {
   const { organization, product } = call;
 
-  assertNamed(product, input.product_id);
+  assertNamed(product, input);
 
   const stage = setupStageOf(product);
 

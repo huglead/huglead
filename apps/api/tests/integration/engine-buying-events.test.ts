@@ -1,7 +1,6 @@
 import { type BuyingEvent, prisma, repositories, type SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
-import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -15,12 +14,14 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { startWaiting } from "../../src/engine/targeting/settle-targeting.js";
 import { env } from "../../src/env.js";
 import { reportError, reportMessage } from "../../src/lib/error-reporting.js";
+import { addCampaign, changeProduct, storedProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { poll, storedIds } from "../helpers/engine-poll.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import {
   deliverQueryJobs,
+  phraseQuery,
   resetEngine,
   seedReadySubscriber,
   storedQuery,
@@ -170,16 +171,23 @@ function answerPlan(plan: object = PLAN): unknown[] {
 }
 
 async function track(...trackedEvents: BuyingEvent[]): Promise<void> {
-  await prisma.product.update({ where: { id: product.id }, data: { trackedEvents } });
+  await changeProduct(product.id, { trackedEvents });
 }
 
-async function planEvents(): Promise<unknown[]> {
+async function planEvents(campaignId = product.id): Promise<unknown[]> {
   outcomes.clear();
   sentJobs.length = 0;
   await consumeEngineBatch(
-    batchOf(delivery(randomUUID(), { type: "events.plan", productId: product.id })),
+    batchOf(delivery(randomUUID(), { type: "events.plan", productId: product.id, campaignId })),
   );
   return [...outcomes.values()];
+}
+
+async function searchesOfCampaign(campaignId: string): Promise<SignalQuery[]> {
+  const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
+  return subscriptions
+    .map(({ query }) => query)
+    .toSorted((left, right) => right.spec.type.localeCompare(left.spec.type));
 }
 
 async function liveSearches() {
@@ -537,15 +545,16 @@ describe("people in a new role on D1 (integration)", () => {
   });
 
   it(
-    "never lets the calls of 30 days cost more than the monthly ceiling, also when two run at once, repeat or get no answer",
+    "never lets the calls of all campaigns cost more in 30 days than the monthly ceiling, also when two run at once, repeat or get no answer",
     { timeout: 30 * time.ONE_SECOND },
     async () => {
       const first = await subscribePeople();
+      const other = await addCampaign(product, { trackedEvents: ["job_change"] });
       const { query: second } = await subscribeProduct({
-        product,
+        product: other,
         source: "linkedin",
         kind: "job_change",
-        spec: peopleSpec({ locations: ["Spain"] }),
+        spec: peopleSpec({ campaignId: other.campaignId, locations: ["Spain"] }),
       });
       const budget = { calls: 1, maxCostMicros: 300_000, monthlyMaxMicros: 1_500_000 };
       const attempt = fc.record({
@@ -569,6 +578,7 @@ describe("people in a new role on D1 (integration)", () => {
           const run = async (
             { id }: SignalQuery,
             tries: readonly { costMicros: number; outcome: string }[],
+            campaignId?: string,
           ) => {
             const endpoint = `contactout.people.search.${id}`;
             let isStarted = false;
@@ -600,7 +610,14 @@ describe("people in a new role on D1 (integration)", () => {
 
               const read = await startEventRead(
                 { id, nextRunAt: new Date(at) },
-                { ...budget, events: ["job_change"], item: 1, operation, productId: product.id },
+                {
+                  ...budget,
+                  campaignId,
+                  events: ["job_change"],
+                  item: 1,
+                  operation,
+                  productId: product.id,
+                },
               );
 
               if (read !== null) {
@@ -626,7 +643,10 @@ describe("people in a new role on D1 (integration)", () => {
             vi.setSystemTime(at);
             const isInMonth = (moment: number) => moment >= at - time.THIRTY_DAYS;
             const runsBefore = startedAt.filter(isInMonth).length;
-            const [one, two] = await Promise.all([run(first, runs[0]), run(second, runs[1])]);
+            const [one, two] = await Promise.all([
+              run(first, runs[0]),
+              run(second, runs[1], other.campaignId),
+            ]);
             startedAt.push(...one, ...two);
 
             const spent = [...paid.values()]
@@ -746,9 +766,7 @@ describe("companies with open jobs on D1 (integration)", () => {
       await deliverQueryJobs(signalSources);
     };
     vi.setSystemTime(NOW.getTime() + time.ONE_WEEK);
-    const before = await repositories.product.findById(product.id);
-    assert.ok(before !== null);
-    await startWaiting(before);
+    await startWaiting(await storedProduct(product.id));
 
     await track("hiring_surge");
     await runDue();
@@ -836,10 +854,7 @@ describe("switching events on and off on D1 (integration)", () => {
 
   it("takes the founder's own titles and places over the model's", async () => {
     answerPlan();
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { targetTitles: ["Store Owner"], targetLocations: ["Spain"] },
-    });
+    await changeProduct(product.id, { targetTitles: ["Store Owner"], targetLocations: ["Spain"] });
     await track("job_change");
 
     await planEvents();
@@ -976,8 +991,7 @@ describe("switching events on and off on D1 (integration)", () => {
     const { productQuery } = repositories;
     const subscribe = productQuery.subscribe.bind(productQuery);
     vi.spyOn(productQuery, "subscribe").mockImplementationOnce(async (search) => {
-      const data = { targetTitles: ["Store Owner"] };
-      await prisma.product.update({ where: { id: product.id }, data });
+      await changeProduct(product.id, { targetTitles: ["Store Owner"] });
       return subscribe(search);
     });
 
@@ -985,12 +999,14 @@ describe("switching events on and off on D1 (integration)", () => {
 
     expect(inputs).toHaveLength(1);
     await expect(liveSearches()).resolves.toEqual([]);
-    expect(sentJobs).toEqual([{ type: "events.plan", productId: product.id }]);
+    expect(sentJobs).toEqual([
+      { type: "events.plan", productId: product.id, campaignId: product.id },
+    ]);
   });
 
   it("starts one search per event when two changes are handled at the same moment", async () => {
     await track("job_change");
-    const message = { type: "events.plan", productId: product.id } as const;
+    const message = { type: "events.plan", productId: product.id, campaignId: product.id } as const;
     let plans = 0;
     routeFetch(COMPLETIONS_URL, async () => {
       plans += 1;
@@ -1017,7 +1033,7 @@ describe("switching events on and off on D1 (integration)", () => {
   it("are planned again the next day only for a paying product that misses a search it chose", async () => {
     const seedTracking = async (name: string, ...trackedEvents: BuyingEvent[]) => {
       const seeded = await seedReadySubscriber(name);
-      return prisma.product.update({ where: { id: seeded.id }, data: { trackedEvents } });
+      return changeProduct(seeded.id, { trackedEvents });
     };
     await track("job_change", "funding");
     const complete = await seedTracking("complete", "job_change");
@@ -1041,8 +1057,62 @@ describe("switching events on and off on D1 (integration)", () => {
     await planMissingEvents();
 
     expect(sentJobs).toEqual([
-      { type: "events.plan", events: ["job_change", "funding"], productId: product.id },
+      {
+        type: "events.plan",
+        events: ["job_change", "funding"],
+        productId: product.id,
+        campaignId: product.id,
+      },
     ]);
+  });
+
+  it("are planned again the next day for a further campaign only once it has started", async () => {
+    const started = await addCampaign(product, { trackedEvents: ["job_change"] });
+    await addCampaign(product, { trackedEvents: ["job_change"] });
+    const twoDaysAgo = new Date(NOW.getTime() - 2 * time.ONE_DAY);
+    await subscribeProduct(phraseQuery(started, "late invoices"), twoDaysAgo);
+    sentJobs.length = 0;
+
+    await planMissingEvents();
+
+    const { campaignId } = started;
+    expect(sentJobs).toEqual([
+      { type: "events.plan", events: ["job_change"], productId: product.id, campaignId },
+    ]);
+  });
+
+  it("read for the campaign they name, by the events and the targets of that campaign", async () => {
+    answerPlan();
+    await track("job_change");
+    const { campaignId } = await addCampaign(product, {
+      targetTitles: ["Bookkeeper"],
+      trackedEvents: ["job_change", "job_opening"],
+    });
+    await planEvents();
+    await planEvents(campaignId);
+
+    const ofFirst = await searchesOfCampaign(product.id);
+    const ofSecond = await searchesOfCampaign(campaignId);
+    expect(ofFirst).toHaveLength(1);
+    expect(ofFirst[0]?.spec).not.toHaveProperty("campaignId");
+    expect(ofSecond.map(({ spec }) => spec)).toEqual([
+      expect.objectContaining({ campaignId, titles: ["bookkeeper"] }),
+      expect.objectContaining({ campaignId, search: "sales manager" }),
+    ]);
+
+    await track();
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { trackedEvents: ["job_change"] },
+    });
+    sentJobs.length = 0;
+    const requests = [answerPeople([]), answerJobs([])];
+
+    for (const query of [...ofFirst, ...ofSecond]) {
+      await poll(query);
+    }
+
+    expect(requests.map(({ length }) => length)).toEqual([1, 0]);
   });
 
   it("are not planned again the next day for funding news that was stopped, other events are", async () => {

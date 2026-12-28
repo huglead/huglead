@@ -13,6 +13,7 @@ import {
   startTargetingSession,
 } from "../../src/engine/targeting/targeting-claims.js";
 import { env } from "../../src/env.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
@@ -54,7 +55,7 @@ const RETRIED = { retryAfterSeconds: 30 };
 let product: Subscriber;
 
 async function addSearches(seeds: readonly SearchSeed[]): Promise<string[]> {
-  const { id: productId, organizationId } = product;
+  const { campaignId, id: productId, organizationId } = product;
   const now = new Date();
   const searches = seeds.map(({ graded = 5, phrase, source = "reddit", state = "dead" }) => ({
     graded,
@@ -80,6 +81,7 @@ async function addSearches(seeds: readonly SearchSeed[]): Promise<string[]> {
   });
   await prisma.productQuery.createMany({
     data: searches.map(({ graded, queryId, state }) => ({
+      campaignId,
       productId,
       queryId,
       organizationId,
@@ -92,6 +94,7 @@ async function addSearches(seeds: readonly SearchSeed[]): Promise<string[]> {
   });
   await prisma.signalGrade.createMany({
     data: ungraded.map(({ queryId, signalId }) => ({
+      campaignId,
       productId,
       queryId,
       signalId,
@@ -124,7 +127,8 @@ function plannerAnswers(answer: unknown): Request[] {
 }
 
 function roundJob(queryIds: string[], round = 2): RoundJob {
-  return { type: "searches.extend", productId: product.id, round, queryIds };
+  const { campaignId, id: productId } = product;
+  return { type: "searches.extend", productId, campaignId, round, queryIds };
 }
 
 async function deliver(...jobs: RoundJob[]): Promise<unknown[]> {
@@ -140,7 +144,7 @@ function nextRounds(): RoundJob[] {
 }
 
 async function liveSearches(source?: SignalSource): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
 
   return subscriptions
     .filter(
@@ -155,7 +159,7 @@ async function liveSearches(source?: SignalSource): Promise<string[]> {
 }
 
 async function queryIdOf(phrase: string): Promise<string> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
   const found = subscriptions.find(
     ({ query: { spec } }) => spec.type === "phrase" && spec.phrase === phrase,
   );
@@ -230,7 +234,7 @@ describe("a further round of searches on D1 (integration)", () => {
     });
     await repositories.productQuery.drop({
       now: new Date(),
-      productId: product.id,
+      campaignId: product.id,
       queryId: await watch(dropped),
     });
     await repositories.product.update(product.id, {
@@ -265,6 +269,22 @@ describe("a further round of searches on D1 (integration)", () => {
       [...(await Promise.all(kept.map(queryIdOf))), ...newIds].toSorted(),
     );
     expect(next === undefined ? undefined : jobDelays.get(next)).toBe(120);
+  });
+
+  it("swaps the searches of a further campaign by its own leads, and none of the first one", async () => {
+    const first = product;
+    await seedLeads(first, 10, "ready");
+    const others = await addSearch("dead of the first");
+    product = await addCampaign(first);
+    const own = await addSearch("dead of the second");
+    plannerAnswers(planOf({ reddit: ["fresh one"] }));
+
+    await expect(deliver(roundJob([own, others]))).resolves.toEqual(["acknowledged"]);
+
+    await expect(liveSearches()).resolves.toEqual(["fresh one"]);
+    expect(nextRounds()).toEqual([roundJob([await queryIdOf("fresh one")], 3)]);
+    product = first;
+    await expect(liveSearches()).resolves.toEqual(["dead of the first"]);
   });
 
   it("is the last one when it is the third", async () => {
@@ -369,7 +389,7 @@ describe("a further round of searches on D1 (integration)", () => {
     });
     const startedAt = new Date().toISOString();
     await startTargetingSession(product.id, startedAt);
-    await repositories.product.update(product.id, { targetTitles: ["Passing title"] });
+    await changeProduct(product.id, { targetTitles: ["Passing title"] });
 
     await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
     const [held, ...more] = nextRounds();
@@ -388,7 +408,7 @@ describe("a further round of searches on D1 (integration)", () => {
     expect(inputs).toEqual([]);
     await expect(liveSearches()).resolves.toEqual(["dead one"]);
 
-    await repositories.product.update(product.id, { targetTitles: ["Final title"] });
+    await changeProduct(product.id, { targetTitles: ["Final title"] });
     await endTargetingSession(product.id, nextStartedAt);
     vi.setSystemTime(Date.now() + 5 * time.ONE_MINUTE);
     await deliver(held);
@@ -480,7 +500,7 @@ describe("a further round of searches on D1 (integration)", () => {
 
     await expect(deliver(roundJob(own))).resolves.toEqual(["acknowledged"]);
     expect(mockReportError).toHaveBeenCalledExactlyOnceWith(lost, {
-      extra: { productId: product.id, round: 2 },
+      extra: { campaignId: product.id, productId: product.id, round: 2 },
     });
     await expect(liveSearches()).resolves.toEqual(["dead one", "dead two", "fresh one"]);
     const next = nextRounds();
@@ -509,7 +529,7 @@ describe("a further round of searches on D1 (integration)", () => {
         graded: 0,
         leads: 1,
         now: new Date(),
-        productId: product.id,
+        campaignId: product.id,
         queryId: await queryIdOf("dead two"),
       });
       return planOf({ reddit: ["fresh one", "fresh two"] });

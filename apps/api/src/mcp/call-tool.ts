@@ -1,12 +1,9 @@
-import {
-  repositories,
-  type OrganizationRole,
-  type OrganizationWithViewerAccess,
-} from "@huglead/db";
+import type { OrganizationRole, OrganizationWithViewerAccess } from "@huglead/db";
 import { httpStatus, launchStage, routes } from "@huglead/shared/constants";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
 import { planNames } from "../constants/plan-names.constant.js";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { ToolError, type Tool, type ToolResult } from "../engine/tools/define-tool.js";
 import { env } from "../env.js";
 import { reportError } from "../lib/error-reporting.js";
@@ -68,9 +65,14 @@ async function answerWithoutAccess({
 async function runWithPlan(run: ToolRun): Promise<ToolResult> {
   const { caller, input, organization, role, tool } = run;
 
+  const {
+    ipAddress,
+    user: { email, id: userId },
+  } = caller;
+
   try {
     return await tool.call(
-      { organizationId: organization.id, role, userId: caller.user.id },
+      { email, ipAddress, organizationId: organization.id, role, userId },
       input,
     );
   } catch (err) {
@@ -89,7 +91,7 @@ async function runFor(run: ToolRun): Promise<ToolResult> {
     return runWithPlan(run);
   }
 
-  const product = await repositories.product.findByOrganizationId(organization.id);
+  const product = await findFirstCampaignProduct(organization.id);
 
   if (!isOpenForSetup(organization, product)) {
     return answerWithoutAccess(run);

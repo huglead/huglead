@@ -2,6 +2,7 @@ import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import {
   documentedRoutes,
@@ -48,18 +49,17 @@ const recordRoutes = organizationRoutes.filter(
 
 async function seedTarget() {
   const { admin, member, organizationId, owner } = await seedPaidOrganization();
-  const product = await prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const product = await createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
-  const [{ id: leadId }, { id: inviteId }] = await Promise.all([
+  const [{ campaignId }, { id: leadId }, { id: inviteId }] = await Promise.all([
+    addCampaign(product),
     seedLead(product, {
       lead: { status: "ready" },
       person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
@@ -78,7 +78,12 @@ async function seedTarget() {
     }),
   ]);
 
-  return { admin, ids: { inviteId, leadId, organizationId, userId: admin.id }, member, owner };
+  return {
+    admin,
+    ids: { campaignId, inviteId, leadId, organizationId, userId: admin.id },
+    member,
+    owner,
+  };
 }
 
 async function seedStranger(): Promise<SessionTestUser> {
@@ -110,6 +115,7 @@ async function stored({ organizationId }: TargetIds) {
     where: { id: organizationId },
     include: {
       billingAddress: true,
+      campaigns: { orderBy: { id: "asc" } },
       invites: true,
       leadEvents: true,
       leads: true,
@@ -157,9 +163,10 @@ describe("who may call the routes of an organization (integration)", () => {
       statuses[key] = (await call(people[leastRole], ids, route)).status;
     }
 
-    expect(statuses).toEqual(
-      Object.fromEntries([...routesOfTools].map((key) => [key, httpStatus.OK])),
-    );
+    expect(statuses).toEqual({
+      ...Object.fromEntries([...routesOfTools].map((key) => [key, httpStatus.OK])),
+      "POST /api/organizations/{organizationId}/campaigns": httpStatus.CREATED,
+    });
   });
 
   it.each(organizationRoutes)(

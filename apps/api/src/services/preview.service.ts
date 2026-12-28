@@ -1,11 +1,16 @@
 import {
+  type CampaignProduct,
   isSetUp,
   type OrganizationAccessProjection,
   type Product,
-  type ProductUpdate,
   repositories,
 } from "@huglead/db";
 import { launchStage, limits, type OnboardingStep } from "@huglead/shared/constants";
+import {
+  type CampaignProductUpdate,
+  findFirstCampaignProduct,
+  updateCampaignProduct,
+} from "../engine/campaign-product.js";
 import { enqueue } from "../engine/enqueue.js";
 import { isAtLeadLimit, limitedLeadUsageOf } from "../engine/lead-limit.js";
 import type { EngineMessage } from "../engine/messages.js";
@@ -43,7 +48,7 @@ export interface OnboardingStarter {
 }
 
 export interface PreviewStart extends OnboardingStarter {
-  confirmed?: Pick<Product, "updatedAt"> | null;
+  confirmed?: Pick<CampaignProduct, "updatedAt"> | null;
   organizationId: string;
 }
 
@@ -58,7 +63,7 @@ type StartRefusal = "lead_limit_reached" | "limit_reached" | "not_allowed" | "no
 export type StartOutcome<Started> =
   (Started & { status: "started" }) | { reason: StartRefusal; status: "refused" };
 
-export type CustomerOutcome = StartOutcome<{ product: Product }>;
+export type CustomerOutcome = StartOutcome<{ product: CampaignProduct }>;
 
 export type AnalysisOutcome = CustomerOutcome | { reason: WebsiteRefusal; status: "refused" };
 
@@ -74,7 +79,7 @@ type PlaceName = keyof typeof previewConstants.places;
 
 type StartedJob = "analysis" | "customer" | "preview";
 
-function unwrittenProfile({ ownAccounts, tone, voice }: Product): ProductUpdate {
+function unwrittenProfile({ ownAccounts, tone, voice }: Product): CampaignProductUpdate {
   return {
     offer: "",
     icp: "",
@@ -175,9 +180,9 @@ function isBuilding(product: Product): boolean {
 }
 
 function isReadyToSearch(
-  product: Product | null,
+  product: CampaignProduct | null,
   confirmed: PreviewStart["confirmed"],
-): product is Product {
+): product is CampaignProduct {
   const isDescribed = product !== null && (product.offer !== "" || product.description !== null);
   return isDescribed && !isBuilding(product) && !changedSince(confirmed, product);
 }
@@ -203,8 +208,8 @@ async function betaOpenedMeanwhile(
   return isOpening ? refused("not_ready") : null;
 }
 
-function messageOf(job: StartedJob, { id: productId, updatedAt }: Product): EngineMessage {
-  const startedAt = updatedAt.toISOString();
+function messageOf(job: StartedJob, { id: productId, rows }: CampaignProduct): EngineMessage {
+  const startedAt = rows.product.updatedAt.toISOString();
 
   switch (job) {
     case "analysis":
@@ -217,11 +222,11 @@ function messageOf(job: StartedJob, { id: productId, updatedAt }: Product): Engi
 }
 
 async function startJob(
-  product: Product,
+  product: CampaignProduct,
   job: StartedJob,
-  changes: ProductUpdate = {},
-): Promise<Product | null> {
-  const building = await repositories.product.updateIfUnchanged(product, {
+  changes: CampaignProductUpdate = {},
+): Promise<CampaignProduct | null> {
+  const building = await updateCampaignProduct(product, {
     ...changes,
     status: "building",
   });
@@ -230,7 +235,7 @@ async function startJob(
     try {
       await enqueue(messageOf(job, building));
     } catch (err) {
-      await repositories.product.updateIfUnchanged(building, {
+      await updateCampaignProduct(building, {
         onboardingStep: product.onboardingStep,
         previewEndsAt: product.previewEndsAt,
         status: job === "analysis" ? "needs_description" : "ready",
@@ -281,7 +286,7 @@ export class PreviewService {
         name,
         description,
       });
-      const product = await repositories.product.findByOrganizationId(organizationId);
+      const product = await findFirstCampaignProduct(organizationId);
 
       const isBusy = !isCreated && product !== null && isBuilding(product);
       const isOutdated = isCreated ? confirmed != null : changedSince(confirmed, product);
@@ -318,7 +323,7 @@ export class PreviewService {
       return refused(refusal);
     }
 
-    const product = await repositories.product.findByOrganizationId(organizationId);
+    const product = await findFirstCampaignProduct(organizationId);
 
     if (product === null || product.onboardingStep === null || product.description === null) {
       return refused("not_allowed");
@@ -361,7 +366,7 @@ export class PreviewService {
       return refused(refusal);
     }
 
-    const product = await repositories.product.findByOrganizationId(organizationId);
+    const product = await findFirstCampaignProduct(organizationId);
     const open = openPreviewOf(product);
 
     if (open !== null) {
@@ -425,7 +430,7 @@ export class PreviewService {
       return refused(refusal);
     }
 
-    const product = await repositories.product.findByOrganizationId(organizationId);
+    const product = await findFirstCampaignProduct(organizationId);
 
     if (!isReadyToSearch(product, confirmed)) {
       return refused("not_ready");
@@ -458,7 +463,7 @@ export class PreviewService {
     return outcome;
   }
 
-  private async openPreview(product: Product, userId: string): Promise<PreviewOutcome> {
+  private async openPreview(product: CampaignProduct, userId: string): Promise<PreviewOutcome> {
     const { organizationId } = product;
     const now = new Date();
     const previewEndsAt = new Date(now.getTime() + previewConstants.windowMs);

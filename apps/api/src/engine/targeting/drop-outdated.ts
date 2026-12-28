@@ -1,4 +1,4 @@
-import { type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, repositories } from "@huglead/db";
 import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isEventSearch } from "../profile/buying-events.js";
@@ -13,7 +13,7 @@ import {
 type TargetingMessage = EngineMessageOf<"targeting.apply">;
 
 function isRemovedKeyword(
-  product: Product,
+  product: CampaignProduct,
   { removedKeywords }: TargetingMessage,
   search: QueryDescription,
 ): boolean {
@@ -25,7 +25,7 @@ function isRemovedKeyword(
 }
 
 function isRemovedCompetitor(
-  { competitors }: Product,
+  { competitors }: CampaignProduct,
   { removedCompetitors }: TargetingMessage,
   search: QueryDescription,
 ): boolean {
@@ -39,7 +39,7 @@ function isRemovedCompetitor(
 }
 
 function isOutdatedEvent(
-  { trackedEvents }: Product,
+  { trackedEvents }: CampaignProduct,
   { haveTargetsChanged }: TargetingMessage,
   search: QueryDescription,
 ): boolean {
@@ -49,10 +49,13 @@ function isOutdatedEvent(
   return haveTargetsChanged && (isEventSearch(search) || isPlannedFunding);
 }
 
-export async function dropOutdated(product: Product, message: TargetingMessage): Promise<void> {
-  const { id: productId } = product;
+export async function dropOutdated(
+  product: CampaignProduct,
+  message: TargetingMessage,
+): Promise<void> {
+  const { campaignId } = product;
   const changedAt = new Date(message.changedAt);
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
   const outdated = live.filter(
     ({ query, subscribedAt }) =>
       subscribedAt < changedAt &&
@@ -62,6 +65,6 @@ export async function dropOutdated(product: Product, message: TargetingMessage):
   );
 
   for (const { queryId } of outdated) {
-    await repositories.productQuery.drop({ now: new Date(), productId, queryId });
+    await repositories.productQuery.drop({ campaignId, now: new Date(), queryId });
   }
 }

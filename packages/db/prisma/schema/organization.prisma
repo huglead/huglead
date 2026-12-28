@@ -12,6 +12,7 @@ model Organization {
   createdByUserId    String?   @ignore
 
   billingAddress  BillingAddress?
+  campaigns       Campaign[]
   invites         OrganizationInvite[]
   lastForUsers    User[]                    @relation("UserLastOrganization")
   leadEvents      LeadEvent[]

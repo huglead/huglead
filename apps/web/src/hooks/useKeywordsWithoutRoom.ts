@@ -1,7 +1,7 @@
 "use client";
 
 import { queryKeys, targetingWait, time } from "@huglead/shared/constants";
-import type { KeywordsWithoutRoomDto, ProductDto } from "@huglead/shared/dtos";
+import type { CampaignDto, KeywordsWithoutRoomDto } from "@huglead/shared/dtos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { unwrapJson } from "../lib/api-response";
@@ -13,17 +13,17 @@ const ANSWERS_AFTER_A_CHANGE = 5;
 const STARTING_MS = time.FIFTEEN_SECONDS;
 
 interface UseKeywordsWithoutRoomOptions {
-  isLapsed: boolean;
+  campaign: CampaignDto;
+  isSearching: boolean;
   organizationId: string;
-  product: ProductDto;
 }
 
 export function useKeywordsWithoutRoom({
-  isLapsed,
+  campaign,
+  isSearching,
   organizationId,
-  product,
 }: UseKeywordsWithoutRoomOptions): KeywordsWithoutRoomDto {
-  const { keywords, status } = product;
+  const { id: campaignId, keywords, version } = campaign;
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const isAfterPageData = useAfterPageData();
@@ -31,27 +31,27 @@ export function useKeywordsWithoutRoom({
   const changedAt = useRef<number | null>(null);
   const isWaiting = followed !== keywords;
   const { data = [] } = useQuery<KeywordsWithoutRoomDto>({
-    enabled:
-      isAfterPageData && !isLapsed && status === "ready" && keywords.length > 0 && !isWaiting,
+    enabled: isAfterPageData && isSearching && keywords.length > 0 && !isWaiting,
     queryFn: async () => {
       const body = await unwrapJson(
         () =>
           apiClient.api.organizations[":organizationId"].product["keywords-without-room"].$get({
             param: { organizationId },
+            query: { campaign: campaignId },
           }),
         "Failed to load which keywords are searched for",
       );
 
       return body.data;
     },
-    queryKey: queryKeys.keywordsWithoutRoom(organizationId, keywords),
+    queryKey: queryKeys.keywordsWithoutRoom(organizationId, campaignId, keywords),
     refetchInterval: ({ state: { data: answer = [], dataUpdateCount } }) =>
       answer.length > 0 && dataUpdateCount < ANSWERS_AFTER_A_CHANGE ? time.FIFTEEN_SECONDS : false,
   });
 
   useEffect(() => {
     const now = Date.now();
-    const queryKey = queryKeys.keywordsWithoutRoom(organizationId, keywords);
+    const queryKey = queryKeys.keywordsWithoutRoom(organizationId, campaignId, keywords);
     changedAt.current = isWaiting ? (changedAt.current ?? now) : null;
     const longestWait = (changedAt.current ?? now) + targetingWait.LONGEST_MS - now;
     const askAgain = setTimeout(
@@ -67,7 +67,7 @@ export function useKeywordsWithoutRoom({
     );
 
     return () => clearTimeout(askAgain);
-  }, [isWaiting, keywords, organizationId, product, queryClient]);
+  }, [campaignId, isWaiting, keywords, organizationId, queryClient, version]);
 
   return isWaiting ? [] : data;
 }

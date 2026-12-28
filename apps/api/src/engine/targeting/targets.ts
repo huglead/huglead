@@ -1,7 +1,7 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 
 export type Targets = Pick<
-  Product,
+  CampaignProduct,
   | "targetCompanySizes"
   | "targetCompanyTypes"
   | "targetIndustries"

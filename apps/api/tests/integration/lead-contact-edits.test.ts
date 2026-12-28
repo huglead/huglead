@@ -34,6 +34,7 @@ import {
 import { LINKEDIN_URL, REDDIT_URL, X_URL } from "../helpers/person-lookups.js";
 import { clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -220,11 +221,10 @@ describe("typing the contact details by hand (integration)", () => {
     await expect(namesFor("q=late_payer")).resolves.toEqual([]);
     await expect(namesFor("sort=contact")).resolves.toEqual(["Mika Vale", "Robin Quill"]);
 
-    const access = {
-      organizationId: organization.organizationId,
-      role: "member" as const,
+    const access = toolCaller(organization.organizationId, {
+      role: "member",
       userId: organization.member.id,
-    };
+    });
     const described = {
       person: {
         profile_url: TYPED.linkedinUrl,
@@ -452,11 +452,10 @@ describe("messages written for a person who turns out to be someone else (integr
       channelReason: null,
       messages: GENERIC,
     });
-    const access = {
-      organizationId: organization.organizationId,
-      role: "member" as const,
+    const access = toolCaller(organization.organizationId, {
+      role: "member",
       userId: organization.member.id,
-    };
+    });
     await expect(listLeadsTool.call(access, {})).resolves.toMatchObject({
       leads: [{ message: { channel: "direct", why_channel: null } }],
     });
@@ -675,11 +674,10 @@ describe("whose address a found email is (integration)", () => {
     const shown = await read(lead);
     expect(shown.contact).toMatchObject({ email, emailAt: at });
     expect([shown.company, shown.role]).toEqual([shows, "Studio owner"]);
-    const access = {
-      organizationId: organization.organizationId,
-      role: "member" as const,
+    const access = toolCaller(organization.organizationId, {
+      role: "member",
       userId: organization.member.id,
-    };
+    });
     await expect(getLeadTool.call(access, { lead_id: lead.id })).resolves.toMatchObject({
       person: { email, email_at: at },
     });

@@ -15,6 +15,7 @@ import {
   leadsHref,
   leadStatusTabs,
   shownLeadStatus,
+  showsSeveralCampaigns,
   type LeadsView,
 } from "../../lib/leads-view";
 import { SetupDelayed } from "../organizations/product/SetupDelayed";
@@ -163,6 +164,7 @@ export function LeadList({
                     onOpen={onOpenLead}
                     onPickStatus={onPickStatus}
                     organizationId={organizationId}
+                    showsCampaign={showsSeveralCampaigns(list, answeredView)}
                   />
                 ))}
               </LeadListPanel>

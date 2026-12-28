@@ -14,6 +14,7 @@ interface ModalFormShellProps {
   doneLabel: string;
   failedLabel: string;
   invalid: boolean;
+  locked?: boolean;
   onClose: () => void;
   onSubmit: SubmitEventHandler<HTMLFormElement>;
   status: ButtonStatus;
@@ -29,6 +30,7 @@ export function ModalFormShell({
   doneLabel,
   failedLabel,
   invalid,
+  locked = false,
   onClose,
   onSubmit,
   status,
@@ -38,17 +40,30 @@ export function ModalFormShell({
 }: Readonly<ModalFormShellProps>) {
   const titleId = useId();
 
+  const close = () => {
+    if (!locked) {
+      onClose();
+    }
+  };
+
   return (
-    <Modal labelledBy={titleId} onClose={onClose} width={DIALOG_WIDTH}>
+    <Modal labelledBy={titleId} onClose={close} width={DIALOG_WIDTH}>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
-        <DialogHeader description={description} onClose={onClose} title={title} titleId={titleId} />
+        <DialogHeader
+          closeDisabled={locked}
+          description={description}
+          onClose={close}
+          title={title}
+          titleId={titleId}
+        />
         <DialogBody>{children}</DialogBody>
 
         <DialogActions
+          cancelDisabled={locked}
           disabled={disabled}
           doneLabel={doneLabel}
           failedLabel={failedLabel}
-          onCancel={onClose}
+          onCancel={close}
           softDisabled={invalid}
           status={status}
           type="submit"

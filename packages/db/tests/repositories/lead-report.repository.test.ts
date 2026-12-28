@@ -18,6 +18,7 @@ const d1 = useScratchPrisma();
 
 const SINCE = new Date("2026-06-01T00:00:00.000Z");
 const PERIOD = { foundAfter: SINCE, organizationId: "t_1" };
+const OWNER = { organizationId: "t_1", productId: "p_1" };
 const NOTHING = { found: 0, contacted: 0, replied: 0, meetings: 0, won: 0, rejected: 0 };
 
 interface FoundLead extends Partial<Omit<Prisma.LeadUncheckedCreateInput, "events">> {
@@ -48,7 +49,7 @@ async function seedFound(
     { createdAt: SINCE, topSignalId: signalId, ...data },
   );
   await d1.client.signalGrade.create({
-    data: { leadId: id, productId, signalId, organizationId, ...grade },
+    data: { campaignId: productId, leadId: id, productId, signalId, organizationId, ...grade },
   });
   await d1.client.leadEvent.createMany({
     data: events.map((type) => ({ organizationId, leadId: id, type })),
@@ -167,6 +168,102 @@ describe("LeadReportRepository.countOutcomes on D1", () => {
     await expect(countOutcomes(undefined, 1)).resolves.toMatchObject({
       bySearch: [{ spec: competitor }],
     });
+  });
+
+  it("counts a post that two campaigns graded once, by the grade of the lead's campaign", async () => {
+    await d1.client.campaign.create({ data: { ...OWNER, id: "c_2", name: "Second" } });
+    const first = { type: "phrase", phrase: "first search" };
+    const second = { type: "phrase", phrase: "second search" };
+    await seedQuery(d1.client, "q_first", { spec: first });
+    await seedQuery(d1.client, "q_second", { spec: second });
+    await seedFound("l_first", {
+      campaignId: null,
+      grade: { campaignId: null, queryId: "q_first" },
+    });
+    await seedFound("l_second", { campaignId: "c_2", grade: { queryId: "q_first" } });
+
+    for (const signalId of ["s_l_first", "s_l_second"]) {
+      await d1.client.signalGrade.create({
+        data: { ...OWNER, campaignId: "c_2", kind: "complaining", queryId: "q_second", signalId },
+      });
+    }
+
+    const { bySearch, bySignal, totals } = await countOutcomes();
+
+    expect(totals).toMatchObject({ found: 2 });
+    expect(bySignal.map(({ found, kind }) => [kind, found])).toEqual([
+      ["asking", 1],
+      ["complaining", 1],
+    ]);
+    expect(bySearch.map(({ found, spec }) => [spec, found])).toEqual([
+      [first, 1],
+      [second, 1],
+    ]);
+  });
+
+  it("covers one campaign in every part, a lead that names none being of the first", async () => {
+    await d1.client.campaign.create({ data: { ...OWNER, id: "c_2", name: "Second" } });
+    await seedQuery(d1.client, "q_first", { spec: { type: "phrase", phrase: "first search" } });
+    await seedQuery(d1.client, "q_second", { spec: { type: "phrase", phrase: "second search" } });
+    const sent = { sentText: "Hi", status: "contacted" } as const;
+    await seedFound("l_first", {
+      ...sent,
+      campaignId: null,
+      sentChannel: "email",
+      grade: { campaignId: null, queryId: "q_first" },
+    });
+    await seedFound("l_second", {
+      ...sent,
+      campaignId: "c_2",
+      sentChannel: "reply",
+      grade: { campaignId: "c_2", kind: "complaining", queryId: "q_second" },
+    });
+    const read = async (campaignId: string) => {
+      const period = { ...PERIOD, campaignId };
+      const report = await reports().countOutcomes({ ...period, searchLimit: 20 });
+      const messages = await reports().listSentMessages({ ...period, limit: 5, replied: false });
+
+      return {
+        channels: report.byChannel.map(({ channel }) => channel),
+        found: report.totals.found,
+        kinds: report.bySignal.map(({ kind }) => kind),
+        messages: messages.map(({ leadId }) => leadId),
+        searches: report.bySearch.map(({ spec }) => spec),
+      };
+    };
+
+    await expect(read("p_1")).resolves.toEqual({
+      channels: ["email"],
+      found: 1,
+      kinds: ["asking"],
+      messages: ["l_first"],
+      searches: [{ type: "phrase", phrase: "first search" }],
+    });
+    await expect(read("c_2")).resolves.toEqual({
+      channels: ["reply"],
+      found: 1,
+      kinds: ["complaining"],
+      messages: ["l_second"],
+      searches: [{ type: "phrase", phrase: "second search" }],
+    });
+  });
+});
+
+describe("LeadReportRepository.countOutcomesByCampaign on D1", () => {
+  it("counts each campaign's leads found since the date, the most replies first", async () => {
+    await d1.client.campaign.create({ data: { ...OWNER, id: "c_2", name: "Second" } });
+    await d1.client.campaign.create({ data: { ...OWNER, id: "c_3", name: "Without leads" } });
+    await seedFound("l_1");
+    await seedFound("l_none", { campaignId: null, status: "contacted" });
+    await seedFound("l_2", { campaignId: "c_2", status: "meeting" });
+    await seedFound("l_hidden", { campaignId: "c_2", status: "hidden" });
+    await seedFound("l_before", { campaignId: "c_3", createdAt: new Date(SINCE.getTime() - 1) });
+    await seedFound("l_other", { status: "won" }, { organizationId: "t_2", productId: "p_2" });
+
+    await expect(reports().countOutcomesByCampaign(PERIOD)).resolves.toEqual([
+      { ...NOTHING, campaignId: "c_2", found: 1, contacted: 1, replied: 1, meetings: 1 },
+      { ...NOTHING, campaignId: "p_1", found: 2, contacted: 1 },
+    ]);
   });
 });
 

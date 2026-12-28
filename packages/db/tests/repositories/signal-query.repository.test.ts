@@ -156,7 +156,7 @@ describe("SignalQueryRepository scheduling on D1", () => {
     expect(idsOf(first)).toEqual(["q_oldest"]);
   });
 
-  it("leaves a read of people or jobs due until its product has been still for long enough", async () => {
+  it("leaves a read of people or jobs due until its product and campaign have been still for long enough", async () => {
     const people = {
       type: "people",
       event: "job_change",
@@ -167,15 +167,20 @@ describe("SignalQueryRepository scheduling on D1", () => {
     } as const;
     const jobs = { type: "jobs", search: "buyer", location: null } as const;
     const justAfter = new Date(DUE_AT.getTime() + 1);
-    await seedOrganization(d1.client, "t_1");
-    await seedOrganization(d1.client, "t_2");
-    await seedProduct(d1.client, "p_still", "t_1", { updatedAt: DUE_AT });
-    await seedProduct(d1.client, "p_touched", "t_2", { updatedAt: justAfter });
 
-    for (const [productId, organizationId] of [
-      ["p_still", "t_1"],
-      ["p_touched", "t_2"],
+    for (const [productId, productChangedAt, campaignChangedAt] of [
+      ["p_still", DUE_AT, DUE_AT],
+      ["p_touched", justAfter, DUE_AT],
+      ["p_retargeted", DUE_AT, justAfter],
     ] as const) {
+      const organizationId = `t_${productId}`;
+      await seedOrganization(d1.client, organizationId);
+      await seedProduct(d1.client, productId, organizationId, { updatedAt: productChangedAt });
+      await d1.client.campaign.update({
+        where: { id: productId },
+        data: { updatedAt: campaignChangedAt },
+      });
+
       for (const [name, spec] of [
         ["people", { ...people, productId }],
         ["jobs", { ...jobs, productId }],
@@ -183,7 +188,9 @@ describe("SignalQueryRepository scheduling on D1", () => {
       ] as const) {
         const queryId = `${productId}_${name}`;
         await seedQuery(d1.client, queryId, { spec });
-        await d1.client.productQuery.create({ data: { organizationId, productId, queryId } });
+        await d1.client.productQuery.create({
+          data: { campaignId: productId, organizationId, productId, queryId },
+        });
       }
     }
 
@@ -198,6 +205,7 @@ describe("SignalQueryRepository scheduling on D1", () => {
 
     expect(idsOf(due).toSorted()).toEqual([
       "gone_people",
+      "p_retargeted_phrase",
       "p_still_jobs",
       "p_still_people",
       "p_still_phrase",
@@ -219,7 +227,8 @@ describe("SignalQueryRepository.syncStatuses on D1", () => {
   it("stops queries without a live subscriber and makes them due again once they have one", async () => {
     for (const name of ["live", "dropped"]) {
       const organizationId = `t_${name}`;
-      const link = { organizationId, productId: `p_${name}`, queryId: `q_${name}` };
+      const productId = `p_${name}`;
+      const link = { campaignId: productId, organizationId, productId, queryId: `q_${name}` };
       await seedOrganization(d1.client, organizationId);
       await seedSubscription(d1.client, organizationId);
       await seedProduct(d1.client, link.productId, link.organizationId);
@@ -232,7 +241,7 @@ describe("SignalQueryRepository.syncStatuses on D1", () => {
       stopped: 0,
     });
 
-    const dropped = { productId_queryId: { productId: "p_dropped", queryId: "q_dropped" } };
+    const dropped = { campaignId_queryId: { campaignId: "p_dropped", queryId: "q_dropped" } };
     await d1.client.productQuery.update({ where: dropped, data: { droppedAt: NOW } });
     d1.resetStatements();
 

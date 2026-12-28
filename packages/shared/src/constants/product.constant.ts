@@ -40,6 +40,7 @@ export const toneVoices: Readonly<Record<MessageTone, string>> = {
 
 export const productLimits = {
   account: { MAX_LENGTH: 300 },
+  campaignName: { MAX_LENGTH: 60 },
   companySearch: { MAX_LENGTH: 80, MIN_LENGTH: 3 },
   competitors: { MAX_ITEMS: 6 },
   description: { MAX_LENGTH: 2000 },

@@ -2,6 +2,7 @@ model Lead {
   id                 String          @id @default(uuid())
   organizationId     String
   productId          String
+  campaignId         String?
   personKey          String
   personId           String?
   topSignalId        String?
@@ -45,6 +46,7 @@ model Lead {
   person        Person?         @relation("LeadPerson", fields: [personId], references: [id], onDelete: SetNull)
   contactPerson Person?         @relation("LeadContactPerson", fields: [contactPersonId], references: [id], onDelete: SetNull)
   product       Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  campaign      Campaign?       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   organization  Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   topSignal     Signal?         @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
   events        LeadEvent[]
@@ -52,6 +54,7 @@ model Lead {
   usage         ProviderUsage[]
 
   @@unique([productId, personKey])
+  @@index([campaignId, status])
   @@index([organizationId, createdAt])
   @@index([organizationId, status, topScore])
   @@index([organizationId, contactKey])
