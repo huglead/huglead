@@ -1,0 +1,142 @@
+apps/api/src/engine/campaign-product.ts
+  h_7a810244f30886 90,92,98-108
+apps/api/src/engine/profile/change-tracking.ts
+  h_7a810244f30886 3,9,13-18,58-59,81-85,263-327,452-461,463,465,467-483,485,487-488,492
+apps/api/src/engine/profile/organization-product.ts
+  h_7a810244f30886 1-8,12-16,37-58,134-139,164-196,199,211,215-237,239,246,283,291,293-296,301-363,393-419,422-423,425-426,431-432,434-435
+apps/api/src/engine/profile/searches.ts
+  h_7a810244f30886 33-36,38
+apps/api/src/engine/targeting/send-change.ts
+  h_7a810244f30886 188
+apps/api/src/engine/tools/campaign-answer.ts
+  h_7a810244f30886 1-24
+apps/api/src/engine/tools/create-campaign.tool.ts
+  h_7a810244f30886 1-108
+apps/api/src/engine/tools/define-tool.ts
+  h_7a810244f30886 10-11
+apps/api/src/engine/tools/few-leads.ts
+  h_7a810244f30886 1-8,14,17,22-26,28,46-77,105-123
+apps/api/src/engine/tools/get-lead.tool.ts
+  h_7a810244f30886 81,85,102
+apps/api/src/engine/tools/get-product.tool.ts
+  h_7a810244f30886 4-5,10-13,20,23-24
+apps/api/src/engine/tools/get-report.tool.ts
+  h_7a810244f30886 2,10-14,23-37,71-84,93,98-99,101,104,112,115,126-128,132-134,153,156
+apps/api/src/engine/tools/get-started.tool.ts
+  h_7a810244f30886 1,9-14,23,27,46,50,84-87,97,103-116,128,132-133,140-141,158,162,166
+apps/api/src/engine/tools/lead-answer.ts
+  h_7a810244f30886 1,54-67,71
+apps/api/src/engine/tools/list-leads.tool.ts
+  h_7a810244f30886 2,19-21,23,71,77,102,110,117,122-123,127-128,130-131,149-157,198,204,231,234-237,239,247-254,258,262-263,272,278,289
+apps/api/src/engine/tools/registry.ts
+  h_7a810244f30886 19-20
+apps/api/src/engine/tools/set-product.tool.ts
+  h_7a810244f30886 9,14,201-204
+apps/api/src/engine/tools/update-campaign.tool.ts
+  h_7a810244f30886 1-80
+apps/api/src/engine/tools/update-product.tool.ts
+  h_7a810244f30886 22-23,25-26,29,139,141,148-160,229-230,238,242-248,252,256,259,261
+apps/api/src/engine/tools/update-tracking.tool.ts
+  h_7a810244f30886 6-13,30-31,37,46,50,81-82,84-100,104,108-112
+apps/api/src/mcp/call-tool.ts
+  h_7a810244f30886 68-72,75
+apps/api/src/mcp/choose-organization.ts
+  h_7a810244f30886 15,60-66
+apps/api/src/mcp/instructions.ts
+  h_7a810244f30886 12
+apps/api/src/mcp/setup/correct-product.ts
+  h_7a810244f30886 28
+apps/api/src/mcp/setup/setup-call.ts
+  h_7a810244f30886 3-7,21-24,28-31
+apps/api/src/mcp/setup/setup-tools.ts
+  h_7a810244f30886 29-30,39,41
+apps/api/src/routes/organization-product-update.route.ts
+  h_7a810244f30886 97-99
+apps/api/src/services/campaign.service.ts
+  h_7a810244f30886 6,47,123-127,211-230
+apps/api/src/services/product.service.ts
+  h_7a810244f30886 38,44-48,204,206,242
+apps/api/tests/helpers/tool-caller.ts
+  h_7a810244f30886 1-14
+apps/api/tests/helpers/tool-workspace.ts
+  h_7a810244f30886 48,72-73
+apps/api/tests/helpers/web-roles.ts
+  h_7a810244f30886 77-81
+apps/api/tests/integration/engine-campaigns.test.ts
+  h_7a810244f30886 29,183,208
+apps/api/tests/integration/engine-change-templates.test.ts
+  h_7a810244f30886 8,52,59-63
+apps/api/tests/integration/engine-corrections.test.ts
+  h_7a810244f30886 30,156
+apps/api/tests/integration/engine-lead-campaigns.test.ts
+  h_7a810244f30886 4,15,21,36,43-45,857-921
+apps/api/tests/integration/engine-product-profile.test.ts
+  h_7a810244f30886 28,129
+apps/api/tests/integration/engine-read-leads.test.ts
+  h_7a810244f30886 27,59,270-271
+apps/api/tests/integration/engine-record-outcomes.test.ts
+  h_7a810244f30886 23,31
+apps/api/tests/integration/engine-report.test.ts
+  h_7a810244f30886 9,22
+apps/api/tests/integration/engine-search-plan.test.ts
+  h_7a810244f30886 39,67
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  h_7a810244f30886 30,197
+apps/api/tests/integration/engine-tool-access.test.ts
+  h_7a810244f30886 7,11,19,28,37-40,70-77,85,92-95,110,113,124,131-132
+apps/api/tests/integration/engine-tools.test.ts
+  h_7a810244f30886 13,42,95,132,138-139
+apps/api/tests/integration/lead-contact-edits.test.ts
+  h_7a810244f30886 37,224-225,227,455-456,458,677-678,680
+apps/api/tests/integration/lead-links.test.ts
+  h_7a810244f30886 26,1152
+apps/api/tests/integration/mcp-campaigns.test.ts
+  h_7a810244f30886 1-1132
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  h_7a810244f30886 12,230-264
+apps/api/tests/integration/mcp-setup.test.ts
+  h_7a810244f30886 572-579,587
+apps/api/tests/integration/mcp-several-organizations.test.ts
+  h_7a810244f30886 48-49,59,75,77,181-182,257,268
+apps/api/tests/integration/mcp.test.ts
+  h_7a810244f30886 57-58,325-326,349
+apps/api/tests/integration/organization-access.test.ts
+  h_7a810244f30886 166-169
+apps/api/tests/integration/organization-message-style.test.ts
+  h_7a810244f30886 19,577
+apps/api/tests/integration/organization-product.test.ts
+  h_7a810244f30886 41,934,995
+apps/api/tests/integration/setup-recovery.test.ts
+  h_7a810244f30886 36,159
+apps/api/tests/unit/engine/tools/define-tool.test.ts
+  h_7a810244f30886 8,10
+apps/api/tests/unit/engine/tools/get-playbook.tool.test.ts
+  h_7a810244f30886 5,36
+apps/api/tests/unit/mcp/setup-guide.test.ts
+  h_7a810244f30886 23-25
+apps/web/tests/unit/campaigns-page.test.ts
+  h_7a810244f30886 3-9,11,13,23,45,456-541
+packages/db/src/repositories/lead-report.repository.ts
+  h_7a810244f30886 14,51-54,64,100-103,118,169-182
+packages/db/src/repositories/lead.repository.ts
+  h_7a810244f30886 124,172-176,632,640,873-874,880,885-888
+packages/db/src/repositories/product-query.repository.ts
+  h_7a810244f30886 51,101,309,314,475-497
+packages/db/tests/repositories/lead-report.repository.test.ts
+  h_7a810244f30886 203-267
+packages/db/tests/repositories/lead.repository.test.ts
+  h_7a810244f30886 2,1209-1212,1218-1219,1234,1239-1241
+packages/db/tests/repositories/product-query.repository.test.ts
+  h_7a810244f30886 1,655-671,722-771
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d72797d2d2f471f11c3e6f7edff843de5ce087df",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
