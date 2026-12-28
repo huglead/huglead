@@ -11,6 +11,7 @@ const PRISMA_DIFF_TIMEOUT_MS = 60_000;
 
 const APPROVED_DRIFT: Record<string, string> = {
   "trigger organization_owner_membership": "makes the creator the owner on insert",
+  "trigger product_first_campaign": "gives a product its first campaign on insert",
 };
 
 function prismaSchemaSql(): string {

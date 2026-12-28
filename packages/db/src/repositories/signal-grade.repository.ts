@@ -29,9 +29,9 @@ interface ReweighedGrade {
 }
 
 interface ListFilteredInput {
+  campaignId: string;
   filterReason: string;
   limit: number;
-  productId: string;
 }
 
 interface CreatePendingInput {
@@ -63,8 +63,8 @@ interface ListUnqueuedInput {
 }
 
 interface CountGradesInput {
+  campaignId: string;
   minScore: number;
-  productId: string;
 }
 
 const pendingGrade = {
@@ -135,10 +135,10 @@ export class SignalGradeRepository {
     const insertPending = async (ofSignals: Prisma.Sql): Promise<number> =>
       tx.$executeRaw(Prisma.sql`
         INSERT INTO "signal_grade" (
-          "id", "organizationId", "productId", "signalId", "queryId", "createdAt"
+          "id", "organizationId", "productId", "campaignId", "signalId", "queryId", "createdAt"
         )
-        SELECT lower(hex(randomblob(16))), pq."organizationId", pq."productId", s."id", qs."queryId",
-          ${now}
+        SELECT lower(hex(randomblob(16))), pq."organizationId", pq."productId", pq."campaignId",
+          s."id", qs."queryId", ${now}
         FROM "query_signal" qs
         JOIN "signal" s ON s."id" = qs."signalId"
         JOIN "product_query" pq ON pq."queryId" = qs."queryId"
@@ -146,7 +146,7 @@ export class SignalGradeRepository {
           AND s."postedAt" >= ${postedAfter}
           AND ${liveSubscriberSql(previewEndsAfter)}
           ${ofProduct} ${ofSignals}
-        ON CONFLICT DO NOTHING
+        ON CONFLICT ("campaignId", "signalId") DO NOTHING
       `);
 
     return signalIds === undefined
@@ -224,11 +224,11 @@ export class SignalGradeRepository {
   }
 
   public async listByFilterReason(
-    { filterReason, limit, productId }: ListFilteredInput,
+    { campaignId, filterReason, limit }: ListFilteredInput,
     tx: SignalGradeRepositoryParams = this.prisma,
   ): Promise<SignalGradeWithSignal[]> {
     return tx.signalGrade.findMany({
-      where: { filterReason, productId },
+      where: { campaignId, filterReason },
       include: { signal: true },
       orderBy: { gradedAt: "desc" },
       take: limit,
@@ -279,15 +279,15 @@ export class SignalGradeRepository {
     });
   }
 
-  public async countByProductId(
-    { minScore, productId }: CountGradesInput,
+  public async countByCampaignId(
+    { campaignId, minScore }: CountGradesInput,
     tx: SignalGradeRepositoryParams = this.prisma,
   ): Promise<GradeCounts> {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT count(*) AS "found", count(g."gradedAt") AS "graded",
         count(*) FILTER (WHERE g."score" >= ${minScore} AND g."leadId" IS NULL) AS "withoutLead"
       FROM "signal_grade" g
-      WHERE g."productId" = ${productId}
+      WHERE g."campaignId" = ${campaignId}
     `);
     const [counts] = GradeCountsRowsSchema.parse(rows);
 

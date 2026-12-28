@@ -48,7 +48,7 @@ async function seedFound(
     { createdAt: SINCE, topSignalId: signalId, ...data },
   );
   await d1.client.signalGrade.create({
-    data: { leadId: id, productId, signalId, organizationId, ...grade },
+    data: { campaignId: productId, leadId: id, productId, signalId, organizationId, ...grade },
   });
   await d1.client.leadEvent.createMany({
     data: events.map((type) => ({ organizationId, leadId: id, type })),

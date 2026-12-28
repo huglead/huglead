@@ -1,6 +1,17 @@
-import { isOnboarding, LeadStatus, type Product, repositories } from "@huglead/db";
+import {
+  type CampaignProduct,
+  isOnboarding,
+  LeadStatus,
+  type Product,
+  repositories,
+} from "@huglead/db";
 import type { SetupRetryDto } from "@huglead/shared/dtos";
 import { claimPlaces, type PlaceLimit, releasePlaces } from "../../lib/claim-places.js";
+import {
+  findFirstCampaignProduct,
+  productRowOf,
+  updateCampaignProduct,
+} from "../campaign-product.js";
 import { enqueue, enqueueAll } from "../enqueue.js";
 import { profileConstants } from "../profile/constants.js";
 import { ownSearches } from "../profile/own-searches.js";
@@ -64,7 +75,7 @@ async function startFullBuild(
   await recordStalledSetup(product);
 
   const { id: productId, status } = product;
-  const building = await repositories.product.updateIfUnchanged(product, {
+  const building = await repositories.product.updateIfUnchanged(productRowOf(product), {
     status: "building",
     onboardingStep,
   });
@@ -92,7 +103,7 @@ async function startFullBuild(
   return true;
 }
 
-async function continueWithLeads(product: Product): Promise<void> {
+async function continueWithLeads(product: CampaignProduct): Promise<void> {
   try {
     await enqueueWaitingLeads(product.id);
     await settleWaitingChanges(product.id);
@@ -114,13 +125,13 @@ async function continueWithLeads(product: Product): Promise<void> {
       },
       { productId: product.id },
     );
-    await repositories.product.updateIfUnchanged(product, { onboardingStep: "payment" });
+    await updateCampaignProduct(product, { onboardingStep: "payment" });
     throw err;
   }
 }
 
 export async function resumePaidWork(organizationId: string): Promise<void> {
-  const product = await repositories.product.findByOrganizationId(organizationId);
+  const product = await findFirstCampaignProduct(organizationId);
 
   if (product === null) {
     return;

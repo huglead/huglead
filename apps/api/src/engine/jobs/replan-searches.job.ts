@@ -1,6 +1,7 @@
-import { type Product, type ProductQueryWithQuery, repositories } from "@huglead/db";
+import { type CampaignProduct, type ProductQueryWithQuery, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
+import { findCampaignProduct, updateCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -38,7 +39,7 @@ async function tryAgainIn(ms: number, message: ReplanMessage): Promise<void> {
 }
 
 function isReplaceable(
-  product: Product,
+  product: CampaignProduct,
   { leadCount, origin, query }: ProductQueryWithQuery,
 ): boolean {
   return (
@@ -69,7 +70,10 @@ async function settleIfOwed(productId: string, owedSince: string | null): Promis
   }
 }
 
-async function rewriteIfOwed(product: Product, owedSince: string | null): Promise<Product> {
+async function rewriteIfOwed(
+  product: CampaignProduct,
+  owedSince: string | null,
+): Promise<CampaignProduct> {
   if (owedSince === null) {
     return product;
   }
@@ -79,7 +83,7 @@ async function rewriteIfOwed(product: Product, owedSince: string | null): Promis
   const written =
     profile === null
       ? product
-      : await repositories.product.updateIfUnchanged(product, {
+      : await updateCampaignProduct(product, {
           icp: profile.icp,
           offer: profile.offer,
         });
@@ -93,7 +97,7 @@ async function rewriteIfOwed(product: Product, owedSince: string | null): Promis
 }
 
 async function replaceSearches(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
   old: readonly ProductQueryWithQuery[],
   startedAt: Date,
@@ -103,7 +107,7 @@ async function replaceSearches(
     markDropped(subscriptions, new Set(old.map(({ queryId }) => queryId)), startedAt),
     roomForAsMany(liveOf(subscriptions)),
   );
-  const current = await repositories.product.findById(product.id);
+  const current = await findCampaignProduct(product.id);
 
   if (current?.status !== "ready" || isPlanOutdated(product, current)) {
     return;
@@ -125,7 +129,7 @@ async function replan(message: ReplanMessage): Promise<void> {
   const { productId } = message;
   const startedAt = new Date();
   const changedAt = new Date(message.changedAt);
-  const found = await repositories.product.findById(productId);
+  const found = await findCampaignProduct(productId);
 
   if (found?.status === "building" && !isBuildStalled(found)) {
     await tryAgainIn(sessionMs, message);
@@ -143,7 +147,7 @@ async function replan(message: ReplanMessage): Promise<void> {
     return;
   }
 
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const subscriptions = await repositories.productQuery.listByCampaignId(found.campaignId);
   const replaceable = liveOf(subscriptions).filter((search) => isReplaceable(found, search));
   const old = replaceable.filter(({ createdAt }) => createdAt < changedAt);
 
@@ -172,7 +176,7 @@ async function replan(message: ReplanMessage): Promise<void> {
 export async function replanSearchesJob(message: ReplanMessage): Promise<void> {
   const { changedAt, productId } = message;
   const claimKey = `engine:replan-run:${productId}`;
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId);
   const waitMs = msUntilStill(product, changedAt, longestWaitMs);
 
   if (waitMs > 0) {

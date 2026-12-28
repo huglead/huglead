@@ -44,7 +44,7 @@ async function seedGrade(
   data: Partial<Prisma.SignalGradeUncheckedCreateInput>,
 ): Promise<void> {
   await prisma.signalGrade.create({
-    data: { productId, signalId, organizationId, createdAt: OLD, ...data },
+    data: { campaignId: productId, productId, signalId, organizationId, createdAt: OLD, ...data },
   });
 }
 
@@ -81,6 +81,7 @@ describe("the daily cleanup on D1 (integration)", () => {
       });
       const { lead } = await repositories.lead.upsertForPerson({
         personKey: person.profileUrl,
+        campaignId: finder.campaignId,
         productId: finder.id,
         organizationId: finder.organizationId,
         topScore: 90,
@@ -137,6 +138,7 @@ describe("deleting people without a lead on D1 (integration)", () => {
         ...["led", "shared"].map((id) => ({
           ...lead,
           organizationId: other.organizationId,
+          campaignId: other.id,
           productId: other.id,
           personKey: urlOf(id),
           personId: id === "shared" ? id : null,

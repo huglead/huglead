@@ -3,6 +3,7 @@ import { createRoute } from "@hono/zod-openapi";
 import { repositories } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema, KeywordsWithoutRoomResponseSchema } from "@huglead/shared/dtos";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { keywordsWithoutRoom } from "../engine/profile/keyword-room.js";
 import { targetingSessionStart } from "../engine/targeting/targeting-claims.js";
 import { requireUser } from "../lib/context.js";
@@ -42,12 +43,12 @@ export const organizationProductKeywordsWithoutRoomHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   await requirePaidOrganizationActionOf("readProduct", organizationId, requireUser(c).id);
-  const product = await repositories.product.findByOrganizationId(organizationId);
+  const product = await findFirstCampaignProduct(organizationId);
   const isKnown = product?.status === "ready" && (await targetingSessionStart(product.id)) === null;
   const data = isKnown
     ? await keywordsWithoutRoom(
         product,
-        await repositories.productQuery.listByProductId(product.id),
+        await repositories.productQuery.listByCampaignId(product.campaignId),
       )
     : [];
 

@@ -6,6 +6,7 @@ import {
 } from "@huglead/shared/dtos";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProduct } from "../helpers/campaign-product.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, written } from "../helpers/engine-leads.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
@@ -48,16 +49,14 @@ let organization: OrganizationRoster;
 let product: Subscriber;
 
 async function seedProduct({ organizationId }: OrganizationRoster): Promise<Subscriber> {
-  return prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }
 

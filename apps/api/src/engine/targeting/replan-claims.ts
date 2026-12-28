@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { claimPlaces } from "../../lib/claim-places.js";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
@@ -17,17 +17,17 @@ function owedCustomerKey(productId: string): string {
   return `engine:owed-customer:${productId}`;
 }
 
-function plannedForKey({ id }: Product): string {
+function plannedForKey({ id }: CampaignProduct): string {
   return `engine:planned-for:${id}`;
 }
 
-async function rememberPlannedFor(product: Product): Promise<void> {
+async function rememberPlannedFor(product: CampaignProduct): Promise<void> {
   await claimOnce(plannedForKey(product), missedForMs, planInputsHash(product));
 }
 
 export async function startReplanSession(
   { changedAt, productId }: ReplanMessage,
-  before: Product,
+  before: CampaignProduct,
 ): Promise<boolean> {
   if (!(await claimOnce(sessionKey(productId), expiresMs, changedAt))) {
     return false;
@@ -64,11 +64,11 @@ export async function takeReplanPlace({ changedAt, productId }: ReplanMessage): 
   return places !== null;
 }
 
-export async function isPlannedFor(product: Product): Promise<boolean> {
+export async function isPlannedFor(product: CampaignProduct): Promise<boolean> {
   return (await readClaim(plannedForKey(product))) === planInputsHash(product);
 }
 
-export async function markPlannedFor(product: Product): Promise<void> {
+export async function markPlannedFor(product: CampaignProduct): Promise<void> {
   await releaseClaim(plannedForKey(product));
   await rememberPlannedFor(product);
 }

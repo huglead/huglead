@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
+import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
@@ -30,6 +31,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
   return {
     account: new AccountRepository(client),
     billingAddress: new BillingAddressRepository(client),
+    campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
@@ -59,6 +61,14 @@ export function createRepositories(client: Prisma.TransactionClient) {
 
 export { AccountRepository } from "./account.repository.js";
 export { BillingAddressRepository, type BillingAddress } from "./billing-address.repository.js";
+export {
+  CampaignRepository,
+  productOfCampaign,
+  type Campaign,
+  type CampaignProduct,
+  type CampaignSettings,
+  type CampaignUpdate,
+} from "./campaign.repository.js";
 export {
   CompanyRepository,
   type BrandCheck,

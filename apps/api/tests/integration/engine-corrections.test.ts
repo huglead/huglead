@@ -1,7 +1,11 @@
-import { prisma, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import {
+  findCampaignProduct,
+  findFirstCampaignProduct,
+} from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import type { QueryDescription } from "../../src/engine/fingerprint.js";
 import { competitorSearches, liveOf } from "../../src/engine/profile/searches.js";
@@ -11,6 +15,7 @@ import { getProductTool } from "../../src/engine/tools/get-product.tool.js";
 import { updateProductTool } from "../../src/engine/tools/update-product.tool.js";
 import { updateTrackingTool } from "../../src/engine/tools/update-tracking.tool.js";
 import { reportError } from "../../src/lib/error-reporting.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   answerBrands,
@@ -23,7 +28,7 @@ import {
 import { resetEngine, seedOrganization, seedSubscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 
-type Competitor = Product["competitors"][number];
+type Competitor = CampaignProduct["competitors"][number];
 
 vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -43,7 +48,7 @@ const WatchingSchema = z.object({
 });
 
 let organization: ToolOrganization;
-let product: Product;
+let product: CampaignProduct;
 
 function competitor(
   name: string,
@@ -63,27 +68,25 @@ function companyPage(name: string): string {
   return `https://linkedin.com/company/${name.toLowerCase()}`;
 }
 
-async function seedProduct(): Promise<Product> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId: organization.organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      offer: "Reminds late payers",
-      icp: "Owners of small design studios",
-      voice: "Warm and direct",
-      competitors: [],
-      painPoints: ["clients pay late", "chasing is awkward"],
-      exclusions: ["agencies"],
-      status: "ready",
-    },
+async function seedProduct(): Promise<CampaignProduct> {
+  const { id } = await createProduct({
+    organizationId: organization.organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    offer: "Reminds late payers",
+    icp: "Owners of small design studios",
+    voice: "Warm and direct",
+    competitors: [],
+    painPoints: ["clients pay late", "chasing is awkward"],
+    exclusions: ["agencies"],
+    status: "ready",
   });
 
   return storedProduct(id);
 }
 
-async function storedProduct(id = product.id): Promise<Product> {
-  const stored = await repositories.product.findById(id);
+async function storedProduct(id = product.id): Promise<CampaignProduct> {
+  const stored = await findCampaignProduct(id);
 
   if (stored === null) {
     throw new Error("The product is gone");
@@ -99,7 +102,7 @@ async function watch(...searches: QueryDescription[]): Promise<void> {
 }
 
 async function watchCompetitors(...competitors: Competitor[]): Promise<void> {
-  product = await repositories.product.update(product.id, { competitors });
+  product = await changeProduct(product.id, { competitors });
 
   for (const search of competitors.flatMap(competitorSearches)) {
     await watch(search);
@@ -107,7 +110,7 @@ async function watchCompetitors(...competitors: Competitor[]): Promise<void> {
 }
 
 async function liveFingerprints(): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.id);
   return liveOf(subscriptions)
     .map(({ query }) => query.fingerprint)
     .toSorted();
@@ -187,7 +190,8 @@ describe("update_product on D1 (integration)", () => {
     };
     await expect(storedProduct()).resolves.toEqual({
       ...changed,
-      version: product.version + 1,
+      rows: expect.anything(),
+      version: product.version + 2,
       updatedAt: expect.any(Date),
     });
     await expect(getProductTool.call(organization, {})).resolves.toEqual({
@@ -243,7 +247,7 @@ describe("update_product on D1 (integration)", () => {
   it("counts the searches of the keywords it replaces as room", async () => {
     const stories = Array.from({ length: 5 }, (_, index) => `studio story ${String(index)}`);
     const olds = Array.from({ length: 5 }, (_, index) => `old keyword ${String(index)}`);
-    await prisma.product.update({ where: { id: product.id }, data: { keywords: olds } });
+    await changeProduct(product.id, { keywords: olds });
     await watch(...[...stories, ...olds].map((phrase) => phraseOn("linkedin", phrase)));
 
     const answer = await updateProductTool.call(organization, {
@@ -259,10 +263,7 @@ describe("update_product on D1 (integration)", () => {
   });
 
   it("checks the hidden leads again when the exclusions of a product with targets change", async () => {
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { exclusions: ["orbit"], targetIndustries: ["Software"] },
-    });
+    await changeProduct(product.id, { exclusions: ["orbit"], targetIndustries: ["Software"] });
     sentJobs.length = 0;
 
     await updateProductTool.call(organization, { exclusions: ["orbit"], voice: "Calm" });
@@ -293,11 +294,11 @@ describe("update_product on D1 (integration)", () => {
       personalLinkedinUrl: null,
       personalXHandle: "ada",
       confirmed: ["companyXHandle", "personalXHandle"],
-    } satisfies Product["ownAccounts"];
+    } satisfies CampaignProduct["ownAccounts"];
     const SYNC = { type: "accounts.sync" };
 
     beforeEach(async () => {
-      product = await repositories.product.update(product.id, { ownAccounts: FOUND });
+      product = await changeProduct(product.id, { ownAccounts: FOUND });
       sentJobs.length = 0;
     });
 
@@ -451,9 +452,7 @@ describe("both update tools on D1 (integration)", () => {
       expect(refusals[1]).toEqual(refusals[0]);
     }
 
-    await expect(
-      repositories.product.findByOrganizationId(organization.organizationId),
-    ).resolves.toEqual(product);
+    await expect(findFirstCampaignProduct(organization.organizationId)).resolves.toEqual(product);
     await expect(prisma.productQuery.count()).resolves.toBe(0);
   });
 });
@@ -604,10 +603,7 @@ describe("update_tracking phrases on D1 (integration)", () => {
         phraseOn("linkedin", `studio story ${String(index)}`),
       ),
     );
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { keywords: ["late invoices"] },
-    });
+    await changeProduct(product.id, { keywords: ["late invoices"] });
     const removeAndDeliver = async (phrase: string) => {
       sentJobs.length = 0;
       await updateTracking({ remove_phrases: [phrase] });
@@ -793,10 +789,10 @@ describe("update_tracking competitors on D1 (integration)", () => {
       competitor("Rival", companyPage("Rival"), "rival"),
       competitor("Twin", null),
     );
-    const [rival] = await repositories.productQuery.listByProductId(product.id);
+    const [rival] = await repositories.productQuery.listByCampaignId(product.id);
     await repositories.productQuery.drop({
       now: new Date(),
-      productId: product.id,
+      campaignId: product.id,
       queryId: rival?.queryId ?? "",
     });
     const lookups = answerBrands({

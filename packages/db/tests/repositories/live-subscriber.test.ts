@@ -71,6 +71,7 @@ describe("a live subscriber on D1", () => {
         for (const queryId of [id, "shared"]) {
           await d1.client.productQuery.create({
             data: {
+              campaignId: id,
               organizationId: id,
               productId: id,
               queryId,

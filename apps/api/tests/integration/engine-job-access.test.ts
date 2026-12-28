@@ -1,4 +1,10 @@
-import { BuyingEvent, prisma, repositories, type Product, type SignalQuery } from "@huglead/db";
+import {
+  BuyingEvent,
+  prisma,
+  repositories,
+  type CampaignProduct,
+  type SignalQuery,
+} from "@huglead/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
@@ -47,7 +53,7 @@ const PAID: Ran = {
 };
 const NOTHING: Ran = { "digest.send": "paid", "targeting.settle": "paid" };
 
-function paidSearch(product: Product, type: SignalQuery["spec"]["type"]): SubscribeInput {
+function paidSearch(product: CampaignProduct, type: SignalQuery["spec"]["type"]): SubscribeInput {
   const { id: productId } = product;
 
   if (type === "own_mentions") {
@@ -107,7 +113,7 @@ async function deliverEach(messages: readonly EngineMessage[]): Promise<Ran> {
   return ran;
 }
 
-async function jobsOf(product: Product): Promise<EngineMessage[]> {
+async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]> {
   const { id: productId, organizationId } = product;
   const { query } = await subscribeProduct(phraseQuery(product, `rival ${productId}`), new Date());
   const { id: leadId } = await seedLead(product, { grade: { queryId: query.id } });
@@ -154,7 +160,7 @@ afterAll(async () => {
 });
 
 describe("the gate in front of every engine job, on D1 (integration)", () => {
-  it.each<[string, () => Promise<Product>, Ran]>([
+  it.each<[string, () => Promise<CampaignProduct>, Ran]>([
     [
       "everything for an organization that pays",
       async () => {
@@ -334,6 +340,7 @@ describe("the gate in front of every engine job, on D1 (integration)", () => {
     await prisma.signalGrade.create({
       data: {
         organizationId: product.organizationId,
+        campaignId: product.id,
         productId: product.id,
         queryId: query.id,
         queuedAt: new Date(),

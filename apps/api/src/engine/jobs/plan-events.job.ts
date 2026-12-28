@@ -1,6 +1,6 @@
 import {
   type BuyingEvent,
-  type Product,
+  type CampaignProduct,
   type ProductQueryWithQuery,
   repositories,
 } from "@huglead/db";
@@ -20,7 +20,7 @@ import { CLAIMED_DELAY_SECONDS, runClaimed } from "./run-claimed.js";
 interface TrackedProduct {
   live: ProductQueryWithQuery[];
   missing: BuyingEvent[];
-  product: Product;
+  product: CampaignProduct;
 }
 
 type PlanMessage = EngineMessageOf<"events.plan">;
@@ -32,7 +32,7 @@ async function findTracked({ events, productId }: PlanMessage): Promise<TrackedP
     return null;
   }
 
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(product.campaignId));
   const missing = missingEvents(product, live).filter((event) => events?.includes(event) ?? true);
   return { live, missing, product };
 }
@@ -54,35 +54,37 @@ async function planOrReportMissingKey({
 }
 
 async function planAgainIfOutdated(
-  planned: Product,
+  planned: CampaignProduct,
   queryIds: readonly string[],
   message: PlanMessage,
 ): Promise<void> {
-  const { productId } = message;
-  const product = await findSettledProduct(productId);
+  const product = await findSettledProduct(message.productId);
 
   if (product === null || haveSameTargets(product, planned)) {
     return;
   }
 
+  const { campaignId } = product;
+
   for (const queryId of queryIds) {
-    await repositories.productQuery.drop({ now: new Date(), productId, queryId });
+    await repositories.productQuery.drop({ campaignId, now: new Date(), queryId });
   }
 
   await enqueue(message, { delaySeconds: CLAIMED_DELAY_SECONDS });
 }
 
 async function matchSearches(message: PlanMessage, sources: SignalSources): Promise<void> {
-  const { productId } = message;
   const tracked = await findTracked(message);
 
   if (tracked === null) {
     return;
   }
 
+  const { campaignId } = tracked.product;
+
   for (const { query, queryId } of tracked.live) {
     if (!isSearchWanted(tracked.product, query)) {
-      await repositories.productQuery.drop({ now: new Date(), productId, queryId });
+      await repositories.productQuery.drop({ campaignId, now: new Date(), queryId });
     }
   }
 

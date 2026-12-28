@@ -71,7 +71,7 @@ async function findLead(product: Subscriber, queryId: string, now: Date): Promis
     graded: 1,
     leads: 1,
     now,
-    productId: product.id,
+    campaignId: product.id,
     queryId,
   });
 }
@@ -90,7 +90,7 @@ function phrasesOf(subscriptions: readonly ProductQueryWithQuery[]): string[] {
 }
 
 async function watched({ id }: Subscriber): Promise<string[]> {
-  return phrasesOf(await repositories.productQuery.listByProductId(id));
+  return phrasesOf(await repositories.productQuery.listByCampaignId(id));
 }
 
 function plannedProducts(plan: ReturnType<typeof plannerOf>): string[] {
@@ -121,7 +121,7 @@ describe("replacing dead searches on D1 (integration)", () => {
     await watch(other, "orbit shared", day(1));
     await findLead(founder, await watch(founder, "orbit lead"), day(0, 1));
     const gone = await watch(founder, "orbit gone");
-    await repositories.productQuery.drop({ now: day(2), productId: founder.id, queryId: gone });
+    await repositories.productQuery.drop({ now: day(2), campaignId: founder.id, queryId: gone });
     const plan = plannerOf("orbit first", "orbit second");
 
     await replaceAt(day(7, -1), plan);

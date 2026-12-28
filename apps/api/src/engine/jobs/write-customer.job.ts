@@ -1,5 +1,6 @@
 import { settledValue } from "@huglead/async-utils";
-import { type Product, repositories } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
+import { saveCampaignProgress, updateCampaignProduct } from "../campaign-product.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import {
@@ -12,7 +13,7 @@ import { areTargetsWritten, writeTargets, writeWords } from "../profile/write-cu
 import { writeProfile } from "../profile/write-profile.js";
 import { withSecondTry } from "../vendor-error.js";
 
-async function describeFirst(product: Product): Promise<Partial<ProfileChanges> | null> {
+async function describeFirst(product: CampaignProduct): Promise<Partial<ProfileChanges> | null> {
   if (product.offer !== "" && product.icp !== "") {
     return {};
   }
@@ -25,7 +26,7 @@ async function describeFirst(product: Product): Promise<Partial<ProfileChanges> 
     const isRenewal = product.keywordSuggestions.length > 0;
     const goesOn = await (isRenewal
       ? isStillCurrent(product)
-      : repositories.product.saveProgress(product, changes));
+      : saveCampaignProgress(product, changes));
 
     return goesOn ? changes : null;
   }
@@ -37,13 +38,13 @@ async function describeFirst(product: Product): Promise<Partial<ProfileChanges> 
   return null;
 }
 
-async function storeTargets(product: Product): Promise<void> {
+async function storeTargets(product: CampaignProduct): Promise<void> {
   if (!areTargetsWritten(product)) {
-    await repositories.product.saveProgress(product, await writeTargets(product));
+    await saveCampaignProgress(product, await writeTargets(product));
   }
 }
 
-async function writeCustomer(found: Product): Promise<void> {
+async function writeCustomer(found: CampaignProduct): Promise<void> {
   const changes = await describeFirst(found);
 
   if (changes === null) {
@@ -54,7 +55,7 @@ async function writeCustomer(found: Product): Promise<void> {
   const [targets, words] = await Promise.allSettled([storeTargets(product), writeWords(product)]);
   settledValue(targets);
 
-  await repositories.product.updateIfUnchanged(product, {
+  await updateCampaignProduct(product, {
     ...changes,
     ...settledValue(words),
     status: "ready",
@@ -74,7 +75,7 @@ export async function writeCustomerJob({
   try {
     await writeCustomer(found);
   } catch (err) {
-    await repositories.product.updateIfUnchanged(found, { status: "ready" });
+    await updateCampaignProduct(found, { status: "ready" });
 
     if (!isMissingKey(err)) {
       throw err;

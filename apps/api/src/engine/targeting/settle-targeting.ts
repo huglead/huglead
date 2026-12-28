@@ -1,5 +1,6 @@
-import { type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { findCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue, enqueueTogether } from "../enqueue.js";
 import { runClaimed } from "../jobs/run-claimed.js";
@@ -23,7 +24,7 @@ type SettleMessage = EngineMessageOf<"targeting.settle">;
 
 const QUIET_SECONDS = engineConstants.targetingChanges.quietMs / time.ONE_SECOND;
 
-async function sendSettle(product: Product, startedAt: string): Promise<void> {
+async function sendSettle(product: CampaignProduct, startedAt: string): Promise<void> {
   await enqueue(
     {
       type: "targeting.settle",
@@ -35,12 +36,12 @@ async function sendSettle(product: Product, startedAt: string): Promise<void> {
   );
 }
 
-export async function rememberFollowed(product: Product): Promise<boolean> {
+export async function rememberFollowed(product: CampaignProduct): Promise<boolean> {
   const id = new Date().toISOString();
   return rememberFirstApplied(product.id, { id, targeting: targetingOf(product), work: [] });
 }
 
-export async function startWaiting(product: Product): Promise<void> {
+export async function startWaiting(product: CampaignProduct): Promise<void> {
   const { id: productId } = product;
   const startedAt = new Date().toISOString();
 
@@ -61,7 +62,7 @@ export async function startWaiting(product: Product): Promise<void> {
   }
 }
 
-export async function queueSetupChanges(product: Product): Promise<string | null> {
+export async function queueSetupChanges(product: CampaignProduct): Promise<string | null> {
   if (await rememberFollowed(product)) {
     return null;
   }
@@ -84,7 +85,7 @@ async function settle({ before, productId, startedAt }: SettleMessage): Promise<
     await sendWork(productId, last);
   }
 
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId);
 
   if (product === null || (await targetingSessionStart(productId)) !== null) {
     return;
@@ -92,7 +93,7 @@ async function settle({ before, productId, startedAt }: SettleMessage): Promise<
 
   const id = new Date().toISOString();
   const after = targetingOf(product);
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(product.campaignId));
   const work = workFor({
     after,
     before: last?.targeting ?? before,
@@ -133,8 +134,8 @@ export async function settleWaitingChanges(
   );
 }
 
-export async function findSettledProduct(productId: string): Promise<Product | null> {
-  const product = await repositories.product.findById(productId);
+export async function findSettledProduct(productId: string): Promise<CampaignProduct | null> {
+  const product = await findCampaignProduct(productId);
 
   if (product === null || (await targetingSessionStart(productId)) === null) {
     return product;

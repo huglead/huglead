@@ -10,6 +10,7 @@ import type { SaveMessageStyleBodySchema } from "@huglead/shared/validators";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as z from "zod";
+import { createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
@@ -54,16 +55,14 @@ let product: Awaited<ReturnType<typeof seedProduct>>;
 let writerCalls: ReturnType<typeof serveWriter>;
 
 async function seedProduct({ organizationId }: { organizationId: string }) {
-  const seeded = await prisma.product.create({
-    data: {
-      organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const seeded = await createProduct({
+    organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
   await seedTemplates(seeded);
 

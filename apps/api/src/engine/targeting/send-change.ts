@@ -1,5 +1,6 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, isOnboarding, type Product } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { updateCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import type { EngineMessageOf, Targeting } from "../messages.js";
@@ -19,11 +20,11 @@ type ReplanMessage = EngineMessageOf<"searches.replan">;
 
 const REPLAN_DELAY_SECONDS = engineConstants.searchReplans.sessionMs / time.ONE_SECOND;
 
-function hasSameCustomer(before: Product, after: Product): boolean {
+function hasSameCustomer(before: CampaignProduct, after: CampaignProduct): boolean {
   return before.offer === after.offer && before.icp === after.icp;
 }
 
-function replanOf(before: Product, after: Product): ReplanMessage | null {
+function replanOf(before: CampaignProduct, after: CampaignProduct): ReplanMessage | null {
   const { id: productId, status, updatedAt } = after;
 
   return status === "ready" && isPlanOutdated(before, after)
@@ -33,8 +34,8 @@ function replanOf(before: Product, after: Product): ReplanMessage | null {
 
 async function claimReplan(
   message: ReplanMessage,
-  before: Product,
-  after: Product,
+  before: CampaignProduct,
+  after: CampaignProduct,
 ): Promise<boolean> {
   const { changedAt, productId } = message;
 
@@ -65,43 +66,50 @@ async function giveUpReplan(
   );
 }
 
-async function takeBack(before: Product, after: Product): Promise<void> {
-  const {
-    competitors,
-    description,
-    exclusions,
-    icp,
-    keywords,
-    offer,
-    painPoints,
-    status,
-    targetCompanySizes,
-    targetCompanyTypes,
-    targetIndustries,
-    targetLocations,
-    targetTitles,
-    trackedEvents,
-  } = before;
+type ChangeMarks = Pick<Product, "updatedAt" | "version">;
 
-  await repositories.product.updateIfUnchanged(after, {
-    competitors,
-    description,
+function isUnchanged(before: ChangeMarks, after: ChangeMarks): boolean {
+  return (
+    before.version === after.version && before.updatedAt.getTime() === after.updatedAt.getTime()
+  );
+}
+
+async function takeBack(before: CampaignProduct, after: CampaignProduct): Promise<void> {
+  const { campaign, product } = before.rows;
+  const { competitors, description, offer, painPoints, status } = product;
+  const {
     exclusions,
     icp,
     keywords,
-    offer,
-    painPoints,
-    status,
     targetCompanySizes,
     targetCompanyTypes,
     targetIndustries,
     targetLocations,
     targetTitles,
     trackedEvents,
+  } = campaign;
+
+  await updateCampaignProduct(after, {
+    ...(isUnchanged(product, after.rows.product)
+      ? {}
+      : { competitors, description, offer, painPoints, status }),
+    ...(isUnchanged(campaign, after.rows.campaign)
+      ? {}
+      : {
+          exclusions,
+          icp,
+          keywords,
+          targetCompanySizes,
+          targetCompanyTypes,
+          targetIndustries,
+          targetLocations,
+          targetTitles,
+          trackedEvents,
+        }),
   });
 }
 
-async function sendReplan(before: Product, after: Product): Promise<void> {
+async function sendReplan(before: CampaignProduct, after: CampaignProduct): Promise<void> {
   const replan = replanOf(before, after);
 
   if (replan === null) {
@@ -120,13 +128,16 @@ async function sendReplan(before: Product, after: Product): Promise<void> {
   }
 }
 
-async function waitIfChanged(before: Product, after: Targeting): Promise<void> {
+async function waitIfChanged(before: CampaignProduct, after: Targeting): Promise<void> {
   if (startsWork(before, after)) {
     await startWaiting(before);
   }
 }
 
-export async function startWaitingKeywords({ id: productId, keywords }: Product): Promise<void> {
+export async function startWaitingKeywords({
+  id: productId,
+  keywords,
+}: CampaignProduct): Promise<void> {
   if (keywords.length === 0) {
     return;
   }
@@ -149,7 +160,7 @@ export async function startWaitingKeywords({ id: productId, keywords }: Product)
 }
 
 export async function holdTargetingChange(
-  product: Product,
+  product: CampaignProduct,
   changes: Partial<Targeting>,
 ): Promise<void> {
   if (!isOnboarding(product)) {
@@ -157,7 +168,10 @@ export async function holdTargetingChange(
   }
 }
 
-export async function sendTargetingChange(before: Product, after: Product): Promise<void> {
+export async function sendTargetingChange(
+  before: CampaignProduct,
+  after: CampaignProduct,
+): Promise<void> {
   if (isOnboarding(before)) {
     return;
   }

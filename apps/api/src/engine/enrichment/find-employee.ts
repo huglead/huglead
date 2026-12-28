@@ -1,4 +1,5 @@
 import { type LeadWithContext, repositories } from "@huglead/db";
+import { findCampaignProduct } from "../campaign-product.js";
 import { textTerms } from "../fingerprint.js";
 import { profileHash, removedProfilesOf } from "../person.js";
 import type { RecordUsage } from "../usage.js";
@@ -56,7 +57,7 @@ export async function findEmployee(
 ): Promise<string | null> {
   const results = await searchEmployees(companyDomain, recordUsage);
   const employees = await listReachable(results, contactRejected);
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId);
   const best = product === null ? undefined : bestEmployee(employees, product.icp);
 
   if (best === undefined) {

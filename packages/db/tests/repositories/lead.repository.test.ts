@@ -31,7 +31,7 @@ const d1 = useScratchPrisma();
 const PROPERTY_TIMEOUT_MS = 60_000;
 
 const ADA = "https://forum.example/user/ada";
-const OWNER = { organizationId: "t_1", productId: "p_1" };
+const OWNER = { campaignId: "p_1", organizationId: "t_1", productId: "p_1" };
 const LONG_AGO = new Date("2026-01-01T00:00:00.000Z");
 const FOUND = {
   ...OWNER,
@@ -133,6 +133,7 @@ describe("LeadRepository.upsertForPerson on D1", () => {
     ]);
     const elsewhere = await leads().upsertForPerson({
       ...FOUND,
+      campaignId: "p_2",
       organizationId: "t_2",
       productId: "p_2",
     });
@@ -145,6 +146,20 @@ describe("LeadRepository.upsertForPerson on D1", () => {
       lead: { status: "new", messages: {}, personId: null, topScore: 90, topSignalId: "s_2" },
     });
     await expect(d1.client.lead.count({ where: { productId: "p_1" } })).resolves.toBe(1);
+  });
+
+  it("stores the campaign that found the lead, and reads one stored without it as of the first", async () => {
+    await d1.client.campaign.create({
+      data: { id: "c_2", name: "Second", organizationId: "t_1", productId: "p_1" },
+    });
+    await seedOwnLead("l_before", { campaignId: null });
+
+    const { lead } = await leads().upsertForPerson({ ...FOUND, campaignId: "c_2" });
+    const again = await leads().upsertForPerson({ ...FOUND, topScore: 90 });
+
+    expect(lead).toMatchObject({ campaignId: "c_2", productId: "p_1" });
+    expect(again).toMatchObject({ created: false, lead: { id: lead.id, campaignId: "c_2" } });
+    await expect(leads().findById("l_before")).resolves.toMatchObject({ campaignId: "p_1" });
   });
 
   it("raises the score of a lead already worked on without touching the work or the signal behind it", async () => {
@@ -898,7 +913,7 @@ describe("LeadRepository reads on D1", () => {
 });
 
 describe("LeadRepository.listPage on D1", () => {
-  const NEIGHBOR = { organizationId: "t_2", productId: "p_2" };
+  const NEIGHBOR = { campaignId: "p_2", organizationId: "t_2", productId: "p_2" };
   const LEADS_EACH = 18;
   const WORDS = ["ada", "50% off", "a_b", "o'neil", "ugur", "\u{1f525} bakery"];
   const KINDS = [

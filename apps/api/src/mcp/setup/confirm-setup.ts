@@ -1,4 +1,4 @@
-import type { OrganizationWithViewerAccess, Product } from "@huglead/db";
+import type { CampaignProduct, OrganizationWithViewerAccess } from "@huglead/db";
 import type { OnboardingStep } from "@huglead/shared/constants";
 import { confirmSetupInput } from "../../engine/tools/confirm-setup.tool.js";
 import type { ToolResult } from "../../engine/tools/define-tool.js";
@@ -27,7 +27,7 @@ const NO_PREVIEW = "Huglead can't show leads before payment right now, so nothin
 interface Confirmed {
   caller: McpCaller;
   organization: OrganizationWithViewerAccess;
-  product: Product;
+  product: CampaignProduct;
 }
 
 interface Fallback {

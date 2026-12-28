@@ -1,4 +1,5 @@
 import { type ProductAccess, repositories } from "@huglead/db";
+import { findCampaignProduct } from "./campaign-product.js";
 import type { EngineMessage } from "./messages.js";
 import { previewConstants, searchingPreviewEndsAfter } from "./preview/constants.js";
 import { inUnpaidRun, type UnpaidRun } from "./preview/unpaid-run.js";
@@ -124,7 +125,7 @@ export async function dropJob(message: EngineMessage, now: Date = new Date()): P
   }
 
   if (message.type === "accounts.sync") {
-    const product = await repositories.product.findById(message.productId);
+    const product = await findCampaignProduct(message.productId);
     await (product === null ? undefined : dropRemovedAccounts(product));
   }
 

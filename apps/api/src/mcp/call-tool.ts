@@ -1,11 +1,8 @@
-import {
-  repositories,
-  type OrganizationRole,
-  type OrganizationWithViewerAccess,
-} from "@huglead/db";
+import type { OrganizationRole, OrganizationWithViewerAccess } from "@huglead/db";
 import { httpStatus, routes } from "@huglead/shared/constants";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { ToolError, type Tool, type ToolResult } from "../engine/tools/define-tool.js";
 import { env } from "../env.js";
 import { reportError } from "../lib/error-reporting.js";
@@ -78,7 +75,7 @@ async function runFor(run: ToolRun): Promise<ToolResult> {
     return runWithPlan(run);
   }
 
-  const product = await repositories.product.findByOrganizationId(organization.id);
+  const product = await findFirstCampaignProduct(organization.id);
 
   if (!isOpenForSetup(organization, product)) {
     return checkoutAnswer(run);

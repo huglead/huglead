@@ -1,6 +1,6 @@
 import {
+  type CampaignProduct,
   isOnboarding,
-  type Product,
   type ProductQueryWithQuery,
   repositories,
   type UnpaidRunKind,
@@ -8,6 +8,7 @@ import {
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { isBalanceRefusal } from "../balance-refusal.js";
+import { updateCampaignProduct } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import type { EngineMessageOf } from "../messages.js";
 import { hasTimeToSearch, previewConstants } from "../preview/constants.js";
@@ -42,12 +43,12 @@ import { VendorError } from "../vendor-error.js";
 
 type BuildMessage = EngineMessageOf<"profile.build">;
 
-function mayStartSearches({ previewEndsAt }: Product): boolean {
+function mayStartSearches({ previewEndsAt }: CampaignProduct): boolean {
   return currentUnpaidRun() === undefined || hasTimeToSearch(previewEndsAt, new Date());
 }
 
 function currentSearchesOf(
-  { competitors }: Product,
+  { competitors }: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
 ): ProductQueryWithQuery[] {
   const named = new Set(competitors.map(competitorKey));
@@ -59,7 +60,7 @@ function currentSearchesOf(
 }
 
 function mixOf(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
   isPreview: boolean,
 ): SearchMix {
@@ -80,12 +81,12 @@ function mixOf(
 }
 
 async function startSearches(
-  product: Product,
+  product: CampaignProduct,
   sources: SignalSources,
   isPreview: boolean,
 ): Promise<void> {
-  const { id: productId } = product;
-  const before = await repositories.productQuery.listByProductId(productId);
+  const { campaignId, id: productId } = product;
+  const before = await repositories.productQuery.listByCampaignId(campaignId);
 
   await Promise.all(
     liveOf(currentSearchesOf(product, before)).map(({ queryId }) =>
@@ -112,7 +113,7 @@ async function startSearches(
   }
 
   for (const { queryId } of replaced) {
-    await repositories.productQuery.drop({ now: new Date(), productId, queryId });
+    await repositories.productQuery.drop({ campaignId, now: new Date(), queryId });
   }
 
   for (const search of planned) {
@@ -120,13 +121,15 @@ async function startSearches(
   }
 }
 
-async function queueSecondRound(product: Product): Promise<void> {
-  const { id: productId, updatedAt } = product;
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+async function queueSecondRound(product: CampaignProduct): Promise<void> {
+  const { campaignId, id: productId, rows } = product;
+  const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
   const queryIds = live
     .filter(
       ({ createdAt, query }) =>
-        createdAt >= updatedAt && isBuyerSearch(query) && !isChosenKeyword(product, query),
+        createdAt >= rows.product.updatedAt &&
+        isBuyerSearch(query) &&
+        !isChosenKeyword(product, query),
     )
     .map(({ queryId }) => queryId);
 
@@ -155,7 +158,7 @@ async function sendPreviewLeads(productId: string): Promise<void> {
 }
 
 async function finishPaidBuild(
-  described: Product,
+  described: CampaignProduct,
   hadCompetitors: boolean,
   sources: SignalSources,
 ): Promise<void> {
@@ -179,12 +182,12 @@ async function finishPaidBuild(
   await queueSecondRound(product);
 
   if (isOnboarding(product)) {
-    await sendMissedChanges(product, product.updatedAt);
+    await sendMissedChanges(product, product.rows.product.updatedAt);
   }
 
   const queuedAt = isOnboarding(product) ? await queueSetupChanges(product) : null;
 
-  await repositories.product.updateIfUnchanged(product, {
+  await updateCampaignProduct(product, {
     status: "ready",
     onboardingStep: null,
     previewEndsAt: null,
@@ -204,7 +207,7 @@ async function finishPaidBuild(
 }
 
 async function finishUnpaidBuild(
-  product: Product,
+  product: CampaignProduct,
   kind: UnpaidRunKind,
   sources: SignalSources,
 ): Promise<void> {
@@ -212,7 +215,7 @@ async function finishUnpaidBuild(
     await startSearches(product, sources, true);
   }
 
-  await repositories.product.updateIfUnchanged(product, { status: "ready" });
+  await updateCampaignProduct(product, { status: "ready" });
 }
 
 async function resumeIfPaid(productId: string): Promise<boolean> {
@@ -238,7 +241,7 @@ async function stopBuild({ productId, startedAt }: BuildMessage): Promise<void> 
   const product = await findBuilding(productId, startedAt);
 
   if (product !== null) {
-    await repositories.product.updateIfUnchanged(product, {
+    await updateCampaignProduct(product, {
       status: product.offer === "" && product.description === null ? "needs_description" : "ready",
     });
   }
@@ -259,7 +262,7 @@ async function recordFailedSetup({ productId, startedAt }: BuildMessage, err: un
 }
 
 async function build(
-  found: Product,
+  found: CampaignProduct,
   startedAt: string | undefined,
   sources: SignalSources,
 ): Promise<void> {

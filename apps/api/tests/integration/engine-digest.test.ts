@@ -109,6 +109,7 @@ async function seedLead(
       : await prisma.signal.create({ data: { ...newSignal(key), source: "reddit", ...signal } });
   const lead = await prisma.lead.create({
     data: {
+      campaignId: productId,
       productId,
       organizationId,
       personKey: key,
@@ -132,6 +133,7 @@ async function seedLead(
   if (topSignal !== null) {
     await prisma.signalGrade.create({
       data: {
+        campaignId: productId,
         productId,
         organizationId,
         signalId: topSignal.id,

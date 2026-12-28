@@ -6,11 +6,11 @@ import type {
   Person,
   Prisma,
   PrismaClient,
-  Product,
   Signal,
   SignalQuery,
   User,
 } from "@prisma/client";
+import { columnsOfCampaign } from "../../src/repositories/product.repository.js";
 
 type SeedRow<Input, Key extends keyof Input> = Partial<Input> & Required<Pick<Input, Key>>;
 
@@ -94,8 +94,9 @@ export async function seedProduct(
   id: string,
   organizationId: string,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<Prisma.ProductGetPayload<{ omit: typeof columnsOfCampaign }>> {
   return client.product.create({
+    omit: columnsOfCampaign,
     data: {
       id,
       organizationId,
@@ -165,6 +166,14 @@ export async function seedLead(
   data: Partial<Prisma.LeadUncheckedCreateInput> = {},
 ): Promise<Lead> {
   return client.lead.create({
-    data: { id, personKey: `reddit:${id}`, topScore: 80, messages: {}, ...owner, ...data },
+    data: {
+      id,
+      campaignId: owner.productId,
+      personKey: `reddit:${id}`,
+      topScore: 80,
+      messages: {},
+      ...owner,
+      ...data,
+    },
   });
 }

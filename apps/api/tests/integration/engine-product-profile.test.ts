@@ -1,9 +1,11 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { defaultTrackedEvents, httpStatus, routes, time } from "@huglead/shared/constants";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { saveCampaignProgress } from "../../src/engine/campaign-product.js";
 import type { ToolOrganization } from "../../src/engine/tools/define-tool.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -71,18 +73,16 @@ async function storedProduct() {
 }
 
 async function seedProduct(
-  columns: Partial<Pick<Product, "description" | "name" | "url">> = {},
+  columns: Partial<Pick<CampaignProduct, "description" | "name" | "url">> = {},
 ): Promise<string> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId: organization.organizationId,
-      url: null,
-      name: "Acme",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ...columns,
-    },
+  const { id } = await createProduct({
+    organizationId: organization.organizationId,
+    url: null,
+    name: "Acme",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ...columns,
   });
 
   return id;
@@ -409,7 +409,7 @@ describe("set_product on D1 (integration)", () => {
     async ({ age, description, status }) => {
       const id = await seedProduct({ name: "Studio Ledger" });
       const typed = { offer: "Keeps the books of small studios", icp: "Small studios" };
-      await repositories.product.update(id, typed);
+      await changeProduct(id, typed);
       await changeProducts(organization, { status, updatedAt: minutesAgo(age) });
 
       await expect(
@@ -822,7 +822,7 @@ describe("building a profile on D1 (integration)", () => {
     answerModel(acmeProfile);
     await setProduct();
     const typed = { name: "Studio Ledger", offer: "Keeps the books of small studios" };
-    await repositories.product.saveProgress(await storedProduct(), typed);
+    await saveCampaignProgress(await storedProduct(), typed);
 
     await expect(deliverBuildJobs()).resolves.toEqual(["acknowledged"]);
 
@@ -844,7 +844,7 @@ describe("building a profile on D1 (integration)", () => {
     answerModel({ ...acmeProfile, competitors: [] });
     await setProduct();
     const { id } = await storedProduct();
-    await repositories.product.update(id, {
+    await changeProduct(id, {
       offer: "Earlier offer",
       icp: "Earlier customer",
       voice: "Earlier voice",
@@ -875,7 +875,7 @@ describe("building a profile on D1 (integration)", () => {
       voice: "Typed voice",
       painPoints: ["typed pain"],
     };
-    await repositories.product.update(id, {
+    await changeProduct(id, {
       ...typed,
       description: "Earlier description",
       onboardingStep: "payment",

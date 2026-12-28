@@ -1,4 +1,4 @@
-import type { Product, ProductQueryWithQuery } from "@huglead/db";
+import type { CampaignProduct, ProductQueryWithQuery } from "@huglead/db";
 import { wasDroppedForRejections } from "../rejected-searches.js";
 import { profileConstants } from "./constants.js";
 import { phraseRoomOn, searchablePhrases } from "./phrase-room.js";
@@ -42,7 +42,7 @@ function lastDropped(
 }
 
 export async function keywordWishes(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
   addedAgain: AddedKeywords = NOTHING_ADDED,
 ): Promise<KeywordWishes> {
@@ -66,7 +66,7 @@ export async function keywordWishes(
 }
 
 export async function keywordsWithoutRoom(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
 ): Promise<KeywordWithoutRoom[]> {
   const isWantedOn = await keywordWishes(product, subscriptions);

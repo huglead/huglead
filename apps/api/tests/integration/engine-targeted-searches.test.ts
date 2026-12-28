@@ -1,7 +1,7 @@
 import {
+  type CampaignProduct,
   type Prisma,
   prisma,
-  type Product,
   type ProductQueryOrigin,
   repositories,
   type SignalSource,
@@ -10,6 +10,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import { applyTargetingJob } from "../../src/engine/jobs/apply-targeting.job.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
@@ -22,6 +23,7 @@ import { rememberRejected } from "../../src/engine/rejected-searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { sendTargetingChange } from "../../src/engine/targeting/send-change.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePlan,
@@ -44,7 +46,7 @@ import {
   subscribePaying,
 } from "../helpers/preview.js";
 
-type Competitor = Product["competitors"][number];
+type Competitor = CampaignProduct["competitors"][number];
 
 const PEOPLE_URL = "https://treg.to/call/contactout.people.search";
 const { sources } = memorySource();
@@ -96,33 +98,36 @@ function keywords(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `chosen keyword ${String(index)}`);
 }
 
-async function productOf(id: string): Promise<Product> {
-  const product = await repositories.product.findById(id);
+async function productOf(id: string): Promise<CampaignProduct> {
+  const product = await findCampaignProduct(id);
   assert.ok(product !== null);
 
   return product;
 }
 
-async function change({ id }: Product, data: Prisma.ProductUncheckedUpdateInput): Promise<Product> {
-  await prisma.product.update({ where: { id }, data });
+async function change(
+  { id }: CampaignProduct,
+  data: Prisma.ProductUncheckedUpdateInput,
+): Promise<CampaignProduct> {
+  await changeProduct(id, data);
   return productOf(id);
 }
 
-async function customer(data: Prisma.ProductUncheckedUpdateInput = {}): Promise<Product> {
+async function customer(data: Prisma.ProductUncheckedUpdateInput = {}): Promise<CampaignProduct> {
   const { id } = await seedReadySubscriber("targeted");
   return change(await productOf(id), data);
 }
 
 async function onboardingCustomer(
   data: Partial<Prisma.ProductUncheckedCreateInput>,
-): Promise<Product> {
+): Promise<CampaignProduct> {
   const product = await seedUnpaid({ onboardingStep: "payment", ...data });
   await subscribePaying(product.organizationId);
 
   return product;
 }
 
-async function build({ id: productId }: Product): Promise<unknown[]> {
+async function build({ id: productId }: CampaignProduct): Promise<unknown[]> {
   await prisma.product.update({ where: { id: productId }, data: { status: "building" } });
   sentJobs.push({ type: "profile.build", productId });
 
@@ -131,19 +136,19 @@ async function build({ id: productId }: Product): Promise<unknown[]> {
   });
 }
 
-async function planRequests(product: Product): Promise<Request[]> {
+async function planRequests(product: CampaignProduct): Promise<Request[]> {
   const requests = answerModel({}, acmePlan);
   await build(product);
 
   return requests;
 }
 
-async function searchesOf({ id }: Product) {
-  const subscriptions = await repositories.productQuery.listByProductId(id);
+async function searchesOf({ id }: CampaignProduct) {
+  const subscriptions = await repositories.productQuery.listByCampaignId(id);
   return subscriptions.filter(({ droppedAt }) => droppedAt === null);
 }
 
-async function phrasesOf(product: Product, origin?: ProductQueryOrigin) {
+async function phrasesOf(product: CampaignProduct, origin?: ProductQueryOrigin) {
   const searches = await searchesOf(product);
   const found = searches.flatMap(({ origin: from, query: { source, spec } }) =>
     spec.type === "phrase" && (origin === undefined || from === origin)
@@ -159,7 +164,7 @@ async function phrasesOf(product: Product, origin?: ProductQueryOrigin) {
   );
 }
 
-async function watchedCompetitors(product: Product): Promise<string[]> {
+async function watchedCompetitors(product: CampaignProduct): Promise<string[]> {
   const searches = await searchesOf(product);
 
   return searches
@@ -191,7 +196,10 @@ async function takeChange(): Promise<EngineMessageOf<"targeting.apply">> {
   return message;
 }
 
-async function save(before: Product, data: Prisma.ProductUncheckedUpdateInput): Promise<Product> {
+async function save(
+  before: CampaignProduct,
+  data: Prisma.ProductUncheckedUpdateInput,
+): Promise<CampaignProduct> {
   sentJobs.length = 0;
   const after = await change(before, data);
   await sendTargetingChange(before, after);
@@ -200,9 +208,9 @@ async function save(before: Product, data: Prisma.ProductUncheckedUpdateInput): 
 }
 
 async function saveAndApply(
-  before: Product,
+  before: CampaignProduct,
   data: Prisma.ProductUncheckedUpdateInput,
-): Promise<Product> {
+): Promise<CampaignProduct> {
   const after = await save(before, data);
   await applyTargetingJob(await takeChange(), sources);
 
@@ -326,8 +334,8 @@ describe("a search plan with targeting on D1 (integration)", () => {
   it("starts nothing for a build that was started again before it searches", async () => {
     const product = await onboardingCustomer({ keywords: keywords(1) });
     const requests = answerModel({}, acmePlan);
-    const list = repositories.productQuery.listByProductId.bind(repositories.productQuery);
-    vi.spyOn(repositories.productQuery, "listByProductId").mockImplementationOnce(async (id) => {
+    const list = repositories.productQuery.listByCampaignId.bind(repositories.productQuery);
+    vi.spyOn(repositories.productQuery, "listByCampaignId").mockImplementationOnce(async (id) => {
       await change(product, { updatedAt: new Date(Date.now() + time.ONE_MINUTE) });
       return list(id);
     });
@@ -634,7 +642,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
 });
 
 describe("a changed targeting of a customer on D1 (integration)", () => {
-  async function watching(data: Prisma.ProductUncheckedUpdateInput): Promise<Product> {
+  async function watching(data: Prisma.ProductUncheckedUpdateInput): Promise<CampaignProduct> {
     const product = await customer(data);
     await subscribe(product, "assistant phrase", "keyword");
     await subscribe(product, "planned phrase", "planned");
@@ -643,7 +651,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
   }
 
   async function subscribe(
-    product: Product,
+    product: CampaignProduct,
     phrase: string,
     origin: ProductQueryOrigin,
     source: SignalSource = "reddit",
@@ -655,23 +663,27 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     );
   }
 
-  async function withoutRoom({ id }: Product) {
-    const product = await repositories.product.findById(id);
+  async function withoutRoom({ id }: CampaignProduct) {
+    const product = await findCampaignProduct(id);
     assert.ok(product !== null);
 
-    return keywordsWithoutRoom(product, await repositories.productQuery.listByProductId(id));
+    return keywordsWithoutRoom(product, await repositories.productQuery.listByCampaignId(id));
   }
 
-  async function dropForRejections(product: Product, phrase: string, source: SignalSource) {
+  async function dropForRejections(product: CampaignProduct, phrase: string, source: SignalSource) {
     const search = (await searchesOf(product)).find(
       ({ query }) =>
         query.source === source && query.spec.type === "phrase" && query.spec.phrase === phrase,
     );
     assert.ok(search !== undefined);
-    const target = { productId: product.id, queryId: search.queryId };
+    const { queryId } = search;
     const droppedAt = new Date();
-    await rememberRejected({ ...target, droppedAt });
-    await repositories.productQuery.drop({ ...target, now: droppedAt });
+    await rememberRejected({ droppedAt, productId: product.id, queryId });
+    await repositories.productQuery.drop({
+      campaignId: product.campaignId,
+      now: droppedAt,
+      queryId,
+    });
   }
 
   it("changes the keyword searches by the difference, and leaves every other search", async () => {
@@ -811,7 +823,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     const PLANNED = phrases("planned", trackingLimits.linkedin).map(({ phrase }) => phrase);
     const LAST = PLANNED.slice(-1);
 
-    async function addedAgain(): Promise<Product> {
+    async function addedAgain(): Promise<CampaignProduct> {
       const start = await customer({ keywords: [] });
 
       for (const phrase of PLANNED.slice(0, -1)) {
@@ -827,7 +839,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
       return saveAndApply(removed, { keywords: ["my keyword"] });
     }
 
-    async function stop(product: Product, removePhrases: string[]): Promise<void> {
+    async function stop(product: CampaignProduct, removePhrases: string[]): Promise<void> {
       await changeTracking(product, {
         addCompetitors: [],
         addPhrases: [],
@@ -911,8 +923,14 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     const lead = { messages: {}, organizationId: product.organizationId, topScore: 80 };
     await prisma.lead.createMany({
       data: [
-        { ...lead, personKey: "ready", productId: product.id, status: "ready" },
-        { ...lead, personKey: "waiting", productId: product.id },
+        {
+          ...lead,
+          personKey: "ready",
+          campaignId: product.id,
+          productId: product.id,
+          status: "ready",
+        },
+        { ...lead, personKey: "waiting", campaignId: product.id, productId: product.id },
       ],
     });
     answerEvents({ ...EVENT_PLAN, funding_news: ["legal startup raises funding"] });
@@ -1050,6 +1068,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
       offer: "Old offer",
     });
     const failure = new Error("Queue is down");
+    vi.setSystemTime(Date.now() + time.ONE_SECOND);
     const after = await change(product, { keywords: [], offer: "New offer", targetTitles: [] });
     failNextSend(failure);
 

@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import {
   companySizes,
   companyTypes,
@@ -18,7 +18,7 @@ import { cleanProfileText } from "./profile-text.js";
 import { phraseKey, storedPhrase, withoutRepeats } from "./search-phrase.js";
 
 export type CustomerTargets = Pick<
-  Product,
+  CampaignProduct,
   | "targetCompanySizes"
   | "targetCompanyTypes"
   | "targetIndustries"
@@ -26,7 +26,7 @@ export type CustomerTargets = Pick<
   | "targetTitles"
 >;
 
-type CustomerWords = Pick<Product, "exclusions" | "keywords" | "keywordSuggestions">;
+type CustomerWords = Pick<CampaignProduct, "exclusions" | "keywords" | "keywordSuggestions">;
 
 interface CustomerQuestion<Answer> {
   input?: Readonly<Record<string, readonly string[]>>;
@@ -104,7 +104,7 @@ ${INPUT_RULE} The object also says who the founder looks for, in "job_titles", "
 Use the language the customers post in; English when unsure.`;
 
 async function askOnce<Answer>(
-  product: Product,
+  product: CampaignProduct,
   {
     input,
     name,
@@ -146,7 +146,10 @@ async function askOnce<Answer>(
   );
 }
 
-async function ask<Answer>(product: Product, question: CustomerQuestion<Answer>): Promise<Answer> {
+async function ask<Answer>(
+  product: CampaignProduct,
+  question: CustomerQuestion<Answer>,
+): Promise<Answer> {
   return withSecondTry(() => askOnce(product, question));
 }
 
@@ -173,7 +176,7 @@ function chosenOr(chosen: string[], written: string[]): string[] {
   return chosen.length > 0 ? chosen : written;
 }
 
-export function areTargetsWritten(product: Product): boolean {
+export function areTargetsWritten(product: CampaignProduct): boolean {
   return (
     product.keywordSuggestions.length > 0 ||
     [
@@ -199,7 +202,7 @@ function cleanTargets(answer: z.infer<typeof TargetsSchema>): CustomerTargets {
   };
 }
 
-export async function writeTargets(product: Product): Promise<CustomerTargets> {
+export async function writeTargets(product: CampaignProduct): Promise<CustomerTargets> {
   const written = cleanTargets(await ask(product, TARGETS_QUESTION));
 
   if (written.targetTitles.length === 0) {
@@ -215,7 +218,7 @@ export async function writeTargets(product: Product): Promise<CustomerTargets> {
   };
 }
 
-export async function draftTargets(product: Product): Promise<CustomerTargets | null> {
+export async function draftTargets(product: CampaignProduct): Promise<CustomerTargets | null> {
   const written = cleanTargets(
     await askOnce(product, {
       ...TARGETS_QUESTION,
@@ -227,7 +230,7 @@ export async function draftTargets(product: Product): Promise<CustomerTargets | 
   return written.targetTitles.length === 0 ? null : written;
 }
 
-export async function writeWords(product: Product): Promise<CustomerWords> {
+export async function writeWords(product: CampaignProduct): Promise<CustomerWords> {
   const answer = await ask(product, {
     name: "customer_words",
     operation: "profile.keywords",
@@ -253,7 +256,7 @@ export async function writeWords(product: Product): Promise<CustomerWords> {
   };
 }
 
-export async function writeKeywordIdeas(product: Product): Promise<string[]> {
+export async function writeKeywordIdeas(product: CampaignProduct): Promise<string[]> {
   const known = [...product.keywords, ...product.keywordSuggestions];
   const { suggestions } = await askOnce(product, {
     input: {

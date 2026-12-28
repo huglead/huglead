@@ -1,0 +1,430 @@
+import { BuyingEvent } from "@huglead/storage-values";
+import type { Prisma } from "@prisma/client";
+import fc from "fast-check";
+import assert from "node:assert/strict";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  type Campaign,
+  CampaignRepository,
+  type CampaignUpdate,
+  productOfCampaign,
+} from "../../src/repositories/campaign.repository.js";
+import { type Product, ProductRepository } from "../../src/repositories/product.repository.js";
+import { seedOrganization, seedProduct, seedSubscription } from "../helpers/d1-fixtures.js";
+import { readPlans } from "../helpers/query-plan.js";
+import { useScratchPrisma } from "../helpers/scratch-d1.js";
+
+const d1 = useScratchPrisma();
+const PROPERTY_TIMEOUT_MS = 60_000;
+
+const stringList = fc.array(fc.string({ unit: "binary", maxLength: 30 }), { maxLength: 5 });
+const settings = fc.record({
+  icp: fc.string({ unit: "binary", maxLength: 30 }),
+  campaignGoal: fc.option(fc.string({ unit: "binary", maxLength: 30 }), { nil: null }),
+  exclusions: stringList,
+  keywords: stringList,
+  keywordSuggestions: stringList,
+  targetTitles: stringList,
+  targetIndustries: stringList,
+  targetLocations: stringList,
+  targetCompanyTypes: stringList,
+  targetCompanySizes: stringList,
+  trackedEvents: fc.option(fc.subarray(Object.values(BuyingEvent)), { freq: 1, nil: null }),
+});
+
+function campaigns(): CampaignRepository {
+  return new CampaignRepository(d1.client);
+}
+
+function products(): ProductRepository {
+  return new ProductRepository(d1.client);
+}
+
+async function readCampaign(id = "p_1"): Promise<Campaign> {
+  const campaign = await campaigns().findById(id);
+  assert(campaign);
+
+  return campaign;
+}
+
+async function readProduct(): Promise<Product> {
+  const product = await products().findById("p_1");
+  assert(product);
+
+  return product;
+}
+
+async function seedSecondCampaign(
+  id: string,
+  data: Partial<Prisma.CampaignUncheckedCreateInput> = {},
+): Promise<void> {
+  await d1.client.campaign.create({
+    data: { id, name: id, organizationId: "t_1", productId: "p_1", ...data },
+  });
+}
+
+beforeEach(async () => {
+  await seedOrganization(d1.client, "t_1");
+  await seedProduct(d1.client, "p_1", "t_1", { status: "building" });
+});
+
+describe("the first campaign of a product on D1", () => {
+  it("is there from the insert, with the product's id and nothing set", async () => {
+    const { createdAt, updatedAt } = await readProduct();
+
+    await expect(campaigns().listByOrganizationId("t_1")).resolves.toEqual([
+      {
+        id: "p_1",
+        organizationId: "t_1",
+        productId: "p_1",
+        name: "Main campaign",
+        status: "active",
+        icp: "",
+        campaignGoal: null,
+        exclusions: [],
+        keywords: [],
+        keywordSuggestions: [],
+        targetCompanySizes: [],
+        targetCompanyTypes: [],
+        targetIndustries: [],
+        targetLocations: [],
+        targetTitles: [],
+        trackedEvents: null,
+        version: 0,
+        createdAt,
+        updatedAt,
+      },
+    ]);
+  });
+
+  it(
+    "is there for every product, whichever way and in whatever state it was inserted",
+    async () => {
+      let index = 0;
+      const status = fc.constantFrom("building", "needs_description", "ready");
+
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(fc.record({ isSeeded: fc.boolean(), status }), { minLength: 1, maxLength: 4 }),
+          async (inserts) => {
+            const inserted = inserts.map((insert) => ({ ...insert, id: `p_any_${index++}` }));
+
+            await Promise.all(
+              inserted.map(async ({ id, isSeeded, status }) => {
+                await seedOrganization(d1.client, `t_${id}`);
+
+                return isSeeded
+                  ? seedProduct(d1.client, id, `t_${id}`, { status })
+                  : products().createIfOrganizationHasNone({
+                      id,
+                      name: id,
+                      organizationId: `t_${id}`,
+                      status,
+                      url: null,
+                    });
+              }),
+            );
+
+            const without = await d1.client.product.count({ where: { campaigns: { none: {} } } });
+            expect(without).toBe(0);
+
+            for (const { id } of inserted) {
+              await expect(campaigns().listByProductId(id)).resolves.toMatchObject([
+                { id, organizationId: `t_${id}`, status: "active" },
+              ]);
+            }
+          },
+        ),
+        { numRuns: 15 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+});
+
+describe("CampaignRepository on D1", () => {
+  it(
+    "stores and reads back every setting as it was updated",
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(settings, async (changes) => {
+          const updated = await campaigns().updateIfUnchanged(await readCampaign(), changes);
+
+          expect(updated).toMatchObject(changes);
+          await expect(readCampaign()).resolves.toEqual(updated);
+          await expect(
+            d1.client.campaign.findUniqueOrThrow({ where: { id: "p_1" } }),
+          ).resolves.toEqual(updated);
+        }),
+        { numRuns: 25 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+
+  it.each([
+    ["exclusions", [1]],
+    ["keywords", [null]],
+    ["targetTitles", "owner"],
+    ["trackedEvents", ["moved_house"]],
+  ])("names the malformed %s column", async (column, value) => {
+    await d1.client.campaign.update({ where: { id: "p_1" }, data: { [column]: value } });
+
+    await expect(campaigns().findById("p_1")).rejects.toThrow(`campaign.${column}`);
+  });
+
+  it("lists the campaigns of a product or an organization, the oldest first", async () => {
+    const { createdAt } = await readCampaign();
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_2", "t_2");
+    await seedSecondCampaign("c_newer", { createdAt: new Date(createdAt.getTime() + 2) });
+    await seedSecondCampaign("c_older", { createdAt: new Date(createdAt.getTime() + 1) });
+    const ids = ["p_1", "c_older", "c_newer"];
+
+    const ofProduct = await campaigns().listByProductId("p_1");
+    const ofOrganization = await campaigns().listByOrganizationId("t_1");
+
+    expect(ofProduct.map(({ id }) => id)).toEqual(ids);
+    expect(ofOrganization).toEqual(ofProduct);
+    await expect(campaigns().listByOrganizationId("t_none")).resolves.toEqual([]);
+    await expect(campaigns().findById("c_none")).resolves.toBeNull();
+  });
+
+  it("reads the campaigns of an organization without scanning those of others", async () => {
+    const [plan] = await readPlans(d1, async () => campaigns().listByOrganizationId("t_1"));
+
+    expect(plan?.filter((step) => step.startsWith("SCAN"))).toEqual([]);
+  });
+
+  it("lists the ready products of paying organizations whose founder chose the events, even none", async () => {
+    const chosen = { trackedEvents: ["job_change"] };
+    const cases = {
+      p_chosen: { campaign: chosen, status: "ready", subscription: "active" },
+      p_chose_none: { campaign: { trackedEvents: [] }, status: "ready", subscription: "trialing" },
+      p_undecided: { campaign: {}, status: "ready", subscription: "active" },
+      p_building: { campaign: chosen, status: "building", subscription: "active" },
+      p_paused: {
+        campaign: { ...chosen, status: "paused" },
+        status: "ready",
+        subscription: "active",
+      },
+      p_lapsed: { campaign: chosen, status: "ready", subscription: "canceled" },
+    } as const;
+
+    for (const [id, { campaign, status, subscription }] of Object.entries(cases)) {
+      const organizationId = `t_${id}`;
+      await seedOrganization(d1.client, organizationId);
+      await seedSubscription(d1.client, organizationId, { status: subscription });
+      await seedProduct(d1.client, id, organizationId, { status });
+      await d1.client.campaign.update({ where: { id }, data: campaign });
+    }
+
+    const listed = await campaigns().listPayingWithChosenEvents();
+    expect(listed.map(({ campaignId, name }) => [campaignId, name]).toSorted()).toEqual([
+      ["p_chose_none", "p_chose_none"],
+      ["p_chosen", "p_chosen"],
+    ]);
+  });
+});
+
+describe("changing a campaign on D1", () => {
+  it("lets only one of several writers win who read the same campaign", async () => {
+    const read = await readCampaign();
+
+    const results = await Promise.all(
+      ["A", "B", "C", "D"].map(async (icp) => campaigns().updateIfUnchanged(read, { icp })),
+    );
+
+    const winners = results.filter((result) => result !== null);
+    expect(winners).toHaveLength(1);
+    expect(winners[0]?.updatedAt.getTime()).toBeGreaterThan(read.updatedAt.getTime());
+    await expect(readCampaign()).resolves.toEqual(winners[0]);
+  });
+
+  it("changes nothing once the product it is saved with changed", async () => {
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+    await products().updateIfUnchanged(product, { name: "Renamed" });
+
+    await expect(
+      campaigns().updateIfUnchanged(campaign, { icp: "Studios" }, { product }),
+    ).resolves.toBeNull();
+    await expect(readCampaign()).resolves.toEqual(campaign);
+
+    await expect(
+      campaigns().updateIfUnchanged(campaign, { icp: "Studios" }, { product: await readProduct() }),
+    ).resolves.toMatchObject({ icp: "Studios" });
+  });
+
+  it("stops a save of the product once its campaign changed", async () => {
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+    await campaigns().updateIfUnchanged(campaign, { icp: "Studios" });
+    const writers = ["saveProgress", "updateIfUnchanged"] as const;
+
+    for (const writer of writers) {
+      const save = async (seen: Campaign) =>
+        products()[writer](product, { name: writer }, { campaign: seen });
+
+      expect(await save(campaign)).toBeOneOf([false, null]);
+      await expect(readProduct()).resolves.toEqual(product);
+      expect(await save(await readCampaign())).toBeTruthy();
+      await d1.client.product.update({ where: { id: "p_1" }, data: product });
+    }
+  });
+
+  it(
+    "undoes a write as if it never happened, and nothing that was written since",
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(settings, settings, async (stored, changes) => {
+          await campaigns().updateIfUnchanged(await readCampaign(), stored);
+          const before = await readCampaign();
+          const written = await campaigns().updateIfUnchanged(before, changes);
+          assert(written);
+
+          await campaigns().undo(written, changes, before);
+          await expect(readCampaign()).resolves.toEqual(before);
+
+          const newer = await campaigns().updateIfUnchanged(before, { icp: "Newer" });
+          await campaigns().undo(written, changes, before);
+          await expect(readCampaign()).resolves.toEqual(newer);
+        }),
+        { numRuns: 15 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+
+  it("undoes only the columns of the write, and keeps the progress saved before it", async () => {
+    const [before, product] = await Promise.all([readCampaign(), readProduct()]);
+    const titles = { targetTitles: ["Studio owner"] };
+    const words = { keywordSuggestions: ["unpaid work"] };
+    await campaigns().saveProgress(before, titles, { product });
+
+    const written = await campaigns().updateIfUnchanged(before, words);
+    assert(written);
+    await campaigns().undo(written, words, before);
+
+    await expect(readCampaign()).resolves.toEqual({ ...before, ...titles, version: 1 });
+  });
+
+  it.each(["saveProgress", "updateIfUnchanged"] as const)(
+    "moves its version on when %s changes what the person edits, and with nothing else",
+    async (writer) => {
+      const write = async (data: CampaignUpdate) => {
+        const product = await readProduct();
+        return campaigns()[writer](await readCampaign(), data, { product });
+      };
+
+      await write({ icp: undefined, keywordSuggestions: ["unpaid work"], status: "active" });
+      await expect(readCampaign()).resolves.toMatchObject({ version: 0 });
+
+      await write({ keywords: ["late invoices"] });
+      await write({ campaignGoal: null, keywordSuggestions: [] });
+      await expect(readCampaign()).resolves.toMatchObject({ version: 2 });
+    },
+  );
+
+  it("stops a write that was made for another version, also between two saves of progress", async () => {
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+    const seen = { product, version: campaign.version };
+
+    await expect(campaigns().saveProgress(campaign, { icp: "First" }, seen)).resolves.toMatchObject(
+      { icp: "First", version: 1 },
+    );
+    await expect(campaigns().saveProgress(campaign, { icp: "Second" }, seen)).resolves.toBeNull();
+    await expect(
+      campaigns().updateIfUnchanged(campaign, { icp: "Third" }, seen),
+    ).resolves.toBeNull();
+
+    await expect(readCampaign()).resolves.toMatchObject({ icp: "First" });
+  });
+});
+
+describe("CampaignRepository.saveProgress on D1", () => {
+  it("stores fields as often as asked without counting as a change", async () => {
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+    const titles = { targetTitles: ["Studio owner"] };
+    const words = { keywords: ["late invoices"], keywordSuggestions: ["unpaid work"] };
+
+    await campaigns().saveProgress(campaign, titles, { product });
+    await campaigns().saveProgress(campaign, words, { product });
+
+    const progressed = { ...campaign, ...titles, ...words, version: 2 };
+    await expect(readCampaign()).resolves.toEqual(progressed);
+  });
+
+  it.each<[string, (campaign: Campaign, product: Product) => Promise<unknown>]>([
+    [
+      "the person saved the campaign",
+      async (campaign) => campaigns().updateIfUnchanged(campaign, { icp: "Studios" }),
+    ],
+    [
+      "the person saved the product",
+      async (_campaign, product) => products().updateIfUnchanged(product, { name: "Renamed" }),
+    ],
+    [
+      "the run ended",
+      async (_campaign, product) => products().updateIfUnchanged(product, { status: "ready" }),
+    ],
+  ])("stores nothing once %s", async (_case, change) => {
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+    await change(campaign, product);
+    const before = await readCampaign();
+
+    await expect(
+      campaigns().saveProgress(campaign, { targetTitles: ["Late"] }, { product }),
+    ).resolves.toBeNull();
+    await expect(readCampaign()).resolves.toEqual(before);
+  });
+
+  it("stores nothing for a product that no run is building", async () => {
+    await d1.client.product.update({ where: { id: "p_1" }, data: { status: "ready" } });
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+
+    await expect(
+      campaigns().saveProgress(campaign, { targetTitles: ["Late"] }, { product }),
+    ).resolves.toBeNull();
+  });
+});
+
+describe("productOfCampaign", () => {
+  it.each([
+    ["building", "active", "building"],
+    ["building", "paused", "building"],
+    ["needs_description", "active", "needs_description"],
+    ["ready", "active", "ready"],
+    ["ready", "paused", "paused"],
+  ] as const)(
+    "is, for a %s product with an %s campaign, %s",
+    async (productStatus, campaignStatus, expected) => {
+      const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+
+      const combined = productOfCampaign(
+        { ...product, status: productStatus },
+        { ...campaign, status: campaignStatus },
+      );
+
+      expect(combined.status).toBe(expected);
+    },
+  );
+
+  it("has a version and a time that move on with either row", async () => {
+    const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);
+    const before = productOfCampaign(product, campaign);
+
+    const changedCampaign = await campaigns().updateIfUnchanged(campaign, { icp: "Studios" });
+    const changedProduct = await products().updateIfUnchanged(product, { name: "Renamed" });
+    assert(changedCampaign !== null && changedProduct !== null);
+    const changed = [
+      productOfCampaign(product, changedCampaign),
+      productOfCampaign(changedProduct, campaign),
+    ];
+
+    for (const after of changed) {
+      expect(after.version).toBe(before.version + 1);
+      expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    }
+
+    expect(changed[0]).toMatchObject({ id: "p_1", campaignId: "p_1", icp: "Studios", name: "p_1" });
+  });
+});

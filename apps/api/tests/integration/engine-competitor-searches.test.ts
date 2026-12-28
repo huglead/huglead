@@ -1,10 +1,12 @@
-import { prisma, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories } from "@huglead/db";
 import assert from "node:assert/strict";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import type { QueryDescription } from "../../src/engine/fingerprint.js";
 import { planSearches } from "../../src/engine/profile/plan-searches.js";
 import { competitorSearches, liveOf } from "../../src/engine/profile/searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import {
   deliverQueryJobs,
   memorySource,
@@ -18,34 +20,38 @@ const ONE_COMPETITOR = { reddit: 0, x: 0, linkedin: 0, web: 0, competitor: 1, fo
 
 const { poll, sources } = memorySource({ source: "linkedin" });
 
-async function withPage(productId: string, linkedinUrl: string): Promise<Product> {
-  return repositories.product.update(productId, {
+async function withPage(productId: string, linkedinUrl: string): Promise<CampaignProduct> {
+  return changeProduct(productId, {
     competitors: [
       { name: "Rival", domain: "rival.example", linkedinUrl, xHandle: null, logoUrl: null },
     ],
   });
 }
 
-async function seedWatching(name: string, linkedinUrl: string): Promise<Product> {
+async function seedWatching(name: string, linkedinUrl: string): Promise<CampaignProduct> {
   const { id } = await seedSubscriber(name);
   return withPage(id, linkedinUrl);
 }
 
-async function plan({ id }: Product): Promise<QueryDescription[]> {
-  const product = await repositories.product.findById(id);
+async function plan({ id }: CampaignProduct): Promise<QueryDescription[]> {
+  const product = await findCampaignProduct(id);
   assert(product);
 
-  return planSearches(product, await repositories.productQuery.listByProductId(id), ONE_COMPETITOR);
+  return planSearches(
+    product,
+    await repositories.productQuery.listByCampaignId(id),
+    ONE_COMPETITOR,
+  );
 }
 
-async function watch(product: Product): Promise<void> {
+async function watch(product: CampaignProduct): Promise<void> {
   for (const search of await plan(product)) {
     await subscribeProduct({ ...search, product }, new Date(), sources);
   }
 }
 
-async function watchedPages({ id }: Product): Promise<string[]> {
-  const live = liveOf(await repositories.productQuery.listByProductId(id));
+async function watchedPages({ id }: CampaignProduct): Promise<string[]> {
+  const live = liveOf(await repositories.productQuery.listByCampaignId(id));
   return live.flatMap(({ query: { spec } }) =>
     spec.type === "competitor" ? [spec.linkedinUrl] : [],
   );

@@ -1,12 +1,14 @@
-import { prisma, repositories, type Product } from "@huglead/db";
+import { type CampaignProduct, prisma } from "@huglead/db";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import { createProduct } from "./campaign-product.js";
 import { seedLead, seedTemplates } from "./engine-leads.js";
 import { phraseQuery } from "./engine-source.js";
 
 export interface ToolWorkspace {
   leadId: string;
   phrase: string;
-  product: Pick<Product, "id" | "name" | "offer" | "url">;
+  product: Pick<CampaignProduct, "id" | "name" | "offer" | "url">;
   spellings: readonly string[];
 }
 
@@ -17,17 +19,15 @@ export async function seedToolWorkspace(
   spellings: readonly string[],
 ): Promise<ToolWorkspace> {
   const phrase = `${name} alternatives`;
-  const product = await prisma.product.create({
-    data: {
-      organizationId,
-      name,
-      url,
-      status: "ready",
-      offer: `What ${name} offers`,
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const product = await createProduct({
+    organizationId,
+    name,
+    url,
+    status: "ready",
+    offer: `What ${name} offers`,
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
   const { query } = await subscribeProduct(phraseQuery(product, phrase));
   await seedTemplates(product);
@@ -44,7 +44,7 @@ export async function workspaceRows({ leadId, product: { id: productId } }: Tool
   const where = { productId };
 
   return {
-    product: await repositories.product.findById(productId),
+    product: await findCampaignProduct(productId),
     searches: await prisma.productQuery.findMany({ where, orderBy: { queryId: "asc" } }),
     leads: await prisma.lead.findMany({ where, orderBy: { id: "asc" } }),
     grades: await prisma.signalGrade.findMany({ where, orderBy: { signalId: "asc" } }),

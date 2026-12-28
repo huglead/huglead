@@ -1,4 +1,5 @@
-import { type BuyingEvent, type Product, repositories, type SignalQuery } from "@huglead/db";
+import type { BuyingEvent, CampaignProduct, SignalQuery } from "@huglead/db";
+import { findCampaignProduct } from "./campaign-product.js";
 import { isEventOn } from "./profile/buying-events.js";
 import { reservedTreg } from "./reserved-treg.js";
 import type { TregClient } from "./vendors/treg.js";
@@ -14,7 +15,7 @@ interface EventReadInput {
 }
 
 export interface EventRead {
-  product: Product;
+  product: CampaignProduct;
   treg: TregClient;
 }
 
@@ -22,7 +23,7 @@ export async function startEventRead(
   query: Pick<SignalQuery, "id" | "nextRunAt">,
   { events, item, productId, ...budget }: EventReadInput,
 ): Promise<EventRead | null> {
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId);
 
   if (product?.status !== "ready" || !events.some((event) => isEventOn(product, event))) {
     return null;

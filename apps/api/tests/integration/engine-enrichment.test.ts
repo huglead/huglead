@@ -150,6 +150,7 @@ async function seedLead(
   return prisma.lead.create({
     data: {
       organizationId: owner.organizationId,
+      campaignId: owner.id,
       productId: owner.id,
       personKey: personKey(topSignal),
       topSignalId: topSignal.id,

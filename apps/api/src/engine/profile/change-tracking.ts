@@ -1,10 +1,11 @@
 import {
-  type Product,
+  type CampaignProduct,
   type ProductQueryWithQuery,
   repositories,
   type SignalSource,
 } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
+import { updateCampaignProduct } from "../campaign-product.js";
 import { competitorDomain, isSameSearch, queryFingerprint } from "../fingerprint.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
@@ -30,7 +31,7 @@ import {
   watchedCompetitor,
 } from "./searches.js";
 
-type Competitor = Product["competitors"][number];
+type Competitor = CampaignProduct["competitors"][number];
 
 type SkipReason =
   | "limit_reached"
@@ -55,7 +56,7 @@ export interface TrackingChange {
 }
 
 interface ChangedProduct {
-  product: Product;
+  product: CampaignProduct;
   skipped: SkippedItem[];
 }
 
@@ -75,7 +76,7 @@ interface CompetitorAddition extends CompetitorChange {
 
 interface StoredChange<T> {
   change: T;
-  product: Product;
+  product: CampaignProduct;
 }
 
 interface PhraseOptions extends PhraseRoomOptions {
@@ -88,20 +89,20 @@ const STORE_TRIES = 10;
 const { trackingLimits } = profileConstants;
 
 async function dropSearches(
-  { id: productId }: Product,
+  { campaignId }: CampaignProduct,
   searches: Iterable<ProductQueryWithQuery>,
 ): Promise<void> {
   const now = new Date();
 
   await Promise.all(
     Array.from(searches, ({ queryId }) =>
-      repositories.productQuery.drop({ now, productId, queryId }),
+      repositories.productQuery.drop({ campaignId, now, queryId }),
     ),
   );
 }
 
 async function removePhrases(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   live: readonly ProductQueryWithQuery[],
 ): Promise<SkippedItem[]> {
@@ -139,7 +140,7 @@ function competitorNamed(
 }
 
 async function storeCompetitors<T extends CompetitorChange>(
-  product: Product,
+  product: CampaignProduct,
   changeOf: (known: readonly Competitor[]) => T,
 ): Promise<StoredChange<T>> {
   let current = product;
@@ -152,7 +153,7 @@ async function storeCompetitors<T extends CompetitorChange>(
       return { change, product: current };
     }
 
-    const stored = await repositories.product.updateIfUnchanged(current, { competitors });
+    const stored = await updateCampaignProduct(current, { competitors });
 
     if (stored !== null) {
       return { change, product: stored };
@@ -165,7 +166,7 @@ async function storeCompetitors<T extends CompetitorChange>(
 }
 
 async function removeCompetitors(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   live: readonly ProductQueryWithQuery[],
 ): Promise<ChangedProduct> {
@@ -199,7 +200,7 @@ async function removeCompetitors(
 
 async function addPhrasesOn(
   source: BuyerSource,
-  product: Product,
+  product: CampaignProduct,
   phrases: readonly WantedPhrase[],
   subscriptions: readonly ProductQueryWithQuery[],
   options: PhraseOptions,
@@ -230,7 +231,7 @@ async function addPhrasesOn(
 }
 
 export async function addPhrases(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   subscriptions: readonly ProductQueryWithQuery[],
   options: PhraseOptions = { limits: trackingLimits, sources: signalSources },
@@ -244,7 +245,7 @@ export async function addPhrases(
 }
 
 async function findCompetitor(
-  { competitors, id: productId }: Product,
+  { competitors, id: productId }: CampaignProduct,
   domain: string,
 ): Promise<Competitor | SkipReason> {
   const known = competitors.find((competitor) => competitorKey(competitor) === domain);
@@ -325,7 +326,7 @@ function withFound(
 }
 
 async function addCompetitors(
-  product: Product,
+  product: CampaignProduct,
   items: readonly string[],
   subscriptions: readonly ProductQueryWithQuery[],
 ): Promise<ChangedProduct> {
@@ -368,14 +369,14 @@ async function addCompetitors(
 }
 
 export async function changeTracking(
-  product: Product,
+  product: CampaignProduct,
   change: TrackingChange,
 ): Promise<ChangedProduct> {
-  const live = liveOf(await repositories.productQuery.listByProductId(product.id));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(product.campaignId));
   const phrasesNotRemoved = await removePhrases(product, change.removePhrases, live);
   const removal = await removeCompetitors(product, change.removeCompetitors, live);
 
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
   const [phrasesNotAdded, addition] = await Promise.all([
     addPhrases(product, change.addPhrases, subscriptions),
     addCompetitors(removal.product, change.addCompetitors, subscriptions),

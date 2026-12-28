@@ -1,14 +1,9 @@
-import {
-  BuyingEvent,
-  ownAccountNames,
-  type OwnAccounts,
-  type ProductCompetitor,
-} from "@huglead/storage-values";
-import type { Product as ProductRow } from "@prisma/client";
+import { ownAccountNames, type OwnAccounts, type ProductCompetitor } from "@huglead/storage-values";
 import fc from "fast-check";
 import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import {
+  columnsOfCampaign,
   isOnboarding,
   isSetUp,
   ProductRepository,
@@ -52,17 +47,8 @@ const jsonColumns = fc.record({
   ownAccounts,
   competitors: fc.array(competitor, { maxLength: 4 }),
   painPoints: stringList,
-  exclusions: stringList,
   keyFeatures: stringList,
   socialProof: stringList,
-  targetTitles: stringList,
-  targetIndustries: stringList,
-  targetLocations: stringList,
-  targetCompanyTypes: stringList,
-  targetCompanySizes: stringList,
-  keywords: stringList,
-  keywordSuggestions: stringList,
-  trackedEvents: fc.option(fc.subarray(Object.values(BuyingEvent)), { freq: 1, nil: null }),
 });
 
 const ACME: ProductCreate = {
@@ -101,8 +87,8 @@ async function readProduct(id: string): Promise<Product> {
   return product;
 }
 
-async function stored(id: string): Promise<ProductRow> {
-  return d1.client.product.findUniqueOrThrow({ where: { id } });
+async function stored(id: string) {
+  return d1.client.product.findUniqueOrThrow({ omit: columnsOfCampaign, where: { id } });
 }
 
 describe("isOnboarding", () => {
@@ -164,8 +150,8 @@ describe("ProductRepository on D1", () => {
   it.each([
     ["competitors", [{ name: "Rival" }]],
     ["painPoints", "slow"],
-    ["exclusions", [1]],
-    ["keywords", [null]],
+    ["keyFeatures", [1]],
+    ["socialProof", [null]],
     ["ownAccounts", { companyXHandle: "not a handle" }],
   ])("names the malformed %s column", async (column, value) => {
     await seedOrganization(d1.client, "t_1");
@@ -197,7 +183,6 @@ describe("ProductRepository on D1", () => {
       offer: "",
       competitors: [],
       painPoints: [],
-      exclusions: [],
     });
 
     await expect(create({ name: "Other", description: "Other" })).resolves.toBe(false);
@@ -286,12 +271,15 @@ describe("ProductRepository on D1", () => {
 
   it("leaves the lists alone when an update does not name them", async () => {
     await seedOrganization(d1.client, "t_1");
-    await seedProduct(d1.client, "p_1", "t_1", { painPoints: ["slow"], exclusions: ["agencies"] });
+    await seedProduct(d1.client, "p_1", "t_1", {
+      painPoints: ["slow"],
+      keyFeatures: ["reminders"],
+    });
 
     await expect(products().update("p_1", { name: "Renamed" })).resolves.toMatchObject({
       name: "Renamed",
       painPoints: ["slow"],
-      exclusions: ["agencies"],
+      keyFeatures: ["reminders"],
     });
   });
 
@@ -330,7 +318,7 @@ describe("the version of a product on D1", () => {
       const write = writers[writer];
       const { version } = await readProduct("p_1");
 
-      await write({ keywordSuggestions: ["unpaid work"], name: undefined, status: "ready" });
+      await write({ messageMode: "template", name: undefined, status: "ready" });
       await expect(readProduct("p_1")).resolves.toMatchObject({ version });
 
       await write({ competitors: [RIVAL] });
@@ -345,10 +333,12 @@ describe("the version of a product on D1", () => {
     const read = await readProduct("p_1");
     const { version } = read;
 
-    await expect(products().saveProgress(read, { name: "First" }, version)).resolves.toBe(true);
-    await expect(products().saveProgress(read, { name: "Second" }, version)).resolves.toBe(false);
+    await expect(products().saveProgress(read, { name: "First" }, { version })).resolves.toBe(true);
+    await expect(products().saveProgress(read, { name: "Second" }, { version })).resolves.toBe(
+      false,
+    );
     await expect(
-      products().updateIfUnchanged(read, { name: "Third" }, version),
+      products().updateIfUnchanged(read, { name: "Third" }, { version }),
     ).resolves.toBeNull();
 
     await expect(readProduct("p_1")).resolves.toMatchObject({ name: "First" });
@@ -360,17 +350,17 @@ describe("ProductRepository.saveProgress on D1", () => {
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1", { status: "building" });
     const read = await readProduct("p_1");
-    const titles = { targetTitles: ["Studio owner"] };
-    const words = { keywords: ["late invoices"], keywordSuggestions: ["unpaid work"] };
+    const pains = { painPoints: ["Late payers"] };
+    const rivals = { competitors: [RIVAL] };
 
-    await expect(products().saveProgress(read, titles)).resolves.toBe(true);
-    await expect(products().saveProgress(read, words)).resolves.toBe(true);
-    const progressed = { ...read, ...titles, ...words, version: read.version + 2 };
+    await expect(products().saveProgress(read, pains)).resolves.toBe(true);
+    await expect(products().saveProgress(read, rivals)).resolves.toBe(true);
+    const progressed = { ...read, ...pains, ...rivals, version: read.version + 2 };
     await expect(products().findById("p_1")).resolves.toEqual(progressed);
 
     const changed = await products().updateIfUnchanged(read, { status: "ready" });
-    expect(changed).toMatchObject({ ...titles, ...words, status: "ready" });
-    await expect(products().saveProgress(read, { targetTitles: ["Late"] })).resolves.toBe(false);
+    expect(changed).toMatchObject({ ...pains, ...rivals, status: "ready" });
+    await expect(products().saveProgress(read, { painPoints: ["Late"] })).resolves.toBe(false);
     await expect(products().findById("p_1")).resolves.toEqual(changed);
   });
 });
@@ -453,28 +443,5 @@ describe("ProductRepository.listPaidUnfinished on D1", () => {
       "p_silent",
       "p_stalled",
     ]);
-  });
-});
-
-describe("ProductRepository.listPayingWithChosenEvents on D1", () => {
-  it("lists the ready products of paying organizations whose founder chose the events, even none", async () => {
-    const chosen = { status: "ready", trackedEvents: ["job_change"] } as const;
-    const cases = {
-      p_chosen: { data: chosen, subscription: "active" },
-      p_chose_none: { data: { ...chosen, trackedEvents: [] }, subscription: "trialing" },
-      p_undecided: { data: { status: "ready" }, subscription: "active" },
-      p_paused: { data: { ...chosen, status: "paused" }, subscription: "active" },
-      p_lapsed: { data: chosen, subscription: "canceled" },
-    } as const;
-
-    for (const [id, { data, subscription }] of Object.entries(cases)) {
-      const organizationId = `t_${id}`;
-      await seedOrganization(d1.client, organizationId);
-      await seedSubscription(d1.client, organizationId, { status: subscription });
-      await seedProduct(d1.client, id, organizationId, data);
-    }
-
-    const listed = await products().listPayingWithChosenEvents();
-    expect(listed.map(({ id }) => id).toSorted()).toEqual(["p_chose_none", "p_chosen"]);
   });
 });

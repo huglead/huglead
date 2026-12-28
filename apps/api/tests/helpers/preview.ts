@@ -1,8 +1,8 @@
-import { type Prisma, prisma, type Product, repositories } from "@huglead/db";
-import assert from "node:assert/strict";
+import { type CampaignProduct, type Prisma, prisma } from "@huglead/db";
 import { randomUUID } from "node:crypto";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import type { PreviewStart } from "../../src/services/preview.service.js";
+import { createProduct } from "./campaign-product.js";
 
 const { searchMs, windowMs } = previewConstants;
 
@@ -21,30 +21,23 @@ export const previewTimes = {
 export async function seedUnpaid(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
   organization: Partial<Prisma.OrganizationUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   const key = randomUUID();
   const { id: organizationId } = await prisma.organization.create({
     data: { name: "Unpaid", slug: `${ORGANIZATION_SLUG_PREFIX}${key}`, ...organization },
   });
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${key}.example`,
-      name: "Acme",
-      offer: "Reminds late payers",
-      icp: "Owners of small design studios",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ...data,
-    },
+  return createProduct({
+    organizationId,
+    url: `https://${key}.example`,
+    name: "Acme",
+    offer: "Reminds late payers",
+    icp: "Owners of small design studios",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ...data,
   });
-
-  const product = await repositories.product.findById(id);
-  assert.ok(product !== null);
-
-  return product;
 }
 
 export async function subscribePaying(
@@ -72,7 +65,7 @@ export async function seedStarter(email: string): Promise<PreviewStart["user"]> 
 export async function seedOwned(
   { id: userId }: Pick<PreviewStart["user"], "id">,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   return seedUnpaid(data, { members: { create: { userId, role: "owner" } } });
 }
 

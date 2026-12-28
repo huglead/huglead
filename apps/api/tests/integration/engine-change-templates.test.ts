@@ -552,12 +552,10 @@ describe("update_template on D1 (integration)", () => {
     const product = await seedProduct();
     const { organizationId } = await seedSubscriber("rival");
 
-    await expect(updateTemplate({ id: product.id, organizationId })).rejects.toMatchObject(
-      NOT_FOUND,
-    );
-    await expect(updateTemplate({ id: "unknown", organizationId })).rejects.toMatchObject(
-      NOT_FOUND,
-    );
+    await expect(updateTemplate({ ...product, organizationId })).rejects.toMatchObject(NOT_FOUND);
+    await expect(
+      updateTemplate({ ...product, id: "unknown", organizationId }),
+    ).rejects.toMatchObject(NOT_FOUND);
     await expect(replyTemplateOf(product)).resolves.toMatchObject({ version: 1 });
   });
 });

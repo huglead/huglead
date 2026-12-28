@@ -2,6 +2,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, respondWith, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
@@ -40,15 +41,12 @@ const FAILED = { draftFailedAt: expect.any(Date), messages: {}, status: "ready" 
 async function seedProduct() {
   const { id } = await seedSubscriber("acme");
 
-  return prisma.product.update({
-    where: { id },
-    data: {
-      name: "Acme",
-      description: "Acme reminds late payers for small studios.",
-      keyFeatures: ["Automatic reminders"],
-      offer: "Reminds late payers for you",
-      voice: "Warm and direct",
-    },
+  return changeProduct(id, {
+    name: "Acme",
+    description: "Acme reminds late payers for small studios.",
+    keyFeatures: ["Automatic reminders"],
+    offer: "Reminds late payers for you",
+    voice: "Warm and direct",
   });
 }
 
@@ -199,7 +197,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
 
   it("tells the writer that the founder wants meetings", async () => {
     const lead = await seedWritableLead();
-    await prisma.product.updateMany({ data: { campaignGoal: "meetings" } });
+    await prisma.campaign.updateMany({ data: { campaignGoal: "meetings" } });
     const calls = serveWriter(writes([{ channel: "direct", text: DIRECT }]));
 
     await openAndDraft(lead.id);

@@ -97,6 +97,7 @@ async function seedLead(
 
   for (const topSignalId of ids) {
     const { lead } = await repositories.lead.upsertForPerson({
+      campaignId: productId,
       organizationId,
       personKey: profileUrl,
       productId,

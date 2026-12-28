@@ -276,7 +276,13 @@ describe("OrganizationRepository.usePreview on D1", () => {
         await seedProduct(d1.client, "p_1", "t_u_1_0");
         await seedQuery(d1.client, "q_1");
         await d1.client.productQuery.create({
-          data: { organizationId: "t_u_1_0", productId: "p_1", queryId: "q_1", droppedAt: NOW },
+          data: {
+            campaignId: "p_1",
+            organizationId: "t_u_1_0",
+            productId: "p_1",
+            queryId: "q_1",
+            droppedAt: NOW,
+          },
         });
       },
     ],

@@ -35,7 +35,15 @@ async function seedLeadOf(
   data: Partial<Prisma.LeadUncheckedCreateInput> = {},
 ): Promise<void> {
   const { id: leadId } = await prisma.lead.create({
-    data: { personKey, productId, organizationId, topScore: 80, messages: {}, ...data },
+    data: {
+      personKey,
+      campaignId: productId,
+      productId,
+      organizationId,
+      topScore: 80,
+      messages: {},
+      ...data,
+    },
   });
   await prisma.leadEvent.create({
     data: { leadId, organizationId, type: "note", note: "Invented note" },
@@ -167,6 +175,7 @@ describe("removing a person on D1 (integration)", () => {
     await prisma.lead.create({
       data: {
         organizationId: product.organizationId,
+        campaignId: product.id,
         productId: product.id,
         personId: person.id,
         personKey: profileUrl,

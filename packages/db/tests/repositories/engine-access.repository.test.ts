@@ -70,7 +70,7 @@ describe("EngineAccessRepository on D1", () => {
     await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
     await seedQuery(d1.client, "q_1");
     await d1.client.productQuery.create({
-      data: { organizationId: "t_1", productId: "p_1", queryId: "q_1" },
+      data: { campaignId: "p_1", organizationId: "t_1", productId: "p_1", queryId: "q_1" },
     });
 
     await expect(access().ofProduct("p_1")).resolves.toBeNull();
@@ -103,7 +103,13 @@ describe("EngineAccessRepository on D1", () => {
       await seedOrganization(d1.client, `t_${name}`);
       await seedProduct(d1.client, `p_${name}`, `t_${name}`, product);
       await d1.client.productQuery.create({
-        data: { organizationId: `t_${name}`, productId: `p_${name}`, queryId: "q_1", droppedAt },
+        data: {
+          campaignId: `p_${name}`,
+          organizationId: `t_${name}`,
+          productId: `p_${name}`,
+          queryId: "q_1",
+          droppedAt,
+        },
       });
     };
     await subscribe("late", { previewEndsAt: new Date(LATER.getTime() + 1) });

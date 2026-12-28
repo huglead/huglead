@@ -2,6 +2,7 @@ import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import {
   documentedRoutes,
@@ -48,16 +49,14 @@ const recordRoutes = organizationRoutes.filter(
 
 async function seedTarget() {
   const { admin, member, organizationId, owner } = await seedPaidOrganization();
-  const product = await prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const product = await createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
   const [{ id: leadId }, { id: inviteId }] = await Promise.all([
     seedLead(product, {

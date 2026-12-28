@@ -154,7 +154,14 @@ describe("vendor usage on D1 (integration)", () => {
   it("stores what a call for a lead cost, also when the lead is deleted before it ends", async () => {
     const seedLead = async (personKey: string) =>
       prisma.lead.create({
-        data: { messages: {}, organizationId, personKey, productId, topScore: 80 },
+        data: {
+          messages: {},
+          organizationId,
+          personKey,
+          campaignId: productId,
+          productId,
+          topScore: 80,
+        },
       });
     const [kept, deleted] = [await seedLead("kept"), await seedLead("deleted")];
     answerScrape(1);

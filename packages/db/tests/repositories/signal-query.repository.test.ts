@@ -167,7 +167,8 @@ describe("SignalQueryRepository.syncStatuses on D1", () => {
   it("stops queries without a live subscriber and makes them due again once they have one", async () => {
     for (const name of ["live", "dropped"]) {
       const organizationId = `t_${name}`;
-      const link = { organizationId, productId: `p_${name}`, queryId: `q_${name}` };
+      const productId = `p_${name}`;
+      const link = { campaignId: productId, organizationId, productId, queryId: `q_${name}` };
       await seedOrganization(d1.client, organizationId);
       await seedSubscription(d1.client, organizationId);
       await seedProduct(d1.client, link.productId, link.organizationId);
@@ -180,7 +181,7 @@ describe("SignalQueryRepository.syncStatuses on D1", () => {
       stopped: 0,
     });
 
-    const dropped = { productId_queryId: { productId: "p_dropped", queryId: "q_dropped" } };
+    const dropped = { campaignId_queryId: { campaignId: "p_dropped", queryId: "q_dropped" } };
     await d1.client.productQuery.update({ where: dropped, data: { droppedAt: NOW } });
     d1.resetStatements();
 

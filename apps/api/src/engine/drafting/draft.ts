@@ -1,10 +1,12 @@
 import {
   repositories,
+  type CampaignProduct,
   type LeadWithContext,
   type MessageTemplate,
   type Product,
   type SignalGradeWithSignal,
 } from "@huglead/db";
+import { findCampaignProduct } from "../campaign-product.js";
 import { leadChannels, type LeadChannel } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isEditedTemplate } from "./edited-template.js";
@@ -18,7 +20,7 @@ export interface MessageTask extends LeadChannel {
 export interface LeadDraft {
   grade: SignalGradeWithSignal | undefined;
   lead: LeadWithContext;
-  product: Product;
+  product: CampaignProduct;
   tasks: MessageTask[];
   templates: MessageTemplate[];
 }
@@ -64,7 +66,7 @@ export function messageTasks(
 
 export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
-    repositories.product.findById(lead.productId),
+    findCampaignProduct(lead.productId),
     repositories.messageTemplate.listByProductId(lead.productId),
     repositories.signalGrade.listByLeadIds([lead.id]),
   ]);

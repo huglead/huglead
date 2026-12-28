@@ -11,6 +11,7 @@ import { planMissingEvents } from "../../src/engine/missing-events.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
 import { reportError, reportMessage } from "../../src/lib/error-reporting.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { poll, storedIds } from "../helpers/engine-poll.js";
@@ -164,7 +165,7 @@ function answerPlan(plan: object = PLAN): unknown[] {
 }
 
 async function track(...trackedEvents: BuyingEvent[]): Promise<void> {
-  await prisma.product.update({ where: { id: product.id }, data: { trackedEvents } });
+  await changeProduct(product.id, { trackedEvents });
 }
 
 async function planEvents(): Promise<unknown[]> {
@@ -777,10 +778,7 @@ describe("switching events on and off on D1 (integration)", () => {
 
   it("takes the founder's own titles and places over the model's", async () => {
     answerPlan();
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { targetTitles: ["Store Owner"], targetLocations: ["Spain"] },
-    });
+    await changeProduct(product.id, { targetTitles: ["Store Owner"], targetLocations: ["Spain"] });
     await track("job_change");
 
     await planEvents();
@@ -854,7 +852,7 @@ describe("switching events on and off on D1 (integration)", () => {
   it("are planned again the next day only for a paying product that misses a search it chose", async () => {
     const seedTracking = async (name: string, ...trackedEvents: BuyingEvent[]) => {
       const seeded = await seedReadySubscriber(name);
-      return prisma.product.update({ where: { id: seeded.id }, data: { trackedEvents } });
+      return changeProduct(seeded.id, { trackedEvents });
     };
     await track("job_change", "funding");
     const complete = await seedTracking("complete", "job_change");

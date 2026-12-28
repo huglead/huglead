@@ -1,5 +1,6 @@
-import { type Product, repositories } from "@huglead/db";
+import type { CampaignProduct, Product } from "@huglead/db";
 import { claimPlaces } from "../../lib/claim-places.js";
+import { saveCampaignProgress } from "../campaign-product.js";
 import { competitorDomain } from "../fingerprint.js";
 import { profileHash } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
@@ -54,7 +55,9 @@ async function mayLookUp({ competitors, id }: Product): Promise<boolean> {
   return (await claimPlaces([limit], { id })) !== null;
 }
 
-export async function completeCompetitors(product: Product): Promise<Product | null> {
+export async function completeCompetitors(
+  product: CampaignProduct,
+): Promise<CampaignProduct | null> {
   const competitors = [...product.competitors];
 
   if (!competitors.some(lacksPages) || !(await mayLookUp(product))) {
@@ -76,6 +79,6 @@ export async function completeCompetitors(product: Product): Promise<Product | n
     }
   }
 
-  const isStored = await repositories.product.saveProgress(product, { competitors });
+  const isStored = await saveCampaignProgress(product, { competitors });
   return isStored ? { ...product, competitors } : null;
 }

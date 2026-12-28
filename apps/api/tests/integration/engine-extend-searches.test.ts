@@ -13,6 +13,7 @@ import {
   startTargetingSession,
 } from "../../src/engine/targeting/targeting-claims.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
@@ -80,6 +81,7 @@ async function addSearches(seeds: readonly SearchSeed[]): Promise<string[]> {
   });
   await prisma.productQuery.createMany({
     data: searches.map(({ graded, queryId, state }) => ({
+      campaignId: productId,
       productId,
       queryId,
       organizationId,
@@ -92,6 +94,7 @@ async function addSearches(seeds: readonly SearchSeed[]): Promise<string[]> {
   });
   await prisma.signalGrade.createMany({
     data: ungraded.map(({ queryId, signalId }) => ({
+      campaignId: productId,
       productId,
       queryId,
       signalId,
@@ -140,7 +143,7 @@ function nextRounds(): RoundJob[] {
 }
 
 async function liveSearches(source?: SignalSource): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.id);
 
   return subscriptions
     .filter(
@@ -155,7 +158,7 @@ async function liveSearches(source?: SignalSource): Promise<string[]> {
 }
 
 async function queryIdOf(phrase: string): Promise<string> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.id);
   const found = subscriptions.find(
     ({ query: { spec } }) => spec.type === "phrase" && spec.phrase === phrase,
   );
@@ -230,7 +233,7 @@ describe("a further round of searches on D1 (integration)", () => {
     });
     await repositories.productQuery.drop({
       now: new Date(),
-      productId: product.id,
+      campaignId: product.id,
       queryId: await watch(dropped),
     });
     await repositories.product.update(product.id, {
@@ -369,7 +372,7 @@ describe("a further round of searches on D1 (integration)", () => {
     });
     const startedAt = new Date().toISOString();
     await startTargetingSession(product.id, startedAt);
-    await repositories.product.update(product.id, { targetTitles: ["Passing title"] });
+    await changeProduct(product.id, { targetTitles: ["Passing title"] });
 
     await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
     const [held, ...more] = nextRounds();
@@ -388,7 +391,7 @@ describe("a further round of searches on D1 (integration)", () => {
     expect(inputs).toEqual([]);
     await expect(liveSearches()).resolves.toEqual(["dead one"]);
 
-    await repositories.product.update(product.id, { targetTitles: ["Final title"] });
+    await changeProduct(product.id, { targetTitles: ["Final title"] });
     await endTargetingSession(product.id, nextStartedAt);
     vi.setSystemTime(Date.now() + 5 * time.ONE_MINUTE);
     await deliver(held);
@@ -509,7 +512,7 @@ describe("a further round of searches on D1 (integration)", () => {
         graded: 0,
         leads: 1,
         now: new Date(),
-        productId: product.id,
+        campaignId: product.id,
         queryId: await queryIdOf("dead two"),
       });
       return planOf({ reddit: ["fresh one", "fresh two"] });

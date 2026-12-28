@@ -8,6 +8,7 @@ import {
 } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   deliverDraft,
@@ -87,16 +88,14 @@ let product: Subscriber;
 let strangerProduct: Subscriber;
 
 async function seedProduct({ organizationId }: OrganizationRoster): Promise<Subscriber> {
-  return prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }
 
@@ -207,6 +206,7 @@ describe("listing an organization's leads (integration)", () => {
       data: {
         leadId: best.id,
         organizationId: organization.organizationId,
+        campaignId: product.id,
         productId: product.id,
         score: 70,
         signalId: (
@@ -517,6 +517,7 @@ describe("one lead (integration)", () => {
       data: {
         leadId: lead.id,
         organizationId: organization.organizationId,
+        campaignId: product.id,
         productId: product.id,
         score: 60,
         signalId: event.id,

@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { httpStatus, routes, time } from "@huglead/shared/constants";
 import { ErrorScope } from "@huglead/shared/error-tracking";
 import fc from "fast-check";
@@ -13,6 +13,7 @@ import {
   ToolError,
   type ToolOrganization,
 } from "../../src/engine/tools/define-tool.js";
+import { createProduct } from "../helpers/campaign-product.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { seedLead, seedTemplates } from "../helpers/engine-leads.js";
 import { resetEngine } from "../helpers/engine-source.js";
@@ -284,20 +285,18 @@ async function signOutEverywhere(person: Person): Promise<Person> {
 
 interface Workspace {
   leadId: string;
-  product: Pick<Product, "id" | "url">;
+  product: Pick<CampaignProduct, "id" | "url">;
 }
 
 async function seedWorkspace(organizationId: string, name: string): Promise<Workspace> {
-  const product = await prisma.product.create({
-    data: {
-      organizationId,
-      name,
-      url: `https://${name}.example`,
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  const product = await createProduct({
+    organizationId,
+    name,
+    url: `https://${name}.example`,
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
   await seedTemplates(product);
   const { id: leadId } = await seedLead(product, {

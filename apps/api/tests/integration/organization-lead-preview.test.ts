@@ -10,6 +10,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { previewConstants } from "../../src/engine/preview/constants.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
@@ -70,19 +71,17 @@ const LOOKED_UP = { enrichedAt: new Date() };
 let organization: OrganizationRoster;
 
 async function seedProduct(data: Partial<Prisma.ProductUncheckedCreateInput> = {}) {
-  return prisma.product.create({
-    data: {
-      organizationId: organization.organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      offer: "Reminds late payers",
-      onboardingStep: "leads",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ...data,
-    },
+  return createProduct({
+    organizationId: organization.organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    offer: "Reminds late payers",
+    onboardingStep: "leads",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ...data,
   });
 }
 
@@ -308,13 +307,10 @@ describe("reading a preview (integration)", () => {
     await expect(read()).resolves.toMatchObject({ leads: [], status: "searching" });
 
     const shown = { leads: [{ id: lead?.id }], status: "done" };
-    await prisma.product.update({ where: { id: product.id }, data: { targetLocations: [] } });
+    await changeProduct(product.id, { targetLocations: [] });
     await expect(read()).resolves.toMatchObject(shown);
 
-    await prisma.product.update({
-      where: { id: product.id },
-      data: { targetLocations: ["Germany"] },
-    });
+    await changeProduct(product.id, { targetLocations: ["Germany"] });
     await prisma.lead.update({
       where: { id: lead?.id },
       data: { createdAt: new Date(Date.now() - time.ONE_MINUTE) },

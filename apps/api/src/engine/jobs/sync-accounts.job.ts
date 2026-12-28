@@ -1,4 +1,4 @@
-import { repositories } from "@huglead/db";
+import { findCampaignProduct } from "../campaign-product.js";
 import type { EngineMessageOf } from "../messages.js";
 import { dropRemovedAccounts, ownSearches } from "../profile/own-searches.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
@@ -6,7 +6,7 @@ import { subscribeProduct } from "../subscriptions.js";
 import { runClaimed } from "./run-claimed.js";
 
 async function matchSearches(productId: string, sources: SignalSources): Promise<void> {
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId);
 
   if (product === null) {
     return;

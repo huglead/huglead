@@ -3,6 +3,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct, saveCampaignProgress } from "../../src/engine/campaign-product.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
 import { planSearches } from "../../src/engine/profile/plan-searches.js";
@@ -113,7 +114,7 @@ async function watchedPhrases(source: SignalSource): Promise<string[]> {
 
 async function liveSearches() {
   const { id } = await storedProduct();
-  const subscriptions = await repositories.productQuery.listByProductId(id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(id);
 
   return subscriptions.flatMap(({ droppedAt, query }) => (droppedAt === null ? [query] : []));
 }
@@ -250,7 +251,7 @@ describe("planning searches on D1 (integration)", () => {
       graded: 3,
       leads: 2,
       now: new Date(),
-      productId,
+      campaignId: productId,
       queryId: complaint?.id ?? "",
     });
     await prisma.signalQuery.updateMany({ data: { leadCount: 9 } });
@@ -306,7 +307,7 @@ describe("planning searches on D1 (integration)", () => {
         graded: 5,
         leads,
         now: new Date(),
-        productId,
+        campaignId: productId,
         queryId: search?.id ?? "",
       });
     }
@@ -339,7 +340,7 @@ describe("planning searches on D1 (integration)", () => {
     await startBuild();
     const product = await storedProduct();
     const { id } = product;
-    await repositories.product.saveProgress(product, { trackedEvents: events });
+    await saveCampaignProgress(product, { trackedEvents: events });
 
     await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
 
@@ -460,11 +461,17 @@ describe("planning searches on D1 (integration)", () => {
     for (const { id: queryId, kind } of ran) {
       const [graded, leads] = kind === "asking" ? [12, 1] : [40, 0];
       await prisma.signalQuery.update({ where: { id: queryId }, data: { lastRunAt: now } });
-      await repositories.productQuery.recordGrades({ graded, leads, now, productId, queryId });
+      await repositories.productQuery.recordGrades({
+        graded,
+        leads,
+        now,
+        campaignId: productId,
+        queryId,
+      });
     }
 
     for (const { id: queryId } of dropped) {
-      await repositories.productQuery.drop({ now, productId, queryId });
+      await repositories.productQuery.drop({ now, campaignId: productId, queryId });
     }
 
     await changeProducts(organization, { status: "building" });
@@ -513,8 +520,8 @@ describe("planning searches on D1 (integration)", () => {
     await startBuild();
     await deliverBuild();
     const { id: productId } = await storedProduct();
-    const product = await repositories.product.findById(productId);
-    const subscriptions = await repositories.productQuery.listByProductId(productId);
+    const product = await findCampaignProduct(productId);
+    const subscriptions = await repositories.productQuery.listByCampaignId(productId);
     assert(product);
 
     const planned = await planSearches(

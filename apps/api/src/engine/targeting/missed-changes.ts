@@ -1,4 +1,4 @@
-import { type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, repositories } from "@huglead/db";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
@@ -30,10 +30,10 @@ export async function rememberMissed(message: MissableMessage): Promise<void> {
 }
 
 async function everythingChosen(
-  { competitors, id: productId, keywords }: Product,
+  { campaignId, competitors, id: productId, keywords }: CampaignProduct,
   changedAt: string,
 ): Promise<EngineMessageOf<"targeting.apply">> {
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+  const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
 
   return {
     type: "targeting.apply",
@@ -62,7 +62,10 @@ async function sendIfMissed<T extends MissableMessage["type"]>(
   }
 }
 
-export async function sendMissedChanges(product: Product, missedBefore: Date): Promise<void> {
+export async function sendMissedChanges(
+  product: CampaignProduct,
+  missedBefore: Date,
+): Promise<void> {
   const { id: productId } = product;
   const changedAt = missedBefore.toISOString();
 

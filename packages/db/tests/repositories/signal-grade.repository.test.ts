@@ -36,7 +36,9 @@ async function subscribe(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
 ): Promise<void> {
   await seedProduct(d1.client, productId, organizationId, data);
-  await d1.client.productQuery.create({ data: { productId, organizationId, queryId: "q_1" } });
+  await d1.client.productQuery.create({
+    data: { campaignId: productId, productId, organizationId, queryId: "q_1" },
+  });
 }
 
 async function seedLinkedSignals(ids: readonly string[]): Promise<void> {
@@ -53,7 +55,7 @@ async function gradedPairs(): Promise<string[]> {
 
 async function gradeId(productId: string, signalId: string): Promise<string> {
   const row = await d1.client.signalGrade.findUniqueOrThrow({
-    where: { productId_signalId: { productId, signalId } },
+    where: { campaignId_signalId: { campaignId: productId, signalId } },
   });
 
   return row.id;
@@ -297,7 +299,7 @@ describe("SignalGradeRepository on D1", () => {
   it("counts what a product found, what is graded and what still has to become a lead", async () => {
     await subscribe("p_1", "t_1");
     await subscribe("p_2", "t_2");
-    await expect(grades().countByProductId({ minScore: 70, productId: "p_1" })).resolves.toEqual({
+    await expect(grades().countByCampaignId({ campaignId: "p_1", minScore: 70 })).resolves.toEqual({
       found: 0,
       graded: 0,
       withoutLead: 0,
@@ -316,7 +318,7 @@ describe("SignalGradeRepository on D1", () => {
 
     await grades().linkToLead([await gradeId("p_1", "s_3")], "l_1");
 
-    await expect(grades().countByProductId({ minScore: 70, productId: "p_1" })).resolves.toEqual({
+    await expect(grades().countByCampaignId({ campaignId: "p_1", minScore: 70 })).resolves.toEqual({
       found: 4,
       graded: 3,
       withoutLead: 1,
@@ -364,7 +366,7 @@ describe("SignalGradeRepository on D1", () => {
     await grades().complete(await gradeId("p_1", "s_3"), { filterReason: "own", gradedAt: NOW });
     await grades().complete(await gradeId("p_2", "s_1"), { ...filtered, gradedAt: NOW });
     const list = async (limit = 10) => {
-      const wanted = { filterReason: "like_rejected", limit, productId: "p_1" };
+      const wanted = { campaignId: "p_1", filterReason: "like_rejected", limit };
       return (await grades().listByFilterReason(wanted)).map(({ signal }) => signal.id);
     };
 

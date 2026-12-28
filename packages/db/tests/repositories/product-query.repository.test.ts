@@ -17,7 +17,8 @@ const d1 = useScratchPrisma();
 const FIRST = new Date("2026-06-01T00:00:00.000Z");
 const SECOND = new Date("2026-06-02T00:00:00.000Z");
 const THIRD = new Date("2026-06-03T00:00:00.000Z");
-const PAIR = { productId: "p_1", queryId: "q_1" };
+const PAIR = { campaignId: "p_1", queryId: "q_1" };
+const OWNER = { organizationId: "t_1", productId: "p_1" };
 
 function subscriptions(): ProductQueryRepository {
   return new ProductQueryRepository(d1.client);
@@ -32,11 +33,11 @@ beforeEach(async () => {
 describe("ProductQueryRepository on D1", () => {
   it("subscribes once, drops once and revives a dropped subscription", async () => {
     const subscribe = async (now: Date, origin: ProductQueryOrigin) =>
-      subscriptions().subscribe({ ...PAIR, organizationId: "t_1", now, origin });
+      subscriptions().subscribe({ ...PAIR, ...OWNER, now, origin });
     await expect(subscribe(FIRST, "competitor")).resolves.toBe(true);
     await expect(subscribe(SECOND, "keyword")).resolves.toBe(false);
 
-    const [live, ...others] = await subscriptions().listByProductId("p_1");
+    const [live, ...others] = await subscriptions().listByCampaignId("p_1");
     expect(others).toEqual([]);
     expect(live).toMatchObject({
       ...PAIR,
@@ -48,12 +49,12 @@ describe("ProductQueryRepository on D1", () => {
 
     await expect(subscriptions().drop({ ...PAIR, now: SECOND })).resolves.toBe(true);
     await expect(subscriptions().drop({ ...PAIR, now: THIRD })).resolves.toBe(false);
-    await expect(subscriptions().listByProductId("p_1")).resolves.toMatchObject([
+    await expect(subscriptions().listByCampaignId("p_1")).resolves.toMatchObject([
       { droppedAt: SECOND },
     ]);
 
     await expect(subscribe(THIRD, "keyword")).resolves.toBe(true);
-    await expect(subscriptions().listByProductId("p_1")).resolves.toMatchObject([
+    await expect(subscriptions().listByCampaignId("p_1")).resolves.toMatchObject([
       { id: live?.id, origin: "keyword", droppedAt: null, subscribedAt: THIRD },
     ]);
   });
@@ -64,10 +65,10 @@ describe("ProductQueryRepository on D1", () => {
     const dropped = { q_1: FIRST, q_2: THIRD, q_3: null };
 
     for (const [queryId, droppedAt] of Object.entries(dropped)) {
-      const search = { productId: "p_1", queryId };
+      const search = { campaignId: "p_1", queryId };
       await subscriptions().subscribe({
         ...search,
-        organizationId: "t_1",
+        ...OWNER,
         now: FIRST,
         origin: "keyword",
       });
@@ -79,11 +80,11 @@ describe("ProductQueryRepository on D1", () => {
 
     await subscriptions().wantAgain({
       addedAt: SECOND,
-      productId: "p_1",
+      campaignId: "p_1",
       queryIds: Object.keys(dropped),
     });
 
-    const rows = await subscriptions().listByProductId("p_1");
+    const rows = await subscriptions().listByCampaignId("p_1");
     expect(
       rows.map(({ droppedAt, queryId, subscribedAt }) => [queryId, droppedAt, subscribedAt]),
     ).toEqual([
@@ -96,7 +97,7 @@ describe("ProductQueryRepository on D1", () => {
   it("drops a search only while it has the number of leads asked for", async () => {
     await subscriptions().subscribe({
       ...PAIR,
-      organizationId: "t_1",
+      ...OWNER,
       now: FIRST,
       origin: "planned",
     });
@@ -109,7 +110,7 @@ describe("ProductQueryRepository on D1", () => {
   it("adds up grades and moves the last lead only when there was one", async () => {
     await subscriptions().subscribe({
       ...PAIR,
-      organizationId: "t_1",
+      ...OWNER,
       now: FIRST,
       origin: "planned",
     });
@@ -117,7 +118,7 @@ describe("ProductQueryRepository on D1", () => {
     await subscriptions().recordGrades({ ...PAIR, graded: 5, leads: 2, now: SECOND });
     await subscriptions().recordGrades({ ...PAIR, graded: 3, leads: 0, now: THIRD });
 
-    await expect(subscriptions().listByProductId("p_1")).resolves.toMatchObject([
+    await expect(subscriptions().listByCampaignId("p_1")).resolves.toMatchObject([
       { gradedCount: 8, leadCount: 2, lastLeadAt: SECOND },
     ]);
   });
@@ -135,6 +136,7 @@ describe("ProductQueryRepository on D1", () => {
       subscriptions().subscribe({
         now,
         origin: "planned",
+        campaignId: `p_${status}`,
         productId: `p_${status}`,
         queryId,
         organizationId: `t_${status}`,
@@ -147,7 +149,7 @@ describe("ProductQueryRepository on D1", () => {
 
     await start("ready", SECOND);
     await start("ready", THIRD, "q_2");
-    await subscriptions().drop({ productId: "p_ready", queryId: "q_2", now: THIRD });
+    await subscriptions().drop({ campaignId: "p_ready", queryId: "q_2", now: THIRD });
     await start("building", THIRD);
     await start("paused", THIRD);
     await expect(started("ready")).resolves.toBe(false);
@@ -212,7 +214,12 @@ async function seedJudged(
   productId: string,
   { grade, query, subscription }: JudgedSearch,
 ): Promise<void> {
-  const owner = { productId, queryId: id, organizationId: `t_${productId}` };
+  const owner = {
+    campaignId: productId,
+    productId,
+    queryId: id,
+    organizationId: `t_${productId}`,
+  };
   await seedQuery(d1.client, id, query);
   await d1.client.productQuery.create({
     data: { ...owner, subscribedAt: daysAgo(7), ...subscription },
@@ -283,7 +290,7 @@ describe("dead searches on D1", () => {
       subscriptions().listProductIdsWithDead({ limit: 50, limits: LIMITS }),
     ).resolves.toEqual(["phrase"]);
     await expect(
-      subscriptions().claimDead({ ...CLAIM, productId: "rival_followers" }),
+      subscriptions().claimDead({ ...CLAIM, campaignId: "rival_followers" }),
     ).resolves.toEqual([]);
   });
 
@@ -299,8 +306,8 @@ describe("dead searches on D1", () => {
     await expect(list(2)).resolves.toEqual(["p_9_days", "p_8_days"]);
 
     const claims = await Promise.all([
-      subscriptions().claimDead({ ...CLAIM, productId: "p_9_days" }),
-      subscriptions().claimDead({ ...CLAIM, productId: "p_9_days" }),
+      subscriptions().claimDead({ ...CLAIM, campaignId: "p_9_days" }),
+      subscriptions().claimDead({ ...CLAIM, campaignId: "p_9_days" }),
     ]);
     expect(claims.flat()).toEqual(["p_9_days"]);
     await expect(list(2)).resolves.toEqual(["p_8_days", "p_7_days"]);
@@ -315,6 +322,7 @@ describe("dead searches on D1", () => {
       await seedQuery(d1.client, queryId);
       await d1.client.productQuery.create({
         data: {
+          campaignId: "p_claimed",
           productId: "p_claimed",
           queryId,
           organizationId: "t_p_claimed",
@@ -333,7 +341,7 @@ describe("dead searches on D1", () => {
     await subscriptions().dropClaimed({
       claimedAt: CLAIM.claimedAt,
       now: NOW,
-      productId: "p_claimed",
+      campaignId: "p_claimed",
       queryIds: claimed,
     });
 
@@ -361,7 +369,7 @@ describe("searches with only rejected leads on D1", () => {
     });
 
     for (const [index, { wasWrittenTo, ...lead }] of leads.entries()) {
-      const owner = { productId: id, organizationId: `t_${id}` };
+      const owner = { campaignId: id, productId: id, organizationId: `t_${id}` };
       const { id: signalId } = await seedSignal(d1.client, `${id}_${String(index)}`);
       await d1.client.signalGrade.create({ data: { ...owner, queryId: id, signalId, ...grade } });
       await seedLead(d1.client, signalId, owner, { topSignalId: signalId, ...lead });
@@ -409,10 +417,10 @@ describe("searches with only rejected leads on D1", () => {
       subscriptions().listProductIdsWithRejected({ ...LIMIT, limit: 2 }),
     ).resolves.toHaveLength(2);
     await expect(
-      subscriptions().listRejectedIds({ minRejected: 2, productId: "enough" }),
+      subscriptions().listRejectedIds({ minRejected: 2, campaignId: "enough" }),
     ).resolves.toEqual(["enough"]);
     await expect(
-      subscriptions().listRejectedIds({ minRejected: 2, productId: "too_few" }),
+      subscriptions().listRejectedIds({ minRejected: 2, campaignId: "too_few" }),
     ).resolves.toEqual([]);
   });
 
@@ -423,17 +431,17 @@ describe("searches with only rejected leads on D1", () => {
     await d1.client.product.update({ where: { id: "p_paused" }, data: { status: "ready" } });
 
     await expect(
-      subscriptions().listRejectedIds({ minRejected: 2, productId: "p_paused" }),
+      subscriptions().listRejectedIds({ minRejected: 2, campaignId: "p_paused" }),
     ).resolves.toEqual(["p_paused"]);
   });
 
   it("are dropped only while that is still true, also when it was true before", async () => {
     await seedFound("p_found", [REJECTED, REJECTED]);
-    const search = { minRejected: 2, productId: "p_found" };
+    const search = { minRejected: 2, campaignId: "p_found" };
     const drop = async () =>
       subscriptions().dropRejected({ ...search, now: NOW, queryIds: ["p_found"] });
     const droppedAt = async () =>
-      (await subscriptions().listByProductId("p_found")).map((row) => row.droppedAt);
+      (await subscriptions().listByCampaignId("p_found")).map((row) => row.droppedAt);
     const change = async (data: Prisma.LeadUncheckedUpdateInput) =>
       d1.client.lead.update({ where: { id: "p_found_0" }, data });
     const isOnlyRejected = async () =>
@@ -467,7 +475,7 @@ describe("searches with only rejected leads on D1", () => {
 });
 
 describe("searches with hidden leads on D1", () => {
-  const OWNER = { productId: "p_found", organizationId: "t_p_found" };
+  const FOUND = { campaignId: "p_found", productId: "p_found", organizationId: "t_p_found" };
 
   interface LinkedPost {
     gradedAt: Date;
@@ -480,12 +488,12 @@ describe("searches with hidden leads on D1", () => {
     posts: readonly LinkedPost[],
     createdAt = SECOND,
   ): Promise<void> {
-    await seedLead(d1.client, id, OWNER, { createdAt, status: "hidden", topSignalId: null });
+    await seedLead(d1.client, id, FOUND, { createdAt, status: "hidden", topSignalId: null });
 
     for (const [index, { gradedAt, postedAt = FIRST, queryId }] of posts.entries()) {
       const { id: signalId } = await seedSignal(d1.client, `${id}_${String(index)}`, { postedAt });
       await d1.client.signalGrade.create({
-        data: { ...OWNER, gradedAt, leadId: id, queryId, signalId },
+        data: { ...FOUND, gradedAt, leadId: id, queryId, signalId },
       });
       await d1.client.lead.update({ where: { id }, data: { topSignalId: signalId } });
     }
@@ -493,8 +501,8 @@ describe("searches with hidden leads on D1", () => {
 
   async function shownCounts() {
     const [searches, buyerSearches] = await Promise.all([
-      subscriptions().listByProductId(OWNER.productId),
-      subscriptions().listBuyerSearches(OWNER.organizationId),
+      subscriptions().listByCampaignId(FOUND.campaignId),
+      subscriptions().listBuyerSearches(FOUND.organizationId),
     ]);
     const countsOf = (rows: readonly { leadCount: number; queryId: string }[]) =>
       Object.fromEntries(rows.map(({ leadCount, queryId }) => [queryId, leadCount]));
@@ -504,12 +512,12 @@ describe("searches with hidden leads on D1", () => {
   }
 
   beforeEach(async () => {
-    await seedCustomer(OWNER.productId);
+    await seedCustomer(FOUND.productId);
   });
 
   it("do not count them, on the search whose post made each lead", async () => {
-    await seedJudged("q_first", OWNER.productId, { subscription: { leadCount: 3 } });
-    await seedJudged("q_later", OWNER.productId, { subscription: { leadCount: 1 } });
+    await seedJudged("q_first", FOUND.productId, { subscription: { leadCount: 3 } });
+    await seedJudged("q_later", FOUND.productId, { subscription: { leadCount: 1 } });
     await seedLinked("by_grade", [
       { gradedAt: SECOND, queryId: "q_first" },
       { gradedAt: THIRD, queryId: "q_later" },
@@ -528,8 +536,8 @@ describe("searches with hidden leads on D1", () => {
   });
 
   it("do not count them on the search of an older post that was linked afterwards", async () => {
-    await seedJudged("q_older", OWNER.productId, { subscription: { leadCount: 1 } });
-    await seedJudged("q_creating", OWNER.productId, { subscription: { leadCount: 1 } });
+    await seedJudged("q_older", FOUND.productId, { subscription: { leadCount: 1 } });
+    await seedJudged("q_creating", FOUND.productId, { subscription: { leadCount: 1 } });
     await seedLinked(
       "l_relinked",
       [
@@ -543,9 +551,9 @@ describe("searches with hidden leads on D1", () => {
   });
 
   it("may be dropped as searches without leads until one is shown again", async () => {
-    await seedJudged("q_hidden", OWNER.productId, { subscription: { leadCount: 1 } });
+    await seedJudged("q_hidden", FOUND.productId, { subscription: { leadCount: 1 } });
     await seedLinked("l_hidden", [{ gradedAt: SECOND, queryId: "q_hidden" }]);
-    const search = { productId: OWNER.productId, queryId: "q_hidden", now: NOW };
+    const search = { campaignId: FOUND.campaignId, queryId: "q_hidden", now: NOW };
     const setStatus = async (status: "hidden" | "new") =>
       d1.client.lead.update({ where: { id: "l_hidden" }, data: { status } });
 
@@ -561,7 +569,7 @@ describe("searches with hidden leads on D1", () => {
   });
 
   it("never count fewer than none", async () => {
-    await seedJudged("q_uncounted", OWNER.productId, {});
+    await seedJudged("q_uncounted", FOUND.productId, {});
     await seedLinked("l_uncounted", [{ gradedAt: SECOND, queryId: "q_uncounted" }]);
 
     await expect(shownCounts()).resolves.toEqual({ q_uncounted: 0 });

@@ -1,7 +1,8 @@
-import { type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, type Product, repositories } from "@huglead/db";
 import { defaultTrackedEvents } from "@huglead/shared/constants";
 import type { OwnAccountName, SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
+import { findFirstCampaignProduct } from "../campaign-product.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
 import { ToolError, type ToolResult } from "../tools/define-tool.js";
 import { profileConstants } from "./constants.js";
@@ -47,7 +48,7 @@ export function askWithReason(product: Product, issue: SetupIssue | null): strin
   return `${whyDescribe(issue)} ${askForDescription(product)}`;
 }
 
-export function companyOf(product: Product) {
+export function companyOf(product: CampaignProduct) {
   return {
     name: product.name,
     industry: product.industry,
@@ -60,7 +61,7 @@ export function companyOf(product: Product) {
   };
 }
 
-export function targetingOf(product: Product) {
+export function targetingOf(product: CampaignProduct) {
   return {
     offer: product.offer,
     ideal_customer: product.icp,
@@ -81,7 +82,7 @@ export function targetingOf(product: Product) {
   };
 }
 
-export function profileOf(product: Product) {
+export function profileOf(product: CampaignProduct) {
   const { competitors, exclusions, ideal_customer, offer } = targetingOf(product);
   const { name, pain_points } = companyOf(product);
 
@@ -96,7 +97,7 @@ export function profileOf(product: Product) {
   };
 }
 
-export function wholeProfileOf(product: Product) {
+export function wholeProfileOf(product: CampaignProduct) {
   return { ...companyOf(product), voice: product.voice, ...targetingOf(product) };
 }
 
@@ -107,7 +108,7 @@ const accountFields = {
   personalXHandle: "personal_x_handle",
 } as const satisfies Record<OwnAccountName, string>;
 
-function ownAccountsOf({ ownAccounts: { confirmed, ...accounts } }: Product) {
+function ownAccountsOf({ ownAccounts: { confirmed, ...accounts } }: CampaignProduct) {
   return {
     company_linkedin_url: accounts.companyLinkedinUrl,
     company_x_handle: accounts.companyXHandle,
@@ -123,9 +124,9 @@ export const FOUND_ACCOUNTS =
 export const NOT_WATCHED =
   "When keywords_without_room is not empty, tell the founder which keywords are not searched for on which source, and that removing another keyword or watched phrase there makes room. A competitor without a linkedin_url is not watched on LinkedIn, and one without an x_handle is not watched on X: ask the founder for its page or account, and never guess it.";
 
-async function watchedBy(product: Product, before: Product) {
-  const { competitors, id } = product;
-  const subscriptions = (await repositories.productQuery.listByProductId(id)).filter(
+async function watchedBy(product: CampaignProduct, before: CampaignProduct) {
+  const { campaignId, competitors } = product;
+  const subscriptions = (await repositories.productQuery.listByCampaignId(campaignId)).filter(
     ({ query }) =>
       !isBuyerSearch(query) || !isChosenKeyword(before, query) || isChosenKeyword(product, query),
   );
@@ -151,8 +152,8 @@ async function watchedBy(product: Product, before: Product) {
 }
 
 export async function productAnswer(
-  product: Product,
-  before: Product = product,
+  product: CampaignProduct,
+  before: CampaignProduct = product,
 ): Promise<ToolResult> {
   const { id: product_id, status, url: website } = product;
   const issue = await setupIssueOf(product);
@@ -212,8 +213,8 @@ export function productNotFound(): ToolError {
 export async function findOrganizationProduct(
   organizationId: string,
   productId: string,
-): Promise<Product> {
-  const product = await repositories.product.findByOrganizationId(organizationId);
+): Promise<CampaignProduct> {
+  const product = await findFirstCampaignProduct(organizationId);
 
   if (product?.id !== productId) {
     throw productNotFound();
@@ -225,16 +226,16 @@ export async function findOrganizationProduct(
 export async function productOf(
   organizationId: string,
   productId: string | undefined,
-): Promise<Product | null> {
+): Promise<CampaignProduct | null> {
   return productId === undefined
-    ? repositories.product.findByOrganizationId(organizationId)
+    ? findFirstCampaignProduct(organizationId)
     : findOrganizationProduct(organizationId, productId);
 }
 
 export async function answerForProduct(
   organizationId: string,
   productId: string | undefined,
-  answer: (product: Product) => Promise<ToolResult>,
+  answer: (product: CampaignProduct) => Promise<ToolResult>,
 ): Promise<ToolResult> {
   const product = await productOf(organizationId, productId);
   return product === null ? NO_PRODUCT : answer(product);
@@ -243,7 +244,7 @@ export async function answerForProduct(
 export async function changeProduct(
   organizationId: string,
   productId: string | undefined,
-  change: (product: Product) => Promise<ToolResult>,
+  change: (product: CampaignProduct) => Promise<ToolResult>,
 ): Promise<ToolResult> {
   return answerForProduct(organizationId, productId, async (product) =>
     product.status === "ready" ? change(product) : productAnswer(product),

@@ -1,4 +1,4 @@
-import { type Product, type ProductQueryWithQuery, repositories } from "@huglead/db";
+import { type CampaignProduct, type ProductQueryWithQuery, repositories } from "@huglead/db";
 import { previewConstants } from "../preview/constants.js";
 import type { SignalSources } from "../sources/registry.js";
 import { addPhrases } from "./change-tracking.js";
@@ -25,7 +25,7 @@ const PREVIEW_KEYWORDS = {
 } as const;
 
 export async function addKeywordSearches(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
   { addedAgain, isPreview = false, sources }: KeywordOptions,
 ): Promise<void> {
@@ -37,7 +37,7 @@ export async function addKeywordSearches(
 }
 
 export async function startKeywordSearches(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: ProductQueryWithQuery[],
   options: KeywordStart,
 ): Promise<ProductQueryWithQuery[]> {
@@ -46,5 +46,5 @@ export async function startKeywordSearches(
   }
 
   await addKeywordSearches(product, subscriptions, options);
-  return repositories.productQuery.listByProductId(product.id);
+  return repositories.productQuery.listByCampaignId(product.campaignId);
 }

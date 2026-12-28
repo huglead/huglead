@@ -1,9 +1,9 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import { createRoute } from "@hono/zod-openapi";
-import { repositories } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { SetupRetryResponseSchema } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
@@ -40,7 +40,7 @@ export const organizationProductSetupRetryHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   await requirePaidOrganizationActionOf("changeProduct", organizationId, requireUser(c).id);
-  const product = await repositories.product.findByOrganizationId(organizationId);
+  const product = await findFirstCampaignProduct(organizationId);
 
   if (product === null) {
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });

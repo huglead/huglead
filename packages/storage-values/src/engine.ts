@@ -36,6 +36,10 @@ export const ProductStatusSchema = z.enum(["building", "needs_description", "rea
 export type ProductStatus = z.infer<typeof ProductStatusSchema>;
 export const ProductStatus = ProductStatusSchema.enum;
 
+export const CampaignStatusSchema = z.enum(["active", "paused"]);
+export type CampaignStatus = z.infer<typeof CampaignStatusSchema>;
+export const CampaignStatus = CampaignStatusSchema.enum;
+
 export const ProductQueryOriginSchema = z.enum(["planned", "keyword", "competitor", "own"]);
 export type ProductQueryOrigin = z.infer<typeof ProductQueryOriginSchema>;
 export const ProductQueryOrigin = ProductQueryOriginSchema.enum;

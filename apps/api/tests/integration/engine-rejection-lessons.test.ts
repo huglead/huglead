@@ -1,7 +1,7 @@
 import {
+  type CampaignProduct,
   type Prisma,
   prisma,
-  type Product,
   RejectionCode,
   repositories,
   type SignalGrade,
@@ -12,12 +12,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { labelledBatches } from "../../scripts/labelled-posts.js";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { planSearches } from "../../src/engine/profile/plan-searches.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
 import { acmePlan, answerModel, modelInput } from "../helpers/engine-profile.js";
@@ -59,11 +61,11 @@ async function changeProfile(
   { id }: Subscriber,
   data: Prisma.ProductUncheckedUpdateInput,
 ): Promise<void> {
-  await prisma.product.update({ where: { id }, data });
+  await changeProduct(id, data);
 }
 
-async function productOf({ id }: Subscriber): Promise<Product> {
-  const found = await repositories.product.findById(id);
+async function productOf({ id }: Subscriber): Promise<CampaignProduct> {
+  const found = await findCampaignProduct(id);
   assert.ok(found !== null);
 
   return found;
@@ -153,7 +155,7 @@ function linkedInProfile(): string {
 
 async function plannerInput(owner: Subscriber): Promise<unknown> {
   const requests = answerModel({}, acmePlan);
-  const subscriptions = await repositories.productQuery.listByProductId(owner.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(owner.id);
   await planSearches(await productOf(owner), subscriptions);
 
   return modelInput(requests[0]);
@@ -597,7 +599,7 @@ describe("what rejected leads tell the models on D1 (integration)", () => {
         graded: 0,
         leads: 1,
         now: NOW,
-        productId: product.id,
+        campaignId: product.id,
         queryId: query.id,
       });
     }

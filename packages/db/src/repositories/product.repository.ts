@@ -1,41 +1,34 @@
-import type {
-  BuyingEvent,
-  MessageMode,
-  OwnAccounts,
-  ProductCompetitor,
-} from "@huglead/storage-values";
-import {
-  BuyingEventSchema,
-  OwnAccountsSchema,
-  ProductCompetitorSchema,
-  ProductStatus,
-} from "@huglead/storage-values";
-import type { Product as ProductRow } from "@prisma/client";
+import type { MessageMode, OwnAccounts, ProductCompetitor } from "@huglead/storage-values";
+import { OwnAccountsSchema, ProductCompetitorSchema, ProductStatus } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { collectChunked, decodeJsonColumn, decodeStringList } from "../d1-columns.js";
 import { payingOrganization } from "./live-subscriber.js";
+import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
 
-const stringListColumns = [
-  "painPoints",
-  "exclusions",
-  "keyFeatures",
-  "socialProof",
-  "targetTitles",
-  "targetIndustries",
-  "targetLocations",
-  "targetCompanyTypes",
-  "targetCompanySizes",
-  "keywords",
-  "keywordSuggestions",
-] as const;
+export const columnsOfCampaign = {
+  campaignGoal: true,
+  exclusions: true,
+  icp: true,
+  keywords: true,
+  keywordSuggestions: true,
+  targetCompanySizes: true,
+  targetCompanyTypes: true,
+  targetIndustries: true,
+  targetLocations: true,
+  targetTitles: true,
+  trackedEvents: true,
+} as const satisfies Prisma.ProductOmit;
+
+type ProductRow = Prisma.ProductGetPayload<{ omit: typeof columnsOfCampaign }>;
+
+const stringListColumns = ["painPoints", "keyFeatures", "socialProof"] as const;
 
 type StringListColumn = (typeof stringListColumns)[number];
 
 interface ProductJsonColumns extends Record<StringListColumn, string[]> {
   competitors: ProductCompetitor[];
   ownAccounts: OwnAccounts;
-  trackedEvents: BuyingEvent[] | null;
 }
 
 export type Product = Omit<ProductRow, keyof ProductJsonColumns> & ProductJsonColumns;
@@ -47,12 +40,13 @@ export type ProductCreate = Pick<
 
 export type ProductUpdate = Omit<
   Prisma.ProductUncheckedUpdateManyInput,
-  keyof ProductJsonColumns | "version"
+  keyof ProductJsonColumns | keyof typeof columnsOfCampaign | "version"
 > &
   Partial<ProductJsonColumns>;
 
+type ProductLock = RowLock & { campaignId?: never };
+
 const columnsOutsideVersion: ReadonlySet<string> = new Set<keyof ProductUpdate>([
-  "keywordSuggestions",
   "messageMode",
   "onboardingStep",
   "previewEndsAt",
@@ -61,7 +55,6 @@ const columnsOutsideVersion: ReadonlySet<string> = new Set<keyof ProductUpdate>(
 ]);
 
 const CompetitorsSchema = z.array(ProductCompetitorSchema);
-const TrackedEventsSchema = z.array(BuyingEventSchema).nullable();
 
 function decodeCompetitors(value: unknown): ProductCompetitor[] {
   return decodeJsonColumn("product.competitors", CompetitorsSchema, value);
@@ -75,38 +68,19 @@ function decodeListColumn(column: StringListColumn, value: unknown): string[] {
   return decodeStringList(`product.${column}`, value);
 }
 
-function toProduct(row: ProductRow): Product {
+export function toProduct(row: ProductRow): Product {
   return {
     ...row,
     competitors: decodeCompetitors(row.competitors),
     painPoints: decodeListColumn("painPoints", row.painPoints),
-    exclusions: decodeListColumn("exclusions", row.exclusions),
     keyFeatures: decodeListColumn("keyFeatures", row.keyFeatures),
     socialProof: decodeListColumn("socialProof", row.socialProof),
-    targetTitles: decodeListColumn("targetTitles", row.targetTitles),
-    targetIndustries: decodeListColumn("targetIndustries", row.targetIndustries),
-    targetLocations: decodeListColumn("targetLocations", row.targetLocations),
-    targetCompanyTypes: decodeListColumn("targetCompanyTypes", row.targetCompanyTypes),
-    targetCompanySizes: decodeListColumn("targetCompanySizes", row.targetCompanySizes),
-    keywords: decodeListColumn("keywords", row.keywords),
-    keywordSuggestions: decodeListColumn("keywordSuggestions", row.keywordSuggestions),
     ownAccounts: decodeOwnAccounts(row.ownAccounts),
-    trackedEvents: decodeJsonColumn(
-      "product.trackedEvents",
-      TrackedEventsSchema,
-      row.trackedEvents,
-    ),
   };
 }
 
-function isNewVersion(data: ProductUpdate): boolean {
-  return Object.entries(data).some(
-    ([column, value]) => value !== undefined && !columnsOutsideVersion.has(column),
-  );
-}
-
 function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInput {
-  const { competitors, ownAccounts, trackedEvents } = data;
+  const { competitors, ownAccounts } = data;
   const lists: Partial<Record<StringListColumn, string[]>> = {};
 
   for (const column of stringListColumns) {
@@ -120,8 +94,7 @@ function toUpdateData(data: ProductUpdate): Prisma.ProductUncheckedUpdateManyInp
     ...(competitors === undefined ? {} : { competitors: decodeCompetitors(competitors) }),
     ...(ownAccounts === undefined ? {} : { ownAccounts: decodeOwnAccounts(ownAccounts) }),
     ...lists,
-    trackedEvents: trackedEvents === null ? Prisma.DbNull : trackedEvents,
-    ...(isNewVersion(data) ? { version: { increment: 1 } } : {}),
+    ...(isNewVersion(data, columnsOutsideVersion) ? { version: { increment: 1 } } : {}),
   };
 }
 
@@ -138,6 +111,25 @@ export function isSetUp(
   return product.offer !== "" && !isOnboarding(product);
 }
 
+interface ProductConditions {
+  campaign?: SeenRow;
+  version?: number;
+}
+
+function isAsSeen(
+  { id, updatedAt }: ProductLock,
+  { campaign, version }: ProductConditions,
+): Prisma.ProductWhereInput {
+  return {
+    campaigns: campaign && {
+      some: { id: campaign.id, updatedAt: campaign.updatedAt, version: campaign.version },
+    },
+    id,
+    updatedAt,
+    version,
+  };
+}
+
 interface PaidOnboardingInput {
   limit: number;
   untouchedSince: Date;
@@ -149,17 +141,23 @@ interface OnboardingStepSave {
 }
 
 export interface ProductDelegate {
-  findFirst(args: { where: Prisma.ProductWhereInput }): Promise<ProductRow | null>;
+  findFirst(args: {
+    omit: typeof columnsOfCampaign;
+    where: Prisma.ProductWhereInput;
+  }): Promise<ProductRow | null>;
   findMany(args: {
+    omit: typeof columnsOfCampaign;
     where: Prisma.ProductWhereInput;
     orderBy?: Prisma.ProductOrderByWithRelationInput;
     take?: number;
   }): Promise<ProductRow[]>;
   update(args: {
+    omit: typeof columnsOfCampaign;
     where: { id: string };
     data: Prisma.ProductUncheckedUpdateManyInput;
   }): Promise<ProductRow>;
   updateManyAndReturn(args: {
+    omit: typeof columnsOfCampaign;
     where: Prisma.ProductWhereInput;
     data: Prisma.ProductUncheckedUpdateManyInput;
   }): Promise<ProductRow[]>;
@@ -204,7 +202,7 @@ export class ProductRepository {
     id: string,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const row = await tx.product.findFirst({ where: { id } });
+    const row = await tx.product.findFirst({ omit: columnsOfCampaign, where: { id } });
     return row === null ? null : toProduct(row);
   }
 
@@ -212,7 +210,7 @@ export class ProductRepository {
     organizationId: string,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const row = await tx.product.findFirst({ where: { organizationId } });
+    const row = await tx.product.findFirst({ omit: columnsOfCampaign, where: { organizationId } });
     return row === null ? null : toProduct(row);
   }
 
@@ -221,22 +219,8 @@ export class ProductRepository {
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product[]> {
     const rows = await collectChunked(organizationIds, async (chunk) =>
-      tx.product.findMany({ where: { organizationId: { in: chunk } } }),
+      tx.product.findMany({ omit: columnsOfCampaign, where: { organizationId: { in: chunk } } }),
     );
-    return rows.map(toProduct);
-  }
-
-  public async listPayingWithChosenEvents(
-    tx: ProductRepositoryParams = this.prisma,
-  ): Promise<Product[]> {
-    const rows = await tx.product.findMany({
-      where: {
-        organization: payingOrganization,
-        status: ProductStatus.ready,
-        trackedEvents: { not: Prisma.DbNull },
-      },
-    });
-
     return rows.map(toProduct);
   }
 
@@ -245,6 +229,7 @@ export class ProductRepository {
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product[]> {
     const rows = await tx.product.findMany({
+      omit: columnsOfCampaign,
       where: {
         organization: payingOrganization,
         OR: [
@@ -269,7 +254,13 @@ export class ProductRepository {
     data: ProductUpdate,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product> {
-    return toProduct(await tx.product.update({ where: { id }, data: toUpdateData(data) }));
+    return toProduct(
+      await tx.product.update({
+        omit: columnsOfCampaign,
+        where: { id },
+        data: toUpdateData(data),
+      }),
+    );
   }
 
   public async saveOnboardingStep(
@@ -300,31 +291,30 @@ export class ProductRepository {
   }
 
   public async updateIfUnchanged(
-    { id, updatedAt }: Pick<Product, "id" | "updatedAt">,
+    lock: ProductLock,
     data: ProductUpdate,
-    version?: number,
+    conditions: ProductConditions = {},
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
     const [row] = await tx.product.updateManyAndReturn({
-      where: { id, updatedAt, version },
-      data: {
-        ...toUpdateData(data),
-        updatedAt: new Date(Math.max(Date.now(), updatedAt.getTime() + 1)),
-      },
+      omit: columnsOfCampaign,
+      where: isAsSeen(lock, conditions),
+      data: { ...toUpdateData(data), updatedAt: nextUpdatedAt(lock.updatedAt) },
     });
 
     return row === undefined ? null : toProduct(row);
   }
 
   public async saveProgress(
-    { id, updatedAt }: Pick<Product, "id" | "updatedAt">,
+    lock: ProductLock,
     data: ProductUpdate,
-    version?: number,
+    conditions: ProductConditions = {},
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const rows = await tx.product.updateManyAndReturn({
-      where: { id, updatedAt, version },
-      data: { ...toUpdateData(data), updatedAt },
+      omit: columnsOfCampaign,
+      where: isAsSeen(lock, conditions),
+      data: { ...toUpdateData(data), updatedAt: lock.updatedAt },
     });
 
     return rows.length > 0;

@@ -1,5 +1,6 @@
 import { prisma } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { createProduct } from "./campaign-product.js";
 import { storedLead } from "./engine-leads.js";
 import { answerFetch } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
@@ -58,16 +59,14 @@ export async function ageContactSearches(): Promise<void> {
 }
 
 export async function seedReadyProduct({ organizationId }: OrganizationRoster) {
-  return prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      icp: "Operations leads in small teams",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    icp: "Operations leads in small teams",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }

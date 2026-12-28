@@ -73,7 +73,7 @@ async function foundBy(queryId: string, seed: LeadSeed = {}, owner = product): P
     graded: 1,
     leads: 1,
     now: new Date(),
-    productId: owner.id,
+    campaignId: owner.id,
     queryId,
   });
 
@@ -104,7 +104,7 @@ async function replaceWith(...phrases: string[]) {
 }
 
 async function watched({ id }: Subscriber = product): Promise<string[]> {
-  const subscriptions = await repositories.productQuery.listByProductId(id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(id);
 
   return subscriptions
     .flatMap(({ droppedAt, query: { spec } }) =>
@@ -179,8 +179,11 @@ describe("replacing searches with only rejected leads on D1 (integration)", () =
     [
       "was added again after those rejections",
       async (queryId) => {
-        const target = { productId: product.id, queryId };
-        await repositories.productQuery.drop({ ...target, now: moveTo(1) });
+        await repositories.productQuery.drop({
+          campaignId: product.campaignId,
+          now: moveTo(1),
+          queryId,
+        });
         await subscribeProduct(phraseQuery(product, "orbit kept"), moveTo(2), sources);
       },
     ],
@@ -406,7 +409,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
   it("leaves a search alone that was dropped by hand", async () => {
     const queryId = await watch("orbit removed");
     const [lead] = await rejectedBy(queryId, 1);
-    await repositories.productQuery.drop({ now: moveTo(1), productId: product.id, queryId });
+    await repositories.productQuery.drop({ now: moveTo(1), campaignId: product.id, queryId });
     moveTo(2);
     await watch("orbit other");
 
@@ -439,6 +442,7 @@ describe("taking back what a rejection taught on D1 (integration)", () => {
         ...lowered,
         intent: 70,
         organizationId: product.organizationId,
+        campaignId: product.id,
         productId: product.id,
         queryId,
         score: 66,

@@ -1,4 +1,4 @@
-import { LeadStatus, type LeadWithContext, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, LeadStatus, type LeadWithContext, repositories } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
 import { companiesOf } from "../enrichment/company.js";
 import { isMismatch, isOwnEmployee } from "./mismatch.js";
@@ -8,7 +8,7 @@ const LEADS_PER_CHECK = 50;
 
 async function mismatchesOf(
   leads: readonly LeadWithContext[],
-  product: Product,
+  product: CampaignProduct,
 ): Promise<Set<string>> {
   const companies = await companiesOf(leads);
 

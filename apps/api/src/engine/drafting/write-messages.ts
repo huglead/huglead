@@ -1,8 +1,8 @@
 import {
   CampaignGoal,
+  type CampaignProduct,
   type Lead,
   MessageChannel,
-  type Product,
   type Signal,
   type SignalGradeWithSignal,
 } from "@huglead/db";
@@ -42,7 +42,7 @@ export interface WriterDraft {
   grade: Pick<SignalGradeWithSignal, "intent" | "kind" | "whyNow"> | undefined;
   lead: ContactLead & { topSignal: WriterPost | null };
   product: Pick<
-    Product,
+    CampaignProduct,
     "campaignGoal" | "description" | "keyFeatures" | "name" | "offer" | "voice"
   >;
   tasks: readonly MessageTask[];

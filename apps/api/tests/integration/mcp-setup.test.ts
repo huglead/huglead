@@ -1,8 +1,10 @@
-import type { Organization, Prisma, Product } from "@huglead/db";
+import type { CampaignProduct, Organization, Prisma } from "@huglead/db";
 import { routes, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findFirstCampaignProduct } from "../../src/engine/campaign-product.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, type LeadSeed } from "../helpers/engine-leads.js";
 import {
@@ -132,23 +134,21 @@ async function ownOrganization(
 async function seedProduct(
   { id: organizationId }: Pick<Organization, "id">,
   data: Partial<Prisma.ProductUncheckedCreateInput> = DESCRIBED,
-): Promise<Product> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId,
-      name: "Acme",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ...data,
-    },
+): Promise<CampaignProduct> {
+  const { id } = await createProduct({
+    organizationId,
+    name: "Acme",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ...data,
   });
 
   return storedProduct(organizationId, id);
 }
 
-async function storedProduct(organizationId: string, id?: string): Promise<Product> {
-  const product = await repositories.product.findByOrganizationId(organizationId);
+async function storedProduct(organizationId: string, id?: string): Promise<CampaignProduct> {
+  const product = await findFirstCampaignProduct(organizationId);
 
   if (product === null || (id !== undefined && product.id !== id)) {
     throw new Error("The organization has no such product");
@@ -195,7 +195,7 @@ async function finishCustomer(): Promise<void> {
   await expect(deliverJobs(takeJobs("customer.write"))).resolves.toEqual(["acknowledged"]);
 }
 
-async function finishPreview(product: Product, seeds: readonly LeadSeed[]): Promise<void> {
+async function finishPreview(product: CampaignProduct, seeds: readonly LeadSeed[]): Promise<void> {
   const search = phraseQuery(product, `late payers ${randomUUID()}`);
   const { query } = await subscribeProduct(search, new Date(), memorySource().sources);
   await prisma.signalQuery.update({ where: { id: query.id }, data: { lastRunAt: new Date() } });
@@ -458,7 +458,7 @@ describe("who may call which tool before anyone paid (integration)", () => {
       `https://${organization.slug}.example`,
       [`${organization.slug}.example`],
     );
-    await prisma.product.update({ where: { id: workspace.product.id }, data });
+    await changeProduct(workspace.product.id, data);
     sentJobs.length = 0;
 
     return workspace;
@@ -611,7 +611,7 @@ describe("the founder's yes before anything starts (integration)", () => {
     await expect(ask("set_product", { website: "acme.example", ...extra })).resolves.toMatchObject({
       status: "website_to_confirm",
     });
-    await expect(repositories.product.findByOrganizationId(organization.id)).resolves.toBeNull();
+    await expect(findFirstCampaignProduct(organization.id)).resolves.toBeNull();
     expect(sentJobs).toEqual([]);
   });
 
@@ -690,7 +690,7 @@ describe("the founder's yes before anything starts (integration)", () => {
     });
 
     for (const data of [{ painPoints: ["late payers"] }, { url: "https://acme-two.example" }]) {
-      await prisma.product.update({ where: { id }, data });
+      await changeProduct(id, data);
       await expect(confirm(seen)).resolves.toMatchObject({ status: "targeting_to_confirm" });
     }
 
@@ -771,7 +771,7 @@ describe("the founder's yes before anything starts (integration)", () => {
     const organization = await ownOrganization();
     const { id } = await seedProduct(organization);
     const profile = await ask("get_product");
-    await prisma.product.update({ where: { id }, data: TARGETED });
+    await changeProduct(id, TARGETED);
     const targeting = await ask("get_product");
     const website = await ask("set_product", { website: "other.example" });
 
@@ -890,6 +890,7 @@ describe("the limits an assistant shares with the page (integration)", () => {
     mockReportError.mockClear();
     await expect(storedProduct(organization.id)).resolves.toEqual({
       ...before,
+      rows: expect.anything(),
       updatedAt: expect.any(Date),
     });
 
@@ -934,6 +935,7 @@ describe("what an assistant sends in and passes along (integration)", () => {
     await expect(storedProduct(organization.id)).resolves.toEqual({
       ...before,
       industry: "Finance",
+      rows: expect.anything(),
       version: before.version + 1,
       updatedAt: expect.any(Date),
     });
@@ -1043,10 +1045,7 @@ describe("correcting the setup in chat (integration)", () => {
       status: "working",
       next_step: expect.stringContaining("Nothing was changed"),
     });
-    await prisma.product.update({
-      where: { id },
-      data: { updatedAt: new Date(Date.now() - time.ONE_HOUR) },
-    });
+    await changeProduct(id, { updatedAt: new Date(Date.now() - time.ONE_HOUR) });
 
     await expect(ask("update_product", { industry: "Finance" })).resolves.toMatchObject({
       status: "profile_to_confirm",

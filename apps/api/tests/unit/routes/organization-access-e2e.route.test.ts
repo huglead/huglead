@@ -17,7 +17,8 @@ const h = vi.hoisted(() => ({
   mockCreateSubscription: vi.fn<(data: unknown) => Promise<unknown>>(),
   mockCreateProduct: vi.fn<(data: unknown) => Promise<boolean>>(),
   mockFindProduct: vi.fn<(organizationId: string) => Promise<{ id: string } | null>>(),
-  mockUpdateProduct: vi.fn<(id: string, data: unknown) => Promise<unknown>>(),
+  mockFindCampaignProduct: vi.fn<(productId: string) => Promise<{ id: string } | null>>(),
+  mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
   mockRequireOrganizationOwner: vi.fn<(c: unknown, organizationId: string) => Promise<unknown>>(),
   userLimits: [] as Array<[number, number]>,
 }));
@@ -32,9 +33,12 @@ vi.mock("@huglead/db", () => ({
     product: {
       createIfOrganizationHasNone: h.mockCreateProduct,
       findByOrganizationId: h.mockFindProduct,
-      update: h.mockUpdateProduct,
     },
   },
+}));
+vi.mock("../../../src/engine/campaign-product.js", () => ({
+  findCampaignProduct: h.mockFindCampaignProduct,
+  updateCampaignProduct: h.mockUpdateProduct,
 }));
 vi.mock("../../../src/middlewares/organization.middleware.js", () => ({
   requireOrganizationOwner: h.mockRequireOrganizationOwner,
@@ -128,6 +132,8 @@ beforeEach(() => {
   h.mockEnv.E2E = true;
   h.userLimits.length = 0;
   h.mockRequireOrganizationOwner.mockResolvedValue({});
+  h.mockFindCampaignProduct.mockImplementation(async (id) => ({ id }));
+  h.mockUpdateProduct.mockResolvedValue({});
   h.mockDeleteSubscription.mockResolvedValue(undefined);
   h.mockCreateSubscription.mockResolvedValue({});
   h.mockFindProduct.mockResolvedValue(null);
@@ -210,9 +216,8 @@ describe("PUT /api/e2e/organizations/:organizationId/product", () => {
       expect(res.status).toBe(httpStatus.OK);
     }
 
-    const [[analyzingId, analyzing] = [], [finishedId, finished] = []] =
-      h.mockUpdateProduct.mock.calls;
-    expect(finishedId).toBe(analyzingId);
+    const [[analyzed, analyzing] = [], [described, finished] = []] = h.mockUpdateProduct.mock.calls;
+    expect(described).toEqual(analyzed);
     expect(analyzing).toMatchObject({ onboardingStep: "website", status: "building" });
     expect(finished).toMatchObject({ onboardingStep: null, status: "ready" });
   });
@@ -247,7 +252,7 @@ describe("PUT /api/e2e/organizations/:organizationId/product", () => {
     await makeApp().request(path, put({ state }));
 
     expect(h.mockUpdateProduct).toHaveBeenCalledExactlyOnceWith(
-      expect.any(String),
+      { id: expect.any(String) },
       expect.objectContaining(expected),
     );
   });
@@ -258,8 +263,21 @@ describe("PUT /api/e2e/organizations/:organizationId/product", () => {
     await makeApp().request(path, put({ state: "analyzing" }));
 
     expect(h.mockUpdateProduct).toHaveBeenCalledExactlyOnceWith(
-      "described-by-hand",
+      { id: "described-by-hand" },
       expect.objectContaining({ status: "building" }),
+    );
+  });
+
+  it.each([
+    ["is deleted", () => h.mockFindCampaignProduct.mockResolvedValue(null)],
+    ["changes", () => h.mockUpdateProduct.mockResolvedValue(null)],
+  ])("answers 409 when the product %s meanwhile", async (_case, change) => {
+    change();
+
+    await expectError(
+      await makeApp().request(path, put(FINISHED_SEED)),
+      httpStatus.CONFLICT,
+      errors.CONFLICT,
     );
   });
 });

@@ -13,12 +13,13 @@ import { inTurnOf, leadsByPost, postKeyOf } from "./copied-posts.js";
 import { knownPersonKey } from "./known-lead.js";
 
 interface CreateLeadsInput {
+  campaignId: string;
   now: Date;
   productId: string;
   signalIds: readonly string[];
 }
 
-type MakeLeadsInput = Pick<CreateLeadsInput, "now" | "productId">;
+type MakeLeadsInput = Omit<CreateLeadsInput, "signalIds">;
 
 interface GradedLead {
   grade: ScoredGradeWithSignal;
@@ -35,8 +36,11 @@ function isBy({ signal }: ScoredGradeWithSignal, authors: ReadonlySet<string>): 
   return profileUrl !== null && authors.has(profileUrl);
 }
 
-async function recordCreated({ grade, leadId }: GradedLead, now: Date): Promise<void> {
-  const { productId, queryId, organizationId } = grade;
+async function recordCreated(
+  { grade, leadId }: GradedLead,
+  { campaignId, now }: MakeLeadsInput,
+): Promise<void> {
+  const { queryId, organizationId } = grade;
 
   await repositories.leadEvent.append({
     leadId,
@@ -46,13 +50,17 @@ async function recordCreated({ grade, leadId }: GradedLead, now: Date): Promise<
 
   if (queryId !== null) {
     await repositories.signalQuery.recordLead(queryId, now);
-    await repositories.productQuery.recordGrades({ graded: 0, leads: 1, now, productId, queryId });
+    await repositories.productQuery.recordGrades({ campaignId, graded: 0, leads: 1, now, queryId });
   }
 }
 
-async function upsertLead(grade: ScoredGradeWithSignal, now: Date): Promise<GradedLead> {
+async function upsertLead(
+  grade: ScoredGradeWithSignal,
+  input: MakeLeadsInput,
+): Promise<GradedLead> {
   const { productId, score, signal, organizationId } = grade;
   const { created, lead } = await repositories.lead.upsertForPerson({
+    campaignId: input.campaignId,
     personKey: await knownPersonKey(productId, signal),
     productId,
     organizationId,
@@ -62,7 +70,7 @@ async function upsertLead(grade: ScoredGradeWithSignal, now: Date): Promise<Grad
   const graded = { grade, isNew: lead.status === LeadStatus.new, leadId: lead.id };
 
   if (created) {
-    await recordCreated(graded, now);
+    await recordCreated(graded, input);
   }
 
   return graded;
@@ -74,8 +82,9 @@ function hasPost(grades: readonly ScoredGradeWithSignal[]): boolean {
 
 async function upsertLeads(
   grades: readonly ScoredGradeWithSignal[],
-  { now, productId }: MakeLeadsInput,
+  input: MakeLeadsInput,
 ): Promise<GradedLead[]> {
+  const { now, productId } = input;
   const upserted: GradedLead[] = [];
   const posted = hasPost(grades) ? await leadsByPost(productId, now) : new Map<string, LeadText>();
 
@@ -86,7 +95,7 @@ async function upsertLeads(
     const isCopy = known !== undefined && known.personKey !== personKey(signal);
     const graded = isCopy
       ? { grade, isNew: false, leadId: known.leadId }
-      : await upsertLead(grade, now);
+      : await upsertLead(grade, input);
 
     if (key !== null && !isCopy) {
       const { kind, source, text } = signal;
@@ -126,7 +135,12 @@ async function makeLeads(
   );
 }
 
-export async function createLeads({ now, productId, signalIds }: CreateLeadsInput): Promise<void> {
+export async function createLeads({
+  campaignId,
+  now,
+  productId,
+  signalIds,
+}: CreateLeadsInput): Promise<void> {
   const grades = await repositories.signalGrade.listUnlinked({
     minScore: engineConstants.leadScoreThreshold,
     productId,
@@ -135,7 +149,7 @@ export async function createLeads({ now, productId, signalIds }: CreateLeadsInpu
   const signals = grades.map(({ signal }) => signal);
   const removedBefore = await removedAuthorsOf(signals);
   const wanted = grades.filter((grade) => !isBy(grade, removedBefore));
-  const make = async () => makeLeads(wanted, signals, { now, productId });
+  const make = async () => makeLeads(wanted, signals, { campaignId, now, productId });
 
   await (hasPost(wanted) ? inTurnOf(productId, make) : make());
 }

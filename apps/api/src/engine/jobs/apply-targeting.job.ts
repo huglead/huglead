@@ -1,4 +1,4 @@
-import { type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, repositories } from "@huglead/db";
 import { enqueue } from "../enqueue.js";
 import { isSameSearch } from "../fingerprint.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -18,11 +18,11 @@ import { findSettledProduct } from "../targeting/settle-targeting.js";
 type TargetingMessage = EngineMessageOf<"targeting.apply">;
 
 async function subscribeAdded(
-  product: Product,
+  product: CampaignProduct,
   message: TargetingMessage,
   sources: SignalSources,
 ): Promise<void> {
-  const subscriptions = await repositories.productQuery.listByProductId(product.id);
+  const subscriptions = await repositories.productQuery.listByCampaignId(product.campaignId);
   const live = liveOf(subscriptions);
   const added = product.competitors.filter((competitor) =>
     message.addedCompetitors.includes(competitorKey(competitor)),
@@ -39,7 +39,7 @@ async function subscribeAdded(
 
   await repositories.productQuery.wantAgain({
     addedAt: addedAgain.addedAt,
-    productId: product.id,
+    campaignId: product.campaignId,
     queryIds: subscriptions
       .filter(({ droppedAt, query }) => droppedAt !== null && isChosenKeyword(addedAgain, query))
       .map(({ queryId }) => queryId),
@@ -47,7 +47,7 @@ async function subscribeAdded(
   await addKeywordSearches(product, subscriptions, { addedAgain, sources });
 }
 
-async function dropTakenBack(product: Product, message: TargetingMessage): Promise<void> {
+async function dropTakenBack(product: CampaignProduct, message: TargetingMessage): Promise<void> {
   const current = await findSettledProduct(product.id);
 
   if (current !== null && current.updatedAt > product.updatedAt) {

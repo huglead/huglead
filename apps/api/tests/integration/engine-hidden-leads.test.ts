@@ -14,6 +14,7 @@ import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
 import { claimOnce } from "../../src/lib/claims.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import {
   failNextSend,
   jobDelays,
@@ -74,7 +75,7 @@ type ProductChange = Prisma.ProductUncheckedUpdateInput;
 let product: Subscriber;
 
 async function change(data: ProductChange): Promise<void> {
-  await prisma.product.update({ where: { id: product.id }, data });
+  await changeProduct(product.id, data);
 }
 
 function answerCompany(output: object = {}): Request[] {
@@ -697,12 +698,14 @@ describe("a changed targeting and the leads it hid on D1 (integration)", () => {
         ...Array.from({ length: count }, () => ({
           ...hidden,
           organizationId: product.organizationId,
+          campaignId: product.id,
           productId: product.id,
           personKey: randomUUID(),
         })),
         {
           ...hidden,
           organizationId: other.organizationId,
+          campaignId: other.id,
           productId: other.id,
           personKey: randomUUID(),
         },

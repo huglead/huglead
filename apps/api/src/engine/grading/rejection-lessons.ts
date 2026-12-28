@@ -1,7 +1,7 @@
 import {
+  type CampaignProduct,
   LeadStatus,
   type LeadWithContext,
-  type Product,
   RejectionCode,
   repositories,
 } from "@huglead/db";
@@ -13,7 +13,7 @@ import { cleanUntrustedField } from "../untrusted-text.js";
 import { factsOf, isJobTerm, type KnownFacts, placeTerms } from "./known-facts.js";
 
 export type TargetProfile = Pick<
-  Product,
+  CampaignProduct,
   "icp" | "targetIndustries" | "targetLocations" | "targetTitles"
 >;
 

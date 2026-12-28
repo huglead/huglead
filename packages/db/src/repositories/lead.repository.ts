@@ -27,6 +27,7 @@ import { payingOrganization, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 interface DecodedColumns {
+  campaignId: string;
   contactRejected: string[];
   contactSearches: ContactSearches;
   messages: LeadMessages;
@@ -43,7 +44,7 @@ export type LeadWithContext = Lead & {
 
 export type LeadUpsert = Pick<
   Lead,
-  "personKey" | "productId" | "organizationId" | "topScore" | "topSignalId"
+  "campaignId" | "personKey" | "productId" | "organizationId" | "topScore" | "topSignalId"
 >;
 
 interface ListPostTextsInput {
@@ -382,6 +383,7 @@ function decodeMessages(value: unknown): LeadMessages {
 function toLead<T extends LeadRow>(row: T): Omit<T, keyof DecodedColumns> & DecodedColumns {
   return {
     ...row,
+    campaignId: row.campaignId ?? row.productId,
     contactRejected: decodeStringList("lead.contactRejected", row.contactRejected),
     contactSearches: decodeJsonColumn(
       "lead.contactSearches",
@@ -436,18 +438,18 @@ export class LeadRepository {
   public constructor(private readonly prisma: LeadRepositoryParams) {}
 
   public async upsertForPerson(
-    { personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
+    { campaignId, personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<UpsertedLead> {
     const now = new Date();
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead" (
-        "id", "organizationId", "productId", "personKey", "topSignalId", "topScore", "status",
-        "statusChangedAt", "messages", "createdAt", "updatedAt"
+        "id", "organizationId", "productId", "campaignId", "personKey", "topSignalId", "topScore",
+        "status", "statusChangedAt", "messages", "createdAt", "updatedAt"
       )
       VALUES (
-        ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${personKey}, ${topSignalId},
-        ${topScore}, 'new', ${now}, '{}', ${now}, ${now}
+        ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${campaignId}, ${personKey},
+        ${topSignalId}, ${topScore}, 'new', ${now}, '{}', ${now}, ${now}
       )
       ON CONFLICT DO NOTHING
     `);

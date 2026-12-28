@@ -1,4 +1,4 @@
-import { type Product, type Signal, SignalKind } from "@huglead/db";
+import { type CampaignProduct, type Signal, SignalKind } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { engineConstants } from "../constants.js";
@@ -20,7 +20,7 @@ import { ENGAGING_KINDS, hasNoWordsOfNeed, isStatedFact, leadScore } from "./lea
 import type { TurnedDownFor } from "./rejection-lessons.js";
 
 export type GraderProduct = Pick<
-  Product,
+  CampaignProduct,
   "competitors" | "description" | "exclusions" | "icp" | "name" | "offer" | "painPoints" | "url"
 > &
   Targets;

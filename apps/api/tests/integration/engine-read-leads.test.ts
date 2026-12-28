@@ -13,6 +13,7 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
 import { getLeadTool } from "../../src/engine/tools/get-lead.tool.js";
 import { listLeadsTool } from "../../src/engine/tools/list-leads.tool.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads, seedTemplates, storedLead } from "../helpers/engine-leads.js";
 import {
@@ -98,7 +99,7 @@ async function addSearch(
       data: { ...newSignal(randomUUID()), source },
     });
     await prisma.signalGrade.create({
-      data: { productId, queryId: query.id, signalId, organizationId },
+      data: { campaignId: productId, productId, queryId: query.id, signalId, organizationId },
     });
   }
 }
@@ -113,7 +114,7 @@ async function addSignal(
     data: { ...newSignal(randomUUID(), { text }), source: "x" },
   });
   await prisma.signalGrade.create({
-    data: { ...grade, leadId, productId, signalId, organizationId },
+    data: { ...grade, leadId, campaignId: productId, productId, signalId, organizationId },
   });
 }
 
@@ -239,7 +240,7 @@ describe("list_leads on D1 (integration)", () => {
     });
     await seedLead(product);
 
-    await expect(listLeads({ id: "none", organizationId })).resolves.toEqual({
+    await expect(listLeads({ ...product, id: "none", organizationId })).resolves.toEqual({
       status: "no_product",
       next_step: expect.stringContaining("set_product"),
     });
@@ -439,7 +440,7 @@ describe("list_leads on D1 (integration)", () => {
     await expect(listLeads(setUp)).resolves.toEqual(stillReading);
     await expect(listLeads(setUp, { product_id: setUp.id })).resolves.toEqual(stillReading);
 
-    await prisma.product.update({ where: { id: setUp.id }, data: { updatedAt: minutesAgo(10) } });
+    await changeProduct(setUp.id, { updatedAt: minutesAgo(10) });
     await expect(listLeads(setUp)).resolves.toMatchObject({
       status: "no_leads",
       next_step: expect.stringMatching(/taking longer than it should/u),

@@ -2,6 +2,7 @@ import { type LeadStatus, type Product, repositories } from "@huglead/db";
 import type { SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { organizationPlanService } from "../../services/index.js";
+import { findFirstCampaignProduct } from "../campaign-product.js";
 import { leadsFound } from "../leads-found.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
 import { askWithReason, SETUP_DELAYED_STEP } from "../profile/organization-product.js";
@@ -76,7 +77,7 @@ export const getStarted = defineTool({
   hints: { readOnly: true, destructive: false },
   handler: async ({ organizationId, role }) => {
     const [product, leads, searching] = await Promise.all([
-      repositories.product.findByOrganizationId(organizationId),
+      findFirstCampaignProduct(organizationId),
       repositories.lead.countByStatus(organizationId),
       areFirstSearchesRunning(organizationId),
       organizationPlanService.assertOrganizationAccessible(organizationId),

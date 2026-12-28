@@ -1,5 +1,6 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, isOnboarding, type Product } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { findCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -32,8 +33,8 @@ function msToHold(product: Product, startedAt: string | null, { type }: WaitingM
 export async function findProductAfterWait(
   productId: string,
   message: WaitingMessage,
-): Promise<Product | "waiting" | null> {
-  const product = await repositories.product.findById(productId);
+): Promise<CampaignProduct | "waiting" | null> {
+  const product = await findCampaignProduct(productId);
   const startedAt = product === null ? null : await openWaitOf(product);
   const { waitedFor = startedAt } = message;
 

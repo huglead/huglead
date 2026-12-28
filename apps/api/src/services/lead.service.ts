@@ -32,6 +32,7 @@ import type {
 } from "@huglead/shared/dtos";
 import type { EditLeadContactBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draft-request.js";
 import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
 import { companyLookupOf, requestCompanyBrand } from "../engine/enrichment/company-brand.js";
@@ -405,7 +406,7 @@ export class LeadService {
     };
     const isNarrowed = match.search !== null || scores.length > 0 || sources.length > 0;
     const [product, counts, narrowed, searching] = await Promise.all([
-      repositories.product.findByOrganizationId(organizationId),
+      findFirstCampaignProduct(organizationId),
       repositories.lead.countByStatus(organizationId),
       isNarrowed ? repositories.lead.countMatching(match) : null,
       areFirstSearchesRunning(organizationId),

@@ -1,5 +1,6 @@
-import { type Organization, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, type Organization, repositories } from "@huglead/db";
 import { routes } from "@huglead/shared/constants";
+import { findFirstCampaignProduct } from "../../engine/campaign-product.js";
 import {
   companyOf,
   targetingOf,
@@ -40,13 +41,13 @@ const GO_THROUGH_STEP =
 
 export interface SetupState {
   organization: Pick<Organization, "id" | "slug"> | null;
-  product: Product | null;
+  product: CampaignProduct | null;
 }
 
 export async function currentSetup(organizationId: string): Promise<SetupState> {
   const [organization, product] = await Promise.all([
     repositories.organization.findById(organizationId),
-    repositories.product.findByOrganizationId(organizationId),
+    findFirstCampaignProduct(organizationId),
   ]);
 
   return { organization, product };
@@ -56,15 +57,15 @@ export function checkoutUrl(organizationId: string): string {
   return `${env.APP_URL}${routes.onboardingPayment(organizationId)}`;
 }
 
-function confirmedContent(product: Product) {
+function confirmedContent(product: CampaignProduct) {
   return { product_id: product.id, website: product.url, ...wholeProfileOf(product) };
 }
 
-export function customerConfirmation(product: Product): string {
+export function customerConfirmation(product: CampaignProduct): string {
   return confirmationOf("customer", confirmedContent(product));
 }
 
-export function previewConfirmation(product: Product): string {
+export function previewConfirmation(product: CampaignProduct): string {
   return confirmationOf("preview", confirmedContent(product));
 }
 
@@ -85,7 +86,7 @@ export function setupHead({ organization, product }: SetupState) {
   };
 }
 
-function incompleteDetails(product: Product): ToolResult {
+function incompleteDetails(product: CampaignProduct): ToolResult {
   const missing = missingDetails(product);
   const isUnread = product.url !== null && product.description === null;
 
@@ -96,7 +97,7 @@ function incompleteDetails(product: Product): ToolResult {
   };
 }
 
-function detailsOf(organizationId: string, product: Product): ToolResult {
+function detailsOf(organizationId: string, product: CampaignProduct): ToolResult {
   const stored = { company: companyOf(product), targeting: targetingOf(product) };
 
   switch (setupStageOf(product)) {

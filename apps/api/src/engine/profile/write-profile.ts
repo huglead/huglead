@@ -1,4 +1,4 @@
-import type { MessageChannel, Product } from "@huglead/db";
+import type { CampaignProduct, MessageChannel, Product } from "@huglead/db";
 import { industries, productLimits } from "@huglead/shared/constants";
 import * as z from "zod";
 import { templatePlaceholders } from "../drafting/constants.js";
@@ -24,7 +24,7 @@ type DescribedProduct = Pick<
 >;
 
 export interface WrittenProfile extends Pick<
-  Product,
+  CampaignProduct,
   "icp" | "keyFeatures" | "name" | "offer" | "painPoints" | "socialProof" | "voice"
 > {
   competitors: ProposedCompetitor[];

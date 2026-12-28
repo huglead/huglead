@@ -1,9 +1,23 @@
-import { isOnboarding, isSetUp, type Product, type ProductUpdate, repositories } from "@huglead/db";
+import {
+  type CampaignProduct,
+  isOnboarding,
+  isSetUp,
+  type Product,
+  type ProductUpdate,
+  repositories,
+} from "@huglead/db";
 import { errors, httpStatus, type OnboardingStep, toneVoices } from "@huglead/shared/constants";
 import { isPlanningPreview } from "@huglead/shared/dtos";
 import type { SaveOnboardingStepBody, UpdateProductBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
+import {
+  type CampaignProductUpdate,
+  findCampaignProduct,
+  findFirstCampaignProduct,
+  saveCampaignProgress,
+  updateCampaignProduct,
+} from "../engine/campaign-product.js";
 import { enqueue } from "../engine/enqueue.js";
 import { isBuildStalled, needsDescription } from "../engine/profile/build-stalled.js";
 import { savedAccounts } from "../engine/profile/own-accounts.js";
@@ -52,7 +66,7 @@ function onboardingChanges(
   product: Product,
   { description = product.description }: UpdateProductBody,
   isSettingUp: boolean,
-): ProductUpdate {
+): CampaignProductUpdate {
   const isDescribed = description !== null;
   const isRewritten = isSettingUp && description !== product.description;
 
@@ -69,7 +83,7 @@ function manualUrl(product: Product, site: OrganizationWebsite | null | undefine
 function manualChanges(
   product: Product,
   site: OrganizationWebsite | null | undefined,
-): ProductUpdate {
+): CampaignProductUpdate {
   const url = manualUrl(product, site);
   const isKnown = product.offer !== "" || product.description !== null;
   const status = isKnown ? "ready" : "needs_description";
@@ -96,7 +110,7 @@ async function owesBuild(product: Product, { description }: UpdateProductBody): 
   );
 }
 
-function buildChanges(product: Product): ProductUpdate {
+function buildChanges(product: Product): CampaignProductUpdate {
   const isRewritten = product.status === "building" && !isOnboarding(product);
   return { status: "building", ...(isRewritten ? { offer: "", icp: "" } : {}) };
 }
@@ -122,12 +136,12 @@ export class ProductService {
   public async startManually(
     organizationId: string,
     website: string | null | undefined,
-  ): Promise<Product> {
+  ): Promise<CampaignProduct> {
     const site =
       typeof website === "string" ? await requireWebsite(organizationId, website, true) : website;
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
-      const product = await repositories.product.findByOrganizationId(organizationId);
+      const product = await findFirstCampaignProduct(organizationId);
       const subscription =
         await repositories.organizationSubscription.findByOrganizationId(organizationId);
 
@@ -162,7 +176,7 @@ export class ProductService {
         return product;
       }
 
-      const started = await repositories.product.updateIfUnchanged(product, changes);
+      const started = await updateCampaignProduct(product, changes);
 
       if (started !== null) {
         return started;
@@ -176,8 +190,8 @@ export class ProductService {
     organizationId: string,
     changes: UpdateProductBody,
     seenVersion?: number,
-  ): Promise<Product> {
-    let product = await repositories.product.findByOrganizationId(organizationId);
+  ): Promise<CampaignProduct> {
+    let product = await findFirstCampaignProduct(organizationId);
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       if (product === null) {
@@ -217,17 +231,17 @@ export class ProductService {
         return updated;
       }
 
-      product = await repositories.product.findByOrganizationId(organizationId);
+      product = await findFirstCampaignProduct(organizationId);
     }
 
     throw new Error(`The product of organization ${organizationId} kept changing`);
   }
 
   private async updateIfUnchanged(
-    product: Product,
+    product: CampaignProduct,
     changes: UpdateProductBody,
     { isSettingUp, startsBuild }: UpdateMode,
-  ): Promise<Product | null> {
+  ): Promise<CampaignProduct | null> {
     const isBuilding = product.status === "building";
 
     if (isBuilding && (isSettingUp || !isBuildStalled(product))) {
@@ -235,7 +249,7 @@ export class ProductService {
     }
 
     const { offer, idealCustomer, tone, voice } = changes;
-    const update: ProductUpdate = {
+    const update: CampaignProductUpdate = {
       ...(await this.websiteAndName(product, changes)),
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
       ...(startsBuild ? buildChanges(product) : {}),
@@ -267,11 +281,11 @@ export class ProductService {
     await holdTargetingChange(product, changes);
 
     if (isBuilding && !startsBuild) {
-      const isStored = await repositories.product.saveProgress(product, update, product.version);
-      return isStored ? repositories.product.findById(product.id) : null;
+      const isStored = await saveCampaignProgress(product, update, { checksVersion: true });
+      return isStored ? findCampaignProduct(product.id) : null;
     }
 
-    return repositories.product.updateIfUnchanged(product, update, product.version);
+    return updateCampaignProduct(product, update, { checksVersion: true });
   }
 
   private async websiteAndName(

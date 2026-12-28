@@ -4,6 +4,7 @@ import { LeadListResponseSchema, type LeadStatus } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshStaleLeadKeys } from "../../src/engine/refresh-lead-keys.js";
+import { createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads, type LeadSeed } from "../helpers/engine-leads.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
@@ -41,16 +42,14 @@ let product: Subscriber;
 let strangerProduct: Subscriber;
 
 async function seedProduct({ organizationId }: OrganizationRoster): Promise<Subscriber> {
-  return prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${organizationId}.example`,
-      name: "Acme",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-    },
+  return createProduct({
+    organizationId,
+    url: `https://${organizationId}.example`,
+    name: "Acme",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
   });
 }
 
@@ -103,6 +102,7 @@ async function addSignal(name: string, source: SignalSource): Promise<void> {
     data: {
       leadId,
       organizationId: product.organizationId,
+      campaignId: product.id,
       productId: product.id,
       score: 70,
       signalId: signal.id,

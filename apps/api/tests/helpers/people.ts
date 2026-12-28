@@ -56,6 +56,7 @@ export function newLead(data: Partial<LeadWithContext> = {}): LeadWithContext {
   return {
     ...NO_CONTACT,
     id: "lead-1",
+    campaignId: "product-1",
     channel: null,
     channelReason: null,
     companyKey: null,

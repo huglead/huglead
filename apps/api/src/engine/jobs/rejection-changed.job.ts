@@ -1,4 +1,4 @@
-import { type LeadWithContext, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, type LeadWithContext, repositories } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { createLeads } from "../grading/create-leads.js";
 import { decidedLeadsOf, learnFrom, type RejectionLessons } from "../grading/rejection-lessons.js";
@@ -18,14 +18,14 @@ const {
 const { trackingLimits } = profileConstants;
 
 async function raiseScores(
-  { id: productId }: Product,
+  { campaignId, id: productId }: CampaignProduct,
   learned: RejectionLessons,
   now: Date,
 ): Promise<void> {
   const lowered = await repositories.signalGrade.listByFilterReason({
+    campaignId,
     filterReason: LIKE_REJECTED,
     limit: regradesPerUndo,
-    productId,
   });
   const unlinked = lowered.filter(({ leadId }) => leadId === null);
   const signals = unlinked.map(({ signal }) => signal);
@@ -42,20 +42,25 @@ async function raiseScores(
     await weighLead(lead, learned);
   }
 
-  await createLeads({ now, productId, signalIds: signals.map(({ id }) => id) });
+  await createLeads({
+    campaignId,
+    now,
+    productId,
+    signalIds: signals.map(({ id }) => id),
+  });
 }
 
 async function bringBackSearch(
-  product: Product,
+  product: CampaignProduct,
   { topSignalId }: LeadWithContext,
   now: Date,
 ): Promise<void> {
-  const { id: productId } = product;
+  const { campaignId, id: productId } = product;
   const queryId =
     topSignalId === null
       ? null
       : await repositories.signalGrade.findQueryId(productId, topSignalId);
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
   const dropped = subscriptions.find((subscription) => subscription.queryId === queryId);
 
   if (dropped === undefined || dropped.droppedAt === null) {
@@ -64,8 +69,8 @@ async function bringBackSearch(
 
   const { droppedAt, origin, query } = dropped;
   const isStillRejected = await repositories.productQuery.hasOnlyRejected({
+    campaignId,
     minRejected,
-    productId,
     queryId: query.id,
   });
 
@@ -92,7 +97,7 @@ async function bringBackSearch(
   await subscribeProduct({ ...query, origin, product }, now);
 
   if (idle !== undefined) {
-    await repositories.productQuery.drop({ leadCount: 0, now, productId, queryId: idle.queryId });
+    await repositories.productQuery.drop({ campaignId, leadCount: 0, now, queryId: idle.queryId });
   }
 }
 

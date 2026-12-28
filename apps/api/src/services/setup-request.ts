@@ -1,9 +1,5 @@
-import {
-  type OrganizationAccessProjection,
-  type OrganizationRole,
-  type Product,
-  repositories,
-} from "@huglead/db";
+import type { CampaignProduct, OrganizationAccessProjection, OrganizationRole } from "@huglead/db";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { hasUsableKey, reportMissingKey } from "../engine/missing-key.js";
 import { previewConstants } from "../engine/preview/constants.js";
 import { countForToday, type DailyCount, giveBackHits } from "../engine/preview/daily-counts.js";
@@ -29,7 +25,7 @@ export interface SetupRequest {
 }
 
 export interface Setup {
-  product: Product;
+  product: CampaignProduct;
   run: UnpaidRun | null;
 }
 
@@ -52,7 +48,7 @@ export async function findSetup({
   organizationId,
   viewerRole,
 }: SetupRequest): Promise<Setup | null> {
-  const product = await repositories.product.findByOrganizationId(organizationId);
+  const product = await findFirstCampaignProduct(organizationId);
 
   if (product === null || access === null) {
     return null;

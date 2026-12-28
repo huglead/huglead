@@ -1,7 +1,8 @@
-import { type Product, type ProductQueryWithQuery, repositories } from "@huglead/db";
+import { type CampaignProduct, type ProductQueryWithQuery, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
+import { findCampaignProduct } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import type { QueryDescription } from "../fingerprint.js";
 import type { UnfinishedJob } from "../handlers.js";
@@ -17,7 +18,7 @@ import { findProductAfterWait } from "../targeting/after-wait.js";
 
 const { leadGoal, roundPauseSeconds, searchRounds } = profileConstants;
 
-async function isShortOfLeads(product: Product | null): Promise<boolean> {
+async function isShortOfLeads(product: CampaignProduct | null): Promise<boolean> {
   return (
     product?.status === "ready" &&
     (await repositories.lead.countWithoutEngagement(product.id)) < leadGoal &&
@@ -26,7 +27,7 @@ async function isShortOfLeads(product: Product | null): Promise<boolean> {
 }
 
 async function planOrReportMissingKey(
-  product: Product,
+  product: CampaignProduct,
   subscriptions: readonly ProductQueryWithQuery[],
 ): Promise<QueryDescription[]> {
   try {
@@ -42,12 +43,12 @@ async function planOrReportMissingKey(
 }
 
 async function runRound(
-  product: Product,
+  product: CampaignProduct,
   queryIds: readonly string[],
   replacements: Map<string, string>,
 ): Promise<string[]> {
-  const { id: productId, organizationId } = product;
-  const subscriptions = await repositories.productQuery.listByProductId(productId);
+  const { campaignId, id: productId, organizationId } = product;
+  const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
   const own = liveOf(subscriptions)
     .map(({ queryId }) => queryId)
     .filter((queryId) => queryIds.includes(queryId));
@@ -70,7 +71,7 @@ async function runRound(
     markDropped(subscriptions, new Set(leavingRoom), new Date()),
   );
 
-  if (!(await isShortOfLeads(await repositories.product.findById(productId)))) {
+  if (!(await isShortOfLeads(await findCampaignProduct(productId)))) {
     return [];
   }
 

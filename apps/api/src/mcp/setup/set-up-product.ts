@@ -1,4 +1,5 @@
-import { type OrganizationWithViewerAccess, type Product, repositories } from "@huglead/db";
+import type { CampaignProduct, OrganizationWithViewerAccess, Product } from "@huglead/db";
+import { findFirstCampaignProduct } from "../../engine/campaign-product.js";
 import { companyOf } from "../../engine/profile/organization-product.js";
 import { publicWebsite } from "../../engine/profile/public-website.js";
 import { isAtWebsite, organizationWebsite } from "../../engine/profile/website.js";
@@ -33,7 +34,7 @@ const STILL_WORKING = "Nothing was changed, because Huglead is still working on 
 
 interface Reading {
   caller: McpCaller;
-  confirmed: Product | null;
+  confirmed: CampaignProduct | null;
   organization: OrganizationWithViewerAccess;
   website: string;
 }
@@ -53,7 +54,7 @@ async function ownOrganization({
   }
 
   const first = await organizationService.ensureForUser(user.id, user.name);
-  const product = await repositories.product.findByOrganizationId(first.id);
+  const product = await findFirstCampaignProduct(first.id);
 
   if (!isOpenForSetup(first, product)) {
     throw new ToolError("invalid_input", NOT_ALONE);

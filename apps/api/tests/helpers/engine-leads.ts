@@ -59,6 +59,7 @@ export async function seedLeads(
   await prisma.lead.createMany({
     data: Array.from({ length: count }, () => ({
       organizationId,
+      campaignId: productId,
       productId,
       status,
       personKey: randomUUID(),
@@ -93,6 +94,7 @@ export async function seedLead(
       messages: {},
       ...lead,
       personId,
+      campaignId: productId,
       productId,
       organizationId,
       topSignalId,
@@ -101,7 +103,15 @@ export async function seedLead(
 
   if (topSignalId !== null) {
     await prisma.signalGrade.create({
-      data: { score: 80, leadId: id, ...grade, productId, signalId: topSignalId, organizationId },
+      data: {
+        score: 80,
+        leadId: id,
+        ...grade,
+        campaignId: productId,
+        productId,
+        signalId: topSignalId,
+        organizationId,
+      },
     });
   }
 

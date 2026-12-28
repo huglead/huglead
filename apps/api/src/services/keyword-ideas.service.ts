@@ -1,29 +1,30 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, isOnboarding } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
+import { findFirstCampaignProduct, updateCampaignProduct } from "../engine/campaign-product.js";
 import { hasCustomer } from "../engine/profile/has-customer.js";
 import { withoutRepeats } from "../engine/profile/search-phrase.js";
 import { askVendor, findSetup, type SetupRefusal, type SetupRequest } from "./setup-request.js";
 
 export interface KeywordIdeasServiceDeps {
-  writeKeywordIdeas: (product: Product) => Promise<string[]>;
+  writeKeywordIdeas: (product: CampaignProduct) => Promise<string[]>;
 }
 
 export type KeywordIdeasOutcome =
-  | { added: number; product: Product; status: "found" }
+  | { added: number; product: CampaignProduct; status: "found" }
   | SetupRefusal<"limit_reached" | "not_allowed" | "not_ready" | "unavailable">;
 
 const UPDATE_TRIES = 10;
 
-function isReady(product: Product): boolean {
+function isReady(product: CampaignProduct): boolean {
   const isDescribed = product.status !== "building" && product.status !== "needs_description";
   return isDescribed && (!isOnboarding(product) || hasCustomer(product));
 }
 
-function roomFor({ keywordSuggestions }: Product): number {
+function roomFor({ keywordSuggestions }: CampaignProduct): number {
   return Math.max(productLimits.keywordSuggestions.MAX_ITEMS - keywordSuggestions.length, 0);
 }
 
-function isSameCompany(left: Product, right: Product): boolean {
+function isSameCompany(left: CampaignProduct, right: CampaignProduct): boolean {
   return left.url === right.url && left.description === right.description;
 }
 
@@ -56,9 +57,12 @@ export class KeywordIdeasService {
     return outcome.status === "refused" ? outcome : this.store(product, outcome.answer);
   }
 
-  private async store(asked: Product, ideas: readonly string[]): Promise<KeywordIdeasOutcome> {
+  private async store(
+    asked: CampaignProduct,
+    ideas: readonly string[],
+  ): Promise<KeywordIdeasOutcome> {
     const { organizationId } = asked;
-    let product: Product | null = asked;
+    let product: CampaignProduct | null = asked;
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       if (product === null || !isReady(product) || !isSameCompany(product, asked)) {
@@ -75,7 +79,7 @@ export class KeywordIdeasService {
         return { added: 0, product, status: "found" };
       }
 
-      const updated = await repositories.product.updateIfUnchanged(product, {
+      const updated = await updateCampaignProduct(product, {
         keywordSuggestions: [...keywordSuggestions, ...added],
       });
 
@@ -83,7 +87,7 @@ export class KeywordIdeasService {
         return { added: added.length, product: updated, status: "found" };
       }
 
-      product = await repositories.product.findByOrganizationId(organizationId);
+      product = await findFirstCampaignProduct(organizationId);
     }
 
     throw new Error(`The product of organization ${organizationId} kept changing`);

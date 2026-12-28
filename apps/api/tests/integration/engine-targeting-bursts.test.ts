@@ -1,4 +1,4 @@
-import type { Prisma, Product } from "@huglead/db";
+import type { CampaignProduct, Prisma, Product } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { KeywordsWithoutRoomResponseSchema } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
@@ -6,13 +6,15 @@ import fc from "fast-check";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { env, failNextSend, resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { failNextObjectCall } from "../helpers/durable-objects.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
-import { answerBrands, whileNextProductIsChanged } from "../helpers/engine-profile.js";
+import { answerBrands, whileNextCampaignIsChanged } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
 import { answerGrades, askedTexts, type GraderRequest } from "../helpers/grader.js";
@@ -98,34 +100,32 @@ let queue: EngineQueue;
 
 async function seedProduct(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   productId = randomUUID();
-  await prisma.product.create({
-    data: {
-      id: productId,
-      organizationId: organization.organizationId,
-      url: `https://${productId}.example`,
-      name: "Acme",
-      description: "Reminds late payers",
-      offer: "Chases invoices",
-      icp: "Small studios",
-      voice: "Warm",
-      competitors: [],
-      painPoints: ["clients pay late"],
-      exclusions: [],
-      keywords: [],
-      targetTitles: ["Studio owner"],
-      trackedEvents: [...PLANNED],
-      status: "ready",
-      ...data,
-    },
+  await createProduct({
+    id: productId,
+    organizationId: organization.organizationId,
+    url: `https://${productId}.example`,
+    name: "Acme",
+    description: "Reminds late payers",
+    offer: "Chases invoices",
+    icp: "Small studios",
+    voice: "Warm",
+    competitors: [],
+    painPoints: ["clients pay late"],
+    exclusions: [],
+    keywords: [],
+    targetTitles: ["Studio owner"],
+    trackedEvents: [...PLANNED],
+    status: "ready",
+    ...data,
   });
 
   return stored();
 }
 
-async function stored(): Promise<Product> {
-  const product = await repositories.product.findById(productId);
+async function stored(): Promise<CampaignProduct> {
+  const product = await findCampaignProduct(productId);
   assert.ok(product !== null);
 
   return product;
@@ -133,7 +133,7 @@ async function stored(): Promise<Product> {
 
 async function seedWatched(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   await seedProduct({ keywords: ["late invoices"], competitors: [rival], ...data });
   sentJobs.push({
     type: "targeting.apply",
@@ -150,10 +150,7 @@ async function seedWatched(
   await queue.deliverNext();
   queue.lose("query.poll");
   await expectSearchesToMatch();
-  await prisma.product.update({
-    where: { id: productId },
-    data: { updatedAt: new Date(Date.now() - time.ONE_DAY) },
-  });
+  await changeProduct(productId, { updatedAt: new Date(Date.now() - time.ONE_DAY) });
   forgetRuns();
 
   return stored();
@@ -227,7 +224,7 @@ async function finishSetup(): Promise<void> {
 }
 
 async function liveSubscriptions() {
-  return liveOf(await repositories.productQuery.listByProductId(productId));
+  return liveOf(await repositories.productQuery.listByCampaignId(productId));
 }
 
 async function liveSearches() {
@@ -1191,7 +1188,7 @@ describe("jobs that judge during a wait (integration)", () => {
     heldSince: string | null;
   }
 
-  function reasonFor(author: ArrivedPost["author"], { competitors, exclusions }: Product) {
+  function reasonFor(author: ArrivedPost["author"], { competitors, exclusions }: CampaignProduct) {
     if (author === "freelancer") {
       return exclusions.includes("freelancer") ? "excluded_word" : null;
     }
@@ -1352,7 +1349,7 @@ describe("changes that meet a run (integration)", () => {
     "pays only for what is stored when a save is refused for a change made meanwhile and $given",
     async ({ isSentAgain, runsWanted }) => {
       const { version } = await seedWatched();
-      whileNextProductIsChanged(async () =>
+      whileNextCampaignIsChanged(async () =>
         repositories.product.update(productId, { voice: "Calm" }),
       );
 
@@ -1374,13 +1371,7 @@ describe("changes that meet a run (integration)", () => {
 
   it("applies a change that is stored only after the wait it started has ended", async () => {
     await seedWatched();
-    const store = repositories.product.updateIfUnchanged.bind(repositories.product);
-    vi.spyOn(repositories.product, "updateIfUnchanged").mockImplementationOnce(
-      async (product, changes) => {
-        await queue.runFor(QUIET_MS);
-        return store(product, changes);
-      },
-    );
+    whileNextCampaignIsChanged(() => queue.runFor(QUIET_MS));
 
     await save(ADDED);
     expect(runs()).toEqual({ apply: 0, events: 0, polls: 0 });
@@ -1500,6 +1491,20 @@ describe("changes that meet a run (integration)", () => {
     await expectSearchesToMatch();
   });
 
+  it("leaves the campaign alone when a refused save only changed the offer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const before = await seedProduct({ offer: "Chases invoices" });
+
+    failNextSend(new Error("Queue is down"));
+    const refused = await send({ offer: "Chases late invoices" });
+
+    expect(refused.status).toBe(httpStatus.INTERNAL_SERVER_ERROR);
+    const { offer, rows } = await stored();
+    expect(offer).toBe(before.offer);
+    expect(rows.product.version).toBeGreaterThan(before.rows.product.version);
+    expect(rows.campaign).toEqual(before.rows.campaign);
+  });
+
   it("takes every field back when only the new plan of the searches is refused", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const before = await seedProduct({ trackedEvents: undefined });
@@ -1512,6 +1517,7 @@ describe("changes that meet a run (integration)", () => {
     await expect(stored()).resolves.toEqual({
       ...before,
       keywords: ["unpaid invoices"],
+      rows: expect.anything(),
       version: expect.any(Number),
       updatedAt: expect.any(Date),
     });

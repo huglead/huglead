@@ -1,4 +1,4 @@
-import type { Prisma, Product } from "@huglead/db";
+import type { CampaignProduct, Prisma } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import {
   LeadListResponseSchema,
@@ -7,6 +7,8 @@ import {
   type SetupRetryDto,
 } from "@huglead/shared/dtos";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import {
@@ -59,7 +61,7 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { prisma, repositories } = await import("@huglead/db");
+const { prisma } = await import("@huglead/db");
 const { buildProfileJob } = await import("../../src/engine/jobs/build-profile.job.js");
 const { previewConstants } = await import("../../src/engine/preview/constants.js");
 const { finishPaidOnboardings, resumePaidWork } =
@@ -82,28 +84,26 @@ let organization: OrganizationRoster;
 
 async function seedPaidSetup(
   columns: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId: organization.organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      offer: "Reminds late payers",
-      icp: "Owners of small design studios",
-      status: "ready",
-      onboardingStep: "payment",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ...columns,
-    },
+): Promise<CampaignProduct> {
+  const { id } = await createProduct({
+    organizationId: organization.organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    offer: "Reminds late payers",
+    icp: "Owners of small design studios",
+    status: "ready",
+    onboardingStep: "payment",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ...columns,
   });
 
   return stored(id);
 }
 
-async function stored(id: string): Promise<Product> {
-  const product = await repositories.product.findById(id);
+async function stored(id: string): Promise<CampaignProduct> {
+  const product = await findCampaignProduct(id);
 
   if (product === null) {
     throw new Error("The product is gone");
@@ -131,7 +131,7 @@ async function tick(): Promise<number> {
   return started;
 }
 
-async function refuseSetup(columns = {}): Promise<Product> {
+async function refuseSetup(columns = {}): Promise<CampaignProduct> {
   const { id } = await seedPaidSetup(columns);
   answerModel(NO_BALANCE, NO_BALANCE);
   await resumePaidWork(organization.organizationId);
@@ -352,10 +352,7 @@ describe("a paid setup whose provider account is empty, on D1 (integration)", ()
   it("lets a build that a newer one replaced say nothing about the newer one", async () => {
     const { id } = await seedPaidSetup();
     answerModel(acmeProfile, async () => {
-      await prisma.product.update({
-        where: { id },
-        data: { updatedAt: new Date(Date.now() + time.ONE_SECOND) },
-      });
+      await changeProduct(id, { updatedAt: new Date(Date.now() + time.ONE_SECOND) });
       return NO_BALANCE;
     });
     await resumePaidWork(organization.organizationId);
