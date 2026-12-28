@@ -8,6 +8,7 @@ import { env } from "../../src/env.js";
 import { leadService } from "../../src/services/index.js";
 import { storageService } from "../../src/services/storage.service.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
+import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { resetEngine, seedSubscriber, type Subscriber } from "../helpers/engine-source.js";
@@ -426,7 +427,7 @@ describe("looking up the company of an opened lead on D1 (integration)", () => {
     await expect(stored(company)).resolves.toMatchObject(ORBIT_FACTS);
   });
 
-  it("stops at the monthly limit of the organization, without an error", async () => {
+  it("stops at the monthly limit of the organization, with a log line and no error", async () => {
     const lookups = answerBrand();
     const company = await seedCompany();
     const lead = await seedColleague(company);
@@ -436,9 +437,22 @@ describe("looking up the company of an opened lead on D1 (integration)", () => {
       });
     await open(lead);
     await spend(monthlyMaxMicros - PRICE);
+    const refused = {
+      message: "monthly_limit_reached",
+      operation,
+      productId: product.id,
+      leadId: lead.id,
+    };
 
-    await expect(runJobs()).resolves.toEqual(["acknowledged"]);
-    await expect(open(lead)).resolves.toMatchObject({ companyLookup: null });
+    const jobLines = await captureConsoleLines(async () => {
+      await expect(runJobs()).resolves.toEqual(["acknowledged"]);
+    });
+    expect(loggedLines(jobLines, "monthly_limit_reached")).toEqual([refused]);
+
+    const openLines = await captureConsoleLines(async () => {
+      await expect(open(lead)).resolves.toMatchObject({ companyLookup: null });
+    });
+    expect(loggedLines(openLines, "monthly_limit_reached")).toEqual([refused]);
     expect(sentJobs).toEqual([]);
     expect(lookups).toEqual([]);
     await expect(stored(company)).resolves.toMatchObject(UNTOUCHED);

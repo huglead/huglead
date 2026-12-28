@@ -171,29 +171,13 @@ describe("env optional secrets", () => {
 });
 
 describe("env PADDLE_ORGANIZATION_PLAN_PRODUCT_ID", () => {
-  it.each([
-    { name: "the former name alone", current: undefined, former: "pro_real", expected: "pro_real" },
-    {
-      name: "the former name beside the placeholder sync-env.sh adds",
-      current: "pro_...",
-      former: "pro_real",
-      expected: "pro_real",
-    },
-    { name: "the current name", current: "pro_real", former: undefined, expected: "pro_real" },
-    {
-      name: "the current name beside a former placeholder",
-      current: "pro_real",
-      former: "pro_...",
-      expected: "pro_real",
-    },
-    { name: "a blank former name", current: "pro_real", former: " ", expected: "pro_real" },
-  ])("reads the product from $name", async ({ current, expected, former }) => {
-    vi.stubEnv("PADDLE_ORGANIZATION_PLAN_PRODUCT_ID", current);
-    vi.stubEnv("PADDLE_TEAM_PLAN_PRODUCT_ID", former);
+  it("is not read from its former name", async () => {
+    vi.stubEnv("PADDLE_ORGANIZATION_PLAN_PRODUCT_ID", undefined);
+    vi.stubEnv("PADDLE_TEAM_PLAN_PRODUCT_ID", "pro_real");
 
     const { env } = await import("../../src/env.js");
 
-    expect(env.PADDLE_ORGANIZATION_PLAN_PRODUCT_ID).toBe(expected);
+    expect(env.PADDLE_ORGANIZATION_PLAN_PRODUCT_ID).toBeUndefined();
   });
 });
 

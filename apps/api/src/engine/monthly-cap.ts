@@ -14,6 +14,14 @@ export interface MonthlyCap {
   operation: string;
 }
 
+type RefusedCall = Pick<CappedCall, "leadId" | "operation" | "productId" | "queryId">;
+
+export function logMonthlyLimit({ leadId, operation, productId, queryId }: RefusedCall): void {
+  console.log(
+    JSON.stringify({ message: "monthly_limit_reached", operation, productId, queryId, leadId }),
+  );
+}
+
 export async function isMonthlyCapReached(
   organizationId: string,
   { maxCostMicros, monthlyMaxMicros, operation }: MonthlyCap,
@@ -34,7 +42,18 @@ export async function reserveMonthly({
   const now = new Date();
   const since = new Date(now.getTime() - engineConstants.budgetWindowMs);
 
-  return repositories.providerUsage.reserveOrganizationCost({ ...call, capMicros, now, since });
+  const isReserved = await repositories.providerUsage.reserveOrganizationCost({
+    ...call,
+    capMicros,
+    now,
+    since,
+  });
+
+  if (!isReserved) {
+    logMonthlyLimit(call);
+  }
+
+  return isReserved;
 }
 
 export async function settledRead<T>(

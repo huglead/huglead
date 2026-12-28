@@ -8,7 +8,6 @@ process.env.APP_ENV = "production";
 process.env.MCP_BASE_URL = "";
 process.env.POSTHOG_KEY = "";
 process.env.PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = "";
-process.env.PADDLE_TEAM_PLAN_PRODUCT_ID = "";
 process.env.APIFY_TOKEN = "";
 process.env.CONTEXT_DEV_API_KEY = "";
 process.env.LICENSE_KEY = "";

@@ -1047,7 +1047,7 @@ describe("a signal that goes off and on again after the wait (integration)", () 
       ["model:event_plan", "model:event_plan", "search:web"],
     ],
     [
-      "fails for good, also after the daily check planned another signal",
+      "fails for good, at the next daily check",
       async () => {
         await seedReadThisWeek({ trackedEvents: ["job_change", "funding"] });
         await loseFundingSearch();
@@ -1059,7 +1059,7 @@ describe("a signal that goes off and on again after the wait (integration)", () 
         pass(time.ONE_HOUR);
         await tick();
       },
-      ["model:event_plan", "model:event_plan", "people"],
+      ["model:event_plan", "people"],
     ],
   ])("makes up for a plan that %s", async (_case, change, expected) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
