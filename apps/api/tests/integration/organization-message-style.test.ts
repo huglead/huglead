@@ -16,6 +16,7 @@ import type { LeadSeed } from "../helpers/engine-leads.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { serveWriter } from "../helpers/lead-writer.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession } = vi.hoisted(() => {
   process.env.OPENROUTER_API_KEY = "openrouter-test-key";
@@ -573,10 +574,7 @@ describe("previewing a template (integration)", () => {
 
 describe("the founder's own template in the assistant's tools (integration)", () => {
   async function call(tool: typeof getLeadTool, input: object) {
-    return tool.call(
-      { organizationId: organization.organizationId, role: "owner", userId: "user-1" },
-      input,
-    );
+    return tool.call(toolCaller(organization.organizationId), input);
   }
 
   it("gives the message of the template, and names what is missing instead of asking to write", async () => {

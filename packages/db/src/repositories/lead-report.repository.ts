@@ -11,6 +11,7 @@ import { parseRawRows } from "./row-page.js";
 import { decodeSpec } from "./signal-query.repository.js";
 
 interface LeadReportPeriod {
+  campaignId?: string;
   foundAfter: Date;
   organizationId: string;
 }
@@ -47,6 +48,10 @@ const ChannelRowSchema = z.object({
   channel: MessageChannelSchema.nullable(),
   ...OutcomeCountsSchema.omit({ found: true, rejected: true }).shape,
 });
+const CampaignRowSchema = z.object({
+  campaignId: z.string(),
+  ...OutcomeCountsSchema.shape,
+});
 const SentMessageSchema = z.object({
   leadId: z.string(),
   channel: MessageChannelSchema.nullable(),
@@ -56,6 +61,7 @@ const SentMessageSchema = z.object({
 export type LeadOutcomeCounts = z.infer<typeof OutcomeCountsSchema>;
 export type SentMessage = z.infer<typeof SentMessageSchema>;
 
+type CampaignOutcomes = z.infer<typeof CampaignRowSchema>;
 type SearchOutcomes = Omit<z.infer<typeof SearchRowSchema>, "spec"> & { spec: SignalQuerySpec };
 
 export interface OutcomeReport {
@@ -91,7 +97,10 @@ function progressOf(column: Prisma.Sql): Prisma.Sql {
   `;
 }
 
-function withFoundLeads({ foundAfter, organizationId }: LeadReportPeriod): Prisma.Sql {
+function withFoundLeads({ campaignId, foundAfter, organizationId }: LeadReportPeriod): Prisma.Sql {
+  const isOfCampaign =
+    campaignId === undefined ? Prisma.empty : Prisma.sql`AND ${campaignOfLeadSql} = ${campaignId}`;
+
   return Prisma.sql`
     WITH "found_lead" AS (
       SELECT l."id", l."productId", l."campaignId", l."topSignalId", l."status",
@@ -106,7 +115,7 @@ function withFoundLeads({ foundAfter, organizationId }: LeadReportPeriod): Prism
         ) AS "progress"
       FROM "lead" l
       WHERE l."organizationId" = ${organizationId} AND l."createdAt" >= ${foundAfter}
-        AND l."status" <> 'hidden'
+        AND l."status" <> 'hidden' ${isOfCampaign}
     )
   `;
 }
@@ -155,6 +164,20 @@ export class LeadReportRepository {
       ),
       byChannel: parseRawRows("countOutcomes by channel", ChannelRowSchema, channels),
     };
+  }
+
+  public async countOutcomesByCampaign(
+    period: Omit<LeadReportPeriod, "campaignId">,
+    tx: LeadReportRepositoryParams = this.prisma,
+  ): Promise<CampaignOutcomes[]> {
+    const campaigns = await tx.$queryRaw(Prisma.sql`
+      ${withFoundLeads(period)}
+      SELECT ${campaignOfLeadSql} AS "campaignId", ${outcomeCounts}
+      FROM "found_lead" l
+      GROUP BY 1 ${bestFirst}
+    `);
+
+    return parseRawRows("countOutcomesByCampaign", CampaignRowSchema, campaigns);
   }
 
   public async listSentMessages(

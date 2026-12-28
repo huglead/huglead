@@ -3,6 +3,7 @@ import {
   type CampaignProduct,
   type CampaignRoom,
   CampaignStatus,
+  foundLeadStatuses,
   type Product,
   ProductStatus,
   repositories,
@@ -43,7 +44,7 @@ interface CampaignPlace {
 
 async function dtoMaker(organizationId: string): Promise<(campaign: Campaign) => CampaignDto> {
   const [leadCounts, searchedIds] = await Promise.all([
-    repositories.lead.countFoundByCampaign(organizationId),
+    repositories.lead.countByCampaign({ organizationId, statuses: foundLeadStatuses }),
     repositories.productQuery.listSearchedCampaignIds(organizationId),
   ]);
 
@@ -117,6 +118,11 @@ async function renameOf(
   assertNameIsFree(name, otherNames);
 
   return { name, otherNames };
+}
+
+interface CampaignEdit {
+  name?: string;
+  status?: CampaignStatus;
 }
 
 export class CampaignService {
@@ -200,6 +206,26 @@ export class CampaignService {
     }
 
     throw new Error(`The campaign ${campaignId} kept changing`);
+  }
+
+  public async renameAndSetStatus(
+    organizationId: string,
+    product: CampaignProduct,
+    { name, status }: CampaignEdit,
+  ): Promise<CampaignDto> {
+    const { campaignId } = product;
+    await renameOf(product, name);
+
+    if (status !== undefined) {
+      await this.changeStatus(organizationId, campaignId, status);
+    }
+
+    if (name !== undefined) {
+      await this.update(organizationId, campaignId, { name });
+    }
+
+    const toDto = await dtoMaker(organizationId);
+    return toDto(await findOwnCampaign(organizationId, campaignId));
   }
 
   public async changeStatus(

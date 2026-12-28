@@ -36,6 +36,7 @@ import {
   storedQuery,
 } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -63,7 +64,7 @@ const WatchingSchema = z.object({
 let organization: ToolOrganization;
 
 async function newOrganization(name: string): Promise<ToolOrganization> {
-  return { organizationId: await seedOrganization(name), role: "owner", userId: "user-1" };
+  return toolCaller(await seedOrganization(name));
 }
 
 async function startBuild(

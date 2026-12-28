@@ -48,6 +48,7 @@ interface RecordGradesInput {
 }
 
 interface StartedSearchInput {
+  campaignId?: string;
   startedAfter: Date;
   organizationId: string;
 }
@@ -97,6 +98,7 @@ interface DropRejectedInput extends RejectedSearchInput {
 }
 
 const RejectedCountRowSchema = z.object({ queryId: z.string(), rejected: z.number() });
+const CompetitorCountRowSchema = z.object({ domain: z.string(), leads: z.number() });
 const ShownCountRowSchema = z.object({ leadCount: z.number(), queryId: z.string() });
 
 interface DropClaimedInput {
@@ -304,11 +306,12 @@ export class ProductQueryRepository {
   }
 
   public async hasStartedForReadyProduct(
-    { startedAfter, organizationId }: StartedSearchInput,
+    { campaignId, startedAfter, organizationId }: StartedSearchInput,
     tx: ProductQueryRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const started = await tx.productQuery.count({
       where: {
+        campaignId,
         organizationId,
         droppedAt: null,
         createdAt: { gt: startedAfter },
@@ -466,6 +469,29 @@ export class ProductQueryRepository {
         queryId,
         rejected,
       ]),
+    );
+  }
+
+  public async countLeadsByCompetitor(
+    organizationId: string,
+    tx: ProductQueryRepositoryParams = this.prisma,
+  ): Promise<Map<string, number>> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT json_extract(q."spec", '$.domain') AS "domain", count(DISTINCT l."id") AS "leads"
+      FROM "product_query" pq
+      JOIN "signal_query" q ON q."id" = pq."queryId"
+        AND json_extract(q."spec", '$.type') IN ('competitor', 'followers')
+      LEFT JOIN "signal_grade" g ON g."queryId" = pq."queryId"
+        AND ${campaignOfGradeSql} = pq."campaignId" AND g."countedAt" IS NOT NULL
+      LEFT JOIN "lead" l ON l."id" = g."leadId" AND l."status" <> 'hidden'
+      WHERE pq."organizationId" = ${organizationId} AND pq."droppedAt" IS NULL
+      GROUP BY 1
+    `);
+
+    return new Map(
+      parseRawRows("countLeadsByCompetitor", CompetitorCountRowSchema, rows).map(
+        ({ domain, leads }) => [domain, leads],
+      ),
     );
   }
 

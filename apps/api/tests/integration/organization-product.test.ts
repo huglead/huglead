@@ -38,6 +38,7 @@ import {
   type OrganizationRoster,
 } from "../helpers/organization-roster.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession, mockLookup } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -930,7 +931,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     const id = await seedProduct({ status: "needs_description", offer: "" });
     const { url } = await stored(id);
     await setProductTool.call(
-      { organizationId: organization.organizationId, role: "owner", userId: organization.owner.id },
+      toolCaller(organization.organizationId, { userId: organization.owner.id }),
       { website: url },
     );
     await expect(stored(id)).resolves.toMatchObject({ status: "building" });
@@ -991,11 +992,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       expect((await update(changes)).status).toBe(httpStatus.OK);
 
       await setProductTool.call(
-        {
-          organizationId: organization.organizationId,
-          role: "owner",
-          userId: organization.owner.id,
-        },
+        toolCaller(organization.organizationId, { userId: organization.owner.id }),
         { website, description: "Reminds late payers" },
       );
       await expect(deliverBuildJobs()).resolves.toEqual(["acknowledged"]);

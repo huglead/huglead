@@ -9,6 +9,7 @@ import { env } from "../../src/env.js";
 import { callTool } from "../../src/mcp/call-tool.js";
 import type { McpCaller } from "../../src/mcp/setup/setup-call.js";
 import { setupTools } from "../../src/mcp/setup/setup-tools.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads } from "../helpers/engine-leads.js";
 import { resetEngine } from "../helpers/engine-source.js";
@@ -226,6 +227,41 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
       expect([name, nextStep]).toEqual([name, expect.not.stringMatching(PROMISE)]);
     }
   });
+
+  it.each(["active", "paused"] as const)(
+    "hears the same about several campaigns while they are %s, and may still change them",
+    async (status) => {
+      const product = await seedStarted();
+      const { campaignId: campaign_id } = await addCampaign(product, { name: "Vets", status });
+      await prisma.campaign.update({ where: { id: product.id }, data: { status } });
+      await useUpLeads();
+
+      for (const [name, input] of [
+        ["get_started", {}],
+        ["get_product", {}],
+        ["get_product", { campaign_id }],
+        ["list_leads", {}],
+        ["list_leads", { campaign_id }],
+        ["update_product", { voice: "Calm" }],
+        ["update_product", { campaign_id, ideal_customer: "Vets" }],
+        ["update_tracking", { campaign_id, add_phrases: ["vet billing"] }],
+        ["create_campaign", { name: "Farms", ideal_customer: "Farmers" }],
+        ["update_campaign", { campaign_id, status: "paused" }],
+        ["update_campaign", { campaign_id, status: "active" }],
+      ] as const) {
+        const { next_step: nextStep } = await ask(name, input);
+        expect([name, nextStep]).toEqual([name, expect.stringContaining(USED_UP)]);
+        expect([name, nextStep]).toEqual([
+          name,
+          expect.not.stringMatching(/search starts|starts within|resumed|every active/u),
+        ]);
+        expect([name, nextStep]).toEqual([name, expect.not.stringMatching(PROMISE)]);
+      }
+
+      const { next_step: compared } = await ask("get_report");
+      expect(compared).toEqual(expect.not.stringMatching(PROMISE));
+    },
+  );
 });
 
 describe("the setup of another organization of that account (integration)", () => {

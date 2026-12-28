@@ -33,6 +33,7 @@ import {
   type OrganizationRoster,
 } from "../helpers/organization-roster.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -155,11 +156,7 @@ async function retry(
 }
 
 function caller() {
-  return {
-    organizationId: organization.organizationId,
-    role: "owner",
-    userId: organization.owner.id,
-  } as const;
+  return toolCaller(organization.organizationId, { userId: organization.owner.id });
 }
 
 async function isWebsiteUnread(): Promise<boolean | undefined> {

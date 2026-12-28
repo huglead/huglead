@@ -26,6 +26,7 @@ import {
 import { PaidCalls } from "../helpers/paid-calls.js";
 import { setCreator } from "../helpers/preview.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -179,7 +180,7 @@ async function track(
   change: Partial<Record<"add_competitors" | "remove_competitors", string[]>>,
 ): Promise<void> {
   const { organizationId, owner } = organization;
-  await updateTrackingTool.call({ organizationId, role: "owner", userId: owner.id }, change);
+  await updateTrackingTool.call(toolCaller(organizationId, { userId: owner.id }), change);
 }
 
 async function confirmAccounts(
@@ -204,10 +205,7 @@ function planForTitles(): void {
   paid.onSearchPlan = (input) => {
     const [title = ""] = PlanInputSchema.parse(input).targets.titles;
     plans += 1;
-    const searches = Array.from({ length: 3 }, (_, index) => ({
-      phrase: `${title} plan${String(plans)} search${String(index)}`,
-      kind: "asking",
-    }));
+    const searches = [{ phrase: `${title} plan${String(plans)}`, kind: "asking" }];
 
     return { reddit: searches, x: searches, linkedin: searches, web: [] };
   };

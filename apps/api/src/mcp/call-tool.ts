@@ -65,9 +65,14 @@ async function answerWithoutAccess({
 async function runWithPlan(run: ToolRun): Promise<ToolResult> {
   const { caller, input, organization, role, tool } = run;
 
+  const {
+    ipAddress,
+    user: { email, id: userId },
+  } = caller;
+
   try {
     return await tool.call(
-      { organizationId: organization.id, role, userId: caller.user.id },
+      { email, ipAddress, organizationId: organization.id, role, userId },
       input,
     );
   } catch (err) {

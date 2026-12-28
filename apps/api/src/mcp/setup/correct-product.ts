@@ -25,7 +25,7 @@ function keepCustomer(
 export const correctProduct = setupHandler(updateProductInput, async (call, input) => {
   const { organization, product } = call;
 
-  assertNamed(product, input.product_id);
+  assertNamed(product, input);
 
   const stage = setupStageOf(product);
 

@@ -5,12 +5,9 @@ import {
   type ToolOrganization,
   type ToolResult,
 } from "../../../../src/engine/tools/define-tool.js";
+import { toolCaller } from "../../../helpers/tool-caller.js";
 
-const organization: ToolOrganization = {
-  organizationId: "organization-1",
-  role: "owner",
-  userId: "user-1",
-};
+const organization = toolCaller("organization-1");
 const answer: ToolResult = { leads: [], next_step: "Add a product first." };
 
 const InputSchema = z.object({

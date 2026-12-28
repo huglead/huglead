@@ -1,4 +1,5 @@
 import {
+  foundLeadStatuses,
   LeadStatusSchema,
   SignalSourceSchema,
   type LeadMessage,
@@ -1205,13 +1206,17 @@ describe("LeadRepository reads on D1", () => {
     await seedOwnLead("l_hidden", { campaignId: "c_2", status: "hidden" });
     await seedLead(d1.client, "l_other", { organizationId: "t_2", productId: "p_2" });
 
-    await expect(leads().countFoundByCampaign("t_1")).resolves.toEqual(
+    const count = async (organizationId: string, statuses = foundLeadStatuses) =>
+      leads().countByCampaign({ organizationId, statuses });
+
+    await expect(count("t_1")).resolves.toEqual(
       new Map([
         ["p_1", 2],
         ["c_2", 1],
       ]),
     );
-    await expect(leads().countFoundByCampaign("t_none")).resolves.toEqual(new Map());
+    await expect(count("t_1", ["contacted"])).resolves.toEqual(new Map([["c_2", 1]]));
+    await expect(count("t_none")).resolves.toEqual(new Map());
   });
 
   it("reads the leads of one campaign, and those that name none for the first", async () => {
@@ -1226,12 +1231,14 @@ describe("LeadRepository reads on D1", () => {
       return [
         idsOf(await leads().listNextByStatus(next)),
         idsOf(await leads().listRecentByStatus(recent)).toSorted(),
+        idsOf(await leads().list({ ...recent, organizationId: "t_1" })).toSorted(),
         await leads().countWithoutEngagement(campaignId),
       ];
     };
 
-    await expect(read("p_1")).resolves.toEqual([["l_first", "l_none"], ["l_first", "l_none"], 2]);
-    await expect(read("c_2")).resolves.toEqual([["l_second"], ["l_second"], 1]);
+    const ofFirst = ["l_first", "l_none"];
+    await expect(read("p_1")).resolves.toEqual([ofFirst, ofFirst, ofFirst, 2]);
+    await expect(read("c_2")).resolves.toEqual([["l_second"], ["l_second"], ["l_second"], 1]);
   });
 });
 

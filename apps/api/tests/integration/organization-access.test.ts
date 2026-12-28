@@ -163,9 +163,10 @@ describe("who may call the routes of an organization (integration)", () => {
       statuses[key] = (await call(people[leastRole], ids, route)).status;
     }
 
-    expect(statuses).toEqual(
-      Object.fromEntries([...routesOfTools].map((key) => [key, httpStatus.OK])),
-    );
+    expect(statuses).toEqual({
+      ...Object.fromEntries([...routesOfTools].map((key) => [key, httpStatus.OK])),
+      "POST /api/organizations/{organizationId}/campaigns": httpStatus.CREATED,
+    });
   });
 
   it.each(organizationRoutes)(

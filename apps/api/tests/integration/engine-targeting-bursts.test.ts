@@ -27,6 +27,7 @@ import {
 } from "../helpers/organization-roster.js";
 import { type PaidCallKind, PaidCalls } from "../helpers/paid-calls.js";
 import { sessionClient, sessionFor } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -193,7 +194,7 @@ async function withoutRoom() {
 
 async function track(change: Partial<Record<TrackedChange, string[]>>): Promise<void> {
   const { organizationId, owner } = organization;
-  await updateTrackingTool.call({ organizationId, role: "owner", userId: owner.id }, change);
+  await updateTrackingTool.call(toolCaller(organizationId, { userId: owner.id }), change);
 }
 
 function pass(ms: number): void {

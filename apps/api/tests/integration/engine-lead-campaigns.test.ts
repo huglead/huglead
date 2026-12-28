@@ -1,6 +1,7 @@
 import {
   type LeadStatus,
   type LeadWithContext,
+  observeD1Queries,
   type Prisma,
   prisma,
   RejectionCode,
@@ -11,11 +12,13 @@ import fc from "fast-check";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import { createLeads } from "../../src/engine/grading/create-leads.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
 import { undoOutcome } from "../../src/engine/outcomes.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { bringBackLeads } from "../../src/engine/targeting/hidden-leads.js";
+import { getProductTool } from "../../src/engine/tools/get-product.tool.js";
 import { env } from "../../src/env.js";
 import { claimOnce } from "../../src/lib/claims.js";
 import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
@@ -30,11 +33,15 @@ import {
   type Subscriber,
 } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const PROFILE_URL = "https://reddit.com/user/robin";
 const LONG_POST =
   "Is there any tool that reminds late payers so nobody at a small studio has to chase them by hand each month?";
 const PROPERTY_TIMEOUT_MS = 120_000;
+
+const RIVAL = { name: "Rival", domain: "rival.example", linkedinUrl: null, logoUrl: null };
+const WatchingSchema = z.object({ watching: z.object({ competitors: z.array(z.unknown()) }) });
 
 const country = fc.constantFrom("France", "Germany");
 
@@ -845,5 +852,70 @@ describe("undoing a rejection in one of two campaigns on D1 (integration)", () =
       [second.campaignId, 86],
       [first.campaignId, 78],
     ]);
+  });
+});
+
+describe("a competitor that two campaigns watch on D1 (integration)", () => {
+  async function watchRival(product: Subscriber): Promise<string> {
+    const { query } = await subscribeProduct({
+      product,
+      source: "x",
+      kind: "engaging",
+      spec: { type: "followers", domain: RIVAL.domain, xHandle: "rivalhq" },
+    });
+
+    return query.id;
+  }
+
+  async function watched(campaignId?: string): Promise<unknown[]> {
+    const caller = toolCaller(first.organizationId);
+    const answer = await getProductTool.call(caller, { campaign_id: campaignId });
+    return WatchingSchema.parse(answer).watching.competitors;
+  }
+
+  async function queriesToRead(): Promise<number> {
+    let queries = 0;
+    const before = observeD1Queries(() => {
+      queries += 1;
+    });
+    await watched();
+    observeD1Queries(before);
+
+    return queries;
+  }
+
+  beforeEach(async () => {
+    const competitors = [{ ...RIVAL, xHandle: "rivalhq" }];
+    await prisma.product.update({ where: { id: first.id }, data: { competitors } });
+  });
+
+  it("counts a person whom it brings to both once, and for each campaign", async () => {
+    const queryId = await watchRival(first);
+    await expect(watchRival(second)).resolves.toBe(queryId);
+    sentJobs.length = 0;
+    await seedRobin({ country: "FR" });
+
+    await find(first, 80, { queryId });
+    await find(second, 90, { queryId });
+    await runJobs();
+
+    const { domain, name } = RIVAL;
+    const once = [{ domain, leads_found: 1, name, watched: true }];
+    await expect(onlyLead()).resolves.toMatchObject({ campaignId: second.campaignId });
+    await expect(watched(first.campaignId)).resolves.toEqual(once);
+    await expect(watched(second.campaignId)).resolves.toEqual(once);
+    await expect(watched()).resolves.toEqual(once);
+  });
+
+  it("takes as many queries to read for four campaigns as for two", async () => {
+    await watchRival(first);
+    await watchRival(second);
+    const forTwo = await queriesToRead();
+
+    await watchRival(await addCampaign(first));
+    await watchRival(await addCampaign(first));
+
+    expect(forTwo).toBeGreaterThan(0);
+    await expect(queriesToRead()).resolves.toBe(forTwo);
   });
 });

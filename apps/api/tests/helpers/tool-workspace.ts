@@ -45,6 +45,7 @@ export async function workspaceRows({ leadId, product: { id: productId } }: Tool
 
   return {
     product: await findCampaignProduct(productId),
+    campaigns: await prisma.campaign.findMany({ where, orderBy: { id: "asc" } }),
     searches: await prisma.productQuery.findMany({ where, orderBy: { queryId: "asc" } }),
     leads: await prisma.lead.findMany({ where, orderBy: { id: "asc" } }),
     grades: await prisma.signalGrade.findMany({ where, orderBy: { signalId: "asc" } }),
@@ -68,6 +69,8 @@ export function toolInputs({ leadId, phrase, product, spellings }: ToolWorkspace
     get_templates: { product_id: id },
     update_template: { product_id: id, channel: "email", instructions: "Be brief." },
     update_tracking: { product_id: id, remove_phrases: [phrase] },
+    create_campaign: { name: "Dental clinics", ideal_customer: "Dentists with late payers" },
+    update_campaign: { campaign_id: id, status: "active" },
     record_outcomes: { outcomes: [{ lead_id: leadId, outcome: "contacted" }] },
     get_report: { product_id: id },
     get_playbook: { topic: "reply" },

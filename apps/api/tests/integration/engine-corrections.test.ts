@@ -27,6 +27,7 @@ import {
 } from "../helpers/engine-profile.js";
 import { resetEngine, seedOrganization, seedSubscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 type Competitor = CampaignProduct["competitors"][number];
 
@@ -152,11 +153,7 @@ beforeEach(async () => {
   installFetchRoutes();
   await resetEngine();
   answerBrands({});
-  organization = {
-    organizationId: await seedOrganization("founder"),
-    role: "owner",
-    userId: "user-1",
-  };
+  organization = toolCaller(await seedOrganization("founder"));
   product = await seedProduct();
 });
 

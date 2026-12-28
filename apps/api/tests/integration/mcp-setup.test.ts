@@ -569,10 +569,14 @@ describe("who may call which tool before anyone paid (integration)", () => {
     await seedProduct(own);
 
     for (const name of ["get_product", "update_product", "list_leads"] as const) {
-      await expect(session.reply(name, toolInputs(workspace)[name])).resolves.toEqual({
-        isError: true,
-        text: "not found",
-      });
+      const { product_id: productId, ...input } = toolInputs(workspace)[name];
+
+      for (const named of [{ product_id: productId }, { campaign_id: productId }]) {
+        await expect(session.reply(name, { ...input, ...named })).resolves.toEqual({
+          isError: true,
+          text: "not found",
+        });
+      }
     }
 
     await expect(workspaceRows(workspace)).resolves.toEqual(before);
@@ -580,6 +584,7 @@ describe("who may call which tool before anyone paid (integration)", () => {
   });
 
   it("answers a paid owner from the plan's tools, and starts no setup", async () => {
+    answerModel({});
     const organization = await ownOrganization();
     await subscribePaying(organization.id);
     const workspace = await seedWorkspace(organization);

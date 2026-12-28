@@ -35,10 +35,16 @@ import {
   toCampaignSettings,
 } from "./campaign-save.js";
 import { organizationPlanService } from "./organization-plan.service.js";
+import { findRequestedCampaign } from "./requested-campaign.js";
 import { requirePublicWebsite } from "./require-public-website.js";
 
 const UPDATE_TRIES = 10;
 const MANUAL_STEP: OnboardingStep = "profile";
+
+interface UpdateOptions {
+  campaignId?: string;
+  seenVersion?: number;
+}
 
 interface UpdateMode {
   isSettingUp: boolean;
@@ -195,9 +201,9 @@ export class ProductService {
   public async updateOfOrganization(
     organizationId: string,
     changes: UpdateProductBody,
-    seenVersion?: number,
+    { campaignId, seenVersion }: UpdateOptions = {},
   ): Promise<CampaignProduct> {
-    let product = await findFirstCampaignProduct(organizationId);
+    let product = await findRequestedCampaign(organizationId, campaignId);
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       if (product === null) {
@@ -233,7 +239,7 @@ export class ProductService {
         return updated;
       }
 
-      product = await findFirstCampaignProduct(organizationId);
+      product = await findRequestedCampaign(organizationId, campaignId);
     }
 
     throw new Error(`The product of organization ${organizationId} kept changing`);

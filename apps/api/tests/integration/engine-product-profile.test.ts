@@ -25,6 +25,7 @@ import {
 } from "../helpers/engine-profile.js";
 import { resetEngine, seedOrganization } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 type MockLookup = (hostname: string) => Promise<LookupAddress[]>;
 
@@ -125,11 +126,7 @@ beforeEach(async () => {
   mockReportError.mockClear();
   installFetchRoutes();
   await resetEngine();
-  organization = {
-    organizationId: await seedOrganization("founder"),
-    role: "owner",
-    userId: "user-1",
-  };
+  organization = toolCaller(await seedOrganization("founder"));
 });
 
 afterEach(() => {

@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 import { errors, httpStatus, time } from "@huglead/shared/constants";
-import type { CampaignDto, CampaignListDto, OrganizationDto } from "@huglead/shared/dtos";
+import type {
+  CampaignDto,
+  CampaignListDto,
+  LeadListDto,
+  OrganizationDto,
+} from "@huglead/shared/dtos";
+import { createElement, Fragment, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LeadsPage } from "../../src/components/leads/LeadsPage";
 import { CampaignsPage } from "../../src/components/organizations/campaigns/CampaignsPage";
+import { TargetingPage } from "../../src/components/organizations/targeting/TargetingPage";
 import {
   buttonNamed,
   click,
@@ -12,6 +20,7 @@ import {
   unmountAll,
   wait,
 } from "../support/dom";
+import { previewLeadFixture } from "../support/lead-preview-fixture";
 import { refusal } from "../support/product-api";
 import { campaignOf, productFixture } from "../support/product-fixture";
 import { openSettingsPage } from "../support/settings-page";
@@ -33,6 +42,7 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/acme/settings/campaigns",
   useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const SWAP_MS = 200;
@@ -441,5 +451,91 @@ describe("renaming", () => {
     await wait(time.ONE_SECOND);
     expect(dialog()).toBeNull();
     expect(api.calls()).toHaveLength(1);
+  });
+});
+
+describe("the other pages after a change in the list", () => {
+  const PAGES = { Campaigns: CampaignsPage, Leads: LeadsPage, Targeting: TargetingPage };
+
+  function PagesInTurn() {
+    const [page, setPage] = useState<keyof typeof PAGES>("Leads");
+    const links = (["Campaigns", "Leads", "Targeting"] as const).map((name) =>
+      createElement("button", { key: name, onClick: () => setPage(name) }, `Open ${name}`),
+    );
+
+    return createElement(Fragment, null, links, createElement(PAGES[page]));
+  }
+
+  function leadsOf(campaigns: readonly CampaignDto[]): LeadListDto {
+    const counts = {
+      new: 0,
+      ready: 1,
+      contacted: 0,
+      replied: 0,
+      meeting: 0,
+      won: 0,
+      rejected: 0,
+      hidden: 0,
+    };
+    const named = campaigns.map(({ id, name }) => ({ id, name }));
+    const campaign = named.find(({ id }) => id === SECOND.id) ?? expect.fail("No such campaign");
+
+    return {
+      activity: "watching",
+      campaigns: named,
+      counts,
+      leads: [previewLeadFixture({ campaign, status: "ready" })],
+      matching: counts,
+      page: 1,
+      pageSize: 25,
+      setupIssue: null,
+      total: 1,
+    };
+  }
+
+  async function openNamed(page: keyof typeof PAGES): Promise<void> {
+    click(buttonNamed(`Open ${page}`));
+    await wait(1);
+  }
+
+  it("show the new name and state at once", async () => {
+    let campaigns = [FIRST, SECOND];
+    const store = (changes: Partial<CampaignDto>) => {
+      campaigns = campaigns.map((campaign) =>
+        campaign.id === SECOND.id ? { ...campaign, ...changes } : campaign,
+      );
+
+      return Promise.resolve(
+        Response.json({ data: campaigns.find(({ id }) => id === SECOND.id), success: true }),
+      );
+    };
+    await openSettingsPage(PagesInTurn, PRODUCT, {
+      answers: {
+        "GET campaigns": () => Promise.resolve({ activeLimit: 2, campaigns }),
+        "GET leads": () => Promise.resolve(leadsOf(campaigns)),
+        "PATCH campaign": () => store({ name: "Dental" }),
+        "PUT status": () => store({ state: "paused" }),
+      },
+    });
+    await wait(1);
+    expect(pageText()).toContain("Clinics");
+
+    await openNamed("Campaigns");
+    await choose("Clinics", "Rename");
+    typeInto(labelledInput("Name"), "Dental");
+    click(buttonNamed("Save"));
+    await wait(time.ONE_SECOND);
+    await choose("Dental", "Pause");
+
+    await openNamed("Leads");
+    expect(pageText()).toContain("Dental");
+    expect(pageText()).not.toContain("Clinics");
+
+    await openNamed("Targeting");
+    click(document.querySelector<HTMLElement>("[role=combobox]") ?? expect.fail("No picker"));
+    await wait(1);
+    expect(
+      [...document.querySelectorAll("[role=option]")].map(({ textContent }) => textContent),
+    ).toEqual(["Studios", "DentalPaused"]);
   });
 });

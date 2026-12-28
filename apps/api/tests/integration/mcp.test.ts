@@ -54,6 +54,8 @@ const TOOLS = [
   { name: "update_product", readOnly: false },
   { name: "confirm_setup", readOnly: false },
   { name: "update_tracking", readOnly: false },
+  { name: "create_campaign", readOnly: false },
+  { name: "update_campaign", readOnly: false },
   { name: "list_leads", readOnly: true },
   { name: "get_lead", readOnly: false },
   { name: "get_templates", readOnly: true },
@@ -320,6 +322,8 @@ function callsWith({ leadId, product }: Workspace): Record<ToolName, Record<stri
     update_product: { product_id: id, voice: "Warm and direct" },
     confirm_setup: { confirmation: "of-an-earlier-answer" },
     update_tracking: { product_id: id, remove_phrases: ["late invoices"] },
+    create_campaign: { name: "Dental clinics", ideal_customer: "Dentists with late payers" },
+    update_campaign: { campaign_id: id, status: "active" },
     list_leads: { product_id: id },
     get_lead: { lead_id: leadId },
     get_templates: { product_id: id },
@@ -342,7 +346,7 @@ async function storedRows(organizationId: string) {
 }
 
 function toolsNamedIn(text: string): string[] {
-  return text.match(/\b(?:confirm|get|list|manage|record|set|update)_[a-z_]+\b/gu) ?? [];
+  return text.match(/\b(?:confirm|create|get|list|manage|record|set|update)_[a-z_]+\b/gu) ?? [];
 }
 
 function afterOneMinute(): void {

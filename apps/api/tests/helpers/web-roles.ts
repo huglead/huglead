@@ -74,6 +74,11 @@ export const webCounterparts = {
   update_product: [`PATCH ${PRODUCT}`],
   confirm_setup: [],
   update_tracking: [`PATCH ${PRODUCT}`],
+  create_campaign: [`POST ${ORGANIZATION_PATH}/campaigns`],
+  update_campaign: [
+    `PATCH ${ORGANIZATION_PATH}/campaigns/{campaignId}`,
+    `PUT ${ORGANIZATION_PATH}/campaigns/{campaignId}/status`,
+  ],
   list_leads: [`GET ${LEADS}`],
   get_lead: [`GET ${LEADS}/{leadId}`, `POST ${LEADS}/{leadId}/opened`],
   get_templates: [`GET ${ORGANIZATION_PATH}/messages`],

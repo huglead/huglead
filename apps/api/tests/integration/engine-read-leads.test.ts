@@ -24,6 +24,7 @@ import {
   seedSubscriber,
   type Subscriber,
 } from "../helpers/engine-source.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 interface SearchSeed {
   phrase?: string;
@@ -55,7 +56,7 @@ async function call(
   { organizationId }: Subscriber,
   input: object = {},
 ): Promise<ToolResult> {
-  return tool.call({ organizationId, role: "owner", userId: "user-1" }, input);
+  return tool.call(toolCaller(organizationId), input);
 }
 
 async function listLeads(product: Subscriber, input?: object): Promise<ToolResult> {
@@ -266,6 +267,8 @@ describe("list_leads on D1 (integration)", () => {
   it("says what to do without a product, while leads are prepared and when nothing is new", async () => {
     const product = await seedReadySubscriber("acme");
     const quiet = await seedReadySubscriber("quiet");
+    await subscribeProduct(phraseQuery(quiet, "late invoices"));
+    await prisma.productQuery.updateMany({ data: { droppedAt: new Date() } });
     const { id: organizationId } = await prisma.organization.create({
       data: { name: "Bare", slug: `engine-test-bare-${randomUUID()}` },
     });

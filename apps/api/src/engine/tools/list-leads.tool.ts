@@ -1,4 +1,5 @@
 import {
+  type CampaignProduct,
   LeadStatus,
   type LeadWithContext,
   type MessageTemplate,
@@ -15,9 +16,12 @@ import { setupIssueOf } from "../preview/setup-failure.js";
 import { profileConstants } from "../profile/constants.js";
 import {
   askWithReason,
+  campaignIdSchema,
+  chooseCampaign,
+  meantCampaigns,
   NO_PRODUCT,
+  pausedStepOf,
   productIdSchema,
-  productOf,
   SETUP_DELAYED_STEP,
 } from "../profile/organization-product.js";
 import { areFirstSearchesRunning } from "../profile/searches.js";
@@ -64,12 +68,13 @@ const FOUND_STEPS: Record<LeadStatus, string> = {
 };
 
 interface Situation {
+  campaigns: readonly CampaignProduct[];
   counts: Record<LeadStatus, number>;
   found: boolean;
-  limitStep: string | null;
   product: Product;
   searching: boolean;
   status: LeadStatus;
+  stoppedStep: string | null;
   organizationId: string;
 }
 
@@ -94,7 +99,7 @@ function isShortOfLeads({ counts, product, status }: Situation): boolean {
   );
 }
 
-function describeAtLimit(situation: Situation, limitStep: string): ToolResult {
+function describeStopped(situation: Situation, stoppedStep: string): ToolResult {
   const { counts, found, status } = situation;
 
   if (found) {
@@ -102,27 +107,28 @@ function describeAtLimit(situation: Situation, limitStep: string): ToolResult {
 
     return {
       status: "found",
-      next_step: isShortOfLeads(situation) ? `${step} ${limitStep}` : step,
+      next_step: isShortOfLeads(situation) ? `${step} ${stoppedStep}` : step,
     };
   }
 
   if (counts[status] > 0) {
     return {
       status: "no_leads",
-      next_step: `Tell the founder that nothing is new; ${EARLIER_LEADS} ${limitStep}`,
+      next_step: `Tell the founder that nothing is new; ${EARLIER_LEADS} ${stoppedStep}`,
     };
   }
 
   return status === "ready" && counts.new > 0
-    ? { ...LEADS_IN_PREPARATION, next_step: `${BEING_PREPARED} ${limitStep}` }
-    : { status: "no_leads", next_step: limitStep };
+    ? { ...LEADS_IN_PREPARATION, next_step: `${BEING_PREPARED} ${stoppedStep}` }
+    : { status: "no_leads", next_step: stoppedStep };
 }
 
 async function describeSituation(situation: Situation): Promise<ToolResult> {
-  const { counts, found, limitStep, product, searching, status, organizationId } = situation;
+  const { campaigns, counts, found, organizationId, product, searching, status, stoppedStep } =
+    situation;
 
-  if (limitStep !== null) {
-    return describeAtLimit(situation, limitStep);
+  if (stoppedStep !== null) {
+    return describeStopped(situation, stoppedStep);
   }
 
   const issue = found ? null : await setupIssueOf(product);
@@ -140,8 +146,15 @@ async function describeSituation(situation: Situation): Promise<ToolResult> {
   const shortOfLeads = isShortOfLeads(situation);
   const moreComing = shortOfLeads && searching;
   const fewLeads =
-    shortOfLeads && !searching ? await describeFewLeads({ counts, organizationId }) : null;
-  const few = fewLeads === null ? "" : ` ${fewLeads}`;
+    shortOfLeads && !searching
+      ? await describeFewLeads({ campaigns, counts, organizationId })
+      : null;
+
+  if (fewLeads?.isOnlyStarting) {
+    return describeStopped(situation, fewLeads.step);
+  }
+
+  const few = fewLeads === null ? "" : ` ${fewLeads.step}`;
 
   if (found) {
     return {
@@ -182,12 +195,13 @@ async function describeSituation(situation: Situation): Promise<ToolResult> {
 
   return {
     status: "no_leads",
-    next_step: fewLeads !== null && people === 0 ? fewLeads : `${NOTHING_NEW}.${few}`,
+    next_step: fewLeads !== null && people === 0 ? fewLeads.step : `${NOTHING_NEW}.${few}`,
   };
 }
 
 export const listLeadsInput = z.object({
   product_id: productIdSchema,
+  campaign_id: campaignIdSchema,
   status: z
     .enum(LeadStatus)
     .default("ready")
@@ -214,13 +228,15 @@ export const listLeadsTool = defineTool({
   action: "readLeads",
   name: "list_leads",
   title: "List leads",
-  description: `Lists people who showed in public that they may need the founder's product, best score first. Each lead has the link to the post or page behind it, why now, who it is, and its message when one is already written. Call it first in a session about leads; one call is enough to show leads. When \`more\` is true, raise \`skip\` for the next page. \`preparing\` counts the leads still being looked up. When a lead's \`message\` is null, call get_lead to have it written, only for a lead the founder wants to contact. ${LEAD_FIELDS_NOTE}`,
+  description: `Lists people who showed in public that they may need the founder's product, best score first. Each lead has the link to the post or page behind it, why now, who it is, and its message when one is already written. Call it first in a session about leads; one call is enough to show leads. When \`more\` is true, raise \`skip\` for the next page. \`preparing\` counts the leads still being looked up. With several campaigns it lists the leads of all of them, or of the one in \`campaign_id\`, and each lead says its \`campaign\`. When a lead's \`message\` is null, call get_lead to have it written, only for a lead the founder wants to contact. ${LEAD_FIELDS_NOTE}`,
   input: listLeadsInput,
   hints: { readOnly: true, destructive: false },
-  handler: async ({ organizationId }, { days, limit, product_id: productId, skip, status }) => {
-    const [product, leads, templates, counts, searching, limitStep] = await Promise.all([
-      productOf(organizationId, productId),
+  handler: async ({ organizationId }, { days, limit, skip, status, ...named }) => {
+    const { campaign_id: campaignId } = named;
+    const [choice, leads, templates, counts, searching, limitStep] = await Promise.all([
+      chooseCampaign(organizationId, named),
       repositories.lead.list({
+        campaignId,
         changedAfter: days === undefined ? undefined : new Date(Date.now() - days * time.ONE_DAY),
         limit: limit + 1,
         skip,
@@ -228,15 +244,23 @@ export const listLeadsTool = defineTool({
         organizationId,
       }),
       repositories.messageTemplate.listByOrganizationId(organizationId),
-      repositories.lead.countByStatus(organizationId),
-      areFirstSearchesRunning(organizationId),
+      repositories.lead.countMatching({
+        campaignIds: campaignId === undefined ? [] : [campaignId],
+        organizationId,
+        scores: [],
+        search: null,
+        sources: [],
+      }),
+      areFirstSearchesRunning(organizationId, campaignId),
       leadLimitStep(organizationId),
     ]);
 
-    if (product === null) {
+    if (choice === null) {
       return NO_PRODUCT;
     }
 
+    const { product } = choice.product.rows;
+    const campaigns = choice.campaigns.map(({ rows }) => rows.campaign);
     const page = leads.slice(0, limit);
     const [pageGrades, inUseOf] = await Promise.all([
       repositories.signalGrade.listShownByLeads(page),
@@ -245,12 +269,13 @@ export const listLeadsTool = defineTool({
     const grades = Map.groupBy(pageGrades, ({ leadId }) => leadId);
 
     const { next_step: nextStep, ...situation } = await describeSituation({
+      campaigns: meantCampaigns(choice),
       counts,
       found: page.length > 0,
-      limitStep,
       product,
       searching,
       status,
+      stoppedStep: limitStep ?? pausedStepOf(choice),
       organizationId,
     });
 
@@ -261,7 +286,7 @@ export const listLeadsTool = defineTool({
         const { topSignal } = lead;
 
         return {
-          ...describeLead(lead, ownGrades),
+          ...describeLead(lead, ownGrades, campaigns),
           signal:
             topSignal === null
               ? null

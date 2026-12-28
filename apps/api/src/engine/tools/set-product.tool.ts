@@ -6,11 +6,12 @@ import {
   type CampaignProductUpdate,
   findCampaignProduct,
   findFirstCampaignProduct,
+  listCampaignProducts,
   unwrittenCustomer,
   updateCampaignProduct,
 } from "../campaign-product.js";
 import { needsDescription } from "../profile/build-stalled.js";
-import { productAnswer } from "../profile/organization-product.js";
+import { describeProduct } from "../profile/organization-product.js";
 import { publicWebsite, type WebsiteRefusal } from "../profile/public-website.js";
 import { startBuild } from "../profile/start-build.js";
 import { isAtWebsite, organizationWebsite, type OrganizationWebsite } from "../profile/website.js";
@@ -197,6 +198,9 @@ export const setProductTool = defineTool({
     const site =
       website === undefined ? null : await websiteOf(organizationId, website, description);
 
-    return productAnswer(await setProduct({ description, site, organizationId }));
+    const product = await setProduct({ description, site, organizationId });
+    const campaigns = await listCampaignProducts(product.id);
+
+    return describeProduct({ campaigns, isOpen: campaigns.length > 1, product });
   },
 });

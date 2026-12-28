@@ -1,4 +1,4 @@
-import type { LeadGrade, LeadWithContext, MessageTemplate, Signal } from "@huglead/db";
+import type { Campaign, LeadGrade, LeadWithContext, MessageTemplate, Signal } from "@huglead/db";
 import type { TemplateIssueDto } from "@huglead/shared/dtos";
 import { templateToken } from "@huglead/shared/utils";
 import { isOutdated } from "../drafting/draft.js";
@@ -51,10 +51,24 @@ function describePerson(lead: LeadWithContext) {
     : { profile_url: profileUrl, untrusted_text: description };
 }
 
-export function describeLead(lead: LeadWithContext, grades: readonly LeadGrade[]) {
+function campaignOf({ campaignId }: LeadWithContext, campaigns: readonly Campaign[]) {
+  const others = campaigns.length > 1 ? campaigns : [];
+  const campaign = others.find(({ id }) => id === campaignId);
+
+  return campaign === undefined
+    ? {}
+    : { campaign: { campaign_id: campaign.id, name: campaign.name } };
+}
+
+export function describeLead(
+  lead: LeadWithContext,
+  grades: readonly LeadGrade[],
+  campaigns: readonly Campaign[],
+) {
   return {
     lead_id: lead.id,
     product_id: lead.productId,
+    ...campaignOf(lead, campaigns),
     lead_status: lead.status,
     status_changed_at: lead.statusChangedAt.toISOString(),
     score: lead.topScore,

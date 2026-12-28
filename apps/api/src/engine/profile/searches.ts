@@ -30,8 +30,12 @@ export function markDropped(
   );
 }
 
-export async function areFirstSearchesRunning(organizationId: string): Promise<boolean> {
+export async function areFirstSearchesRunning(
+  organizationId: string,
+  campaignId?: string,
+): Promise<boolean> {
   return repositories.productQuery.hasStartedForReadyProduct({
+    campaignId,
     startedAfter: new Date(Date.now() - profileConstants.firstSearchesMs),
     organizationId,
   });

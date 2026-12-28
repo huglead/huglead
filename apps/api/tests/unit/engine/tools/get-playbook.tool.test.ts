@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { getPlaybookTool } from "../../../../src/engine/tools/get-playbook.tool.js";
 import { loadTools } from "../../../../src/engine/tools/registry.js";
+import { toolCaller } from "../../../helpers/tool-caller.js";
 
 const TextsSchema = z.array(z.string().min(1)).min(1);
 
@@ -32,10 +33,7 @@ const DailyRunSchema = z.strictObject({
 });
 
 async function getPlaybook(input: object) {
-  return getPlaybookTool.call(
-    { organizationId: "organization-1", role: "owner", userId: "user-1" },
-    input,
-  );
+  return getPlaybookTool.call(toolCaller("organization-1"), input);
 }
 
 async function getSending(topic: string) {

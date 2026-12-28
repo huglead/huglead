@@ -1,8 +1,19 @@
-import { type CampaignProduct, type Product, repositories } from "@huglead/db";
+import {
+  type CampaignProduct,
+  CampaignStatus,
+  foundLeadStatuses,
+  type Product,
+  type ProductQueryWithQuery,
+  repositories,
+} from "@huglead/db";
 import { defaultTrackedEvents } from "@huglead/shared/constants";
 import type { OwnAccountName, SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
-import { findFirstCampaignProduct } from "../campaign-product.js";
+import {
+  findFirstCampaignProduct,
+  firstCampaignOf,
+  listCampaignsOfOrganization,
+} from "../campaign-product.js";
 import { leadLimitStep } from "../lead-limit.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
 import { ToolError, type ToolResult } from "../tools/define-tool.js";
@@ -22,6 +33,28 @@ export const productIdSchema = z
   .describe(
     "The product_id from an earlier answer. An organization has one product, so leave it out.",
   );
+
+export const campaignIdSchema = z
+  .string()
+  .optional()
+  .describe(
+    "The campaign_id from an earlier answer. Leave it out while the organization has one campaign.",
+  );
+
+interface ProductChoice {
+  campaigns: readonly CampaignProduct[];
+  isOpen: boolean;
+  product: CampaignProduct;
+}
+
+export interface CampaignChoice extends ProductChoice {
+  first: CampaignProduct;
+}
+
+export interface NamedRecords {
+  campaign_id?: string;
+  product_id?: string;
+}
 
 export const NO_PRODUCT = {
   status: "no_product",
@@ -98,6 +131,12 @@ export function profileOf(product: CampaignProduct) {
   };
 }
 
+function sharedProfileOf(product: CampaignProduct) {
+  const { campaign_goal: _campaignGoal, ...company } = companyOf(product);
+  const { competitors, offer } = targetingOf(product);
+  return { ...company, voice: product.voice, offer, competitors };
+}
+
 export function wholeProfileOf(product: CampaignProduct) {
   return { ...companyOf(product), voice: product.voice, ...targetingOf(product) };
 }
@@ -122,11 +161,42 @@ function ownAccountsOf({ ownAccounts: { confirmed, ...accounts } }: CampaignProd
 export const FOUND_ACCOUNTS =
   "An account in own_accounts that is not in its confirmed list was only found, and is not read until the founder says yes to it: ask, and save it with update_product only then.";
 
-export const NOT_WATCHED =
-  "When keywords_without_room is not empty, tell the founder which keywords are not searched for on which source, and that removing another keyword or watched phrase there makes room. A competitor without a linkedin_url is not watched on LinkedIn, and one without an x_handle is not watched on X: ask the founder for its page or account, and never guess it.";
+export const COMPETITORS_NOT_WATCHED =
+  "A competitor without a linkedin_url is not watched on LinkedIn, and one without an x_handle is not watched on X: ask the founder for its page or account, and never guess it.";
+
+export const NOT_WATCHED = `When keywords_without_room is not empty, tell the founder which keywords are not searched for on which source, and that removing another keyword or watched phrase there makes room. ${COMPETITORS_NOT_WATCHED}`;
+
+const LEADS_COME = "The first leads come through list_leads.";
+
+function leadsByCompetitor(live: readonly ProductQueryWithQuery[]): Map<string, number> {
+  const leads = new Map<string, number>();
+
+  for (const search of live) {
+    const key = watchedCompetitor(search);
+
+    if (key !== null) {
+      leads.set(key, (leads.get(key) ?? 0) + search.leadCount);
+    }
+  }
+
+  return leads;
+}
+
+function watchedCompetitors({ competitors }: CampaignProduct, leads: ReadonlyMap<string, number>) {
+  return competitors.map((competitor) => {
+    const found = leads.get(competitorKey(competitor));
+
+    return {
+      name: competitor.name,
+      domain: competitor.domain,
+      leads_found: found ?? 0,
+      watched: found !== undefined,
+    };
+  });
+}
 
 async function watchedBy(product: CampaignProduct, before: CampaignProduct) {
-  const { campaignId, competitors } = product;
+  const { campaignId } = product;
   const subscriptions = (await repositories.productQuery.listByCampaignId(campaignId)).filter(
     ({ query }) =>
       !isBuyerSearch(query) || !isChosenKeyword(before, query) || isChosenKeyword(product, query),
@@ -138,29 +208,42 @@ async function watchedBy(product: CampaignProduct, before: CampaignProduct) {
     phrases: live.flatMap(({ leadCount, query: { kind, source, spec } }) =>
       spec.type === "phrase" ? [{ phrase: spec.phrase, source, kind, leads_found: leadCount }] : [],
     ),
-    competitors: competitors.map((competitor) => {
-      const key = competitorKey(competitor);
-      const searches = live.filter((search) => watchedCompetitor(search) === key);
-
-      return {
-        name: competitor.name,
-        domain: competitor.domain,
-        leads_found: searches.reduce((total, { leadCount }) => total + leadCount, 0),
-        watched: searches.length > 0,
-      };
-    }),
+    competitors: watchedCompetitors(product, leadsByCompetitor(live)),
   };
 }
 
-export async function productAnswer(
+function isPausedCampaign({ rows: { campaign, product } }: CampaignProduct): boolean {
+  return product.status === "ready" && campaign.status === CampaignStatus.paused;
+}
+
+function resumeStep(meant: readonly CampaignProduct[]): string | null {
+  return meant.every(isPausedCampaign)
+    ? `Tell the founder that no new leads arrive until ${meant.length > 1 ? "a campaign" : "the campaign"} is resumed with update_campaign.`
+    : null;
+}
+
+export function meantCampaigns({
+  campaigns,
+  isOpen,
+  product,
+}: ProductChoice): readonly CampaignProduct[] {
+  return isOpen ? campaigns : [product];
+}
+
+export function pausedStepOf(choice: ProductChoice): string | null {
+  return resumeStep(meantCampaigns(choice));
+}
+
+async function productAnswer(
   product: CampaignProduct,
-  before: CampaignProduct = product,
+  before: CampaignProduct,
 ): Promise<ToolResult> {
   const { id: product_id, status, url: website } = product;
   const [issue, limitStep] = await Promise.all([
     setupIssueOf(product),
     leadLimitStep(product.organizationId),
   ]);
+  const pausedStep = resumeStep([product]);
 
   if (limitStep !== null && (status === "building" || status === "needs_description")) {
     return { status, product_id, website, next_step: limitStep };
@@ -197,7 +280,7 @@ export async function productAnswer(
         profile: wholeProfileOf(product),
         own_accounts: ownAccountsOf(product),
         watching: await watchedBy(product, before),
-        next_step: `Show the founder the profile and what is watched, and ask what to correct, with update_product or update_tracking. ${NOT_WATCHED} ${FOUND_ACCOUNTS} ${limitStep ?? "The first leads come through list_leads."}`,
+        next_step: `Show the founder the profile and what is watched, and ask what to correct, with update_product or update_tracking. ${NOT_WATCHED} ${FOUND_ACCOUNTS} ${limitStep ?? LEADS_COME}`,
       };
     case "paused":
       return {
@@ -205,10 +288,77 @@ export async function productAnswer(
         product_id,
         website,
         profile: wholeProfileOf(product),
+        ...(pausedStep === null ? {} : { own_accounts: ownAccountsOf(product) }),
         watching: await watchedBy(product, before),
-        next_step: "Tell the founder that no new leads arrive while the product is paused.",
+        next_step:
+          pausedStep === null
+            ? "Tell the founder that no new leads arrive while the product is paused."
+            : (limitStep ?? pausedStep),
       };
   }
+}
+
+export function describeCampaign({ rows: { campaign } }: CampaignProduct) {
+  const { icp, id, name, status } = campaign;
+  return { campaign_id: id, name, status, ideal_customer: icp };
+}
+
+async function companyAnswer(choice: ProductChoice): Promise<ToolResult> {
+  const { campaigns, product } = choice;
+  const { id: product_id, organizationId, rows, url: website } = product;
+  const [limitStep, leadCounts, competitorLeads] = await Promise.all([
+    leadLimitStep(organizationId),
+    repositories.lead.countByCampaign({ organizationId, statuses: foundLeadStatuses }),
+    repositories.productQuery.countLeadsByCompetitor(organizationId),
+  ]);
+
+  return {
+    status: rows.product.status,
+    product_id,
+    website,
+    profile: sharedProfileOf(product),
+    own_accounts: ownAccountsOf(product),
+    watching: { competitors: watchedCompetitors(product, competitorLeads) },
+    campaigns: campaigns.map((campaign) => ({
+      ...describeCampaign(campaign),
+      leads_found: leadCounts.get(campaign.campaignId) ?? 0,
+    })),
+    next_step: `Show the founder the profile, which all campaigns share, and the campaigns, each for one kind of customer. Ask what to correct, with update_product or update_tracking. Call get_product with a campaign_id to see one campaign with its targets and phrases. ${COMPETITORS_NOT_WATCHED} ${FOUND_ACCOUNTS} ${limitStep ?? pausedStepOf(choice) ?? LEADS_COME}`,
+  };
+}
+
+export async function describeProduct(
+  choice: ProductChoice,
+  before: CampaignProduct = choice.product,
+): Promise<ToolResult> {
+  const { campaigns, isOpen, product } = choice;
+
+  if (campaigns.length < 2 || product.rows.product.status !== "ready") {
+    return productAnswer(product, before);
+  }
+
+  if (isOpen) {
+    return companyAnswer(choice);
+  }
+
+  const { id, name } = product.rows.campaign;
+  return { ...(await productAnswer(product, before)), campaign: { campaign_id: id, name } };
+}
+
+export function askWhichCampaign({ campaigns }: Pick<CampaignChoice, "campaigns">): ToolResult {
+  return {
+    status: "which_campaign",
+    campaigns: campaigns.map(describeCampaign),
+    next_step:
+      "Nothing was changed, because this is about one campaign and the organization has several, each for one kind of customer. Ask the founder which one they mean, then make the whole call again with its campaign_id.",
+  };
+}
+
+export function campaignNotFound(): ToolError {
+  return new ToolError(
+    "not_found",
+    "There is no campaign with this campaign_id. Call get_product without one to see the campaigns.",
+  );
 }
 
 export function productNotFound(): ToolError {
@@ -240,21 +390,48 @@ export async function productOf(
     : findOrganizationProduct(organizationId, productId);
 }
 
+export async function chooseCampaign(
+  organizationId: string,
+  { campaign_id: campaignId, product_id: productId }: NamedRecords,
+): Promise<CampaignChoice | null> {
+  const campaigns = await listCampaignsOfOrganization(organizationId);
+  const first = firstCampaignOf(campaigns);
+
+  if (productId !== undefined && productId !== first?.id) {
+    throw productNotFound();
+  }
+
+  const named = campaigns.find((campaign) => campaign.campaignId === campaignId);
+
+  if (campaignId !== undefined && named === undefined) {
+    throw campaignNotFound();
+  }
+
+  return first === null
+    ? null
+    : {
+        campaigns,
+        first,
+        isOpen: named === undefined && campaigns.length > 1,
+        product: named ?? first,
+      };
+}
+
 export async function answerForProduct(
   organizationId: string,
-  productId: string | undefined,
-  answer: (product: CampaignProduct) => Promise<ToolResult>,
+  named: NamedRecords,
+  answer: (choice: CampaignChoice) => Promise<ToolResult>,
 ): Promise<ToolResult> {
-  const product = await productOf(organizationId, productId);
-  return product === null ? NO_PRODUCT : answer(product);
+  const choice = await chooseCampaign(organizationId, named);
+  return choice === null ? NO_PRODUCT : answer(choice);
 }
 
 export async function changeProduct(
   organizationId: string,
-  productId: string | undefined,
-  change: (product: CampaignProduct) => Promise<ToolResult>,
+  named: NamedRecords,
+  change: (choice: CampaignChoice) => Promise<ToolResult>,
 ): Promise<ToolResult> {
-  return answerForProduct(organizationId, productId, async (product) =>
-    product.status === "ready" ? change(product) : productAnswer(product),
+  return answerForProduct(organizationId, named, async (choice) =>
+    choice.product.rows.product.status === "ready" ? change(choice) : describeProduct(choice),
   );
 }

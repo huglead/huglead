@@ -87,16 +87,25 @@ export async function findCampaignProduct(
   return product === null || campaign === null ? null : productOfCampaign(product, campaign);
 }
 
-export async function findFirstCampaignProduct(
+export async function listCampaignsOfOrganization(
   organizationId: string,
-): Promise<CampaignProduct | null> {
+): Promise<CampaignProduct[]> {
   const [product, campaigns] = await Promise.all([
     repositories.product.findByOrganizationId(organizationId),
     repositories.campaign.listByOrganizationId(organizationId),
   ]);
-  const first = campaigns.find(({ id }) => id === product?.id);
 
-  return product === null || first === undefined ? null : productOfCampaign(product, first);
+  return product === null ? [] : campaigns.map((campaign) => productOfCampaign(product, campaign));
+}
+
+export function firstCampaignOf(campaigns: readonly CampaignProduct[]): CampaignProduct | null {
+  return campaigns.find(({ campaignId, id }) => campaignId === id) ?? null;
+}
+
+export async function findFirstCampaignProduct(
+  organizationId: string,
+): Promise<CampaignProduct | null> {
+  return firstCampaignOf(await listCampaignsOfOrganization(organizationId));
 }
 
 export async function findCampaignOfOrganization(

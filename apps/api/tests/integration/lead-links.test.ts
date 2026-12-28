@@ -23,6 +23,7 @@ import { LINKEDIN_URL, X_ACCOUNT_URL, X_URL } from "../helpers/person-lookups.js
 import { answerHtml, answerImage, answerPage, clearPages } from "../helpers/pinned-pages.js";
 import { seedUnpaid } from "../helpers/preview.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -1148,10 +1149,7 @@ describe("taking off an account that was found this way (integration)", () => {
   it("gives the account and the site's address to the founder's assistant, each as what it is", async () => {
     const { id, organizationId } = await foundLead();
 
-    const answer = await getLeadTool.call(
-      { organizationId, role: "owner", userId: "user-1" },
-      { lead_id: id },
-    );
+    const answer = await getLeadTool.call(toolCaller(organizationId), { lead_id: id });
 
     expect(answer).toMatchObject({
       person: {

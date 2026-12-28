@@ -9,6 +9,6 @@ const SETTING_UP =
     : "Before the founder has paid, these tools set Huglead up and show the first leads: pass a confirmation on only after the founder said yes to exactly what its answer shows.";
 
 const HABITS =
-  "An answer that says working is not finished: look again when it tells you to. record_outcomes takes a list, so report several leads in one call. An account can have several organizations, one for each product: once you know which one the founder means, put its slug in `organization` in every call. When get_started says that the role is member, this account reads and records outcomes, and an owner or admin of the organization makes every other change, so say that instead of calling the tool. When a write is blocked, keep going with the tools that read.";
+  "An answer that says working is not finished: look again when it tells you to. record_outcomes takes a list, so report several leads in one call. An account can have several organizations, one for each product: once you know which one the founder means, put its slug in `organization` in every call. An organization can have several campaigns, each for one kind of customer. Once you know which one the founder means, pass its `campaign_id`. When get_started says that the role is member, this account reads and records outcomes, and an owner or admin of the organization makes every other change, so say that instead of calling the tool. When a write is blocked, keep going with the tools that read.";
 
 export const MCP_INSTRUCTIONS = `${OPENING} ${SETTING_UP} ${HABITS}`;

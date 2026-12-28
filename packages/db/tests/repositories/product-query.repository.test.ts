@@ -1,4 +1,4 @@
-import type { ProductQueryOrigin } from "@huglead/storage-values";
+import type { LeadStatus, ProductQueryOrigin } from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ProductQueryRepository } from "../../src/repositories/product-query.repository.js";
@@ -652,6 +652,23 @@ describe("the searches of two campaigns of one product on D1", () => {
     await expect(subscriptions().listSearchedCampaignIds("t_none")).resolves.toEqual([]);
   });
 
+  it("have started since a moment, in the organization or in one campaign", async () => {
+    await d1.client.productQuery.updateMany({
+      where: { campaignId: "p_two" },
+      data: { createdAt: daysAgo(3) },
+    });
+    const started = async (campaignId?: string) =>
+      subscriptions().hasStartedForReadyProduct({
+        campaignId,
+        organizationId: "t_p_two",
+        startedAfter: daysAgo(2),
+      });
+
+    await expect(started()).resolves.toBe(true);
+    await expect(started("c_2")).resolves.toBe(true);
+    await expect(started("p_two")).resolves.toBe(false);
+  });
+
   it("are dead, or alive because of a waiting grade, each on its own", async () => {
     const list = async () => subscriptions().listCampaignsWithDead({ limit: 50, limits: LIMITS });
     await expect(list()).resolves.toEqual(
@@ -700,6 +717,56 @@ describe("the searches of two campaigns of one product on D1", () => {
     await expect(subscriptions().listByCampaignId("c_2")).resolves.toMatchObject([
       { campaignId: "c_2", leadCount: 0 },
     ]);
+  });
+
+  it("count the leads of a competitor once for both, in one statement", async () => {
+    const watch = async (
+      queryId: string,
+      search: Partial<Prisma.ProductQueryUncheckedCreateInput>,
+    ) =>
+      d1.client.productQuery.create({
+        data: { ...owner, campaignId: "p_two", queryId, ...search },
+      });
+    const findBy = async (id: string, status: LeadStatus, ...counted: [string, string][]) => {
+      await seedLead(d1.client, id, owner, { status });
+
+      for (const [index, [campaignId, queryId]] of counted.entries()) {
+        const { id: signalId } = await seedSignal(d1.client, `${id}_${String(index)}`);
+        await d1.client.signalGrade.create({
+          data: { ...owner, campaignId, countedAt: FIRST, leadId: id, queryId, signalId },
+        });
+      }
+    };
+    await seedQuery(d1.client, "q_page", RIVAL_PAGE);
+    await seedQuery(d1.client, "q_followers", RIVAL_FOLLOWERS);
+    await seedQuery(d1.client, "q_quiet", {
+      ...RIVAL_FOLLOWERS,
+      spec: { ...RIVAL_FOLLOWERS.spec, domain: "quiet.example" },
+    });
+    await seedQuery(d1.client, "q_dropped", {
+      ...RIVAL_FOLLOWERS,
+      spec: { ...RIVAL_FOLLOWERS.spec, domain: "dropped.example" },
+    });
+    await watch("q_page", {});
+    await watch("q_page", { campaignId: "c_2" });
+    await watch("q_followers", { campaignId: "c_2" });
+    await watch("q_quiet", {});
+    await watch("q_dropped", { droppedAt: FIRST });
+    await findBy("l_both", "ready", ["p_two", "q_page"], ["c_2", "q_followers"]);
+    await findBy("l_one", "rejected", ["c_2", "q_page"]);
+    await findBy("l_hidden", "hidden", ["p_two", "q_page"]);
+    await findBy("l_dropped", "ready", ["p_two", "q_dropped"]);
+    await findBy("l_by_phrase", "ready", ["p_two", "q_shared"]);
+    d1.resetStatements();
+
+    await expect(subscriptions().countLeadsByCompetitor("t_p_two")).resolves.toEqual(
+      new Map([
+        ["rival.example", 2],
+        ["quiet.example", 0],
+      ]),
+    );
+    expect(d1.statements).toHaveLength(1);
+    await expect(subscriptions().countLeadsByCompetitor("t_1")).resolves.toEqual(new Map());
   });
 
   it("hide a lead that moved here on the search of the post it moved for", async () => {

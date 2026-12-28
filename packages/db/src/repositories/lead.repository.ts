@@ -121,6 +121,7 @@ interface ContactSearchRequest {
 }
 
 export interface LeadListInput {
+  campaignId?: string;
   changedAfter?: Date;
   limit: number;
   skip?: number;
@@ -165,6 +166,11 @@ export interface LeadPageInput extends LeadMatchInput {
   limit: number;
   skip: number;
   sort: LeadSort;
+  statuses: readonly LeadStatus[];
+}
+
+interface CampaignCountInput {
+  organizationId: string;
   statuses: readonly LeadStatus[];
 }
 
@@ -623,7 +629,7 @@ export class LeadRepository {
   }
 
   public async list(
-    { changedAfter, limit, skip, statuses, organizationId }: LeadListInput,
+    { campaignId, changedAfter, limit, skip, statuses, organizationId }: LeadListInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
     const rows = await tx.lead.findMany({
@@ -631,6 +637,7 @@ export class LeadRepository {
         organizationId,
         status: { in: [...statuses] },
         statusChangedAt: { gte: changedAfter },
+        ...(campaignId === undefined ? {} : ofCampaign(campaignId)),
       },
       include: leadContext,
       orderBy: [{ topScore: "desc" }, { createdAt: "desc" }, { id: "asc" }],
@@ -863,21 +870,22 @@ export class LeadRepository {
     return counts;
   }
 
-  public async countFoundByCampaign(
-    organizationId: string,
+  public async countByCampaign(
+    { organizationId, statuses }: CampaignCountInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<Map<string, number>> {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT ${campaignOfLeadSql} AS "campaignId", count(*) AS "leads" FROM "lead" l
       WHERE l."organizationId" = ${organizationId}
-        AND l."status" IN (${Prisma.join(foundLeadStatuses)})
+        AND l."status" IN (${Prisma.join([...statuses])})
       GROUP BY 1
     `);
 
     return new Map(
-      parseRawRows("countFoundByCampaign", CampaignCountRowSchema, rows).map(
-        ({ campaignId, leads }) => [campaignId, leads],
-      ),
+      parseRawRows("countByCampaign", CampaignCountRowSchema, rows).map(({ campaignId, leads }) => [
+        campaignId,
+        leads,
+      ]),
     );
   }
 

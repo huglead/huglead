@@ -185,7 +185,7 @@ async function waitIfChanged(before: CampaignProduct, after: Targeting): Promise
 }
 
 export async function startWaitingKeywords(product: CampaignProduct): Promise<void> {
-  if (product.keywords.length === 0) {
+  if (product.keywords.length === 0 || !(await wasStarted(product))) {
     return;
   }
 
