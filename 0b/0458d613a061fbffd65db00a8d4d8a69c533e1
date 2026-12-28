@@ -1,0 +1,53 @@
+apps/web/src/components/landing/LandingDemo.tsx
+  s_c8ce0f90135e56::t_f8f6dc498b7387 1-76
+apps/web/src/components/landing/LandingDemoFilm.tsx
+  s_c8ce0f90135e56::t_2891d0172bbb05 1-56
+apps/web/src/components/landing/LandingDemoPicture.tsx
+  s_c8ce0f90135e56::t_5f732a088e3729 1-51
+apps/web/src/components/landing/LandingHero.tsx
+  s_c8ce0f90135e56::t_c3326152d3d2d6 5,17-18,20-21,24,26-40,42-64,66-70,73-75
+apps/web/src/components/landing/landing-demo-files.ts
+  s_c8ce0f90135e56::t_dd2f1b5ff3bd5b 1-54
+apps/web/src/components/landing/landing-media.ts
+  s_c8ce0f90135e56::t_6234ef60af853f 1-3
+apps/web/src/components/landing/landing-photos.ts
+  s_c8ce0f90135e56::t_9c4860f9f469b8 3
+apps/web/src/content/marketing-copy.ts
+  s_c8ce0f90135e56::t_fa499fd973a6e5 41-47
+apps/web/src/hooks/useInViewport.ts
+  s_c8ce0f90135e56::t_4071e82ed70cb3 1-25
+apps/web/src/hooks/useMediaQuery.ts
+  s_c8ce0f90135e56::t_58ec344760bcf9 1-21
+apps/web/src/hooks/usePageLoaded.ts
+  s_c8ce0f90135e56::t_d8cdfcf46f4bb1 1-20
+apps/web/src/hooks/useSavesData.ts
+  s_c8ce0f90135e56::t_40da2201d1895c 1-13
+apps/web/src/lib/play-video.ts
+  s_c8ce0f90135e56::t_70c7ad9bd52ffc 1-21
+apps/web/src/lib/saves-data.ts
+  s_c8ce0f90135e56::t_276a2fda164e41 1-7
+apps/web/tests/landing.spec.ts
+  s_c8ce0f90135e56::t_6dd0dab2e64c5c 32-52,84-130
+apps/web/tests/unit/play-video.test.ts
+  s_c8ce0f90135e56::t_95b48a5f91c3cc 1-44
+apps/web/tests/unit/public-pages.test.ts
+  s_c8ce0f90135e56::t_5394ab280bbb46 12
+apps/web/tests/unit/saves-data.test.ts
+  s_c8ce0f90135e56::t_cf87ddd2e5874e 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b0458d613a061fbffd65db00a8d4d8a69c533e1",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
