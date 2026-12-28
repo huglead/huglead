@@ -1,0 +1,30 @@
+apps/api/src/engine/jobs/build-profile.job.ts
+  h_7a810244f30886 17-22,95,102,185-188,190,194,199
+apps/api/src/engine/profile/complete-competitors.ts
+  h_7a810244f30886 8,11-16,29,38-43,46,50-74,88,100-102,104
+apps/api/src/engine/profile/own-accounts.ts
+  h_7a810244f30886 27,30-31,35-51
+apps/api/src/engine/profile/save-build.ts
+  h_7a810244f30886 1-45
+apps/api/src/engine/profile/store-profile.ts
+  h_7a810244f30886 17,29-33,58,68-70,162-181,185,200-211
+apps/api/src/services/preview.service.ts
+  h_7a810244f30886 31,91
+apps/api/tests/integration/onboarding-profile.test.ts
+  h_7a810244f30886 425-441
+apps/api/tests/integration/setup-recovery.test.ts
+  h_7a810244f30886 9,66,85-86,644-870
+apps/api/tests/unit/engine/profile/own-accounts.test.ts
+  h_7a810244f30886 4-8,40,53,59-63,67,69,82-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72827ea9d7aa067ba513e9a68602a99c6a5f8b27",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
