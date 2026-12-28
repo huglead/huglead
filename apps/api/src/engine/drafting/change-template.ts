@@ -95,7 +95,6 @@ export async function rewritePreview(
   try {
     for (const lead of hit.isWithin ? reachable : []) {
       const start = await requestDraft(lead, { isPreview: true });
-      // A lead being written is written once more when its template changed meanwhile.
       isPaid = start === "started" || start === "drafting";
 
       if (start !== "refused") {
