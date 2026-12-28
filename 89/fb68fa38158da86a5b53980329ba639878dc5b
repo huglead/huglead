@@ -1,0 +1,43 @@
+README.md
+  s_c8ce0f90135e56::t_491c11f2217949 190
+apps/api/src/engine/lead-limit.ts
+  s_c8ce0f90135e56::t_89f19d24b2d03f 49-51
+apps/api/tests/integration/lead-limit.test.ts
+  s_c8ce0f90135e56::t_035200cecea6a7 419
+apps/api/tests/integration/license.test.ts
+  s_c8ce0f90135e56::t_79516510dc9136 137
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  s_c8ce0f90135e56::t_edaf19dd112dbc 131
+apps/api/tests/unit/engine/lead-limit.test.ts
+  s_c8ce0f90135e56::t_52cb11bef6043e 38,41,45
+apps/web/src/components/organizations/OrganizationAccessBanner.tsx
+  s_c8ce0f90135e56::t_203a069aec4e80 8-11,30-32,45-46,55-65
+apps/web/src/components/shell/SidebarBetaRow.tsx
+  s_c8ce0f90135e56::t_6931a06c5ec702 8,29
+apps/web/src/lib/lead-limit.ts
+  s_c8ce0f90135e56::t_d4d05b7ea705c5 28-33
+apps/web/src/lib/license-note.ts
+  s_c8ce0f90135e56::t_8d5d9c585ea444 1,9-17
+apps/web/tests/unit/beta-popup.test.ts
+  s_c8ce0f90135e56::t_da21dbc5a81642 26-28,210,292-293,303,310,318-363
+apps/web/tests/unit/lead-limit-page.test.ts
+  s_c8ce0f90135e56::t_7c2782396e27df 117-127,196,203-216
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_e1aec02b0ba4fa 173-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "89fb68fa38158da86a5b53980329ba639878dc5b",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
