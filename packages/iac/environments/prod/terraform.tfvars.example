@@ -8,8 +8,6 @@ github_repository     = "your-org/huglead"
 google_oauth_client_id     = ""
 google_oauth_client_secret = ""
 
-license_key = ""
-
 paddle_api_key              = ""
 paddle_client_token         = ""
 paddle_environment          = "production"

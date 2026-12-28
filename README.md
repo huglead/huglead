@@ -145,7 +145,7 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 **Secrets**, in the `production` environment:
 
 - `CLOUDFLARE_API_TOKEN`: the deploy token.
-- `WORKER_SECRETS_JSON`: the api Worker's secrets, which the deploy passes to `wrangler deploy --secrets-file`. They are `APIFY_TOKEN`, `BETTER_AUTH_SECRET`, `CONTEXT_DEV_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OPENROUTER_API_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `R2_PUBLIC_ACCESS_KEY_ID`, `R2_PUBLIC_SECRET_ACCESS_KEY`, `RESEND_API_KEY`, `SOCIALDATA_API_KEY`, `TREG_TOKEN`, `TURNSTILE_SECRET_KEY` and `WEBHOOK_SECRET`. Terraform generates `BETTER_AUTH_SECRET` and `WEBHOOK_SECRET`. An optional key you left empty is published as an empty string. `LICENSE_KEY` is the exception: it is in the list only when `license_key` is set.
+- `WORKER_SECRETS_JSON`: the api Worker's secrets, which the deploy passes to `wrangler deploy --secrets-file`. They are `APIFY_TOKEN`, `BETTER_AUTH_SECRET`, `CONTEXT_DEV_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OPENROUTER_API_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `R2_PUBLIC_ACCESS_KEY_ID`, `R2_PUBLIC_SECRET_ACCESS_KEY`, `RESEND_API_KEY`, `SOCIALDATA_API_KEY`, `TREG_TOKEN`, `TURNSTILE_SECRET_KEY` and `WEBHOOK_SECRET`. Terraform generates `BETTER_AUTH_SECRET` and `WEBHOOK_SECRET`. An optional key you left empty is published as an empty string.
 
 **Variables:**
 
@@ -178,10 +178,17 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 **The license key.** Without one everything works, and each account finds up to 500 leads. With one there is no limit. To get a key, email hello@huglead.com with the name of your company. Then:
 
-- on Cloudflare, set `license_key` in `terraform.tfvars`, apply and deploy;
+- on Cloudflare, once the api is deployed, export `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, run this and paste the key when it asks:
+
+  ```sh
+  DX_FORWARD=CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_API_TOKEN ./dx.sh bun run --cwd apps/api wrangler secret put LICENSE_KEY
+  ```
+
+  It works at once, and later deploys keep it. `wrangler secret delete LICENSE_KEY` takes it away again.
+
 - on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
 
-When the key is accepted, the sidebar no longer counts leads. After the key's last day the limit is back, and all leads stay. Emptying `license_key` later doesn't take the key off the api Worker, so delete the secret `LICENSE_KEY` there too.
+When the key is accepted, the sidebar no longer counts leads. After the key's last day the limit is back, and all leads stay.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 

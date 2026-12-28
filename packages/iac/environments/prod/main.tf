@@ -32,7 +32,7 @@ locals {
     R2_PUBLIC_BUCKET            = module.static_assets.bucket
   }, var.posthog_key == "" ? {} : { POSTHOG_KEY = var.posthog_key })
 
-  api_worker_secrets = merge({
+  api_worker_secrets = {
     APIFY_TOKEN                 = var.apify_token
     BETTER_AUTH_SECRET          = random_bytes.better_auth_secret.base64
     CONTEXT_DEV_API_KEY         = var.context_dev_api_key
@@ -47,7 +47,7 @@ locals {
     TREG_TOKEN                  = var.treg_token
     TURNSTILE_SECRET_KEY        = module.turnstile.secret_key
     WEBHOOK_SECRET              = random_bytes.webhook_secret.base64
-  }, var.license_key == "" ? {} : { LICENSE_KEY = var.license_key })
+  }
 }
 
 resource "random_bytes" "better_auth_secret" {
