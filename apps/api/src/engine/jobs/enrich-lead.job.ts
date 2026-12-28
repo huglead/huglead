@@ -29,7 +29,7 @@ import {
 } from "../preview/unpaid-run.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { findProductAfterWait } from "../targeting/after-wait.js";
-import { candidatesOf, placeLead } from "../targeting/place-lead.js";
+import { candidatesOf, placeLead, type Placement } from "../targeting/place-lead.js";
 import { hasTargets } from "../targeting/targets.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
@@ -131,13 +131,7 @@ async function addPerson(lead: LeadWithContext, profileUrl: string): Promise<Loo
   return isRemoved ? "removed" : outcome;
 }
 
-async function lookUpEmployer(leadId: string): Promise<CompanyLookup> {
-  const lead = await repositories.lead.findById(leadId);
-
-  if (lead === null) {
-    return "settled";
-  }
-
+async function lookUpEmployer(lead: LeadWithContext): Promise<CompanyLookup> {
   try {
     return await lookUpCompany(lead);
   } catch (err) {
@@ -150,7 +144,7 @@ async function lookUpEmployer(leadId: string): Promise<CompanyLookup> {
       throw err;
     }
 
-    reportError(err, { extra: { phase: "lead_company", leadId } });
+    reportError(err, { extra: { phase: "lead_company", leadId: lead.id } });
     return "settled";
   }
 }
@@ -161,6 +155,30 @@ async function mustWaitFor(lookup: CompanyLookup, lead: LeadWithContext): Promis
   }
 
   return (await candidatesOf(lead)).some(({ product }) => hasTargets(product));
+}
+
+async function waitsForEmployer(
+  lead: LeadWithContext,
+  message: EngineMessageOf<"lead.enrich">,
+): Promise<boolean> {
+  const { companyWaits = 0 } = message;
+  const lookup = await lookUpEmployer(lead);
+
+  if (companyWaits >= MAX_COMPANY_WAITS || !(await mustWaitFor(lookup, lead))) {
+    return false;
+  }
+
+  await enqueue(
+    { ...message, companyWaits: companyWaits + 1 },
+    {
+      delaySeconds:
+        currentUnpaidRun() === undefined
+          ? PAID_BY_ANOTHER_LEAD_DELAY_SECONDS
+          : previewConstants.busyRetrySeconds,
+    },
+  );
+
+  return true;
 }
 
 async function addMissingFacts(lead: LeadWithContext): Promise<void> {
@@ -179,8 +197,24 @@ async function addPreviewPhoto(lead: LeadWithContext): Promise<void> {
   }
 }
 
-async function settleLead({ id: leadId, organizationId }: LeadWithContext): Promise<void> {
-  if ((await placeLead(leadId, { status: LeadStatus.ready })) === "fitting") {
+async function settleLead(
+  lead: LeadWithContext,
+  message: EngineMessageOf<"lead.enrich">,
+): Promise<void> {
+  const { id: leadId, organizationId } = lead;
+  const lookedUpIn = new Set<string>();
+  let placed: Placement = lead;
+
+  while (placed !== null && typeof placed === "object") {
+    if (await waitsForEmployer(placed, message)) {
+      return;
+    }
+
+    lookedUpIn.add(placed.campaignId);
+    placed = await placeLead(leadId, { status: LeadStatus.ready }, lookedUpIn);
+  }
+
+  if (placed === "fitting") {
     await repositories.leadEvent.append({ organizationId, leadId, type: "ready" });
   }
 }
@@ -189,7 +223,7 @@ async function enrichNewLead(
   lead: LeadWithContext,
   message: EngineMessageOf<"lead.enrich">,
 ): Promise<void> {
-  const { companyWaits = 0, leadId } = message;
+  const { leadId } = message;
   const knownUrl = lead.person?.profileUrl ?? canonicalProfileUrl(lead.personKey);
 
   if (knownUrl !== null && (await deleteIfRemoved(knownUrl))) {
@@ -208,24 +242,21 @@ async function enrichNewLead(
     return;
   }
 
-  const isUnpaid = currentUnpaidRun() !== undefined;
-  const lookup = await lookUpEmployer(leadId);
+  const found = await repositories.lead.findById(leadId);
 
-  if (companyWaits < MAX_COMPANY_WAITS && (await mustWaitFor(lookup, lead))) {
-    await enqueue(
-      { ...message, companyWaits: companyWaits + 1 },
-      {
-        delaySeconds: isUnpaid
-          ? previewConstants.busyRetrySeconds
-          : PAID_BY_ANOTHER_LEAD_DELAY_SECONDS,
-      },
-    );
+  if (found === null) {
     return;
   }
 
-  if (!isUnpaid) {
-    await settleLead(lead);
-  } else if (await settlePreviewLead({ leadId, productId: lead.productId })) {
+  if (currentUnpaidRun() === undefined) {
+    await settleLead(found, message);
+    return;
+  }
+
+  if (
+    !(await waitsForEmployer(found, message)) &&
+    (await settlePreviewLead({ leadId, productId: lead.productId }))
+  ) {
     await addPreviewPhoto(lead);
   }
 }

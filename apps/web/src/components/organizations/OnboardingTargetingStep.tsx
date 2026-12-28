@@ -88,6 +88,7 @@ export function OnboardingTargetingStep({
       description={description}
       heading={heading}
       progress={progress}
+      scene={step}
       wide
     >
       <form className="flex flex-col gap-6" noValidate onSubmit={handleSubmit}>

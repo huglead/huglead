@@ -94,6 +94,7 @@ export function OnboardingProfileStep({
       description={description}
       heading={heading}
       progress={progress}
+      scene="profile"
       wide
     >
       <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>

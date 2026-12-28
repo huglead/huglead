@@ -2,14 +2,17 @@ import { cn, Wordmark } from "@huglead/ui";
 import { BetaTag } from "./beta/BetaTag";
 
 interface LogoLockupProps {
-  className?: string;
+  onScene?: boolean;
 }
 
-export function LogoLockup({ className }: Readonly<LogoLockupProps>) {
+export function LogoLockup({ onScene = false }: Readonly<LogoLockupProps>) {
   return (
-    <span aria-hidden="true" className="flex shrink-0 items-center gap-2">
-      <Wordmark className={cn("text-fg", className)} />
-      <BetaTag />
+    <span
+      aria-hidden="true"
+      className={cn("flex shrink-0 items-center gap-2", onScene ? null : "text-fg")}
+    >
+      <Wordmark />
+      <BetaTag color={onScene ? "scene" : "sky"} />
     </span>
   );
 }

@@ -60,6 +60,7 @@ export function OnboardingWebsiteStep({
       description={DESCRIPTION}
       heading={heading}
       progress={progress}
+      scene={isAnalyzing ? "analyzing" : "website"}
       wide
     >
       {isAnalyzing ? (

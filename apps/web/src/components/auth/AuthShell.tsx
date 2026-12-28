@@ -8,7 +8,7 @@ interface AuthShellProps {
 
 export function AuthShell({ children }: Readonly<AuthShellProps>) {
   return (
-    <CardPageFrame>
+    <CardPageFrame step={null}>
       <AuthMotionProvider>{children}</AuthMotionProvider>
     </CardPageFrame>
   );

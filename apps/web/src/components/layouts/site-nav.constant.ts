@@ -41,3 +41,12 @@ export const HOME_LINK_LABEL = `${SPOKEN_BRAND} home`;
 export const siteLinkFocusClassName = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
 );
+
+export const sceneLogoClassName = cn("scene-halo flex items-center text-scene-top scene-halo-top");
+
+export const sceneLogoLinkClassName = cn(
+  sceneLogoClassName,
+  "rounded-chip",
+  siteLinkFocusClassName,
+  "focus-visible:outline-current",
+);

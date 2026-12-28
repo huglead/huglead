@@ -36,7 +36,7 @@ export function OauthConsentView({
   }
 
   return (
-    <InviteShell>
+    <InviteShell step="auth">
       <LogoTile className="mb-5 size-13" />
       <AuthHeading
         level={3}
@@ -129,7 +129,7 @@ interface RequestExpiredProps {
 
 function RequestExpired({ restartPath }: Readonly<RequestExpiredProps>) {
   return (
-    <InviteShell>
+    <InviteShell step="error">
       <AuthBadgeIcon kind="clock" />
       <AuthHeading
         level={3}

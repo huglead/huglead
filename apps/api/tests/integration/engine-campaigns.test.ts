@@ -55,6 +55,7 @@ const { cronExpressions, runCron } = await import("../../src/cron.js");
 const { sendCampaignStart, sendOwedCampaignStarts } =
   await import("../../src/engine/campaign-starts.js");
 const { dispatchDueQueries } = await import("../../src/engine/dispatcher.js");
+const { planMissingEvents } = await import("../../src/engine/missing-events.js");
 const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-work.js");
 const { storeSignals } = await import("../../src/engine/signals.js");
 const { targetingOf } = await import("../../src/engine/targeting/targeting-change.js");
@@ -844,6 +845,15 @@ describe("a campaign whose start was lost (integration)", () => {
 });
 
 describe("a paused campaign (integration)", () => {
+  async function dispatchFor(ms: number): Promise<void> {
+    for (let passed = 0; passed < ms; passed += time.FIVE_MINUTES) {
+      await settle(time.FIVE_MINUTES);
+      await dispatchDueQueries();
+    }
+
+    await settle(time.TEN_SECONDS);
+  }
+
   it("costs nothing, whatever was waiting, and what only it searched for stops", async () => {
     const campaignId = await seedCampaigns();
     const own = await redditSearchFor(campaignId, "unpaid bills");
@@ -895,6 +905,110 @@ describe("a paused campaign (integration)", () => {
     expect(new Set(graded.map(({ externalId }) => externalId))).toEqual(
       new Set(["before", "meanwhile"]),
     );
+  });
+
+  it("pays for nothing when it is resumed unchanged, three times in a row, until a read is due", async () => {
+    await seedCompany({ trackedEvents: [...EVENTS, "hiring_surge", "funding"] });
+    const weekly = (await liveSubscriptionsOf(productId)).flatMap(({ query }) =>
+      query.spec.type === "people" || query.spec.type === "jobs" ? [query] : [],
+    );
+    const isOverAt = weekly.map(({ lastRunAt }) => Number(lastRunAt) + time.ONE_WEEK);
+    const runs = async () =>
+      Promise.all(weekly.map(async (query) => (await storedQuery(query)).runCount));
+
+    for (let pauses = 0; pauses < 3; pauses += 1) {
+      await pause(productId);
+      await dispatchFor(time.FIFTEEN_MINUTES);
+      await expect(prisma.signalQuery.count({ where: { status: "active" } })).resolves.toBe(0);
+      await resume(productId);
+      await dispatchFor(time.FIFTEEN_MINUTES);
+      await expect(prisma.signalQuery.count({ where: { status: "stopped" } })).resolves.toBe(0);
+    }
+
+    expect(queue.count("query.poll")).toBe(0);
+    expect(paid.calls).toEqual([]);
+    vi.setSystemTime(Math.min(...isOverAt) - time.FIVE_MINUTES - time.TEN_SECONDS);
+    await dispatchFor(time.FIVE_MINUTES);
+    await expect(runs()).resolves.toEqual([1, 1, 1]);
+    await dispatchFor(time.FIFTEEN_MINUTES);
+    await expect(runs()).resolves.toEqual([2, 2, 2]);
+  });
+
+  it("plans once for targets that change during the pause, and reads only the new searches, once", async () => {
+    await seedCompany({ trackedEvents: ["job_change"] });
+    const before = await searchesOf(productId);
+    planForTitles();
+    await pause(productId);
+    await dispatchFor(time.FIFTEEN_MINUTES);
+    await saveCampaign(productId, { targetTitles: ["Accountant"] });
+    await dispatchFor(time.FIFTEEN_MINUTES);
+    expect(paid.calls).toEqual([]);
+
+    await resume(productId);
+    await dispatchFor(time.ONE_HOUR);
+
+    const added = (await liveSubscriptionsOf(productId)).filter(
+      ({ queryId }) => !before.includes(queryId),
+    );
+    expect(added.map(({ query }) => query.spec.type).toSorted()).toEqual([
+      "people",
+      "phrase",
+      "phrase",
+      "phrase",
+    ]);
+    expect(paid.count("model:event_plan")).toBe(1);
+    expect(paid.count("model:search_plan")).toBe(1);
+    expect(added.map(({ query }) => query.runCount)).toEqual(added.map(() => 1));
+    expect(queue.count("query.poll")).toBe(added.length);
+    forgetRuns();
+    await dispatchFor(time.THIRTY_MINUTES);
+    expect(paid.calls).toEqual([]);
+  });
+
+  it("pays for nothing in more than a week, and then reads once what came due", async () => {
+    await seedCompany({ trackedEvents: ["job_change"] });
+    const searches = await searchesOf(productId);
+    await pause(productId);
+
+    for (let days = 0; days < 9; days += 1) {
+      await settle(time.ONE_DAY);
+      await dispatchDueQueries();
+      await planMissingEvents();
+    }
+
+    await settle();
+    expect(paid.calls).toEqual([]);
+    await resume(productId);
+
+    for (const ms of [time.THIRTY_MINUTES, time.ONE_HOUR]) {
+      await dispatchFor(ms);
+      expect(paid.count("people")).toBe(1);
+      expect(queue.count("query.poll")).toBe(searches.length);
+    }
+  });
+
+  it("changes no read of the other campaign, also not of a search that both share", async () => {
+    const campaignId = await seedCampaigns();
+    const shared = await redditSearchFor(campaignId, "clients never pay on time");
+    const others = async () =>
+      (await liveSubscriptionsOf(productId)).map(({ query, queryId }) => ({
+        isActive: query.status === "active",
+        nextRunAt: query.nextRunAt,
+        queryId,
+      }));
+    const before = await others();
+    expect(before.map(({ queryId }) => queryId)).toContain(shared.id);
+
+    await pause(campaignId);
+    await dispatchFor(time.FIFTEEN_MINUTES);
+    await expect(others()).resolves.toEqual(before);
+    expect(paid.calls).toEqual([]);
+
+    vi.setSystemTime(shared.nextRunAt.getTime() - time.FIVE_MINUTES);
+    await dispatchFor(time.FIVE_MINUTES);
+    await resume(campaignId);
+    await dispatchFor(time.THIRTY_MINUTES);
+    await expect(storedQuery(shared)).resolves.toMatchObject({ runCount: shared.runCount + 1 });
   });
 
   it("starts no job for an edit, and searches for all of them once it is resumed", async () => {

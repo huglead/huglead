@@ -46,10 +46,15 @@ function firstInterval({ source, spec }: Pick<QueryDescription, "source" | "spec
   }
 }
 
-function returnsAt(query: SignalQuery, now: Date): Date {
+function keepsItsTime(query: SignalQuery, subscribed: boolean): boolean {
+  const isReadOnReturn = query.source === "web" || query.spec.type === "own_page_followers";
+  return coveredEvents(query).length > 0 || (!subscribed && !isReadOnReturn);
+}
+
+function returnsAt(query: SignalQuery, subscribed: boolean, now: Date): Date {
   const { intervalMinutes, lastRunAt } = query;
 
-  if (lastRunAt === null || coveredEvents(query).length === 0) {
+  if (lastRunAt === null || !keepsItsTime(query, subscribed)) {
     return now;
   }
 
@@ -104,7 +109,7 @@ export async function subscribeProduct(
     origin: isCompetitor ? "competitor" : origin,
     organizationId: product.organizationId,
   });
-  const nextRunAt = returnsAt(found, now);
+  const nextRunAt = returnsAt(found, subscribed, now);
   const reactivated = await repositories.signalQuery.activateIfStopped(found.id, nextRunAt);
   const query: SignalQuery = reactivated ? { ...found, status: "active", nextRunAt } : found;
 

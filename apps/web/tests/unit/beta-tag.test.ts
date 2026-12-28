@@ -31,7 +31,7 @@ async function loadBrandedParts(stage: Stage): Promise<Record<string, ReactEleme
     "the footer of the homepage": createElement(LandingFooter),
     "the header of the homepage": createElement(LandingHeader, { stars: null }),
     "the public header": createElement(SiteHeader, { actions: null, menuActions: null }),
-    "the sign-in card": createElement(CardPageFrame, { children: null }),
+    "the sign-in card": createElement(CardPageFrame, { children: null, step: null }),
   };
 }
 

@@ -6,7 +6,7 @@ import { InviteShell } from "../invites/InviteShell";
 
 export function OauthError() {
   return (
-    <InviteShell>
+    <InviteShell step="auth">
       <AuthBadgeIcon kind="failed" />
       <AuthHeading
         subtitle="Go back to where you started and try again. If an assistant sent you here, remove Huglead from it and add it again."

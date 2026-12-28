@@ -67,7 +67,7 @@ export function isAtLeadLimit(usage: LimitedLeadUsage | null): boolean {
 
 function usedUpStep(limit: number): string {
   return isOwnInstallation(env.APP_URL)
-    ? `The beta's ${String(limit)} leads are used up, ${STOPPED} The public launch is coming soon. Until then they can run Huglead themselves: the code is at ${GITHUB_REPOSITORY_URL}, and a license key lifts the limit there. They get one by writing to ${LICENSE_EMAIL}. There is nothing to buy yet, so don't offer to pay.`
+    ? `The beta's ${String(limit)} leads are used up, ${STOPPED} The public launch is coming soon. Until then they can host Huglead themselves: the code is at ${GITHUB_REPOSITORY_URL}. It stops at ${String(limit)} leads for each account there too, until they add a license key. There is nothing to buy yet, so don't offer to pay.`
     : `This account has reached ${String(limit)} leads, which is as far as this installation goes without a license key, ${STOPPED} A license key lifts the limit: they get one by writing to ${LICENSE_EMAIL}, and it goes into LICENSE_KEY on the api.`;
 }
 

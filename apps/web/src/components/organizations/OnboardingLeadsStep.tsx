@@ -225,6 +225,7 @@ export function OnboardingLeadsStep({
       description={<span role="status">{description}</span>}
       heading={heading}
       progress={progress}
+      scene={outcome === "searching" ? "searching" : "leads"}
       wide
     >
       <div className="flex flex-col gap-6">

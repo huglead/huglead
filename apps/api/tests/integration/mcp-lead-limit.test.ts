@@ -32,7 +32,7 @@ type Answer = Record<string, unknown>;
 
 const LIMIT = limits.MAX_BETA_LEADS_PER_ACCOUNT;
 const USED_UP =
-  "The beta's 500 leads are used up, so Huglead has stopped looking for new people. Tell the founder that all their leads stay and that they can go on working with them. The public launch is coming soon. Until then they can run Huglead themselves: the code is at https://github.com/huglead/huglead, and a license key lifts the limit there. They get one by writing to hello@huglead.com. There is nothing to buy yet, so don't offer to pay.";
+  "The beta's 500 leads are used up, so Huglead has stopped looking for new people. Tell the founder that all their leads stay and that they can go on working with them. The public launch is coming soon. Until then they can host Huglead themselves: the code is at https://github.com/huglead/huglead. It stops at 500 leads for each account there too, until they add a license key. There is nothing to buy yet, so don't offer to pay.";
 const PROMISE =
   /arrive|first leads come|keeps searching|look(?:s|ing) for (?:their |the )?(?:first )?leads|more searches|searches are running|start within/iu;
 const ContentSchema = z.tuple([z.object({ text: z.string() })]);

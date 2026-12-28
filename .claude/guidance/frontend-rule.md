@@ -27,5 +27,5 @@
 - Give every public page metadata via `...canonicalPageMetadata(routes.x)` spread; never hand-write `alternates.canonical` or partial `openGraph`.
 - Prefer native `<details>`/`<summary>` over client-side accordion components for simple disclosure UI on public pages. The landing page's FAQ is a chat instead (`LandingFaqChat.tsx`), with every answer in the server HTML and shown without JavaScript.
 - Every animation must respect `prefers-reduced-motion`: `motion-safe:`/media queries in CSS, and a `matchMedia("(prefers-reduced-motion: reduce)")` guard before starting JS/canvas/rAF animation loops.
-- Give every `<img>`/`next/image` an `alt` (`alt=""` when decorative) and every canvas/WebGL visualization an accessible name (`role="img"` + `aria-label`) or a text fallback.
+- Give every `<img>`/`next/image` an `alt` (`alt=""` when decorative) and every canvas/WebGL visualization an accessible name (`role="img"` + `aria-label`) or a text fallback. A purely decorative canvas, like the scene behind the auth and onboarding pages, is `aria-hidden` instead.
 - In e2e, drive real seams, never a faked api or socket, and assert no CSS, geometry, static copy or `apps/api` status codes beyond accessibility checks and geometry that locks in a reproduced clipping or overflow bug.

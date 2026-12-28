@@ -65,6 +65,7 @@ export function OnboardingAccountsStep({
       description="People who engage with these accounts can become leads. Huglead reads only the accounts you keep here."
       heading="Add your social accounts"
       progress={progress}
+      scene="accounts"
       wide
     >
       <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>
