@@ -2,7 +2,7 @@
 
 import { routes } from "@huglead/shared/constants";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
-import { useTargetingField } from "../../../hooks/useTargetingField";
+import { useCompetitorsField } from "../../../hooks/useTargetingField";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AutosaveField } from "../../forms/AutosaveField";
 import { GroupError } from "../../forms/GroupError";
@@ -18,9 +18,8 @@ export function CompetitorsForm({
   product,
 }: Readonly<ProductSection>) {
   const { slug } = useActiveOrganization();
-  const { autosave, targeting } = useTargetingField({
+  const { autosave, targeting } = useCompetitorsField({
     canManage,
-    field: "competitors",
     organizationId,
     page: { href: routes.organizationCompetitors(slug), name: "Competitors" },
     product,

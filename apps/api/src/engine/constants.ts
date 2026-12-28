@@ -124,6 +124,12 @@ export const engineConstants = {
     replanEveryMs: time.ONE_DAY,
     undoableForMs: 3 * time.THIRTY_DAYS,
   },
+  campaignStarts: {
+    againAfterMs: time.ONE_HOUR,
+    dailyPlaces: { count: 3, lifetimeMs: time.ONE_DAY },
+    oldPlanAfterMs: time.ONE_DAY,
+    unchangedForMs: time.FIFTEEN_MINUTES,
+  },
   searchReplans: {
     dailyPlaces: { count: 4, lifetimeMs: time.ONE_DAY },
     expiresMs: time.THIRTY_MINUTES,

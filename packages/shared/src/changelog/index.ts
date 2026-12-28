@@ -12,6 +12,7 @@ import { onboardingImprovementsEntry } from "./2026-12-26-onboarding-improvement
 import { darkThemeEntry } from "./2026-12-27-dark-theme.js";
 import { leadsPageUpgradeEntry } from "./2026-12-27-leads-page-upgrade.js";
 import { settingsUxFeedbackEntry } from "./2026-12-27-settings-ux-feedback.js";
+import { campaignsEntry } from "./2026-12-28-campaigns.js";
 import { cheaperContactSearchEntry } from "./2026-12-28-cheaper-contact-search.js";
 import { freeBetaEntry } from "./2026-12-28-free-beta.js";
 
@@ -56,6 +57,7 @@ export const changelogItems: ChangelogItem[] = [
   darkThemeEntry,
   freeBetaEntry,
   cheaperContactSearchEntry,
+  campaignsEntry,
 ].sort(compareChangelogItemsDesc);
 
 const [latestRelease = initialReleaseEntry] = changelogItems;

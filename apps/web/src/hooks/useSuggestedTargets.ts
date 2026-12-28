@@ -5,6 +5,12 @@ import { filledTargetsNote, type TargetingSuggestionRefusal } from "../lib/targe
 import { useSuggestedFields, type FieldSavers } from "./useSuggestedFields";
 import { useTargetingSuggestion } from "./useTargetingSuggestion";
 
+interface SuggestedTargetsOptions {
+  campaignId: string;
+  organizationId: string;
+  savers: FieldSavers<Targets>;
+}
+
 interface SuggestedTargets {
   ask: () => void;
   isAsking: boolean;
@@ -16,16 +22,17 @@ interface SuggestedTargets {
 
 const NO_TARGETS: Targets = storedTargeting(null);
 
-export function useSuggestedTargets(
-  organizationId: string,
-  savers: FieldSavers<Targets>,
-): SuggestedTargets {
+export function useSuggestedTargets({
+  campaignId,
+  organizationId,
+  savers,
+}: Readonly<SuggestedTargetsOptions>): SuggestedTargets {
   const {
     data: answer,
     isError,
     isPending: isAsking,
     mutate,
-  } = useTargetingSuggestion(organizationId);
+  } = useTargetingSuggestion({ campaignId, organizationId });
   const { outcome, suggest, undo } = useSuggestedFields(targetFields, savers);
 
   const ask = () => {

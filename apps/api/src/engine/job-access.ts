@@ -1,4 +1,5 @@
 import { type ProductAccess, repositories } from "@huglead/db";
+import { listCampaignProducts } from "./campaign-product.js";
 import type { EngineMessage } from "./messages.js";
 import { previewConstants, searchingPreviewEndsAfter } from "./preview/constants.js";
 import { inUnpaidRun, type UnpaidRun } from "./preview/unpaid-run.js";
@@ -17,8 +18,7 @@ function previewRun(
     : null;
 }
 
-async function searchingAccess(productId: string): Promise<ProductAccess | null> {
-  const access = await repositories.engineAccess.ofProduct(productId);
+function ifSearching(access: ProductAccess | null): ProductAccess | null {
   return access?.maySearch === true ? access : null;
 }
 
@@ -49,7 +49,7 @@ function analysisAccess(access: ProductAccess | null): JobAccess {
 }
 
 async function buildAccess(productId: string, now: Date): Promise<JobAccess> {
-  const access = await searchingAccess(productId);
+  const access = ifSearching(await repositories.engineAccess.ofProduct(productId));
   const preview = access === null ? null : previewRun(access, now);
 
   return preview ?? analysisAccess(access);
@@ -88,13 +88,13 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "profile.build":
       return buildAccess(message.productId, now);
     case "customer.write":
-      return analysisAccess(await searchingAccess(message.productId));
+      return analysisAccess(ifSearching(await engineAccess.ofProduct(message.productId)));
     case "query.poll":
     case "query.collect":
       return pollAccess(message.queryId, now);
     case "signals.grade":
       return leadSearchAccess(
-        await searchingAccess(message.productId),
+        ifSearching(await engineAccess.ofActiveCampaign(message.campaignId)),
         searchingPreviewEndsAfter(now),
       );
     case "lead.enrich":
@@ -106,12 +106,14 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "lead.links":
     case "company.brand":
       return paidOnly(await engineAccess.ofLead(message.leadId));
+    case "campaign.start":
     case "searches.extend":
     case "searches.replan":
     case "events.plan":
-    case "accounts.sync":
     case "targeting.apply":
-      return paidOnly(await searchingAccess(message.productId));
+      return paidOnly(ifSearching(await engineAccess.ofActiveCampaign(message.campaignId)));
+    case "accounts.sync":
+      return paidOnly(ifSearching(await engineAccess.ofProduct(message.productId)));
     case "digest.send":
     case "targeting.settle":
       return "paid";
@@ -120,8 +122,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
 
 export async function dropJob(message: EngineMessage, now: Date = new Date()): Promise<void> {
   if (message.type === "signals.grade") {
-    const { productId, signalIds } = message;
-    const ungraded = await repositories.signalGrade.listUngraded(productId, signalIds);
+    const ungraded = await repositories.signalGrade.listUngraded(message, message.signalIds);
     await repositories.signalGrade.release(ungraded.map(({ id }) => id));
   }
 
@@ -130,11 +131,16 @@ export async function dropJob(message: EngineMessage, now: Date = new Date()): P
   }
 
   if (message.type === "accounts.sync") {
-    const product = await repositories.product.findById(message.productId);
-    await (product === null ? undefined : dropRemovedAccounts(product));
+    for (const product of await listCampaignProducts(message.productId)) {
+      await dropRemovedAccounts(product);
+    }
   }
 
-  if (message.type === "targeting.apply" || message.type === "searches.replan") {
+  if (
+    message.type === "campaign.start" ||
+    message.type === "targeting.apply" ||
+    message.type === "searches.replan"
+  ) {
     await rememberMissed(message);
   }
 }

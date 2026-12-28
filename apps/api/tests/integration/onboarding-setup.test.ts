@@ -13,8 +13,10 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { countForToday } from "../../src/engine/preview/daily-counts.js";
 import * as claims from "../../src/lib/claims.js";
+import { changeProduct, createProduct } from "../helpers/campaign-product.js";
 import {
   durableObjectCalls,
   respondWith,
@@ -205,34 +207,32 @@ async function seedProductOf(
   { organizationId }: Pick<OrganizationRoster, "organizationId">,
   columns: ProductColumns = {},
 ): Promise<string> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId,
-      url: "https://acme.example",
-      name: "Acme",
-      description: "Reminds late payers",
-      offer: "Chases invoices",
-      icp: "Small studios",
-      competitors: [],
-      painPoints: ["clients pay late"],
-      exclusions: [],
-      keywords: ["late invoices"],
-      keywordSuggestions: ["unpaid work"],
-      onboardingStep: "goals",
-      status: "ready",
-      ...columns,
-    },
+  const { id } = await createProduct({
+    organizationId,
+    url: "https://acme.example",
+    name: "Acme",
+    description: "Reminds late payers",
+    offer: "Chases invoices",
+    icp: "Small studios",
+    competitors: [],
+    painPoints: ["clients pay late"],
+    exclusions: [],
+    keywords: ["late invoices"],
+    keywordSuggestions: ["unpaid work"],
+    onboardingStep: "goals",
+    status: "ready",
+    ...columns,
   });
 
   return id;
 }
 
-async function changeProduct(data: Prisma.ProductUncheckedUpdateInput): Promise<void> {
-  await prisma.product.update({ where: { id: productId }, data });
+async function changeStored(data: Prisma.ProductUncheckedUpdateInput): Promise<void> {
+  await changeProduct(productId, data);
 }
 
 async function stored() {
-  return repositories.product.findById(productId);
+  return findCampaignProduct(productId);
 }
 
 async function endSubscription({ organizationId }: OrganizationRoster): Promise<void> {
@@ -921,7 +921,7 @@ describe("GET /api/organizations/{organizationId}/companies/details (integration
 
 describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (integration)", () => {
   it("adds ten new clean ideas at most, and never repeats a known one", async () => {
-    await changeProduct({
+    await changeStored({
       targetCompanySizes: ["1-10"],
       targetCompanyTypes: ["Startup"],
       targetIndustries: ["Design"],
@@ -953,6 +953,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
     await expect(stored()).resolves.toEqual({
       ...before,
       keywordSuggestions: ["unpaid work", ...ideas],
+      rows: expect.anything(),
       updatedAt: expect.any(Date),
     });
     expect(model).toHaveLength(1);
@@ -981,7 +982,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
 
   it("fills the list to its limit, and asks nothing once it is full", async () => {
     const known = Array.from({ length: 38 }, (_, index) => `known phrase ${String(index)}`);
-    await changeProduct({ keywordSuggestions: known });
+    await changeStored({ keywordSuggestions: known });
     const model = answerIdeas("first idea", "second idea", "third idea");
 
     await expect(suggest()).resolves.toMatchObject({
@@ -1031,7 +1032,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
         ideas: async () => {
           await (change === null
             ? prisma.product.delete({ where: { id: productId } })
-            : changeProduct(change));
+            : changeStored(change));
           return cheapIdeas("first idea");
         },
       },
@@ -1053,7 +1054,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
   it.each(["building", "needs_description"] as const)(
     "asks and counts nothing while the product is %s",
     async (status) => {
-      await changeProduct({ status });
+      await changeStored({ status });
       const model = answerIdeas("first idea");
 
       await expect(suggest()).resolves.toEqual(NOT_READY);
@@ -1067,7 +1068,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
     ["ideal customer", { icp: "" }],
     ["suggestions", { keywordSuggestions: [] }],
   ])("asks and counts nothing during onboarding while there is no %s", async (_case, change) => {
-    await changeProduct(change);
+    await changeStored(change);
     const before = await stored();
     const model = answerIdeas("first idea");
 
@@ -1093,7 +1094,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
 
   it("finds the first ideas of a paying organization whose onboarding is finished", async () => {
     await subscribe();
-    await changeProduct({ icp: "", keywordSuggestions: [], offer: "", onboardingStep: null });
+    await changeStored({ icp: "", keywordSuggestions: [], offer: "", onboardingStep: null });
     answerIdeas("first idea");
 
     await expect(suggest()).resolves.toMatchObject({
@@ -1299,7 +1300,7 @@ describe.each([
   });
 
   it("refuses an owner whose onboarding is finished, or never began", async () => {
-    await changeProduct({ onboardingStep: null });
+    await changeStored({ onboardingStep: null });
     await expectRefusal(organization.owner);
 
     await prisma.product.delete({ where: { id: productId } });
@@ -1317,7 +1318,7 @@ describe.each([
 
   it("lets owners and admins of a paying organization in, at its own cost", async () => {
     await subscribe();
-    await changeProduct({ onboardingStep: null });
+    await changeStored({ onboardingStep: null });
     await expectError(organization.member, httpStatus.FORBIDDEN, errors.FORBIDDEN);
     await expectNothingAsked();
 

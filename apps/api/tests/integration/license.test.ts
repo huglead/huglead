@@ -111,6 +111,7 @@ it(
     await seedLeads(product, LIMIT, "ready");
     await repositories.lead.upsertForPerson({
       accountLimit: LIMIT,
+      campaignId: productId,
       organizationId,
       personKey: randomUUID(),
       productId,

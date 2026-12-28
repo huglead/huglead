@@ -2,9 +2,11 @@ import type { Person } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { type LeadDetailsDto, LeadResponseSchema } from "@huglead/shared/dtos";
 import * as fc from "fast-check";
+import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
 import { answerAuthor, QUESTION_MICROS } from "../helpers/author-question.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
@@ -21,6 +23,7 @@ import { LINKEDIN_URL, X_ACCOUNT_URL, X_URL } from "../helpers/person-lookups.js
 import { answerHtml, answerImage, answerPage, clearPages } from "../helpers/pinned-pages.js";
 import { seedUnpaid } from "../helpers/preview.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -586,6 +589,7 @@ describe("people on Reddit who are left alone (integration)", () => {
       });
       await prisma.signalGrade.create({
         data: {
+          campaignId: product.campaignId,
           leadId: lead.id,
           organizationId: product.organizationId,
           productId: product.id,
@@ -608,6 +612,39 @@ describe("people on Reddit who are left alone (integration)", () => {
     await seedPost(REDDIT, "Please don't dox me");
     await runCron();
     await expect(read(lead)).resolves.toMatchObject({ contact: { site: null } });
+  });
+
+  it("checks the lead of a paused campaign, and reads a post that two campaigns graded once", async () => {
+    answerHtml(SITE, INBOX);
+    const requests = answerAuthor();
+    const { lead, person, signal } = redditSeed({ post: OWN_SITE });
+    const { id, organizationId, productId, topSignalId } = await seedLead(
+      await addCampaign(product, { status: "paused" }),
+      { lead, person, signal: { ...signal, authorHeadline: "Chasing late payers" } },
+    );
+    assert.ok(topSignalId !== null);
+    await prisma.signalGrade.create({
+      data: {
+        campaignId: product.campaignId,
+        leadId: id,
+        organizationId,
+        productId,
+        signalId: topSignalId,
+      },
+    });
+
+    await runCron();
+    await runCron();
+
+    await expect(read({ id, organizationId })).resolves.toMatchObject({
+      contact: { site: { email: INBOX } },
+    });
+    expect(requests.map(({ user }) => user)).toEqual([
+      expect.objectContaining({
+        untrusted_bio: ["Chasing late payers"],
+        untrusted_posts: [OWN_SITE],
+      }),
+    ]);
   });
 
   it("stores nothing, and asks nothing more, when the word rules leave the proven account alone", async () => {
@@ -1112,10 +1149,7 @@ describe("taking off an account that was found this way (integration)", () => {
   it("gives the account and the site's address to the founder's assistant, each as what it is", async () => {
     const { id, organizationId } = await foundLead();
 
-    const answer = await getLeadTool.call(
-      { organizationId, role: "owner", userId: "user-1" },
-      { lead_id: id },
-    );
+    const answer = await getLeadTool.call(toolCaller(organizationId), { lead_id: id });
 
     expect(answer).toMatchObject({
       person: {

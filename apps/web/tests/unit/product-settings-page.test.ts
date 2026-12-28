@@ -1,16 +1,14 @@
 // @vitest-environment happy-dom
 import { time } from "@huglead/shared/constants";
-import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
-import { act, createElement } from "react";
+import type { ProductDto } from "@huglead/shared/dtos";
+import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsPage } from "../../src/components/organizations/product/ProductSettingsPage";
-import { CompanyProfileForm } from "../../src/components/organizations/profile/CompanyProfileForm";
-import { TargetingPageForm } from "../../src/components/organizations/targeting/TargetingPageForm";
-import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { inputNamed, mount, press, typeInto, unmountAll } from "../support/dom";
-import { createProductApi, ORGANIZATION_ID, storeChanges } from "../support/product-api";
+import { CompanyProfilePage } from "../../src/components/organizations/profile/CompanyProfilePage";
+import { TargetingPage } from "../../src/components/organizations/targeting/TargetingPage";
+import { inputNamed, press, typeInto, unmountAll, wait } from "../support/dom";
+import { storeChanges } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
+import { openSettingsPage } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: {
@@ -19,27 +17,13 @@ vi.mock("../../src/env/client", () => ({
   },
 }));
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 const POLL_MS = 5 * time.ONE_SECOND + 1;
 const HALF_SECOND_MS = time.ONE_SECOND / 2;
-
-const ORGANIZATION: OrganizationDto = {
-  accessState: "normal",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  id: ORGANIZATION_ID,
-  logoUrl: null,
-  name: "Acme",
-  onboardingRequired: false,
-  slug: "acme",
-  viewerRole: "owner",
-};
-
-const FRAME: AppFrame = {
-  attachTrigger: () => undefined,
-  collapsed: false,
-  expanded: true,
-  toggle: () => undefined,
-  toggleShortcut: undefined,
-};
 
 const PRODUCT = productFixture({
   idealCustomer: "Owners of small studios",
@@ -49,24 +33,17 @@ const PRODUCT = productFixture({
   targetTitles: ["Owner"],
 });
 
-type SettingsForm = typeof CompanyProfileForm | typeof TargetingPageForm;
-
-function openPage(form: SettingsForm = TargetingPageForm, product: ProductDto = PRODUCT) {
+async function openPage(page: ComponentType = TargetingPage, product: ProductDto = PRODUCT) {
   let { status } = product;
-  const api = createProductApi(product, {
-    "GET product": (_body, _search, stored) => Promise.resolve({ ...stored, status }),
-    "PATCH product": (body, search, stored) =>
-      storeChanges(body, search, stored === null ? null : { ...stored, status }),
+  const save: typeof storeChanges = (body, search, stored) =>
+    storeChanges(body, search, stored === null ? null : { ...stored, status });
+  const api = await openSettingsPage(page, product, {
+    answers: {
+      "GET product": (_body, _search, stored) => Promise.resolve({ ...stored, status }),
+      "PATCH campaign": save,
+      "PATCH product": save,
+    },
   });
-  const page = createElement(ActiveOrganizationProvider, {
-    children: createElement(ProductSettingsPage, {
-      children: (section) => createElement<typeof section>(form, section),
-      skeleton: null,
-      title: "Targeting",
-    }),
-    organization: ORGANIZATION,
-  });
-  mount(createElement(api.Provider, null, createElement(AppFrameContext, { value: FRAME }, page)));
 
   return {
     editElsewhere: api.editElsewhere,
@@ -75,12 +52,6 @@ function openPage(form: SettingsForm = TargetingPageForm, product: ProductDto = 
       status = "building";
     },
   };
-}
-
-function wait(ms: number): Promise<void> {
-  return act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
 }
 
 function textField(id: string): HTMLInputElement | HTMLTextAreaElement {
@@ -108,7 +79,7 @@ afterEach(() => {
 
 describe("a settings page that somebody else edits too", () => {
   it("shows their change by itself, also next to an edit that is not saved yet", async () => {
-    const api = openPage();
+    const api = await openPage();
 
     api.editElsewhere({ targetTitles: ["Owner", "Chef"] });
     await wait(POLL_MS);
@@ -122,7 +93,7 @@ describe("a settings page that somebody else edits too", () => {
   });
 
   it("keeps an edit on screen while a website is being read until it is saved", async () => {
-    const api = openPage();
+    const api = await openPage();
     await wait(POLL_MS - HALF_SECOND_MS);
     typeInto(inputNamed("Add job title"), "Baker");
     press("Enter");
@@ -139,7 +110,7 @@ describe("a settings page that somebody else edits too", () => {
   });
 
   it("keeps a first description on screen when somebody else's starts the build", async () => {
-    const api = openPage(CompanyProfileForm, { ...PRODUCT, status: "needs_description" });
+    const api = await openPage(CompanyProfilePage, { ...PRODUCT, status: "needs_description" });
     typeInto(textField("company-description"), "Reminds late");
 
     api.editElsewhere({ description: "Reminds late payers." });
@@ -153,7 +124,7 @@ describe("a settings page that somebody else edits too", () => {
   });
 
   it("keeps an edit on screen while the build runs when it can't be saved any more", async () => {
-    const api = openPage(CompanyProfileForm, { ...PRODUCT, name: "Acme" });
+    const api = await openPage(CompanyProfilePage, { ...PRODUCT, name: "Acme" });
     await wait(POLL_MS - time.ONE_SECOND);
     typeInto(textField("company-name"), "Acme Two");
     api.startBuild();

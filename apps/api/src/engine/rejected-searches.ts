@@ -2,13 +2,13 @@ import { claimOnce, readClaim } from "../lib/claims.js";
 import { engineConstants } from "./constants.js";
 
 interface RejectedSearch {
+  campaignId: string;
   droppedAt: Date;
-  productId: string;
   queryId: string;
 }
 
-function claimKeyOf({ droppedAt, productId, queryId }: RejectedSearch): string {
-  return `engine:rejected-search:${productId}:${queryId}:${droppedAt.toISOString()}`;
+function claimKeyOf({ campaignId, droppedAt, queryId }: RejectedSearch): string {
+  return `engine:rejected-search:${campaignId}:${queryId}:${droppedAt.toISOString()}`;
 }
 
 export async function rememberRejected(search: RejectedSearch): Promise<void> {

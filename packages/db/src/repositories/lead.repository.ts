@@ -25,9 +25,16 @@ import {
 } from "../d1-columns.js";
 import { accountLeadCountSql, accountOrganizationIdsSql } from "./account-leads.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
+import {
+  type CampaignIds,
+  campaignOfGradeSql,
+  campaignOfLeadSql,
+  ofCampaign,
+} from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
 interface DecodedColumns {
+  campaignId: string;
   contactRejected: string[];
   contactSearches: ContactSearches;
   messages: LeadMessages;
@@ -44,12 +51,18 @@ export type LeadWithContext = Lead & {
 
 type LeadColumns = Pick<
   Lead,
-  "personKey" | "productId" | "organizationId" | "topScore" | "topSignalId"
+  "campaignId" | "personKey" | "productId" | "organizationId" | "topScore" | "topSignalId"
 >;
 
 export interface LeadUpsert extends LeadColumns {
   accountLimit: number | null;
 }
+
+export type LeadPlace = Pick<Lead, "campaignId" | "topScore" | "topSignalId">;
+
+type FoundPlace = LeadPlace & Pick<Lead, "personKey" | "productId">;
+
+type LeadPlaceState = LeadPlace & Pick<Lead, "id"> & { statuses: readonly LeadStatus[] };
 
 interface AccountLimitInput {
   accountLimit: number;
@@ -108,6 +121,7 @@ interface ContactSearchRequest {
 }
 
 export interface LeadListInput {
+  campaignId?: string;
   changedAfter?: Date;
   limit: number;
   skip?: number;
@@ -140,6 +154,7 @@ export interface ScoreRange {
 }
 
 export interface LeadMatchInput {
+  campaignIds: readonly string[];
   organizationId: string;
   scores: readonly ScoreRange[];
   search: string | null;
@@ -154,9 +169,14 @@ export interface LeadPageInput extends LeadMatchInput {
   statuses: readonly LeadStatus[];
 }
 
+interface CampaignCountInput {
+  organizationId: string;
+  statuses: readonly LeadStatus[];
+}
+
 interface RecentLeadsInput {
+  campaignId: string;
   limit: number;
-  productId: string;
   statuses: readonly LeadStatus[];
 }
 
@@ -167,10 +187,9 @@ interface FirstLeadsInput {
 
 export type HiddenLead = Pick<Lead, "createdAt" | "id" | "statusChangedAt">;
 
-interface NextLeadsInput {
+interface NextLeadsInput extends CampaignIds {
   afterId: string;
   limit: number;
-  productId: string;
   status: LeadStatus;
 }
 
@@ -222,6 +241,7 @@ interface TopLeads {
 interface UpsertedLead {
   lead: Lead;
   created: boolean;
+  moved: boolean;
 }
 
 const leadContext = {
@@ -319,6 +339,7 @@ const hasUncheckedLinksSql = Prisma.sql`(
 const CountRowsSchema = z.tuple([z.object({ count: z.number() })]);
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
+const CampaignCountRowSchema = z.object({ campaignId: z.string(), leads: z.number() });
 
 const statusRanks: Record<LeadStatus, number> = {
   new: 0,
@@ -352,6 +373,7 @@ const shownKindSql = Prisma.sql`coalesce(
   (
     SELECT g."kind" FROM "signal_grade" g
     WHERE g."leadId" = l."id" AND g."signalId" = l."topSignalId"
+      AND ${campaignOfGradeSql} = ${campaignOfLeadSql}
   ),
   (SELECT s."kind" FROM "signal" s WHERE s."id" = l."topSignalId")
 )`;
@@ -393,13 +415,22 @@ function sourceSql(sources: readonly SignalSource[]): Prisma.Sql {
   )`;
 }
 
-function matchSql({ organizationId, scores, search, sources }: LeadMatchInput): Prisma.Sql {
+function matchSql({
+  campaignIds,
+  organizationId,
+  scores,
+  search,
+  sources,
+}: LeadMatchInput): Prisma.Sql {
   return Prisma.join(
     [
       Prisma.sql`l."organizationId" = ${organizationId}`,
       ...(search === null ? [] : [Prisma.sql`instr(l."searchKey", ${search}) > 0`]),
       ...(scores.length === 0 ? [] : [Prisma.sql`(${Prisma.join(scores.map(scoreSql), " OR ")})`]),
       ...(sources.length === 0 ? [] : [sourceSql(sources)]),
+      ...(campaignIds.length === 0
+        ? []
+        : [Prisma.sql`${campaignOfLeadSql} IN (${Prisma.join(campaignIds)})`]),
     ],
     " AND ",
   );
@@ -431,6 +462,7 @@ function decodeMessages(value: unknown): LeadMessages {
 function toLead<T extends LeadRow>(row: T): Omit<T, keyof DecodedColumns> & DecodedColumns {
   return {
     ...row,
+    campaignId: row.campaignId ?? row.productId,
     contactRejected: decodeStringList("lead.contactRejected", row.contactRejected),
     contactSearches: decodeJsonColumn(
       "lead.contactSearches",
@@ -485,9 +517,10 @@ export class LeadRepository {
   public constructor(private readonly prisma: LeadRepositoryParams) {}
 
   public async upsertForPerson(
-    { accountLimit, personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
+    { accountLimit, organizationId, ...found }: LeadUpsert,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<UpsertedLead | null> {
+    const { campaignId, personKey, productId, topScore, topSignalId } = found;
     const now = new Date();
     const hasRoom =
       accountLimit === null
@@ -495,35 +528,38 @@ export class LeadRepository {
         : Prisma.sql`${accountLeadCountSql(organizationId)} < ${accountLimit}`;
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead" (
-        "id", "organizationId", "productId", "personKey", "topSignalId", "topScore", "status",
-        "statusChangedAt", "messages", "createdAt", "updatedAt"
+        "id", "organizationId", "productId", "campaignId", "personKey", "topSignalId", "topScore",
+        "status", "statusChangedAt", "messages", "createdAt", "updatedAt"
       )
       SELECT
-        ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${personKey}, ${topSignalId},
-        ${topScore}, 'new', ${now}, '{}', ${now}, ${now}
+        ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${campaignId}, ${personKey},
+        ${topSignalId}, ${topScore}, 'new', ${now}, '{}', ${now}, ${now}
       WHERE ${hasRoom}
       ON CONFLICT DO NOTHING
     `);
     const created = inserted > 0;
+    const stored = { where: { productId_personKey: { productId, personKey } } };
+    let improved = created ? null : await this.improve(found, tx);
+    let row = await tx.lead.findUnique(stored);
 
-    if (!created) {
-      const outscored = { productId, personKey, topScore: { lt: topScore } };
-      await tx.lead.updateMany({
-        where: { ...outscored, status: { in: ["new", "hidden"] } },
-        data: { keysAt: null, topScore, topSignalId },
-      });
-      await tx.lead.updateMany({ where: outscored, data: { topScore } });
+    while (!created && improved === null && row?.status === "new" && row.topScore < topScore) {
+      improved = await this.improve(found, tx);
+      row = await tx.lead.findUnique(stored);
     }
-
-    const row = await tx.lead.findUnique({
-      where: { productId_personKey: { productId, personKey } },
-    });
 
     if (accountLimit !== null && (created || row === null)) {
       await this.markAccountAtLimit({ accountLimit, now, organizationId }, tx);
     }
 
-    return row === null ? null : { lead: toLead(row), created };
+    return row === null ? null : { lead: toLead(row), created, moved: improved === "moved" };
+  }
+
+  public async moveToCampaign(
+    id: string,
+    place: LeadPlace,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    return this.moveOthers(Prisma.sql`l."id" = ${id}`, place, tx);
   }
 
   public async countOfAccount(
@@ -592,7 +628,7 @@ export class LeadRepository {
   }
 
   public async list(
-    { changedAfter, limit, skip, statuses, organizationId }: LeadListInput,
+    { campaignId, changedAfter, limit, skip, statuses, organizationId }: LeadListInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
     const rows = await tx.lead.findMany({
@@ -600,6 +636,7 @@ export class LeadRepository {
         organizationId,
         status: { in: [...statuses] },
         statusChangedAt: { gte: changedAfter },
+        ...(campaignId === undefined ? {} : ofCampaign(campaignId)),
       },
       include: leadContext,
       orderBy: [{ topScore: "desc" }, { createdAt: "desc" }, { id: "asc" }],
@@ -687,11 +724,11 @@ export class LeadRepository {
   }
 
   public async listRecentByStatus(
-    { limit, productId, statuses }: RecentLeadsInput,
+    { campaignId, limit, statuses }: RecentLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
     const rows = await tx.lead.findMany({
-      where: { productId, status: { in: [...statuses] } },
+      where: { ...ofCampaign(campaignId), status: { in: [...statuses] } },
       include: leadContext,
       orderBy: { statusChangedAt: "desc" },
       take: limit,
@@ -778,11 +815,17 @@ export class LeadRepository {
   }
 
   public async listNextByStatus(
-    { afterId, limit, productId, status }: NextLeadsInput,
+    { afterId, campaignId, limit, productId, status }: NextLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
+    const isOfCampaign = ofCampaign(campaignId);
     const rows = await tx.lead.findMany({
-      where: { id: { gt: afterId }, productId, status },
+      where: {
+        OR: [isOfCampaign, { grades: { some: isOfCampaign } }],
+        id: { gt: afterId },
+        productId,
+        status,
+      },
       include: leadContext,
       orderBy: { id: "asc" },
       take: limit,
@@ -795,7 +838,10 @@ export class LeadRepository {
     organizationId: string,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<Record<LeadStatus, number>> {
-    return this.countMatching({ organizationId, scores: [], search: null, sources: [] }, tx);
+    return this.countMatching(
+      { campaignIds: [], organizationId, scores: [], search: null, sources: [] },
+      tx,
+    );
   }
 
   public async countMatching(
@@ -825,13 +871,32 @@ export class LeadRepository {
     return counts;
   }
 
+  public async countByCampaign(
+    { organizationId, statuses }: CampaignCountInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<Map<string, number>> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT ${campaignOfLeadSql} AS "campaignId", count(*) AS "leads" FROM "lead" l
+      WHERE l."organizationId" = ${organizationId}
+        AND l."status" IN (${Prisma.join([...statuses])})
+      GROUP BY 1
+    `);
+
+    return new Map(
+      parseRawRows("countByCampaign", CampaignCountRowSchema, rows).map(({ campaignId, leads }) => [
+        campaignId,
+        leads,
+      ]),
+    );
+  }
+
   public async countWithoutEngagement(
-    productId: string,
+    campaignId: string,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
     return tx.lead.count({
       where: {
-        productId,
+        ...ofCampaign(campaignId),
         status: { in: [...foundLeadStatuses] },
         NOT: { topSignal: { kind: { in: [SignalKind.engaging, SignalKind.engaging_own] } } },
       },
@@ -966,6 +1031,25 @@ export class LeadRepository {
     return count > 0;
   }
 
+  public async updateIfPlaceUnchanged(
+    { campaignId, id, statuses, topScore, topSignalId }: LeadPlaceState,
+    data: LeadUpdate,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: {
+        ...ofCampaign(campaignId),
+        id,
+        status: { in: [...statuses] },
+        topScore,
+        topSignalId,
+      },
+      data: toUpdateData(data),
+    });
+
+    return count > 0;
+  }
+
   public async updateIfDraftUnchanged(
     { draftFailedAt, draftRequestedAt, id }: LeadDraftState,
     data: LeadUpdate,
@@ -1093,6 +1177,51 @@ export class LeadRepository {
     `);
 
     return parseRawRows("deleteByProfileUrl", IdRowSchema, deleted).length;
+  }
+
+  private async improve(
+    { personKey, productId, ...place }: FoundPlace,
+    tx: LeadRepositoryParams,
+  ): Promise<"moved" | "raised" | null> {
+    const { campaignId, topScore, topSignalId } = place;
+    const ofPerson = Prisma.sql`l."productId" = ${productId} AND l."personKey" = ${personKey}`;
+
+    if (await this.moveOthers(ofPerson, place, tx)) {
+      return "moved";
+    }
+
+    const outscored = {
+      ...ofCampaign(campaignId),
+      personKey,
+      productId,
+      topScore: { lt: topScore },
+    };
+    const { count } = await tx.lead.updateMany({
+      where: { ...outscored, status: { in: ["new", "hidden"] } },
+      data: { keysAt: null, topScore, topSignalId },
+    });
+    await tx.lead.updateMany({ where: outscored, data: { topScore } });
+
+    return count > 0 ? "raised" : null;
+  }
+
+  private async moveOthers(
+    ofLead: Prisma.Sql,
+    { campaignId, topScore, topSignalId }: LeadPlace,
+    tx: LeadRepositoryParams,
+  ): Promise<boolean> {
+    const now = new Date();
+    const moved = await tx.$executeRaw(Prisma.sql`
+      UPDATE "lead" AS l SET
+        "campaignId" = ${campaignId}, "topScore" = ${topScore}, "topSignalId" = ${topSignalId},
+        "keysAt" = NULL, "status" = 'new',
+        "statusChangedAt" = iif(l."status" = 'new', l."statusChangedAt", ${now}),
+        "updatedAt" = ${now}
+      WHERE ${ofLead} AND ${campaignOfLeadSql} <> ${campaignId}
+        AND (l."status" = 'hidden' OR (l."status" = 'new' AND l."topScore" < ${topScore}))
+    `);
+
+    return moved > 0;
   }
 
   private async markAccountAtLimit(

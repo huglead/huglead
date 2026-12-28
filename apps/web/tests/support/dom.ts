@@ -79,7 +79,7 @@ export function chooseRadio(name: string): void {
   });
 }
 
-export function click(button: HTMLButtonElement): void {
+export function click(button: HTMLElement): void {
   act(() => {
     button.focus();
     button.click();

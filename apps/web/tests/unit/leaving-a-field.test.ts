@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
+import type { CampaignDto, OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { act, createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DisplayNameForm } from "../../src/components/account/DisplayNameForm";
@@ -21,6 +21,7 @@ import {
   createProductApi,
   ORGANIZATION_ID,
   storeChanges,
+  useStoredCampaign,
   useStoredProduct,
 } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
@@ -51,11 +52,18 @@ const PAIN_POINTS = "Your customers' pain points";
 
 const SECTION = { canManage: true, isLapsed: false, organizationId: ORGANIZATION_ID };
 
-const PRODUCT_FIELDS: Record<string, (product: ProductDto) => ReactNode> = {
+const PRODUCT_FIELDS: Record<string, (product: ProductDto, campaign: CampaignDto) => ReactNode> = {
   "Company name": (product) => createElement(CompanyProfileForm, { ...SECTION, product }),
   Website: (product) =>
     createElement(OrganizationWebsiteForm, { organizationId: ORGANIZATION_ID, product }),
-  [PAIN_POINTS]: (product) => createElement(GoalsForm, { ...SECTION, product }),
+  [PAIN_POINTS]: (product, campaign) =>
+    createElement(GoalsForm, {
+      ...SECTION,
+      campaign,
+      hasSeveralCampaigns: false,
+      page: { href: "/acme/settings/goals", name: "Goals" },
+      product,
+    }),
 };
 
 const LABELS = ["Display name", ...Object.keys(PRODUCT_FIELDS)];
@@ -66,7 +74,9 @@ interface PageProps {
 
 function Page({ label }: Readonly<PageProps>) {
   const product = useStoredProduct();
-  return product === null ? null : PRODUCT_FIELDS[label]?.(product);
+  const campaign = useStoredCampaign();
+
+  return product === null || campaign === null ? null : PRODUCT_FIELDS[label]?.(product, campaign);
 }
 
 function openPageOf(label: string): () => number {

@@ -13,6 +13,7 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
 import { getLeadTool } from "../../src/engine/tools/get-lead.tool.js";
 import { listLeadsTool } from "../../src/engine/tools/list-leads.tool.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads, seedTemplates, storedLead } from "../helpers/engine-leads.js";
 import {
@@ -23,6 +24,7 @@ import {
   seedSubscriber,
   type Subscriber,
 } from "../helpers/engine-source.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 interface SearchSeed {
   phrase?: string;
@@ -54,7 +56,7 @@ async function call(
   { organizationId }: Subscriber,
   input: object = {},
 ): Promise<ToolResult> {
-  return tool.call({ organizationId, role: "owner", userId: "user-1" }, input);
+  return tool.call(toolCaller(organizationId), input);
 }
 
 async function listLeads(product: Subscriber, input?: object): Promise<ToolResult> {
@@ -98,7 +100,7 @@ async function addSearch(
       data: { ...newSignal(randomUUID()), source },
     });
     await prisma.signalGrade.create({
-      data: { productId, queryId: query.id, signalId, organizationId },
+      data: { campaignId: productId, productId, queryId: query.id, signalId, organizationId },
     });
   }
 }
@@ -113,8 +115,30 @@ async function addSignal(
     data: { ...newSignal(randomUUID(), { text }), source: "x" },
   });
   await prisma.signalGrade.create({
-    data: { ...grade, leadId, productId, signalId, organizationId },
+    data: { ...grade, leadId, campaignId: productId, productId, signalId, organizationId },
   });
+}
+
+async function seedLeadGradedTwice(product: Subscriber) {
+  const second = await addCampaign(product);
+  const lead = await seedLead(second, {
+    grade: { kind: "complaining", whyNow: "Books by phone." },
+    lead: READY,
+  });
+  await prisma.signalGrade.create({
+    data: {
+      campaignId: product.campaignId,
+      kind: "describing",
+      leadId: lead.id,
+      organizationId: lead.organizationId,
+      productId: lead.productId,
+      score: 95,
+      signalId: String(lead.topSignalId),
+      whyNow: "Compares invoice tools.",
+    },
+  });
+
+  return lead;
 }
 
 beforeEach(resetEngine);
@@ -197,6 +221,15 @@ describe("list_leads on D1 (integration)", () => {
     });
   });
 
+  it("gives the reason of the lead's campaign for a post that another campaign graded too", async () => {
+    const product = await seedSubscriber("acme");
+    const lead = await seedLeadGradedTwice(product);
+
+    await expect(listLeads(product)).resolves.toMatchObject({
+      leads: [{ lead_id: lead.id, signal: { kind: "complaining" }, why_now: "Books by phone." }],
+    });
+  });
+
   it("shows only new leads with days, and the rest of the list with skip", async () => {
     const product = await seedSubscriber("acme");
     const old = await seedLead(product, {
@@ -234,12 +267,14 @@ describe("list_leads on D1 (integration)", () => {
   it("says what to do without a product, while leads are prepared and when nothing is new", async () => {
     const product = await seedReadySubscriber("acme");
     const quiet = await seedReadySubscriber("quiet");
+    await subscribeProduct(phraseQuery(quiet, "late invoices"));
+    await prisma.productQuery.updateMany({ data: { droppedAt: new Date() } });
     const { id: organizationId } = await prisma.organization.create({
       data: { name: "Bare", slug: `engine-test-bare-${randomUUID()}` },
     });
     await seedLead(product);
 
-    await expect(listLeads({ id: "none", organizationId })).resolves.toEqual({
+    await expect(listLeads({ ...product, id: "none", organizationId })).resolves.toEqual({
       status: "no_product",
       next_step: expect.stringContaining("set_product"),
     });
@@ -439,7 +474,7 @@ describe("list_leads on D1 (integration)", () => {
     await expect(listLeads(setUp)).resolves.toEqual(stillReading);
     await expect(listLeads(setUp, { product_id: setUp.id })).resolves.toEqual(stillReading);
 
-    await prisma.product.update({ where: { id: setUp.id }, data: { updatedAt: minutesAgo(10) } });
+    await changeProduct(setUp.id, { updatedAt: minutesAgo(10) });
     await expect(listLeads(setUp)).resolves.toMatchObject({
       status: "no_leads",
       next_step: expect.stringMatching(/taking longer than it should/u),
@@ -789,6 +824,18 @@ describe("get_lead on D1 (integration)", () => {
       ],
       next_step: expect.stringContaining("record_outcomes"),
     });
+  });
+
+  it("gives a post that two campaigns graded once, with the reason of the lead's campaign", async () => {
+    const product = await seedSubscriber("acme");
+    const { id } = await seedLeadGradedTwice(product);
+
+    const answer = await getLead(product, id);
+
+    expect(answer).toMatchObject({ why_now: "Books by phone." });
+    expect(answer.signals).toEqual([
+      expect.objectContaining({ kind: "complaining", score: 80, why_now: "Books by phone." }),
+    ]);
   });
 
   it.each([

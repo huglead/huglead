@@ -1,13 +1,15 @@
 import {
   MessageChannel,
   repositories,
+  type CampaignProduct,
   type LeadWithContext,
   type MessageTemplate,
   type Product,
   type SignalGradeWithSignal,
 } from "@huglead/db";
+import { findCampaignProduct } from "../campaign-product.js";
 import { emailAtOf } from "../enrichment/email-company.js";
-import { shownCompaniesOf } from "../lead-facts.js";
+import { shownCompaniesOf, topGradeOf } from "../lead-facts.js";
 import { leadChannels, type LeadChannel } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isEditedTemplate } from "./edited-template.js";
@@ -22,7 +24,7 @@ export interface LeadDraft {
   grade: SignalGradeWithSignal | undefined;
   isEmailElsewhere: boolean;
   lead: LeadWithContext;
-  product: Product;
+  product: CampaignProduct;
   tasks: MessageTask[];
   templates: MessageTemplate[];
 }
@@ -75,7 +77,7 @@ async function hasEmailElsewhere(lead: LeadWithContext): Promise<boolean> {
 
 export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
-    repositories.product.findById(lead.productId),
+    findCampaignProduct(lead.productId, lead.campaignId),
     repositories.messageTemplate.listByProductId(lead.productId),
     repositories.signalGrade.listByLeadIds([lead.id]),
   ]);
@@ -85,7 +87,7 @@ export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | n
     return null;
   }
 
-  const grade = grades.find(({ signalId }) => signalId === lead.topSignalId);
+  const grade = topGradeOf(lead, grades);
   const isEmailElsewhere = await hasEmailElsewhere(lead);
 
   return { grade, isEmailElsewhere, lead, product, tasks, templates };

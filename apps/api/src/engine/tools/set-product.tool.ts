@@ -1,16 +1,23 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, isOnboarding, type Product, repositories } from "@huglead/db";
 import { launchStage, productLimits, routes } from "@huglead/shared/constants";
 import * as z from "zod";
 import { env } from "../../env.js";
+import {
+  type CampaignProductUpdate,
+  findCampaignProduct,
+  findFirstCampaignProduct,
+  listCampaignProducts,
+  unwrittenCustomer,
+  updateCampaignProduct,
+} from "../campaign-product.js";
 import { needsDescription } from "../profile/build-stalled.js";
-import { productAnswer } from "../profile/organization-product.js";
+import { describeProduct } from "../profile/organization-product.js";
 import { publicWebsite, type WebsiteRefusal } from "../profile/public-website.js";
 import { startBuild } from "../profile/start-build.js";
 import { isAtWebsite, organizationWebsite, type OrganizationWebsite } from "../profile/website.js";
 import { defineTool, ToolError } from "./define-tool.js";
 
 const SET_TRIES = 10;
-const UNWRITTEN_PROFILE = { offer: "", icp: "", voice: "", painPoints: [] };
 
 interface WantedProduct {
   description: string | undefined;
@@ -59,7 +66,7 @@ async function websiteOf(
 async function createProduct(
   { description, organizationId }: WantedProduct,
   { name, productId: id, url }: OrganizationWebsite,
-): Promise<Product | null> {
+): Promise<CampaignProduct | null> {
   const isCreated = await repositories.product.createIfOrganizationHasNone({
     id,
     organizationId,
@@ -68,7 +75,7 @@ async function createProduct(
     description,
   });
 
-  return isCreated ? repositories.product.findById(id) : null;
+  return isCreated ? findCampaignProduct(id) : null;
 }
 
 function refuseAnother({ name }: Product): ToolError {
@@ -78,18 +85,21 @@ function refuseAnother({ name }: Product): ToolError {
   );
 }
 
-function unwrittenProfile(
-  current: Product,
+async function unwrittenProfile(
+  current: CampaignProduct,
   description: string | undefined,
-): Partial<typeof UNWRITTEN_PROFILE> {
+): Promise<CampaignProductUpdate> {
   const isRewritten = current.status === "building" && description !== undefined;
-  return isRewritten && !isOnboarding(current) ? UNWRITTEN_PROFILE : {};
+
+  return isRewritten && !isOnboarding(current)
+    ? { ...(await unwrittenCustomer(current)), voice: "", painPoints: [] }
+    : {};
 }
 
 async function markBuilding(
   wanted: WantedProduct,
-  current: Product | null,
-): Promise<Product | null> {
+  current: CampaignProduct | null,
+): Promise<CampaignProduct | null> {
   const { description, site } = wanted;
 
   if (site === null) {
@@ -97,7 +107,7 @@ async function markBuilding(
       throw new ToolError("invalid_input", WEBSITE_NEEDED);
     }
 
-    return repositories.product.updateIfUnchanged(current, { status: "building", description });
+    return updateCampaignProduct(current, { status: "building", description });
   }
 
   if (current === null) {
@@ -105,15 +115,15 @@ async function markBuilding(
   }
 
   if (isAtWebsite(current, site)) {
-    return repositories.product.updateIfUnchanged(current, {
+    return updateCampaignProduct(current, {
       status: "building",
       description,
-      ...unwrittenProfile(current, description),
+      ...(await unwrittenProfile(current, description)),
     });
   }
 
   if (current.url === null && needsDescription(current)) {
-    return repositories.product.updateIfUnchanged(current, {
+    return updateCampaignProduct(current, {
       status: "building",
       description,
       url: site.url,
@@ -123,11 +133,11 @@ async function markBuilding(
   throw refuseAnother(current);
 }
 
-async function setProduct(wanted: WantedProduct): Promise<Product> {
+async function setProduct(wanted: WantedProduct): Promise<CampaignProduct> {
   const { site, organizationId } = wanted;
 
   for (let attempt = 0; attempt < SET_TRIES; attempt += 1) {
-    const current = await repositories.product.findByOrganizationId(organizationId);
+    const current = await findFirstCampaignProduct(organizationId);
     const isWanted =
       current !== null &&
       (site === null ? current.url === null : isAtWebsite(current, site)) &&
@@ -188,6 +198,9 @@ export const setProductTool = defineTool({
     const site =
       website === undefined ? null : await websiteOf(organizationId, website, description);
 
-    return productAnswer(await setProduct({ description, site, organizationId }));
+    const product = await setProduct({ description, site, organizationId });
+    const campaigns = await listCampaignProducts(product.id);
+
+    return describeProduct({ campaigns, isOpen: campaigns.length > 1, product });
   },
 });

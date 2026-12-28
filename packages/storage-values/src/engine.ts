@@ -36,6 +36,10 @@ export const ProductStatusSchema = z.enum(["building", "needs_description", "rea
 export type ProductStatus = z.infer<typeof ProductStatusSchema>;
 export const ProductStatus = ProductStatusSchema.enum;
 
+export const CampaignStatusSchema = z.enum(["active", "paused"]);
+export type CampaignStatus = z.infer<typeof CampaignStatusSchema>;
+export const CampaignStatus = CampaignStatusSchema.enum;
+
 export const ProductQueryOriginSchema = z.enum(["planned", "keyword", "competitor", "own"]);
 export type ProductQueryOrigin = z.infer<typeof ProductQueryOriginSchema>;
 export const ProductQueryOrigin = ProductQueryOriginSchema.enum;
@@ -104,6 +108,7 @@ export const SignalQuerySpecSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("people"),
     productId: z.string().min(1),
+    campaignId: z.string().min(1).optional(),
     event: BuyingEventSchema.extract(["job_change", "decision_maker"]),
     titles: z.array(z.string().min(1)),
     industries: z.array(z.string().min(1)),
@@ -113,6 +118,7 @@ export const SignalQuerySpecSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("jobs"),
     productId: z.string().min(1),
+    campaignId: z.string().min(1).optional(),
     search: z.string().min(1),
     location: z.string().min(1).nullable(),
   }),

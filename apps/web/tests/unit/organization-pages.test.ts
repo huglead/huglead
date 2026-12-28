@@ -26,6 +26,7 @@ const PROSPECTING: Group = [
     "Social accounts",
     "Goals",
     "Messages",
+    "Campaigns",
     "Targeting",
     "Signals",
     "Keywords",
@@ -88,6 +89,7 @@ describe("openPageGroups", () => {
 
     expect(hrefs).toEqual({
       Billing: "/acme/settings/billing",
+      Campaigns: "/acme/settings/campaigns",
       Competitors: "/acme/settings/competitors",
       "Company profile": "/acme/settings/profile",
       Connect: "/acme/connect",

@@ -1,4 +1,4 @@
-import type { ProductDto } from "@huglead/shared/dtos";
+import { CampaignResponseSchema, type CampaignDto, type ProductDto } from "@huglead/shared/dtos";
 
 const EMPTY_PRODUCT: ProductDto = {
   id: "4d9f6a0e-7c1b-4b59-9a3f-2f6f0f1f7a11",
@@ -42,4 +42,14 @@ const EMPTY_PRODUCT: ProductDto = {
 
 export function productFixture(product: Partial<ProductDto> = {}): ProductDto {
   return { ...EMPTY_PRODUCT, ...product };
+}
+
+export function campaignOf(product: ProductDto, campaign: Partial<CampaignDto> = {}): CampaignDto {
+  return CampaignResponseSchema.shape.data.parse({
+    ...product,
+    isPausedByLimit: false,
+    leadCount: 0,
+    state: product.status === "paused" ? "paused" : "active",
+    ...campaign,
+  });
 }

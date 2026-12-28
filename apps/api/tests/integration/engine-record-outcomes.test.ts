@@ -20,6 +20,7 @@ import {
 } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const FORWARD: readonly LeadStatus[] = ["contacted", "replied", "meeting", "won"];
 const MESSAGES = { reply: written("Our reply"), direct: written("Our direct message") };
@@ -27,7 +28,7 @@ const READY = { status: "ready", channel: "reply", messages: MESSAGES } as const
 const ZERO_WIDTH_SPACE = "\u200B";
 
 async function record({ organizationId }: Subscriber, ...outcomes: object[]): Promise<ToolResult> {
-  return recordOutcomesTool.call({ organizationId, role: "owner", userId: "user-1" }, { outcomes });
+  return recordOutcomesTool.call(toolCaller(organizationId), { outcomes });
 }
 
 async function eventsOf(leadId: string) {

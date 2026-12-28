@@ -302,7 +302,7 @@ describe("SignalRepository on D1", () => {
   });
 
   it("deletes the oldest signals that led nowhere with what hangs on them, and counts only signals", async () => {
-    const owner = { productId: "p_1", organizationId: "t_1" };
+    const owner = { campaignId: "p_1", productId: "p_1", organizationId: "t_1" };
     const storedAt = (day: number) => new Date(Date.UTC(2026, 4, day));
     await seedOrganization(d1.client, "t_1");
     await seedProduct(d1.client, "p_1", "t_1");

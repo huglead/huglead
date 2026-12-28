@@ -2,6 +2,7 @@ model ProductQuery {
   id             String             @id @default(uuid())
   organizationId String
   productId      String
+  campaignId     String?
   queryId        String
   origin         ProductQueryOrigin @default(planned)
   gradedCount    Int                @default(0)
@@ -13,10 +14,11 @@ model ProductQuery {
   updatedAt      DateTime           @updatedAt
 
   product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  campaign     Campaign?    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   query        SignalQuery  @relation(fields: [queryId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@unique([productId, queryId])
+  @@unique([campaignId, queryId])
   @@index([queryId])
   @@index([organizationId])
   @@map("product_query")

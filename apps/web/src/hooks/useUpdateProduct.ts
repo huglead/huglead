@@ -5,22 +5,16 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, unwrapJson } from "../lib/api-response";
+import { saveFromLatest, type ChangesFrom } from "../lib/save-from-latest";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { organizationProductQuery } from "./useOrganizationProduct";
 import { useSessionUser } from "./useSessionUser";
 
 const FAILED_TEXT = "Couldn't save your changes. Please try again.";
-const MOST_TRIES = 4;
-
-type ChangesFrom = (latest: ProductDto) => UpdateProductBody | null;
 
 interface UpdateProductVars {
-  changes: ChangesFrom | UpdateProductBody;
+  changes: ChangesFrom<ProductDto, UpdateProductBody> | UpdateProductBody;
   organizationId: string;
-}
-
-function isOutdated(err: unknown): boolean {
-  return err instanceof ApiError && err.status === httpStatus.PRECONDITION_FAILED;
 }
 
 export function useUpdateProduct() {
@@ -63,33 +57,14 @@ export function useUpdateProduct() {
     return body.data;
   };
 
-  const sendFromLatest = async (
-    organizationId: string,
-    changes: ChangesFrom,
-    triesLeft = MOST_TRIES,
-  ): Promise<ProductDto> => {
-    const latest = await readLatest(organizationId);
-    const merged = changes(latest);
-
-    if (merged === null) {
-      return latest;
-    }
-
-    try {
-      return await send(organizationId, merged, latest.version);
-    } catch (err) {
-      if (triesLeft > 1 && isOutdated(err)) {
-        return sendFromLatest(organizationId, changes, triesLeft - 1);
-      }
-
-      throw err;
-    }
-  };
-
   return useMutation<ProductDto, Error, UpdateProductVars>({
     mutationFn: async ({ changes, organizationId }) =>
       typeof changes === "function"
-        ? sendFromLatest(organizationId, changes)
+        ? saveFromLatest({
+            changesFrom: changes,
+            readLatest: () => readLatest(organizationId),
+            send: (json, version) => send(organizationId, json, version),
+          })
         : send(organizationId, changes),
     onSuccess: async (product, { organizationId }) => {
       const queryKey = queryKeys.organizationProduct(organizationId);

@@ -1,7 +1,8 @@
 "use client";
 
+import { routes } from "@huglead/shared/constants";
 import { InfoHint } from "@huglead/ui";
-import { ProductSettingsPage } from "../product/ProductSettingsPage";
+import { CampaignSettingsPage } from "../campaigns/CampaignSettingsPage";
 import { TargetingPageForm } from "./TargetingPageForm";
 import { TargetingSkeleton } from "./TargetingSkeleton";
 
@@ -15,12 +16,14 @@ const TARGETING_INFO = (
 
 export function TargetingPage() {
   return (
-    <ProductSettingsPage
+    <CampaignSettingsPage
+      route={routes.organizationTargeting}
+      shows="targets"
       skeleton={<TargetingSkeleton />}
       title="Targeting"
       titleInfo={TARGETING_INFO}
     >
       {(section) => <TargetingPageForm {...section} />}
-    </ProductSettingsPage>
+    </CampaignSettingsPage>
   );
 }

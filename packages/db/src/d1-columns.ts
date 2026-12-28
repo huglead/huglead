@@ -27,6 +27,22 @@ export function decodeStringList(column: string, value: unknown): string[] {
   return decodeJsonColumn(column, StringListSchema, value);
 }
 
+export function decodeSentLists<TColumn extends string>(
+  columns: readonly TColumn[],
+  data: Partial<Record<TColumn, unknown>>,
+  decode: (column: TColumn, value: unknown) => string[],
+): Partial<Record<TColumn, string[]>> {
+  const lists: Partial<Record<TColumn, string[]>> = {};
+
+  for (const column of columns) {
+    if (data[column] !== undefined) {
+      lists[column] = decode(column, data[column]);
+    }
+  }
+
+  return lists;
+}
+
 export const D1_MAX_BOUND_PARAMETERS = 100;
 const PARAMETER_BUDGET = 80;
 

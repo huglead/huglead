@@ -7,10 +7,11 @@ import type { AppEnv } from "../lib/factory.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { productDraftService } from "../services/index.js";
 import {
+  CampaignQuerySchema,
   invalidRequestResponse,
   organizationAdminOnlyResponse,
+  organizationCampaignNotFoundResponse,
   OrganizationIdParamsSchema,
-  organizationNotFoundResponse,
   organizationRestrictedResponse,
   withLoggedRefusal,
 } from "./organization-route-common.js";
@@ -20,7 +21,7 @@ export const organizationProductTargetingDraftRoute = createRoute({
   method: "post",
   path: "/api/organizations/{organizationId}/product/targeting-draft",
   middleware: [userLimiter(time.ONE_MINUTE, 10)],
-  request: { params: OrganizationIdParamsSchema },
+  request: { params: OrganizationIdParamsSchema, query: CampaignQuerySchema },
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: TargetingDraftResponseSchema } },
@@ -30,7 +31,7 @@ export const organizationProductTargetingDraftRoute = createRoute({
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationRestrictedResponse,
     [httpStatus.FORBIDDEN]: organizationAdminOnlyResponse,
-    [httpStatus.NOT_FOUND]: organizationNotFoundResponse,
+    [httpStatus.NOT_FOUND]: organizationCampaignNotFoundResponse,
   },
 });
 
@@ -39,7 +40,8 @@ export const organizationProductTargetingDraftHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
-  const request = await requireSetupRequest(c, organizationId);
+  const { campaign: campaignId } = c.req.valid("query");
+  const request = { ...(await requireSetupRequest(c, organizationId)), campaignId };
   const data = withLoggedRefusal(await keepAlive(productDraftService.writeTargets(request)));
 
   return c.json({ success: true, data }, httpStatus.OK);

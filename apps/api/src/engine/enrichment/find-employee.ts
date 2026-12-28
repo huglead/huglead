@@ -1,4 +1,5 @@
 import { type LeadWithContext, repositories } from "@huglead/db";
+import { findCampaignProduct } from "../campaign-product.js";
 import { textTerms } from "../fingerprint.js";
 import { profileHash, removedProfilesOf } from "../person.js";
 import type { RecordUsage } from "../usage.js";
@@ -6,7 +7,7 @@ import { seatOf } from "./current-job.js";
 import { type EmployeeResult, searchEmployees } from "./people.js";
 
 export type Reachable<T> = T & { profileUrl: string };
-type LeadToFill = Pick<LeadWithContext, "contactRejected" | "productId">;
+type LeadToFill = Pick<LeadWithContext, "campaignId" | "contactRejected" | "productId">;
 
 const LINKEDIN_PROFILE = "https://linkedin.com/in/";
 const MIN_WORD_LENGTH = 4;
@@ -58,10 +59,10 @@ async function listReachable<T extends EmployeeResult>(
 
 export async function rankReachable<T extends EmployeeResult>(
   employees: readonly T[],
-  { contactRejected, productId }: LeadToFill,
+  { campaignId, contactRejected, productId }: LeadToFill,
 ): Promise<Array<Reachable<T>>> {
   const reachable = await listReachable(employees, contactRejected);
-  const product = await repositories.product.findById(productId);
+  const product = await findCampaignProduct(productId, campaignId);
 
   return product === null ? [] : rankEmployees(reachable, product.icp);
 }

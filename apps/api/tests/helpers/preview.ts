@@ -1,8 +1,8 @@
-import { type Prisma, prisma, type Product, repositories } from "@huglead/db";
-import assert from "node:assert/strict";
+import { type CampaignProduct, type Prisma, prisma } from "@huglead/db";
 import { randomUUID } from "node:crypto";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import type { PreviewStart } from "../../src/services/preview.service.js";
+import { createProduct } from "./campaign-product.js";
 
 const { searchMs, windowMs } = previewConstants;
 
@@ -21,32 +21,25 @@ export const previewTimes = {
 export async function seedProductOf(
   organizationId: string,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
-  const { id } = await prisma.product.create({
-    data: {
-      organizationId,
-      url: `https://${randomUUID()}.example`,
-      name: "Acme",
-      offer: "Reminds late payers",
-      icp: "Owners of small design studios",
-      status: "ready",
-      competitors: [],
-      painPoints: [],
-      exclusions: [],
-      ...data,
-    },
+): Promise<CampaignProduct> {
+  return createProduct({
+    organizationId,
+    url: `https://${randomUUID()}.example`,
+    name: "Acme",
+    offer: "Reminds late payers",
+    icp: "Owners of small design studios",
+    status: "ready",
+    competitors: [],
+    painPoints: [],
+    exclusions: [],
+    ...data,
   });
-
-  const product = await repositories.product.findById(id);
-  assert.ok(product !== null);
-
-  return product;
 }
 
 export async function seedUnpaid(
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
   organization: Partial<Prisma.OrganizationUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   const slug = `${ORGANIZATION_SLUG_PREFIX}${randomUUID()}`;
   const { id } = await prisma.organization.create({
     data: { name: "Unpaid", slug, ...organization },
@@ -86,7 +79,7 @@ export async function setCreator(organizationId: string, userId: string): Promis
 export async function seedOwned(
   { id: userId }: Pick<PreviewStart["user"], "id">,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+): Promise<CampaignProduct> {
   return seedUnpaid(data, { members: { create: { userId, role: "owner" } } });
 }
 

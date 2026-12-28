@@ -1,13 +1,15 @@
 import {
+  type Campaign,
+  type CampaignProduct,
   type Company,
+  type LeadGrade,
   LeadStatus,
   type LeadWithContext,
-  type Product,
   type ProductQueryWithQuery,
   repositories,
-  type SignalGradeWithSignal,
 } from "@huglead/db";
 import { isPlanningPreview, type LeadPreviewDto, type PreviewLeadDto } from "@huglead/shared/dtos";
+import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { engineConstants } from "../engine/constants.js";
 import { companiesOf, knownCompanyOf, namedEmployerOf } from "../engine/enrichment/company.js";
 import { hasProfileToFind } from "../engine/enrichment/lead-profile.js";
@@ -29,19 +31,19 @@ import { OrganizationAccessRestrictedError } from "./organization-plan.service.j
 
 interface PreviewLead extends PreviewLeadProgress {
   company: Company | undefined;
-  grades: readonly SignalGradeWithSignal[];
+  grades: readonly LeadGrade[];
   isMismatch: boolean;
   lead: LeadWithContext;
 }
 
-async function firstLeadsOf({ id: productId }: Product): Promise<LeadWithContext[]> {
+async function firstLeadsOf({ id: productId }: CampaignProduct): Promise<LeadWithContext[]> {
   return repositories.lead.listFirstFound({ limit: previewConstants.leadGoal, productId });
 }
 
 function areDetailsKnown(
   lead: LeadWithContext,
   company: Company | undefined,
-  product: Product,
+  product: CampaignProduct,
 ): boolean {
   if (lead.lookupEndedAt !== null) {
     return true;
@@ -60,16 +62,13 @@ function isPhotoPending({ lead, listedAt }: PreviewLead, now: Date): boolean {
   return isBeingLookedUp({ isLookedUp, listedAt }, now);
 }
 
-function isReasonKnown(
-  { topSignal }: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
-): boolean {
+function isReasonKnown({ topSignal }: LeadWithContext, grades: readonly LeadGrade[]): boolean {
   return topSignal === null || grades.length > 0;
 }
 
 function toPreviewLead(
   { company, grades, lead }: Pick<PreviewLead, "company" | "grades" | "lead">,
-  product: Product,
+  product: CampaignProduct,
 ): Omit<PreviewLead, "listedAt"> {
   const isNew = lead.status === LeadStatus.new;
   const isMismatched = isNew && isMismatch({ company, person: lead.person }, product);
@@ -85,9 +84,12 @@ function toPreviewLead(
   };
 }
 
-function toPreviewLeadDto({ company, grades, lead }: PreviewLead): PreviewLeadDto {
+function toPreviewLeadDto(
+  { company, grades, lead }: PreviewLead,
+  campaign: Campaign,
+): PreviewLeadDto {
   return {
-    ...toLeadSummary(lead, grades, company),
+    ...toLeadSummary(lead, grades, [campaign], company),
     industry: cleanUntrustedField(company?.industry),
     location: cleanUntrustedField(lead.person?.location ?? company?.location ?? company?.country),
   };
@@ -109,25 +111,25 @@ function searchesOf(subscriptions: readonly ProductQueryWithQuery[], isPlanning:
 
 export class LeadPreviewService {
   public async find(organizationId: string): Promise<LeadPreviewDto | null> {
-    const product = await repositories.product.findByOrganizationId(organizationId);
+    const product = await findFirstCampaignProduct(organizationId);
 
     if (product === null || product.previewEndsAt === null) {
       return null;
     }
 
-    const { id: productId, previewEndsAt } = product;
+    const { campaignId, id: productId, previewEndsAt } = product;
     const [firstLeads, hidden, subscriptions, counts] = await Promise.all([
       firstLeadsOf(product),
       repositories.lead.listHidden(productId),
-      repositories.productQuery.listByProductId(productId),
-      repositories.signalGrade.countByProductId({
+      repositories.productQuery.listByCampaignId(campaignId),
+      repositories.signalGrade.countByCampaignId({
+        campaignId,
         minScore: engineConstants.leadScoreThreshold,
-        productId,
       }),
     ]);
     const now = new Date();
     const [grades, companies] = await Promise.all([
-      repositories.signalGrade.listByLeadIds(firstLeads.map(({ id }) => id)),
+      repositories.signalGrade.listShownByLeads(firstLeads),
       companiesOf(firstLeads),
     ]);
     const gradesOf = Map.groupBy(grades, ({ leadId }) => leadId);
@@ -153,7 +155,7 @@ export class LeadPreviewService {
       status,
       leads: leads
         .filter((lead) => !lead.isMismatch && !isBeingLookedUp(lead, now))
-        .map(toPreviewLeadDto),
+        .map((lead) => toPreviewLeadDto(lead, product.rows.campaign)),
       photosPending: leads.some((lead) => isPhotoPending(lead, now)),
       posts: { found: counts.found, read: counts.graded },
       retryAt:
@@ -163,7 +165,7 @@ export class LeadPreviewService {
   }
 
   public async assertInPreview(organizationId: string, leadId: string): Promise<void> {
-    const product = await repositories.product.findByOrganizationId(organizationId);
+    const product = await findFirstCampaignProduct(organizationId);
     const leads =
       product === null || product.previewEndsAt === null ? [] : await firstLeadsOf(product);
 

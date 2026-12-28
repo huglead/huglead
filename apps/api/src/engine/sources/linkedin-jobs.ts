@@ -161,6 +161,7 @@ export async function pollJobs(
   const read = await startEventRead(query, {
     ...engineConstants.jobSearch,
     calls: PAGES,
+    campaignId: spec.campaignId,
     events: OPENING_EVENTS,
     item: FIRST_PAGE,
     operation: ENDPOINT,

@@ -1,4 +1,4 @@
-import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
+import type { CampaignDto, OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { createElement, type ComponentType } from "react";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
@@ -9,11 +9,12 @@ type Answers = Parameters<typeof createProductApi>[1];
 
 interface SettingsPageOptions {
   answers?: Answers;
+  campaigns?: readonly CampaignDto[];
   organization?: Partial<OrganizationDto>;
   saveMs?: number;
 }
 
-const ORGANIZATION: OrganizationDto = {
+export const ORGANIZATION: OrganizationDto = {
   accessState: "normal",
   createdAt: "2026-01-01T00:00:00.000Z",
   id: ORGANIZATION_ID,
@@ -35,9 +36,14 @@ const FRAME: AppFrame = {
 export async function openSettingsPage(
   page: ComponentType,
   product: ProductDto,
-  { answers = {}, organization = {}, saveMs }: SettingsPageOptions = {},
+  { answers = {}, campaigns, organization = {}, saveMs }: SettingsPageOptions = {},
 ) {
-  const api = createProductApi(product, { "PATCH product": storeChanges, ...answers }, saveMs);
+  const api = createProductApi(
+    product,
+    { "PATCH campaign": storeChanges, "PATCH product": storeChanges, ...answers },
+    saveMs,
+    campaigns,
+  );
   const provided = createElement(ActiveOrganizationProvider, {
     children: createElement(page),
     organization: { ...ORGANIZATION, ...organization },

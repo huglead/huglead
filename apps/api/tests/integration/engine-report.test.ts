@@ -6,6 +6,7 @@ import type { ToolResult } from "../../src/engine/tools/define-tool.js";
 import { getReportTool } from "../../src/engine/tools/get-report.tool.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
 import { resetEngine, seedSubscriber, type Subscriber } from "../helpers/engine-source.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const NOTHING = {
   found: 0,
@@ -18,7 +19,7 @@ const NOTHING = {
 };
 
 async function getReport({ organizationId }: Subscriber, input: object = {}): Promise<ToolResult> {
-  return getReportTool.call({ organizationId, role: "owner", userId: "user-1" }, input);
+  return getReportTool.call(toolCaller(organizationId), input);
 }
 
 async function seedQuery(source: SignalSource, spec: object): Promise<string> {

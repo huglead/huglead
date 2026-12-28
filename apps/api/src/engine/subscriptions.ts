@@ -1,4 +1,9 @@
-import { type Product, type ProductQueryOrigin, repositories, type SignalQuery } from "@huglead/db";
+import {
+  type CampaignProduct,
+  type ProductQueryOrigin,
+  repositories,
+  type SignalQuery,
+} from "@huglead/db";
 import { engineConstants } from "./constants.js";
 import { dispatchQueries } from "./dispatcher.js";
 import {
@@ -13,7 +18,7 @@ import { signalSources, type SignalSources } from "./sources/registry.js";
 
 export interface SubscribeInput extends QueryDescription {
   origin?: ProductQueryOrigin;
-  product: Pick<Product, "id" | "organizationId">;
+  product: Pick<CampaignProduct, "campaignId" | "id" | "organizationId">;
 }
 
 type FoundQuery = Awaited<ReturnType<typeof repositories.signalQuery.createIfAbsent>>;
@@ -52,13 +57,17 @@ async function findOrCreateQuery(search: QueryDescription, nextRunAt: Date): Pro
     : repositories.signalQuery.createIfAbsent({ ...query, fingerprint: exactFingerprint(search) });
 }
 
-async function dropReplaced(search: QueryDescription, productId: string, now: Date): Promise<void> {
-  const live = liveOf(await repositories.productQuery.listByProductId(productId));
+async function dropReplaced(
+  search: QueryDescription,
+  campaignId: string,
+  now: Date,
+): Promise<void> {
+  const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
 
   await Promise.all(
     live
       .filter((subscription) => replacesSearch(search, subscription))
-      .map(({ queryId }) => repositories.productQuery.drop({ now, productId, queryId })),
+      .map(({ queryId }) => repositories.productQuery.drop({ campaignId, now, queryId })),
   );
 }
 
@@ -69,15 +78,16 @@ export async function subscribeProduct(
 ): Promise<Subscription> {
   const search: QueryDescription = { kind, source, spec };
   const { created, query: found } = await findOrCreateQuery(search, now);
-  const target = { now, productId: product.id, queryId: found.id };
+  const target = { campaignId: product.campaignId, now, queryId: found.id };
   const isCompetitor = watchedCompetitor({ query: search }) !== null;
 
   if (isCompetitor) {
-    await dropReplaced(search, product.id, now);
+    await dropReplaced(search, product.campaignId, now);
   }
 
   const subscribed = await repositories.productQuery.subscribe({
     ...target,
+    productId: product.id,
     origin: isCompetitor ? "competitor" : origin,
     organizationId: product.organizationId,
   });

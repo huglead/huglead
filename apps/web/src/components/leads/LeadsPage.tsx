@@ -7,7 +7,12 @@ import { useLeads } from "../../hooks/useLeads";
 import { useLeadsView } from "../../hooks/useLeadsView";
 import { useReturnFocus } from "../../hooks/useReturnFocus";
 import { useShownLeads } from "../../hooks/useShownLeads";
-import { clearedLeadFilters, countLeadFilters, hasLeads } from "../../lib/leads-view";
+import {
+  clearedLeadFilters,
+  countLeadFilters,
+  hasLeads,
+  hasSeveralCampaigns,
+} from "../../lib/leads-view";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../LoadErrorRetry";
 import { AppPage } from "../shell/AppPage";
@@ -32,7 +37,16 @@ function OpenLeads() {
   return (
     <AppPage
       title="Leads"
-      toolbar={hasToolbar ? <LeadToolbar onFilter={show} onSearch={search} view={view} /> : null}
+      toolbar={
+        hasToolbar ? (
+          <LeadToolbar
+            campaigns={list?.campaigns ?? []}
+            onFilter={show}
+            onSearch={search}
+            view={view}
+          />
+        ) : null
+      }
     >
       {list === undefined ? (
         isError ? (
@@ -76,6 +90,7 @@ function OpenLeads() {
             onPickStatus={onPickStatus}
             onStep={stepLead}
             organizationId={id}
+            showsCampaign={list !== undefined && hasSeveralCampaigns(list)}
             summary={shown.find((lead) => lead.id === view.leadId)}
           />
         )}

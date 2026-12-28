@@ -4,6 +4,7 @@ import {
   canSuggestKeywords,
   keywordIdeasOutcome,
   openSuggestions,
+  withSuggestions,
   type KeywordIdeasOutcome,
 } from "../../src/lib/keyword-ideas";
 import { productFixture } from "../support/product-fixture";
@@ -21,6 +22,15 @@ describe("keywordIdeasOutcome", () => {
     [undefined, "failed"],
   ])("reads the answer %j", (answer, outcome) => {
     expect(keywordIdeasOutcome(answer)).toBe(outcome);
+  });
+});
+
+describe("withSuggestions", () => {
+  it("takes over a longer list, and keeps the one it has when the other is older", () => {
+    const longer = ["Cafe logo", "shop sign", "menu design"];
+
+    expect(withSuggestions(PRODUCT, longer)).toEqual({ ...PRODUCT, keywordSuggestions: longer });
+    expect(withSuggestions(PRODUCT, ["Cafe logo"])).toBe(PRODUCT);
   });
 });
 

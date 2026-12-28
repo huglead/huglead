@@ -9,6 +9,7 @@ import { releaseOverdueGrades, storeSignals } from "../../src/engine/signals.js"
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { BRAND_URL, vendorFailure } from "../helpers/engine-profile.js";
@@ -76,7 +77,7 @@ async function storedGrades() {
 
 async function storedSubscription() {
   return prisma.productQuery.findUniqueOrThrow({
-    where: { productId_queryId: { productId: product.id, queryId: query.id } },
+    where: { campaignId_queryId: { campaignId: product.campaignId, queryId: query.id } },
   });
 }
 
@@ -124,6 +125,7 @@ async function seedLeads(
     await prisma.lead.create({
       data: {
         organizationId: product.organizationId,
+        campaignId: product.id,
         productId: product.id,
         personKey: id,
         topSignalId: signal.id,
@@ -143,7 +145,7 @@ beforeEach(async () => {
   installFetchRoutes();
   await resetEngine();
   product = await seedSubscriber("grading");
-  await prisma.product.update({ where: { id: product.id }, data: PROFILE });
+  await changeProduct(product.id, PROFILE);
   ({ query } = await subscribeProduct(phraseQuery(product, "lost notes"), NOW));
 });
 
@@ -383,7 +385,12 @@ describe("grading signals on D1 (integration)", () => {
     await prisma.product.update({ where: { id: product.id }, data: { status: "paused" } });
 
     await deliverGradeJobs();
-    await enqueue({ type: "signals.grade", productId: "gone", signalIds: ["signal-1"] });
+    await enqueue({
+      type: "signals.grade",
+      productId: "gone",
+      campaignId: "gone",
+      signalIds: ["signal-1"],
+    });
     await deliverGradeJobs();
 
     expect([...outcomes.values()]).toEqual(["acknowledged", "acknowledged"]);

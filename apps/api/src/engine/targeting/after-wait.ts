@@ -1,5 +1,6 @@
-import { isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignIds, type CampaignProduct, isOnboarding, type Product } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { findCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -14,8 +15,8 @@ type WaitingMessage = EngineMessageOf<
 const { longestHoldMs, longestWaitMs, quietMs, resumeAfterMs } = engineConstants.targetingChanges;
 const ROUND_PAUSE_MS = profileConstants.roundPauseSeconds * time.ONE_SECOND;
 
-export async function openWaitOf(product: Product): Promise<string | null> {
-  return isOnboarding(product) ? null : targetingSessionStart(product.id);
+export async function openWaitOf(product: CampaignProduct): Promise<string | null> {
+  return isOnboarding(product) ? null : targetingSessionStart(product.campaignId);
 }
 
 function msUntilGraded({ updatedAt }: Product): number {
@@ -30,10 +31,10 @@ function msToHold(product: Product, startedAt: string | null, { type }: WaitingM
 }
 
 export async function findProductAfterWait(
-  productId: string,
+  { campaignId, productId }: CampaignIds,
   message: WaitingMessage,
-): Promise<Product | "waiting" | null> {
-  const product = await repositories.product.findById(productId);
+): Promise<CampaignProduct | "waiting" | null> {
+  const product = await findCampaignProduct(productId, campaignId);
   const startedAt = product === null ? null : await openWaitOf(product);
   const { waitedFor = startedAt } = message;
 

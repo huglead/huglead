@@ -45,6 +45,8 @@ const TOOL_NAMES = [
   "update_product",
   "confirm_setup",
   "update_tracking",
+  "create_campaign",
+  "update_campaign",
   "list_leads",
   "get_lead",
   "get_templates",
@@ -54,6 +56,7 @@ const TOOL_NAMES = [
   "get_playbook",
 ] as const satisfies readonly ToolName[];
 
+const NAMING_A_CAMPAIGN: readonly ToolName[] = ["update_campaign"];
 const NAMING_A_LEAD: readonly ToolName[] = ["get_lead", "record_outcomes"];
 const NAMING_A_PRODUCT: readonly ToolName[] = [
   "get_product",
@@ -69,8 +72,9 @@ const NAMING_NOTHING: readonly ToolName[] = [
   "manage_billing",
   "set_product",
   "confirm_setup",
+  "create_campaign",
 ];
-const NAMING_AN_ID = [...NAMING_A_PRODUCT, ...NAMING_A_LEAD];
+const NAMING_AN_ID = [...NAMING_A_PRODUCT, ...NAMING_A_CAMPAIGN, ...NAMING_A_LEAD];
 const NOT_FOUND: CallToolResult = { content: [{ type: "text", text: "not found" }], isError: true };
 
 const AnswerSchema = z.looseObject({ next_step: z.string().min(1) });
@@ -174,6 +178,8 @@ function expectedAnswer(name: ToolName, workspace: OwnedWorkspace): Record<strin
     },
     confirm_setup: { status: "finished" },
     update_tracking: { product_id: id, skipped: [], watching: { phrases: [], competitors: [] } },
+    create_campaign: { status: "active", name: "Dental clinics", suggested: false },
+    update_campaign: { status: "active", campaign_id: id },
     list_leads: {
       status: "found",
       leads: [expect.objectContaining({ lead_id: leadId, product_id: id })],
@@ -248,7 +254,7 @@ describe("a person with two organizations, at every tool (integration)", () => {
     }
   });
 
-  it("finds the organization by the product or lead that is named", async () => {
+  it("finds the organization by the product, campaign or lead that is named", async () => {
     for (const workspace of [acme, ledgerly]) {
       for (const name of NAMING_AN_ID) {
         expect([name, await answer(name, toolInputs(workspace)[name])]).toMatchObject([
@@ -259,7 +265,7 @@ describe("a person with two organizations, at every tool (integration)", () => {
     }
   });
 
-  it("finds nothing for a product or lead that does not exist", async () => {
+  it("finds nothing for a product, campaign or lead that does not exist", async () => {
     const product = { ...acme.product, id: randomUUID() };
     const inputs = toolInputs({ ...acme, leadId: randomUUID(), product });
 

@@ -1,6 +1,9 @@
 import {
+  type Campaign,
+  CampaignStatus,
   type Company,
   foundLeadStatuses,
+  type LeadGrade,
   type LeadMatchInput,
   type LeadStatus,
   LeadStatus as leadStatuses,
@@ -10,13 +13,13 @@ import {
   type Product,
   repositories,
   type Signal,
-  type SignalGradeWithSignal,
   type SignalSource,
 } from "@huglead/db";
 import { aiScoreBands, errors, httpStatus, leadSearch } from "@huglead/shared/constants";
 import type {
   AiScoreLevel,
   LeadActivity,
+  LeadCampaignDto,
   LeadDetailsDto,
   LeadHeadDto,
   LeadListDto,
@@ -77,6 +80,7 @@ export interface DecidableLead {
 }
 
 interface LeadListInput {
+  campaignIds: readonly string[];
   direction: SortDirection;
   organizationId: string;
   page: number;
@@ -87,7 +91,11 @@ interface LeadListInput {
   statuses: readonly LeadStatus[];
 }
 
-function activityOf(product: Product | null, searching: boolean): LeadActivity {
+function activityOf(
+  product: Product | null,
+  campaigns: readonly Campaign[],
+  searching: boolean,
+): LeadActivity {
   if (product === null) {
     return "not_described";
   }
@@ -96,24 +104,41 @@ function activityOf(product: Product | null, searching: boolean): LeadActivity {
     return "needs_description";
   }
 
-  if (product.status === "paused") {
-    return "paused";
-  }
-
   if (product.status === "building") {
     return "reading_website";
+  }
+
+  if (
+    product.status === "paused" ||
+    !campaigns.some(({ status }) => status === CampaignStatus.active)
+  ) {
+    return "paused";
   }
 
   return searching ? "searching" : "watching";
 }
 
+function toLeadCampaign({ id, name }: Campaign): LeadCampaignDto {
+  return { id, name };
+}
+
+function campaignOf(
+  { campaignId }: LeadWithContext,
+  campaigns: readonly Campaign[],
+): LeadCampaignDto {
+  const campaign = campaigns.find(({ id }) => id === campaignId);
+  return campaign === undefined ? { id: campaignId, name: "" } : toLeadCampaign(campaign);
+}
+
 function toLeadHead(
   lead: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
+  grades: readonly LeadGrade[],
+  campaigns: readonly Campaign[],
   company: Company | undefined,
 ): LeadHeadDto {
   return {
     id: lead.id,
+    campaign: campaignOf(lead, campaigns),
     status: lead.status,
     score: lead.topScore,
     foundAt: lead.createdAt.toISOString(),
@@ -131,14 +156,15 @@ function toLeadHead(
 
 export function toLeadSummary(
   lead: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
+  grades: readonly LeadGrade[],
+  campaigns: readonly Campaign[],
   company: Company | undefined,
   template: OwnTemplate | null = null,
 ): LeadSummaryDto {
   const { topSignal } = lead;
 
   return {
-    ...toLeadHead(lead, grades, company),
+    ...toLeadHead(lead, grades, campaigns, company),
     lacksMessage:
       lead.status === leadStatuses.ready &&
       template !== null &&
@@ -154,7 +180,7 @@ export function toLeadSummary(
   };
 }
 
-function toLeadSignal(signal: Signal, grade?: SignalGradeWithSignal): LeadSignalDto {
+function toLeadSignal(signal: Signal, grade?: LeadGrade): LeadSignalDto {
   const { id, kind, postedAt, source, url } = signal;
 
   return {
@@ -168,10 +194,7 @@ function toLeadSignal(signal: Signal, grade?: SignalGradeWithSignal): LeadSignal
   };
 }
 
-function signalsOf(
-  { topSignal }: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
-): LeadSignalDto[] {
+function signalsOf({ topSignal }: LeadWithContext, grades: readonly LeadGrade[]): LeadSignalDto[] {
   const signals = grades.map((grade) => toLeadSignal(grade.signal, grade));
 
   return signals.length === 0 && topSignal !== null
@@ -203,6 +226,7 @@ export function toLeadMessages(
 }
 
 interface LeadExtras {
+  campaigns: readonly Campaign[];
   contact: Pick<LeadDetailsDto, "contact" | "contactSearch">;
   draft: DueDraft;
   template: OwnTemplate | null;
@@ -218,16 +242,16 @@ async function contactOf(
 
 function toLeadDetails(
   lead: LeadWithContext,
-  grades: readonly SignalGradeWithSignal[],
+  grades: readonly LeadGrade[],
   company: Company | undefined,
-  { contact, draft: { state: draft, tasks }, template }: LeadExtras,
+  { campaigns, contact, draft: { state: draft, tasks }, template }: LeadExtras,
 ): LeadDetailsDto {
   const inUse = messagesInUse(lead, company, template);
   const messages = toLeadMessages(lead, inUse);
   const isBeingReplaced = draft === null || draft === "drafting";
 
   return {
-    ...toLeadHead(lead, grades, company),
+    ...toLeadHead(lead, grades, campaigns, company),
     companyDetails: companyDetailsOf(lead, company),
     companyLookup: companyLookupOf(company),
     ...contact,
@@ -259,12 +283,13 @@ function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
 
 export class LeadService {
   public async find(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    const [lead, product] = await Promise.all([
+    const [lead, product, campaigns] = await Promise.all([
       this.storedLead(organizationId, leadId),
       repositories.product.findByOrganizationId(organizationId),
+      repositories.campaign.listByOrganizationId(organizationId),
     ]);
     const [grades, companies, template, draft] = await Promise.all([
-      repositories.signalGrade.listByLeadIds([lead.id]),
+      repositories.signalGrade.listShownByLeads([lead]),
       shownCompaniesOf([lead]),
       ownTemplateOf(product),
       dueDraftOf(lead, product),
@@ -273,7 +298,7 @@ export class LeadService {
     const company = companies.get(lead.id);
     const contact = await contactOf(lead, company);
 
-    return toLeadDetails(lead, grades, company, { contact, draft, template });
+    return toLeadDetails(lead, grades, company, { campaigns, contact, draft, template });
   }
 
   public async open(
@@ -388,6 +413,7 @@ export class LeadService {
   }
 
   public async list({
+    campaignIds,
     direction,
     organizationId,
     page,
@@ -398,14 +424,17 @@ export class LeadService {
     statuses,
   }: LeadListInput): Promise<LeadListDto> {
     const match: LeadMatchInput = {
+      campaignIds,
       organizationId,
       scores: scores.map((level) => aiScoreBands[level]),
       search: searchable(cleanUntrustedText(search, leadSearch.MAX_LENGTH)) || null,
       sources,
     };
-    const isNarrowed = match.search !== null || scores.length > 0 || sources.length > 0;
-    const [product, counts, narrowed, searching] = await Promise.all([
+    const isNarrowed =
+      match.search !== null || [campaignIds, scores, sources].some(({ length }) => length > 0);
+    const [product, campaigns, counts, narrowed, searching] = await Promise.all([
       repositories.product.findByOrganizationId(organizationId),
+      repositories.campaign.listByOrganizationId(organizationId),
       repositories.lead.countByStatus(organizationId),
       isNarrowed ? repositories.lead.countMatching(match) : null,
       areFirstSearchesRunning(organizationId),
@@ -423,7 +452,7 @@ export class LeadService {
       statuses: shownStatuses,
     });
     const [grades, companies, template, setupIssue] = await Promise.all([
-      repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id)),
+      repositories.signalGrade.listShownByLeads(leads),
       shownCompaniesOf(leads),
       ownTemplateOf(product),
       product === null ? null : setupIssueOf(product),
@@ -431,12 +460,19 @@ export class LeadService {
     const gradesOf = Map.groupBy(grades, ({ leadId }) => leadId);
 
     return {
-      activity: activityOf(product, searching),
+      activity: activityOf(product, campaigns, searching),
+      campaigns: campaigns.map(toLeadCampaign),
       setupIssue,
       counts,
       matching,
       leads: leads.map((lead) =>
-        toLeadSummary(lead, gradesOf.get(lead.id) ?? [], companies.get(lead.id), template),
+        toLeadSummary(
+          lead,
+          gradesOf.get(lead.id) ?? [],
+          campaigns,
+          companies.get(lead.id),
+          template,
+        ),
       ),
       page: shownPage,
       pageSize: PAGE_SIZE,

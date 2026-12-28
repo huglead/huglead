@@ -78,9 +78,8 @@ async function redditUserOf(lead: LeadWithContext): Promise<RedditUser | null> {
   const username = handleOf(personKey);
   const handles = signals.flatMap(({ authorHandle }) => authorHandle ?? []);
   const posts = [...new Set(signals.map(({ text }) => text))];
-  const bios = [person?.headline, ...signals.map(({ authorHeadline }) => authorHeadline)].filter(
-    (bio) => bio != null,
-  );
+  const headlines = [person?.headline, ...signals.map(({ authorHeadline }) => authorHeadline)];
+  const bios = [...new Set(headlines.filter((bio) => bio != null))];
 
   const words = { bios, posts };
 

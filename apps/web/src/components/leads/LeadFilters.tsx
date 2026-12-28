@@ -2,6 +2,7 @@ import { ChevronDownIcon, FunnelIcon, GlobeAltIcon } from "@heroicons/react/24/o
 import {
   LeadStatusSchema,
   type AiScoreLevel,
+  type LeadListDto,
   type LeadStatus,
   type SignalSource,
 } from "@huglead/shared/dtos";
@@ -24,11 +25,19 @@ import {
   leadStatusLabels,
   sourceNames,
 } from "../../lib/lead-labels";
-import { clearedLeadFilters, countLeadFilters, type LeadsView } from "../../lib/leads-view";
+import {
+  clearedLeadFilters,
+  countLeadFilters,
+  hasSeveralCampaigns,
+  type LeadsView,
+} from "../../lib/leads-view";
 import { LeadFlames } from "./LeadFlames";
 
 interface LeadFiltersProps {
-  onChange: (change: Partial<Pick<LeadsView, "scores" | "sources" | "statuses">>) => void;
+  campaigns: LeadListDto["campaigns"];
+  onChange: (
+    change: Partial<Pick<LeadsView, "campaigns" | "scores" | "sources" | "statuses">>,
+  ) => void;
   view: LeadsView;
 }
 
@@ -81,7 +90,7 @@ const SOURCE_OPTIONS: readonly MultiSelectOption<SignalSource>[] = SOURCES.map(
   }),
 );
 
-export function LeadFilters({ onChange, view }: Readonly<LeadFiltersProps>) {
+export function LeadFilters({ campaigns, onChange, view }: Readonly<LeadFiltersProps>) {
   const { scores, sources, statuses } = view;
   const count = countLeadFilters(view);
 
@@ -130,6 +139,17 @@ export function LeadFilters({ onChange, view }: Readonly<LeadFiltersProps>) {
           values={sources}
         />
       </Field>
+      {hasSeveralCampaigns({ campaigns }) ? (
+        <Field>
+          <Label>Campaign</Label>
+          <MultiSelect
+            onValuesChange={(next) => onChange({ campaigns: next })}
+            options={campaigns.map(({ id, name }) => ({ label: name, value: id }))}
+            placeholder="All campaigns"
+            values={view.campaigns}
+          />
+        </Field>
+      ) : null}
       {count === 0 ? null : (
         <Button
           className="self-start"

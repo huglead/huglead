@@ -60,7 +60,7 @@ const EMPTY_COPY: Record<LeadActivity, EmptyStateCopy> = {
     title: "No new leads",
   },
   paused: {
-    body: "No new leads arrive while the search is paused.",
+    body: "No new leads arrive while every campaign is paused.",
     icon: PauseIcon,
     title: "Search paused",
   },
@@ -102,6 +102,25 @@ function DescriptionNeeded({
       framed={framed}
       icon={icon}
       title={title}
+    />
+  );
+}
+
+function EveryCampaignPaused({
+  framed,
+  organizationSlug,
+}: Readonly<Pick<LeadsEmptyStateProps, "framed" | "organizationSlug">>) {
+  const { viewerRole } = useActiveOrganization();
+
+  return (
+    <EmptyState
+      {...EMPTY_COPY.paused}
+      action={
+        canManageOrganization(viewerRole) ? (
+          <Button href={routes.organizationCampaigns(organizationSlug)}>Open campaigns</Button>
+        ) : undefined
+      }
+      framed={framed}
     />
   );
 }
@@ -172,6 +191,10 @@ export function LeadsEmptyState({
         setupIssue={setupIssue}
       />
     );
+  }
+
+  if (activity === "paused") {
+    return <EveryCampaignPaused framed={framed} organizationSlug={organizationSlug} />;
   }
 
   const { connect, ...copy } = setupIssue === "delayed" ? WAITING_FOR_SETUP : EMPTY_COPY[activity];

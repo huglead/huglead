@@ -1,4 +1,4 @@
-import { type Product, type Signal, SignalKind, type SignalSource } from "@huglead/db";
+import { type CampaignProduct, type Signal, SignalKind, type SignalSource } from "@huglead/db";
 import { isOnDomain } from "@huglead/shared/utils";
 import { competitorDomain, containsPhrase, textTerms } from "../fingerprint.js";
 import { canonicalProfileUrl } from "../person.js";
@@ -33,7 +33,7 @@ export type FilterableSignal = Pick<
 >;
 
 export interface FilterProfile
-  extends Pick<Product, "competitors" | "exclusions" | "name" | "url">, Targets {
+  extends Pick<CampaignProduct, "competitors" | "exclusions" | "name" | "url">, Targets {
   ownPeople: OwnPeople;
 }
 

@@ -1,7 +1,17 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { type ProductUpdate, repositories } from "@huglead/db";
-import { httpStatus, leadPreview, time } from "@huglead/shared/constants";
-import { type SeedProductE2eBody, SeedProductE2eBodySchema } from "@huglead/shared/validators";
+import { prisma, repositories } from "@huglead/db";
+import { errors, httpStatus, leadPreview, time } from "@huglead/shared/constants";
+import {
+  SeedCampaignE2eBodySchema,
+  type SeedProductE2eBody,
+  SeedProductE2eBodySchema,
+} from "@huglead/shared/validators";
+import { HTTPException } from "hono/http-exception";
+import {
+  type CampaignProductUpdate,
+  findCampaignProduct,
+  updateCampaignProduct,
+} from "../engine/campaign-product.js";
 import { organizationWebsite } from "../engine/profile/website.js";
 import { env } from "../env.js";
 import {
@@ -15,8 +25,9 @@ import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requireOrganizationOwner } from "../middlewares/organization.middleware.js";
 
 const E2E_PRODUCT_ROUTE = "/api/e2e/organizations/:organizationId/product";
+const E2E_CAMPAIGNS_ROUTE = "/api/e2e/organizations/:organizationId/campaigns";
 
-const PROFILE: ProductUpdate = {
+const PROFILE: CampaignProductUpdate = {
   description: "Reminds late payers for small design studios.",
   icp: "Owners of small design studios",
   industry: "Software",
@@ -27,7 +38,7 @@ const PROFILE: ProductUpdate = {
   status: "ready",
 };
 
-const TARGETING: ProductUpdate = {
+const TARGETING: CampaignProductUpdate = {
   campaignGoal: "conversations",
   tone: "direct",
   targetTitles: ["Studio owner", "Creative director"],
@@ -53,8 +64,8 @@ function previewStartedAgo(milliseconds: number): Date {
   return new Date(Date.now() - milliseconds + leadPreview.WINDOW_MS);
 }
 
-function changesFor(state: SeedProductE2eBody["state"]): ProductUpdate {
-  const targeted: ProductUpdate = { ...PROFILE, ...TARGETING, onboardingStep: "titles" };
+function changesFor(state: SeedProductE2eBody["state"]): CampaignProductUpdate {
+  const targeted: CampaignProductUpdate = { ...PROFILE, ...TARGETING, onboardingStep: "titles" };
 
   switch (state) {
     case "analyzed":
@@ -101,7 +112,32 @@ export function registerOrganizationProductE2eRoute(app: OpenAPIHono<AppEnv>): v
     const existing = await repositories.product.findByOrganizationId(organizationId);
     const id = existing?.id ?? productId;
     await repositories.product.createIfOrganizationHasNone({ id, name, organizationId, url });
-    await repositories.product.update(id, changesFor(state));
+    const product = await findCampaignProduct(id);
+
+    if (product === null || (await updateCampaignProduct(product, changesFor(state))) === null) {
+      throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+    }
+
+    return c.json({ success: true as const }, httpStatus.OK);
+  });
+  app.put(E2E_CAMPAIGNS_ROUTE, userLimiter(time.ONE_MINUTE, 60), async (c) => {
+    requireUser(c);
+    requireE2eFixtureAccess(c);
+
+    const organizationId = requireOrganizationIdParam(c);
+    const { name, status } = await requireJsonBody(c, SeedCampaignE2eBodySchema);
+    await requireOrganizationOwner(c, organizationId);
+    const product = await repositories.product.findByOrganizationId(organizationId);
+
+    if (product === null) {
+      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+    }
+
+    await prisma.campaign.upsert({
+      create: { name, organizationId, productId: product.id, status },
+      update: { status },
+      where: { productId_name: { name, productId: product.id } },
+    });
 
     return c.json({ success: true as const }, httpStatus.OK);
   });

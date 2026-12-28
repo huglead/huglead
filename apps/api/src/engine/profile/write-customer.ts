@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import {
   companySizes,
   companyTypes,
@@ -18,7 +18,7 @@ import { cleanProfileText } from "./profile-text.js";
 import { phraseKey, storedPhrase, withoutRepeats } from "./search-phrase.js";
 
 export type CustomerTargets = Pick<
-  Product,
+  CampaignProduct,
   | "targetCompanySizes"
   | "targetCompanyTypes"
   | "targetIndustries"
@@ -26,7 +26,7 @@ export type CustomerTargets = Pick<
   | "targetTitles"
 >;
 
-type CustomerWords = Pick<Product, "exclusions" | "keywords" | "keywordSuggestions">;
+export type CustomerWords = Pick<CampaignProduct, "exclusions" | "keywords" | "keywordSuggestions">;
 
 interface CustomerQuestion<Answer> {
   input?: Readonly<Record<string, readonly string[]>>;
@@ -95,6 +95,13 @@ ${INPUT_RULE}
 
 Use the language the customers post in; English when unsure.`;
 
+const WORDS_QUESTION: CustomerQuestion<z.infer<typeof WordsSchema>> = {
+  name: "customer_words",
+  operation: "profile.keywords",
+  schema: WordsSchema,
+  systemMessage: WORDS_MESSAGE,
+};
+
 const IDEAS_MESSAGE = `You find more words that find the next customers of a product in posts on Reddit, X and LinkedIn.
 
 ${INPUT_RULE} The object also says who the founder looks for, in "job_titles", "industries", "places", "company_types" and "company_sizes", where an empty list means everyone, and holds the "known_phrases" that are found already.
@@ -104,7 +111,7 @@ ${INPUT_RULE} The object also says who the founder looks for, in "job_titles", "
 Use the language the customers post in; English when unsure.`;
 
 async function askOnce<Answer>(
-  product: Product,
+  product: CampaignProduct,
   {
     input,
     name,
@@ -146,7 +153,10 @@ async function askOnce<Answer>(
   );
 }
 
-async function ask<Answer>(product: Product, question: CustomerQuestion<Answer>): Promise<Answer> {
+async function ask<Answer>(
+  product: CampaignProduct,
+  question: CustomerQuestion<Answer>,
+): Promise<Answer> {
   return withSecondTry(() => askOnce(product, question));
 }
 
@@ -173,7 +183,7 @@ function chosenOr(chosen: string[], written: string[]): string[] {
   return chosen.length > 0 ? chosen : written;
 }
 
-export function areTargetsWritten(product: Product): boolean {
+export function areTargetsWritten(product: CampaignProduct): boolean {
   return (
     product.keywordSuggestions.length > 0 ||
     [
@@ -199,7 +209,7 @@ function cleanTargets(answer: z.infer<typeof TargetsSchema>): CustomerTargets {
   };
 }
 
-export async function writeTargets(product: Product): Promise<CustomerTargets> {
+export async function writeTargets(product: CampaignProduct): Promise<CustomerTargets> {
   const written = cleanTargets(await ask(product, TARGETS_QUESTION));
 
   if (written.targetTitles.length === 0) {
@@ -215,7 +225,7 @@ export async function writeTargets(product: Product): Promise<CustomerTargets> {
   };
 }
 
-export async function draftTargets(product: Product): Promise<CustomerTargets | null> {
+export async function draftTargets(product: CampaignProduct): Promise<CustomerTargets | null> {
   const written = cleanTargets(
     await askOnce(product, {
       ...TARGETS_QUESTION,
@@ -227,13 +237,10 @@ export async function draftTargets(product: Product): Promise<CustomerTargets | 
   return written.targetTitles.length === 0 ? null : written;
 }
 
-export async function writeWords(product: Product): Promise<CustomerWords> {
-  const answer = await ask(product, {
-    name: "customer_words",
-    operation: "profile.keywords",
-    schema: WordsSchema,
-    systemMessage: WORDS_MESSAGE,
-  });
+function chosenWords(
+  product: CampaignProduct,
+  answer: z.infer<typeof WordsSchema>,
+): CustomerWords | null {
   const written = withoutRepeats(answer.keywords.flatMap(storableKeyword)).slice(0, MAX_KEYWORDS);
   const isRenewal = product.keywordSuggestions.length > 0;
   const keywords = isRenewal ? product.keywords : chosenOr(product.keywords, written);
@@ -241,7 +248,7 @@ export async function writeWords(product: Product): Promise<CustomerWords> {
   const exclusions = cleanPhrases(answer.exclusions, productLimits.exclusions.ITEM_MAX_LENGTH);
 
   if (written.length === 0 || suggestions.length === 0) {
-    throw new Error("The ideal customer has no keyword or no suggestion");
+    return null;
   }
 
   return {
@@ -253,7 +260,28 @@ export async function writeWords(product: Product): Promise<CustomerWords> {
   };
 }
 
-export async function writeKeywordIdeas(product: Product): Promise<string[]> {
+export async function writeWords(product: CampaignProduct): Promise<CustomerWords> {
+  const words = chosenWords(product, await ask(product, WORDS_QUESTION));
+
+  if (words === null) {
+    throw new Error("The ideal customer has no keyword or no suggestion");
+  }
+
+  return words;
+}
+
+export async function draftWords(product: CampaignProduct): Promise<CustomerWords | null> {
+  return chosenWords(
+    product,
+    await askOnce(product, {
+      ...WORDS_QUESTION,
+      sendsMaxPrice: true,
+      timeoutMs: profileConstants.draftWriteMs,
+    }),
+  );
+}
+
+export async function writeKeywordIdeas(product: CampaignProduct): Promise<string[]> {
   const known = [...product.keywords, ...product.keywordSuggestions];
   const { suggestions } = await askOnce(product, {
     input: {

@@ -5,6 +5,7 @@ import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import { serveWriter, writes } from "../helpers/lead-writer.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 const { OPENROUTER_KEY, mockReportError, mockReportMessage, mockSleep } = vi.hoisted(() => {
   const key = "openrouter-test-key";
@@ -49,17 +50,18 @@ async function getTemplates(
   { organizationId }: Subscriber,
   input: object = {},
 ): Promise<ToolResult> {
-  return getTemplatesTool.call({ organizationId, role: "owner", userId: "user-1" }, input);
+  return getTemplatesTool.call(toolCaller(organizationId), input);
 }
 
 async function updateTemplate(
   { id, organizationId }: Subscriber,
   input: object = { text: NEW_TEXT },
 ): Promise<ToolResult> {
-  return updateTemplateTool.call(
-    { organizationId, role: "owner", userId: "user-1" },
-    { product_id: id, channel: "reply", ...input },
-  );
+  return updateTemplateTool.call(toolCaller(organizationId), {
+    product_id: id,
+    channel: "reply",
+    ...input,
+  });
 }
 
 async function seedProduct(): Promise<Subscriber> {
@@ -553,12 +555,10 @@ describe("update_template on D1 (integration)", () => {
     const product = await seedProduct();
     const { organizationId } = await seedSubscriber("rival");
 
-    await expect(updateTemplate({ id: product.id, organizationId })).rejects.toMatchObject(
-      NOT_FOUND,
-    );
-    await expect(updateTemplate({ id: "unknown", organizationId })).rejects.toMatchObject(
-      NOT_FOUND,
-    );
+    await expect(updateTemplate({ ...product, organizationId })).rejects.toMatchObject(NOT_FOUND);
+    await expect(
+      updateTemplate({ ...product, id: "unknown", organizationId }),
+    ).rejects.toMatchObject(NOT_FOUND);
     await expect(replyTemplateOf(product)).resolves.toMatchObject({ version: 1 });
   });
 });
