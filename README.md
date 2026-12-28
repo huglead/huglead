@@ -187,7 +187,7 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 - on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
 
-When the key is accepted, the sidebar no longer counts leads. After the key's last day the limit is back, and all leads stay.
+When the key is accepted, the sidebar no longer counts leads. When it isn't valid or has expired, the app says so. After the key's last day the limit is back, and all leads stay.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 
