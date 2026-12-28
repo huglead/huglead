@@ -1,0 +1,65 @@
+apps/api/src/engine/jobs/enrich-lead.job.ts
+  s_c8ce0f90135e56::t_31f01b0f5822c9 32,134,147,160-183,200-217,226,245-252,256-259
+apps/api/src/engine/lead-limit.ts
+  s_c8ce0f90135e56::t_3c01ddbc3591e7 70
+apps/api/src/engine/subscriptions.ts
+  s_c8ce0f90135e56::t_71fcdafbb9686b 49-54,57,112
+apps/api/src/engine/targeting/place-lead.ts
+  s_c8ce0f90135e56::t_a7a67cf970a9c1 10,26-27,125-142,146-147,170-176
+apps/api/tests/integration/engine-campaigns.test.ts
+  s_c8ce0f90135e56::t_8c3c6955769b13 57,828-836,871-974
+apps/api/tests/integration/engine-lead-campaigns.test.ts
+  s_c8ce0f90135e56::t_ac664e94fda96a 10,16,36-37,167-170,173-177,562-662
+apps/api/tests/integration/engine-own-page-followers.test.ts
+  s_c8ce0f90135e56::t_b51dd2395d2a00 7,11,132-143,150,279-302
+apps/api/tests/integration/engine-web-monitors.test.ts
+  s_c8ce0f90135e56::t_b01fe73d2278f5 41,354-383
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  s_c8ce0f90135e56::t_80767f8f7bc3e3 35
+apps/web/src/components/beta/BetaPopupDialog.tsx
+  s_c8ce0f90135e56::t_92e164fc7f54d4 42,89,120-125,127
+apps/web/src/components/landing/LandingBetaSections.tsx
+  s_c8ce0f90135e56::t_7626c7ea726e0b 1,14
+apps/web/src/components/landing/LandingHero.tsx
+  s_c8ce0f90135e56::t_deafb29749528d 11
+apps/web/src/components/landing/LandingSelfHosting.tsx
+  s_c8ce0f90135e56::t_136ea3d1f69422 6,17,31-42
+apps/web/src/content/marketing-copy.ts
+  s_c8ce0f90135e56::t_453b94d95f474a 247
+apps/web/tests/unit/beta-popup.test.ts
+  s_c8ce0f90135e56::t_8ddc6f765a3905 29,91-97,211,218-219,291,307
+apps/web/tests/unit/public-pages.test.ts
+  s_c8ce0f90135e56::t_313e6ea7863bbc 117
+packages/db/src/repositories/signal-query.repository.ts
+  s_c8ce0f90135e56::t_1bd19ecaed9703 6,51-59,223-224,227-237,239
+packages/db/tests/repositories/signal-query.repository.test.ts
+  s_c8ce0f90135e56::t_d96d8ec4d6fb0b 3,20-21,229-329
+packages/eslint-config/base.ts
+  s_c8ce0f90135e56::t_cde0c313ae7216 132,195-209
+packages/shared/src/utils/external-image.util.ts
+  s_c8ce0f90135e56::t_c1e019e0830738 2,10
+packages/shared/src/utils/link-rel.util.ts
+  s_c8ce0f90135e56::t_77a6aa4918611f 3
+packages/shared/src/utils/own-account.util.ts
+  s_c8ce0f90135e56::t_588dad01f26a15 5,43
+packages/shared/src/utils/parse-url.util.ts
+  s_c8ce0f90135e56::t_fdf9bc2c0307e3 1-3
+packages/shared/tests/utils/parse-url.util.test.ts
+  s_c8ce0f90135e56::t_1df87ddc547580 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "527649d3071f0c80bfd870f457a2aa2a40f635aa",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
