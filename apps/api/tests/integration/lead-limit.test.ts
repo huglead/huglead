@@ -81,6 +81,7 @@ const JOBS_FOR_FOUND_LEADS: JobsRun = {
   "lead.contact": "paid",
   "lead.draft": "paid",
   "lead.enrich": "paid",
+  "lead.links": "paid",
   "rejection.changed": "paid",
   "targeting.settle": "paid",
 };
@@ -416,7 +417,7 @@ describe("GET /api/organizations/{organizationId}/lead-usage (integration)", () 
 
     await seedLeads(started, LIMIT, "ready");
     await expect(readUsage(member, waiting)).resolves.toEqual({
-      found: LIMIT,
+      found: LIMIT + 2,
       license: null,
       limit: LIMIT,
     });

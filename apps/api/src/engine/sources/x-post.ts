@@ -9,6 +9,10 @@ const PostIdSchema = z.string().regex(/^\d+$/);
 
 export const OptionalPostIdSchema = PostIdSchema.nullable().catch(null);
 
+export const XPictureSchema = OptionalTextSchema.transform(
+  (url) => url?.replace(SMALLEST_PICTURE, "_200x200$1") ?? null,
+);
+
 export const xPostFields = {
   id: PostIdSchema,
   handle: z
@@ -17,9 +21,7 @@ export const xPostFields = {
     .transform((handle) => handle.replace("@", "")),
   name: OptionalTextSchema,
   bio: OptionalTextSchema,
-  avatarUrl: OptionalTextSchema.transform(
-    (url) => url?.replace(SMALLEST_PICTURE, "_200x200$1") ?? null,
-  ),
+  avatarUrl: XPictureSchema,
   text: z.string().trim().min(1),
   parentId: OptionalPostIdSchema,
   parentHandle: OptionalTextSchema,

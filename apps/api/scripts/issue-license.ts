@@ -36,12 +36,6 @@ function signingKey(): KeyObject {
     throw new Error(`LICENSE_SIGNING_KEY, the private key, is missing. ${HOW_TO_PASS_THE_KEY}`);
   }
 
-  if (LICENSE_PUBLIC_KEY === "") {
-    throw new Error(
-      `There is no public key in ${PUBLIC_KEY_FILE} yet. Run license:keys once and commit it.`,
-    );
-  }
-
   const privateKey = readPrivateKey(parsed.data.LICENSE_SIGNING_KEY);
 
   if (privateKey === null || publicHalfOf(privateKey) !== LICENSE_PUBLIC_KEY) {

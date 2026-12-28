@@ -4,6 +4,7 @@ import {
   canBePublicAddress,
   companyAddress,
   confirmedAccounts,
+  isMailboxHost,
   linkedinCompanyUrl,
   linkedinProfileUrl,
   publicHostName,
@@ -202,6 +203,17 @@ describe("companyAddress", () => {
         },
       ),
     );
+  });
+});
+
+describe("isMailboxHost", () => {
+  it.each([
+    ["gmail.com", true],
+    ["mail.gmail.com", true],
+    ["notgmail.com", false],
+    ["acme.example", false],
+  ])("knows whether anyone can have an address at %s: %s", (host, expected) => {
+    expect(isMailboxHost(host)).toBe(expected);
   });
 });
 

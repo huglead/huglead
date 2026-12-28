@@ -40,6 +40,7 @@ export {
   canBePublicAddress,
   companyAddress,
   confirmedAccounts,
+  isMailboxHost,
   isProfileHost,
   linkedinCompanyUrl,
   linkedinProfileUrl,

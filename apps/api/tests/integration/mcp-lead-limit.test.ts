@@ -128,7 +128,7 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
 
       await useUpLeads();
       await expect(ask("get_started")).resolves.toMatchObject({
-        leads_found: LIMIT,
+        leads_found: LIMIT + 2,
         lead_limit: LIMIT,
         next_step: `${step}${USED_UP}`,
       });

@@ -1,1 +1,1 @@
-export const LICENSE_PUBLIC_KEY: string = "";
+export const LICENSE_PUBLIC_KEY = "BLvu975mt5VIPebYPu96THaNGBgSszwi3ISg02UzRWk";

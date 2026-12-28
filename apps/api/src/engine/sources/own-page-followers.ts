@@ -187,6 +187,7 @@ async function startJob(
       maxCostUsd: maxCostMicros / COST_MICROS_PER_USD,
       item: 1,
       schema: StartedJobSchema,
+      startsJob: true,
     });
 
     if (answer === null) {

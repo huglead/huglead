@@ -2,7 +2,7 @@ import { productLimits } from "@huglead/shared/constants";
 import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { mergedCompetitors, openedIndex, withoutCutOff } from "../../src/lib/competitor-merge";
+import { mergedCompetitors, openedIndex, seenRows } from "../../src/lib/competitor-merge";
 import { NO_COMPETITOR, type Competitor } from "../../src/lib/competitors";
 
 function merged(
@@ -153,12 +153,41 @@ describe("mergedCompetitors", () => {
     const [hooli, typed] = [company("Hooli"), { ...company("Initech"), xHandle: "initech" }];
     const theirs = [company("Initech")];
     const changed = (mine: readonly Competitor[], next: readonly Competitor[]) =>
-      merged(next, withoutCutOff({ before: [], mine, theirs }, next), theirs);
+      merged(next, seenRows({ before: [], mine, theirs }, next), theirs);
 
     expect(changed([typed], [hooli])).toEqual([hooli, ...theirs]);
     expect(changed([typed], [typed, hooli])).toEqual([typed, hooli]);
     expect(changed([typed, hooli], [typed])).toEqual([typed]);
     expect(changed([typed], [])).toEqual([]);
+  });
+
+  it("shows an agent's company that stood behind the person's once it is another one", () => {
+    const acme = company("Acme");
+    const byHand = { ...acme, name: "Acme by hand" };
+    const behind = { ...acme, name: "Globex" };
+    const theirs = [
+      { ...NO_COMPETITOR, name: "Globex" },
+      { ...acme, name: "Hooli" },
+    ];
+    const changed = (next: readonly Competitor[]) => {
+      const before = seenRows({ before: [acme], mine: [byHand], theirs: [behind] }, next);
+      expect(merged(next, before, [behind])).toEqual(next);
+
+      return merged(next, before, theirs);
+    };
+    const again = { ...acme, name: "Acme once more" };
+
+    expect(changed([again])).toEqual([again, theirs[0]]);
+    expect(changed([acme])).toEqual([acme, theirs[0]]);
+    expect(changed([])).toEqual([theirs[0]]);
+  });
+
+  it("does not bring back a removed company whose page an agent finds and then renames", () => {
+    const unlinked = { ...NO_COMPETITOR, name: "Globex" };
+    const next = [company("Initech")];
+    const before = seenRows({ before: [unlinked], mine: [], theirs: [NAMED] }, next);
+
+    expect(merged(next, before, [{ ...NAMED, name: "Globex Print" }])).toEqual(next);
   });
 
   it("matches each of two identical rows to its own when an agent finds their links", () => {

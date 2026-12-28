@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { httpStatus, queryKeys } from "@huglead/shared/constants";
+import { analyticsEvents, httpStatus, queryKeys } from "@huglead/shared/constants";
 import type { BetaStartDto, OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { useQueryClient } from "@tanstack/react-query";
 import { act, createElement, useSyncExternalStore } from "react";
@@ -8,7 +8,8 @@ import { OnboardingSetup } from "../../src/components/organizations/OnboardingSe
 import { useOnboardingStart } from "../../src/hooks/useOnboardingStart";
 import { useOrganizations } from "../../src/hooks/useOrganizations";
 import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
-import { buttonNamed, click, mount, unmountAll } from "../support/dom";
+import { captureAnalyticsEvent } from "../../src/lib/analytics";
+import { buttonNamed, click, mount, unmountAll, until } from "../support/dom";
 import { createProductApi, ORGANIZATION_ID, refusal } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
@@ -22,6 +23,11 @@ vi.mock("../../src/env/client", () => ({
     NEXT_PUBLIC_API_URL: "https://api.huglead.test",
     NEXT_PUBLIC_APP_URL: "https://huglead.com",
   },
+}));
+
+vi.mock("../../src/lib/analytics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/analytics")>()),
+  captureAnalyticsEvent: vi.fn(),
 }));
 
 const { listeners } = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
@@ -147,8 +153,16 @@ function alertText(): string | undefined {
   return document.querySelector("form [role=alert]")?.textContent;
 }
 
+function completedSetups(): unknown[] {
+  return vi
+    .mocked(captureAnalyticsEvent)
+    .mock.calls.filter(([event]) => event === analyticsEvents.onboardingCompleted)
+    .map(([, properties]) => properties);
+}
+
 beforeEach(() => {
   serverOrganization = ORGANIZATION;
+  vi.mocked(captureAnalyticsEvent).mockReset();
 
   for (const method of ["pushState", "replaceState"] as const) {
     const original = window.history[method].bind(window.history);
@@ -183,6 +197,28 @@ describe("the review step during the beta", () => {
     expect(api.names().filter((name) => name === "POST beta")).toHaveLength(1);
     expect(api.names()).not.toContain("GET subscription");
     expect(api.names()).not.toContain("GET billing");
+  });
+
+  it("counts a finished setup once, not a refused start and not again after a reload", async () => {
+    let answer: BetaStartDto = { reason: "not_ready", status: "refused" };
+    openPage(() => {
+      const isStarted = answer.status === "started";
+      serverOrganization = { ...ORGANIZATION, onboardingRequired: !isStarted };
+      return Promise.resolve(answer);
+    });
+    click(buttonNamed("Find my leads"));
+    await until(() => expect(alertText()).toBeDefined());
+    expect(completedSetups()).toEqual([]);
+
+    answer = { status: "started" };
+    click(buttonNamed("Find my leads"));
+    await until(() => expect(heading()).toBe("Leads"));
+    expect(completedSetups()).toEqual([{ organization_id: ORGANIZATION_ID }]);
+
+    unmountAll();
+    openPage(() => Promise.reject(new Error("unused")));
+    await until(() => expect(heading()).toBe("Leads"));
+    expect(completedSetups()).toHaveLength(1);
   });
 
   it.each<[string, () => Promise<BetaStartDto | Response>, string]>([

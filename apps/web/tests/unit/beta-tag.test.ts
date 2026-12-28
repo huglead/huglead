@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 vi.mock("../../src/components/consent/CookieSettingsLink", () => ({
@@ -37,6 +40,10 @@ function htmlOf(part: ReactElement): string {
     createElement(QueryClientProvider, { client: new QueryClient() }, part),
   );
 }
+
+beforeAll(async () => {
+  await loadBrandedParts("beta");
+});
 
 describe("the beta tag", () => {
   it("stands beside the brand mark and is read once with it", async () => {

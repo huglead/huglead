@@ -29,6 +29,27 @@ function heroConnectButton(page: Page): Locator {
   return page.getByRole("button", { name: "Connect Huglead" }).first();
 }
 
+function filmsRequested(page: Page): Set<string> {
+  const films = new Set<string>();
+  page.on("request", (request) => {
+    const name = /\/(demo-[a-z]+)\.[^/]+\.mp4$/u.exec(request.url())?.[1];
+
+    if (name !== undefined) {
+      films.add(name);
+    }
+  });
+
+  return films;
+}
+
+async function expectFilmPaused(page: Page, paused: boolean): Promise<void> {
+  const film = page.getByRole("main").locator("video");
+
+  await expect
+    .poll(() => film.evaluate((video) => video instanceof HTMLVideoElement && video.paused))
+    .toBe(paused);
+}
+
 test.describe("landing page", () => {
   test.use({ storageState: SIGNED_OUT });
 
@@ -58,6 +79,53 @@ test.describe("landing page", () => {
         routes.signup,
       );
     }
+  });
+
+  for (const { film, width } of [
+    { film: "demo-desktop", width: 1280 },
+    { film: "demo-phone", width: 390 },
+  ]) {
+    test(`plays only the ${film} film on a ${width}px screen, until the visitor pauses it`, async ({
+      page,
+    }) => {
+      const films = filmsRequested(page);
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(routes.home);
+
+      const pause = page.getByRole("button", { name: "Pause the film" });
+      await expect(pause).toBeVisible();
+      await expectFilmPaused(page, false);
+
+      await pause.click();
+      await expect(page.getByRole("button", { name: "Play the film" })).toBeVisible();
+      await expectFilmPaused(page, true);
+      expect([...films]).toEqual([film]);
+    });
+  }
+
+  test("keeps the film still for a visitor who prefers less motion, until they play it", async ({
+    page,
+  }) => {
+    const films = filmsRequested(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(routes.home);
+
+    const play = page.getByRole("button", { name: "Play the film" });
+    await expect(play).toBeVisible();
+    expect([...films]).toEqual([]);
+
+    await play.click();
+    await expect(page.getByRole("button", { name: "Pause the film" })).toBeVisible();
+    await expectFilmPaused(page, false);
+  });
+
+  test("keeps the picture and offers the film again when it does not load", async ({ page }) => {
+    await page.route("**/demo-*.mp4", (route) => route.abort());
+    await page.goto(routes.home);
+
+    await expect(page.getByRole("button", { name: "Play the film" })).toBeVisible();
+    await expect(page.getByRole("img", { name: /an 18-second film/ })).toBeVisible();
+    await expect(page.getByRole("main").locator("video")).toHaveCount(0);
   });
 
   test("keeps the homepage with the price at an address search engines leave out", async ({

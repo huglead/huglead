@@ -19,6 +19,7 @@ const cdnUrl = "https://cdn.example";
 
 interface TemplateCase {
   name: string;
+  appUrl: string;
   email: RenderedEmail;
   benign: RenderedEmail;
   cdnUrl: string;
@@ -86,6 +87,7 @@ const LinkOnlyArb = (
       name,
       email,
       benign: email,
+      appUrl: params.appUrl,
       cdnUrl: params.cdnUrl,
       given: [params.appUrl, params.link],
       typed: [],
@@ -112,6 +114,7 @@ const TemplateCaseArb: fc.Arbitrary<TemplateCase> = fc.oneof(
       name: "change email confirmation",
       email: renderChangeEmailConfirmationEmail(params),
       benign: renderChangeEmailConfirmationEmail({ ...params, newEmail: BENIGN }),
+      appUrl: params.appUrl,
       cdnUrl: params.cdnUrl,
       given: [params.appUrl, params.approveUrl],
       typed: [params.newEmail],
@@ -123,6 +126,7 @@ const TemplateCaseArb: fc.Arbitrary<TemplateCase> = fc.oneof(
       name: "email changed",
       email: renderEmailChangedEmail(params),
       benign: renderEmailChangedEmail({ ...params, newEmail: BENIGN }),
+      appUrl: params.appUrl,
       cdnUrl: params.cdnUrl,
       given: [params.appUrl, params.supportEmail],
       typed: [params.newEmail],
@@ -134,6 +138,7 @@ const TemplateCaseArb: fc.Arbitrary<TemplateCase> = fc.oneof(
       name: "password changed",
       email,
       benign: email,
+      appUrl: params.appUrl,
       cdnUrl: params.cdnUrl,
       given: [params.appUrl, `${params.appUrl}${routes.connect}`, params.supportEmail],
       typed: [],
@@ -157,6 +162,7 @@ const TemplateCaseArb: fc.Arbitrary<TemplateCase> = fc.oneof(
         organizationName: BENIGN,
         inviterName: BENIGN,
       }),
+      appUrl: params.appUrl,
       cdnUrl: params.cdnUrl,
       given: [params.appUrl, params.acceptUrl, params.role],
       typed: [params.organizationName, params.inviterName],
@@ -195,6 +201,7 @@ const TemplateCaseArb: fc.Arbitrary<TemplateCase> = fc.oneof(
             whyNow: lead.whyNow === null ? null : BENIGN,
           })),
         }),
+        appUrl: params.appUrl,
         cdnUrl: params.cdnUrl,
         given: [
           params.appUrl,
@@ -269,18 +276,19 @@ describe("email renderers", () => {
     );
   });
 
-  it("end every email with the slogan footer line directly above the footer link", () => {
+  it("end every email with the slogan directly above a link that shows the app's own host", () => {
     fc.assert(
-      fc.property(TemplateCaseArb, ({ benign }) => {
+      fc.property(TemplateCaseArb, ({ appUrl: footerUrl, benign }) => {
+        const { host } = new URL(footerUrl);
         const textParagraphs = benign.text.split("\n\n");
         const htmlAfterFooter = benign.html.slice(
           benign.html.indexOf(FOOTER_LINE) + FOOTER_LINE.length,
         );
 
         expect(textParagraphs.at(-2)).toBe(FOOTER_LINE);
-        expect(textParagraphs.at(-1)).toMatch(/^huglead\.com \S+$/);
+        expect(textParagraphs.at(-1)).toBe(`${host} ${footerUrl}`);
         expect(occurrences(benign.html, FOOTER_LINE)).toBe(1);
-        expect(htmlAfterFooter).toMatch(/^<\/p><p[^>]*><a [^>]*>huglead\.com<\/a><\/p>/);
+        expect(/^<\/p><p[^>]*><a [^>]*>([^<]*)<\/a><\/p>/.exec(htmlAfterFooter)?.[1]).toBe(host);
       }),
     );
   });

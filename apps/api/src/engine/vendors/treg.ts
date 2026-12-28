@@ -7,6 +7,7 @@ import { VendorError } from "../vendor-error.js";
 import { reportedStatus } from "./vendor-answer.js";
 import {
   invalidResponseError,
+  isRejected,
   numericHeader,
   sendVendorRequest,
   statusError,
@@ -32,6 +33,7 @@ export interface TregRequest<T> {
   item: number | string;
   route?: "flash";
   schema: z.ZodType<T>;
+  startsJob?: boolean;
   timeoutMs?: number;
 }
 
@@ -79,8 +81,16 @@ function errorCode({ body, headers }: VendorAnswer): string | undefined {
   return isTregError ? ErrorBodySchema.safeParse(body).data?.detail.error : undefined;
 }
 
+function mayStillCharge({ headers, ok, status }: VendorAnswer): boolean {
+  const isSettled = headers.has("X-Treg-Cost-Micro") || headers.has("X-Treg-Error");
+  return !ok && !isRejected(status) && !isSettled;
+}
+
 function callError(call: VendorCall, answer: VendorAnswer, isFree: boolean): VendorError {
-  const { message, retryable, ...details } = statusError(call, answer, { code: errorCode(answer) });
+  const { message, retryable, ...details } = statusError(call, answer, {
+    code: errorCode(answer),
+    isCostUnknown: mayStillCharge(answer),
+  });
 
   return new VendorError(message, {
     ...details,
@@ -98,7 +108,7 @@ export function tregClient(
   return {
     isReplay: () => replayed,
     request: async (request) => {
-      const { endpoint, item, maxCostUsd, route, schema, timeoutMs = TIMEOUT_MS } = request;
+      const { endpoint, item, maxCostUsd, route, schema, startsJob = false } = request;
       const call = { provider: "treg", operation: endpoint } as const;
       const maxCostMicros = Math.round(maxCostUsd * COST_MICROS_PER_USD);
       const answer = await sendVendorRequest({
@@ -113,7 +123,7 @@ export function tregClient(
           ...(route !== undefined && { "X-Treg-Route": route }),
         },
         maxCostMicros,
-        timeoutMs,
+        timeoutMs: request.timeoutMs ?? TIMEOUT_MS,
       });
       const { reservation } = answer;
       replayed = answer.headers.get("X-Treg-Idempotent-Replay") === "true";
@@ -126,6 +136,10 @@ export function tregClient(
         costMicros: reservation === undefined ? costMicros : (reportedMicros ?? maxCostMicros),
         reservation,
       });
+
+      if (answer.status === httpStatus.ACCEPTED && !startsJob) {
+        throw statusError(call, answer, { code: "invalid_response", isCostUnknown: true });
+      }
 
       if (isEmpty(answer)) {
         return null;

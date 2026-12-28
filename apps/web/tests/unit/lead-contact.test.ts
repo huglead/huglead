@@ -8,14 +8,15 @@ import {
   type ContactField,
   contactLineOf,
   contactTextOf,
+  emailNoteOf,
   findContactLabel,
   foundNoteOf,
   isTooLittleToSearch,
+  siteNoteOf,
   writtenAddress,
 } from "../../src/lib/lead-contact";
 import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
 
-const REDDIT = { url: "https://www.reddit.com/user/late_payer_7", username: "late_payer_7" };
 const NO_PROFILES = { linkedin: null, reddit: null, x: null };
 const NOTHING_TYPED = contactFixture().edited;
 
@@ -32,6 +33,7 @@ describe("contactLineOf", () => {
     ["searching", "searching", null],
     ["needs_details", "add_details", "We know too little to search."],
     ["not_found", "add_details", "No contact details found."],
+    ["not_offered", "add_details", "Reddit doesn't show who this is."],
     ["wrong_person", "add_details", "We haven't found the right person yet."],
     ["no_email", null, "No email found."],
     ["failed", "retry", "We couldn't search right now."],
@@ -40,15 +42,28 @@ describe("contactLineOf", () => {
     expect(contactLineOf(searching(state))).toEqual({ action, canAddEmail: true, text });
   });
 
-  it("says why nobody can be searched from a Reddit account", () => {
-    const profiles = { ...NO_PROFILES, reddit: REDDIT };
+  it.each([
+    ["somebody typed a detail", { edited: { ...NOTHING_TYPED, name: "Robin Orbit" } }],
+    ["a person was found", { foundFrom: "added_details" as const }],
+    [
+      "their site gives an address",
+      { site: { email: "hello@orbit.example", url: "https://orbit.example/" } },
+    ],
+  ])("keeps both buttons but not the sentence on Reddit once %s", (_, known) => {
+    expect(contactLineOf(searching("not_offered", { contact: contactFixture(known) }))).toEqual({
+      action: "add_details",
+      canAddEmail: true,
+      text: null,
+    });
+  });
 
-    expect(contactLineOf(searching("needs_details", { profiles }))?.text).toBe(
-      "Reddit doesn't show who this is. Do you know? We can then look for their email.",
-    );
-    expect(contactLineOf(searching("not_found", { profiles }))?.text).toBe(
-      "No contact details found.",
-    );
+  it.each([
+    ["not_found", "No personal email found."],
+    ["no_email", "No personal email found."],
+    ["failed", "We couldn't search right now."],
+  ] as const)("doesn't deny the address of their site after %s: %s", (state, text) => {
+    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
+    expect(contactLineOf(searching(state, { contact: contactFixture({ site }) }))?.text).toBe(text);
   });
 
   it("asks for a person, and for no email, while only the company is known", () => {
@@ -74,14 +89,36 @@ describe("contactLineOf", () => {
   });
 });
 
+describe("emailNoteOf", () => {
+  it.each([
+    [null, "Acme", null],
+    [{ kind: "company", name: "Acme" }, "Acme", "At Acme"],
+    [{ kind: "other_company", name: "globex.com" }, "Acme", "At globex.com, not Acme"],
+    [{ kind: "other_company", name: "globex.com" }, null, "At globex.com"],
+    [{ kind: "unconfirmed", name: "globex.com" }, "Acme", "At globex.com"],
+    [{ kind: "mailbox", name: "gmail.com" }, "Acme", "Personal address"],
+  ] as const)("says for %j on a lead at %s: %s", (emailAt, company, note) => {
+    expect(emailNoteOf({ company, contact: contactFixture({ emailAt }) })).toBe(note);
+  });
+});
+
 describe("foundNoteOf", () => {
   it.each([
-    [null, null],
-    ["added_details", "Found from what you added."],
-    ["company", "Found at this company."],
-    ["name_and_company", "Found by name and company."],
-  ] as const)("says how a person was found: %s", (foundFrom, note) => {
-    expect(foundNoteOf({ foundFrom })).toBe(note);
+    [null, null, null],
+    ["added_details", null, "Found from what you added."],
+    ["company", null, "Found at this company."],
+    ["name_and_company", null, "Found by name and company."],
+    ["own_site", "orbit.example", "Found through their site, orbit.example."],
+    ["own_site", "Orbit", "Found through their product, Orbit."],
+  ] as const)("says how a person was found: %s, %s", (foundFrom, foundThrough, note) => {
+    expect(foundNoteOf({ foundFrom, foundThrough })).toBe(note);
+  });
+});
+
+describe("siteNoteOf", () => {
+  it("says whose address it is", () => {
+    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
+    expect(siteNoteOf(site)).toBe("From the site they shared, orbit.example");
   });
 });
 

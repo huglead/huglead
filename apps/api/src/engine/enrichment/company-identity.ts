@@ -1,6 +1,7 @@
 import type { Company } from "@huglead/db";
 import { isProfileHost } from "@huglead/shared/utils";
 import { competitorDomain, textTerms } from "../fingerprint.js";
+import { websiteKey } from "../preview/limit-keys.js";
 import { type Brand, companyPageUrl } from "../profile/competitors.js";
 import { companyTerms } from "../targeting/company-name.js";
 
@@ -40,7 +41,11 @@ export function sharesName(left: string | null, right: string | null): boolean {
   );
 }
 
-function isNamedAfter(domain: string, name: string | null): boolean {
+export function siteOf(domain: string): string {
+  return websiteKey(`https://${domain}`) ?? domain;
+}
+
+export function isNamedAfter(domain: string, name: string | null): boolean {
   const word = companyTerms(name ?? "").join("");
   const labels = domain.split(".").slice(0, -1);
 

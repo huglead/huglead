@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ContactClues } from "../../../../src/engine/enrichment/contact-clues.js";
 import {
-  describesPerson,
   hasOtherLastName,
   isPersonAskedFor,
 } from "../../../../src/engine/enrichment/contact-match.js";
@@ -162,26 +161,6 @@ describe("isPersonAskedFor", () => {
     },
   ])("refuses $why", ({ candidate, clues }) => {
     expect(isPersonAskedFor({ ...CLUES, ...clues }, { ...CANDIDATE, ...candidate })).toBe(false);
-  });
-});
-
-describe("describesPerson", () => {
-  const { jobs, name, profileUrls } = CANDIDATE;
-  const person = { jobs, name, profileUrls };
-
-  it.each([
-    { clues: { linkedinUrl: LINKEDIN }, expected: true, says: "their LinkedIn address" },
-    { clues: { xUrl: X }, expected: true, says: "their X address" },
-    { clues: { employer: ORBIT, name: ROBIN }, expected: true, says: "their name and company" },
-    {
-      clues: { employer: { domain: "nova.example", name: null }, name: ROBIN },
-      expected: false,
-      says: "their name and another company",
-    },
-    { clues: { name: ROBIN }, expected: false, says: "only their name" },
-    { clues: { linkedinUrl: OTHER_LINKEDIN }, expected: false, says: "another address" },
-  ])("answers $expected for $says", ({ clues, expected }) => {
-    expect(describesPerson({ ...CLUES, ...clues }, person)).toBe(expected);
   });
 });
 

@@ -1,4 +1,9 @@
-import { personProfileAt, type PersonProfile } from "@huglead/shared/utils";
+import {
+  isProfileHost,
+  personProfileAt,
+  publicHostName,
+  type PersonProfile,
+} from "@huglead/shared/utils";
 import { reportError } from "../../lib/error-reporting.js";
 import { firstRedirectOf } from "../../lib/web/public-fetch.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
@@ -12,6 +17,43 @@ const WHITESPACE = /\s+/g;
 
 const PROFILE_ADDRESS =
   /(?<![\w.@/-])(?:https?:\/\/)?(?:(?:[a-z]{2,3}|mobile)\.)?(?:linkedin\.com\/in\/[\p{L}\p{M}\p{N}%_-]+|(?:twitter|x)\.com\/@?\w{1,15}(?!\w))/giu;
+
+const SITE_LINK =
+  /(?<![\p{L}\p{N}_.@/-])(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{Ll}\p{Lo}]{2,}(?![\p{L}\p{N}_@-])(?:[/?]\S*)?/gu;
+const FILE_NAME = /\.[jt]sx?$/;
+const LINK_WORDS = /[^a-z\d]+/;
+
+const LINK_SERVICES: ReadonlySet<string> = new Set([
+  "beacons.ai",
+  "bento.me",
+  "bit.ly",
+  "cal.com",
+  "calendly.com",
+  "discord.gg",
+  "lnkd.in",
+  "t.co",
+  "t.me",
+  "tinyurl.com",
+]);
+
+const REFERRAL_MARKS: ReadonlySet<string> = new Set([
+  "aff",
+  "affiliate",
+  "affiliates",
+  "coupon",
+  "fpr",
+  "invite",
+  "partner",
+  "partners",
+  "promo",
+  "ref",
+  "refer",
+  "referral",
+  "referrals",
+  "referrer",
+  "refid",
+  "via",
+]);
 
 export type ResolveLink = (shortLink: string) => Promise<string | null>;
 
@@ -28,6 +70,34 @@ export function profilesInBio(text: string | null | undefined): PersonProfile[] 
   return ((text ?? "").match(PROFILE_ADDRESS) ?? []).flatMap(
     (address) => personProfileAt(address) ?? [],
   );
+}
+
+function hasReferralMark({ pathname, searchParams }: URL): boolean {
+  return [pathname, ...searchParams.keys()]
+    .flatMap((part) => part.toLowerCase().split(LINK_WORDS))
+    .some((word) => REFERRAL_MARKS.has(word));
+}
+
+function usableSiteAt(link: string): string | null {
+  const url = parseWebUrl(link.replace(SCHEME, "https://"));
+  const host = url === null ? null : publicHostName(url.hostname);
+  const isUsable =
+    url !== null &&
+    host !== null &&
+    !isProfileHost(host) &&
+    !LINK_SERVICES.has(host) &&
+    !FILE_NAME.test(host) &&
+    !hasReferralMark(url);
+
+  return isUsable ? host : null;
+}
+
+export function siteInBio(text: string | null | undefined): string | null {
+  const [site = null] = ((text ?? "").match(SITE_LINK) ?? []).flatMap(
+    (link) => usableSiteAt(link) ?? [],
+  );
+
+  return site;
 }
 
 export async function resolvedBio(

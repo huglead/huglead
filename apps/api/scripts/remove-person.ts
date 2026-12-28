@@ -6,6 +6,9 @@ import { ask } from "./ask.js";
 
 const EXAMPLE_LINK = "https://www.linkedin.com/in/robin-example";
 const YES = ["y", "yes"];
+const CHECK_EACH =
+  "They may be the same person or someone else, and this run does not delete them.\n" +
+  "Run the script again for each one that is the same person.";
 
 async function agrees(question: string): Promise<boolean> {
   return YES.includes((await ask(`${question} [y/N] `)).toLowerCase());
@@ -56,6 +59,20 @@ function printLinkedProfiles(profiles: readonly string[]): void {
   }
 }
 
+function printAddedProfiles(profiles: readonly string[]): void {
+  if (profiles.length === 0) {
+    return;
+  }
+
+  console.log("\nThese links were typed or found on their leads, which are deleted:");
+
+  for (const profile of profiles) {
+    console.log(`  ${profile}`);
+  }
+
+  console.log(CHECK_EACH);
+}
+
 function printSameName(profiles: readonly string[], wasNameKnown: boolean): void {
   if (!wasNameKnown) {
     console.log("\nNo name is typed or stored, so other links of this person were not looked for.");
@@ -73,10 +90,7 @@ function printSameName(profiles: readonly string[], wasNameKnown: boolean): void
     console.log(`  ${profile}`);
   }
 
-  console.log(
-    "They may be the same person or someone else, and this run does not delete them.\n" +
-      "Run the script again for each one that is the same person.",
-  );
+  console.log(CHECK_EACH);
 }
 
 async function run(): Promise<void> {
@@ -95,10 +109,8 @@ async function run(): Promise<void> {
 
   const profileUrl = await askProfileUrl();
   const name = await ask("Name (leave empty if you don't know it): ");
-  const { isRemoved, linkedProfiles, names, records, sameNameProfiles } = await findStoredPerson(
-    profileUrl,
-    name,
-  );
+  const { addedProfiles, isRemoved, linkedProfiles, names, records, sameNameProfiles } =
+    await findStoredPerson(profileUrl, name);
 
   console.log(`\nLink:         ${profileUrl}`);
   console.log(`Stored names: ${names.join(", ") || "none"}`);
@@ -106,6 +118,7 @@ async function run(): Promise<void> {
   printLinkedProfiles(linkedProfiles);
   console.log("Stored about this person:");
   printRecords(records);
+  printAddedProfiles(addedProfiles);
   printSameName(sameNameProfiles, name !== "" || names.length > 0);
 
   const question = isRemoved

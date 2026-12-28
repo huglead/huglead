@@ -1,4 +1,4 @@
-import { type LeadWithContext, repositories } from "@huglead/db";
+import { repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
@@ -6,9 +6,10 @@ import { isBalanceRefusal, reportEmptyBalance } from "../balance-refusal.js";
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import { type ContactTarget, contactTargetOf } from "../enrichment/contact-clues.js";
-import { endContactRequest } from "../enrichment/contact-request.js";
+import { endContactRequest, type RequestedLead } from "../enrichment/contact-request.js";
 import { searchContact } from "../enrichment/contact-search.js";
 import { contactAnswerOf, isSearchingContact, needsContact } from "../enrichment/contact-state.js";
+import type { SearchStep } from "../enrichment/contact-store.js";
 import type { UnfinishedJob } from "../handlers.js";
 import { shownCompaniesOf } from "../lead-facts.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -17,50 +18,54 @@ import { profileHash } from "../person.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { VendorError } from "../vendor-error.js";
 
+type JobStep = SearchStep | "waiting";
+
+const MAX_STEPS = 5;
+
 interface OpenRequest {
   claimKey: string | null;
-  lead: LeadWithContext;
+  lead: RequestedLead;
   target: ContactTarget | null;
 }
 
+function searchedProfileOf(target: ContactTarget): string | null {
+  switch (target.kind) {
+    case "company":
+      return null;
+    case "linkedin":
+      return target.linkedinUrl;
+    case "person":
+      return target.clues.xUrl;
+  }
+}
+
 function claimKeyOf(target: ContactTarget): string {
-  const profileUrl =
-    target.kind === "company"
-      ? null
-      : ((target.isTyped ? null : target.ownProfileUrl) ??
-        target.clues.linkedinUrl ??
-        target.clues.xUrl);
+  const profileUrl = searchedProfileOf(target);
 
   return profileUrl === null
     ? `engine:contact:${target.hash}`
     : `engine:enrich:${profileHash(profileUrl)}`;
 }
 
-function hasAsked({ contactSearchedAt }: LeadWithContext, requestedAt: Date): boolean {
-  return contactSearchedAt !== null && contactSearchedAt >= requestedAt;
-}
-
 async function openRequestOf(leadId: string): Promise<OpenRequest | null> {
-  const lead = await repositories.lead.findById(leadId);
+  const stored = await repositories.lead.findById(leadId);
+  const contactRequestedAt = stored?.contactRequestedAt ?? null;
 
-  if (lead === null || lead.contactRequestedAt === null) {
+  if (stored === null || contactRequestedAt === null) {
     return null;
   }
 
+  const lead = { ...stored, contactRequestedAt };
   const companies = await shownCompaniesOf([lead]);
   const target = contactTargetOf(lead, companies.get(leadId));
-  const isDue =
-    target !== null &&
-    needsContact(lead) &&
-    !hasAsked(lead, lead.contactRequestedAt) &&
-    contactAnswerOf(lead, target) === null;
+  const isDue = target !== null && needsContact(lead) && contactAnswerOf(lead, target) === null;
 
   return { claimKey: isDue ? claimKeyOf(target) : null, lead, target };
 }
 
 async function reportProblem(error: VendorError, leadId: string): Promise<void> {
   if (isMissingKey(error)) {
-    await reportMissingKey("CONTEXT_DEV_API_KEY");
+    await reportMissingKey("TREG_TOKEN");
   } else if (isBalanceRefusal(error)) {
     await reportEmptyBalance(error);
   } else {
@@ -68,9 +73,11 @@ async function reportProblem(error: VendorError, leadId: string): Promise<void> 
   }
 }
 
-async function searchFor(lead: LeadWithContext, target: ContactTarget): Promise<void> {
+async function searchFor(lead: RequestedLead, target: ContactTarget): Promise<SearchStep> {
+  let step: SearchStep = "done";
+
   try {
-    await searchContact(lead, target);
+    step = await searchContact(lead, target);
   } catch (err) {
     if (!(err instanceof VendorError)) {
       throw err;
@@ -79,37 +86,36 @@ async function searchFor(lead: LeadWithContext, target: ContactTarget): Promise<
     await reportProblem(err, lead.id);
   }
 
-  await endContactRequest(lead, "done");
+  if (step === "done") {
+    await endContactRequest(lead, step);
+  }
+
   await refreshLeadKeys(lead.id);
+  return step;
 }
 
-export async function leadContactJob({
-  leadId,
-  type,
-}: EngineMessageOf<"lead.contact">): Promise<UnfinishedJob | undefined> {
+async function takeStep(message: EngineMessageOf<"lead.contact">): Promise<JobStep> {
+  const { leadId } = message;
   const request = await openRequestOf(leadId);
 
   if (request === null) {
-    return undefined;
+    return "done";
   }
 
   const { claimKey, lead } = request;
 
   if (claimKey === null) {
     await endContactRequest(lead, "done");
-    return undefined;
+    return "done";
   }
 
   if (!(await claimOnce(claimKey, time.FIVE_MINUTES))) {
     if (!isSearchingContact(lead)) {
       await endContactRequest(lead, "failed");
-      return undefined;
+      return "done";
     }
 
-    await enqueue(
-      { type, leadId },
-      { delaySeconds: engineConstants.contactSearch.busyRetrySeconds },
-    );
+    await enqueue(message, { delaySeconds: engineConstants.contactSearch.busyRetrySeconds });
     return "waiting";
   }
 
@@ -117,13 +123,27 @@ export async function leadContactJob({
     const current = await openRequestOf(leadId);
 
     if (current !== null && current.target !== null && current.claimKey === claimKey) {
-      await searchFor(current.lead, current.target);
-    } else if (current !== null) {
+      return await searchFor(current.lead, current.target);
+    }
+
+    if (current !== null) {
       await endContactRequest(current.lead, "done");
     }
+
+    return "done";
   } finally {
     await releaseClaim(claimKey);
   }
+}
 
-  return undefined;
+export async function leadContactJob(
+  message: EngineMessageOf<"lead.contact">,
+): Promise<UnfinishedJob | undefined> {
+  let step: JobStep = "go_on";
+
+  for (let taken = 0; step === "go_on" && taken < MAX_STEPS; taken += 1) {
+    step = await takeStep(message);
+  }
+
+  return step === "waiting" ? step : undefined;
 }

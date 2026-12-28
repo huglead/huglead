@@ -46,12 +46,9 @@ export async function accountLeadLimit(): Promise<number | null> {
 export async function limitedLeadUsageOf(organizationId: string): Promise<LimitedLeadUsage | null> {
   const current = await currentLeadLimit();
 
-  if (current === null) {
-    return null;
-  }
-
-  const found = await repositories.lead.countOfAccount(organizationId);
-  return { ...current, found: Math.min(found, current.limit) };
+  return current === null
+    ? null
+    : { ...current, found: await repositories.lead.countOfAccount(organizationId) };
 }
 
 export async function leadUsageOf(organizationId: string): Promise<LeadUsageDto> {

@@ -5,7 +5,7 @@ Huglead finds people who show buying intent in public and hands them to your own
 - `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
-- `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs) and `iac`, the Terraform for the Cloudflare account and the GitHub repo settings.
+- `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs), `iac`, the Terraform for the Cloudflare account and the GitHub repo settings, and [`demo-video`](packages/demo-video/README.md), the landing page's demo videos in code.
 
 Bun workspaces and Turborepo tie it together. GitHub Actions runs CI on pull requests and deploys `main`.
 
@@ -116,7 +116,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
 6. **PostHog** (optional). Copy the project token. Leaving it empty keeps analytics and error tracking off. For readable stack traces, let the deploy upload source maps; it signs in with GitHub's OIDC token, so you store no key:
    - put your PostHog host and project ID in `posthog.json`;
    - in the PostHog project settings, under **Trusted workloads**, add a GitHub Actions workload for this repository with the deployment environment `production` and the scope `error_tracking:write`.
-7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. To add one later, apply and deploy again.
+7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. The contact search needs the treg key; without the context.dev or SocialData key, it skips the steps that use them. The check of Reddit leads needs the OpenRouter key. To add one later, apply and deploy again.
 8. **GitHub.** Create an environment named `production` in the repository settings and limit its deployments to the `main` branch; the deploy job runs in it. Then create a token that can manage the repository's Actions variables and that environment's secrets.
 9. **Apply.** Copy `packages/iac/environments/prod/terraform.tfvars.example` to `terraform.tfvars` and fill it in. The example's `paddle_environment` is `production`. For a first test deploy, set it to `sandbox` and leave the vendor keys empty (step 4). Then run:
 
@@ -167,7 +167,6 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
    - In `packages/iac/environments/prod/variables.tf`, `web_hostname`, `api_hostname`, `mcp_hostname` and `cdn_hostname`, and the check on `cdn_hostname`, which only accepts `cdn.huglead.com`. Keep the api's hostname under the web app's, because the session cookie is set for `web_hostname`.
    - In `packages/iac/environments/prod/backend.hcl`, the state bucket and the account ID in `endpoints`.
    - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key.
-   - The addresses in `packages/shared/src/setup-guide/index.ts`, the guide that assistants read at `/setup.md`, the `footerLinkLabel` of the templates in `packages/emails/src/templates`, and the address in `apps/web/src/components/organizations/SlugAvailabilityHint.tsx`.
    - `posthog.json`, if you turn PostHog on.
    - The name, which starts in `apps/web/src/lib/brand.ts`, the logo and its images (listed under [First-time setup](#first-time-setup)), and the terms and the privacy page in `apps/web/src/content/legal/`. Use your own.
    - The tests that name an old value. A push to `main` runs them before it deploys.
@@ -188,7 +187,7 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 - on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
 
-When the key is accepted, the sidebar no longer counts leads. After the key's last day the limit is back, and all leads stay.
+When the key is accepted, the sidebar no longer counts leads. When it isn't valid or has expired, the app says so. After the key's last day the limit is back, and all leads stay.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 
@@ -203,15 +202,7 @@ Huglead is in a free beta: a new account starts its full search without paying, 
 
 ## Issue a license key
 
-People who [host Huglead themselves](#host-it-yourself) write to hello@huglead.com for a license key. The api checks it with the public key in the code and sends no request anywhere.
-
-**Once**, make the key pair:
-
-```sh
-./dx.sh bun run --silent --cwd apps/api license:keys
-```
-
-It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_KEY` in `apps/api/src/constants/license.constant.ts`. While that is empty, no license key is accepted. Keep the private key in a password manager, and never commit it or send it to anybody. A new pair ends every license key made with the old one, as soon as an installation runs the code with the new public key.
+People who [host Huglead themselves](#host-it-yourself) write to hello@huglead.com for a license key. The api checks it with a public key, `LICENSE_PUBLIC_KEY` in `apps/api/src/constants/license.constant.ts`, and sends no request anywhere. The founder has the private key that belongs to it.
 
 **For each email**, make a license key. `read -rs` takes the private key without showing it or leaving it in your shell history. Run it on its own, paste the private key and press Enter:
 
@@ -231,6 +222,14 @@ unset LICENSE_SIGNING_KEY
 - It prints the license key to send. Anybody who has it can read the name and the dates in it.
 - It refuses a private key given as an argument, because arguments stay in your shell history.
 - Nothing is stored, so note who got a key and until when. A single key can't be taken back before its last day.
+
+**Replace the key pair** only when the private key is lost or somebody else has seen it. A new pair ends every license key made with the old one, as soon as an installation runs the code with the new public key, so everybody then needs a new license key.
+
+```sh
+./dx.sh bun run --silent --cwd apps/api license:keys
+```
+
+It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_KEY`. Keep the private key in a password manager, and never commit it or send it to anybody.
 
 ## Removing a person
 
@@ -277,7 +276,7 @@ The script first says which database it uses, `production` with its ID or `local
 
 - Paste the link when the script asks for it. It refuses a link given as an argument, because arguments stay in your shell history.
 - It asks you to confirm a LinkedIn link that has unusual characters and nothing stored under it. Answer `y` only if it is exactly the link the person sent.
-- It shows the other links it knows to be the same person's and removes them too. It also lists links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
+- It shows the other links it knows to be the same person's and removes them too. It also lists links that were typed or found on the person's leads and links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
 - If a run fails, run it again for the same link. Repeating a removal is safe.
 - Never paste the output into a pull request, an issue or a log. It names a person.
 - After restoring the database to an earlier point, run every removal made since that point again. A restore brings the deleted data back and drops the newer fingerprints.
