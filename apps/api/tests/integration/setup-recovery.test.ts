@@ -1,4 +1,4 @@
-import type { CampaignProduct, Prisma } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import {
   LeadListResponseSchema,
@@ -8,7 +8,7 @@ import {
 } from "@huglead/shared/dtos";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import {
@@ -83,9 +83,7 @@ const BAD_REQUEST = Response.json({}, { status: httpStatus.BAD_REQUEST });
 
 let organization: OrganizationRoster;
 
-async function seedPaidSetup(
-  columns: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<CampaignProduct> {
+async function seedPaidSetup(columns: Partial<ProductData> = {}): Promise<CampaignProduct> {
   const { id } = await createProduct({
     organizationId: organization.organizationId,
     url: "https://acme.example",

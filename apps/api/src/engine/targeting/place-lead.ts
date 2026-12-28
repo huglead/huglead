@@ -42,10 +42,12 @@ function gradesIn(
   lead: LeadWithContext,
   linked: readonly LeadGrade[],
 ): LeadGrade[] {
+  const shownId = campaignId === lead.campaignId ? lead.topSignalId : null;
+
   return linked.filter(
     (grade) =>
       grade.campaignId === campaignId &&
-      (campaignId === lead.campaignId || !isCopiedPost(grade, lead, linked)),
+      (grade.signalId === shownId || !isCopiedPost(grade, lead, linked)),
   );
 }
 
@@ -88,16 +90,22 @@ export async function candidatesOf(lead: LeadWithContext): Promise<Candidate[]> 
   return candidates.flat();
 }
 
+function bestPlace(place: LeadPlace, grades: readonly LeadGrade[]): LeadPlace {
+  const shown = grades.find(({ signalId }) => signalId === place.topSignalId);
+  const topScore = shown?.score ?? place.topScore;
+  const [best] = grades;
+
+  return best === undefined || best.score === null || best.score <= topScore
+    ? { ...place, topScore }
+    : { ...place, topScore: best.score, topSignalId: best.signalId };
+}
+
 async function weighed(lead: LeadWithContext, candidate: Candidate): Promise<Candidate> {
   const { grades, place, product } = candidate;
   const learned = await learnFrom(product, await decidedLeadsOf(place.campaignId));
-  const lighter = learned.lessons.length === 0 ? [] : await weighGrades(lead, grades, learned);
-  const topScore = lighter[0]?.score ?? place.topScore;
+  const lighter = learned.lessons.length === 0 ? grades : await weighGrades(lead, grades, learned);
 
-  return {
-    ...candidate,
-    place: { ...(placeIn(place.campaignId, lead, lighter) ?? place), topScore },
-  };
+  return { ...candidate, place: bestPlace(place, lighter) };
 }
 
 async function fittingOf(
@@ -146,11 +154,13 @@ export async function placeLead(
     }
 
     const { place } = chosen;
+    const isSamePost =
+      place.campaignId === lead.campaignId && place.topSignalId === lead.topSignalId;
     const isWritten = await repositories.lead.updateIfPlaceUnchanged(
       { ...lead, statuses: [waiting] },
       {
         ...place,
-        ...(place.campaignId === lead.campaignId ? {} : { keysAt: null }),
+        ...(isSamePost ? {} : { keysAt: null }),
         ...(fitting === undefined ? { status: hidden } : whenFitting),
       },
     );

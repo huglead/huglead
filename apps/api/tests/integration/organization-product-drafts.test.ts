@@ -1,4 +1,4 @@
-import { type Prisma, prisma } from "@huglead/db";
+import { prisma } from "@huglead/db";
 import { errors, httpStatus, productLimits } from "@huglead/shared/constants";
 import {
   ErrorResponseSchema,
@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import * as z from "zod";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { profileConstants } from "../../src/engine/profile/constants.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { durableObjectCalls, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import {
@@ -163,7 +163,7 @@ async function seedAnotherOwner(): Promise<Asker> {
   return { organizationId, user };
 }
 
-async function change(data: Prisma.ProductUncheckedUpdateInput): Promise<void> {
+async function change(data: Partial<ProductData>): Promise<void> {
   await changeProduct(productId, data);
 }
 

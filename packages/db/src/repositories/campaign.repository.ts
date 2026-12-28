@@ -10,7 +10,7 @@ import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { decodeJsonColumn, decodeSentLists, decodeStringList } from "../d1-columns.js";
 import { payingSearchingOrganization } from "./live-subscriber.js";
-import { columnsOfCampaign, type Product, toProduct } from "./product.repository.js";
+import { type Product, toProduct, unusedColumns } from "./product.repository.js";
 import { isNewVersion, nextUpdatedAt, type SeenRow } from "./row-lock.js";
 
 const stringListColumns = [
@@ -24,12 +24,7 @@ const stringListColumns = [
   "targetTitles",
 ] as const;
 
-const settingColumns = [
-  ...stringListColumns,
-  "campaignGoal",
-  "icp",
-  "trackedEvents",
-] as const satisfies readonly (keyof typeof columnsOfCampaign)[];
+const settingColumns = [...stringListColumns, "campaignGoal", "icp", "trackedEvents"] as const;
 
 const writtenColumns = [...settingColumns, "name", "status"] as const;
 
@@ -41,7 +36,7 @@ interface CampaignJsonColumns extends Record<StringListColumn, string[]> {
 
 export type Campaign = Omit<CampaignRow, keyof CampaignJsonColumns> & CampaignJsonColumns;
 
-export type CampaignSettings = Pick<Campaign, keyof typeof columnsOfCampaign>;
+export type CampaignSettings = Pick<Campaign, (typeof settingColumns)[number]>;
 
 export type CampaignChanges = Partial<CampaignSettings & Pick<Campaign, "name">>;
 
@@ -115,7 +110,7 @@ export function productOfCampaign(product: Product, campaign: Campaign): Campaig
 }
 
 const withProduct = {
-  product: { omit: columnsOfCampaign },
+  product: { omit: unusedColumns },
 } satisfies Prisma.CampaignInclude;
 
 interface CampaignConditions {

@@ -2,7 +2,7 @@ import { type CampaignProduct, type Prisma, prisma } from "@huglead/db";
 import { randomUUID } from "node:crypto";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import type { PreviewStart } from "../../src/services/preview.service.js";
-import { createProduct } from "./campaign-product.js";
+import { createProduct, type ProductData } from "./campaign-product.js";
 
 const { searchMs, windowMs } = previewConstants;
 
@@ -20,7 +20,7 @@ export const previewTimes = {
 
 export async function seedProductOf(
   organizationId: string,
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
+  data: Partial<ProductData> = {},
 ): Promise<CampaignProduct> {
   return createProduct({
     organizationId,
@@ -37,7 +37,7 @@ export async function seedProductOf(
 }
 
 export async function seedUnpaid(
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
+  data: Partial<ProductData> = {},
   organization: Partial<Prisma.OrganizationUncheckedCreateInput> = {},
 ): Promise<CampaignProduct> {
   const slug = `${ORGANIZATION_SLUG_PREFIX}${randomUUID()}`;
@@ -78,7 +78,7 @@ export async function setCreator(organizationId: string, userId: string): Promis
 
 export async function seedOwned(
   { id: userId }: Pick<PreviewStart["user"], "id">,
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
+  data: Partial<ProductData> = {},
 ): Promise<CampaignProduct> {
   return seedUnpaid(data, { members: { create: { userId, role: "owner" } } });
 }

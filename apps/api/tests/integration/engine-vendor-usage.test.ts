@@ -62,7 +62,6 @@ beforeAll(async () => {
       name: "Product",
       competitors: [],
       painPoints: [],
-      exclusions: [],
     },
   });
   await prisma.signalQuery.create({
@@ -135,7 +134,6 @@ describe("vendor usage on D1 (integration)", () => {
         name: "Deleted",
         competitors: [],
         painPoints: [],
-        exclusions: [],
       },
     });
     routeFetch(SCRAPE_URL, async () => {

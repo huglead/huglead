@@ -3,10 +3,10 @@ import fc from "fast-check";
 import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import {
-  columnsOfCampaign,
   isOnboarding,
   isSetUp,
   ProductRepository,
+  unusedColumns,
   type Product,
   type ProductCreate,
   type ProductUpdate,
@@ -88,7 +88,7 @@ async function readProduct(id: string): Promise<Product> {
 }
 
 async function stored(id: string) {
-  return d1.client.product.findUniqueOrThrow({ omit: columnsOfCampaign, where: { id } });
+  return d1.client.product.findUniqueOrThrow({ omit: unusedColumns, where: { id } });
 }
 
 describe("isOnboarding", () => {

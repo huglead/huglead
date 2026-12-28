@@ -478,25 +478,64 @@ describe("the campaign of a lead once its details are known on D1 (integration)"
     ]);
   });
 
-  it("takes the score of its best post once what the campaign learned is counted in", async () => {
-    await seedRobin({}, { role: "Consultant" });
-    const lead = { rejectionCode: RejectionCode.wrong_role, status: "rejected" } as const;
-    const rejected: LeadSeed = { lead, person: { role: "Consultant" } };
-    await seedLead(first, rejected);
-    await seedLead(first, rejected);
-    const topSignalId = await seedPost();
-    await grade(first, topSignalId, 88, { fit: 60 });
-    await makeLeads(first, [topSignalId]);
-    await find(first, 86);
-    const { id } = await prisma.lead.findFirstOrThrow({ where: { personKey: PROFILE_URL } });
-    await expect(storedLead(id)).resolves.toMatchObject({ topScore: 88, topSignalId });
+  describe("that has several posts in it", () => {
+    async function rejectConsultants(): Promise<void> {
+      const lead = { rejectionCode: RejectionCode.wrong_role, status: "rejected" } as const;
+      const rejected: LeadSeed = { lead, person: { role: "Consultant" } };
+      await seedLead(first, rejected);
+      await seedLead(first, rejected);
+    }
 
-    await runJobs();
+    async function findWithLessFit(score: number, post?: PostSeed): Promise<string> {
+      const topSignalId = await seedPost(post);
+      await grade(first, topSignalId, score, { fit: 60 });
+      await makeLeads(first, [topSignalId]);
 
-    await expect(storedLead(id)).resolves.toMatchObject({
-      status: "ready",
-      topScore: 78,
-      topSignalId,
+      return topSignalId;
+    }
+
+    async function robin(): Promise<LeadWithContext> {
+      const { id } = await prisma.lead.findFirstOrThrow({ where: { personKey: PROFILE_URL } });
+      return storedLead(id);
+    }
+
+    it("shows the best one once what the campaign learned is counted in, with its score", async () => {
+      await seedRobin({}, { role: "Consultant" });
+      await rejectConsultants();
+      const foundFirst = await findWithLessFit(88);
+      const topSignalId = await find(first, 86);
+      await expect(robin()).resolves.toMatchObject({ topScore: 88, topSignalId: foundFirst });
+
+      await runJobs();
+
+      await expect(robin()).resolves.toMatchObject({ status: "ready", topScore: 78, topSignalId });
+    });
+
+    it("never shows a copy that somebody else shared, however it scores", async () => {
+      await seedRobin({}, { role: "Consultant" });
+      await rejectConsultants();
+      const topSignalId = await findWithLessFit(88, { text: LONG_POST });
+      await find(first, 86, { author: "https://reddit.com/user/sam", text: LONG_POST });
+
+      await runJobs();
+
+      await expect(robin()).resolves.toMatchObject({ status: "ready", topScore: 70, topSignalId });
+    });
+
+    it("shows the one that is best again after a rejection is undone", async () => {
+      await seedRobin();
+      const foundFirst = await findWithLessFit(78);
+      const topSignalId = await seedPost();
+      await grade(first, topSignalId, 72, { filterReason: "like_rejected" });
+      await makeLeads(first, [topSignalId]);
+      const { id: leadId } = await robin();
+      const waiting = sentJobs.splice(0);
+
+      await deliverJobs([{ type: "rejection.changed", leadId }]);
+      await expect(robin()).resolves.toMatchObject({ topScore: 86, topSignalId: foundFirst });
+      await deliverJobs(waiting);
+
+      await expect(robin()).resolves.toMatchObject({ status: "ready", topScore: 86, topSignalId });
     });
   });
 

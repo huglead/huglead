@@ -1,4 +1,3 @@
-import type { Prisma } from "@huglead/db";
 import { errors, httpStatus, productLimits, time } from "@huglead/shared/constants";
 import {
   KeywordsWithoutRoomResponseSchema,
@@ -16,6 +15,7 @@ import {
   changeProduct,
   createProduct,
   storedProduct,
+  type ProductData,
 } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
@@ -102,7 +102,7 @@ const WRITTEN_PROFILE = {
   exclusions: [],
 };
 
-type ProductColumns = Partial<Prisma.ProductUncheckedCreateInput>;
+type ProductColumns = Partial<ProductData>;
 
 let organization: OrganizationRoster;
 let stranger: OrganizationRoster;

@@ -9,6 +9,7 @@ import {
   addCampaign,
   changeProduct,
   createProduct,
+  type ProductData,
   storedProduct,
 } from "../helpers/campaign-product.js";
 import { liveSubscriptionsOf, wantedAndLive } from "../helpers/campaign-searches.js";
@@ -106,7 +107,7 @@ async function settle(ms: number = time.THIRTY_MINUTES): Promise<void> {
   await queue.runFor(ms);
 }
 
-async function seedCompany(data: Partial<Prisma.ProductUncheckedCreateInput> = {}): Promise<void> {
+async function seedCompany(data: Partial<ProductData> = {}): Promise<void> {
   productId = randomUUID();
   await createProduct({
     id: productId,
@@ -402,6 +403,22 @@ describe("the start of a campaign (integration)", () => {
       await campaignService.resume(organizationId, campaignId);
 
       await expectOnlyNewSearches(campaignId);
+    });
+
+    it("applies the keywords that changed during a pause of more than a day", async () => {
+      const campaignId = await startHalfway(async (id) => {
+        await pause(id);
+      });
+      await expect(redditSearchFor(campaignId, "unpaid bills")).resolves.toBeDefined();
+      await saveCampaign(campaignId, { keywords: ["unpaid bills", "overdue clients"] });
+      await saveCampaign(campaignId, { keywords: ["overdue clients"] });
+      await settle(time.ONE_DAY + time.ONE_HOUR);
+
+      await resume(campaignId);
+      await settle();
+
+      await expectSearchesToMatch(productId, campaignId);
+      expect(paid.count("model:search_plan")).toBe(1);
     });
   });
 
@@ -858,6 +875,25 @@ describe("a paused campaign (integration)", () => {
     expect(plannedTitles()).toEqual(new Set(["Bookkeeper"]));
   });
 
+  it("leaves its posts alone at a poll of a search it shares, and grades them once it is resumed", async () => {
+    const campaignId = await seedCampaigns();
+    const shared = await redditSearchFor(campaignId, "clients never pay on time");
+    await storeSignals(shared, [newSignal("before")], new Date());
+    await pause(campaignId);
+    await settle(time.ONE_MINUTE);
+
+    await storeSignals(shared, [newSignal("meanwhile")], new Date());
+    expect(sentJobs).toMatchObject([{ campaignId: productId, type: "signals.grade" }]);
+    await settle(time.ONE_MINUTE);
+    await resume(campaignId);
+    await settle();
+
+    const graded = (await gradesOf(campaignId)).filter(({ isGraded }) => isGraded);
+    expect(new Set(graded.map(({ externalId }) => externalId))).toEqual(
+      new Set(["before", "meanwhile"]),
+    );
+  });
+
   it("starts no job for an edit, and searches for all of them once it is resumed", async () => {
     const campaignId = await seedCampaigns();
     await settle(time.ONE_DAY);
@@ -1146,10 +1182,7 @@ describe("campaigns of an account in the beta (integration)", { timeout: time.ON
 });
 
 describe("a build of a company with two campaigns (integration)", () => {
-  async function build(
-    data: Partial<Prisma.ProductUncheckedUpdateInput>,
-    prepare?: () => void,
-  ): Promise<void> {
+  async function build(data: Partial<ProductData>, prepare?: () => void): Promise<void> {
     await settle(time.ONE_DAY);
     forgetRuns();
     const { rows } = await changeProduct(productId, { ...data, status: "building" });

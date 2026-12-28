@@ -23,6 +23,7 @@ import { contextDevClient } from "../../src/engine/vendors/context-dev.js";
 import { completeStructured } from "../../src/engine/vendors/openrouter.js";
 import { searchTweets } from "../../src/engine/vendors/socialdata.js";
 import { tregClient } from "../../src/engine/vendors/treg.js";
+import { storedProduct } from "../helpers/campaign-product.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
@@ -281,7 +282,7 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
 
   it("gives grading room for its longest answer, since it is asked once", async () => {
     const run = await openPreview();
-    const product = await prisma.product.findUniqueOrThrow({ where: { id: run.productId } });
+    const product = await storedProduct(run.productId);
     const post = { ...newSignal("post-1"), id: "signal-1", source: "reddit" } as const;
     answerAll(() => Response.json(completion));
 

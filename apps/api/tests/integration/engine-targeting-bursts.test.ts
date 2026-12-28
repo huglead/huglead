@@ -1,4 +1,4 @@
-import type { BuyingEvent, CampaignProduct, Prisma, Product } from "@huglead/db";
+import type { BuyingEvent, CampaignProduct, Product } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { KeywordsWithoutRoomResponseSchema } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { liveSubscriptionsOf, wantedAndLive } from "../helpers/campaign-searches.js";
 import { env, failNextSend, resetRateLimitFakes, sentJobs } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
@@ -103,9 +103,7 @@ let paid: PaidCalls;
 let productId: string;
 let queue: EngineQueue;
 
-async function seedProduct(
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<CampaignProduct> {
+async function seedProduct(data: Partial<ProductData> = {}): Promise<CampaignProduct> {
   productId = randomUUID();
   await createProduct({
     id: productId,
@@ -136,9 +134,7 @@ async function stored(): Promise<CampaignProduct> {
   return product;
 }
 
-async function seedWatched(
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<CampaignProduct> {
+async function seedWatched(data: Partial<ProductData> = {}): Promise<CampaignProduct> {
   await seedProduct({ keywords: ["late invoices"], competitors: [rival], ...data });
   sentJobs.push({
     type: "targeting.apply",
@@ -1072,7 +1068,7 @@ describe("a signal that goes off and on again after the wait (integration)", () 
     expect(funding.length > 0).toBe((await stored()).trackedEvents?.includes("funding"));
   });
 
-  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>]>([
+  it.each<[string, Partial<ProductData>]>([
     ["chosen first", { trackedEvents: undefined }],
     ["chosen later", { trackedEvents: ["job_change", "funding"] }],
   ])("plans every signal without a search together with a new one, %s", async (_case, seed) => {
@@ -1178,7 +1174,7 @@ describe("jobs that judge during a wait (integration)", () => {
 
   type Judged = [
     title: string,
-    seed: Partial<Prisma.ProductUncheckedCreateInput>,
+    seed: Partial<ProductData>,
     before: () => Promise<void>,
     headline: string,
     after: () => Promise<void>,
@@ -2059,9 +2055,7 @@ describe("changes that meet a run (integration)", () => {
 });
 
 describe("changes made outside the settings (integration)", () => {
-  async function seedApplied(
-    data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-  ): Promise<void> {
+  async function seedApplied(data: Partial<ProductData> = {}): Promise<void> {
     await seedWatched(data);
     await save({ keywords: ["late invoices", "unpaid invoices"] });
     await queue.runFor(time.TEN_MINUTES);
