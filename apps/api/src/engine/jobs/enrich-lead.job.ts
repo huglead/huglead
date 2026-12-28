@@ -202,7 +202,7 @@ async function settleLead(
   message: EngineMessageOf<"lead.enrich">,
 ): Promise<void> {
   const { id: leadId, organizationId } = lead;
-  const lookedUpIn = new Set<string>();
+  const lookedUp: LeadWithContext[] = [];
   let placed: Placement = lead;
 
   while (placed !== null && typeof placed === "object") {
@@ -210,8 +210,8 @@ async function settleLead(
       return;
     }
 
-    lookedUpIn.add(placed.campaignId);
-    placed = await placeLead(leadId, { status: LeadStatus.ready }, lookedUpIn);
+    lookedUp.push(placed);
+    placed = await placeLead(leadId, { status: LeadStatus.ready }, lookedUp);
   }
 
   if (placed === "fitting") {
