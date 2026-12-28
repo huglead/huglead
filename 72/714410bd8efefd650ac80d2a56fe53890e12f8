@@ -1,0 +1,40 @@
+apps/web/src/components/living-range/LivingRangeBackdrop.tsx
+  h_7a810244f30886 120-121
+apps/web/src/components/living-range/assets.ts
+  h_7a810244f30886 90-99,101-116,122-128,158-160,162-169,172-173,180
+apps/web/src/components/living-range/engine.ts
+  h_7a810244f30886 1-9,22-23,27-28,157-170,181-186,202-205,207,211-212,262,285,289-291,308,453-456,461-462,464-466,468,471-477,482,490-496,504,527-528,531,553-578,833,843-844,850-853,855-866,871-879,882-883,889-890,899-900,909-919,929-930,933-943,991-1002,1060,1073,1083-1129
+apps/web/src/components/living-range/living-range.ts
+  h_7a810244f30886 1-6,19,24,47-48,56,71-72,94,100,106-108,130,217,259-261,266,280-282,286,297-301,305-306,313-323,326-327,334-335,338,340,342,346-347,384,389,391,399,415,497,503,531,535-536,544,562,567-575,579-593,595,607-609,615,619,625,631-634,703-709,711,721,723-724
+apps/web/src/components/living-range/scene-keeper.ts
+  h_7a810244f30886 1-7,29,35-37,73-74,79-83,134,145-160
+apps/web/src/components/living-range/speed.ts
+  h_7a810244f30886 1,36-37,44-48,70-71,83,141-194
+apps/web/src/components/living-range/startup.ts
+  h_7a810244f30886 5-8,22-23,37-39,49,52-57
+apps/web/tests/login.spec.ts
+  h_7a810244f30886 9,28-30,74-113,463-503
+apps/web/tests/support/scene-device.ts
+  h_7a810244f30886 1-457
+apps/web/tests/unit/living-range-fallbacks.test.ts
+  h_7a810244f30886 1-615
+apps/web/tests/unit/living-range-speed.test.ts
+  h_7a810244f30886 1-191
+apps/web/tests/unit/scene-keeper.test.ts
+  h_7a810244f30886 2-7,13,15,19,21,23,59-65,88-96,112,115,257-299,307-317,363-375
+packages/shared/src/constants/analytics.constant.ts
+  h_7a810244f30886 23,74-94,138
+packages/shared/src/constants/index.ts
+  h_7a810244f30886 17-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72714410bd8efefd650ac80d2a56fe53890e12f8",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
