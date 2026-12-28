@@ -1,0 +1,18 @@
+package.json
+  h_7a810244f30886 3
+packages/shared/src/changelog/2026-12-28-living-alpine-sunrise.ts
+  h_7a810244f30886 1-19
+packages/shared/src/changelog/index.ts
+  h_7a810244f30886 18,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9fb29fafc220b5fb510cc79ca7221f4a47ee961b",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
