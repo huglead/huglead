@@ -28,6 +28,8 @@ export interface SetupRequest {
   viewerRole: OrganizationRole;
 }
 
+export type VendorRequest = Pick<SetupRequest, "ipAddress" | "user">;
+
 export interface Setup {
   product: CampaignProduct;
   run: UnpaidRun | null;
@@ -73,7 +75,7 @@ export async function findSetup({
 }
 
 export async function askVendor<Answer>(
-  request: SetupRequest,
+  request: VendorRequest,
   { product: { id: productId }, run }: Setup,
   { ask, name, secrets }: VendorQuestion<Answer>,
 ): Promise<VendorOutcome<Answer>> {

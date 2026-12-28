@@ -26,7 +26,12 @@ async function resumePaidWork(organizationId: string): Promise<void> {
   await resume(organizationId);
 }
 
-export const campaignService = new CampaignService();
+export const campaignService = new CampaignService({
+  draftTargets: async (product) =>
+    (await import("../engine/profile/write-customer.js")).draftTargets(product),
+  draftWords: async (product) =>
+    (await import("../engine/profile/write-customer.js")).draftWords(product),
+});
 export const companySearchService = new CompanySearchService({
   lookUpCompanyDetails: async (company, productId) =>
     (await import("../engine/profile/competitors.js")).lookUpCompanyDetails(company, productId),

@@ -180,6 +180,19 @@ export const UpdateProductBodySchema = ProductChangesSchema.refine(hasChange, NO
 
 export type UpdateProductBody = z.infer<typeof UpdateProductBodySchema>;
 
+const CampaignNameSchema = visibleTextSchema(productLimits.campaignName.MAX_LENGTH);
+
+export const CreateCampaignBodySchema = z.object({
+  name: CampaignNameSchema,
+  idealCustomer: visibleTextSchema(productLimits.idealCustomer.MAX_LENGTH),
+});
+
+export type CreateCampaignBody = z.infer<typeof CreateCampaignBodySchema>;
+
+export const SetCampaignStatusBodySchema = z.object({ status: CampaignStatusSchema });
+
+export type SetCampaignStatusBody = z.infer<typeof SetCampaignStatusBodySchema>;
+
 export const UpdateCampaignBodySchema = ProductChangesSchema.pick({
   idealCustomer: true,
   exclusions: true,
@@ -192,7 +205,7 @@ export const UpdateCampaignBodySchema = ProductChangesSchema.pick({
   targetCompanySizes: true,
   keywords: true,
 })
-  .extend({ name: visibleTextSchema(productLimits.campaignName.MAX_LENGTH).optional() })
+  .extend({ name: CampaignNameSchema.optional() })
   .refine(hasChange, NO_CHANGE);
 
 export type UpdateCampaignBody = z.infer<typeof UpdateCampaignBodySchema>;
@@ -220,7 +233,7 @@ export const SeedProductE2eBodySchema = z.object({
 export type SeedProductE2eBody = z.infer<typeof SeedProductE2eBodySchema>;
 
 export const SeedCampaignE2eBodySchema = z.object({
-  name: visibleTextSchema(productLimits.campaignName.MAX_LENGTH),
+  name: CampaignNameSchema,
   status: CampaignStatusSchema,
 });
 

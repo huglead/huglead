@@ -1,15 +1,29 @@
-import { type Campaign, type CampaignProduct, CampaignStatus, repositories } from "@huglead/db";
+import {
+  type Campaign,
+  type CampaignProduct,
+  type CampaignRoom,
+  CampaignStatus,
+  type Product,
+  ProductStatus,
+  repositories,
+} from "@huglead/db";
 import { errors, httpStatus } from "@huglead/shared/constants";
-import { type CampaignDto, type CampaignListDto, toCampaignDto } from "@huglead/shared/dtos";
-import type { UpdateCampaignBody } from "@huglead/shared/validators";
+import {
+  type CampaignDto,
+  type CampaignListDto,
+  type CreatedCampaignDto,
+  toCampaignDto,
+} from "@huglead/shared/dtos";
+import type { CreateCampaignBody, UpdateCampaignBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import {
   type CampaignRename,
   findCampaignOfOrganization,
+  findFirstCampaignProduct,
   otherCampaignsOf,
 } from "../engine/campaign-product.js";
-import { sendCampaignStart } from "../engine/campaign-starts.js";
-import { activeCampaignLimit } from "./campaign-limit.js";
+import { sendCampaignStart, sendNewCampaignStart } from "../engine/campaign-starts.js";
+import { activeCampaignLimit, campaignLimit } from "./campaign-limit.js";
 import {
   assertNotBuilding,
   isBeingSetUp,
@@ -17,12 +31,14 @@ import {
   sendCampaignChange,
   toCampaignSettings,
 } from "./campaign-save.js";
+import { type CampaignWriters, suggestCampaign } from "./campaign-suggestions.js";
+import type { VendorRequest } from "./setup-request.js";
 
 const UPDATE_TRIES = 10;
 
-interface StatusChange {
-  changed: boolean;
-  campaign: Campaign;
+interface CampaignPlace {
+  first: CampaignProduct;
+  room: CampaignRoom;
 }
 
 async function dtoMaker(organizationId: string): Promise<(campaign: Campaign) => CampaignDto> {
@@ -38,6 +54,56 @@ async function dtoMaker(organizationId: string): Promise<(campaign: Campaign) =>
     });
 }
 
+async function findOwnCampaign(organizationId: string, campaignId: string): Promise<Campaign> {
+  const campaign = await repositories.campaign.findOfOrganization(organizationId, campaignId);
+
+  if (campaign === null) {
+    throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+  }
+
+  return campaign;
+}
+
+function assertSetUp(product: Product): void {
+  if (product.status === ProductStatus.ready && product.onboardingStep === null) {
+    return;
+  }
+
+  const isBuilding = product.status === ProductStatus.building;
+  const message = isBuilding ? errors.PRODUCT_BUILDING : errors.CONFLICT;
+  throw new HTTPException(httpStatus.CONFLICT, { message });
+}
+
+function assertNameIsFree(name: string, otherNames: readonly string[]): void {
+  if (otherNames.some((other) => other.toLowerCase() === name.toLowerCase())) {
+    throw new HTTPException(httpStatus.CONFLICT, { message: errors.CAMPAIGN_NAME_TAKEN });
+  }
+}
+
+async function findPlaceFor(organizationId: string, name: string): Promise<CampaignPlace> {
+  const first = await findFirstCampaignProduct(organizationId);
+
+  if (first === null) {
+    throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+  }
+
+  assertSetUp(first.rows.product);
+
+  const [activeLimit, limit, campaigns] = await Promise.all([
+    activeCampaignLimit(),
+    campaignLimit(),
+    repositories.campaign.listByProductId(first.id),
+  ]);
+  const otherNames = campaigns.map((campaign) => campaign.name);
+  assertNameIsFree(name, otherNames);
+
+  if (limit !== null && campaigns.length >= limit) {
+    throw new HTTPException(httpStatus.CONFLICT, { message: errors.CAMPAIGN_LIMIT_REACHED });
+  }
+
+  return { first, room: { activeLimit, limit, otherNames } };
+}
+
 async function renameOf(
   product: CampaignProduct,
   name: string | undefined,
@@ -48,15 +114,14 @@ async function renameOf(
 
   const others = await otherCampaignsOf(product);
   const otherNames = others.map(({ rows }) => rows.campaign.name);
-
-  if (otherNames.some((other) => other.toLowerCase() === name.toLowerCase())) {
-    throw new HTTPException(httpStatus.CONFLICT, { message: errors.CAMPAIGN_NAME_TAKEN });
-  }
+  assertNameIsFree(name, otherNames);
 
   return { name, otherNames };
 }
 
 export class CampaignService {
+  public constructor(private readonly writers: CampaignWriters) {}
+
   public async listOfOrganization(organizationId: string): Promise<CampaignListDto> {
     const [activeLimit, campaigns, toDto] = await Promise.all([
       activeCampaignLimit(),
@@ -65,6 +130,38 @@ export class CampaignService {
     ]);
 
     return { activeLimit, campaigns: campaigns.map(toDto) };
+  }
+
+  public async create(
+    organizationId: string,
+    { idealCustomer, name }: CreateCampaignBody,
+    request: VendorRequest,
+  ): Promise<CreatedCampaignDto> {
+    const { first } = await findPlaceFor(organizationId, name);
+    const { hasTargets, settings } = await suggestCampaign(request, first, {
+      ...this.writers,
+      idealCustomer,
+    });
+
+    for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
+      const { room } = await findPlaceFor(organizationId, name);
+      const campaign = await repositories.campaign.createIfRoom(
+        first.id,
+        { ...settings, icp: idealCustomer, name },
+        room,
+      );
+
+      if (campaign !== null) {
+        if (campaign.status === CampaignStatus.active) {
+          await sendNewCampaignStart({ campaignId: campaign.id, id: first.id });
+        }
+
+        const toDto = await dtoMaker(organizationId);
+        return { campaign: toDto(campaign), suggested: hasTargets };
+      }
+    }
+
+    throw new Error(`The campaigns of ${organizationId} kept changing`);
   }
 
   public async update(
@@ -105,53 +202,76 @@ export class CampaignService {
     throw new Error(`The campaign ${campaignId} kept changing`);
   }
 
-  public async pause(organizationId: string, campaignId: string): Promise<Campaign> {
-    const { campaign } = await this.setStatus(organizationId, campaignId, CampaignStatus.paused);
-    return campaign;
-  }
-
-  public async resume(organizationId: string, campaignId: string): Promise<Campaign> {
-    const { campaign, changed } = await this.setStatus(
-      organizationId,
-      campaignId,
-      CampaignStatus.active,
-    );
-
-    if (changed) {
-      try {
-        await sendCampaignStart({ campaignId, id: campaign.productId });
-      } catch (err) {
-        await this.setStatus(organizationId, campaignId, CampaignStatus.paused);
-        throw err;
-      }
-    }
-
-    return campaign;
-  }
-
-  private async setStatus(
+  public async changeStatus(
     organizationId: string,
     campaignId: string,
     status: CampaignStatus,
-  ): Promise<StatusChange> {
+  ): Promise<CampaignDto> {
+    const product = await findCampaignOfOrganization(organizationId, campaignId);
+
+    if (product === null) {
+      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+    }
+
+    assertSetUp(product.rows.product);
+
+    const campaign =
+      status === CampaignStatus.active
+        ? await this.resume(organizationId, campaignId)
+        : await this.pause(organizationId, campaignId);
+    const toDto = await dtoMaker(organizationId);
+
+    return toDto(campaign);
+  }
+
+  public async pause(organizationId: string, campaignId: string): Promise<Campaign> {
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
-      const campaign = await repositories.campaign.findById(campaignId);
+      const campaign = await findOwnCampaign(organizationId, campaignId);
 
-      if (campaign?.organizationId !== organizationId) {
-        throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+      if (campaign.status === CampaignStatus.paused) {
+        return campaign;
       }
 
-      if (campaign.status === status) {
-        return { campaign, changed: false };
-      }
+      const paused = await repositories.campaign.updateIfUnchanged(campaign, {
+        status: CampaignStatus.paused,
+      });
 
-      const updated = await repositories.campaign.updateIfUnchanged(campaign, { status });
-
-      if (updated !== null) {
-        return { campaign: updated, changed: true };
+      if (paused !== null) {
+        return paused;
       }
     }
 
     throw new Error(`The campaign ${campaignId} kept changing`);
+  }
+
+  public async resume(organizationId: string, campaignId: string): Promise<Campaign> {
+    const campaign = await findOwnCampaign(organizationId, campaignId);
+
+    if (campaign.status === CampaignStatus.active) {
+      return campaign;
+    }
+
+    const resumed = await repositories.campaign.resumeIfRoom(campaign, await activeCampaignLimit());
+
+    if (resumed === null) {
+      const current = await findOwnCampaign(organizationId, campaignId);
+
+      if (current.status === CampaignStatus.paused) {
+        throw new HTTPException(httpStatus.CONFLICT, {
+          message: errors.ACTIVE_CAMPAIGN_LIMIT_REACHED,
+        });
+      }
+
+      return current;
+    }
+
+    try {
+      await sendCampaignStart({ campaignId, id: campaign.productId });
+    } catch (err) {
+      await this.pause(organizationId, campaignId);
+      throw err;
+    }
+
+    return resumed;
   }
 }

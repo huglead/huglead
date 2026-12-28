@@ -1,4 +1,5 @@
 import { type CampaignProduct, repositories } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
 import { claimPlaces } from "../lib/claim-places.js";
 import { claimOnce } from "../lib/claims.js";
 import { campaignIdsOf } from "./campaign-product.js";
@@ -10,6 +11,7 @@ import { needsStart } from "./targeting/was-started.js";
 
 const { againAfterMs, dailyPlaces, oldPlanAfterMs, unchangedForMs } =
   engineConstants.campaignStarts;
+const { quietMs } = engineConstants.targetingChanges;
 
 type Campaign = Pick<CampaignProduct, "campaignId" | "id">;
 
@@ -23,6 +25,14 @@ export function campaignStartOf(campaign: Campaign): EngineMessageOf<"campaign.s
 
 export async function sendCampaignStart(campaign: Campaign): Promise<void> {
   await enqueue(campaignStartOf(campaign));
+}
+
+export async function sendNewCampaignStart(campaign: Campaign): Promise<void> {
+  await reportFailure(
+    "engine_new_campaign",
+    async () => enqueue(campaignStartOf(campaign), { delaySeconds: quietMs / time.ONE_SECOND }),
+    { ...campaignIdsOf(campaign) },
+  );
 }
 
 async function mayStartAgain(campaignId: string): Promise<boolean> {

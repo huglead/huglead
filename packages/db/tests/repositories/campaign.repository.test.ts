@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   type Campaign,
   CampaignRepository,
+  type CampaignRoom,
   type CampaignUpdate,
+  type NewCampaign,
   productOfCampaign,
 } from "../../src/repositories/campaign.repository.js";
 import { type Product, ProductRepository } from "../../src/repositories/product.repository.js";
@@ -613,5 +615,149 @@ describe("productOfCampaign", () => {
     }
 
     expect(changed[0]).toMatchObject({ id: "p_1", campaignId: "p_1", icp: "Studios", name: "p_1" });
+  });
+});
+
+describe("places for campaigns on D1", () => {
+  const NEW: NewCampaign = {
+    name: "Dental",
+    icp: "Dentists",
+    exclusions: ["agency"],
+    keywords: ["missed calls"],
+    keywordSuggestions: ["phone rings all day"],
+    targetCompanySizes: ["1-10"],
+    targetCompanyTypes: ["Private company"],
+    targetIndustries: ["Healthcare"],
+    targetLocations: ["Germany"],
+    targetTitles: ["Dentist"],
+  };
+  const ROOM: CampaignRoom = { activeLimit: 2, limit: 3, otherNames: ["Main campaign"] };
+
+  async function setUp(data: Prisma.ProductUncheckedUpdateInput = { status: "ready" }) {
+    await d1.client.product.update({ where: { id: "p_1" }, data });
+  }
+
+  async function countOf(where: Prisma.CampaignWhereInput = {}): Promise<number> {
+    return d1.client.campaign.count({ where: { productId: "p_1", ...where } });
+  }
+
+  it("creates a campaign with its settings and with the goal and signals of the first one", async () => {
+    await setUp();
+    const inherited = { campaignGoal: "Book a call", trackedEvents: [BuyingEvent.funding] };
+    await d1.client.campaign.update({ where: { id: "p_1" }, data: inherited });
+
+    const created = await campaigns().createIfRoom("p_1", NEW, ROOM);
+
+    assert(created);
+    expect(created).toMatchObject({
+      ...NEW,
+      ...inherited,
+      organizationId: "t_1",
+      productId: "p_1",
+      status: "active",
+      version: 0,
+    });
+    expect(created.updatedAt).toEqual(created.createdAt);
+    await expect(
+      d1.client.campaign.findFirst({ where: { createdAt: created.createdAt, name: "Dental" } }),
+    ).resolves.toEqual(created);
+  });
+
+  it.each([
+    [1, "paused"],
+    [2, "active"],
+    [null, "active"],
+  ])(
+    "with a limit of %s active campaigns creates a second one that is %s",
+    async (activeLimit, status) => {
+      await setUp();
+
+      await expect(
+        campaigns().createIfRoom("p_1", NEW, { ...ROOM, activeLimit }),
+      ).resolves.toMatchObject({ status });
+    },
+  );
+
+  it("creates none at the limit, for a name it did not see, or before the setup is finished", async () => {
+    await setUp();
+    await expect(campaigns().createIfRoom("p_1", NEW, { ...ROOM, limit: 1 })).resolves.toBeNull();
+    await expect(
+      campaigns().createIfRoom("p_1", NEW, { ...ROOM, otherNames: ["Older name"] }),
+    ).resolves.toBeNull();
+    await expect(campaigns().createIfRoom("p_none", NEW, ROOM)).resolves.toBeNull();
+
+    for (const unfinished of [{ status: "building" }, { onboardingStep: "payment" }] as const) {
+      await setUp({ onboardingStep: null, status: "ready", ...unfinished });
+      await expect(campaigns().createIfRoom("p_1", NEW, ROOM)).resolves.toBeNull();
+    }
+
+    await expect(countOf()).resolves.toBe(1);
+    await setUp({ onboardingStep: null, status: "ready" });
+    await expect(
+      campaigns().createIfRoom("p_1", NEW, { ...ROOM, limit: null }),
+    ).resolves.not.toBeNull();
+  });
+
+  it("counts only the campaigns of the same product", async () => {
+    await setUp();
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_2", "t_2", { status: "ready" });
+    await d1.client.campaign.create({
+      data: { id: "c_other", name: "Dental", organizationId: "t_2", productId: "p_2" },
+    });
+
+    await expect(
+      campaigns().createIfRoom("p_1", NEW, { ...ROOM, limit: 2 }),
+    ).resolves.toMatchObject({ status: "active" });
+  });
+
+  it("resumes a paused campaign only below the limit, and never one that is active", async () => {
+    await seedSecondCampaign("c_2", { status: "paused" });
+    const paused = await readCampaign("c_2");
+
+    await expect(campaigns().resumeIfRoom(paused, 1)).resolves.toBeNull();
+    await expect(readCampaign("c_2")).resolves.toEqual(paused);
+
+    const resumed = await campaigns().resumeIfRoom(paused, 2);
+    assert(resumed);
+    expect(resumed).toEqual({ ...paused, status: "active", updatedAt: resumed.updatedAt });
+    expect(resumed.updatedAt.getTime()).toBeGreaterThan(paused.updatedAt.getTime());
+    await expect(readCampaign("c_2")).resolves.toEqual(resumed);
+
+    await expect(campaigns().resumeIfRoom(paused, null)).resolves.toBeNull();
+    await expect(readCampaign("c_2")).resolves.toEqual(resumed);
+  });
+
+  it("keeps the newer time of a campaign that was changed after it was read", async () => {
+    await seedSecondCampaign("c_2", { status: "paused" });
+    const seen = await readCampaign("c_2");
+    const later = new Date(Date.now() + PROPERTY_TIMEOUT_MS);
+    await d1.client.campaign.update({
+      where: { id: "c_2" },
+      data: { icp: "Meanwhile", updatedAt: later },
+    });
+
+    await expect(campaigns().resumeIfRoom(seen, null)).resolves.toMatchObject({
+      icp: "Meanwhile",
+      status: "active",
+      updatedAt: later,
+    });
+  });
+
+  it("gives the last place to one of several creates and resumes at once", async () => {
+    await setUp();
+    await seedSecondCampaign("c_2", { status: "paused" });
+    await seedSecondCampaign("c_3", { status: "paused" });
+    const [second, third] = [await readCampaign("c_2"), await readCampaign("c_3")];
+    const room = { ...ROOM, limit: null, otherNames: ["Main campaign", "c_2", "c_3"] };
+
+    await Promise.all([
+      campaigns().createIfRoom("p_1", NEW, room),
+      campaigns().resumeIfRoom(second, 2),
+      campaigns().resumeIfRoom(third, 2),
+      campaigns().createIfRoom("p_1", { ...NEW, name: "Vets" }, room),
+    ]);
+
+    await expect(countOf({ status: "active" })).resolves.toBe(2);
   });
 });

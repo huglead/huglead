@@ -30,6 +30,7 @@ export type {
 export {
   CampaignListResponseSchema,
   CampaignResponseSchema,
+  CreatedCampaignResponseSchema,
   toCampaignDto,
 } from "./campaign.dto.js";
 export type {
@@ -38,6 +39,8 @@ export type {
   CampaignListResponse,
   CampaignResponse,
   CampaignState,
+  CreatedCampaignDto,
+  CreatedCampaignResponse,
 } from "./campaign.dto.js";
 export { ErrorResponseSchema, toErrorResponseDto } from "./error-response.dto.js";
 export type { ErrorResponse } from "./error-response.dto.js";

@@ -241,7 +241,7 @@ describe("the sidebar links", () => {
   it("keep the campaign between its four pages, and only there", () => {
     openSidebar(`/acme/settings/signals?campaign=${SECOND.id}`);
 
-    expect(links().filter((href) => href.includes("campaign"))).toEqual(
+    expect(links().filter((href) => href.includes("?"))).toEqual(
       ["goals", "targeting", "signals", "keywords"].map(
         (section) => `/acme/settings/${section}?campaign=${SECOND.id}`,
       ),
@@ -503,6 +503,46 @@ describe("a paused campaign", () => {
     expect(pageText()).toContain("leads are used up");
     expect(pageText()).toContain(ALSO_PAUSED_NOTE);
     expect(pageText()).not.toContain(PAUSED_NOTE);
+  });
+});
+
+describe("a campaign that is new", () => {
+  const STARTING: CampaignDto = { ...SECOND, state: "starting" };
+  const STARTS = "The search starts about two minutes after your last change.";
+  const CHOSEN = "Huglead chose these from your profile.";
+  const PANEL = "Choose who Huglead looks for";
+
+  it.each(PAGES)("says on %s when it starts, until it does", async (_name, page) => {
+    await open(page, { campaigns: [STARTING], chosen: SECOND.id });
+    expect(pageText()).toContain(STARTS);
+    expect(pageText().includes(CHOSEN)).toBe(page === TargetingPage || page === KeywordsPage);
+
+    await pick("Studios");
+    expect(pageText()).not.toContain(STARTS);
+  });
+
+  it("is offered a suggestion instead while it has no targets", async () => {
+    const empty: CampaignDto = { ...STARTING, targetTitles: [] };
+    await open(TargetingPage, { campaigns: [empty], chosen: SECOND.id });
+
+    expect(pageText()).toContain(PANEL);
+    expect(pageText()).not.toContain("The search starts");
+  });
+
+  it("says why it is paused while the limit keeps it so", async () => {
+    const other = campaignOf(PRODUCT, {
+      id: "1d0b8a92-3c55-4b0e-8d53-6a3f2f4a7c01",
+      name: "Vets",
+    });
+    const held: CampaignDto = { ...PAUSED, isPausedByLimit: true };
+    await open(TargetingPage, { campaigns: [other, held], chosen: SECOND.id });
+    expect(pageText()).toContain(
+      "This campaign is paused, because 2 are already active. Pause one of them in Campaigns, then resume this one.",
+    );
+    unmountAll();
+
+    await open(TargetingPage, { campaigns: [held], chosen: SECOND.id });
+    expect(pageText()).toContain(PAUSED_NOTE);
   });
 });
 

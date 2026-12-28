@@ -17,6 +17,7 @@ export function KeywordsPage() {
   return (
     <CampaignSettingsPage
       route={routes.organizationKeywords}
+      shows="keywords"
       skeleton={<KeywordsSkeleton />}
       title="Keywords"
       titleInfo={KEYWORDS_INFO}

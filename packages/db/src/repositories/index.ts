@@ -67,8 +67,10 @@ export {
   type Campaign,
   type CampaignChanges,
   type CampaignProduct,
+  type CampaignRoom,
   type CampaignSettings,
   type CampaignUpdate,
+  type NewCampaign,
 } from "./campaign.repository.js";
 export {
   CompanyRepository,

@@ -881,8 +881,9 @@ describe("a paused campaign (integration)", () => {
 
     await expect(pause(campaignId)).resolves.toMatchObject({ icp: "Meanwhile", status: "paused" });
 
+    await resume(campaignId);
     vi.spyOn(repositories.campaign, "updateIfUnchanged").mockResolvedValue(null);
-    await expect(resume(campaignId)).rejects.toThrow("kept changing");
+    await expect(pause(campaignId)).rejects.toThrow("kept changing");
   });
 });
 

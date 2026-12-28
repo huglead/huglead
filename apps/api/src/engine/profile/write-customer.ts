@@ -26,7 +26,7 @@ export type CustomerTargets = Pick<
   | "targetTitles"
 >;
 
-type CustomerWords = Pick<CampaignProduct, "exclusions" | "keywords" | "keywordSuggestions">;
+export type CustomerWords = Pick<CampaignProduct, "exclusions" | "keywords" | "keywordSuggestions">;
 
 interface CustomerQuestion<Answer> {
   input?: Readonly<Record<string, readonly string[]>>;
@@ -94,6 +94,13 @@ ${INPUT_RULE}
 - "exclusions": at most ${String(MAX_EXCLUSIONS)} words, short phrases or company names. Everyone whose post, headline or company name contains one of them word for word is skipped, so choose only words that never appear in the post of a real customer. Never the kind of product, a problem it solves, the work of its customers or a competitor. Empty when you are not sure.
 
 Use the language the customers post in; English when unsure.`;
+
+const WORDS_QUESTION: CustomerQuestion<z.infer<typeof WordsSchema>> = {
+  name: "customer_words",
+  operation: "profile.keywords",
+  schema: WordsSchema,
+  systemMessage: WORDS_MESSAGE,
+};
 
 const IDEAS_MESSAGE = `You find more words that find the next customers of a product in posts on Reddit, X and LinkedIn.
 
@@ -230,13 +237,10 @@ export async function draftTargets(product: CampaignProduct): Promise<CustomerTa
   return written.targetTitles.length === 0 ? null : written;
 }
 
-export async function writeWords(product: CampaignProduct): Promise<CustomerWords> {
-  const answer = await ask(product, {
-    name: "customer_words",
-    operation: "profile.keywords",
-    schema: WordsSchema,
-    systemMessage: WORDS_MESSAGE,
-  });
+function chosenWords(
+  product: CampaignProduct,
+  answer: z.infer<typeof WordsSchema>,
+): CustomerWords | null {
   const written = withoutRepeats(answer.keywords.flatMap(storableKeyword)).slice(0, MAX_KEYWORDS);
   const isRenewal = product.keywordSuggestions.length > 0;
   const keywords = isRenewal ? product.keywords : chosenOr(product.keywords, written);
@@ -244,7 +248,7 @@ export async function writeWords(product: CampaignProduct): Promise<CustomerWord
   const exclusions = cleanPhrases(answer.exclusions, productLimits.exclusions.ITEM_MAX_LENGTH);
 
   if (written.length === 0 || suggestions.length === 0) {
-    throw new Error("The ideal customer has no keyword or no suggestion");
+    return null;
   }
 
   return {
@@ -254,6 +258,27 @@ export async function writeWords(product: CampaignProduct): Promise<CustomerWord
     keywords,
     keywordSuggestions: suggestions.slice(0, MAX_SUGGESTIONS),
   };
+}
+
+export async function writeWords(product: CampaignProduct): Promise<CustomerWords> {
+  const words = chosenWords(product, await ask(product, WORDS_QUESTION));
+
+  if (words === null) {
+    throw new Error("The ideal customer has no keyword or no suggestion");
+  }
+
+  return words;
+}
+
+export async function draftWords(product: CampaignProduct): Promise<CustomerWords | null> {
+  return chosenWords(
+    product,
+    await askOnce(product, {
+      ...WORDS_QUESTION,
+      sendsMaxPrice: true,
+      timeoutMs: profileConstants.draftWriteMs,
+    }),
+  );
 }
 
 export async function writeKeywordIdeas(product: CampaignProduct): Promise<string[]> {

@@ -34,6 +34,7 @@ import {
 } from "./support/organization-product";
 import { isOrganizationSeenRequest, recordRequests } from "./support/page-data";
 import { expectHydrated } from "./support/react-hydration";
+import { chooseRowMenuItem } from "./support/row-menu";
 import {
   organizationSettingsHeading,
   organizationSwitcherButton,
@@ -173,6 +174,7 @@ test.describe("Organization settings page (authenticated)", () => {
           "Social accounts",
           "Goals",
           "Messages",
+          "Campaigns",
           "Targeting",
           "Signals",
           "Keywords",
@@ -761,6 +763,87 @@ test.describe("Organization settings page (authenticated)", () => {
       expect(stored.map(({ idealCustomer: text, state }) => ({ state, text }))).toEqual([
         { state: expect.not.stringMatching("paused"), text: firstCustomer },
         { state: "paused", text: "Clinics that lose calls after hours" },
+      ]);
+    } finally {
+      await deleteOrganizationIfPresent(apiRequest, organizationId);
+    }
+  });
+
+  test("a campaign is created, paused and resumed, and a third active one is refused", async ({
+    apiRequest,
+    page,
+  }) => {
+    const slug = uniqueSlug("ts-new-campaign");
+    const organizationId = await createOrganization(apiRequest, "Campaign Organization", slug);
+    const main = page.getByRole("main");
+    const idealCustomer = "Owners of small dental clinics";
+    const openCampaigns = async () => {
+      await sidebarLink(page, "Campaigns").click();
+      await expect(
+        page.getByRole("heading", { exact: true, level: 1, name: "Campaigns" }),
+      ).toBeVisible();
+    };
+    const row = (name: string) =>
+      main
+        .getByRole("list", { exact: true, name: "Campaigns" })
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("link", { exact: true, name }) });
+    const expectState = async (name: string, state: string) =>
+      expect(row(name).getByText(state, { exact: true })).toBeVisible();
+
+    try {
+      await seedProductViaApi(apiRequest, organizationId, "finished");
+      await seedCampaignViaApi(apiRequest, organizationId, { name: "Vets", status: "paused" });
+
+      await test.step("the owner creates a campaign, and lands on its Targeting page", async () => {
+        await page.goto(routes.organizationTargeting(slug));
+        await openCampaigns();
+        await expect(main.getByText("1 of 2 active", { exact: true })).toBeVisible();
+        await main.getByRole("button", { exact: true, name: "New campaign" }).click();
+        const dialog = page.getByRole("dialog", { exact: true, name: "New campaign" });
+        await dialog.getByLabel("Name", { exact: true }).fill("Dental clinics");
+        await dialog.getByLabel("Who is it for?", { exact: true }).fill(idealCustomer);
+        await dialog.getByRole("button", { exact: true, name: "Create campaign" }).click();
+        await expect(
+          page.getByRole("heading", { exact: true, level: 1, name: "Targeting" }),
+        ).toBeVisible();
+        await expect(main.getByRole("combobox", { exact: true, name: "Campaign" })).toHaveText(
+          "Dental clinics",
+        );
+        await expect(main.getByLabel("Ideal customer", { exact: true })).toHaveValue(idealCustomer);
+      });
+
+      await test.step("the owner is offered a suggestion, because none could be made", async () => {
+        await expect(
+          main.getByRole("button", { exact: true, name: "Suggest from my profile" }),
+        ).toBeVisible();
+      });
+
+      await test.step("the owner pauses it, and resumes it", async () => {
+        await openCampaigns();
+        await expect(main.getByText("2 of 2 active", { exact: true })).toBeVisible();
+        await chooseRowMenuItem(main, "Dental clinics", "Pause");
+        await expect(
+          page.getByText("Paused. Its leads stay in your list.", { exact: true }),
+        ).toBeVisible();
+        await expectState("Dental clinics", "Paused");
+        await chooseRowMenuItem(main, "Dental clinics", "Resume");
+        await expectState("Dental clinics", "Starting");
+      });
+
+      await test.step("the owner can't resume a third one", async () => {
+        await chooseRowMenuItem(main, "Vets", "Resume");
+        await expect(
+          page.getByText("2 campaigns can be active at a time. Pause one first.", { exact: true }),
+        ).toBeVisible();
+        await expectState("Vets", "Paused");
+      });
+
+      const stored = await campaignsOf(apiRequest, organizationId);
+      expect(stored.map(({ name, state }) => ({ name, isPaused: state === "paused" }))).toEqual([
+        { name: "Main campaign", isPaused: false },
+        { name: "Vets", isPaused: true },
+        { name: "Dental clinics", isPaused: false },
       ]);
     } finally {
       await deleteOrganizationIfPresent(apiRequest, organizationId);

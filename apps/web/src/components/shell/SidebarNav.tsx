@@ -12,6 +12,7 @@ import {
   HashtagIcon,
   InboxIcon,
   LinkIcon,
+  MegaphoneIcon,
   ScaleIcon,
   UsersIcon,
 } from "@heroicons/react/24/outline";
@@ -38,6 +39,7 @@ interface SidebarNavGroupProps {
 const PAGE_ICONS: Readonly<Record<OrganizationPageId, ReactNode>> = {
   accounts: <AtSymbolIcon className="size-4.5 shrink-0" />,
   billing: <CreditCardIcon className="size-4.5 shrink-0" />,
+  campaigns: <MegaphoneIcon className="size-4.5 shrink-0" />,
   competitors: <ScaleIcon className="size-4.5 shrink-0" />,
   connect: <LinkIcon className="size-4.5 shrink-0" />,
   goals: <FlagIcon className="size-4.5 shrink-0" />,

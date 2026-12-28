@@ -18,6 +18,7 @@ export function TargetingPage() {
   return (
     <CampaignSettingsPage
       route={routes.organizationTargeting}
+      shows="targets"
       skeleton={<TargetingSkeleton />}
       title="Targeting"
       titleInfo={TARGETING_INFO}

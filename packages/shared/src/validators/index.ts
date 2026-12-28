@@ -60,9 +60,11 @@ export type {
 export {
   CompanyDetailsQuerySchema,
   CompanySearchQuerySchema,
+  CreateCampaignBodySchema,
   SaveOnboardingStepBodySchema,
   SeedCampaignE2eBodySchema,
   SeedProductE2eBodySchema,
+  SetCampaignStatusBodySchema,
   StartAnalysisBodySchema,
   StartManualProfileBodySchema,
   UpdateCampaignBodySchema,
@@ -73,9 +75,11 @@ export {
 export type {
   CompanyDetailsQuery,
   CompanySearchQuery,
+  CreateCampaignBody,
   SaveOnboardingStepBody,
   SeedCampaignE2eBody,
   SeedProductE2eBody,
+  SetCampaignStatusBody,
   StartAnalysisBody,
   StartManualProfileBody,
   UpdateCampaignBody,

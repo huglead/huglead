@@ -6,7 +6,12 @@ import { useReachedLeadLimit } from "../../../hooks/useLeadUsage";
 import { useOrganizationCampaigns } from "../../../hooks/useOrganizationCampaigns";
 import { useOrganizationProduct } from "../../../hooks/useOrganizationProduct";
 import { useRequestedCampaignId } from "../../../hooks/useRequestedCampaignId";
-import { campaignHref, chosenCampaign, pausedCampaignText } from "../../../lib/campaigns";
+import {
+  campaignHref,
+  campaignNote,
+  chosenCampaign,
+  type SuggestedSettings,
+} from "../../../lib/campaigns";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import type { SettingsPage } from "../../forms/SaveFailedToast";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
@@ -23,6 +28,7 @@ export interface CampaignSection extends ProductSection {
 interface CampaignSettingsPageProps {
   children: (section: CampaignSection) => ReactNode;
   route: (organizationSlug: string) => string;
+  shows?: SuggestedSettings;
   skeleton: ReactNode;
   title: string;
   titleInfo: ReactNode;
@@ -31,6 +37,7 @@ interface CampaignSettingsPageProps {
 export function CampaignSettingsPage({
   children,
   route,
+  shows,
   skeleton,
   title,
   titleInfo,
@@ -60,7 +67,7 @@ export function CampaignSettingsPage({
       }
     >
       {(section) => {
-        if (campaign === null) {
+        if (data === undefined || campaign === null) {
           return isError ? (
             <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
           ) : (
@@ -68,16 +75,17 @@ export function CampaignSettingsPage({
           );
         }
 
+        const note = campaignNote(campaign, {
+          canManage: section.canManage,
+          hasReachedLeadLimit,
+          isLapsed: section.isLapsed,
+          list: data,
+          shows,
+        });
+
         return (
           <>
-            {campaign.state === "paused" ? (
-              <Note tone="neutral">
-                {pausedCampaignText({
-                  canManage: section.canManage,
-                  isStoppedAnyway: section.isLapsed || hasReachedLeadLimit,
-                })}
-              </Note>
-            ) : null}
+            {note === null ? null : <Note tone={note.tone}>{note.text}</Note>}
             <Fragment key={campaign.id}>
               {children({
                 ...section,

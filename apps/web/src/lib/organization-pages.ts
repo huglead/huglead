@@ -10,6 +10,7 @@ type OrganizationViewer = Pick<
 export type OrganizationPageId =
   | "accounts"
   | "billing"
+  | "campaigns"
   | "competitors"
   | "connect"
   | "goals"
@@ -95,6 +96,12 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationMessages,
         id: "messages",
         label: "Messages",
+      },
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationCampaigns,
+        id: "campaigns",
+        label: "Campaigns",
       },
       {
         canOpen: canOpenAfterOnboarding,

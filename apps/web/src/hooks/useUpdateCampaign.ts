@@ -1,14 +1,15 @@
 "use client";
 
-import { errors, httpStatus, queryKeys } from "@huglead/shared/constants";
-import type { CampaignDto, CampaignListDto } from "@huglead/shared/dtos";
+import { errors, httpStatus } from "@huglead/shared/constants";
+import type { CampaignDto } from "@huglead/shared/dtos";
 import type { UpdateCampaignBody } from "@huglead/shared/validators";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { ApiError, unwrapJson } from "../lib/api-response";
 import { withCampaign } from "../lib/campaigns";
 import { saveFromLatest, type ChangesFrom } from "../lib/save-from-latest";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { fetchOrganizationCampaigns } from "./useOrganizationCampaigns";
+import { useShowCampaigns } from "./useShowCampaigns";
 
 const FAILED_TEXT = "Couldn't save your changes. Please try again.";
 
@@ -24,7 +25,7 @@ export function useUpdateCampaign({
   organizationId,
 }: Readonly<UseUpdateCampaignOptions>) {
   const apiClient = useApiClient();
-  const queryClient = useQueryClient();
+  const showCampaigns = useShowCampaigns(organizationId);
 
   const readLatest = async (): Promise<CampaignDto> => {
     const { campaigns } = await fetchOrganizationCampaigns(apiClient, organizationId, FAILED_TEXT);
@@ -56,19 +57,8 @@ export function useUpdateCampaign({
       typeof changes === "function"
         ? saveFromLatest({ changesFrom: changes, readLatest, send })
         : send(changes),
-    onSuccess: async (saved) => {
-      const queryKey = queryKeys.organizationCampaigns(organizationId);
-
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData<CampaignListDto>(
-        queryKey,
-        (list) => list && withCampaign(list, campaignId, () => saved),
-      );
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.organizationProduct(organizationId),
-        refetchType: "none",
-      });
-    },
+    onSuccess: async (saved) =>
+      showCampaigns((list) => withCampaign(list, campaignId, () => saved)),
     scope: { id: `campaign:${campaignId}` },
   });
 }

@@ -139,6 +139,15 @@ interface NamedUpdate {
   updatedAt: Date;
 }
 
+export type NewCampaign = Omit<CampaignSettings, "campaignGoal" | "trackedEvents"> &
+  Pick<Campaign, "name">;
+
+export interface CampaignRoom {
+  activeLimit: number | null;
+  limit: number | null;
+  otherNames: readonly string[];
+}
+
 interface WithoutOldPlanInput {
   plannedBefore: Date;
   unchangedSince: Date;
@@ -166,6 +175,28 @@ function assignmentsSql(values: CampaignUpdate): Prisma.Sql {
         Prisma.sql`${Prisma.raw(`"${column}"`)} = ${Array.isArray(value) ? JSON.stringify(value) : value}`,
     ),
   );
+}
+
+function isBelowLimitSql(limit: number | null, countSql: Prisma.Sql): Prisma.Sql {
+  return limit === null ? Prisma.sql`TRUE` : Prisma.sql`(${countSql}) < ${limit}`;
+}
+
+function hasActivePlaceSql(productId: string, activeLimit: number | null): Prisma.Sql {
+  return isBelowLimitSql(
+    activeLimit,
+    Prisma.sql`
+      SELECT COUNT(*) FROM "campaign" other
+      WHERE other."productId" = ${productId} AND other."status" = 'active'
+    `,
+  );
+}
+
+function hasOnlyNamesSql(names: readonly string[], others: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`NOT EXISTS (
+    SELECT 1 FROM "campaign" other
+    WHERE ${others}
+      AND other."name" NOT IN (SELECT "value" FROM json_each(${JSON.stringify(names)}))
+  )`;
 }
 
 export interface CampaignDelegate {
@@ -240,6 +271,56 @@ export class CampaignRepository {
       { ...isUnchanged, onboardingStep: null, previewEndsAt: null },
       tx,
     );
+  }
+
+  public async createIfRoom(
+    productId: string,
+    { name, ...settings }: NewCampaign,
+    { activeLimit, limit, otherNames }: CampaignRoom,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<Campaign | null> {
+    const id = crypto.randomUUID();
+    const now = new Date();
+    const listOf = (column: StringListColumn): string => JSON.stringify(settings[column]);
+    const created = await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "campaign" (
+        "id", "organizationId", "productId", "name", "status", "icp", "targetTitles",
+        "targetIndustries", "targetLocations", "targetCompanyTypes", "targetCompanySizes",
+        "exclusions", "keywords", "keywordSuggestions", "trackedEvents", "campaignGoal",
+        "createdAt", "updatedAt"
+      )
+      SELECT
+        ${id}, p."organizationId", p."id", ${name},
+        iif(${hasActivePlaceSql(productId, activeLimit)}, 'active', 'paused'),
+        ${settings.icp}, ${listOf("targetTitles")}, ${listOf("targetIndustries")},
+        ${listOf("targetLocations")}, ${listOf("targetCompanyTypes")},
+        ${listOf("targetCompanySizes")}, ${listOf("exclusions")}, ${listOf("keywords")},
+        ${listOf("keywordSuggestions")}, first."trackedEvents", first."campaignGoal", ${now}, ${now}
+      FROM "product" p
+      JOIN "campaign" first ON first."id" = p."id"
+      WHERE p."id" = ${productId} AND p."status" = 'ready' AND p."onboardingStep" IS NULL
+        AND ${isBelowLimitSql(
+          limit,
+          Prisma.sql`SELECT COUNT(*) FROM "campaign" other WHERE other."productId" = ${productId}`,
+        )}
+        AND ${hasOnlyNamesSql(otherNames, Prisma.sql`other."productId" = ${productId}`)}
+    `);
+
+    return created === 0 ? null : this.findById(id, tx);
+  }
+
+  public async resumeIfRoom(
+    { id, productId, updatedAt }: Pick<Campaign, "id" | "productId" | "updatedAt">,
+    activeLimit: number | null,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<Campaign | null> {
+    const resumed = await tx.$executeRaw(Prisma.sql`
+      UPDATE "campaign"
+      SET "status" = 'active', "updatedAt" = max("updatedAt", ${nextUpdatedAt(updatedAt)})
+      WHERE "id" = ${id} AND "status" = 'paused' AND ${hasActivePlaceSql(productId, activeLimit)}
+    `);
+
+    return resumed === 0 ? null : this.findById(id, tx);
   }
 
   public async updateIfUnchanged(
@@ -333,11 +414,10 @@ export class CampaignRepository {
             AND p."version" = ${product.version}
             AND ${productStatus === undefined ? Prisma.sql`TRUE` : Prisma.sql`p."status" = ${productStatus}`}
         )
-        AND NOT EXISTS (
-          SELECT 1 FROM "campaign" other
-          WHERE other."productId" = c."productId" AND other."id" <> c."id"
-            AND other."name" NOT IN (SELECT "value" FROM json_each(${JSON.stringify(otherNames)}))
-        )
+        AND ${hasOnlyNamesSql(
+          otherNames,
+          Prisma.sql`other."productId" = c."productId" AND other."id" <> c."id"`,
+        )}
     `);
 
     return written === 0 ? null : { ...campaign, ...values, updatedAt, version: version + 1 };

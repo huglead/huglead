@@ -14,22 +14,24 @@ vi.mock("@huglead/shared/constants", async (importOriginal) => {
 
 vi.mock("../../../src/lib/license.js", () => ({ licenseState: license.read }));
 
-const { activeCampaignLimit } = await import("../../../src/services/campaign-limit.js");
+const { activeCampaignLimit, campaignLimit } =
+  await import("../../../src/services/campaign-limit.js");
 
 afterEach(() => {
   license.read.mockReset();
 });
 
-describe.each(["beta", "paid"])("the limit of active campaigns in the stage %s", (launchStage) => {
-  it.each<[Awaited<ReturnType<typeof licenseState>>, number | null]>([
-    [{ status: "valid" }, null],
-    [{ status: "missing" }, 2],
-    [{ status: "expired", expiresOn: "2027-03-01" }, 2],
-    [{ status: "invalid", expiresOn: null }, 2],
-  ])("with the license %j is %s", async (state, limit) => {
+describe.each(["beta", "paid"])("the limits on campaigns in the stage %s", (launchStage) => {
+  it.each<[Awaited<ReturnType<typeof licenseState>>, number | null, number | null]>([
+    [{ status: "valid" }, null, null],
+    [{ status: "missing" }, 2, 20],
+    [{ status: "expired", expiresOn: "2027-03-01" }, 2, 20],
+    [{ status: "invalid", expiresOn: null }, 2, 20],
+  ])("with the license %j are %s active ones and %s in all", async (state, active, all) => {
     stage.launchStage = launchStage;
     license.read.mockResolvedValue(state);
 
-    await expect(activeCampaignLimit()).resolves.toBe(limit);
+    await expect(activeCampaignLimit()).resolves.toBe(active);
+    await expect(campaignLimit()).resolves.toBe(all);
   });
 });

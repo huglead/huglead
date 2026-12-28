@@ -42,7 +42,7 @@ export async function licenseState(): Promise<LicenseState> {
   if (stored === "invalid") {
     return reported(
       { status: "invalid", expiresOn: null },
-      "The key in LICENSE_KEY isn't valid, so the lead limit holds",
+      "The key in LICENSE_KEY isn't valid, so the limits on leads and campaigns hold",
     );
   }
 
@@ -52,7 +52,7 @@ export async function licenseState(): Promise<LicenseState> {
   return today > expiresOn
     ? reported(
         { status: "expired", expiresOn },
-        "The key in LICENSE_KEY has expired, so the lead limit holds",
+        "The key in LICENSE_KEY has expired, so the limits on leads and campaigns hold",
       )
     : { status: "valid" };
 }

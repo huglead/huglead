@@ -47,6 +47,7 @@ export function productFixture(product: Partial<ProductDto> = {}): ProductDto {
 export function campaignOf(product: ProductDto, campaign: Partial<CampaignDto> = {}): CampaignDto {
   return CampaignResponseSchema.shape.data.parse({
     ...product,
+    isPausedByLimit: false,
     leadCount: 0,
     state: product.status === "paused" ? "paused" : "active",
     ...campaign,

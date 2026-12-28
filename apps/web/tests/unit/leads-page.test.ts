@@ -94,12 +94,16 @@ function emptyTitle(): string | undefined {
   return document.querySelector("h4")?.textContent;
 }
 
-async function openPage(search: string, answers: Parameters<typeof createProductApi>[1]) {
+async function openPage(
+  search: string,
+  answers: Parameters<typeof createProductApi>[1],
+  organization: OrganizationDto = ORGANIZATION,
+) {
   window.history.replaceState(null, "", `/acme?${search}`);
   const api = createProductApi(productFixture(), answers);
   const page = createElement(ActiveOrganizationProvider, {
     children: createElement(LeadsPage),
-    organization: ORGANIZATION,
+    organization,
   });
   mount(createElement(api.Provider, null, createElement(AppFrameContext, { value: FRAME }, page)));
   await until(() =>
@@ -527,4 +531,38 @@ describe("the campaigns of the leads", () => {
     expect(document.body.textContent).not.toMatch(/campaign/iu);
     expect(document.body.textContent).not.toContain(CAMPAIGN.name);
   });
+});
+
+describe("the empty list while every campaign is paused", () => {
+  const NO_LEAD: LeadListDto = {
+    ...EVERY_LEAD,
+    activity: "paused",
+    counts: NO_LEADS,
+    leads: [],
+    matching: NO_LEADS,
+    total: 0,
+  };
+
+  it.each(["owner", "admin", "member"] as const)(
+    "says so to the %s, and leads only those who can resume one to Campaigns",
+    async (viewerRole) => {
+      await openPage(
+        "",
+        { "GET leads": () => Promise.resolve(NO_LEAD) },
+        { ...ORGANIZATION, viewerRole },
+      );
+
+      expect(emptyTitle()).toBe("Search paused");
+      expect(document.body.textContent).toContain(
+        "No new leads arrive while every campaign is paused.",
+      );
+      const links = [...document.querySelectorAll("section a")].map((link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]);
+      expect(links).toEqual(
+        viewerRole === "member" ? [] : [["Open campaigns", "/acme/settings/campaigns"]],
+      );
+    },
+  );
 });

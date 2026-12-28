@@ -54,8 +54,12 @@ import {
   organizationBetaStartRoute,
   organizationBillingAddressUpdateRoute,
   organizationBillingGetRoute,
+  organizationCampaignCreateHandler,
+  organizationCampaignCreateRoute,
   organizationCampaignListHandler,
   organizationCampaignListRoute,
+  organizationCampaignStatusHandler,
+  organizationCampaignStatusRoute,
   organizationCampaignUpdateHandler,
   organizationCampaignUpdateRoute,
   organizationCompaniesSearchHandler,
@@ -343,7 +347,9 @@ export const app = baseApp
   .openapi(organizationProductTargetingDraftRoute, organizationProductTargetingDraftHandler)
   .openapi(organizationProductSetupRetryRoute, organizationProductSetupRetryHandler)
   .openapi(organizationCampaignListRoute, organizationCampaignListHandler)
+  .openapi(organizationCampaignCreateRoute, organizationCampaignCreateHandler)
   .openapi(organizationCampaignUpdateRoute, organizationCampaignUpdateHandler)
+  .openapi(organizationCampaignStatusRoute, organizationCampaignStatusHandler)
   .openapi(organizationCompaniesSearchRoute, organizationCompaniesSearchHandler)
   .openapi(organizationCompanyDetailsRoute, organizationCompanyDetailsHandler)
   .openapi(organizationLeadUsageRoute, organizationLeadUsageHandler)
