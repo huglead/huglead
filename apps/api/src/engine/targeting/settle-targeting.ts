@@ -4,7 +4,7 @@ import { campaignIdsOf, findCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { enqueue, enqueueTogether } from "../enqueue.js";
 import { runClaimed } from "../jobs/run-claimed.js";
-import type { EngineMessageOf } from "../messages.js";
+import type { EngineMessage, EngineMessageOf } from "../messages.js";
 import { liveOf } from "../profile/searches.js";
 import { reportFailure } from "../report-failure.js";
 import { targetingOf, workFor } from "./targeting-change.js";
@@ -19,6 +19,7 @@ import {
   startTargetingSession,
   targetingSessionStart,
 } from "./targeting-claims.js";
+import { haveSameTargets } from "./targets.js";
 
 type SettleMessage = EngineMessageOf<"targeting.settle">;
 
@@ -83,24 +84,29 @@ function plansSignals({ work }: AppliedTargeting): boolean {
   );
 }
 
-async function sendWork(campaignId: string, applied: AppliedTargeting): Promise<boolean> {
-  await enqueueTogether(applied.work.map((body) => ({ body })));
+function planningEverything(job: EngineMessage): EngineMessage {
+  return job.type === "events.plan" ? { ...job, switchedOn: undefined } : job;
+}
+
+async function sendWork(
+  campaignId: string,
+  applied: AppliedTargeting,
+  plansEverything: boolean,
+): Promise<boolean> {
+  const work = plansEverything ? applied.work.map(planningEverything) : applied.work;
+  await enqueueTogether(work.map((body) => ({ body })));
   await markWorkSent(campaignId, applied);
   return plansSignals(applied);
 }
 
-async function settle({
-  before,
-  campaignId,
-  productId,
-  startedAt,
-}: SettleMessage): Promise<boolean> {
+async function settle(message: SettleMessage, plansEverything: boolean): Promise<boolean> {
+  const { campaignId, productId, startedAt } = message;
   await endTargetingSession(campaignId, startedAt);
   const last = await lastApplied(campaignId);
   let isPlanned = false;
 
   if (last !== null && !(await isWorkSent(campaignId, last))) {
-    isPlanned = await sendWork(campaignId, last);
+    isPlanned = await sendWork(campaignId, last, plansEverything);
   }
 
   const product = await findCampaignProduct(productId, campaignId);
@@ -111,10 +117,11 @@ async function settle({
 
   const id = new Date().toISOString();
   const after = targetingOf(product);
+  const before = last?.targeting ?? message.before;
   const live = liveOf(await repositories.productQuery.listByCampaignId(campaignId));
   const work = workFor({
     after,
-    before: last?.targeting ?? before,
+    before,
     campaignId,
     changedAt: id,
     live: live.map(({ query }) => query),
@@ -122,19 +129,23 @@ async function settle({
   });
 
   if (work.length > 0) {
-    const applied = { id, targeting: after, work };
+    const targetsChangedAt = haveSameTargets(before, after) ? last?.targetsChangedAt : id;
+    const applied = { id, targeting: after, targetsChangedAt, work };
     await rememberApplied(campaignId, applied);
-    isPlanned = (await sendWork(campaignId, applied)) || isPlanned;
+    isPlanned = (await sendWork(campaignId, applied, plansEverything)) || isPlanned;
   }
 
   return isPlanned;
 }
 
-export async function settleTargeting(message: SettleMessage): Promise<boolean> {
+export async function settleTargeting(
+  message: SettleMessage,
+  plansEverything = false,
+): Promise<boolean> {
   let isPlanned = false;
 
   await runClaimed(`engine:settle-targeting:${message.campaignId}`, message, async () => {
-    isPlanned = await settle(message);
+    isPlanned = await settle(message, plansEverything);
   });
 
   return isPlanned;
@@ -152,7 +163,10 @@ export async function settleChangesSince(
   }
 
   const { targeting: before } = applied;
-  return settleTargeting({ type: "targeting.settle", productId, campaignId, startedAt, before });
+  return settleTargeting(
+    { type: "targeting.settle", productId, campaignId, startedAt, before },
+    true,
+  );
 }
 
 export async function settleWaitingChanges(

@@ -62,6 +62,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
       type: z.literal("events.plan"),
       ...campaignIds,
       events: z.array(z.enum(BuyingEvent)).min(1).optional(),
+      switchedOn: z.array(z.enum(BuyingEvent)).optional(),
     })
     .transform(withCampaign),
   z

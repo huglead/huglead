@@ -446,6 +446,36 @@ describe("people in a new role on D1 (integration)", () => {
     expect(requests).toEqual([]);
   });
 
+  it.each<[string, () => Promise<SignalQuery>, () => Promise<unknown>]>([
+    ["people whose event is off", subscribePeople, async () => track()],
+    [
+      "people without a budget left",
+      subscribePeople,
+      async () =>
+        prisma.providerUsage.create({
+          data: {
+            provider: "treg",
+            operation: "contactout.people.search:job_change",
+            units: 1,
+            costMicros: 1_500_000,
+            productId: product.id,
+          },
+        }),
+    ],
+    [
+      "jobs whose events are off",
+      async () => subscribeJobs("job_opening", "hiring_surge"),
+      async () => track(),
+    ],
+  ])("counts no read of %s, which asks nothing", async (_case, subscribe, prevent) => {
+    const query = await subscribe();
+    await prevent();
+
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    await expect(storedQuery(query)).resolves.toMatchObject({ failureCount: 0, lastRunAt: null });
+  });
+
   it("stays weekly and counts what the organization spent on the event in 30 days", async () => {
     const query = await subscribePeople();
     const requests = answerPeople([]);
@@ -857,6 +887,88 @@ describe("switching events on and off on D1 (integration)", () => {
     await expect(liveSearches()).resolves.toEqual([launch]);
   });
 
+  it("brings the search of an event back with its page and findings, and grades nothing again", async () => {
+    const inputs = answerPlan();
+    await track("job_change");
+    await planEvents();
+    const requests = answerPeople(peopleNamed("first", 15), 40);
+    await deliverQueryJobs(signalSources);
+    expect(sentJobs.map(({ type }) => type)).toContain("signals.grade");
+    const before = await prisma.signalQuery.findFirstOrThrow();
+
+    await track();
+    await planEvents();
+    await dispatchDueQueries();
+    await expect(storedQuery(before)).resolves.toMatchObject({ status: "stopped" });
+    vi.setSystemTime(NOW.getTime() + time.ONE_HOUR);
+    await track("job_change");
+    await planEvents();
+
+    expect(sentJobs).toEqual([]);
+    expect([inputs.length, requests.length]).toEqual([1, 1]);
+    await expect(prisma.signalQuery.findMany()).resolves.toMatchObject([
+      {
+        id: before.id,
+        cursor: "2",
+        nextRunAt: new Date(NOW.getTime() + time.ONE_WEEK),
+        status: "active",
+      },
+    ]);
+  });
+
+  it("brings back only the searches that ran last, however often the description goes back and forth", async () => {
+    const describeAs = async (description: string) =>
+      prisma.product.update({ where: { id: product.id }, data: { description } });
+    const switchTo = async (...events: BuyingEvent[]) => {
+      vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+      await track(...events);
+      await planEvents();
+    };
+    const phrases = async () => (await liveSearches()).map(({ spec }) => spec);
+    const older = ["clinic raises funding", "retail startup raises funding"];
+    const newer = ["studio raises funding"];
+    const toSpecs = (texts: string[]) => texts.map((phrase) => ({ type: "phrase", phrase }));
+
+    await describeAs("Shops");
+    answerPlan({ ...PLAN, funding_news: older });
+    await switchTo("funding");
+    await describeAs("Studios");
+    await switchTo();
+    await describeAs("Shops");
+    const inputs = answerPlan({ ...PLAN, funding_news: newer });
+    await switchTo("funding");
+    await expect(phrases()).resolves.toEqual(toSpecs(newer));
+    await switchTo();
+    await describeAs("Studios");
+    await switchTo("funding");
+    await expect(phrases()).resolves.toEqual(toSpecs(older));
+    await describeAs("Shops");
+    await switchTo();
+    await switchTo("funding");
+
+    await expect(phrases()).resolves.toEqual(toSpecs(older));
+    expect(inputs).toHaveLength(1);
+  });
+
+  it("plans the openings of an event although web news about them was switched off", async () => {
+    const inputs = answerPlan();
+    await track("job_opening");
+    await subscribeProduct({
+      product,
+      source: "web",
+      kind: "hiring",
+      spec: { type: "phrase", phrase: "shops hiring buyers" },
+    });
+    await track();
+    await planEvents();
+
+    await track("job_opening");
+    await planEvents();
+
+    expect(inputs).toHaveLength(1);
+    await expect(liveSearches()).resolves.toMatchObject([{ spec: { type: "jobs" } }]);
+  });
+
   it("starts no search for an event switched off while the model was planning", async () => {
     routeFetch(COMPLETIONS_URL, async () => {
       await track("decision_maker");
@@ -867,6 +979,29 @@ describe("switching events on and off on D1 (integration)", () => {
     await expect(planEvents()).resolves.toEqual(["acknowledged"]);
 
     await expect(liveSearches()).resolves.toMatchObject([{ spec: { event: "decision_maker" } }]);
+  });
+
+  it("asks for no plan when the targets change while a search comes back", async () => {
+    const inputs = answerPlan();
+    await track("job_change");
+    await planEvents();
+    await track();
+    await planEvents();
+    await track("job_change", "decision_maker");
+    const { productQuery } = repositories;
+    const subscribe = productQuery.subscribe.bind(productQuery);
+    vi.spyOn(productQuery, "subscribe").mockImplementationOnce(async (search) => {
+      await changeProduct(product.id, { targetTitles: ["Store Owner"] });
+      return subscribe(search);
+    });
+
+    await planEvents();
+
+    expect(inputs).toHaveLength(1);
+    await expect(liveSearches()).resolves.toEqual([]);
+    expect(sentJobs).toEqual([
+      { type: "events.plan", productId: product.id, campaignId: product.id },
+    ]);
   });
 
   it("starts one search per event when two changes are handled at the same moment", async () => {

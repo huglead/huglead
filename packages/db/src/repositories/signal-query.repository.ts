@@ -185,12 +185,12 @@ export class SignalQueryRepository {
 
   public async activateIfStopped(
     id: string,
-    now: Date,
+    nextRunAt: Date,
     tx: SignalQueryRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.signalQuery.updateMany({
       where: { id, status: "stopped" },
-      data: { status: "active", nextRunAt: now },
+      data: { status: "active", nextRunAt },
     });
 
     return count > 0;

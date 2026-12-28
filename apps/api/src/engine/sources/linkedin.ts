@@ -44,7 +44,7 @@ interface ReadEngagers extends ReadPost {
   usedBackup: boolean;
 }
 
-type LinkedInPoll = Pick<PollResult, "collectNext" | "cursor" | "signals">;
+type LinkedInPoll = Pick<PollResult, "collectNext" | "cursor" | "isPartial" | "signals">;
 
 const providers: SourceProviders = {
   source: "linkedin",

@@ -319,6 +319,37 @@ describe("stopping a web monitor on D1 (integration)", () => {
     });
   });
 
+  it.each([
+    ["keeps its monitor when it comes back before that is deleted", true],
+    ["gets a new monitor with its next daily read when it comes back later", false],
+  ])("%s", async (_case, isKept) => {
+    const product = await seedSubscriber("subscriber");
+    const funding = {
+      ...phraseQuery(product, "studio raises funding"),
+      source: "web",
+      kind: "funding",
+    } as const;
+    const { query } = await subscribeProduct(funding, NOW);
+    const { created, left } = serveMonitors(query.id);
+    const searches = answerSearches();
+    await deliverQueryJobs(signalSources);
+    await dropSubscribers(query);
+
+    if (isKept) {
+      await repositories.signalQuery.syncStatuses({ now: NOW, previewEndsAfter: NOW });
+    } else {
+      await dispatchDueQueries(NOW);
+    }
+
+    await subscribeProduct(funding, NOW);
+    await deliverQueryJobs(signalSources);
+    expect([created.length, left.size, searches.length]).toEqual([1, isKept ? 1 : 0, 1]);
+
+    await dispatchDueQueries(new Date(NEXT_DAY.getTime() + time.ONE_HOUR));
+    await deliverQueryJobs(signalSources);
+    expect([created.length, left.size, searches.length]).toEqual(isKept ? [1, 1, 1] : [2, 1, 2]);
+  });
+
   it("counts a monitor that is already gone as deleted", async () => {
     const { query } = await subscribed();
     const { left } = serveMonitors(query.id);
