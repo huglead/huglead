@@ -1,0 +1,118 @@
+README.md
+  h_7a810244f30886 190,205,226-233
+apps/api/src/constants/license.constant.ts
+  h_7a810244f30886 1
+apps/api/src/engine/lead-limit.ts
+  h_7a810244f30886 49-51
+apps/api/tests/integration/lead-limit.test.ts
+  h_7a810244f30886 425
+apps/api/tests/integration/license.test.ts
+  h_7a810244f30886 138
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  h_7a810244f30886 131
+apps/api/tests/unit/engine/lead-limit.test.ts
+  h_7a810244f30886 38,41,45
+apps/api/tests/unit/mcp/setup-guide.test.ts
+  h_7a810244f30886 1-2,7,15-16,30
+apps/api/vitest.config.ts
+  h_7a810244f30886 7-9
+apps/web/src/app/setup.md/route.ts
+  h_7a810244f30886 2-3,10
+apps/web/src/components/organizations/OrganizationAccessBanner.tsx
+  h_7a810244f30886 8-11,30-32,45-46,55-65
+apps/web/src/components/organizations/SlugAvailabilityHint.tsx
+  h_7a810244f30886 6,14,19
+apps/web/src/components/shell/SidebarBetaRow.tsx
+  h_7a810244f30886 8,29
+apps/web/src/hooks/useStartBeta.ts
+  h_7a810244f30886 3,6,36-38
+apps/web/src/lib/competitor-merge.ts
+  h_7a810244f30886 76,78-79,82-96
+apps/web/src/lib/lead-limit.ts
+  h_7a810244f30886 28-33
+apps/web/src/lib/license-note.ts
+  h_7a810244f30886 1,9-17
+apps/web/src/lib/setup-prompt.ts
+  h_7a810244f30886 1,3,11
+apps/web/src/lib/site-url.ts
+  h_7a810244f30886 23-24
+apps/web/src/lib/targeting-draft.ts
+  h_7a810244f30886 12,221
+apps/web/tests/onboarding.spec.ts
+  h_7a810244f30886 730,734,798
+apps/web/tests/support/dom.ts
+  h_7a810244f30886 159-165
+apps/web/tests/unit/autosave-editors.test.ts
+  h_7a810244f30886 40-46,642,645-648,654-664,676,681-682,684-686,745
+apps/web/tests/unit/beta-popup.test.ts
+  h_7a810244f30886 26-28,210,292-293,303,310,318-363
+apps/web/tests/unit/beta-tag.test.ts
+  h_7a810244f30886 4,8-11,44-47
+apps/web/tests/unit/competitor-merge-edits.test.ts
+  h_7a810244f30886 125-148,188,190,231,240-243
+apps/web/tests/unit/competitor-merge.test.ts
+  h_7a810244f30886 5,156,164-192
+apps/web/tests/unit/lead-limit-page.test.ts
+  h_7a810244f30886 118-128,198,205-218
+apps/web/tests/unit/leads-page.test.ts
+  h_7a810244f30886 14,105-107,120,178-182,208-210,232-234,238,242-249,259-261,311-313,338,403
+apps/web/tests/unit/onboarding-beta-page.test.ts
+  h_7a810244f30886 2,11-12,28-32,156-162,165,202-223
+apps/web/tests/unit/organization-name-slug-form.test.ts
+  h_7a810244f30886 33,234-240
+apps/web/tests/unit/setup-guide-route.test.ts
+  h_7a810244f30886 1-2,5-8,20
+apps/web/tests/unit/setup-prompt.test.ts
+  h_7a810244f30886 1,4-7,9,11,17
+apps/web/tests/unit/site-url.test.ts
+  h_7a810244f30886 3,14
+packages/emails/src/BaseEmailLayout.tsx
+  h_7a810244f30886 18-19,63-64
+packages/emails/src/index.ts
+  h_7a810244f30886 20,53-65,79,107,133,154,175,196,217,241,317
+packages/emails/src/templates/ChangeEmailConfirmation.tsx
+  h_7a810244f30886 13
+packages/emails/src/templates/ChangeEmailVerification.tsx
+  h_7a810244f30886 12
+packages/emails/src/templates/EmailChanged.tsx
+  h_7a810244f30886 13
+packages/emails/src/templates/EmailVerification.tsx
+  h_7a810244f30886 12
+packages/emails/src/templates/MagicLink.tsx
+  h_7a810244f30886 12
+packages/emails/src/templates/NewLeads.tsx
+  h_7a810244f30886 82
+packages/emails/src/templates/OrganizationInvite.tsx
+  h_7a810244f30886 15
+packages/emails/src/templates/PasswordChanged.tsx
+  h_7a810244f30886 3,12
+packages/emails/src/templates/PasswordReset.tsx
+  h_7a810244f30886 12
+packages/emails/tests/render.test.ts
+  h_7a810244f30886 22,90,117,129,141,165,204,279,281-282,289,291
+packages/shared/src/constants/analytics.constant.ts
+  h_7a810244f30886 99,101,104-106,119
+packages/shared/src/constants/index.ts
+  h_7a810244f30886 44
+packages/shared/src/constants/route.constant.ts
+  h_7a810244f30886 48
+packages/shared/src/dtos/lead.dto.ts
+  h_7a810244f30886 179-182
+packages/shared/src/setup-guide/index.ts
+  h_7a810244f30886 2-4,15,30,46,51-54,68,73,80,87,92,96,141,151
+packages/shared/tests/setup-guide/setup-guide.test.ts
+  h_7a810244f30886 2-8,17-27,29-30,34,36
+scripts/tf-apply.sh
+  h_7a810244f30886 41-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0082e6af267bf3f81ee41735cd816b95e1dfc928",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
