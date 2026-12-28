@@ -6,7 +6,7 @@ import { InviteShell } from "../invites/InviteShell";
 
 export function OauthRequestIncomplete() {
   return (
-    <InviteShell>
+    <InviteShell step="auth">
       <AuthBadgeIcon kind="warning" />
       <AuthHeading
         level={3}

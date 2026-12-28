@@ -66,6 +66,7 @@ export function OnboardingCustomerStep({
       description={<span role="status">{description}</span>}
       heading={problem === null ? "Working out your ideal customer" : "Your ideal customer"}
       progress={progress}
+      scene="customer"
       wide
     >
       <div className="flex flex-col gap-6 outline-none" ref={ref} tabIndex={-1}>

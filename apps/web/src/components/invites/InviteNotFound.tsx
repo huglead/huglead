@@ -6,7 +6,7 @@ import { InviteShell } from "./InviteShell";
 
 export function InviteNotFound() {
   return (
-    <InviteShell>
+    <InviteShell step="error">
       <AuthBadgeIcon kind="warning" />
       <AuthHeading
         level={3}
