@@ -1,4 +1,5 @@
 import { routes } from "@huglead/shared/constants";
+import { isCampaignPage } from "./organization-pages";
 
 export function organizationSwitchHref(
   pathname: string,
@@ -11,5 +12,7 @@ export function organizationSwitchHref(
     return routes.organizationHome(nextSlug);
   }
 
-  return routes.organizationPath(nextSlug, segments.slice(1));
+  return isCampaignPage(pathname)
+    ? routes.organizationCampaigns(nextSlug)
+    : routes.organizationPath(nextSlug, segments.slice(1));
 }

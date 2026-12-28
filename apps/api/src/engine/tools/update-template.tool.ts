@@ -35,7 +35,7 @@ const ALLOWED_PLACEHOLDERS = Object.keys(templatePlaceholders)
   .map((name) => `{${name}}`)
   .join(", ");
 const OWN_TEMPLATE =
-  "Nothing was changed. The founder writes with their own template, and this tool only changes how Huglead writes itself. Tell the founder that they can change their template, or let Huglead write again, on the Messages page in Huglead.";
+  "Nothing was changed. The founder writes with their own template, and this tool only changes how Huglead writes itself. Tell the founder that they can change their template, or let Huglead write again, in Huglead: under Campaigns, open the campaign and choose Messages.";
 const OTHERS_LATER =
   "Every other message that has not been sent yet is written in the new style when its lead is opened next.";
 const CAMPAIGN_ONLY = "Only the leads of this campaign get the new style.";

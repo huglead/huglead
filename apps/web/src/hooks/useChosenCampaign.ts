@@ -17,11 +17,19 @@ export function useChosenCampaign(
   const {
     data: list,
     isError,
+    isLoading,
     refetch,
   } = useOrganizationCampaigns(organizationId, {
     enabled: enabled && product?.status !== "building",
   });
   const requestedId = useRequestedCampaignId();
 
-  return { campaign: chosenCampaign(list?.campaigns ?? [], requestedId), isError, list, refetch };
+  return {
+    campaign: chosenCampaign(list?.campaigns ?? [], requestedId),
+    isError,
+    isLoading,
+    list,
+    refetch,
+    requestedId,
+  };
 }

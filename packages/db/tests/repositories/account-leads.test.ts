@@ -7,7 +7,7 @@ import { readPlans } from "../helpers/query-plan.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
-const PROPERTY_TIMEOUT_MS = 180_000;
+const PROPERTY_TIMEOUT_MS = 60_000;
 
 const NOW = new Date("2026-06-02T12:00:00.000Z");
 const LIMIT = 3;

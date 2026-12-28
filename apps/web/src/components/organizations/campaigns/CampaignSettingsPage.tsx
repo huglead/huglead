@@ -10,7 +10,7 @@ import type { SettingsPage } from "../../forms/SaveFailedToast";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
 import { Note } from "../../Note";
 import { ProductSettingsPage, type ProductSection } from "../product/ProductSettingsPage";
-import { CampaignPicker } from "./CampaignPicker";
+import { CampaignBreadcrumb } from "./CampaignBreadcrumb";
 
 export interface CampaignSection extends ProductSection {
   campaign: CampaignDto;
@@ -37,23 +37,17 @@ export function CampaignSettingsPage({
   titleInfo,
 }: Readonly<CampaignSettingsPageProps>) {
   const { id, slug } = useActiveOrganization();
-  const { campaign, isError, list, refetch } = useChosenCampaign(id);
+  const { campaign, isError, isLoading, list, refetch } = useChosenCampaign(id);
   const hasReachedLeadLimit = useReachedLeadLimit(id) !== null;
-
-  const campaigns = list?.campaigns ?? [];
-  const hasSeveralCampaigns = campaigns.length > 1;
-  const path = route(slug);
 
   return (
     <ProductSettingsPage
+      breadcrumb={
+        <CampaignBreadcrumb campaign={campaign} isLoading={isLoading} organizationSlug={slug} />
+      }
       skeleton={skeleton}
       title={title}
       titleInfo={titleInfo}
-      toolbar={
-        campaign !== null && hasSeveralCampaigns ? (
-          <CampaignPicker campaigns={campaigns} chosenId={campaign.id} path={path} />
-        ) : null
-      }
     >
       {(section) => {
         if (list === undefined || campaign === null) {
@@ -82,7 +76,7 @@ export function CampaignSettingsPage({
                 ...section,
                 campaign,
                 page: {
-                  href: campaignHref(path, hasSeveralCampaigns ? campaign.id : null),
+                  href: campaignHref(route(slug), list.campaigns.length > 1 ? campaign.id : null),
                   name: title,
                 },
               })}

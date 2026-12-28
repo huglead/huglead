@@ -165,7 +165,7 @@ test.describe("Account settings page (authenticated)", () => {
     const slug =
       LastOrganizationResponseSchema.parse(await last.json()).data.organization?.slug ?? "";
 
-    await test.step("open Settings from the user menu", async () => {
+    await test.step("open Account settings from the user menu", async () => {
       await page.goto(routes.organizationHome(slug));
       await expect(
         page.getByRole("link", { name: "Connect your assistant", exact: true }),

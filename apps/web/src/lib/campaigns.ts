@@ -81,6 +81,19 @@ export function chosenCampaign(
   return campaigns.find(({ id }) => id === requestedId) ?? campaigns[0] ?? null;
 }
 
+export function keptCampaignId(
+  campaigns: readonly CampaignDto[] | undefined,
+  requestedId: string | null,
+): string | null {
+  if (campaigns === undefined) {
+    return requestedId;
+  }
+
+  return campaigns.length > 1 && campaigns.some(({ id }) => id === requestedId)
+    ? requestedId
+    : null;
+}
+
 export function withCampaign(
   list: CampaignListDto,
   campaignId: string,
@@ -103,12 +116,12 @@ function pathId({ campaigns }: CampaignListDto, { id }: CampaignDto): string | n
   return campaigns.length > 1 ? id : null;
 }
 
-export function campaignTargetingHref(
+export function campaignGoalsHref(
   organizationSlug: string,
   list: CampaignListDto,
   campaign: CampaignDto,
 ): string {
-  return campaignHref(routes.organizationTargeting(organizationSlug), pathId(list, campaign));
+  return campaignHref(routes.organizationGoals(organizationSlug), pathId(list, campaign));
 }
 
 export function campaignLeadsHref(
