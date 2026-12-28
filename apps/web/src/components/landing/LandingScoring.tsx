@@ -38,7 +38,7 @@ const RANKS: readonly [RankClassNames, RankClassNames, RankClassNames] = [
     name: cn("text-lead/5.5"),
     priority: cn("landing-tile:text-3xl/7.5"),
     row: cn(
-      "mx-6 mt-2.75 h-21 bg-white/90 pr-4 shadow-landing-rank-2 [--landing-rank-from:11.5rem]",
+      "mx-6 mt-2.75 h-21 bg-bg/90 pr-4 shadow-landing-rank-2 [--landing-rank-from:11.5rem]",
       "[--landing-rank-over:1] max-[24rem]:mx-3.5 landing-tile:mx-16 landing-tile:h-19",
       "landing-tile:[--landing-rank-from:9.25rem]",
     ),
@@ -49,7 +49,7 @@ const RANKS: readonly [RankClassNames, RankClassNames, RankClassNames] = [
     name: cn("text-base/5.5"),
     priority: cn("landing-tile:text-page/6.5"),
     row: cn(
-      "mx-7.5 mt-2 h-21 bg-white/72 pr-3.5 shadow-landing-rank-3",
+      "mx-7.5 mt-2 h-21 bg-bg/72 pr-3.5 shadow-landing-rank-3",
       "[--landing-rank-from:-20.5rem] max-[24rem]:mx-4 landing-tile:mx-20 landing-tile:h-17",
       "landing-tile:[--landing-rank-from:-17rem]",
     ),
@@ -60,7 +60,7 @@ const RANKS: readonly [RankClassNames, RankClassNames, RankClassNames] = [
     name: cn("text-base/5.5"),
     priority: cn("landing-tile:text-landing-21/6"),
     row: cn(
-      "mx-9 mt-2 h-21 bg-white/56 pr-3 [--landing-rank-from:-20.5rem] max-[24rem]:mx-4.5",
+      "mx-9 mt-2 h-21 bg-bg/56 pr-3 [--landing-rank-from:-20.5rem] max-[24rem]:mx-4.5",
       "landing-tile:mx-24 landing-tile:h-15 landing-tile:[--landing-rank-from:-17rem]",
     ),
   },

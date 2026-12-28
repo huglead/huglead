@@ -240,6 +240,72 @@ describe("choosing how messages are written (integration)", () => {
     await expect(subjectsOf()).resolves.toMatchObject({ email: null });
   });
 
+  it("changes only the part of the template that is sent", async () => {
+    await save({ mode: "template", subject: "Late payers", text: PLAIN });
+
+    await expect(save({ mode: "template", text: NAMED })).resolves.toMatchObject({
+      subject: "Late payers",
+      text: NAMED,
+    });
+    await expect(save({ mode: "template", subject: "Invoices" })).resolves.toMatchObject({
+      subject: "Invoices",
+      text: NAMED,
+    });
+    await expect(save({ mode: "template", subject: null })).resolves.toMatchObject({
+      subject: null,
+      text: NAMED,
+    });
+  });
+
+  it("keeps both parts when two people change one each at the same time", async () => {
+    await save({ mode: "template", subject: "Late payers", text: PLAIN });
+
+    await Promise.all([
+      save({ mode: "template", subject: "Invoices" }),
+      save({ mode: "template", text: NAMED }),
+    ]);
+
+    await expect(readStyle()).resolves.toMatchObject({ subject: "Invoices", text: NAMED });
+  });
+
+  it("takes both parts at once, as a tab that was opened before sends them", async () => {
+    await save({ mode: "template", subject: "Late payers", text: PLAIN });
+
+    await expect(
+      save({ mode: "template", subject: "Invoices", text: NAMED }),
+    ).resolves.toMatchObject({ mode: "template", subject: "Invoices", text: NAMED });
+  });
+
+  it("uses the stored template again without touching it when only the choice is sent", async () => {
+    await save({ mode: "template", subject: "Late payers", text: PLAIN });
+    const stored = await repositories.messageTemplate.listByProductId(product.id);
+
+    await save({ mode: "ai" });
+    await expect(save({ mode: "template" })).resolves.toMatchObject({
+      mode: "template",
+      subject: "Late payers",
+      text: PLAIN,
+    });
+
+    await expect(repositories.messageTemplate.listByProductId(product.id)).resolves.toEqual(stored);
+  });
+
+  it.each([{}, { subject: "Late payers" }, { subject: null }])(
+    "refuses a template without a text while none is stored (%j), and changes nothing",
+    async (parts) => {
+      const body = { mode: "template", ...parts };
+
+      const refused = await web(organization.admin, "PUT", pathOf("/messages"), body);
+
+      expect(refused.status).toBe(httpStatus.BAD_REQUEST);
+      await expect(refused.json()).resolves.toMatchObject({ message: errors.INVALID_DATA });
+      await expect(readStyle()).resolves.toMatchObject({ mode: "ai", subject: null, text: null });
+      await expect(prisma.product.findUnique({ where: { id: product.id } })).resolves.toMatchObject(
+        { messageMode: "ai" },
+      );
+    },
+  );
+
   it("keeps the subject on the lead's email once it is marked as sent", async () => {
     const lead = await seedFromLinkedIn({
       lead: { status: "ready" },

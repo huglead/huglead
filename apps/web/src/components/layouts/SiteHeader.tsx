@@ -45,8 +45,8 @@ export function SiteHeader({
                 className={cn(
                   "inline-flex h-8.5 items-center rounded-control-sm px-3 text-row font-medium",
                   "text-sidebar-ink transition-colors duration-150 ease-quick",
-                  "hover:bg-white/40 hover:text-fg hover:no-underline",
-                  "aria-[current=page]:bg-white/60 aria-[current=page]:text-fg",
+                  "hover:bg-glass/40 hover:text-fg hover:no-underline",
+                  "aria-[current=page]:bg-glass/60 aria-[current=page]:text-fg",
                   siteLinkFocusClassName,
                 )}
                 currentPath={currentPath}

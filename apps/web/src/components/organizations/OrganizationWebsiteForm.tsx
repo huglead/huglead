@@ -2,9 +2,10 @@
 
 import { productLimits, routes } from "@huglead/shared/constants";
 import type { ProductDto } from "@huglead/shared/dtos";
+import { canBePublicAddress } from "@huglead/shared/utils";
 import { useProductField } from "../../hooks/useProductField";
 import { useIsUpdatingOrganization } from "../../hooks/useUpdateOrganization";
-import { autosaveWait } from "../../lib/autosave";
+import { autosaveWait, type AutosaveCheck } from "../../lib/autosave";
 import { onboardingRefusalOf, websiteIssueHelp } from "../../lib/website-issue";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { AutosaveTextField } from "../forms/AutosaveTextField";
@@ -17,6 +18,14 @@ interface OrganizationWebsiteFormProps {
 function refusalText(err: unknown): string | null {
   const refusal = onboardingRefusalOf(err);
   return refusal === null ? null : websiteIssueHelp[refusal].message;
+}
+
+function checkAddress(typed: string): AutosaveCheck<string> {
+  const address = typed.trim();
+
+  return address === "" || canBePublicAddress(address)
+    ? { ok: true, value: address }
+    : { error: websiteIssueHelp.not_public.message, ok: false };
 }
 
 export function OrganizationWebsiteForm({
@@ -33,7 +42,7 @@ export function OrganizationWebsiteForm({
     product,
     read: (stored) => stored.website ?? "",
     toChanges: (address) => ({ website: address || null }),
-    validate: (typed) => ({ ok: true, value: typed.trim() }),
+    validate: checkAddress,
     waitMs: autosaveWait.leaving,
   });
 

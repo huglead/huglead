@@ -1,6 +1,5 @@
 import {
   type Company,
-  type FixedTemplate,
   isOnboarding,
   MessageMode,
   type Product,
@@ -30,6 +29,8 @@ import { leadTitleOf, shownCompaniesOf } from "../engine/lead-facts.js";
 import { messagesInUse } from "../engine/lead-messages.js";
 import { createTemplates } from "../engine/profile/message-templates.js";
 import { toLeadMessages } from "./lead.service.js";
+
+type TemplateParts = Omit<Extract<SaveMessageStyleBody, { mode: "template" }>, "mode">;
 
 type MessagePreview = NonNullable<MessagePreviewDto["lead"]>;
 
@@ -182,17 +183,31 @@ export class MessageStyleService {
     }
 
     if (style.mode === MessageMode.template) {
-      await this.saveTemplate(product, { fixedSubject: style.subject, fixedText: style.text });
+      await this.saveTemplate(product, style);
     }
 
     await repositories.product.saveMessageMode(product.id, style.mode);
     return this.find(organizationId);
   }
 
-  private async saveTemplate(product: Product, template: FixedTemplate): Promise<void> {
-    if (!(await repositories.messageTemplate.saveFixedText(product.id, template))) {
+  private async saveTemplate(product: Product, { subject, text }: TemplateParts): Promise<void> {
+    if (text === undefined) {
+      const templates = await repositories.messageTemplate.listByProductId(product.id);
+
+      if (savedTemplateText(templates) === null) {
+        throw new HTTPException(httpStatus.BAD_REQUEST, { message: errors.INVALID_DATA });
+      }
+
+      if (subject === undefined) {
+        return;
+      }
+    }
+
+    const update = { fixedSubject: subject, fixedText: text };
+
+    if (!(await repositories.messageTemplate.saveFixedText(product.id, update))) {
       await createTemplates(product);
-      await repositories.messageTemplate.saveFixedText(product.id, template);
+      await repositories.messageTemplate.saveFixedText(product.id, update);
     }
   }
 }

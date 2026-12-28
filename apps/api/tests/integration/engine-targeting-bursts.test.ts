@@ -1,4 +1,4 @@
-import type { CampaignProduct, Prisma, Product } from "@huglead/db";
+import type { BuyingEvent, CampaignProduct, Prisma, Product } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { KeywordsWithoutRoomResponseSchema } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
@@ -24,7 +24,7 @@ import {
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
-import { PaidCalls } from "../helpers/paid-calls.js";
+import { type PaidCallKind, PaidCalls } from "../helpers/paid-calls.js";
 import { sessionClient, sessionFor } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
@@ -46,7 +46,9 @@ vi.mock("../../src/lib/auth.js", () => ({
 const { app } = await import("../../src/app.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
+const { dispatchDueQueries } = await import("../../src/engine/dispatcher.js");
 const { settleTargetingJob } = await import("../../src/engine/jobs/settle-targeting.job.js");
+const { planMissingEvents } = await import("../../src/engine/missing-events.js");
 const { resumePaidWork } = await import("../../src/engine/preview/resume-paid-work.js");
 const { profileConstants } = await import("../../src/engine/profile/constants.js");
 const { BUYER_SOURCES, competitorSearches, liveOf } =
@@ -196,6 +198,11 @@ async function track(change: Partial<Record<TrackedChange, string[]>>): Promise<
 
 function pass(ms: number): void {
   vi.setSystemTime(Date.now() + ms);
+}
+
+async function tick(ms: number = time.TEN_SECONDS): Promise<void> {
+  await dispatchDueQueries();
+  await queue.runFor(ms);
 }
 
 async function whileQueueIsDown(run: () => Promise<void>): Promise<void> {
@@ -566,10 +573,11 @@ describe("a burst of targeting changes (integration)", () => {
     expect(first.ranAt - startedAt).toBeGreaterThanOrEqual(LONGEST_WAIT_MS);
     expect(first.ranAt - startedAt).toBeLessThan(LONGEST_WAIT_MS + time.ONE_MINUTE);
     await queue.runFor(time.THIRTY_MINUTES);
+    await tick();
 
-    expect(runs()).toEqual({ apply: 2, events: 2, polls: 2 });
+    expect(runs()).toEqual({ apply: 2, events: 2, polls: 1 });
     expect(paid.count("model:event_plan")).toBe(2);
-    expect(paid.count("people")).toBe(2);
+    expect(paid.inputs("people")).toEqual([expect.objectContaining({ job_title: ["title 13"] })]);
     await expectSearchesToMatch();
   });
 
@@ -613,6 +621,156 @@ describe("a burst of targeting changes (integration)", () => {
     expect(queue.count("lead.enrich")).toBe(1);
     expect(queue.count("lead.draft")).toBe(0);
     expect(paid.kinds()).toEqual(PLANNED_CALLS);
+  });
+});
+
+describe("a weekly read next to changes of its signal (integration)", () => {
+  const ON = { trackedEvents: ["job_change"] } satisfies UpdateProductBody;
+  const OFF = { trackedEvents: [] } satisfies UpdateProductBody;
+  const READ_ONCE: PaidCallKind[] = ["people"];
+
+  async function seedRead(ageMs: number, choice: UpdateProductBody = ON): Promise<void> {
+    await seedWatched({ competitors: [], keywords: [], ...choice });
+    pass(ageMs);
+  }
+
+  async function offAndOn(): Promise<void> {
+    await save(OFF);
+    await tick();
+    await save(ON);
+    await tick();
+  }
+
+  async function restOfTheWeek(): Promise<void> {
+    for (let passed = 0; passed < time.THIRTY_MINUTES; passed += time.FIVE_MINUTES) {
+      await tick(time.FIVE_MINUTES);
+    }
+
+    for (let day = 1; day <= 6; day += 1) {
+      await tick(time.ONE_DAY);
+    }
+  }
+
+  function paidKinds(): PaidCallKind[] {
+    return paid.calls.map(({ kind }) => kind).toSorted();
+  }
+
+  it.each<[string, PaidCallKind[], () => Promise<void>]>([
+    ["once when nobody touches the signal", READ_ONCE, async () => tick()],
+    ["once when the signal goes off and on", READ_ONCE, offAndOn],
+    [
+      "once when the signal goes off and on ten times",
+      READ_ONCE,
+      async () => {
+        for (let round = 0; round < 10; round += 1) {
+          await offAndOn();
+        }
+      },
+    ],
+    [
+      "once when the message that ends the wait is delivered twice",
+      READ_ONCE,
+      async () => {
+        await save(OFF);
+        queue.repeat("targeting.settle");
+        await tick();
+        await save(ON);
+      },
+    ],
+    [
+      "once when the wait cannot be read for a moment",
+      READ_ONCE,
+      async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await save(OFF);
+        failNextObjectCall({ action: "read", name: `engine:targeting-session:${productId}` });
+        await tick();
+        await save(ON);
+      },
+    ],
+    [
+      "once, next to the plan of the signal, when it goes on again after the wait",
+      ["model:event_plan", ...READ_ONCE],
+      async () => {
+        await save(OFF);
+        await tick(time.FIVE_MINUTES);
+        await tick(time.FIVE_MINUTES);
+        await save(ON);
+      },
+    ],
+    [
+      "not at all when the signal goes off for good",
+      [],
+      async () => {
+        await save(OFF);
+      },
+    ],
+  ])("pays for a due read %s", async (_case, expected, change) => {
+    await seedRead(time.ONE_WEEK);
+
+    await change();
+    await restOfTheWeek();
+
+    expect(paidKinds()).toEqual(expected);
+  });
+
+  it("pays nothing when the signal goes off and on while no read is due", async () => {
+    await seedRead(time.ONE_MINUTE);
+
+    await offAndOn();
+    await tick(time.THIRTY_MINUTES);
+    await tick(time.FIVE_MINUTES);
+
+    expect(paidKinds()).toEqual([]);
+  });
+
+  it.each([
+    ["right after the wait", 0],
+    ["while the work fails once", 1],
+    ["while the work fails twice", 2],
+  ])("reads only the new titles when the cron runs %s", async (_case, failures) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await seedRead(time.ONE_WEEK);
+    await save(OFF);
+    await tick();
+    await save({ ...ON, targetTitles: ["Bookkeeper"] });
+    pass(QUIET_MS);
+    await queue.deliverNext();
+    expect(queue.jobs()).toContainEqual(expect.objectContaining({ type: "targeting.apply" }));
+
+    const drop = vi.spyOn(repositories.productQuery, "drop");
+
+    for (let failure = 0; failure < failures; failure += 1) {
+      drop.mockRejectedValueOnce(new Error("D1 is down"));
+    }
+
+    await dispatchDueQueries();
+    await queue.deliverTogether();
+
+    for (let passed = 0; passed < time.TWO_MINUTES; passed += time.TEN_SECONDS) {
+      await tick();
+    }
+
+    await restOfTheWeek();
+
+    expect(queue.count("targeting.apply")).toBe(failures + 1);
+    expect(paid.inputs("people")).toEqual([expect.objectContaining({ job_title: ["bookkeeper"] })]);
+    expect(paid.count("model:event_plan")).toBe(1);
+    await expectSearchesToMatch();
+  });
+
+  it("reads a new signal once that goes off for a moment while it is planned", async () => {
+    await seedRead(time.ONE_MINUTE, OFF);
+    paid.onModelCall = async () => save(OFF);
+
+    await save(ON);
+    await queue.runFor(QUIET_MS + time.TEN_SECONDS);
+    await tick();
+    expect(paidKinds()).toEqual(["model:event_plan"]);
+    await save(ON);
+    await restOfTheWeek();
+
+    expect(paidKinds()).toEqual(["model:event_plan", ...READ_ONCE]);
   });
 });
 
@@ -1443,6 +1601,7 @@ describe("changes that meet a run (integration)", () => {
     expect(queue.count("targeting.settle")).toBe(1);
     await save({ keywords: [...ADDED.keywords, "overdue invoices"] });
     await queue.runFor(time.THIRTY_MINUTES);
+    await tick();
 
     expect(queue.count("targeting.settle")).toBeGreaterThan(1);
     expect(paid.count("model:event_plan")).toBe(1);
@@ -1803,6 +1962,121 @@ describe("a burst around a plan that ends or a build (integration)", () => {
 
     expect(paid.count("model:event_plan")).toBe(1);
     expect(paid.inputs("people")).toEqual([expect.objectContaining({ job_title: ["bookkeeper"] })]);
+    await expectSearchesToMatch();
+  });
+
+  const NEW_SIGNAL = {
+    targetTitles: ["Bookkeeper"],
+    trackedEvents: ["job_change", "job_opening"],
+  } satisfies UpdateProductBody;
+
+  async function seedSignals(...trackedEvents: BuyingEvent[]): Promise<void> {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await seedWatched({ competitors: [], keywords: [], trackedEvents });
+    pass(time.ONE_MINUTE);
+  }
+
+  async function resumeInBatches(): Promise<void> {
+    await resumePaidWork(organization.organizationId);
+    await queue.deliverTogether();
+    await queue.deliverTogether();
+    await queue.runFor(time.THIRTY_MINUTES);
+  }
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      "while the setup is open again",
+      async () => {
+        await openSetupAgain();
+        await save(NEW_SIGNAL);
+      },
+    ],
+    [
+      "just before the queue refuses them and the setup opens again",
+      async () => {
+        await save(NEW_SIGNAL);
+        await openSetupAgain();
+      },
+    ],
+    [
+      "without a plan, which is paid again within the wait",
+      async () => {
+        await endPlan(organization);
+        await save(NEW_SIGNAL);
+        await startPlan();
+      },
+    ],
+  ])("plans the signals once when targets and a signal change %s", async (_case, change) => {
+    await seedSignals("job_change");
+
+    await change();
+    await resumeInBatches();
+
+    expect(paid.count("model:event_plan")).toBe(1);
+    await expectSearchesToMatch();
+  });
+
+  it("pays once for a plan that finds no funding news", async () => {
+    await seedSignals("job_change", "funding");
+    paid.foundNews.length = 0;
+    await endPlan(organization);
+    await save({ targetTitles: ["Bookkeeper"] });
+    await startPlan();
+
+    await resumeInBatches();
+
+    expect(paid.count("model:event_plan")).toBe(1);
+    await expectSearchesToMatch();
+  });
+
+  it("plans the signals once at the end of a first setup", async () => {
+    await seedProduct({ onboardingStep: "payment" });
+
+    await resumeInBatches();
+
+    await expect(stored()).resolves.toMatchObject({ onboardingStep: null, status: "ready" });
+    expect(paid.count("model:event_plan")).toBe(1);
+    await expectSearchesToMatch();
+  });
+
+  it.each<[string, () => Promise<unknown> | void]>([
+    [
+      "another run settles the changes",
+      async () => claimOnce(`engine:settle-targeting:${productId}`, time.FIVE_MINUTES),
+    ],
+    [
+      "the settled targeting cannot be read",
+      () => failNextObjectCall({ action: "read", name: `engine:targeting-applied:${productId}` }),
+    ],
+    ["the queue refuses the work", () => failNextSend(new Error("Queue is down"))],
+  ])("still sends a plan of the signals when %s", async (_case, fail) => {
+    await seedSignals("job_change");
+    await endPlan(organization);
+    await save(NEW_SIGNAL);
+    await startPlan();
+
+    await fail();
+    await resumePaidWork(organization.organizationId);
+
+    expect(queue.jobs()).toContainEqual({ type: "events.plan", productId });
+    await queue.runFor(time.THIRTY_MINUTES);
+    await expectSearchesToMatch();
+  });
+
+  it("leaves the signals to the next morning when the settled work fails for good", async () => {
+    await seedSignals("job_change");
+    await endPlan(organization);
+    await save(NEW_SIGNAL);
+    await startPlan();
+    vi.spyOn(repositories.productQuery, "wantAgain").mockRejectedValue(new Error("D1 is down"));
+
+    await resumeInBatches();
+    expect(queue.jobs()).toEqual([]);
+    expect(paid.count("model:event_plan")).toBe(0);
+
+    await planMissingEvents();
+    await queue.runFor(time.ONE_MINUTE);
+    expect(paid.count("model:event_plan")).toBe(1);
     await expectSearchesToMatch();
   });
 

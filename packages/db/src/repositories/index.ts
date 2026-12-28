@@ -101,7 +101,6 @@ export {
 } from "./lead.repository.js";
 export {
   MessageTemplateRepository,
-  type FixedTemplate,
   type MessageTemplateCreate,
 } from "./message-template.repository.js";
 export { OauthClientRepository } from "./oauth-client.repository.js";

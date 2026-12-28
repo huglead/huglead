@@ -28,6 +28,7 @@ interface DueInput {
   now: Date;
   sources: readonly SignalSource[];
   limit: number;
+  untouchedSince: Date;
 }
 
 interface SyncStatusesInput {
@@ -45,6 +46,15 @@ interface CompletedRun {
   isPartial?: boolean;
   newSignals: number;
   startedAt: Date;
+}
+
+function eventReadsTouchedAfter(untouchedSince: Date): Prisma.SignalQueryWhereInput {
+  const isTouched = { updatedAt: { gt: untouchedSince } };
+
+  return {
+    OR: ["people", "jobs"].map((type) => ({ spec: { path: "$.type", equals: type } })),
+    products: { some: { OR: [{ product: isTouched }, { campaign: isTouched }] } },
+  };
 }
 
 export function decodeSpec(value: unknown): SignalQuerySpec {
@@ -137,7 +147,7 @@ export class SignalQueryRepository {
   }
 
   public async listDue(
-    { now, sources, limit }: DueInput,
+    { now, sources, limit, untouchedSince }: DueInput,
     tx: SignalQueryRepositoryParams = this.prisma,
   ): Promise<SignalQuery[]> {
     if (sources.length === 0) {
@@ -150,6 +160,7 @@ export class SignalQueryRepository {
         nextRunAt: { lte: now },
         externalMonitorId: null,
         source: { in: [...sources] },
+        NOT: eventReadsTouchedAfter(untouchedSince),
       },
       orderBy: { nextRunAt: "asc" },
       take: limit,

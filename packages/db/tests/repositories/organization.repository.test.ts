@@ -5,7 +5,7 @@ import {
   type OrganizationSubscriptionStatus,
 } from "@huglead/storage-values";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   organizationAccessSelect,
   OrganizationRepository,
@@ -77,6 +77,10 @@ async function memberOrganizationIds(userId: string): Promise<string[]> {
   return rows.map((row) => row.organizationId);
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("OrganizationRepository.createForOwnerWithinLimit on D1", () => {
   it("creates the organization with its owner membership while the owner is under the cap", async () => {
     await seedUser(d1.client, "u_1");
@@ -94,6 +98,24 @@ describe("OrganizationRepository.createForOwnerWithinLimit on D1", () => {
       deletedAt: null,
     });
     await expect(memberOrganizationIds("u_1")).resolves.toEqual(["t_new"]);
+  });
+
+  it("lists two organizations created within one second newest first", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T12:00:00.100Z") });
+    await seedUser(d1.client, "u_1");
+
+    for (const id of ["t_first", "t_second"]) {
+      vi.advanceTimersByTime(1);
+      await organizations().createForOwnerWithinLimit({ id, name: id, slug: id }, "u_1", {
+        total: 2,
+        unpaid: 2,
+      });
+    }
+
+    await expect(organizations().listForUser("u_1")).resolves.toMatchObject([
+      { id: "t_second", createdAt: new Date("2026-12-24T12:00:00.102Z") },
+      { id: "t_first", createdAt: new Date("2026-12-24T12:00:00.101Z") },
+    ]);
   });
 
   it(

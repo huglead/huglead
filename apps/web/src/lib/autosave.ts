@@ -36,11 +36,14 @@ export interface Edit<T> {
 
 export type Merge<T> = (edit: Edit<T>) => AutosaveCheck<T>;
 
+export type Rebase<T> = (edit: Edit<T>) => Pick<Edit<T>, "before" | "mine">;
+
 export interface FieldSaverInput<T> {
   failureText: (err: unknown) => string;
   isHeld?: boolean;
   merge?: Merge<T>;
   onFailedAfterLeaving: () => void;
+  rebase?: Rebase<T>;
   save: (value: T, toStore: ((latest: T) => T | null) | null) => Promise<T>;
   savedValue: T;
   scope: string;
@@ -222,6 +225,7 @@ export class FieldSaver<T> {
   public readonly store: StoreApi<FieldState<T>>;
   private input: FieldSaverInput<T>;
   private hasSaved = false;
+  private isAnswerDue = false;
   private isDue = false;
   private isInField = false;
   private isOnPage = false;
@@ -305,6 +309,7 @@ export class FieldSaver<T> {
     const { kind: earlier } = this.verdict;
     this.known = [];
     this.learn(savedValue);
+    this.rebase();
     this.set({ isSubmitted: false });
     this.forgetFailureIfHeld();
     const { kind } = this.verdict;
@@ -497,6 +502,7 @@ export class FieldSaver<T> {
   private async send(mine: T): Promise<void> {
     const { draft, saved } = this.state;
     const merge = mergeOf(this.state, this.input);
+    this.isAnswerDue = true;
     this.isDue = false;
     this.isOutrun = false;
     this.sent = merge === null ? { from: saved, mine, value: mine } : null;
@@ -510,7 +516,9 @@ export class FieldSaver<T> {
     } catch (err) {
       this.handleFailure(err, draft);
     } finally {
+      this.isAnswerDue = false;
       this.sent = null;
+      this.rebase();
     }
   }
 
@@ -564,6 +572,16 @@ export class FieldSaver<T> {
       saved,
       ...(stored === undefined ? {} : { before: stored.mine, storedBefore: saved }),
     });
+  }
+
+  private rebase(): void {
+    const { before, draft, saved, storedBefore } = this.state;
+    const { rebase } = this.input;
+
+    if (rebase !== undefined && !this.isAnswerDue) {
+      const next = rebase({ before, mine: draft, storedBefore, theirs: saved });
+      this.set({ before: next.before, draft: next.mine });
+    }
   }
 
   private catchUp(): void {

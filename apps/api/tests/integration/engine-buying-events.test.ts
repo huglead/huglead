@@ -5,17 +5,22 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
 import { startEventRead } from "../../src/engine/event-read.js";
 import { statedDetails } from "../../src/engine/grading/stated-details.js";
 import { planMissingEvents } from "../../src/engine/missing-events.js";
+import { signalSources } from "../../src/engine/sources/registry.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import { startWaiting } from "../../src/engine/targeting/settle-targeting.js";
 import { env } from "../../src/env.js";
 import { reportError, reportMessage } from "../../src/lib/error-reporting.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { changeProduct, storedProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { poll, storedIds } from "../helpers/engine-poll.js";
+import { EngineQueue } from "../helpers/engine-queue.js";
 import {
+  deliverQueryJobs,
   resetEngine,
   seedReadySubscriber,
   storedQuery,
@@ -701,6 +706,27 @@ describe("companies with open jobs on D1 (integration)", () => {
         text: "Hiring for several roles at Tern Labs: Sales Manager, Buyer and 1 more.\nPosted in the last 30 days: Sales Manager, Buyer, Store Manager.",
       },
     ]);
+  });
+
+  it("tells of the week's openings when their event is off for a moment while the read is due", async () => {
+    await subscribeJobs("job_opening", "hiring_surge");
+    const requests = answerJobs([opening(1)]);
+    const runDue = async () => {
+      await dispatchDueQueries();
+      await deliverQueryJobs(signalSources);
+    };
+    vi.setSystemTime(NOW.getTime() + time.ONE_WEEK);
+    await startWaiting(await storedProduct(product.id));
+
+    await track("hiring_surge");
+    await runDue();
+    await track("job_opening", "hiring_surge");
+    await new EngineQueue().runFor(time.FIFTEEN_MINUTES);
+    await runDue();
+    await runDue();
+
+    await expect(storedIds()).resolves.toEqual(["job:1"]);
+    expect(requests.map(({ url }) => new URL(url).searchParams.get("page"))).toEqual(["1", "2"]);
   });
 
   it("replaces the single job by the several roles when both events are on", async () => {

@@ -160,7 +160,12 @@ export function Select({
           className={cn("z-200", positionerClassName)}
           sideOffset={8}
         >
-          <BaseSelect.Popup className={listPopupStyles}>
+          <BaseSelect.Popup
+            className={cn(
+              listPopupStyles,
+              variant === "box" ? "max-w-(--anchor-width) wrap-anywhere" : null,
+            )}
+          >
             {options.map((option) => (
               <BaseSelect.Item
                 key={option.value}

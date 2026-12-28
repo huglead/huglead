@@ -106,9 +106,9 @@ async function startFullBuild(
 async function continueWithLeads(product: CampaignProduct): Promise<void> {
   try {
     await enqueueWaitingLeads(product.id);
-    await settleWaitingChanges(product.id);
+    const isPlanned = await settleWaitingChanges(product.id);
 
-    if (product.trackedEvents !== null) {
+    if (!isPlanned && product.trackedEvents !== null) {
       await enqueue({ type: "events.plan", productId: product.id });
     }
 

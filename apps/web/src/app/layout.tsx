@@ -9,6 +9,7 @@ import { brandDescription, brandTitle } from "../lib/brand";
 import { sidebarCollapsedScript } from "../lib/sidebar-collapsed";
 import { signedInScript } from "../lib/signed-in-flag";
 import { openGraphImages } from "../lib/site-url";
+import { themeScript } from "../lib/theme";
 import { geistSans } from "./fonts";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
+        <InlineScript html={themeScript} />
         <InlineScript html={sidebarCollapsedScript} />
         <InlineScript html={signedInScript} />
       </head>

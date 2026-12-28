@@ -1,13 +1,15 @@
 import { httpStatus, routes } from "@huglead/shared/constants";
-import { OrganizationResponseSchema } from "@huglead/shared/dtos";
-import type { Page } from "@playwright/test";
+import { LeadListResponseSchema, OrganizationResponseSchema } from "@huglead/shared/dtos";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { seedLeadsViaApi } from "./support/leads-page";
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tabPanel } from "./support/tabs";
 import { uniqueSlug } from "./support/unique";
 
+const PHONE = { height: 844, width: 390 };
 const READY_LEAD = "Robin Vale";
+const LONG_NAME = "Maximiliana Bartholomea von Hohenstaufen-Wittelsbach-Gutmann";
 const WRITTEN_BY_HUGLEAD = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
 const TEMPLATE = "Seeded product does this. How do you handle it today?";
 
@@ -26,6 +28,23 @@ async function openLead(page: Page, slug: string): Promise<void> {
   const lead = page.getByRole("link", { exact: true, name: READY_LEAD });
   await expectHydrated(lead, "the lead");
   await lead.click();
+}
+
+async function renameFirstLeadViaApi(
+  ownerRequest: APIRequestContext,
+  organizationId: string,
+  name: string,
+): Promise<void> {
+  const leadsPath = `/api/organizations/${organizationId}/leads`;
+  const listed = await ownerRequest.get(leadsPath);
+  const [lead] = LeadListResponseSchema.parse(await listed.json()).data.leads;
+  const renamed = await ownerRequest.patch(`${leadsPath}/${lead?.id}/contact`, { data: { name } });
+
+  expect(renamed.ok(), `renaming the lead failed: ${await renamed.text()}`).toBe(true);
+}
+
+function layoutWidth(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => (element instanceof HTMLElement ? element.offsetWidth : 0));
 }
 
 test("the owner writes a template, sees what a lead gets, and finds exactly that on the lead", async ({
@@ -98,6 +117,19 @@ test("the owner writes a template, sees what a lead gets, and finds exactly that
       await openMessageSettings(page, slug);
       await page.getByRole("radio", { name: "My own template" }).click();
       await expect(template).toHaveValue(TEMPLATE);
+    });
+
+    await test.step("opens the lead list on a phone, where a long name stays inside the field's width", async () => {
+      await renameFirstLeadViaApi(apiRequest, id, LONG_NAME);
+      await page.setViewportSize(PHONE);
+      await openMessageSettings(page, slug);
+      await page.getByRole("radio", { name: "My own template" }).click();
+      const field = page.getByRole("combobox", { name: "What this lead gets" });
+      await field.click();
+      await expect(page.getByRole("option", { name: LONG_NAME })).toBeVisible();
+
+      const list = page.getByRole("listbox");
+      expect(await layoutWidth(list)).toBe(await layoutWidth(field));
     });
   } finally {
     await apiRequest.delete(`/api/organizations/${id}`);
