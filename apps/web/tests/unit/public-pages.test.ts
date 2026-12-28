@@ -9,6 +9,7 @@ vi.mock("../../src/env/client", () => ({
   clientEnv: {
     NEXT_PUBLIC_API_URL: "https://api.huglead.test",
     NEXT_PUBLIC_APP_URL: "https://huglead.test",
+    NEXT_PUBLIC_CDN_URL: "https://cdn.huglead.test",
   },
 }));
 

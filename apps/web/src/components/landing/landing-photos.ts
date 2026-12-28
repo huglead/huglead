@@ -1,5 +1,6 @@
 import type { StaticImageData } from "next/image";
 import type { LandingPortrait } from "../../content/marketing-copy";
+import { UNDER_SM } from "./landing-media";
 import heroDesktop1440 from "./photos/hero-desktop-1440.avif";
 import heroDesktop1920 from "./photos/hero-desktop-1920.avif";
 import heroDesktop2560 from "./photos/hero-desktop-2560.avif";
@@ -57,7 +58,6 @@ export interface LandingPhotoSources {
   };
 }
 
-const UNDER_SM = "(width < 40rem)";
 const UNDER_TILE = "(width < 46.875rem)";
 
 export const HERO_PHOTO: LandingPhotoSources = {

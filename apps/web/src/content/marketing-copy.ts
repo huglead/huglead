@@ -38,6 +38,13 @@ export const LANDING_HERO = {
     "Huglead reads social media and the news to find them, then drafts a message for you to send. For any team that sells.",
 } as const;
 
+export const LANDING_DEMO = {
+  label:
+    "Example, an 18-second film without sound: you enter your website, and Huglead lists three people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. You read why she is a lead, copy the message Huglead drafted for her and mark it as sent.",
+  pauseLabel: "Pause the film",
+  playLabel: "Play the film",
+} as const;
+
 export const LANDING_BETA_NOTE = `Free beta. Your first ${BETA_LEADS} leads are on us.`;
 
 export const LANDING_EXAMPLE = {
