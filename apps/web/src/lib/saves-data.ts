@@ -1,7 +1,9 @@
-import * as z from "zod";
-
-const dataSaverSchema = z.object({ connection: z.object({ saveData: z.literal(true) }) });
-
 export function savesData(): boolean {
-  return dataSaverSchema.safeParse(navigator).success;
+  const connection: unknown = Reflect.get(navigator, "connection");
+
+  return (
+    typeof connection === "object" &&
+    connection !== null &&
+    Reflect.get(connection, "saveData") === true
+  );
 }

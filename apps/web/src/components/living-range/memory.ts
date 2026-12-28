@@ -1,4 +1,5 @@
 import { time } from "@huglead/shared/constants";
+import { savesData } from "../../lib/saves-data";
 import { safeGetItem, safeSetItem } from "../../lib/storage";
 import { storageKeys } from "../../lib/storage-keys";
 
@@ -13,14 +14,8 @@ export function rememberTooSlow(now = Date.now()): void {
 }
 
 export function prefersStill(): boolean {
-  const connection: unknown = Reflect.get(navigator, "connection");
-  const savesData =
-    typeof connection === "object" &&
-    connection !== null &&
-    Reflect.get(connection, "saveData") === true;
-
   return (
-    savesData ||
+    savesData() ||
     matchMedia("(prefers-reduced-data: reduce)").matches ||
     matchMedia(REDUCED_MOTION).matches
   );

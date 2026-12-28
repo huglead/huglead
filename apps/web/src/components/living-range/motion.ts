@@ -186,7 +186,10 @@ export class SceneMotion {
     this.theme = theme;
     this.sun.value += shift.sun;
     this.grade.value += shift.grade;
-    this.base = { grade: this.base.grade + shift.grade, sun: this.base.sun + shift.sun };
+
+    const shifted = { grade: this.base.grade + shift.grade, sun: this.base.sun + shift.sun };
+
+    this.base = this.restsClear(shifted, this.step) ? shifted : to;
   }
 
   public finishIntro(): void {
