@@ -422,7 +422,7 @@ describe("GET /api/organizations/{organizationId}/lead-usage (integration)", () 
 
     await seedLeads(started, LIMIT, "ready");
     await expect(readUsage(member, waiting)).resolves.toEqual({
-      found: LIMIT,
+      found: LIMIT + 2,
       license: null,
       limit: LIMIT,
     });

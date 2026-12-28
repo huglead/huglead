@@ -1,6 +1,6 @@
 import { routes } from "@huglead/shared/constants";
 import { describe, expect, it, vi } from "vitest";
-import { canonicalPageMetadata, siteBaseUrl, siteUrl } from "../../src/lib/site-url";
+import { canonicalPageMetadata, siteBaseUrl, siteHost, siteUrl } from "../../src/lib/site-url";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_APP_URL: "https://huglead.com//" },
@@ -11,6 +11,7 @@ const BASE = "https://huglead.com";
 describe("siteUrl", () => {
   it("drops the app URL's trailing slashes and joins a path onto it", () => {
     expect(siteBaseUrl).toBe(BASE);
+    expect(siteHost).toBe("huglead.com");
     expect(siteUrl("/")).toBe(BASE);
     expect(siteUrl(routes.pricing)).toBe(`${BASE}/pricing`);
   });

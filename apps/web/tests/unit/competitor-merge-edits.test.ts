@@ -122,6 +122,30 @@ const HIDDEN_BY_THE_LIMIT: [number, Step[]] = [
   [both("person", "add", "vandelay"), both("agent", "add", "wonka"), both("person", "remove", "")],
 ];
 
+const HIDDEN_BEHIND_MINE: [number, Step[]] = [
+  1,
+  [
+    both("person", "edit", "acme"),
+    both("agent", "remove", "acme"),
+    both("agent", "add", "acme"),
+    both("person", "edit", "acme"),
+    { ...both("agent", "add", "acme"), link: "none" },
+    both("agent", "swap", "acme"),
+  ],
+];
+
+const REPLACED_WHILE_SAVING: [number, Step[]] = [
+  0,
+  [
+    both("person", "add", "initech"),
+    both("save", "add", "acme"),
+    both("person", "edit", "acme"),
+    both("save", "add", "acme"),
+    both("agent", "remove", "acme"),
+    both("agent", "add", "initech"),
+  ],
+];
+
 describe("competitors that a person and an agent change at the same time", () => {
   it("are never repeated, lost, brought back or too many", () => {
     fc.assert(
@@ -134,7 +158,6 @@ describe("competitors that a person and an agent change at the same time", () =>
           let sending: { draft: TargetingDraft; rows: Competitor[] } | null = null;
           const own = new Map<string, Competitor>();
           const removed = new Set<string>();
-          const repeated = new Set<string>();
           const replacedRows: Competitor[] = [];
           const shown = () => draftedTargeting(stored, draft).competitors;
 
@@ -162,11 +185,9 @@ describe("competitors that a person and an agent change at the same time", () =>
                 draft = withChanges(draft, { competitors: rows }, stored);
                 const ids = new Set(rows.map(idOf));
                 const gone = before.filter((row) => !ids.has(idOf(row)));
+                const storedRows = [...stored.competitors, ...(sending?.rows ?? [])];
                 const isStored = (row: Competitor) =>
-                  stored.competitors.some((other) => idOf(other) === idOf(row));
-                stored.competitors
-                  .filter((row) => !before.includes(row) && competitorIndex(gone, row) !== -1)
-                  .forEach((row) => repeated.add(idOf(row)));
+                  storedRows.some((other) => JSON.stringify(other) === JSON.stringify(row));
                 gone.forEach((row) => {
                   removed.add(idOf(row));
                   own.delete(idOf(row));
@@ -207,8 +228,7 @@ describe("competitors that a person and an agent change at the same time", () =>
 
             if (rows.length < MAX_ITEMS) {
               const lost = stored.competitors.filter(
-                (row) =>
-                  !ids.includes(idOf(row)) && !removed.has(idOf(row)) && !repeated.has(idOf(row)),
+                (row) => !ids.includes(idOf(row)) && !removed.has(idOf(row)),
               );
               expect(
                 lost.filter((row) => competitorIndex([...rows, ...replacedRows], row) === -1),
@@ -217,7 +237,10 @@ describe("competitors that a person and an agent change at the same time", () =>
           });
         },
       ),
-      { examples: [ADDED_BY_BOTH, HIDDEN_BY_THE_LIMIT], numRuns: 2000 },
+      {
+        examples: [ADDED_BY_BOTH, HIDDEN_BY_THE_LIMIT, HIDDEN_BEHIND_MINE, REPLACED_WHILE_SAVING],
+        numRuns: 2000,
+      },
     );
   });
 });

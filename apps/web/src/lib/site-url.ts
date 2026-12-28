@@ -20,6 +20,8 @@ type CanonicalMetadata = Pick<Metadata, "alternates" | "openGraph">;
 
 export const siteBaseUrl = clientEnv.NEXT_PUBLIC_APP_URL.replace(trailingSlashesRegex, "");
 
+export const siteHost = new URL(siteBaseUrl).host;
+
 export function siteUrl(path: string): string {
   return path === "/" ? siteBaseUrl : `${siteBaseUrl}${path}`;
 }

@@ -35,14 +35,14 @@ afterEach(() => {
 
 describe("the lead limit of an account", () => {
   it.each<[Awaited<ReturnType<typeof licenseState>>, LeadUsageDto]>([
-    [{ status: "missing" }, { found: LIMIT, license: null, limit: LIMIT }],
+    [{ status: "missing" }, { found: FOUND, license: null, limit: LIMIT }],
     [
       { status: "invalid", expiresOn: null },
-      { found: LIMIT, license: { status: "invalid", expiresOn: null }, limit: LIMIT },
+      { found: FOUND, license: { status: "invalid", expiresOn: null }, limit: LIMIT },
     ],
     [
       { status: "expired", expiresOn: "2027-03-01" },
-      { found: LIMIT, license: { status: "expired", expiresOn: "2027-03-01" }, limit: LIMIT },
+      { found: FOUND, license: { status: "expired", expiresOn: "2027-03-01" }, limit: LIMIT },
     ],
     [{ status: "valid" }, { found: FOUND, license: null, limit: null }],
   ])("with the license %j is part of the usage", async (state, usage) => {

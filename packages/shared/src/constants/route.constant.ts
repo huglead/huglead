@@ -45,6 +45,7 @@ export const routes = {
   privacy: "/privacy",
   refunds: "/refunds",
   resetPassword: "/reset-password",
+  setupGuide: "/setup.md",
   signup: "/signup",
   sitemapXml: "/sitemap.xml",
   organizationAccounts: (organizationSlug: string) => `/${organizationSlug}/settings/accounts`,

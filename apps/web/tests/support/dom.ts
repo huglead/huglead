@@ -156,6 +156,13 @@ export function afterTimers(): Promise<void> {
   });
 }
 
+export function until(isShown: () => void): Promise<void> {
+  return vi.waitFor(async () => {
+    await afterTimers();
+    isShown();
+  });
+}
+
 export function wait(ms: number): Promise<void> {
   return act(async () => {
     await vi.advanceTimersByTimeAsync(ms);

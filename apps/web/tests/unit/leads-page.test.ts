@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadsPage } from "../../src/components/leads/LeadsPage";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, mount, typeInto, unmountAll } from "../support/dom";
+import { buttonNamed, click, mount, typeInto, unmountAll, until } from "../support/dom";
 import { CAMPAIGN, leadDetailsFixture, previewLeadFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
@@ -102,7 +102,9 @@ async function openPage(search: string, answers: Parameters<typeof createProduct
     organization: ORGANIZATION,
   });
   mount(createElement(api.Provider, null, createElement(AppFrameContext, { value: FRAME }, page)));
-  await settle();
+  await until(() =>
+    expect(document.querySelector("section[aria-label='Lead list']")).not.toBeNull(),
+  );
 }
 
 async function openWithoutMatch() {
@@ -115,7 +117,7 @@ async function openWithoutMatch() {
   return {
     answer: async () => {
       everyLead.resolve(EVERY_LEAD);
-      await settle();
+      await until(() => expect(document.querySelector("[role=table]")).not.toBeNull());
     },
   };
 }
@@ -173,9 +175,11 @@ describe("clearing a search without results", () => {
     click(buttonNamed(CLEAR));
     await answer();
 
-    const list = document.querySelector("[role=table]");
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.contains(list)).toBe(true);
+    await until(() => {
+      const list = document.querySelector("[role=table]");
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.contains(list)).toBe(true);
+    });
   });
 });
 
@@ -201,9 +205,9 @@ describe("picking the status of a lead in the list", () => {
 
     isSaved = true;
     saved.resolve(leadDetailsFixture({ status: "contacted" }));
-    await settle();
-
-    expect(buttonNamed("Status: Contacted").className).not.toContain("opacity-60");
+    await until(() =>
+      expect(buttonNamed("Status: Contacted").className).not.toContain("opacity-60"),
+    );
     expect(shownNames()).toEqual([LEAD.name, NEXT_LEAD.name]);
   });
 
@@ -225,23 +229,24 @@ describe("picking the status of a lead in the list", () => {
     });
 
     await pickStatus("Ready", "Rejected");
-    expect(buttonNamed("Not the right role").getAttribute("aria-pressed")).toBe("false");
+    await until(() =>
+      expect(buttonNamed("Not the right role").getAttribute("aria-pressed")).toBe("false"),
+    );
     click(buttonNamed("Other"));
     typeInto(document.querySelector("textarea") ?? expect.fail("No text field"), "A student");
     click(buttonNamed("Save"));
-    await settle();
-
-    expect(buttonNamed("Other").getAttribute("aria-pressed")).toBe("true");
+    await until(() => expect(buttonNamed("Other").getAttribute("aria-pressed")).toBe("true"));
     expect(shownNames()).toContain(LEAD.name);
 
     await pickStatus("Rejected", "Ready");
-
-    expect(bodies).toEqual([
-      { status: "rejected" },
-      { note: "A student", reason: "other" },
-      { status: "ready" },
-    ]);
-    expect(document.body.textContent).not.toContain("Not the right role");
+    await until(() => {
+      expect(bodies).toEqual([
+        { status: "rejected" },
+        { note: "A student", reason: "other" },
+        { status: "ready" },
+      ]);
+      expect(document.body.textContent).not.toContain("Not the right role");
+    });
   });
 
   it("puts the old status back and says so when it could not be saved", async () => {
@@ -251,10 +256,12 @@ describe("picking the status of a lead in the list", () => {
     });
 
     await pickStatus("Ready", "Won");
+    await until(() =>
+      expect(toast.error).toHaveBeenCalledWith("Couldn't change the status. Please try again."),
+    );
 
     expect(shownNames()).toEqual([LEAD.name]);
     expect(buttonNamed("Status: Ready")).toBeDefined();
-    expect(toast.error).toHaveBeenCalledWith("Couldn't change the status. Please try again.");
   });
 
   it.each(["new", "hidden"] as const)("offers no status for a lead that is %s", async (status) => {
@@ -301,10 +308,9 @@ describe("stepping through the list from an open lead", () => {
   }
 
   async function stepTo(direction: "Next" | "Previous"): Promise<string | undefined> {
-    await vi.waitFor(async () => {
-      await settle();
-      expect(buttonNamed(`${direction} lead`).getAttribute("aria-disabled")).toBeNull();
-    });
+    await until(() =>
+      expect(buttonNamed(`${direction} lead`).getAttribute("aria-disabled")).toBeNull(),
+    );
     click(buttonNamed(`${direction} lead`));
     await settle();
     return openName();
@@ -329,6 +335,7 @@ describe("stepping through the list from an open lead", () => {
         return pageOf(listed(), params);
       },
     });
+    await until(() => expect(buttonNamed("Mark as sent")).toBeDefined());
     return searches;
   }
 
@@ -393,11 +400,9 @@ describe("stepping through the list from an open lead", () => {
       },
     });
     click(buttonNamed("Mark as sent"));
-    await settle();
-    await settle();
+    await until(() => expect(shownNames()).toEqual(["Lead 3", "Lead 4", "Lead 5"]));
 
     expect(openName()).toBe("Lead 5");
-    expect(shownNames()).toEqual(["Lead 3", "Lead 4", "Lead 5"]);
     expect(buttonNamed("Next lead").getAttribute("aria-disabled")).toBe("true");
     expect(await stepTo("Previous")).toBe("Lead 4");
     expect(window.location.search).toBe("?status=ready&page=2&lead=lead-4");

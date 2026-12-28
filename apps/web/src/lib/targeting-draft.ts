@@ -9,7 +9,7 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import type { UpdateProductBody } from "@huglead/shared/validators";
 import type { Merge } from "./autosave";
 import { buyingEvents } from "./buying-moments";
-import { withoutCutOff } from "./competitor-merge";
+import { seenRows } from "./competitor-merge";
 import { productListMerges } from "./product-lists";
 import { addTypedValues, withTypedValues, type ValueLimits } from "./typed-values";
 
@@ -218,7 +218,7 @@ function seenCompetitors(
 ): Targeting["competitors"] {
   return values.competitors === undefined
     ? competitors
-    : withoutCutOff(
+    : seenRows(
         {
           before: before.competitors ?? competitors,
           mine: values.competitors,
