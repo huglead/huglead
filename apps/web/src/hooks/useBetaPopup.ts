@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import type { BetaPopupState } from "../lib/beta-popup-state";
 import { safeSessionGetItem, safeSessionSetItem } from "../lib/storage";
 import { storageKeys, type StorageKey } from "../lib/storage-keys";
-
-export type BetaPopupState = "end" | "welcome";
 
 export interface UseBetaPopup {
   close: () => void;
@@ -62,7 +61,7 @@ export function reopenBetaPopup(): void {
   update({ ...getSnapshot(), isReopened: true });
 }
 
-export function useBetaPopup(state: BetaPopupState, isReady: boolean): UseBetaPopup {
+export function useBetaPopup(state: BetaPopupState | null): UseBetaPopup {
   const value = useSyncExternalStore<BetaPopupStore | null>(
     subscribe,
     getSnapshot,
@@ -71,13 +70,17 @@ export function useBetaPopup(state: BetaPopupState, isReady: boolean): UseBetaPo
   const isReopened = value?.isReopened === true;
 
   const close = useCallback(() => {
+    if (state === null) {
+      return;
+    }
+
     safeSessionSetItem(CLOSED_KEYS[state], CLOSED);
     update({ closed: { ...getSnapshot().closed, [state]: true }, isReopened: false });
   }, [state]);
 
   return {
     close,
-    isOpen: isReady && (isReopened || value?.closed[state] === false),
+    isOpen: state !== null && (isReopened || value?.closed[state] === false),
     isReopened,
   };
 }

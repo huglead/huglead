@@ -28,7 +28,10 @@ import {
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 const replace = vi.hoisted(() => vi.fn<(href: string) => void>());

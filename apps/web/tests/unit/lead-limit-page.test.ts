@@ -22,7 +22,10 @@ vi.mock("@huglead/shared/constants", async (importOriginal) => {
 });
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 vi.mock("next/navigation", () => ({
@@ -32,7 +35,7 @@ vi.mock("next/navigation", () => ({
 
 const USED_UP = "The beta's 500 leads are used up, so Huglead has stopped looking for new ones.";
 const STOPPED = "The search has stopped, because the beta's 500 leads are used up.";
-const AT_LIMIT: LeadUsageDto = { found: 500, limit: 500 };
+const AT_LIMIT: LeadUsageDto = { found: 500, license: null, limit: 500 };
 const SETTLED_AFTER_ANSWERS = 3;
 const READ_LEADS = "GET leads";
 const READ_USAGE = "GET lead-usage";
@@ -195,8 +198,8 @@ describe("a page of an organization whose account used up the beta's leads", () 
 
 describe("a page of an organization that can find more leads", () => {
   it.each<[string, () => LeadUsageDto | Response]>([
-    ["leads are left", () => ({ found: 499, limit: 500 })],
-    ["there is no limit", () => ({ found: 501, limit: null })],
+    ["leads are left", () => ({ found: 499, license: null, limit: 500 })],
+    ["there is no limit", () => ({ found: 501, license: null, limit: null })],
     ["the usage can't be read", () => refusal("Too many requests")],
   ])("says nothing about a limit when %s", async (_case, usage) => {
     await openPage(usage);
@@ -207,7 +210,7 @@ describe("a page of an organization that can find more leads", () => {
   });
 
   it("notices the limit when the window gets focus", async () => {
-    let usage: LeadUsageDto = { found: 499, limit: 500 };
+    let usage: LeadUsageDto = { found: 499, license: null, limit: 500 };
     await openPage(() => usage);
     expect(whatNow()).toBeUndefined();
 
@@ -221,7 +224,7 @@ describe("a page of an organization that can find more leads", () => {
   });
 
   it("notices the limit when the list refreshes", async () => {
-    let usage: LeadUsageDto = { found: 499, limit: 500 };
+    let usage: LeadUsageDto = { found: 499, license: null, limit: 500 };
     await openPage(() => usage, { activity: "searching" });
     expect(emptyTitle()).toBe("Looking for leads");
     expect(whatNow()).toBeUndefined();

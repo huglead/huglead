@@ -1,9 +1,13 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import { onboardingRefusalOf, websiteIssueHelp, websiteIssueOf } from "../../src/lib/website-issue";
 import { restartInStage } from "../support/launch-stage";
 import { productFixture } from "../support/product-fixture";
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: { NEXT_PUBLIC_APP_URL: "https://huglead.com" },
+}));
 
 describe("onboardingRefusalOf", () => {
   it.each([

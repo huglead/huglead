@@ -11,4 +11,5 @@ export const initialReleaseEntry: ChangelogItem = {
 - Sign up with a password, a magic link or Google.
 - Subscribe to one plan at $100 a month. The [pricing page](/pricing) says what it includes.
 - [Connect](/connect) the AI assistant you already use with one URL.`,
+  stage: "paid",
 };

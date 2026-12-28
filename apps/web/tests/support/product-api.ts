@@ -28,7 +28,7 @@ type Answer = (
 const READ = "GET product";
 const SAVE = "PATCH product";
 const READ_USAGE = "GET lead-usage";
-const NO_LIMIT: LeadUsageDto = { found: 0, limit: null };
+const NO_LIMIT: LeadUsageDto = { found: 0, license: null, limit: null };
 
 function withSave(stored: ProductDto | null, body: unknown): ProductDto {
   const { ownAccounts, ...changes } = UpdateProductBodySchema.parse(body);

@@ -1,4 +1,4 @@
-import { emails, limits } from "@huglead/shared/constants";
+import { LICENSE_EMAIL, limits } from "@huglead/shared/constants";
 import { FIRST_PROMPT_WEBSITE } from "./connect-assistants";
 import {
   FIRST_PAYMENT_REFUND_DAYS,
@@ -305,7 +305,7 @@ export const LANDING_BETA_FAQ_ANSWERS: LandingFaqAnswers = {
   },
   license: {
     question: "Is Huglead open source?",
-    answer: `Yes, under the AGPL-3.0 license. The code is on GitHub, and you can host it yourself. Without a license key it finds up to ${BETA_LEADS} leads for each account. Email ${emails.hello} to get a key.`,
+    answer: `Yes, under the AGPL-3.0 license. The code is on GitHub, and you can host it yourself. Without a license key it finds up to ${BETA_LEADS} leads for each account. Email ${LICENSE_EMAIL} to get a key.`,
   },
 };
 

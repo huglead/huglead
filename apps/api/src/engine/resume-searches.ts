@@ -16,7 +16,7 @@ async function resumeStarted(organizationId: string): Promise<void> {
 
 export async function resumeStoppedSearches(): Promise<void> {
   const organizationIds = await repositories.organization.liftLeadLimit({
-    accountLimit: accountLeadLimit(),
+    accountLimit: await accountLeadLimit(),
     take: engineConstants.liftedLimitsPerTick,
   });
 

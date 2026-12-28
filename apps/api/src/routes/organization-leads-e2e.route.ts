@@ -102,7 +102,7 @@ async function seedLead(
 
   for (const topSignalId of ids) {
     const upserted = await repositories.lead.upsertForPerson({
-      accountLimit: accountLeadLimit(),
+      accountLimit: await accountLeadLimit(),
       organizationId,
       personKey: profileUrl,
       productId,
@@ -130,7 +130,7 @@ async function seedLead(
 }
 
 async function reachLeadLimit(organizationId: string, productId: string): Promise<void> {
-  const accountLimit = accountLeadLimit();
+  const accountLimit = await accountLeadLimit();
   const found = await repositories.lead.countOfAccount(organizationId);
   const personKeys = Array.from({ length: Math.max((accountLimit ?? 0) - found, 0) }, () =>
     crypto.randomUUID(),

@@ -54,7 +54,7 @@ async function recordCreated({ grade, leadId }: GradedLead, now: Date): Promise<
 async function upsertLead(grade: ScoredGradeWithSignal, now: Date): Promise<GradedLead | null> {
   const { productId, score, signal, organizationId } = grade;
   const upserted = await repositories.lead.upsertForPerson({
-    accountLimit: accountLeadLimit(),
+    accountLimit: await accountLeadLimit(),
     personKey: await knownPersonKey(productId, signal),
     productId,
     organizationId,

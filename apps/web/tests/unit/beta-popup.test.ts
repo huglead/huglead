@@ -7,9 +7,11 @@ import { buttonNamed, click, mount, press, unmountAll } from "../support/dom";
 import { restartInStage, type Stage } from "../support/launch-stage";
 import { refusal } from "../support/product-api";
 
-vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+const { clientEnv } = vi.hoisted(() => ({
+  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test", NEXT_PUBLIC_APP_URL: "" },
 }));
+
+vi.mock("../../src/env/client", () => ({ clientEnv }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/acme" }));
 
@@ -18,11 +20,13 @@ type Usage = () => Promise<LeadUsageDto | Response>;
 const WELCOME = "500 leads on us";
 const END = "You've reached the end of the beta";
 const START = "Start finding leads";
-const AT_LIMIT: LeadUsageDto = { found: 500, limit: 500 };
+const OWN_APP_URL = "https://huglead.com";
+const SELF_HOSTED_APP_URL = "https://leads.acme.example";
+const AT_LIMIT: LeadUsageDto = { found: 500, license: null, limit: 500 };
 const SETTLED_AFTER_ANSWERS = 12;
 
 function found(leads: number): Usage {
-  return () => Promise.resolve({ found: leads, limit: 500 });
+  return () => Promise.resolve({ found: leads, license: null, limit: 500 });
 }
 
 async function settle(): Promise<void> {
@@ -80,8 +84,8 @@ function linkTo(name: string): HTMLAnchorElement | undefined {
   return [...document.querySelectorAll("a")].find(({ textContent }) => textContent === name);
 }
 
-function rowText(): string | undefined {
-  return [...document.querySelectorAll("button")]
+function rowText(selector = "button"): string | undefined {
+  return [...document.querySelectorAll(selector)]
     .map(({ textContent }) => textContent)
     .find((text) => text.startsWith("Beta"));
 }
@@ -89,6 +93,7 @@ function rowText(): string | undefined {
 beforeEach(() => {
   vi.useFakeTimers();
   sessionStorage.clear();
+  clientEnv.NEXT_PUBLIC_APP_URL = OWN_APP_URL;
 });
 
 afterEach(() => {
@@ -232,7 +237,7 @@ describe("the end of the beta", () => {
   });
 
   it("shows in the open app once the last lead was found", async () => {
-    let usage: LeadUsageDto = { found: 499, limit: 500 };
+    let usage: LeadUsageDto = { found: 499, license: null, limit: 500 };
     await loadPage(() => Promise.resolve(usage));
     click(buttonNamed(START));
     await settle();
@@ -246,6 +251,73 @@ describe("the end of the beta", () => {
 
     expect(title()).toBe(END);
     expect(rowText()).toBe("Beta500 of 500 leads");
+  });
+});
+
+describe("an installation without a lead limit", () => {
+  it("shows no popup, and a row without a count that opens nothing", async () => {
+    await loadPage(() => Promise.resolve({ found: 501, license: null, limit: null }));
+
+    expect(openDialog()).toBeNull();
+    expect(rowText()).toBeUndefined();
+    expect(rowText("div")).toBe("Beta");
+  });
+});
+
+describe("a self-hosted installation without a license key that counts", () => {
+  beforeEach(() => {
+    clientEnv.NEXT_PUBLIC_APP_URL = SELF_HOSTED_APP_URL;
+  });
+
+  it.each<[string, Usage, string]>([
+    ["leads are left", found(132), "Beta132 of 500 leads"],
+    [
+      "the usage can't be read",
+      () => Promise.resolve(refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND)),
+      "Beta",
+    ],
+  ])("welcomes nobody while %s", async (_case, usage, row) => {
+    await loadPage(usage);
+
+    expect(openDialog()).toBeNull();
+    expect(rowText()).toBeUndefined();
+    expect(rowText("div")).toBe(row);
+  });
+
+  it.each<[string, LeadUsageDto["license"], string | null]>([
+    ["there is no key", null, null],
+    [
+      "the key has expired",
+      { status: "expired", expiresOn: "2027-03-01" },
+      "Your license key expired on March 1, 2027.",
+    ],
+    [
+      "the key isn't valid",
+      { status: "invalid", expiresOn: null },
+      "The key in LICENSE_KEY isn't valid.",
+    ],
+  ])("says at the limit that a license key lifts it, when %s", async (_case, license, reason) => {
+    await loadPage(() => Promise.resolve({ ...AT_LIMIT, license }));
+
+    expect(title()).toBe("This account has reached 500 leads");
+    expect(dialogText()).toContain("It goes into LICENSE_KEY on your api.");
+    expect(
+      /Your license key expired on.*?\.|The key in.*?\./u.exec(dialogText())?.[0] ?? null,
+    ).toBe(reason);
+    expect(dialogText()).not.toMatch(/beta|launch/iu);
+    expect(linkTo("Email us for a license")?.getAttribute("href")).toBe(
+      "mailto:hello@huglead.com?subject=Huglead%20license",
+    );
+    expect(linkTo("View the code on GitHub")).toBeUndefined();
+    expect(document.body.textContent).toContain(
+      "This account has reached 500 leads, so Huglead has stopped looking for new ones.",
+    );
+
+    click(buttonNamed("Close"));
+    await settle();
+    click(buttonNamed("Beta500 of 500 leads"));
+    await settle();
+    expect(title()).toBe("This account has reached 500 leads");
   });
 });
 

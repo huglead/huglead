@@ -60,6 +60,8 @@
     "dev": "wrangler dev --env-file .env --persist-to ../../.wrangler/state --port $((${WEB_PORT:-26440} + 1000)) --inspector-port $((${WEB_PORT:-26440} + 3000))",
     "draft:samples": "tsx --env-file=.env scripts/draft-samples.ts",
     "grade:compare": "tsx --env-file=.env scripts/compare-graders.ts",
+    "license:issue": "tsx scripts/issue-license.ts",
+    "license:keys": "tsx scripts/make-license-keys.ts",
     "lint": "bun lint --no-script",
     "person:remove": "tsx --env-file=.env scripts/remove-person.ts",
     "seed:leads": "tsx --env-file=.env scripts/seed-leads.ts",

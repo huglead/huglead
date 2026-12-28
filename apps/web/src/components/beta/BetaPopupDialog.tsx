@@ -1,11 +1,13 @@
 "use client";
 
 import { GITHUB_REPOSITORY_URL, limits } from "@huglead/shared/constants";
-import type { LeadUsageDto } from "@huglead/shared/dtos";
+import type { LeadUsageDto, LicenseProblemDto } from "@huglead/shared/dtos";
 import { Button, CloseButton, cn, GitHubLogo, Heading, Modal, Peaks, Text } from "@huglead/ui";
 import { useId } from "react";
-import type { BetaPopupState } from "../../hooks/useBetaPopup";
+import type { BetaPopupState } from "../../lib/beta-popup-state";
 import { licenseEmailHref } from "../../lib/license-email";
+import { licenseNoteOf } from "../../lib/license-note";
+import { isSelfHosted } from "../../lib/self-hosted";
 import { DIALOG_WIDTH_LARGE } from "../dialog-width";
 
 interface BetaPopupDialogProps {
@@ -23,8 +25,16 @@ interface WelcomeProps {
 }
 
 interface EndProps {
+  license: LicenseProblemDto | null;
   limit: number;
   titleId: string;
+}
+
+interface EndCopy {
+  body: string;
+  offer: string;
+  offerTitle: string;
+  title: string;
 }
 
 const CONTENT_CLASS = cn("relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 sm:px-12");
@@ -66,7 +76,25 @@ function Welcome({ isReopened, onClose, titleId, usage }: Readonly<WelcomeProps>
   );
 }
 
-function End({ limit, titleId }: Readonly<EndProps>) {
+function endCopy(limit: number): EndCopy {
+  return isSelfHosted
+    ? {
+        body: "That's as far as Huglead goes without a license key. Your leads stay yours to work with, but it has stopped looking for new ones.",
+        offer: "Email us for a license key. It goes into LICENSE_KEY on your api.",
+        offerTitle: "Lift the limit",
+        title: `This account has reached ${String(limit)} leads`,
+      }
+    : {
+        body: `That's all ${String(limit)} leads, hidden and rejected ones included. They stay yours to work with, but Huglead has stopped looking for new ones. The public launch is coming soon.`,
+        offer: `Run Huglead yourself. The code is on GitHub. Finding more than ${String(limit)} leads there takes a license key. Email us to get one.`,
+        offerTitle: "Don't want to wait?",
+        title: "You've reached the end of the beta",
+      };
+}
+
+function End({ license, limit, titleId }: Readonly<EndProps>) {
+  const { body, offer, offerTitle, title } = endCopy(limit);
+
   return (
     <>
       <div className={cn(CONTENT_CLASS, "pt-12 sm:pt-16")}>
@@ -75,35 +103,36 @@ function End({ limit, titleId }: Readonly<EndProps>) {
           id={titleId}
           level={2}
         >
-          You&apos;ve reached the end of the beta
+          {title}
         </Heading>
-        <Text className="mt-4 text-base/6 text-pretty text-fg-soft">
-          That&apos;s all {limit} leads, hidden and rejected ones included. They stay yours to work
-          with, but Huglead has stopped looking for new ones. The public launch is coming soon.
-        </Text>
+        <Text className="mt-4 text-base/6 text-pretty text-fg-soft">{body}</Text>
+        {license === null ? null : (
+          <Text className="mt-3 text-base/6 font-medium text-balance">
+            {licenseNoteOf(license)}
+          </Text>
+        )}
         <Heading className="mt-6 sm:mt-8" level={3}>
-          Don&apos;t want to wait?
+          {offerTitle}
         </Heading>
-        <Text className="mt-1.5 text-base/6 text-pretty text-fg-soft">
-          Run Huglead yourself. The code is on GitHub. Finding more than {limit} leads there takes a
-          license key. Email us to get one.
-        </Text>
+        <Text className="mt-1.5 text-base/6 text-pretty text-fg-soft">{offer}</Text>
       </div>
       <div className={ACTIONS_CLASS}>
         <Button href={licenseEmailHref} size="lg">
           Email us for a license
         </Button>
-        <Button
-          color="neutral"
-          href={GITHUB_REPOSITORY_URL}
-          rel="noopener"
-          size="lg"
-          target="_blank"
-          variant="outline"
-        >
-          <GitHubLogo className="size-4.5" />
-          View the code on GitHub
-        </Button>
+        {isSelfHosted ? null : (
+          <Button
+            color="neutral"
+            href={GITHUB_REPOSITORY_URL}
+            rel="noopener"
+            size="lg"
+            target="_blank"
+            variant="outline"
+          >
+            <GitHubLogo className="size-4.5" />
+            View the code on GitHub
+          </Button>
+        )}
       </div>
     </>
   );
@@ -137,7 +166,11 @@ export function BetaPopupDialog({
           <Peaks className="absolute top-0 -right-85 h-[130%] sm:-right-54" />
         </div>
         {state === "end" ? (
-          <End limit={usage?.limit ?? limits.MAX_BETA_LEADS_PER_ACCOUNT} titleId={titleId} />
+          <End
+            license={usage?.license ?? null}
+            limit={usage?.limit ?? limits.MAX_BETA_LEADS_PER_ACCOUNT}
+            titleId={titleId}
+          />
         ) : (
           <Welcome isReopened={isReopened} onClose={onClose} titleId={titleId} usage={usage} />
         )}

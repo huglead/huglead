@@ -12,6 +12,7 @@ import {
 } from "../../src/changelog/index.js";
 
 const MARKDOWN_LINK_PATTERN = /\]\(([^)]+)\)/g;
+const PRICE_ENTRIES: ReadonlySet<string> = new Set(["initial-release", "landing-first-light"]);
 
 function linksIn(body: string): string[] {
   return [...body.matchAll(MARKDOWN_LINK_PATTERN)].map((match) => match[1] ?? "");
@@ -139,7 +140,7 @@ describe("shownChangelogItems", () => {
   it.each([
     ["beta", false],
     ["paid", true],
-  ])("shows the entry about the price in the %s stage: %s", async (launchStage, isShown) => {
+  ])("shows the entries about the price in the %s stage: %s", async (launchStage, isShown) => {
     vi.resetModules();
     vi.doMock("@huglead/storage-values", async (importOriginal) => ({
       ...(await importOriginal<typeof import("@huglead/storage-values")>()),
@@ -150,7 +151,7 @@ describe("shownChangelogItems", () => {
 
     expect(idsOf(changelog.changelogItems)).toEqual(idsOf(changelogItems));
     expect(idsOf(changelog.shownChangelogItems)).toEqual(
-      idsOf(changelogItems).filter((id) => isShown || id !== "landing-first-light"),
+      idsOf(changelogItems).filter((id) => isShown || !PRICE_ENTRIES.has(id)),
     );
   });
 });

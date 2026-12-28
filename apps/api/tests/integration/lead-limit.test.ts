@@ -403,14 +403,30 @@ describe("GET /api/organizations/{organizationId}/lead-usage (integration)", () 
     await seedLeads(started, 2, "rejected");
     const member = await addMember(waiting);
 
-    await expect(readUsage(member, waiting)).resolves.toEqual({ found: 2, limit: LIMIT });
-    await expect(readUsage(founder, started)).resolves.toEqual({ found: 2, limit: LIMIT });
+    await expect(readUsage(member, waiting)).resolves.toEqual({
+      found: 2,
+      license: null,
+      limit: LIMIT,
+    });
+    await expect(readUsage(founder, started)).resolves.toEqual({
+      found: 2,
+      license: null,
+      limit: LIMIT,
+    });
 
     await seedLeads(started, LIMIT, "ready");
-    await expect(readUsage(member, waiting)).resolves.toEqual({ found: LIMIT, limit: LIMIT });
+    await expect(readUsage(member, waiting)).resolves.toEqual({
+      found: LIMIT,
+      license: null,
+      limit: LIMIT,
+    });
 
     stage.launchStage = "paid";
-    await expect(readUsage(member, waiting)).resolves.toEqual({ found: LIMIT + 2, limit: null });
+    await expect(readUsage(member, waiting)).resolves.toEqual({
+      found: LIMIT + 2,
+      license: null,
+      limit: null,
+    });
   });
 
   it("answers somebody outside the organization with not found, and a guest with unauthorized", async () => {

@@ -83,6 +83,7 @@ export type {
   LeadSummaryDto,
   LeadUsageDto,
   LeadUsageResponse,
+  LicenseProblemDto,
   MarkLeadSentBody,
   MessageChannel,
   OpenLeadBody,

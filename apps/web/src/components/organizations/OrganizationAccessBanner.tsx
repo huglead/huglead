@@ -6,6 +6,7 @@ import { Button, cn, Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { reopenBetaPopup } from "../../hooks/useBetaPopup";
 import { useReachedLeadLimit } from "../../hooks/useLeadUsage";
+import { leadLimitCopy } from "../../lib/lead-limit";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 
 interface AccessNoteLink {
@@ -31,7 +32,7 @@ export function OrganizationAccessBanner() {
     return (
       <AccessNote
         action="What now?"
-        message={`The beta's ${String(leadLimit)} leads are used up, so Huglead has stopped looking for new ones.`}
+        message={leadLimitCopy(leadLimit).note}
         onClick={reopenBetaPopup}
       />
     );

@@ -145,13 +145,45 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 **Secrets**, in the `production` environment:
 
 - `CLOUDFLARE_API_TOKEN`: the deploy token.
-- `WORKER_SECRETS_JSON`: the api Worker's secrets, which the deploy passes to `wrangler deploy --secrets-file`. They are `APIFY_TOKEN`, `BETTER_AUTH_SECRET`, `CONTEXT_DEV_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OPENROUTER_API_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `R2_PUBLIC_ACCESS_KEY_ID`, `R2_PUBLIC_SECRET_ACCESS_KEY`, `RESEND_API_KEY`, `SOCIALDATA_API_KEY`, `TREG_TOKEN`, `TURNSTILE_SECRET_KEY` and `WEBHOOK_SECRET`. Terraform generates `BETTER_AUTH_SECRET` and `WEBHOOK_SECRET`. An optional key you left empty is published as an empty string.
+- `WORKER_SECRETS_JSON`: the api Worker's secrets, which the deploy passes to `wrangler deploy --secrets-file`. They are `APIFY_TOKEN`, `BETTER_AUTH_SECRET`, `CONTEXT_DEV_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OPENROUTER_API_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `R2_PUBLIC_ACCESS_KEY_ID`, `R2_PUBLIC_SECRET_ACCESS_KEY`, `RESEND_API_KEY`, `SOCIALDATA_API_KEY`, `TREG_TOKEN`, `TURNSTILE_SECRET_KEY` and `WEBHOOK_SECRET`. Terraform generates `BETTER_AUTH_SECRET` and `WEBHOOK_SECRET`. An optional key you left empty is published as an empty string. `LICENSE_KEY` is the exception: it is in the list only when `license_key` is set.
 
 **Variables:**
 
 - Cloudflare IDs: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `CLOUDFLARE_KV_CACHE_ID`.
 - Web build variables: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_CDN_URL`, `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`, `NEXT_PUBLIC_PADDLE_ENVIRONMENT`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_R2_ACCOUNT_ID`, `NEXT_PUBLIC_R2_BUCKETS`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 - api Worker variables: `WORKER_VAR_APP_URL`, `WORKER_VAR_BASE_URL`, `WORKER_VAR_BETTER_AUTH_URL`, `WORKER_VAR_CDN_URL`, `WORKER_VAR_COOKIE_DOMAIN`, `WORKER_VAR_CORS_ORIGIN`, `WORKER_VAR_E2E`, `WORKER_VAR_GOOGLE_OAUTH_CLIENT_ID`, `WORKER_VAR_MCP_BASE_URL`, `WORKER_VAR_NODE_ENV`, `WORKER_VAR_PADDLE_ENVIRONMENT`, `WORKER_VAR_PADDLE_TEAM_PLAN_PRODUCT_ID`, `WORKER_VAR_R2_ACCOUNT_ID`, `WORKER_VAR_R2_PUBLIC_BUCKET`. `WORKER_VAR_POSTHOG_KEY` is published only when a PostHog token is set.
+
+## Host it yourself
+
+There are two ways to run your own Huglead:
+
+- **On your computer**, with [First-time setup](#first-time-setup). This is for development. It searches only with the vendor keys you put in `apps/api/.env`, sends email only with a Resend key there, and doesn't run the scheduled jobs by itself, because `wrangler dev` doesn't fire cron triggers.
+- **On your own Cloudflare account**, with the [production checklist](#production-checklist). This is the full installation.
+
+The checklist is written for huglead.com. To run Huglead under your own domain:
+
+1. Fork the repository, turn on GitHub Actions in the fork, and follow the checklist with your own domain. Skip the Paddle step.
+2. Replace the values that name huglead.com:
+   - In `packages/iac/environments/prod/variables.tf`, `web_hostname`, `api_hostname`, `mcp_hostname` and `cdn_hostname`, and the check on `cdn_hostname`, which only accepts `cdn.huglead.com`. Keep the api's hostname under the web app's, because the session cookie is set for `web_hostname`.
+   - In `packages/iac/environments/prod/backend.hcl`, the state bucket and the account ID in `endpoints`.
+   - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key.
+   - The addresses in `packages/shared/src/setup-guide/index.ts`, the guide that assistants read at `/setup.md`, the `footerLinkLabel` of the templates in `packages/emails/src/templates`, and the address in `apps/web/src/components/organizations/SlugAvailabilityHint.tsx`.
+   - `posthog.json`, if you turn PostHog on.
+   - The name, which starts in `apps/web/src/lib/brand.ts`, the logo and its images (listed under [First-time setup](#first-time-setup)), and the terms and the privacy page in `apps/web/src/content/legal/`. Use your own.
+   - The tests that name an old value. A push to `main` runs them before it deploys.
+
+   If you also use the Terraform `dev` environment, change its `variables.tf` and `backend.hcl` the same way, and `CDN_URL` and `NEXT_PUBLIC_CDN_URL` in the `.env` files.
+
+3. Create your own vendor keys. Each vendor bills you directly for the searches.
+
+**The license key.** Without one everything works, and each account finds up to 500 leads. With one there is no limit. To get a key, email hello@huglead.com with the name of your company. Then:
+
+- on Cloudflare, set `license_key` in `terraform.tfvars`, apply and deploy;
+- on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
+
+When the key is accepted, the sidebar no longer counts leads. After the key's last day the limit is back, and all leads stay. Emptying `license_key` later doesn't take the key off the api Worker, so delete the secret `LICENSE_KEY` there too.
+
+The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 
 ## Turn payments on
 
@@ -161,6 +193,37 @@ Huglead is in a free beta: a new account starts its full search without paying, 
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
 3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/landing.spec.ts tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.
+
+## Issue a license key
+
+People who [host Huglead themselves](#host-it-yourself) write to hello@huglead.com for a license key. The api checks it with the public key in the code and sends no request anywhere.
+
+**Once**, make the key pair:
+
+```sh
+./dx.sh bun run --silent --cwd apps/api license:keys
+```
+
+It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_KEY` in `apps/api/src/constants/license.constant.ts`. While that is empty, no license key is accepted. Keep the private key in a password manager, and never commit it or send it to anybody. A new pair ends every license key made with the old one, as soon as an installation runs the code with the new public key.
+
+**For each email**, make a license key. `read -rs` takes the private key without showing it or leaving it in your shell history. Run it on its own, paste the private key and press Enter:
+
+```sh
+read -rs LICENSE_SIGNING_KEY
+```
+
+Then run:
+
+```sh
+export LICENSE_SIGNING_KEY
+DX_FORWARD=LICENSE_SIGNING_KEY ./dx.sh bun run --silent --cwd apps/api license:issue
+unset LICENSE_SIGNING_KEY
+```
+
+- It asks for the name of the company and the last day, which is one year from today if you just press Enter. The key counts through the end of that day in UTC.
+- It prints the license key to send. Anybody who has it can read the name and the dates in it.
+- It refuses a private key given as an argument, because arguments stay in your shell history.
+- Nothing is stored, so note who got a key and until when. A single key can't be taken back before its last day.
 
 ## Removing a person
 

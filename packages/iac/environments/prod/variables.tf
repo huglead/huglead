@@ -165,6 +165,13 @@ variable "apify_token" {
   default     = ""
 }
 
+variable "license_key" {
+  type        = string
+  description = "Optional Huglead license key deployed as a Worker secret, which lifts the lead limit of each account. Empty leaves LICENSE_KEY out of the published secrets and the limit in place."
+  sensitive   = true
+  default     = ""
+}
+
 variable "posthog_key" {
   type        = string
   description = "PostHog project token (phc_...) for product analytics and error tracking in the browser and the api. Not a secret (it ships in the client bundle); published as the NEXT_PUBLIC_POSTHOG_KEY GitHub Actions variable for the OpenNext build and, when set, as WORKER_VAR_POSTHOG_KEY, which the deploy passes to the api Worker as POSTHOG_KEY. Empty keeps PostHog off everywhere."

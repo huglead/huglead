@@ -1,6 +1,10 @@
 import type { ProductAnalysisDto } from "@huglead/shared/dtos";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { customerLines, customerProblemOf } from "../../src/lib/customer-progress";
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: { NEXT_PUBLIC_APP_URL: "https://huglead.com" },
+}));
 
 type Written = NonNullable<Parameters<typeof customerLines>[0]>;
 

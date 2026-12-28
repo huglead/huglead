@@ -1,14 +1,17 @@
 "use client";
 
 import { launchStage } from "@huglead/shared/constants";
-import { Button } from "@huglead/ui";
+import { Button, cn } from "@huglead/ui";
 import { reopenBetaPopup } from "../../hooks/useBetaPopup";
 import { useLeadUsage } from "../../hooks/useLeadUsage";
+import { betaPopupStateOf } from "../../lib/beta-popup-state";
 import { BetaTag } from "../beta/BetaTag";
 
 interface SidebarBetaRowProps {
   organizationId: string;
 }
+
+const ROW_CLASS = cn("mt-1 w-full justify-start pr-1.5 pl-2.5");
 
 export function SidebarBetaRow({ organizationId }: Readonly<SidebarBetaRowProps>) {
   const { data: usage } = useLeadUsage(organizationId);
@@ -17,20 +20,28 @@ export function SidebarBetaRow({ organizationId }: Readonly<SidebarBetaRowProps>
     return null;
   }
 
-  return (
+  const content = (
+    <>
+      <BetaTag />
+      {usage === undefined || usage.limit === null ? null : (
+        <span className="text-sm/5 font-normal text-sidebar-muted tabular-nums">
+          {usage.found} of {usage.limit} leads
+        </span>
+      )}
+    </>
+  );
+
+  return betaPopupStateOf(usage) === null ? (
+    <div className={cn(ROW_CLASS, "flex h-9 shrink-0 items-center gap-1.75")}>{content}</div>
+  ) : (
     <Button
       aria-haspopup="dialog"
-      className="mt-1 w-full justify-start pr-1.5 pl-2.5"
+      className={ROW_CLASS}
       color="neutral"
       onClick={reopenBetaPopup}
       variant="plain"
     >
-      <BetaTag />
-      {usage === undefined || usage.limit === null ? null : (
-        <span className="font-normal text-sidebar-muted tabular-nums">
-          {usage.found} of {usage.limit} leads
-        </span>
-      )}
+      {content}
     </Button>
   );
 }

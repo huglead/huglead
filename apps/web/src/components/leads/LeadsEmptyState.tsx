@@ -12,6 +12,7 @@ import { routes } from "@huglead/shared/constants";
 import type { LeadActivity, SetupIssue } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import type { ComponentProps } from "react";
+import { leadLimitCopy } from "../../lib/lead-limit";
 import { isNarrowed, shownLeadStatus, type LeadsView } from "../../lib/leads-view";
 import { canManageOrganization } from "../../lib/organization-permissions";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
@@ -155,7 +156,7 @@ export function LeadsEmptyState({
   if (leadLimit !== null) {
     return (
       <EmptyState
-        body={`The search has stopped, because the beta's ${String(leadLimit)} leads are used up.`}
+        body={leadLimitCopy(leadLimit).stopped}
         framed={framed}
         icon={StopCircleIcon}
         title="No new leads"
