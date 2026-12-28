@@ -84,8 +84,12 @@ const whiteStyles = cn(
 const inverseStyles = cn(
   "bg-white text-banner hover:bg-banner-wash focus-visible:outline-accent-fg",
 );
-/** On the scene of the auth pages, where a fill over 4% takes a label under 4.5:1. The ring shows. */
+/**
+ * On the scene of the auth pages, where a fill over 4% takes a label under 4.5:1. The ring shows. The
+ * label changes its ink in one frame: a grey between the two inks reads on no sky.
+ */
 const sceneStyles = cn(
+  "[transition:var(--transition-press-scene)]",
   "hover:bg-current/4 hover:inset-ring hover:inset-ring-current/16",
   "data-popup-open:bg-current/4 data-popup-open:inset-ring data-popup-open:inset-ring-current/16",
   "active:bg-current/4 active:inset-ring active:inset-ring-current/32",

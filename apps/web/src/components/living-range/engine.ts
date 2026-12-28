@@ -114,6 +114,8 @@ export interface WindClocks {
   readonly bank: number;
   readonly banner: number;
   readonly cirrus: number;
+  /** How far the high clouds have changed their shape. */
+  readonly cirrusTurn: number;
   readonly detail: number;
   readonly fast: number;
   readonly looseCloud: number;
@@ -701,7 +703,7 @@ export class SceneEngine {
         (value) => value * lum * 0.42 * mix(0.3, 1, smoothstep(0.08, 0.42, light.grade)),
       ),
       uSkyLight: [light.skyHigh, light.skyLow, key],
-      uCirrusTurn: clocks.warp * 0.12,
+      uCirrusTurn: clocks.cirrusTurn * 0.12,
       uCirrusVeil: veil * 0.9,
       uClouds: [light.looseCloud, light.banner],
       uCloudDrift: [clocks.looseCloud, clocks.banner],

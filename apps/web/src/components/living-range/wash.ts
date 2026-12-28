@@ -1,4 +1,10 @@
-import { stillFor, type SceneStep, type SceneTheme, type StillPicture } from "./steps";
+import {
+  stillFor,
+  type InkZone,
+  type SceneStep,
+  type SceneTheme,
+  type StillPicture,
+} from "./steps";
 
 /** The colours of each still from top to bottom, for the moment before any file has arrived. */
 const COLOURS = {
@@ -17,6 +23,23 @@ const COLOURS = {
   },
 } as const;
 
+type ZoneHalos = Readonly<Record<InkZone, number>>;
+
+const NO_HALOS: ZoneHalos = { ground: 0, sky: 0, top: 0 };
+
+/** Opacities: a halo helps until the still is here where the ink alone misses 4.5:1 on its colours. */
+const HALOS: Readonly<Record<SceneTheme, Partial<Record<StillPicture["name"], ZoneHalos>>>> = {
+  dark: { gold: { ground: 0.24, sky: 0, top: 0 } },
+  light: {
+    dawn: { ground: 0.08, sky: 0.08, top: 0.08 },
+    gold: { ground: 0.24, sky: 0.08, top: 0.08 },
+  },
+};
+
+export function washHalosFor({ name, theme }: StillPicture): ZoneHalos {
+  return HALOS[theme][name] ?? NO_HALOS;
+}
+
 function coloursOf({ name, theme }: StillPicture): readonly string[] {
   if (theme === "light") {
     return COLOURS.light[name];
@@ -29,6 +52,11 @@ export function washOf(picture: StillPicture): string {
   return `linear-gradient(${coloursOf(picture).join(", ")})`;
 }
 
+/** The picture whose colours lie behind a page of a step while nothing has arrived. */
+export function washFor(step: SceneStep, theme: SceneTheme): StillPicture {
+  return { name: step === "login" ? "night" : stillFor(step, theme), theme };
+}
+
 export type WashProperty = `--scene-wash-${SceneTheme}-${number}`;
 
 /**
@@ -39,9 +67,7 @@ export function washProperties(step: SceneStep): Readonly<Record<WashProperty, s
   const properties: Record<WashProperty, string> = {};
 
   for (const theme of ["light", "dark"] as const) {
-    const name = step === "login" ? "night" : stillFor(step, theme);
-
-    coloursOf({ name, theme }).forEach((colour, i) => {
+    coloursOf(washFor(step, theme)).forEach((colour, i) => {
       properties[`--scene-wash-${theme}-${i + 1}`] = colour;
     });
   }

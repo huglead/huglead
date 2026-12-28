@@ -3,11 +3,9 @@ import type { Weather } from "./light";
 export type SceneInk = "dark" | "light";
 export type SceneTheme = "dark" | "light";
 
-/** Text high on the page stands on the sky, the button below the card on fog or rock. */
-export interface SceneInks {
-  readonly ground: SceneInk;
-  readonly sky: SceneInk;
-}
+/** The bar at the top and the words above the card stand on the sky, the button below it on fog. */
+export type InkZone = "ground" | "sky" | "top";
+export type SceneInks = Readonly<Record<InkZone, SceneInk>>;
 
 export const sceneSteps = [
   "login",
@@ -48,7 +46,6 @@ export interface StillPicture {
 interface StepLight {
   /** Where the exposure and the fog are on the way from night (0) to morning (1). */
   readonly grade: number;
-  readonly ink: SceneInks;
   readonly still: StillName;
   /** Where the sun is on that way. */
   readonly sun: number;
@@ -64,10 +61,6 @@ interface StepScene {
   readonly wind?: number;
 }
 
-const NIGHT_GROUND: SceneInks = { ground: "light", sky: "light" };
-const GOLD_GROUND: SceneInks = { ground: "dark", sky: "light" };
-const DAY: SceneInks = { ground: "dark", sky: "dark" };
-
 const WAITING = 1.7;
 const calm: Partial<Weather> = {
   banner: 0.15,
@@ -77,20 +70,20 @@ const calm: Partial<Weather> = {
 };
 
 function early(position: number, still: StillName): Pick<StepScene, "dark" | "light"> {
-  const light: StepLight = { grade: position, ink: NIGHT_GROUND, still, sun: position };
+  const light: StepLight = { grade: position, still, sun: position };
 
   return { dark: light, light };
 }
 
 function late(
-  light: readonly [position: number, still: StillName, ink: SceneInks],
+  light: readonly [position: number, still: StillName],
   dark: readonly [sun: number, grade: number],
 ): Pick<StepScene, "dark" | "light"> {
-  const [position, still, ink] = light;
+  const [position, still] = light;
 
   return {
-    dark: { grade: dark[1], ink: NIGHT_GROUND, still: "gold", sun: dark[0] },
-    light: { grade: position, ink, still, sun: position },
+    dark: { grade: dark[1], still: "gold", sun: dark[0] },
+    light: { grade: position, still, sun: position },
   };
 }
 
@@ -106,56 +99,56 @@ const scenes: Readonly<Record<SceneStep, StepScene>> = {
   accounts: { ...early(0.575, "dawn"), creep: [0.008, 12] },
   goals: { ...early(0.591, "dawn"), creep: [0.008, 12] },
   customer: {
-    ...late([0.609, "gold", GOLD_GROUND], [0.609, 0.609]),
+    ...late([0.609, "gold"], [0.609, 0.609]),
     creep: [0.02, 20],
     wind: WAITING,
   },
-  titles: { ...late([0.626, "gold", GOLD_GROUND], [0.63, 0.617]), creep: [0.008, 12] },
+  titles: { ...late([0.626, "gold"], [0.63, 0.617]), creep: [0.008, 12] },
   companies: {
-    ...late([0.64, "gold", GOLD_GROUND], [0.645, 0.624]),
+    ...late([0.64, "gold"], [0.645, 0.624]),
     creep: [0.008, 12],
     weather: { banner: 1.15, cirrus: 0.55, sea: 0.012 },
   },
   exclusions: {
-    ...late([0.649, "gold", GOLD_GROUND], [0.658, 0.63]),
+    ...late([0.649, "gold"], [0.658, 0.63]),
     creep: [0.006, 12],
     weather: { cirrus: 1.35, looseCloud: 1.3 },
   },
   signals: {
-    ...late([0.75, "morning", DAY], [0.672, 0.636]),
+    ...late([0.75, "morning"], [0.672, 0.636]),
     creep: [0.008, 12],
     weather: { cirrus: 0.6, exposure: 1.09 },
   },
   keywords: {
-    ...late([0.775, "morning", DAY], [0.686, 0.641]),
+    ...late([0.775, "morning"], [0.686, 0.641]),
     creep: [0.008, 12],
     weather: { exposure: 1.05 },
   },
   competitors: {
-    ...late([0.8, "morning", DAY], [0.7, 0.645]),
+    ...late([0.8, "morning"], [0.7, 0.645]),
     creep: [0.008, 12],
     weather: { looseCloud: 1.4, sea: 0.015 },
   },
   review: {
-    ...late([0.83, "morning", DAY], [0.714, 0.648]),
+    ...late([0.83, "morning"], [0.714, 0.648]),
     creep: [0.008, 12],
     weather: { banner: 1.15, cirrus: 0.7 },
   },
   searching: {
-    ...late([0.86, "morning", DAY], [0.728, 0.651]),
+    ...late([0.86, "morning"], [0.728, 0.651]),
     creep: [0.016, 20],
     weather: { looseCloud: 1.5 },
     wind: WAITING,
   },
-  leads: { ...late([0.89, "morning", DAY], [0.742, 0.653]), creep: [0.008, 12] },
+  leads: { ...late([0.89, "morning"], [0.742, 0.653]), creep: [0.008, 12] },
   address: {
-    ...late([0.925, "morning", DAY], [0.756, 0.654]),
+    ...late([0.925, "morning"], [0.756, 0.654]),
     creep: [0.008, 12],
     weather: { cirrus: 1.4 },
   },
-  payment: { ...late([0.96, "morning", DAY], [0.77, 0.655]), creep: [0.008, 12] },
+  payment: { ...late([0.96, "morning"], [0.77, 0.655]), creep: [0.008, 12] },
   confirming: {
-    ...late([0.99, "morning", DAY], [0.784, 0.656]),
+    ...late([0.99, "morning"], [0.784, 0.656]),
     creep: [0.01, 12],
     wind: WAITING,
   },
@@ -166,10 +159,19 @@ export function sceneFor(step: SceneStep): StepScene {
   return scenes[step];
 }
 
-export function inksFor(step: SceneStep, theme: SceneTheme): SceneInks {
-  return scenes[step][theme].ink;
-}
-
 export function stillFor(step: SceneStep, theme: SceneTheme): StillName {
   return scenes[step][theme].still;
+}
+
+/** The dark theme stays dark enough for white text in all its lights. */
+export function inksOn({ name, theme }: StillPicture): SceneInks {
+  const isDay = theme === "light" && name === "morning";
+  const isGold = theme === "light" && name === "gold";
+  const sky = isDay ? "dark" : "light";
+
+  return { ground: isDay || isGold ? "dark" : "light", sky, top: sky };
+}
+
+export function inksFor(step: SceneStep, theme: SceneTheme): SceneInks {
+  return inksOn({ name: stillFor(step, theme), theme });
 }

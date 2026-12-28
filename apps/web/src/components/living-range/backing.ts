@@ -1,17 +1,20 @@
+import { mistAt, type SceneWay } from "./crossing";
 import { noArea, type SceneFrame, type SoftArea } from "./engine";
 import { cirrusGapFor, standsAboveFog, standsOnSky, type WindowSize } from "./frame";
 import { mix, smoothstep, type Vec4 } from "./maths";
-import type { SceneInk, SceneInks, SceneTheme } from "./steps";
+import type { InkZone, SceneTheme } from "./steps";
 
 /** Text below the card, in css pixels from the corner of the scene: x, y, width, height. */
 export type TextBox = Vec4;
 
 interface Area {
+  /** How much of it is still there, after the text has moved on. */
   amount: number;
   box: TextBox;
-  ink: SceneInk;
+  /** The share of mist, for dark text. Without any it is all shadow, for white text. */
+  mist: number;
   /** Dark text on a bright sky reads by itself. */
-  needed: boolean;
+  needsMist: number;
 }
 
 export type BackingFrame = Pick<
@@ -21,6 +24,8 @@ export type BackingFrame = Pick<
 
 const GROUND_SHADE: Readonly<Record<SceneTheme, number>> = { dark: 0.55, light: 0.45 };
 const JUMP = 24;
+/** A larger step of the mist than any light takes in one frame: the text has moved to another zone. */
+const OTHER_ZONE = 0.5;
 const MIST = 0.8;
 /** The dark theme's fog is darker by itself: a full, narrow shadow would look like a hole in it. */
 const SHADE: Readonly<Record<SceneTheme, number>> = { dark: 0.89, light: 1 };
@@ -28,23 +33,19 @@ const SMALL_SHADE: Readonly<Record<SceneTheme, number>> = { dark: 0.93, light: 1
 const SHADE_WIDTH: Readonly<Record<SceneTheme, number>> = { dark: 1.45, light: 1 };
 
 /** Sky and sunlit rock take the ink of the sky, only fog takes the ink of the ground. */
-export function inkBelowCard(
-  inks: SceneInks,
-  box: TextBox | null,
-  view: Vec4,
-  size: WindowSize,
-): SceneInk {
-  return box !== null && standsAboveFog(box, view, size) ? inks.sky : inks.ground;
+export function zoneBelowCard(box: TextBox | null, view: Vec4, size: WindowSize): InkZone {
+  return box !== null && standsAboveFog(box, view, size) ? "sky" : "ground";
 }
 
 /**
- * Keeps text below the card readable: a cloud's shadow lies behind light text, a wisp of mist behind
- * dark text, wherever the layout or a scroll puts it.
+ * Keeps text below the card readable: a cloud's shadow lies behind white text, a wisp of mist behind
+ * dark text, wherever the layout or a scroll puts it. Where the light crosses from one ink to the
+ * other, the shadow turns into mist with it.
  */
 export class TextBacking {
   private areas: readonly [Area, Area] = [
-    { amount: 0, box: [0, 0, 0, 0], ink: "light", needed: true },
-    { amount: 0, box: [0, 0, 0, 0], ink: "light", needed: true },
+    { amount: 0, box: [0, 0, 0, 0], mist: 0, needsMist: 1 },
+    { amount: 0, box: [0, 0, 0, 0], mist: 0, needsMist: 1 },
   ];
   private mayJump = true;
 
@@ -55,7 +56,7 @@ export class TextBacking {
 
   public follow(
     box: TextBox | null,
-    inks: SceneInks,
+    way: SceneWay,
     view: Vec4,
     size: WindowSize,
     seconds: number,
@@ -72,21 +73,26 @@ export class TextBacking {
       return;
     }
 
-    const ink = inkBelowCard(inks, box, view, size);
+    const mist = mistAt(way[zoneBelowCard(box, view, size)]);
+    const needsMist = standsOnSky(box, view, size) ? 0 : 1;
     const jump = Math.hypot(box[0] - current.box[0], box[1] - current.box[1]);
 
-    if (ink !== current.ink || (this.mayJump && jump > JUMP)) {
-      other.amount = 0;
+    const isElsewhere = this.mayJump && jump > JUMP;
+
+    // The ink changes in one frame, so its backing does too. Only a place the text has left fades.
+    if (isElsewhere || Math.abs(mist - current.mist) > OTHER_ZONE) {
+      current.amount = isElsewhere ? current.amount : 0;
+      other.needsMist = needsMist;
       this.areas = [other, current];
       this.mayJump = false;
     }
 
     const [shown] = this.areas;
 
+    shown.amount = 1;
     shown.box = box;
-    shown.ink = ink;
-    shown.needed = ink === "light" || !standsOnSky(box, view, size);
-    shown.amount += ((shown.needed ? 1 : 0) - shown.amount) * (1 - Math.exp(-seconds / 0.07));
+    shown.mist = mist;
+    shown.needsMist += (needsMist - shown.needsMist) * (1 - Math.exp(-seconds / 0.07));
   }
 
   public frame(view: Vec4, size: WindowSize, theme: SceneTheme): BackingFrame {
@@ -97,24 +103,25 @@ export class TextBacking {
       x: view[0] + (box[0] + box[2] / 2) * perPixel,
       y: view[1] + (box[1] + box[3] / 2) * perPixel,
     });
-    const area = (from: Area, wanted: SceneInk): SoftArea => {
-      if (from.ink !== wanted) {
+    const area = (from: Area, spread: number, strength: number): SoftArea => {
+      if (strength === 0) {
         return noArea;
       }
 
       const { x, y } = middle(from);
-      const strength = wanted === "dark" ? MIST : small ? SMALL_SHADE[theme] : SHADE[theme];
       const width = small ? mix(95, 210, smoothstep(230, 380, y)) : 210;
-      const spread = wanted === "dark" ? 0.8 : SHADE_WIDTH[theme];
       const half = spread * width * Math.max(1, perPixel);
 
       return [x, y, 1 / half, from.amount * strength];
     };
+    const mist = (from: Area) => area(from, 0.8, MIST * from.mist * from.needsMist);
+    const shade = (from: Area) =>
+      area(from, SHADE_WIDTH[theme], (small ? SMALL_SHADE[theme] : SHADE[theme]) * (1 - from.mist));
 
     return {
       cirrusGap: cirrusGapFor(size),
-      mist: [area(first, "dark"), area(second, "dark")],
-      shade: [area(first, "light"), area(second, "light")],
+      mist: [mist(first), mist(second)],
+      shade: [shade(first), shade(second)],
       shadeGround: small ? 0.62 : GROUND_SHADE[theme],
       shadeSky: smallSkyShade(size, small, middle(first).y),
     };

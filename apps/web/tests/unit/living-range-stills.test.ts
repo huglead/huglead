@@ -27,6 +27,13 @@ const assets: SceneAssets = { packs: { phone: "/phone.bin", wide: "/wide.bin" },
 
 let asked: Asked[] = [];
 
+function layerOf({
+  onChange = vi.fn(),
+  onError = vi.fn(),
+}: Partial<ConstructorParameters<typeof StillLayer>[0]> = {}): StillLayer {
+  return new StillLayer({ onChange, onError, urls: stills });
+}
+
 function light(name: StillName): StillPicture {
   return { name, theme: "light" };
 }
@@ -66,7 +73,7 @@ afterEach(() => {
 
 describe("StillLayer", () => {
   it("asks for a picture at low priority and paints it only once it is here", async () => {
-    const layer = new StillLayer(stills, vi.fn());
+    const layer = layerOf();
     layer.resize(DESKTOP);
     layer.show(light("night"));
 
@@ -81,7 +88,7 @@ describe("StillLayer", () => {
   it("leaves the colours of a picture that doesn't arrive, and tells about it once", async () => {
     const onError = vi.fn();
     const missing = new Error("404");
-    const layer = new StillLayer(stills, onError);
+    const layer = layerOf({ onError });
     layer.resize(DESKTOP);
     layer.show(light("dawn"));
     await settle(() => asked[0]?.fail(missing));
@@ -95,8 +102,37 @@ describe("StillLayer", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("changes bare colours in one frame, and fades wherever a picture comes or goes", async () => {
+    const onChange = vi.fn();
+    const layer = layerOf({ onChange });
+    const next = async (picture: StillPicture, answer: (file: Asked) => void) => {
+      onChange.mockClear();
+      await settle(() => layer.fadeTo(picture, 700));
+      await settle(() => asked.splice(0).forEach(answer));
+      expect(onChange).toHaveBeenCalledOnce();
+    };
+    const missing = ({ fail }: Asked) => fail(new Error("404"));
+    layer.resize(DESKTOP);
+
+    await next(light("gold"), missing);
+    await next(light("morning"), missing);
+
+    expect(layer.isFading).toBe(false);
+    expect(layer.seenOver(light("night"))).toEqual([
+      { amount: 1, isBare: true, picture: light("morning") },
+    ]);
+
+    await next(light("dawn"), ({ arrive }) => arrive());
+
+    expect(layer.isFading).toBe(true);
+    expect(layer.seenOver(light("night"))).toMatchObject([
+      { isBare: true, picture: light("morning") },
+      { isBare: false, picture: light("dawn") },
+    ]);
+  });
+
   it("shows the newest picture, in the shape the window has by then", async () => {
-    const layer = new StillLayer(stills, vi.fn());
+    const layer = layerOf();
     layer.resize(DESKTOP);
     layer.show(light("sunrise"));
     layer.fadeTo(light("dawn"), 700);

@@ -55,7 +55,10 @@ export function OnboardingTopBar() {
           className="relative ml-auto flex min-w-0 justify-end sm:-mr-3"
           onClick={(event) => event.stopPropagation()}
         >
-          <ActionHint className="max-w-full min-w-0 text-scene-sky" hint={open ? null : email}>
+          <ActionHint
+            className="max-w-full min-w-0 text-scene-top scene-halo-top sm:scene-halo"
+            hint={open ? null : email}
+          >
             <Button
               aria-controls={menuId}
               aria-expanded={open}

@@ -23,3 +23,8 @@ export function mapVec3(value: Vec3, change: (part: number, index: number) => nu
 export function at(values: ArrayLike<number>, index: number): number {
   return values[index] ?? 0;
 }
+
+/** How far a fade is, with its easing. One that has ended is through. */
+export function progressOf({ effect }: Animation): number {
+  return effect?.getComputedTiming().progress ?? 1;
+}

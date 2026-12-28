@@ -1,23 +1,32 @@
 import { time } from "@huglead/shared/constants";
 import { onAnswer } from "./answers";
 import { fetchPack, readPack, type Rest } from "./assets";
-import { inkBelowCard, TextBacking, type TextBox } from "./backing";
+import { TextBacking, zoneBelowCard, type TextBox } from "./backing";
+import {
+  lightOnStills,
+  lookOf,
+  type SceneText,
+  type SceneWay,
+  type SeenLight,
+  type StillLight,
+  type TextLook,
+} from "./crossing";
 import { SceneEngine, UnsupportedError } from "./engine";
-import { frameFor, mapSetFor, type MapSet, type WindowSize } from "./frame";
-import { clamp } from "./maths";
+import { frameFor, mapSetFor, textHeightsFor, type MapSet, type WindowSize } from "./frame";
+import { clamp, mix, progressOf } from "./maths";
 import { isTooSlowHere, prefersStill, REDUCED_MOTION, rememberTooSlow } from "./memory";
 import { SceneMotion } from "./motion";
 import { resolutionFor, SpeedGuard, type SpeedVerdict } from "./speed";
 import { StartupWatch } from "./startup";
 import {
-  inksFor,
   stillFor,
-  type SceneInks,
+  type InkZone,
   type SceneStep,
   type SceneTheme,
   type StillPicture,
 } from "./steps";
 import { StillLayer, type StillFile } from "./stills";
+import { washFor } from "./wash";
 
 /** The sunrise is for someone who is still looking: later than this the scene opens sunlit. */
 const INTRO_PATIENCE_MS = 4 * time.ONE_SECOND;
@@ -31,6 +40,9 @@ const LONGEST_FRAME_MS = 50;
 const AFTER_STEP_MS = time.ONE_SECOND;
 const KEYBOARD_CLOSES_MS = 300;
 const SETTLED_SECONDS = 10;
+/** Finer steps of the halo can't be seen, and each one costs the page a style recalculation. */
+const HALO_STEPS = 100;
+const NO_HELP: SceneWay = { ground: 0, sky: 0, top: 0 };
 
 type Mode = "destroyed" | "idle" | "live" | "loading" | "still";
 
@@ -50,22 +62,28 @@ export interface LivingRangeOptions {
   /** Finds the text that stands below the card, which is the Back button. */
   readonly findTextBelowCard?: () => Element | null;
   readonly onError?: (error: unknown) => void;
-  /** Called with the first inks and whenever text on the scene needs another one. */
-  readonly onInks?: (inks: SceneInks) => void;
+  /** Called with the first look of the text on the scene and whenever it needs another one. */
+  readonly onText?: (text: SceneText) => void;
   /** When the page was first seen, on the clock of `performance.now()`. */
   readonly seenAt?: number;
   readonly step: SceneStep;
   readonly theme: SceneTheme;
 }
 
+/** The canvas on its way in over the still, or out again. */
+interface CanvasFade {
+  readonly animation: Animation;
+  readonly to: 0 | 1;
+}
+
 export class LivingRange {
   private readonly backing = new TextBacking();
   private canvas: HTMLCanvasElement | null = null;
+  private canvasFade: CanvasFade | null = null;
   private engine: SceneEngine | null = null;
   private frameRequest = 0;
   private guard = new SpeedGuard();
   private hiddenAt = Number.NEGATIVE_INFINITY;
-  private inks: SceneInks;
   private introWanted: boolean;
   private lastFrame = 0;
   private readonly life = new AbortController();
@@ -79,9 +97,8 @@ export class LivingRange {
   /** The step whose light is shown: an error keeps the light of the step before it. */
   private litStep: SceneStep;
   private step: SceneStep;
-  /** The step whose still is seen: it changes in the middle of a fade. */
-  private stillStep: SceneStep;
   private readonly stills: StillLayer;
+  private text: SceneText | null = null;
   private theme: SceneTheme;
   private visibleSince = Number.POSITIVE_INFINITY;
   private watchTextUntil = 0;
@@ -90,14 +107,16 @@ export class LivingRange {
     this.options = options;
     this.step = options.step;
     this.litStep = options.step;
-    this.stillStep = options.step;
     this.theme = options.theme;
-    this.inks = inksFor(options.step, options.theme);
     this.introWanted =
       options.step === "login" &&
       options.answered !== true &&
       !isTooLateForIntro(options.seenAt ?? Number.POSITIVE_INFINITY);
-    this.stills = new StillLayer(options.assets.stills, (error) => this.report(error));
+    this.stills = new StillLayer({
+      onChange: () => this.watchText(),
+      onError: (error) => this.report(error),
+      urls: options.assets.stills,
+    });
     this.resizes = new ResizeObserver(() => this.measure());
     this.root.setAttribute("aria-hidden", "true");
     Object.assign(this.root.style, {
@@ -119,7 +138,7 @@ export class LivingRange {
     this.measure();
 
     if (this.mode === "idle") {
-      this.options.onInks?.(this.inks);
+      this.updateText(this.textBox());
       this.listen();
       this.begin();
     }
@@ -162,7 +181,7 @@ export class LivingRange {
       this.fadeStill(THEME_FADE_MS);
     }
 
-    this.updateInks(this.textBox());
+    this.updateText(this.textBox());
   }
 
   /** Shows the risen sun without the sunrise. */
@@ -381,10 +400,21 @@ export class LivingRange {
     this.applyResolution();
     this.followText(this.textBox(), SETTLED_SECONDS);
     this.draw();
-    canvas.style.opacity = "1";
-    canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: "ease-in-out" });
-    this.updateInks(this.textBox());
+    this.fadeCanvas(canvas, 1, duration);
+    this.updateText(this.textBox());
     this.play();
+  }
+
+  private fadeCanvas(canvas: HTMLCanvasElement, to: 0 | 1, duration: number): Animation {
+    const animation = canvas.animate([{ opacity: 1 - to }, { opacity: to }], {
+      duration,
+      easing: "ease-in-out",
+    });
+
+    canvas.style.opacity = String(to);
+    this.canvasFade = { animation, to };
+
+    return animation;
   }
 
   private play(): void {
@@ -426,7 +456,7 @@ export class LivingRange {
     this.motion?.advance(seconds);
     this.followText(box, seconds);
     this.draw();
-    this.updateInks(box);
+    this.updateText(box);
 
     if (!first) {
       this.onVerdict(this.guard.frame(gap));
@@ -497,15 +527,12 @@ export class LivingRange {
     }
 
     void this.stills.show(this.picture);
-    canvas.style.opacity = "0";
-    canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: STILL_FADE_MS,
-      easing: "ease-in-out",
-    }).onfinish = () => {
+    this.fadeCanvas(canvas, 0, STILL_FADE_MS).onfinish = () => {
       if (this.canvas === canvas) {
         this.dropEngine();
       }
     };
+    this.watchText();
   }
 
   private dropEngine(): void {
@@ -514,6 +541,7 @@ export class LivingRange {
     this.engine = null;
     this.canvas?.remove();
     this.canvas = null;
+    this.canvasFade = null;
     this.loadedSet = null;
     this.motion = null;
   }
@@ -582,6 +610,7 @@ export class LivingRange {
 
     this.size = { height, width };
     this.stills.resize(this.size);
+    this.watchText();
 
     if (this.mode !== "live") {
       return;
@@ -605,10 +634,13 @@ export class LivingRange {
 
     this.pause();
     this.mode = "loading";
+    this.canvasFade = null;
     canvas.style.opacity = "0";
 
     const still = this.stills.show(this.picture);
     const watch = new StartupWatch(this.life.signal);
+
+    this.watchText();
 
     try {
       await this.loadMaps(engine, watch, still);
@@ -664,10 +696,6 @@ export class LivingRange {
 
   private fadeStill(duration: number): void {
     this.stills.fadeTo(this.picture, duration);
-    setTimeout(() => {
-      this.stillStep = this.litStep;
-      this.updateInks(this.textBox());
-    }, duration / 2);
   }
 
   private textBox(): TextBox | null {
@@ -684,10 +712,12 @@ export class LivingRange {
   }
 
   private followText(box: TextBox | null, seconds: number): void {
-    this.backing.follow(box, this.tableInks(), frameFor(this.size), this.size, seconds);
+    const way = this.motion?.wayAt(textHeightsFor(this.size)) ?? NO_HELP;
+
+    this.backing.follow(box, way, frameFor(this.size), this.size, seconds);
   }
 
-  /** The live scene follows the text with every frame. A still does it while something may move it. */
+  /** The live scene follows the text with every frame. A still does it while something may change. */
   private watchText(): void {
     if (this.mode === "live") {
       return;
@@ -704,37 +734,87 @@ export class LivingRange {
 
   private readonly backStill = (): void => {
     if (this.mode === "live" || this.mode === "destroyed") {
+      this.watchTextUntil = 0;
+
       return;
     }
 
     const box = this.textBox();
+    const { drawn, way } = this.lightOnStills(box);
 
-    this.updateInks(box);
-    this.stills.back(box, this.inks.ground);
+    this.updateText(box);
+    this.stills.back(box, { mist: way.ground ** 2, opacity: drawn });
 
-    if (performance.now() < this.watchTextUntil) {
+    if (performance.now() < this.watchTextUntil || this.stills.isFading) {
       requestAnimationFrame(this.backStill);
     }
   };
 
-  private tableInks(): SceneInks {
-    const { ground } = inksFor(this.litStep, this.theme);
-    const sky =
-      this.mode === "live" && this.motion !== null
-        ? this.motion.skyInk
-        : inksFor(this.stillStep, this.theme).sky;
-
-    return { ground, sky };
+  private zoneBelowCard(box: TextBox | null): InkZone {
+    return zoneBelowCard(box, frameFor(this.size), this.size);
   }
 
-  private updateInks(box: TextBox | null): void {
-    const table = this.tableInks();
-    const { sky } = table;
-    const ground = inkBelowCard(table, box, frameFor(this.size), this.size);
+  private lightOnStills(box: TextBox | null): StillLight {
+    return lightOnStills(this.stills.seenOver(washFor(this.step, this.theme)), {
+      below: this.zoneBelowCard(box),
+      heights: textHeightsFor(this.size),
+    });
+  }
 
-    if (ground !== this.inks.ground || sky !== this.inks.sky) {
-      this.inks = { ground, sky };
-      this.options.onInks?.(this.inks);
+  /** How much of the live picture is seen over the still. */
+  private get liveShare(): number {
+    if (this.canvasFade === null) {
+      return 0;
+    }
+
+    const { animation, to } = this.canvasFade;
+    const progress = progressOf(animation);
+
+    return to === 1 ? progress : 1 - progress;
+  }
+
+  /** The light behind the text, from the pictures and the live scene over them. */
+  private lightBehind(box: TextBox | null): SeenLight {
+    const share = this.liveShare;
+
+    if (this.motion === null || share === 0) {
+      return this.lightOnStills(box);
+    }
+
+    const zones = this.motion.wayAt(textHeightsFor(this.size));
+    const way = { ...zones, ground: zones[this.zoneBelowCard(box)] };
+
+    if (share === 1) {
+      return { help: NO_HELP, way };
+    }
+
+    const under = this.lightOnStills(box);
+    const both = (from: SceneWay, to: SceneWay): SceneWay => ({
+      ground: mix(from.ground, to.ground, share),
+      sky: mix(from.sky, to.sky, share),
+      top: mix(from.top, to.top, share),
+    });
+
+    return { help: both(under.help, NO_HELP), way: both(under.way, way) };
+  }
+
+  /** The ink and the halo of all text change here, in one frame. A settled light changes nothing. */
+  private updateText(box: TextBox | null): void {
+    const { help, way } = this.lightBehind(box);
+    const look = (zone: InkZone, across: number, needed: number): TextLook => {
+      const { halo, ink } = lookOf(zone, across);
+
+      return { halo: Math.ceil(Math.max(halo, needed) * HALO_STEPS) / HALO_STEPS, ink };
+    };
+    const text = {
+      ground: look("ground", way.ground, help.ground),
+      sky: look("sky", way.sky, help.sky),
+      top: look("top", way.top, help.top),
+    };
+
+    if (this.text === null || differs(text, this.text)) {
+      this.text = text;
+      this.options.onText?.(text);
     }
   }
 
@@ -753,4 +833,10 @@ function isTyping(): boolean {
   const { activeElement } = document;
 
   return activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement;
+}
+
+function differs(one: SceneText, other: SceneText): boolean {
+  return (["ground", "sky", "top"] as const).some(
+    (zone) => one[zone].halo !== other[zone].halo || one[zone].ink !== other[zone].ink,
+  );
 }

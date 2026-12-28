@@ -74,7 +74,7 @@ export function OnboardingStepShell({
         </Heading>
         <Text
           className={cn(
-            "mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-scene-sky",
+            "scene-halo mt-2 mb-4.5 max-w-135 text-center text-prose/5.75 text-scene-sky scene-halo-sky",
             "[&_a]:text-current [&_a]:underline",
             "text-balance max-sm:px-2.5 sm:mt-2.5 sm:mb-8 sm:text-base/6 sm:tracking-snug",
             wide ? "max-w-full" : null,
@@ -103,7 +103,7 @@ export function OnboardingStepShell({
         )}
 
         {back === undefined ? null : (
-          <div className="mt-3 text-scene-ground sm:mt-4.5">
+          <div className="scene-halo mt-3 text-scene-ground scene-halo-ground sm:mt-4.5">
             <Button data-below-card="" onClick={back.onClick} variant="scene">
               <ChevronLeftIcon />
               {back.label}

@@ -1,9 +1,30 @@
+import {
+  crossingAt,
+  isCrossing,
+  wayAcross,
+  type Crossing,
+  type SceneWay,
+  type SkyCrossing,
+} from "./crossing";
 import type { SceneFrame, WindClocks } from "./engine";
+import type { TextHeights } from "./frame";
 import { clearWeather, type Weather } from "./light";
 import { clamp, smoothstep, type Vec2 } from "./maths";
-import { sceneFor, type SceneInk, type SceneStep, type SceneTheme } from "./steps";
+import { sceneFor, type SceneStep, type SceneTheme } from "./steps";
 
-const DAY_FROM = 0.7;
+/** The grades at which text changes its ink in the light theme. The dark one stays dark enough. */
+const GROUND_CROSSING: Crossing = { flip: 0.604, from: 0.5995, to: 0.6085 };
+const SKY_CROSSING: SkyCrossing = {
+  flip: 0.687,
+  from: 0.667,
+  later: 0.012,
+  sooner: 0.016,
+  to: 0.731,
+};
+/** From the first text that needs help to the last one, wherever on the sky they stand. */
+const WHOLE_SKY_CROSSING: Crossing = { flip: 0.684, from: 0.656, to: 0.743 };
+/** The sky brightens more between two steps here than anywhere else, so it takes up to 6 s. */
+const CROSSING_LAG = 0.92;
 const NIGHT = 0.255;
 const INTRO = { gradeDelay: 0.3, gradeLag: 0.84, sunDelay: 0.3, sunLag: 0.7 };
 const SETTLE_SECONDS = 9;
@@ -14,6 +35,7 @@ const WIND: Readonly<Record<keyof WindClocks, Vec2>> = {
   bank: [0.028, 1],
   banner: [0.026, 0.5],
   cirrus: [0.0055, 0.03],
+  cirrusTurn: [0.05, 0.7],
   detail: [0.044, 1],
   fast: [0.09, 0.9],
   looseCloud: [0.03, 1],
@@ -23,6 +45,12 @@ const WIND: Readonly<Record<keyof WindClocks, Vec2>> = {
   swell: [0.024, 1],
   warp: [0.05, 0.7],
 };
+
+/**
+ * In seconds of calm wind: the high clouds drift past `middle` once, then they swing to and fro around
+ * it. If they drifted on, they would lie behind the text above the card after a minute or two.
+ */
+const CIRRUS_SWING = { middle: 38, reach: 26 };
 
 /** Chases its target through three equal lags: it starts softly and never overshoots. */
 class Chase {
@@ -72,6 +100,7 @@ export class SceneMotion {
     bank: 0,
     banner: 0,
     cirrus: 0,
+    cirrusTurn: 0,
     detail: 0,
     fast: 0,
     looseCloud: 0,
@@ -123,9 +152,15 @@ export class SceneMotion {
     }
   }
 
-  /** The ink that reads on the sky as it is right now. */
-  public get skyInk(): SceneInk {
-    return this.theme === "light" && this.grade.value > DAY_FROM ? "dark" : "light";
+  /** Which ink the light carries right now, at the heights where the text stands. */
+  public wayAt({ sky, top }: TextHeights): SceneWay {
+    const crossing = (height: number): Crossing => {
+      const { flip, from, to } = crossingAt(height, SKY_CROSSING);
+
+      return { flip, from: Math.max(from, WHOLE_SKY_CROSSING.from), to };
+    };
+
+    return wayBy(this.theme, this.grade.value, crossing(sky), crossing(top));
   }
 
   public goTo(step: SceneStep): void {
@@ -133,20 +168,26 @@ export class SceneMotion {
     const next = sceneFor(step)[this.theme];
     const held = { grade: this.grade.value, sun: this.sun.value };
 
+    // The light never comes to rest where neither ink reads by itself.
     if (step === "error") {
-      this.base = held;
+      this.base = this.restsClear(held, step) ? held : this.base;
     } else if (next.sun >= before.sun) {
-      this.base = {
+      const furthest = {
         grade: Math.max(next.grade, held.grade),
         sun: Math.max(next.sun, held.sun),
       };
+
+      this.base = this.restsClear(furthest, step) ? furthest : next;
     } else {
       this.base = next;
     }
 
     this.step = step;
     this.placed = step === "error" ? this.placed : step;
-    this.lag = 0.5 + 0.9 * Math.min(0.3, Math.abs(this.base.sun - this.sun.value));
+    this.lag =
+      this.wholeWay(this.grade.value).sky === this.wholeWay(this.base.grade).sky
+        ? 0.5 + 0.9 * Math.min(0.3, Math.abs(this.base.sun - this.sun.value))
+        : CROSSING_LAG;
     this.openedAt = this.seconds;
     this.rising = false;
   }
@@ -224,7 +265,11 @@ export class SceneMotion {
     const { weather } = this;
 
     return {
-      clocks: { ...this.clocks },
+      clocks: {
+        ...this.clocks,
+        cirrus: swing(this.clocks.cirrus, WIND.cirrus),
+        cirrusTurn: swing(this.clocks.cirrusTurn, WIND.cirrusTurn),
+      },
       eye: this.eye,
       grade: this.grade.value,
       skyRelief: smoothstep(0, 5, this.seconds),
@@ -243,6 +288,18 @@ export class SceneMotion {
       },
     };
   }
+
+  /** The way of all text together: at 0 and at 1 none of it needs help any more. */
+  private wholeWay(grade: number): SceneWay {
+    return wayBy(this.theme, grade, WHOLE_SKY_CROSSING, WHOLE_SKY_CROSSING);
+  }
+
+  /** Whether text reads by itself at a light, and as far as it creeps on from there. */
+  private restsClear({ grade }: LightPosition, step: SceneStep): boolean {
+    const [creep] = sceneFor(step).creep;
+
+    return !isCrossing(this.wholeWay(grade)) && !isCrossing(this.wholeWay(grade + creep));
+  }
 }
 
 const weatherNames = [
@@ -259,6 +316,7 @@ const windNames = [
   "bank",
   "banner",
   "cirrus",
+  "cirrusTurn",
   "detail",
   "fast",
   "looseCloud",
@@ -268,6 +326,23 @@ const windNames = [
   "swell",
   "warp",
 ] as const satisfies readonly (keyof WindClocks)[];
+
+function wayBy(theme: SceneTheme, grade: number, sky: Crossing, top: Crossing): SceneWay {
+  return theme === "dark"
+    ? { ground: 0, sky: 0, top: 0 }
+    : {
+        ground: wayAcross(grade, GROUND_CROSSING),
+        sky: wayAcross(grade, sky),
+        top: wayAcross(grade, top),
+      };
+}
+
+function swing(clock: number, [speed]: Vec2): number {
+  const { middle, reach } = CIRRUS_SWING;
+  const over = clock / speed - middle;
+
+  return over <= 0 ? clock : speed * (middle + reach * Math.sin(over / reach));
+}
 
 function follow(value: number, target: number, seconds: number): number {
   const next = value + (target - value) * (1 - Math.exp(-seconds / 0.28));

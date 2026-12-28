@@ -134,8 +134,11 @@
   --color-skeleton: light-dark(rgb(28 60 122 / 0.06), rgb(160 190 255 / 0.08));
   --color-skeleton-sheen: light-dark(rgb(255 255 255 / 0.7), rgb(200 218 255 / 0.07));
 
+  --color-scene-glow: #e6efff;
   --color-scene-ink-dark: #0e1c33;
   --color-scene-ink-light: #ffffff;
+  --color-scene-mist: #ffeedc;
+  --color-scene-shade: #14204e;
 
   --shadow-panel:
     0 0 0 1px light-dark(rgb(28 60 122 / 0.08), rgb(160 190 255 / 0.1)),
@@ -176,6 +179,9 @@
   --transition-press:
     background-color 150ms var(--ease-quick), color 150ms var(--ease-quick),
     box-shadow 150ms var(--ease-quick), opacity 150ms var(--ease-quick);
+  --transition-press-scene:
+    background-color 150ms var(--ease-quick), box-shadow 150ms var(--ease-quick),
+    opacity 150ms var(--ease-quick);
 
   --radius-check: 5px;
   --radius-chip: 6px;
@@ -289,48 +295,7 @@
 @theme inline {
   --color-scene-ground: var(--scene-ink-ground);
   --color-scene-sky: var(--scene-ink-sky);
-}
-
-@property --scene-wash-1 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scene-wash-2 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scene-wash-3 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scene-wash-4 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scene-wash-5 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scene-wash-6 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scene-wash-7 {
-  syntax: "<color>";
-  inherits: false;
-  initial-value: transparent;
+  --color-scene-top: var(--scene-ink-top);
 }
 
 @layer base {
@@ -403,11 +368,63 @@
   --color-skeleton-sheen: color-mix(in srgb, currentColor 14%, transparent);
 }
 
-@utility scene-inks {
-  --scene-ink-ground: light-dark(var(--scene-ground-light), var(--scene-ground-dark));
-  --scene-ink-sky: light-dark(var(--scene-sky-light), var(--scene-sky-dark));
+@utility scene-text {
+  --scene-halo-ground: light-dark(var(--scene-halo-ground-light), var(--scene-halo-ground-dark));
+  --scene-halo-sky: light-dark(var(--scene-halo-sky-light), var(--scene-halo-sky-dark));
+  --scene-halo-top: light-dark(var(--scene-halo-top-light), var(--scene-halo-top-dark));
+  --scene-ink-ground: light-dark(var(--scene-ink-ground-light), var(--scene-ink-ground-dark));
+  --scene-ink-sky: light-dark(var(--scene-ink-sky-light), var(--scene-ink-sky-dark));
+  --scene-ink-top: light-dark(var(--scene-ink-top-light), var(--scene-ink-top-dark));
 }
 
+/*
+ * Soft shade or light behind text on the scene while neither ink reads by itself. It lies over the
+ * scene and under everything else on the page. The text stands on its even core.
+ */
+@utility scene-halo {
+  position: relative;
+
+  &::before {
+    --halo-core: var(--scene-halo-core, 50%);
+    --halo-edge: calc(100% - var(--halo-core));
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--scene-halo-y, 6rem)) calc(-1 * var(--scene-halo-x, 12rem));
+    background-image: radial-gradient(
+      closest-side,
+      var(--scene-halo) var(--halo-core),
+      --alpha(var(--scene-halo) / 90%) calc(var(--halo-core) + 0.2 * var(--halo-edge)),
+      --alpha(var(--scene-halo) / 65%) calc(var(--halo-core) + 0.4 * var(--halo-edge)),
+      --alpha(var(--scene-halo) / 35%) calc(var(--halo-core) + 0.6 * var(--halo-edge)),
+      --alpha(var(--scene-halo) / 10%) calc(var(--halo-core) + 0.8 * var(--halo-edge)),
+      transparent
+    );
+    pointer-events: none;
+  }
+}
+
+/* It fills the room below the last text of a page. Reaching further would make the page longer. */
+@utility scene-halo-ground {
+  --scene-halo: var(--scene-halo-ground);
+  --scene-halo-core: 20%;
+  --scene-halo-y: 3rem;
+
+  @variant sm {
+    --scene-halo-y: 5rem;
+  }
+}
+
+@utility scene-halo-sky {
+  --scene-halo: var(--scene-halo-sky);
+}
+
+@utility scene-halo-top {
+  --scene-halo: var(--scene-halo-top);
+  --scene-halo-core: 40%;
+}
+
+/* It changes in one frame, like the ink on it: between two washes neither ink reads. */
 @utility scene-wash {
   --scene-wash-1: light-dark(var(--scene-wash-light-1), var(--scene-wash-dark-1));
   --scene-wash-2: light-dark(var(--scene-wash-light-2), var(--scene-wash-dark-2));
@@ -425,10 +442,6 @@
     var(--scene-wash-6),
     var(--scene-wash-7)
   );
-  transition-duration: 300ms;
-  transition-property:
-    --scene-wash-1, --scene-wash-2, --scene-wash-3, --scene-wash-4, --scene-wash-5, --scene-wash-6,
-    --scene-wash-7;
 }
 
 @utility scrollbar-subtle {

@@ -77,6 +77,22 @@ export function frameFor(size: WindowSize): Vec4 {
   ];
 }
 
+/** Stage y of the text that stands on the sky. */
+export interface TextHeights {
+  /** The words above the card. */
+  readonly sky: number;
+  /** The bar at the top of the page. */
+  readonly top: number;
+}
+
+export function textHeightsFor(size: WindowSize): TextHeights {
+  const view = frameFor(size);
+  const [words, bar] = size.width < PHONE_BELOW ? [190, 32] : [250, 40];
+  const scale = view[2] / size.width;
+
+  return { sky: view[1] + words * scale, top: view[1] + bar * scale };
+}
+
 /** Between which stage x the high clouds leave room for the heading: fading, clear, clear, fading. */
 export function cirrusGapFor(size: WindowSize): Vec4 {
   const narrow = isTall(size) ? 0 : 1 - smoothstep(1080, 1180, size.width);

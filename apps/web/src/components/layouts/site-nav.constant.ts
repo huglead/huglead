@@ -19,7 +19,7 @@ export const siteLinkFocusClassName = cn(
 );
 
 export const sceneLogoLinkClassName = cn(
-  "flex items-center rounded-chip text-scene-sky",
+  "scene-halo flex items-center rounded-chip text-scene-top scene-halo-top",
   siteLinkFocusClassName,
   "focus-visible:outline-current",
 );

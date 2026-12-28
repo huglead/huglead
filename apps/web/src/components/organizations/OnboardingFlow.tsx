@@ -106,7 +106,7 @@ export function OnboardingFlow() {
 
   return (
     <LivingRangeBackdrop step={null}>
-      <div className="flex min-h-dvh shrink-0 flex-col">
+      <div className="flex min-h-dvh shrink-0 flex-col overflow-x-clip">
         <OnboardingTopBar />
 
         <div className="flex flex-1 flex-col outline-none" ref={contentRef} tabIndex={-1}>

@@ -217,6 +217,8 @@ describe("SceneKeeper", () => {
     const missing = new Error("Loading chunk failed");
     const loadScene = vi.fn(() => Promise.reject(missing));
     const keeper = new SceneKeeper(loadScene);
+    const onText = vi.fn();
+    keeper.followText(onText);
     keeper.enter(document.createElement("div"));
     keeper.show("login");
     await becomeIdle();
@@ -225,7 +227,7 @@ describe("SceneKeeper", () => {
 
     expect(loadScene).toHaveBeenCalledTimes(1);
     expect(reportError).toHaveBeenCalledWith(missing, expect.anything());
-    expect(keeper.getInks()).toBeNull();
+    expect(onText.mock.calls).toEqual([[null]]);
   });
 });
 
@@ -277,5 +279,36 @@ describe("LivingRangeBackdrop", () => {
     await wait(1);
     expect(scene.destroyed).toBe(true);
     expect(scenes).toHaveLength(1);
+  });
+
+  it("dresses the text the way the scene asks, on the next page too, until the scene is gone", async () => {
+    mount(createElement(Pages));
+    await becomeIdle();
+    await vi.waitFor(() => expect(scenes).toHaveLength(1));
+    const scene = onlyScene();
+    const look = (name: string) =>
+      scene.hosts.at(-1)?.parentElement?.style.getPropertyValue(`--scene-${name}`);
+    expect(look("ink-sky")).toBe("");
+
+    scene.options.onText?.({
+      ground: { halo: 0, ink: "dark" },
+      sky: { halo: 0.5, ink: "light" },
+      top: { halo: 0, ink: "light" },
+    });
+    click(buttonNamed("sign up"));
+
+    expect(look("ink-ground")).toContain("ink-dark");
+    expect(look("halo-ground")).toBe("transparent");
+    expect(look("ink-sky")).toContain("ink-light");
+    expect(look("halo-sky")).toMatch(/shade.* 50%/);
+
+    scene.options.onText?.({
+      ground: { halo: 0, ink: "dark" },
+      sky: { halo: 0.5, ink: "dark" },
+      top: { halo: 0.2, ink: "light" },
+    });
+    expect(look("ink-sky")).toContain("ink-dark");
+    expect(look("halo-sky")).toMatch(/glow.* 50%/);
+    expect(look("halo-top")).toMatch(/shade.* 20%/);
   });
 });

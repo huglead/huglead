@@ -2,14 +2,16 @@ import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting";
 import { runWhenLoadedAndIdle } from "../../lib/run-when-idle";
 import { onAnswer } from "./answers";
+import type { SceneText } from "./crossing";
 import type { LivingRange } from "./living-range";
 import type { SceneOptions } from "./open-scene";
-import type { SceneInks, SceneStep, SceneTheme } from "./steps";
+import type { SceneStep, SceneTheme } from "./steps";
 
 /** Long enough for the next page to arrive, so the scene moves there instead of starting again. */
 const LINGER_MS = time.FIVE_SECONDS;
 
-type Listener = () => void;
+/** Gets how the text on the scene should look, or `null` while there is no scene. */
+type TextListener = (text: SceneText | null) => void;
 
 export type Scene = Pick<LivingRange, "destroy" | "mount" | "setStep" | "setTheme">;
 export type OpenScene = (options: SceneOptions) => Scene;
@@ -20,13 +22,13 @@ export class SceneKeeper {
   private cancelOpening: (() => void) | null = null;
   private hasFailed = false;
   private host: Element | null = null;
-  private inks: SceneInks | null = null;
   private leaving: ReturnType<typeof setTimeout> | undefined;
-  private readonly listeners = new Set<Listener>();
+  private readonly listeners = new Set<TextListener>();
   private readonly loadScene: () => Promise<OpenScene>;
   private scene: Scene | null = null;
   private seenAt: number | undefined;
   private step: SceneStep | null = null;
+  private text: SceneText | null = null;
   private theme: SceneTheme = "light";
   /** Notices what someone does on the log in page while the scene is still on its way. */
   private watch: AbortController | null = null;
@@ -35,11 +37,10 @@ export class SceneKeeper {
     this.loadScene = loadScene;
   }
 
-  /** The inks the scene asks for, or `null` while there is no scene. */
-  public readonly getInks = (): SceneInks | null => this.inks;
-
-  public readonly subscribe = (listener: Listener): (() => void) => {
+  /** Tells the listener at once and with every change, which can be every frame. */
+  public readonly followText = (listener: TextListener): (() => void) => {
     this.listeners.add(listener);
+    listener(this.text);
 
     return () => {
       this.listeners.delete(listener);
@@ -91,7 +92,7 @@ export class SceneKeeper {
     this.stopWatching();
     this.answered = false;
     this.seenAt = undefined;
-    this.setInks(null);
+    this.setText(null);
   }
 
   private open(): void {
@@ -113,7 +114,7 @@ export class SceneKeeper {
           answered: this.answered,
           findTextBelowCard: () => document.querySelector("[data-below-card]"),
           onError: reportSceneError,
-          onInks: (inks) => this.setInks(inks),
+          onText: (text) => this.setText(text),
           seenAt: this.seenAt,
           step: this.step,
           theme: this.theme,
@@ -126,9 +127,9 @@ export class SceneKeeper {
     }
   }
 
-  private setInks(inks: SceneInks | null): void {
-    this.inks = inks;
-    this.listeners.forEach((listener) => listener());
+  private setText(text: SceneText | null): void {
+    this.text = text;
+    this.listeners.forEach((listener) => listener(text));
   }
 
   private stopWatching(): void {
