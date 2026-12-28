@@ -1,0 +1,97 @@
+.claude/guidance/ui-craft.md
+  s_c8ce0f90135e56::t_1a7a2e75266675 10,14
+README.md
+  s_c8ce0f90135e56::t_b0e1d3ff18c614 5,160,162
+apps/web/next.config.ts
+  s_c8ce0f90135e56::t_56c07e47131242 1,140-147
+apps/web/src/app/(public)/home-old/page.tsx
+  s_c8ce0f90135e56::t_b9d1423eacc52d 1-19
+apps/web/src/app/(public)/page.tsx
+  s_c8ce0f90135e56::t_8bfff155d50d79 1,3-4,16
+apps/web/src/app/global-error.tsx
+  s_c8ce0f90135e56::t_aa5d913294e321 19-20,26
+apps/web/src/app/sitemap.ts
+  s_c8ce0f90135e56::t_c08700ca914bfb 1,9-10,13-15,20-22
+apps/web/src/components/beta/BetaPopup.tsx
+  s_c8ce0f90135e56::t_f285a3cc555960 15,17
+apps/web/src/components/beta/BetaPopupDialog.tsx
+  s_c8ce0f90135e56::t_5503d168c96072 130,133-136
+apps/web/src/components/landing/LandingBeta.tsx
+  s_c8ce0f90135e56::t_24c0f704c5b668 1-21
+apps/web/src/components/landing/LandingBetaSections.tsx
+  s_c8ce0f90135e56::t_55cb906ffa24aa 1-24
+apps/web/src/components/landing/LandingFaq.tsx
+  s_c8ce0f90135e56::t_6c191c32b4da88 7,15-18,26-28,67-72,75,94-95
+apps/web/src/components/landing/LandingFooter.tsx
+  s_c8ce0f90135e56::t_7eb299d666fdd4 1,9,110
+apps/web/src/components/landing/LandingHeader.tsx
+  s_c8ce0f90135e56::t_d6c25964667f13 123,163
+apps/web/src/components/landing/LandingHero.tsx
+  s_c8ce0f90135e56::t_7120cb2f0ca1d4 8-11,14,63-66
+apps/web/src/components/landing/LandingOffer.tsx
+  s_c8ce0f90135e56::t_9ce50173c46b6e 1-151
+apps/web/src/components/landing/LandingPricing.tsx
+  s_c8ce0f90135e56::t_e193b2317eca96 2-4,7,9,30
+apps/web/src/components/landing/LandingSections.tsx
+  s_c8ce0f90135e56::t_6087b30726d830 1-24
+apps/web/src/components/landing/LandingSelfHosting.tsx
+  s_c8ce0f90135e56::t_35da4b4bb0d1a8 1-50
+apps/web/src/components/layouts/SiteFooter.tsx
+  s_c8ce0f90135e56::t_fa0a9c6f28e0cd 9,34
+apps/web/src/components/layouts/SiteHeader.tsx
+  s_c8ce0f90135e56::t_4ab8e729dc4c62 36-39
+apps/web/src/components/layouts/site-nav.constant.ts
+  s_c8ce0f90135e56::t_1e1f1f4d180f8a 9-16,18,20-32
+apps/web/src/content/legal/privacy.ts
+  s_c8ce0f90135e56::t_ccc89a9a158696 1-22,38,45,80,87,117
+apps/web/src/content/legal/terms.ts
+  s_c8ce0f90135e56::t_1ed048d8181ff3 1,4-43,70,95-96
+apps/web/src/content/marketing-copy.ts
+  s_c8ce0f90135e56::t_557331ac138ff7 1,10-11,41-42,207-213,215-217,223-247,260-262,264,295-311
+apps/web/src/hooks/useBetaPopup.ts
+  s_c8ce0f90135e56::t_467cbf2ecca21e 80
+apps/web/src/lib/changelog.util.ts
+  s_c8ce0f90135e56::t_e3bfcec9604e06 1,17
+apps/web/src/proxy.ts
+  s_c8ce0f90135e56::t_4e4ca3a0859c58 26
+apps/web/tests/invite-accept.spec.ts
+  s_c8ce0f90135e56::t_fa39b504e05673 233-234,278,280
+apps/web/tests/landing.spec.ts
+  s_c8ce0f90135e56::t_d4dd07d5537a71 1-8,23-26,35,47-52,61-73,75,77-89,122-128,163,197,199-201,205,214,228-229,233,239,244,248-249,360-361,384,518
+apps/web/tests/unit/beta-popup.test.ts
+  s_c8ce0f90135e56::t_aa8460727fc03b 8,137,145-163,222-233
+apps/web/tests/unit/changelog.util.test.ts
+  s_c8ce0f90135e56::t_3ce8f3d99368bf 1,16,35,48
+apps/web/tests/unit/public-pages.test.ts
+  s_c8ce0f90135e56::t_ac31fd4d5f7194 1-180
+packages/shared/src/changelog/2026-12-25-landing-first-light.ts
+  s_c8ce0f90135e56::t_2e0310cc6c37a6 10
+packages/shared/src/changelog/index.ts
+  s_c8ce0f90135e56::t_811cb53bab9f53 1,23,61-65
+packages/shared/src/constants/analytics.constant.ts
+  s_c8ce0f90135e56::t_8fe8d3a7030d19 40
+packages/shared/src/constants/organization.constant.ts
+  s_c8ce0f90135e56::t_818b232ffb1b1f 31
+packages/shared/src/constants/route.constant.ts
+  s_c8ce0f90135e56::t_78bb4d2934c014 31
+packages/shared/tests/changelog/index.test.ts
+  s_c8ce0f90135e56::t_a3b0344bd23b76 3,10,133-157,171
+packages/ui/src/components/Chip.tsx
+  s_c8ce0f90135e56::t_90d0dade60d317 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f7350e63ed3a0bb017264ecbcc39ecca879ba74",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
