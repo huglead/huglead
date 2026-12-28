@@ -75,8 +75,8 @@ describe("contactTargetOf", () => {
     {
       clues: {
         employer: { domain: null, name: "Orbit" },
-        linkedinUrl: null,
         name: { first: "Robin", last: "Orbit" },
+        site: null,
         xUrl: null,
       },
       known: "a full name and a company",
@@ -86,20 +86,23 @@ describe("contactTargetOf", () => {
       },
     },
     {
-      clues: {
-        employer: NO_EMPLOYER,
-        linkedinUrl: null,
-        name: { first: "Robin", last: "Orbit" },
-        xUrl: X,
+      clues: { employer: NO_EMPLOYER, name: null, site: "orbit.example", xUrl: X },
+      known: "an X account and the site in its bio",
+      lead: person({ headline: "Building https://orbit.example/", profileUrl: X }),
+    },
+    {
+      clues: { employer: NO_EMPLOYER, name: null, site: "orbit.example", xUrl: X },
+      known: "an X account that was not looked up yet and the site in its bio",
+      lead: {
+        personKey: X,
+        topSignal: newStoredSignal({ authorHeadline: "Building orbit.example", source: "x" }),
       },
-      known: "an X address and a full name",
-      lead: person({ name: "Robin Orbit", profileUrl: X }),
     },
     {
       clues: {
         employer: { domain: null, name: "Orbit" },
-        linkedinUrl: MEMBER_ID,
         name: { first: "Robin", last: "Orbit" },
+        site: null,
         xUrl: null,
       },
       known: "a LinkedIn member id, a full name and a company",
@@ -111,6 +114,14 @@ describe("contactTargetOf", () => {
 
   it.each([
     { known: "an X address with only a handle", lead: person({ profileUrl: X }) },
+    {
+      known: "an X address and a full name",
+      lead: person({ name: "Robin Orbit", profileUrl: X }),
+    },
+    {
+      known: "an X account and somebody else's link",
+      lead: person({ headline: "I use https://nova.example/?ref=robin", profileUrl: X }),
+    },
     {
       known: "an X address with one name and a company",
       lead: person({ company: "Orbit", name: "Robin", profileUrl: X }),
@@ -142,13 +153,13 @@ describe("contactTargetOf", () => {
     expect(contactTargetOf(newLead(lead), undefined)).toBeNull();
   });
 
-  it("sends the X account and the website of the company", () => {
+  it("knows the X account and the website of the company", () => {
     const lead = newLead(person({ company: "Orbit", name: "Robin Orbit", profileUrl: X }));
 
     expect(cluesOf(lead, company({ domain: "orbit.example", name: "Orbit Inc." }))).toEqual({
       employer: { domain: "orbit.example", name: "Orbit" },
-      linkedinUrl: null,
       name: { first: "Robin", last: "Orbit" },
+      site: null,
       xUrl: X,
     });
   });
@@ -186,6 +197,14 @@ describe("contactTargetOf", () => {
         contactPerson: { ...newPerson({ profileUrl: LINKEDIN }), employer: null },
       },
     },
+    {
+      isOwn: false,
+      known: "somebody whose X account shows their LinkedIn profile",
+      lead: {
+        ...FROM_FORUM,
+        contactPerson: { ...newPerson({ linkedinUrl: LINKEDIN, profileUrl: X }), employer: null },
+      },
+    },
   ])("searches by the LinkedIn address alone of $known", ({ isOwn, lead }) => {
     const target = contactTargetOf(newLead(lead), undefined);
     const typed = { editedCompany: "Nova", editedName: "Robin Q. Orbit" };
@@ -208,15 +227,10 @@ describe("contactTargetOf", () => {
       adds: "a name and a company",
       typed: { editedCompany: "Orbit", editedName: "Robin Orbit" },
     },
-    {
-      adds: "a name and an X profile",
-      typed: { editedName: "Robin Orbit", editedXUrl: X },
-    },
   ])("searches for an unknown author once someone adds $adds", ({ typed }) => {
     expect(contactTargetOf(newLead({ ...FROM_FORUM, ...typed }), undefined)).toMatchObject({
       isTyped: true,
       kind: "person",
-      ownProfileUrl: null,
     });
   });
 
@@ -228,6 +242,10 @@ describe("contactTargetOf", () => {
       typed: { editedCompany: "Orbit", editedName: "Robin" },
     },
     { adds: "an X profile", typed: { editedXUrl: X } },
+    {
+      adds: "a name and an X profile",
+      typed: { editedName: "Robin Orbit", editedXUrl: X },
+    },
   ])("asks for more than $adds", ({ typed }) => {
     expect(contactTargetOf(newLead({ ...FROM_FORUM, ...typed }), undefined)).toBeNull();
   });
@@ -243,10 +261,19 @@ describe("contactTargetOf", () => {
     expect(contactTargetOf(lead, orbit)).toBeNull();
     expect(cluesOf({ ...lead, editedCompany: "Nova", editedName: "Kim Comet" }, orbit)).toEqual({
       employer: { domain: null, name: "Nova" },
-      linkedinUrl: MEMBER_ID,
       name: { first: "Kim", last: "Comet" },
+      site: null,
       xUrl: null,
     });
+  });
+
+  it("does not take the site in the author's bio for that of another X account", () => {
+    const lead = newLead({
+      ...person({ headline: "Building orbit.example", name: "Robin Orbit", profileUrl: X }),
+      editedXUrl: "https://x.com/kim_comet",
+    });
+
+    expect(contactTargetOf(lead, undefined)).toBeNull();
   });
 
   it("reads a typed website as the company's website and not as its name", () => {
@@ -279,7 +306,9 @@ describe("contactTargetOf", () => {
 
     expect(hashOf(person(known))).toBe(hashOf(person(same)));
     expect(hashOf(person(known))).not.toBe(hashOf(person({ ...known, company: "Nova" })));
-    expect(hashOf(person(known))).not.toBe(hashOf(person({ ...known, linkedinUrl: MEMBER_ID })));
+    expect(hashOf(person(known))).not.toBe(
+      hashOf(person({ ...known, headline: "Building orbit.example" })),
+    );
   });
 
   it("never searches for the person behind a Reddit account, whatever is typed or was found", () => {

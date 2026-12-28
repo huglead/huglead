@@ -7,41 +7,29 @@ import {
   EMAIL_FINDER_URL,
   LINKEDIN_URL,
   PEOPLE_AT_COMPANY_URL,
-  PEOPLE_ENRICH_URL,
-  X_URL,
+  X_ACCOUNT_URL,
 } from "./person-lookups.js";
+import { SEARCH_URL, webResult } from "./web-answers.js";
 
-export const PHOTO = "https://media.context.dev/robin.png";
+export const ROBIN_ON_LINKEDIN = webResult(LINKEDIN_URL, {
+  title: "Robin Orbit - Founder - Orbit | LinkedIn",
+});
 
-export const ROBIN_ANSWER = {
-  name: { full: "Robin Orbit" },
-  avatar_url: PHOTO,
-  current_role: {
-    title: "Operations Director",
-    organization: { name: "Orbit", domain: "orbit.example" },
-  },
-  email: "robin@orbit.example",
-  location: { display: "Lisbon, Portugal" },
-  phone: "+351 555 0100",
-  social_urls: [LINKEDIN_URL, X_URL],
-};
-
-export function answerContact(person: object = {}, score = 95): Request[] {
-  return answerFetch(PEOPLE_ENRICH_URL, () =>
-    Response.json(
-      { match: { status: "candidate", score, person: { ...ROBIN_ANSWER, ...person } } },
-      { headers: { "X-Credits-Used": "20" } },
-    ),
-  );
+export function xAccountAnswer(account: object = {}): Response {
+  const nothing = { description: null, name: "robin", screen_name: "robin_orbit", url: null };
+  return Response.json({ ...nothing, ...account });
 }
 
-export function answerNobody(): Request[] {
-  return answerFetch(PEOPLE_ENRICH_URL, () =>
-    Response.json(
-      { match: { status: "not_found", score: null, person: null } },
-      { headers: { "X-Credits-Used": "0" } },
-    ),
-  );
+export function answerXAccount(account: object = {}): Request[] {
+  return answerFetch(X_ACCOUNT_URL, () => xAccountAnswer(account));
+}
+
+export function profilesAnswer(results: readonly object[] = [ROBIN_ON_LINKEDIN]): Response {
+  return Response.json({ results }, { headers: { "X-Credits-Used": "1" } });
+}
+
+export function answerProfiles(...results: object[]): Request[] {
+  return answerFetch(SEARCH_URL, () => profilesAnswer(results));
 }
 
 export function emailAnswer(

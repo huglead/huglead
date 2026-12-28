@@ -43,13 +43,15 @@ export const engineConstants = {
   },
   contactSearch: {
     busyRetrySeconds: 10,
-    contact: { maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000, operation: "lead.contact" },
-    email: { maxCostMicros: 8_000, monthlyMaxMicros: 10_000_000, operation: "lead.contact" },
-    emailTimeoutMs: 100 * time.ONE_SECOND,
-    people: { maxCostMicros: 4_000, monthlyMaxMicros: 10_000_000, operation: "lead.contact" },
-    peopleTimeoutMs: time.THIRTY_SECONDS,
+    contact: { maxCostMicros: 13_000, monthlyMaxMicros: 3_000_000, operation: "lead.contact" },
     requestLifetimeMs: time.THREE_MINUTES,
     startsPerDay: 5,
+    steps: {
+      account: { maxCostMicros: 200, timeoutMs: time.TEN_SECONDS },
+      email: { maxCostMicros: 8_000, timeoutMs: 100 * time.ONE_SECOND },
+      people: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
+      web: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
+    },
   },
   pictures: {
     maxBytes: 3 * 1024 * 1024,

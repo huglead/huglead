@@ -8,7 +8,7 @@ import { type CopyOutcome, useCopyText } from "../../hooks/useCopyText";
 import { EditButton } from "./EditButton";
 
 interface ContactEmailProps {
-  editRef: Ref<HTMLButtonElement>;
+  editRef?: Ref<HTMLButtonElement>;
   email: string;
   note: string | null;
   onEdit: (() => void) | null;
@@ -22,7 +22,7 @@ const copyNotes: Record<CopyOutcome, string> = {
   refused: "Your browser blocked copying. The email is selected, so copy it by hand.",
 };
 
-export function ContactEmail({ editRef, email, note, onEdit }: Readonly<ContactEmailProps>) {
+export function ContactEmail({ editRef = null, email, note, onEdit }: Readonly<ContactEmailProps>) {
   const { copy, outcome, textRef } = useCopyText<HTMLAnchorElement>({ copiedForMs: COPIED_FOR_MS });
   const Icon = outcome === "copied" ? CheckIcon : DocumentDuplicateIcon;
 

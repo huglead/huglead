@@ -357,6 +357,22 @@ describe("paying once for one LinkedIn address (integration)", () => {
     },
   );
 
+  it("says that it searches while another organization asks about the same person", async () => {
+    const lead = await seedLead(product, FROM_LINKEDIN);
+    const other = await seedLead(strangerProduct, { ...FROM_LINKEDIN, person: undefined });
+    await prisma.lead.update({ data: { personId: lead.personId }, where: { id: other.id } });
+    const seen: LeadDetailsDto[] = [];
+    routeFetch(EMAIL_FINDER_URL, async () => {
+      seen.push(await read(other));
+      return emailAnswer();
+    });
+
+    await search(lead);
+
+    expect(seen).toMatchObject([{ contactSearch: "searching" }]);
+    await expect(read(other)).resolves.toMatchObject({ contact: { email: EMAIL } });
+  });
+
   it.each([
     { failure: "a timeout", fail: () => Promise.reject(new Error("The operation timed out")) },
     {
@@ -425,7 +441,7 @@ describe("paying once for one LinkedIn address (integration)", () => {
         contactSearch: null,
       });
       expect(keys).toEqual([expect.any(String), keys[0]]);
-      await expect(costs()).resolves.toMatchObject([{ costMicros: 0 }, { costMicros: 5000 }]);
+      await expect(costs()).resolves.toMatchObject([{ costMicros: CEILING_MICROS }]);
     },
   );
 

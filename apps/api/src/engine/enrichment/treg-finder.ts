@@ -1,9 +1,8 @@
 import { httpStatus, time } from "@huglead/shared/constants";
-import { reportError } from "../../lib/error-reporting.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { type TregRequest, tregClient } from "../vendors/treg.js";
-import { isUnanswered } from "./contact-ask.js";
+import { readableAnswer } from "./contact-ask.js";
 
 export interface AskedFor {
   leadId: string;
@@ -28,18 +27,17 @@ export async function askFinder<T>(
   const day = Math.floor(requestedAt.getTime() / time.ONE_DAY);
   const attempt = { id: subject, nextRunAt: new Date(day * time.ONE_DAY) };
 
-  try {
-    return await tregClient(attempt, recordUsage).request({ ...request, method: "POST" });
-  } catch (err) {
-    if (err instanceof VendorError && isMiss(err)) {
-      return null;
-    }
+  const ask = async (): Promise<T | null> => {
+    try {
+      return await tregClient(attempt, recordUsage).request({ ...request, method: "POST" });
+    } catch (err) {
+      if (err instanceof VendorError && isMiss(err)) {
+        return null;
+      }
 
-    if (isUnanswered(err)) {
       throw err;
     }
+  };
 
-    reportError(err, { extra: { leadId, phase } });
-    return null;
-  }
+  return readableAnswer(ask, { leadId, phase });
 }

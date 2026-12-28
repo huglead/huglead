@@ -644,6 +644,23 @@ describe("the contact details of a lead", () => {
     expect(shownText()).toContain("At globex.example, not Orbit Studio");
   });
 
+  it("shows the address of the site they shared to copy, but not as their own email", async () => {
+    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
+    serve({ contact: contactFixture({ site }), contactSearch: "available" });
+    await openPanel();
+
+    expect(shownText()).toContain("hello@orbit.example");
+    expect(shownText()).toContain("From the site they shared, orbit.example");
+    expect(buttonNamed("Copy email")).toBeDefined();
+    expect(buttonNamed("Find contact details")).toBeDefined();
+    expect(buttonNamed("Add email")).toBeDefined();
+    expect(document.querySelector("[aria-label='Edit email']")).toBeNull();
+
+    serve({ contact: contactFixture({ site }) });
+    await openPanel();
+    expect(shownText()).toContain("hello@orbit.example");
+  });
+
   it("asks what the reader knows about an unknown author, and keeps it when it is too little", async () => {
     serve(UNKNOWN);
     await openPanel();
@@ -657,9 +674,7 @@ describe("the contact details of a lead", () => {
     await submit(labelledInput("Full name"));
 
     expect(contactCalls).toEqual([{ body: { company: null, name: "Robin" }, method: "POST" }]);
-    expect(shownText()).toContain(
-      "Add a LinkedIn profile, or a full name with a company or X profile.",
-    );
+    expect(shownText()).toContain("Add a LinkedIn profile, or a full name with a company.");
     expect(labelledInput("Full name").value).toBe("Robin");
 
     press("Escape");

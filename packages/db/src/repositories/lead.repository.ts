@@ -924,6 +924,23 @@ export class LeadRepository {
     return count > 0;
   }
 
+  public async listContactSearches(
+    personId: string,
+    limit: number,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<ContactSearches[]> {
+    const leads = await tx.lead.findMany({
+      orderBy: { contactSearchedAt: "desc" },
+      select: { contactSearches: true },
+      take: limit,
+      where: { contactSearchedAt: { not: null }, personId },
+    });
+
+    return leads.map(({ contactSearches }) =>
+      decodeJsonColumn("lead.contactSearches", ContactSearchesSchema, contactSearches),
+    );
+  }
+
   public async saveMessages(
     { contactPersonId, editedName, id, personId }: MessageRecipient,
     { best, messages }: NewMessages,

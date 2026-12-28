@@ -11,7 +11,7 @@ import {
 } from "../lead-facts.js";
 import { draftsAfter } from "../lead-messages.js";
 import { canonicalProfileUrl, isCompanyKey, isReadableLinkedIn } from "../person.js";
-import { changeContact, type ContactChange } from "./contact-change.js";
+import { changeContact, type ContactChange, siteAfter } from "./contact-change.js";
 import { type ContactPerson, type FoundContact, foundContactOf } from "./contact-clues.js";
 import { hasOtherLastName } from "./contact-match.js";
 import { isJobAt } from "./current-job.js";
@@ -158,5 +158,8 @@ export function contactEditOf(lead: LeadWithContext, body: EditLeadContactBody):
   }
 
   const edited = { ...lead, ...changes };
-  return { data: { ...changes, ...draftsAfter(lead, edited) }, lead: edited };
+  return {
+    data: { ...changes, ...draftsAfter(lead, edited), ...siteAfter(lead, edited) },
+    lead: edited,
+  };
 }

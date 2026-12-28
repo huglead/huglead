@@ -556,7 +556,11 @@ describe("resumePaidWork and finishPaidOnboardings, on D1 (integration)", () => 
       { status: "ready" },
     ]);
     const offers = leadIds.map(async (id) => contactSearchOf(await storedLead(id), undefined));
-    await expect(Promise.all(offers)).resolves.toEqual(["available", "available", "not_offered"]);
+    await expect(Promise.all(offers)).resolves.toEqual([
+      "available",
+      "needs_details",
+      "not_offered",
+    ]);
   });
 
   it.each([

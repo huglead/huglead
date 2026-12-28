@@ -1196,6 +1196,30 @@ describe("LeadRepository keys on D1", () => {
   });
 });
 
+describe("LeadRepository.listContactSearches on D1", () => {
+  it("lists the latest searches on one person's leads, and on nobody else's", async () => {
+    const searchOn = async (id: string, personId: string, day: number) => {
+      const at = new Date(Date.UTC(2026, 2, day));
+      await seedOwnLead(id, { contactSearchedAt: at, personId });
+      await leads().update(id, {
+        contactSearches: { [id]: { at: at.toISOString(), personId: "found", unfinishedAt: "web" } },
+      });
+    };
+    await seedPerson(d1.client, "ada", { profileUrl: ADA });
+    await seedPerson(d1.client, "bo");
+    await searchOn("l_first", "ada", 1);
+    await searchOn("l_third", "ada", 3);
+    await searchOn("l_second", "ada", 2);
+    await searchOn("l_other", "bo", 4);
+    await seedOwnLead("l_never", { personId: "ada" });
+
+    const listed = await leads().listContactSearches("ada", 2);
+
+    expect(listed.map((searches) => Object.keys(searches))).toEqual([["l_third"], ["l_second"]]);
+    expect(listed[0]?.["l_third"]).toMatchObject({ personId: "found", unfinishedAt: "web" });
+  });
+});
+
 describe("LeadRepository.listAddedProfileUrls on D1", () => {
   it("lists what was typed or found on one person's leads, and on nobody else's", async () => {
     const found = "https://linkedin.com/in/ada-found";

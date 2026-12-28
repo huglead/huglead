@@ -12,6 +12,7 @@ import {
   findContactLabel,
   foundNoteOf,
   isTooLittleToSearch,
+  siteNoteOf,
   writtenAddress,
 } from "../../src/lib/lead-contact";
 import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
@@ -50,6 +51,15 @@ describe("contactLineOf", () => {
       canAddEmail: true,
       text: null,
     });
+  });
+
+  it.each([
+    ["not_found", "No personal email found."],
+    ["no_email", "No personal email found."],
+    ["failed", "We couldn't search right now."],
+  ] as const)("doesn't deny the address of their site after %s: %s", (state, text) => {
+    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
+    expect(contactLineOf(searching(state, { contact: contactFixture({ site }) }))?.text).toBe(text);
   });
 
   it("asks for a person, and for no email, while only the company is known", () => {
@@ -96,6 +106,13 @@ describe("foundNoteOf", () => {
     ["name_and_company", "Found by name and company."],
   ] as const)("says how a person was found: %s", (foundFrom, note) => {
     expect(foundNoteOf({ foundFrom })).toBe(note);
+  });
+});
+
+describe("siteNoteOf", () => {
+  it("says whose address it is", () => {
+    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
+    expect(siteNoteOf(site)).toBe("From the site they shared, orbit.example");
   });
 });
 

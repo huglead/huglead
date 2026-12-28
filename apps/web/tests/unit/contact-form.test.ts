@@ -85,14 +85,14 @@ describe("the form for what a reader knows", () => {
 });
 
 describe("searchNeedsOf", () => {
-  const everything = "A LinkedIn profile is enough. Or a full name with a company or X profile.";
+  const everything = "A LinkedIn profile is enough. Or a full name with a company.";
   const onlyName = "A LinkedIn profile or a full name is enough.";
   const profiles = { linkedin: null, reddit: null, x: { url: X, username: "robin_orbit" } };
 
   it.each([
     ["nothing", { contact: contactFixture({ canTypeCompany: true }) }, everything],
     ["the company", {}, onlyName],
-    ["the X profile", { contact: contactFixture({ canTypeCompany: true }), profiles }, onlyName],
+    ["the X profile", { contact: contactFixture({ canTypeCompany: true }), profiles }, everything],
   ])("names what is still missing when Huglead knows %s", (_, lead, needs) => {
     expect(searchNeedsOf(leadDetailsFixture({ contactSearch: "needs_details", ...lead }))).toBe(
       needs,

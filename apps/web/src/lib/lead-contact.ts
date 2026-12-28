@@ -86,6 +86,10 @@ export function contactLineOf({ contact, contactSearch }: SearchableLead): Conta
     return { ...line, text: null };
   }
 
+  if (contact.site !== null && (contactSearch === "no_email" || contactSearch === "not_found")) {
+    return { ...line, text: "No personal email found." };
+  }
+
   return contactSearch === "not_found" && contact.isCompanyOnly
     ? { ...line, text: "No contact person found." }
     : line;
@@ -106,6 +110,10 @@ export function emailNoteOf({
     case "other_company":
       return company === null ? `At ${emailAt.name}` : `At ${emailAt.name}, not ${company}`;
   }
+}
+
+export function siteNoteOf({ url }: NonNullable<LeadContactDto["site"]>): string {
+  return `From the site they shared, ${new URL(url).hostname}`;
 }
 
 export function foundNoteOf({ foundFrom }: Pick<LeadContactDto, "foundFrom">): string | null {

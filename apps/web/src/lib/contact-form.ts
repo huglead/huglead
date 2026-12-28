@@ -11,13 +11,12 @@ export interface ContactFormValues {
   profile: string;
 }
 
-type DescribedLead = Pick<LeadDetailsDto, "contact" | "contactSearch" | "profiles">;
+type DescribedLead = Pick<LeadDetailsDto, "contact" | "contactSearch">;
 
-const NEEDS = "A LinkedIn profile is enough. Or a full name with a company or X profile.";
+const NEEDS = "A LinkedIn profile is enough. Or a full name with a company.";
 const NEEDS_NAME = "A LinkedIn profile or a full name is enough.";
 
-export const TOO_LITTLE_TO_SEARCH =
-  "Add a LinkedIn profile, or a full name with a company or X profile.";
+export const TOO_LITTLE_TO_SEARCH = "Add a LinkedIn profile, or a full name with a company.";
 
 const ProfileSchema = z
   .string()
@@ -85,9 +84,7 @@ export function hasSuggestedProfile({
   return suggestedProfileUrl !== null && linkedinUrl === null && xUrl === null;
 }
 
-export function searchNeedsOf({ contact, contactSearch, profiles }: DescribedLead): string {
-  const isRestKnown = !contact.canTypeCompany || profiles.x !== null;
+export function searchNeedsOf({ contact, contactSearch }: DescribedLead): string {
   const isNameNew = contactSearch === "needs_details" || contact.isCompanyOnly;
-
-  return isNameNew && isRestKnown ? NEEDS_NAME : NEEDS;
+  return isNameNew && !contact.canTypeCompany ? NEEDS_NAME : NEEDS;
 }

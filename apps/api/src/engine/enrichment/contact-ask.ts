@@ -1,66 +1,127 @@
-import { type LeadWithContext, type Person, repositories } from "@huglead/db";
-import { randomUUID } from "node:crypto";
+import { type LeadWithContext, type Person, repositories, type UsageProvider } from "@huglead/db";
+import { reportError } from "../../lib/error-reporting.js";
+import { engineConstants } from "../constants.js";
 import { isMissingKey } from "../missing-key.js";
 import { reserveMonthly, settledRead } from "../monthly-cap.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
-import type { ContactTarget } from "./contact-clues.js";
-import { endContactRequest } from "./contact-request.js";
-import { paidSearchOf, withoutSearch, withSearch } from "./contact-state.js";
+import { endContactRequest, type RequestedLead } from "./contact-request.js";
+import { type EarlierSearch, withoutSearch, withSearch } from "./contact-state.js";
 
 export interface Mark {
-  end?: () => Promise<void>;
   set: () => Promise<boolean>;
   undo?: () => Promise<unknown>;
 }
 
-export function isUnanswered(err: unknown): boolean {
+export interface Asked<T> {
+  answer: T;
+}
+
+type PaidStep = keyof typeof steps;
+
+interface StepLimits {
+  maxCostMicros: number;
+}
+
+interface Reservation {
+  id: string;
+  isRepeat: boolean;
+}
+
+const { contact, steps } = engineConstants.contactSearch;
+
+const providers: Record<PaidStep, UsageProvider> = {
+  account: "socialdata",
+  email: "treg",
+  people: "treg",
+  web: "context_dev",
+};
+
+function isUnanswered(err: unknown): boolean {
   return isMissingKey(err) || (err instanceof VendorError && (err.isCostUnknown || err.isFree));
 }
 
+export async function readableAnswer<T>(
+  ask: () => Promise<T>,
+  extra: { leadId: string; phase: string },
+): Promise<T | null> {
+  try {
+    return await ask();
+  } catch (err) {
+    if (isUnanswered(err)) {
+      throw err;
+    }
+
+    reportError(err, { extra });
+    return null;
+  }
+}
+
+function reservationId(
+  { contactRequestedAt, id }: Pick<RequestedLead, "contactRequestedAt" | "id">,
+  step: string,
+): string {
+  return `lead-contact:${id}:${String(contactRequestedAt.getTime())}:${step}`;
+}
+
+async function reserveStep(lead: RequestedLead, step: PaidStep): Promise<Reservation | null> {
+  const id = reservationId(lead, step);
+  const { maxCostMicros }: StepLimits = steps[step];
+  const usages = await Promise.all(
+    Object.entries<StepLimits>(steps).map(async ([name, limits]) => ({
+      micros: limits.maxCostMicros,
+      name,
+      usage: await repositories.providerUsage.findById(reservationId(lead, name)),
+    })),
+  );
+  const reserved = usages.filter(({ usage }) => usage !== null);
+  const clickMicros = reserved
+    .filter(({ name }) => name !== step)
+    .reduce((sum, { micros }) => sum + micros, maxCostMicros);
+  const isReserved =
+    clickMicros <= contact.maxCostMicros &&
+    (await reserveMonthly({
+      ...contact,
+      id,
+      leadId: lead.id,
+      maxCostMicros,
+      productId: lead.productId,
+      provider: providers[step],
+    }));
+
+  return isReserved ? { id, isRepeat: reserved.some(({ name }) => name === step) } : null;
+}
+
 export async function askOnce<T>(
-  lead: LeadWithContext,
-  target: ContactTarget,
+  lead: RequestedLead,
+  step: PaidStep,
   mark: Mark,
   ask: (recordUsage: RecordUsage) => Promise<T>,
-): Promise<T | null> {
-  const id = `lead-contact:${randomUUID()}`;
-  const { cap, provider } = paidSearchOf(target);
-  const isReserved = await reserveMonthly({
-    ...cap,
-    id,
-    leadId: lead.id,
-    productId: lead.productId,
-    provider,
-  });
+): Promise<Asked<T> | null> {
+  const reservation = await reserveStep(lead, step);
 
-  if (!isReserved) {
+  if (reservation === null) {
     return null;
   }
 
-  return settledRead(id, "lead_contact_cost", async (recordUsage) => {
+  const askMarked = async (recordUsage: RecordUsage): Promise<Asked<T> | null> => {
     if (!(await mark.set())) {
       return null;
     }
 
-    let answer: T;
-
     try {
-      answer = await ask(recordUsage);
+      return { answer: await ask(recordUsage) };
     } catch (err) {
-      if (isUnanswered(err)) {
-        await endContactRequest(lead, "failed");
-        await mark.undo?.();
-      } else {
-        await mark.end?.();
-      }
-
+      await endContactRequest(lead, "failed");
+      await mark.undo?.();
       throw err;
     }
+  };
 
-    await mark.end?.();
-    return answer;
-  });
+  // What the lost first try of the same click cost is unknown, so its reservation stays counted.
+  return reservation.isRepeat
+    ? askMarked(async () => undefined)
+    : settledRead(reservation.id, "lead_contact_cost", askMarked);
 }
 
 export function requestMark({ contactRequestedAt, contactSearchedAt, id }: LeadWithContext): Mark {
@@ -73,24 +134,30 @@ export function requestMark({ contactRequestedAt, contactSearchedAt, id }: LeadW
   };
 }
 
-export function markOnLead(
+export function markStep(
   { contactRequestedAt, contactSearchedAt, contactSearches, id }: LeadWithContext,
   hash: string,
+  unfinishedAt: EarlierSearch["unfinishedAt"],
 ): Mark {
+  const { [hash]: before } = contactSearches;
   const now = new Date();
 
   return {
     set: async () =>
       repositories.lead.updateIfContactUnchanged(
         { contactRequestedAt, contactSearchedAt, id },
-        { contactSearchedAt: now, contactSearches: withSearch(contactSearches, hash, null) },
+        {
+          contactSearchedAt: now,
+          contactSearches: withSearch(contactSearches, hash, null, { unfinishedAt }),
+        },
       ),
     undo: async () => {
       const remembered = (await repositories.lead.findById(id))?.contactSearches ?? {};
+      const others = withoutSearch(remembered, hash);
 
       return repositories.lead.updateIfContactUnchanged(
         { contactSearchedAt: now, id },
-        { contactSearchedAt, contactSearches: withoutSearch(remembered, hash) },
+        { contactSearches: before === undefined ? others : { ...others, [hash]: before } },
       );
     },
   };

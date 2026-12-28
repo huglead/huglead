@@ -1,10 +1,9 @@
 import { type Lead, type LeadUpdate, type LeadWithContext, repositories } from "@huglead/db";
-import { shownCompaniesOf, type TypedDetails } from "../lead-facts.js";
+import { shownCompaniesOf, shownPersonOf, type TypedDetails } from "../lead-facts.js";
 import { draftsAfter } from "../lead-messages.js";
 import { isCompanyKey, profileHash } from "../person.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import {
-  type CompanyTarget,
   type ContactPerson,
   type ContactTarget,
   contactTargetOf,
@@ -12,7 +11,6 @@ import {
   foundContactOf,
   isAddressOf,
 } from "./contact-clues.js";
-import { describesPerson } from "./contact-match.js";
 import { withoutPerson, withSearch } from "./contact-state.js";
 
 export interface ContactChange {
@@ -28,6 +26,14 @@ export function foundLinksOf({
 }: LeadWithContext): Pick<LeadWithContext, "contactPersonId" | "id"> &
   Partial<Pick<LeadWithContext, "personId">> {
   return { contactPersonId, id, ...(isCompanyKey(personKey) && { personId }) };
+}
+
+export function siteAfter(
+  before: LeadWithContext,
+  after: LeadWithContext,
+): Partial<Pick<Lead, "siteEmail" | "siteUrl">> {
+  const isSameAccount = shownPersonOf(before).xUrl === shownPersonOf(after).xUrl;
+  return isSameAccount ? {} : { siteEmail: null, siteUrl: null };
 }
 
 export function changeContact(
@@ -47,38 +53,26 @@ export function changeContact(
   };
 
   return {
-    data: { ...details, ...own, ...draftsAfter(lead, changed), contactPersonId },
+    data: {
+      ...details,
+      ...own,
+      ...draftsAfter(lead, changed),
+      ...siteAfter(lead, changed),
+      contactPersonId,
+    },
     lead: changed,
   };
 }
 
-function leadsBackTo(
-  { person }: FoundContact,
-  target: Exclude<ContactTarget, CompanyTarget>,
-): boolean {
-  if (target.kind === "linkedin") {
-    return isAddressOf(person, target.linkedinUrl);
-  }
-
-  const { company, employer, linkedinUrl, name, profileUrl, xUrl } = person;
-
-  return describesPerson(target.clues, {
-    jobs: [{ companyDomain: employer?.domain ?? null, companyName: company }],
-    name,
-    profileUrls: [linkedinUrl, profileUrl, xUrl].filter((url) => url !== null),
-  });
-}
-
 function searchesWithout(
-  found: FoundContact,
+  { person }: FoundContact,
   target: ContactTarget | null,
   contactSearches: LeadWithContext["contactSearches"],
 ): LeadWithContext["contactSearches"] {
-  const searches = withoutPerson(contactSearches, found.person.id);
+  const searches = withoutPerson(contactSearches, person.id);
+  const leadsBack = target?.kind === "linkedin" && isAddressOf(person, target.linkedinUrl);
 
-  return target === null || target.kind === "company" || !leadsBackTo(found, target)
-    ? searches
-    : withSearch(searches, target.hash, null);
+  return leadsBack ? withSearch(searches, target.hash, null) : searches;
 }
 
 export async function rejectContact(lead: LeadWithContext): Promise<void> {

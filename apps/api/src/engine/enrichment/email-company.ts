@@ -1,17 +1,12 @@
 import { type Company, type LeadWithContext, repositories } from "@huglead/db";
-import { mailboxHosts } from "@huglead/shared/constants";
 import type { LeadEmailAtDto } from "@huglead/shared/dtos";
-import { isOnDomain } from "@huglead/shared/utils";
+import { isMailboxHost, isOnDomain } from "@huglead/shared/utils";
 import { authorOf, leadCompanyOf, shownPersonOf } from "../lead-facts.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
 import { isNamedAfter, ownDomainOf } from "./company-identity.js";
 import { shownEmployerOf } from "./contact-clues.js";
 import { companyDomainOf } from "./lead-profile.js";
-
-function isMailbox(host: string): boolean {
-  return [...mailboxHosts].some((provider) => isOnDomain(host, provider));
-}
 
 async function storedNameOf(domain: string): Promise<string | null> {
   const [company] = await repositories.company.listByKeys({
@@ -53,7 +48,7 @@ export async function emailAtOf(
 
   const host = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
 
-  if (isMailbox(host)) {
+  if (isMailboxHost(host)) {
     return { kind: "mailbox", name: host };
   }
 

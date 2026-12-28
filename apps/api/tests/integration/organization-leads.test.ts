@@ -563,6 +563,7 @@ describe("one lead (integration)", () => {
         emailAt: null,
         foundFrom: null,
         isCompanyOnly: false,
+        site: null,
         suggestedProfileUrl: null,
       },
       contactSearch: "not_offered",

@@ -7,17 +7,15 @@ import { enqueue } from "../enqueue.js";
 import { shownCompaniesOf } from "../lead-facts.js";
 import { hasUsableKey, reportMissingKey } from "../missing-key.js";
 import { type ContactTarget, contactTargetOf } from "./contact-clues.js";
-import { contactSearchOf, paidSearchOf } from "./contact-state.js";
+import { contactSearchOf } from "./contact-state.js";
 
 export type RequestedLead = LeadWithContext & { contactRequestedAt: Date };
 
 const { requestLifetimeMs, startsPerDay } = engineConstants.contactSearch;
 
 async function startSearch(leadId: string, target: ContactTarget): Promise<boolean> {
-  const { secret } = paidSearchOf(target);
-
-  if (!hasUsableKey(secret)) {
-    await reportMissingKey(secret);
+  if (target.kind !== "person" && !hasUsableKey("TREG_TOKEN")) {
+    await reportMissingKey("TREG_TOKEN");
     return false;
   }
 

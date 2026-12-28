@@ -274,6 +274,13 @@ const LeadContactSchema = z.object({
     .nullable()
     .describe("Set for a person who was found by a search and can be taken off the lead again"),
   isCompanyOnly: z.boolean().describe("Whether a search looks for someone at the company"),
+  site: z
+    .object({ email: z.string(), url: z.url() })
+    .nullable()
+    .describe(
+      "The general inbox of the site the person shared, null while their own email is known. " +
+        "It is the site's address, not the person's",
+    ),
   suggestedProfileUrl: z
     .url()
     .nullable()

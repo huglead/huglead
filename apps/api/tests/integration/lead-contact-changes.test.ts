@@ -17,11 +17,12 @@ import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
+  answerXAccount,
   emailAnswer,
   peopleAnswer,
   personAtOrbit,
-  PHOTO,
-  ROBIN_ANSWER,
+  profilesAnswer,
+  ROBIN_ON_LINKEDIN,
   seedReadyProduct,
 } from "../helpers/lead-contacts.js";
 import { serveWriter, type WriterCall, writes } from "../helpers/lead-writer.js";
@@ -34,11 +35,11 @@ import {
   EMAIL_FINDER_URL,
   LINKEDIN_URL,
   PEOPLE_AT_COMPANY_URL,
-  PEOPLE_ENRICH_URL,
   X_URL,
 } from "../helpers/person-lookups.js";
-import { answerImage, clearPages } from "../helpers/pinned-pages.js";
+import { clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { SEARCH_URL, webResult } from "../helpers/web-answers.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -68,17 +69,9 @@ const web = sessionClient(app, mockGetSession);
 const { operation } = engineConstants.contactSearch.contact;
 const KIM_URL = "https://linkedin.com/in/kim-comet";
 const SAM_URL = "https://linkedin.com/in/sam-vega";
-const ROBIN = { ...ROBIN_ANSWER, email: null, social_urls: [LINKEDIN_URL] };
-const KIM = {
-  ...ROBIN_ANSWER,
-  email: "kim@nova.example",
-  name: { full: "Kim Comet" },
-  social_urls: [KIM_URL],
-};
-const EnrichRequestSchema = z.looseObject({
-  name: z.object({ last: z.string() }).optional(),
-  social_urls: z.array(z.string()).default([]),
-});
+const KIM_EMAIL = "kim@nova.example";
+const KIM_ON_LINKEDIN = webResult(KIM_URL, { title: "Kim Comet - Founder - Orbit | LinkedIn" });
+const SearchRequestSchema = z.object({ query: z.string() });
 
 const FinderRequestSchema = z.object({ linkedin_url: z.string() });
 
@@ -173,27 +166,20 @@ const STEPS: Record<Step, (lead: Owned) => Promise<void>> = {
   "search again": async (lead) => search(lead),
 };
 
-function isAboutKim({ name, social_urls: sent }: z.infer<typeof EnrichRequestSchema>): boolean {
-  return sent.includes(KIM_URL) || (name?.last === "Comet" && !sent.includes(LINKEDIN_URL));
-}
-
 function answerPeople(): void {
-  routeFetch(PEOPLE_ENRICH_URL, async (request) => {
-    const body = EnrichRequestSchema.parse(await request.json());
-    const person = isAboutKim(body) ? KIM : ROBIN;
-    asked.push(JSON.stringify(body));
+  answerXAccount();
+  routeFetch(SEARCH_URL, async (request) => {
+    const { query } = SearchRequestSchema.parse(await request.json());
+    asked.push(query);
 
-    return Response.json(
-      { match: { status: "candidate", score: 95, person } },
-      { headers: { "X-Credits-Used": "20" } },
-    );
+    return profilesAnswer([query.startsWith("Kim Comet") ? KIM_ON_LINKEDIN : ROBIN_ON_LINKEDIN]);
   });
   routeFetch(EMAIL_FINDER_URL, async (request) => {
     const body = FinderRequestSchema.parse(await request.json());
     asked.push(JSON.stringify(body));
 
     return body.linkedin_url === KIM_URL
-      ? emailAnswer({ email: KIM.email, first_name: "Kim", last_name: "Comet" })
+      ? emailAnswer({ email: KIM_EMAIL, first_name: "Kim", last_name: "Comet" })
       : emailAnswer({}, { verdict: "invalid" });
   });
   routeFetch(PEOPLE_AT_COMPANY_URL, async (request) => {
@@ -291,15 +277,16 @@ async function startOver(): Promise<void> {
 beforeEach(async () => {
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
+  env.SOCIALDATA_API_KEY = "socialdata-test-key";
   env.TREG_TOKEN = "treg-test-token";
   installFetchRoutes();
   clearPages();
-  answerImage(PHOTO);
   answerPeople();
   await startOver();
 });
 
 afterEach(() => {
+  env.SOCIALDATA_API_KEY = undefined;
   env.TREG_TOKEN = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -323,7 +310,7 @@ interface Expected {
 
 const TO_ROBIN = { direct: `Hi Robin -> ${LINKEDIN_URL}` };
 const TO_ROBIN_ON_X = { direct: `Hi Robin -> ${X_URL}` };
-const EMAIL_TO_KIM = { email: `Hi Kim -> ${KIM.email}` };
+const EMAIL_TO_KIM = { email: `Hi Kim -> ${KIM_EMAIL}` };
 
 const ROBIN_STAYS: Expected = {
   bought: 1,
@@ -343,7 +330,7 @@ const KIM_INSTEAD: Expected = {
 };
 const ROBIN_ON_X: Expected = {
   ...ROBIN_STAYS,
-  bought: 2,
+  bought: 3,
   from: "added_details",
   kept: TO_ROBIN_ON_X,
   messages: TO_ROBIN_ON_X,
@@ -351,14 +338,16 @@ const ROBIN_ON_X: Expected = {
 
 const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
   "added details": {
-    "90 days": ROBIN_ON_X,
-    "Not them?": { ...ROBIN_ON_X, bought: 1, from: null, search: "wrong_person" },
+    "90 days": { ...ROBIN_ON_X, bought: 4 },
+    "Not them?": { ...ROBIN_ON_X, from: null, search: "wrong_person" },
     "added by form": {
       ...KIM_INSTEAD,
+      bought: 4,
       messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
     "added by pencil": {
       ...KIM_INSTEAD,
+      bought: 4,
       kept: TO_ROBIN_ON_X,
       messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
@@ -381,15 +370,16 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
     "search again": { ...ROBIN_STAYS, bought: 2, from: "company" },
   },
   "name and company": {
-    "90 days": { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
+    "90 days": { ...ROBIN_STAYS, bought: 3, from: "name_and_company" },
     "Not them?": {
       ...ROBIN_STAYS,
+      bought: 2,
       kept: {},
       messages: { direct: "Hi Robin -> null" },
       search: "wrong_person",
     },
-    "added by form": KIM_INSTEAD,
-    "added by pencil": KIM_INSTEAD,
+    "added by form": { ...KIM_INSTEAD, bought: 3 },
+    "added by pencil": { ...KIM_INSTEAD, bought: 3 },
     reset: { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
     "search again": { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
   },
@@ -442,7 +432,7 @@ type WalkStep = Step | "Kim by name" | "Robin added again";
 
 const WALK_STEPS: Record<WalkStep, (lead: Owned) => Promise<void>> = {
   ...STEPS,
-  "Kim by name": async (lead) => search(lead, { name: KIM.name.full }),
+  "Kim by name": async (lead) => search(lead, { name: "Kim Comet" }),
   "Robin added again": async (lead) => search(lead, { linkedinUrl: LINKEDIN_URL }),
 };
 const ADDED_IN: Partial<Record<WalkStep, string>> = {

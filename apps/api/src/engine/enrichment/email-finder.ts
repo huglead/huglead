@@ -16,7 +16,7 @@ export interface FoundEmail {
 const PASSED = "valid";
 const NO_EMAIL: FoundEmail = { email: null, name: null };
 
-const { email: emailCap, emailTimeoutMs } = engineConstants.contactSearch;
+const { maxCostMicros, timeoutMs } = engineConstants.contactSearch.steps.email;
 
 const FinderAnswerSchema = z.object({
   output: z
@@ -43,12 +43,12 @@ export async function findEmail(
     {
       endpoint: "treg.people.email.find",
       item: "email",
-      maxCostUsd: emailCap.maxCostMicros / COST_MICROS_PER_USD,
+      maxCostUsd: maxCostMicros / COST_MICROS_PER_USD,
       params: { linkedin_url: decodedUrl(linkedinUrl) },
       phase: "email_finder",
       schema: FinderAnswerSchema,
       subject: profileHash(linkedinUrl),
-      timeoutMs: emailTimeoutMs,
+      timeoutMs,
     },
     asked,
     recordUsage,

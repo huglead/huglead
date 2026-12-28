@@ -14,6 +14,7 @@ import {
   emailNoteOf,
   findContactLabel,
   foundNoteOf,
+  siteNoteOf,
 } from "../../lib/lead-contact";
 import { ContactEditor } from "./ContactEditor";
 import { ContactEmail } from "./ContactEmail";
@@ -91,6 +92,7 @@ function FoundNote({ lead, note, onRemoved, organizationId }: Readonly<FoundNote
 
 export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>) {
   const { contact, contactSearch } = lead;
+  const { email, isCompanyOnly, site } = contact;
   const { keepFocus, ref } = useKeepFocus<HTMLDivElement>();
   const emailEditor = useInlineEditor(ref);
   const form = useInlineEditor(ref);
@@ -100,7 +102,7 @@ export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>
 
   useContactSearchEnd({ contactSearch, onEnded: keepFocus, organizationId });
 
-  if (contact.email === null && line === null && foundNote === null) {
+  if ([email, foundNote, line, site].every((shown) => shown === null)) {
     return null;
   }
 
@@ -133,13 +135,16 @@ export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>
         />
       ) : (
         <>
-          {contact.email === null ? null : (
+          {email === null ? null : (
             <ContactEmail
               editRef={emailEditor.triggerRef}
-              email={contact.email}
+              email={email}
               note={emailNoteOf(lead)}
-              onEdit={contact.isCompanyOnly ? null : emailEditor.open}
+              onEdit={isCompanyOnly ? null : emailEditor.open}
             />
+          )}
+          {site === null ? null : (
+            <ContactEmail email={site.email} note={siteNoteOf(site)} onEdit={null} />
           )}
           {line === null ? null : (
             <div className="flex items-center gap-2.5">

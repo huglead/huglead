@@ -4,7 +4,7 @@ import { profilesInBio } from "./enrichment/bio.js";
 import { foundContactOf, isCompanyOnly } from "./enrichment/contact-clues.js";
 import { canTypeCompany } from "./enrichment/contact-edits.js";
 import { emailAtOf } from "./enrichment/email-company.js";
-import { shownPersonOf } from "./lead-facts.js";
+import { hasOtherLinkedIn, shownPersonOf } from "./lead-facts.js";
 import { canonicalProfileUrl, profileHash, removedProfilesOf } from "./person.js";
 
 const ASKING: ReadonlySet<ContactSearchState | null> = new Set([
@@ -28,6 +28,7 @@ export const NO_CONTACT: LeadContactDto = {
   emailAt: null,
   foundFrom: null,
   isCompanyOnly: false,
+  site: null,
   suggestedProfileUrl: null,
 };
 
@@ -43,6 +44,13 @@ async function suggestedProfileOf(lead: LeadWithContext): Promise<string | null>
   const url = best?.url ?? null;
 
   return url === null || (await removedProfilesOf([url])).size > 0 ? null : url;
+}
+
+function siteOf(lead: LeadWithContext): LeadContactDto["site"] {
+  const { siteEmail: email, siteUrl: url } = lead;
+  const isHidden = hasOtherLinkedIn(lead) || shownPersonOf(lead).email !== null;
+
+  return isHidden || email === null || url === null ? null : { email, url };
 }
 
 export async function leadContactOf(
@@ -64,6 +72,7 @@ export async function leadContactOf(
     emailAt: await emailAtOf(lead, company),
     foundFrom: foundContactOf(lead)?.from ?? null,
     isCompanyOnly: isCompanyOnly(lead),
+    site: siteOf(lead),
     suggestedProfileUrl: ASKING.has(search) ? await suggestedProfileOf(lead) : null,
   };
 }

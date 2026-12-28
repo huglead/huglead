@@ -1,14 +1,13 @@
 import * as z from "zod";
 import { engineConstants } from "../constants.js";
 import { canonicalProfileUrl, isReadableLinkedIn } from "../person.js";
-import { websiteKey } from "../preview/limit-keys.js";
 import { publicCompetitorDomain } from "../profile/competitors.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { cleanUntrustedField } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { COST_MICROS_PER_USD } from "../vendors/treg.js";
 import { OptionalTextSchema, usableItems } from "../vendors/vendor-answer.js";
-import { isNamedAfter } from "./company-identity.js";
+import { isNamedAfter, siteOf } from "./company-identity.js";
 import type { CompanyTarget } from "./contact-clues.js";
 import { seatOf } from "./current-job.js";
 import { type EmployeeResult, type FoundPerson, NOTHING_FOUND } from "./people.js";
@@ -25,7 +24,7 @@ interface RankedPerson extends PersonAtCompany {
 const TITLES = ["Founder", "CEO", "Co-Founder"];
 const MAX_PEOPLE = 2;
 
-const { people: peopleCap, peopleTimeoutMs } = engineConstants.contactSearch;
+const { maxCostMicros, timeoutMs } = engineConstants.contactSearch.steps.people;
 
 const PersonSchema = z.object({
   company: OptionalTextSchema,
@@ -39,10 +38,6 @@ const PersonSchema = z.object({
 const PeopleAnswerSchema = z.object({
   output: z.object({ people: usableItems(PersonSchema).nullish() }).nullish(),
 });
-
-function siteOf(domain: string): string {
-  return websiteKey(`https://${domain}`) ?? domain;
-}
 
 function toPersonAt(
   { domain, name }: CompanyTarget,
@@ -85,12 +80,12 @@ export async function findPeopleAt(
     {
       endpoint: "treg.people.search",
       item: "people",
-      maxCostUsd: peopleCap.maxCostMicros / COST_MICROS_PER_USD,
+      maxCostUsd: maxCostMicros / COST_MICROS_PER_USD,
       params: { company_domain: target.domain, limit: MAX_PEOPLE, title: TITLES },
       phase: "people_at_company",
       schema: PeopleAnswerSchema,
       subject: target.hash,
-      timeoutMs: peopleTimeoutMs,
+      timeoutMs,
     },
     asked,
     recordUsage,

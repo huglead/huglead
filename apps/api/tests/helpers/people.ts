@@ -83,6 +83,8 @@ export function newLead(data: Partial<LeadWithContext> = {}): LeadWithContext {
     searchKey: null,
     sentChannel: null,
     sentText: null,
+    siteEmail: null,
+    siteUrl: null,
     status: "ready",
     statusChangedAt: CREATED_AT,
     topScore: 80,

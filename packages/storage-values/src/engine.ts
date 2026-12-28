@@ -192,6 +192,7 @@ export const ContactSearchesSchema = z.record(
     at: z.iso.datetime(),
     nextPersonId: z.string().optional(),
     personId: z.string().nullable(),
+    unfinishedAt: z.enum(["account", "bio", "site", "unread", "web"]).optional(),
   }),
 );
 export type ContactSearches = z.infer<typeof ContactSearchesSchema>;

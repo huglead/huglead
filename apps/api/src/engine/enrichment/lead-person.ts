@@ -24,7 +24,7 @@ import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import { companiesOf, knownCompanyOf } from "./company.js";
-import { isEmailSearch, profileCluesOf, typedCluesOf } from "./contact-clues.js";
+import { profileCluesOf, typedCluesOf } from "./contact-clues.js";
 import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
 import {
@@ -61,14 +61,14 @@ function isFresh(person: Person | null): person is Person {
     return false;
   }
 
-  const { contactCheckedAt, enrichedAt, location, profileUrl, role } = person;
+  const { contactCheckedAt, contactClues, enrichedAt, location, profileUrl, role } = person;
 
   if (currentUnpaidRun() === undefined || isRedditPerson(profileUrl)) {
     return isRecent(enrichedAt);
   }
 
   const isDescribed = !isXPerson(profileUrl) && (role !== null || location !== null);
-  const askedAt = isEmailSearch(person) ? enrichedAt : contactCheckedAt;
+  const askedAt = contactClues === null ? contactCheckedAt : enrichedAt;
 
   return isRecent(askedAt) || (isDescribed && isRecent(enrichedAt));
 }
@@ -110,7 +110,8 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   }
 
   let isFree = false;
-  const keepsCheck = person !== null && isEmailSearch(person) && isRecent(person.contactCheckedAt);
+  const keepsCheck =
+    person !== null && person.contactClues !== null && isRecent(person.contactCheckedAt);
   const recordUsage = usageRecorder({ leadId, productId });
   const found = await lookUpPerson(clues, async (usage) => {
     isFree = usage.costMicros === 0;

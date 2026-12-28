@@ -4,23 +4,23 @@ import { ErrorResponseSchema, LeadResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
-import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
+import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch, urlOf } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
-  answerContact,
   answerEmail,
-  answerNobody,
   answerNoEmail,
   answerPeopleAtOrbit,
+  answerProfiles,
+  answerXAccount,
   emailAnswer,
   peopleAnswer,
   personAtOrbit,
-  PHOTO,
-  ROBIN_ANSWER,
+  profilesAnswer,
+  ROBIN_ON_LINKEDIN,
   seedReadyProduct,
 } from "../helpers/lead-contacts.js";
 import {
@@ -34,12 +34,12 @@ import {
   LINKEDIN_URL,
   MEMBER_URL,
   PEOPLE_AT_COMPANY_URL,
-  PEOPLE_ENRICH_URL,
   REDDIT_URL,
   X_URL,
 } from "../helpers/person-lookups.js";
-import { answerImage, clearPages } from "../helpers/pinned-pages.js";
+import { clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { SEARCH_URL, webResult } from "../helpers/web-answers.js";
 
 const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -80,7 +80,7 @@ const { profileHash, removePerson } = await import("../../src/engine/person.js")
 
 const web = sessionClient(app, mockGetSession);
 const NINETY_DAYS = 3 * time.THIRTY_DAYS;
-const { contact, requestLifetimeMs, startsPerDay } = engineConstants.contactSearch;
+const { contact } = engineConstants.contactSearch;
 const FROM_LINKEDIN: LeadSeed = {
   lead: { personKey: LINKEDIN_URL, status: "ready" },
   person: { name: "Robin Orbit", profileUrl: LINKEDIN_URL },
@@ -102,13 +102,11 @@ const FROM_X: LeadSeed = {
   person: { name: "robin", profileUrl: X_URL },
   signal: { authorHandle: "robin_orbit", authorProfileUrl: X_URL, source: "x" },
 };
-const NAMED_ON_X: LeadSeed = {
+const AT_ORBIT_ON_X: LeadSeed = {
   ...FROM_X,
-  person: { name: "Robin Orbit", profileUrl: X_URL },
-  signal: { ...FROM_X.signal, authorName: "Robin Orbit" },
+  signal: { ...FROM_X.signal, authorName: "Robin Orbit", companyName: "Orbit" },
 };
 const NAME_AND_COMPANY = { company: "orbit.example", name: "Robin Orbit" };
-const TYPED_ON_X = { name: "Robin Orbit", xUrl: X_URL };
 const FROM_COMPANY: LeadSeed = {
   lead: { personKey: "company:orbit.example", status: "ready" },
   signal: {
@@ -174,11 +172,9 @@ async function seedCompanyLead() {
   return seedLead(product, FROM_COMPANY);
 }
 
-function foundRobin(person: object = {}): Response {
-  return Response.json(
-    { match: { status: "candidate", score: 95, person: { ...ROBIN_ANSWER, ...person } } },
-    { headers: { "X-Credits-Used": "20" } },
-  );
+function answerRobin(email: object = {}): Request[] {
+  answerEmail(email);
+  return answerProfiles(ROBIN_ON_LINKEDIN);
 }
 
 async function runJobs(): Promise<unknown[]> {
@@ -205,12 +201,12 @@ async function personAt(profileUrl: string): Promise<Person | null> {
 
 beforeEach(async () => {
   env.CONTEXT_DEV_API_KEY = "context-test-key";
+  env.SOCIALDATA_API_KEY = "socialdata-test-key";
   env.TREG_TOKEN = "treg-test-token";
   mockReportError.mockClear();
   mockReportMessage.mockClear();
   installFetchRoutes();
   clearPages();
-  answerImage(PHOTO);
   await resetEngine();
   await prisma.company.deleteMany();
   organization = await seedPaidOrganization();
@@ -221,6 +217,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  env.SOCIALDATA_API_KEY = undefined;
   env.TREG_TOKEN = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -233,190 +230,14 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("finding the contact details of a known person (integration)", () => {
-  it("searches once with everything that is known, for every organization, and stores no phone number", async () => {
-    const requests = answerContact();
-    const company = await prisma.company.create({
-      data: { domain: "orbit.example", name: "Orbit" },
-    });
-    const lead = await seedLead(product, {
-      ...NAMED_ON_X,
-      person: { ...NAMED_ON_X.person, company: "Orbit", companyId: company.id },
-    });
-    const elsewhere = await seedLead(strangerProduct, {
-      ...NAMED_ON_X,
-      person: undefined,
-    });
-    await prisma.lead.update({
-      where: { id: elsewhere.id },
-      data: { personId: lead.personId },
-    });
-
-    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "available" });
-    expect(requests).toEqual([]);
-    await expect(click(lead)).resolves.toMatchObject({ contactSearch: "searching" });
-    expect(sentJobs).toEqual([{ type: "lead.contact", leadId: lead.id }]);
-    await expect(runJobs()).resolves.toEqual(["acknowledged"]);
-
-    for (const known of [lead, elsewhere]) {
-      await expect(read(known)).resolves.toMatchObject({
-        contact: { email: "robin@orbit.example", foundFrom: null },
-        contactSearch: null,
-        photoUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
-        profiles: { linkedin: { url: LINKEDIN_URL }, x: { url: X_URL } },
-        role: "Operations Director",
-      });
-      await click(known);
-    }
-
-    expect(sentJobs).toEqual([]);
-    expect(requests).toHaveLength(1);
-    await expect(requests[0]?.json()).resolves.toEqual({
-      company: { domain: "orbit.example", name: "Orbit" },
-      name: { first: "Robin", last: "Orbit" },
-      social_urls: [X_URL],
-    });
-    await expect(costs()).resolves.toEqual([{ costMicros: 40_000, leadId: lead.id, units: 20 }]);
-    const stored = JSON.stringify([await prisma.person.findMany(), await prisma.lead.findMany()]);
-    expect(stored).not.toMatch(/\+351|555 0100/);
-  });
-
-  it("starts one search for a double click and one call for a job delivered twice", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
-
-    await Promise.all([click(lead), click(lead)]);
-    expect(sentJobs).toHaveLength(1);
-    const [job] = sentJobs.splice(0);
-    await deliverJobs(job === undefined ? [] : [job, job]);
-    await runJobs();
-
-    expect(requests).toHaveLength(1);
-    await expect(read(lead)).resolves.toMatchObject({ contactSearch: null });
-  });
-
-  it("buys no second answer by itself when the first one was not saved, then offers a new search", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
-    await click(lead);
-    const jobs = sentJobs.splice(0);
-
-    vi.spyOn(repositories.person, "update").mockRejectedValueOnce(new Error("D1 is down"));
-    await deliverJobs(jobs);
-    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
-
-    expect(requests).toHaveLength(1);
-    await prisma.person.updateMany({
-      data: {
-        contactCheckedAt: new Date(Date.now() - engineConstants.contactSearch.requestLifetimeMs),
-      },
-    });
-    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "available" });
-    await expect(search(lead)).resolves.toMatchObject({
-      contact: { email: "robin@orbit.example" },
-    });
-    expect(requests).toHaveLength(2);
-  });
-
-  it("shows the answer that another lead of the same person waits for, without a second call", async () => {
-    const lead = await seedLead(product, NAMED_ON_X);
-    const other = await seedLead(strangerProduct, { ...NAMED_ON_X, person: undefined });
-    await prisma.lead.update({ where: { id: other.id }, data: { personId: lead.personId } });
-    let calls = 0;
-    routeFetch(PEOPLE_ENRICH_URL, async () => {
-      calls += 1;
-      await expect(click(other)).resolves.toMatchObject({ contactSearch: "searching" });
-      return foundRobin();
-    });
-
-    await click(lead);
-    await runJobs();
-
-    expect(sentJobs).toEqual([]);
-    expect(calls).toBe(1);
-    await expect(read(other)).resolves.toMatchObject({ contact: { email: "robin@orbit.example" } });
-  });
-
-  it("waits its turn while two leads get the same added profile, then takes the first answer", async () => {
-    const [lead, other] = [
-      await seedLead(product, FROM_FORUM),
-      await seedLead(strangerProduct, { ...FROM_FORUM, person: undefined }),
-    ];
-    let calls = 0;
-    routeFetch(PEOPLE_ENRICH_URL, async () => {
-      calls += 1;
-      await click(other, TYPED_ON_X);
-      await runJobs();
-      return foundRobin();
-    });
-
-    await search(lead, TYPED_ON_X);
-
-    const [waiting] = sentJobs;
-    expect(waiting).toEqual({ type: "lead.contact", leadId: other.id });
-    expect(waiting && jobDelays.get(waiting)).toBe(10);
-    await runJobs();
-    expect(calls).toBe(1);
-    await expect(read(other)).resolves.toMatchObject({ contact: { email: "robin@orbit.example" } });
-  });
-
-  it("says that a person was found without an email for 90 days, and pays for no second search", async () => {
-    const requests = answerContact({ email: null, social_urls: [X_URL] });
-    const lead = await seedLead(product, NAMED_ON_X);
-
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: "no_email" });
-    await search(lead);
-    expect(requests).toHaveLength(1);
-
-    await prisma.person.updateMany({
-      data: { contactCheckedAt: new Date(Date.now() - NINETY_DAYS) },
-    });
-    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "available" });
-  });
-
-  it("offers a new search after a miss only once something new is known", async () => {
-    const requests = answerNobody();
-    const lead = await seedLead(product, NAMED_ON_X);
-
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: "not_found" });
-    await search(lead);
-    expect(requests).toHaveLength(1);
-
-    const company = await prisma.company.create({
-      data: { domain: "orbit.example", name: "Orbit" },
-    });
-    await prisma.person.updateMany({ data: { company: "Orbit", companyId: company.id } });
-
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: "not_found" });
-    expect(requests).toHaveLength(2);
-  });
-
-  it("keeps what is known and adds only what is missing", async () => {
-    answerContact({ location: { display: "Porto, Portugal" }, name: { full: "Robin O. Orbit" } });
-    const known = { company: "Nova", location: "Lisbon, Portugal", role: "Founder" };
-    const lead = await seedLead(product, {
-      ...NAMED_ON_X,
-      person: { ...NAMED_ON_X.person, ...known },
-    });
-
-    await search(lead);
-
-    await expect(personAt(X_URL)).resolves.toMatchObject({
-      ...known,
-      companyId: null,
-      email: "robin@orbit.example",
-      linkedinUrl: LINKEDIN_URL,
-      name: "Robin Orbit",
-    });
-  });
-
+describe("starting and ending a search (integration)", () => {
   it.each([
     { from: "LinkedIn", profileUrl: LINKEDIN_URL, seed: FROM_LINKEDIN },
-    { from: "X", profileUrl: X_URL, seed: NAMED_ON_X },
+    { from: "X", profileUrl: X_URL, seed: AT_ORBIT_ON_X },
   ])(
     "links a lead from $from to someone Huglead knows already, without a search",
     async ({ profileUrl, seed: { lead: ready, signal } }) => {
-      const requests = [answerContact(), answerEmail()];
+      const requests = [answerXAccount(), answerProfiles(), answerEmail()];
       const known = await prisma.person.create({
         data: { email: "robin@orbit.example", name: "Robin Orbit", profileUrl },
       });
@@ -431,221 +252,20 @@ describe("finding the contact details of a known person (integration)", () => {
     },
   );
 
-  it("stores the person first when nobody was stored for the lead yet", async () => {
-    const requests = answerContact();
-    const { lead: ready, signal } = NAMED_ON_X;
-    const lead = await seedLead(product, { lead: ready, signal });
+  it("says that it could not search without a queue, and can be asked again", async () => {
+    const requests = answerEmail();
+    const lead = await seedLead(product, FROM_LINKEDIN);
 
-    await expect(search(lead)).resolves.toMatchObject({
-      contact: { email: "robin@orbit.example", foundFrom: null },
-      role: "Operations Director",
-    });
-    expect(requests).toHaveLength(1);
-    await expect(personAt(X_URL)).resolves.toMatchObject({ contactMatched: true });
-  });
-
-  it("adds a name nobody knew, and keeps the known company without one in the answer", async () => {
-    answerContact({ current_role: null });
-    const lead = await seedLead(product, {
-      ...NAMED_ON_X,
-      person: { company: "Nova", profileUrl: X_URL },
-    });
-
-    await search(lead);
-
-    await expect(personAt(X_URL)).resolves.toMatchObject({
-      company: "Nova",
-      name: "Robin Orbit",
-      role: null,
-    });
-  });
-
-  it("finds an author without a profile by name and company, and says so", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, {
-      lead: { personKey: "page:orbit-story", status: "ready" },
-      signal: {
-        authorName: "Robin Orbit",
-        authorProfileUrl: null,
-        companyDomain: "orbit.example",
-        companyName: "Orbit",
-        source: "web",
-      },
-    });
-
-    await expect(search(lead)).resolves.toMatchObject({
-      contact: { email: "robin@orbit.example", foundFrom: "name_and_company" },
-      role: "Operations Director",
-    });
-    expect(requests).toHaveLength(1);
-  });
-
-  it("asks nobody when the person changes right before the search", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
-    const reserve = repositories.providerUsage.reserveOrganizationCost.bind(
-      repositories.providerUsage,
-    );
-    vi.spyOn(repositories.providerUsage, "reserveOrganizationCost").mockImplementationOnce(
-      async (reservation) => {
-        await prisma.person.updateMany({ data: { contactCheckedAt: new Date() } });
-        return reserve(reservation);
-      },
-    );
-
-    await search(lead);
-
-    expect(requests).toEqual([]);
-    await expect(costs()).resolves.toMatchObject([{ costMicros: 0 }]);
-  });
-
-  it.each([
-    { body: {}, failure: "a refusal", seed: NAMED_ON_X, status: httpStatus.TOO_MANY_REQUESTS },
-    {
-      body: NAME_AND_COMPANY,
-      failure: "an empty balance",
-      seed: FROM_FORUM,
-      status: httpStatus.PAYMENT_REQUIRED,
-    },
-  ])("offers another try after $failure, which cost nothing", async ({ body, seed, status }) => {
-    answerFetch(
-      PEOPLE_ENRICH_URL,
-      () => new Response(null, { status, headers: { "X-Credits-Used": "0" } }),
-    );
-    const lead = await seedLead(product, seed);
-
-    await expect(search(lead, body)).resolves.toMatchObject({ contactSearch: "failed" });
-
-    const requests = answerContact();
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: null });
-    expect(requests).toHaveLength(1);
-  });
-
-  it.each([
-    { body: {}, seed: NAMED_ON_X, whose: "a known person" },
-    { body: NAME_AND_COMPANY, seed: FROM_FORUM, whose: "an added name" },
-  ])(
-    "repeats a search for $whose that may have been charged only when it is asked to",
-    async ({ body, seed }) => {
-      let calls = 0;
-      routeFetch(PEOPLE_ENRICH_URL, async () => {
-        calls += 1;
-        throw new Error("socket hang up");
-      });
-      const lead = await seedLead(product, seed);
-
-      await click(lead, body);
-      const jobs = sentJobs.splice(0);
-      await deliverJobs([...jobs, ...jobs]);
-      await runJobs();
-
-      expect(calls).toBe(1);
-      expect(sentJobs).toEqual([]);
-      await expect(read(lead)).resolves.toMatchObject({ contactSearch: "failed" });
-      expect(JSON.stringify(mockReportError.mock.calls)).not.toContain("robin");
-
-      const requests = answerContact();
-      await expect(search(lead)).resolves.toMatchObject({
-        contact: { email: "robin@orbit.example" },
-      });
-      expect(requests).toHaveLength(1);
-      const paid = (await costs()).map(({ costMicros }) => costMicros);
-      expect(paid.toSorted()).toEqual([40_000, contact.maxCostMicros]);
-    },
-  );
-
-  it("never buys an answer again that was charged and can't be read", async () => {
-    const requests = answerFetch(PEOPLE_ENRICH_URL, () =>
-      Response.json({ match: { status: "candidate" } }, { headers: { "X-Credits-Used": "20" } }),
-    );
-    const lead = await seedLead(product, NAMED_ON_X);
-
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: "not_found" });
-    await search(lead);
-
-    expect(requests).toHaveLength(1);
-    await expect(costs()).resolves.toMatchObject([{ costMicros: 40_000 }]);
-  });
-
-  it("says that it could not search without a key or a queue, and can be asked again", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
-    env.CONTEXT_DEV_API_KEY = undefined;
-    await expect(click(lead)).resolves.toMatchObject({ contactSearch: "failed" });
-
-    env.CONTEXT_DEV_API_KEY = "context-test-key";
-    await click(lead);
-    env.CONTEXT_DEV_API_KEY = undefined;
-    await runJobs();
-    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "failed" });
-
-    env.CONTEXT_DEV_API_KEY = "context-test-key";
     failNextSend(new Error("queue unavailable"));
     await expect(click(lead)).resolves.toMatchObject({ contactSearch: "failed" });
-    expect(sentJobs).toEqual([]);
-    expect(requests).toEqual([]);
+    expect([requests, sentJobs]).toEqual([[], []]);
 
     await expect(search(lead)).resolves.toMatchObject({ contactSearch: null });
-  });
-
-  it("starts at most five searches a day for one lead", async () => {
-    const requests = answerFetch(
-      PEOPLE_ENRICH_URL,
-      () =>
-        new Response(null, {
-          status: httpStatus.TOO_MANY_REQUESTS,
-          headers: { "X-Credits-Used": "0" },
-        }),
-    );
-    const lead = await seedLead(product, NAMED_ON_X);
-
-    for (let clicks = 0; clicks <= startsPerDay; clicks += 1) {
-      await expect(search(lead)).resolves.toMatchObject({ contactSearch: "failed" });
-    }
-
-    expect(requests).toHaveLength(startsPerDay);
-  });
-
-  it("stops at the monthly limit of the organization", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
-    const spent = {
-      costMicros: contact.monthlyMaxMicros - contact.maxCostMicros + 1,
-      operation: contact.operation,
-      productId: product.id,
-      provider: "context_dev" as const,
-      units: 1,
-    };
-    await prisma.providerUsage.create({ data: spent });
-
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: "limit_reached" });
-    expect(requests).toEqual([]);
-
-    await prisma.providerUsage.deleteMany();
-    await click(lead);
-    await prisma.providerUsage.create({ data: spent });
-    await runJobs();
-    expect(requests).toEqual([]);
-    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "limit_reached" });
-  });
-
-  it("can be started again when a search never came back", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
-    await click(lead);
-    sentJobs.length = 0;
-    await prisma.lead.update({
-      where: { id: lead.id },
-      data: { contactRequestedAt: new Date(Date.now() - requestLifetimeMs) },
-    });
-
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: null });
-    expect(requests).toHaveLength(1);
   });
 
   it("gives up when another search of the same person never ends", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
+    const requests = answerEmail();
+    const lead = await seedLead(product, FROM_LINKEDIN);
     await click(lead);
     vi.mocked(claims.claimOnce).mockImplementationOnce(async () => {
       await prisma.lead.updateMany({ data: { contactRequestedAt: new Date(0) } });
@@ -667,8 +287,8 @@ describe("finding the contact details of a known person (integration)", () => {
     },
     { change: "deleted", run: async () => prisma.lead.deleteMany() },
   ])("asks nobody when the lead is $change right before the search", async ({ run }) => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
+    const requests = answerEmail();
+    const lead = await seedLead(product, FROM_LINKEDIN);
     await click(lead);
     vi.mocked(claims.claimOnce).mockImplementationOnce(async () => {
       await run();
@@ -684,8 +304,8 @@ describe("finding the contact details of a known person (integration)", () => {
   });
 
   it("asks nobody about a lead that was put aside meanwhile", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, NAMED_ON_X);
+    const requests = answerEmail();
+    const lead = await seedLead(product, FROM_LINKEDIN);
     await click(lead);
     await prisma.lead.update({ where: { id: lead.id }, data: { status: "rejected" } });
     await runJobs();
@@ -728,7 +348,7 @@ describe("a lead from Reddit (integration)", () => {
   it.each([{}, { linkedinUrl: LINKEDIN_URL }, { company: "Orbit", name: "Robin Orbit" }])(
     "refuses a search with %j, and saves, queues and asks nothing",
     async (body) => {
-      const requests = answerContact();
+      const requests = answerProfiles();
       const lead = await seedLead(product, FROM_REDDIT);
 
       await expectRefused(
@@ -764,7 +384,7 @@ describe("a lead from Reddit (integration)", () => {
   });
 
   it("ends a search that was queued before without a request, and never says that it searches", async () => {
-    const requests = answerContact();
+    const requests = answerProfiles();
     const lead = await seedLead(product, {
       ...FROM_REDDIT,
       lead: {
@@ -804,7 +424,7 @@ describe("finding who is behind an unknown author (integration)", () => {
   it.each([{}, { name: "Robin" }, { company: "Orbit" }, { email: "r@orbit.example" }])(
     "refuses a search with only %j, and saves nothing",
     async (body) => {
-      const requests = answerContact();
+      const requests = answerProfiles();
       const lead = await seedLead(product, FROM_FORUM);
       await expect(read(lead)).resolves.toMatchObject({ contactSearch: "needs_details" });
 
@@ -821,7 +441,7 @@ describe("finding who is behind an unknown author (integration)", () => {
   );
 
   it("shows the person of an added name and company to that organization alone, until they are taken off", async () => {
-    const requests = answerContact();
+    const requests = answerRobin();
     const lead = await seedLead(product, FROM_FORUM);
     const elsewhere = await seedLead(strangerProduct, { ...FROM_FORUM, person: undefined });
     await prisma.lead.update({ where: { id: elsewhere.id }, data: { personId: lead.personId } });
@@ -829,21 +449,13 @@ describe("finding who is behind an unknown author (integration)", () => {
 
     await expect(search(lead, NAME_AND_COMPANY)).resolves.toMatchObject({
       name: "Robin Orbit",
-      company: "Orbit",
       contact: { email: "robin@orbit.example", foundFrom: "added_details" },
       contactSearch: null,
-      location: "Lisbon, Portugal",
-      photoUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
-      profiles: {
-        linkedin: { url: LINKEDIN_URL },
-        x: { url: X_URL },
-      },
-      role: "Operations Director",
+      profiles: { linkedin: { url: LINKEDIN_URL }, x: null },
     });
     expect(requests).toHaveLength(1);
-    await expect(requests[0]?.json()).resolves.toEqual({
-      company: { domain: "orbit.example" },
-      name: { first: "Robin", last: "Orbit" },
+    await expect(requests[0]?.json()).resolves.toMatchObject({
+      query: "Robin Orbit orbit.example",
     });
     await expect(read(elsewhere)).resolves.toEqual(before);
     await expect(personAt(FORUM_URL)).resolves.toEqual(account);
@@ -851,19 +463,18 @@ describe("finding who is behind an unknown author (integration)", () => {
     await expect(takeOff(lead)).resolves.toMatchObject({
       contact: { edited: NAME_AND_COMPANY, email: null, foundFrom: null },
       contactSearch: "wrong_person",
-      photoUrl: null,
       profiles: { linkedin: null, x: null },
     });
   });
 
   it("never puts someone back whom the reader took off, until their own profile is added", async () => {
-    const requests = answerContact();
+    const requests = answerRobin();
     const lead = await seedLead(product, FROM_FORUM);
     const details = { company: "orbit.example", name: "Robin Orbit" };
-    await search(lead, { ...details, xUrl: X_URL });
+    await search(lead, details);
 
     const taken = {
-      contact: { edited: { ...details, xUrl: null }, email: null, foundFrom: null },
+      contact: { edited: details, email: null, foundFrom: null },
       contactSearch: "wrong_person",
       profiles: { linkedin: null, x: null },
     };
@@ -885,7 +496,7 @@ describe("finding who is behind an unknown author (integration)", () => {
   });
 
   it("brings the person back for free when their details are typed again after another name", async () => {
-    const requests = answerContact();
+    const requests = answerRobin();
     const lead = await seedLead(product, FROM_FORUM);
     const found = {
       contact: { email: "robin@orbit.example", foundFrom: "added_details" },
@@ -903,7 +514,7 @@ describe("finding who is behind an unknown author (integration)", () => {
   });
 
   it("does not buy the same answer again when the details that gave a wrong person return", async () => {
-    const requests = answerContact();
+    const requests = answerRobin();
     const lead = await seedLead(product, FROM_FORUM);
     const details = { company: "orbit.example", name: "Robin Orbit" };
     await search(lead, details);
@@ -912,37 +523,6 @@ describe("finding who is behind an unknown author (integration)", () => {
 
     await expect(edit(lead, details)).resolves.toMatchObject({
       contact: { foundFrom: null },
-      contactSearch: "wrong_person",
-    });
-    await search(lead);
-    expect(requests).toHaveLength(1);
-  });
-
-  it("pays for nobody whom Huglead knows and the reader took off", async () => {
-    const requests = answerContact();
-    const lead = await seedLead(product, FROM_X);
-    await search(lead, { company: "orbit.example", name: "Robin Orbit" });
-    await expect(takeOff(lead)).resolves.toMatchObject({
-      contactSearch: "wrong_person",
-      profiles: { x: { url: X_URL } },
-    });
-
-    await expect(search(lead, { company: "Orbit" })).resolves.toMatchObject({
-      contact: { foundFrom: null },
-      contactSearch: "wrong_person",
-    });
-    expect(requests).toHaveLength(1);
-  });
-
-  it("keeps somebody off of whose job nothing is known", async () => {
-    const requests = answerContact({ current_role: null, social_urls: [X_URL] });
-    const lead = await seedLead(product, FROM_FORUM);
-    await expect(search(lead, NAME_AND_COMPANY)).resolves.toMatchObject({
-      contact: { foundFrom: "added_details" },
-    });
-
-    await expect(takeOff(lead)).resolves.toMatchObject({
-      contact: { edited: NAME_AND_COMPANY, foundFrom: null },
       contactSearch: "wrong_person",
     });
     await search(lead);
@@ -984,61 +564,30 @@ describe("finding who is behind an unknown author (integration)", () => {
   ])(
     "keeps the person found for a lead from $from off the shared one, also once nothing typed is left",
     async ({ seed, url }) => {
-      answerContact({ email: null, social_urls: [LINKEDIN_URL] });
+      answerXAccount();
+      answerRobin();
       const lead = await seedLead(product, seed);
-      await search(lead, { company: "orbit.example", name: "Robin Orbit" });
-      await expect(edit(lead, { company: null, name: null })).resolves.toMatchObject({
-        contact: { foundFrom: "name_and_company" },
-        contactSearch: "available",
-      });
       const shared = await personAt(url);
 
-      const requests = answerEmail();
-      await expect(search(lead)).resolves.toMatchObject({
+      await search(lead, NAME_AND_COMPANY);
+      await expect(edit(lead, { company: null, name: null })).resolves.toMatchObject({
         contact: { email: "robin@orbit.example", foundFrom: "name_and_company" },
       });
 
-      expect(requests).toHaveLength(1);
       await expect(personAt(url)).resolves.toEqual(shared);
       await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject({ email: "robin@orbit.example" });
     },
   );
 
-  it.each([
-    { answered: [X_URL], person: "who has only an X account", stored: X_URL },
-    { answered: [], person: "without a profile", stored: null },
-  ])(
-    "does not store somebody $person under a LinkedIn address that was only typed",
-    async ({ answered, stored }) => {
-      answerContact({ social_urls: answered });
-      const lead = await seedLead(product, FROM_FORUM);
-
-      await search(lead, {
-        company: "orbit.example",
-        linkedinUrl: MEMBER_URL,
-        name: "Robin Orbit",
-      });
-
-      await expect(personAt(MEMBER_URL)).resolves.toBeNull();
-      expect((await storedLead(lead.id)).contactPerson?.profileUrl ?? null).toBe(stored);
-    },
-  );
-
-  it("stores somebody without a profile under the address that led to them", async () => {
-    answerContact({ social_urls: [] });
-    const lead = await seedLead(product, FROM_FORUM);
-
-    await expect(search(lead, { ...TYPED_ON_X, linkedinUrl: MEMBER_URL })).resolves.toMatchObject({
-      contact: { email: "robin@orbit.example", foundFrom: "added_details" },
-    });
-    await expect(personAt(MEMBER_URL)).resolves.not.toBeNull();
-  });
-
   it("stores nothing that was typed on a shared person or company", async () => {
-    answerContact({ current_role: null, social_urls: [LINKEDIN_URL] });
+    const title = "Robin Orbit - Founder - Orbit Secret Labs | LinkedIn";
+    answerProfiles(webResult(LINKEDIN_URL, { title }));
+    answerEmail();
     const lead = await seedLead(product, FROM_FORUM);
 
-    await search(lead, { company: "Orbit Secret Labs", name: "Robin Q. Orbit" });
+    await expect(
+      search(lead, { company: "Orbit Secret Labs", name: "Robin Q. Orbit" }),
+    ).resolves.toMatchObject({ contact: { foundFrom: "added_details" } });
     await edit(lead, {
       email: "private@orbit.example",
       position: "Secret position",
@@ -1065,14 +614,13 @@ describe("finding who is behind an unknown author (integration)", () => {
   });
 
   it("keeps the found person, and pays once, when another detail fits them", async () => {
-    const requests = answerContact({ email: null, social_urls: [X_URL] });
+    const requests = answerRobin({ email: null });
     const lead = await seedLead(product, FROM_FORUM);
     await search(lead, NAME_AND_COMPANY);
 
     await expect(search(lead, { name: "Robin Q. Orbit" })).resolves.toMatchObject({
       contact: { foundFrom: "added_details" },
       contactSearch: "no_email",
-      role: "Operations Director",
     });
     expect(requests).toHaveLength(1);
   });
@@ -1108,7 +656,7 @@ describe("finding who is behind an unknown author (integration)", () => {
   });
 
   it("takes a person off whose details no longer allow a search", async () => {
-    answerContact();
+    answerRobin();
     const lead = await seedLead(product, FROM_FORUM);
     await search(lead, { company: "orbit.example", name: "Robin Orbit" });
     await expect(edit(lead, { company: null })).resolves.toMatchObject({
@@ -1119,28 +667,6 @@ describe("finding who is behind an unknown author (integration)", () => {
       contact: { edited: { name: "Robin Orbit" }, foundFrom: null },
       contactSearch: "needs_details",
     });
-  });
-
-  it.each([
-    {
-      other: "a namesake elsewhere",
-      person: { current_role: { title: "Chef", organization: { name: "Nova" } } },
-      score: 89,
-    },
-    { other: "another name", person: { name: { full: "Kim Comet" } }, score: 99 },
-    { other: "a weak match", person: {}, score: 79 },
-    { other: "nobody with a profile", person: { social_urls: [] }, score: 95 },
-  ])("attaches nobody when the answer is $other", async ({ person, score }) => {
-    answerContact(person, score);
-    const lead = await seedLead(product, FROM_FORUM);
-
-    await expect(
-      search(lead, { company: "orbit.example", name: "Robin Orbit" }),
-    ).resolves.toMatchObject({
-      contact: { edited: { company: "orbit.example", name: "Robin Orbit" }, foundFrom: null },
-      contactSearch: "not_found",
-    });
-    await expect(prisma.person.count()).resolves.toBe(1);
   });
 
   it("does not attach someone when the details changed while the vendor answered", async () => {
@@ -1157,33 +683,26 @@ describe("finding who is behind an unknown author (integration)", () => {
   });
 
   it.each([
-    { answer: "finds them again", isAnswered: true },
+    { answer: "finds their email", isAnswered: true },
     { answer: "gets no answer", isAnswered: false },
   ])("keeps a person off who is taken off while another search $answer", async ({ isAnswered }) => {
-    answerContact({ email: null, social_urls: [X_URL] });
+    const searches = answerRobin({ email: null });
     const lead = await seedLead(product, FROM_FORUM);
-    await search(lead, { company: "orbit.example", name: "Robin Orbit" });
+    await search(lead, NAME_AND_COMPANY);
     await ageContactSearches();
-    let searches = 0;
-    routeFetch(PEOPLE_ENRICH_URL, async () => {
-      searches += 1;
+    routeFetch(EMAIL_FINDER_URL, async () => {
       await takeOff(lead);
-      return isAnswered ? foundRobin({ social_urls: [X_URL] }) : Response.error();
+      return isAnswered ? emailAnswer() : Response.error();
     });
 
-    for (let clicks = 0; clicks < 2; clicks += 1) {
-      await expect(search(lead)).resolves.toMatchObject({
-        contact: { email: null, foundFrom: null },
-        contactSearch: "wrong_person",
-        name: "Robin Orbit",
-      });
-    }
-
-    expect(searches).toBe(1);
+    const taken = { contact: { email: null, foundFrom: null }, name: "Robin Orbit" };
+    await expect(search(lead)).resolves.toMatchObject({ ...taken, contactSearch: "available" });
+    await expect(search(lead)).resolves.toMatchObject({ ...taken, contactSearch: "wrong_person" });
+    expect(searches).toHaveLength(2);
   });
 
   it.each([
-    { answer: foundRobin, body: NAME_AND_COMPANY, seed: FROM_FORUM, who: "a person" },
+    { answer: profilesAnswer, body: NAME_AND_COMPANY, seed: FROM_FORUM, who: "a person" },
     {
       answer: () => Response.error(),
       body: NAME_AND_COMPANY,
@@ -1199,7 +718,7 @@ describe("finding who is behind an unknown author (integration)", () => {
   ])("ends quietly when it finds $who for a lead that is gone", async ({ answer, body, seed }) => {
     const lead = await seedLead(product, seed);
 
-    for (const url of [PEOPLE_ENRICH_URL, PEOPLE_AT_COMPANY_URL]) {
+    for (const url of [SEARCH_URL, PEOPLE_AT_COMPANY_URL]) {
       routeFetch(url, async () => {
         await prisma.lead.delete({ where: { id: lead.id } });
         return answer();
@@ -1608,6 +1127,25 @@ describe("finding someone at a company (integration)", () => {
   });
 
   it.each([
+    { answered: "Orbit", company: "Orbit", role: "Founder & CEO" },
+    { answered: null, company: "Orbit", role: null },
+    { answered: "Orbit", company: "Nova", role: null },
+  ])(
+    "adds the role $role for somebody known at $company who is found at $answered",
+    async ({ answered, company, role }) => {
+      await prisma.person.create({
+        data: { company, name: "Robin Orbit", profileUrl: LINKEDIN_URL },
+      });
+      answerPeopleAtOrbit(personAtOrbit({ company: answered }));
+      answerNoEmail();
+
+      await search(await seedCompanyLead());
+
+      await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject({ company, role });
+    },
+  );
+
+  it.each([
     { known: "read long ago", dates: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } },
     { known: "stored long ago", dates: { createdAt: new Date(Date.now() - NINETY_DAYS) } },
   ])("takes the new job of somebody who was $known, and keeps their email", async ({ dates }) => {
@@ -1847,9 +1385,9 @@ describe("finding someone at a company (integration)", () => {
     expect((await storedLead(lead.id)).contactSearches).toEqual({});
   });
 
-  it("is offered only with a token, and while both requests fit the month", async () => {
+  it("is offered only with a token, and while a whole search fits the month", async () => {
     const spent = {
-      costMicros: contact.monthlyMaxMicros - 12_000,
+      costMicros: contact.monthlyMaxMicros - contact.maxCostMicros,
       operation: contact.operation,
       productId: product.id,
       provider: "treg" as const,
@@ -1874,7 +1412,7 @@ describe("finding someone at a company (integration)", () => {
 
 describe("people who asked to be removed (integration)", () => {
   it("accepts no removed profile", async () => {
-    const requests = answerContact();
+    const requests = answerProfiles();
     const lead = await seedLead(product, FROM_FORUM);
     await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
     await repositories.removedPerson.add(profileHash(X_URL));
@@ -1888,54 +1426,6 @@ describe("people who asked to be removed (integration)", () => {
     }
 
     expect(requests).toEqual([]);
-  });
-
-  it.each([{}, { linkedinUrl: MEMBER_URL }])(
-    "stores nobody whose other profile, named only in the answer, was removed: %o",
-    async (profile) => {
-      answerContact({ social_urls: [X_URL] });
-      await repositories.removedPerson.add(profileHash(X_URL));
-      const lead = await seedLead(product, FROM_FORUM);
-      const details = { company: "Orbit", name: "Robin Orbit", ...profile };
-
-      await expect(search(lead, details)).resolves.toMatchObject({
-        contact: { foundFrom: null },
-        contactSearch: "not_found",
-      });
-      await expect(prisma.person.count()).resolves.toBe(1);
-    },
-  );
-
-  it.each([
-    { body: TYPED_ON_X, seed: FROM_FORUM, whose: "the added" },
-    { body: {}, seed: NAMED_ON_X, whose: "the lead's own" },
-  ])(
-    "deletes the lead when the vendor says that $whose profile belongs to them",
-    async ({ body, seed }) => {
-      answerContact();
-      await repositories.removedPerson.add(profileHash(LINKEDIN_URL));
-      const lead = await seedLead(product, seed);
-
-      await click(lead, body);
-      await runJobs();
-
-      expect((await call("GET", lead, "")).status).toBe(httpStatus.NOT_FOUND);
-      await expect(personAt(X_URL)).resolves.toBeNull();
-    },
-  );
-
-  it("deletes a person removed while the vendor answers, with the lead that points to them", async () => {
-    const lead = await seedLead(product, FROM_FORUM);
-    routeFetch(PEOPLE_ENRICH_URL, async () => {
-      await removePerson(X_URL);
-      return foundRobin();
-    });
-
-    await click(lead, TYPED_ON_X);
-    await runJobs();
-
-    expect((await call("GET", lead, "")).status).toBe(httpStatus.NOT_FOUND);
-    await expect(personAt(X_URL)).resolves.toBeNull();
   });
 
   it.each([

@@ -1,0 +1,220 @@
+import { type Person, repositories } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
+import { engineConstants } from "../constants.js";
+import { statedEmployer } from "../grading/headline-jobs.js";
+import { hasUsableKey, reportMissingKey } from "../missing-key.js";
+import { personNameOf } from "../person-name.js";
+import { deleteIfRemoved, profileHash, removedProfilesOf, removePerson } from "../person.js";
+import { readXAccount, type XAccount } from "../vendors/socialdata.js";
+import { resolvedBio, shortLinkResolver, siteInBio } from "./bio.js";
+import { knownCompanyOf } from "./company.js";
+import { askOnce, markStep, readableAnswer } from "./contact-ask.js";
+import { isAddressOf, type PersonTarget, typedCluesOf } from "./contact-clues.js";
+import type { RequestedLead } from "./contact-request.js";
+import { unfinishedSearchOf } from "./contact-state.js";
+import { answerWith } from "./contact-store.js";
+import {
+  generalInboxIn,
+  isTheirSite,
+  linkedInIn,
+  personalEmailIn,
+  type SiteOwner,
+} from "./own-site.js";
+import { NO_DETAILS } from "./people.js";
+import { fullNameIn } from "./proof.js";
+import { readSite } from "./site-reader.js";
+
+export type OwnSiteStep = "bio" | "site";
+
+interface AccountRead {
+  account: XAccount | null;
+  reached: OwnSiteStep;
+}
+
+interface StoredAccount {
+  isOwn: boolean;
+  person: Person | null;
+}
+
+interface DescribedOwner {
+  owner: SiteOwner;
+  site: string | null;
+}
+
+interface SiteFindings {
+  email: string | null;
+  inbox: string | null;
+  linkedinUrl: string | null;
+  siteUrl: string | null;
+}
+
+const NOTHING_ON_SITE: SiteFindings = {
+  email: null,
+  inbox: null,
+  linkedinUrl: null,
+  siteUrl: null,
+};
+
+export function handleOf(profileUrl: string): string {
+  return profileUrl.slice(profileUrl.lastIndexOf("/") + 1);
+}
+
+async function storedAccountOf(
+  { person }: RequestedLead,
+  profileUrl: string,
+): Promise<StoredAccount> {
+  return person !== null && isAddressOf(person, profileUrl)
+    ? { isOwn: true, person }
+    : { isOwn: false, person: await repositories.person.findByProfileUrl(profileUrl) };
+}
+
+async function readAccount(
+  lead: RequestedLead,
+  target: PersonTarget,
+  handle: string,
+): Promise<AccountRead | null> {
+  if (unfinishedSearchOf(lead, target)?.unfinishedAt === "account") {
+    return { account: null, reached: "site" };
+  }
+
+  if (!hasUsableKey("SOCIALDATA_API_KEY")) {
+    await reportMissingKey("SOCIALDATA_API_KEY");
+    return { account: null, reached: "bio" };
+  }
+
+  const { timeoutMs } = engineConstants.contactSearch.steps.account;
+  const mark = markStep(lead, target.hash, "account");
+  const asked = await askOnce(lead, "account", mark, async (recordUsage) =>
+    readableAnswer(async () => readXAccount(handle, timeoutMs, recordUsage), {
+      leadId: lead.id,
+      phase: "x_account",
+    }),
+  );
+
+  return asked === null ? null : { account: asked.answer, reached: "site" };
+}
+
+// Only the account's own words count here: what a user typed must never decide what a shared person gets.
+async function describedOwnerOf(
+  lead: RequestedLead,
+  { isOwn, person }: StoredAccount,
+  { account, profileUrl }: { account: XAccount | null; profileUrl: string },
+): Promise<DescribedOwner> {
+  const topSignal = isOwn ? lead.topSignal : null;
+  const resolve = shortLinkResolver(time.FIVE_SECONDS);
+  const [bio, website] = await Promise.all([
+    resolvedBio(account?.bio ?? person?.headline ?? topSignal?.authorHeadline, resolve),
+    resolvedBio(account?.website, resolve),
+  ]);
+  const names = [account?.name, person?.name, topSignal?.authorName].map(personNameOf);
+  const name =
+    names.find((known) => fullNameIn(known) !== null) ??
+    names.find(({ first }) => first !== null) ??
+    personNameOf(null);
+  const companies = [statedEmployer(bio), isOwn ? knownCompanyOf(lead).name : null];
+
+  return {
+    owner: {
+      bio,
+      companies: companies.filter((company) => company !== null),
+      handle: handleOf(profileUrl),
+      name,
+      profileUrl,
+    },
+    site: siteInBio(website) ?? siteInBio(bio),
+  };
+}
+
+async function findingsOn(
+  { owner, site: domain }: DescribedOwner,
+  { contactRejected }: RequestedLead,
+): Promise<SiteFindings> {
+  const fullName = fullNameIn(owner.name);
+  const site = domain === null ? null : await readSite(domain, fullName === null ? [] : [fullName]);
+
+  if (domain === null || site === null || !isTheirSite(domain, site, owner)) {
+    return NOTHING_ON_SITE;
+  }
+
+  return {
+    email: personalEmailIn(site, owner),
+    inbox: generalInboxIn(site),
+    linkedinUrl: linkedInIn(site, owner, (url) => contactRejected.includes(profileHash(url))),
+    siteUrl: `https://${domain}/`,
+  };
+}
+
+async function storeName(person: Person | null, name: string | null): Promise<void> {
+  if (person !== null && name !== null && fullNameIn(personNameOf(person.name)) === null) {
+    await repositories.person.update(person.id, { name });
+  }
+}
+
+async function storeProof(person: Person, { email, linkedinUrl }: SiteFindings): Promise<Person> {
+  const facts = { email: person.email ?? email, linkedinUrl: linkedinUrl ?? person.linkedinUrl };
+  await repositories.person.update(person.id, facts);
+
+  return { ...person, ...facts };
+}
+
+export async function searchOwnSite(
+  lead: RequestedLead,
+  target: PersonTarget,
+  profileUrl: string,
+): Promise<OwnSiteStep | null> {
+  const read = await readAccount(lead, target, handleOf(profileUrl));
+
+  if (read === null) {
+    return null;
+  }
+
+  const { account, reached } = read;
+  const stored = await storedAccountOf(lead, profileUrl);
+  const described = await describedOwnerOf(lead, stored, { account, profileUrl });
+  const findings = await findingsOn(described, lead);
+  const { email, inbox, linkedinUrl, siteUrl } = findings;
+  const name = fullNameIn(described.owner.name);
+
+  if (linkedinUrl !== null && (await removedProfilesOf([linkedinUrl])).size > 0) {
+    await removePerson(profileUrl);
+    return null;
+  }
+
+  const { contactRequestedAt, id } = lead;
+  const site =
+    siteUrl === null
+      ? { siteEmail: lead.siteEmail, siteUrl: lead.siteUrl }
+      : { siteEmail: inbox, siteUrl };
+  const isUnchanged = await repositories.lead.updateIfContactUnchanged(
+    { ...typedCluesOf(lead), contactRequestedAt, id },
+    site,
+  );
+
+  if (!isUnchanged) {
+    return null;
+  }
+
+  // The answers took a while, and somebody else may have stored more about this person.
+  const known =
+    stored.person === null ? null : await repositories.person.findById(stored.person.id);
+  await storeName(known, name);
+
+  if (email === null && linkedinUrl === null) {
+    return reached;
+  }
+
+  const person =
+    known ??
+    (await repositories.person.createIfMissing(profileUrl, {
+      ...NO_DETAILS,
+      enrichedAt: null,
+      name,
+      xUrl: profileUrl,
+    }));
+  const found = await storeProof(person, findings);
+  const isShown =
+    stored.isOwn || (await answerWith(lead, { address: null, hash: target.hash }, found));
+  const isRemoved = await deleteIfRemoved(profileUrl);
+
+  return isShown && !isRemoved ? reached : null;
+}

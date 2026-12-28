@@ -20,10 +20,9 @@ import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
 import {
-  answerContact,
   answerEmail,
-  answerNobody,
-  PHOTO,
+  answerProfiles,
+  ROBIN_ON_LINKEDIN,
   seedReadyProduct,
 } from "../helpers/lead-contacts.js";
 import { serveWriter, type WriterCall, writes } from "../helpers/lead-writer.js";
@@ -33,7 +32,7 @@ import {
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
 import { LINKEDIN_URL, REDDIT_URL, X_URL } from "../helpers/person-lookups.js";
-import { answerImage, clearPages } from "../helpers/pinned-pages.js";
+import { clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
@@ -166,7 +165,6 @@ beforeEach(async () => {
   env.TREG_TOKEN = "treg-test-token";
   installFetchRoutes();
   clearPages();
-  answerImage(PHOTO);
   await resetEngine();
   await prisma.company.deleteMany();
   organization = await seedPaidOrganization();
@@ -391,7 +389,8 @@ describe("details that contradict the person who was found (integration)", () =>
   });
 
   it("keeps that person when only the shown name, position, email or X profile is corrected", async () => {
-    answerContact();
+    answerProfiles(ROBIN_ON_LINKEDIN);
+    answerEmail();
     const lead = await seedLead(product, FROM_FORUM);
     await find(lead, { company: "orbit.example", name: "Robin Orbit" });
 
@@ -861,16 +860,13 @@ describe("details that change while the first messages are written (integration)
 });
 
 it("searches with a company typed as a website, and remembers that nobody was found", async () => {
-  const requests = answerNobody();
+  const requests = answerProfiles();
   const lead = await seedLead(product, FROM_FORUM);
 
   await expect(
     find(lead, { company: "https://www.quill.example/about", name: "Robin Quill" }),
   ).resolves.toMatchObject({ contactSearch: "not_found" });
-  await expect(requests[0]?.json()).resolves.toEqual({
-    company: { domain: "quill.example" },
-    name: { first: "Robin", last: "Quill" },
-  });
+  await expect(requests[0]?.json()).resolves.toMatchObject({ query: "Robin Quill quill.example" });
   await expect(edit(lead, { position: "Owner" })).resolves.toMatchObject({
     contactSearch: "not_found",
   });
