@@ -16,7 +16,7 @@ import {
   statusError,
 } from "./vendor-request.js";
 
-interface TokenPrice {
+export interface TokenPrice {
   completion: number;
   prompt: number;
 }
@@ -71,7 +71,9 @@ export interface StructuredCompletionRequest<T> {
   messages: ReadonlyArray<{ role: "system" | "user"; content: string }>;
   maxTokens: number;
   maxTokensWhenCutOff?: number;
+  maxPrice?: TokenPrice;
   reasoningEffort?: ReasoningEffort;
+  reservedCostMicros?: number;
   temperature?: number;
   sendsMaxPrice?: boolean;
   timeoutMs?: number;
@@ -117,11 +119,12 @@ async function askModel<T>(
   request: StructuredCompletionRequest<T>,
   recordUsage: RecordUsage,
 ): Promise<T> {
-  const { messages, model, name, operation, schema, temperature } = request;
+  const { messages, model, name, operation, reservedCostMicros = 0, schema, temperature } = request;
   const call = { provider: "openrouter", operation } as const;
   const isUnpaid = currentUnpaidRun() !== undefined;
   const maxPrice =
-    isUnpaid || request.sendsMaxPrice === true ? MAX_MICROS_PER_TOKEN[model] : undefined;
+    request.maxPrice ??
+    (isUnpaid || request.sendsMaxPrice === true ? MAX_MICROS_PER_TOKEN[model] : undefined);
   const { maxTokens, reasoningEffort } = limitsOf(request);
   const body = {
     model,
@@ -146,21 +149,22 @@ async function askModel<T>(
     timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   });
   const billed = UsageBodySchema.safeParse(answer.body);
+  const { cost, total_tokens: units } = billed.data?.usage ?? { cost: null, total_tokens: 0 };
+  const { reservation } = answer;
+  const { error: errorCode } = ErrorBodySchema.parse(answer.body);
+  const isAnswered = answer.ok && errorCode === undefined;
 
-  if (billed.success) {
-    const { cost, total_tokens: units } = billed.data.usage;
-    const { reservation } = answer;
-
-    if (cost !== null || reservation === undefined) {
-      const costMicros = Math.round((cost ?? 0) * COST_MICROS_PER_CREDIT);
-      await recordUsage({ ...call, units, costMicros, reservation });
-    }
-  } else if (answer.reservation !== undefined && isRejected(answer.status)) {
-    await recordUsage({ ...call, units: 0, costMicros: 0, reservation: answer.reservation });
+  if (cost !== null) {
+    const costMicros = Math.round(cost * COST_MICROS_PER_CREDIT);
+    await recordUsage({ ...call, units, costMicros, reservation });
+  } else if (reservation === undefined && isAnswered) {
+    await recordUsage({ ...call, units, costMicros: reservedCostMicros });
+  } else if (reservation !== undefined && !billed.success && isRejected(answer.status)) {
+    await recordUsage({ ...call, units, costMicros: 0, reservation });
   }
 
   if (!answer.ok) {
-    throw statusError(call, answer, { code: ErrorBodySchema.parse(answer.body).error });
+    throw statusError(call, answer, { code: errorCode });
   }
 
   const completion = completionSchema(schema).safeParse(answer.body);

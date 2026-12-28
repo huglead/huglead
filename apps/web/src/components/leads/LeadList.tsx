@@ -8,6 +8,7 @@ import {
 } from "@huglead/shared/dtos";
 import { cn, Tabs, TabsList, TabsPanel, TabsTab, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
+import { useReachedLeadLimit } from "../../hooks/useLeadUsage";
 import { leadStatusLabels } from "../../lib/lead-labels";
 import {
   countFoundLeads,
@@ -84,7 +85,8 @@ export function LeadList({
   view,
 }: Readonly<LeadListProps>) {
   const { activity, matching, setupIssue } = list;
-  const isSetupDelayed = setupIssue === "delayed";
+  const leadLimit = useReachedLeadLimit(organizationId);
+  const isSetupDelayed = leadLimit === null && setupIssue === "delayed";
   const status = shownLeadStatus(view);
   const shownTab = status ?? (view.statuses.length === 0 ? ALL : SEVERAL);
   const tabs = leadStatusTabs(list, view);
@@ -93,6 +95,7 @@ export function LeadList({
     <LeadsEmptyState
       activity={activity}
       framed={!hasTabs}
+      leadLimit={leadLimit}
       onShowAll={onShowAll}
       organizationSlug={organizationSlug}
       setupIssue={setupIssue}

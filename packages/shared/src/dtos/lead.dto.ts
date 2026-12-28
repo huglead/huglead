@@ -95,22 +95,31 @@ export const LeadPreviewResponseSchema = z.object({
 
 export type LeadPreviewResponse = z.infer<typeof LeadPreviewResponseSchema>;
 
-const LeadPreviewStartSchema = z.discriminatedUnion("status", [
+const SearchStartSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started") }),
   z.object({
     status: z.literal("refused"),
-    reason: z.enum(["limit_reached", "not_allowed", "not_ready"]),
+    reason: z.enum(["lead_limit_reached", "limit_reached", "not_allowed", "not_ready"]),
   }),
 ]);
 
-export type LeadPreviewStartDto = z.infer<typeof LeadPreviewStartSchema>;
+export type LeadPreviewStartDto = z.infer<typeof SearchStartSchema>;
 
 export const LeadPreviewStartResponseSchema = z.object({
   success: z.literal(true),
-  data: LeadPreviewStartSchema,
+  data: SearchStartSchema,
 });
 
 export type LeadPreviewStartResponse = z.infer<typeof LeadPreviewStartResponseSchema>;
+
+export type BetaStartDto = z.infer<typeof SearchStartSchema>;
+
+export const BetaStartResponseSchema = z.object({
+  success: z.literal(true),
+  data: SearchStartSchema,
+});
+
+export type BetaStartResponse = z.infer<typeof BetaStartResponseSchema>;
 
 export const LeadSortSchema = z.enum(["score", "found", "contact", "company", "signal", "status"]);
 
@@ -152,6 +161,33 @@ export const LeadCountResponseSchema = z.object({
 });
 
 export type LeadCountResponse = z.infer<typeof LeadCountResponseSchema>;
+
+const LicenseProblemSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("expired"), expiresOn: z.iso.date() }),
+  z.object({ status: z.literal("invalid"), expiresOn: z.null() }),
+]);
+
+export type LicenseProblemDto = z.infer<typeof LicenseProblemSchema>;
+
+const LeadUsageSchema = z.object({
+  found: z
+    .int()
+    .nonnegative()
+    .describe("The leads of the account, more than the limit when a license key once lifted it"),
+  license: LicenseProblemSchema.nullable().describe(
+    "Why the key in LICENSE_KEY does not lift the limit, null when it does or there is none",
+  ),
+  limit: z.int().positive().nullable().describe("Null when no limit applies"),
+});
+
+export type LeadUsageDto = z.infer<typeof LeadUsageSchema>;
+
+export const LeadUsageResponseSchema = z.object({
+  success: z.literal(true),
+  data: LeadUsageSchema,
+});
+
+export type LeadUsageResponse = z.infer<typeof LeadUsageResponseSchema>;
 
 const LeadSignalSchema = z.object({
   id: z.uuid(),
@@ -229,6 +265,7 @@ export type CompanyLookupState = z.infer<typeof CompanyLookupStateSchema>;
 
 const ContactSearchStateSchema = z.enum([
   "available",
+  "not_offered",
   "needs_details",
   "searching",
   "not_found",
@@ -239,6 +276,18 @@ const ContactSearchStateSchema = z.enum([
 ]);
 
 export type ContactSearchState = z.infer<typeof ContactSearchStateSchema>;
+
+const LeadEmailAtSchema = z.object({
+  kind: z
+    .enum(["company", "other_company", "unconfirmed", "mailbox"])
+    .describe(
+      "`company` for the company the lead shows, `other_company` for another one, `unconfirmed` " +
+        "while the lead's company or its website is unknown, `mailbox` for a private address",
+    ),
+  name: z.string().describe("The company's name, or the domain where Huglead knows no name"),
+});
+
+export type LeadEmailAtDto = z.infer<typeof LeadEmailAtSchema>;
 
 const LeadContactSchema = z.object({
   canTypeCompany: z.boolean().describe("False where Huglead knows the company itself"),
@@ -253,11 +302,25 @@ const LeadContactSchema = z.object({
     })
     .describe("What the organization typed, null where Huglead's own finding is shown"),
   email: z.string().nullable(),
+  emailAt: LeadEmailAtSchema.nullable().describe(
+    "Whose address the email is, null without one and for an email that somebody typed",
+  ),
   foundFrom: z
-    .enum(["added_details", "company", "name_and_company"])
+    .enum(["added_details", "company", "name_and_company", "own_site"])
     .nullable()
-    .describe("Set for a person who was found by a search and can be taken off the lead again"),
+    .describe("Set for a person whom Huglead found and who can be taken off the lead again"),
+  foundThrough: z
+    .string()
+    .nullable()
+    .describe("With `own_site`: the site or product that the person calls their own"),
   isCompanyOnly: z.boolean().describe("Whether a search looks for someone at the company"),
+  site: z
+    .object({ email: z.string(), url: z.url() })
+    .nullable()
+    .describe(
+      "The general inbox of the site the person shared, null while their own email is known. " +
+        "It is the site's address, not the person's",
+    ),
   suggestedProfileUrl: z
     .url()
     .nullable()

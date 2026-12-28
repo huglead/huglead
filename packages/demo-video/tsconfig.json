@@ -1,0 +1,18 @@
+{
+  "extends": "@huglead/typescript-config/react.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "incremental": false,
+    "lib": ["ES2023", "ES2024.Promise", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "paths": {
+      "#registry": ["./src/videos/registry.ts"],
+      "@web/*": ["../../apps/web/src/*"]
+    },
+    "types": ["node", "next/image-types/global"]
+  },
+  "include": ["scripts/**/*", "src/**/*", "tests/**/*", "*.ts"]
+}

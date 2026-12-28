@@ -5,6 +5,7 @@ import { useMemo, useRef, type ReactNode } from "react";
 import { useOverlayDialog } from "../../hooks/useOverlayDialog";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
+import { BetaPopup } from "../beta/BetaPopup";
 import { UnsavedChangesGuard } from "../UnsavedChangesGuard";
 import { AppFrameContext, type AppFrame } from "./AppFrameContext";
 import { AppSidebar } from "./AppSidebar";
@@ -51,6 +52,7 @@ export function AppShell({ children, updateCards }: Readonly<AppShellProps>) {
 
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+      <BetaPopup organizationId={activeOrganization.id} />
       <UnsavedChangesGuard />
     </AppFrameContext>
   );

@@ -38,6 +38,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(git rev-parse --show-toplevel)
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 main=$(dirname "$common")
+# shellcheck source=scripts/port-offset.sh
+. "$here/port-offset.sh"
+if is_external_checkout "$(resolve_physical_path "$root")" "$(resolve_physical_path "$main")"; then
+  fail "$root is outside the main checkout, so its dev container can't read $main/$ENV_DIR/terraform.tfvars: run this from $main or a worktree under it"
+fi
 cd "$root" || fail "cd $root"
 
 tfvars="$main/$ENV_DIR/terraform.tfvars"

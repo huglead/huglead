@@ -1,6 +1,13 @@
-import { isSetUp, type Product, type ProductUpdate, repositories } from "@huglead/db";
-import { limits, type OnboardingStep } from "@huglead/shared/constants";
+import {
+  isSetUp,
+  type OrganizationAccessProjection,
+  type Product,
+  type ProductUpdate,
+  repositories,
+} from "@huglead/db";
+import { launchStage, limits, type OnboardingStep } from "@huglead/shared/constants";
 import { enqueue } from "../engine/enqueue.js";
+import { isAtLeadLimit, limitedLeadUsageOf } from "../engine/lead-limit.js";
 import type { EngineMessage } from "../engine/messages.js";
 import {
   budgetDayStart,
@@ -27,6 +34,7 @@ import {
   releasePlaces,
   tookPlaceAfter,
 } from "../lib/claim-places.js";
+import { organizationNeedsOnboarding } from "./organization-plan.service.js";
 import { isOrganizationOwner } from "./organization.service.js";
 
 export interface OnboardingStarter {
@@ -45,7 +53,7 @@ export interface AnalysisStart extends PreviewStart {
   website: string;
 }
 
-type StartRefusal = "limit_reached" | "not_allowed" | "not_ready";
+type StartRefusal = "lead_limit_reached" | "limit_reached" | "not_allowed" | "not_ready";
 
 export type StartOutcome<Started> =
   (Started & { status: "started" }) | { reason: StartRefusal; status: "refused" };
@@ -55,6 +63,12 @@ export type CustomerOutcome = StartOutcome<{ product: Product }>;
 export type AnalysisOutcome = CustomerOutcome | { reason: WebsiteRefusal; status: "refused" };
 
 export type PreviewOutcome = StartOutcome<{ previewEndsAt: Date }>;
+
+export type BetaOutcome = StartOutcome<unknown>;
+
+export interface PreviewServiceDeps {
+  resumePaidWork: (organizationId: string) => Promise<void>;
+}
 
 type PlaceName = keyof typeof previewConstants.places;
 
@@ -94,17 +108,25 @@ function personLimits(name: PlaceName, { email, user }: PersonKeys): PlaceLimit[
   return [placeLimit(name, user), placeLimit(name, email)];
 }
 
-async function mayStart({ organizationId, user }: PreviewStart): Promise<boolean> {
+async function accessOfOwner({
+  organizationId,
+  user,
+}: PreviewStart): Promise<OrganizationAccessProjection | null> {
   const membership = await repositories.organization.findMembershipAccess(organizationId, user.id);
   const role = membership?.organization.members[0]?.role;
+  const isOwner = role !== undefined && isOrganizationOwner(role);
 
-  return (
-    user.emailVerified &&
-    membership !== null &&
-    membership.access.subscription === null &&
-    role !== undefined &&
-    isOrganizationOwner(role)
-  );
+  return membership !== null && isOwner && user.emailVerified ? membership.access : null;
+}
+
+async function startRefusal(
+  access: OrganizationAccessProjection | null,
+): Promise<StartRefusal | null> {
+  if (access === null || !organizationNeedsOnboarding(access)) {
+    return "not_allowed";
+  }
+
+  return isAtLeadLimit(await limitedLeadUsageOf(access.id)) ? "lead_limit_reached" : null;
 }
 
 function openPreviewOf(product: Product | null): PreviewOutcome | null {
@@ -152,6 +174,35 @@ function isBuilding(product: Product): boolean {
   return product.status === "building" && !isBuildStalled(product);
 }
 
+function isReadyToSearch(
+  product: Product | null,
+  confirmed: PreviewStart["confirmed"],
+): product is Product {
+  const isDescribed = product !== null && (product.offer !== "" || product.description !== null);
+  return isDescribed && !isBuilding(product) && !changedSince(confirmed, product);
+}
+
+async function openBeta(organizationId: string): Promise<BetaOutcome> {
+  const isOpened = await repositories.organization.startBeta(organizationId, new Date());
+  return isOpened ? { status: "started" } : refused("not_allowed");
+}
+
+async function betaOpenedMeanwhile(
+  organizationId: string,
+  userLimit: PlaceLimit,
+): Promise<BetaOutcome | null> {
+  const organization = await repositories.organization.findById(organizationId);
+
+  if (organization !== null && organization.betaStartedAt !== null) {
+    return { status: "started" };
+  }
+
+  const openSince = new Date(Date.now() - previewConstants.betaStartMs);
+  const isOpening = await tookPlaceAfter(userLimit, organizationId, openSince);
+
+  return isOpening ? refused("not_ready") : null;
+}
+
 function messageOf(job: StartedJob, { id: productId, updatedAt }: Product): EngineMessage {
   const startedAt = updatedAt.toISOString();
 
@@ -192,11 +243,15 @@ async function startJob(
 }
 
 export class PreviewService {
+  public constructor(private readonly deps: PreviewServiceDeps) {}
+
   public async startAnalysis(input: AnalysisStart): Promise<AnalysisOutcome> {
     const { confirmed, description, ipAddress, organizationId, step, website } = input;
 
-    if (!(await mayStart(input))) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(await accessOfOwner(input));
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const checked = await publicWebsite(website, description !== undefined);
@@ -257,8 +312,10 @@ export class PreviewService {
   public async startCustomer(input: PreviewStart): Promise<CustomerOutcome> {
     const { confirmed, ipAddress, organizationId } = input;
 
-    if (!(await mayStart(input))) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(await accessOfOwner(input));
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const product = await repositories.product.findByOrganizationId(organizationId);
@@ -298,8 +355,10 @@ export class PreviewService {
   public async startPreview(input: PreviewStart): Promise<PreviewOutcome> {
     const { confirmed, ipAddress, organizationId, user } = input;
 
-    if (!(await mayStart(input))) {
-      return refused("not_allowed");
+    const refusal = await startRefusal(await accessOfOwner(input));
+
+    if (refusal !== null) {
+      return refused(refusal);
     }
 
     const product = await repositories.product.findByOrganizationId(organizationId);
@@ -309,9 +368,7 @@ export class PreviewService {
       return open;
     }
 
-    const isDescribed = product !== null && (product.offer !== "" || product.description !== null);
-
-    if (!isDescribed || isBuilding(product) || changedSince(confirmed, product)) {
+    if (!isReadyToSearch(product, confirmed)) {
       return refused("not_ready");
     }
 
@@ -350,6 +407,53 @@ export class PreviewService {
         );
       });
     }
+
+    return outcome;
+  }
+
+  public async startBeta(input: PreviewStart): Promise<BetaOutcome> {
+    const { confirmed, ipAddress, organizationId, user } = input;
+    const access = launchStage === "beta" ? await accessOfOwner(input) : null;
+
+    if (access !== null && access.betaStartedAt !== null) {
+      return { status: "started" };
+    }
+
+    const refusal = await startRefusal(access);
+
+    if (refusal !== null) {
+      return refused(refusal);
+    }
+
+    const product = await repositories.product.findByOrganizationId(organizationId);
+
+    if (!isReadyToSearch(product, confirmed)) {
+      return refused("not_ready");
+    }
+
+    const keys = personKeys(user);
+    const website = product.url === null ? null : websiteKey(product.url);
+    const places = await claimPlaces(
+      [
+        ...personLimits("betaStartsPerPerson", keys),
+        ...(website === null ? [] : [placeLimit("betaStartsPerWebsite", website)]),
+        placeLimit("betaStartsPerIpAddress", networkKey(ipAddress)),
+      ],
+      { id: organizationId, reuseAfterMs: previewConstants.betaStartMs },
+    );
+    const outcome =
+      places === null
+        ? refused("limit_reached")
+        : await this.startOrRelease(places, () => openBeta(organizationId));
+
+    if (outcome.status !== "started") {
+      const userLimit = placeLimit("betaStartsPerPerson", keys.user);
+      return (await betaOpenedMeanwhile(organizationId, userLimit)) ?? outcome;
+    }
+
+    await reportFailure("beta_start", () => this.deps.resumePaidWork(organizationId), {
+      organizationId,
+    });
 
     return outcome;
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { launchStage } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { redirect } from "next/navigation";
 import { lazy, Suspense, useCallback, useRef } from "react";
@@ -7,6 +8,7 @@ import { useOnboardingFlow } from "../../hooks/useOnboardingFlow";
 import { useOnboardingStart, type OnboardingStart } from "../../hooks/useOnboardingStart";
 import { useOrganizationPlanActivationPending } from "../../hooks/useOrganizationPlanActivationPending";
 import { landingRoute } from "../../lib/landing-route";
+import { BetaPopup } from "../beta/BetaPopup";
 import { LivingRangeBackdrop } from "../living-range/LivingRangeBackdrop";
 import { OnboardingErrorStep } from "./OnboardingErrorStep";
 import { OnboardingSetupSkeleton } from "./OnboardingSetupSkeleton";
@@ -22,6 +24,11 @@ const OnboardingSetup = lazy(() =>
   import("./OnboardingSetup").then((module) => ({ default: module.OnboardingSetup })),
 );
 
+const LOAD_ERROR =
+  launchStage === "beta"
+    ? "Check your connection and try again."
+    : "Nothing has been charged. Check your connection and try again.";
+
 interface OnboardingCheckoutProps {
   onRetryLoad: () => void;
   organization: OrganizationDto;
@@ -36,22 +43,26 @@ function OnboardingCheckout({
   start,
 }: Readonly<OnboardingCheckoutProps>) {
   const { isPending: activationPending } = useOrganizationPlanActivationPending(organization.id);
-  const finishingActivation = activationPending && organization.accessState === "normal";
+  const finishingActivation =
+    launchStage === "paid" && activationPending && organization.accessState === "normal";
 
   if (!organization.onboardingRequired && !finishingActivation) {
     redirect(landingRoute(organization, returnPath));
   }
 
   return (
-    <Suspense fallback={<OnboardingSetupSkeleton />}>
-      <OnboardingSetup
-        key={organization.id}
-        onRetryLoad={onRetryLoad}
-        organization={organization}
-        returnPath={returnPath}
-        start={start}
-      />
-    </Suspense>
+    <>
+      <Suspense fallback={<OnboardingSetupSkeleton />}>
+        <OnboardingSetup
+          key={organization.id}
+          onRetryLoad={onRetryLoad}
+          organization={organization}
+          returnPath={returnPath}
+          start={start}
+        />
+      </Suspense>
+      <BetaPopup organizationId={organization.id} />
+    </>
   );
 }
 
@@ -69,7 +80,7 @@ function OnboardingContent({ onRetryLoad }: Readonly<OnboardingContentProps>) {
     case "failed":
       return (
         <OnboardingErrorStep
-          description="Nothing has been charged. Check your connection and try again."
+          description={LOAD_ERROR}
           heading="We couldn't prepare your account"
           onRetry={() => {
             onRetryLoad();
@@ -79,9 +90,12 @@ function OnboardingContent({ onRetryLoad }: Readonly<OnboardingContentProps>) {
       );
     case "new":
       return (
-        <Suspense fallback={<OnboardingSetupSkeleton />}>
-          <OnboardingNewOrganization current={flow.current} start={start} />
-        </Suspense>
+        <>
+          <Suspense fallback={<OnboardingSetupSkeleton />}>
+            <OnboardingNewOrganization current={flow.current} start={start} />
+          </Suspense>
+          <BetaPopup organizationId={flow.current.id} />
+        </>
       );
     case "pending":
       return <OnboardingSetupSkeleton />;

@@ -9,6 +9,8 @@ import {
   TagIcon,
   UsersIcon,
 } from "@heroicons/react/24/outline";
+import { launchStage } from "@huglead/shared/constants";
+import type { ProductDto } from "@huglead/shared/dtos";
 import { hasPreview } from "../../lib/onboarding-steps";
 import { targetingFields } from "../../lib/targeting-draft";
 import { targetingSummary } from "../../lib/targeting-summary";
@@ -29,6 +31,15 @@ import { TargetTitlesField } from "./targeting/TargetTitlesField";
 
 interface OnboardingReviewStepProps extends OnboardingTargetingStepProps {
   isStarting: boolean;
+  problem: string | null;
+}
+
+function submitLabelOf(product: ProductDto | null): string {
+  if (launchStage === "beta") {
+    return "Find my leads";
+  }
+
+  return hasPreview(product) ? "Confirm and continue" : "Confirm and preview leads";
 }
 
 export function OnboardingReviewStep({
@@ -46,7 +57,7 @@ export function OnboardingReviewStep({
       heading="Check who we'll look for"
       pendingLabel={isStarting ? "Starting\u2026" : null}
       step="review"
-      submitLabel={hasPreview(product) ? "Confirm and continue" : "Confirm and preview leads"}
+      submitLabel={submitLabelOf(product)}
     >
       <ul className="-mx-2.5 -my-1.5 flex flex-col divide-y divide-border">
         <ReviewRow

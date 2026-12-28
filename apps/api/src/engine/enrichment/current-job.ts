@@ -23,12 +23,39 @@ interface CurrentJobs<T extends CurrentJob> {
   others: readonly T[];
 }
 
+export type Seat = "ceo" | "founder" | "other" | "side";
+
 const SIDE_SEAT =
   /\b(?:advis[eo]rs?|advisory|ambassadors?|board|investors?(?!\s+relations)|mentors?|non[\s-]?executive|trustees?|volunteers?)\b/i;
-const MAIN_WORK = /\b(?:ceo|cfo|chief|(?:co)?founders?|coo|cto|owners?|partners?|president)\b/i;
+const MAIN_WORK = /\b(?:ceo|cfo|chief|(?:co)?founder|coo|cto|owners?|partners?|president)\b/i;
+const FOUNDER = /\b(?:co)?founder\b/i;
+const CEO = /\b(?:ceo|chief executive)\b/i;
 
-function isSideSeat({ title }: CurrentJob): boolean {
-  return title !== null && SIDE_SEAT.test(title) && !MAIN_WORK.test(title);
+const LEADER =
+  "(?:(?:co[\\s-]?)?founders?|c[efot]os?|chief\\s(?:executive|(?:\\w+\\s){1,2}officers?)|owners?|partners?|presidents?)";
+const LEADERS = `${LEADER}(?:\\s?(?:&|/|\\+|\\band\\b)\\s?${LEADER})*`;
+
+const ROLE_NOT_HELD = new RegExp(
+  [
+    `\\b(?:for|of|to)\\s(?:(?!and\\b)\\w[\\w'’-]*\\s){0,3}${LEADERS}\\b`,
+    `\\b(?:ex|former(?:ly)?|past|previous(?:ly)?)[\\s-]${LEADERS}\\b`,
+    `\\b${LEADERS}(?:['’]s?)?\\s(?:(?:executive|personal)\\s)?(?:assistant|associate|office)\\b`,
+  ].join("|"),
+  "gi",
+);
+
+export function seatOf(title: string | null): Seat {
+  const held = (title ?? "").replace(ROLE_NOT_HELD, " ");
+
+  if (FOUNDER.test(held)) {
+    return "founder";
+  }
+
+  if (CEO.test(held)) {
+    return "ceo";
+  }
+
+  return SIDE_SEAT.test(held) && !MAIN_WORK.test(held) ? "side" : "other";
 }
 
 export function isJobAt(
@@ -61,7 +88,7 @@ export function currentJobOf<T extends CurrentJob>(
 ): T | null {
   const jobs = main === null ? others : [main, ...others];
   const known = preferred(jobs, (job) => isJobAt(job, employer));
-  const real = preferred(known, (job) => !isSideSeat(job));
+  const real = preferred(known, ({ title }) => seatOf(title) !== "side");
   const [latest = null] = real.toSorted(
     (left, right) => monthsOf(right.startedAt) - monthsOf(left.startedAt),
   );

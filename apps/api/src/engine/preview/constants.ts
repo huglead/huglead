@@ -7,6 +7,7 @@ export const previewConstants = {
   setupTimeoutMs: 25 * time.ONE_SECOND,
   budgetDayMs: time.ONE_DAY,
   windowMs: leadPreview.WINDOW_MS,
+  betaStartMs: time.ONE_MINUTE,
   countedSince: new Date(0),
   unansweredSetupMs: time.ONE_DAY,
   searchMs: leadPreview.SEARCH_MS,
@@ -31,6 +32,9 @@ export const previewConstants = {
   places: {
     analysesPerIpAddress: { count: 10, lifetimeMs: time.ONE_DAY },
     analysesPerPerson: { count: 3, lifetimeMs: time.ONE_DAY },
+    betaStartsPerIpAddress: { count: 5, lifetimeMs: time.ONE_DAY },
+    betaStartsPerPerson: { count: 3, lifetimeMs: time.ONE_YEAR },
+    betaStartsPerWebsite: { count: 2, lifetimeMs: time.THIRTY_DAYS },
     customersPerIpAddress: { count: 15, lifetimeMs: time.ONE_DAY },
     customersPerPerson: { count: 5, lifetimeMs: time.ONE_DAY },
     previewsPerIpAddress: { count: 5, lifetimeMs: time.ONE_DAY },

@@ -1,4 +1,4 @@
-import { httpStatus, routes } from "@huglead/shared/constants";
+import { httpStatus, launchStage, routes } from "@huglead/shared/constants";
 import {
   OrganizationInviteResponseSchema,
   OrganizationListResponseSchema,
@@ -230,8 +230,8 @@ test.describe("Accepting an invite (existing account)", () => {
       .getByRole("link", { name: "Account" });
 
     try {
-      await test.step("open pricing, whose header shows Account", async () => {
-        await page.goto(routes.pricing);
+      await test.step("open the changelog, whose header shows Account", async () => {
+        await page.goto(routes.changelog);
         await expect(headerAccount).toBeVisible();
       });
 
@@ -275,9 +275,9 @@ test.describe("Accepting an invite (existing account)", () => {
         await expect(page.getByText(invitee.email, { exact: true })).toBeVisible();
       });
 
-      await test.step("open pricing again, whose header no longer shows Account", async () => {
+      await test.step("open the changelog again, whose header no longer shows Account", async () => {
         await page.route("**/api/auth/get-session*", (route) => route.abort());
-        await page.goto(routes.pricing);
+        await page.goto(routes.changelog);
         await expect(headerAccount).toHaveCount(0);
       });
     } finally {
@@ -301,10 +301,10 @@ test.describe("Accepting an invite (existing account)", () => {
         await accept.click();
         await expect(
           page.getByText(
-            "This organization has no active subscription. Ask its owner to renew it.",
-            {
-              exact: true,
-            },
+            launchStage === "beta"
+              ? "The owner hasn't finished setting up this organization. Ask them to finish, then accept the invite."
+              : "This organization has no active subscription. Ask its owner to renew it.",
+            { exact: true },
           ),
         ).toBeVisible();
         await expect(page, "the invitee stays on the invite").toHaveURL(

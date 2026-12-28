@@ -23,7 +23,7 @@ export { LinkedInLogo } from "./components/LinkedInLogo.js";
 export { Logo } from "./components/Logo.js";
 export type { LogoProps } from "./components/Logo.js";
 export { Peaks } from "./components/Peaks.js";
-export type { PeaksProps } from "./components/Peaks.js";
+export type { PeaksProps, PeaksVariant } from "./components/Peaks.js";
 export { RedditLogo } from "./components/RedditLogo.js";
 export { SidebarIcon } from "./components/SidebarIcon.js";
 export type { SidebarIconProps } from "./components/SidebarIcon.js";

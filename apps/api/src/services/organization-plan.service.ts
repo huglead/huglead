@@ -1,29 +1,47 @@
 import type { OrganizationAccessProjection, OrganizationSubscription, Prisma } from "@huglead/db";
 import { repositories } from "@huglead/db";
-import { accessibleSubscriptionStatuses, errors, httpStatus } from "@huglead/shared/constants";
+import {
+  accessibleSubscriptionStatuses,
+  errors,
+  httpStatus,
+  launchStage,
+} from "@huglead/shared/constants";
 import type { OrganizationAccessStateDto, OrganizationPlanViewInput } from "@huglead/shared/dtos";
 import { HTTPException } from "hono/http-exception";
 
-export interface OnboardingOrganizationState {
-  subscription: object | null;
-}
-
-export function organizationNeedsOnboarding(organization: OnboardingOrganizationState): boolean {
-  return organization.subscription === null;
+export interface OrganizationAccessFacts {
+  betaStartedAt: Date | null;
+  subscription: Pick<OrganizationSubscription, "status"> | null;
 }
 
 const ACCESSIBLE_SUBSCRIPTION_STATUSES: ReadonlySet<OrganizationSubscription["status"]> = new Set<
   OrganizationSubscription["status"]
 >(accessibleSubscriptionStatuses);
 
-type SubscriptionStatusProjection = Pick<OrganizationSubscription, "status">;
+function toAccessState({
+  betaStartedAt,
+  subscription,
+}: OrganizationAccessFacts): OrganizationAccessStateDto {
+  const hasStartedBeta = launchStage === "beta" && betaStartedAt !== null;
+  const isSubscribed =
+    subscription !== null && ACCESSIBLE_SUBSCRIPTION_STATUSES.has(subscription.status);
 
-function toAccessState(
-  subscription: SubscriptionStatusProjection | null,
-): OrganizationAccessStateDto {
-  return subscription !== null && ACCESSIBLE_SUBSCRIPTION_STATUSES.has(subscription.status)
-    ? "normal"
-    : "restricted";
+  return hasStartedBeta || isSubscribed ? "normal" : "restricted";
+}
+
+export function organizationNeedsOnboarding(organization: OrganizationAccessFacts): boolean {
+  return launchStage === "beta"
+    ? toAccessState(organization) === "restricted"
+    : organization.subscription === null;
+}
+
+async function findAccessFacts(organizationId: string, tx?: Prisma.TransactionClient) {
+  const [organization, subscription] = await Promise.all([
+    repositories.organization.findById(organizationId, tx),
+    repositories.organizationSubscription.findByOrganizationId(organizationId, tx),
+  ]);
+
+  return { betaStartedAt: organization?.betaStartedAt ?? null, subscription };
 }
 
 export class OrganizationAccessRestrictedError extends HTTPException {
@@ -33,18 +51,16 @@ export class OrganizationAccessRestrictedError extends HTTPException {
 }
 
 export class OrganizationPlanService {
-  public resolveAccessState(
-    access: Pick<OrganizationAccessProjection, "subscription">,
-  ): OrganizationAccessStateDto {
-    return toAccessState(access.subscription);
+  public resolveAccessState(access: OrganizationAccessFacts): OrganizationAccessStateDto {
+    return toAccessState(access);
   }
 
   public async getPlanView(organizationId: string): Promise<OrganizationPlanViewInput> {
-    const subscription =
-      await repositories.organizationSubscription.findByOrganizationId(organizationId);
+    const access = await findAccessFacts(organizationId);
+    const { subscription } = access;
 
     return {
-      accessState: toAccessState(subscription),
+      accessState: toAccessState(access),
       status: subscription?.status ?? null,
       currentPeriodStart: subscription?.currentPeriodStart ?? null,
       currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
@@ -56,14 +72,13 @@ export class OrganizationPlanService {
     organizationId: string,
     tx?: Prisma.TransactionClient,
   ): Promise<void> {
-    const subscription = await repositories.organizationSubscription.findByOrganizationId(
-      organizationId,
-      tx,
-    );
-
-    if (toAccessState(subscription) === "restricted") {
+    if (toAccessState(await findAccessFacts(organizationId, tx)) === "restricted") {
       throw new OrganizationAccessRestrictedError(organizationId);
     }
+  }
+
+  public async needsOnboarding(organizationId: string): Promise<boolean> {
+    return organizationNeedsOnboarding(await findAccessFacts(organizationId));
   }
 
   public assertAccessible(

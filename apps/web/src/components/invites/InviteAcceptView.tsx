@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
-import { httpStatus, routes } from "@huglead/shared/constants";
+import { httpStatus, launchStage, routes } from "@huglead/shared/constants";
 import type { OrganizationInvitePreviewDto } from "@huglead/shared/dtos";
 import { withReturnPath } from "@huglead/shared/utils";
 import { Button, Text } from "@huglead/ui";
@@ -28,7 +28,9 @@ interface InviteAcceptViewProps {
 
 const ACCEPT_ERROR_MESSAGES: Readonly<Record<number, string>> = {
   [httpStatus.PAYMENT_REQUIRED]:
-    "This organization has no active subscription. Ask its owner to renew it.",
+    launchStage === "beta"
+      ? "The owner hasn't finished setting up this organization. Ask them to finish, then accept the invite."
+      : "This organization has no active subscription. Ask its owner to renew it.",
   [httpStatus.FORBIDDEN]: "Log in with the invited email address to accept this invite.",
   [httpStatus.CONFLICT]: "This invite has already been accepted.",
   [httpStatus.GONE]: "This invite has expired. Ask for a new one.",

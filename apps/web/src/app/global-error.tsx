@@ -16,12 +16,14 @@ import "./globals.css";
 
 const HEADING = "Something went wrong";
 
+const SYSTEM_THEME_PATHS: readonly string[] = [routes.home, routes.homeOld];
+
 interface GlobalErrorProps {
   error: Error & { digest?: string };
 }
 
 export default function GlobalError({ error }: Readonly<GlobalErrorProps>) {
-  const followsSystem = usePathname() === routes.home;
+  const followsSystem = SYSTEM_THEME_PATHS.includes(usePathname());
 
   useThemeSync();
 

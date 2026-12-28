@@ -8,7 +8,7 @@ interface CappedCall extends Omit<OrganizationCostReservation, "capMicros" | "no
   monthlyMaxMicros: number;
 }
 
-interface MonthlyCap {
+export interface MonthlyCap {
   maxCostMicros: number;
   monthlyMaxMicros: number;
   operation: string;

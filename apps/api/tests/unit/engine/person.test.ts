@@ -15,6 +15,18 @@ describe("canonicalProfileUrl", () => {
     ["https://twitter.com/Robin_Orbit/status/1?s=20", "https://x.com/robin_orbit"],
     ["http://mobile.twitter.com/robin_orbit/", "https://x.com/robin_orbit"],
     ["https://www.x.com//robin_orbit#top", "https://x.com/robin_orbit"],
+    ["https://x.com/@Robin_Orbit", "https://x.com/robin_orbit"],
+    ["https://twitter.com/%40robin_orbit/status/1", "https://x.com/robin_orbit"],
+    ["https://twitter.com/intent/follow?screen_name=Robin_Orbit", "https://x.com/robin_orbit"],
+    [
+      "https://x.com/intent/user?region=follow_link&screen_name=@robin_orbit",
+      "https://x.com/robin_orbit",
+    ],
+    ["https://twitter.com/#!/Robin_Orbit", "https://x.com/robin_orbit"],
+    ["https://x.com/intent/follow?screen_name=robin/orbit", "https://x.com/intent"],
+    ["https://x.com/intent/post?text=hi", "https://x.com/intent"],
+    ["https://x.com/kim_comet?screen_name=robin_orbit", "https://x.com/kim_comet"],
+    ["https://x.com/@", "https://x.com"],
     ["https://old.reddit.com/u/Robin", "https://reddit.com/user/robin"],
     ["https://new.reddit.com/user/robin/comments/", "https://reddit.com/user/robin"],
     ["https://m.reddit.com/U/robin", "https://reddit.com/user/robin"],
@@ -55,15 +67,26 @@ describe("canonicalProfileUrl", () => {
     const url = fc
       .record({
         host,
-        path: fc.oneof(fc.webPath(), memberPath),
+        path: fc.oneof(
+          fc.webPath(),
+          memberPath,
+          fc.constantFrom("/@robin", "/@@robin", "/%40@robin", "/@intent", "/intent/follow"),
+        ),
         port: fc.constantFrom("", ":80", ":443", ":8080"),
         protocol: fc.constantFrom("http", "https"),
+        query: fc.constantFrom(
+          "?q=1#top",
+          "?screen_name=@robin",
+          "?screen_name=@",
+          "#!/@robin",
+          "#!/a/b",
+        ),
         slashes: fc.constantFrom("", "/", "///"),
         www: fc.constantFrom("", "www.", "www.www."),
       })
       .map(
-        ({ host: name, path, port, protocol, slashes, www }) =>
-          `${protocol}://${www}${name}${port}${path}${slashes}?q=1#top`,
+        ({ host: name, path, port, protocol, query, slashes, www }) =>
+          `${protocol}://${www}${name}${port}${path}${slashes}${query}`,
       );
 
     fc.assert(

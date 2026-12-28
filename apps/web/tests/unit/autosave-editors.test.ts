@@ -37,6 +37,13 @@ type RewriteStep =
   | { kind: "ask" }
   | { kind: "undo" };
 
+type HeldStep =
+  | SharedStep
+  | { by: "me" | "them"; kind: "write" }
+  | { kind: "press" }
+  | { kind: "suggest" }
+  | { kind: "undo" };
+
 type SuggestionStep =
   | SharedStep
   | { by: "me" | "them"; kind: "add" }
@@ -632,18 +639,29 @@ describe("a suggestion in the place of what is there", () => {
 
 describe("a held text", () => {
   const writeStep = fc.record({ by, kind: fc.constant("write" as const) });
-  const heldStep = fc.oneof(
+  const heldStep: fc.Arbitrary<HeldStep> = fc.oneof(
     { arbitrary: writeStep, weight: 3 },
     {
-      arbitrary: fc.constantFrom(
-        { kind: "press" as const },
-        { kind: "suggest" as const },
-        { kind: "undo" as const },
+      arbitrary: fc.constantFrom<HeldStep>(
+        { kind: "press" },
+        { kind: "suggest" },
+        { kind: "undo" },
       ),
       weight: 4,
     },
     { arbitrary: sharedStep, weight: 6 },
   );
+  const PUT_BACK_AND_REPLACED: HeldStep[] = [
+    { by: "them", kind: "write" },
+    { kind: "refresh" },
+    { kind: "suggest" },
+    { kind: "press" },
+    { kind: "wait", ms: 1000 },
+    { kind: "undo" },
+    { kind: "press" },
+    { by: "me", kind: "write" },
+    { kind: "press" },
+  ];
 
   it("goes out only with a press, over nothing that the page had not heard of, and never gets lost", async () => {
     await fc.assert(
@@ -655,13 +673,17 @@ describe("a held text", () => {
         let typed: string[] = [];
         let replaced: string[] = [];
         let seen = 0;
+        const sentByMe = new Set<string>();
 
         const look = () => {
           for (const { stored, value } of saves.slice(seen)) {
             const agreed = presses.findLast((press) => press.value.join() === value.join());
-            expect(agreed?.stored).toEqual(
-              expect.arrayContaining(stored.filter((entry) => entry.startsWith("them "))),
+            const theirs = stored.filter(
+              (entry) => entry.startsWith("them ") && !sentByMe.has(entry),
             );
+            expect(agreed, "a press").toBeDefined();
+            expect(agreed?.stored).toEqual(expect.arrayContaining(theirs));
+            value.forEach((entry) => sentByMe.add(entry));
             typed = [];
           }
 
@@ -720,7 +742,7 @@ describe("a held text", () => {
         await wait(LONG);
         look();
       }),
-      { numRuns: 1000 },
+      { examples: [[PUT_BACK_AND_REPLACED]], numRuns: 1000 },
     );
   });
 });

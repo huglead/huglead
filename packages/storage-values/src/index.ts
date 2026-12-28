@@ -26,6 +26,10 @@ export const accessibleSubscriptionStatuses = [
   "past_due",
 ] as const satisfies readonly OrganizationSubscriptionStatus[];
 
+export type LaunchStage = "beta" | "paid";
+
+export const launchStage: LaunchStage = "beta";
+
 export const OrganizationRoleSchema = z.enum(["owner", "admin", "member"]);
 export type OrganizationRole = z.infer<typeof OrganizationRoleSchema>;
 export const OrganizationRole = OrganizationRoleSchema.enum;

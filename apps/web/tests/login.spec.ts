@@ -1,4 +1,4 @@
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { withReturnPath } from "@huglead/shared/utils";
 import type { Locator, Page, Request } from "@playwright/test";
 import * as z from "zod";
@@ -433,7 +433,7 @@ test.describe("Login page (sent by an assistant)", () => {
 
         expect(tools.map(({ name }) => name)).toContain("get_started");
         expect(await assistant.answerFrom(client, "get_started")).toMatchObject({
-          plan: "none",
+          plan: launchStage === "beta" ? "setup" : "none",
           setup_page: `${webOrigin}${routes.onboarding}`,
           status: "no_product",
         });

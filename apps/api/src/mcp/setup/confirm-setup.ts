@@ -1,5 +1,5 @@
 import type { OrganizationWithViewerAccess, Product } from "@huglead/db";
-import type { OnboardingStep } from "@huglead/shared/constants";
+import { emails, launchStage, type OnboardingStep } from "@huglead/shared/constants";
 import { confirmSetupInput } from "../../engine/tools/confirm-setup.tool.js";
 import type { ToolResult } from "../../engine/tools/define-tool.js";
 import { organizationService, previewService, productService } from "../../services/index.js";
@@ -9,7 +9,9 @@ import {
   currentSetup,
   customerConfirmation,
   describeSetup,
+  describeStart,
   previewConfirmation,
+  setupHead,
 } from "./setup-answer.js";
 import { type McpCaller, setupHandler } from "./setup-call.js";
 import { setupStageOf } from "./setup-stage.js";
@@ -23,6 +25,8 @@ const NO_CUSTOMER_TODAY =
   "Huglead can't work out who to look for again today. Fill it in with the founder: target_titles and keywords matter most, with update_product.";
 
 const NO_PREVIEW = "Huglead can't show leads before payment right now, so nothing was searched.";
+
+const NO_SEARCH = `Huglead can't start another search from here right now. Give the founder the link in setup_page: they can start the search there themselves. If that doesn't work either, they can write to ${emails.support}.`;
 
 interface Confirmed {
   caller: McpCaller;
@@ -44,7 +48,7 @@ async function answerFor(
   { id: organizationId }: OrganizationWithViewerAccess,
   { news, step }: Fallback,
 ): Promise<ToolResult> {
-  if (outcome.status === "started") {
+  if (outcome.status === "started" || outcome.reason === "lead_limit_reached") {
     return describeSetup(await currentSetup(organizationId));
   }
 
@@ -70,6 +74,25 @@ async function findLeads(confirmed: Confirmed): Promise<ToolResult> {
   return answerFor(outcome, confirmed.organization, { news: NO_PREVIEW, step: "payment" });
 }
 
+async function startSearch(confirmed: Confirmed): Promise<ToolResult> {
+  const outcome = await previewService.startBeta(startOf(confirmed));
+  const state = await currentSetup(confirmed.organization.id);
+
+  if (outcome.status === "started") {
+    return describeStart(state);
+  }
+
+  if (outcome.reason === "limit_reached") {
+    return { ...setupHead(state), next_step: NO_SEARCH };
+  }
+
+  return outcome.reason === "lead_limit_reached"
+    ? describeSetup(state)
+    : describeSetup(state, CHANGED_MEANWHILE);
+}
+
+const confirmTargeting = launchStage === "beta" ? startSearch : findLeads;
+
 export const confirmSetup = setupHandler(confirmSetupInput, async (call, { confirmation }) => {
   const { caller, organization, product } = call;
 
@@ -86,7 +109,7 @@ export const confirmSetup = setupHandler(confirmSetupInput, async (call, { confi
         : describeSetup(call, OUTDATED);
     case "targeting_to_confirm":
       return confirmation === previewConfirmation(product)
-        ? findLeads(confirmed)
+        ? confirmTargeting(confirmed)
         : describeSetup(call, OUTDATED);
     case "profile_incomplete":
     case "no_product":

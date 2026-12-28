@@ -56,7 +56,7 @@ function isEmployerSent({ domain, name }: ContactClues["employer"]): boolean {
   return domain !== null || name !== null;
 }
 
-export function isMatchedByAddress({ employer, linkedinUrl, name }: ContactClues): boolean {
+function isMatchedByAddress({ employer, linkedinUrl, name }: ContactClues): boolean {
   return linkedinUrl !== null && (name === null || !isEmployerSent(employer));
 }
 
@@ -64,7 +64,7 @@ function isNamedAtEmployer({ employer, name }: ContactClues, person: KnownPerson
   return name !== null && hasName(person.name, name) && worksAt(person, employer);
 }
 
-export function describesPerson(clues: ContactClues, person: KnownPerson): boolean {
+function describesPerson(clues: ContactClues, person: KnownPerson): boolean {
   const hasAddress = [clues.linkedinUrl, clues.xUrl].some(
     (url) => url !== null && person.profileUrls.includes(url),
   );

@@ -19,7 +19,6 @@ import {
 
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const LEADS_URL_TOKEN = "{{leadsUrl}}";
 export const MORE_COUNT_TOKEN = "{{moreCount}}";
 export const NEW_LEADS_TOKEN = "{{newLeads}}";
@@ -80,11 +79,7 @@ function NextLead({ slot }: Readonly<Pick<LeadProps, "slot">>): React.ReactEleme
 
 export function NewLeads(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="Who they are, and why now"
-    >
+    <BaseEmailLayout preview="Who they are, and why now">
       <Text style={organizationLine}>
         {NEW_LEADS_TOKEN} for <strong style={strong}>{ORGANIZATION_NAME_TOKEN}</strong>
       </Text>

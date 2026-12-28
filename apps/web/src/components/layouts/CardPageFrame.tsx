@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LivingRangeBackdrop } from "../living-range/LivingRangeBackdrop";
 import type { SceneStep } from "../living-range/steps";
 import { LogoLockup } from "../LogoLockup";
-import { sceneLogoLinkClassName } from "./site-nav.constant";
+import { HOME_LINK_LABEL, sceneLogoLinkClassName } from "./site-nav.constant";
 
 interface CardPageFrameProps {
   children: ReactNode;
@@ -17,8 +17,8 @@ export function CardPageFrame({ children, className, step }: Readonly<CardPageFr
     <LivingRangeBackdrop step={step}>
       <main className="relative flex min-h-dvh shrink-0 flex-col overflow-x-clip">
         <div className="relative flex h-16 shrink-0 items-center px-4 sm:h-20 sm:px-8">
-          <Link aria-label="Huglead home" className={sceneLogoLinkClassName} href={routes.home}>
-            <LogoLockup className="text-current" />
+          <Link aria-label={HOME_LINK_LABEL} className={sceneLogoLinkClassName} href={routes.home}>
+            <LogoLockup onScene />
           </Link>
         </div>
 

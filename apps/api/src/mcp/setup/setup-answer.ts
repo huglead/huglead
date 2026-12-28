@@ -1,5 +1,7 @@
 import { type Organization, type Product, repositories } from "@huglead/db";
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
+import { planNames } from "../../constants/plan-names.constant.js";
+import { leadLimitStep } from "../../engine/lead-limit.js";
 import {
   companyOf,
   targetingOf,
@@ -28,12 +30,19 @@ const PROFILE_STEP =
   "Show the founder this company profile and ask whether it is right. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead works out who to look for.";
 
 const TARGETING_STEP =
-  "Show the founder everything under targeting, which is who Huglead will look for, and ask what to change. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead looks for their first leads. That search runs once before they pay.";
+  launchStage === "beta"
+    ? "Show the founder everything under targeting, which is who Huglead will look for, and ask what to change. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead starts looking for leads."
+    : "Show the founder everything under targeting, which is who Huglead will look for, and ask what to change. Correct it with update_product, which answers with a new confirmation. After they say yes, call confirm_setup with the confirmation, and Huglead looks for their first leads. That search runs once before they pay.";
+
+const STARTED_STEP =
+  "Huglead is looking for leads now. Tell the founder that the first ones usually show up within a few minutes, then call list_leads.";
 
 const PAYMENT_MISSING = "This needs a plan. The setup is done, and only the payment is missing.";
 
 const FINISH_SETUP_STEP =
-  "This needs a plan, and the setup is not finished. Call get_started to go on with the setup, which ends with the first leads and the checkout link.";
+  launchStage === "beta"
+    ? "The setup is not finished. Call get_started to go on with it. After that Huglead starts looking for leads."
+    : "This needs a plan, and the setup is not finished. Call get_started to go on with the setup, which ends with the first leads and the checkout link.";
 
 const GO_THROUGH_STEP =
   "The setup is under way. Call get_product for what to go through with the founder next.";
@@ -78,10 +87,19 @@ function setupPage(organization: SetupState["organization"]): string {
 export function setupHead({ organization, product }: SetupState) {
   return {
     ...(organization === null ? {} : { organization: organization.slug }),
-    plan: "none",
+    plan: planNames.withoutAccess,
     status: setupStageOf(product),
     setup_page: setupPage(organization),
     ...(product === null ? {} : { product_id: product.id, website: product.url }),
+  };
+}
+
+export function describeStart(state: SetupState): ToolResult {
+  return {
+    ...setupHead(state),
+    plan: planNames.withAccess,
+    status: "started",
+    next_step: STARTED_STEP,
   };
 }
 
@@ -142,12 +160,25 @@ function detailsOf(organizationId: string, product: Product): ToolResult {
   }
 }
 
-export function describeSetup(state: SetupState, news?: string): ToolResult {
+async function limitStepOf({ organization }: SetupState): Promise<string | null> {
+  return organization === null ? null : leadLimitStep(organization.id);
+}
+
+function storedDetails(product: Product | null): Omit<ToolResult, "next_step"> {
+  return product === null || product.description === null
+    ? {}
+    : { company: companyOf(product), targeting: targetingOf(product) };
+}
+
+export async function describeSetup(state: SetupState, news?: string): Promise<ToolResult> {
   const { organization, product } = state;
-  const { next_step: nextStep, ...details } =
+  const limitStep = await limitStepOf(state);
+  const open =
     organization === null || product === null
       ? { next_step: ASK_FOR_WEBSITE }
       : detailsOf(organization.id, product);
+  const { next_step: nextStep, ...details } =
+    limitStep === null ? open : { ...storedDetails(product), next_step: limitStep };
 
   return {
     ...setupHead(state),
@@ -167,8 +198,17 @@ export function withNewSlug(answer: ToolResult, former: string): ToolResult {
     : answer;
 }
 
-export function askToFinishSetup(state: SetupState): ToolResult {
+export async function askToFinishSetup(state: SetupState): Promise<ToolResult> {
   const { organization, product } = state;
+
+  if (launchStage === "beta") {
+    return {
+      plan: planNames.withoutAccess,
+      setup_page: setupPage(organization),
+      next_step: (await limitStepOf(state)) ?? FINISH_SETUP_STEP,
+    };
+  }
+
   const stage = setupStageOf(product);
 
   return organization !== null && (stage === "payment" || stage === "preview")
@@ -180,14 +220,14 @@ export function askToFinishSetup(state: SetupState): ToolResult {
     : { plan: "none", checkout_url: setupPage(organization), next_step: FINISH_SETUP_STEP };
 }
 
-export function summarizeSetup(state: SetupState): ToolResult {
+export async function summarizeSetup(state: SetupState): Promise<ToolResult> {
   const head = setupHead(state);
 
   switch (head.status) {
     case "profile_to_confirm":
     case "targeting_to_confirm":
     case "profile_incomplete":
-      return { ...head, next_step: GO_THROUGH_STEP };
+      return { ...head, next_step: (await limitStepOf(state)) ?? GO_THROUGH_STEP };
     case "no_product":
     case "payment":
     case "preview":

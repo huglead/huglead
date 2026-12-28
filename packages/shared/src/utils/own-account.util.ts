@@ -1,6 +1,6 @@
 import type { OwnAccountName, OwnAccounts } from "@huglead/storage-values";
 import * as z from "zod";
-import { profileHosts } from "../constants/host.constant.js";
+import { mailboxHosts, profileHosts } from "../constants/host.constant.js";
 import { hostWithoutWww, isOnDomain } from "./host-name.util.js";
 import { isPrivateIpv4 } from "./private-ipv4.util.js";
 
@@ -91,6 +91,10 @@ export function linkedinProfileUrl(text: string): string | null {
 
 export function isProfileHost(host: string): boolean {
   return [...profileHosts].some((known) => isOnDomain(host, known));
+}
+
+export function isMailboxHost(host: string): boolean {
+  return [...mailboxHosts].some((known) => isOnDomain(host, known));
 }
 
 export function companyAddress(text: string): CompanyAddress | null {

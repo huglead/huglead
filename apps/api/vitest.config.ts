@@ -4,7 +4,9 @@ import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 const dotenvResult = loadDotenv();
-const envFromDotenv = dotenvResult.parsed ?? {};
+const envFromDotenv = Object.fromEntries(
+  Object.entries(dotenvResult.parsed ?? {}).filter(([, value]) => value !== ""),
+);
 
 const testEnv = {
   RESEND_API_KEY: "re_integration_test_key",

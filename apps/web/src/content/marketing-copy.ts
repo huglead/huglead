@@ -1,3 +1,4 @@
+import { LICENSE_EMAIL, limits } from "@huglead/shared/constants";
 import { FIRST_PROMPT_WEBSITE } from "./connect-assistants";
 import {
   FIRST_PAYMENT_REFUND_DAYS,
@@ -5,6 +6,8 @@ import {
   PLAN_PER_INTERVAL,
   PLAN_PRICE,
 } from "./plan-price";
+
+const BETA_LEADS = String(limits.MAX_BETA_LEADS_PER_ACCOUNT);
 
 export interface MarketingPageCopy {
   description: string;
@@ -34,6 +37,15 @@ export const LANDING_HERO = {
   description:
     "Huglead reads social media and the news to find them, then drafts a message for you to send. For any team that sells.",
 } as const;
+
+export const LANDING_DEMO = {
+  label:
+    "Example, an 18-second film without sound: you enter your website, and Huglead lists people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. You read why she is a lead, copy the message Huglead drafted for her and mark it as sent.",
+  pauseLabel: "Pause the film",
+  playLabel: "Play the film",
+} as const;
+
+export const LANDING_BETA_NOTE = `Free beta. Your first ${BETA_LEADS} leads are on us.`;
 
 export const LANDING_EXAMPLE = {
   company: "Brindlewick Cargo",
@@ -199,18 +211,46 @@ export const LANDING_OUTREACH_MESSAGES: readonly [
   },
 ];
 
-export const LANDING_PRICING = {
-  first: "One plan,",
-  second: "no limit on leads",
-  includedLabel: "What you get",
-} as const;
+export interface LandingOfferCopy {
+  amount: string;
+  first: string;
+  included: readonly string[];
+  second: string;
+  unit: string;
+}
 
-export const LANDING_PRICING_INCLUDED: readonly string[] = [
+export const LANDING_INCLUDED_LABEL = "What you get";
+
+const ALWAYS_INCLUDED: readonly string[] = [
   "No more searching four places by hand every day",
   "You know why each person is worth a message",
   "You start from a written message, in the app or in your AI assistant",
-  "Covers one product you sell",
 ];
+
+export const LANDING_PRICING: LandingOfferCopy = {
+  amount: PLAN_PRICE,
+  first: "One plan,",
+  included: [...ALWAYS_INCLUDED, "Covers one product you sell"],
+  second: "no limit on leads",
+  unit: PLAN_PER_INTERVAL,
+};
+
+export const LANDING_BETA: LandingOfferCopy = {
+  amount: BETA_LEADS,
+  first: "Free while we're in beta,",
+  included: [...ALWAYS_INCLUDED, `Room for two products, ${BETA_LEADS} leads in total`],
+  second: `${BETA_LEADS} leads on us`,
+  unit: "leads for free",
+};
+
+export const LANDING_BETA_DETAIL = "No card and no plan to pick. The public launch is coming soon.";
+
+export const LANDING_SELF_HOSTING = {
+  detail: `Huglead is open source. Host it on your own Cloudflare account, with your own API keys. A license key lifts the limit of ${BETA_LEADS} leads for each account. Email us to get one.`,
+  emailLabel: "Email us for a license",
+  githubLabel: "View on GitHub",
+  heading: "Or run it yourself",
+} as const;
 
 export const LANDING_FAQ = {
   first: "Questions to ask",
@@ -224,9 +264,11 @@ interface LandingFaqCopy {
 }
 
 export type LandingFaqId =
-  "assistants" | "cost" | "difference" | "license" | "messages" | "sources";
+  "assistants" | "cost" | "difference" | "license" | "limit" | "messages" | "sources";
 
-export const LANDING_FAQ_ANSWERS: Record<LandingFaqId, LandingFaqCopy> = {
+export type LandingFaqAnswers = Readonly<Partial<Record<LandingFaqId, LandingFaqCopy>>>;
+
+export const LANDING_FAQ_ANSWERS: LandingFaqAnswers = {
   difference: {
     question: "How is this different from Apollo and other lead lists?",
     answer:
@@ -254,6 +296,23 @@ export const LANDING_FAQ_ANSWERS: Record<LandingFaqId, LandingFaqCopy> = {
   license: {
     question: "Is Huglead open source?",
     answer: "Yes, under the AGPL-3.0 license. The code is on GitHub.",
+  },
+};
+
+export const LANDING_BETA_FAQ_ANSWERS: LandingFaqAnswers = {
+  ...LANDING_FAQ_ANSWERS,
+  cost: {
+    question: "What does it cost?",
+    answer: `Nothing. Huglead is in beta, and your first ${BETA_LEADS} leads are on us. You don't add a card, and the beta never turns into a bill.`,
+  },
+  limit: {
+    question: `What happens after ${BETA_LEADS} leads?`,
+    answer:
+      "Huglead stops looking for new people. Your leads and their messages stay. The public launch is coming soon. Until then you can run Huglead yourself, and a license key lifts the limit there.",
+  },
+  license: {
+    question: "Is Huglead open source?",
+    answer: `Yes, under the AGPL-3.0 license. The code is on GitHub, and you can host it yourself. Without a license key it finds up to ${BETA_LEADS} leads for each account. Email ${LICENSE_EMAIL} to get a key.`,
   },
 };
 

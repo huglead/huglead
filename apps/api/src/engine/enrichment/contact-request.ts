@@ -6,13 +6,16 @@ import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import { shownCompaniesOf } from "../lead-facts.js";
 import { hasUsableKey, reportMissingKey } from "../missing-key.js";
+import { type ContactTarget, contactTargetOf } from "./contact-clues.js";
 import { contactSearchOf } from "./contact-state.js";
+
+export type RequestedLead = LeadWithContext & { contactRequestedAt: Date };
 
 const { requestLifetimeMs, startsPerDay } = engineConstants.contactSearch;
 
-async function startSearch(leadId: string): Promise<boolean> {
-  if (!hasUsableKey("CONTEXT_DEV_API_KEY")) {
-    await reportMissingKey("CONTEXT_DEV_API_KEY");
+async function startSearch(leadId: string, target: ContactTarget): Promise<boolean> {
+  if (target.kind !== "person" && !hasUsableKey("TREG_TOKEN")) {
+    await reportMissingKey("TREG_TOKEN");
     return false;
   }
 
@@ -37,10 +40,11 @@ async function startSearch(leadId: string): Promise<boolean> {
 
 export async function requestContactSearch(lead: LeadWithContext): Promise<void> {
   const { id: leadId } = lead;
-  const companies = await shownCompaniesOf([lead]);
-  const state = await contactSearchOf(lead, companies.get(leadId));
+  const company = (await shownCompaniesOf([lead])).get(leadId);
+  const target = contactTargetOf(lead, company);
+  const state = await contactSearchOf(lead, company);
 
-  if (state !== "available" && state !== "failed") {
+  if (target === null || (state !== "available" && state !== "failed")) {
     return;
   }
 
@@ -51,7 +55,7 @@ export async function requestContactSearch(lead: LeadWithContext): Promise<void>
     return;
   }
 
-  if (!(await startSearch(leadId))) {
+  if (!(await startSearch(leadId, target))) {
     await repositories.lead.updateIfContactUnchanged(
       { contactRequestedAt: now, id: leadId },
       { contactFailedAt: new Date(), contactRequestedAt: null },

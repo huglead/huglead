@@ -3,39 +3,88 @@ import { time } from "@huglead/shared/constants";
 import { storedLead } from "./engine-leads.js";
 import { answerFetch } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
-import { LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "./person-lookups.js";
+import {
+  EMAIL_FINDER_URL,
+  LINKEDIN_URL,
+  PEOPLE_AT_COMPANY_URL,
+  X_ACCOUNT_URL,
+} from "./person-lookups.js";
+import { SEARCH_URL, webResult } from "./web-answers.js";
 
-export const PHOTO = "https://media.context.dev/robin.png";
+export const ROBIN_ON_LINKEDIN = webResult(LINKEDIN_URL, {
+  title: "Robin Orbit - Founder - Orbit | LinkedIn",
+});
 
-export const ROBIN_ANSWER = {
-  name: { full: "Robin Orbit" },
-  avatar_url: PHOTO,
-  current_role: {
-    title: "Operations Director",
-    organization: { name: "Orbit", domain: "orbit.example" },
-  },
-  email: "robin@orbit.example",
-  location: { display: "Lisbon, Portugal" },
-  phone: "+351 555 0100",
-  social_urls: [LINKEDIN_URL, X_URL],
-};
+export function xAccountAnswer(account: object = {}): Response {
+  const nothing = {
+    description: null,
+    name: "robin",
+    protected: false,
+    screen_name: "robin_orbit",
+    url: null,
+  };
+  return Response.json({ ...nothing, ...account });
+}
 
-export function answerContact(person: object = {}, score = 95): Request[] {
-  return answerFetch(PEOPLE_ENRICH_URL, () =>
-    Response.json(
-      { match: { status: "candidate", score, person: { ...ROBIN_ANSWER, ...person } } },
-      { headers: { "X-Credits-Used": "20" } },
-    ),
+export function answerXAccount(account: object = {}): Request[] {
+  return answerFetch(X_ACCOUNT_URL, () => xAccountAnswer(account));
+}
+
+export function profilesAnswer(results: readonly object[] = [ROBIN_ON_LINKEDIN]): Response {
+  return Response.json({ results }, { headers: { "X-Credits-Used": "1" } });
+}
+
+export function answerProfiles(...results: object[]): Request[] {
+  return answerFetch(SEARCH_URL, () => profilesAnswer(results));
+}
+
+export function emailAnswer(
+  output: object = {},
+  { costMicros = 5000, verdict = "valid" }: { costMicros?: number; verdict?: string | null } = {},
+): Response {
+  const found = { email: "robin@orbit.example", first_name: "Robin", last_name: "Orbit" };
+
+  return Response.json(
+    {
+      output: { ...found, ...output },
+      _treg: { verification: verdict === null ? null : { verdict } },
+    },
+    { headers: { "X-Treg-Cost-Micro": String(costMicros) } },
   );
 }
 
-export function answerNobody(): Request[] {
-  return answerFetch(PEOPLE_ENRICH_URL, () =>
-    Response.json(
-      { match: { status: "not_found", score: null, person: null } },
-      { headers: { "X-Credits-Used": "0" } },
-    ),
+export function answerEmail(...answer: Parameters<typeof emailAnswer>): Request[] {
+  return answerFetch(EMAIL_FINDER_URL, () => emailAnswer(...answer));
+}
+
+export function answerNoEmail(): Request[] {
+  return answerEmail({ email: null }, { costMicros: 0, verdict: null });
+}
+
+export function personAtOrbit(person: object = {}): object {
+  return {
+    company: "Orbit",
+    company_domain: "orbit.example",
+    location: "Lisbon, Portugal",
+    name: "Robin Orbit",
+    profile_url: "https://www.linkedin.com/in/robin-orbit",
+    summary: null,
+    title: "Founder & CEO",
+    title_match: "exact",
+    title_since: "2021-04",
+    ...person,
+  };
+}
+
+export function peopleAnswer(people: readonly object[], costMicros = 3650): Response {
+  return Response.json(
+    { output: { count: people.length, people }, raw: {}, _treg: { outcome: "hit" } },
+    { headers: { "X-Treg-Cost-Micro": String(costMicros) } },
   );
+}
+
+export function answerPeopleAtOrbit(...people: object[]): Request[] {
+  return answerFetch(PEOPLE_AT_COMPANY_URL, () => peopleAnswer(people));
 }
 
 export async function ageContactSearches(): Promise<void> {

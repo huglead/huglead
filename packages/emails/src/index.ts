@@ -17,6 +17,7 @@ import { passwordResetHtml, passwordResetText } from "./generated/password-reset
 
 const TOKENS = {
   acceptUrl: "{{acceptUrl}}",
+  appHost: "{{appHost}}",
   appUrl: "{{appUrl}}",
   approveUrl: "{{approveUrl}}",
   cdnUrl: "{{cdnUrl}}",
@@ -49,6 +50,19 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+interface LayoutParams {
+  appUrl: string;
+  cdnUrl: string;
+}
+
+function layoutReplacements({ appUrl, cdnUrl }: LayoutParams): Replacement[] {
+  return [
+    [TOKENS.appHost, new URL(appUrl).host],
+    [TOKENS.appUrl, appUrl],
+    [TOKENS.cdnUrl, cdnUrl],
+  ];
+}
+
 export const changeEmailConfirmationSubject = "Approve your Huglead email change";
 
 export interface RenderChangeEmailConfirmationParams {
@@ -62,8 +76,7 @@ export function renderChangeEmailConfirmationEmail(
   params: RenderChangeEmailConfirmationParams,
 ): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.approveUrl, params.approveUrl],
   ];
 
@@ -91,8 +104,7 @@ export interface RenderEmailChangedParams {
 
 export function renderEmailChangedEmail(params: RenderEmailChangedParams): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.supportEmail, params.supportEmail],
   ];
 
@@ -118,8 +130,7 @@ export function renderChangeEmailVerificationEmail(
   params: RenderChangeEmailVerificationParams,
 ): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.verifyUrl, params.verifyUrl],
   ];
 
@@ -140,8 +151,7 @@ export interface RenderPasswordChangedParams {
 
 export function renderPasswordChangedEmail(params: RenderPasswordChangedParams): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.supportEmail, params.supportEmail],
   ];
 
@@ -162,8 +172,7 @@ export interface RenderMagicLinkParams {
 
 export function renderMagicLinkEmail(params: RenderMagicLinkParams): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.loginUrl, params.loginUrl],
   ];
 
@@ -184,8 +193,7 @@ export interface RenderEmailVerificationParams {
 
 export function renderEmailVerificationEmail(params: RenderEmailVerificationParams): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.verifyUrl, params.verifyUrl],
   ];
 
@@ -206,8 +214,7 @@ export interface RenderPasswordResetParams {
 
 export function renderPasswordResetEmail(params: RenderPasswordResetParams): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.resetUrl, params.resetUrl],
   ];
 
@@ -231,8 +238,7 @@ export function renderOrganizationInviteEmail(
   params: RenderOrganizationInviteParams,
 ): RenderedEmail {
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.acceptUrl, params.acceptUrl],
     [TOKENS.role, params.role],
   ];
@@ -308,8 +314,7 @@ export function renderNewLeadsEmail(params: RenderNewLeadsParams): RenderedEmail
   const newLeads = params.count === 1 ? "1 new lead" : `${String(params.count)} new leads`;
   const blocks = new Set([...leads.flatMap(leadBlocks), ...(moreCount > 0 ? ["more"] : [])]);
   const replacements: readonly Replacement[] = [
-    [TOKENS.appUrl, params.appUrl],
-    [TOKENS.cdnUrl, params.cdnUrl],
+    ...layoutReplacements(params),
     [TOKENS.leadsUrl, params.leadsUrl],
     [TOKENS.moreCount, String(moreCount)],
     [TOKENS.newLeads, newLeads],

@@ -11,6 +11,7 @@ import {
 } from "../services/index.js";
 import type { DecidableLead } from "../services/lead.service.js";
 import { mayDo, type OrganizationAction } from "../services/organization-actions.js";
+import { organizationNeedsOnboarding } from "../services/organization-plan.service.js";
 import {
   isOrganizationAdmin,
   isOrganizationOwner,
@@ -18,7 +19,7 @@ import {
 } from "../services/organization.service.js";
 
 export interface OrganizationMembershipWithAccess extends OrganizationWithMembership {
-  access: OrganizationAccessProjection | null;
+  access: OrganizationAccessProjection;
 }
 
 type OrganizationLead = Pick<DecidableLead, "leadId" | "organizationId">;
@@ -100,7 +101,7 @@ export async function requireDecidableLeadOf(
     organizationId,
     userId,
   );
-  const isPreview = isOrganizationOwner(viewerRole) && access?.subscription === null;
+  const isPreview = isOrganizationOwner(viewerRole) && organizationNeedsOnboarding(access);
 
   if (isPreview) {
     await leadPreviewService.assertInPreview(organizationId, leadId);
@@ -117,7 +118,7 @@ export async function requirePreviewOwner(
 ): Promise<void> {
   const { access } = await requireOrganizationOwnerOf(organizationId, requireUser(c).id);
 
-  if (access?.subscription !== null) {
+  if (!organizationNeedsOnboarding(access)) {
     organizationPlanService.assertAccessible(access);
   }
 }

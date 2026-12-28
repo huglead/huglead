@@ -14,6 +14,7 @@ import {
   type OrganizationWebsite,
 } from "../engine/profile/website.js";
 import { holdTargetingChange, sendTargetingChange } from "../engine/targeting/send-change.js";
+import { organizationPlanService } from "./organization-plan.service.js";
 import { requirePublicWebsite } from "./require-public-website.js";
 
 const UPDATE_TRIES = 10;
@@ -133,10 +134,8 @@ export class ProductService {
 
     for (let attempt = 0; attempt < UPDATE_TRIES; attempt += 1) {
       const product = await repositories.product.findByOrganizationId(organizationId);
-      const subscription =
-        await repositories.organizationSubscription.findByOrganizationId(organizationId);
 
-      if (subscription !== null) {
+      if (!(await organizationPlanService.needsOnboarding(organizationId))) {
         throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
       }
 

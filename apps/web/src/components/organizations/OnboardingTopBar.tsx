@@ -12,7 +12,7 @@ import { useOrganizations } from "../../hooks/useOrganizations";
 import { useSessionViewer } from "../../hooks/useSessionUser";
 import { landingRoute } from "../../lib/landing-route";
 import { AccountAvatar } from "../account/AccountAvatar";
-import { sceneLogoLinkClassName } from "../layouts/site-nav.constant";
+import { HOME_LINK_LABEL, sceneLogoLinkClassName } from "../layouts/site-nav.constant";
 import { LogoLockup } from "../LogoLockup";
 
 export function OnboardingTopBar() {
@@ -45,8 +45,8 @@ export function OnboardingTopBar() {
   return (
     <header className="flex h-16 shrink-0 items-center gap-4 px-4 sm:h-site-header sm:gap-5 sm:px-8">
       <ActionHint className="shrink-0" hint="Huglead home">
-        <Link aria-label="Huglead home" className={sceneLogoLinkClassName} href={routes.home}>
-          <LogoLockup className="text-current" />
+        <Link aria-label={HOME_LINK_LABEL} className={sceneLogoLinkClassName} href={routes.home}>
+          <LogoLockup onScene />
         </Link>
       </ActionHint>
 

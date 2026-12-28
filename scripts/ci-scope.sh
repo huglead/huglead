@@ -25,7 +25,7 @@ skipped_by_both() {
 
 skips_e2e() {
   case "$1" in
-    *.test.ts | *.test.tsx) return 0 ;;
+    *.test.ts | *.test.tsx | packages/demo-video/*) return 0 ;;
   esac
   skipped_by_both "$1"
 }
@@ -53,7 +53,7 @@ skips_deploy() {
     scripts/prune-web-incremental-cache.sh) return 1 ;;
     .claude/* | docs/* | README.md | CLAUDE.md | scripts/* | .github/*) return 0 ;;
     LICENSE | ICLA.md | CCLA.md | CONTRIBUTING.md) return 0 ;;
-    packages/iac/assets/*) return 0 ;;
+    packages/iac/assets/* | packages/demo-video/*) return 0 ;;
     Dockerfile.dev | docker-compose.yml | docker-compose.external.yml | dx.sh | .gitignore | .husky/* | lint-staged.config.ts) return 0 ;;
     .jscpd.json | prettier.config.ts | .prettierignore) return 0 ;;
     *.test.ts | *.test.tsx) return 0 ;;

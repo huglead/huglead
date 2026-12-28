@@ -26,6 +26,8 @@ import {
   isTooLittleToSearch,
 } from "../../lib/lead-contact";
 
+const ONLY_YOUR_TEAM = "Only your team sees this.";
+
 interface ContactFormProps {
   lead: LeadDetailsDto;
   onClose: () => void;
@@ -33,7 +35,8 @@ interface ContactFormProps {
 }
 
 export function ContactForm({ lead, onClose, organizationId }: Readonly<ContactFormProps>) {
-  const { contact, id: leadId } = lead;
+  const { contact, contactSearch, id: leadId } = lead;
+  const isSearchOffered = contactSearch !== "not_offered";
   const fieldId = useId();
   const [problem, setProblem] = useState<string | null>(null);
   const editLead = useEditLead({ leadId, organizationId });
@@ -86,7 +89,7 @@ export function ContactForm({ lead, onClose, organizationId }: Readonly<ContactF
       onKeyDown={handleKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
-        void send(findContact);
+        void send(isSearchOffered ? findContact : editLead);
       }}
     >
       <LabeledField
@@ -138,28 +141,39 @@ export function ContactForm({ lead, onClose, organizationId }: Readonly<ContactF
         aria-live="polite"
         className={cn("text-dense/4.5", problem === null ? "text-fg-muted" : "text-danger")}
       >
-        {problem ?? searchNeedsOf(lead)}
+        {problem ?? (isSearchOffered ? searchNeedsOf(lead) : ONLY_YOUR_TEAM)}
       </Text>
-      <div className="flex flex-wrap items-center gap-1">
+      {isSearchOffered ? (
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            failedLabel="Try again"
+            softDisabled={editLead.isPending}
+            status={findContact.status}
+            type="submit"
+          >
+            {findContactLabel(contact)}
+          </Button>
+          <Button
+            color="neutral"
+            failedLabel="Try again"
+            onClick={() => void send(editLead)}
+            softDisabled={findContact.isPending}
+            status={editLead.status}
+            variant="plain"
+          >
+            Only save
+          </Button>
+        </div>
+      ) : (
         <Button
+          className="self-start"
           failedLabel="Try again"
-          softDisabled={editLead.isPending}
-          status={findContact.status}
+          status={editLead.status}
           type="submit"
         >
-          {findContactLabel(contact)}
+          Save
         </Button>
-        <Button
-          color="neutral"
-          failedLabel="Try again"
-          onClick={() => void send(editLead)}
-          softDisabled={findContact.isPending}
-          status={editLead.status}
-          variant="plain"
-        >
-          Only save
-        </Button>
-      </div>
+      )}
     </form>
   );
 }

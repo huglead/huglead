@@ -1,7 +1,8 @@
 import { isSetUp, type OrganizationWithViewerAccess, type Product } from "@huglead/db";
-import { onboardingSteps } from "@huglead/shared/constants";
+import { launchStage, onboardingSteps } from "@huglead/shared/constants";
 import { isBuildStalled } from "../../engine/profile/build-stalled.js";
 import { hasCustomer } from "../../engine/profile/has-customer.js";
+import { organizationNeedsOnboarding } from "../../services/organization-plan.service.js";
 import { isOrganizationOwner } from "../../services/organization.service.js";
 
 export type SetupStage =
@@ -17,14 +18,16 @@ const stepOrder: readonly string[] = onboardingSteps;
 const CHECKOUT_STEPS: ReadonlySet<string> = new Set(["address", "payment"]);
 
 export function isOpenForSetup(
-  { members: [viewer], subscription }: OrganizationWithViewerAccess,
+  organization: OrganizationWithViewerAccess,
   product: Product | null,
 ): boolean {
+  const [viewer] = organization.members;
+
   return (
-    subscription === null &&
+    organizationNeedsOnboarding(organization) &&
     viewer !== undefined &&
     isOrganizationOwner(viewer.role) &&
-    (product === null || !isSetUp(product))
+    (launchStage === "beta" || product === null || !isSetUp(product))
   );
 }
 
@@ -42,22 +45,34 @@ export function missingDetails(product: Product): string[] {
   return Object.entries(isMissing).flatMap(([field, missing]) => (missing ? [field] : []));
 }
 
+function isWorking(product: Product): boolean {
+  return product.status === "building" && !isBuildStalled(product);
+}
+
+function stageWithoutStep(product: Product): SetupStage {
+  if (launchStage === "paid" || product.offer === "") {
+    return "no_product";
+  }
+
+  return isWorking(product) ? "working" : "targeting_to_confirm";
+}
+
 export function setupStageOf(product: Product | null): SetupStage {
   if (product === null) {
     return "no_product";
   }
 
-  const { onboardingStep, previewEndsAt, status } = product;
+  const { onboardingStep, previewEndsAt } = product;
 
-  if (previewEndsAt !== null) {
+  if (launchStage === "paid" && previewEndsAt !== null) {
     return "preview";
   }
 
   if (onboardingStep === null) {
-    return "no_product";
+    return stageWithoutStep(product);
   }
 
-  if (status === "building" && !isBuildStalled(product)) {
+  if (isWorking(product)) {
     return "working";
   }
 
@@ -65,7 +80,7 @@ export function setupStageOf(product: Product | null): SetupStage {
     return "profile_incomplete";
   }
 
-  if (CHECKOUT_STEPS.has(onboardingStep)) {
+  if (launchStage === "paid" && CHECKOUT_STEPS.has(onboardingStep)) {
     return "payment";
   }
 

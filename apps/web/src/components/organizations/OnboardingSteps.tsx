@@ -1,6 +1,6 @@
 "use client";
 
-import type { OnboardingStep } from "@huglead/shared/constants";
+import { launchStage, type OnboardingStep } from "@huglead/shared/constants";
 import type { BillingAddressDto, OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { useOnboardingForms } from "../../hooks/useOnboardingForms";
 import type { OnboardingStart } from "../../hooks/useOnboardingStart";
 import { useOnboardingStep } from "../../hooks/useOnboardingStep";
 import { useRefreshOrganizations } from "../../hooks/useOrganizations";
+import { useStartBeta } from "../../hooks/useStartBeta";
 import { useStartPreview } from "../../hooks/useStartPreview";
 import { useTargetingDraft } from "../../hooks/useTargetingDraft";
 import { getErrorMessage } from "../../lib/api-response";
@@ -23,6 +24,7 @@ import {
   stepAfter,
   stepBefore,
 } from "../../lib/onboarding-steps";
+import { SEARCH_NOT_STARTED, searchStartProblem } from "../../lib/search-start";
 import { stepHeadingId } from "./onboarding-step.constant";
 import { OnboardingAccountsStep } from "./OnboardingAccountsStep";
 import { OnboardingAddressStep } from "./OnboardingAddressStep";
@@ -125,6 +127,7 @@ export function OnboardingSteps({
   const ideas = useKeywordIdeas(organizationId);
   const { mutate: stopCustomer } = useStopCustomer(organizationId);
   const { isPending: isStartingPreview, mutate: startPreview } = useStartPreview(organizationId);
+  const betaStart = useStartBeta(organizationId);
   const isLeftRunning =
     step !== "customer" && product?.onboardingStep !== "customer" && isWritingCustomer(product);
 
@@ -135,6 +138,8 @@ export function OnboardingSteps({
   }, [isLeftRunning, stopCustomer]);
 
   const handleBack = () => {
+    betaStart.reset();
+
     if (previous !== null) {
       goTo(previous);
     }
@@ -172,7 +177,9 @@ export function OnboardingSteps({
   };
 
   const handleReviewed = () => {
-    if (hasPreview(product)) {
+    if (launchStage === "beta") {
+      betaStart.mutate();
+    } else if (hasPreview(product)) {
       handleNext();
     } else {
       handleStartPreview();
@@ -182,6 +189,10 @@ export function OnboardingSteps({
   const isRefused = step === refusedOn?.step && hasPreview(product) === refusedOn.hadPreview;
   const notice = isRefused ? NO_PREVIEW : null;
 
+  const isStartingBeta = betaStart.isPending || betaStart.data?.status === "started";
+  const answeredProblem = betaStart.data === undefined ? null : searchStartProblem(betaStart.data);
+  const startProblem = betaStart.isError ? SEARCH_NOT_STARTED : answeredProblem;
+
   const handleWebsiteRead = () => {
     setUnreadWebsite(product?.description === null ? product.website : null);
     handleNext();
@@ -189,7 +200,7 @@ export function OnboardingSteps({
 
   const targetingStep = {
     ideas,
-    onBack: handleBack,
+    onBack: previous === null ? null : handleBack,
     onSaved: handleNext,
     organizationId,
     product,
@@ -281,8 +292,9 @@ export function OnboardingSteps({
       return (
         <OnboardingReviewStep
           {...targetingStep}
-          isStarting={isStartingPreview}
+          isStarting={isStartingPreview || isStartingBeta}
           onSaved={handleReviewed}
+          problem={startProblem}
         />
       );
     case "leads":
