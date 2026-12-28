@@ -17,21 +17,17 @@ describe("engineConstants", () => {
   );
 
   it("pays at most $0.08 for a contact and $10 for all of an organization in 30 days", () => {
-    const { contact, email, employee } = engineConstants.contactSearch;
+    const { contact, email, people } = engineConstants.contactSearch;
 
     expect(contact).toMatchObject({ maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000 });
-    expect(email).toMatchObject({
-      maxCostMicros: 8_000,
-      monthlyMaxMicros: 10_000_000,
-      operation: contact.operation,
-    });
-    expect(employee).toMatchObject({ maxCostMicros: 40_000, monthlyMaxMicros: 5_000_000 });
+    expect(email).toEqual({ ...contact, maxCostMicros: 8_000 });
+    expect(people).toEqual({ ...contact, maxCostMicros: 4_000 });
   });
 
-  it("gives up on an email before its search counts as lost", () => {
-    const { emailTimeoutMs, requestLifetimeMs } = engineConstants.contactSearch;
+  it("gives up on a person and their email before the search counts as lost", () => {
+    const { emailTimeoutMs, peopleTimeoutMs, requestLifetimeMs } = engineConstants.contactSearch;
 
     expect(emailTimeoutMs).toBeGreaterThan(55 * time.ONE_SECOND);
-    expect(emailTimeoutMs).toBeLessThan(requestLifetimeMs);
+    expect(peopleTimeoutMs + emailTimeoutMs).toBeLessThan(requestLifetimeMs);
   });
 });

@@ -2,13 +2,13 @@ import type { Company, Lead, LeadWithContext, Person } from "@huglead/db";
 import type { ContactSearchState } from "@huglead/shared/dtos";
 import { engineConstants } from "../constants.js";
 import { isWorkedOn, shownPersonOf } from "../lead-facts.js";
-import { isMonthlyCapReached } from "../monthly-cap.js";
+import { isMonthlyCapReached, type MonthlyCap } from "../monthly-cap.js";
 import { type ContactTarget, contactTargetOf, isFoundOnReddit } from "./contact-clues.js";
 
-const { contact, email, employee, requestLifetimeMs } = engineConstants.contactSearch;
+const { contact, email, people, requestLifetimeMs } = engineConstants.contactSearch;
 
 const paidSearches = {
-  company: { cap: employee, provider: "context_dev", secret: "CONTEXT_DEV_API_KEY" },
+  company: { cap: people, provider: "treg", secret: "TREG_TOKEN" },
   linkedin: { cap: email, provider: "treg", secret: "TREG_TOKEN" },
   person: { cap: contact, provider: "context_dev", secret: "CONTEXT_DEV_API_KEY" },
 } as const;
@@ -38,6 +38,14 @@ export function paidSearchOf({ kind }: Pick<ContactTarget, "kind">) {
   return paidSearches[kind];
 }
 
+function wholeSearchCapOf(target: ContactTarget): MonthlyCap {
+  const { cap } = paidSearchOf(target);
+
+  return target.kind === "company"
+    ? { ...cap, maxCostMicros: cap.maxCostMicros + email.maxCostMicros }
+    : cap;
+}
+
 function wasFound({
   contactPerson,
   editedLinkedinUrl,
@@ -64,6 +72,11 @@ export function sharedSearchOf(
 
 export type EarlierSearch = LeadWithContext["contactSearches"][string];
 
+export interface SearchDetails {
+  nextPersonId?: string;
+  searchedAt?: Date | null;
+}
+
 export function earlierSearchOf(
   { contactSearches }: Pick<LeadWithContext, "contactSearches">,
   { hash }: Pick<ContactTarget, "hash">,
@@ -76,14 +89,14 @@ export function withSearch(
   contactSearches: LeadWithContext["contactSearches"],
   hash: string,
   personId: string | null,
-  searchedAt: Date | null = null,
+  { nextPersonId, searchedAt }: SearchDetails = {},
 ): LeadWithContext["contactSearches"] {
   const recent = Object.entries(contactSearches).filter(([, search]) =>
     isRecentCheck(new Date(search.at)),
   );
 
   const at = (searchedAt ?? new Date()).toISOString();
-  return { ...Object.fromEntries(recent), [hash]: { at, personId } };
+  return { ...Object.fromEntries(recent), [hash]: { at, nextPersonId, personId } };
 }
 
 export function withoutSearch(
@@ -98,10 +111,16 @@ export function withoutPerson(
   contactSearches: LeadWithContext["contactSearches"],
   rejectedId: string,
 ): LeadWithContext["contactSearches"] {
-  const searches = Object.entries(contactSearches).map(([hash, { at, personId }]) => [
-    hash,
-    { at, personId: personId === rejectedId ? null : personId },
-  ]);
+  const searches = Object.entries(contactSearches).map(([hash, { at, nextPersonId, personId }]) => {
+    const next = nextPersonId === rejectedId ? undefined : nextPersonId;
+
+    return [
+      hash,
+      personId === rejectedId
+        ? { at, personId: next ?? null }
+        : { at, nextPersonId: next, personId },
+    ];
+  });
 
   return Object.fromEntries(searches);
 }
@@ -177,7 +196,7 @@ export async function contactSearchOf(
     return answer;
   }
 
-  if (await isMonthlyCapReached(lead.organizationId, paidSearchOf(target).cap)) {
+  if (await isMonthlyCapReached(lead.organizationId, wholeSearchCapOf(target))) {
     return "limit_reached";
   }
 

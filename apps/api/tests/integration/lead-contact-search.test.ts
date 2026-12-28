@@ -8,13 +8,17 @@ import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes, routeFetch, urlOf } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
   answerContact,
   answerEmail,
   answerNobody,
+  answerNoEmail,
+  answerPeopleAtOrbit,
   emailAnswer,
+  peopleAnswer,
+  personAtOrbit,
   PHOTO,
   ROBIN_ANSWER,
   seedReadyProduct,
@@ -25,13 +29,12 @@ import {
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
 import {
+  answerLinkedIn,
   EMAIL_FINDER_URL,
   LINKEDIN_URL,
-  linkedInAnswer,
-  linkedInProfileCall,
   MEMBER_URL,
+  PEOPLE_AT_COMPANY_URL,
   PEOPLE_ENRICH_URL,
-  PEOPLE_SEARCH_URL,
   REDDIT_URL,
   X_URL,
 } from "../helpers/person-lookups.js";
@@ -72,11 +75,12 @@ const { app } = await import("../../src/app.js");
 const claims = await import("../../src/lib/claims.js");
 const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
+const { sendLeadsWithoutFacts } = await import("../../src/engine/leads-without-facts.js");
 const { profileHash, removePerson } = await import("../../src/engine/person.js");
 
 const web = sessionClient(app, mockGetSession);
 const NINETY_DAYS = 3 * time.THIRTY_DAYS;
-const { contact, employee, requestLifetimeMs, startsPerDay } = engineConstants.contactSearch;
+const { contact, requestLifetimeMs, startsPerDay } = engineConstants.contactSearch;
 const FROM_LINKEDIN: LeadSeed = {
   lead: { personKey: LINKEDIN_URL, status: "ready" },
   person: { name: "Robin Orbit", profileUrl: LINKEDIN_URL },
@@ -111,19 +115,19 @@ const FROM_COMPANY: LeadSeed = {
     authorProfileUrl: null,
     companyDomain: "orbit.example",
     companyName: "Orbit",
-    kind: "hiring",
-    source: "linkedin",
+    kind: "launch",
+    source: "web",
   },
 };
 const KIM_URL = "https://linkedin.com/in/kim-comet";
 const KIM = { email: "kim@nova.example", first_name: "Kim", last_name: "Comet" };
-const EMPLOYEE = {
-  name: "Robin Orbit",
-  profiles: [LINKEDIN_URL],
-  location: { city: "Lisbon", region: null, country_code: "PT" },
-  role: { title: "Operations lead", company: { name: "Orbit" } },
-  is_founder: false,
-};
+const ROBIN_AT_ORBIT = personAtOrbit();
+const AT_GLOBEX = { company: "Globex", company_domain: "globex.example" };
+const KIM_AT_ORBIT = personAtOrbit({
+  name: "Kim Comet",
+  profile_url: `${KIM_URL}/`,
+  title: "Co-Founder",
+});
 
 interface Owned {
   id: string;
@@ -177,12 +181,6 @@ function foundRobin(person: object = {}): Response {
   );
 }
 
-function answerEmployees(...employees: object[]): Request[] {
-  return answerFetch(PEOPLE_SEARCH_URL, () =>
-    Response.json({ results: employees }, { headers: { "X-Credits-Used": "10" } }),
-  );
-}
-
 async function runJobs(): Promise<unknown[]> {
   return deliverJobs(sentJobs.splice(0));
 }
@@ -222,6 +220,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   env.TREG_TOKEN = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -1192,22 +1191,21 @@ describe("finding who is behind an unknown author (integration)", () => {
       who: "nobody",
     },
     {
-      answer: () => Response.json({ results: [EMPLOYEE] }),
+      answer: () => peopleAnswer([ROBIN_AT_ORBIT]),
       body: {},
       seed: FROM_COMPANY,
-      who: "an employee",
+      who: "somebody at the company",
     },
   ])("ends quietly when it finds $who for a lead that is gone", async ({ answer, body, seed }) => {
     const lead = await seedLead(product, seed);
 
-    for (const url of [PEOPLE_ENRICH_URL, PEOPLE_SEARCH_URL]) {
+    for (const url of [PEOPLE_ENRICH_URL, PEOPLE_AT_COMPANY_URL]) {
       routeFetch(url, async () => {
         await prisma.lead.delete({ where: { id: lead.id } });
         return answer();
       });
     }
 
-    answerFetch(linkedInProfileCall(LINKEDIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
     await click(lead, body);
 
     await expect(runJobs()).resolves.toEqual(["acknowledged"]);
@@ -1242,78 +1240,267 @@ describe("finding who is behind an unknown author (integration)", () => {
 });
 
 describe("finding someone at a company (integration)", () => {
-  it("fills in the person first, and their email only after a second click", async () => {
-    const searches = answerEmployees(EMPLOYEE);
-    answerFetch(linkedInProfileCall(LINKEDIN_URL), () =>
-      linkedInAnswer({ firstName: "Robin", lastName: "Orbit", photo: PHOTO }),
-    );
-    const requests = answerEmail();
+  function requestedUrls(): string[] {
+    return vi.mocked(fetch).mock.calls.map(([input]) => urlOf(input));
+  }
+
+  async function paid(): Promise<number[]> {
+    return (await costs()).map(({ costMicros }) => costMicros).toSorted((a, b) => a - b);
+  }
+
+  it("shows a person and their email after one click and two requests", async () => {
+    const searches = answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    const finds = answerEmail();
     const lead = await seedCompanyLead();
+    env.CONTEXT_DEV_API_KEY = undefined;
 
     await expect(read(lead)).resolves.toMatchObject({
       contact: { canTypeCompany: false, isCompanyOnly: true },
       contactSearch: "available",
     });
-    await expect(search(lead)).resolves.toMatchObject({
-      name: "Robin Orbit",
-      contact: { email: null, foundFrom: "company", isCompanyOnly: false },
-      contactSearch: "available",
-      hasPerson: true,
-      photoUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
-      role: "Operations lead",
-    });
-    expect(searches).toHaveLength(1);
-    expect(requests).toEqual([]);
-    await expect(costs(employee.operation)).resolves.toEqual([
-      { costMicros: 20_000, leadId: lead.id, units: 10 },
-    ]);
+    await expect(click(lead)).resolves.toMatchObject({ contactSearch: "searching" });
+    await runJobs();
 
-    await expect(search(lead)).resolves.toMatchObject({
-      contact: { email: "robin@orbit.example" },
+    await expect(read(lead)).resolves.toMatchObject({
+      company: "Orbit",
+      contact: {
+        email: "robin@orbit.example",
+        emailAt: { kind: "company", name: "Orbit" },
+        foundFrom: "company",
+        isCompanyOnly: false,
+      },
       contactSearch: null,
+      hasPerson: true,
+      location: "Lisbon, Portugal",
+      name: "Robin Orbit",
+      photoUrl: null,
+      profiles: { linkedin: { url: LINKEDIN_URL } },
+      role: "Founder & CEO",
+    });
+    expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL, EMAIL_FINDER_URL]);
+    await expect(searches[0]?.json()).resolves.toEqual({
+      company_domain: "orbit.example",
+      limit: 2,
+      title: ["Founder", "CEO", "Co-Founder"],
+    });
+    await expect(finds[0]?.json()).resolves.toEqual({ linkedin_url: LINKEDIN_URL });
+    expect(
+      [...searches, ...finds].map(({ headers }) => headers.get("X-Treg-Route-Max-Cost")),
+    ).toEqual(["0.004", "0.008"]);
+    await expect(paid()).resolves.toEqual([3650, 5000]);
+    expect(sentJobs).toEqual([]);
+  });
+
+  it.each([
+    { first: "an adviser", listed: { title: "Strategic Advisor" } },
+    { first: "an investor", listed: { title: "Angel Investor" } },
+    { first: "a board member", listed: { title: "Board Member" } },
+    { first: "somebody with a member id alone", listed: { profile_url: MEMBER_URL } },
+    { first: "somebody without a profile", listed: { profile_url: null } },
+    { first: "a CEO who founded nothing", listed: { title: "CEO" } },
+    { first: "a founder", listed: { title: "Founder" }, title: "CEO, Operations" },
+    { first: "an adviser to the CEO", listed: { title: "Advisor to the CEO" }, title: "CEO" },
+    { first: "a founder's associate", listed: { title: "Founder’s Associate" }, title: "CEO" },
+    { first: "a former founder", listed: { title: "Former Co-Founder" }, title: "CEO" },
+    { first: "the founder of another company", listed: AT_GLOBEX },
+    {
+      first: "the founder of a namesake elsewhere",
+      listed: { company_domain: "orbit-foods.example" },
+    },
+    { first: "somebody without a company", listed: { company: null, company_domain: null } },
+  ])(
+    "shows who fits better when the answer lists $first first",
+    async ({ listed, title = "Co-Founder" }) => {
+      answerPeopleAtOrbit(personAtOrbit(listed), { ...KIM_AT_ORBIT, title });
+      const finds = answerEmail(KIM);
+
+      await expect(search(await seedCompanyLead())).resolves.toMatchObject({
+        contact: { email: KIM.email, foundFrom: "company" },
+        name: "Kim Comet",
+        role: title,
+      });
+      expect(finds).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    { listed: { company_domain: null }, names: "only its name" },
+    { listed: { company: "Orbit, Inc.", company_domain: null }, names: "its full legal name" },
+    { listed: { company: null }, names: "only its website" },
+    { listed: { company_domain: "https://www.orbit.example/" }, names: "its website's address" },
+  ])("knows the company when the answer gives $names", async ({ listed }) => {
+    answerPeopleAtOrbit(personAtOrbit(listed));
+    answerEmail();
+
+    await expect(search(await seedCompanyLead())).resolves.toMatchObject({
+      company: listed.company ?? "Orbit",
+      contact: {
+        email: "robin@orbit.example",
+        emailAt: { kind: "company" },
+        foundFrom: "company",
+      },
+      contactSearch: null,
+      name: "Robin Orbit",
+      role: "Founder & CEO",
     });
   });
 
-  it("takes a wrong person off, pays for no second search, and later finds only someone else", async () => {
-    const searches = answerEmployees(EMPLOYEE);
-    answerFetch(linkedInProfileCall(LINKEDIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
+  it.each([
+    { asked: "careers.orbit.example", given: { company_domain: "orbit.example" }, isSame: true },
+    { asked: "orbit.example", given: { company_domain: "uk.orbit.example" }, isSame: true },
+    { asked: "orbit.example", given: { company_domain: null }, isSame: true },
+    { asked: "nova.example", given: { company_domain: null }, isSame: false },
+    { asked: "orbit.wordpress.com", given: { company_domain: "wordpress.com" }, isSame: false },
+    { asked: "orbit.example", given: { company_domain: "github.com" }, isSame: false },
+  ])("asks at $asked and takes somebody at $given: $isSame", async ({ asked, given, isSame }) => {
+    answerPeopleAtOrbit(personAtOrbit(given));
+    const finds = answerEmail();
+    const lead = await seedLead(product, {
+      lead: { ...FROM_COMPANY.lead, personKey: `company:${asked}` },
+      signal: { ...FROM_COMPANY.signal, companyDomain: asked, companyName: null },
+    });
+
+    await expect(search(lead)).resolves.toMatchObject(
+      isSame
+        ? { companyDetails: { website: `https://${asked}/` }, name: "Robin Orbit" }
+        : { contactSearch: "not_found", hasPerson: false },
+    );
+    expect(finds).toHaveLength(isSame ? 1 : 0);
+  });
+
+  it.each([
+    {
+      answer: "only side seats",
+      respond: () =>
+        peopleAnswer([
+          personAtOrbit({ title: "Advisor to the CEO" }),
+          { ...KIM_AT_ORBIT, title: "Investor and Board Member" },
+        ]),
+    },
+    {
+      answer: "only people at another company",
+      respond: () => peopleAnswer([personAtOrbit(AT_GLOBEX), { ...KIM_AT_ORBIT, ...AT_GLOBEX }]),
+    },
+    { answer: "an empty list", respond: () => peopleAnswer([], 0) },
+    {
+      answer: "no result",
+      respond: () =>
+        Response.json({ output: { found: false } }, { headers: { "X-Treg-Cost-Micro": "0" } }),
+    },
+    { answer: "a 404", respond: () => Response.json({}, { status: httpStatus.NOT_FOUND }) },
+    {
+      answer: "a charged answer that can't be read",
+      reports: 1,
+      respond: () => peopleAnswer([{ name: "Robin Orbit", title: "Founder" }]),
+    },
+  ])(
+    "says for 90 days that nobody was found after $answer, and buys no second search",
+    async ({ reports = 0, respond }) => {
+      const searches = answerFetch(PEOPLE_AT_COMPANY_URL, respond);
+      const lead = await seedCompanyLead();
+      const nobody = { contact: { isCompanyOnly: true }, contactSearch: "not_found" };
+
+      await expect(search(lead)).resolves.toMatchObject(nobody);
+      await expect(search(lead)).resolves.toMatchObject(nobody);
+      expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL]);
+      expect(mockReportError).toHaveBeenCalledTimes(reports);
+      await expect(prisma.person.count()).resolves.toBe(0);
+
+      await ageContactSearches();
+      await expect(search(lead)).resolves.toMatchObject(nobody);
+      expect(searches).toHaveLength(2);
+    },
+  );
+
+  it("keeps the person when they have no email, and searches neither again", async () => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    answerNoEmail();
     const lead = await seedCompanyLead();
-    await search(lead);
+    const found = {
+      contact: { email: null, foundFrom: "company", isCompanyOnly: false },
+      contactSearch: "no_email",
+      name: "Robin Orbit",
+    };
+
+    await expect(search(lead)).resolves.toMatchObject(found);
+    await expect(search(lead)).resolves.toMatchObject(found);
+    expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL, EMAIL_FINDER_URL]);
+  });
+
+  it("leads from a wrong person to the next one of the same answer, and never back", async () => {
+    const searches = answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    answerEmail();
+    const lead = await seedCompanyLead();
+    await expect(search(lead)).resolves.toMatchObject({ name: "Robin Orbit" });
     await prisma.lead.update({
       where: { id: lead.id },
       data: { messages: { direct: written("Worth a look?"), reply: written("Happens to us.") } },
     });
 
-    const taken = {
-      name: "Orbit",
-      contact: { foundFrom: null, isCompanyOnly: true },
-      contactSearch: "wrong_person",
+    const nobody = {
+      contact: { email: null, foundFrom: null, isCompanyOnly: true },
       hasPerson: false,
+      name: "Orbit",
     };
-    await expect(takeOff(lead)).resolves.toMatchObject(taken);
-    await expect(search(lead)).resolves.toMatchObject(taken);
-    expect(searches).toHaveLength(1);
+    await expect(takeOff(lead)).resolves.toMatchObject({ ...nobody, contactSearch: "available" });
     expect(Object.keys((await storedLead(lead.id)).messages)).toEqual(["reply"]);
     await expect(personAt(LINKEDIN_URL)).resolves.not.toBeNull();
 
-    await ageContactSearches();
-    await expect(search(lead)).resolves.toMatchObject({ ...taken, name: "Orbit" });
+    answerEmail(KIM);
+    await expect(search(lead)).resolves.toMatchObject({
+      contact: { email: KIM.email, foundFrom: "company" },
+      profiles: { linkedin: { url: KIM_URL } },
+    });
+
+    const taken = { ...nobody, contactSearch: "wrong_person" };
+    await expect(takeOff(lead)).resolves.toMatchObject(taken);
+    await expect(search(lead)).resolves.toMatchObject(taken);
+    expect(searches).toHaveLength(1);
 
     await ageContactSearches();
-    answerEmployees(EMPLOYEE, { ...EMPLOYEE, name: "Kim Comet", profiles: [KIM_URL] });
-    answerFetch(linkedInProfileCall(KIM_URL), () => linkedInAnswer({ firstName: "Kim" }));
+    await expect(search(lead)).resolves.toMatchObject(taken);
+    expect(searches).toHaveLength(2);
+  });
+
+  it("still offers a search after a wrong person who was found 90 days ago", async () => {
+    const searches = answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    answerEmail();
+    const lead = await seedCompanyLead();
+    await search(lead);
+    await ageContactSearches();
+
+    await expect(takeOff(lead)).resolves.toMatchObject({ contactSearch: "available" });
     await expect(search(lead)).resolves.toMatchObject({
       contact: { foundFrom: "company" },
       profiles: { linkedin: { url: KIM_URL } },
     });
+    expect(searches).toHaveLength(2);
+  });
+
+  it("still offers a search after a wrong person from the free preview", async () => {
+    const searches = answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    answerEmail(KIM);
+    const lead = await seedLead(product, {
+      ...FROM_COMPANY,
+      person: { name: "Robin Orbit", profileUrl: LINKEDIN_URL },
+    });
+
+    await expect(takeOff(lead)).resolves.toMatchObject({
+      contact: { isCompanyOnly: true },
+      contactSearch: "available",
+    });
+    await expect(search(lead)).resolves.toMatchObject({
+      contact: { email: KIM.email, foundFrom: "company" },
+    });
+    expect(searches).toHaveLength(1);
   });
 
   it("lets somebody who is added replace the person found there, who comes back for free", async () => {
-    const searches = answerEmployees(EMPLOYEE);
-    answerFetch(linkedInProfileCall(LINKEDIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
-    const requests = answerEmail(KIM);
+    const searches = answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    answerNoEmail();
     const lead = await seedCompanyLead();
     await search(lead);
+    const finds = answerEmail(KIM);
     await expect(search(lead, { linkedinUrl: KIM_URL })).resolves.toMatchObject({
       contact: { foundFrom: "added_details" },
       name: "Kim Comet",
@@ -1331,15 +1518,16 @@ describe("finding someone at a company (integration)", () => {
       contactSearch: "wrong_person",
     });
     await search(lead);
-    expect([searches.length, requests.length]).toEqual([1, 1]);
+    expect([searches.length, finds.length]).toEqual([1, 1]);
   });
 
   it("keeps a profile that may be another person's when the one found there is taken off", async () => {
-    answerEmployees({ ...EMPLOYEE, profiles: [MEMBER_URL] });
-    answerFetch(linkedInProfileCall(MEMBER_URL), () => linkedInAnswer({ firstName: "Robin" }));
     const requests = answerEmail(KIM);
     const lead = await seedCompanyLead();
-    await search(lead);
+    const { id } = await prisma.person.create({
+      data: { enrichedAt: new Date(), name: "Robin Orbit", profileUrl: MEMBER_URL },
+    });
+    await prisma.lead.update({ data: { personId: id }, where: { id: lead.id } });
     await expect(edit(lead, { linkedinUrl: KIM_URL })).resolves.toMatchObject({
       contact: { foundFrom: "company" },
     });
@@ -1358,58 +1546,329 @@ describe("finding someone at a company (integration)", () => {
   it("puts nobody in the place of somebody who is added while it searches", async () => {
     const lead = await seedCompanyLead();
     let searches = 0;
-    routeFetch(PEOPLE_SEARCH_URL, async () => {
+    routeFetch(PEOPLE_AT_COMPANY_URL, async () => {
       searches += 1;
       await edit(lead, { linkedinUrl: KIM_URL });
-      return Response.json({ results: [EMPLOYEE] }, { headers: { "X-Credits-Used": "10" } });
+      return peopleAnswer([ROBIN_AT_ORBIT]);
     });
-    answerFetch(linkedInProfileCall(LINKEDIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
+    const finds = answerEmail();
 
     await expect(search(lead)).resolves.toMatchObject({
       contact: { edited: { linkedinUrl: KIM_URL }, foundFrom: null },
       contactSearch: "available",
       name: "Orbit",
     });
+    expect(finds).toEqual([]);
 
     await edit(lead, { linkedinUrl: null });
     await expect(search(lead)).resolves.toMatchObject({ contact: { foundFrom: "company" } });
     expect(searches).toBe(1);
   });
 
-  it("remembers that nobody was found, and that the profile could not be read", async () => {
-    const searches = answerFetch(PEOPLE_SEARCH_URL, () => Response.json({ results: [] }));
+  it("looks for no email once the lead was put aside", async () => {
     const lead = await seedCompanyLead();
-    await expect(search(lead)).resolves.toMatchObject({ contactSearch: "not_found" });
-    await search(lead);
-    expect(searches).toHaveLength(1);
+    routeFetch(PEOPLE_AT_COMPANY_URL, async () => {
+      await prisma.lead.update({ data: { status: "rejected" }, where: { id: lead.id } });
+      return peopleAnswer([ROBIN_AT_ORBIT]);
+    });
 
-    await prisma.lead.updateMany({ data: { contactSearchedAt: null, contactSearches: {} } });
-    answerFetch(PEOPLE_SEARCH_URL, () => Response.json({ results: [EMPLOYEE] }));
-    answerFetch(
-      linkedInProfileCall(LINKEDIN_URL),
-      () => new Response(null, { status: httpStatus.SERVICE_UNAVAILABLE }),
-    );
-    await expect(search(lead)).resolves.toMatchObject({ name: "Robin Orbit", hasPerson: true });
+    await click(lead);
+    await runJobs();
+
+    expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL]);
+    expect((await storedLead(lead.id)).contactRequestedAt).toBeNull();
   });
 
-  it("pays for one search when storing the person fails and the job runs again", async () => {
-    const requests = answerContact();
-    const searches = answerFetch(PEOPLE_SEARCH_URL, () => Response.json({ results: [EMPLOYEE] }));
-    answerFetch(linkedInProfileCall(LINKEDIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
+  it("keeps what is stored about somebody Huglead knows, and buys their profile neither now nor later", async () => {
+    const known = { company: "Nova", email: "robin@nova.example", name: "R. Orbit", role: "Owner" };
+    await prisma.person.create({ data: { ...known, profileUrl: LINKEDIN_URL } });
+    await prisma.person.create({ data: { name: "Kim C.", profileUrl: KIM_URL } });
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    answerNoEmail();
     const lead = await seedCompanyLead();
-    vi.spyOn(repositories.person, "upsert").mockRejectedValueOnce(new Error("D1 is down"));
-    await click(lead);
-    const [job] = sentJobs.splice(0);
 
-    await deliverJobs(job === undefined ? [] : [job]);
-    await deliverJobs(job === undefined ? [] : [job]);
-
-    expect(searches).toHaveLength(1);
-    expect(requests).toEqual([]);
-    await expect(read(lead)).resolves.toMatchObject({
-      contactSearch: "available",
-      hasPerson: true,
+    await expect(search(lead)).resolves.toMatchObject({
+      contact: { email: known.email, foundFrom: "company" },
+      name: known.name,
+      role: known.role,
     });
+    await takeOff(lead);
+    await expect(search(lead)).resolves.toMatchObject({
+      company: "Orbit",
+      name: "Kim C.",
+      role: "Co-Founder",
+    });
+    await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject(known);
+
+    await prisma.lead.updateMany({ data: { createdAt: new Date(0) } });
+    await prisma.person.updateMany({ data: { updatedAt: new Date(0) } });
+    await sendLeadsWithoutFacts();
+    expect(sentJobs).toEqual([]);
+    expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL, EMAIL_FINDER_URL]);
+  });
+
+  it.each([
+    { known: "read long ago", dates: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } },
+    { known: "stored long ago", dates: { createdAt: new Date(Date.now() - NINETY_DAYS) } },
+  ])("takes the new job of somebody who was $known, and keeps their email", async ({ dates }) => {
+    const nova = await prisma.company.create({ data: { domain: "nova.example", name: "Nova" } });
+    await prisma.person.create({
+      data: {
+        ...dates,
+        company: "Nova",
+        companyId: nova.id,
+        email: "robin@nova.example",
+        name: "R. Orbit",
+        profileUrl: LINKEDIN_URL,
+        role: "Head of Sales",
+      },
+    });
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+
+    await expect(search(await seedCompanyLead())).resolves.toMatchObject({
+      company: "Orbit",
+      contact: {
+        email: "robin@nova.example",
+        emailAt: { kind: "other_company", name: "Nova" },
+        foundFrom: "company",
+      },
+      name: "R. Orbit",
+      role: "Founder & CEO",
+    });
+    expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL]);
+  });
+
+  it("leaves the profile of both people to be read once they are leads themselves", async () => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    answerNoEmail();
+    await search(await seedCompanyLead());
+
+    for (const [slug, profileUrl] of [
+      ["robin-orbit", LINKEDIN_URL],
+      ["kim-comet", KIM_URL],
+    ] as const) {
+      const reads = answerLinkedIn(
+        { headline: "Builds Orbit", publicIdentifier: slug },
+        profileUrl,
+      );
+      const own = await seedLead(strangerProduct, {
+        lead: { personKey: profileUrl, status: "ready" },
+        signal: { authorProfileUrl: profileUrl, source: "linkedin" },
+      });
+      await deliverJobs([{ type: "lead.enrich", factsOnly: true, leadId: own.id }]);
+
+      expect(reads).toHaveLength(1);
+      await expect(personAt(profileUrl)).resolves.toMatchObject({ headline: "Builds Orbit" });
+    }
+  });
+
+  it.each([
+    { failure: "a timeout", fail: () => Promise.reject(new Error("The operation timed out")) },
+    {
+      failure: "a 202",
+      fail: async () => Response.json({ status: "running" }, { status: httpStatus.ACCEPTED }),
+    },
+  ])(
+    "keeps the person when their email ends in $failure, and tries only the email again",
+    async ({ fail }) => {
+      const searches = answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+      const keys: Array<string | null> = [];
+      routeFetch(EMAIL_FINDER_URL, async ({ headers }) => {
+        keys.push(headers.get("Idempotency-Key"));
+        return keys.length === 1 ? fail() : emailAnswer();
+      });
+      const lead = await seedCompanyLead();
+
+      await expect(search(lead)).resolves.toMatchObject({
+        contact: { email: null, foundFrom: "company", isCompanyOnly: false },
+        contactSearch: "failed",
+        name: "Robin Orbit",
+      });
+      await expect(paid()).resolves.toEqual([3650, 8000]);
+
+      await expect(search(lead)).resolves.toMatchObject({
+        contact: { email: "robin@orbit.example" },
+        contactSearch: null,
+      });
+      expect(searches).toHaveLength(1);
+      expect(keys).toEqual([expect.any(String), keys[0]]);
+    },
+  );
+
+  it.each([
+    {
+      cost: 4000,
+      failure: "may have been charged",
+      fail: () => Promise.reject(new Error("The operation timed out")),
+    },
+    {
+      cost: 0,
+      failure: "was refused",
+      fail: async () =>
+        Response.json(
+          { detail: { error: "rate_limited" } },
+          { headers: { "X-Treg-Error": "1" }, status: httpStatus.TOO_MANY_REQUESTS },
+        ),
+    },
+  ])(
+    "offers another try when the people search $failure, with the same key",
+    async ({ cost, fail }) => {
+      const keys: Array<string | null> = [];
+      routeFetch(PEOPLE_AT_COMPANY_URL, async ({ headers }) => {
+        keys.push(headers.get("Idempotency-Key"));
+        return keys.length === 1 ? fail() : peopleAnswer([ROBIN_AT_ORBIT]);
+      });
+      const finds = answerEmail();
+      const lead = await seedCompanyLead();
+
+      await click(lead);
+      const jobs = sentJobs.splice(0);
+      await deliverJobs([...jobs, ...jobs]);
+      await expect(read(lead)).resolves.toMatchObject({
+        contact: { isCompanyOnly: true },
+        contactSearch: "failed",
+      });
+      await expect(paid()).resolves.toEqual([cost]);
+      expect([keys.length, finds.length]).toEqual([1, 0]);
+
+      await expect(search(lead)).resolves.toMatchObject({
+        contact: { email: "robin@orbit.example", foundFrom: "company" },
+      });
+      expect(keys).toEqual([expect.any(String), keys[0]]);
+    },
+  );
+
+  it.each([
+    {
+      breakSaving: () => vi.spyOn(repositories.person, "createIfMissing"),
+      searches: 2,
+      unsaved: "the person was",
+    },
+    {
+      breakSaving: () => vi.spyOn(repositories.person, "update"),
+      searches: 2,
+      unsaved: "the person's details were",
+    },
+    {
+      breakSaving: () => vi.spyOn(repositories.person, "replaceContactCheck"),
+      searches: 1,
+      unsaved: "the start of the email search was",
+    },
+  ])(
+    "goes on without paying twice, also after midnight, when $unsaved not saved",
+    async ({ breakSaving, searches }) => {
+      const keys: Array<string | null> = [];
+      routeFetch(PEOPLE_AT_COMPANY_URL, async ({ headers }) => {
+        keys.push(headers.get("Idempotency-Key"));
+        return peopleAnswer([ROBIN_AT_ORBIT], keys.length === 1 ? 3650 : 0);
+      });
+      const finds = answerEmail();
+      const lead = await seedCompanyLead();
+      const midnight = Math.ceil(Date.now() / time.ONE_DAY) * time.ONE_DAY;
+      vi.useFakeTimers({ toFake: ["Date"], now: midnight - 30 * time.ONE_SECOND });
+      await click(lead);
+      const jobs = sentJobs.splice(0);
+
+      breakSaving().mockRejectedValueOnce(new Error("D1 is down"));
+      await expect(deliverJobs(jobs)).resolves.toEqual([{ retryAfterSeconds: expect.anything() }]);
+      await expect(read(lead)).resolves.toMatchObject({ contactSearch: "searching" });
+      vi.setSystemTime(midnight + 30 * time.ONE_SECOND);
+      await deliverJobs(jobs);
+
+      await expect(read(lead)).resolves.toMatchObject({
+        contact: { email: "robin@orbit.example", foundFrom: "company" },
+        contactSearch: null,
+      });
+      expect(keys).toEqual(Array.from({ length: searches }, () => keys[0]));
+      expect(finds).toHaveLength(1);
+    },
+  );
+
+  it("asks once for the person and once for the email on a double click and a job delivered twice", async () => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    answerEmail();
+    const lead = await seedCompanyLead();
+
+    await Promise.all([click(lead), click(lead)]);
+    expect(sentJobs).toHaveLength(1);
+    const jobs = sentJobs.splice(0);
+    await deliverJobs([...jobs, ...jobs]);
+    await runJobs();
+
+    expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL, EMAIL_FINDER_URL]);
+    await expect(read(lead)).resolves.toMatchObject({ contactSearch: null });
+  });
+
+  it("waits for the email that another lead of the same person is searching", async () => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    const lead = await seedCompanyLead();
+    const other = await seedLead(strangerProduct, FROM_LINKEDIN);
+    let finds = 0;
+    routeFetch(EMAIL_FINDER_URL, async () => {
+      finds += 1;
+      await click(lead);
+      await runJobs();
+      await expect(read(lead)).resolves.toMatchObject({
+        contact: { foundFrom: "company" },
+        contactSearch: "searching",
+      });
+      return emailAnswer();
+    });
+
+    await search(other);
+    expect(sentJobs).toEqual([{ type: "lead.contact", leadId: lead.id }]);
+    await runJobs();
+
+    expect(finds).toBe(1);
+    await expect(read(lead)).resolves.toMatchObject({ contact: { email: "robin@orbit.example" } });
+  });
+
+  it("asks nobody once the month is used up between the click and the search", async () => {
+    const lead = await seedCompanyLead();
+    await click(lead);
+    await prisma.providerUsage.create({
+      data: {
+        costMicros: contact.monthlyMaxMicros,
+        operation: contact.operation,
+        productId: product.id,
+        provider: "treg",
+        units: 1,
+      },
+    });
+
+    await runJobs();
+
+    expect(requestedUrls()).toEqual([]);
+    await expect(paid()).resolves.toEqual([contact.monthlyMaxMicros]);
+    await expect(read(lead)).resolves.toMatchObject({
+      contact: { isCompanyOnly: true },
+      contactSearch: "limit_reached",
+    });
+    expect((await storedLead(lead.id)).contactSearches).toEqual({});
+  });
+
+  it("is offered only with a token, and while both requests fit the month", async () => {
+    const spent = {
+      costMicros: contact.monthlyMaxMicros - 12_000,
+      operation: contact.operation,
+      productId: product.id,
+      provider: "treg" as const,
+      units: 1,
+    };
+    const { id } = await prisma.providerUsage.create({ data: spent });
+    const lead = await seedCompanyLead();
+    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "available" });
+
+    env.TREG_TOKEN = undefined;
+    await expect(click(lead)).resolves.toMatchObject({ contactSearch: "failed" });
+    expect(sentJobs).toEqual([]);
+    await expect(paid()).resolves.toEqual([spent.costMicros]);
+
+    await prisma.providerUsage.update({
+      data: { costMicros: spent.costMicros + 1 },
+      where: { id },
+    });
+    await expect(read(lead)).resolves.toMatchObject({ contactSearch: "limit_reached" });
   });
 });
 
@@ -1479,17 +1938,50 @@ describe("people who asked to be removed (integration)", () => {
     await expect(personAt(X_URL)).resolves.toBeNull();
   });
 
-  it("keeps no employee who was removed while their profile was read", async () => {
-    answerFetch(PEOPLE_SEARCH_URL, () => Response.json({ results: [EMPLOYEE] }));
-    routeFetch(linkedInProfileCall(LINKEDIN_URL), async () => {
+  it.each([
+    {
+      removeFirst: async () => removePerson(LINKEDIN_URL),
+      when: "before the search",
+    },
+    {
+      removeFirst: () => {
+        const create = repositories.person.createIfMissing.bind(repositories.person);
+        vi.spyOn(repositories.person, "createIfMissing").mockImplementationOnce(
+          async (profileUrl, data) => {
+            await removePerson(LINKEDIN_URL);
+            return create(profileUrl, data);
+          },
+        );
+      },
+      when: "just before they are stored",
+    },
+  ])("offers somebody else at a company than a person removed $when", async ({ removeFirst }) => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT, KIM_AT_ORBIT);
+    const finds = answerEmail(KIM);
+    const lead = await seedCompanyLead();
+    await removeFirst();
+
+    await expect(search(lead)).resolves.toMatchObject({
+      contact: { email: KIM.email, foundFrom: "company" },
+      name: "Kim Comet",
+    });
+    await expect(personAt(LINKEDIN_URL)).resolves.toBeNull();
+    expect(finds).toHaveLength(1);
+    await expect(takeOff(lead)).resolves.toMatchObject({ contactSearch: "wrong_person" });
+  });
+
+  it("deletes a person at a company who is removed while their email is looked for", async () => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    routeFetch(EMAIL_FINDER_URL, async () => {
       await removePerson(LINKEDIN_URL);
-      return linkedInAnswer({ firstName: "Robin", lastName: "Orbit" });
+      return emailAnswer();
     });
     const lead = await seedCompanyLead();
 
     await click(lead);
     await runJobs();
 
+    expect((await call("GET", lead, "")).status).toBe(httpStatus.NOT_FOUND);
     await expect(personAt(LINKEDIN_URL)).resolves.toBeNull();
   });
 

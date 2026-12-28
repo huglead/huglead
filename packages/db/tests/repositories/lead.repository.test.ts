@@ -595,9 +595,16 @@ describe("LeadRepository.listIdsWithoutFacts on D1", () => {
     await seedKnown("tried", { updatedAt: hoursAgo(5) });
     await seedKnown("done", enriched);
     await seedKnown("unlinked", enriched, { personId: null });
-    await seedKnown("employee", {}, { personKey: "company:orbit.example" });
 
-    expect((await list()).toSorted()).toEqual(["employee", "never", "unlinked"]);
+    expect((await list()).toSorted()).toEqual(["never", "unlinked"]);
+  });
+
+  it("never lists a company's lead, also once a person was found there", async () => {
+    await seedKnown("website", {}, { personKey: "company:orbit.example" });
+    await seedKnown("page", {}, { personKey: "https://linkedin.com/company/orbit" });
+    await seedKnown("person", {});
+
+    await expect(list()).resolves.toEqual(["person"]);
   });
 
   it("finds the person of each lead by index", async () => {

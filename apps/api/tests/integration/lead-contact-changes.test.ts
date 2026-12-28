@@ -14,10 +14,12 @@ import {
 } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
   emailAnswer,
+  peopleAnswer,
+  personAtOrbit,
   PHOTO,
   ROBIN_ANSWER,
   seedReadyProduct,
@@ -31,10 +33,8 @@ import {
 import {
   EMAIL_FINDER_URL,
   LINKEDIN_URL,
-  linkedInAnswer,
-  linkedInProfileCall,
+  PEOPLE_AT_COMPANY_URL,
   PEOPLE_ENRICH_URL,
-  PEOPLE_SEARCH_URL,
   X_URL,
 } from "../helpers/person-lookups.js";
 import { answerImage, clearPages } from "../helpers/pinned-pages.js";
@@ -65,8 +65,9 @@ const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
-const { contact, employee } = engineConstants.contactSearch;
+const { operation } = engineConstants.contactSearch.contact;
 const KIM_URL = "https://linkedin.com/in/kim-comet";
+const SAM_URL = "https://linkedin.com/in/sam-vega";
 const ROBIN = { ...ROBIN_ANSWER, email: null, social_urls: [LINKEDIN_URL] };
 const KIM = {
   ...ROBIN_ANSWER,
@@ -97,8 +98,8 @@ const SEEDS: Record<FoundBy, LeadSeed> = {
       authorProfileUrl: null,
       companyDomain: "orbit.example",
       companyName: "Orbit",
-      kind: "hiring",
-      source: "linkedin",
+      kind: "launch",
+      source: "web",
     },
   },
   "name and company": {
@@ -121,11 +122,6 @@ const SEEDS: Record<FoundBy, LeadSeed> = {
 interface Owned {
   id: string;
   organizationId: string;
-}
-
-interface Bought {
-  contacts: number;
-  employees: number;
 }
 
 const asked: string[] = [];
@@ -200,25 +196,14 @@ function answerPeople(): void {
       ? emailAnswer({ email: KIM.email, first_name: "Kim", last_name: "Comet" })
       : emailAnswer({}, { verdict: "invalid" });
   });
-  answerFetch(PEOPLE_SEARCH_URL, () =>
-    Response.json(
-      {
-        results: [
-          {
-            name: "Robin Orbit",
-            profiles: [LINKEDIN_URL],
-            location: { city: "Lisbon", region: null, country_code: "PT" },
-            role: { title: "Operations lead", company: { name: "Orbit" } },
-            is_founder: false,
-          },
-        ],
-      },
-      { headers: { "X-Credits-Used": "10" } },
-    ),
-  );
-  answerFetch(linkedInProfileCall(LINKEDIN_URL), () =>
-    linkedInAnswer({ firstName: "Robin", lastName: "Orbit" }),
-  );
+  routeFetch(PEOPLE_AT_COMPANY_URL, async (request) => {
+    asked.push(JSON.stringify(await request.json()));
+
+    return peopleAnswer([
+      personAtOrbit(),
+      personAtOrbit({ name: "Sam Vega", profile_url: SAM_URL, title: "CEO" }),
+    ]);
+  });
 }
 
 function greetingFor(name: string | null): string {
@@ -248,11 +233,8 @@ async function openPanel(lead: Owned): Promise<void> {
   await (isDue ? deliverDraft(lead.id) : undefined);
 }
 
-async function boughtSoFar(): Promise<Bought> {
-  const paid = await prisma.providerUsage.findMany({ where: { costMicros: { gt: 0 } } });
-  const count = (operation: string) => paid.filter((usage) => usage.operation === operation).length;
-
-  return { contacts: count(contact.operation), employees: count(employee.operation) };
+async function boughtSoFar(): Promise<number> {
+  return prisma.providerUsage.count({ where: { costMicros: { gt: 0 }, operation } });
 }
 
 function addressedMessagesOf({ messages }: LeadDetailsDto): Record<string, string> {
@@ -331,7 +313,7 @@ afterAll(async () => {
 });
 
 interface Expected {
-  bought: Bought;
+  bought: number;
   from: LeadDetailsDto["contact"]["foundFrom"];
   kept: Record<string, string>;
   messages: Record<string, string>;
@@ -342,12 +324,9 @@ interface Expected {
 const TO_ROBIN = { direct: `Hi Robin -> ${LINKEDIN_URL}` };
 const TO_ROBIN_ON_X = { direct: `Hi Robin -> ${X_URL}` };
 const EMAIL_TO_KIM = { email: `Hi Kim -> ${KIM.email}` };
-const ONE_CONTACT: Bought = { contacts: 1, employees: 0 };
-const TWO_CONTACTS: Bought = { contacts: 2, employees: 0 };
-const ONE_EACH: Bought = { contacts: 1, employees: 1 };
 
 const ROBIN_STAYS: Expected = {
-  bought: ONE_CONTACT,
+  bought: 1,
   from: null,
   kept: TO_ROBIN,
   messages: TO_ROBIN,
@@ -355,7 +334,7 @@ const ROBIN_STAYS: Expected = {
   search: "no_email",
 };
 const KIM_INSTEAD: Expected = {
-  bought: TWO_CONTACTS,
+  bought: 2,
   from: "added_details",
   kept: {},
   messages: { direct: `Hi Kim -> ${KIM_URL}`, ...EMAIL_TO_KIM },
@@ -364,7 +343,7 @@ const KIM_INSTEAD: Expected = {
 };
 const ROBIN_ON_X: Expected = {
   ...ROBIN_STAYS,
-  bought: TWO_CONTACTS,
+  bought: 2,
   from: "added_details",
   kept: TO_ROBIN_ON_X,
   messages: TO_ROBIN_ON_X,
@@ -373,7 +352,7 @@ const ROBIN_ON_X: Expected = {
 const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
   "added details": {
     "90 days": ROBIN_ON_X,
-    "Not them?": { ...ROBIN_ON_X, bought: ONE_CONTACT, from: null, search: "wrong_person" },
+    "Not them?": { ...ROBIN_ON_X, bought: 1, from: null, search: "wrong_person" },
     "added by form": {
       ...KIM_INSTEAD,
       messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
@@ -387,22 +366,22 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
     "search again": ROBIN_ON_X,
   },
   company: {
-    "90 days": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
+    "90 days": { ...ROBIN_STAYS, bought: 3, from: "company" },
     "Not them?": {
-      bought: { contacts: 0, employees: 1 },
-      from: null,
+      bought: 3,
+      from: "company",
       kept: {},
-      messages: { direct: "Hi there -> null" },
-      name: "Orbit",
-      search: "wrong_person",
+      messages: { direct: `Hi Sam -> ${SAM_URL}` },
+      name: "Sam Vega",
+      search: "no_email",
     },
-    "added by form": { ...KIM_INSTEAD, bought: ONE_EACH },
-    "added by pencil": { ...KIM_INSTEAD, bought: ONE_EACH },
-    reset: { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
-    "search again": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
+    "added by form": { ...KIM_INSTEAD, bought: 3 },
+    "added by pencil": { ...KIM_INSTEAD, bought: 3 },
+    reset: { ...ROBIN_STAYS, bought: 2, from: "company" },
+    "search again": { ...ROBIN_STAYS, bought: 2, from: "company" },
   },
   "name and company": {
-    "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
+    "90 days": { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
     "Not them?": {
       ...ROBIN_STAYS,
       kept: {},
@@ -411,11 +390,11 @@ const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
     },
     "added by form": KIM_INSTEAD,
     "added by pencil": KIM_INSTEAD,
-    reset: { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
-    "search again": { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
+    reset: { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
+    "search again": { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
   },
   "own profile": {
-    "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS },
+    "90 days": { ...ROBIN_STAYS, bought: 2 },
     "Not them?": ROBIN_STAYS,
     "added by form": KIM_INSTEAD,
     "added by pencil": { ...KIM_INSTEAD, kept: { direct: `Hi Robin -> ${KIM_URL}` } },

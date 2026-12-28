@@ -7,7 +7,7 @@ import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import { type ContactTarget, contactTargetOf } from "../enrichment/contact-clues.js";
 import { endContactRequest, type RequestedLead } from "../enrichment/contact-request.js";
-import { searchContact } from "../enrichment/contact-search.js";
+import { searchContact, type SearchStep } from "../enrichment/contact-search.js";
 import {
   contactAnswerOf,
   isSearchingContact,
@@ -88,9 +88,11 @@ async function reportProblem(error: VendorError, leadId: string): Promise<void> 
   }
 }
 
-async function searchFor(lead: RequestedLead, target: ContactTarget): Promise<void> {
+async function searchFor(lead: RequestedLead, target: ContactTarget): Promise<SearchStep> {
+  let step: SearchStep = "done";
+
   try {
-    await searchContact(lead, target);
+    step = await searchContact(lead, target);
   } catch (err) {
     if (!(err instanceof VendorError)) {
       throw err;
@@ -99,14 +101,18 @@ async function searchFor(lead: RequestedLead, target: ContactTarget): Promise<vo
     await reportProblem(err, lead.id);
   }
 
-  await endContactRequest(lead, "done");
+  if (step === "done") {
+    await endContactRequest(lead, step);
+  }
+
   await refreshLeadKeys(lead.id);
+  return step;
 }
 
-export async function leadContactJob({
-  leadId,
-  type,
-}: EngineMessageOf<"lead.contact">): Promise<UnfinishedJob | undefined> {
+export async function leadContactJob(
+  message: EngineMessageOf<"lead.contact">,
+): Promise<UnfinishedJob | undefined> {
+  const { leadId } = message;
   const request = await openRequestOf(leadId);
 
   if (request === null) {
@@ -126,18 +132,17 @@ export async function leadContactJob({
       return undefined;
     }
 
-    await enqueue(
-      { type, leadId },
-      { delaySeconds: engineConstants.contactSearch.busyRetrySeconds },
-    );
+    await enqueue(message, { delaySeconds: engineConstants.contactSearch.busyRetrySeconds });
     return "waiting";
   }
+
+  let step: SearchStep = "done";
 
   try {
     const current = await openRequestOf(leadId);
 
     if (current !== null && current.target !== null && current.claimKey === claimKey) {
-      await searchFor(current.lead, current.target);
+      step = await searchFor(current.lead, current.target);
     } else if (current !== null) {
       await endContactRequest(current.lead, "done");
     }
@@ -145,5 +150,5 @@ export async function leadContactJob({
     await releaseClaim(claimKey);
   }
 
-  return undefined;
+  return step === "person_found" ? leadContactJob(message) : undefined;
 }

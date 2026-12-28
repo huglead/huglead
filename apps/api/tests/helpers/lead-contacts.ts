@@ -3,7 +3,13 @@ import { time } from "@huglead/shared/constants";
 import { storedLead } from "./engine-leads.js";
 import { answerFetch } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
-import { EMAIL_FINDER_URL, LINKEDIN_URL, PEOPLE_ENRICH_URL, X_URL } from "./person-lookups.js";
+import {
+  EMAIL_FINDER_URL,
+  LINKEDIN_URL,
+  PEOPLE_AT_COMPANY_URL,
+  PEOPLE_ENRICH_URL,
+  X_URL,
+} from "./person-lookups.js";
 
 export const PHOTO = "https://media.context.dev/robin.png";
 
@@ -59,6 +65,32 @@ export function answerEmail(...answer: Parameters<typeof emailAnswer>): Request[
 
 export function answerNoEmail(): Request[] {
   return answerEmail({ email: null }, { costMicros: 0, verdict: null });
+}
+
+export function personAtOrbit(person: object = {}): object {
+  return {
+    company: "Orbit",
+    company_domain: "orbit.example",
+    location: "Lisbon, Portugal",
+    name: "Robin Orbit",
+    profile_url: "https://www.linkedin.com/in/robin-orbit",
+    summary: null,
+    title: "Founder & CEO",
+    title_match: "exact",
+    title_since: "2021-04",
+    ...person,
+  };
+}
+
+export function peopleAnswer(people: readonly object[], costMicros = 3650): Response {
+  return Response.json(
+    { output: { count: people.length, people }, raw: {}, _treg: { outcome: "hit" } },
+    { headers: { "X-Treg-Cost-Micro": String(costMicros) } },
+  );
+}
+
+export function answerPeopleAtOrbit(...people: object[]): Request[] {
+  return answerFetch(PEOPLE_AT_COMPANY_URL, () => peopleAnswer(people));
 }
 
 export async function ageContactSearches(): Promise<void> {

@@ -73,15 +73,18 @@ function isFresh(person: Person | null): person is Person {
   return isRecent(askedAt) || (isDescribed && isRecent(enrichedAt));
 }
 
-function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
+export function areDetailsCurrent({ createdAt, enrichedAt }: Person): boolean {
   return isRecent(enrichedAt ?? createdAt);
 }
 
-async function linkTo(lead: LeadWithContext, { id: personId }: Person): Promise<void> {
+export async function linkTo(
+  lead: LeadWithContext,
+  { id: personId }: Pick<Person, "id">,
+): Promise<boolean> {
   const { contactPersonId, id, personKey } = lead;
   const asSearched = { ...typedCluesOf(lead), contactPersonId };
 
-  await repositories.lead.updateIfContactUnchanged(
+  return repositories.lead.updateIfContactUnchanged(
     { id, statuses: foundLeadStatuses, ...(isCompanyKey(personKey) && asSearched) },
     { personId },
   );

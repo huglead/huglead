@@ -45,6 +45,7 @@ export interface CompanyTarget {
   domain: string;
   hash: string;
   kind: "company";
+  name: string | null;
 }
 
 export interface LinkedInTarget {
@@ -210,8 +211,11 @@ function companyTargetOf(
   lead: LeadWithContext,
   company: Company | undefined,
 ): ContactTarget | null {
-  const { domain } = foundEmployerOf(knownCompanyOf(lead), lead, company);
-  return domain === null ? null : { domain, hash: searchHash("company", domain), kind: "company" };
+  const { domain, name } = foundEmployerOf(knownCompanyOf(lead), lead, company);
+
+  return domain === null
+    ? null
+    : { domain, hash: searchHash("company", domain), kind: "company", name };
 }
 
 function linkedInTargetOf(

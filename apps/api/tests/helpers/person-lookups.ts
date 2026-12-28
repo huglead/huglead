@@ -13,6 +13,7 @@ const LINKEDIN_COST = { headers: { "X-Treg-Cost-Micro": "4000" } };
 
 export const PEOPLE_ENRICH_URL = `${PEOPLE_API}/enrich`;
 export const PEOPLE_SEARCH_URL = `${PEOPLE_API}/search`;
+export const PEOPLE_AT_COMPANY_URL = "https://treg.to/call/treg.people.search";
 
 export function linkedInProfileCall(profileUrl = LINKEDIN_URL): string {
   const id = decodeURIComponent(new URL(profileUrl).pathname.slice("/in/".length));

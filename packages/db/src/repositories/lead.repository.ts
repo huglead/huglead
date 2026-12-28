@@ -281,6 +281,12 @@ const personalKeySql = Prisma.sql`(
   OR l."personKey" GLOB 'https://reddit.com/user/*'
 )`;
 
+const companyKeySql = Prisma.sql`(
+  l."personKey" GLOB 'company:*' OR (
+    l."personKey" GLOB 'https://linkedin.com/*' AND l."personKey" NOT GLOB 'https://linkedin.com/in/*'
+  )
+)`;
+
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
 const statusRanks: Record<LeadStatus, number> = {
@@ -852,7 +858,8 @@ export class LeadRepository {
       WHERE l."status" IN (${Prisma.join(foundLeadStatuses)}) AND l."createdAt" < ${createdBefore}
         AND ${paysSql}
         AND CASE WHEN p."id" IS NULL THEN ${personalKeySql}
-          ELSE (l."personId" IS NULL OR p."enrichedAt" IS NULL) AND p."updatedAt" < ${triedBefore}
+          ELSE NOT ${companyKeySql} AND p."updatedAt" < ${triedBefore}
+            AND (l."personId" IS NULL OR p."enrichedAt" IS NULL)
         END
       -- Random, so leads whose lookup keeps failing never hold back the others.
       ORDER BY random()

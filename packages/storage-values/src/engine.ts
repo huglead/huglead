@@ -190,6 +190,7 @@ export const ContactSearchesSchema = z.record(
   z.string(),
   z.object({
     at: z.iso.datetime(),
+    nextPersonId: z.string().optional(),
     personId: z.string().nullable(),
   }),
 );

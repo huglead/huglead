@@ -1,5 +1,4 @@
 import { type LeadWithContext, type Person, repositories } from "@huglead/db";
-import { reportError } from "../../lib/error-reporting.js";
 import { engineConstants } from "../constants.js";
 import { hashOf } from "../fingerprint.js";
 import {
@@ -13,7 +12,6 @@ import {
 } from "../person.js";
 import { copyPhoto } from "../pictures.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
-import { VendorError } from "../vendor-error.js";
 import { askOnce, type Mark, markOnLead, markOnPerson, requestMark } from "./contact-ask.js";
 import { changeContact, foundLinksOf } from "./contact-change.js";
 import {
@@ -31,14 +29,24 @@ import {
   earlierSearchOf,
   isMatched,
   isRecentCheck,
+  type SearchDetails,
   withoutSearch,
   withSearch,
 } from "./contact-state.js";
 import { findEmail, type FoundEmail } from "./email-finder.js";
-import { findEmployee } from "./find-employee.js";
-import { addressesOf, employerIdOf, ensurePerson, linkPerson } from "./lead-person.js";
+import { rankReachable, type Reachable } from "./find-employee.js";
+import {
+  addressesOf,
+  areDetailsCurrent,
+  employerIdOf,
+  ensurePerson,
+  linkTo,
+} from "./lead-person.js";
+import { findPeopleAt, type PersonAtCompany } from "./people-at-company.js";
 import { type FoundPerson, lookUpPerson, NO_DETAILS } from "./people.js";
+import type { AskedFor } from "./treg-finder.js";
 
+export type SearchStep = "done" | "person_found";
 type EmailAnswer = FoundEmail & Pick<Person, "contactCheckedAt">;
 
 interface AnsweredSearch {
@@ -53,7 +61,7 @@ async function missingFactsOf(person: Person, found: FoundPerson) {
     role === null && (company === null || isSameCompanyName(company, found.company ?? ""));
 
   return {
-    email: email ?? found.email,
+    email: email ?? found.email ?? undefined,
     linkedinUrl: linkedinUrl ?? addresses.linkedinUrl,
     location: location ?? found.location,
     name: name ?? found.name,
@@ -247,6 +255,10 @@ async function searchTypedPerson(lead: LeadWithContext, target: PersonTarget): P
   }
 }
 
+function askedFor({ contactRequestedAt: requestedAt, id: leadId }: RequestedLead): AskedFor {
+  return { leadId, requestedAt };
+}
+
 async function knownEmailOf({ hash, linkedinUrl }: LinkedInTarget): Promise<EmailAnswer | null> {
   const people = await repositories.person.listByAddresses([linkedinUrl]);
 
@@ -273,7 +285,7 @@ async function emailOf(
   }
 
   const found = await askOnce(lead, target, mark, async (recordUsage) =>
-    findEmail({ leadId: lead.id, linkedinUrl, requestedAt: lead.contactRequestedAt }, recordUsage),
+    findEmail(linkedinUrl, askedFor(lead), recordUsage),
   );
 
   return found === null || (await deleteIfRemoved(linkedinUrl))
@@ -312,10 +324,11 @@ async function searchOwnEmail(lead: RequestedLead, target: LinkedInTarget): Prom
   }
 }
 
-async function rememberMiss(
+async function rememberSearch(
   { id }: LeadWithContext,
-  { hash }: LinkedInTarget,
-  { contactCheckedAt }: EmailAnswer,
+  hash: string,
+  personId: string | null,
+  details: SearchDetails,
 ): Promise<void> {
   const lead = await repositories.lead.findById(id);
 
@@ -324,7 +337,7 @@ async function rememberMiss(
 
     await repositories.lead.updateIfContactUnchanged(
       { contactSearchedAt, id },
-      { contactSearches: withSearch(contactSearches, hash, null, contactCheckedAt) },
+      { contactSearches: withSearch(contactSearches, hash, personId, details) },
     );
   }
 }
@@ -349,7 +362,7 @@ async function searchTypedEmail(lead: RequestedLead, target: LinkedInTarget): Pr
   const contact = await saveEmail(person, target, answer);
 
   if (contact.email === null) {
-    await rememberMiss(lead, target, answer);
+    await rememberSearch(lead, hash, null, { searchedAt: answer.contactCheckedAt });
   } else {
     await answerWith(lead, { address: linkedinUrl, hash }, contact);
   }
@@ -364,51 +377,66 @@ async function searchEmail(lead: RequestedLead, target: LinkedInTarget): Promise
   }
 }
 
-async function findSomeoneAt(lead: LeadWithContext, target: CompanyTarget): Promise<void> {
-  const { domain, hash } = target;
-  const earlier = await foundEarlier(lead, target);
-  const profileUrl =
-    earlier?.profileUrl ??
-    (await askOnce(lead, target, markOnLead(lead, hash), async (recordUsage) =>
-      findEmployee(lead, domain, recordUsage),
-    ));
+async function storePersonAt({
+  details,
+  profileUrl,
+}: Reachable<PersonAtCompany>): Promise<Person | null> {
+  const person = await repositories.person.createIfMissing(profileUrl, {
+    ...NO_DETAILS,
+    enrichedAt: null,
+    linkedinUrl: profileUrl,
+  });
+  const known = areDetailsCurrent(person)
+    ? person
+    : { ...person, company: null, companyId: null, role: null };
+  await repositories.person.update(person.id, await missingFactsOf(known, details));
 
-  if (profileUrl === null) {
-    return;
-  }
-
-  try {
-    await linkPerson(lead, profileUrl);
-  } catch (err) {
-    if (!(err instanceof VendorError)) {
-      throw err;
-    }
-
-    reportError(err, { extra: { leadId: lead.id, phase: "lead_contact_profile" } });
-  }
-
-  if (await deleteIfRemoved(profileUrl)) {
-    return;
-  }
-
-  const { id: personId } = await ensurePerson(lead, profileUrl);
-  const { contactSearchedAt, contactSearches } =
-    (await repositories.lead.findById(lead.id)) ?? lead;
-
-  await repositories.lead.updateIfContactUnchanged(
-    { contactSearchedAt, id: lead.id },
-    { contactSearches: withSearch(contactSearches, hash, personId) },
-  );
+  return (await deleteIfRemoved(profileUrl)) ? null : person;
 }
 
-export async function searchContact(lead: RequestedLead, target: ContactTarget): Promise<void> {
+async function askForSomeoneAt(lead: RequestedLead, target: CompanyTarget): Promise<Person | null> {
+  const found = await askOnce(lead, target, requestMark(lead), async (recordUsage) =>
+    findPeopleAt(target, askedFor(lead), recordUsage),
+  );
+  const current = found === null ? null : await repositories.lead.findById(lead.id);
+
+  if (found === null || current === null) {
+    return null;
+  }
+
+  const people: Person[] = [];
+
+  for (const employee of await rankReachable(found, current)) {
+    const person = await storePersonAt(employee);
+    people.push(...(person === null ? [] : [person]));
+  }
+
+  const [best = null, next] = people;
+  await rememberSearch(lead, target.hash, best?.id ?? null, { nextPersonId: next?.id });
+
+  return best;
+}
+
+async function findSomeoneAt(lead: RequestedLead, target: CompanyTarget): Promise<boolean> {
+  const person = (await foundEarlier(lead, target)) ?? (await askForSomeoneAt(lead, target));
+  return person !== null && linkTo(lead, person);
+}
+
+export async function searchContact(
+  lead: RequestedLead,
+  target: ContactTarget,
+): Promise<SearchStep> {
   if (target.kind === "company") {
-    await findSomeoneAt(lead, target);
-  } else if (target.kind === "linkedin") {
+    return (await findSomeoneAt(lead, target)) ? "person_found" : "done";
+  }
+
+  if (target.kind === "linkedin") {
     await searchEmail(lead, target);
   } else if (target.isTyped || target.ownProfileUrl === null) {
     await searchTypedPerson(lead, target);
   } else {
     await searchOwnPerson(lead, target, target.ownProfileUrl);
   }
+
+  return "done";
 }

@@ -4,6 +4,7 @@ import { draftsAfter } from "../lead-messages.js";
 import { isCompanyKey, profileHash } from "../person.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import {
+  type CompanyTarget,
   type ContactPerson,
   type ContactTarget,
   contactTargetOf,
@@ -51,11 +52,10 @@ export function changeContact(
   };
 }
 
-function leadsBackTo({ from, person }: FoundContact, target: ContactTarget): boolean {
-  if (target.kind === "company") {
-    return from === "company";
-  }
-
+function leadsBackTo(
+  { person }: FoundContact,
+  target: Exclude<ContactTarget, CompanyTarget>,
+): boolean {
   if (target.kind === "linkedin") {
     return isAddressOf(person, target.linkedinUrl);
   }
@@ -67,6 +67,18 @@ function leadsBackTo({ from, person }: FoundContact, target: ContactTarget): boo
     name,
     profileUrls: [linkedinUrl, profileUrl, xUrl].filter((url) => url !== null),
   });
+}
+
+function searchesWithout(
+  found: FoundContact,
+  target: ContactTarget | null,
+  contactSearches: LeadWithContext["contactSearches"],
+): LeadWithContext["contactSearches"] {
+  const searches = withoutPerson(contactSearches, found.person.id);
+
+  return target === null || target.kind === "company" || !leadsBackTo(found, target)
+    ? searches
+    : withSearch(searches, target.hash, null);
 }
 
 export async function rejectContact(lead: LeadWithContext): Promise<void> {
@@ -85,17 +97,13 @@ export async function rejectContact(lead: LeadWithContext): Promise<void> {
   });
   const companies = await shownCompaniesOf([changed]);
   const target = contactTargetOf(changed, companies.get(id));
-  const searches = withoutPerson(contactSearches, person.id);
 
   await repositories.lead.updateIfContactUnchanged(foundLinksOf(lead), {
     ...data,
     contactFailedAt: null,
     contactRejected: [...new Set([...contactRejected, profileHash(person.profileUrl)])],
     contactRequestedAt: null,
-    contactSearches:
-      target !== null && leadsBackTo(found, target)
-        ? withSearch(searches, target.hash, null)
-        : searches,
+    contactSearches: searchesWithout(found, target, contactSearches),
   });
   await refreshLeadKeys(id);
 }

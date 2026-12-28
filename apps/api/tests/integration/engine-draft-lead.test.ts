@@ -83,6 +83,7 @@ afterEach(() => {
 
 afterAll(async () => {
   await resetEngine();
+  await prisma.company.deleteMany();
   await prisma.$disconnect();
 });
 
