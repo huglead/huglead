@@ -1,0 +1,29 @@
+apps/api/src/engine/enrichment/contact-clues.ts
+  s_c8ce0f90135e56::t_9242b05927c7e5 20,232,237,266-271,273-275
+apps/api/src/engine/enrichment/proof.ts
+  s_c8ce0f90135e56::t_1ed9576977d572 2-8,12,14,43,73-98,217-221,224-285,287
+apps/api/src/engine/grading/headline-jobs.ts
+  s_c8ce0f90135e56::t_249bfce66008f9 31,178
+apps/api/tests/integration/lead-contact-x-leads.test.ts
+  s_c8ce0f90135e56::t_4833d078a1c4bf 28,67,94-101,457-497
+apps/api/tests/unit/engine/enrichment/contact-clues.test.ts
+  s_c8ce0f90135e56::t_87772a75dddf0e 4,280-382
+apps/api/tests/unit/engine/enrichment/proof.test.ts
+  s_c8ce0f90135e56::t_df9c8c9b47795d 92-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62d552051359eff864b51e72cc52ce3c81c28988",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
