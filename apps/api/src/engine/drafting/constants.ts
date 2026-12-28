@@ -32,6 +32,7 @@ export const draftingConstants = {
   templateWriteTries: 3,
   checkedLeads: 500,
   previewCandidates: 25,
+  previewsPerDay: 20,
   previewCheckMs: time.ONE_SECOND,
   previewTimeoutMs: 15 * time.ONE_SECOND,
 } as const;

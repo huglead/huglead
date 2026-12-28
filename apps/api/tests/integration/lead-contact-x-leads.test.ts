@@ -27,7 +27,7 @@ import {
 } from "../helpers/organization-roster.js";
 import { newPerson } from "../helpers/people.js";
 import { EMAIL_FINDER_URL, LINKEDIN_URL, X_ACCOUNT_URL, X_URL } from "../helpers/person-lookups.js";
-import { answerHtml, answerPage, clearPages } from "../helpers/pinned-pages.js";
+import { answerHtml, answerImage, answerPage, clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
 import { SEARCH_URL, webResult } from "../helpers/web-answers.js";
 
@@ -75,6 +75,7 @@ const SITE = "https://orbit.example/";
 const KIM_URL = "https://linkedin.com/in/kim-comet";
 const KIM_ON_X = "https://x.com/kim_comet";
 const FORUM_URL = "https://forum.example/members/late_payer_7";
+const PHOTO = "https://pbs.twimg.com/profile_images/1/robin_200x200.jpg";
 const LINKS_THEIR_ACCOUNT = `<a href="${X_URL}">Me on X</a>`;
 const LINKS_THEIR_PROFILE = `<a href="https://www.linkedin.com/in/robin-orbit/">LinkedIn</a>`;
 
@@ -234,6 +235,52 @@ describe("reading the site of somebody on X (integration)", () => {
     await expect(personAt(X_URL)).resolves.toMatchObject({ email: EMAIL });
     await expect(read(elsewhere)).resolves.toMatchObject({ contact: { email: EMAIL } });
   });
+
+  it("also stores the photo of the account it paid for, when the lead has none", async () => {
+    answerXAccount({ profile_image_url_https: PHOTO });
+    const copies = answerImage(PHOTO);
+    const lead = await seedLead(product, WITH_SITE);
+    await expect(read(lead)).resolves.toMatchObject({ photoUrl: null });
+
+    await expect(search(lead)).resolves.toMatchObject({
+      photoUrl: expect.stringMatching(`^${env.CDN_URL}/people/`),
+    });
+    expect(copies).toHaveLength(1);
+    expect(requestedUrls()).toEqual([X_ACCOUNT_URL]);
+    await expect(paid()).resolves.toEqual([200]);
+  });
+
+  it.each([
+    { photo: "https://cdn.example/robin.jpg", when: "the lead has one" },
+    {
+      account: { name: "Kim Comet", screen_name: "kim_comet" },
+      photo: null,
+      when: "the account is somebody else's",
+    },
+    { page: "I'm a 15-year-old developer.", photo: null, when: "they are under 18" },
+    { photo: null, typed: { xUrl: KIM_ON_X }, when: "another account is typed meanwhile" },
+  ])(
+    "takes no photo of the account when $when",
+    async ({ account, page = "Invoices", photo, typed }) => {
+      const copies = answerImage(PHOTO);
+      answerHtml(SITE, `${LINKS_THEIR_ACCOUNT} ${page}`);
+      const { person, ...seed } = WITH_SITE;
+      const lead = await seedLead(product, { ...seed, person: { ...person, avatarUrl: photo } });
+      await click(lead);
+      routeFetch(X_ACCOUNT_URL, async () => {
+        if (typed !== undefined) {
+          await edit(lead, typed);
+        }
+
+        return xAccountAnswer({ profile_image_url_https: PHOTO, ...account });
+      });
+      await runJobs();
+
+      expect(requestedUrls()).toEqual([X_ACCOUNT_URL]);
+      expect(copies).toEqual([]);
+      await expect(personAt(X_URL)).resolves.toMatchObject({ avatarUrl: photo, name: "robin" });
+    },
+  );
 
   it("takes the one LinkedIn profile on it straight to the email finder", async () => {
     answerHtml(SITE, `${LINKS_THEIR_ACCOUNT} ${LINKS_THEIR_PROFILE}`);
@@ -1143,15 +1190,17 @@ describe("taking somebody off, and removed people (integration)", () => {
   it("deletes somebody who is removed while their site is read", async () => {
     answerXAccount({ name: "Robin Orbit" });
     answerHtml(SITE, `${LINKS_THEIR_ACCOUNT} ${EMAIL}`);
+    const copies = answerImage(PHOTO);
     const lead = await seedLead(product, WITH_SITE);
     await click(lead);
     routeFetch(X_ACCOUNT_URL, async () => {
       await removePerson(X_URL);
-      return xAccountAnswer();
+      return xAccountAnswer({ profile_image_url_https: PHOTO });
     });
 
     await runJobs();
 
+    expect(copies).toEqual([]);
     expect((await call("GET", lead, "")).status).toBe(httpStatus.NOT_FOUND);
     await expect(personAt(X_URL)).resolves.toBeNull();
   });

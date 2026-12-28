@@ -88,10 +88,14 @@ async function copyPicture({
   return isSaved;
 }
 
-async function tryToCopy(picture: CopiedPicture): Promise<boolean> {
+async function tryToCopy(picture: CopiedPicture, isLastTry = false): Promise<boolean> {
   try {
     return await copyPicture(picture);
   } catch (err) {
+    if (!isLastTry) {
+      return tryToCopy(picture, true);
+    }
+
     reportError(err, { extra: { ...picture.owner, phase: "copy_picture" } });
     return false;
   }

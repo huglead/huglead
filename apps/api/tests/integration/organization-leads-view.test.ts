@@ -2,7 +2,7 @@ import type { SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { LeadListResponseSchema, type LeadStatus } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshStaleLeadKeys } from "../../src/engine/refresh-lead-keys.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads, type LeadSeed } from "../helpers/engine-leads.js";
@@ -30,7 +30,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { prisma } = await import("@huglead/db");
+const { prisma, repositories } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
 const PAGE_SIZE = 25;
@@ -118,6 +118,11 @@ beforeEach(async () => {
   stranger = await seedPaidOrganization();
   product = await seedProduct(organization);
   strangerProduct = await seedProduct(stranger);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -308,6 +313,44 @@ describe("the names leads are searched and sorted by (integration)", () => {
     await expect(namesFor({ q: "vale" })).resolves.toEqual([]);
     await expect(namesFor({ q: "orbit" })).resolves.toEqual(["Robin Orbit"]);
     await expect(namesFor({ q: "nova labs" })).resolves.toEqual(["Ada Orr"]);
+  });
+
+  it("follow a rename that lands while the keys are rebuilt from the next tick on, and settle then", async () => {
+    const now = Date.now();
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    await seedNamed([{ name: "Robin Vale" }, { name: "Mika Orr" }]);
+    const { id } = await prisma.lead.findFirstOrThrow({
+      where: { person: { name: "Robin Vale" } },
+    });
+    const save = repositories.lead.saveKeys.bind(repositories.lead);
+    const saving = vi.spyOn(repositories.lead, "saveKeys");
+    const rebuiltAt = async (minutes: number): Promise<string[]> => {
+      vi.setSystemTime(now + minutes * time.ONE_MINUTE);
+      saving.mockClear();
+      await refreshStaleLeadKeys();
+      return saving.mock.calls.flatMap(([leads]) => leads.map((lead) => lead.id));
+    };
+    await prisma.lead.updateMany({ data: { keysVersion: null } });
+    saving.mockImplementationOnce(async (...keys) => {
+      const renamed = await web(
+        organization.member,
+        "PATCH",
+        `/organizations/${organization.organizationId}/leads/${id}/contact`,
+        { name: "Ada Comet" },
+      );
+      expect(renamed.status).toBe(httpStatus.OK);
+      await save(...keys);
+    });
+
+    await rebuiltAt(5);
+    await expect(namesFor({ q: "comet" })).resolves.toEqual([]);
+
+    await expect(rebuiltAt(10)).resolves.toContain(id);
+    await expect(namesFor({ q: "comet" })).resolves.toEqual(["Ada Comet"]);
+    await expect(namesFor({ q: "vale" })).resolves.toEqual([]);
+    await expect(namesFor({ sort: "contact" })).resolves.toEqual(["Ada Comet", "Mika Orr"]);
+
+    await expect(rebuiltAt(15)).resolves.toEqual([]);
   });
 
   it("follow the headline of a lead looked up before, whose keys an older version wrote", async () => {

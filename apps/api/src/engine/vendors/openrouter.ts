@@ -119,7 +119,7 @@ async function askModel<T>(
   request: StructuredCompletionRequest<T>,
   recordUsage: RecordUsage,
 ): Promise<T> {
-  const { messages, model, name, operation, reservedCostMicros = 0, schema, temperature } = request;
+  const { messages, model, name, operation, schema, temperature } = request;
   const call = { provider: "openrouter", operation } as const;
   const isUnpaid = currentUnpaidRun() !== undefined;
   const maxPrice =
@@ -138,14 +138,15 @@ async function askModel<T>(
     },
     provider: { require_parameters: true, max_price: maxPrice },
   };
+  const price = maxPrice ?? MAX_MICROS_PER_TOKEN[model];
+  const highestMicros = price === undefined ? 0 : highestCostMicros(body, maxTokens, price);
   const answer = await sendVendorRequest({
     ...call,
     apiKey: env.OPENROUTER_API_KEY,
     method: "POST",
     url: COMPLETIONS_URL,
     body,
-    maxCostMicros:
-      maxPrice === undefined ? undefined : highestCostMicros(body, maxTokens, maxPrice),
+    maxCostMicros: maxPrice === undefined ? undefined : highestMicros,
     timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   });
   const billed = UsageBodySchema.safeParse(answer.body);
@@ -158,7 +159,8 @@ async function askModel<T>(
     const costMicros = Math.round(cost * COST_MICROS_PER_CREDIT);
     await recordUsage({ ...call, units, costMicros, reservation });
   } else if (reservation === undefined && isAnswered) {
-    await recordUsage({ ...call, units, costMicros: reservedCostMicros });
+    const costMicros = request.reservedCostMicros ?? Math.ceil(highestMicros);
+    await recordUsage({ ...call, units, costMicros });
   } else if (reservation !== undefined && !billed.success && isRejected(answer.status)) {
     await recordUsage({ ...call, units, costMicros: 0, reservation });
   }

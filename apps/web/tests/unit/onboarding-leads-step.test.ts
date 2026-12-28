@@ -111,6 +111,25 @@ describe("the leads step", () => {
     expect(document.querySelector("li")?.textContent).toMatch(/^RO/);
   });
 
+  it("keeps one line for who a lead is, so a bio that arrives late moves nothing", async () => {
+    const bio = "Runs a studio in Lisbon. ".repeat(10).trim();
+    const lead = previewLeadFixture({ company: null, location: null, role: null });
+    let preview: LeadPreviewDto = { ...FOUND, leads: [lead], photosPending: true };
+    await openStep(() => preview);
+    const row = document.querySelector("li");
+    const line = document.querySelector<HTMLElement>("li [title^='No position']");
+    const lines = row?.querySelectorAll("*").length;
+    expect(line?.textContent).toBe("No position or company found");
+    expect(hasButton(CONTINUE)).toBe(true);
+
+    preview = { ...preview, leads: [{ ...lead, role: bio }] };
+    await pass(3 * time.ONE_SECOND);
+
+    expect(line?.isConnected).toBe(true);
+    expect([line?.textContent, line?.title]).toEqual([bio, bio]);
+    expect(row?.querySelectorAll("*")).toHaveLength(lines ?? 0);
+  });
+
   it.each<[string, LeadPreviewDto | undefined]>([
     ["done with a lead", FOUND],
     ["done without a lead", leadPreviewFixture({ status: "done" })],

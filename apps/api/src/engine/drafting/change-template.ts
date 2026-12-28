@@ -5,6 +5,7 @@ import {
   repositories,
 } from "@huglead/db";
 import { setTimeout } from "node:timers/promises";
+import { countHit, giveBackHits } from "../preview/daily-counts.js";
 import { leadChannels } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isDrafting, requestDraft } from "./draft-request.js";
@@ -12,7 +13,7 @@ import { isEditedTemplate } from "./edited-template.js";
 
 export type TemplateChange = Partial<Pick<MessageTemplate, "instructions" | "text">>;
 
-const { previewCandidates, previewCheckMs, previewTimeoutMs, templateWriteTries } =
+const { previewCandidates, previewCheckMs, previewsPerDay, previewTimeoutMs, templateWriteTries } =
   draftingConstants;
 
 export async function changeTemplate(
@@ -81,11 +82,31 @@ export async function rewritePreview(
     leadChannels(lead).some((leadChannel) => leadChannel.channel === channel),
   );
 
-  for (const lead of reachable) {
-    if (await requestDraft(lead, { isPreview: true })) {
-      return waitForDraft(lead.id);
-    }
+  if (reachable.length === 0) {
+    return null;
   }
 
-  return null;
+  const hit = await countHit({
+    count: previewsPerDay,
+    key: `engine:style-previews:${organizationId}`,
+  });
+  let isPaid = false;
+
+  try {
+    for (const lead of hit.isWithin ? reachable : []) {
+      const start = await requestDraft(lead, { isPreview: true });
+      // A lead being written is written once more when its template changed meanwhile.
+      isPaid = start === "started" || start === "drafting";
+
+      if (start !== "refused") {
+        return await waitForDraft(lead.id);
+      }
+    }
+
+    return null;
+  } finally {
+    if (!isPaid) {
+      await giveBackHits([hit]);
+    }
+  }
 }

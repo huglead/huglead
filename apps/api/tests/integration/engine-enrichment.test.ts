@@ -946,44 +946,71 @@ describe("the picture of a lead on D1 (integration)", () => {
     expect(mockReportError).not.toHaveBeenCalled();
   });
 
-  it.each([
+  const failures = [
     {
       failure: "the host does not answer",
-      url: "https://pbs.twimg.com/silent.jpg",
-      fail: () => undefined,
+      fail: (times: number) => {
+        const requests = answerPage(X_PHOTO, () => {
+          if (requests.length <= times) {
+            throw new TypeError("socket hang up");
+          }
+
+          return new Response(imageBytes("image/jpeg"));
+        });
+      },
       deleted: 0,
     },
     {
       failure: "storage does not take it",
-      url: X_PHOTO,
-      fail: () => {
-        vi.spyOn(storageService, "putPublicObject").mockRejectedValueOnce(new Error("R2 is down"));
+      fail: (times: number) => {
+        const put = vi.spyOn(storageService, "putPublicObject");
+
+        for (let failed = 0; failed < times; failed += 1) {
+          put.mockRejectedValueOnce(new Error("R2 is down"));
+        }
       },
       deleted: 1,
     },
     {
       failure: "its address cannot be stored",
-      url: X_PHOTO,
-      fail: () => {
-        vi.spyOn(repositories.person, "replaceAvatar").mockRejectedValueOnce(
-          new Error("D1 is down"),
-        );
+      fail: (times: number) => {
+        const replace = vi.spyOn(repositories.person, "replaceAvatar");
+
+        for (let failed = 0; failed < times; failed += 1) {
+          replace.mockRejectedValueOnce(new Error("D1 is down"));
+        }
       },
       deleted: 1,
     },
-  ])("is reported and left out when $failure", async ({ deleted, fail, url }) => {
+  ];
+
+  it.each(failures)("is copied in a second try when $failure once", async ({ deleted, fail }) => {
     const remove = vi.spyOn(storageService, "deletePublicObject");
-    fail();
+    fail(1);
 
-    const { avatarUrl, lead, outcome, personId } = await pictureOf({ authorAvatarUrl: url });
+    const { avatarUrl, personId } = await pictureOf({ authorAvatarUrl: X_PHOTO });
 
-    expect({ avatarUrl, outcome }).toEqual({ avatarUrl: null, outcome: "acknowledged" });
-    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
-      extra: { personId, phase: "copy_picture" },
-    });
+    expect(avatarUrl).toMatch(`${env.CDN_URL}/people/${String(personId)}/`);
     expect(remove).toHaveBeenCalledTimes(deleted);
-    await expectReady(lead);
+    expect(mockReportError).not.toHaveBeenCalled();
   });
+
+  it.each(failures)(
+    "is reported once and left out when $failure twice",
+    async ({ deleted, fail }) => {
+      const remove = vi.spyOn(storageService, "deletePublicObject");
+      fail(2);
+
+      const { avatarUrl, lead, outcome, personId } = await pictureOf({ authorAvatarUrl: X_PHOTO });
+
+      expect({ avatarUrl, outcome }).toEqual({ avatarUrl: null, outcome: "acknowledged" });
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+        extra: { personId, phase: "copy_picture" },
+      });
+      expect(remove).toHaveBeenCalledTimes(2 * deleted);
+      await expectReady(lead);
+    },
+  );
 
   it("replaces the one before, whose file is deleted", async () => {
     const remove = vi.spyOn(storageService, "deletePublicObject");
