@@ -1,0 +1,195 @@
+apps/api/src/engine/campaign-product.ts
+  s_c8ce0f90135e56::t_48c3dedf55bc28 37-38,44,46,57-58,64,66,113-119,156-159,163
+apps/api/src/engine/drafting/change-template.ts
+  s_c8ce0f90135e56::t_cab198193b6ec4 2,21,26,44,55,74,78
+apps/api/src/engine/drafting/draft-request.ts
+  s_c8ce0f90135e56::t_0d192ca976d291 1,5,39,45,113,130
+apps/api/src/engine/drafting/draft.ts
+  s_c8ce0f90135e56::t_ac32becc284efa 53,80,111
+apps/api/src/engine/drafting/own-template.ts
+  s_c8ce0f90135e56::t_5fd38d3916a8fb 1-7,29,40-50,54-55,58-67
+apps/api/src/engine/lead-messages.ts
+  s_c8ce0f90135e56::t_2bb6feca7a993b 10,181,183,185-186
+apps/api/src/engine/outcomes.ts
+  s_c8ce0f90135e56::t_c7ee00f15cd93f 11-12,57-58
+apps/api/src/engine/profile/draft-profile.ts
+  s_c8ce0f90135e56::t_a9c333dc876536 1,12
+apps/api/src/engine/profile/message-templates.ts
+  s_c8ce0f90135e56::t_0a61c81bca9fef 1,68-72,78
+apps/api/src/engine/profile/organization-product.ts
+  s_c8ce0f90135e56::t_17f6b865386a1e 135-140,142,311-315,336,354
+apps/api/src/engine/profile/store-profile.ts
+  s_c8ce0f90135e56::t_9652561a96fe9c 140
+apps/api/src/engine/profile/write-profile.ts
+  s_c8ce0f90135e56::t_18f6023b6ed54b 1,14
+apps/api/src/engine/targeting/send-change.ts
+  s_c8ce0f90135e56::t_d7880328bee523 109,114,126,133
+apps/api/src/engine/tools/create-campaign.tool.ts
+  s_c8ce0f90135e56::t_a5e53febd097cf 68
+apps/api/src/engine/tools/get-lead.tool.ts
+  s_c8ce0f90135e56::t_feda3e49192c63 4,7,33,83,85,88,104-109
+apps/api/src/engine/tools/get-product.tool.ts
+  s_c8ce0f90135e56::t_f90b07df593ef6 20
+apps/api/src/engine/tools/get-templates.tool.ts
+  s_c8ce0f90135e56::t_b77fd9c5b7aadb 1-6,10-17,23-24,27,29-52,54,57-74,82,85,88-90,94,98-105,110,117
+apps/api/src/engine/tools/lead-answer.ts
+  s_c8ce0f90135e56::t_3acafe26548986 93,97
+apps/api/src/engine/tools/list-leads.tool.ts
+  s_c8ce0f90135e56::t_d50b583f847f33 11,266,269
+apps/api/src/engine/tools/set-product.tool.ts
+  s_c8ce0f90135e56::t_e5fccc432c9165 9,92-94,96-99
+apps/api/src/engine/tools/update-product.tool.ts
+  s_c8ce0f90135e56::t_f3b9158d4596bc 159-161,232,241
+apps/api/src/engine/tools/update-template.tool.ts
+  s_c8ce0f90135e56::t_0e9643b4a9bd5d 21-26,41,109,112,128-175,180,182
+apps/api/src/routes/organization-message-preview.route.ts
+  s_c8ce0f90135e56::t_67116d46750a99 12,25,35,43,55-58
+apps/api/src/routes/organization-message-style-get.route.ts
+  s_c8ce0f90135e56::t_163cbbd6f3fe42 11,13,22,26-27,31,42-44
+apps/api/src/routes/organization-message-style-save.route.ts
+  s_c8ce0f90135e56::t_f278fcadea34c5 12,15,27,41,53-56
+apps/api/src/services/campaign-save.ts
+  s_c8ce0f90135e56::t_2260aa24fd8edb 8,46-70,76,82,84
+apps/api/src/services/campaign.service.ts
+  s_c8ce0f90135e56::t_69389a1d07ec66 197
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_54cfbb1203f3ca 38-42,44,291,293,295,298-299,305-310,444-445,450-451,464,467,484
+apps/api/src/services/message-style.service.ts
+  s_c8ce0f90135e56::t_d0f26286ba3f64 2,32,46-50,99,105,121-123,125-126,128-134,153,155,157,186,190-196,206-207,210-215,217,230,232
+apps/api/src/services/preview.service.ts
+  s_c8ce0f90135e56::t_8dd6a228d1c012 82
+apps/api/src/services/product.service.ts
+  s_c8ce0f90135e56::t_5e12490c67127a 9,250,256-257
+apps/api/tests/helpers/campaign-product.ts
+  s_c8ce0f90135e56::t_eda62170fa516e 13-14,20,22,34-35,41,43,54-55,61,63
+apps/api/tests/helpers/engine-leads.ts
+  s_c8ce0f90135e56::t_45b47c25b93900 49,53-59
+apps/api/tests/helpers/tool-workspace.ts
+  s_c8ce0f90135e56::t_0b519eb89ea722 70-75
+apps/api/tests/integration/campaign-create-and-pause.test.ts
+  s_c8ce0f90135e56::t_b40ad5b4af9541 10,141,358,372-373,396-420
+apps/api/tests/integration/engine-campaigns.test.ts
+  s_c8ce0f90135e56::t_7d8134b622ae35 543-546,549,552,556
+apps/api/tests/integration/engine-change-templates.test.ts
+  s_c8ce0f90135e56::t_0f0cfeaefbaa0b 3,79-80,84,86,246-298,583
+apps/api/tests/integration/engine-corrections.test.ts
+  s_c8ce0f90135e56::t_57a46ad53b22f2 191,845-858
+apps/api/tests/integration/engine-draft-lead.test.ts
+  s_c8ce0f90135e56::t_944e3481533e65 212-216,237,739,803,828,990
+apps/api/tests/integration/engine-product-profile.test.ts
+  s_c8ce0f90135e56::t_735ad7164e3b28 8,611,828,866-881,1032,1194-1200,1239,1249
+apps/api/tests/integration/engine-read-leads.test.ts
+  s_c8ce0f90135e56::t_88487fd35a366a 516
+apps/api/tests/integration/engine-targeting-bursts.test.ts
+  s_c8ce0f90135e56::t_c8b4a4e7f285de 1845
+apps/api/tests/integration/lead-contact-edits.test.ts
+  s_c8ce0f90135e56::t_d8cb01b2fee31c 156
+apps/api/tests/integration/mcp-campaigns.test.ts
+  s_c8ce0f90135e56::t_0426cfe0bbd577 14,89-91,157,184-192,319-321,330,342-345,349,355-356,359,364-433,583-584,589-594,598-599,603-604,860,876
+apps/api/tests/integration/mcp-lead-limit.test.ts
+  s_c8ce0f90135e56::t_2f3e89ad7225fa 12,188,239
+apps/api/tests/integration/onboarding-profile.test.ts
+  s_c8ce0f90135e56::t_df6c6afa1625c1 446
+apps/api/tests/integration/organization-campaigns.test.ts
+  s_c8ce0f90135e56::t_064f0b69206385 1,121-123,285-287,368-371,396-397,418-419,480-481,493,498-500,502,505,522
+apps/api/tests/integration/organization-message-style.test.ts
+  s_c8ce0f90135e56::t_d9a3ae52ae776f 13,100-101,107-108,118,120-121,147-150,287,296-298,311-313,338,472,582-598,600-675,752,765-767
+apps/api/tests/integration/organization-product.test.ts
+  s_c8ce0f90135e56::t_b9f086ab147f79 614,636,1266,1308
+apps/api/tests/integration/setup-recovery.test.ts
+  s_c8ce0f90135e56::t_4c62333d9bab39 531-538
+apps/web/src/components/organizations/campaigns/CampaignSettingsPage.tsx
+  s_c8ce0f90135e56::t_fda53641340283 5,7,22,32,40,43,59,67-75
+apps/web/src/components/organizations/goals/GoalsForm.tsx
+  s_c8ce0f90135e56::t_da8abbe86ebf94 25-26,33,39,51,54-62,73
+apps/web/src/components/organizations/messages/MessageStyleForm.tsx
+  s_c8ce0f90135e56::t_6f0ef848fc75d4 8,25,30,34,37,45,68
+apps/web/src/components/organizations/messages/MessageStyleSettings.tsx
+  s_c8ce0f90135e56::t_2a8d52a62609fd 5,9,12,16,18-22,34,38
+apps/web/src/components/organizations/messages/MessagesPage.tsx
+  s_c8ce0f90135e56::t_7ae7d5caf64dd6 3-4,11-13,19
+apps/web/src/components/organizations/messages/MessagesTitleInfo.tsx
+  s_c8ce0f90135e56::t_bfec3764389d43 4,16,18-19,22-32
+apps/web/src/components/organizations/messages/TemplateSection.tsx
+  s_c8ce0f90135e56::t_c9819a38018fb6 11,17,23,40
+apps/web/src/hooks/useChosenCampaign.ts
+  s_c8ce0f90135e56::t_9d525e4a7d7da7 1-27
+apps/web/src/hooks/useMessagePreview.ts
+  s_c8ce0f90135e56::t_0245d367d88597 8,12,20,31,38,46
+apps/web/src/hooks/useMessageStyle.ts
+  s_c8ce0f90135e56::t_5e653a2a95f07a 10-12,17,21,27,37,41
+apps/web/src/hooks/useMessageStyleForm.ts
+  s_c8ce0f90135e56::t_b0445d02ca79ef 18-19,37-48,55,68
+apps/web/src/hooks/useSaveMessageStyle.ts
+  s_c8ce0f90135e56::t_b63a2be34cfa60 9,15,18,40,57
+apps/web/src/lib/organization-pages.ts
+  s_c8ce0f90135e56::t_bd9deebbba825e 98
+apps/web/tests/organization-settings.spec.ts
+  s_c8ce0f90135e56::t_999cc0e2a50bef 748
+apps/web/tests/unit/campaign-settings.test.ts
+  s_c8ce0f90135e56::t_59b884ca6d53e0 3,7,72,89-104,108,113,124,128-132,138-141,268,272,318-324,349-350,354,356-360,477-481,485-548,550-551,553-560,562-571,575,630
+apps/web/tests/unit/goals-settings.test.ts
+  s_c8ce0f90135e56::t_dc7ba0c1206027 45
+apps/web/tests/unit/leaving-a-field.test.ts
+  s_c8ce0f90135e56::t_ed864a765108be 59,90-93
+apps/web/tests/unit/message-style-form.test.ts
+  s_c8ce0f90135e56::t_80b321d9a8fa4f 3,30,38-39,61-64,69,73,121,126,539,550
+apps/web/tests/unit/messages-title-info.test.ts
+  s_c8ce0f90135e56::t_e1a157275268af 9,15-18,39-41,43-47,72-76,82-84
+packages/db/migrations/0028_campaign_messages.sql
+  s_c8ce0f90135e56::t_24c2843de40dfe 1-71
+packages/db/prisma/schema/campaign.prisma
+  s_c8ce0f90135e56::t_8c63d5f218784f 18-21,26-27,31
+packages/db/prisma/schema/message-template.prisma
+  s_c8ce0f90135e56::t_f1f10d419dc6c9 5,16,19
+packages/db/prisma/schema/product.prisma
+  s_c8ce0f90135e56::t_7de3191410c67b 10
+packages/db/src/repositories/campaign.repository.ts
+  s_c8ce0f90135e56::t_84be3d4c92ff6d 1,20,28-36,62,78,148-151,292-293,299,307-308,336-345
+packages/db/src/repositories/lead.repository.ts
+  s_c8ce0f90135e56::t_68f998af6bff91 202,779,783
+packages/db/src/repositories/message-template.repository.ts
+  s_c8ce0f90135e56::t_cb1f0fae3f5490 8-9,14,21,53-55,61-62,73,76,79-80,83,94,99,107,111
+packages/db/src/repositories/product.repository.ts
+  s_c8ce0f90135e56::t_967adcf4f50cb8 1,14-20,24,179-180,182-183
+packages/db/tests/helpers/scratch-d1.ts
+  s_c8ce0f90135e56::t_ebb2019c8312be 92,98
+packages/db/tests/migrations/campaign-messages-migration.test.ts
+  s_c8ce0f90135e56::t_ede8c4d93bf2f6 1-124
+packages/db/tests/migrations/schema-drift.test.ts
+  s_c8ce0f90135e56::t_d91e87374e5fae 13-15
+packages/db/tests/repositories/account-leads.test.ts
+  s_c8ce0f90135e56::t_018c9f56a184bf 10
+packages/db/tests/repositories/campaign.repository.test.ts
+  s_c8ce0f90135e56::t_b268a43dac2630 1,34-35,41,43,102-103,109,112,515-520,523-524,545-556,669,671-678
+packages/db/tests/repositories/lead.repository.test.ts
+  s_c8ce0f90135e56::t_5255df795b4410 878,892-893,895,903
+packages/db/tests/repositories/message-template.repository.test.ts
+  s_c8ce0f90135e56::t_45ce9b23dbe36d 1-2,4,13,16,25,33-34,41,51-56,59,73,79-81,83-87,90-91,93-98,102,106-107,120,126-128,132-133,137,142,158,162,170,174-205,209-283
+packages/db/tests/repositories/product-query.repository.test.ts
+  s_c8ce0f90135e56::t_fbce28c3fe056e 390,401,415-439
+packages/db/tests/repositories/product.repository.test.ts
+  s_c8ce0f90135e56::t_cde18c522b8043 163,273,279,318,352,355-356,361-362
+packages/shared/src/constants/query-keys.constant.ts
+  s_c8ce0f90135e56::t_e2d76c631238eb 27,31-43
+packages/shared/src/dtos/campaign.dto.ts
+  s_c8ce0f90135e56::t_1e5ba56b31bb1c 9,27-28,116-117
+packages/shared/src/validators/product.validator.ts
+  s_c8ce0f90135e56::t_8c2348a5eff638 200-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a82adc637c66c20614a761e7a6b9f7f96f6645ac",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
