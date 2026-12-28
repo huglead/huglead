@@ -1,0 +1,126 @@
+README.md
+  h_7a810244f30886 5,178,190
+apps/api/src/app.ts
+  h_7a810244f30886 57-58,61-62,350,352
+apps/api/src/engine/campaign-starts.ts
+  h_7a810244f30886 2,14,30-37
+apps/api/src/engine/profile/write-customer.ts
+  h_7a810244f30886 29,98-104,240-243,251,263-283
+apps/api/src/lib/license.ts
+  h_7a810244f30886 45,55
+apps/api/src/routes/index.ts
+  h_7a810244f30886 31-34,39-42
+apps/api/src/routes/organization-campaign-create.route.ts
+  h_7a810244f30886 1-66
+apps/api/src/routes/organization-campaign-status.route.ts
+  h_7a810244f30886 1-60
+apps/api/src/services/campaign-limit.ts
+  h_7a810244f30886 4,7-15
+apps/api/src/services/campaign-suggestions.ts
+  h_7a810244f30886 1-70
+apps/api/src/services/campaign.service.ts
+  h_7a810244f30886 1-9,11-17,22,25-26,34-35,39-41,57-106,117,123-124,135-166,205-210,212-213,216-224,227,229,231-232,235-240,242,244-245,247-262,264-265,268-275
+apps/api/src/services/index.ts
+  h_7a810244f30886 29-34
+apps/api/src/services/setup-request.ts
+  h_7a810244f30886 31-32,78
+apps/api/tests/helpers/web-roles.ts
+  h_7a810244f30886 37,58
+apps/api/tests/integration/campaign-create-and-pause.test.ts
+  h_7a810244f30886 1-780
+apps/api/tests/integration/engine-campaigns.test.ts
+  h_7a810244f30886 884,886
+apps/api/tests/integration/organization-campaigns.test.ts
+  h_7a810244f30886 376,396
+apps/api/tests/unit/lib/license.test.ts
+  h_7a810244f30886 63,80
+apps/api/tests/unit/services/campaign-limit.test.ts
+  h_7a810244f30886 17-18,24-30,34-35
+apps/web/src/app/(organization)/[organizationSlug]/settings/[section]/page.tsx
+  h_7a810244f30886 4,15
+apps/web/src/components/ModalFormShell.tsx
+  h_7a810244f30886 17,33,43-48,50,52-58,62,66
+apps/web/src/components/forms/LabeledNameField.tsx
+  h_7a810244f30886 3,6-9,21,29
+apps/web/src/components/leads/LeadsEmptyState.tsx
+  h_7a810244f30886 63,109-127,196-199
+apps/web/src/components/organizations/campaigns/CampaignList.tsx
+  h_7a810244f30886 1-56
+apps/web/src/components/organizations/campaigns/CampaignRow.tsx
+  h_7a810244f30886 1-125
+apps/web/src/components/organizations/campaigns/CampaignSettingsPage.tsx
+  h_7a810244f30886 9-14,31,40,70,78-85,88
+apps/web/src/components/organizations/campaigns/CampaignsPage.tsx
+  h_7a810244f30886 1-81
+apps/web/src/components/organizations/campaigns/CampaignsSkeleton.tsx
+  h_7a810244f30886 1-34
+apps/web/src/components/organizations/campaigns/NewCampaignDialog.tsx
+  h_7a810244f30886 1-116
+apps/web/src/components/organizations/campaigns/RenameCampaignDialog.tsx
+  h_7a810244f30886 1-81
+apps/web/src/components/organizations/campaigns/campaign-row-styles.ts
+  h_7a810244f30886 1-21
+apps/web/src/components/organizations/targeting/KeywordsPage.tsx
+  h_7a810244f30886 20
+apps/web/src/components/organizations/targeting/TargetingPage.tsx
+  h_7a810244f30886 21
+apps/web/src/components/shell/SidebarNav.tsx
+  h_7a810244f30886 15,42
+apps/web/src/hooks/useCreateCampaign.ts
+  h_7a810244f30886 1-30
+apps/web/src/hooks/useSetCampaignStatus.ts
+  h_7a810244f30886 1-39
+apps/web/src/hooks/useShowCampaigns.ts
+  h_7a810244f30886 1-23
+apps/web/src/hooks/useUpdateCampaign.ts
+  h_7a810244f30886 3-4,6,12,28,60-61
+apps/web/src/lib/campaigns.ts
+  h_7a810244f30886 1-4,6-7,16-30,36-66,97-180,190-254
+apps/web/src/lib/organization-pages.ts
+  h_7a810244f30886 13,100-105
+apps/web/tests/organization-settings.spec.ts
+  h_7a810244f30886 37,177,772-852
+apps/web/tests/support/product-fixture.ts
+  h_7a810244f30886 50
+apps/web/tests/unit/campaign-settings.test.ts
+  h_7a810244f30886 244,509-548
+apps/web/tests/unit/campaigns-page.test.ts
+  h_7a810244f30886 1-445
+apps/web/tests/unit/campaigns.test.ts
+  h_7a810244f30886 1-2,4,6-8,10-13,16-17,21,73-275
+apps/web/tests/unit/leads-page.test.ts
+  h_7a810244f30886 97-101,106,535-568
+apps/web/tests/unit/organization-pages.test.ts
+  h_7a810244f30886 29,92
+packages/db/src/repositories/campaign.repository.ts
+  h_7a810244f30886 142-150,180-201,276-325,417-420
+packages/db/src/repositories/index.ts
+  h_7a810244f30886 70,73
+packages/db/tests/repositories/campaign.repository.test.ts
+  h_7a810244f30886 9,11,620-763
+packages/shared/src/constants/error.constant.ts
+  h_7a810244f30886 2,5
+packages/shared/src/constants/limits.constant.ts
+  h_7a810244f30886 4
+packages/shared/src/constants/route.constant.ts
+  h_7a810244f30886 53
+packages/shared/src/dtos/campaign.dto.ts
+  h_7a810244f30886 30-35,48-61,89-92,101
+packages/shared/src/dtos/index.ts
+  h_7a810244f30886 33,42-43
+packages/shared/src/validators/index.ts
+  h_7a810244f30886 63,67,78,82
+packages/shared/src/validators/product.validator.ts
+  h_7a810244f30886 183-195,208,236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5c5c3b7596baf060065dbdb1592a0eaf6b24652",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
