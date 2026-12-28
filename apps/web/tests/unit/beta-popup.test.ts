@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, click, mount, press, unmountAll } from "../support/dom";
 import { restartInStage, type Stage } from "../support/launch-stage";
+import { refusal } from "../support/product-api";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
@@ -133,17 +134,31 @@ describe("the welcome to the beta", () => {
     expect(openDialog()).toBeNull();
     expect(rowText()).toBe("Beta");
 
-    usage.resolve(
-      Response.json(
-        { message: errors.NOT_FOUND, success: false },
-        { status: httpStatus.NOT_FOUND },
-      ),
-    );
+    usage.resolve(refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND));
     await settle();
 
     expect(title()).toBe(WELCOME);
     expect(dialogText()).not.toContain("found so far");
     expect(rowText()).toBe("Beta");
+  });
+
+  it("stays open while a usage that can't be read is asked for again", async () => {
+    const usage = vi.fn<Usage>(() =>
+      Promise.resolve(refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND)),
+    );
+    await loadPage(usage);
+    expect(title()).toBe(WELCOME);
+    usage.mockClear();
+
+    const unanswered = Promise.withResolvers<LeadUsageDto | Response>();
+    usage.mockReturnValue(unanswered.promise);
+    act(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+
+    expect(usage).toHaveBeenCalledOnce();
+    expect(title()).toBe(WELCOME);
   });
 
   it("opens again from the sidebar", async () => {
@@ -200,6 +215,18 @@ describe("the end of the beta", () => {
     expect(openDialog()).toBeNull();
 
     click(buttonNamed("What now?"));
+    await settle();
+    expect(title()).toBe(END);
+  });
+
+  it("shows without a welcome first when the sidebar is pressed before the usage is known", async () => {
+    const usage = Promise.withResolvers<LeadUsageDto | Response>();
+    await loadPage(() => usage.promise);
+    click(buttonNamed("Beta"));
+    await settle();
+    expect(openDialog()).toBeNull();
+
+    usage.resolve(AT_LIMIT);
     await settle();
     expect(title()).toBe(END);
   });

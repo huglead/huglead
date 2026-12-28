@@ -127,10 +127,13 @@ export function BetaPopupDialog({
       <div
         className={cn(
           "relative flex min-h-0 flex-1 flex-col",
-          "bg-linear-to-b/srgb from-sky-top via-sky-mid via-45% to-bg",
+          "bg-linear-to-b/srgb from-sky-top via-sky-mid via-45% to-bg-dialog",
         )}
       >
-        <div aria-hidden="true" className="absolute inset-0 overflow-clip">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 overflow-clip mask-[linear-gradient(black_50%,transparent)]"
+        >
           <Peaks className="absolute top-0 -right-85 h-[130%] sm:-right-54" />
         </div>
         {state === "end" ? (

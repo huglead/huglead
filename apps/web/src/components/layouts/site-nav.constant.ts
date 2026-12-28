@@ -6,10 +6,30 @@ export interface SiteNavLink {
   label: string;
 }
 
+const takesPayment = launchStage === "paid";
+
+const CHANGELOG_LINK: SiteNavLink = { href: routes.changelog, label: "Changelog" };
+
+const PRICING_LINKS: ReadonlyArray<SiteNavLink> = takesPayment
+  ? [{ href: routes.pricing, label: "Pricing" }]
+  : [];
+
 export const SITE_PRIMARY_LINKS: ReadonlyArray<SiteNavLink> = [
-  { href: routes.pricing, label: "Pricing" },
+  ...PRICING_LINKS,
   { href: routes.connect, label: "Connect" },
-  { href: routes.changelog, label: "Changelog" },
+  CHANGELOG_LINK,
+];
+
+export const SITE_LEGAL_LINKS: ReadonlyArray<SiteNavLink> = [
+  { href: routes.privacy, label: "Privacy" },
+  { href: routes.terms, label: "Terms" },
+  ...(takesPayment ? [{ href: routes.refunds, label: "Refunds" }] : []),
+];
+
+export const SITE_FOOTER_LINKS: ReadonlyArray<SiteNavLink> = [
+  ...PRICING_LINKS,
+  ...SITE_LEGAL_LINKS,
+  CHANGELOG_LINK,
 ];
 
 export const SITE_MAIN_ID = "main";

@@ -12,9 +12,9 @@ interface BetaPopupProps {
 }
 
 export function BetaPopup({ organizationId }: Readonly<BetaPopupProps>) {
-  const { data: usage, isPending } = useLeadUsage(organizationId);
+  const { data: usage, isFetched } = useLeadUsage(organizationId);
   const state = reachedLeadLimit(usage) === null ? "welcome" : "end";
-  const { close, isOpen, isReopened } = useBetaPopup(state, !isPending);
+  const { close, isOpen, isReopened } = useBetaPopup(state, isFetched);
 
   return (
     <Presence>

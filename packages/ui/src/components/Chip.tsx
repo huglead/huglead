@@ -34,7 +34,7 @@ const colorStyles: Record<ChipColor, string> = {
   neutral: cn("bg-bg-chip text-fg-soft"),
   accent: cn("bg-accent-tint text-accent-ink"),
   danger: cn("bg-danger-tint text-danger-ink"),
-  sky: cn("bg-white/72 text-accent-ink"),
+  sky: cn("bg-glass/72 text-accent-ink"),
   success: cn("bg-success-tint text-success-ink"),
   warning: cn("bg-warning-tint text-warning-ink"),
 };

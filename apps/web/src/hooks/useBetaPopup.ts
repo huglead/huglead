@@ -77,7 +77,7 @@ export function useBetaPopup(state: BetaPopupState, isReady: boolean): UseBetaPo
 
   return {
     close,
-    isOpen: isReopened || (isReady && value?.closed[state] === false),
+    isOpen: isReady && (isReopened || value?.closed[state] === false),
     isReopened,
   };
 }

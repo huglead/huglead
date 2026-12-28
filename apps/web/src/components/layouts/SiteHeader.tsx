@@ -33,7 +33,10 @@ export function SiteHeader({
         >
           <Link
             aria-label={HOME_LINK_LABEL}
-            className={cn("mr-7 flex shrink-0 items-center rounded-chip", siteLinkFocusClassName)}
+            className={cn(
+              "mr-7 flex shrink-0 items-center rounded-chip max-sm:mr-3",
+              siteLinkFocusClassName,
+            )}
             href={routes.home}
           >
             <LogoLockup />

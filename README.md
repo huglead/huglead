@@ -2,7 +2,7 @@
 
 Huglead finds people who show buying intent in public and hands them to your own AI assistant. It runs entirely on Cloudflare:
 
-- `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages.
+- `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
 - `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs) and `iac`, the Terraform for the Cloudflare account and the GitHub repo settings.
@@ -157,9 +157,9 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 
 Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 leads per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
 
-1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The lead limit, the beta tag and the popup end with the beta.
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The lead limit, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day.
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
-3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
+3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/landing.spec.ts tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.
 
 ## Removing a person

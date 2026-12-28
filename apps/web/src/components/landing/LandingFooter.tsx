@@ -1,4 +1,4 @@
-import { emails, GITHUB_REPOSITORY_URL, routes } from "@huglead/shared/constants";
+import { emails, GITHUB_REPOSITORY_URL } from "@huglead/shared/constants";
 import { cn, Link, Text, Wordmark } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { LANDING_FOOTER } from "../../content/marketing-copy";
@@ -6,7 +6,7 @@ import { BetaTag } from "../beta/BetaTag";
 import { CookieSettingsLink } from "../consent/CookieSettingsLink";
 import { CopyrightYear } from "../CopyrightYear";
 import { HoverPrefetchLink } from "../HoverPrefetchLink";
-import { SITE_PRIMARY_LINKS, SPOKEN_BRAND, type SiteNavLink } from "../layouts/site-nav.constant";
+import { SITE_LEGAL_LINKS, SITE_PRIMARY_LINKS, SPOKEN_BRAND } from "../layouts/site-nav.constant";
 import { LandingReveal } from "./LandingReveal";
 
 interface FooterColumnProps {
@@ -15,12 +15,6 @@ interface FooterColumnProps {
   id: string;
   title: string;
 }
-
-const LEGAL_LINKS: readonly SiteNavLink[] = [
-  { href: routes.privacy, label: "Privacy" },
-  { href: routes.terms, label: "Terms" },
-  { href: routes.refunds, label: "Refunds" },
-];
 
 const CONTACT_EMAILS = [emails.hello, emails.support] as const;
 
@@ -113,7 +107,7 @@ export function LandingFooter() {
               </FooterColumn>
 
               <FooterColumn id="footer-legal" title="Legal">
-                {LEGAL_LINKS.map(({ href, label }) => (
+                {SITE_LEGAL_LINKS.map(({ href, label }) => (
                   <li key={href}>
                     <HoverPrefetchLink className={linkClassName} href={href}>
                       {label}

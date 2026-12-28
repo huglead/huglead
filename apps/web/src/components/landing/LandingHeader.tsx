@@ -120,7 +120,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
             className={cn(
               travelClassName,
               "origin-left transition-[scale,background-color] max-[22.5rem]:hidden",
-              "group-data-bar/header:scale-86 group-data-bar/header:bg-landing-tint",
+              "group-data-bar/header:scale-86 group-data-bar/header:bg-accent-tint",
             )}
           />
         </Link>
@@ -160,7 +160,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
           <div
             className={cn(
               phoneBarPartClassName,
-              "flex items-center gap-4.5 max-[23.125rem]:gap-3 sm:gap-6",
+              "flex items-center gap-4.5 max-[23.125rem]:gap-2 sm:gap-6",
             )}
             data-header-part={PHONE_BAR_PART}
           >
