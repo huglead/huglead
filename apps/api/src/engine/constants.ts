@@ -119,6 +119,7 @@ export const engineConstants = {
     quietMs: targetingWait.QUIET_MS,
     resumeAfterMs: time.THIRTY_SECONDS,
   },
+  switchedOffSearches: { returnableForMs: time.ONE_YEAR },
   lowGradeRetentionMs: time.THIRTY_DAYS,
   cleanupBatchSize: 500,
   cleanupPeopleBatchSize: 50,

@@ -9,6 +9,7 @@ const { appliedForMs, expiresMs } = engineConstants.targetingChanges;
 const AppliedTargetingSchema = z.object({
   id: z.string(),
   targeting: TargetingSchema,
+  targetsChangedAt: z.string().optional(),
   work: z.array(EngineMessageSchema),
 });
 

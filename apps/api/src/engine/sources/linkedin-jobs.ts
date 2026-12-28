@@ -157,7 +157,7 @@ function toSeveralRolesSignal(opening: Opening, titles: readonly string[]): NewS
 export async function pollJobs(
   query: SignalQuery,
   spec: JobsSpec,
-): Promise<Pick<PollResult, "cursor" | "signals">> {
+): Promise<Pick<PollResult, "cursor" | "isPartial" | "signals">> {
   const read = await startEventRead(query, {
     ...engineConstants.jobSearch,
     calls: PAGES,
@@ -168,7 +168,7 @@ export async function pollJobs(
   });
 
   if (read === null) {
-    return { cursor: query.cursor, signals: [] };
+    return { cursor: query.cursor, isPartial: true, signals: [] };
   }
 
   const { product, treg } = read;

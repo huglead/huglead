@@ -202,7 +202,7 @@ function isLastPage(answer: PeopleAnswer | null, page: number, pageSize: number)
 export async function pollPeople(
   query: SignalQuery,
   spec: PeopleSpec,
-): Promise<Pick<PollResult, "cursor" | "signals">> {
+): Promise<Pick<PollResult, "cursor" | "isPartial" | "signals">> {
   const { event, productId } = spec;
   const { maxCostMicros, monthlyMaxMicros, pageSize } = engineConstants.peopleSearches[event];
   const page = PageCursorSchema.parse(query.cursor);
@@ -217,7 +217,7 @@ export async function pollPeople(
   });
 
   if (read === null) {
-    return { cursor: query.cursor, signals: [] };
+    return { cursor: query.cursor, isPartial: true, signals: [] };
   }
 
   const answer = await readPage(read.treg, spec, page);

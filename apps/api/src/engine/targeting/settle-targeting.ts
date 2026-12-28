@@ -3,7 +3,7 @@ import { time } from "@huglead/shared/constants";
 import { engineConstants } from "../constants.js";
 import { enqueue, enqueueTogether } from "../enqueue.js";
 import { runClaimed } from "../jobs/run-claimed.js";
-import type { EngineMessageOf } from "../messages.js";
+import type { EngineMessage, EngineMessageOf } from "../messages.js";
 import { liveOf } from "../profile/searches.js";
 import { reportFailure } from "../report-failure.js";
 import { targetingOf, workFor } from "./targeting-change.js";
@@ -18,6 +18,7 @@ import {
   startTargetingSession,
   targetingSessionStart,
 } from "./targeting-claims.js";
+import { haveSameTargets } from "./targets.js";
 
 type SettleMessage = EngineMessageOf<"targeting.settle">;
 
@@ -78,19 +79,29 @@ function plansSignals({ work }: AppliedTargeting): boolean {
   );
 }
 
-async function sendWork(productId: string, applied: AppliedTargeting): Promise<boolean> {
-  await enqueueTogether(applied.work.map((body) => ({ body })));
+function planningEverything(job: EngineMessage): EngineMessage {
+  return job.type === "events.plan" ? { ...job, switchedOn: undefined } : job;
+}
+
+async function sendWork(
+  productId: string,
+  applied: AppliedTargeting,
+  plansEverything: boolean,
+): Promise<boolean> {
+  const work = plansEverything ? applied.work.map(planningEverything) : applied.work;
+  await enqueueTogether(work.map((body) => ({ body })));
   await markWorkSent(productId, applied);
   return plansSignals(applied);
 }
 
-async function settle({ before, productId, startedAt }: SettleMessage): Promise<boolean> {
-  await endTargetingSession(productId, startedAt);
+async function settle(message: SettleMessage, plansEverything: boolean): Promise<boolean> {
+  const { productId } = message;
+  await endTargetingSession(productId, message.startedAt);
   const last = await lastApplied(productId);
   let isPlanned = false;
 
   if (last !== null && !(await isWorkSent(productId, last))) {
-    isPlanned = await sendWork(productId, last);
+    isPlanned = await sendWork(productId, last, plansEverything);
   }
 
   const product = await repositories.product.findById(productId);
@@ -101,29 +112,34 @@ async function settle({ before, productId, startedAt }: SettleMessage): Promise<
 
   const id = new Date().toISOString();
   const after = targetingOf(product);
+  const before = last?.targeting ?? message.before;
   const live = liveOf(await repositories.productQuery.listByProductId(productId));
   const work = workFor({
     after,
-    before: last?.targeting ?? before,
+    before,
     changedAt: id,
     live: live.map(({ query }) => query),
     productId,
   });
 
   if (work.length > 0) {
-    const applied = { id, targeting: after, work };
+    const targetsChangedAt = haveSameTargets(before, after) ? last?.targetsChangedAt : id;
+    const applied = { id, targeting: after, targetsChangedAt, work };
     await rememberApplied(productId, applied);
-    isPlanned = (await sendWork(productId, applied)) || isPlanned;
+    isPlanned = (await sendWork(productId, applied, plansEverything)) || isPlanned;
   }
 
   return isPlanned;
 }
 
-export async function settleTargeting(message: SettleMessage): Promise<boolean> {
+export async function settleTargeting(
+  message: SettleMessage,
+  plansEverything = false,
+): Promise<boolean> {
   let isPlanned = false;
 
   await runClaimed(`engine:settle-targeting:${message.productId}`, message, async () => {
-    isPlanned = await settle(message);
+    isPlanned = await settle(message, plansEverything);
   });
 
   return isPlanned;
@@ -143,12 +159,10 @@ export async function settleWaitingChanges(
 
       if (startedAt !== null && applied !== null) {
         const { targeting: before } = applied;
-        isPlanned = await settleTargeting({
-          type: "targeting.settle",
-          productId,
-          startedAt,
-          before,
-        });
+        isPlanned = await settleTargeting(
+          { type: "targeting.settle", productId, startedAt, before },
+          true,
+        );
       }
     },
     { productId },

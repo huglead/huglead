@@ -4,6 +4,7 @@ import type { ProposedCompetitor } from "../../src/engine/profile/competitors.js
 import { acmePlan, acmeProfile, SCRAPE_URL } from "./engine-profile.js";
 import { installFetchRoutes, routeAddress } from "./fetch-routes.js";
 import { completion, COMPLETIONS_URL } from "./openrouter.js";
+import { SEARCH_URL } from "./web-answers.js";
 
 export type PaidCallKind =
   | "competitor:linkedin"
@@ -15,6 +16,7 @@ export type PaidCallKind =
   | "people"
   | "search:linkedin"
   | "search:reddit"
+  | "search:web"
   | "search:x";
 
 interface PaidCall {
@@ -29,6 +31,7 @@ const ModelRequestSchema = z.object({
   }),
 });
 const RedditRequestSchema = z.object({ url: z.url() });
+const WebRequestSchema = z.object({ query: z.string() });
 
 const EVENT_PLAN = {
   titles: ["Buyer"],
@@ -62,6 +65,10 @@ export class PaidCalls {
       const { url } = RedditRequestSchema.parse(await request.json());
       this.add("search:reddit", new URL(url).searchParams.get("q"));
       return Response.json({ parsed: { success: true, data: { posts: [] } } });
+    });
+    routeAddress(SEARCH_URL, async (request) => {
+      this.add("search:web", WebRequestSchema.parse(await request.json()).query);
+      return Response.json({ results: [] });
     });
     routeAddress("https://api.socialdata.tools/twitter/search", async ({ url }) => {
       this.add("search:x", new URL(url).searchParams.get("query"));

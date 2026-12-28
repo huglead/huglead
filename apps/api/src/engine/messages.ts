@@ -49,6 +49,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("events.plan"),
     productId: IdSchema,
     events: z.array(z.enum(BuyingEvent)).min(1).optional(),
+    switchedOn: z.array(z.enum(BuyingEvent)).optional(),
   }),
   z.object({ type: z.literal("accounts.sync"), productId: IdSchema }),
   z.object({

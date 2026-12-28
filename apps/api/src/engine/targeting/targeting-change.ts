@@ -1,6 +1,8 @@
+import { BuyingEvent } from "@huglead/db";
 import { defaultTrackedEvents } from "@huglead/shared/constants";
 import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import type { EngineMessage, EngineMessageOf, Targeting } from "../messages.js";
+import { isEventOn } from "../profile/buying-events.js";
 import { wantedCompetitorSearches, watchedCompetitor } from "../profile/searches.js";
 import { hasTargets, haveSameTargets } from "./targets.js";
 
@@ -90,7 +92,10 @@ export function workFor({
     change === null ? [] : [{ type: "targeting.apply", productId, changedAt, ...change }];
 
   if (change?.haveTargetsChanged !== true && !haveSameEvents(before, after)) {
-    work.push({ type: "events.plan", productId });
+    const switchedOn = Object.values(BuyingEvent).filter(
+      (event) => isEventOn(after, event) && !isEventOn(before, event),
+    );
+    work.push({ type: "events.plan", productId, switchedOn });
   }
 
   return work;

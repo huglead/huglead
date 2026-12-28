@@ -26,10 +26,12 @@ import { type PaidCallKind, PaidCalls } from "../helpers/paid-calls.js";
 import { sessionClient, sessionFor } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
+  process.env.BASE_URL = "http://localhost:27440";
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
   process.env.OPENROUTER_API_KEY = "openrouter-test-key";
   process.env.SOCIALDATA_API_KEY = "socialdata-test-key";
   process.env.TREG_TOKEN = "treg-test-token";
+  process.env.WEBHOOK_SECRET = "webhook-test-secret";
 
   return { mockGetSession: vi.fn<() => Promise<unknown>>() };
 });
@@ -42,6 +44,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
+const { env: settings } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { dispatchDueQueries } = await import("../../src/engine/dispatcher.js");
@@ -692,9 +695,20 @@ describe("a weekly read next to changes of its signal (integration)", () => {
       },
     ],
     [
-      "once, next to the plan of the signal, when it goes on again after the wait",
-      ["model:event_plan", ...READ_ONCE],
+      "once when the signal goes on again after the wait",
+      READ_ONCE,
       async () => {
+        await save(OFF);
+        await tick(time.FIVE_MINUTES);
+        await tick(time.FIVE_MINUTES);
+        await save(ON);
+      },
+    ],
+    [
+      "once when it finds the signal off, which goes on again after the wait",
+      READ_ONCE,
+      async () => {
+        await dispatchDueQueries();
         await save(OFF);
         await tick(time.FIVE_MINUTES);
         await tick(time.FIVE_MINUTES);
@@ -774,6 +788,374 @@ describe("a weekly read next to changes of its signal (integration)", () => {
     await restOfTheWeek();
 
     expect(paidKinds()).toEqual(["model:event_plan", ...READ_ONCE]);
+  });
+});
+
+describe("a signal that goes off and on again after the wait (integration)", () => {
+  const OFF = { trackedEvents: [] } satisfies UpdateProductBody;
+  const JOB_CHANGE = { trackedEvents: ["job_change"] } satisfies UpdateProductBody;
+  const FUNDING = { trackedEvents: ["funding"] } satisfies UpdateProductBody;
+
+  async function settled(changes: UpdateProductBody): Promise<void> {
+    await save(changes);
+    await queue.runFor(time.FIVE_MINUTES);
+  }
+
+  async function settledWithTick(changes: UpdateProductBody): Promise<void> {
+    await settled(changes);
+    await tick();
+  }
+
+  async function seedReadThisWeek(on: UpdateProductBody): Promise<void> {
+    await seedWatched({ competitors: [], keywords: [], ...on });
+    pass(time.ONE_WEEK);
+    await tick();
+    expect(paid.calls).not.toEqual([]);
+    forgetRuns();
+  }
+
+  function paidKinds(): PaidCallKind[] {
+    return paid.calls.map(({ kind }) => kind).toSorted();
+  }
+
+  it.each<[BuyingEvent[], PaidCallKind[]]>([
+    [["job_change"], ["people"]],
+    [["decision_maker"], ["people"]],
+    [["job_opening", "hiring_surge"], ["jobs"]],
+    [["funding"], ["search:web"]],
+    [
+      ["job_change", "decision_maker", "job_opening", "hiring_surge", "funding"],
+      ["jobs", "people", "people", "search:web"],
+    ],
+  ])("pays nothing for %j, three times in a row, until the next read is due", async (on, reads) => {
+    const signals = { trackedEvents: on };
+    await seedReadThisWeek(signals);
+
+    for (let round = 0; round < 3; round += 1) {
+      await settledWithTick(OFF);
+      await settledWithTick(signals);
+      expect(paid.calls).toEqual([]);
+    }
+
+    await expect(liveSubscriptions()).resolves.toHaveLength(reads.length);
+    pass(time.ONE_WEEK);
+    await tick();
+    await tick();
+    expect(paidKinds()).toEqual(reads);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ["no cron runs in between", async () => settled(OFF)],
+    [
+      "the plan is delivered twice",
+      async () => {
+        await save(OFF);
+        await queue.deliverNext();
+        queue.repeat("events.plan");
+        await queue.runFor(time.FIVE_MINUTES);
+        expect(queue.count("events.plan")).toBe(2);
+        await tick();
+      },
+    ],
+    [
+      "dropping its search fails once",
+      async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(repositories.productQuery, "drop").mockRejectedValueOnce(new Error("D1 is down"));
+        await settledWithTick(OFF);
+        expect(queue.count("events.plan")).toBe(2);
+      },
+    ],
+  ])("pays nothing when %s", async (_case, switchOff) => {
+    await seedReadThisWeek(JOB_CHANGE);
+
+    await switchOff();
+    await expect(liveSubscriptions()).resolves.toEqual([]);
+    await settledWithTick(JOB_CHANGE);
+
+    expect(paid.calls).toEqual([]);
+    await expectSearchesToMatch();
+  });
+
+  it.each([
+    ["a week after its last read when it comes back before", time.ONE_DAY, [0, 0, 1, 1]],
+    ["at once when it became due while the signal was off", 8 * time.ONE_DAY, [1, 1, 1, 2]],
+  ])("reads %s", async (_case, offMs, expected) => {
+    await seedReadThisWeek(JOB_CHANGE);
+    await settledWithTick(OFF);
+    pass(offMs);
+    await settledWithTick(JOB_CHANGE);
+    const reads = [paid.count("people")];
+
+    for (const days of [5, 1, 1]) {
+      pass(days * time.ONE_DAY);
+      await tick();
+      reads.push(paid.count("people"));
+    }
+
+    expect(reads).toEqual(expected);
+    expect(paid.count("model:event_plan")).toBe(0);
+  });
+
+  it.each<UpdateProductBody>([
+    { targetTitles: ["Bookkeeper"] },
+    { offer: "Collects debts" },
+    { idealCustomer: "Large studios" },
+    { description: "Collects late payments" },
+    { painPoints: ["nobody answers"] },
+  ])("plans and reads once when %j is saved while it is off", async (changes) => {
+    await seedReadThisWeek(FUNDING);
+    await settledWithTick(OFF);
+    await settledWithTick(changes);
+    paid.foundNews.splice(0, 1, "clinic raises funding");
+
+    await settledWithTick(FUNDING);
+    await tick();
+
+    expect(paid.count("model:event_plan")).toBe(1);
+    expect(paid.inputs("search:web")).toEqual(["clinic raises funding"]);
+  });
+
+  it.each<[string, UpdateProductBody, UpdateProductBody]>([
+    ["while it stays on", { targetTitles: ["Bookkeeper"] }, { targetTitles: ["Studio owner"] }],
+    [
+      "in the saves that switch it off and on",
+      { ...OFF, targetTitles: ["Bookkeeper"] },
+      { ...JOB_CHANGE, targetTitles: ["Studio owner"] },
+    ],
+  ])(
+    "plans again, without the week's read, for targets that change and return %s",
+    async (_case, change, back) => {
+      await seedReadThisWeek(JOB_CHANGE);
+      await settledWithTick(change);
+      forgetRuns();
+
+      await settledWithTick(back);
+
+      expect(paidKinds()).toEqual(["model:event_plan"]);
+      await expectSearchesToMatch();
+    },
+  );
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      "while the setup holds them back",
+      async () => {
+        await openSetupAgain();
+        await save({ targetTitles: ["Bookkeeper"] });
+        await save(OFF);
+        await queue.deliverNext();
+        await finishSetup();
+      },
+    ],
+    [
+      "while the setup takes them back",
+      async () => {
+        await openSetupAgain();
+        await save({ ...OFF, targetTitles: ["Bookkeeper"] });
+        await queue.runFor(time.ONE_SECOND);
+        await save(JOB_CHANGE);
+        await queue.runFor(time.ONE_SECOND);
+        await save({ ...OFF, targetTitles: ["Studio owner"] });
+        await queue.runFor(time.ONE_SECOND);
+        await finishSetup();
+      },
+    ],
+    [
+      "after their settling was lost",
+      async () => {
+        await save({ ...OFF, targetTitles: ["Bookkeeper"] });
+        queue.lose("targeting.settle");
+        pass(time.THIRTY_MINUTES);
+        sentJobs.push({ type: "events.plan", productId });
+        await queue.runFor(time.ONE_SECOND);
+      },
+    ],
+    [
+      "while they are being applied",
+      async () => {
+        await save(OFF);
+        await queue.deliverNext();
+        const late = queue.jobs();
+        queue.lose("events.plan");
+        await save({ targetTitles: ["Bookkeeper"] });
+        await queue.deliverNext();
+        sentJobs.unshift(...late);
+        await queue.runFor(time.FIVE_MINUTES);
+      },
+    ],
+  ])("plans for new targets when the signal goes off %s", async (_case, change) => {
+    await seedReadThisWeek(JOB_CHANGE);
+    await change();
+    forgetRuns();
+
+    await settledWithTick(JOB_CHANGE);
+
+    expect(paidKinds()).toContain("model:event_plan");
+    await expectSearchesToMatch();
+  });
+
+  async function loseFundingSearch(): Promise<void> {
+    const live = await liveSubscriptions();
+    const funding = live.find(({ query }) => query.source === "web");
+    assert.ok(funding !== undefined);
+    await repositories.productQuery.drop({
+      now: new Date(),
+      productId,
+      queryId: funding.queryId,
+    });
+  }
+
+  it.each<[string, () => Promise<void>, () => Promise<void>]>([
+    ["died", async () => undefined, loseFundingSearch],
+    [
+      "was never planned",
+      async () => {
+        paid.foundNews.length = 0;
+      },
+      async () => undefined,
+    ],
+  ])("pays nothing for a signal while a funding search %s", async (_case, before, after) => {
+    await before();
+    await seedReadThisWeek({ trackedEvents: ["job_change", "funding"] });
+    await after();
+
+    for (let round = 0; round < 2; round += 1) {
+      await settledWithTick(FUNDING);
+      await settledWithTick({ trackedEvents: ["job_change", "funding"] });
+    }
+
+    expect(paid.calls).toEqual([]);
+    await expectSearchesToMatch();
+  });
+
+  function refusePlan(): void {
+    const status = httpStatus.PAYMENT_REQUIRED;
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status }));
+  }
+
+  async function saveWhileModelIsDown(changes: UpdateProductBody): Promise<void> {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      vi.mocked(fetch).mockRejectedValueOnce(new Error("The model is down"));
+    }
+
+    await save(changes);
+    await queue.runFor(time.TEN_MINUTES);
+  }
+
+  it.each<[string, () => Promise<void>, PaidCallKind[]]>([
+    [
+      "is refused, for a signal that went on meanwhile",
+      async () => {
+        await seedProduct(OFF);
+        refusePlan();
+        await settled(JOB_CHANGE);
+        refusePlan();
+        await settled({ trackedEvents: ["decision_maker"] });
+        await queue.runFor(time.FIFTEEN_MINUTES);
+      },
+      ["model:event_plan", "people"],
+    ],
+    [
+      "fails for good, at the next change of a signal",
+      async () => {
+        await seedReadThisWeek(JOB_CHANGE);
+        await saveWhileModelIsDown({ trackedEvents: ["job_change", "funding"] });
+        await settledWithTick(FUNDING);
+        await settledWithTick({ trackedEvents: ["job_change", "funding"] });
+      },
+      ["model:event_plan", "search:web"],
+    ],
+    [
+      "finds no model key, at the next change of a signal",
+      async () => {
+        await seedReadThisWeek(JOB_CHANGE);
+        const { OPENROUTER_API_KEY } = settings;
+        settings.OPENROUTER_API_KEY = undefined;
+        await settled({ trackedEvents: ["job_change", "funding"] });
+        settings.OPENROUTER_API_KEY = OPENROUTER_API_KEY;
+        await settledWithTick(FUNDING);
+        await settledWithTick({ trackedEvents: ["job_change", "funding"] });
+      },
+      ["model:event_plan", "search:web"],
+    ],
+    [
+      "came while its signal was off for a moment",
+      async () => {
+        await seedReadThisWeek(JOB_CHANGE);
+        const track = async (...trackedEvents: BuyingEvent[]) => {
+          await prisma.product.update({ where: { id: productId }, data: { trackedEvents } });
+        };
+        paid.onModelCall = async () => track("job_change");
+        await settled({ trackedEvents: ["job_change", "funding"] });
+        await track("job_change", "funding");
+        await settled(FUNDING);
+        await settledWithTick({ trackedEvents: ["job_change", "funding"] });
+      },
+      ["model:event_plan", "model:event_plan", "search:web"],
+    ],
+    [
+      "fails for good, also after the daily check planned another signal",
+      async () => {
+        await seedReadThisWeek({ trackedEvents: ["job_change", "funding"] });
+        await loseFundingSearch();
+        await settled(JOB_CHANGE);
+        await saveWhileModelIsDown({ trackedEvents: ["job_change", "decision_maker", "funding"] });
+        await planMissingEvents();
+        await settled({ trackedEvents: ["decision_maker", "funding"] });
+        await settled({ trackedEvents: ["job_change", "decision_maker", "funding"] });
+        pass(time.ONE_HOUR);
+        await tick();
+      },
+      ["model:event_plan", "model:event_plan", "people"],
+    ],
+  ])("makes up for a plan that %s", async (_case, change, expected) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await change();
+
+    expect(paidKinds()).toEqual(expected);
+    await expectSearchesToMatch();
+    const funding = (await liveSubscriptions()).filter(({ query }) => query.source === "web");
+    expect(funding.length > 0).toBe((await stored()).trackedEvents?.includes("funding"));
+  });
+
+  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>]>([
+    ["chosen first", { trackedEvents: undefined }],
+    ["chosen later", { trackedEvents: ["job_change", "funding"] }],
+  ])("plans every signal without a search together with a new one, %s", async (_case, seed) => {
+    await seedProduct(seed);
+
+    await settledWithTick({ trackedEvents: ["job_change", "decision_maker", "funding"] });
+    await planMissingEvents();
+    await tick();
+
+    expect(paidKinds()).toEqual(["model:event_plan", "people", "people", "search:web"]);
+  });
+
+  it("pays once for a plan without news although settling what was owed fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await seedProduct(OFF);
+    paid.foundNews.length = 0;
+    paid.onModelCall = async () =>
+      failNextObjectCall({ action: "replace", name: `engine:owed-events:${productId}` });
+
+    await settled(FUNDING);
+
+    expect(paidKinds()).toEqual(["model:event_plan"]);
+  });
+
+  it("pays only for a signal that is new when another one comes back", async () => {
+    await seedReadThisWeek(JOB_CHANGE);
+    await settledWithTick(OFF);
+
+    await settledWithTick({ trackedEvents: ["job_change", "decision_maker"] });
+
+    expect(paidKinds()).toEqual(["model:event_plan", "people"]);
+    expect(paid.inputs("people")).toEqual([
+      expect.objectContaining({ seniority: expect.any(Array) }),
+    ]);
+    await expectSearchesToMatch();
   });
 });
 
@@ -2004,6 +2386,20 @@ describe("a burst around a plan that ends or a build (integration)", () => {
     await seedSignals("job_change");
 
     await change();
+    await resumeInBatches();
+
+    expect(paid.count("model:event_plan")).toBe(1);
+    await expectSearchesToMatch();
+  });
+
+  it("plans a signal chosen without a plan although only another one changes in the wait", async () => {
+    await seedSignals("job_change");
+    await endPlan(organization);
+    await save({ trackedEvents: ["job_change", "decision_maker"] });
+    await queue.runFor(time.TEN_MINUTES);
+    await save({ trackedEvents: ["decision_maker"] });
+    await startPlan();
+
     await resumeInBatches();
 
     expect(paid.count("model:event_plan")).toBe(1);
