@@ -1,0 +1,147 @@
+README.md
+  s_c8ce0f90135e56::t_7a91831b9597d4 148,156-187,197-227
+apps/api/.env.example
+  s_c8ce0f90135e56::t_0b6a4cbddd1114 19-21
+apps/api/package.json
+  s_c8ce0f90135e56::t_a025e2d0931fe2 63-64
+apps/api/scripts/ask.ts
+  s_c8ce0f90135e56::t_e7b8f9e69fcfe8 1-15
+apps/api/scripts/issue-license.ts
+  s_c8ce0f90135e56::t_098524f879633e 1-106
+apps/api/scripts/license-pair.ts
+  s_c8ce0f90135e56::t_4f51c4af5c3bc7 1-40
+apps/api/scripts/make-license-keys.ts
+  s_c8ce0f90135e56::t_650753b6833956 1-14
+apps/api/scripts/remove-person.ts
+  s_c8ce0f90135e56::t_6b96b9e649fbad 5
+apps/api/src/constants/license.constant.ts
+  s_c8ce0f90135e56::t_7f7d68902c4e30 1
+apps/api/src/engine/grading/create-leads.ts
+  s_c8ce0f90135e56::t_74f21b8f3acf17 57
+apps/api/src/engine/lead-limit.ts
+  s_c8ce0f90135e56::t_9b0cdd118b7b0e 2-7,9-11,17-43,47,49,54,58-64,71-76,78
+apps/api/src/engine/resume-searches.ts
+  s_c8ce0f90135e56::t_899b034c60eab9 19
+apps/api/src/env.ts
+  s_c8ce0f90135e56::t_5f20e6becf7262 55
+apps/api/src/lib/license-key.ts
+  s_c8ce0f90135e56::t_b784c6a6eb752b 1-50
+apps/api/src/lib/license.ts
+  s_c8ce0f90135e56::t_f8827ffaeeb5b0 1-59
+apps/api/src/routes/organization-leads-e2e.route.ts
+  s_c8ce0f90135e56::t_8e4756af1697e8 105,133
+apps/api/tests/helpers/license-keys.ts
+  s_c8ce0f90135e56::t_dfc26e0798d01c 1-38
+apps/api/tests/integration/lead-limit.test.ts
+  s_c8ce0f90135e56::t_0f3dea43ae980f 406-415,418-422,425-429
+apps/api/tests/integration/license.test.ts
+  s_c8ce0f90135e56::t_e87bd47b2c25a0 1-150
+apps/api/tests/setup.ts
+  s_c8ce0f90135e56::t_ee6092bef50249 14
+apps/api/tests/unit/engine/lead-limit.test.ts
+  s_c8ce0f90135e56::t_4aa462c7852cc0 1-65
+apps/api/tests/unit/lib/license-key.test.ts
+  s_c8ce0f90135e56::t_abd3471f03a74d 1-90
+apps/api/tests/unit/lib/license.test.ts
+  s_c8ce0f90135e56::t_0db94e57127a7b 1-98
+apps/web/src/components/beta/BetaPopup.tsx
+  s_c8ce0f90135e56::t_d09826f8722ca8 7,16-17,21
+apps/web/src/components/beta/BetaPopupDialog.tsx
+  s_c8ce0f90135e56::t_800418e28838e2 4,7,9-10,28,33-39,79-97,106,108-113,115,117,123-135,169-173
+apps/web/src/components/leads/LeadsEmptyState.tsx
+  s_c8ce0f90135e56::t_a07c5ebc4e430f 15,159
+apps/web/src/components/organizations/OrganizationAccessBanner.tsx
+  s_c8ce0f90135e56::t_899c52014e1519 9,35
+apps/web/src/components/shell/SidebarBetaRow.tsx
+  s_c8ce0f90135e56::t_8e64656aaa1329 4,7,14-15,23-36,39,44
+apps/web/src/content/marketing-copy.ts
+  s_c8ce0f90135e56::t_75b0ea2d6d61e9 1,308
+apps/web/src/hooks/useBetaPopup.ts
+  s_c8ce0f90135e56::t_28c014c0e6f264 4,64,73-76,83
+apps/web/src/lib/beta-popup-state.ts
+  s_c8ce0f90135e56::t_23a8a83cfcd375 1-13
+apps/web/src/lib/lead-limit.ts
+  s_c8ce0f90135e56::t_c1feac7be82851 3,5-26
+apps/web/src/lib/license-email.ts
+  s_c8ce0f90135e56::t_7755d652f9fc7e 1,3
+apps/web/src/lib/license-note.ts
+  s_c8ce0f90135e56::t_15abeb32aa623a 1-8
+apps/web/src/lib/self-hosted.ts
+  s_c8ce0f90135e56::t_ac956f793e9724 1-4
+apps/web/tests/support/product-api.ts
+  s_c8ce0f90135e56::t_bd4fe43196319b 31
+apps/web/tests/unit/beta-popup.test.ts
+  s_c8ce0f90135e56::t_e65e6ef59035f9 10-11,14-15,23-25,29,87-88,96,240,257-323
+apps/web/tests/unit/competitors-settings.test.ts
+  s_c8ce0f90135e56::t_f07f77a591c654 26-29
+apps/web/tests/unit/customer-progress.test.ts
+  s_c8ce0f90135e56::t_14f6b832ef27a9 2,5-8
+apps/web/tests/unit/first-description.test.ts
+  s_c8ce0f90135e56::t_a6d0ca354e5a92 24-27
+apps/web/tests/unit/keywords-settings.test.ts
+  s_c8ce0f90135e56::t_c80d3bb82f114b 22-25
+apps/web/tests/unit/lead-limit-page.test.ts
+  s_c8ce0f90135e56::t_f365ebe7844a22 25-28,38,201-202,213,227
+apps/web/tests/unit/leads-page.test.ts
+  s_c8ce0f90135e56::t_ce9f8c8e23b0bf 20-23
+apps/web/tests/unit/leaving-a-field.test.ts
+  s_c8ce0f90135e56::t_b3992ad961effe 30-33
+apps/web/tests/unit/onboarding-beta-page.test.ts
+  s_c8ce0f90135e56::t_88ce3b76a77270 21-24
+apps/web/tests/unit/onboarding-steps-page.test.ts
+  s_c8ce0f90135e56::t_39e85f8db65ada 38-41
+apps/web/tests/unit/organization-name-slug-form.test.ts
+  s_c8ce0f90135e56::t_84722f017c8164 31-34
+apps/web/tests/unit/product-settings-page.test.ts
+  s_c8ce0f90135e56::t_a769f21bde04c5 16-19
+apps/web/tests/unit/search-start.test.ts
+  s_c8ce0f90135e56::t_a0eec18adcbb7b 1,4-9,29-38
+apps/web/tests/unit/targeting-settings.test.ts
+  s_c8ce0f90135e56::t_cfa4ed8d95d1df 32-35
+apps/web/tests/unit/use-onboarding-customer.test.ts
+  s_c8ce0f90135e56::t_2dd456ce8ccab7 14-17
+apps/web/tests/unit/website-issue.test.ts
+  s_c8ce0f90135e56::t_b574f60bfbdcd6 2,8-11
+apps/web/tests/web-servers.ts
+  s_c8ce0f90135e56::t_c07ac87ed0b50f 29
+packages/iac/environments/prod/main.tf
+  s_c8ce0f90135e56::t_fac6b9502bfc98 35,50
+packages/iac/environments/prod/terraform.tfvars.example
+  s_c8ce0f90135e56::t_2647a25bfd4dbd 11-12
+packages/iac/environments/prod/variables.tf
+  s_c8ce0f90135e56::t_3be5999287dea6 168-174
+packages/shared/src/changelog/2026-12-22-initial-release.ts
+  s_c8ce0f90135e56::t_13857bcbafe9c7 14
+packages/shared/src/constants/index.ts
+  s_c8ce0f90135e56::t_ba040cf6c0a808 41
+packages/shared/src/constants/license.constant.ts
+  s_c8ce0f90135e56::t_a7a81c7a52a3c1 1
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_baec16f863b704 86
+packages/shared/src/dtos/lead.dto.ts
+  s_c8ce0f90135e56::t_b2460cf8c91cef 165-171,174-176
+packages/shared/src/utils/index.ts
+  s_c8ce0f90135e56::t_9448cf057c8c77 28
+packages/shared/src/utils/installation.util.ts
+  s_c8ce0f90135e56::t_2184c9c17fde96 1-5
+packages/shared/tests/changelog/index.test.ts
+  s_c8ce0f90135e56::t_071e90e9669711 15,143,154
+packages/shared/tests/utils/installation.util.test.ts
+  s_c8ce0f90135e56::t_b1c90cef3f3088 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50c282385eea01808d6ebab42da2c520be279764",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
