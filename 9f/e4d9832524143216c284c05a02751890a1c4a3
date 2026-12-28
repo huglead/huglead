@@ -1,0 +1,21 @@
+packages/demo-video/src/fixtures/index.ts
+  s_c8ce0f90135e56::t_4bb315f3728ea9 94-98,109,457,495
+packages/demo-video/src/product/DemoLeadDrawer.tsx
+  s_c8ce0f90135e56::t_0fda94a34d244d 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9fe4d9832524143216c284c05a02751890a1c4a3",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
