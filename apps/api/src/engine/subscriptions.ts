@@ -4,6 +4,7 @@ import {
   repositories,
   type SignalQuery,
 } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
 import { engineConstants } from "./constants.js";
 import { dispatchQueries } from "./dispatcher.js";
 import {
@@ -12,6 +13,7 @@ import {
   type QueryDescription,
   queryFingerprint,
 } from "./fingerprint.js";
+import { coveredEvents } from "./profile/buying-events.js";
 import { liveOf, replacesSearch, watchedCompetitor } from "./profile/searches.js";
 import { gradeStoredSignals } from "./signals.js";
 import { signalSources, type SignalSources } from "./sources/registry.js";
@@ -42,6 +44,17 @@ function firstInterval({ source, spec }: Pick<QueryDescription, "source" | "spec
     default:
       return engineConstants.defaultIntervalMinutes[source];
   }
+}
+
+function returnsAt(query: SignalQuery, now: Date): Date {
+  const { intervalMinutes, lastRunAt } = query;
+
+  if (lastRunAt === null || coveredEvents(query).length === 0) {
+    return now;
+  }
+
+  const nextRead = lastRunAt.getTime() + intervalMinutes * time.ONE_MINUTE;
+  return new Date(Math.max(now.getTime(), nextRead));
 }
 
 async function findOrCreateQuery(search: QueryDescription, nextRunAt: Date): Promise<FoundQuery> {
@@ -91,12 +104,13 @@ export async function subscribeProduct(
     origin: isCompetitor ? "competitor" : origin,
     organizationId: product.organizationId,
   });
-  const reactivated = await repositories.signalQuery.activateIfStopped(found.id, now);
-  const query: SignalQuery = reactivated ? { ...found, status: "active", nextRunAt: now } : found;
+  const nextRunAt = returnsAt(found, now);
+  const reactivated = await repositories.signalQuery.activateIfStopped(found.id, nextRunAt);
+  const query: SignalQuery = reactivated ? { ...found, status: "active", nextRunAt } : found;
 
   await gradeStoredSignals(target);
 
-  if ((created || reactivated) && sources.enabled().includes(source)) {
+  if ((created || reactivated) && nextRunAt <= now && sources.enabled().includes(source)) {
     await dispatchQueries([query], now);
   }
 

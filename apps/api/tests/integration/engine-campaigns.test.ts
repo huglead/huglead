@@ -29,6 +29,7 @@ import { sessionClient } from "../helpers/session-client.js";
 import { toolCaller } from "../helpers/tool-caller.js";
 
 const { mockGetSession } = vi.hoisted(() => {
+  process.env.BASE_URL = "http://localhost:27440";
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
   process.env.OPENROUTER_API_KEY = "openrouter-test-key";
   process.env.SOCIALDATA_API_KEY = "socialdata-test-key";
@@ -47,6 +48,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
+const { env: settings } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { cronExpressions, runCron } = await import("../../src/cron.js");
 const { sendCampaignStart, sendOwedCampaignStarts } =
@@ -282,6 +284,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  settings.WEBHOOK_SECRET = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -614,6 +617,73 @@ describe("changes to one of two campaigns (integration)", () => {
     expect(queue.count("targeting.apply")).toBe(2);
   });
 
+  it.each([
+    ["the first one switches off and on next to an active one", true],
+    ["the other one switches off and on next to a paused one", false],
+  ])("brings back for free what %s", async (_case, isFirst) => {
+    settings.WEBHOOK_SECRET = "webhook-test-secret";
+    const trackedEvents: BuyingEvent[] = [...EVENTS, "funding"];
+    await seedCompany({ trackedEvents });
+    const campaignId = await addSecond({ trackedEvents });
+    await start(campaignId);
+    await settle();
+    const [changed, untouched] = isFirst ? [productId, campaignId] : [campaignId, productId];
+    const searches = await searchesOf(changed);
+    const storedOfUntouched = async () =>
+      prisma.productQuery.findMany({ where: { campaignId: untouched }, orderBy: { id: "asc" } });
+    const before = await storedOfUntouched();
+    const readFundingNews = { source: "web", lastRunAt: { not: null } } as const;
+    await expect(prisma.signalQuery.count({ where: readFundingNews })).resolves.toBe(1);
+    forgetRuns();
+
+    if (!isFirst) {
+      await pause(untouched);
+    }
+
+    for (const events of [[], trackedEvents]) {
+      await saveCampaign(changed, { trackedEvents: events });
+      await settle(time.FIVE_MINUTES);
+      await dispatchDueQueries();
+      await settle(time.TEN_SECONDS);
+      await expectSearchesToMatch(changed);
+      await expect(storedOfUntouched()).resolves.toEqual(before);
+    }
+
+    await expect(searchesOf(changed)).resolves.toEqual(searches);
+    const paidForSignals = ["jobs", "model:event_plan", "people", "search:web"];
+    expect(paid.kinds().filter((kind) => paidForSignals.includes(kind))).toEqual([]);
+  });
+
+  it("makes up for a plan that failed only in the campaign it failed for", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const campaignId = await seedCampaigns();
+    const trackedEvents: BuyingEvent[] = [...EVENTS, "funding"];
+    const failModelCall = async (): Promise<void> => {
+      paid.onModelCall = failModelCall;
+      throw new Error("The model is down");
+    };
+    paid.foundNews.length = 0;
+    await save({ trackedEvents });
+    await settle();
+    paid.onModelCall = failModelCall;
+    await saveCampaign(campaignId, { trackedEvents });
+    await settle();
+    paid.onModelCall = null;
+    forgetRuns();
+
+    for (const changed of [productId, campaignId]) {
+      for (const events of [["funding" as const], trackedEvents]) {
+        await saveCampaign(changed, { trackedEvents: events });
+        await settle(time.FIVE_MINUTES);
+      }
+    }
+
+    expect(paid.inputs("model:event_plan")).toMatchObject([
+      { targets: { titles: ["Bookkeeper"] } },
+    ]);
+    await expectSearchesToMatch(productId, campaignId);
+  });
+
   it("holds back only its own reads while it is edited", async () => {
     const campaignId = await seedCampaigns();
     await settle(time.ONE_WEEK);
@@ -810,6 +880,22 @@ describe("a paused campaign (integration)", () => {
     await expectSearchesToMatch(productId, campaignId);
     expect(plannedTitles()).toEqual(new Set(["Accountant"]));
     expect(paid.count("competitor:linkedin")).toBe(0);
+  });
+
+  it("plans, on a resume, for a signal chosen before the pause although only another one changes in it", async () => {
+    const campaignId = await seedCampaigns({ trackedEvents: ["job_change"] });
+    await saveCampaign(campaignId, { trackedEvents: ["job_change", "decision_maker"] });
+    await pause(campaignId);
+    await settle();
+    await saveCampaign(campaignId, { trackedEvents: ["decision_maker"] });
+    await settle();
+    expect(paid.count("model:event_plan")).toBe(0);
+
+    await resume(campaignId);
+    await settle();
+
+    expect(paid.count("model:event_plan")).toBe(1);
+    await expectSearchesToMatch(campaignId);
   });
 
   it("starts on a resume when it was paused before it ever searched", async () => {

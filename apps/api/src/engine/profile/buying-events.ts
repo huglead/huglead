@@ -25,6 +25,10 @@ export function eventsOf({ kind, source, spec }: QueryDescription): readonly Buy
   return source === "web" && kind === "funding" ? [BuyingEvent.funding] : [];
 }
 
+export function coveredEvents(search: QueryDescription): readonly BuyingEvent[] {
+  return search.source === "web" && search.kind === "hiring" ? [] : eventsOf(search);
+}
+
 export function isSearchWanted(product: EventChoice, search: QueryDescription): boolean {
   const events = eventsOf(search);
   const isUnchosenNews = product.trackedEvents === null && search.source === "web";
@@ -36,9 +40,7 @@ export function missingEvents(
   product: EventChoice,
   live: readonly Pick<ProductQueryWithQuery, "query">[],
 ): BuyingEvent[] {
-  const covered = live.flatMap(({ query }) =>
-    query.source === "web" && query.kind === "hiring" ? [] : eventsOf(query),
-  );
+  const covered = live.flatMap(({ query }) => coveredEvents(query));
 
   return Object.values(BuyingEvent).filter(
     (event) =>
