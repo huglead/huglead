@@ -1,0 +1,20 @@
+apps/web/src/components/living-range/motion.ts
+  h_7a810244f30886 13,282-283,285,314-315
+apps/web/src/components/living-range/scene-keeper.ts
+  h_7a810244f30886 57,69,83,94,97-98,103-114,118-136,150,157,165
+apps/web/tests/unit/scene-keeper.test.ts
+  h_7a810244f30886 12,14-18,64-112,125-127,130,152-155,172,176,320,364-473
+apps/web/tests/unit/scene-text.test.ts
+  h_7a810244f30886 31-35,194-202,223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c1587e0e75a8578d868608ce7c457aab503e286",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
