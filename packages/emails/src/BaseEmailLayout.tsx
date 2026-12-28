@@ -15,6 +15,8 @@ import {
   outlookFontFallback,
 } from "./styles.js";
 
+export const APP_HOST_TOKEN = "{{appHost}}";
+export const APP_URL_TOKEN = "{{appUrl}}";
 export const CDN_URL_TOKEN = "{{cdnUrl}}";
 
 export const OUTLOOK_CARD_OPEN_TOKEN = "{{outlookCardOpen}}";
@@ -22,8 +24,6 @@ export const OUTLOOK_CARD_CLOSE_TOKEN = "{{outlookCardClose}}";
 
 export interface BaseEmailLayoutProps {
   preview: string;
-  footerLinkHref: string;
-  footerLinkLabel: string;
   children: ReactNode;
 }
 
@@ -60,8 +60,8 @@ export function BaseEmailLayout(props: BaseEmailLayoutProps): React.ReactElement
             <Text style={footerText}>{brandSlogan}</Text>
 
             <Text style={footerText}>
-              <Link href={props.footerLinkHref} style={footerLink}>
-                {props.footerLinkLabel}
+              <Link href={APP_URL_TOKEN} style={footerLink}>
+                {APP_HOST_TOKEN}
               </Link>
             </Text>
           </Section>

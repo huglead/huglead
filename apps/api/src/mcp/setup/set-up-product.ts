@@ -1,4 +1,9 @@
-import { type OrganizationWithViewerAccess, type Product, repositories } from "@huglead/db";
+import {
+  isSetUp,
+  type OrganizationWithViewerAccess,
+  type Product,
+  repositories,
+} from "@huglead/db";
 import { companyOf } from "../../engine/profile/organization-product.js";
 import { publicWebsite } from "../../engine/profile/public-website.js";
 import { isAtWebsite, organizationWebsite } from "../../engine/profile/website.js";
@@ -104,6 +109,8 @@ async function readWebsite({
     case "not_found":
     case "not_public":
       throw new ToolError("invalid_input", websiteRefusals[outcome.reason]);
+    case "lead_limit_reached":
+      return describeSetup(await currentSetup(organizationId));
     case "limit_reached":
       return describeSetup(await currentSetup(organizationId), TOO_MANY_WEBSITES);
     case "not_allowed":
@@ -155,6 +162,10 @@ function isAt(product: Product, url: URL): boolean {
   return isAtWebsite(product, organizationWebsite(product.organizationId, url));
 }
 
+function hasFixedWebsite(product: Product): boolean {
+  return product.previewEndsAt !== null || isSetUp(product);
+}
+
 export const setUpProduct = setupHandler(
   setProductInput,
   async (call, { confirmation, description, website }) => {
@@ -165,7 +176,7 @@ export const setUpProduct = setupHandler(
       return describeSetup(call, STILL_WORKING);
     }
 
-    if (stage === "preview") {
+    if (product !== null && hasFixedWebsite(product)) {
       return describeSetup(call, WEBSITE_FIXED);
     }
 

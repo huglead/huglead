@@ -13,7 +13,10 @@ import { createProductApi, ORGANIZATION_ID, storeChanges } from "../support/prod
 import { productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 const POLL_MS = 5 * time.ONE_SECOND + 1;

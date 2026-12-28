@@ -1,4 +1,25 @@
-import { emails } from "@huglead/shared/constants";
+import { emails, launchStage } from "@huglead/shared/constants";
+
+const stageTexts = {
+  beta: {
+    billing: "",
+    freeUse:
+      "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the leads your account has found. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
+    lastUpdated: "December 28, 2026",
+    processor: "",
+    purpose: "",
+  },
+  paid: {
+    billing: "- **Billing:** your billing address and transaction ids. Paddle holds your card.\n",
+    freeUse:
+      "- **What limits free use:** what you can do before you pay is limited, so that nobody can use it without end. For that we keep a one-way fingerprint of your email address for up to a year, also after your account is deleted. We also keep the website you asked us to read for up to 30 days, and your IP address for up to a day.",
+    lastUpdated: "December 28, 2026",
+    processor: "- **Paddle:** payments.\n",
+    purpose: "take payments, ",
+  },
+};
+
+const { billing, freeUse, lastUpdated, processor, purpose } = stageTexts[launchStage];
 
 export const PRIVACY_CONTENT = `Aaron Delasy, an individual based in Ukraine, operates Huglead and is responsible for the personal data Huglead collects and uses (the "data controller"). In this policy, "we" and "us" mean Aaron Delasy.
 
@@ -14,15 +35,14 @@ Everything after part 2 is for both.
 ### What we collect
 
 - **Account details:** your name, email address, password and profile image.
-- **Billing:** your billing address and transaction ids. Paddle holds your card.
-- **Your business:** details of your product, your website and the social accounts you add. We read a social account only after you save it: its posts, and who reacts to, comments on, mentions or follows it. Remove it in settings and we stop.
+${billing}- **Your business:** details of your product, your website and the social accounts you add. We read a social account only after you save it: its posts, and who reacts to, comments on, mentions or follows it. Remove it in settings and we stop.
 - **Your leads:** the messages and outcomes you record through your assistant.
 - **Sign-ins and request logs:** such as your IP address and browser.
 - **Analytics:** how you use the site. We use analytics cookies with your consent where the law requires it. Without that consent, before you choose or after you reject, we still measure visits without cookies.
 
 ### Why
 
-We use this to run and secure Huglead, take payments, answer you and understand how the site is used.
+We use this to run and secure Huglead, ${purpose}answer you and understand how the site is used.
 
 We send account emails, and one short email on days with new leads. You can turn that one off.
 
@@ -37,6 +57,8 @@ Huglead collects public posts, public profile details and job openings from Redd
 - when you recently took a new role, the month you started;
 - the post itself, or a public comment, reaction, reply, mention or follow, also when it was on an account of the customer whose search found you;
 - your work contact details, where found.
+
+We also look at an account elsewhere with the same username, a website you link in a public profile or call your own in a post, and the website of that account. For a Reddit account, a language model reads your posts and profile text first, and later the profile text of the account we found. We stop and keep nothing from this search if you may be under 18, hide who you are or don't want to be contacted, if your website says that you are under 18, or if it isn't clear that a website or product is yours. We keep that account only when your website links to it, or when it names your website or product. We keep the contact details shown on the account and on these websites.
 
 ### Why
 
@@ -57,18 +79,17 @@ We delete the data. We keep only a one-way fingerprint of each profile address w
 - **Findings that led nowhere** are deleted after 30 days.
 - **Profile details** older than 90 days are refreshed before use. Profile details of people who are no longer a lead are deleted after 90 days.
 - **Leads and other customer data** are kept while the customer's account exists, and then as the law requires.
-- **What limits free use:** what you can do before you pay is limited, so that nobody can use it without end. For that we keep a one-way fingerprint of your email address for up to a year, also after your account is deleted. We also keep the website you asked us to read for up to 30 days, and your IP address for up to a day.
+${freeUse}
 
 ## Service providers
 
 These companies process data to run Huglead:
 
 - **Cloudflare:** hosting, storage and bot protection.
-- **Paddle:** payments.
-- **Resend:** email.
+${processor}- **Resend:** email.
 - **Google:** sign-in, when you choose it.
 - **PostHog**, in the EU: analytics and error reports.
-- **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources.
+- **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources. To find work email addresses, treg asks further data providers.
 
 ## Cookies
 
@@ -95,4 +116,4 @@ export const PRIVACY_TITLE = "Huglead Privacy Policy";
 export const PRIVACY_PAGE_TITLE = "Privacy Policy · Huglead";
 export const PRIVACY_PAGE_DESCRIPTION =
   "What Huglead collects about customers and about people whose public posts or profiles it finds, how long it is kept and how to be removed.";
-export const PRIVACY_LAST_UPDATED = "December 26, 2026";
+export const PRIVACY_LAST_UPDATED = lastUpdated;

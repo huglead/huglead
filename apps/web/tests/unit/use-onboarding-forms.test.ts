@@ -79,6 +79,21 @@ describe("useOnboardingForms", () => {
     expect(forms.profile.form.getValues("description")).toBe("Chases invoices");
   });
 
+  it("counts an edit from what was stored before it, until exactly the edit is stored", async () => {
+    const api = openForms();
+    typeDescription("Reminds late payers kindly");
+
+    await api.store({ ...PRODUCT, description: "Chases invoices", industry: "Finance" });
+    expect(forms.profile.before.current).toMatchObject({
+      description: "Reminds late payers",
+      industry: "Finance",
+    });
+
+    await api.store({ ...PRODUCT, description: "Reminds late payers kindly" });
+    typeDescription("Reminds late payers");
+    expect(forms.profile.before.current.description).toBe("Reminds late payers kindly");
+  });
+
   it("starts empty before anything is stored", () => {
     openForms(null);
 

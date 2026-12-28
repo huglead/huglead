@@ -2,7 +2,7 @@
 
 Huglead finds people who show buying intent in public and hands them to your own AI assistant. It runs entirely on Cloudflare:
 
-- `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages.
+- `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
 - `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs), `iac`, the Terraform for the Cloudflare account and the GitHub repo settings, and [`demo-video`](packages/demo-video/README.md), the landing page's demo videos in code.
@@ -102,7 +102,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
 1. **Cloudflare.** Add `huglead.com` as a zone, and note the account ID and zone ID. Create an account API token for Terraform that can manage the resources in `packages/iac/environments/prod`.
 2. **Terraform state.** Create an R2 bucket for state, `huglead-tfstate` by default, and an R2 API token for it. Put that token's S3 credentials in a profile in `~/.aws/credentials`, and set your account ID in the `endpoints` of `packages/iac/environments/{dev,prod}/backend.hcl`. Never add a bucket lock rule to the state bucket.
 3. **Resend.** Verify `mail.huglead.com`, the sending domain in `packages/shared/src/constants/email.constant.ts`, and create an API key.
-4. **Paddle.** Work in a Paddle sandbox account first. Create one product with one recurring price: 99 USD every month, no trial, quantity 1 to 1, no country overrides, and `custom_data.lookup_key` set to `organization_month`. Checkout answers 502 for any other price; see `apps/api/src/lib/payments/paddle-price-catalog.ts`. After a price change, keep the former price (100 USD) active while a subscription or an open checkout uses it: the api recognizes it but never sells it. Approve your domain, then create:
+4. **Paddle.** Huglead doesn't need it while `launchStage` in `packages/storage-values/src/index.ts` is `"beta"`: nobody pays, so leave the Paddle values as the example has them (see [Turn payments on](#turn-payments-on)). Work in a Paddle sandbox account first. Create one product with one recurring price: 99 USD every month, no trial, quantity 1 to 1, no country overrides, and `custom_data.lookup_key` set to `organization_month`. Checkout answers 502 for any other price; see `apps/api/src/lib/payments/paddle-price-catalog.ts`. After a price change, keep the former price (100 USD) active while a subscription or an open checkout uses it: the api recognizes it but never sells it. Approve your domain, then create:
    - an API key;
    - a client-side token;
    - a notification destination for `https://api.huglead.com/api/webhooks/paddle`, whose secret you keep.
@@ -116,7 +116,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
 6. **PostHog** (optional). Copy the project token. Leaving it empty keeps analytics and error tracking off. For readable stack traces, let the deploy upload source maps; it signs in with GitHub's OIDC token, so you store no key:
    - put your PostHog host and project ID in `posthog.json`;
    - in the PostHog project settings, under **Trusted workloads**, add a GitHub Actions workload for this repository with the deployment environment `production` and the scope `error_tracking:write`.
-7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. To add one later, apply and deploy again.
+7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. The contact search needs the treg key; without the context.dev or SocialData key, it skips the steps that use them. The check of Reddit leads needs the OpenRouter key. To add one later, apply and deploy again.
 8. **GitHub.** Create an environment named `production` in the repository settings and limit its deployments to the `main` branch; the deploy job runs in it. Then create a token that can manage the repository's Actions variables and that environment's secrets.
 9. **Apply.** Copy `packages/iac/environments/prod/terraform.tfvars.example` to `terraform.tfvars` and fill it in. The example's `paddle_environment` is `production`. For a first test deploy, set it to `sandbox` and leave the vendor keys empty (step 4). Then run:
 
@@ -152,6 +152,84 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 - Cloudflare IDs: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `CLOUDFLARE_KV_CACHE_ID`.
 - Web build variables: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_CDN_URL`, `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`, `NEXT_PUBLIC_PADDLE_ENVIRONMENT`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_R2_ACCOUNT_ID`, `NEXT_PUBLIC_R2_BUCKETS`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 - api Worker variables: `WORKER_VAR_APP_URL`, `WORKER_VAR_BASE_URL`, `WORKER_VAR_BETTER_AUTH_URL`, `WORKER_VAR_CDN_URL`, `WORKER_VAR_COOKIE_DOMAIN`, `WORKER_VAR_CORS_ORIGIN`, `WORKER_VAR_E2E`, `WORKER_VAR_GOOGLE_OAUTH_CLIENT_ID`, `WORKER_VAR_MCP_BASE_URL`, `WORKER_VAR_NODE_ENV`, `WORKER_VAR_PADDLE_ENVIRONMENT`, `WORKER_VAR_PADDLE_TEAM_PLAN_PRODUCT_ID`, `WORKER_VAR_R2_ACCOUNT_ID`, `WORKER_VAR_R2_PUBLIC_BUCKET`. `WORKER_VAR_POSTHOG_KEY` is published only when a PostHog token is set.
+
+## Host it yourself
+
+There are two ways to run your own Huglead:
+
+- **On your computer**, with [First-time setup](#first-time-setup). This is for development. It searches only with the vendor keys you put in `apps/api/.env`, sends email only with a Resend key there, and doesn't run the scheduled jobs by itself, because `wrangler dev` doesn't fire cron triggers.
+- **On your own Cloudflare account**, with the [production checklist](#production-checklist). This is the full installation.
+
+The checklist is written for huglead.com. To run Huglead under your own domain:
+
+1. Fork the repository, turn on GitHub Actions in the fork, and follow the checklist with your own domain. Skip the Paddle step.
+2. Replace the values that name huglead.com:
+   - In `packages/iac/environments/prod/variables.tf`, `web_hostname`, `api_hostname`, `mcp_hostname` and `cdn_hostname`, and the check on `cdn_hostname`, which only accepts `cdn.huglead.com`. Keep the api's hostname under the web app's, because the session cookie is set for `web_hostname`.
+   - In `packages/iac/environments/prod/backend.hcl`, the state bucket and the account ID in `endpoints`.
+   - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key.
+   - `posthog.json`, if you turn PostHog on.
+   - The name, which starts in `apps/web/src/lib/brand.ts`, the logo and its images (listed under [First-time setup](#first-time-setup)), and the terms and the privacy page in `apps/web/src/content/legal/`. Use your own.
+   - The tests that name an old value. A push to `main` runs them before it deploys.
+
+   If you also use the Terraform `dev` environment, change its `variables.tf` and `backend.hcl` the same way, and `CDN_URL` and `NEXT_PUBLIC_CDN_URL` in the `.env` files.
+
+3. Create your own vendor keys. Each vendor bills you directly for the searches.
+
+**The license key.** Without one everything works, and each account finds up to 500 leads. With one there is no limit. To get a key, email hello@huglead.com with the name of your company. Then:
+
+- on Cloudflare, once the api is deployed, export `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, run this and paste the key when it asks:
+
+  ```sh
+  DX_FORWARD=CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_API_TOKEN ./dx.sh bun run --cwd apps/api wrangler secret put LICENSE_KEY
+  ```
+
+  It works at once, and later deploys keep it. `wrangler secret delete LICENSE_KEY` takes it away again.
+
+- on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
+
+When the key is accepted, the sidebar no longer counts leads. When it isn't valid or has expired, the app says so. After the key's last day the limit is back, and all leads stay.
+
+The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
+
+## Turn payments on
+
+Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 leads per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
+
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The lead limit, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day.
+2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
+3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/landing.spec.ts tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
+4. Deploy, and delete the sandbox rows right after, as the Paddle step says.
+
+## Issue a license key
+
+People who [host Huglead themselves](#host-it-yourself) write to hello@huglead.com for a license key. The api checks it with a public key, `LICENSE_PUBLIC_KEY` in `apps/api/src/constants/license.constant.ts`, and sends no request anywhere. The founder has the private key that belongs to it.
+
+**For each email**, make a license key. `read -rs` takes the private key without showing it or leaving it in your shell history. Run it on its own, paste the private key and press Enter:
+
+```sh
+read -rs LICENSE_SIGNING_KEY
+```
+
+Then run:
+
+```sh
+export LICENSE_SIGNING_KEY
+DX_FORWARD=LICENSE_SIGNING_KEY ./dx.sh bun run --silent --cwd apps/api license:issue
+unset LICENSE_SIGNING_KEY
+```
+
+- It asks for the name of the company and the last day, which is one year from today if you just press Enter. The key counts through the end of that day in UTC.
+- It prints the license key to send. Anybody who has it can read the name and the dates in it.
+- It refuses a private key given as an argument, because arguments stay in your shell history.
+- Nothing is stored, so note who got a key and until when. A single key can't be taken back before its last day.
+
+**Replace the key pair** only when the private key is lost or somebody else has seen it. A new pair ends every license key made with the old one, as soon as an installation runs the code with the new public key, so everybody then needs a new license key.
+
+```sh
+./dx.sh bun run --silent --cwd apps/api license:keys
+```
+
+It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_KEY`. Keep the private key in a password manager, and never commit it or send it to anybody.
 
 ## Removing a person
 
@@ -198,7 +276,7 @@ The script first says which database it uses, `production` with its ID or `local
 
 - Paste the link when the script asks for it. It refuses a link given as an argument, because arguments stay in your shell history.
 - It asks you to confirm a LinkedIn link that has unusual characters and nothing stored under it. Answer `y` only if it is exactly the link the person sent.
-- It shows the other links it knows to be the same person's and removes them too. It also lists links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
+- It shows the other links it knows to be the same person's and removes them too. It also lists links that were typed or found on the person's leads and links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
 - If a run fails, run it again for the same link. Repeating a removal is safe.
 - Never paste the output into a pull request, an issue or a log. It names a person.
 - After restoring the database to an earlier point, run every removal made since that point again. A restore brings the deleted data back and drops the newer fingerprints.

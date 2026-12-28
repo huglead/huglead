@@ -1,5 +1,6 @@
 "use client";
 
+import { launchStage } from "@huglead/shared/constants";
 import { cn } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { isCappedPage } from "../../lib/capped-page";
@@ -68,6 +69,13 @@ export function AppBootSkeleton() {
         <div className="mt-3.5 flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
           <NavSkeleton />
         </div>
+
+        {launchStage === "beta" ? (
+          <div className="mt-1 flex h-9 shrink-0 items-center gap-1.75 px-2.5">
+            <span className={cn(BAR, "h-5.5 w-11")} />
+            <span className={cn(BAR, "h-3.5 w-26")} />
+          </div>
+        ) : null}
 
         <div className="flex h-13.25 shrink-0 items-center gap-2 px-2">
           <span className="skeleton size-8 rounded-full" />

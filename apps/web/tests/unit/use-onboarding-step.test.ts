@@ -199,9 +199,9 @@ describe("useOnboardingStep", () => {
     });
     expect(page.step).toBe("goals");
 
-    await api.store({ ...TARGETED, onboardingStep: "leads", preview: "started" });
+    await api.store({ ...TARGETED, onboardingStep: "keywords" });
     await run();
-    expect(page.step).toBe("leads");
+    expect(page.step).toBe("keywords");
     expect(onFollowed.mock.calls.at(-1)).toEqual(["goals"]);
   });
 
@@ -265,7 +265,7 @@ describe("useOnboardingStep", () => {
 
   it("lets the person go elsewhere after it moved along", async () => {
     const api = openAt("profile", TARGETED);
-    await api.store({ ...TARGETED, onboardingStep: "leads", preview: "started" });
+    await api.store({ ...TARGETED, onboardingStep: "keywords" });
     await run();
 
     await run(() => page.goTo("review"));

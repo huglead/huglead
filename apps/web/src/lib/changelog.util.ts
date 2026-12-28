@@ -1,4 +1,4 @@
-import { changelogItems } from "@huglead/shared/changelog";
+import { shownChangelogItems } from "@huglead/shared/changelog";
 import type { ChangelogMonthGroup } from "../components/changelog/ChangelogMonthSection";
 
 const monthFormatter = new Intl.DateTimeFormat("en-US", {
@@ -14,7 +14,7 @@ export function changelogMonthLabel(date: string): string {
 export function groupChangelogByMonth(): ChangelogMonthGroup[] {
   const groups: ChangelogMonthGroup[] = [];
 
-  for (const item of changelogItems) {
+  for (const item of shownChangelogItems) {
     const label = changelogMonthLabel(item.date);
     const lastGroup = groups[groups.length - 1];
 

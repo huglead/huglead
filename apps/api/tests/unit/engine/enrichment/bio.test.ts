@@ -1,6 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { plainBio, profilesInBio, resolvedBio } from "../../../../src/engine/enrichment/bio.js";
+import {
+  plainBio,
+  profilesInBio,
+  resolvedBio,
+  siteInBio,
+} from "../../../../src/engine/enrichment/bio.js";
 
 const TARGETS: Record<string, string | null> = {
   "https://t.co/seven": "https://www.sevenhillshq.com/",
@@ -92,5 +97,40 @@ describe("profilesInBio", () => {
     [null, []],
   ])("reads the profiles that %j names, and guesses none", (bio, profiles) => {
     expect(profilesInBio(bio)).toEqual(profiles);
+  });
+});
+
+describe("siteInBio", () => {
+  it.each([
+    ["Building orbit.example. Dad.", "orbit.example"],
+    ["Founder @ https://www.Orbit.example/Team?utm_source=x", "orbit.example"],
+    ["(orbit.example/pricing), nova.example", "orbit.example"],
+    ["x.com/robin and github.com/robin, robin.orbit.example", "robin.orbit.example"],
+    ["orbit.example/articles/affordable-invoices", "orbit.example"],
+  ])("reads the first site that %j links", (bio, site) => {
+    expect(siteInBio(bio)).toBe(site);
+  });
+
+  it.each<[string | null, string]>([
+    ["https://nova.example/?ref=robin", "a referral link"],
+    ["nova.example/?via=robin", "a link with their name in it"],
+    ["nova.example/partner/robin", "a partner link"],
+    ["nova.example/r?aff_id=7", "an affiliate link"],
+    ["linkedin.com/in/robin-orbit", "a profile"],
+    ["https://t.co/abc", "a short link that leads nowhere"],
+    ["cal.com/robin", "a calendar"],
+    ["robin@orbit.example", "an email address"],
+    ["I write Node.js and Next.js", "the name of a library"],
+    ["Fixed.Then I left", "a sentence without a space"],
+    ["10.0.0.1 and localhost", "no public host"],
+    ["xn--\u00FC.example", "no real host"],
+    ["Coffee and invoices", "no link"],
+    [null, "no bio"],
+  ])("finds no site of theirs in %j, which is %s", (bio) => {
+    expect(siteInBio(bio)).toBeNull();
+  });
+
+  it("looks past a link that is not usable", () => {
+    expect(siteInBio("nova.example/?ref=robin, my own: orbit.example")).toBe("orbit.example");
   });
 });

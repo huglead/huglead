@@ -22,6 +22,7 @@ export interface UseAutosaveInput<T> extends Omit<FieldSaverInput<T>, "onFailedA
 
 export interface Autosave<T> {
   area: FieldArea;
+  before: T;
   change: (value: T, waitMs?: number | null) => void;
   error: string | null;
   fill: (value: T) => void;
@@ -66,6 +67,7 @@ export function useAutosave<T>({ page, ...rest }: UseAutosaveInput<T>): Autosave
 
   return {
     area,
+    before: state.before,
     change: (value, waitMs) => field.change(value, waitMs),
     error,
     fill: (value) => field.fill(value),

@@ -1,30 +1,33 @@
-import { emails, MCP_URL, routes, SETUP_GUIDE_URL } from "@huglead/shared/constants";
-import { readFileSync } from "node:fs";
+import { emails, MCP_URL, routes } from "@huglead/shared/constants";
+import { setupGuide } from "@huglead/shared/setup-guide";
 import { describe, expect, it } from "vitest";
 import { loadTools } from "../../../src/engine/tools/registry.js";
 import { setupTools } from "../../../src/mcp/setup/setup-tools.js";
 
-const { origin, pathname } = new URL(SETUP_GUIDE_URL);
-const guide = readFileSync(new URL(`../../../../web/public${pathname}`, import.meta.url), "utf8");
+const APP_URL = "https://leads.acme.example";
+const beta = [routes.connect, routes.onboardingNewOrganization];
 
-function namedIn(pattern: RegExp): string[] {
+function namedIn(guide: string, pattern: RegExp): string[] {
   return [...new Set(guide.match(pattern))].toSorted();
 }
 
-describe("the public setup guide", () => {
-  it("names every tool that works before payment, and no other one", async () => {
+describe.each([
+  { guide: setupGuide("beta", APP_URL), paths: beta, stage: "beta" },
+  { guide: setupGuide("paid", APP_URL), paths: [...beta, routes.pricing], stage: "paid" },
+])("the public setup guide in the $stage stage", ({ guide, paths }) => {
+  it("names every tool that works during the setup, and no other one", async () => {
     const toolNames = (await loadTools()).map(({ name }) => name);
     const usable = [...setupTools.keys()].toSorted();
 
     expect(toolNames).toEqual(expect.arrayContaining(usable));
-    expect(namedIn(/\b(?:confirm|get|list|manage|record|set|update)_[a-z_]+/gu)).toEqual(usable);
+    expect(namedIn(guide, /\b(?:confirm|get|list|manage|record|set|update)_[a-z_]+/gu)).toEqual(
+      usable,
+    );
   });
 
   it("sends agents and people to addresses that exist", () => {
-    const paths = [routes.connect, routes.onboardingNewOrganization, routes.pricing];
-
-    expect(namedIn(/https:\/\/[a-z./?=]+[a-z]/gu)).toEqual(
-      [MCP_URL, ...paths.map((path) => `${origin}${path}`)].toSorted(),
+    expect(namedIn(guide, /https:\/\/[a-z./?=]+[a-z]/gu)).toEqual(
+      [MCP_URL, ...paths.map((path) => `${APP_URL}${path}`)].toSorted(),
     );
     expect(guide).toContain(emails.support);
   });

@@ -39,7 +39,7 @@ export const getPlaybookTool = defineTool({
           (guide) => assistant === undefined || guide.assistant === assistant,
         ),
         next_step:
-          "Agree on a time with the founder, create the schedule or walk them through the steps, and run it once to test; tell them that Huglead keeps searching every day, whether or not a schedule exists.",
+          "Agree on a time with the founder, create the schedule or walk them through the steps, and run it once to test; tell them that the schedule only reads leads, and doesn't change Huglead's own search.",
       };
     }
 

@@ -1,10 +1,16 @@
+import { launchStage } from "@huglead/shared/constants";
 import type { Tool } from "./define-tool.js";
 
 type ToolLoader = () => Promise<Tool>;
 
+const billingLoaders: ReadonlyArray<ToolLoader> =
+  launchStage === "beta"
+    ? []
+    : [async () => (await import("./manage-billing.tool.js")).manageBilling];
+
 export const toolLoaders: ReadonlyArray<ToolLoader> = [
   async () => (await import("./get-started.tool.js")).getStarted,
-  async () => (await import("./manage-billing.tool.js")).manageBilling,
+  ...billingLoaders,
   async () => (await import("./set-product.tool.js")).setProductTool,
   async () => (await import("./get-product.tool.js")).getProductTool,
   async () => (await import("./update-product.tool.js")).updateProductTool,

@@ -206,6 +206,39 @@ describe("SignalRepository on D1", () => {
     ]);
   });
 
+  it("connects a Reddit user with the account that their own site proved, and with no other", async () => {
+    const reddit = "https://reddit.com/user/robin";
+    const x = "https://x.com/robin";
+    const linkedin = "https://linkedin.com/in/robin";
+    const typed = "https://x.com/kim";
+    await seedOrganization(d1.client, "t_1");
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_1", "t_1");
+    await seedProduct(d1.client, "p_2", "t_2");
+    await seedPerson(d1.client, "robin", { linkedinUrl: linkedin, profileUrl: x, xUrl: x });
+    await seedPerson(d1.client, "kim", { profileUrl: typed });
+    const lead = { personKey: reddit };
+    await seedLead(
+      d1.client,
+      "l_proven",
+      { organizationId: "t_1", productId: "p_1" },
+      { ...lead, contactFromSite: "acme.example", contactPersonId: "robin" },
+    );
+    await seedLead(
+      d1.client,
+      "l_typed",
+      { organizationId: "t_2", productId: "p_2" },
+      { ...lead, contactPersonId: "kim" },
+    );
+
+    for (const link of [reddit, x, linkedin]) {
+      const connected = await signals().listConnectedProfileUrls(link);
+      expect(connected.toSorted()).toEqual([linkedin, reddit, x]);
+    }
+
+    await expect(signals().listConnectedProfileUrls(typed)).resolves.toEqual([typed]);
+  });
+
   it("finds each connected profile by index, not by reading every person", async () => {
     const plans = await readPlans(
       d1,
@@ -214,7 +247,7 @@ describe("SignalRepository on D1", () => {
     );
 
     expect(plans).toHaveLength(1);
-    expect(plans.flat().filter((step) => /^SCAN (?:p|s)\b/.test(step))).toEqual([]);
+    expect(plans.flat().filter((step) => /^SCAN (?:l|p|s)\b/.test(step))).toEqual([]);
   });
 
   it("finds and deletes the authors under one profile, and those of a source without a link", async () => {

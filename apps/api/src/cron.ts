@@ -10,8 +10,10 @@ import {
   replaceRejectedSearches,
   restartClocks,
 } from "./engine/replace-searches.js";
+import { resumeStoppedSearches } from "./engine/resume-searches.js";
 import { releaseOverdueGrades } from "./engine/signals.js";
 import { sendStuckLeads } from "./engine/stuck-leads.js";
+import { sendLeadsWithUncheckedLinks } from "./engine/unchecked-links.js";
 import { reportError, withErrorScope } from "./lib/error-reporting.js";
 import { deleteUnusedOauthClients } from "./lib/oauth-client-cleanup.js";
 import { deletedOrganizationService, organizationPlanBillingService } from "./services/index.js";
@@ -48,12 +50,20 @@ const cronJobs: Record<string, CronJob[]> = {
       run: () => finishPaidOnboardings(),
     },
     {
+      name: "engine-lead-limit",
+      run: () => resumeStoppedSearches(),
+    },
+    {
       name: "engine-stuck-leads",
       run: () => sendStuckLeads(),
     },
     {
       name: "engine-leads-without-facts",
       run: () => sendLeadsWithoutFacts(),
+    },
+    {
+      name: "engine-unchecked-links",
+      run: () => sendLeadsWithUncheckedLinks(),
     },
     {
       name: "engine-stale-lead-keys",

@@ -2,7 +2,7 @@ import { httpStatus } from "@huglead/shared/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { ProviderUsageInput } from "../../../../src/engine/usage.js";
-import { searchTweets } from "../../../../src/engine/vendors/socialdata.js";
+import { readXAccount, searchTweets } from "../../../../src/engine/vendors/socialdata.js";
 import { answerFetch, installFetchRoutes } from "../../../helpers/fetch-routes.js";
 
 vi.mock("../../../../src/env.js", () => ({ env: { SOCIALDATA_API_KEY: "socialdata-test-key" } }));
@@ -101,5 +101,92 @@ describe("searchTweets", () => {
     await expect(failure).rejects.toMatchObject(error);
     await expect(failure).rejects.not.toThrow("Robin Example");
     expect(usage).toEqual(units.map(usageOf));
+  });
+});
+
+describe("readXAccount", () => {
+  const ACCOUNT_URL = "https://api.socialdata.tools/twitter/user/robin_orbit";
+  const accountUsage = {
+    provider: "socialdata",
+    operation: "twitter.user",
+    units: 1,
+    costMicros: 200,
+  };
+
+  function readAccount() {
+    return readXAccount("robin_orbit", 1_000, async (row) => {
+      usage.push(row);
+    });
+  }
+
+  it("reads the name, bio and website of an account for one unit", async () => {
+    const requests = answerFetch(ACCOUNT_URL, () =>
+      Response.json({
+        description: "Building Orbit",
+        name: "Robin Orbit",
+        profile_image_url_https: "https://pbs.twimg.com/profile_images/7/robin_normal.jpg",
+        protected: false,
+        screen_name: "Robin_Orbit",
+        url: "https://t.co/orbit",
+      }),
+    );
+
+    await expect(readAccount()).resolves.toEqual({
+      avatarUrl: "https://pbs.twimg.com/profile_images/7/robin_200x200.jpg",
+      bio: "Building Orbit",
+      handle: "Robin_Orbit",
+      isProtected: false,
+      name: "Robin Orbit",
+      website: "https://t.co/orbit",
+    });
+    expect(requests[0]?.method).toBe("GET");
+    expect(usage).toEqual([accountUsage]);
+  });
+
+  it.each([{ protected: true }, {}])("counts an account as protected for %o", async (answer) => {
+    answerFetch(ACCOUNT_URL, () => Response.json({ screen_name: "robin_orbit", ...answer }));
+
+    await expect(readAccount()).resolves.toMatchObject({ avatarUrl: null, isProtected: true });
+  });
+
+  it.each([
+    ["in the status", () => Response.json({}, { status: httpStatus.NOT_FOUND })],
+    ["in the body of a 200", () => Response.json({ status: httpStatus.NOT_FOUND })],
+  ])("pays for an account that is gone too, as said %s", async (_case, answer) => {
+    answerFetch(ACCOUNT_URL, answer);
+
+    await expect(readAccount()).resolves.toBeNull();
+    expect(usage).toEqual([accountUsage]);
+  });
+
+  it.each([
+    {
+      error: { code: "insufficient_balance", isCostUnknown: false, isFree: true },
+      status: httpStatus.PAYMENT_REQUIRED,
+    },
+    {
+      error: { code: null, isCostUnknown: false, isFree: true },
+      status: httpStatus.TOO_MANY_REQUESTS,
+    },
+    {
+      error: { code: null, isCostUnknown: true, isFree: false },
+      status: httpStatus.SERVICE_UNAVAILABLE,
+    },
+  ])("says after a $status whether it may have been charged", async ({ error, status }) => {
+    answerFetch(ACCOUNT_URL, () => Response.json({}, { status }));
+
+    await expect(readAccount()).rejects.toMatchObject(error);
+    expect(usage).toEqual([]);
+  });
+
+  it("records a charged answer in another shape before it fails", async () => {
+    answerFetch(ACCOUNT_URL, () => Response.json({ account: "robin" }));
+
+    await expect(readAccount()).rejects.toMatchObject({
+      code: "invalid_response",
+      isCostUnknown: false,
+      isFree: false,
+    });
+    expect(usage).toEqual([accountUsage]);
   });
 });

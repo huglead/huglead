@@ -25,6 +25,7 @@ export type { DurableObjectFetchStub } from "./durable-object-rpc.util.js";
 export { externalImageSrc } from "./external-image.util.js";
 export { isBrowserFetchFailure } from "./fetch-failure.util.js";
 export { hostWithoutWww, isOnDomain } from "./host-name.util.js";
+export { isOwnInstallation } from "./installation.util.js";
 export { readJsonBodyOrNull } from "./json-body.util.js";
 export type { JsonBody } from "./json-body.util.js";
 export { containsLink } from "./link-detection.util.js";
@@ -36,8 +37,10 @@ export {
   templateVariablesIn,
 } from "./message-template.util.js";
 export {
+  canBePublicAddress,
   companyAddress,
   confirmedAccounts,
+  isMailboxHost,
   isProfileHost,
   linkedinCompanyUrl,
   linkedinProfileUrl,
@@ -53,6 +56,7 @@ export {
   type PersonProfile,
 } from "./person-profile.util.js";
 export { forwardToPosthog } from "./posthog-proxy.util.js";
+export { isPrivateIpv4, parseIpv4Octets } from "./private-ipv4.util.js";
 export { profileImageSrc } from "./profile-image.util.js";
 export { postSignInPath, safeReturnPath, withReturnPath } from "./return-path.util.js";
 export { searchWordStarts } from "./search-words.util.js";

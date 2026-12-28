@@ -4,6 +4,7 @@ import {
   currentJobOf,
   type Employer,
   isJobAt,
+  seatOf,
 } from "../../../../src/engine/enrichment/current-job.js";
 
 const NOWHERE: Employer = { domain: null, name: null };
@@ -86,6 +87,8 @@ describe("currentJobOf", () => {
     "Mentor",
     "Volunteer",
     "Brand Ambassador",
+    "Advisor to the CEO",
+    "Advisor to Founders",
   ])("reads %s as a side seat", (title) => {
     const side = job(title, "Tern");
     expect(currentJobOf({ main: side, others: [FOUNDER] }, NOWHERE)).toBe(FOUNDER);
@@ -106,6 +109,48 @@ describe("currentJobOf", () => {
   ])("reads %s as a real job", (title) => {
     const main = job(title, "Tern");
     expect(currentJobOf({ main, others: [FOUNDER] }, NOWHERE)).toBe(main);
+  });
+});
+
+describe("seatOf", () => {
+  it.each([
+    ["Founder", "founder"],
+    ["Co-Founder & CEO", "founder"],
+    ["Cofounder, advisor", "founder"],
+    ["Former CEO, Founder", "founder"],
+    ["Ex-Google founder", "founder"],
+    ["Founder of Orbit, Assistant Professor", "founder"],
+    ["Advisor to startups and founder of Orbit", "founder"],
+    ["CEO", "ceo"],
+    ["Chief Executive Officer", "ceo"],
+    ["Chairman of the Board and CEO", "ceo"],
+    ["CEO, former founder", "ceo"],
+    ["CEO and advisor to founders", "ceo"],
+    ["Advisor to the CEO", "side"],
+    ["Advisor to Founders", "side"],
+    ["Advisor to the Chief Executive", "side"],
+    ["Strategic Advisor to our Co-Founder and CEO", "side"],
+    ["Mentor for early-stage founders", "side"],
+    ["Angel Investor in founders", "side"],
+    ["Board Member, ex-CEO", "side"],
+    ["Investor, former Chief Operating Officer", "side"],
+    ["Trustee", "side"],
+    ["Founder's Associate", "other"],
+    ["Founder’s Associate", "other"],
+    ["Founders Associate", "other"],
+    ["Founders Office", "other"],
+    ["CEO & Founder Executive Assistant", "other"],
+    ["Former Co-Founder", "other"],
+    ["Executive Assistant to the Founder & CEO", "other"],
+    ["Chief of Staff to the CEO", "other"],
+    ["Office of the CEO", "other"],
+    ["Chief Mentor", "other"],
+    ["Managing Partner and Investor", "other"],
+    ["Owner, Board Member", "other"],
+    ["Head of Sales", "other"],
+    [null, "other"],
+  ])("reads %s as %s", (title, seat) => {
+    expect(seatOf(title)).toBe(seat);
   });
 });
 

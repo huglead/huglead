@@ -194,6 +194,18 @@ export class SignalRepository {
             OR p."xUrl" = c."profileUrl"
         JOIN json_each(json_array(p."profileUrl", p."linkedinUrl", p."xUrl")) u
         WHERE u."value" IS NOT NULL
+        UNION
+        SELECT p."profileUrl"
+        FROM "connected" c
+        JOIN "lead" l ON l."personKey" = c."profileUrl"
+        JOIN "person" p ON p."id" = l."contactPersonId"
+        WHERE l."contactFromSite" IS NOT NULL
+        UNION
+        SELECT l."personKey"
+        FROM "connected" c
+        JOIN "person" p ON p."profileUrl" = c."profileUrl"
+        JOIN "lead" l ON l."contactPersonId" = p."id"
+        WHERE l."contactFromSite" IS NOT NULL
       )
       SELECT "profileUrl" FROM "connected"
     `);

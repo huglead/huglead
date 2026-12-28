@@ -36,7 +36,6 @@ const EVENT_PLAN = {
   company_sizes: ["1_10"],
   locations: ["Portugal"],
   opening: "Sales Manager",
-  funding_news: ["retail startup raises funding"],
 };
 
 const TREG = "https://treg.to/call";
@@ -46,10 +45,12 @@ export class PaidCalls {
 
   public readonly foundCompetitors: ProposedCompetitor[] = [];
 
+  public readonly foundNews: string[] = ["retail startup raises funding"];
+
   public onModelCall: (() => Promise<void>) | null = null;
 
   private readonly modelAnswers = {
-    event_plan: EVENT_PLAN,
+    event_plan: { ...EVENT_PLAN, funding_news: this.foundNews },
     product_profile: { ...acmeProfile, competitors: this.foundCompetitors },
     search_plan: acmePlan,
   };

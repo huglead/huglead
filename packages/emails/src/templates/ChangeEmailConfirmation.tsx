@@ -5,17 +5,12 @@ import { heading, note, paragraph, strong } from "../styles.js";
 
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const APPROVE_URL_TOKEN = "{{approveUrl}}";
 export const NEW_EMAIL_TOKEN = "{{newEmail}}";
 
 export function ChangeEmailConfirmation(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="Approve the email change on your Huglead account."
-    >
+    <BaseEmailLayout preview="Approve the email change on your Huglead account.">
       <Text style={heading}>Approve your email change</Text>
 
       <Text style={paragraph}>

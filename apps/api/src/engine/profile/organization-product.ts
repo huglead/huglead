@@ -2,6 +2,7 @@ import { type Product, repositories } from "@huglead/db";
 import { defaultTrackedEvents } from "@huglead/shared/constants";
 import type { OwnAccountName, SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
+import { leadLimitStep } from "../lead-limit.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
 import { ToolError, type ToolResult } from "../tools/define-tool.js";
 import { profileConstants } from "./constants.js";
@@ -155,7 +156,14 @@ export async function productAnswer(
   before: Product = product,
 ): Promise<ToolResult> {
   const { id: product_id, status, url: website } = product;
-  const issue = await setupIssueOf(product);
+  const [issue, limitStep] = await Promise.all([
+    setupIssueOf(product),
+    leadLimitStep(product.organizationId),
+  ]);
+
+  if (limitStep !== null && (status === "building" || status === "needs_description")) {
+    return { status, product_id, website, next_step: limitStep };
+  }
 
   if (issue === "delayed") {
     return { status: issue, product_id, next_step: SETUP_DELAYED_STEP };
@@ -188,7 +196,7 @@ export async function productAnswer(
         profile: wholeProfileOf(product),
         own_accounts: ownAccountsOf(product),
         watching: await watchedBy(product, before),
-        next_step: `Show the founder the profile and what is watched, and ask what to correct, with update_product or update_tracking. ${NOT_WATCHED} ${FOUND_ACCOUNTS} The first leads come through list_leads.`,
+        next_step: `Show the founder the profile and what is watched, and ask what to correct, with update_product or update_tracking. ${NOT_WATCHED} ${FOUND_ACCOUNTS} ${limitStep ?? "The first leads come through list_leads."}`,
       };
     case "paused":
       return {

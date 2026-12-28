@@ -14,11 +14,15 @@ import {
 } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import {
   ageContactSearches,
-  PHOTO,
-  ROBIN_ANSWER,
+  answerXAccount,
+  emailAnswer,
+  peopleAnswer,
+  personAtOrbit,
+  profilesAnswer,
+  ROBIN_ON_LINKEDIN,
   seedReadyProduct,
 } from "../helpers/lead-contacts.js";
 import { serveWriter, type WriterCall, writes } from "../helpers/lead-writer.js";
@@ -28,15 +32,14 @@ import {
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
 import {
+  EMAIL_FINDER_URL,
   LINKEDIN_URL,
-  linkedInAnswer,
-  linkedInProfileCall,
-  PEOPLE_ENRICH_URL,
-  PEOPLE_SEARCH_URL,
-  REDDIT_URL,
+  PEOPLE_AT_COMPANY_URL,
+  X_URL,
 } from "../helpers/person-lookups.js";
-import { answerImage, clearPages } from "../helpers/pinned-pages.js";
+import { clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient } from "../helpers/session-client.js";
+import { SEARCH_URL, webResult } from "../helpers/web-answers.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -63,19 +66,14 @@ const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
-const { contact, employee } = engineConstants.contactSearch;
+const { operation } = engineConstants.contactSearch.contact;
 const KIM_URL = "https://linkedin.com/in/kim-comet";
-const ROBIN = { ...ROBIN_ANSWER, email: null, social_urls: [LINKEDIN_URL] };
-const KIM = {
-  ...ROBIN_ANSWER,
-  email: "kim@nova.example",
-  name: { full: "Kim Comet" },
-  social_urls: [KIM_URL],
-};
-const EnrichRequestSchema = z.looseObject({
-  name: z.object({ last: z.string() }).optional(),
-  social_urls: z.array(z.string()).default([]),
-});
+const SAM_URL = "https://linkedin.com/in/sam-vega";
+const KIM_EMAIL = "kim@nova.example";
+const KIM_ON_LINKEDIN = webResult(KIM_URL, { title: "Kim Comet - Founder - Orbit | LinkedIn" });
+const SearchRequestSchema = z.object({ query: z.string() });
+
+const FinderRequestSchema = z.object({ linkedin_url: z.string() });
 
 type FoundBy = "added details" | "company" | "name and company" | "own profile";
 type Step =
@@ -83,9 +81,9 @@ type Step =
 
 const SEEDS: Record<FoundBy, LeadSeed> = {
   "added details": {
-    lead: { personKey: REDDIT_URL, status: "ready" },
-    person: { name: "late_payer_7", profileUrl: REDDIT_URL },
-    signal: { authorHandle: "late_payer_7", authorProfileUrl: REDDIT_URL, source: "reddit" },
+    lead: { personKey: X_URL, status: "ready" },
+    person: { name: "Robin Orbit", profileUrl: X_URL },
+    signal: { authorHandle: "robin_orbit", authorProfileUrl: X_URL, source: "x" },
   },
   company: {
     lead: { personKey: "company:orbit.example", status: "ready" },
@@ -93,8 +91,8 @@ const SEEDS: Record<FoundBy, LeadSeed> = {
       authorProfileUrl: null,
       companyDomain: "orbit.example",
       companyName: "Orbit",
-      kind: "hiring",
-      source: "linkedin",
+      kind: "launch",
+      source: "web",
     },
   },
   "name and company": {
@@ -117,11 +115,6 @@ const SEEDS: Record<FoundBy, LeadSeed> = {
 interface Owned {
   id: string;
   organizationId: string;
-}
-
-interface Bought {
-  contacts: number;
-  employees: number;
 }
 
 const asked: string[] = [];
@@ -173,40 +166,30 @@ const STEPS: Record<Step, (lead: Owned) => Promise<void>> = {
   "search again": async (lead) => search(lead),
 };
 
-function isAboutKim({ name, social_urls: sent }: z.infer<typeof EnrichRequestSchema>): boolean {
-  return sent.includes(KIM_URL) || (name?.last === "Comet" && !sent.includes(LINKEDIN_URL));
-}
-
 function answerPeople(): void {
-  routeFetch(PEOPLE_ENRICH_URL, async (request) => {
-    const body = EnrichRequestSchema.parse(await request.json());
-    const person = isAboutKim(body) ? KIM : ROBIN;
+  answerXAccount();
+  routeFetch(SEARCH_URL, async (request) => {
+    const { query } = SearchRequestSchema.parse(await request.json());
+    asked.push(query);
+
+    return profilesAnswer([query.startsWith("Kim Comet") ? KIM_ON_LINKEDIN : ROBIN_ON_LINKEDIN]);
+  });
+  routeFetch(EMAIL_FINDER_URL, async (request) => {
+    const body = FinderRequestSchema.parse(await request.json());
     asked.push(JSON.stringify(body));
 
-    return Response.json(
-      { match: { status: "candidate", score: 95, person } },
-      { headers: { "X-Credits-Used": "20" } },
-    );
+    return body.linkedin_url === KIM_URL
+      ? emailAnswer({ email: KIM_EMAIL, first_name: "Kim", last_name: "Comet" })
+      : emailAnswer({}, { verdict: "invalid" });
   });
-  answerFetch(PEOPLE_SEARCH_URL, () =>
-    Response.json(
-      {
-        results: [
-          {
-            name: "Robin Orbit",
-            profiles: [LINKEDIN_URL],
-            location: { city: "Lisbon", region: null, country_code: "PT" },
-            role: { title: "Operations lead", company: { name: "Orbit" } },
-            is_founder: false,
-          },
-        ],
-      },
-      { headers: { "X-Credits-Used": "10" } },
-    ),
-  );
-  answerFetch(linkedInProfileCall(LINKEDIN_URL), () =>
-    linkedInAnswer({ firstName: "Robin", lastName: "Orbit" }),
-  );
+  routeFetch(PEOPLE_AT_COMPANY_URL, async (request) => {
+    asked.push(JSON.stringify(await request.json()));
+
+    return peopleAnswer([
+      personAtOrbit(),
+      personAtOrbit({ name: "Sam Vega", profile_url: SAM_URL, title: "CEO" }),
+    ]);
+  });
 }
 
 function greetingFor(name: string | null): string {
@@ -236,11 +219,8 @@ async function openPanel(lead: Owned): Promise<void> {
   await (isDue ? deliverDraft(lead.id) : undefined);
 }
 
-async function boughtSoFar(): Promise<Bought> {
-  const paid = await prisma.providerUsage.findMany({ where: { costMicros: { gt: 0 } } });
-  const count = (operation: string) => paid.filter((usage) => usage.operation === operation).length;
-
-  return { contacts: count(contact.operation), employees: count(employee.operation) };
+async function boughtSoFar(): Promise<number> {
+  return prisma.providerUsage.count({ where: { costMicros: { gt: 0 }, operation } });
 }
 
 function addressedMessagesOf({ messages }: LeadDetailsDto): Record<string, string> {
@@ -256,7 +236,7 @@ function addressedMessagesOf({ messages }: LeadDetailsDto): Record<string, strin
 
 async function seedFound(foundBy: FoundBy): Promise<Owned> {
   const lead = await seedLead(product, SEEDS[foundBy]);
-  await search(lead, foundBy === "added details" ? { linkedinUrl: LINKEDIN_URL } : {});
+  await search(lead, foundBy === "added details" ? { company: "orbit.example" } : {});
   await openPanel(lead);
 
   return lead;
@@ -297,15 +277,16 @@ async function startOver(): Promise<void> {
 beforeEach(async () => {
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
+  env.SOCIALDATA_API_KEY = "socialdata-test-key";
   env.TREG_TOKEN = "treg-test-token";
   installFetchRoutes();
   clearPages();
-  answerImage(PHOTO);
   answerPeople();
   await startOver();
 });
 
 afterEach(() => {
+  env.SOCIALDATA_API_KEY = undefined;
   env.TREG_TOKEN = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -319,7 +300,7 @@ afterAll(async () => {
 });
 
 interface Expected {
-  bought: Bought;
+  bought: number;
   from: LeadDetailsDto["contact"]["foundFrom"];
   kept: Record<string, string>;
   messages: Record<string, string>;
@@ -328,14 +309,11 @@ interface Expected {
 }
 
 const TO_ROBIN = { direct: `Hi Robin -> ${LINKEDIN_URL}` };
-const TO_ROBIN_ON_REDDIT = { direct: `Hi Robin -> ${REDDIT_URL}` };
-const EMAIL_TO_KIM = { email: `Hi Kim -> ${KIM.email}` };
-const ONE_CONTACT: Bought = { contacts: 1, employees: 0 };
-const TWO_CONTACTS: Bought = { contacts: 2, employees: 0 };
-const ONE_EACH: Bought = { contacts: 1, employees: 1 };
+const TO_ROBIN_ON_X = { direct: `Hi Robin -> ${X_URL}` };
+const EMAIL_TO_KIM = { email: `Hi Kim -> ${KIM_EMAIL}` };
 
 const ROBIN_STAYS: Expected = {
-  bought: ONE_CONTACT,
+  bought: 1,
   from: null,
   kept: TO_ROBIN,
   messages: TO_ROBIN,
@@ -343,78 +321,70 @@ const ROBIN_STAYS: Expected = {
   search: "no_email",
 };
 const KIM_INSTEAD: Expected = {
-  bought: TWO_CONTACTS,
+  bought: 2,
   from: "added_details",
   kept: {},
   messages: { direct: `Hi Kim -> ${KIM_URL}`, ...EMAIL_TO_KIM },
   name: "Kim Comet",
   search: null,
 };
-const NOBODY_ON_REDDIT: Expected = {
-  bought: ONE_CONTACT,
-  from: null,
-  kept: {},
-  messages: { direct: `Hi there -> ${REDDIT_URL}` },
-  name: "late_payer_7",
-  search: "needs_details",
+const ROBIN_ON_X: Expected = {
+  ...ROBIN_STAYS,
+  bought: 3,
+  from: "added_details",
+  kept: TO_ROBIN_ON_X,
+  messages: TO_ROBIN_ON_X,
 };
 
 const EXPECTED: Record<FoundBy, Record<Step, Expected>> = {
   "added details": {
-    "90 days": {
-      ...ROBIN_STAYS,
-      bought: TWO_CONTACTS,
-      from: "added_details",
-      kept: TO_ROBIN_ON_REDDIT,
-      messages: TO_ROBIN_ON_REDDIT,
-    },
-    "Not them?": NOBODY_ON_REDDIT,
+    "90 days": { ...ROBIN_ON_X, bought: 4 },
+    "Not them?": { ...ROBIN_ON_X, from: null, search: "wrong_person" },
     "added by form": {
       ...KIM_INSTEAD,
-      messages: { direct: `Hi Kim -> ${REDDIT_URL}`, ...EMAIL_TO_KIM },
+      bought: 4,
+      messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
     "added by pencil": {
       ...KIM_INSTEAD,
-      messages: { direct: `Hi Kim -> ${REDDIT_URL}`, ...EMAIL_TO_KIM },
+      bought: 4,
+      kept: TO_ROBIN_ON_X,
+      messages: { direct: `Hi Kim -> ${X_URL}`, ...EMAIL_TO_KIM },
     },
-    reset: NOBODY_ON_REDDIT,
-    "search again": {
-      ...ROBIN_STAYS,
-      from: "added_details",
-      kept: TO_ROBIN_ON_REDDIT,
-      messages: TO_ROBIN_ON_REDDIT,
-    },
+    reset: { ...ROBIN_ON_X, from: "name_and_company" },
+    "search again": ROBIN_ON_X,
   },
   company: {
-    "90 days": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
+    "90 days": { ...ROBIN_STAYS, bought: 3, from: "company" },
     "Not them?": {
-      bought: { contacts: 0, employees: 1 },
-      from: null,
+      bought: 3,
+      from: "company",
       kept: {},
-      messages: { direct: "Hi there -> null" },
-      name: "Orbit",
-      search: "wrong_person",
+      messages: { direct: `Hi Sam -> ${SAM_URL}` },
+      name: "Sam Vega",
+      search: "no_email",
     },
-    "added by form": { ...KIM_INSTEAD, bought: ONE_EACH },
-    "added by pencil": { ...KIM_INSTEAD, bought: ONE_EACH },
-    reset: { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
-    "search again": { ...ROBIN_STAYS, bought: ONE_EACH, from: "company" },
+    "added by form": { ...KIM_INSTEAD, bought: 3 },
+    "added by pencil": { ...KIM_INSTEAD, bought: 3 },
+    reset: { ...ROBIN_STAYS, bought: 2, from: "company" },
+    "search again": { ...ROBIN_STAYS, bought: 2, from: "company" },
   },
   "name and company": {
-    "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS, from: "name_and_company" },
+    "90 days": { ...ROBIN_STAYS, bought: 3, from: "name_and_company" },
     "Not them?": {
       ...ROBIN_STAYS,
+      bought: 2,
       kept: {},
       messages: { direct: "Hi Robin -> null" },
       search: "wrong_person",
     },
-    "added by form": KIM_INSTEAD,
-    "added by pencil": KIM_INSTEAD,
-    reset: { ...ROBIN_STAYS, from: "name_and_company" },
-    "search again": { ...ROBIN_STAYS, from: "name_and_company" },
+    "added by form": { ...KIM_INSTEAD, bought: 3 },
+    "added by pencil": { ...KIM_INSTEAD, bought: 3 },
+    reset: { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
+    "search again": { ...ROBIN_STAYS, bought: 2, from: "name_and_company" },
   },
   "own profile": {
-    "90 days": { ...ROBIN_STAYS, bought: TWO_CONTACTS },
+    "90 days": { ...ROBIN_STAYS, bought: 2 },
     "Not them?": ROBIN_STAYS,
     "added by form": KIM_INSTEAD,
     "added by pencil": { ...KIM_INSTEAD, kept: { direct: `Hi Robin -> ${KIM_URL}` } },
@@ -462,7 +432,7 @@ type WalkStep = Step | "Kim by name" | "Robin added again";
 
 const WALK_STEPS: Record<WalkStep, (lead: Owned) => Promise<void>> = {
   ...STEPS,
-  "Kim by name": async (lead) => search(lead, { name: KIM.name.full }),
+  "Kim by name": async (lead) => search(lead, { name: "Kim Comet" }),
   "Robin added again": async (lead) => search(lead, { linkedinUrl: LINKEDIN_URL }),
 };
 const ADDED_IN: Partial<Record<WalkStep, string>> = {
@@ -481,7 +451,7 @@ const walks = fc.record({
 
 function strayMessagesOf(shown: LeadDetailsDto): string[] {
   const { contact: known, name, profiles } = shown;
-  const addresses = [null, known.email, profiles.linkedin?.url, profiles.reddit?.url];
+  const addresses = [null, known.email, profiles.linkedin?.url, profiles.x?.url];
   const allowed = [greetingFor(null), greetingFor(name)].flatMap((greeting) =>
     addresses.map((address) => `${greeting} -> ${String(address)}`),
   );
@@ -529,4 +499,4 @@ it("keeps greeting, paying and showing right in any order of changes (integratio
     }),
     { numRuns: 10 },
   );
-}, 60_000);
+}, 120_000);

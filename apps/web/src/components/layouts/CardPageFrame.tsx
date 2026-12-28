@@ -2,7 +2,7 @@ import { routes } from "@huglead/shared/constants";
 import { cn, Link, Peaks } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { LogoLockup } from "../LogoLockup";
-import { siteLinkFocusClassName } from "./site-nav.constant";
+import { HOME_LINK_LABEL, siteLinkFocusClassName } from "./site-nav.constant";
 
 interface CardPageFrameProps {
   children: ReactNode;
@@ -16,7 +16,7 @@ export function CardPageFrame({ children, className }: Readonly<CardPageFramePro
 
       <div className="relative flex h-16 shrink-0 items-center px-4 sm:h-20 sm:px-8">
         <Link
-          aria-label="Huglead home"
+          aria-label={HOME_LINK_LABEL}
           className={cn("flex items-center rounded-chip", siteLinkFocusClassName)}
           href={routes.home}
         >

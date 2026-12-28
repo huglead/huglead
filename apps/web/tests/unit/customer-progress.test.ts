@@ -1,6 +1,10 @@
 import type { ProductAnalysisDto } from "@huglead/shared/dtos";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { customerLines, customerProblemOf } from "../../src/lib/customer-progress";
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: { NEXT_PUBLIC_APP_URL: "https://huglead.com" },
+}));
 
 type Written = NonNullable<Parameters<typeof customerLines>[0]>;
 
@@ -58,6 +62,7 @@ describe("customerLines", () => {
 describe("customerProblemOf", () => {
   it.each<[ProductAnalysisDto | undefined, string]>([
     [undefined, "failed"],
+    [{ reason: "lead_limit_reached", status: "refused" }, "lead_limit_reached"],
     [{ reason: "limit_reached", status: "refused" }, "limit_reached"],
     [{ reason: "not_allowed", status: "refused" }, "not_allowed"],
     [{ reason: "not_ready", status: "refused" }, "failed"],

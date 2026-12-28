@@ -73,15 +73,25 @@ export function mergedCompetitors(edit: ListEdit<Competitor>): Competitor[] {
   return mergedRows(edit, COMPETITOR_ROWS).slice(0, productLimits.competitors.MAX_ITEMS);
 }
 
-export function withoutCutOff(
-  edit: ListEdit<Competitor>,
-  next: readonly Competitor[],
-): Competitor[] {
+export function seenRows(edit: ListEdit<Competitor>, next: readonly Competitor[]): Competitor[] {
   const shown = mergedCompetitors(edit);
-  const known = new Set(matchedRows(edit.before, edit.theirs).values());
+  const matches = matchedRows(edit.before, edit.theirs);
+  const origins = new Map([...matches].map(([origin, place]) => [place, edit.before[origin]]));
   const removed = next.length < shown.length ? shown.filter((row) => !next.includes(row)) : [];
 
-  return edit.theirs.filter(
-    (row, place) => known.has(place) || shown.includes(row) || competitorIndex(removed, row) !== -1,
-  );
+  return edit.theirs.flatMap((row, place) => {
+    const seen = shown.includes(row)
+      ? row
+      : (origins.get(place) ?? removed[competitorIndex(removed, row)]);
+
+    if (seen === undefined) {
+      return [];
+    }
+
+    if (companyNameKey(seen.name) === companyNameKey(row.name)) {
+      return [row];
+    }
+
+    return next.some((other) => isUnchanged(other, seen)) ? [] : [seen];
+  });
 }

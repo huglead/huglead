@@ -1,12 +1,21 @@
 import {
   authQueryParams,
+  launchStage,
   onboardingSteps,
   routes,
   type OnboardingStep,
 } from "@huglead/shared/constants";
 import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 
+const isBeta = launchStage === "beta";
+const REVIEW_STEP: OnboardingStep = "review";
 const CHECKOUT_STEPS: readonly OnboardingStep[] = ["address", "payment"];
+const setupSteps = isBeta
+  ? onboardingSteps.slice(0, onboardingSteps.indexOf(REVIEW_STEP) + 1)
+  : onboardingSteps;
+const finishedSetupSteps = isBeta ? [REVIEW_STEP] : CHECKOUT_STEPS;
+const lastStep = isBeta ? REVIEW_STEP : "payment";
+const openLinks = isBeta ? (["leads", ...CHECKOUT_STEPS] as const) : CHECKOUT_STEPS;
 
 export const onboardingQueryParams = {
   NEW: "new",
@@ -30,6 +39,8 @@ type OnboardingProduct = Pick<
   | "tone"
   | "website"
 >;
+
+type ProductBuild = Pick<ProductDto, "onboardingStep" | "status">;
 
 export interface OnboardingFacts {
   fillsInCustomer: boolean;
@@ -128,8 +139,8 @@ const isStepDone: Readonly<Partial<Record<OnboardingStep, StepCheck>>> = {
 
 export function onboardingStepsOf(product: OnboardingProduct | null): readonly OnboardingStep[] {
   return product !== null && product.onboardingStep === null && product.offer !== ""
-    ? CHECKOUT_STEPS
-    : onboardingSteps;
+    ? finishedSetupSteps
+    : setupSteps;
 }
 
 export function readOnboardingStep(value: string | null): OnboardingStep | null {
@@ -145,9 +156,10 @@ export function currentOnboardingStep(
   requested: OnboardingStep | null,
 ): OnboardingStep {
   const steps = onboardingStepsOf(facts.product);
-  const furthest = steps.find((step) => isStepDone[step]?.(facts) === false) ?? "payment";
+  const furthest = steps.find((step) => isStepDone[step]?.(facts) === false) ?? lastStep;
   const asked = requested ?? facts.product?.onboardingStep ?? furthest;
-  const wanted = asked === "leads" && !hasPreview(facts.product) ? "review" : asked;
+  const isGone = !setupSteps.includes(asked) || (asked === "leads" && !hasPreview(facts.product));
+  const wanted = isGone ? REVIEW_STEP : asked;
   const isReachable = steps.includes(wanted) && steps.indexOf(wanted) <= steps.indexOf(furthest);
   const step = isReachable ? wanted : furthest;
 
@@ -169,9 +181,9 @@ export function storedStepToOpen(
   }
 
   const opened = currentOnboardingStep(facts, requested);
-  const isCheckoutLink = CHECKOUT_STEPS.includes(requested) && opened !== "customer";
+  const isOpenLink = openLinks.includes(requested) && opened !== "customer";
 
-  return isCheckoutLink || currentOnboardingStep(facts, stored) === opened ? null : stored;
+  return isOpenLink || currentOnboardingStep(facts, stored) === opened ? null : stored;
 }
 
 const isStepSkipped: Readonly<Partial<Record<OnboardingStep, StepCheck>>> = {
@@ -205,6 +217,17 @@ export function stepBefore(
     );
 
   return previous ?? null;
+}
+
+export function mayHaveStarted(
+  read: ProductBuild | null,
+  shown: ProductBuild | null | undefined,
+): boolean {
+  return (
+    read !== null &&
+    shown !== undefined &&
+    (read.onboardingStep === null || read.status !== shown?.status)
+  );
 }
 
 export function isAdditionalOrganization(

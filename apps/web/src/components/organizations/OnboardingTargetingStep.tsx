@@ -11,11 +11,12 @@ import type { TargetingDraftForm } from "../../hooks/useTargetingDraft";
 import { getErrorMessage } from "../../lib/api-response";
 import type { OnboardingProgressState } from "../../lib/onboarding-progress";
 import type { TargetingField } from "../../lib/targeting-draft";
+import { Note } from "../Note";
 import { OnboardingStepShell } from "./OnboardingStepShell";
 
 export interface OnboardingTargetingStepProps {
   ideas: KeywordIdeas;
-  onBack: () => void;
+  onBack: (() => void) | null;
   onSaved: () => void;
   organizationId: string;
   product: ProductDto | null;
@@ -38,6 +39,7 @@ interface OnboardingTargetingStepFrameProps extends Omit<
   fields: readonly TargetingField[];
   heading: string;
   pendingLabel?: string | null;
+  problem?: string | null;
   skip?: OnboardingSkip;
   step: OnboardingStep;
   submitLabel?: string;
@@ -53,6 +55,7 @@ export function OnboardingTargetingStep({
   onSaved,
   organizationId,
   pendingLabel = null,
+  problem = null,
   progress,
   skip,
   step,
@@ -81,7 +84,7 @@ export function OnboardingTargetingStep({
 
   return (
     <OnboardingStepShell
-      back={{ label: "Back", onClick: onBack }}
+      back={onBack === null ? undefined : { label: "Back", onClick: onBack }}
       description={description}
       heading={heading}
       progress={progress}
@@ -90,6 +93,11 @@ export function OnboardingTargetingStep({
       <form className="flex flex-col gap-6" noValidate onSubmit={handleSubmit}>
         {children}
         <div className="flex flex-col gap-2">
+          {problem === null ? null : (
+            <Note className="mb-1.5" role="alert" tone="warning">
+              {problem}
+            </Note>
+          )}
           <Button className="w-full" disabled={pending !== null} size="lg" type="submit">
             {pending ?? submitLabel}
           </Button>

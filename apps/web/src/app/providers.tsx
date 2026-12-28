@@ -24,6 +24,7 @@ import {
   toastTitleClassName,
   VIEWPORT_OFFSET_PX,
 } from "../components/toast-styles.constant";
+import { useThemeSync } from "../hooks/useTheme";
 import { ApiClientProvider } from "../providers/ApiClientProvider";
 import { QueryProvider } from "../providers/QueryProvider";
 
@@ -123,6 +124,8 @@ function Notifications() {
 }
 
 export function Providers({ children }: Readonly<ProvidersProps>) {
+  useThemeSync();
+
   return (
     <QueryProvider>
       <ApiClientProvider>

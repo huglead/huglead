@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { errors, httpStatus } from "@huglead/shared/constants";
 import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import { useSearchParams } from "next/navigation";
@@ -9,6 +10,7 @@ import { useOnboardingStart, type OnboardingStart } from "../../src/hooks/useOnb
 import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
 import {
   buttonNamed,
+  chooseRadio,
   click,
   inputNamed,
   labelledInput,
@@ -21,13 +23,22 @@ import {
   createProductApi,
   ORGANIZATION_ID,
   readStored,
+  refusal,
   storeChanges,
   useStoredProduct,
 } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
+vi.mock("@huglead/shared/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/shared/constants")>()),
+  launchStage: "paid",
+}));
+
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 const { listeners } = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
@@ -355,6 +366,9 @@ describe("an agent who changes a list of a form before the person continues", ()
       editAndTell: async (changes: Partial<ProductDto>) => {
         await api.store({ ...product, ...changes });
       },
+      poll: async () => {
+        await api.store(api.stored() ?? product);
+      },
     };
   }
 
@@ -452,6 +466,51 @@ describe("an agent who changes a list of a form before the person continues", ()
       ownAccounts: { companyLinkedinUrl: "https://linkedin.com/company/a" },
     });
   });
+
+  it.each([
+    [
+      "an entry of a list",
+      () => typeInto(inputNamed("Add pain point"), "Mine"),
+      () => click(buttonNamed("Remove pain point 2")),
+      { painPoints: ["Late payers", "Mine"] },
+    ],
+    [
+      "the tone",
+      () => chooseRadio("Conversational"),
+      () => chooseRadio("Direct"),
+      { tone: "conversational" },
+    ],
+  ])(
+    "does not bring back %s that the person took back after a lost answer",
+    async (_what, edit, takeBack, stored) => {
+      const before = { painPoints: ["Late payers"], tone: "direct" } as const;
+      let losesAnswer = true;
+      const api = openForm(
+        "goals",
+        { ...before, painPoints: [...before.painPoints] },
+        async (body, search, product) => {
+          if (losesAnswer) {
+            losesAnswer = false;
+            api.editElsewhere(UpdateProductBodySchema.parse(body));
+            return refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.INTERNAL_SERVER_ERROR);
+          }
+
+          return storeChanges(body, search, product);
+        },
+      );
+      edit();
+      await choose("Continue");
+      expect(heading(), "the step stays").toBe("What do you want from your leads?");
+      expect(api.stored()).toMatchObject(stored);
+
+      await api.poll();
+      takeBack();
+      await choose("Continue");
+
+      expect(heading()).not.toBe("What do you want from your leads?");
+      expect(api.stored()).toMatchObject(before);
+    },
+  );
 
   it("moves on when the agent got ahead of Continue", async () => {
     const agentEdits = [{ painPoints: ["Late payers", "Theirs"] }];

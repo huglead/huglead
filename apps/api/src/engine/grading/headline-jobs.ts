@@ -27,8 +27,8 @@ const JOB_TITLE_TERMS = termSet(
     "stack staff strategic strategist strategy supply systems talent technical technology test " +
     "the to transformation ui ux user visual web",
 );
-const NOT_STAFF_TERMS = termSet("ex former formerly previously prev looking trying using");
-const TITLE_TERMS = termSet(
+export const NOT_STAFF_TERMS = termSet("ex former formerly previously prev looking trying using");
+export const TITLE_TERMS = termSet(
   "founder cofounder owner partner president vp svp evp chief ceo cto coo cfo cmo cpo cro ciso " +
     "head director manager lead engineer developer designer architect analyst scientist " +
     "researcher specialist associate representative rep executive recruiter marketer writer " +
@@ -65,7 +65,7 @@ const DOUBTFUL_TERMS = termSet(
   "acq acquired bankrupt closed currently defunct exit exited failed now retired shut sold until",
 );
 const YEAR = /\b(?:19|20)\d\d\b/;
-const NO_EMPLOYER_NAMES = new Set(["all costs", "heart", "home", "large", "night", "scale"]);
+export const NO_EMPLOYER_NAMES = new Set(["all costs", "heart", "home", "large", "night", "scale"]);
 const COMPANY_END = /[()[\]/:;–—]|\s[-+]\s/;
 const STAFF_PHRASES = ["at", "building", "ceo of", "cto of", "founder of", "owner of"].map(
   textTerms,
@@ -80,7 +80,7 @@ const JOB_AT_EMPLOYER = new RegExp(
 );
 const HEAD_OF_COMPANY = new RegExp(String.raw`^(?<job>[^@]*?)\s+[Oo][Ff]\s+${EMPLOYER}`, "u");
 
-function isWorkTerm(term: string): boolean {
+export function isWorkTerm(term: string): boolean {
   return TITLE_TERMS.has(term) || FUNCTION_TERMS.has(term);
 }
 
@@ -175,7 +175,7 @@ export function statedEmployer(headline: string | null): string | null {
   return statedJobIn(headline)?.employer ?? null;
 }
 
-function isTitleTerm(term: string): boolean {
+export function isTitleTerm(term: string): boolean {
   return TITLE_TERMS.has(term) || JOB_TITLE_TERMS.has(term) || FUNCTION_NAMES.has(term);
 }
 

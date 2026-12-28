@@ -1,4 +1,4 @@
-import { billing, httpStatus, routes } from "@huglead/shared/constants";
+import { billing, httpStatus, launchStage, routes } from "@huglead/shared/constants";
 import { BillingResponseSchema, type OrganizationResponse } from "@huglead/shared/dtos";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
@@ -102,6 +102,8 @@ async function fillRequiredAddress(page: Page, name: string): Promise<void> {
 }
 
 test.describe("Organization billing page (authenticated, owner)", () => {
+  test.skip(launchStage !== "paid", "The beta takes no payments");
+
   test("shows an error with Try again instead of the address form when billing fails to load, and recovers", async ({
     apiRequest,
     page,

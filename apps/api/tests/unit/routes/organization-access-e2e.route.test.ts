@@ -80,6 +80,7 @@ interface GuardedRouteCase {
 
 const SEED_ROUTE_CASES: ReadonlyArray<GuardedRouteCase> = [
   { segment: "lapsed" },
+  { segment: "lead-limit" },
   { segment: "leads" },
   { segment: "product", body: FINISHED_SEED },
   { segment: "subscription", body: PAST_DUE_SEED },

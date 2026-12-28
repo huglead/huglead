@@ -16,6 +16,7 @@ import { useTruncatedText } from "../../hooks/useTruncatedText";
 import { finishSaves, leaveOnceSure } from "../../lib/unsaved-changes";
 import { AccountAvatar } from "../account/AccountAvatar";
 import { SidebarNavItem } from "./SidebarNavItem";
+import { SidebarTheme } from "./SidebarTheme";
 
 const SUPPORT_HREF = `mailto:${emails.support}`;
 
@@ -80,6 +81,8 @@ export function SidebarAccount({
           onClick={onNavigate}
           variant="menu"
         />
+
+        <SidebarTheme />
 
         <SidebarNavItem
           href={routes.changelog}

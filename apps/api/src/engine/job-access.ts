@@ -17,6 +17,11 @@ function previewRun(
     : null;
 }
 
+async function searchingAccess(productId: string): Promise<ProductAccess | null> {
+  const access = await repositories.engineAccess.ofProduct(productId);
+  return access?.maySearch === true ? access : null;
+}
+
 function leadSearchAccess(access: ProductAccess | null, endsAfter: Date): JobAccess {
   if (access === null || access.isPaying) {
     return access === null ? "none" : "paid";
@@ -44,7 +49,7 @@ function analysisAccess(access: ProductAccess | null): JobAccess {
 }
 
 async function buildAccess(productId: string, now: Date): Promise<JobAccess> {
-  const access = await repositories.engineAccess.ofProduct(productId);
+  const access = await searchingAccess(productId);
   const preview = access === null ? null : previewRun(access, now);
 
   return preview ?? analysisAccess(access);
@@ -83,13 +88,13 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "profile.build":
       return buildAccess(message.productId, now);
     case "customer.write":
-      return analysisAccess(await engineAccess.ofProduct(message.productId));
+      return analysisAccess(await searchingAccess(message.productId));
     case "query.poll":
     case "query.collect":
       return pollAccess(message.queryId, now);
     case "signals.grade":
       return leadSearchAccess(
-        await engineAccess.ofProduct(message.productId),
+        await searchingAccess(message.productId),
         searchingPreviewEndsAfter(now),
       );
     case "lead.enrich":
@@ -98,6 +103,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
       return lessonAccess(await engineAccess.ofLead(message.leadId));
     case "lead.draft":
     case "lead.contact":
+    case "lead.links":
     case "company.brand":
       return paidOnly(await engineAccess.ofLead(message.leadId));
     case "searches.extend":
@@ -105,7 +111,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "events.plan":
     case "accounts.sync":
     case "targeting.apply":
-      return paidOnly(await engineAccess.ofProduct(message.productId));
+      return paidOnly(await searchingAccess(message.productId));
     case "digest.send":
     case "targeting.settle":
       return "paid";

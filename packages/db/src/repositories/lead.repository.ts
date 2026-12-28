@@ -23,6 +23,7 @@ import {
   decodeJsonColumn,
   decodeStringList,
 } from "../d1-columns.js";
+import { accountLeadCountSql, accountOrganizationIdsSql } from "./account-leads.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -41,10 +42,20 @@ export type LeadWithContext = Lead & {
   topSignal: Signal | null;
 };
 
-export type LeadUpsert = Pick<
+type LeadColumns = Pick<
   Lead,
   "personKey" | "productId" | "organizationId" | "topScore" | "topSignalId"
 >;
+
+export interface LeadUpsert extends LeadColumns {
+  accountLimit: number | null;
+}
+
+interface AccountLimitInput {
+  accountLimit: number;
+  now: Date;
+  organizationId: string;
+}
 
 interface ListPostTextsInput {
   foundSince: Date;
@@ -75,8 +86,10 @@ export type LeadContactState = Pick<Lead, "id"> &
       | "contactRequestedAt"
       | "contactSearchedAt"
       | "editedCompany"
+      | "editedEmail"
       | "editedLinkedinUrl"
       | "editedName"
+      | "editedPosition"
       | "editedXUrl"
       | "personId"
     >
@@ -183,6 +196,11 @@ interface WithoutFactsInput {
   triedBefore: Date;
 }
 
+interface UncheckedLinksInput {
+  createdBefore: Date;
+  limit: number;
+}
+
 export type StuckLead = z.infer<typeof StuckLeadRowSchema>;
 
 export interface LeadWindow {
@@ -281,6 +299,25 @@ const personalKeySql = Prisma.sql`(
   OR l."personKey" GLOB 'https://reddit.com/user/*'
 )`;
 
+const companyKeySql = Prisma.sql`(
+  l."personKey" GLOB 'company:*' OR (
+    l."personKey" GLOB 'https://linkedin.com/*' AND l."personKey" NOT GLOB 'https://linkedin.com/in/*'
+  )
+)`;
+
+const openStatuses = foundLeadStatuses.filter((status) => status !== "new");
+
+const hasUncheckedLinksSql = Prisma.sql`(
+  l."linksCheckedAt" IS NULL AND l."personKey" GLOB 'https://reddit.com/user/*'
+  AND l."status" IN (${Prisma.join(openStatuses)}) AND l."contactPersonId" IS NULL
+  AND coalesce(
+    l."editedCompany", l."editedEmail", l."editedLinkedinUrl", l."editedName", l."editedPosition",
+    l."editedXUrl"
+  ) IS NULL
+)`;
+
+const CountRowsSchema = z.tuple([z.object({ count: z.number() })]);
+
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
 
 const statusRanks: Record<LeadStatus, number> = {
@@ -375,6 +412,18 @@ export function leadsInWindow({ createdBefore, createdSince, statuses }: LeadWin
   } satisfies Prisma.LeadWhereInput;
 }
 
+function ofProfile(profileUrl: string, otherKeys: readonly string[]): Prisma.LeadWhereInput {
+  return {
+    OR: [
+      { personKey: { in: [profileUrl, ...otherKeys] } },
+      { person: { profileUrl } },
+      { contactPerson: { profileUrl } },
+      { editedLinkedinUrl: profileUrl },
+      { editedXUrl: profileUrl },
+    ],
+  };
+}
+
 function decodeMessages(value: unknown): LeadMessages {
   return decodeJsonColumn("lead.messages", LeadMessagesSchema, value);
 }
@@ -415,7 +464,7 @@ export interface LeadDelegate {
   findMany<T extends Prisma.LeadFindManyArgs>(
     args: Prisma.SelectSubset<T, Prisma.LeadFindManyArgs>,
   ): Promise<Array<Prisma.LeadGetPayload<T>>>;
-  findUniqueOrThrow(args: { where: Prisma.LeadWhereUniqueInput }): Promise<LeadRow>;
+  findUnique(args: { where: Prisma.LeadWhereUniqueInput }): Promise<LeadRow | null>;
   update(args: {
     where: { id: string };
     data: Prisma.LeadUncheckedUpdateManyInput;
@@ -436,19 +485,23 @@ export class LeadRepository {
   public constructor(private readonly prisma: LeadRepositoryParams) {}
 
   public async upsertForPerson(
-    { personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
+    { accountLimit, personKey, productId, organizationId, topScore, topSignalId }: LeadUpsert,
     tx: LeadRepositoryParams = this.prisma,
-  ): Promise<UpsertedLead> {
+  ): Promise<UpsertedLead | null> {
     const now = new Date();
+    const hasRoom =
+      accountLimit === null
+        ? Prisma.sql`TRUE`
+        : Prisma.sql`${accountLeadCountSql(organizationId)} < ${accountLimit}`;
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead" (
         "id", "organizationId", "productId", "personKey", "topSignalId", "topScore", "status",
         "statusChangedAt", "messages", "createdAt", "updatedAt"
       )
-      VALUES (
+      SELECT
         ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${personKey}, ${topSignalId},
         ${topScore}, 'new', ${now}, '{}', ${now}, ${now}
-      )
+      WHERE ${hasRoom}
       ON CONFLICT DO NOTHING
     `);
     const created = inserted > 0;
@@ -462,11 +515,28 @@ export class LeadRepository {
       await tx.lead.updateMany({ where: outscored, data: { topScore } });
     }
 
-    const row = await tx.lead.findUniqueOrThrow({
+    const row = await tx.lead.findUnique({
       where: { productId_personKey: { productId, personKey } },
     });
 
-    return { lead: toLead(row), created };
+    if (accountLimit !== null && (created || row === null)) {
+      await this.markAccountAtLimit({ accountLimit, now, organizationId }, tx);
+    }
+
+    return row === null ? null : { lead: toLead(row), created };
+  }
+
+  public async countOfAccount(
+    organizationId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<number> {
+    const rows = await tx.$queryRaw(
+      Prisma.sql`SELECT ${accountLeadCountSql(organizationId)} AS "count"`,
+    );
+
+    const [{ count }] = CountRowsSchema.parse(rows);
+
+    return count;
   }
 
   public async listPostTexts(
@@ -840,7 +910,8 @@ export class LeadRepository {
       WHERE l."status" IN (${Prisma.join(foundLeadStatuses)}) AND l."createdAt" < ${createdBefore}
         AND ${paysSql}
         AND CASE WHEN p."id" IS NULL THEN ${personalKeySql}
-          ELSE (l."personId" IS NULL OR p."enrichedAt" IS NULL) AND p."updatedAt" < ${triedBefore}
+          ELSE NOT ${companyKeySql} AND p."updatedAt" < ${triedBefore}
+            AND (l."personId" IS NULL OR p."enrichedAt" IS NULL)
         END
       -- Random, so leads whose lookup keeps failing never hold back the others.
       ORDER BY random()
@@ -848,6 +919,36 @@ export class LeadRepository {
     `);
 
     return parseRawRows("listIdsWithoutFacts", IdRowSchema, rows).map(({ id }) => id);
+  }
+
+  public async listIdsWithUncheckedLinks(
+    { createdBefore, limit }: UncheckedLinksInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      JOIN "organization" o ON o."id" = l."organizationId" AND o."deletedAt" IS NULL
+      LEFT JOIN "person" p ON p."id" = l."personId"
+      WHERE ${hasUncheckedLinksSql} AND ${paysSql}
+        AND (p."enrichedAt" IS NOT NULL OR l."createdAt" < ${createdBefore})
+      ORDER BY l."createdAt" DESC, l."id"
+      LIMIT ${limit}
+    `);
+
+    return parseRawRows("listIdsWithUncheckedLinks", IdRowSchema, rows).map(({ id }) => id);
+  }
+
+  public async takeLinksCheck(
+    id: string,
+    now: Date,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const taken = await tx.$executeRaw(Prisma.sql`
+      UPDATE "lead" AS l SET "linksCheckedAt" = ${now}, "updatedAt" = ${now}
+      WHERE l."id" = ${id} AND ${hasUncheckedLinksSql}
+    `);
+
+    return taken > 0;
   }
 
   public async updateIfOutcomeUnchanged(
@@ -905,6 +1006,23 @@ export class LeadRepository {
     return count > 0;
   }
 
+  public async listContactSearches(
+    personId: string,
+    limit: number,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<ContactSearches[]> {
+    const leads = await tx.lead.findMany({
+      orderBy: { contactSearchedAt: "desc" },
+      select: { contactSearches: true },
+      take: limit,
+      where: { contactSearchedAt: { not: null }, personId },
+    });
+
+    return leads.map(({ contactSearches }) =>
+      decodeJsonColumn("lead.contactSearches", ContactSearchesSchema, contactSearches),
+    );
+  }
+
   public async saveMessages(
     { contactPersonId, editedName, id, personId }: MessageRecipient,
     { best, messages }: NewMessages,
@@ -933,17 +1051,29 @@ export class LeadRepository {
     otherKeys: readonly string[] = [],
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
-    return tx.lead.count({
-      where: {
-        OR: [
-          { personKey: { in: [profileUrl, ...otherKeys] } },
-          { person: { profileUrl } },
-          { contactPerson: { profileUrl } },
-          { editedLinkedinUrl: profileUrl },
-          { editedXUrl: profileUrl },
-        ],
+    return tx.lead.count({ where: ofProfile(profileUrl, otherKeys) });
+  }
+
+  public async listAddedProfileUrls(
+    profileUrl: string,
+    otherKeys: readonly string[] = [],
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const leads = await tx.lead.findMany({
+      select: {
+        contactPerson: { select: { profileUrl: true } },
+        editedLinkedinUrl: true,
+        editedXUrl: true,
       },
+      where: ofProfile(profileUrl, otherKeys),
     });
+    const added = leads.flatMap(({ contactPerson, editedLinkedinUrl, editedXUrl }) => [
+      contactPerson?.profileUrl ?? null,
+      editedLinkedinUrl,
+      editedXUrl,
+    ]);
+
+    return [...new Set(added)].filter((url) => url !== null);
   }
 
   public async deleteByProfileUrl(
@@ -961,6 +1091,18 @@ export class LeadRepository {
     `);
 
     return parseRawRows("deleteByProfileUrl", IdRowSchema, deleted).length;
+  }
+
+  private async markAccountAtLimit(
+    { accountLimit, now, organizationId }: AccountLimitInput,
+    tx: LeadRepositoryParams,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "organization" SET "leadLimitReachedAt" = ${now}
+      WHERE "id" IN (${accountOrganizationIdsSql(organizationId)})
+        AND "leadLimitReachedAt" IS NULL
+        AND ${accountLeadCountSql(organizationId)} >= ${accountLimit}
+    `);
   }
 
   private async listInOrder(

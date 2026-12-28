@@ -6,16 +6,11 @@ import { heading, paragraph, strong } from "../styles.js";
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 export { SUPPORT_EMAIL_TOKEN } from "../SecurityContactParagraph.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const NEW_EMAIL_TOKEN = "{{newEmail}}";
 
 export function EmailChanged(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="Your Huglead email was changed."
-    >
+    <BaseEmailLayout preview="Your Huglead email was changed.">
       <Text style={heading}>Your email was changed</Text>
 
       <Text style={paragraph}>

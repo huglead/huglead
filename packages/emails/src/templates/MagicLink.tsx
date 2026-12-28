@@ -5,16 +5,11 @@ import { heading, note, paragraph } from "../styles.js";
 
 export { CDN_URL_TOKEN } from "../BaseEmailLayout.js";
 
-export const APP_URL_TOKEN = "{{appUrl}}";
 export const LOGIN_URL_TOKEN = "{{loginUrl}}";
 
 export function MagicLink(): React.ReactElement {
   return (
-    <BaseEmailLayout
-      footerLinkHref={APP_URL_TOKEN}
-      footerLinkLabel="huglead.com"
-      preview="Your Huglead login link."
-    >
+    <BaseEmailLayout preview="Your Huglead login link.">
       <Text style={heading}>Log in to Huglead</Text>
 
       <Text style={paragraph}>

@@ -1,5 +1,8 @@
 import { time } from "@huglead/shared/constants";
 import type { PlaywrightTestConfig } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { parseEnv } from "node:util";
 import {
   apiBaseUrl,
   apiInspectorPort,
@@ -14,21 +17,63 @@ type WebServers = NonNullable<PlaywrightTestConfig["webServer"]>;
 
 export const e2eCdnUrl = "https://dev.cdn.huglead.com";
 
+const apiEnvFile = path.resolve(import.meta.dirname, "../../api/.env");
+
 const apiVars: Readonly<Record<string, string>> = {
+  APIFY_TOKEN: "",
   APP_URL: webOrigin,
   BASE_URL: apiBaseUrl,
   BETTER_AUTH_URL: apiBaseUrl,
   CDN_URL: e2eCdnUrl,
+  CONTEXT_DEV_API_KEY: "",
   COOKIE_DOMAIN: "localhost",
   CORS_ORIGIN: webOrigin,
   E2E: "true",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
+  LICENSE_KEY: "",
   MCP_BASE_URL: "",
+  OPENROUTER_API_KEY: "",
   PADDLE_API_KEY: "",
   PADDLE_WEBHOOK_SECRET: "",
+  POSTHOG_KEY: "",
   RESEND_API_KEY: "re_e2e_test_key",
+  SOCIALDATA_API_KEY: "",
+  TREG_TOKEN: "",
+  WEBHOOK_SECRET: "",
 };
+
+const varsFromEnvFile: ReadonlySet<string> = new Set([
+  "APP_ENV",
+  "BETTER_AUTH_SECRET",
+  "NODE_ENV",
+  "PADDLE_ENVIRONMENT",
+  "PADDLE_ORGANIZATION_PLAN_PRODUCT_ID",
+  "PADDLE_TEAM_PLAN_PRODUCT_ID",
+  "R2_ACCOUNT_ID",
+  "R2_ENDPOINT",
+  "R2_FORCE_PATH_STYLE",
+  "R2_PUBLIC_ACCESS_KEY_ID",
+  "R2_PUBLIC_BUCKET",
+  "R2_PUBLIC_SECRET_ACCESS_KEY",
+  "RELEASE",
+  "SLOW_REQUEST_LOG_MS",
+  "TURNSTILE_SECRET_KEY",
+]);
+
+function assertNoUnknownApiVars(): void {
+  const unknown = Object.entries(parseEnv(fs.readFileSync(apiEnvFile, "utf8")))
+    .filter(([key, value]) => value !== "" && !(key in apiVars) && !varsFromEnvFile.has(key))
+    .map(([key]) => key);
+
+  if (unknown.length > 0) {
+    throw new Error(
+      `apps/api/.env sets ${unknown.join(", ")}, which the browser tests don't know. In ` +
+        "apps/web/tests/web-servers.ts, add a vendor key to apiVars as an empty string, so that " +
+        "no test makes a paid call, and anything the tests need from the file to varsFromEnvFile.",
+    );
+  }
+}
 
 function varFlags(vars: Readonly<Record<string, string>>): string[] {
   return Object.entries(vars).map(([key, value]) => `--var ${key}:${value}`);
@@ -55,6 +100,8 @@ const apiCommand = [
 ].join(" ");
 
 export function webServers(): WebServers {
+  assertNoUnknownApiVars();
+
   return [
     {
       command: stateWorkerCommand,

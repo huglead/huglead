@@ -1,3 +1,4 @@
+import { launchStage, type LaunchStage } from "@huglead/storage-values";
 import { initialReleaseEntry } from "./2026-12-22-initial-release.js";
 import { restyleAndLogoEntry } from "./2026-12-23-restyle-and-logo.js";
 import { fixFirstLeadYieldEntry } from "./2026-12-24-fix-first-lead-yield.js";
@@ -8,8 +9,11 @@ import { messageStyleEntry } from "./2026-12-25-message-style.js";
 import { moveMcpSubdomainEntry } from "./2026-12-25-move-mcp-subdomain.js";
 import { onboardingLeadPreviewEntry } from "./2026-12-25-onboarding-lead-preview.js";
 import { onboardingImprovementsEntry } from "./2026-12-26-onboarding-improvements.js";
+import { darkThemeEntry } from "./2026-12-27-dark-theme.js";
 import { leadsPageUpgradeEntry } from "./2026-12-27-leads-page-upgrade.js";
 import { settingsUxFeedbackEntry } from "./2026-12-27-settings-ux-feedback.js";
+import { cheaperContactSearchEntry } from "./2026-12-28-cheaper-contact-search.js";
+import { freeBetaEntry } from "./2026-12-28-free-beta.js";
 
 export interface ChangelogItem {
   id: string;
@@ -18,6 +22,7 @@ export interface ChangelogItem {
   version: string;
   date: string;
   body: string;
+  stage?: LaunchStage;
 }
 
 export interface ChangelogCard {
@@ -48,12 +53,19 @@ export const changelogItems: ChangelogItem[] = [
   onboardingImprovementsEntry,
   leadsPageUpgradeEntry,
   settingsUxFeedbackEntry,
+  darkThemeEntry,
+  freeBetaEntry,
+  cheaperContactSearchEntry,
 ].sort(compareChangelogItemsDesc);
 
 const [latestRelease = initialReleaseEntry] = changelogItems;
 
 export const productVersion = latestRelease.version;
 
-export const changelogCards: ChangelogCard[] = changelogItems
+export const shownChangelogItems: ChangelogItem[] = changelogItems.filter(
+  ({ stage }) => stage === undefined || stage === launchStage,
+);
+
+export const changelogCards: ChangelogCard[] = shownChangelogItems
   .slice(0, MAX_CHANGELOG_CARDS)
   .map(({ date, description, id, title }) => ({ date, id, title, description }));

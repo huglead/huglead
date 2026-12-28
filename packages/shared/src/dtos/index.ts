@@ -33,6 +33,7 @@ export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto
 export type { HealthResponse } from "./health-response.dto.js";
 export {
   AiScoreLevelSchema,
+  BetaStartResponseSchema,
   LeadActivitySchema,
   LeadCountResponseSchema,
   LeadListResponseSchema,
@@ -41,6 +42,7 @@ export {
   LeadResponseSchema,
   LeadSortSchema,
   LeadStatusSchema,
+  LeadUsageResponseSchema,
   MarkLeadSentSchema,
   OpenLeadSchema,
   RejectLeadSchema,
@@ -54,6 +56,8 @@ export {
 } from "./lead.dto.js";
 export type {
   AiScoreLevel,
+  BetaStartDto,
+  BetaStartResponse,
   CompanyLookupState,
   ContactSearchState,
   LeadActivity,
@@ -62,6 +66,7 @@ export type {
   LeadCountResponse,
   LeadDetailsDto,
   LeadDraftState,
+  LeadEmailAtDto,
   LeadHeadDto,
   LeadListDto,
   LeadListResponse,
@@ -77,6 +82,9 @@ export type {
   LeadSort,
   LeadStatus,
   LeadSummaryDto,
+  LeadUsageDto,
+  LeadUsageResponse,
+  LicenseProblemDto,
   MarkLeadSentBody,
   MessageChannel,
   OpenLeadBody,

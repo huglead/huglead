@@ -16,12 +16,12 @@ export function OnboardingWebsiteIssue({
   onFillIn,
   website,
 }: Readonly<OnboardingWebsiteIssueProps>) {
-  const { keepsWebsite, message, offersForm } = websiteIssueHelp[issue];
+  const { keepsWebsite, message, offers } = websiteIssueHelp[issue];
 
   return (
     <Note
       action={
-        offersForm ? (
+        offers === "form" ? (
           <Button
             className="max-sm:w-full"
             color="neutral"
@@ -32,11 +32,13 @@ export function OnboardingWebsiteIssue({
           >
             Fill it in
           </Button>
-        ) : (
+        ) : offers === "organizations" ? (
           <UnpaidOrganizationLinks />
-        )
+        ) : undefined
       }
-      className={cn(offersForm ? "max-sm:flex-wrap max-sm:items-start" : "flex-wrap items-start")}
+      className={cn(
+        offers === "form" ? "max-sm:flex-wrap max-sm:items-start" : "flex-wrap items-start",
+      )}
       role="alert"
       tone="warning"
     >

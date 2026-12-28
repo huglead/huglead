@@ -1,6 +1,7 @@
 import { cn } from "@huglead/ui";
 import type { ReactNode } from "react";
 import type { LandingPhotoSources } from "./landing-photos";
+import { LandingNightfall } from "./LandingNightfall";
 import { LandingPhoto } from "./LandingPhoto";
 
 interface LandingTileProps {
@@ -23,10 +24,12 @@ export function LandingTile({ children, className, label, photo }: Readonly<Land
       )}
       role="img"
     >
-      <div aria-hidden="true" className="contents">
+      <LandingNightfall className="bg-inherit">
         <div className="absolute inset-y-0 left-1/2 w-110 -translate-x-1/2 landing-tile:w-full">
           <LandingPhoto alt="" className="object-top" photo={photo} />
         </div>
+      </LandingNightfall>
+      <div aria-hidden="true" className="contents">
         {children}
       </div>
     </div>
