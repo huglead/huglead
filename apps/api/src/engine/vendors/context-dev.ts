@@ -13,7 +13,13 @@ import {
 
 const BASE_URL = "https://api.context.dev/v1";
 export const COST_MICROS_PER_CREDIT = 2000;
-export const maxCredits = { brand: 20, peopleEnrich: 40, peopleSearch: 20, scrape: 4 } as const;
+export const maxCredits = {
+  brand: 20,
+  peopleEnrich: 40,
+  peopleSearch: 20,
+  scrape: 4,
+  search: 2,
+} as const;
 export const RETRYABLE_PARSE_ERRORS: ReadonlySet<string | null | undefined> = new Set([
   "INTERNAL_ERROR",
   "REQUEST_TIMEOUT",

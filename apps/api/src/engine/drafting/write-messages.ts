@@ -40,7 +40,8 @@ type WriterPost = Pick<
 
 export interface WriterDraft {
   grade: Pick<SignalGradeWithSignal, "intent" | "kind" | "whyNow"> | undefined;
-  lead: ContactLead & { topSignal: WriterPost | null };
+  isEmailElsewhere: boolean;
+  lead: ContactLead & Pick<Lead, "messages"> & { topSignal: WriterPost | null };
   product: Pick<
     CampaignProduct,
     "campaignGoal" | "description" | "keyFeatures" | "name" | "offer" | "voice"
@@ -228,6 +229,7 @@ async function askWriter(
         ],
         maxTokens: writerMaxTokens,
         reasoningEffort: "low",
+        reservedCostMicros: writerCallMaxCostMicros,
         timeoutMs: writerTimeoutMs,
       },
       recordUsage,
@@ -308,20 +310,42 @@ function channelReasonOf(
     : checkedReason(reason, messageRules(draft, chosen));
 }
 
+function channelsToChoose(
+  { isEmailElsewhere, lead, tasks }: WriterDraft,
+  messages: WrittenMessages["messages"],
+): MessageChannel[] {
+  const written = tasks
+    .map(({ channel }) => channel)
+    .filter((channel) => messages[channel] !== undefined);
+
+  if (!isEmailElsewhere || written.length === 0) {
+    return written;
+  }
+
+  const known = { ...lead.messages, ...messages };
+  const others = Object.values(MessageChannel).filter(
+    (channel) => channel !== MessageChannel.email && known[channel] !== undefined,
+  );
+
+  return others.length > 0 ? others : written;
+}
+
 function bestChannel(
   draft: WriterDraft,
   messages: WrittenMessages["messages"],
   answer: WriterAnswer | null,
 ): WrittenMessages["best"] {
-  const written = draft.tasks.filter(({ channel }) => messages[channel] !== undefined);
-  const chosen = written.find(({ channel }) => channel === answer?.best_channel);
+  const channels = channelsToChoose(draft, messages);
+  const chosen = draft.tasks.find(
+    ({ channel }) => channel === answer?.best_channel && channels.includes(channel),
+  );
 
   if (answer !== null && chosen !== undefined) {
     return { channel: chosen.channel, channelReason: channelReasonOf(draft, chosen, answer) };
   }
 
-  const [first] = written;
-  return first === undefined ? null : { channel: first.channel, channelReason: null };
+  const [first] = channels;
+  return first === undefined ? null : { channel: first, channelReason: null };
 }
 
 export async function writeMessages(

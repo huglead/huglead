@@ -300,6 +300,38 @@ describe("LeadRepository places on D1", () => {
     });
   });
 
+  it("keeps every contact detail and search of a lead that it moves", async () => {
+    const stored = async () => d1.client.lead.findUniqueOrThrow({ where: { id: "l_1" } });
+    await seedPerson(d1.client, "author");
+    await seedPerson(d1.client, "found");
+    await seedOwnLead("l_1", {
+      contactFromSite: "https://orbit.example",
+      contactPersonId: "found",
+      contactRejected: ["https://linkedin.com/in/kim-comet"],
+      contactSearchedAt: LONG_AGO,
+      contactSearches: { clues: { at: LONG_AGO.toISOString(), personId: "found" } },
+      editedCompany: "Orbit",
+      editedEmail: "robin@orbit.example",
+      editedLinkedinUrl: "https://linkedin.com/in/robin-orbit",
+      editedName: "Robin Orbit",
+      editedPosition: "Founder",
+      editedXUrl: "https://x.com/robin_orbit",
+      linksCheckedAt: LONG_AGO,
+      personId: "author",
+      siteEmail: "hi@orbit.example",
+      siteUrl: "https://orbit.example",
+    });
+    const before = await stored();
+
+    await expect(leads().moveToCampaign("l_1", PLACE)).resolves.toBe(true);
+
+    await expect(stored()).resolves.toEqual({
+      ...before,
+      ...PLACE,
+      updatedAt: expect.any(Date),
+    });
+  });
+
   it("writes only over the status, campaign, score and post it was decided on", async () => {
     const seen = { campaignId: "p_1", id: "l_1", topScore: 80, topSignalId: "s_1" };
     await seedOwnLead("l_1", { campaignId: null, topScore: 80, topSignalId: "s_1" });
@@ -723,9 +755,16 @@ describe("LeadRepository.listIdsWithoutFacts on D1", () => {
     await seedKnown("tried", { updatedAt: hoursAgo(5) });
     await seedKnown("done", enriched);
     await seedKnown("unlinked", enriched, { personId: null });
-    await seedKnown("employee", {}, { personKey: "company:orbit.example" });
 
-    expect((await list()).toSorted()).toEqual(["employee", "never", "unlinked"]);
+    expect((await list()).toSorted()).toEqual(["never", "unlinked"]);
+  });
+
+  it("never lists a company's lead, also once a person was found there", async () => {
+    await seedKnown("website", {}, { personKey: "company:orbit.example" });
+    await seedKnown("page", {}, { personKey: "https://linkedin.com/company/orbit" });
+    await seedKnown("person", {});
+
+    await expect(list()).resolves.toEqual(["person"]);
   });
 
   it("finds the person of each lead by index", async () => {
@@ -733,6 +772,104 @@ describe("LeadRepository.listIdsWithoutFacts on D1", () => {
 
     expect(plans).toHaveLength(1);
     expect(plans.flat().filter((step) => /^SCAN p\b/.test(step))).toEqual([]);
+  });
+});
+
+describe("LeadRepository and the links of Reddit leads on D1", () => {
+  const now = new Date("2026-03-01T12:00:00.000Z");
+  const minutesAgo = (minutes: number): Date => new Date(now.getTime() - minutes * 60_000);
+  const reddit = (name: string): string => `https://reddit.com/user/${name}`;
+  const list = async (limit = 20): Promise<string[]> =>
+    leads().listIdsWithUncheckedLinks({ createdBefore: minutesAgo(60), limit });
+
+  async function seedReddit(
+    id: string,
+    data: Partial<Prisma.LeadUncheckedCreateInput> = {},
+  ): Promise<void> {
+    await seedOwnLead(id, {
+      createdAt: minutesAgo(120),
+      personKey: reddit(id),
+      status: "ready",
+      ...data,
+    });
+  }
+
+  beforeEach(async () => {
+    await seedSubscription(d1.client, "t_1", { status: "active" });
+  });
+
+  it("lists open Reddit leads of paying organizations, the newest first", async () => {
+    const other = { organizationId: "t_2", productId: "p_2" };
+    await seedReddit("ready", { createdAt: minutesAgo(90) });
+    await seedReddit("contacted", { createdAt: minutesAgo(80), status: "contacted" });
+    await seedReddit("won", { createdAt: minutesAgo(40_000), status: "won" });
+    await seedReddit("new", { status: "new" });
+    await seedReddit("rejected", { status: "rejected" });
+    await seedReddit("hidden", { status: "hidden" });
+    await seedReddit("x", { personKey: "https://x.com/robin" });
+    await seedLead(d1.client, "unpaid", other, {
+      createdAt: minutesAgo(120),
+      personKey: reddit("robin"),
+      status: "ready",
+    });
+
+    await expect(list()).resolves.toEqual(["contacted", "ready", "won"]);
+    await expect(list(1)).resolves.toEqual(["contacted"]);
+  });
+
+  it("waits for the profile of a new lead, but not longer than an hour", async () => {
+    await seedPerson(d1.client, "read", { enrichedAt: now, profileUrl: reddit("read") });
+    await seedPerson(d1.client, "waiting", { profileUrl: reddit("waiting") });
+    const fresh = { createdAt: minutesAgo(10) };
+    await seedReddit("read", { ...fresh, personId: "read" });
+    await seedReddit("waiting", { ...fresh, personId: "waiting" });
+    await seedReddit("unknown", fresh);
+    await seedReddit("late", { createdAt: minutesAgo(61), personId: "waiting" });
+
+    await expect(list()).resolves.toEqual(["read", "late"]);
+  });
+
+  it("leaves out and never takes a lead with typed details, a found person or an earlier check", async () => {
+    await seedPerson(d1.client, "found");
+    const settled: Array<Partial<Prisma.LeadUncheckedCreateInput>> = [
+      { contactPersonId: "found" },
+      { editedCompany: "Acme" },
+      { editedEmail: "robin@acme.example" },
+      { editedLinkedinUrl: "https://linkedin.com/in/robin" },
+      { editedName: "Robin" },
+      { editedPosition: "CEO" },
+      { editedXUrl: "https://x.com/robin" },
+      { linksCheckedAt: minutesAgo(5) },
+      { status: "rejected" },
+    ];
+
+    for (const [index, data] of settled.entries()) {
+      await seedReddit(`settled_${index}`, data);
+      await expect(leads().takeLinksCheck(`settled_${index}`, now)).resolves.toBe(false);
+    }
+
+    await expect(list()).resolves.toEqual([]);
+  });
+
+  it("takes each lead for one check only", async () => {
+    await seedReddit("open");
+
+    const taken = await Promise.all([
+      leads().takeLinksCheck("open", now),
+      leads().takeLinksCheck("open", now),
+    ]);
+
+    expect(taken.toSorted()).toEqual([false, true]);
+    await expect(leads().findById("open")).resolves.toMatchObject({ linksCheckedAt: now });
+    await expect(list()).resolves.toEqual([]);
+    await expect(leads().takeLinksCheck("unknown", now)).resolves.toBe(false);
+  });
+
+  it("reads only the Reddit leads, not every lead", async () => {
+    const plans = await readPlans(d1, list);
+
+    expect(plans).toHaveLength(1);
+    expect(plans.flat().filter((step) => /^SCAN/.test(step))).toEqual([]);
   });
 });
 
@@ -1400,6 +1537,50 @@ describe("LeadRepository keys on D1", () => {
         searchKey: `${lead.id}\n"quoted"`,
       })),
     );
+  });
+});
+
+describe("LeadRepository.listContactSearches on D1", () => {
+  it("lists the latest searches on one person's leads, and on nobody else's", async () => {
+    const searchOn = async (id: string, personId: string, day: number) => {
+      const at = new Date(Date.UTC(2026, 2, day));
+      await seedOwnLead(id, { contactSearchedAt: at, personId });
+      await leads().update(id, {
+        contactSearches: { [id]: { at: at.toISOString(), personId: "found", unfinishedAt: "web" } },
+      });
+    };
+    await seedPerson(d1.client, "ada", { profileUrl: ADA });
+    await seedPerson(d1.client, "bo");
+    await searchOn("l_first", "ada", 1);
+    await searchOn("l_third", "ada", 3);
+    await searchOn("l_second", "ada", 2);
+    await searchOn("l_other", "bo", 4);
+    await seedOwnLead("l_never", { personId: "ada" });
+
+    const listed = await leads().listContactSearches("ada", 2);
+
+    expect(listed.map((searches) => Object.keys(searches))).toEqual([["l_third"], ["l_second"]]);
+    expect(listed[0]?.["l_third"]).toMatchObject({ personId: "found", unfinishedAt: "web" });
+  });
+});
+
+describe("LeadRepository.listAddedProfileUrls on D1", () => {
+  it("lists what was typed or found on one person's leads, and on nobody else's", async () => {
+    const found = "https://linkedin.com/in/ada-found";
+    const typed = "https://linkedin.com/in/ada-typed";
+    const x = "https://x.com/ada";
+    await seedPerson(d1.client, "ada", { profileUrl: ADA });
+    await seedPerson(d1.client, "found", { profileUrl: found });
+    await seedOwnLead("l_found", { contactPersonId: "found", personId: "ada" });
+    await seedOwnLead("l_typed", { editedLinkedinUrl: typed, editedXUrl: x, personKey: ADA });
+    await seedOwnLead("l_handle", { editedXUrl: `${x}_2`, personKey: "linkedin:ada" });
+    await seedOwnLead("l_plain", { personId: "ada", personKey: "linkedin:ada-2" });
+    await seedOwnLead("l_other", { editedLinkedinUrl: `${typed}-2` });
+
+    const added = await leads().listAddedProfileUrls(ADA);
+    expect(added.toSorted()).toEqual([found, typed, x]);
+    const withHandle = await leads().listAddedProfileUrls(ADA, ["linkedin:ada"]);
+    expect(withHandle.toSorted()).toEqual([found, typed, x, `${x}_2`]);
   });
 });
 

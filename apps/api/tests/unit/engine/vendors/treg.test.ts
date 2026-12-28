@@ -107,6 +107,57 @@ describe("tregClient", () => {
     expect(usage).toEqual([usageOf(5000), usageOf(0)]);
   });
 
+  it.each<AnswerCase & { charged: number; isCostUnknown: boolean; says: string; status: number }>([
+    {
+      says: "that it still works on it",
+      body: found,
+      headers: {},
+      status: httpStatus.ACCEPTED,
+      charged: 5000,
+      isCostUnknown: true,
+    },
+    {
+      says: "nothing about the price of a failure",
+      body: {},
+      headers: {},
+      status: httpStatus.BAD_GATEWAY,
+      charged: 0,
+      isCostUnknown: true,
+    },
+    {
+      says: "what a failure cost",
+      body: {},
+      headers: { "X-Treg-Cost-Micro": "4000" },
+      status: httpStatus.BAD_GATEWAY,
+      charged: 4000,
+      isCostUnknown: false,
+    },
+    {
+      says: "that it failed itself",
+      body: {},
+      headers: { "X-Treg-Error": "1" },
+      status: httpStatus.SERVICE_UNAVAILABLE,
+      charged: 0,
+      isCostUnknown: false,
+    },
+    {
+      says: "no",
+      body: {},
+      headers: {},
+      status: httpStatus.UNAVAILABLE_FOR_LEGAL_REASONS,
+      charged: 0,
+      isCostUnknown: false,
+    },
+  ])(
+    "knows whether the cost is known when treg says $says",
+    async ({ body, charged, headers, isCostUnknown, status }) => {
+      answer(body, headers, status);
+
+      await expect(client.request(search)).rejects.toMatchObject({ isCostUnknown, status });
+      expect(usage).toEqual([usageOf(charged)]);
+    },
+  );
+
   it.each<AnswerCase & { sign: string; status: number }>([
     {
       sign: "a 404 in the body",

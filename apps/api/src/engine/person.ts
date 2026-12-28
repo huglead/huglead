@@ -24,6 +24,10 @@ const PROFILE_PATH_SEGMENTS: ReadonlyMap<string, number> = new Map([
   [X_HOST, 1],
 ]);
 
+const X_HANDLE = /^@*(\w{1,15})$/;
+const X_HANDLE_MARKS = /^(?:@|%40)+/i;
+const X_HASH_PATH = /^#!\/+([^/?]+)/;
+
 const ESCAPED_NON_ASCII = /(?:%[89a-f][\da-f])+/gi;
 const NON_ASCII = /\P{ASCII}+/gu;
 const PERSON_PROFILE = /^https:\/\/(?:linkedin\.com\/in|x\.com)\/[^/]+$/;
@@ -69,6 +73,24 @@ function lowerCased(segment: string): string {
     .replace(NON_ASCII, (letters) => encodeURIComponent(letters).toLowerCase());
 }
 
+function xHandleIn({ hash, searchParams }: URL, page: string): string | null {
+  const named = page === "" ? X_HASH_PATH.exec(hash)?.[1] : searchParams.get("screen_name");
+  return page === "" || page === "intent" ? (X_HANDLE.exec(named ?? "")?.[1] ?? null) : null;
+}
+
+function segmentsOf(host: string, url: URL): string[] {
+  const path = url.pathname.split("/").filter((segment) => segment !== "");
+
+  if (host !== X_HOST) {
+    return path;
+  }
+
+  const [page = "", ...rest] = path;
+  const handle = xHandleIn(url, page.toLowerCase()) ?? page.replace(X_HANDLE_MARKS, "");
+
+  return [handle, ...rest].filter((segment) => segment !== "");
+}
+
 export function canonicalProfileUrl(url: string): string | null {
   const parsed = parseWebUrl(url);
 
@@ -83,7 +105,7 @@ export function canonicalProfileUrl(url: string): string | null {
     return `https://${host}${parsed.pathname.replace(/(?<!\/)\/+$/, "")}`;
   }
 
-  const path = parsed.pathname.split("/").filter((segment) => segment !== "");
+  const path = segmentsOf(host, parsed);
   const isMember = host === LINKEDIN_HOST && LINKEDIN_MEMBER_PATH.test(path.join("/"));
   const segments = path
     .slice(0, segmentCount)

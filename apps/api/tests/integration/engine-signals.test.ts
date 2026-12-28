@@ -251,6 +251,7 @@ describe("removing a person on D1 (integration)", () => {
     const records = { leads: 3, people: 1, signals: 2 };
 
     await expect(findStoredPerson(ROBIN, "")).resolves.toEqual({
+      addedProfiles: [],
       isRemoved: false,
       linkedProfiles: [],
       names: ["Robin Example", "Robin E."],
@@ -273,6 +274,7 @@ describe("removing a person on D1 (integration)", () => {
     await expect(prisma.querySignal.count()).resolves.toBe(1);
     await expect(prisma.person.findMany()).resolves.toMatchObject([{ id: sam?.id }]);
     await expect(findStoredPerson(ROBIN, "")).resolves.toEqual({
+      addedProfiles: [],
       isRemoved: true,
       linkedProfiles: [],
       names: [],
@@ -283,6 +285,7 @@ describe("removing a person on D1 (integration)", () => {
 
   it("puts a person nobody stored on the removed list, and can be run again", async () => {
     await expect(findStoredPerson(ROBIN, "Robin Example")).resolves.toEqual({
+      addedProfiles: [],
       isRemoved: false,
       linkedProfiles: [],
       names: [],
@@ -330,6 +333,7 @@ describe("removing a person on D1 (integration)", () => {
       const records = { leads: 2, people: 2, signals: 2 };
 
       await expect(findStoredPerson(profileUrl, "")).resolves.toEqual({
+        addedProfiles: [],
         isRemoved: false,
         linkedProfiles: [other],
         names: ["Robin Example"],
@@ -478,6 +482,7 @@ describe("removing a person on D1 (integration)", () => {
     const records = { leads: 2, people: 0, signals: 2 };
 
     await expect(findStoredPerson(String(await removableProfileUrl(link)), "")).resolves.toEqual({
+      addedProfiles: [],
       isRemoved: false,
       linkedProfiles: [],
       names: ["Robin Example"],

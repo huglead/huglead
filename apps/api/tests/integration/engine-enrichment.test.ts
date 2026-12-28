@@ -509,7 +509,8 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
   );
 
   it("keeps the email, and what a new answer leaves out", async () => {
-    const known = { ...STORED_ROBIN, email: "robin@orbit.example" };
+    const { id: companyId } = await repositories.company.findOrCreate({ domain: "orbit.example" });
+    const known = { ...STORED_ROBIN, companyId, email: "robin@orbit.example" };
     await storePerson(LINKEDIN_URL, known);
     answerLinkedIn({ publicIdentifier: null, location: "Lisbon", profilePicture: "none" });
     const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
@@ -546,6 +547,19 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
 
     await expect(stored(lead)).resolves.toMatchObject({
       person: { company: "Nova", employer: { linkedinUrl: "https://linkedin.com/company/nova" } },
+    });
+  });
+
+  it("follows a new answer's employer when the stored one has no name", async () => {
+    const { id: companyId } = await repositories.company.findOrCreate({ domain: "nova.example" });
+    await storePerson(LINKEDIN_URL, { companyId });
+    answerLinkedIn(ROBIN);
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { company: "Orbit", employer: { linkedinUrl: COMPANY_PAGE } },
     });
   });
 

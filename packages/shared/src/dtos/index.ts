@@ -82,6 +82,7 @@ export type {
   LeadCountResponse,
   LeadDetailsDto,
   LeadDraftState,
+  LeadEmailAtDto,
   LeadHeadDto,
   LeadListDto,
   LeadListResponse,

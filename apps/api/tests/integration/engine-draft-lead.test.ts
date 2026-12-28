@@ -81,6 +81,7 @@ afterEach(() => {
 
 afterAll(async () => {
   await resetEngine();
+  await prisma.company.deleteMany();
   await prisma.$disconnect();
 });
 
@@ -552,6 +553,25 @@ describe("writing a lead's messages on D1 (integration)", () => {
     await expect(costsOf(lead.id)).resolves.toEqual([70_000]);
   });
 
+  it("counts messages that came without a price at what is set aside for them", async () => {
+    const lead = await seedWritableLead();
+    serveWriter(
+      writes(
+        [
+          { channel: "reply", text: REPLY },
+          { channel: "direct", text: DIRECT },
+          { channel: "email", subject: "Late payers", text: EMAIL },
+        ],
+        {},
+        false,
+      ),
+    );
+
+    await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");
+
+    await expect(costsOf(lead.id)).resolves.toEqual([70_000]);
+  });
+
   it("fails at once when the balance is empty, and asks for money", async () => {
     const lead = await seedWritableLead();
     const calls = serveWriter(fails(httpStatus.PAYMENT_REQUIRED, { "Retry-After": "90" }));
@@ -824,6 +844,76 @@ describe("writing a lead's messages on D1 (integration)", () => {
     draft.lead.topSignal.postedAt = new Date(Number.NaN);
 
     await expect(writeMessages(draft, usageRecorder({}))).rejects.toThrow(RangeError);
+  });
+});
+
+describe("recommending a channel for an email at another company (integration)", () => {
+  const ALL = [
+    { channel: "reply", text: REPLY },
+    { channel: "direct", text: DIRECT },
+    { channel: "email", text: EMAIL, subject: "Late payers" },
+  ] as const;
+  const BY_EMAIL = { best_channel: "email", best_channel_reason: "Money is private." } as const;
+
+  async function seedEmployed(email: string, lead: LeadSeed["lead"] = {}) {
+    await prisma.company.deleteMany();
+    const { id: companyId } = await prisma.company.create({
+      data: { domain: "orbit.example", name: "Orbit" },
+    });
+
+    return seedWritableLead({
+      lead,
+      person: { company: "Orbit", companyId, email, name: "Robin Orbit" },
+    });
+  }
+
+  it.each([
+    { at: "robin@globex.example", best: { channel: "reply", channelReason: null } },
+    {
+      at: "robin@orbit.example",
+      best: { channel: "email", channelReason: "Money is private." },
+    },
+  ])("follows the writer's choice of email only at the shown company: $at", async (known) => {
+    const lead = await seedEmployed(known.at);
+    serveWriter(writes(ALL, BY_EMAIL));
+
+    await openAndDraft(lead.id);
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject(known.best);
+  });
+
+  it("recommends the email while nothing else is written, and no longer once something is", async () => {
+    const lead = await seedEmployed("robin@globex.example");
+    const [reply, direct, email] = ALL;
+    serveWriter(writes([email], BY_EMAIL), writes([]), writes([reply, direct]));
+
+    await openAndDraft(lead.id);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      channel: "email",
+      channelReason: "Money is private.",
+    });
+
+    await requestDraft(await storedLead(lead.id), { isRetry: true });
+    await deliverDraft(lead.id);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      channel: "reply",
+      channelReason: "Asked in public.",
+    });
+  });
+
+  it("recommends a message that was written before over a new one for the email", async () => {
+    const messages = { direct: written(DIRECT) };
+    const lead = await seedEmployed("robin@globex.example", { messages });
+    await prisma.messageTemplate.deleteMany({ where: { channel: "reply" } });
+    serveWriter(writes(ALL.slice(2), BY_EMAIL));
+
+    await openAndDraft(lead.id);
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      channel: "direct",
+      channelReason: null,
+      messages: { ...messages, email: written(EMAIL, "Late payers") },
+    });
   });
 });
 

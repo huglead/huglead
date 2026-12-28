@@ -1,32 +1,32 @@
-export async function readCappedBody(
+export async function readBodyStart(
   body: ReadableStream<Uint8Array>,
   maxBytes: number,
-): Promise<Buffer | null> {
+): Promise<Buffer> {
   const reader = body.getReader();
   const chunks: Buffer[] = [];
   let total = 0;
 
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
+  while (total < maxBytes) {
+    const { done, value } = await reader.read();
 
-      if (done) {
-        break;
-      }
-
-      if (value) {
-        total += value.byteLength;
-
-        if (total > maxBytes) {
-          return null;
-        }
-
-        chunks.push(Buffer.from(value));
-      }
+    if (done) {
+      break;
     }
-  } finally {
-    reader.releaseLock();
+
+    if (value) {
+      chunks.push(Buffer.from(value));
+      total += value.byteLength;
+    }
   }
 
-  return Buffer.concat(chunks, total);
+  await reader.cancel();
+  return Buffer.concat(chunks, Math.min(total, maxBytes));
+}
+
+export async function readCappedBody(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<Buffer | null> {
+  const start = await readBodyStart(body, maxBytes + 1);
+  return start.byteLength > maxBytes ? null : start;
 }

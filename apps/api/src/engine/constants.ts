@@ -43,10 +43,30 @@ export const engineConstants = {
   },
   contactSearch: {
     busyRetrySeconds: 10,
-    contact: { maxCostMicros: 80_000, monthlyMaxMicros: 10_000_000, operation: "lead.contact" },
-    employee: { maxCostMicros: 40_000, monthlyMaxMicros: 5_000_000, operation: "lead.employee" },
+    contact: { maxCostMicros: 13_000, monthlyMaxMicros: 3_000_000, operation: "lead.contact" },
     requestLifetimeMs: time.THREE_MINUTES,
     startsPerDay: 5,
+    steps: {
+      account: { maxCostMicros: 200, timeoutMs: time.TEN_SECONDS },
+      email: { maxCostMicros: 8_000, timeoutMs: 100 * time.ONE_SECOND },
+      people: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
+      web: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
+    },
+  },
+  redditLinks: {
+    check: { monthlyMaxMicros: 500_000, operation: "lead.reddit_links" },
+    questions: {
+      maxPrice: { completion: 0.3, prompt: 0.1 },
+      maxTokens: 900,
+      timeoutMs: time.THIRTY_SECONDS,
+    },
+    leadsPerTick: 10,
+    minAgeMs: time.ONE_HOUR,
+    steps: {
+      account: { maxCostMicros: 200, timeoutMs: time.TEN_SECONDS },
+      accountQuestion: { maxCostMicros: 580, maxTextBytes: 1_400 },
+      question: { maxCostMicros: 1_220, maxTextBytes: 7_000 },
+    },
   },
   pictures: {
     maxBytes: 3 * 1024 * 1024,

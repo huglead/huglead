@@ -48,8 +48,11 @@ export function contactFixture(contact: Partial<LeadContactDto> = {}): LeadConta
       xUrl: null,
     },
     email: null,
+    emailAt: null,
     foundFrom: null,
+    foundThrough: null,
     isCompanyOnly: false,
+    site: null,
     suggestedProfileUrl: null,
     ...contact,
   };

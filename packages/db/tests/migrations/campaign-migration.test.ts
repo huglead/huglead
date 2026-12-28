@@ -50,6 +50,22 @@ const STOPPED_BETA = {
   leadLimitReachedAt: "2026-02-03T04:05:06.000+00:00",
 };
 
+const FOUND_PERSON = {
+  contactCheckedAt: "2026-02-04T05:06:07.000+00:00",
+  contactClues: "hash-of-the-clues",
+  contactMatched: 1,
+  email: "robin@orbit.example",
+};
+const SEARCHED_LEAD = {
+  contactFromSite: "orbit.example",
+  contactRejected: '["hash-of-kim"]',
+  contactSearchedAt: "2026-02-04T05:06:07.000+00:00",
+  contactSearches: '{"clues":{"at":"2026-02-04T05:06:07.000Z","personId":null}}',
+  linksCheckedAt: "2026-02-05T06:07:08.000+00:00",
+  siteEmail: "hello@orbit.example",
+  siteUrl: "https://orbit.example/",
+};
+
 const SEARCHES_EACH = 3;
 
 let db: DatabaseSync;
@@ -106,7 +122,12 @@ describe("the campaign migration", () => {
     const { earlier, migration } = split();
     applyMigrations(db, earlier);
     const schema = readSchema(db);
-    seedGraph(db, schema, "paused", { organization: STOPPED_BETA, product: PAUSED });
+    seedGraph(db, schema, "paused", {
+      lead: SEARCHED_LEAD,
+      organization: STOPPED_BETA,
+      person: FOUND_PERSON,
+      product: PAUSED,
+    });
     seedGraph(db, schema, "undecided", { product: UNDECIDED });
     addMoreOf("signal_query", ["id", "fingerprint"]);
     addMoreOf("signal", ["id", "externalId"]);
@@ -126,6 +147,10 @@ describe("the campaign migration", () => {
       { betaStartedAt: null, leadLimitReachedAt: null },
     ]);
     expect(before.get("lead_event")).toHaveLength(2 * SEARCHES_EACH);
+    expect(after.person).toContainEqual(expect.objectContaining(FOUND_PERSON));
+    expect(after.lead?.filter(({ siteUrl }) => siteUrl === SEARCHED_LEAD.siteUrl)).toEqual(
+      Array.from({ length: SEARCHES_EACH }, () => expect.objectContaining(SEARCHED_LEAD)),
+    );
     expect(after).toEqual(
       Object.fromEntries(
         [...before].map(([table, rows]) => {

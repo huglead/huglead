@@ -41,3 +41,7 @@ export function answerImage(url: string, mediaType: AvatarMediaType = "image/jpe
     () => new Response(imageBytes(mediaType), { headers: { "Content-Type": mediaType } }),
   );
 }
+
+export function answerHtml(url: string, html: string, type = "text/html"): string[] {
+  return answerPage(url, () => new Response(html, { headers: { "Content-Type": type } }));
+}

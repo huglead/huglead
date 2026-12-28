@@ -1,8 +1,9 @@
 import { httpStatus, time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { env } from "../../env.js";
+import { XPictureSchema } from "../sources/x-post.js";
 import type { RecordUsage } from "../usage.js";
-import { reportedStatus, usableItems } from "./vendor-answer.js";
+import { OptionalTextSchema, reportedStatus, usableItems } from "./vendor-answer.js";
 import {
   invalidResponseError,
   isRejected,
@@ -11,6 +12,8 @@ import {
 } from "./vendor-request.js";
 
 const SEARCH_URL = "https://api.socialdata.tools/twitter/search";
+const USER_URL = "https://api.socialdata.tools/twitter/user";
+const COST_MICROS_PER_ACCOUNT = 200;
 const COST_MICROS_PER_TWEET = 200;
 const MAX_TWEETS_PER_PAGE = 50;
 const TIMEOUT_MS = time.THIRTY_SECONDS;
@@ -19,6 +22,29 @@ const TweetCountSchema = z
   .object({ tweets: z.array(z.unknown()) })
   .transform(({ tweets }) => tweets.length);
 
+const XAccountSchema = z
+  .object({
+    description: OptionalTextSchema,
+    name: OptionalTextSchema,
+    profile_image_url_https: XPictureSchema,
+    protected: z.boolean().catch(true),
+    screen_name: z.string(),
+    url: OptionalTextSchema,
+  })
+  .transform(
+    ({
+      description,
+      name,
+      profile_image_url_https: avatarUrl,
+      protected: isProtected,
+      screen_name: handle,
+      url,
+    }) => ({ avatarUrl, bio: description, handle, isProtected, name, website: url }),
+  );
+
+export type XAccount = z.infer<typeof XAccountSchema>;
+
+const accountRead = { provider: "socialdata", operation: "twitter.user" } as const;
 export const tweetSearch = { provider: "socialdata", operation: "twitter.search" } as const;
 
 export interface TweetSearchRequest<T> {
@@ -86,4 +112,43 @@ export async function searchTweets<T>(
   }
 
   return { nextCursor: page.data.next_cursor, tweets: page.data.tweets };
+}
+
+export async function readXAccount(
+  handle: string,
+  timeoutMs: number,
+  recordUsage: RecordUsage,
+): Promise<XAccount | null> {
+  const answer = await sendVendorRequest({
+    ...accountRead,
+    apiKey: env.SOCIALDATA_API_KEY,
+    method: "GET",
+    url: `${USER_URL}/${encodeURIComponent(handle)}`,
+    maxCostMicros: COST_MICROS_PER_ACCOUNT,
+    timeoutMs,
+  });
+  const status = reportedStatus(answer) ?? answer.status;
+  const isMissing = status === httpStatus.NOT_FOUND;
+
+  if (status < httpStatus.BAD_REQUEST || isMissing) {
+    await recordUsage({ ...accountRead, units: 1, costMicros: COST_MICROS_PER_ACCOUNT });
+  }
+
+  if (isMissing) {
+    return null;
+  }
+
+  if (status >= httpStatus.BAD_REQUEST) {
+    const isFree = isRejected(status);
+    const code = status === httpStatus.PAYMENT_REQUIRED ? "insufficient_balance" : undefined;
+    throw statusError(accountRead, { ...answer, status }, { code, isCostUnknown: !isFree, isFree });
+  }
+
+  const account = XAccountSchema.safeParse(answer.body);
+
+  if (!account.success) {
+    throw invalidResponseError(accountRead, answer, account.error, false);
+  }
+
+  return account.data;
 }

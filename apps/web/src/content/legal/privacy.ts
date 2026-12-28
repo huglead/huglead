@@ -13,7 +13,7 @@ const stageTexts = {
     billing: "- **Billing:** your billing address and transaction ids. Paddle holds your card.\n",
     freeUse:
       "- **What limits free use:** what you can do before you pay is limited, so that nobody can use it without end. For that we keep a one-way fingerprint of your email address for up to a year, also after your account is deleted. We also keep the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 26, 2026",
+    lastUpdated: "December 28, 2026",
     processor: "- **Paddle:** payments.\n",
     purpose: "take payments, ",
   },
@@ -58,6 +58,8 @@ Huglead collects public posts, public profile details and job openings from Redd
 - the post itself, or a public comment, reaction, reply, mention or follow, also when it was on an account of the customer whose search found you;
 - your work contact details, where found.
 
+We also look at an account elsewhere with the same username, a website you link in a public profile or call your own in a post, and the website of that account. For a Reddit account, a language model reads your posts and profile text first, and later the profile text of the account we found. We stop and keep nothing from this search if you may be under 18, hide who you are or don't want to be contacted, if your website says that you are under 18, or if it isn't clear that a website or product is yours. We keep that account only when your website links to it, or when it names your website or product. We keep the contact details shown on the account and on these websites.
+
 ### Why
 
 To help a customer decide whether to contact you. The legal basis is legitimate interest.
@@ -87,7 +89,7 @@ These companies process data to run Huglead:
 ${processor}- **Resend:** email.
 - **Google:** sign-in, when you choose it.
 - **PostHog**, in the EU: analytics and error reports.
-- **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources.
+- **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources. To find work email addresses, treg asks further data providers.
 
 ## Cookies
 

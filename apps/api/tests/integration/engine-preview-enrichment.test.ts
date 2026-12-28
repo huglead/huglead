@@ -3,6 +3,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import { contactTargetOf } from "../../src/engine/enrichment/contact-clues.js";
 import { personKey, profileHash, removePerson } from "../../src/engine/person.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { env } from "../../src/env.js";
@@ -10,6 +11,7 @@ import { sentJobs, env as workerEnv } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { newLead } from "../helpers/people.js";
 import {
   PEOPLE_ENRICH_URL as ENRICH_URL,
   LINKEDIN_URL,
@@ -282,8 +284,32 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
     await enrichLead(lead.id);
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
-      person: { email: null, role: null, contactMatched: false },
+      person: { email: null, role: null },
     });
+  });
+
+  it("leaves the search for contact details open, also where an old one found nothing", async () => {
+    await repositories.person.upsert(LINKEDIN_URL, {
+      ...NOBODY,
+      contactCheckedAt: new Date(Date.now() - NINETY_DAYS),
+      contactClues: "an-old-search",
+      contactMatched: false,
+      enrichedAt: null,
+    });
+    const requests = answerLookup({ status: "not_found", score: null, person: null });
+    const leads = [
+      await seedLead({ authorProfileUrl: LINKEDIN_URL }),
+      await seedLead({ authorName: ROBIN.name, authorProfileUrl: X_URL }),
+    ];
+
+    for (const { id } of leads) {
+      await enrichLead(id);
+      const { person } = await storedLead(id);
+      expect(person).toMatchObject({ contactClues: null, contactMatched: null });
+      expect(person?.contactCheckedAt?.getTime()).toBeGreaterThan(Date.now() - time.ONE_MINUTE);
+    }
+
+    expect(requests).toHaveLength(2);
   });
 
   it.each([
@@ -332,6 +358,41 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
 
       expect(requests).toEqual([]);
       await expect(storedLead(lead.id)).resolves.toMatchObject({ person: ROBIN });
+    },
+  );
+
+  it.each([
+    { answer: "their details", details: ROBIN, match: candidate(95) },
+    {
+      answer: "nobody",
+      details: NOBODY,
+      match: { status: "not_found", score: null, person: null },
+    },
+  ])(
+    "asks once about someone of whom only the email was searched, gets $answer and keeps that search",
+    async ({ details, match }) => {
+      const asked = newLead({ person: null, personKey: LINKEDIN_URL, topSignal: null });
+      const emailSearch = {
+        contactCheckedAt: new Date(Date.now() - time.ONE_DAY),
+        contactClues: contactTargetOf(asked, undefined)?.hash ?? null,
+        contactMatched: false,
+      };
+      await repositories.person.upsert(LINKEDIN_URL, {
+        ...NOBODY,
+        ...emailSearch,
+        enrichedAt: null,
+      });
+      const requests = answerLookup(match);
+      const first = await seedLead({ authorProfileUrl: LINKEDIN_URL });
+      const second = await seedLeadOfAnotherProduct({ authorProfileUrl: LINKEDIN_URL });
+
+      await enrichLead(first.id);
+      await enrichLead(second.id);
+
+      expect(requests).toHaveLength(1);
+      await expect(storedLead(second.id)).resolves.toMatchObject({
+        person: { ...details, ...emailSearch },
+      });
     },
   );
 
@@ -437,6 +498,25 @@ describe("looking up the person behind a lead of a preview on D1 (integration)",
 
     await expect(storedLead(lead.id)).resolves.toMatchObject({
       person: { ...SEARCHED, enrichedAt: expect.any(Date) },
+    });
+  });
+
+  it("keeps an email that a contact search stores while the answer without one is saved", async () => {
+    await repositories.person.upsert(LINKEDIN_URL, { ...NOBODY, enrichedAt: null });
+    const organization = { name: ROBIN.company, domain: "orbit.example" };
+    answerLookup(
+      candidate(95, { ...FOUND, current_role: { title: ROBIN.role, organization }, email: null }),
+    );
+    const lead = await seedLead({ authorProfileUrl: LINKEDIN_URL });
+    vi.spyOn(repositories.company, "findOrCreate").mockImplementationOnce(async (company) => {
+      await prisma.person.updateMany({ data: { email: ROBIN.email } });
+      return repositories.company.findOrCreate(company);
+    });
+
+    await enrichLead(lead.id);
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      person: { email: ROBIN.email, role: ROBIN.role },
     });
   });
 

@@ -34,6 +34,7 @@ type WriterReply = () => Promise<Response> | Response;
 export function writes(
   messages: readonly WrittenMessage[],
   choice: WriterChoice = {},
+  hasPrice = true,
 ): WriterReply {
   const answer = {
     messages: messages.map((message) => ({
@@ -47,7 +48,7 @@ export function writes(
     ...choice,
   };
 
-  return () => completion(answer, { total_tokens: 900, cost: 0.02 });
+  return () => completion(answer, hasPrice ? { total_tokens: 900, cost: 0.02 } : undefined);
 }
 
 export function fails(status: number, headers: Record<string, string> = {}): WriterReply {
