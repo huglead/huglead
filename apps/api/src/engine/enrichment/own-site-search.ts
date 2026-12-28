@@ -5,6 +5,7 @@ import { statedEmployer } from "../grading/headline-jobs.js";
 import { hasUsableKey, reportMissingKey } from "../missing-key.js";
 import { personNameOf } from "../person-name.js";
 import { deleteIfRemoved, profileHash, removedProfilesOf, removePerson } from "../person.js";
+import { copyPhoto } from "../pictures.js";
 import { readXAccount, type XAccount } from "../vendors/socialdata.js";
 import { resolvedBio, shortLinkResolver, siteInBio } from "./bio.js";
 import { knownCompanyOf } from "./company.js";
@@ -61,6 +62,8 @@ const NOTHING_ON_SITE: SiteFindings = {
   siteUrl: null,
 };
 
+const { photoTimeoutMs, steps } = engineConstants.contactSearch;
+
 export function handleOf(profileUrl: string): string {
   return profileUrl.slice(profileUrl.lastIndexOf("/") + 1);
 }
@@ -88,7 +91,7 @@ async function readAccount(
     return { account: null, reached: "bio" };
   }
 
-  const { timeoutMs } = engineConstants.contactSearch.steps.account;
+  const { timeoutMs } = steps.account;
   const mark = markStep(lead, target.hash, "account");
   const asked = await askOnce(lead, "account", mark, async (recordUsage) =>
     readableAnswer(async () => readXAccount(handle, timeoutMs, recordUsage), {
@@ -97,7 +100,12 @@ async function readAccount(
     }),
   );
 
-  return asked === null ? null : { account: asked.answer, reached: "site" };
+  if (asked === null) {
+    return null;
+  }
+
+  const isTheirs = asked.answer?.handle.toLowerCase() === handle;
+  return { account: isTheirs ? asked.answer : null, reached: "site" };
 }
 
 async function describedOwnerOf(
@@ -181,6 +189,12 @@ async function storeName(person: Person | null, name: string | null): Promise<vo
   }
 }
 
+async function storePhoto(person: Person | null, account: XAccount | null): Promise<void> {
+  if (person?.avatarUrl === null) {
+    await copyPhoto(person, [account?.avatarUrl], photoTimeoutMs);
+  }
+}
+
 async function storeProof(person: Person, { email, linkedinUrl }: SiteFindings): Promise<Person> {
   const facts = { email: person.email ?? email, linkedinUrl: linkedinUrl ?? person.linkedinUrl };
   await repositories.person.update(person.id, facts);
@@ -231,6 +245,7 @@ export async function searchOwnSite(
   const known =
     stored.person === null ? null : await repositories.person.findById(stored.person.id);
   await storeName(known, name);
+  await storePhoto(known, account);
 
   if (email === null && linkedinUrl === null) {
     return reached;

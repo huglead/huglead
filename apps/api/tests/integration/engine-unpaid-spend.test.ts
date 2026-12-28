@@ -349,7 +349,7 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     await expect(calls.treg()).rejects.toMatchObject({ retryable: true });
   });
 
-  it("records a paid model answer that does not say its cost as free, as before", async () => {
+  it("records a paid model answer that does not say its cost at the most it can cost", async () => {
     const { productId } = await openPreview();
     answerAll(() => Response.json({ ...completion, usage: { total_tokens: 700 } }));
 
@@ -365,8 +365,10 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
       usageRecorder({ productId }),
     );
 
+    const promptTokens = 1000 + ((await requests[0]?.text())?.length ?? 0);
+    const costMicros = Math.ceil(promptTokens * 0.3 + 10 * 1.2);
     await expect(costRows(productId)).resolves.toEqual([
-      { costMicros: 0, operation: "grade", units: 700 },
+      { costMicros, operation: "grade", units: 700 },
     ]);
   });
 
