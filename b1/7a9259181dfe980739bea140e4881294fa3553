@@ -1,0 +1,69 @@
+apps/api/.env.example
+  s_c8ce0f90135e56::t_2121ac9b1c25cf 41-42
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_6052135c9890af 49-50
+apps/api/src/engine/enrichment/contact-change.ts
+  s_c8ce0f90135e56::t_50e8dead2cce4a 7,55-58,72-83,106
+apps/api/src/engine/enrichment/contact-clues.ts
+  s_c8ce0f90135e56::t_b66b040724b951 48,214-218
+apps/api/src/engine/enrichment/contact-search.ts
+  s_c8ce0f90135e56::t_189eeb55740179 32,37-45,47,49,64,258-261,288,327,329-331,340,365,380-392,394-395,397-401,403-404,407-411,414-415,417,420-428,430-433,440-441
+apps/api/src/engine/enrichment/contact-state.ts
+  s_c8ce0f90135e56::t_e77c6e0f5d36ed 5,8,11,41-48,75-79,92,99,114-123,199
+apps/api/src/engine/enrichment/current-job.ts
+  s_c8ce0f90135e56::t_baa23b39095975 26-27,30-57,59,92
+apps/api/src/engine/enrichment/email-finder.ts
+  s_c8ce0f90135e56::t_a7081f8f4331b2 6,9,38-39,42-44,46-48,50,52-56,58,61-63
+apps/api/src/engine/enrichment/find-employee.ts
+  s_c8ce0f90135e56::t_76e2335a7930a4 5,8-9,13,19-24,27,30-31,34-38,41-42,44,59-68,70,74
+apps/api/src/engine/enrichment/lead-person.ts
+  s_c8ce0f90135e56::t_556ceae985d4a6 76,80-83,87
+apps/api/src/engine/enrichment/people-at-company.ts
+  s_c8ce0f90135e56::t_7728a0b3f52ed6 1-102
+apps/api/src/engine/enrichment/treg-finder.ts
+  s_c8ce0f90135e56::t_b30ffa84812511 1-45
+apps/api/src/engine/jobs/lead-contact.job.ts
+  s_c8ce0f90135e56::t_4d953e1e422c60 10,91-93,95,104-107,109,112-115,135,139-140,145,153
+apps/api/src/engine/monthly-cap.ts
+  s_c8ce0f90135e56::t_85677357f01b13 11
+apps/api/tests/helpers/lead-contacts.ts
+  s_c8ce0f90135e56::t_4bf4cb8110e23f 6-12,69-94
+apps/api/tests/helpers/person-lookups.ts
+  s_c8ce0f90135e56::t_d78f75cfb68735 16
+apps/api/tests/integration/engine-draft-lead.test.ts
+  s_c8ce0f90135e56::t_33a6d8a271cb32 86
+apps/api/tests/integration/engine-enrichment.test.ts
+  s_c8ce0f90135e56::t_03edcedcf23a65 511-512,551-563
+apps/api/tests/integration/lead-contact-changes.test.ts
+  s_c8ce0f90135e56::t_1e501f4999c232 17,21-22,36,68,70,101-102,199-206,236-237,316,329,337,346,355,369,371-372,374-376,378-381,384,393-394,397
+apps/api/tests/integration/lead-contact-search.test.ts
+  s_c8ce0f90135e56::t_55f4fd5677e5e2 11,17-18,20-21,32,36,78,83,118-119,124-130,223,1194,1197,1202,1243-1253,1255,1261-1272,1274-1292,1294-1341,1343-1360,1362-1368,1371-1417,1419-1434,1440-1441,1443,1445-1455,1461-1463,1465-1469,1471-1472,1477-1495,1499-1500,1503,1521,1527-1530,1549,1552,1554,1561,1568,1570-1573,1575-1579,1582-1826,1829-1837,1839,1841-1842,1844-1845,1847-1871,1941-1975,1977,1984
+apps/api/tests/unit/engine/constants.test.ts
+  s_c8ce0f90135e56::t_08a4de4fc43466 20,23-24,27-28,31
+apps/api/tests/unit/engine/enrichment/current-job.test.ts
+  s_c8ce0f90135e56::t_54cbe78ba28843 7,90-91,115-156
+apps/api/tests/unit/engine/enrichment/find-employee.test.ts
+  s_c8ce0f90135e56::t_7372b80741ca2e 2,13,22,27,29-32,35-42
+packages/db/src/repositories/lead.repository.ts
+  s_c8ce0f90135e56::t_6e641021ef4ae0 284-289,861-862
+packages/db/tests/repositories/lead.repository.test.ts
+  s_c8ce0f90135e56::t_1adaec9e1bc73c 599-607
+packages/storage-values/src/engine.ts
+  s_c8ce0f90135e56::t_565c0f10fea3a5 193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b17a9259181dfe980739bea140e4881294fa3553",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
