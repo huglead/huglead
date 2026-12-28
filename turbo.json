@@ -79,6 +79,10 @@
     "type-check": {
       "dependsOn": ["^build", "db:generate"]
     },
+    "@huglead/demo-video#type-check": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/src/**"]
+    },
     "@huglead/emails#type-check": {
       "dependsOn": ["build"]
     }

@@ -9,6 +9,19 @@ locals {
   }
 
   queues = ["jobs", "jobs-dlq"]
+
+  demo_files = {
+    "demo-desktop-poster.a73fbd8c.jpg"  = "image/jpeg"
+    "demo-desktop-poster.eac895f9.avif" = "image/avif"
+    "demo-desktop-still.60c89705.jpg"   = "image/jpeg"
+    "demo-desktop-still.88c477ff.avif"  = "image/avif"
+    "demo-desktop.c5c9d135.mp4"         = "video/mp4"
+    "demo-phone-poster.832c2329.avif"   = "image/avif"
+    "demo-phone-poster.bc4b923c.jpg"    = "image/jpeg"
+    "demo-phone-still.18ff6230.jpg"     = "image/jpeg"
+    "demo-phone-still.f175c7d0.avif"    = "image/avif"
+    "demo-phone.877a4924.mp4"           = "video/mp4"
+  }
 }
 
 module "static_assets" {
@@ -23,7 +36,7 @@ module "static_assets" {
   environment           = "dev"
   cdn_hostname          = var.cdn_hostname
   cors_allowed_origins  = local.cors_allowed_origins
-  assets = {
+  assets = merge({
     "email/logo.png" = {
       source_path  = "${path.module}/../../assets/email/logo.png"
       content_type = "image/png"
@@ -32,7 +45,12 @@ module "static_assets" {
       source_path  = "${path.module}/../../assets/images/og.jpg"
       content_type = "image/jpeg"
     }
-  }
+    }, {
+    for name, content_type in local.demo_files : "demo/${name}" => {
+      source_path  = "${path.module}/../../assets/demo/${name}"
+      content_type = content_type
+    }
+  })
 }
 
 module "turnstile" {

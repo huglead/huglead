@@ -1,0 +1,43 @@
+@import "../../../apps/web/src/app/globals.css";
+@source "../../../apps/web/src/**/*.{ts,tsx}";
+@source "./**/*.{ts,tsx}";
+
+@layer base {
+  html,
+  body {
+    background: none;
+    overflow: clip;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.animate-swap-out,
+[data-demo-score]:not([role]) {
+  display: none !important;
+}
+
+[data-demo-score][role] {
+  visibility: hidden !important;
+}
+
+[data-demo-drawer] [role="presentation"] {
+  background-color: color-mix(
+    in srgb,
+    var(--color-backdrop) calc(var(--demo-enter) * 100%),
+    transparent
+  );
+}
+
+[data-demo-drawer="bare"] [role="presentation"] {
+  background-color: transparent;
+}
+
+[data-demo-drawer] [role="dialog"] {
+  transform: translateX(calc((1 - var(--demo-enter)) * (100% + 1rem)));
+}
