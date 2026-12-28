@@ -21,6 +21,7 @@ const {
   mockReplaceDeadSearches,
   mockReplaceRejectedSearches,
   mockRestartClocks,
+  mockResumeStoppedSearches,
   mockSendLeadsWithoutFacts,
   mockSendStuckLeads,
   mockOrganizationPlanBillingService,
@@ -40,6 +41,7 @@ const {
   mockReplaceDeadSearches: vi.fn(async () => undefined),
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
+  mockResumeStoppedSearches: vi.fn(async () => undefined),
   mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
   mockSendStuckLeads: vi.fn(async () => undefined),
   mockOrganizationPlanBillingService: { applyDuePendingChanges: vi.fn(async () => undefined) },
@@ -70,6 +72,9 @@ vi.mock("../../src/engine/replace-searches.js", () => ({
   replaceDeadSearches: mockReplaceDeadSearches,
   replaceRejectedSearches: mockReplaceRejectedSearches,
   restartClocks: mockRestartClocks,
+}));
+vi.mock("../../src/engine/resume-searches.js", () => ({
+  resumeStoppedSearches: mockResumeStoppedSearches,
 }));
 vi.mock("../../src/engine/signals.js", () => ({ releaseOverdueGrades: mockReleaseOverdueGrades }));
 vi.mock("../../src/engine/stuck-leads.js", () => ({ sendStuckLeads: mockSendStuckLeads }));
@@ -111,7 +116,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, refreshes lead names and sends leads without facts or stuck ones again every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, refreshes lead names and sends leads without facts or stuck ones again every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -119,6 +124,7 @@ describe("runCron", () => {
     expect(mockReplaceDeadSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockReplaceRejectedSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishPaidOnboardings).toHaveBeenCalledExactlyOnceWith();
+    expect(mockResumeStoppedSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockRefreshStaleLeadKeys).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendLeadsWithoutFacts).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();

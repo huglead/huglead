@@ -1,4 +1,4 @@
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 
@@ -43,7 +43,11 @@ function canOpenAfterOnboarding(viewer: OrganizationViewer): boolean {
 }
 
 function canOpenBilling(viewer: OrganizationViewer): boolean {
-  return canOpenAfterOnboarding(viewer) && canManageOrganization(viewer.viewerRole);
+  return (
+    launchStage === "paid" &&
+    canOpenAfterOnboarding(viewer) &&
+    canManageOrganization(viewer.viewerRole)
+  );
 }
 
 const pageGroups: ReadonlyArray<OrganizationPageGroup> = [

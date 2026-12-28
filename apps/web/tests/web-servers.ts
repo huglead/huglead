@@ -15,19 +15,25 @@ type WebServers = NonNullable<PlaywrightTestConfig["webServer"]>;
 export const e2eCdnUrl = "https://dev.cdn.huglead.com";
 
 const apiVars: Readonly<Record<string, string>> = {
+  APIFY_TOKEN: "",
   APP_URL: webOrigin,
   BASE_URL: apiBaseUrl,
   BETTER_AUTH_URL: apiBaseUrl,
   CDN_URL: e2eCdnUrl,
+  CONTEXT_DEV_API_KEY: "",
   COOKIE_DOMAIN: "localhost",
   CORS_ORIGIN: webOrigin,
   E2E: "true",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
+  LICENSE_KEY: "",
   MCP_BASE_URL: "",
+  OPENROUTER_API_KEY: "",
   PADDLE_API_KEY: "",
   PADDLE_WEBHOOK_SECRET: "",
   RESEND_API_KEY: "re_e2e_test_key",
+  SOCIALDATA_API_KEY: "",
+  TREG_TOKEN: "",
 };
 
 function varFlags(vars: Readonly<Record<string, string>>): string[] {

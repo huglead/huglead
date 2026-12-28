@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, ClipboardDocumentIcon } from "@heroicons/react/24/outline";
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, MenuItem, MenuPanel, Text } from "@huglead/ui";
 import { useEffect, useId, useState } from "react";
 import { MENU_ASSISTANTS } from "../../content/connect-assistants";
@@ -13,6 +13,10 @@ import { AssistantLogo, AssistantLogoStack } from "../AssistantLogo";
 import { LoadingRing } from "../LoadingRing";
 
 const LABEL = "Let your AI agent do it";
+const HELP =
+  launchStage === "beta"
+    ? "Connect your app, then paste the prompt."
+    : "Connect your app, then paste the prompt. You pay here at the end.";
 
 interface OnboardingAgentMenuProps {
   organizationId: string | null;
@@ -137,7 +141,7 @@ export function OnboardingAgentMenu({ organizationId, start }: Readonly<Onboardi
         </div>
 
         <Text className="px-2.5 pt-2 pb-1.5 text-dense/4.5 text-pretty text-fg-muted" id={helpId}>
-          Connect your app, then paste the prompt. You pay here at the end.
+          {HELP}
         </Text>
 
         {isCreated ? (

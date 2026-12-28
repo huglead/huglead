@@ -1,6 +1,6 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import { Link, Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -11,6 +11,17 @@ import { useActiveOrganization } from "../../providers/ActiveOrganizationProvide
 import { AppPage } from "../shell/AppPage";
 import { AccessLockedNotice } from "./AccessLockedNotice";
 import { LeaveOrganizationButton } from "./members/LeaveOrganizationButton";
+
+const closedOrganization =
+  launchStage === "beta"
+    ? {
+        heading: "Not set up yet",
+        reason: "The owner hasn't finished setting up this organization.",
+      }
+    : {
+        heading: "Access restricted",
+        reason: "The subscription isn't active. Please contact the owner.",
+      };
 
 interface RestrictedOrganizationAccessGuardProps {
   children: ReactNode;
@@ -39,10 +50,7 @@ export function RestrictedOrganizationAccessMessage() {
 
   return (
     <AppPage capped={isCappedPage(pathname)} title={name}>
-      <OrganizationAccessLockedMessage
-        heading="Access restricted"
-        reason="The subscription isn't active. Please contact the owner."
-      />
+      <OrganizationAccessLockedMessage {...closedOrganization} />
     </AppPage>
   );
 }

@@ -29,8 +29,16 @@ import {
 } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
+vi.mock("@huglead/shared/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/shared/constants")>()),
+  launchStage: "paid",
+}));
+
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 const { listeners } = vi.hoisted(() => ({ listeners: new Set<() => void>() }));

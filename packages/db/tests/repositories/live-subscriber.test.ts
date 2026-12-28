@@ -1,7 +1,9 @@
-import { OrganizationPlanStatusSchema, ProductStatusSchema } from "@huglead/storage-values";
-import { describe, expect, it } from "vitest";
-import { SignalGradeRepository } from "../../src/repositories/signal-grade.repository.js";
-import { SignalQueryRepository } from "../../src/repositories/signal-query.repository.js";
+import {
+  type LaunchStage,
+  OrganizationPlanStatusSchema,
+  ProductStatusSchema,
+} from "@huglead/storage-values";
+import { describe, expect, it, vi } from "vitest";
 import {
   seedOrganization,
   seedProduct,
@@ -23,82 +25,147 @@ const PREVIEWS = {
 } as const;
 const PREVIEW_STATES = ["none", "ended", "open"] as const;
 
-const states = [false, true].flatMap((dropped) =>
-  ProductStatusSchema.options.flatMap((product) =>
-    [false, true].flatMap((deleted) =>
-      [null, ...OrganizationPlanStatusSchema.options].flatMap((subscription) =>
-        (subscription === null ? PREVIEW_STATES : (["open"] as const)).map((preview) => ({
+const accessStates = [null, ...OrganizationPlanStatusSchema.options].flatMap((subscription) =>
+  (subscription === null ? PREVIEW_STATES : (["open"] as const)).map((preview) => ({
+    preview,
+    subscription,
+  })),
+);
+
+const states = [
+  ...[false, true].flatMap((dropped) =>
+    ProductStatusSchema.options.flatMap((product) =>
+      [false, true].flatMap((deleted) =>
+        accessStates.map((access) => ({
           dropped,
           product,
           deleted,
-          subscription,
-          preview,
+          startedBeta: false,
+          limited: false,
+          ...access,
         })),
       ),
     ),
   ),
-);
+  ...[false, true].flatMap((deleted) =>
+    accessStates.map((access) => ({
+      dropped: false,
+      product: "ready" as const,
+      deleted,
+      startedBeta: true,
+      limited: false,
+      ...access,
+    })),
+  ),
+  ...[false, true].flatMap((startedBeta) =>
+    accessStates.map((access) => ({
+      dropped: false,
+      product: "ready" as const,
+      deleted: false,
+      startedBeta,
+      limited: true,
+      ...access,
+    })),
+  ),
+];
 
-function isLive(state: (typeof states)[number]): boolean {
-  const { deleted, dropped, preview, product, subscription } = state;
-  const hasAccess = subscription === null ? preview === "open" : PAYING.includes(subscription);
+type State = (typeof states)[number];
 
-  return !dropped && product !== "paused" && !deleted && hasAccess;
+function hasAccess({ preview, startedBeta, subscription }: State, stage: LaunchStage): boolean {
+  const isPaying = subscription !== null && PAYING.includes(subscription);
+
+  return stage === "beta"
+    ? startedBeta || isPaying || preview === "open"
+    : isPaying || (subscription === null && preview === "open");
+}
+
+function isLive(state: State, stage: LaunchStage): boolean {
+  const { deleted, dropped, limited, product } = state;
+  const isStopped = stage === "beta" && limited;
+
+  return !dropped && product !== "paused" && !deleted && !isStopped && hasAccess(state, stage);
+}
+
+async function repositoriesAt(launchStage: LaunchStage) {
+  vi.resetModules();
+  vi.doMock("@huglead/storage-values", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@huglead/storage-values")>()),
+    launchStage,
+  }));
+  const { SignalGradeRepository } =
+    await import("../../src/repositories/signal-grade.repository.js");
+  const { SignalQueryRepository } =
+    await import("../../src/repositories/signal-query.repository.js");
+
+  return {
+    grades: new SignalGradeRepository(d1.client),
+    queries: new SignalQueryRepository(d1.client),
+  };
+}
+
+async function seedState(state: State, index: number): Promise<void> {
+  const id = String(index);
+  await seedOrganization(d1.client, id, {
+    betaStartedAt: state.startedBeta ? NOW : null,
+    deletedAt: state.deleted ? NOW : null,
+    leadLimitReachedAt: state.limited ? NOW : null,
+  });
+  await seedProduct(d1.client, id, id, {
+    previewEndsAt: PREVIEWS[state.preview],
+    status: state.product,
+  });
+  await seedQuery(d1.client, id);
+
+  if (state.subscription !== null) {
+    await seedSubscription(d1.client, id, { status: state.subscription });
+  }
+
+  for (const queryId of [id, "shared"]) {
+    await d1.client.productQuery.create({
+      data: {
+        organizationId: id,
+        productId: id,
+        queryId,
+        droppedAt: state.dropped ? NOW : null,
+      },
+    });
+  }
 }
 
 describe("a live subscriber on D1", () => {
   it(
-    "is the same for keeping a search active and for grading what it finds, in every state",
+    "is the same for keeping a search active and for grading what it finds, in every state and stage",
     async () => {
-      const live = states.flatMap((state, index) => (isLive(state) ? [String(index)] : []));
       await seedQuery(d1.client, "shared");
       await seedSignal(d1.client, "s_1", { postedAt: NOW });
       await d1.client.querySignal.create({ data: { queryId: "shared", signalId: "s_1" } });
-
-      const seedState = async (state: (typeof states)[number], index: number) => {
-        const id = String(index);
-        await seedOrganization(d1.client, id, { deletedAt: state.deleted ? NOW : null });
-        await seedProduct(d1.client, id, id, {
-          previewEndsAt: PREVIEWS[state.preview],
-          status: state.product,
-        });
-        await seedQuery(d1.client, id);
-
-        if (state.subscription !== null) {
-          await seedSubscription(d1.client, id, { status: state.subscription });
-        }
-
-        for (const queryId of [id, "shared"]) {
-          await d1.client.productQuery.create({
-            data: {
-              organizationId: id,
-              productId: id,
-              queryId,
-              droppedAt: state.dropped ? NOW : null,
-            },
-          });
-        }
-      };
       await Promise.all(states.map(seedState));
 
-      await new SignalQueryRepository(d1.client).syncStatuses({
-        now: NOW,
-        previewEndsAfter: NOW,
-      });
-      await new SignalGradeRepository(d1.client).createPending({
-        now: NOW,
-        postedAfter: NOW,
-        previewEndsAfter: NOW,
-        queryId: "shared",
-      });
+      for (const [stage, count] of [
+        ["paid", 24],
+        ["beta", 26],
+      ] as const) {
+        const live = states.flatMap((state, index) =>
+          isLive(state, stage) ? [String(index)] : [],
+        );
+        const { grades, queries } = await repositoriesAt(stage);
+        await d1.client.signalGrade.deleteMany();
+        await queries.syncStatuses({ now: NOW, previewEndsAfter: NOW });
+        await grades.createPending({
+          now: NOW,
+          postedAfter: NOW,
+          previewEndsAfter: NOW,
+          queryId: "shared",
+        });
 
-      const active = await d1.client.signalQuery.findMany({
-        where: { status: "active", id: { not: "shared" } },
-      });
-      const graded = await d1.client.signalGrade.findMany();
-      expect(live).toHaveLength(12);
-      expect(active.map(({ id }) => id).toSorted()).toEqual(live.toSorted());
-      expect(graded.map(({ productId }) => productId).toSorted()).toEqual(live.toSorted());
+        const active = await d1.client.signalQuery.findMany({
+          where: { status: "active", id: { not: "shared" } },
+        });
+        const graded = await d1.client.signalGrade.findMany();
+        expect(live, stage).toHaveLength(count);
+        expect(active.map(({ id }) => id).toSorted(), stage).toEqual(live.toSorted());
+        expect(graded.map(({ productId }) => productId).toSorted(), stage).toEqual(live.toSorted());
+      }
     },
     TEST_TIMEOUT_MS,
   );

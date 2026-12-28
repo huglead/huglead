@@ -52,6 +52,7 @@ const schema = z
       .enum(["true", "false"])
       .default("false")
       .transform((it) => it === "true"),
+    LICENSE_KEY: optionalTrimmedString(),
     MCP_BASE_URL: optionalTrimmedUrl(),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
     OPENROUTER_API_KEY: optionalTrimmedString(),

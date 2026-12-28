@@ -1,4 +1,6 @@
 export const storageKeys = {
+  betaEndClosed: "huglead_beta_end_closed_v1",
+  betaWelcomeClosed: "huglead_beta_welcome_closed_v1",
   changelogDismissed: "huglead_changelog_dismissed_v1",
   forgotPasswordEmail: "huglead_forgot_password_email",
   posthogConsent: "huglead_posthog_consent",

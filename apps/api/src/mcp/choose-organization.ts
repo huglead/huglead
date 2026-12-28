@@ -1,5 +1,6 @@
 import { type OrganizationWithViewerAccess, type Product, repositories } from "@huglead/db";
 import * as z from "zod";
+import { planNames } from "../constants/plan-names.constant.js";
 import { type Tool, ToolError, type ToolResult } from "../engine/tools/define-tool.js";
 import { organizationPlanService } from "../services/index.js";
 import { isOrganizationOwner, resolveViewerRole } from "../services/organization.service.js";
@@ -17,8 +18,7 @@ const NamedLeadsSchema = z.object({ outcomes: z.array(NamedLeadSchema).min(1) })
 const ASK_THE_FOUNDER = "Ask the founder when it is not clear which one that is.";
 const ANOTHER_ACCOUNT =
   "If the founder expects another one, they signed in here with a different Huglead account than on the website.";
-const NOBODY_THERE =
-  "When nobody is there to ask, make this call for each organization whose plan is active.";
+const NOBODY_THERE = `When nobody is there to ask, make this call for each organization whose plan is ${planNames.withAccess}.`;
 
 function hasPlan(organization: OrganizationWithViewerAccess): boolean {
   return organizationPlanService.resolveAccessState(organization) === "normal";
@@ -74,7 +74,7 @@ function describeOrganization(
   return {
     organization: organization.slug,
     name: organization.name,
-    plan: hasPlan(organization) ? "active" : "none",
+    plan: hasPlan(organization) ? planNames.withAccess : planNames.withoutAccess,
     product:
       product === undefined
         ? null

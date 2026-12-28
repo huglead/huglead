@@ -79,7 +79,14 @@ export const ProductAnalysisSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started"), product: ProductSchema }),
   z.object({
     status: z.literal("refused"),
-    reason: z.enum(["limit_reached", "not_allowed", "not_found", "not_public", "not_ready"]),
+    reason: z.enum([
+      "lead_limit_reached",
+      "limit_reached",
+      "not_allowed",
+      "not_found",
+      "not_public",
+      "not_ready",
+    ]),
   }),
 ]);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { RpcClient } from "@huglead/rpc";
-import { queryKeys } from "@huglead/shared/constants";
+import { launchStage, queryKeys } from "@huglead/shared/constants";
 import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
@@ -169,7 +169,7 @@ export function useOnboardingStart({
 
       await queryClient.cancelQueries({ queryKey });
 
-      if (isNew) {
+      if (isNew && launchStage === "paid") {
         await Promise.all([
           queryClient.prefetchQuery(organizationPlanQueryOptions(apiClient, organizationId)),
           queryClient.prefetchQuery(organizationBillingQueryOptions(apiClient, organizationId)),

@@ -1,4 +1,4 @@
-import { routes } from "@huglead/shared/constants";
+import { launchStage, routes } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 
 type LandingOrganization = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "slug">;
@@ -11,7 +11,7 @@ export function landingRoute(
     return routes.onboarding;
   }
 
-  return organization.accessState === "restricted"
+  return launchStage === "paid" && organization.accessState === "restricted"
     ? routes.organizationBilling(organization.slug)
     : (returnPath ?? routes.organizationHome(organization.slug));
 }
