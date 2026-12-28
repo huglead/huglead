@@ -71,7 +71,7 @@ const sizeStyles: Record<ButtonIconSize, string> = {
 const quietHover = cn("hover:bg-bg-hover hover:text-fg active:bg-bg-press active:text-fg");
 
 const variantStyles: Record<ButtonIconVariant, string> = {
-  accent: cn("bg-accent text-accent-fg hover:bg-accent-hover active:bg-accent-hover"),
+  accent: cn("bg-accent-fill text-accent-fg hover:bg-accent-hover active:bg-accent-hover"),
   bare: cn("hover:text-fg active:text-fg data-popup-open:text-fg"),
   bordered: cn("inset-ring inset-ring-border-strong", quietHover),
   "danger-hover": cn(
@@ -80,7 +80,7 @@ const variantStyles: Record<ButtonIconVariant, string> = {
   ),
   elevated: cn("bg-bg-control text-fg shadow-control hover:bg-bg-control-hover"),
   marketing: cn(
-    "text-fg hover:bg-white/40 focus-visible:outline-3 focus-visible:outline-offset-0",
+    "text-fg hover:bg-glass/40 focus-visible:outline-3 focus-visible:outline-offset-0",
     "focus-visible:outline-landing-focus",
   ),
   outline: cn(

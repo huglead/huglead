@@ -19,10 +19,10 @@ export function LandingHero() {
 
       <Link
         className={cn(
-          "flex h-9 shrink-0 items-center gap-2 rounded-full bg-white/50 px-4 text-label/5 font-medium",
-          "text-landing-fg-badge inset-ring inset-ring-white/55",
-          "transition-colors duration-200 ease-quick hover:bg-white hover:text-accent hover:no-underline",
-          "focus-visible:bg-white focus-visible:text-accent focus-visible:outline-2",
+          "flex h-9 shrink-0 items-center gap-2 rounded-full bg-glass/50 px-4 text-label/5 font-medium",
+          "text-landing-fg-badge inset-ring inset-ring-glass/55",
+          "transition-colors duration-200 ease-quick hover:bg-glass hover:text-accent hover:no-underline",
+          "focus-visible:bg-glass focus-visible:text-accent focus-visible:outline-2",
           "focus-visible:outline-offset-2 focus-visible:outline-accent",
         )}
         href={CONTEXT_DEV_URL}

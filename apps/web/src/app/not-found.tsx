@@ -26,7 +26,7 @@ export default function NotFound() {
         picture={
           <span
             aria-hidden="true"
-            className="text-[10rem]/[0.86] font-semibold tracking-[-0.07em] text-white/62 select-none md:text-[18.75rem]/[0.86]"
+            className="text-[10rem]/[0.86] font-semibold tracking-[-0.07em] text-glass/62 select-none md:text-[18.75rem]/[0.86]"
           >
             404
           </span>

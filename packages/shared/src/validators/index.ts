@@ -25,6 +25,7 @@ export { FILENAME_MAX_LENGTH, filenameSchema } from "./filename.validator.js";
 export { EditLeadContactBodySchema, leadContactSchemas } from "./lead-contact.validator.js";
 export type { EditLeadContactBody } from "./lead-contact.validator.js";
 export {
+  MessageTemplateSchema,
   PreviewMessageTemplateBodySchema,
   SaveMessageStyleBodySchema,
 } from "./message-style.validator.js";

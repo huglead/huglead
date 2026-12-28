@@ -22,7 +22,7 @@ export function ImageTile({ className, name, src }: Readonly<ImageTileProps>) {
     return (
       <Image
         alt=""
-        className={cn(tileClassName, "bg-bg object-contain")}
+        className={cn(tileClassName, "bg-white object-contain")}
         height={64}
         onError={() => setFailedSrc(src)}
         referrerPolicy="no-referrer"

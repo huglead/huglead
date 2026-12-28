@@ -44,7 +44,7 @@ function OrganizationSwitcherRow({
             "h-9 gap-2 py-0 pointer-coarse:h-11",
             active
               ? cn(
-                  "bg-accent font-medium text-accent-fg hover:bg-accent focus-visible:bg-accent",
+                  "bg-accent-fill font-medium text-accent-fg hover:bg-accent-fill focus-visible:bg-accent-fill",
                   "focus-visible:-outline-offset-4 focus-visible:outline-accent-fg",
                 )
               : null,

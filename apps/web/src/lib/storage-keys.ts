@@ -7,6 +7,7 @@ export const storageKeys = {
   sidebarCollapsed: "huglead_sidebar_collapsed_v1",
   signedIn: "huglead_signed_in_v1",
   staleBuildReloaded: "huglead_chunk_error_reloaded_v1",
+  theme: "huglead_theme_v1",
 } as const;
 
 export type StorageKey = string;

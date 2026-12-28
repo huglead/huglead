@@ -225,6 +225,7 @@ export class OrganizationRepository {
     limits: OwnerLimits,
     tx: OrganizationRepositoryParams = this.prisma,
   ): Promise<Organization | null> {
+    const now = new Date();
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "organization" (
         "id", "name", "slug", "createdByUserId", "leadLimitReachedAt", "createdAt", "updatedAt"
@@ -235,7 +236,7 @@ export class OrganizationRepository {
           SELECT max(account."leadLimitReachedAt") FROM "organization" account
           WHERE account."createdByUserId" = ${userId}
         ),
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        ${now}, ${now}
       WHERE (
         SELECT count(*) FROM "organization_member" membership
         JOIN "organization" existing ON existing."id" = membership."organizationId"

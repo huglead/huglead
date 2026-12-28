@@ -108,7 +108,7 @@ describe("SignalQueryRepository.createIfAbsent on D1", () => {
 
     await expect(queries().createIfAbsent(tooLong)).rejects.toThrow("signal_query.spec");
     await expect(
-      queries().listDue({ now: NOW, sources: [tooLong.source], limit: 10 }),
+      queries().listDue({ now: NOW, sources: [tooLong.source], limit: 10, untouchedSince: NOW }),
     ).resolves.toEqual([]);
   });
 
@@ -148,17 +148,69 @@ describe("SignalQueryRepository scheduling on D1", () => {
     await seedQuery(d1.client, "q_monitor", { nextRunAt: DUE_AT, externalMonitorId: "m_1" });
     await seedQuery(d1.client, "q_x", { nextRunAt: DUE_AT, source: "x" });
 
-    const due = await queries().listDue({ now: NOW, sources: ["reddit", "web"], limit: 10 });
-    const first = await queries().listDue({ now: NOW, sources: ["reddit", "web"], limit: 1 });
+    const wanted = { now: NOW, sources: ["reddit", "web"], untouchedSince: NOW } as const;
+    const due = await queries().listDue({ ...wanted, limit: 10 });
+    const first = await queries().listDue({ ...wanted, limit: 1 });
 
     expect(idsOf(due)).toEqual(["q_oldest", "q_now"]);
     expect(idsOf(first)).toEqual(["q_oldest"]);
   });
 
+  it("leaves a read of people or jobs due until its product has been still for long enough", async () => {
+    const people = {
+      type: "people",
+      event: "job_change",
+      titles: [],
+      industries: [],
+      companySizes: [],
+      locations: [],
+    } as const;
+    const jobs = { type: "jobs", search: "buyer", location: null } as const;
+    const justAfter = new Date(DUE_AT.getTime() + 1);
+    await seedOrganization(d1.client, "t_1");
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_still", "t_1", { updatedAt: DUE_AT });
+    await seedProduct(d1.client, "p_touched", "t_2", { updatedAt: justAfter });
+
+    for (const [productId, organizationId] of [
+      ["p_still", "t_1"],
+      ["p_touched", "t_2"],
+    ] as const) {
+      for (const [name, spec] of [
+        ["people", { ...people, productId }],
+        ["jobs", { ...jobs, productId }],
+        ["phrase", { type: "phrase", phrase: "crm" }],
+      ] as const) {
+        const queryId = `${productId}_${name}`;
+        await seedQuery(d1.client, queryId, { spec });
+        await d1.client.productQuery.create({ data: { organizationId, productId, queryId } });
+      }
+    }
+
+    await seedQuery(d1.client, "gone_people", { spec: { ...people, productId: "p_gone" } });
+
+    const due = await queries().listDue({
+      now: NOW,
+      sources: ["reddit"],
+      limit: 10,
+      untouchedSince: DUE_AT,
+    });
+
+    expect(idsOf(due).toSorted()).toEqual([
+      "gone_people",
+      "p_still_jobs",
+      "p_still_people",
+      "p_still_phrase",
+      "p_touched_phrase",
+    ]);
+  });
+
   it("runs no query when no source is given", async () => {
     d1.resetStatements();
 
-    await expect(queries().listDue({ now: NOW, sources: [], limit: 10 })).resolves.toEqual([]);
+    await expect(
+      queries().listDue({ now: NOW, sources: [], limit: 10, untouchedSince: NOW }),
+    ).resolves.toEqual([]);
     expect(d1.statements).toEqual([]);
   });
 });

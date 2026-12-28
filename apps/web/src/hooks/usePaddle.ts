@@ -33,7 +33,6 @@ interface OpenCheckoutOptions {
   analytics?: CheckoutAnalyticsContext;
   onClosed: () => void;
   onCompleted: () => void;
-  theme: "light" | "dark";
   transactionId: string;
 }
 
@@ -130,7 +129,6 @@ export function usePaddle(): UsePaddleResult {
       analytics,
       onClosed,
       onCompleted,
-      theme,
       transactionId,
     }: OpenCheckoutOptions): OpenCheckoutResult => {
       if (paddleInstance === null || transactionId === "") {
@@ -147,8 +145,9 @@ export function usePaddle(): UsePaddleResult {
             displayMode: "inline",
             frameTarget: PADDLE_CHECKOUT_FRAME_CLASS,
             frameInitialHeight: 450,
-            frameStyle: "width:100%;min-width:312px;background-color:transparent;border:none;",
-            theme,
+            frameStyle:
+              "width:100%;min-width:312px;background-color:#ffffff;color-scheme:light;border:none;",
+            theme: "light",
           },
           transactionId,
         });

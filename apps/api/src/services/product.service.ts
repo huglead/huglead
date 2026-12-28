@@ -102,6 +102,11 @@ function buildChanges(product: Product): ProductUpdate {
   return { status: "building", ...(isRewritten ? { offer: "", icp: "" } : {}) };
 }
 
+function voiceOfTone(product: Product, tone: UpdateProductBody["tone"]): string | undefined {
+  const isKept = tone === product.tone && product.voice !== "";
+  return tone === undefined || isKept ? undefined : toneVoices[tone];
+}
+
 export class ProductService {
   public constructor(private readonly deps: ProductServiceDeps) {}
 
@@ -241,7 +246,7 @@ export class ProductService {
       ...(offer === undefined ? {} : { offer }),
       ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
       description: changes.description,
-      voice: voice ?? (tone === undefined ? undefined : toneVoices[tone]),
+      voice: voice ?? voiceOfTone(product, tone),
       painPoints: changes.painPoints,
       exclusions: changes.exclusions,
       competitors: changes.competitors,

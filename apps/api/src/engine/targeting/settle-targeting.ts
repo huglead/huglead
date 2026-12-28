@@ -71,23 +71,32 @@ export async function queueSetupChanges(product: Product): Promise<string | null
   return queuedAt;
 }
 
-async function sendWork(productId: string, applied: AppliedTargeting): Promise<void> {
-  await enqueueTogether(applied.work.map((body) => ({ body })));
-  await markWorkSent(productId, applied);
+function plansSignals({ work }: AppliedTargeting): boolean {
+  return work.some(
+    (job) =>
+      job.type === "events.plan" || (job.type === "targeting.apply" && job.haveTargetsChanged),
+  );
 }
 
-async function settle({ before, productId, startedAt }: SettleMessage): Promise<void> {
+async function sendWork(productId: string, applied: AppliedTargeting): Promise<boolean> {
+  await enqueueTogether(applied.work.map((body) => ({ body })));
+  await markWorkSent(productId, applied);
+  return plansSignals(applied);
+}
+
+async function settle({ before, productId, startedAt }: SettleMessage): Promise<boolean> {
   await endTargetingSession(productId, startedAt);
   const last = await lastApplied(productId);
+  let isPlanned = false;
 
   if (last !== null && !(await isWorkSent(productId, last))) {
-    await sendWork(productId, last);
+    isPlanned = await sendWork(productId, last);
   }
 
   const product = await repositories.product.findById(productId);
 
   if (product === null || (await targetingSessionStart(productId)) !== null) {
-    return;
+    return isPlanned;
   }
 
   const id = new Date().toISOString();
@@ -104,20 +113,28 @@ async function settle({ before, productId, startedAt }: SettleMessage): Promise<
   if (work.length > 0) {
     const applied = { id, targeting: after, work };
     await rememberApplied(productId, applied);
-    await sendWork(productId, applied);
+    isPlanned = (await sendWork(productId, applied)) || isPlanned;
   }
+
+  return isPlanned;
 }
 
-export async function settleTargeting(message: SettleMessage): Promise<void> {
-  await runClaimed(`engine:settle-targeting:${message.productId}`, message, async () =>
-    settle(message),
-  );
+export async function settleTargeting(message: SettleMessage): Promise<boolean> {
+  let isPlanned = false;
+
+  await runClaimed(`engine:settle-targeting:${message.productId}`, message, async () => {
+    isPlanned = await settle(message);
+  });
+
+  return isPlanned;
 }
 
 export async function settleWaitingChanges(
   productId: string,
   queuedAt: string | null = null,
-): Promise<void> {
+): Promise<boolean> {
+  let isPlanned = false;
+
   await reportFailure(
     "engine_waiting_changes",
     async () => {
@@ -126,11 +143,18 @@ export async function settleWaitingChanges(
 
       if (startedAt !== null && applied !== null) {
         const { targeting: before } = applied;
-        await settleTargeting({ type: "targeting.settle", productId, startedAt, before });
+        isPlanned = await settleTargeting({
+          type: "targeting.settle",
+          productId,
+          startedAt,
+          before,
+        });
       }
     },
     { productId },
   );
+
+  return isPlanned;
 }
 
 export async function findSettledProduct(productId: string): Promise<Product | null> {

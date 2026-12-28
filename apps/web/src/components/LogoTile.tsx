@@ -9,7 +9,7 @@ export function LogoTile({ className }: Readonly<LogoTileProps>) {
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-7 shrink-0 items-center justify-center rounded-[28%] bg-accent",
+        "flex size-7 shrink-0 items-center justify-center rounded-[28%] bg-accent-fill",
         className,
       )}
     >
