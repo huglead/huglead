@@ -1,0 +1,83 @@
+README.md
+  s_c8ce0f90135e56::t_186ac4d5f55bcc 201
+apps/api/.env.example
+  s_c8ce0f90135e56::t_a02ff2bd4975f4 41-42
+apps/api/scripts/remove-person.ts
+  s_c8ce0f90135e56::t_684668bcaeab9b 9-11,76-89,107,126-127,135
+apps/api/src/engine/constants.ts
+  s_c8ce0f90135e56::t_10c2060aff1d99 47-48
+apps/api/src/engine/enrichment/contact-ask.ts
+  s_c8ce0f90135e56::t_7fee5475124782 1-112
+apps/api/src/engine/enrichment/contact-change.ts
+  s_c8ce0f90135e56::t_0d0d82e0ec9e1b 59-62
+apps/api/src/engine/enrichment/contact-clues.ts
+  s_c8ce0f90135e56::t_efa0c118da15cb 40-65,67,86-88,119-134,137,140,150,157-159,214-229,249-253,256,261,263-264,271-272
+apps/api/src/engine/enrichment/contact-request.ts
+  s_c8ce0f90135e56::t_35534fb596ce61 9-12,16-20,45-47,49,60
+apps/api/src/engine/enrichment/contact-search.ts
+  s_c8ce0f90135e56::t_a033b40b9102f8 17,20,24-25,29,33,37,40,42,44-46,93-96,165-167,206,220,241,245,250-366,404,407-408
+apps/api/src/engine/enrichment/contact-state.ts
+  s_c8ce0f90135e56::t_f9819ef5ded998 8-14,20,37-38,53-60,79,81-82,85-86,110-116,133-136,180
+apps/api/src/engine/enrichment/email-finder.ts
+  s_c8ce0f90135e56::t_a67349569336b7 1-94
+apps/api/src/engine/enrichment/lead-person.ts
+  s_c8ce0f90135e56::t_9b69e7aba7329c 27,71-73,110,120-122,195
+apps/api/src/engine/enrichment/people.ts
+  s_c8ce0f90135e56::t_9418e58a551d3e 14-16,66
+apps/api/src/engine/jobs/lead-contact.job.ts
+  s_c8ce0f90135e56::t_3b4960cd751545 1,9,11-16,27,31-43,45,52-58,62-63,65,69,75,83,91
+apps/api/src/engine/person-lookup.ts
+  s_c8ce0f90135e56::t_17a8e334108628 15,24,62-63,69,88,92,102
+apps/api/src/engine/sources/own-page-followers.ts
+  s_c8ce0f90135e56::t_66101cb136ea00 190
+apps/api/src/engine/vendors/treg.ts
+  s_c8ce0f90135e56::t_440b8c04fd9a00 10,36,84-88,90-93,111,126,140-143
+apps/api/tests/helpers/lead-contacts.ts
+  s_c8ce0f90135e56::t_17157d8d79564a 6,40-62
+apps/api/tests/helpers/person-lookups.ts
+  s_c8ce0f90135e56::t_b23c2f37e92cc1 8
+apps/api/tests/integration/engine-preview-enrichment.test.ts
+  s_c8ce0f90135e56::t_6395f0a4748d8d 6,14,286,290-313,363-397,503-521
+apps/api/tests/integration/engine-signals.test.ts
+  s_c8ce0f90135e56::t_7dd531c24566d0 245,268,279,327,476
+apps/api/tests/integration/lead-contact-changes.test.ts
+  s_c8ce0f90135e56::t_4a3ae01edca2b6 20,32,82-83,91,195-202,271,365-370,375-376,384,386-387,414-415,533
+apps/api/tests/integration/lead-contact-edits.test.ts
+  s_c8ce0f90135e56::t_78d36d2c2722c8 22-28,166,179,379,418,428,465,818,832
+apps/api/tests/integration/lead-contact-email.test.ts
+  s_c8ce0f90135e56::t_b14e910f777298 1-648
+apps/api/tests/integration/lead-contact-search.test.ts
+  s_c8ce0f90135e56::t_5ade7a2c344865 15,17,28,101-107,119,173,175,244-245,248,278,287,299-321,323-324,349,354,365-366,380,399-400,405,409,414-424,426-433,437,445,451-452,457,486,504,506,526-527,562,573,601,612,635,649,672,689,824,831,845-848,853-854,938-952,954,971,993,997,1019,1023,1032,1035,1058,1069,1071,1073,1082,1096,1149,1151,1164,1172,1187,1190,1250,1314,1340,1434,1451-1452,1457,1464,1471,1475,1479,1500,1516
+apps/api/tests/integration/preview-to-paid.test.ts
+  s_c8ce0f90135e56::t_5fbea298c0a35d 7,20,507,558-559
+apps/api/tests/unit/engine/constants.test.ts
+  s_c8ce0f90135e56::t_360a217a3b630a 2,20,23-27,30-36
+apps/api/tests/unit/engine/enrichment/contact-clues.test.ts
+  s_c8ce0f90135e56::t_fd79fbc715a752 98-107,118-126,145-146,150,157-202,238,241,243-248,273,282,349-352
+apps/api/tests/unit/engine/vendors/treg.test.ts
+  s_c8ce0f90135e56::t_2d0374d1ac4aa1 110-160
+packages/db/migrations/0020_search_contacts_again.sql
+  s_c8ce0f90135e56::t_c1dc30868d7dca 1-3
+packages/db/src/repositories/lead.repository.ts
+  s_c8ce0f90135e56::t_14c7544194ccf6 378-389,948-960,962,964-970
+packages/db/src/repositories/person.repository.ts
+  s_c8ce0f90135e56::t_31c193c3da45e7 8,16
+packages/db/tests/repositories/lead.repository.test.ts
+  s_c8ce0f90135e56::t_877830eb983a99 1192-1211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2a6ec2f57067d80d9bc509ab0367769de0fe2c2",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
