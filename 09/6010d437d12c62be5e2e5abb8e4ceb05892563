@@ -1,0 +1,22 @@
+apps/web/src/components/living-range/crossing.ts
+  h_7a810244f30886 65
+apps/web/src/components/living-range/frame.ts
+  h_7a810244f30886 81,86-89
+apps/web/src/components/living-range/living-range.ts
+  h_7a810244f30886 20-27,741-744,759,803,825
+apps/web/src/components/living-range/motion.ts
+  h_7a810244f30886 19
+apps/web/tests/unit/scene-text.test.ts
+  h_7a810244f30886 57-58,61,134-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "096010d437d12c62be5e2e5abb8e4ceb05892563",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
