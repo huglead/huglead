@@ -40,7 +40,7 @@ export const LANDING_HERO = {
 
 export const LANDING_DEMO = {
   label:
-    "Example, an 18-second film without sound: you enter your website, and Huglead lists three people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. You read why she is a lead, copy the message Huglead drafted for her and mark it as sent.",
+    "Example, an 18-second film without sound: you enter your website, and Huglead lists people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. You read why she is a lead, copy the message Huglead drafted for her and mark it as sent.",
   pauseLabel: "Pause the film",
   playLabel: "Play the film",
 } as const;
