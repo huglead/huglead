@@ -57,9 +57,13 @@ const COMMON_NAME_WORDS: ReadonlySet<string> = new Set([
   "technology",
 ]);
 
+function wordsWithoutLegalForm(name: string): string[] {
+  return textTerms(name).filter((word) => !LEGAL_NAME_WORDS.has(word));
+}
+
 /** The words that tell one company from another: "Orbit AI" is told by "orbit", not by "ai". */
 export function nameWords(name: string): string[] {
-  const words = textTerms(name).filter((word) => !LEGAL_NAME_WORDS.has(word));
+  const words = wordsWithoutLegalForm(name);
   const telling = words.filter((word) => !COMMON_NAME_WORDS.has(word));
 
   return telling.length > 0 ? telling : words;
@@ -74,7 +78,7 @@ export function sharesName(left: string | null, right: string | null): boolean {
     others.length === 0 ||
     words.some((word) => others.includes(word)) ||
     words.join("") === others.join("") ||
-    textTerms(name).join("") === textTerms(otherName).join("")
+    wordsWithoutLegalForm(name).join("") === wordsWithoutLegalForm(otherName).join("")
   );
 }
 

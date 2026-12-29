@@ -185,6 +185,8 @@ describe("findFilterReason", () => {
     { authorProfileUrl: "orbit" },
     { authorHeadline: "Head of Sales at Orbit Dental" },
     { authorHeadline: "Former VP Sales, Orbit" },
+    { authorHeadline: "Founder at Nova | VP Sales at Orbit (2019-2022)" },
+    { authorHeadline: "Founder at Nova | Scaled sales at Orbit" },
     { companyDomain: "orbit-dental.example", companyName: "Orbit" },
     { companyDomain: "tern.example", authorHeadline: "CTO at Orbit" },
     { companyName: "Tern", authorHeadline: "CTO at Orbit", kind: "job_change" },

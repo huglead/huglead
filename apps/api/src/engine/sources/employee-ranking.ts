@@ -35,20 +35,37 @@ export interface ActiveEmployee {
   recent: number;
 }
 
+const MIN_PART_LENGTH = 3;
+
 function currentCompaniesOf({ currentPositions }: FoundEmployee): string[] {
   const names = currentPositions.map(({ companyName, current }) => (current ? companyName : null));
   return [...new Set(names.filter((name) => name !== null))];
 }
 
-function isLikePage(name: string, { domain, linkedinUrl }: CompanyPage): boolean {
-  const labels = [...domain.split(".").slice(0, -1), ...linkedinUrl.split("/").slice(-1)].map(
-    (label) => label.replaceAll("-", ""),
+function labelsOf({ domain, linkedinUrl }: CompanyPage): string[] {
+  return [...domain.split(".").slice(0, -1), ...linkedinUrl.split("/").slice(-1)].map((label) =>
+    label.replaceAll("-", ""),
   );
+}
+
+function isLikePage(name: string, page: CompanyPage): boolean {
+  const labels = labelsOf(page);
 
   return (
-    competitorDomain(name) === domain ||
+    competitorDomain(name) === page.domain ||
     [textTerms(name).join(""), ...nameWords(name)].some((word) => labels.includes(word))
   );
+}
+
+/** "Orbit" is often found at orbithq.com. That proves little, so it only settles a tie. */
+function isPartOfPage(name: string, page: CompanyPage): boolean {
+  const word = nameWords(name).join("");
+  return word.length >= MIN_PART_LENGTH && labelsOf(page).some((label) => label.includes(word));
+}
+
+function namesLike(names: readonly string[], page: CompanyPage): string[] {
+  const exact = names.filter((name) => isLikePage(name, page));
+  return exact.length > 0 ? exact : names.filter((name) => isPartOfPage(name, page));
 }
 
 /**
@@ -61,8 +78,7 @@ export function companyNameIn(people: readonly FoundEmployee[], page: CompanyPag
   );
   const most = Math.max(...counts.map(({ length }) => length));
   const mostNamed = counts.filter(({ length }) => length === most).map(({ name }) => name);
-  const [name = null, ...others] =
-    mostNamed.length > 1 ? mostNamed.filter((named) => isLikePage(named, page)) : mostNamed;
+  const [name = null, ...others] = mostNamed.length > 1 ? namesLike(mostNamed, page) : mostNamed;
 
   return others.length === 0 ? name : null;
 }

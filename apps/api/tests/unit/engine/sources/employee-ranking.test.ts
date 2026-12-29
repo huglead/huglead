@@ -79,15 +79,49 @@ describe("companyNameIn", () => {
     ["the website with its ending", "Orbit.example", PAGE],
     ["the page", "Orbit Labs", { domain: "1234", linkedinUrl: `${COMPANIES}/orbit-labs` }],
     ["a word of the website", "Orbit Labs", PAGE],
+    [
+      "a part of the page",
+      "Orbit, Inc.",
+      { domain: "tryorbit.example", linkedinUrl: `${COMPANIES}/orbithq` },
+    ],
+    [
+      "the page itself, not a part of it",
+      "Nova Labs HQ",
+      { domain: "novalabshq.example", linkedinUrl: `${COMPANIES}/novalabshq` },
+    ],
+    [
+      "nothing, when only two letters are the same",
+      null,
+      { domain: "kestrel.example", linkedinUrl: `${COMPANIES}/kestrel` },
+      "KE",
+    ],
     ["nothing", null, { domain: "kestrel.example", linkedinUrl: `${COMPANIES}/kestrel` }],
     ["both", null, { domain: "nova.example", linkedinUrl: `${COMPANIES}/orbit-labs` }],
-  ])("takes of two names shared by as many people the one like %s", (_, name, page) => {
-    const people = [
-      found(position("Founder", "Nova Labs"), position("Advisor", name ?? "Orbit Labs")),
-      found(position("Owner", "Side Show", false)),
-    ];
+  ])(
+    "takes of two names shared by as many people the one like %s",
+    (_, name, page, other = "Orbit Labs") => {
+      const people = [
+        found(position("Founder", "Nova Labs"), position("Advisor", name ?? other)),
+        found(position("Owner", "Side Show", false)),
+      ];
 
-    expect(companyNameIn(people, page)).toBe(name);
+      expect(companyNameIn(people, page)).toBe(name);
+    },
+  );
+});
+
+describe("a small company whose page has a longer name", () => {
+  it("keeps the person who works there and has another job as well", () => {
+    const page = { domain: "orbithq.example", linkedinUrl: `${COMPANIES}/orbithq` };
+    const people = [found(position("VP Sales", "Orbit"), position("Host", "Side Show"))];
+    const name = companyNameIn(people, page);
+    const [candidate] = people.map((person) => toCandidate(person, name));
+
+    expect(candidate).toMatchObject({ role: "VP Sales" });
+    expect(
+      candidate &&
+        toActiveEmployee(candidate, [post()], { ...page, name: name ?? page.domain }, SINCE),
+    ).toMatchObject({ employee: { role: "VP Sales" }, recent: 1 });
   });
 });
 

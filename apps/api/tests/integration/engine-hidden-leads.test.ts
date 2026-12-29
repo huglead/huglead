@@ -41,13 +41,19 @@ import {
   seedReadySubscriber,
   type Subscriber,
 } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import {
+  answerFetch,
+  installFetchRoutes,
+  routeAddress,
+  routeFetch,
+} from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
-import { answerLinkedIn, LINKEDIN_URL } from "../helpers/person-lookups.js";
+import { answerLinkedIn, answerNoPersonSearch, LINKEDIN_URL } from "../helpers/person-lookups.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
 import { NO_TARGETS } from "../helpers/targets.js";
 
 const COMPANY_URL = "https://treg.to/call/treg.companies.enrich";
+const COMPANY_SEARCH_URL = "https://treg.to/call/harvestapi.linkedin.company.search";
 const DOMAIN = "orbit.example";
 const ORBIT = {
   name: "Orbit Labs",
@@ -661,6 +667,52 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
       person: { company: "Orbit" },
     });
   });
+});
+
+describe("deciding on a headline that may name a past job at a competitor on D1 (integration)", () => {
+  const HEADLINES = ["VP Sales at Orbit (2019-2022)", "Founder at Nova | Scaled sales at Orbit"];
+  const profileWith = (...currentPosition: object[]) => ({ currentPosition, firstName: "Robin" });
+  const ANSWERS: Array<{ expected: LeadStatus; profile: object | null; what: string }> = [
+    {
+      what: "the profile names the competitor",
+      profile: profileWith({ companyName: "Orbit", position: "VP Sales" }),
+      expected: "hidden",
+    },
+    {
+      what: "the profile names another employer",
+      profile: profileWith({ companyName: "Nova", position: "CTO" }),
+      expected: "ready",
+    },
+    { what: "the profile names no employer", profile: profileWith(), expected: "ready" },
+    { what: "no profile is found", profile: null, expected: "ready" },
+  ];
+
+  beforeEach(async () => {
+    const rival = { domain: null, linkedinUrl: null, logoUrl: null, name: "Orbit", xHandle: null };
+    await change({ ...NO_TARGETS, competitors: [rival] });
+    answerNoPersonSearch();
+    routeAddress(COMPANY_URL, async () => Response.json({ output: null, raw: {} }));
+    routeAddress(COMPANY_SEARCH_URL, async () => Response.json({ elements: [] }));
+  });
+
+  it.each(HEADLINES.flatMap((headline) => ANSWERS.map((answer) => ({ ...answer, headline }))))(
+    "leaves the lead $expected when $what, with the headline $headline",
+    async ({ expected, headline, profile }) => {
+      const { id } = await seedLead(product, {
+        lead: { personKey: LINKEDIN_URL, status: "new" },
+        signal: {
+          authorHeadline: headline,
+          authorProfileUrl: LINKEDIN_URL,
+          source: "linkedin",
+        },
+      });
+      answerLinkedIn(profile === null ? null : { ...profile, headline });
+
+      await enrich(id);
+
+      await expect(statusOf(id)).resolves.toBe(expected);
+    },
+  );
 });
 
 describe("hiding a lead while another one asks about its company on D1 (integration)", () => {
