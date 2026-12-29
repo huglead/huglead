@@ -33,3 +33,4 @@
 - Test each behavior once per layer, at the cheapest layer that proves it reliably; close coverage gaps likewise or by deleting dead code, never filler.
 - Cover a round-trip, invariant, idempotency or equivalence with a `fast-check` property test, not a table of hand-picked examples.
 - Release (version bump plus changelog entry) only changes product users benefit from, visual ones included; never changes serving only the company, like the landing page's.
+- Edit the docs site (`apps/docs/`) only through the `update-docs` skill, or when your brief, spec or log names a docs page or docs failure to fix; that then replaces step 1 of `.claude/skills/update-docs/SKILL.md` § Brief, and steps 2 to 4 apply.

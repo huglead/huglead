@@ -25,9 +25,9 @@ Production: https://huglead.com
 
 ## Workflow
 
-- `/start-feature <idea or bug>` takes it to production unattended: plan, build in parts, review, PR, CI, merge, deploy, smoke check. `/start-followups` fixes what merged PRs left open. `/quick-fix` fixes a bug in place.
+- `/start-feature <idea or bug>` takes it to production unattended: plan, build in parts, review, PR, docs, CI, merge, deploy, smoke check. `/start-followups` fixes what merged PRs left open. `/quick-fix` fixes a bug in place.
 - Never ask the user during planning: decide, record it under the spec's `## Decisions`, and proceed.
-- Specs live at `docs/{name}.md` (gitignored, one copy per checkout). A spec records intent at planning time; the code and `git log` are the current truth.
+- Specs live at `docs/{name}.md` (gitignored, one copy per checkout); the public docs are `apps/docs`. A spec records intent at planning time; the code and `git log` are the current truth.
 - Worktrees live in `.worktrees/<name>` on branch `worktree-<name>`, managed by `scripts/worktree.sh`; each has its own ports, dev container and local D1.
 - The GitHub PR is the ticket: scope, decisions, QA shots and follow-ups go in its description.
 - Agents open every PR as a draft; CI skips drafts. `scripts/pr.sh ready` starts CI (adding the `e2e` label when `scripts/ci-scope.sh` says so), and agents merge with `scripts/pr.sh merge` and watch the deploy themselves once CI passes.
