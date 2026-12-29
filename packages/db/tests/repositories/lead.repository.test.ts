@@ -972,6 +972,8 @@ describe("LeadRepository reads on D1", () => {
 
     await expect(leads().findByIdAndOrganizationId("l_1", "t_1")).resolves.toMatchObject(context);
     await expect(leads().findByIdAndOrganizationId("l_1", "t_2")).resolves.toBeNull();
+    await expect(leads().listByIds(["l_1", "l_gone"], "t_1")).resolves.toMatchObject([context]);
+    await expect(leads().listByIds(["l_1"], "t_2")).resolves.toEqual([]);
     await expect(leads().findById("l_1")).resolves.toMatchObject(context);
     await expect(leads().findById("l_bare")).resolves.toMatchObject({
       person: null,

@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "dev": "mint dev --port $((${WEB_PORT:-26440} + 5000)) --no-open",
+    "dev": "mint dev --port $((${WEB_PORT:-26440} + 6000)) --no-open",
     "lint": "mint validate --no-build && mint broken-links --check-anchors"
   },
   "devDependencies": {

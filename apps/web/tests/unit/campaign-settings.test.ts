@@ -240,6 +240,7 @@ describe("the sidebar", () => {
     const Sidebar = () =>
       createElement(SidebarNav, {
         activeOrganization: { ...ORGANIZATION, ...organization },
+        isSendingOffered: false,
         onNavigate: vi.fn(),
         ref: () => undefined,
       });

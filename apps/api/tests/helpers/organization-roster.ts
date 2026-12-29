@@ -70,5 +70,6 @@ export async function endPlan({
 
 export async function removeSeededOrganizations(): Promise<void> {
   await prisma.organization.deleteMany({ where: { id: { in: organizationIds.splice(0) } } });
+  await prisma.sendingAccount.deleteMany({ where: { organizationId: null } });
   await prisma.user.deleteMany({ where: { id: { in: userIds.splice(0) } } });
 }

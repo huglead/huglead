@@ -59,6 +59,8 @@ locals {
     SOCIALDATA_API_KEY          = var.socialdata_api_key
     TREG_TOKEN                  = var.treg_token
     TURNSTILE_SECRET_KEY        = module.turnstile.secret_key
+    UNIPILE_API_KEY             = var.unipile_api_key
+    UNIPILE_WEBHOOK_SECRET      = var.unipile_webhook_secret
     WEBHOOK_SECRET              = random_bytes.webhook_secret.base64
   }
 }

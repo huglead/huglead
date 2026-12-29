@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { engineConstants } from "../../src/engine/constants.js";
 
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
@@ -106,7 +107,13 @@ describe("wrangler.jsonc and the api Worker code", () => {
   it("sends to and consumes the job queue, with a dead-letter queue behind it", () => {
     expect(api.queues).toEqual({
       producers: [{ binding: "JOBS", queue: "huglead-jobs" }],
-      consumers: [{ queue: "huglead-jobs", max_retries: 3, dead_letter_queue: "huglead-jobs-dlq" }],
+      consumers: [
+        {
+          queue: "huglead-jobs",
+          max_retries: engineConstants.triesPerJob - 1,
+          dead_letter_queue: "huglead-jobs-dlq",
+        },
+      ],
     });
   });
 

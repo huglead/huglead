@@ -91,7 +91,7 @@ describe("signal fan-out on D1 (integration)", () => {
     });
   });
 
-  it("cuts 45 new signals into grade jobs of 20, 20 and 5 for each product", async () => {
+  it("cuts 45 new signals into grade jobs of 10, 10, 10, 10 and 5 for each product", async () => {
     const { poll, sources } = memorySource();
     poll.mockResolvedValueOnce(
       pollResult(Array.from({ length: 45 }, (_, index) => newSignal(`post-${String(index)}`))),
@@ -106,7 +106,7 @@ describe("signal fan-out on D1 (integration)", () => {
 
     for (const product of products) {
       const jobs = await gradeJobsOf(product);
-      expect(jobs.map((ids) => ids.length)).toEqual([20, 20, 5]);
+      expect(jobs.map((ids) => ids.length)).toEqual([10, 10, 10, 10, 5]);
       expect(new Set(jobs.flat()).size).toBe(45);
     }
   });

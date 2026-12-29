@@ -163,6 +163,20 @@ export const KeywordsWithoutRoomResponseSchema = z.object({
 
 export type KeywordsWithoutRoomResponse = z.infer<typeof KeywordsWithoutRoomResponseSchema>;
 
+export const XAccountsNotFoundSchema = z.object({
+  own: z.array(z.string()),
+  competitors: z.array(z.string()),
+});
+
+export type XAccountsNotFoundDto = z.infer<typeof XAccountsNotFoundSchema>;
+
+export const XAccountsNotFoundResponseSchema = z.object({
+  success: z.literal(true),
+  data: XAccountsNotFoundSchema,
+});
+
+export type XAccountsNotFoundResponse = z.infer<typeof XAccountsNotFoundResponseSchema>;
+
 export const KeywordSuggestionsSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("found"), product: ProductSchema, added: z.int().nonnegative() }),
   z.object({

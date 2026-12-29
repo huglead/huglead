@@ -67,6 +67,9 @@ const { mockPrisma, mockTx, mockRepositories, PrismaClientKnownRequestError } = 
         organizationSubscription: {
           findByOrganizationId: vi.fn<(organizationId: string, tx?: unknown) => Promise<unknown>>(),
         },
+        sendingAccount: {
+          release: vi.fn<(scope: unknown, removedAt: Date, tx?: unknown) => Promise<void>>(),
+        },
         user: {
           findById: vi.fn<(id: string, tx?: unknown) => Promise<unknown>>(),
           findByEmail: vi.fn<(email: string, tx?: unknown) => Promise<unknown>>(),
@@ -126,11 +129,18 @@ const invitePreview = {
 };
 
 function makeDeps(): {
+  deleteSendingAccounts: OrganizationRosterServiceDeps["deleteSendingAccounts"];
   service: InstanceType<typeof OrganizationRosterService>;
   sendInviteEmail: OrganizationRosterServiceDeps["sendInviteEmail"];
 } {
   const sendInviteEmail = vi.fn<(params: SendInviteEmailParams) => Promise<void>>();
-  return { service: new OrganizationRosterService({ sendInviteEmail }), sendInviteEmail };
+  const deleteSendingAccounts = vi.fn<OrganizationRosterServiceDeps["deleteSendingAccounts"]>();
+
+  return {
+    deleteSendingAccounts,
+    service: new OrganizationRosterService({ deleteSendingAccounts, sendInviteEmail }),
+    sendInviteEmail,
+  };
 }
 
 beforeEach(() => {
@@ -616,12 +626,14 @@ describe("OrganizationRosterService.leave", () => {
       role: "owner",
     });
 
-    const { service } = makeDeps();
+    const { deleteSendingAccounts, service } = makeDeps();
     await expect(service.leave("t_1", "u_owner")).rejects.toMatchObject({
       status: httpStatus.FORBIDDEN,
       message: errors.OWNER_IMMUTABLE,
     });
 
+    expect(mockRepositories.sendingAccount.release).not.toHaveBeenCalled();
+    expect(deleteSendingAccounts).not.toHaveBeenCalled();
     expect(mockRepositories.organizationMember.deleteByOrganizationAndUser).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import type { OwnAccountName, ProductDto } from "@huglead/shared/dtos";
+import type { OwnAccountName, ProductDto, XAccountsNotFoundDto } from "@huglead/shared/dtos";
 import { UpdateProductBodySchema } from "@huglead/shared/validators";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SocialAccountsForm } from "../../src/components/organizations/accounts/SocialAccountsForm";
-import { buttonNamed, mount, typeInto, unmountAll } from "../support/dom";
+import { buttonNamed, mount, typeInto, unmountAll, until } from "../support/dom";
 import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
@@ -21,6 +21,8 @@ const FOUND = {
   personalXHandle: null,
 };
 
+const NOT_FOUND = "We couldn't find this account on X. Check the spelling.";
+
 const NAMES: readonly OwnAccountName[] = [
   "companyLinkedinUrl",
   "companyXHandle",
@@ -30,22 +32,34 @@ const NAMES: readonly OwnAccountName[] = [
 
 type OwnAccounts = ProductDto["ownAccounts"];
 
-function Settings() {
+interface OpenOptions {
+  isLapsed?: boolean;
+  notFound?: readonly string[];
+}
+
+const READ_NOT_FOUND = "GET x-accounts-not-found";
+
+function Settings({ isLapsed }: Readonly<{ isLapsed: boolean }>) {
   const product = useStoredProduct();
 
   return product === null
     ? null
     : createElement(SocialAccountsForm, {
         canManage: true,
-        isLapsed: false,
+        isLapsed,
         organizationId: ORGANIZATION_ID,
         product,
       });
 }
 
-function openSettings(ownAccounts: OwnAccounts) {
+function openSettings(
+  ownAccounts: OwnAccounts,
+  { isLapsed = false, notFound = [] }: OpenOptions = {},
+) {
   const product = productFixture({ ownAccounts, status: "ready" });
+  const answer: XAccountsNotFoundDto = { own: [...notFound], competitors: [] };
   const api = createProductApi(product, {
+    [READ_NOT_FOUND]: async () => answer,
     "PATCH product": async (body) => {
       const { ownAccounts: saved = {} } = UpdateProductBodySchema.parse(body);
       const isConfirmed = (name: OwnAccountName) =>
@@ -61,9 +75,18 @@ function openSettings(ownAccounts: OwnAccounts) {
       };
     },
   });
-  mount(createElement(api.Provider, null, createElement(Settings)));
+  mount(createElement(api.Provider, null, createElement(Settings, { isLapsed })));
 
-  return api;
+  return {
+    ...api,
+    reads: () => api.names().filter((name) => name === READ_NOT_FOUND).length,
+    sent: () => api.calls.filter(({ name }) => name !== READ_NOT_FOUND),
+  };
+}
+
+function problemOf(name: string): string | null | undefined {
+  const errorId = field(name).getAttribute("aria-describedby") ?? "";
+  return document.getElementById(errorId)?.textContent;
 }
 
 function field(name: string): HTMLInputElement {
@@ -127,11 +150,11 @@ describe("SocialAccountsForm", () => {
 
     expect(field("companyLinkedinUrl").value).toBe("linkedin.com/company/acme");
     expect(pageText()).not.toContain("Not confirmed yet");
-    expect(api.calls).toEqual([]);
+    expect(api.sent()).toEqual([]);
 
     await press("Save");
 
-    expect(api.calls).toEqual([
+    expect(api.sent()).toEqual([
       {
         body: { ownAccounts: { companyLinkedinUrl: PAGE, companyXHandle: "acme" } },
         name: "PATCH product",
@@ -147,7 +170,7 @@ describe("SocialAccountsForm", () => {
 
     await press("Save");
 
-    expect(api.calls).toEqual([
+    expect(api.sent()).toEqual([
       { body: { ownAccounts: { companyXHandle: null } }, name: "PATCH product" },
     ]);
   });
@@ -159,7 +182,7 @@ describe("SocialAccountsForm", () => {
 
     await press("Save");
 
-    expect(api.calls).toEqual([
+    expect(api.sent()).toEqual([
       { body: { ownAccounts: { companyXHandle: "acmehq" } }, name: "PATCH product" },
     ]);
     expect(pageText()).toContain("Not confirmed yet: linkedin.com/company/acme.");
@@ -172,6 +195,46 @@ describe("SocialAccountsForm", () => {
     await press("Save");
 
     expect(pageText()).toContain("Use a profile");
-    expect(api.calls).toEqual([]);
+    expect(api.sent()).toEqual([]);
+  });
+
+  it("says under the field that X doesn't know the account, until the handle is changed", async () => {
+    openSettings(
+      { ...FOUND, companyXHandle: "Acme_HQ", confirmed: ["companyXHandle"] },
+      { notFound: ["acme_hq"] },
+    );
+    await until(() => expect(problemOf("companyXHandle")).toBe(NOT_FOUND));
+    expect(problemOf("personalXHandle")).toBeUndefined();
+
+    typeInto(field("companyXHandle"), "acme");
+    expect(pageText()).not.toContain(NOT_FOUND);
+    typeInto(field("companyXHandle"), "@acme_hq");
+    expect(pageText()).toContain(NOT_FOUND);
+  });
+
+  it("saves other accounts next to one that wasn't found, and asks again after it", async () => {
+    const api = openSettings({ ...FOUND, confirmed: ["companyXHandle"] }, { notFound: ["acme"] });
+    await until(() => expect(pageText()).toContain(NOT_FOUND));
+    expect(api.reads()).toBe(1);
+    typeInto(field("personalXHandle"), "robin_example");
+
+    await press("Save");
+
+    expect(api.sent()).toEqual([
+      { body: { ownAccounts: { personalXHandle: "robin_example" } }, name: "PATCH product" },
+    ]);
+    await until(() => expect(api.reads()).toBe(2));
+  });
+
+  it("asks nothing for an organization without access", async () => {
+    const api = openSettings(
+      { ...FOUND, confirmed: ["companyXHandle"] },
+      { isLapsed: true, notFound: ["acme"] },
+    );
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+
+    expect(api.reads()).toBe(0);
+    expect(pageText()).not.toContain(NOT_FOUND);
   });
 });

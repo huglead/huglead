@@ -3,8 +3,10 @@
 import type { LeadDetailsDto, LeadHeadDto } from "@huglead/shared/dtos";
 import { Drawer, Text } from "@huglead/ui";
 import { useId, useRef, useState } from "react";
+import { useAnswerLead } from "../../hooks/useAnswerLead";
 import { type LeadRef, useChangeLead } from "../../hooks/useChangeLead";
 import { useLead } from "../../hooks/useLead";
+import { useLeadSender } from "../../hooks/useLeadSender";
 import { useOpenLead } from "../../hooks/useOpenLead";
 import { isMissing } from "../../lib/api-response";
 import type { LeadNeighbours, LeadStep } from "../../lib/lead-neighbours";
@@ -110,6 +112,8 @@ function OpenLeadContent({
   titleId,
 }: Readonly<OpenLeadContentProps>) {
   const changeLead = useChangeLead({ leadId, onChanged, organizationId });
+  const sender = useLeadSender(leadId);
+  const answers = useAnswerLead({ leadId, organizationId });
   const openLead = useOpenLead({ lead, leadId, organizationId });
 
   return (
@@ -129,7 +133,13 @@ function OpenLeadContent({
       ) : (
         <>
           <LeadWhy lead={lead} />
-          <LeadMessages changeLead={changeLead} lead={lead} openLead={openLead} />
+          <LeadMessages
+            answers={answers}
+            changeLead={changeLead}
+            lead={lead}
+            openLead={openLead}
+            sender={sender}
+          />
           <LeadSignals lead={lead} />
           <LeadCompany lead={lead} organizationId={organizationId} />
           <LeadFacts lead={lead} organizationId={organizationId} />

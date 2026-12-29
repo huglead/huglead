@@ -42,6 +42,8 @@ const GUEST_ROUTES: Readonly<Record<string, string>> = {
     "the vendor calls it with the query's token, so the token is checked, not a session",
   "POST /api/webhooks/paddle":
     "the provider signs the delivery, so the signature is checked, not a session",
+  "POST /api/webhooks/unipile":
+    "the provider signs the delivery, so the signature is checked, not a session",
 };
 
 const setPassword: SetPasswordBody = { newPassword: PASSWORD, confirmPassword: PASSWORD };

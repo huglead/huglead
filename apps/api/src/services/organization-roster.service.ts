@@ -5,6 +5,7 @@ import type {
   OrganizationInviteWithInviter,
   OrganizationMember,
   Prisma,
+  SendingAccountScope,
 } from "@huglead/db";
 import {
   OrganizationRole as OrganizationRoleEnum,
@@ -36,6 +37,7 @@ export interface SendInviteEmailParams {
 }
 
 export interface OrganizationRosterServiceDeps {
+  deleteSendingAccounts: (removed: SendingAccountScope) => void;
   sendInviteEmail: (params: SendInviteEmailParams) => Promise<void>;
 }
 
@@ -274,13 +276,16 @@ export class OrganizationRosterService {
       throw new HTTPException(httpStatus.FORBIDDEN, { message: errors.SELF_REMOVAL_FORBIDDEN });
     }
 
-    await runNonAtomicSequence((tx) =>
-      this.removeMembershipAndRepoint(organizationId, targetUserId, tx),
-    );
+    await this.endMembership(organizationId, targetUserId);
   }
 
   public async leave(organizationId: string, userId: string): Promise<void> {
+    await this.endMembership(organizationId, userId);
+  }
+
+  private async endMembership(organizationId: string, userId: string): Promise<void> {
     await runNonAtomicSequence((tx) => this.removeMembershipAndRepoint(organizationId, userId, tx));
+    this.deps.deleteSendingAccounts({ organizationId, userId });
   }
 
   private async loadPendingInvite(
@@ -304,6 +309,7 @@ export class OrganizationRosterService {
   ): Promise<void> {
     await this.loadMutableMember(organizationId, userId, tx);
     await this.repointLastOrganization(userId, organizationId, tx);
+    await repositories.sendingAccount.release({ organizationId, userId }, new Date(), tx);
     await repositories.organizationMember.deleteByOrganizationAndUser(organizationId, userId, tx);
   }
 

@@ -8,10 +8,8 @@ import {
   repositories,
 } from "@huglead/db";
 import type { RejectLeadBody } from "@huglead/shared/dtos";
-import { listCampaignsOfOrganization } from "./campaign-product.js";
-import { ownTemplatesOf } from "./drafting/own-template.js";
 import { enqueue } from "./enqueue.js";
-import { isUsed, type MessagesInUse, messagesInUseOf } from "./lead-messages.js";
+import { currentMessagesOf, isUsed } from "./lead-messages.js";
 
 const UPDATE_TRIES = 3;
 const AFTER_UPDATE = { delaySeconds: 10 };
@@ -27,6 +25,7 @@ const FORWARD_STEPS: readonly LeadEventType[] = ["contacted", "replied", "meetin
 
 export interface Outcome {
   channel?: MessageChannel;
+  isSentUnknown?: boolean;
   leadId: string;
   note?: string;
   outcome: keyof typeof APPLIES_FROM;
@@ -53,22 +52,15 @@ function givenSent(lead: Lead, { channel, sentText }: Outcome) {
   };
 }
 
-async function messagesOf(lead: Lead): Promise<MessagesInUse> {
-  const templates = await ownTemplatesOf(await listCampaignsOfOrganization(lead.organizationId));
-  const inUseOf = await messagesInUseOf([lead], templates);
-
-  return inUseOf(lead);
-}
-
-async function contactedWith(lead: Lead, { channel, sentText }: Outcome) {
+async function contactedWith(lead: Lead, { channel, isSentUnknown, sentText }: Outcome) {
   const known = lead.sentText ?? sentText;
   const given = lead.sentChannel ?? channel ?? null;
 
-  if (isUsed(lead) || (known !== undefined && given !== null)) {
+  if (isSentUnknown || isUsed(lead) || (known !== undefined && given !== null)) {
     return { sentChannel: given, sentText: known };
   }
 
-  const inUse = await messagesOf(lead);
+  const inUse = await currentMessagesOf(lead);
   const sentChannel = given ?? inUse.bestChannel;
   const ourText = inUse.messages.find((message) => message.channel === sentChannel)?.text;
 

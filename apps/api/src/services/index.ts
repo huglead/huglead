@@ -1,9 +1,11 @@
+import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
 import { CampaignService } from "./campaign.service.js";
 import { CompanySearchService } from "./company-search.service.js";
 import { DeletedOrganizationService } from "./deleted-organization.service.js";
 import { emailService } from "./email.service.js";
 import { KeywordIdeasService } from "./keyword-ideas.service.js";
+import { LeadMessageService } from "./lead-message.service.js";
 import { LeadPreviewService } from "./lead-preview.service.js";
 import { LeadService } from "./lead.service.js";
 import { MessageStyleService } from "./message-style.service.js";
@@ -19,7 +21,9 @@ import { PaddleWebhookService } from "./paddle-webhook.service.js";
 import { PreviewService } from "./preview.service.js";
 import { ProductDraftService } from "./product-draft.service.js";
 import { ProductService } from "./product.service.js";
+import { SendingService } from "./sending.service.js";
 import { storageService } from "./storage.service.js";
+import { UnipileWebhookService } from "./unipile-webhook.service.js";
 
 async function resumePaidWork(organizationId: string): Promise<void> {
   const { resumePaidWork: resume } = await import("../engine/preview/resume-paid-work.js");
@@ -50,6 +54,7 @@ export const productDraftService = new ProductDraftService({
 });
 export const leadPreviewService = new LeadPreviewService();
 export const leadService = new LeadService();
+export const leadMessageService = new LeadMessageService();
 export const messageStyleService = new MessageStyleService();
 export const previewService = new PreviewService({ resumePaidWork });
 export const organizationBillingService = new OrganizationBillingService();
@@ -59,12 +64,15 @@ export const deletedOrganizationService = new DeletedOrganizationService({
   paddle: paddleProvider,
 });
 export const organizationService = new OrganizationService({
+  deleteSendingAccounts: deleteRemovedInBackground,
   finishDeletion: (organizationId) => deletedOrganizationService.finish(organizationId),
 });
 export const productService = new ProductService({
   nameOrganizationAfter: (organizationId, companyName) =>
     organizationService.nameAfterCompany(organizationId, companyName),
 });
+export const sendingService = new SendingService();
+export const unipileWebhookService = new UnipileWebhookService();
 const paddleAccountService = new PaddleAccountService(paddleProvider);
 
 const organizationSubscriptionSyncService = new OrganizationSubscriptionSyncService({
@@ -88,6 +96,7 @@ export const paddleWebhookService = new PaddleWebhookService({
 });
 
 export const organizationRosterService = new OrganizationRosterService({
+  deleteSendingAccounts: deleteRemovedInBackground,
   sendInviteEmail: (params) => emailService.sendOrganizationInvite(params),
 });
 
