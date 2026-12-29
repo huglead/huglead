@@ -1,20 +1,26 @@
 import type { CompetitorEmployeeData } from "@huglead/db";
-import { sharesName } from "../enrichment/company-identity.js";
+import { nameWords, sharesName } from "../enrichment/company-identity.js";
 import { seatOf } from "../enrichment/current-job.js";
+import { competitorDomain, textTerms } from "../fingerprint.js";
 import { statedEmployer } from "../grading/headline-jobs.js";
+import { searchable } from "../lead-keys.js";
 import { canonicalProfileUrl, isLinkedInPerson, linkedInMemberUrl } from "../person.js";
 import { isEmployedAt } from "../targeting/employer.js";
 import { cleanUntrustedField, cleanUntrustedText, FIELD_MAX_LENGTH } from "../untrusted-text.js";
 import type { OwnPost } from "./linkedin-engager.js";
 import type { FoundEmployee } from "./linkedin-treg.js";
 
-export interface EmployerPage {
+interface CompanyPage {
   domain: string;
   linkedinUrl: string;
+}
+
+export interface EmployerPage extends CompanyPage {
   name: string;
 }
 
 export interface Candidate {
+  name: string;
   role: string | null;
   searchUrl: string;
 }
@@ -25,29 +31,55 @@ export interface ActiveEmployee {
   posts: number;
 }
 
-/** What LinkedIn calls the company: every person found works there, so most of them name it. */
-export function companyNameIn(people: readonly FoundEmployee[]): string | null {
-  const names = people.flatMap(({ currentPositions }) => [
-    ...new Set(currentPositions.map(({ companyName }) => companyName ?? "").filter(Boolean)),
-  ]);
-  const [mostNamed] = [...Map.groupBy(names, (name) => name).values()].toSorted(
-    (left, right) => right.length - left.length,
-  );
-
-  return mostNamed?.[0] ?? null;
+function currentCompaniesOf({ currentPositions }: FoundEmployee): string[] {
+  const names = currentPositions.map(({ companyName, current }) => (current ? companyName : null));
+  return [...new Set(names.filter((name) => name !== null))];
 }
 
-export function toCandidate(
-  { currentPositions, linkedinUrl: searchUrl }: FoundEmployee,
-  companyName: string | null,
-): Candidate {
-  const current = currentPositions.filter((position) => position.current);
-  const here = current.filter((position) => position.companyName === companyName);
-  const titles = (here.length > 0 ? here : current)
+function isLikePage(name: string, { domain, linkedinUrl }: CompanyPage): boolean {
+  const labels = [...domain.split(".").slice(0, -1), ...linkedinUrl.split("/").slice(-1)].map(
+    (label) => label.replaceAll("-", ""),
+  );
+
+  return (
+    competitorDomain(name) === domain ||
+    [textTerms(name).join(""), ...nameWords(name)].some((word) => labels.includes(word))
+  );
+}
+
+/**
+ * What LinkedIn calls the company: every person found works there, so most of them name it. When
+ * another company is named as often, only the website or the page can tell which one it is.
+ */
+export function companyNameIn(people: readonly FoundEmployee[], page: CompanyPage): string | null {
+  const counts = [...Map.groupBy(people.flatMap(currentCompaniesOf), (name) => name).entries()].map(
+    ([name, { length }]) => ({ length, name }),
+  );
+  const most = Math.max(...counts.map(({ length }) => length));
+  const mostNamed = counts.filter(({ length }) => length === most).map(({ name }) => name);
+  const [name = null, ...others] =
+    mostNamed.length > 1 ? mostNamed.filter((named) => isLikePage(named, page)) : mostNamed;
+
+  return others.length === 0 ? name : null;
+}
+
+export function toCandidate(person: FoundEmployee, companyName: string | null): Candidate {
+  const { currentPositions, firstName, lastName, linkedinUrl: searchUrl } = person;
+  const hasOneCompany = currentCompaniesOf(person).length < 2;
+  const titles = currentPositions
+    .filter(
+      (position) =>
+        position.current &&
+        (hasOneCompany || (companyName !== null && position.companyName === companyName)),
+    )
     .map(({ title }) => cleanUntrustedField(title))
     .filter((title) => title !== null);
 
-  return { role: titles.find((title) => seatOf(title) !== "side") ?? titles[0] ?? null, searchUrl };
+  return {
+    name: [firstName, lastName].filter(Boolean).join(" "),
+    role: titles.find((title) => seatOf(title) !== "side") ?? titles[0] ?? null,
+    searchUrl,
+  };
 }
 
 export function hasMainJob({ role }: Candidate): boolean {
@@ -73,9 +105,22 @@ function profileOf({ author, repostedBy }: OwnPost): string | null {
   return profileUrl !== null && isLinkedInPerson(profileUrl) ? profileUrl : null;
 }
 
-/** A page of posts also holds reposts and posts written with others, so its main author owns it. */
-function mainAuthorIn(posts: readonly OwnPost[]): [string, OwnPost[]] | undefined {
-  const byAuthor = Map.groupBy(posts, profileOf);
+/** One of the two names may hold a middle name or a suffix more: "Jane Doe" and "Jane Doe, MBA". */
+function isSamePersonName(left: string, right: string): boolean {
+  const [short = [], long = []] = [left, right]
+    .map((name) => textTerms(searchable(name)))
+    .toSorted((first, second) => first.length - second.length);
+  const isWhole = short.length > 1 || (short.length === 1 && long.length === 1);
+
+  return isWhole && short.every((word) => long.includes(word));
+}
+
+/** A page of posts also holds reposts and posts written with others, whose names differ. */
+function postsNamed(posts: readonly OwnPost[], name: string): [string, OwnPost[]] | undefined {
+  const byAuthor = Map.groupBy(
+    posts.filter(({ author }) => isSamePersonName(author.name, name)),
+    profileOf,
+  );
 
   return [...byAuthor]
     .flatMap(([profileUrl, own]): [string, OwnPost[]][] =>
@@ -85,12 +130,12 @@ function mainAuthorIn(posts: readonly OwnPost[]): [string, OwnPost[]] | undefine
 }
 
 export function toActiveEmployee(
-  { role, searchUrl }: Candidate,
+  { name, role, searchUrl }: Candidate,
   posts: readonly OwnPost[],
   page: EmployerPage,
   since: Date,
 ): ActiveEmployee | null {
-  const [profileUrl, own] = mainAuthorIn(posts) ?? ["", []];
+  const [profileUrl, own] = postsNamed(posts, name) ?? ["", []];
   const recent = own
     .filter(({ postedAt }) => postedAt.timestamp >= since)
     .toSorted(

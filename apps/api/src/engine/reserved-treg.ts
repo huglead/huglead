@@ -45,8 +45,9 @@ export async function settledTreg({
   }
 
   const cost = { costMicros: maxCostMicros, units: 0 };
-  const treg: TregClient = tregClient(attempt, async ({ costMicros, units }) => {
-    const isCostKnown = !treg.isReplay() && (costMicros > 0 || !mayOweEarlierCall);
+  const treg: TregClient = tregClient(attempt, async ({ costMicros, isCostUnknown, units }) => {
+    const isCostKnown =
+      isCostUnknown !== true && !treg.isReplay() && (costMicros > 0 || !mayOweEarlierCall);
     cost.costMicros -= isCostKnown ? maxCostMicros / calls - costMicros : 0;
     cost.units += units;
     await settle(reservation, cost);

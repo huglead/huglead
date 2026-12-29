@@ -30,6 +30,7 @@ export const engineConstants = {
     activeWithinMs: time.THIRTY_DAYS,
     askEveryMs: 20 * time.ONE_HOUR,
     candidates: 25,
+    listAgainMs: time.ONE_WEEK,
     listEveryMs: time.THIRTY_DAYS,
     monthlyMaxMicros: 1_250_000,
     operation: "competitor_employees.read",

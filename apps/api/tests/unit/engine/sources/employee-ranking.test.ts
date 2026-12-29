@@ -12,6 +12,7 @@ import { type OwnPost, OwnPostSchema } from "../../../../src/engine/sources/link
 const NOW = new Date("2026-12-24T12:00:00.000Z");
 const SINCE = new Date(NOW.getTime() - time.THIRTY_DAYS);
 const SEARCH_URL = "https://linkedin.com/in/ACwAAExampleJane";
+const COMPANIES = "https://linkedin.com/company";
 const PAGE = {
   domain: "orbit.example",
   linkedinUrl: "https://linkedin.com/company/orbit-example",
@@ -50,11 +51,11 @@ function position(title: string | null, companyName: string | null, current = tr
 }
 
 function found(...currentPositions: ReturnType<typeof position>[]) {
-  return { currentPositions, linkedinUrl: SEARCH_URL };
+  return { currentPositions, firstName: "Jane", lastName: "Doe", linkedinUrl: SEARCH_URL };
 }
 
-function active(posts: readonly OwnPost[]) {
-  return toActiveEmployee({ role: "VP Sales", searchUrl: SEARCH_URL }, posts, PAGE, SINCE);
+function active(posts: readonly OwnPost[], name = "Jane Doe") {
+  return toActiveEmployee({ name, role: "VP Sales", searchUrl: SEARCH_URL }, posts, PAGE, SINCE);
 }
 
 describe("companyNameIn", () => {
@@ -67,8 +68,23 @@ describe("companyNameIn", () => {
       found(position("Designer", null)),
     ];
 
-    expect(companyNameIn(people)).toBe("Orbit Labs");
-    expect(companyNameIn([found()])).toBeNull();
+    expect(companyNameIn(people, PAGE)).toBe("Orbit Labs");
+    expect(companyNameIn([found()], PAGE)).toBeNull();
+  });
+
+  it.each([
+    ["the website", "Orbit", { domain: "orbit.example", linkedinUrl: `${COMPANIES}/1234` }],
+    ["the website with its ending", "Orbit.example", PAGE],
+    ["the page", "Orbit Labs", { domain: "1234", linkedinUrl: `${COMPANIES}/orbit-labs` }],
+    ["a word of the website", "Orbit Labs", PAGE],
+    ["nothing", null, { domain: "kestrel.example", linkedinUrl: `${COMPANIES}/kestrel` }],
+  ])("takes of two names shared by as many people the one like %s", (_, name, page) => {
+    const people = [
+      found(position("Founder", "Nova Labs"), position("Advisor", name ?? "Orbit Labs")),
+      found(position("Owner", "Side Show", false)),
+    ];
+
+    expect(companyNameIn(people, page)).toBe(name);
   });
 });
 
@@ -90,8 +106,28 @@ describe("toCandidate", () => {
       "CEO",
     ],
     ["nothing without a title", [position(null, "Orbit Labs")], null],
+    [
+      "nothing when two other companies are named",
+      [position("Founder", "Nova"), position("Coach", "Other")],
+      null,
+    ],
   ])("takes as the role %s", (_, positions, role) => {
-    expect(toCandidate(found(...positions), "Orbit Labs")).toEqual({ role, searchUrl: SEARCH_URL });
+    expect(toCandidate(found(...positions), "Orbit Labs")).toEqual({
+      name: "Jane Doe",
+      role,
+      searchUrl: SEARCH_URL,
+    });
+  });
+
+  it.each([
+    ["Founder", "Advisor", false],
+    ["Advisor", "CEO", true],
+  ])("judges a %s elsewhere by the job as %s at the competitor", (other, role, isStaff) => {
+    const person = found(position(other, "Nova"), position(role, "Orbit Labs"));
+    const candidate = toCandidate(person, companyNameIn([person], PAGE));
+
+    expect(candidate.role).toBe(role);
+    expect(hasMainJob(candidate)).toBe(isStaff);
   });
 
   it("tells people who only advise, invest or sit on a board from those who work there", () => {
@@ -101,7 +137,7 @@ describe("toCandidate", () => {
     );
 
     expect(working).toEqual(["VP Sales"]);
-    expect(hasMainJob({ role: null, searchUrl: SEARCH_URL })).toBe(true);
+    expect(hasMainJob({ name: "Jane Doe", role: null, searchUrl: SEARCH_URL })).toBe(true);
   });
 });
 
@@ -131,6 +167,35 @@ describe("toActiveEmployee", () => {
     });
   });
 
+  it("never takes a partner for the person, however many posts they wrote together", () => {
+    const partner = {
+      info: "Partner at Nova",
+      linkedinUrl: "https://www.linkedin.com/in/jane-smith",
+      name: "Jane Smith",
+      profileId: "ACoAAExampleSmith",
+    };
+    const together = [post({ author: partner }), post({ author: partner })];
+
+    expect(active([...together, post()])).toMatchObject({
+      employee: { name: "Jane Doe", profileUrl: "https://linkedin.com/in/jane-doe" },
+      posts: 1,
+    });
+    expect(active(together)).toBeNull();
+  });
+
+  it.each([
+    ["Zoë Łukasz", "Zoe Lukasz", true],
+    ["Jane Doe, MBA", "Jane Doe", true],
+    ["Dr. Jane Doe 🚀", "Jane Doe", true],
+    ["Jane Doe", "Jane Marie Doe PhD", true],
+    ["Madonna", "madonna", true],
+    ["Jane", "Jane Smith", false],
+    ["Jane Doe", "John Doe", false],
+    ["", "Jane Doe", false],
+  ])("compares the name %j in the search with the author %j: %s", (name, author, isSame) => {
+    expect(active([post({ author: { name: author } })], name) !== null).toBe(isSame);
+  });
+
   it("counts a post that quotes another one as the person's own", () => {
     expect(active([post({ repostedBy: null })])).toMatchObject({ posts: 1 });
   });
@@ -143,6 +208,8 @@ describe("toActiveEmployee", () => {
 
   it.each([
     ["VP Sales at Globex", false],
+    ["VP Sales at Otter Labs", false],
+    ["Ex-Orbit Labs, now VP Sales at Globex", false],
     ["Founder of Globex", false],
     ["VP Sales at Orbit Labs", true],
     ["VP Sales at Orbit", true],

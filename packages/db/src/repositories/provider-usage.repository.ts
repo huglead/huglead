@@ -117,6 +117,13 @@ export interface QueryCostReservation extends Pick<
   queryId: string;
 }
 
+interface OtherCostInput {
+  idPrefix: string;
+  notIdPrefix: string;
+  queryId: string;
+  since: Date;
+}
+
 interface OrganizationCostInput {
   operation: string;
   organizationId: string;
@@ -328,6 +335,21 @@ export class ProviderUsageRepository {
     `);
 
     return reserved > 0;
+  }
+
+  /** Whether one kind of call may have cost something for a search after a moment, in another run. */
+  public async hasOtherCost(
+    { idPrefix, notIdPrefix, queryId, since }: OtherCostInput,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "id" FROM "provider_usage"
+      WHERE "queryId" = ${queryId} AND "createdAt" > ${since} AND "costMicros" > 0
+        AND instr("id", ${idPrefix}) = 1 AND instr("id", ${notIdPrefix}) <> 1
+      LIMIT 1
+    `);
+
+    return parseRawRows("hasOtherCost", IdRowSchema, rows).length > 0;
   }
 
   public async costOfOrganization(

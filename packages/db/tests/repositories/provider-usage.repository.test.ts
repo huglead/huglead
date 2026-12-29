@@ -290,6 +290,29 @@ describe("ProviderUsageRepository.reserveQueryCost on D1", () => {
     await expect(reserve("r_2", 1)).resolves.toBe(true);
   });
 
+  it("knows whether another run may have paid for the same kind of call", async () => {
+    await seedQuery(d1.client, "q_paid");
+    const isPaid = async (since: Date = EARLIER, queryId = "q_paid") =>
+      usage().hasOtherCost({
+        idPrefix: "find:q_paid:",
+        notIdPrefix: "find:q_paid:run-2:",
+        queryId,
+        since,
+      });
+
+    await reserve("find:q_paid:run-2:1", 5, { queryId: "q_paid" });
+    await reserve("read:q_paid:run-1:1", 5, { queryId: "q_paid" });
+    await expect(isPaid()).resolves.toBe(false);
+
+    await reserve("find:q_paid:run-1:1", 5, { capMicros: 20, queryId: "q_paid" });
+    await expect(isPaid()).resolves.toBe(true);
+    await expect(isPaid(NOW)).resolves.toBe(false);
+    await expect(isPaid(EARLIER, "q_1")).resolves.toBe(false);
+
+    await usage().settleCost("find:q_paid:run-1:1", { costMicros: 0, units: 1 });
+    await expect(isPaid()).resolves.toBe(false);
+  });
+
   it(
     "never passes the ceiling of a search, however many jobs race, settle and repeat",
     async () => {

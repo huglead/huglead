@@ -9,7 +9,7 @@ interface SiteOwner extends Pick<Company, "linkedinUrl" | "name"> {
   domain: string;
 }
 
-const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
+const LEGAL_NAME_WORDS: ReadonlySet<string> = new Set([
   "and",
   "co",
   "company",
@@ -25,8 +25,48 @@ const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
   "the",
 ]);
 
-function nameWords(name: string): string[] {
-  return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
+const COMMON_NAME_WORDS: ReadonlySet<string> = new Set([
+  "agency",
+  "ai",
+  "app",
+  "apps",
+  "cloud",
+  "consulting",
+  "data",
+  "digital",
+  "global",
+  "hq",
+  "international",
+  "io",
+  "lab",
+  "labs",
+  "media",
+  "network",
+  "networks",
+  "online",
+  "platform",
+  "service",
+  "services",
+  "software",
+  "solutions",
+  "studio",
+  "studios",
+  "systems",
+  "tech",
+  "technologies",
+  "technology",
+]);
+
+/** The words that tell one company from another: "Orbit AI" is told by "orbit", not by "ai". */
+export function nameWords(name: string): string[] {
+  const words = textTerms(name).filter((word) => !LEGAL_NAME_WORDS.has(word));
+  const telling = words.filter((word) => !COMMON_NAME_WORDS.has(word));
+
+  return telling.length > 0 ? telling : words;
+}
+
+function joinedName(name: string | null): string {
+  return textTerms(name ?? "").join("");
 }
 
 export function sharesName(left: string | null, right: string | null): boolean {
@@ -37,7 +77,8 @@ export function sharesName(left: string | null, right: string | null): boolean {
     words.length === 0 ||
     others.length === 0 ||
     words.some((word) => others.includes(word)) ||
-    words.join("") === others.join("")
+    words.join("") === others.join("") ||
+    joinedName(left) === joinedName(right)
   );
 }
 

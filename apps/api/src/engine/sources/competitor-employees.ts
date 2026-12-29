@@ -1,17 +1,14 @@
 import { repositories, type SignalQuery } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import { claimOnce, readClaim } from "../../lib/claims.js";
-import { reportError } from "../../lib/error-reporting.js";
-import { isBalanceRefusal } from "../balance-refusal.js";
 import { engineConstants } from "../constants.js";
 import { hasUsableKey } from "../missing-key.js";
-import { reserveMonthlyForQuery } from "../monthly-cap.js";
 import { removedAddressesOf, removePerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPageUrl } from "../profile/competitors.js";
-import { ReadRefusedError, unlessRefused } from "../read-refused.js";
-import { settledTreg } from "../reserved-treg.js";
-import { COST_MICROS_PER_USD, type TregCaller } from "../vendors/treg.js";
+import { unlessRefused } from "../read-refused.js";
+import type { VendorError } from "../vendor-error.js";
+import type { TregCaller } from "../vendors/treg.js";
 import type { CollectTurn, PollResult } from "./adapter.js";
 import {
   type ActiveEmployee,
@@ -23,8 +20,19 @@ import {
   toActiveEmployee,
   toCandidate,
 } from "./employee-ranking.js";
+import {
+  type EmployeesRun,
+  employeesTreg,
+  failedRead,
+  reservationsOf,
+  settleFailures,
+} from "./employee-reads.js";
 import type { OwnPost } from "./linkedin-engager.js";
-import { readEmployeePosts, searchActiveEmployees } from "./linkedin-treg.js";
+import {
+  PEOPLE_SEARCH_ENDPOINT,
+  readEmployeePosts,
+  searchActiveEmployees,
+} from "./linkedin-treg.js";
 import { isOptOut } from "./provider-switch.js";
 
 type CompetitorSpec = Extract<SignalQuery["spec"], { type: "competitor" }>;
@@ -39,21 +47,39 @@ interface CandidatePosts {
   posts: OwnPost[];
 }
 
-const { activeWithinMs, askEveryMs, candidates, listEveryMs, monthlyMaxMicros, operation } =
+const { activeWithinMs, askEveryMs, candidates, listAgainMs, listEveryMs } =
   engineConstants.competitorEmployees;
 
 const MAX_EMPLOYEES: number = productLimits.competitors.MAX_EMPLOYEES;
 
-function isListDue({ employeesListedAt, spec }: CompetitorQuery): boolean {
-  const isOld =
-    employeesListedAt === null || Date.now() - employeesListedAt.getTime() >= listEveryMs;
-
+function isReadable({ spec }: CompetitorQuery): boolean {
   return (
-    isOld &&
     MAX_EMPLOYEES > 0 &&
     currentUnpaidRun() === undefined &&
     hasUsableKey("TREG_TOKEN") &&
     companyPageUrl(spec.linkedinUrl) !== null
+  );
+}
+
+/** A search that may have been paid for without giving a list is not bought again for a week. */
+async function hasBoughtSearch({ id: queryId }: CompetitorQuery, runId: string): Promise<boolean> {
+  const idPrefix = reservationsOf(queryId, PEOPLE_SEARCH_ENDPOINT);
+
+  return repositories.providerUsage.hasOtherCost({
+    idPrefix,
+    notIdPrefix: `${idPrefix}${runId}:`,
+    queryId,
+    since: new Date(Date.now() - listAgainMs),
+  });
+}
+
+async function isListDue(query: CompetitorQuery, runId: string): Promise<boolean> {
+  const listedAt = query.employeesListedAt?.getTime() ?? 0;
+
+  return (
+    isReadable(query) &&
+    Date.now() - listedAt >= listEveryMs &&
+    !(await hasBoughtSearch(query, runId))
   );
 }
 
@@ -66,40 +92,9 @@ async function claimTurn(queryId: string, runId: string): Promise<boolean> {
 export async function employeesTurn(query: CompetitorQuery): Promise<CollectTurn | undefined> {
   const externalRunId = query.nextRunAt.toISOString();
 
-  return isListDue(query) && (await claimTurn(query.id, externalRunId))
+  return (await isListDue(query, externalRunId)) && (await claimTurn(query.id, externalRunId))
     ? { delaySeconds: 0, externalRunId }
     : undefined;
-}
-
-function employeesTreg(queryId: string, runId: string): TregCaller {
-  return {
-    request: async (request) => {
-      const { endpoint, item, maxCostUsd } = request;
-      const maxCostMicros = Math.round(maxCostUsd * COST_MICROS_PER_USD);
-      const reservation = `employees:${queryId}:${runId}:${endpoint}:${String(item)}`;
-      const treg = await settledTreg({
-        attempt: { id: queryId, nextRunAt: new Date(runId) },
-        calls: 1,
-        maxCostMicros,
-        reservation,
-        reserve: async () =>
-          reserveMonthlyForQuery({
-            id: reservation,
-            maxCostMicros,
-            monthlyMaxMicros,
-            operation,
-            provider: "treg",
-            queryId,
-          }),
-      });
-
-      if (treg === null) {
-        throw new ReadRefusedError(`${operation} reached its monthly ceiling`);
-      }
-
-      return treg.request(request);
-    },
-  };
 }
 
 async function postsOf(treg: TregCaller, { searchUrl }: Candidate): Promise<OwnPost[]> {
@@ -118,30 +113,25 @@ async function postsOf(treg: TregCaller, { searchUrl }: Candidate): Promise<OwnP
 async function readEveryone(
   treg: TregCaller,
   people: readonly Candidate[],
-  queryId: string,
+  run: EmployeesRun,
 ): Promise<CandidatePosts[]> {
   const read: CandidatePosts[] = [];
-  const failures: unknown[] = [];
+  const failures: VendorError[] = [];
 
   for (const candidate of people) {
     try {
       read.push({ candidate, posts: await postsOf(treg, candidate) });
     } catch (err) {
-      if (err instanceof ReadRefusedError || isBalanceRefusal(err)) {
-        throw err;
-      }
-
-      failures.push(err);
+      failures.push(failedRead(err));
     }
   }
 
-  if (read.length === 0 && failures.length > 0) {
-    throw failures[0];
-  }
-
-  for (const err of failures) {
-    reportError(err, { extra: { phase: "competitor_employee_posts", queryId } });
-  }
+  await settleFailures({
+    ...run,
+    failures,
+    phase: "competitor_employee_posts",
+    tried: people.length,
+  });
 
   return read;
 }
@@ -161,16 +151,16 @@ async function chooseEmployees(
 ): Promise<void> {
   const listedAt = new Date();
   const since = new Date(listedAt.getTime() - activeWithinMs);
-  const treg = employeesTreg(queryId, runId);
+  const treg = employeesTreg({ queryId, runId });
   const found = (await searchActiveEmployees(treg, linkedinUrl)).slice(0, candidates);
-  const companyName = companyNameIn(found);
+  const companyName = companyNameIn(found, { domain, linkedinUrl });
   const page: EmployerPage = { domain, linkedinUrl, name: companyName ?? domain };
   const staff = found.map((person) => toCandidate(person, companyName)).filter(hasMainJob);
   const removed = await removedAddressesOf(staff.map(({ searchUrl }) => [searchUrl]));
   const read = await readEveryone(
     treg,
     staff.filter(({ searchUrl }) => !removed.has(searchUrl)),
-    queryId,
+    { queryId, runId },
   );
   const active = read
     .map(({ candidate, posts }) => toActiveEmployee(candidate, posts, page, since))
@@ -195,7 +185,7 @@ export async function collectEmployees(
   query: CompetitorQuery,
   runId: string,
 ): Promise<EmployeesRead | null> {
-  if (!isListDue(query)) {
+  if (!(await isListDue(query, runId))) {
     return null;
   }
 

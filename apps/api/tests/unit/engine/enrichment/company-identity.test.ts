@@ -56,6 +56,11 @@ describe("sharesName", () => {
     ["Orbit Labs", "Orbit GmbH", true],
     ["OakBakery", "Oak Bakery", true],
     ["Orbit Group", "Kestrel Group", false],
+    ["Orbit AI", "Kestrel AI", false],
+    ["Orbit Software", "Orbit Technologies", true],
+    ["Open AI", "OpenAI", true],
+    ["Data AI", "data.ai", true],
+    ["AI Labs", "Kestrel AI", false],
     ["Orbit", null, true],
   ])("compares %s and %s: %s", (left, right, same) => {
     expect(sharesName(left, right)).toBe(same);

@@ -15,13 +15,13 @@ import { type LinkedInPost, LinkedInPostSchema, type LinkedInSearch } from "./li
 
 const MAX_COST_USD = 0.005;
 const FIRST_PAGE = 1;
+export const PEOPLE_SEARCH_ENDPOINT = "harvestapi.linkedin.leads.search";
+export const POST_SEARCH_ENDPOINT = "harvestapi.linkedin.post.search";
 const PEOPLE_SEARCH = {
-  endpoint: "harvestapi.linkedin.leads.search",
+  endpoint: PEOPLE_SEARCH_ENDPOINT,
   maxCostUsd: 0.1,
   timeoutMs: time.THREE_MINUTES,
 } as const;
-
-export const POST_SEARCH_ENDPOINT = "harvestapi.linkedin.post.search";
 
 interface FirstPage<T>
   extends
@@ -38,6 +38,8 @@ const PositionSchema = z.object({
 
 const FoundEmployeeSchema = z.object({
   currentPositions: z.array(PositionSchema).catch([]),
+  firstName: OptionalTextSchema,
+  lastName: OptionalTextSchema,
   linkedinUrl: z.httpUrl().transform(canonicalProfileUrl).pipe(z.string()),
 });
 

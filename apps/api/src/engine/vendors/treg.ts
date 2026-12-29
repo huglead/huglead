@@ -134,6 +134,7 @@ export function tregClient(
         ...call,
         units: 1,
         costMicros: reservation === undefined ? costMicros : (reportedMicros ?? maxCostMicros),
+        ...(mayStillCharge(answer) && { isCostUnknown: true }),
         reservation,
       });
 

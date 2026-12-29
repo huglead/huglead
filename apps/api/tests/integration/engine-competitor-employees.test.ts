@@ -1,7 +1,9 @@
 import { prisma, repositories, type SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
+import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOldSignals, finishRemovals } from "../../src/engine/cleanup.js";
+import type { EngineMessage } from "../../src/engine/messages.js";
 import { findStoredPerson } from "../../src/engine/person-lookup.js";
 import { profileHash, removePerson } from "../../src/engine/person.js";
 import { signalSources } from "../../src/engine/sources/registry.js";
@@ -42,7 +44,14 @@ const COMPETITOR = {
 let companyReads: string[];
 
 function outage(): Response {
-  return Response.json({}, { status: httpStatus.BAD_GATEWAY });
+  return Response.json(
+    {},
+    { status: httpStatus.BAD_GATEWAY, headers: { "X-Treg-Cost-Micro": "0" } },
+  );
+}
+
+function tooMany(): Response {
+  return Response.json({}, { status: httpStatus.TOO_MANY_REQUESTS });
 }
 
 async function moveTo(query: SignalQuery, days: number): Promise<void> {
@@ -59,6 +68,20 @@ async function collect() {
   outcomes.clear();
   await deliverQueryJobs(signalSources);
   return [...outcomes.values()];
+}
+
+async function askForEmployees(query: SignalQuery): Promise<EngineMessage> {
+  await expect(poll(query)).resolves.toBe("acknowledged");
+  const [job] = sentJobs;
+  assert.equal(job?.type, "query.collect");
+  return job;
+}
+
+/** Delivers a job the way the queue does, which can be more than once. */
+async function deliver(...jobs: EngineMessage[]) {
+  sentJobs.length = 0;
+  sentJobs.push(...jobs);
+  return collect();
 }
 
 async function pollAndCollect(query: SignalQuery) {
@@ -248,6 +271,40 @@ describe("asking for a competitor's employees on D1 (integration)", () => {
     expect(companyReads).toHaveLength(6);
   });
 
+  it.each([
+    [
+      "one that may have been paid for",
+      () => Response.json({}, { status: httpStatus.GATEWAY_TIMEOUT }),
+    ],
+    ["one that was paid for, when nobody could be read then", null],
+  ])("buys no other search for a week after %s", async (_, onSearch) => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    await pollAndCollect(query);
+    await prisma.providerUsage.deleteMany();
+    employees.searches.length = 0;
+    employees.onSearch = onSearch;
+    employees.onPage = tooMany;
+
+    await moveTo(query, 30);
+    await expect(pollAndCollect(query)).resolves.toEqual([RETRIED]);
+    await expect(spent(query)).resolves.toBe(100_000);
+
+    for (const days of [31, 33, 36.9]) {
+      await moveTo(query, days);
+      await pollAndCollect(query);
+    }
+
+    expect(employees.searches).toHaveLength(1);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+
+    employees.onSearch = null;
+    employees.onPage = null;
+    await moveTo(query, 37);
+    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    expect(employees.searches).toHaveLength(2);
+  });
+
   it("asks again when the poll that asked is repeated", async () => {
     const query = await subscribeTo("linkedin", COMPETITOR);
     new FakeEmployees([{ slug: "ada" }]);
@@ -265,32 +322,23 @@ describe("asking for a competitor's employees on D1 (integration)", () => {
   it("pays nothing twice when the job fails at its last step and is repeated", async () => {
     const query = await subscribeTo("linkedin", COMPETITOR);
     const employees = new FakeEmployees([{ slug: "ada" }, { slug: "bo" }]);
-    await poll(query);
-    const [job] = sentJobs;
+    const job = await askForEmployees(query);
     vi.spyOn(repositories.signalQuery, "setEmployeesListedAt").mockRejectedValueOnce(
       new Error("D1 is down"),
     );
 
-    await expect(collect()).resolves.toEqual([RETRIED]);
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
     await expect(storedQuery(query)).resolves.toMatchObject({ employeesListedAt: null });
     const keys = keysOf([...employees.searches, ...employees.pages]);
 
-    if (job !== undefined) {
-      sentJobs.push(job, job);
-    }
-
-    await expect(collect()).resolves.toEqual(["acknowledged", "acknowledged"]);
+    await expect(deliver(job, job)).resolves.toEqual(["acknowledged", "acknowledged"]);
     expect(keysOf([...employees.searches, ...employees.pages])).toEqual(keys);
     expect(keys.size).toBe(3);
     await expect(prisma.providerUsage.count({ where: { operation: OPERATION } })).resolves.toBe(3);
     await expect(listed(query)).resolves.toEqual(["ada", "bo"]);
 
-    if (job !== undefined) {
-      sentJobs.push(job);
-    }
-
     const { length } = employees.searches;
-    await expect(collect()).resolves.toEqual(["acknowledged"]);
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
     expect(employees.searches).toHaveLength(length);
   });
 
@@ -384,18 +432,50 @@ describe("the monthly ceiling of a competitor's employees on D1 (integration)", 
 });
 
 describe("people who can't or mustn't be read, on D1 (integration)", () => {
-  it("reports one person's failed read and goes on with the others", async () => {
+  it.each([
+    ["at once when it is refused for good", httpStatus.BAD_REQUEST, []],
+    ["after a second try when it may pass", httpStatus.BAD_GATEWAY, [[RETRIED]]],
+  ])("goes on without one person whose read fails, %s", async (_, status, failedTries) => {
     const query = await subscribeTo("linkedin", COMPETITOR);
     const employees = new FakeEmployees([{ slug: "ada" }, { slug: "bo" }, { slug: "cy" }]);
-    employees.onPage = (slug) => (slug === "ada" ? outage() : null);
+    employees.onPage = (slug) => (slug === "ada" ? Response.json({}, { status }) : null);
+    const job = await askForEmployees(query);
+    const answers = [];
 
-    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    for (const _failed of failedTries) {
+      answers.push(await deliver(job));
+      await expect(listed(query)).resolves.toEqual([]);
+    }
 
+    expect(answers).toEqual(failedTries);
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
     await expect(listed(query)).resolves.toEqual(["bo", "cy"]);
-    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ status: httpStatus.BAD_GATEWAY }),
-      { extra: { phase: "competitor_employee_posts", queryId: query.id } },
-    );
+    expect(mockReportError).toHaveBeenLastCalledWith(expect.objectContaining({ status }), {
+      extra: { phase: "competitor_employee_posts", queryId: query.id },
+    });
+  });
+
+  it("keeps the old list and tries again when most people could not be read", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }, { slug: "bo" }]);
+    await pollAndCollect(query);
+    employees.people = Array.from({ length: 25 }, (_, index) => ({ slug: `p${String(index)}` }));
+    employees.searches.length = 0;
+    employees.pages.length = 0;
+    employees.onPage = (slug) => (slug === "p0" ? null : tooMany());
+    await moveTo(query, 30);
+    const job = await askForEmployees(query);
+
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    await expect(listed(query)).resolves.toEqual(["ada", "bo"]);
+
+    const keys = keysOf([...employees.searches, ...employees.pages]);
+    employees.onPage = null;
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    await expect(listed(query)).resolves.toHaveLength(10);
+    expect(keysOf([...employees.searches, ...employees.pages])).toEqual(keys);
+    expect(keys.size).toBe(26);
   });
 
   it("fails the job when nobody can be read", async () => {
