@@ -14,6 +14,7 @@ import {
   resetAnalyticsUser,
   syncAnalyticsSessionUser,
 } from "../lib/analytics";
+import { clearAnswerDrafts } from "../lib/answer-draft";
 import { currentPagePath } from "../lib/current-page-path";
 import { setErrorUser } from "../lib/error-reporting";
 
@@ -67,6 +68,7 @@ export function ClientSessionGuard({ children }: Readonly<ClientSessionGuardProp
       return;
     }
 
+    clearAnswerDrafts();
     setNullSessionConfirmed(true);
   }, [isSessionAnswered, isSettled, refetchSession, userId]);
 

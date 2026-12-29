@@ -1,19 +1,24 @@
 import type { SentFacts } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
+import { withoutQuotes } from "../sending/conversation.js";
 import { isSameAddress } from "../sending/mail-identity.js";
 import {
   accountPath,
   asOneLine,
   findInList,
+  type Likeness,
+  likenessOfText,
   ListedDateSchema,
   ProviderIdSchema,
+  type TextSearch,
   UnclearListError,
 } from "./unipile-list.js";
 import { callUnipile } from "./unipile.js";
 
 const SEND_TIMEOUT_MS = time.THIRTY_SECONDS;
 const ITEMS_PER_PAGE = 50;
+const MAX_SENT_PAGES = 10;
 const READ_PAST_PRESS_MS = time.ONE_HOUR;
 const READ_PAST_PRESS_DAY_MS = 2 * time.ONE_DAY;
 const SENT_ROLE = "SENT";
@@ -44,6 +49,8 @@ const ListedEmailSchema = EmailSchema.extend({
     .catch(null),
 });
 
+const EmailTextSchema = z.object({ body_plain: z.string().nullish().catch(null) });
+
 const FolderRoleSchema = z.object({ role: z.string().nullish() });
 
 const FolderSchema = FolderRoleSchema.extend({
@@ -63,6 +70,7 @@ interface SentEmailSearch extends Pick<EmailToSend, "sendTo" | "subject"> {
   isTaken: (facts: SentFacts) => Promise<boolean>;
   since: Date;
   until: Date;
+  wanted: TextSearch | null;
 }
 
 interface SentFolder {
@@ -115,6 +123,27 @@ export async function readEmailFacts(accountId: string, emailId: string): Promis
   return factsOf(email);
 }
 
+function ownWords(text: string): string {
+  return asOneLine(withoutQuotes(text));
+}
+
+async function readLikeness(
+  accountId: string,
+  emailId: string,
+  wanted: TextSearch,
+): Promise<Likeness> {
+  const { body_plain: body } = await callUnipile(
+    {
+      operation: "email_text",
+      method: "GET",
+      path: accountPath(accountId, `/emails/${encodeURIComponent(emailId)}`),
+    },
+    EmailTextSchema,
+  );
+
+  return typeof body === "string" ? likenessOfText(body, wanted, ownWords) : "unclear";
+}
+
 export async function isFolderOfOwnMail(accountId: string, folderId: string): Promise<boolean> {
   const { role } = await callUnipile(
     {
@@ -128,12 +157,17 @@ export async function isFolderOfOwnMail(accountId: string, folderId: string): Pr
   return role === SENT_ROLE || role === DRAFTS_ROLE;
 }
 
+function nearUntil({ isListedByDate, until }: SentEmailSearch): Date {
+  return new Date(until.getTime() + (isListedByDate ? READ_PAST_PRESS_MS : READ_PAST_PRESS_DAY_MS));
+}
+
 async function findInFolder(
   accountId: string,
   { id: folderId, total }: SentFolder,
-  { isListedByDate, isTaken, sendTo, since, subject }: SentEmailSearch,
+  search: SentEmailSearch,
   before?: Date,
 ): Promise<SentFacts | null> {
+  const { isListedByDate, isTaken, sendTo, since, subject, wanted } = search;
   const isTooOld = ({ date }: z.infer<typeof ListedEmailSchema>) => date <= since;
 
   const email = await findInList(
@@ -141,6 +175,7 @@ async function findInFolder(
       isTooOld,
       itemSchema: ListedEmailSchema,
       itemsPerPage: ITEMS_PER_PAGE,
+      maxPages: MAX_SENT_PAGES,
       oldInARow: isListedByDate ? 1 : ITEMS_PER_PAGE,
       operation: "folder_emails",
       path: accountPath(accountId, `/folders/${encodeURIComponent(folderId)}/emails`),
@@ -148,7 +183,7 @@ async function findInFolder(
       total,
     },
     async (listed) => {
-      const { subject: listedSubject, to } = listed;
+      const { id: emailId, subject: listedSubject, to } = listed;
       const addresses = to?.map(({ email: address }) => address) ?? [];
       const isToThem = addresses.some((address) => isSameAddress(address, sendTo));
       const isToOthers = !isToThem && addresses.length > 0;
@@ -157,7 +192,15 @@ async function findInFolder(
         return "other";
       }
 
-      return isToThem && asOneLine(listedSubject ?? "") === asOneLine(subject) ? "same" : "unclear";
+      if (!isToThem || asOneLine(listedSubject ?? "") !== asOneLine(subject)) {
+        return listed.date < nearUntil(search) ? "unclear" : "other";
+      }
+
+      if (wanted === null) {
+        return "same";
+      }
+
+      return emailId ? readLikeness(accountId, emailId, wanted) : "unclear";
     },
   );
 
@@ -182,17 +225,21 @@ export async function findSentEmail(
     throw new Error("Unipile lists no folder for sent emails");
   }
 
-  const { id, total_count: total } = folder;
-  const readPast = search.isListedByDate ? READ_PAST_PRESS_MS : READ_PAST_PRESS_DAY_MS;
-  const before = new Date(search.until.getTime() + readPast);
+  const sentFolder = { id: folder.id, total: folder.total_count };
 
   try {
-    return await findInFolder(accountId, { id, total }, search);
+    return await findInFolder(accountId, sentFolder, search);
   } catch (err) {
-    if (!(err instanceof UnclearListError) || before >= new Date()) {
+    const before = nearUntil(search);
+    const found =
+      err instanceof UnclearListError && before < new Date()
+        ? await findInFolder(accountId, sentFolder, search, before)
+        : null;
+
+    if (found === null) {
       throw err;
     }
-  }
 
-  return findInFolder(accountId, { id, total: Number.POSITIVE_INFINITY }, search, before);
+    return found;
+  }
 }

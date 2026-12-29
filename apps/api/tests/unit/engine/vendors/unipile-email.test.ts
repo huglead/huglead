@@ -20,6 +20,7 @@ const SEARCH = {
   isTaken: async () => false,
   since: SINCE,
   until: UNTIL,
+  wanted: null,
 };
 const LISTED = {
   id: "email_1",
@@ -185,10 +186,10 @@ describe("findSentEmail", () => {
     listing([othersSince(1), []], "offset");
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
 
-    listing(Array.from({ length: 10 }, () => []));
+    listing(Array.from({ length: 11 }, () => []));
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
     listing(
-      othersSince(10).map((email) => [email]),
+      othersSince(11).map((email) => [email]),
       "offset",
     );
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
@@ -251,6 +252,99 @@ describe("findSentEmail", () => {
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("Unipile");
   });
 
+  describe("when its text has to be the same", () => {
+    const search = { ...SEARCH, wanted: { otherTexts: [], text: "Does Thursday\nwork?" } };
+    const QUOTE = "\n\nOn 28 Dec 2026, Tobin wrote:\n> Tell me more";
+
+    function listingTexts(texts: ReadonlyArray<string | null>, listed: object = {}): void {
+      const emails = texts.map((_text, index) => ({
+        ...LISTED,
+        id: `email_${String(index)}`,
+        ...listed,
+      }));
+      respondWith(({ pathname, searchParams }) => {
+        const index = emails.findIndex(({ id }) => pathname.endsWith(`/emails/${id}`));
+
+        if (index !== -1) {
+          return Response.json({ ...emails[index], body_plain: texts[index] });
+        }
+
+        return pathname.endsWith("/folders")
+          ? Response.json({ data: [{ id: "sent/1", role: "SENT", total_count: texts.length }] })
+          : pageAt(searchParams, [emails]);
+      });
+    }
+
+    it.each([
+      ["wrapped in another way", "Does Thursday work?\r\n"],
+      ["with what it answers below", `Does Thursday work?${QUOTE}`],
+    ])("finds it %s, also behind another one", async (_how, text) => {
+      listingTexts(["Or Friday?", text]);
+
+      await expect(findSentEmail("acc_1", search)).resolves.toMatchObject({
+        unipileMessageId: "email_1",
+      });
+    });
+
+    it.each([
+      ["with other words", "Or Friday?"],
+      ["with more words", "Does Thursday work? Or Friday?"],
+      ["without a readable text", null],
+    ])("can't tell from an email %s", async (_which, text) => {
+      listingTexts([text]);
+
+      await expect(findSentEmail("acc_1", search)).rejects.toThrow("may be the one looked for");
+    });
+
+    it.each([
+      { otherTexts: ["Or Friday?"], shown: "Or  Friday?", text: "Does Thursday work?" },
+      { otherTexts: ["Or Friday?"], shown: `Or Friday?${QUOTE}`, text: "Does Thursday work?" },
+      { otherTexts: ["Thursday"], shown: "Thursday", text: "Thursday\n\n> Or Friday?" },
+      { otherTexts: ["Thursday\n\n> Or?"], shown: "Thursday\n\n> Or?", text: "Thursday" },
+      {
+        otherTexts: ["At https://a.example"],
+        shown: "At https://a.example",
+        text: "At https://b.example",
+      },
+    ])(
+      "goes past what has the words of another answer: $shown for $text",
+      async ({ otherTexts, shown, text }) => {
+        listingTexts([shown]);
+
+        await expect(
+          findSentEmail("acc_1", { ...SEARCH, wanted: { otherTexts, text } }),
+        ).resolves.toBeNull();
+      },
+    );
+
+    it("never takes another answer for its own, nor its own for another, however quoted", async () => {
+      const answers = fc.constantFrom("Yes", "No", "Yes\n\n> Thursday?", "Yes\n\n> Friday?");
+      await fc.assert(
+        fc.asyncProperty(answers, answers, fc.boolean(), async (text, other, isQuoting) => {
+          const wanted = { otherTexts: [other], text };
+          const outcomes: unknown[] = [];
+
+          for (const written of [text, other]) {
+            listingTexts([isQuoting ? `${written}${QUOTE}` : written]);
+            const [outcome] = await Promise.allSettled([
+              findSentEmail("acc_1", { ...SEARCH, wanted }),
+            ]);
+            outcomes.push(outcome.status === "rejected" ? "unclear" : outcome.value !== null);
+          }
+
+          expect(outcomes[0]).not.toBe(false);
+          expect(outcomes[1]).not.toBe(text !== other);
+        }),
+      );
+    });
+
+    it("can't tell from an email without an id to read it by", async () => {
+      listingTexts(["Does Thursday work?"], { id: null });
+
+      await expect(findSentEmail("acc_1", search)).rejects.toThrow("may be the one looked for");
+    });
+  });
+
   describe("after more emails since the press than it can read", () => {
     const newer = othersSince(10).map((email) => [email]);
 
@@ -277,18 +371,58 @@ describe("findSentEmail", () => {
       await expect(findSentEmail("acc_1", { ...SEARCH, isListedByDate })).resolves.toMatchObject({
         unipileMessageId: "email_1",
       });
-      expect(askedBefore()).toEqual([...Array.from({ length: 6 }, () => null), before, before]);
+      expect(askedBefore()).toEqual([...Array.from({ length: 11 }, () => null), before, before]);
     });
 
-    it("says it isn't there only once that reached an email from before the press", async () => {
+    it("can't say that it isn't there while a part of the time since is unread", async () => {
       vi.setSystemTime("2027-01-05T12:00:00.000Z");
-      listingBy([[TO_ANOTHER], [OLDER]]);
-      await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
 
-      for (const upToPress of [[], [[]], [[TO_ANOTHER], []]]) {
+      for (const upToPress of [[[TO_ANOTHER], [OLDER]], [], [[]], [[TO_ANOTHER], []]]) {
         listingBy(upToPress);
         await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
       }
+    });
+
+    it("finds a copy that got its date long after the press", async () => {
+      vi.setSystemTime("2027-01-05T12:00:00.000Z");
+      listing([othersSince(3), [{ ...LISTED, date: "2027-01-04T12:00:00.000Z" }], [OLDER]]);
+
+      await expect(findSentEmail("acc_1", SEARCH)).resolves.toMatchObject({
+        unipileMessageId: "email_1",
+      });
+    });
+
+    it.each([
+      { found: null, name: "with nothing of it", pages: 9 },
+      { found: "too short", name: "but not without an end", pages: 10 },
+    ])("reads far past the usual five pages, $name", async ({ found, pages }) => {
+      listing([...othersSince(pages).map((email) => [email]), [OLDER]], "cursor", 1000);
+      const [outcome] = await Promise.allSettled([findSentEmail("acc_1", SEARCH)]);
+
+      expect(outcome).toMatchObject(
+        found === null
+          ? { status: "fulfilled", value: null }
+          : { reason: { message: expect.stringContaining(found) }, status: "rejected" },
+      );
+    });
+
+    it("keeps an answer unclear that has other words, however late", async () => {
+      vi.setSystemTime("2027-01-05T12:00:00.000Z");
+      const late = { ...LISTED, body_plain: "PS: Friday", date: "2027-01-04T12:00:00.000Z" };
+      respondWith(({ pathname, searchParams }) => {
+        if (pathname.endsWith("/emails/email_1")) {
+          return Response.json(late);
+        }
+
+        return pathname.endsWith("/folders")
+          ? Response.json({ data: [{ id: "sent/1", role: "SENT", total_count: 1000 }] })
+          : pageAt(searchParams, [searchParams.has("before") ? [OLDER] : [late, OLDER]]);
+      });
+      const wanted = { otherTexts: [], text: "Does Thursday work?" };
+
+      await expect(findSentEmail("acc_1", { ...SEARCH, wanted })).rejects.toThrow(
+        "may be the one looked for",
+      );
     });
 
     it("isn't kept from it by another email to them from long after the press", async () => {

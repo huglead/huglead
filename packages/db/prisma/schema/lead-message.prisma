@@ -18,6 +18,7 @@ model LeadMessage {
   occurredAt       DateTime
   unsureSince      DateTime?
   lostPresses      Json                 @default("[]")
+  bounces          Json                 @default("[]")
   recordedAt       DateTime?
   unipileMessageId String?
   messageId        String?

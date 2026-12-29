@@ -1,8 +1,15 @@
 import type { SentFacts } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
-import { hasSameWords } from "./unipile-linkedin.js";
-import { accountPath, findInList, ListedDateSchema, UNCACHED } from "./unipile-list.js";
+import { withoutLinks } from "./unipile-linkedin.js";
+import {
+  accountPath,
+  findInList,
+  likenessOfText,
+  ListedDateSchema,
+  type TextSearch,
+  UNCACHED,
+} from "./unipile-list.js";
 import { callUnipile } from "./unipile.js";
 
 const SEND_TIMEOUT_MS = time.THIRTY_SECONDS;
@@ -41,10 +48,9 @@ const ListedMessageSchema = z.object({
   timestamp: ListedDateSchema,
 });
 
-export interface OwnMessageSearch {
+export interface OwnMessageSearch extends TextSearch {
   isTaken: (facts: SentFacts) => Promise<boolean>;
   since: Date;
-  text: string;
 }
 
 export interface MessageInChat {
@@ -133,7 +139,7 @@ export async function isWithOnePerson(accountId: string, chatId: string): Promis
 export async function findOwnMessage(
   accountId: string,
   chatId: string,
-  { isTaken, since, text }: OwnMessageSearch,
+  { isTaken, since, ...wanted }: OwnMessageSearch,
 ): Promise<SentFacts | null> {
   const isTooOld = ({ timestamp }: z.infer<typeof ListedMessageSchema>) => timestamp <= since;
   const factsOf = ({ id }: z.infer<typeof ListedMessageSchema>) =>
@@ -157,7 +163,7 @@ export async function findOwnMessage(
         return "other";
       }
 
-      return hasSameWords(listed.text ?? "", text) ? "same" : "unclear";
+      return likenessOfText(listed.text ?? "", wanted, withoutLinks);
     },
   );
 

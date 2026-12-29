@@ -16,6 +16,7 @@ export type LostMessage = OutgoingMessage & Pick<LeadMessage, "personId" | "thre
 
 export interface MessageSearch {
   isTaken: (facts: SentFacts) => Promise<boolean>;
+  otherTexts: readonly string[];
   since: Date;
   until: Date;
 }

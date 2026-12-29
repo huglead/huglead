@@ -4,10 +4,12 @@ import {
   safeGetItem,
   safeRemoveItem,
   safeSessionGetItem,
+  safeSessionKeys,
   safeSessionRemoveItem,
   safeSessionSetItem,
   safeSetItem,
 } from "../../src/lib/storage";
+import { answerDraftKey } from "../../src/lib/storage-keys";
 
 vi.mock("../../src/lib/error-reporting");
 
@@ -84,6 +86,7 @@ describe("session storage helpers", () => {
     safeSessionRemoveItem(KEY);
 
     expect(safeSessionGetItem(KEY)).toBeNull();
+    expect(safeSessionKeys()).toEqual([]);
     expect(reportError).not.toHaveBeenCalled();
   });
 
@@ -105,5 +108,54 @@ describe("session storage helpers", () => {
 
     expect(safeSessionGetItem(KEY)).toBeNull();
     expect(reportError).toHaveBeenCalledTimes(3);
+  });
+
+  it("list no keys and report when the browser refuses any access", () => {
+    vi.stubGlobal("window", {
+      get sessionStorage() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+
+    expect(safeSessionKeys()).toEqual([]);
+    expect(reportError).toHaveBeenCalledOnce();
+  });
+
+  it("report a fixed label for an answer draft, never its key or what the browser said", () => {
+    const place = { channel: "email", leadId: "lead-7", organizationId: "org-7", userId: "user-7" };
+    const key = answerDraftKey(place);
+    const refuse = (words: string) => () => {
+      throw new DOMException(`${words} '${key}'`, "QuotaExceededError");
+    };
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: () => {
+          throw key;
+        },
+        removeItem: refuse("Failed to remove"),
+        setItem: refuse("Setting the value of"),
+      },
+    });
+
+    safeSessionSetItem(key, "Sure");
+    safeSessionRemoveItem(key);
+    safeSessionGetItem(key);
+
+    const reports = vi.mocked(reportError).mock.calls;
+    expect(reports.map(([, options]) => options?.extra)).toEqual(
+      ["set", "remove", "get"].map((stage) => ({
+        key: "huglead_answer_draft_v1",
+        stage: `sessionStorage-${stage}`,
+      })),
+    );
+    expect(reports.map(([err]) => String(err))).toEqual([
+      "Error: QuotaExceededError for an answer draft",
+      "Error: QuotaExceededError for an answer draft",
+      "Error: Error for an answer draft",
+    ]);
+
+    for (const [err] of reports) {
+      expect(err).not.toHaveProperty("cause");
+    }
   });
 });

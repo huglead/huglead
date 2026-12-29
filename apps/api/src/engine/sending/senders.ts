@@ -45,12 +45,13 @@ const emailSender: MessageSender = {
     return { ...known, messageId: messageId ?? known.messageId };
   },
   dailyLimit: { count: limits.MAX_FIRST_EMAILS_PER_DAY, name: "email" },
-  find: async (account, { sendTo, subject }, search) => {
+  find: async (account, { kind, sendTo, subject, text }, { otherTexts, ...search }) => {
     const found = await findSentEmail(account.unipileAccountId, {
       ...search,
       isListedByDate: KNOWN_MAIL_PROVIDERS.has(account.provider),
       sendTo,
       subject: subject ?? "",
+      wanted: kind === LeadMessageKind.answer ? { otherTexts, text } : null,
     });
 
     if (found === null && !isKeepingSentMail(account)) {

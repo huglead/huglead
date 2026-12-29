@@ -1,13 +1,16 @@
 import {
   LeadMessageDirection,
   LeadMessageFailure,
+  LeadMessageFailureSchema,
   LeadMessageKind,
+  LeadMessageKindSchema,
   LeadMessageState,
   MessageChannel,
 } from "@huglead/storage-values";
 import { type LeadMessage as LeadMessageRow, Prisma, type SendingAccount } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn } from "../d1-columns.js";
+import { parseRawRows } from "./row-page.js";
 
 const WITH_ACCOUNT = {
   sendingAccount: {
@@ -33,15 +36,28 @@ const LostPressesSchema = z.array(LostPressSchema);
 
 export type LostPress = z.infer<typeof LostPressSchema>;
 
+const BounceSchema = z.object({
+  failure: LeadMessageFailureSchema.extract(["came_back", "wrong_address"]),
+  sendTo: z.string(),
+});
+
+const BouncesSchema = z.array(BounceSchema);
+
+type Bounce = z.infer<typeof BounceSchema>;
+
 interface StoredMessage extends LeadMessageRow {
   sendingAccount: Pick<SendingAccount, "id" | "removedAt" | "unipileAccountId" | "userId"> | null;
 }
 
-export type LeadMessage = Omit<StoredMessage, "lostPresses"> & { lostPresses: LostPress[] };
+export type LeadMessage = Omit<StoredMessage, "bounces" | "lostPresses"> & {
+  bounces: Bounce[];
+  lostPresses: LostPress[];
+};
 
-function toLeadMessage({ lostPresses, ...message }: StoredMessage): LeadMessage {
+function toLeadMessage({ bounces, lostPresses, ...message }: StoredMessage): LeadMessage {
   return {
     ...message,
+    bounces: decodeJsonColumn("lead_message.bounces", BouncesSchema, bounces),
     lostPresses: decodeJsonColumn("lead_message.lostPresses", LostPressesSchema, lostPresses),
   };
 }
@@ -94,33 +110,26 @@ export type ReceivedMessage = ProviderIds &
     | "text"
   > & { sendingAccountId: string; sentFrom: string };
 
-const SENT_FROM_ACCOUNT = {
-  channel: true,
-  id: true,
-  kind: true,
-  leadId: true,
-  messageId: true,
-  occurredAt: true,
-  sendTo: true,
-  sendingAccount: { select: { name: true, providerUserId: true } },
-  sentFrom: true,
-  subject: true,
-  threadId: true,
-} as const;
+const AnswerableRowSchema = z.object({
+  accountName: z.string().nullable(),
+  accountUserId: z.string().nullable(),
+  id: z.string(),
+  kind: LeadMessageKindSchema,
+  leadId: z.string(),
+  messageId: z.string().nullable(),
+  occurredAt: D1DateSchema,
+  sendTo: z.string(),
+  sentFrom: z.string().nullable(),
+  subject: z.string().nullable(),
+  threadId: z.string().nullable(),
+});
 
-export type AnswerableMessage = Pick<
-  LeadMessage,
-  | "channel"
-  | "id"
-  | "kind"
-  | "leadId"
-  | "messageId"
-  | "occurredAt"
-  | "sendTo"
-  | "sentFrom"
-  | "subject"
-  | "threadId"
-> & { sendingAccount: Pick<SendingAccount, "name" | "providerUserId"> | null };
+export type AnswerableMessage = z.infer<typeof AnswerableRowSchema>;
+
+export interface AnswerSearch extends Pick<LeadMessage, "sendTo" | "threadId"> {
+  messageIds: readonly string[];
+  unipileAccountId: string;
+}
 
 type LookedUpMessage = PressedMessage & Pick<LeadMessage, "state">;
 
@@ -172,6 +181,7 @@ export interface LeadMessageDelegate {
 export interface LeadMessageRepositoryParams {
   leadMessage: LeadMessageDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
+  $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
 }
 
 const OPEN_STATES = [
@@ -184,6 +194,16 @@ const OPEN_STATES = [
 const MAY_BOUNCE = [LeadMessageState.sent, ...OPEN_STATES];
 
 const BOUNCES = [LeadMessageFailure.came_back, LeadMessageFailure.wrong_address];
+
+const HAS_BOUNCED = Prisma.sql`COALESCE("failure" IN (${Prisma.join(BOUNCES)}), FALSE)`;
+
+const BOUNCES_SO_FAR = Prisma.sql`
+  CASE
+    WHEN ${HAS_BOUNCED}
+    THEN json_insert("bounces", '$[#]', json_object('failure', "failure", 'sendTo', "sendTo"))
+    ELSE "bounces"
+  END
+`;
 
 const {
   bounced,
@@ -308,8 +328,8 @@ export class LeadMessageRepository {
         : Prisma.sql`
             UPDATE "lead_message"
             SET "sendingAccountId" = ${sendingAccountId}, "providerUserId" = ${providerUserId},
-              "state" = ${sending}, "failure" = NULL, "text" = ${text}, "subject" = ${subject},
-              "sendTo" = ${sendTo},
+              "state" = ${sending}, "bounces" = ${BOUNCES_SO_FAR}, "failure" = NULL,
+              "text" = ${text}, "subject" = ${subject}, "sendTo" = ${sendTo},
               "personId" = ${personId}, "unsureSince" = ${press.unsureSince},
               "lostPresses" = ${JSON.stringify(lostPresses)}, "pressId" = ${pressId},
               "occurredAt" = ${occurredAt}, "recordedAt" = NULL, "unipileMessageId" = NULL,
@@ -456,7 +476,8 @@ export class LeadMessageRepository {
     const states = state === bounced ? [bounced] : OPEN_STATES;
     const found = await tx.$executeRaw(Prisma.sql`
       UPDATE "lead_message"
-      SET "state" = ${sent}, "failure" = NULL, "text" = ${text}, "subject" = ${subject},
+      SET "state" = ${sent}, "bounces" = ${BOUNCES_SO_FAR}, "failure" = NULL,
+        "text" = ${text}, "subject" = ${subject},
         "sendTo" = ${sendTo}, "personId" = ${personId}, "unsureSince" = NULL,
         "lostPresses" = ${JSON.stringify(stillLost)}, "messageId" = ${messageId},
         "sentFrom" = ${sentFrom}, "threadId" = ${threadId},
@@ -544,15 +565,13 @@ export class LeadMessageRepository {
     state: Extract<LeadMessageState, "not_found" | "unchecked" | "unconfirmed">,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<void> {
-    const hasBounced = Prisma.sql`COALESCE("failure" IN (${Prisma.join(BOUNCES)}), FALSE)`;
-
     await tx.$executeRaw(Prisma.sql`
       UPDATE "lead_message"
       SET "state" = CASE
-          WHEN ${hasBounced} AND ${state} = ${notFound} THEN ${bounced}
+          WHEN ${HAS_BOUNCED} AND ${state} = ${notFound} THEN ${bounced}
           ELSE ${state}
         END,
-        "failure" = CASE WHEN ${hasBounced} THEN "failure" END,
+        "failure" = CASE WHEN ${HAS_BOUNCED} THEN "failure" END,
         "unsureSince" = CASE
           WHEN "lostPresses" <> '[]' AND "state" IN (${bounced}, ${notFound}, ${unchecked})
           THEN "unsureSince"
@@ -631,18 +650,33 @@ export class LeadMessageRepository {
   }
 
   public async listAnswerable(
-    unipileAccountId: string,
+    { messageIds, sendTo, threadId, unipileAccountId }: AnswerSearch,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<AnswerableMessage[]> {
-    return tx.leadMessage.findMany({
-      where: {
-        direction: LeadMessageDirection.outgoing,
-        sendingAccount: { connectedAt: { not: null }, removedAt: null, unipileAccountId },
-        state: { not: failed },
-      },
-      select: SENT_FROM_ACCOUNT,
-      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
-    });
+    const rows = await tx.$queryRaw(Prisma.sql`
+      WITH "ours" AS NOT MATERIALIZED (
+        SELECT m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."sendTo",
+          m."sentFrom", m."subject", m."threadId", a."name" AS "accountName",
+          a."providerUserId" AS "accountUserId"
+        FROM "sending_account" a
+        JOIN "lead_message" m ON m."sendingAccountId" = a."id"
+        WHERE a."unipileAccountId" = ${unipileAccountId}
+          AND a."connectedAt" IS NOT NULL
+          AND a."removedAt" IS NULL
+          AND m."direction" = 'outgoing'
+          AND m."state" <> ${failed}
+      )
+      SELECT * FROM "ours"
+      WHERE "leadId" IN (
+        SELECT "leadId" FROM "ours"
+        WHERE "threadId" = ${threadId}
+          OR "messageId" IN (SELECT "value" FROM json_each(${JSON.stringify(messageIds)}))
+          OR ("messageId" IS NULL AND "threadId" IS NULL AND lower("sendTo") = ${sendTo})
+      )
+      ORDER BY "occurredAt" DESC, "id" DESC
+    `);
+
+    return parseRawRows("listAnswerable", AnswerableRowSchema, rows);
   }
 
   public async listBounceable(
@@ -652,10 +686,13 @@ export class LeadMessageRepository {
     const messages = await tx.leadMessage.findMany({
       where: {
         sendingAccount: { unipileAccountId },
-        state: { in: MAY_BOUNCE },
         OR: [
-          { messageId: { in: [...messageIds] } },
-          { messageId: null, occurredAt: { gte: withoutIdSince } },
+          { messageId: { in: [...messageIds] }, state: { in: [bounced, ...MAY_BOUNCE] } },
+          {
+            messageId: null,
+            occurredAt: { gte: withoutIdSince },
+            state: { in: MAY_BOUNCE },
+          },
         ],
       },
       include: WITH_ACCOUNT,

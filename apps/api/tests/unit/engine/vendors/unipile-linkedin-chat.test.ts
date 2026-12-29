@@ -17,7 +17,7 @@ const SINCE = new Date("2026-12-28T12:00:00.000Z");
 const BEFORE = "2026-12-28T12:00:00.000Z";
 const AFTER = "2026-12-28T12:00:01.000Z";
 const OWN = { id: "m_1", is_sender: true, text: TEXT, timestamp: AFTER };
-const SEARCH = { isTaken: async () => false, since: SINCE, text: TEXT };
+const SEARCH = { isTaken: async () => false, otherTexts: [], since: SINCE, text: TEXT };
 const PER_PAGE = 20;
 
 let requests: Request[];
@@ -150,6 +150,23 @@ describe("findOwnMessage", () => {
       await expect(find({ ...OWN, ...change })).rejects.toThrow("may be the one looked for");
     },
   );
+
+  it.each([
+    { found: "m_1", shown: "Book here: https://b.example" },
+    { found: null, shown: "Book here: https://a.example" },
+    { found: undefined, shown: "Book here: https://lnkd.in/dA1b2C3" },
+    { found: null, shown: "Or Friday?" },
+  ])("is told from other answers without a copy: $shown", async ({ found, shown }) => {
+    listing([[{ ...OWN, text: shown }]]);
+    const otherTexts = ["Book here: https://a.example", "Or Friday?"];
+    const search = { ...SEARCH, otherTexts, text: "Book here: https://b.example" };
+
+    const [outcome] = await Promise.allSettled([findOwnMessage("acc_1", "chat_1", search)]);
+
+    expect(
+      outcome.status === "rejected" ? undefined : (outcome.value?.unipileMessageId ?? null),
+    ).toBe(found);
+  });
 
   it("says no only when it read back to the press, in five pages of any length", async () => {
     const theirs = { ...OWN, is_sender: false };

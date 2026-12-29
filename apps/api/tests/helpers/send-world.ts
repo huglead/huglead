@@ -35,6 +35,19 @@ import type { OrganizationRoster } from "./organization-roster.js";
 import { UNIPILE_ORIGIN } from "./sending.js";
 
 const TEXTS = ["Does Thursday work?", "Or would Friday suit you?"] as const;
+const ANSWERS = [
+  ...TEXTS,
+  `${TEXTS[0]}\n\n> Tell me more`,
+  `${TEXTS[0]}\n\n> How about Friday?`,
+  "Book here: https://cal.example/a",
+  "Book here: https://cal.example/b",
+] as const;
+const ANSWERS_TO_CONFUSE = [
+  [0, 1],
+  [0, 1, 2],
+  [0, 2, 3],
+  [1, 4, 5],
+] as const;
 const SUBJECTS = ["Your invoicing question", "Late invoices"] as const;
 const PATIENCE = 4;
 const MORE_THAN_ONE_LOOK_READS = 300;
@@ -78,6 +91,11 @@ type Unclear = keyof typeof UNCLEAR;
 
 const rarely = fc.oneof(
   { arbitrary: fc.constant(false), weight: 4 },
+  { arbitrary: fc.constant(true), weight: 1 },
+);
+
+const veryRarely = fc.oneof(
+  { arbitrary: fc.constant(false), weight: 14 },
   { arbitrary: fc.constant(true), weight: 1 },
 );
 
@@ -125,7 +143,7 @@ const pressArbitrary = fc.record({
   isTwice: rarely,
   result: resultArbitrary,
   tab,
-  words: fc.constantFrom(0, 1),
+  words: fc.constantFrom<number[]>(0, 1),
 });
 
 type PressStep = typeof pressArbitrary extends fc.Arbitrary<infer T> ? T : never;
@@ -142,15 +160,62 @@ const eventArbitrary = fc.oneof(
 
 type WorldEvent = typeof eventArbitrary extends fc.Arbitrary<infer T> ? T : never;
 
+interface ShowUp {
+  isDatedNow: boolean;
+  which: number | "all" | "none";
+}
+
 const stepArbitrary = fc.record({
   event: eventArbitrary,
   isLookFailing: rarely,
-  isShownUp: fc.constantFrom(false, false, true),
   minutes: fc.constantFrom(1, 5, 20, 20),
-  press: pressArbitrary,
+  press: pressArbitrary.map((press): PressStep | null => press),
+  showsUp: fc.record({
+    isDatedNow: fc.boolean(),
+    which: fc.constantFrom<ShowUp["which"][]>("none", "none", "all"),
+  }),
 });
 
 export type SendStep = typeof stepArbitrary extends fc.Arbitrary<infer T> ? T : never;
+
+const lostResultArbitrary = fc.oneof(
+  {
+    arbitrary: fc.record({
+      answer: fc.constantFrom<Array<Unclear | "cut off">>("cut off", "server error"),
+      copy: fc.constantFrom("late", "late", "listed", "none"),
+    }),
+    weight: 2,
+  },
+  fc.record({ answer: fc.constant("accepted without id"), copy: fc.constant("late") }),
+);
+
+const lostAnswerArbitrary = (words: readonly number[]) =>
+  fc.record({
+    event: fc.oneof(
+      { arbitrary: fc.record({ tab, type: fc.constant("check") }), weight: 4 },
+      { arbitrary: fc.record({ tab, type: fc.constant("mark sent") }), weight: 2 },
+      { arbitrary: fc.record({ type: fc.constant("nothing") }), weight: 2 },
+      fc.record({ isLate: rarely, type: fc.constantFrom("answer", "bounce") }),
+    ),
+    isLookFailing: fc.constantFrom(false, false, true),
+    minutes: fc.constantFrom(1, 20, 20),
+    press: fc.option(
+      fc.record({
+        edit: fc.constant(null),
+        isOutdated: veryRarely,
+        isRepeated: veryRarely,
+        isTwice: veryRarely,
+        result: lostResultArbitrary,
+        tab,
+        words: fc.constantFrom(...words),
+      }),
+      { freq: 3 },
+    ),
+    showsUp: fc.record({
+      isDatedNow: fc.constantFrom(false, true, true),
+      which: fc.constantFrom<ShowUp["which"][]>("all", "none", "none", 0, 1, 2),
+    }),
+  });
 
 export const providerArbitrary = fc.record({
   countsLists: fc.boolean(),
@@ -171,9 +236,9 @@ const PLAIN_PRESS: PressStep = {
 export const plainStep: SendStep = {
   event: { type: "nothing" },
   isLookFailing: false,
-  isShownUp: false,
   minutes: 1,
   press: PLAIN_PRESS,
+  showsUp: { isDatedNow: false, which: "none" },
 };
 
 const LOST_UNDER_A_NUMBER_THAT_IS_GONE: readonly SendStep[] = [
@@ -181,13 +246,13 @@ const LOST_UNDER_A_NUMBER_THAT_IS_GONE: readonly SendStep[] = [
   { ...plainStep, event: { type: "delete post" } },
   {
     ...plainStep,
-    isShownUp: true,
     minutes: 20,
     press: { ...PLAIN_PRESS, edit: { address: 3, words: 0 } },
+    showsUp: { isDatedNow: false, which: "all" },
   },
 ];
 
-export const sendStepsArbitrary = fc.oneof(
+const anyStepsArbitrary = fc.oneof(
   { arbitrary: fc.array(stepArbitrary, { maxLength: 7, minLength: 5 }), weight: 4 },
   {
     arbitrary: fc
@@ -196,6 +261,37 @@ export const sendStepsArbitrary = fc.oneof(
     weight: 1,
   },
 );
+
+const LOST = { answer: "cut off", copy: "late" } as const;
+
+const SAID_TWICE_THEN_SOMETHING_ELSE: readonly SendStep[] = [
+  {
+    ...plainStep,
+    press: { ...PLAIN_PRESS, result: { answer: "accepted without id", copy: "late" } },
+  },
+  { ...plainStep, press: { ...PLAIN_PRESS, result: LOST } },
+  { ...plainStep, minutes: 20, press: { ...PLAIN_PRESS, result: LOST, words: 1 } },
+  { ...plainStep, isLookFailing: true, minutes: 20, press: null },
+];
+
+const lostAnswersArbitrary = fc.constantFrom(...ANSWERS_TO_CONFUSE).chain((words) =>
+  fc.oneof(
+    fc.array(lostAnswerArbitrary(words), { maxLength: 10, minLength: 6 }),
+    fc
+      .array(lostAnswerArbitrary(words), { maxLength: 6, minLength: 3 })
+      .map((steps) => [...SAID_TWICE_THEN_SOMETHING_ELSE, ...steps]),
+  ),
+);
+
+function isAnswerKind(kind: SendKind): boolean {
+  return kind === "email answer" || kind === "message answer";
+}
+
+export function sendStepsArbitrary(kind: SendKind): fc.Arbitrary<SendStep[]> {
+  return isAnswerKind(kind)
+    ? fc.oneof(anyStepsArbitrary, { arbitrary: lostAnswersArbitrary, weight: 2 })
+    : anyStepsArbitrary;
+}
 
 interface Written {
   address: string;
@@ -221,11 +317,13 @@ interface Provided {
   id: string;
 }
 
+type ShowCopy = (isDatedNow: boolean) => void;
+
 interface Copy {
   item: Provided;
   pressId: string;
   sendTo: string;
-  show: (() => void) | null;
+  show: ShowCopy | null;
   text: string;
 }
 
@@ -297,12 +395,15 @@ function isSettled({ state }: Pick<LeadMessage, "state">): boolean {
   return state === "sent" || state === "bounced";
 }
 
-function hideLast<T extends object>(list: T[], dateOf: (item: T) => string): () => void {
+function hideLast<K extends string, T extends Record<K, string>>(list: T[], date: K): ShowCopy {
   const hidden = list.splice(-1);
 
-  return () => {
+  return (isDatedNow) => {
+    if (isDatedNow) {
+      hidden.forEach((item) => Object.assign(item, { [date]: new Date().toISOString() }));
+    }
     list.push(...hidden);
-    list.sort((left, right) => dateOf(left).localeCompare(dateOf(right)));
+    list.sort((left, right) => left[date].localeCompare(right[date]));
   };
 }
 
@@ -329,6 +430,8 @@ export class SendWorld {
 
   private leadId = "";
 
+  private missing: ReadonlySet<string> = new Set();
+
   private person: FakePerson | null = null;
 
   private readonly posts = new Map<string, FakePost>();
@@ -353,25 +456,28 @@ export class SendWorld {
   public async take(step: SendStep): Promise<string[]> {
     vi.setSystemTime(Date.now() + step.minutes * time.ONE_MINUTE);
 
-    if (step.isShownUp) {
-      this.showUp();
-    }
-
+    this.showUp(step.showsUp);
     this.isLookFailing = step.isLookFailing;
     await this.deliverDueJobs();
     await this.see(step.event);
-    await this.pressIn(step.press);
+
+    if (step.press !== null) {
+      await this.pressIn(step.press);
+    }
+
     this.isLookFailing = false;
     await this.settle();
+    await this.noteMissing();
 
     return this.wrong;
   }
 
   public async finish(): Promise<string[]> {
     vi.setSystemTime(Date.now() + time.ONE_DAY + time.ONE_MINUTE);
-    this.showUp();
+    this.showUp({ isDatedNow: false, which: "all" });
     await this.logInAgain();
     await this.settle();
+    await this.noteMissing();
     this.writeElsewhere(this.options.hasOlderMail === true ? MORE_THAN_ONE_LOOK_READS : 1);
 
     if (!this.isAnswer) {
@@ -388,6 +494,8 @@ export class SendWorld {
       } else {
         this.show(last, await leadMessageService.check(this.viewer, this.channel));
       }
+
+      await this.noteMissing();
     }
 
     if (!this.isDone(last)) {
@@ -398,7 +506,7 @@ export class SendWorld {
   }
 
   private get isAnswer(): boolean {
-    return this.options.kind === "email answer" || this.options.kind === "message answer";
+    return isAnswerKind(this.options.kind);
   }
 
   private get channel(): MessageChannel {
@@ -792,11 +900,30 @@ export class SendWorld {
     await this.receive(unipile.change(accountId, { status: "running" }));
   }
 
-  private showUp(): void {
-    for (const copy of this.copies) {
-      copy.show?.();
+  private showUp({ isDatedNow, which }: ShowUp): void {
+    const hidden = this.copies.filter(({ show }) => show !== null);
+    const shown = hidden.filter((_copy, index) => which === "all" || which === index);
+
+    for (const copy of shown) {
+      copy.show?.(isDatedNow);
       copy.show = null;
     }
+  }
+
+  private async noteMissing(): Promise<void> {
+    const rows = await this.pressedRows();
+    const missing = rows.filter(({ state }) => state === "not_found").map(({ pressId }) => pressId);
+    const isThere = ({ item, pressId, show }: Copy) =>
+      show === null &&
+      missing.includes(pressId) &&
+      !this.missing.has(pressId) &&
+      !this.bounced.has(item);
+
+    if (this.isAnswer && this.copies.some(isThere)) {
+      this.wrong.push("An answer was called missing while its copy was listed");
+    }
+
+    this.missing = new Set(missing);
   }
 
   private async markSent(from: Tab): Promise<void> {
@@ -833,7 +960,7 @@ export class SendWorld {
     const rowsBefore = await this.pressedRows();
     const isOffered = isRefreshed && (await this.mayPress(from));
     const seen = { ...from };
-    const shown = { from: seen, request: this.requestOf(seen, TEXTS[words] ?? TEXTS[0]) };
+    const shown = { from: seen, request: this.requestOf(seen, ANSWERS[words] ?? TEXTS[0]) };
     const press = repeated ?? shown;
     from.lastPress = isLocked(from) ? from.lastPress : press;
     this.press = {
@@ -943,12 +1070,13 @@ export class SendWorld {
 
     return (
       isUnreadable ||
-      this.copies.some(
-        ({ item, sendTo, text }) =>
-          this.placeOf(sendTo) === this.placeOf(row.sendTo) &&
-          text !== row.text &&
-          !this.bounced.has(item),
-      )
+      (!this.isAnswer &&
+        this.copies.some(
+          ({ item, sendTo, text }) =>
+            this.placeOf(sendTo) === this.placeOf(row.sendTo) &&
+            text !== row.text &&
+            !this.bounced.has(item),
+        ))
     );
   }
 
@@ -1114,18 +1242,18 @@ export class SendWorld {
     return lists[this.options.kind].at(-1) ?? { id: "" };
   }
 
-  private hide(): (() => void) | null {
+  private hide(): ShowCopy | null {
     const { linkedin, mailboxes, posts } = this.options.unipile;
 
     switch (this.options.kind) {
       case "comment":
-        return hideLast(posts.comments, ({ createdAt }) => createdAt);
+        return hideLast(posts.comments, "createdAt");
       case "email":
       case "email answer":
-        return hideLast(mailboxes.sent, ({ date }) => date);
+        return hideLast(mailboxes.sent, "date");
       case "message":
       case "message answer":
-        return hideLast(linkedin.messages, ({ timestamp }) => timestamp);
+        return hideLast(linkedin.messages, "timestamp");
       case "request":
         return null;
     }
@@ -1142,13 +1270,14 @@ export class SendWorld {
 
     const { pressId, sendTo, text } = row;
     const earlier = this.copies.filter(
-      (copy) =>
-        this.placeOf(copy.sendTo) === this.placeOf(sendTo) &&
-        (!this.isAnswer || copy.text === text) &&
-        !this.bounced.has(copy.item),
+      (copy) => this.placeOf(copy.sendTo) === this.placeOf(sendTo) && !this.bounced.has(copy.item),
     );
 
-    for (const copy of earlier) {
+    if (this.isAnswer && !this.knowsEach(earlier, rows, press, text)) {
+      this.wrong.push("An answer went out again, and nobody was told of all its copies");
+    }
+
+    for (const copy of this.isAnswer ? [] : earlier) {
       const before =
         rows.find((one) => one.unipileMessageId === copy.item.id) ??
         rows.find((one) => one.pressId === copy.pressId);
@@ -1165,6 +1294,28 @@ export class SendWorld {
 
     const item = this.lastProvided();
     this.copies.push({ item, pressId, sendTo, show: isLate ? this.hide() : null, text });
+  }
+
+  private knowsEach(
+    earlier: readonly Copy[],
+    rows: ReadonlyArray<Pick<LeadMessage, "pressId" | "text" | "unipileMessageId">>,
+    { from, isCurrent }: Press,
+    text: string,
+  ): boolean {
+    const copies = earlier.filter((copy) => copy.text === text);
+    const isToldMissing = ({ pressId, show }: Copy) =>
+      show !== null && (from.toldMissing.has(pressId) || (isCurrent && this.told.has(pressId)));
+    const shown = from.conversation.messages.filter(isSettled).map(({ pressId }) => pressId);
+    const told = rows.filter(
+      (row) =>
+        row.text === text &&
+        shown.includes(row.pressId) &&
+        copies.some(
+          ({ item, pressId }) => item.id === row.unipileMessageId || pressId === row.pressId,
+        ),
+    );
+
+    return copies.filter((copy) => !isToldMissing(copy)).length <= told.length;
   }
 
   private isKnown(
