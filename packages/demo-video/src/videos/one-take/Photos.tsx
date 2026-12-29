@@ -1,6 +1,7 @@
 import type { PreviewLeadDto } from "@huglead/shared/dtos";
 import {
   createContext,
+  use,
   useContext,
   useLayoutEffect,
   useRef,
@@ -10,39 +11,48 @@ import {
 import { useDelayRender } from "remotion";
 import { useSeconds } from "../../kit/useSeconds";
 import { found } from "./cast";
+import { loadedOnce, loadFile } from "./load-file";
 
 const FoundContext = createContext<readonly PreviewLeadDto[]>([]);
 
-/** The app shows a photo only from its own CDN or from a file on the page, so each becomes a file. */
-async function withPhotoFile(lead: PreviewLeadDto): Promise<PreviewLeadDto> {
-  if (lead.photoUrl === null) {
-    return lead;
-  }
+const portraits = loadedOnce(async () => {
+  const files = new Map<string, Blob>();
 
-  const response = await fetch(lead.photoUrl);
-  return { ...lead, photoUrl: URL.createObjectURL(await response.blob()) };
-}
+  await Promise.all(
+    found.map(async ({ id, photoUrl }) => {
+      if (photoUrl !== null) {
+        files.set(id, await loadFile(photoUrl));
+      }
+    }),
+  );
+
+  return files;
+});
 
 export function useFound(): readonly PreviewLeadDto[] {
   return useContext(FoundContext);
 }
 
+/** The app shows a photo only from its own CDN or from a file on the page, so each becomes a file. */
 export function FoundProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const { cancelRender, continueRender, delayRender } = useDelayRender();
+  const files = use(portraits());
   const [leads, setLeads] = useState<readonly PreviewLeadDto[] | null>(null);
 
   useLayoutEffect(() => {
-    if (leads !== null) {
-      return;
+    const urls = new Map<string, string>();
+
+    for (const [id, file] of files) {
+      urls.set(id, URL.createObjectURL(file));
     }
 
-    const handle = delayRender("Loading the portraits");
-    Promise.all(found.map(withPhotoFile)).then(setLeads).catch(cancelRender);
+    setLeads(found.map((lead) => ({ ...lead, photoUrl: urls.get(lead.id) ?? null })));
 
     return () => {
-      continueRender(handle);
+      for (const url of urls.values()) {
+        URL.revokeObjectURL(url);
+      }
     };
-  }, [cancelRender, continueRender, delayRender, leads]);
+  }, [files]);
 
   return leads === null ? null : <FoundContext value={leads}>{children}</FoundContext>;
 }
