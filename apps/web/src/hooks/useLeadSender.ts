@@ -12,14 +12,17 @@ import { useActiveOrganization } from "../providers/ActiveOrganizationProvider";
 import { useAfterPageData } from "./useAfterPageData";
 import { useCheckLeadMessage } from "./useCheckLeadMessage";
 import { useConnectSending } from "./useConnectSending";
-import { useLeadConversation } from "./useLeadConversation";
+import { type LeadConversationRef, useLeadConversation } from "./useLeadConversation";
 import { usePostLeadComment } from "./usePostLeadComment";
+import { useRequestConnection } from "./useRequestConnection";
 import { useSending } from "./useSending";
 import { useSendLeadEmail } from "./useSendLeadEmail";
+import { useSendLeadMessage } from "./useSendLeadMessage";
 
 export interface LeadSender {
   act: (action: LeadSendingAction, onDone: () => void) => void;
-  facts: LeadSendingFacts;
+  facts: Omit<LeadSendingFacts, "isReadingConnection">;
+  lead: LeadConversationRef;
   statusOf: (action: Pick<LeadSendingAction, "channel" | "type">) => ButtonStatus;
 }
 
@@ -33,6 +36,8 @@ export function useLeadSender(leadId: string): LeadSender {
   const conversation = useLeadConversation({ ...ref, enabled: sending?.status === "on" });
   const email = useSendLeadEmail(ref);
   const comment = usePostLeadComment(ref);
+  const message = useSendLeadMessage(ref);
+  const request = useRequestConnection(ref);
   const check = useCheckLeadMessage(ref);
   const { connect, leavingFor } = useConnectSending(organization.id);
 
@@ -44,21 +49,37 @@ export function useLeadSender(leadId: string): LeadSender {
         } else if (action.type === "reconnect") {
           connect(sendingAccountKinds[action.channel]);
         }
-      } else if (action.channel === "email") {
-        email.send(action.seen, onDone);
-      } else {
-        comment.send(action.seen, onDone);
+
+        return;
+      }
+
+      switch (action.channel) {
+        case "direct":
+          message.send(action.seen, onDone);
+          break;
+        case "email":
+          email.send(action.seen, onDone);
+          break;
+        case "reply":
+          comment.send(action.seen, onDone);
+          break;
+        case "request":
+          request.send(action.seen, onDone);
+          break;
       }
     },
     facts: {
       conversation: conversation.data,
       isUnreadable: conversation.isError,
       presses: {
+        direct: { isSending: message.isSending, notice: sendNotice(message.error, "direct") },
         email: { isSending: email.isSending, notice: sendNotice(email.error, "email") },
         reply: { isSending: comment.isSending, notice: sendNotice(comment.error, "reply") },
+        request: { isSending: request.isSending, notice: sendNotice(request.error, "request") },
       },
       sending,
     },
+    lead: ref,
     statusOf: ({ channel, type }) => {
       if (type === "check" && check.variables === channel && !check.isSuccess) {
         return check.status;

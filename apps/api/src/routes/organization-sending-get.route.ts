@@ -24,8 +24,9 @@ export const organizationSendingGetRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: SendingResponseSchema } },
       description:
-        "Whether the caller can send from Huglead, and the caller's own accounts: `off` when the " +
-        "feature isn't on for them, `unavailable` while Huglead has no Unipile key",
+        "Whether the caller can send from Huglead, the caller's own accounts, and who accepted " +
+        "the caller's connection request: `off` when the feature isn't on for them, " +
+        "`unavailable` while Huglead has no Unipile key",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.NOT_FOUND]: organizationNotFoundResponse,
@@ -41,10 +42,13 @@ async function sendingOf(organizationId: string, user: FlagUser): Promise<Sendin
     return { status: "unavailable" };
   }
 
-  return {
-    status: "on",
-    accounts: await sendingService.listAccounts({ organizationId, userId: user.id }),
-  };
+  const member = { organizationId, userId: user.id };
+  const [accounts, accepted] = await Promise.all([
+    sendingService.listAccounts(member),
+    sendingService.listAccepted(member),
+  ]);
+
+  return { status: "on", accounts, accepted };
 }
 
 export const organizationSendingGetHandler: RouteHandler<

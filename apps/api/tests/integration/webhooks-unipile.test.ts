@@ -94,7 +94,7 @@ describe("POST /api/webhooks/unipile (integration)", () => {
   });
 
   it.each([
-    { name: "another type", event: { type: "message.new", account_id: "acc_known" } },
+    { name: "another type", event: { type: "message.update", account_id: "acc_known" } },
     { name: "an unknown account", event: { type: "account.reconnect", account_id: "acc_other" } },
     {
       name: "a bounced email Huglead didn't send",

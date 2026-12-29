@@ -26,13 +26,19 @@ export { EditLeadContactBodySchema, leadContactSchemas } from "./lead-contact.va
 export type { EditLeadContactBody } from "./lead-contact.validator.js";
 export {
   AnswerLeadBodySchema,
+  MarkAnswerSentBodySchema,
   PostLeadCommentBodySchema,
+  RequestLeadConnectionBodySchema,
   SendLeadEmailBodySchema,
+  SendLeadMessageBodySchema,
 } from "./lead-message.validator.js";
 export type {
   AnswerLeadBody,
+  MarkAnswerSentBody,
   PostLeadCommentBody,
+  RequestLeadConnectionBody,
   SendLeadEmailBody,
+  SendLeadMessageBody,
 } from "./lead-message.validator.js";
 export {
   MessageTemplateSchema,

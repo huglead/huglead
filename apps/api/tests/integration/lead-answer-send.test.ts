@@ -47,7 +47,7 @@ const { env } = await import("../../src/env.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { answer, check, send, thread } = leadMessageClient(web);
+const { answer, check, markAnswerSent, send, thread } = leadMessageClient(web);
 
 const TEXT = "Does Thursday work?";
 const REFUSED: UnipileFailure = {
@@ -394,6 +394,52 @@ describe("an answer nobody knows the result of (integration)", () => {
     const { messages } = await reply(lead);
     expect(messages.map(({ state }) => state)).toEqual(["sent", "received", "sent"]);
     await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+});
+
+describe("an answer from a mailbox that may keep no copies (integration)", () => {
+  async function lostAnswer(): Promise<{ lead: Lead; pressId: string }> {
+    await prisma.sendingAccount.updateMany({
+      data: { provider: "imap" },
+      where: { userId: member.id },
+    });
+    const lead = await answeredLead();
+    loseNextAnswer();
+    const { messages } = await reply(lead);
+    unipile.mailboxes.sent.pop();
+
+    return { lead, pressId: messages.at(-1)?.pressId ?? "" };
+  }
+
+  it("is marked as sent by its writer, who can then write the next one", async () => {
+    const { lead, pressId } = await lostAnswer();
+    await markAnswerSent(member, lead, { pressId });
+    await expect(thread(member, lead)).resolves.toMatchObject({
+      messages: [{}, {}, { state: "unconfirmed" }],
+    });
+    await lookAgain(15);
+    const { messages: before } = await thread(member, lead);
+    expect(before.at(-1)).toMatchObject({ canCheck: true, state: "unchecked" });
+
+    await markAnswerSent(organization.owner, lead, { pressId });
+    const { messages: untouched } = await thread(member, lead);
+    expect(untouched.at(-1)).toMatchObject({ state: "unchecked" });
+
+    const { messages } = await markAnswerSent(member, lead, { pressId });
+    expect(messages.at(-1)).toMatchObject({ pressId, state: "sent", text: TEXT });
+    await reply(lead, "And one more thing");
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+
+  it("marks nothing but an answer", async () => {
+    const { lead } = await lostAnswer();
+    const { messages } = await thread(member, lead);
+    const states = messages.map(({ state }) => state);
+
+    for (const { pressId } of messages.slice(0, 2)) {
+      const { messages: after } = await markAnswerSent(member, lead, { pressId });
+      expect(after.map(({ state }) => state)).toEqual(states);
+    }
   });
 });
 

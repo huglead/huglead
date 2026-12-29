@@ -3,6 +3,7 @@ import {
   LeadMessageFailure,
   LeadMessageKind,
   LeadMessageState,
+  MessageChannel,
   type OutgoingMessage,
   type ProviderIds,
   repositories,
@@ -48,18 +49,13 @@ interface Refusal {
 }
 
 function dailyLimits(
-  { channel, kind }: OutgoingMessage,
+  message: OutgoingMessage,
   { id, providerUserId }: AccountAtUnipile,
 ): PlaceLimit[] {
-  return kind === LeadMessageKind.first
-    ? [
-        {
-          count: senderOf(channel).firstMessagesPerDay,
-          key: `sending:${channel}:${providerUserId ?? id}`,
-          lifetimeMs: time.ONE_DAY,
-        },
-      ]
-    : [];
+  const { count, name } = senderOf(message).dailyLimit;
+  const key = `sending:${name}:${providerUserId ?? id}`;
+
+  return message.kind === LeadMessageKind.answer ? [] : [{ count, key, lifetimeMs: time.ONE_DAY }];
 }
 
 async function prepare(
@@ -103,17 +99,17 @@ async function learnFromRefusal(
 
 function completeInBackground(
   message: OutgoingMessage,
-  { unipileAccountId }: AccountAtUnipile,
+  account: AccountAtUnipile,
   facts: SentFacts,
 ): void {
-  const { complete } = senderOf(message.channel);
+  const { complete } = senderOf(message);
 
   if (complete === undefined) {
     return;
   }
 
   const saveKnown = async () => {
-    const known = await complete(unipileAccountId, facts);
+    const known = await complete(account, facts);
 
     if (known !== null) {
       await repositories.leadMessage.saveFacts(message, known);
@@ -148,7 +144,7 @@ async function sendOnce(
   let facts: SentFacts;
 
   try {
-    facts = await senderOf(message.channel).send(account.unipileAccountId, message, repliesTo);
+    facts = await senderOf(message).send(account, message, repliesTo);
   } catch (err) {
     const failure = failureOf(err);
 
@@ -195,6 +191,7 @@ export async function pressAnswer({
     ...message,
     occurredAt,
     sendingAccountId: account.id,
+    threadId: message.channel === MessageChannel.direct ? repliesTo.threadId : null,
     userId,
   });
 

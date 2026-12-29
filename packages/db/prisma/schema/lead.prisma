@@ -43,15 +43,16 @@ model Lead {
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
-  person        Person?         @relation("LeadPerson", fields: [personId], references: [id], onDelete: SetNull)
-  contactPerson Person?         @relation("LeadContactPerson", fields: [contactPersonId], references: [id], onDelete: SetNull)
-  product       Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  campaign      Campaign?       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  organization  Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  topSignal     Signal?         @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
+  person        Person?          @relation("LeadPerson", fields: [personId], references: [id], onDelete: SetNull)
+  contactPerson Person?          @relation("LeadContactPerson", fields: [contactPersonId], references: [id], onDelete: SetNull)
+  product       Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  campaign      Campaign?        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  topSignal     Signal?          @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
   events        LeadEvent[]
   grades        SignalGrade[]
   conversation  LeadMessage[]
+  connections   LeadConnection[]
   usage         ProviderUsage[]
 
   @@unique([productId, personKey])

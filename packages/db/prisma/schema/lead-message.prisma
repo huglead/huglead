@@ -11,6 +11,7 @@ model LeadMessage {
   text             String
   subject          String?
   sendTo           String
+  personId         String?
   sentFrom         String?
   pressId          String
   occurredAt       DateTime
@@ -29,6 +30,7 @@ model LeadMessage {
   sendingAccount SendingAccount? @relation(fields: [sendingAccountId], references: [id], onDelete: SetNull)
 
   @@unique([leadId, channel], where: { kind: "first" }, map: "lead_message_first_key")
+  @@unique([leadId, sendingAccountId], where: { kind: "request" }, map: "lead_message_request_key")
 
   @@index([leadId, occurredAt])
   @@index([organizationId])
@@ -44,6 +46,7 @@ enum LeadMessageDirection {
 }
 
 enum LeadMessageKind {
+  request
   first
   answer
 
@@ -72,6 +75,9 @@ enum LeadMessageFailure {
   came_back
   post_gone
   comments_closed
+  relation_changed
+  request_limit
+  asked_recently
 
   @@map("lead_message_failure")
 }

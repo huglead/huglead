@@ -92,8 +92,12 @@ import {
   organizationLeadsCountRoute,
   organizationLeadsGetHandler,
   organizationLeadsGetRoute,
+  organizationLeadsLinkedinHandler,
+  organizationLeadsLinkedinRoute,
   organizationLeadsListHandler,
   organizationLeadsListRoute,
+  organizationLeadsMarkAnswerSentHandler,
+  organizationLeadsMarkAnswerSentRoute,
   organizationLeadsMarkSentHandler,
   organizationLeadsMarkSentRoute,
   organizationLeadsOpenedHandler,
@@ -104,8 +108,12 @@ import {
   organizationLeadsRejectRoute,
   organizationLeadsRemoveContactHandler,
   organizationLeadsRemoveContactRoute,
+  organizationLeadsRequestConnectionHandler,
+  organizationLeadsRequestConnectionRoute,
   organizationLeadsSendEmailHandler,
   organizationLeadsSendEmailRoute,
+  organizationLeadsSendMessageHandler,
+  organizationLeadsSendMessageRoute,
   organizationLeadsStatusHandler,
   organizationLeadsStatusRoute,
   organizationLeadsUndoRejectionHandler,
@@ -399,6 +407,10 @@ export const app = baseApp
   .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
   .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
   .openapi(organizationLeadsPostCommentRoute, organizationLeadsPostCommentHandler)
+  .openapi(organizationLeadsMarkAnswerSentRoute, organizationLeadsMarkAnswerSentHandler)
+  .openapi(organizationLeadsLinkedinRoute, organizationLeadsLinkedinHandler)
+  .openapi(organizationLeadsRequestConnectionRoute, organizationLeadsRequestConnectionHandler)
+  .openapi(organizationLeadsSendMessageRoute, organizationLeadsSendMessageHandler)
   .openapi(organizationLeadsCheckMessageRoute, organizationLeadsCheckMessageHandler)
   .openapi(organizationLeadsAnswerRoute, organizationLeadsAnswerHandler)
   .openapi(invitesPreviewRoute, invitesPreviewHandler)

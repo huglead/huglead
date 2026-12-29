@@ -200,7 +200,7 @@ describe("posting a comment from the lead", () => {
 
     shows("unchecked");
     await wait(time.FIVE_SECONDS + ANSWERED_MS);
-    expect(buttons()).toEqual(["Check again", "Copy", "Open post"]);
+    expect(buttons()).toEqual(["Check again", "Copy", "Open post", "Mark as sent"]);
 
     shows("not_found");
     click(buttonNamed("Check again"));

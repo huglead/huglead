@@ -1,7 +1,7 @@
 "use client";
 
 import { productLimits } from "@huglead/shared/constants";
-import { Button, cn, Text, Textarea } from "@huglead/ui";
+import { Button, cn, DoubleCheckIcon, Text, Textarea } from "@huglead/ui";
 import { useId } from "react";
 import type { AnswerLead } from "../../hooks/useAnswerLead";
 import type { LeadSender } from "../../hooks/useLeadSender";
@@ -27,7 +27,7 @@ const WRITE = "Write your answer";
 
 export function LeadAnswerBox({
   answer,
-  box: { action, isLocked, line, recipient, text },
+  box: { action, channel, isLocked, line, recipient, text },
   onDone,
   sender: { act, facts, statusOf },
 }: Readonly<LeadAnswerBoxProps>) {
@@ -37,7 +37,7 @@ export function LeadAnswerBox({
     if ("answer" in pressed) {
       answer.send(pressed.answer, onDone);
     } else {
-      act({ channel: "email", type: pressed.type }, onDone);
+      act({ channel, type: pressed.type }, onDone);
     }
   };
 
@@ -48,7 +48,7 @@ export function LeadAnswerBox({
         aria-label={WRITE}
         className="field-sizing-content max-h-80 read-only:text-fg-muted"
         maxLength={productLimits.sentText.MAX_LENGTH}
-        onChange={({ target }) => answer.write(draftOf(target.value, facts.conversation))}
+        onChange={({ target }) => answer.write(draftOf(target.value, facts.conversation, channel))}
         placeholder={WRITE}
         readOnly={isLocked}
         rows={2}
@@ -67,15 +67,29 @@ export function LeadAnswerBox({
       </Text>
 
       {action === null ? null : (
-        <Button
-          className="mt-3"
-          disabled={action.type === "waiting"}
-          failedLabel="Try again"
-          onClick={() => press(action)}
-          status={statusOf({ channel: "email", type: action.type })}
-        >
-          {LABELS[action.type]}
-        </Button>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            disabled={action.type === "waiting"}
+            failedLabel="Try again"
+            onClick={() => press(action)}
+            status={statusOf({ channel, type: action.type })}
+          >
+            {LABELS[action.type]}
+          </Button>
+          {action.type === "check" ? (
+            <Button
+              className="ml-auto"
+              color="neutral"
+              failedLabel="Try again"
+              onClick={() => answer.markSent(action.pressId, onDone)}
+              status={answer.markSentStatus}
+              variant="plain"
+            >
+              <DoubleCheckIcon className="text-sidebar-icon" />
+              Mark as sent
+            </Button>
+          ) : null}
+        </div>
       )}
     </div>
   );

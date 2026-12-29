@@ -1,14 +1,21 @@
 // @vitest-environment happy-dom
 import type { LeadDetailsDto, LeadMessageDto } from "@huglead/shared/dtos";
-import { act, createElement, useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createElement, type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
-import type { AnswerLead } from "../../src/hooks/useAnswerLead";
+import type { AnswerLead, LeadAnswers } from "../../src/hooks/useAnswerLead";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
 import type { LeadSender } from "../../src/hooks/useLeadSender";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
+import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
+import { NO_PRESSES } from "../support/conversation-fixture";
 import { afterTimers, buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+}));
 
 const change = vi.fn<ChangeLead["change"]>();
 const retry = vi.fn<OpenLead["retry"]>();
@@ -18,21 +25,22 @@ const sender: LeadSender = {
   facts: {
     conversation: undefined,
     isUnreadable: false,
-    presses: {
-      email: { isSending: false, notice: null },
-      reply: { isSending: false, notice: null },
-    },
+    presses: NO_PRESSES,
     sending: { status: "off" },
   },
+  lead: { leadId: "lead", organizationId: "organization" },
   statusOf: () => "idle",
 };
 const answer: AnswerLead = {
   draft: null,
   isSending: false,
+  markSent: vi.fn(),
+  markSentStatus: "idle",
   notice: null,
   send: vi.fn(),
   write: vi.fn(),
 };
+const answers: LeadAnswers = { direct: answer, email: answer };
 const openLead: OpenLead = { request: { isRetry: false, status: "success" }, retry };
 
 const DIRECT: LeadMessageDto = {
@@ -44,10 +52,20 @@ const DIRECT: LeadMessageDto = {
 };
 const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
 
-function open(lead: Partial<LeadDetailsDto>): HTMLElement {
+function show(children: ReactNode): HTMLElement {
   return mount(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(ApiClientProvider, { children, fetch: vi.fn() }),
+    ),
+  );
+}
+
+function open(lead: Partial<LeadDetailsDto>): HTMLElement {
+  return show(
     createElement(LeadMessages, {
-      answer,
+      answers,
       changeLead,
       lead: leadDetailsFixture(lead),
       openLead,
@@ -119,14 +137,14 @@ describe("a lead with several messages", () => {
       const messages = isSent ? [{ ...REPLY, sent: true }, DIRECT] : [DIRECT, REPLY];
 
       return createElement(LeadMessages, {
-        answer,
+        answers,
         changeLead,
         lead: leadDetailsFixture({ messages }),
         openLead,
         sender,
       });
     };
-    mount(createElement(Messages));
+    show(createElement(Messages));
 
     click(buttonNamed("Public reply"));
     act(() => markSent());

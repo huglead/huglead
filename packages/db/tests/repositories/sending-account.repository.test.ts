@@ -217,6 +217,16 @@ describe("SendingAccountRepository on D1", () => {
     await expect(accounts().findConnected(LOGIN)).resolves.toBeNull();
   });
 
+  it("remembers that a mailbox keeps what it sends", async () => {
+    const mailbox = await connected("a_mailbox", { kind: "email" });
+    const other = await connected("a_colleague", { kind: "email", userId: "u_2" });
+    expect(mailbox.keepsSentMail).toBe(false);
+    await accounts().markKeepsSentMail(mailbox.id);
+
+    await expect(accounts().findById(mailbox.id)).resolves.toMatchObject({ keepsSentMail: true });
+    await expect(accounts().findById(other.id)).resolves.toMatchObject({ keepsSentMail: false });
+  });
+
   it("starts a reconnect only for a connected account and asks for a new confirmation", async () => {
     const { id } = await connected("s_1");
     const open = await attempt("s_open", { kind: "email" });

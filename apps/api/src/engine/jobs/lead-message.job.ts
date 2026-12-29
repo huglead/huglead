@@ -2,12 +2,13 @@ import {
   type LeadMessage,
   LeadMessageKind,
   LeadMessageState,
+  MessageChannel,
   repositories,
   type SendingAccount,
 } from "@huglead/db";
 import { derivedUuid } from "../../lib/idempotency.js";
 import type { EngineMessageOf } from "../messages.js";
-import { recordOutcome } from "../outcomes.js";
+import { type Outcome, recordOutcome } from "../outcomes.js";
 import { reportFailure } from "../report-failure.js";
 import { momentAfter } from "../sending/conversation.js";
 import { lookFor, settleByLooking } from "../sending/look-up.js";
@@ -96,6 +97,21 @@ async function isOwnMail(
   }
 }
 
+function sentBefore({
+  channel,
+  kind,
+  state,
+  text,
+}: LeadMessage): Pick<Outcome, "channel" | "isSentUnknown" | "sentText"> {
+  const isProven = channel !== MessageChannel.direct || state === LeadMessageState.sent;
+
+  if (!isProven || kind === LeadMessageKind.request) {
+    return { isSentUnknown: true };
+  }
+
+  return { channel, ...(kind === LeadMessageKind.first && { sentText: text }) };
+}
+
 export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   const { leadMessageId, message } = job;
   const answered = await repositories.leadMessage.findById(leadMessageId);
@@ -121,15 +137,17 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
     return;
   }
 
-  const { channel, kind, leadId, organizationId, text } = answered;
-  await settleSent(answered, answered);
+  const { channel, leadId, organizationId } = answered;
+
+  if (channel !== MessageChannel.direct) {
+    await settleSent(answered, answered);
+  }
 
   if (!message.isAutomatic) {
     await recordOutcome(organizationId, {
-      channel,
+      ...sentBefore(answered),
       leadId,
       outcome: "replied",
-      ...(kind === LeadMessageKind.first && { sentText: text }),
     });
   }
 

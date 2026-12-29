@@ -4,13 +4,19 @@ import type {
   LeadConversationMessageDto,
   LeadMessageDto,
   LeadStatus,
+  MessageChannel,
   SendingAccountKind,
   SendingDto,
 } from "@huglead/shared/dtos";
-import { linkedinPostId, mayPostComment } from "@huglead/shared/utils";
-import type { PostLeadCommentBody, SendLeadEmailBody } from "@huglead/shared/validators";
+import { linkedinMember, linkedinPostId, mayPostComment } from "@huglead/shared/utils";
+import type {
+  PostLeadCommentBody,
+  RequestLeadConnectionBody,
+  SendLeadEmailBody,
+  SendLeadMessageBody,
+} from "@huglead/shared/validators";
 import { ApiError } from "./api-response";
-import { type SendingChannel, sendingFailures, sendingLines } from "./sending-lines";
+import { connectionLines, sendingFailures, sendingLines, type SendingPress } from "./sending-lines";
 
 const SETTLING_POLL_MS = time.FIVE_SECONDS;
 const ANSWER_POLL_MS = time.THIRTY_SECONDS;
@@ -27,17 +33,25 @@ const NOTHING_SENT: ReadonlySet<number> = new Set([
   httpStatus.TOO_MANY_REQUESTS,
 ]);
 
-export const sendingAccountKinds: Readonly<Record<SendingChannel, SendingAccountKind>> = {
+export const sendingAccountKinds: Readonly<Record<MessageChannel, SendingAccountKind>> = {
+  direct: "linkedin",
   email: "email",
   reply: "linkedin",
 };
 
 export type SeenMessage =
-  { channel: "email"; seen: SendLeadEmailBody } | { channel: "reply"; seen: PostLeadCommentBody };
+  | { channel: "direct"; seen: SendLeadMessageBody }
+  | { channel: "email"; seen: SendLeadEmailBody }
+  | { channel: "reply"; seen: PostLeadCommentBody };
+
+interface SeenProfile {
+  channel: "request";
+  seen: RequestLeadConnectionBody;
+}
 
 export type LeadSendingAction =
-  | (SeenMessage & { type: "send" | "send_again" })
-  | { channel: SendingChannel; type: "check" | "reconnect" | "sending" | "waiting" };
+  | ((SeenMessage | SeenProfile) & { type: "send" | "send_again" })
+  | { channel: MessageChannel; type: "check" | "reconnect" | "sending" | "waiting" };
 
 export interface PressFacts {
   isSending: boolean;
@@ -46,13 +60,15 @@ export interface PressFacts {
 
 export interface LeadSendingFacts {
   conversation: LeadConversationDto | undefined;
+  isReadingConnection: boolean;
   isUnreadable: boolean;
-  presses: Readonly<Record<SendingChannel, PressFacts>>;
+  presses: Readonly<Record<SendingPress, PressFacts>>;
   sending: SendingDto | undefined;
 }
 
 export interface LeadSendingView {
   action: LeadSendingAction | null;
+  connection: "accepted" | "asked" | "requested" | null;
   isSent: boolean;
   line: string | null;
   offersConnect: boolean;
@@ -62,6 +78,7 @@ export interface LeadSendingView {
 
 const COPY_ONLY: LeadSendingView = {
   action: null,
+  connection: null,
   isSent: false,
   line: null,
   offersConnect: false,
@@ -70,7 +87,7 @@ const COPY_ONLY: LeadSendingView = {
 };
 
 function firstOn(
-  channel: SendingChannel,
+  channel: MessageChannel,
   conversation: LeadConversationDto | undefined,
 ): LeadConversationMessageDto | undefined {
   return conversation?.messages.find(
@@ -88,11 +105,14 @@ function seenIn(
 
   const seen = { address: sendTo, after: first?.pressId ?? null, text };
 
-  if (channel === "email" && subject !== null) {
-    return { channel, seen: { ...seen, subject } };
+  switch (channel) {
+    case "direct":
+      return linkedinMember(sendTo) === null ? null : { channel, seen };
+    case "email":
+      return subject === null ? null : { channel, seen: { ...seen, subject } };
+    case "reply":
+      return mayPostComment(sendTo, text) ? { channel, seen } : null;
   }
-
-  return channel === "reply" && mayPostComment(sendTo, text) ? { channel, seen } : null;
 }
 
 function isPostClosed(
@@ -114,15 +134,124 @@ function failureOf(
     : null;
 }
 
+function requestIn(
+  conversation: LeadConversationDto | undefined,
+): LeadConversationMessageDto | undefined {
+  return conversation?.messages.find(({ kind }) => kind === "request");
+}
+
+function hasWritten(
+  { messages }: LeadConversationDto,
+  on: LeadConversationMessageDto["channel"],
+): boolean {
+  return messages.some(({ channel, direction }) => channel === on && direction === "incoming");
+}
+
+function connectionTo(
+  address: string,
+  { connection }: LeadConversationDto,
+): LeadConversationDto["connection"] {
+  return connection?.address === address ? connection : null;
+}
+
+function connectingView(
+  { isReadingConnection, presses }: LeadSendingFacts,
+  conversation: LeadConversationDto,
+  address: string,
+): LeadSendingView | null {
+  const channel = "direct";
+  const lines = sendingLines.request;
+  const { isSending, notice } = presses.request;
+  const relation = connectionTo(address, conversation)?.relation ?? null;
+  const last = requestIn(conversation);
+  const request = last?.sendTo === address ? last : undefined;
+  const state = request?.state;
+  const opened = { ...COPY_ONLY, openAt: address };
+
+  if (isReadingConnection) {
+    return { ...COPY_ONLY, action: { channel, type: "waiting" } };
+  }
+
+  if (relation === "connected" || (relation === null && request === undefined && !isSending)) {
+    return null;
+  }
+
+  if (state === "unconfirmed") {
+    return { ...opened, line: lines.checking };
+  }
+
+  if (isSending || state === "sending") {
+    return { ...COPY_ONLY, action: { channel, type: "sending" } };
+  }
+
+  if (relation === "requested" || state === "sent") {
+    return { ...opened, connection: "requested" };
+  }
+
+  if (state === "unchecked") {
+    return { ...opened, action: { channel, type: "check" }, line: lines.unchecked };
+  }
+
+  if (relation === "asked") {
+    return { ...opened, connection: "asked", line: connectionLines.asked };
+  }
+
+  if (relation === "unreachable") {
+    return { ...opened, offersMarkSent: true };
+  }
+
+  const seen = { address, after: last?.pressId ?? null };
+  const failure = request?.failure ? sendingFailures.request[request.failure] : null;
+
+  return state === "not_found"
+    ? {
+        ...opened,
+        action: { channel: "request", seen, type: "send_again" },
+        line: notice === lines.changed ? notice : (failure ?? lines.notFound),
+      }
+    : {
+        ...COPY_ONLY,
+        action: { channel: "request", seen, type: "send" },
+        line: notice ?? failure ?? connectionLines.stranger,
+      };
+}
+
+function linkedinAccountOf(sending: SendingDto | undefined) {
+  return sending?.status === "on"
+    ? sending.accounts.find(({ kind }) => kind === "linkedin")
+    : undefined;
+}
+
+export function readsConnection(
+  { conversation, sending }: Pick<LeadSendingFacts, "conversation" | "sending">,
+  { channel, sendTo, sent }: LeadMessageDto,
+  status: LeadStatus,
+): boolean {
+  const first = firstOn(channel, conversation);
+
+  return (
+    channel === "direct" &&
+    sendTo !== null &&
+    linkedinMember(sendTo) !== null &&
+    !sent &&
+    SENDABLE.has(status) &&
+    linkedinAccountOf(sending)?.state === "connected" &&
+    conversation !== undefined &&
+    !hasWritten(conversation, channel) &&
+    (first === undefined || first.state === "failed")
+  );
+}
+
 export function leadSendingView(
-  { conversation, isUnreadable, presses, sending }: LeadSendingFacts,
+  facts: LeadSendingFacts,
   message: LeadMessageDto,
   status: LeadStatus,
 ): LeadSendingView {
+  const { conversation, isUnreadable, presses, sending } = facts;
   const { channel, sendTo } = message;
   const byHand = { ...COPY_ONLY, offersMarkSent: true, openAt: sendTo };
 
-  if (sending?.status !== "on" || channel === "direct") {
+  if (sending?.status !== "on") {
     return byHand;
   }
 
@@ -131,7 +260,7 @@ export function leadSendingView(
   const { isSending, notice } = presses[channel];
   const pressed = {
     ...COPY_ONLY,
-    openAt: channel === "reply" && first !== undefined ? first.sendTo : null,
+    openAt: channel !== "email" && first !== undefined ? first.sendTo : null,
   };
 
   if (first?.state === "sent") {
@@ -171,7 +300,12 @@ export function leadSendingView(
     }
 
     if (first.state === "unchecked") {
-      return { ...pressed, action: { channel, type: "check" }, line: lines.unchecked };
+      return {
+        ...pressed,
+        action: { channel, type: "check" },
+        line: lines.unchecked,
+        offersMarkSent: true,
+      };
     }
 
     return {
@@ -199,17 +333,35 @@ export function leadSendingView(
     };
   }
 
+  if (
+    seen.channel === "direct" &&
+    conversation !== undefined &&
+    hasWritten(conversation, channel)
+  ) {
+    return { ...COPY_ONLY, openAt: seen.seen.address };
+  }
+
   switch (account) {
     case "connected": {
       if (conversation === undefined) {
         return { ...byHand, line: lines.unavailable };
       }
 
-      const isLeftToHand = channel === "reply" && failed !== null;
+      const { address } = seen.seen;
+      const isDirect = channel === "direct";
+      const connecting = isDirect ? connectingView(facts, conversation, address) : null;
+
+      if (connecting !== null) {
+        return connecting;
+      }
+
+      const isAccepted = isDirect && connectionTo(address, conversation)?.isAccepted === true;
+      const isLeftToHand = channel !== "email" && failed !== null;
 
       return {
         ...(isLeftToHand ? byHand : COPY_ONLY),
         action: { ...seen, type: "send" },
+        connection: isAccepted ? "accepted" : null,
         line: notice ?? failed,
       };
     }
@@ -231,7 +383,7 @@ type MarkedMessage = Pick<LeadMessageDto, "channel" | "sendTo">;
 function maySendHere({ channel, sendTo }: MarkedMessage): boolean {
   switch (channel) {
     case "direct":
-      return false;
+      return sendTo !== null && linkedinMember(sendTo) !== null;
     case "email":
       return true;
     case "reply":
@@ -272,8 +424,11 @@ export function conversationPollMs(conversation: LeadConversationDto | undefined
 }
 
 export function hasMoved(before: LeadConversationDto, after: LeadConversationDto): boolean {
-  const statesOf = ({ messages }: LeadConversationDto) =>
-    messages.map(({ channel, state }) => `${channel} ${state}`).join();
+  const statesOf = ({ connection, messages }: LeadConversationDto) =>
+    [
+      `accepted ${String(connection?.isAccepted ?? false)}`,
+      ...messages.map(({ channel, kind, state }) => `${channel} ${kind} ${state}`),
+    ].join();
 
   return statesOf(before) !== statesOf(after);
 }
@@ -282,12 +437,12 @@ export function mayHaveSent(err: unknown): boolean {
   return !(err instanceof ApiError && NOTHING_SENT.has(err.status));
 }
 
-export function sendNotice(err: Error | null, channel: SendingChannel): string | null {
+export function sendNotice(err: Error | null, press: SendingPress): string | null {
   if (err === null) {
     return null;
   }
 
-  const { changed, unavailable } = sendingLines[channel];
+  const { changed, unavailable } = sendingLines[press];
   return err instanceof ApiError && err.status === httpStatus.CONFLICT ? changed : unavailable;
 }
 
@@ -311,25 +466,44 @@ export function unconfirmedMessage(press: Press): LeadConversationMessageDto {
   };
 }
 
+function withUnconfirmed(
+  conversation: LeadConversationDto | undefined,
+  replaced: LeadConversationMessageDto | undefined,
+  press: Press,
+): LeadConversationDto {
+  const { answering = [], connection = null, messages = [] } = conversation ?? {};
+
+  return {
+    answering,
+    connection,
+    messages: [unconfirmedMessage(press), ...messages.filter((message) => message !== replaced)],
+  };
+}
+
 export function withUnconfirmedFirst(
   conversation: LeadConversationDto | undefined,
   { channel, seen }: SeenMessage,
 ): LeadConversationDto {
-  const { address, after, text } = seen;
-  const first = firstOn(channel, conversation);
+  return withUnconfirmed(conversation, firstOn(channel, conversation), {
+    channel,
+    kind: "first",
+    pressId: seen.after ?? crypto.randomUUID(),
+    sendTo: seen.address,
+    subject: "subject" in seen ? seen.subject : null,
+    text: seen.text,
+  });
+}
 
-  return {
-    answering: conversation?.answering ?? [],
-    messages: [
-      unconfirmedMessage({
-        channel,
-        kind: "first",
-        pressId: after ?? crypto.randomUUID(),
-        sendTo: address,
-        subject: "subject" in seen ? seen.subject : null,
-        text,
-      }),
-      ...(conversation?.messages.filter((message) => message !== first) ?? []),
-    ],
-  };
+export function withUnconfirmedRequest(
+  conversation: LeadConversationDto | undefined,
+  { address, after }: RequestLeadConnectionBody,
+): LeadConversationDto {
+  return withUnconfirmed(conversation, requestIn(conversation), {
+    channel: "direct",
+    kind: "request",
+    pressId: after ?? crypto.randomUUID(),
+    sendTo: address,
+    subject: null,
+    text: "",
+  });
 }

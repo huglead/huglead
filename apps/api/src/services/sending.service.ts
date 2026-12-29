@@ -1,15 +1,20 @@
 import { repositories, type SendingAccount, type SendingAccountKind } from "@huglead/db";
 import { errors, httpStatus, routes } from "@huglead/shared/constants";
-import type { SendingAccountDto } from "@huglead/shared/dtos";
+import type { AcceptedLeadDto, SendingAccountDto } from "@huglead/shared/dtos";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
+import { leadTitleOf } from "../engine/lead-facts.js";
 import { reportFailure } from "../engine/report-failure.js";
 import { connectIfProven, openAttemptsSince } from "../engine/sending/attempts.js";
+import { profileAddressOf } from "../engine/sending/connections.js";
 import { lookAtAccount } from "../engine/sending/look-at-account.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { createAuthLink, isAccountGone } from "../engine/vendors/unipile.js";
 import { env } from "../env.js";
 import { isSignedOut, toSendingAccountDtos } from "./sending-view.js";
+
+const MAX_ACCEPTED = 5;
+const MAX_ACCEPTED_READ = 20;
 
 export interface SendingMember {
   organizationId: string;
@@ -38,6 +43,27 @@ function notFound(): HTTPException {
 export class SendingService {
   public async listAccounts(member: SendingMember): Promise<SendingAccountDto[]> {
     return toSendingAccountDtos(await this.listRows(member), new Date());
+  }
+
+  public async listAccepted(member: SendingMember): Promise<AcceptedLeadDto[]> {
+    const accepted = await repositories.leadConnection.listAccepted({
+      ...member,
+      limit: MAX_ACCEPTED_READ,
+    });
+    const leads = await repositories.lead.listByIds(
+      accepted.map(({ leadId }) => leadId),
+      member.organizationId,
+    );
+    const leadsById = new Map(leads.map((lead) => [lead.id, lead]));
+
+    return accepted
+      .flatMap(({ address, leadId }) => {
+        const lead = leadsById.get(leadId);
+        return lead !== undefined && profileAddressOf(lead) === address
+          ? [{ leadId, name: leadTitleOf(lead, undefined) }]
+          : [];
+      })
+      .slice(0, MAX_ACCEPTED);
   }
 
   public async startConnection({

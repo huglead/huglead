@@ -3,11 +3,13 @@
 import { queryKeys } from "@huglead/shared/constants";
 import type { LeadConversationDto } from "@huglead/shared/dtos";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { AnswerChannel } from "../lib/lead-conversation";
 import { mayHaveSent } from "../lib/lead-sending";
 import type { LeadConversationRef } from "./useLeadConversation";
+import { useSaveConversation } from "./useSaveConversation";
 
 interface ConversationPress<TBody> {
-  name: "answer" | "comment" | "send";
+  name: `answer_${AnswerChannel}` | "comment" | "message" | "request" | "send";
   press: (body: TBody) => Promise<LeadConversationDto>;
   withUnconfirmed: (
     conversation: LeadConversationDto | undefined,
@@ -22,6 +24,7 @@ export function useConversationPress<TBody>(
   const queryClient = useQueryClient();
   const conversationKey = queryKeys.leadConversation(organizationId, leadId);
   const mutationKey = [...conversationKey, name];
+  const saveConversation = useSaveConversation({ leadId, organizationId });
 
   const { error, mutate, reset } = useMutation<LeadConversationDto, Error, TBody>({
     mutationFn: press,
@@ -42,10 +45,7 @@ export function useConversationPress<TBody>(
         queryClient.invalidateQueries({ queryKey: queryKeys.organizationSending(organizationId) }),
       ]);
     },
-    onSuccess: async (conversation) => {
-      await queryClient.cancelQueries({ queryKey: conversationKey });
-      queryClient.setQueryData<LeadConversationDto>(conversationKey, conversation);
-    },
+    onSuccess: saveConversation,
   });
 
   return {

@@ -1,4 +1,8 @@
 import type { LeadMessage } from "@huglead/db";
+import { cleanUntrustedText } from "@huglead/shared/utils";
+
+const MAX_TEXT_LENGTH = 10_000;
+const MAX_READ_LENGTH = 2 * MAX_TEXT_LENGTH;
 
 const MAX_INTRODUCTION_LINES = 3;
 const MIN_WRAPPED_LENGTH = 70;
@@ -14,6 +18,10 @@ export function momentAfter(
 ): Date {
   const next = conversation.map(({ occurredAt }) => occurredAt.getTime() + 1);
   return new Date(Math.max(Math.min(wanted.getTime(), Date.now()), ...next));
+}
+
+export function receivedText(text: string): string {
+  return cleanUntrustedText(text.slice(0, MAX_READ_LENGTH), MAX_TEXT_LENGTH);
 }
 
 function isBlank(line: string): boolean {

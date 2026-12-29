@@ -37,8 +37,12 @@ const WARNINGS: Readonly<Record<SendingAccountKind, Warning>> = {
     consent: "I understand I could lose my account.",
     facts: (
       <>
-        <Text className="text-fg-soft">A company called {UNIPILE} keeps your login session.</Text>
-        <Text className="text-fg-soft">Huglead never sees your password.</Text>
+        <Text className="text-fg-soft">
+          A company called {UNIPILE} keeps your login session and can read your messages.
+        </Text>
+        <Text className="text-fg-soft">
+          Huglead never sees your password and keeps only what belongs to your leads.
+        </Text>
       </>
     ),
     risk: (

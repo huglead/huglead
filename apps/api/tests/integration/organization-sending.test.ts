@@ -45,6 +45,7 @@ const ON = {
     { id: null, kind: "linkedin", state: "not_connected", name: null, isSlow: false },
     { id: null, kind: "email", state: "not_connected", name: null, isSlow: false },
   ],
+  accepted: [],
 };
 
 let organization: OrganizationRoster;

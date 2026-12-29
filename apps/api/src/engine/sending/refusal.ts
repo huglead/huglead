@@ -22,6 +22,14 @@ export class NotSentError extends Error {
   }
 }
 
+export async function beforeSending<T>(prepare: () => Promise<T>): Promise<T> {
+  try {
+    return await prepare();
+  } catch (err) {
+    throw failureOf(err) === null ? new NotSentError(LeadMessageFailure.unavailable, err) : err;
+  }
+}
+
 export function failureOf(err: unknown): LeadMessageFailure | null {
   if (err instanceof NotSentError) {
     return err.failure;

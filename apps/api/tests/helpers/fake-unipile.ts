@@ -2,6 +2,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { type Context, Hono } from "hono";
 import { createHmac, randomUUID } from "node:crypto";
 import * as z from "zod";
+import { FakeLinkedin, type FakeLinkedinMessage, type FakePerson } from "./fake-linkedin.js";
 import { type ArrivedEmail, type FakeEmail, FakeMailboxes } from "./fake-mailboxes.js";
 import { FakePosts } from "./fake-posts.js";
 import {
@@ -104,6 +105,8 @@ export class FakeUnipile {
 
   public readonly links = new Map<string, AuthLinkBody>();
 
+  public readonly linkedin: FakeLinkedin;
+
   public readonly mailboxes: FakeMailboxes;
 
   public readonly missed = new Map<string, MissedEvent>();
@@ -151,6 +154,7 @@ export class FakeUnipile {
       accountIn: (c: Context) => this.accountIn(c),
       refuse: (c: Context, failure: UnipileFailure) => this.refuse(c, failure),
     };
+    this.linkedin = new FakeLinkedin(this.app, parts);
     this.mailboxes = new FakeMailboxes(this.app, parts);
     this.posts = new FakePosts(this.app, parts);
   }
@@ -228,6 +232,31 @@ export class FakeUnipile {
   public arrive(accountId: string, change: Partial<ArrivedEmail> = {}): UnipileEvent {
     const email = this.mailboxes.arrive(this.accountOf(accountId).name, change);
     return this.event("email.new", accountId, { email, folder_id: email.folders[0] });
+  }
+
+  public connect(accountId: string, person: FakePerson): UnipileEvent {
+    this.linkedin.relate(accountId, person, { distance: "FIRST_DEGREE", request: null });
+
+    return this.event("relation.new", accountId, {
+      object: "UserRelation",
+      id: `relation_${randomUUID()}`,
+      created_at: new Date().toISOString(),
+      user: { id: person.id, object: "User", type: "individual", display_name: person.name },
+    });
+  }
+
+  public write(accountId: string, person: FakePerson, text: string): UnipileEvent {
+    const chat = this.linkedin.openChat(accountId, person);
+    return this.messageEvent(this.linkedin.addMessage(chat, person.id, { text }));
+  }
+
+  public messageEvent(message: FakeLinkedinMessage, change: object = {}): UnipileEvent {
+    const account = this.accountOf(message.accountId);
+
+    return this.event("message.new", account.id, {
+      ...this.linkedin.toMessage(message, account),
+      ...change,
+    });
   }
 
   public bounce(

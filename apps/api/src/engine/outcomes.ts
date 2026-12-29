@@ -25,6 +25,7 @@ const FORWARD_STEPS: readonly LeadEventType[] = ["contacted", "replied", "meetin
 
 export interface Outcome {
   channel?: MessageChannel;
+  isSentUnknown?: boolean;
   leadId: string;
   note?: string;
   outcome: keyof typeof APPLIES_FROM;
@@ -58,11 +59,11 @@ async function messagesOf(lead: Lead): Promise<MessagesInUse> {
   return inUseOf(lead);
 }
 
-async function contactedWith(lead: Lead, { channel, sentText }: Outcome) {
+async function contactedWith(lead: Lead, { channel, isSentUnknown, sentText }: Outcome) {
   const known = lead.sentText ?? sentText;
   const given = lead.sentChannel ?? channel ?? null;
 
-  if (isUsed(lead) || (known !== undefined && given !== null)) {
+  if (isSentUnknown || isUsed(lead) || (known !== undefined && given !== null)) {
     return { sentChannel: given, sentText: known };
   }
 

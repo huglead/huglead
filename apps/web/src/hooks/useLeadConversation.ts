@@ -41,6 +41,9 @@ export function useLeadConversation({
       if (before !== undefined && hasMoved(before, data)) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.lead(organizationId, leadId) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.leadLists(organizationId) });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.organizationSending(organizationId),
+        });
       }
 
       return data;

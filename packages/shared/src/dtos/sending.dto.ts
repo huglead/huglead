@@ -24,6 +24,10 @@ const SendingAccountSchema = z.object({
 
 export type SendingAccountDto = z.infer<typeof SendingAccountSchema>;
 
+const AcceptedLeadSchema = z.object({ leadId: z.uuid(), name: z.string() });
+
+export type AcceptedLeadDto = z.infer<typeof AcceptedLeadSchema>;
+
 const SendingSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("off") }),
   z.object({ status: z.literal("unavailable") }),
@@ -32,6 +36,12 @@ const SendingSchema = z.discriminatedUnion("status", [
     accounts: z
       .array(SendingAccountSchema)
       .describe("The caller's own accounts, one entry for each kind"),
+    accepted: z
+      .array(AcceptedLeadSchema)
+      .describe(
+        "Up to five leads who accepted the caller's connection request and weren't written to " +
+          "since, newest first",
+      ),
   }),
 ]);
 

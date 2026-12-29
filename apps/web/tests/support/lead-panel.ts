@@ -24,6 +24,7 @@ export function refuse(status: number, message: string): Response {
 
 export function sendingFrom(kind: SendingAccountKind, state: SendingAccountState): SendingDto {
   return {
+    accepted: [],
     accounts: [{ id: LEAD_ID, isSlow: false, kind, name: "Ada Lovelace", state }],
     status: "on",
   };

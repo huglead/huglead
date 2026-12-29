@@ -495,7 +495,13 @@ describe("the messages an account may get an answer to", () => {
 });
 
 describe("claiming an answer", () => {
-  const ANSWER = { ...PRESS, id: "m_answer", kind: "answer" as const, pressId: "press_answer" };
+  const ANSWER = {
+    ...PRESS,
+    id: "m_answer",
+    kind: "answer" as const,
+    pressId: "press_answer",
+    threadId: "chat_1",
+  };
 
   it("gives it to one of many presses with the same id", async () => {
     const claimed = await Promise.all(
@@ -510,6 +516,7 @@ describe("claiming an answer", () => {
       kind: "answer",
       pressId: `press_${String(claimed.indexOf(true))}`,
       state: "sending",
+      threadId: "chat_1",
     });
   });
 
@@ -538,6 +545,138 @@ describe("claiming an answer", () => {
     await expect(messages().claimAnswer({ ...ANSWER, organizationId: "o_2" })).resolves.toBe(false);
     await d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } });
     await expect(messages().claimAnswer(ANSWER)).resolves.toBe(false);
+  });
+});
+
+describe("claiming a connection request", () => {
+  const REQUEST: NewPress = {
+    ...PRESS,
+    channel: "direct",
+    id: "m_request",
+    kind: "request",
+    sendTo: "https://linkedin.com/in/tobin",
+    subject: null,
+    text: "",
+  };
+  const AGAIN = { ...REQUEST, after: "press_1", pressId: "press_2" };
+  const TO_ANOTHER = { ...AGAIN, sendTo: "https://linkedin.com/in/robin" };
+
+  const storedRequest = async () =>
+    messages().findRequest({ leadId: "l_1", sendingAccountId: "a_1" });
+
+  it("gives it to one of many presses, beside the first message and a colleague's request", async () => {
+    await seedUser(d1.client, "u_2");
+    await seedAccount({ id: "a_2", userId: "u_2" });
+    const claimed = await Promise.all(
+      Array.from({ length: 6 }, async (_, press) =>
+        messages().claimFirst({ ...REQUEST, id: `r_${String(press)}` }),
+      ),
+    );
+
+    expect(claimed.filter(Boolean)).toHaveLength(1);
+    await expect(storedRequest()).resolves.toMatchObject({ kind: "request", state: "sending" });
+    await expect(
+      messages().claimFirst({ ...REQUEST, id: "r_other", sendingAccountId: "a_2", userId: "u_2" }),
+    ).resolves.toBe(true);
+    await expect(messages().claimFirst({ ...PRESS, channel: "direct" })).resolves.toBe(true);
+    await expect(
+      messages().findFirstTo({ channel: "direct", leadId: "l_1" }),
+    ).resolves.toMatchObject({ id: PRESS.id });
+  });
+
+  it.each<[LeadMessageState, boolean, boolean]>([
+    ["failed", true, true],
+    ["not_found", true, true],
+    ["sent", false, true],
+    ["unchecked", false, true],
+    ["sending", false, false],
+    ["unconfirmed", false, false],
+  ])("while it is %s: %s, and to another profile: %s", async (state, toThem, toAnother) => {
+    await messages().claimFirst(REQUEST);
+    await d1.client.leadMessage.updateMany({ data: { state } });
+
+    await expect(messages().claimFirst(AGAIN)).resolves.toBe(toThem);
+    await d1.client.leadMessage.updateMany({ data: { pressId: "press_1", state } });
+    await expect(messages().claimFirst(TO_ANOTHER)).resolves.toBe(toAnother);
+  });
+
+  it("remembers who was asked only for the same profile", async () => {
+    await messages().claimFirst(REQUEST);
+    await expect(messages().savePerson({ ...REQUEST, pressId: "press_0" }, "p_1")).resolves.toBe(
+      false,
+    );
+    await expect(messages().savePerson(REQUEST, "p_1")).resolves.toBe(true);
+    await messages().markUnsure(REQUEST, "not_found");
+
+    await messages().claimFirst(AGAIN);
+    await expect(storedRequest()).resolves.toMatchObject({ personId: "p_1", unsureSince: NOW });
+    await messages().markFailed(AGAIN, "refused");
+    await messages().claimFirst({ ...TO_ANOTHER, after: "press_2", pressId: "press_3" });
+    await expect(storedRequest()).resolves.toMatchObject({ personId: null, unsureSince: null });
+  });
+});
+
+describe("the message someone on LinkedIn answers", () => {
+  const WRITTEN = {
+    channel: "direct" as const,
+    direction: "outgoing" as const,
+    kind: "first" as const,
+    leadId: "l_1",
+    organizationId: "o_1",
+    personId: "p_1",
+    pressId: "press_1",
+    sendTo: "https://linkedin.com/in/tobin",
+    sendingAccountId: "a_1",
+    state: "sent" as const,
+    text: "Hi",
+  };
+  const find = async (
+    change: Partial<Parameters<LeadMessageRepository["findWrittenTo"]>[0]> = {},
+  ) => {
+    const found = await messages().findWrittenTo({
+      chatId: "chat_1",
+      personId: "p_1",
+      unipileAccountId: "acc_a_1",
+      writtenBefore: minutesAfter(10),
+      ...change,
+    });
+
+    return found?.id ?? null;
+  };
+
+  it("is the last one before it in the chat, or else to the person", async () => {
+    await d1.client.leadMessage.createMany({
+      data: [
+        { ...WRITTEN, id: "m_chat", occurredAt: minutesAfter(1), threadId: "chat_1" },
+        {
+          ...WRITTEN,
+          id: "m_later",
+          kind: "answer",
+          occurredAt: minutesAfter(2),
+          threadId: "chat_1",
+        },
+        { ...WRITTEN, id: "m_asked", kind: "request", occurredAt: minutesAfter(3) },
+      ],
+    });
+
+    await expect(find()).resolves.toBe("m_later");
+    await expect(find({ writtenBefore: minutesAfter(2) })).resolves.toBe("m_chat");
+    await expect(find({ writtenBefore: minutesAfter(1) })).resolves.toBeNull();
+    await expect(find({ chatId: "chat_2" })).resolves.toBe("m_asked");
+    await expect(find({ chatId: "chat_2", personId: "p_2" })).resolves.toBeNull();
+    await expect(find({ unipileAccountId: "acc_other" })).resolves.toBeNull();
+  });
+
+  it.each(["failed", "not_found"] as const)("is never one that is %s", async (state) => {
+    await d1.client.leadMessage.create({ data: { ...WRITTEN, id: "m_1", occurredAt: NOW, state } });
+    await expect(find()).resolves.toBeNull();
+  });
+
+  it("is gone with the account's connection", async () => {
+    await d1.client.leadMessage.create({ data: { ...WRITTEN, id: "m_1", occurredAt: NOW } });
+    await expect(find()).resolves.toBe("m_1");
+    await d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } });
+    await expect(find()).resolves.toBeNull();
   });
 });
 

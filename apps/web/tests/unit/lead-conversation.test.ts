@@ -8,11 +8,12 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type AnswerDraft,
-  answeredChannel,
   type ConversationFacts,
   conversationView,
   draftOf,
   isAnswered,
+  isBeingChecked,
+  preferredChannel,
   withUnconfirmedAnswer,
 } from "../../src/lib/lead-conversation";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
@@ -40,6 +41,7 @@ function ours(message: Partial<LeadConversationMessageDto> = {}): LeadConversati
 
 function sendingWith(state: SendingAccountState): SendingDto {
   return {
+    accepted: [],
     accounts: [{ id: null, isSlow: false, kind: "email", name: null, state }],
     status: "on",
   };
@@ -157,6 +159,17 @@ describe("what was said", () => {
     expect(viewOf([THEIRS], { sending: { status: "off" } })).toBeNull();
   });
 
+  it("knows on which channel something is being looked up", () => {
+    const conversation = conversationFixture([
+      { ...FIRST, state: "unconfirmed" },
+      { ...FIRST, channel: "direct" },
+    ]);
+
+    expect(isBeingChecked(conversation, "email")).toBe(true);
+    expect(isBeingChecked(conversation, "direct")).toBe(false);
+    expect(isBeingChecked(undefined, "email")).toBe(false);
+  });
+
   it("knows on which channel they answered", () => {
     const conversation = conversationFixture([FIRST, THEIRS]);
 
@@ -166,9 +179,9 @@ describe("what was said", () => {
     expect(isAnswered(undefined, "email")).toBe(false);
 
     const both = conversationFixture([THEIRS, { ...THEIRS, channel: "direct" }, FIRST]);
-    expect(answeredChannel(both)).toBe("direct");
-    expect(answeredChannel(conversationFixture([FIRST]))).toBeNull();
-    expect(answeredChannel(undefined)).toBeNull();
+    expect(preferredChannel(both)).toBe("direct");
+    expect(preferredChannel(conversationFixture([FIRST]))).toBeNull();
+    expect(preferredChannel(undefined)).toBeNull();
   });
 });
 
@@ -206,6 +219,7 @@ describe("the box to answer in", () => {
   it("waits for words, then sends them after the last message shown", () => {
     const empty = {
       action: { type: "waiting" },
+      channel: "email",
       isLocked: false,
       line: null,
       recipient: null,
@@ -234,11 +248,21 @@ describe("the box to answer in", () => {
     const sent = boxOf([ours()], { draft });
     expect(sent).toMatchObject({ action: { type: "waiting" }, text: "" });
 
-    const again = draftOf("Sure", conversationFixture([FIRST, THEIRS, ours()]));
+    const again = draftOf("Sure", conversationFixture([FIRST, THEIRS, ours()]), "email");
     expect(boxOf([ours()], { draft: again })).toMatchObject({
       action: { answer: { lastMessageId: "ours", text: "Sure" }, type: "send" },
       text: "Sure",
     });
+  });
+
+  it("keeps what is typed when the same words went out on another channel", () => {
+    const elsewhere = ours({ channel: "direct", id: "elsewhere" });
+    const conversation = conversationFixture([FIRST, THEIRS, elsewhere]);
+
+    expect(boxOf([elsewhere], { draft: typed("Sure") })).toMatchObject({ text: "Sure" });
+    expect(
+      boxOf([elsewhere, ours()], { draft: draftOf("Sure", conversation, "email") }),
+    ).toMatchObject({ text: "" });
   });
 
   it("only looks for it while nobody knows whether it was sent", () => {
@@ -261,6 +285,7 @@ describe("the box to answer in", () => {
 
     expect(boxOf([attempt])).toEqual({
       action: { answer: { lastMessageId: "ours", text: "Sure" }, type: "send_again" },
+      channel: "email",
       isLocked: false,
       line: NOT_FOUND,
       recipient: null,
@@ -349,7 +374,7 @@ describe("the box to answer in", () => {
       fc.property(fc.string(), messages, messages, (text, before, after) => {
         const said = before.map((message) => ours({ ...message, state: "sent" }));
         const later = [...said, ...after.map(ours)];
-        const draft = draftOf(text, conversationFixture([FIRST, THEIRS, ...said]));
+        const draft = draftOf(text, conversationFixture([FIRST, THEIRS, ...said]), "email");
         const isSent = after.some(
           (message) => message.text === text.trim() && ["bounced", "sent"].includes(message.state),
         );

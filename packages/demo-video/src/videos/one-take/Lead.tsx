@@ -4,6 +4,7 @@ import type { AnswerLead } from "@web/hooks/useAnswerLead";
 import { useChangeLead } from "@web/hooks/useChangeLead";
 import type { LeadSender } from "@web/hooks/useLeadSender";
 import type { OpenLead } from "@web/hooks/useOpenLead";
+import type { PressFacts } from "@web/lib/lead-sending";
 import { useLayoutEffect, useRef, useState } from "react";
 import { organization } from "../../fixtures";
 import { ease, lerp, progress } from "../../kit/math/motion";
@@ -29,24 +30,26 @@ const opened: OpenLead = {
   retry: refuseInteraction,
 };
 
+const idle: PressFacts = { isSending: false, notice: null };
+
 /** Sending with Huglead is behind a flag, so the video shows the panel without it. */
 const byHand: LeadSender = {
   act: refuseInteraction,
   facts: {
     conversation: undefined,
     isUnreadable: false,
-    presses: {
-      email: { isSending: false, notice: null },
-      reply: { isSending: false, notice: null },
-    },
+    presses: { direct: idle, email: idle, reply: idle, request: idle },
     sending: undefined,
   },
+  lead: { leadId: draft.ready.id, organizationId: organization.id },
   statusOf: () => "idle",
 };
 
 const noAnswer: AnswerLead = {
   draft: null,
   isSending: false,
+  markSent: refuseInteraction,
+  markSentStatus: "idle",
   notice: null,
   send: refuseInteraction,
   write: refuseInteraction,
@@ -104,7 +107,7 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
         style={{ height: panel.message - (lead === draft.sent ? panel.spare : 0) - UNDO_GAP }}
       >
         <LeadMessages
-          answer={noAnswer}
+          answers={{ direct: noAnswer, email: noAnswer }}
           changeLead={changeLead}
           lead={lead}
           openLead={opened}

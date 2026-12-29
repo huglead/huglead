@@ -16,12 +16,14 @@ model SendingAccount {
   returnedAccountId String?
   connectedAt       DateTime?
   removedAt         DateTime?
+  keepsSentMail     Boolean              @default(false)
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
 
-  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
-  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization Organization?    @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   messages     LeadMessage[]
+  connections  LeadConnection[]
 
   @@unique([organizationId, userId, kind], where: { connectedAt: { not: null } }, map: "sending_account_connected_key")
 

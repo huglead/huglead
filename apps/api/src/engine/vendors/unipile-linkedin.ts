@@ -15,7 +15,6 @@ import { askUnipile, callUnipile, UnipileError } from "./unipile.js";
 
 const COMMENT_TIMEOUT_MS = time.THIRTY_SECONDS;
 const COMMENTS_PER_PAGE = 20;
-const POST_GONE = "provider/resource_not_found";
 
 const PostSchema = z
   .object({
@@ -47,12 +46,6 @@ function commentsPath(accountId: string, postId: string): string {
 
 function factsOf(unipileMessageId: string | null = null): SentFacts {
   return { messageId: null, sentFrom: null, threadId: null, unipileMessageId };
-}
-
-export function isPostGone(err: unknown): boolean {
-  return (
-    err instanceof UnipileError && err.status === httpStatus.NOT_FOUND && err.type === POST_GONE
-  );
 }
 
 export async function readPost(accountId: string, postId: string): Promise<LinkedinPost> {
@@ -98,13 +91,21 @@ function withoutLinks(text: string): string {
     .join(" ");
 }
 
+export function hasSameWords(text: string, wanted: string): boolean {
+  const wantedWords = withoutLinks(wanted);
+
+  return (
+    asOneLine(text) === asOneLine(wanted) ||
+    (wantedWords !== "" && withoutLinks(text) === wantedWords)
+  );
+}
+
 export async function findOwnComment(
   accountId: string,
   postId: string,
   { isTaken, since, text }: OwnCommentSearch,
 ): Promise<SentFacts | null> {
   const wanted = asOneLine(text);
-  const wantedWords = withoutLinks(text);
   const isTooOld = ({ created_at: createdAt }: z.infer<typeof ListedCommentSchema>) =>
     !!createdAt && createdAt <= since;
 
@@ -129,9 +130,7 @@ export async function findOwnComment(
         return "other";
       }
 
-      return isSame || (wantedWords !== "" && withoutLinks(listedText) === wantedWords)
-        ? "same"
-        : "unclear";
+      return hasSameWords(listedText, text) ? "same" : "unclear";
     },
   );
 

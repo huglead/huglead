@@ -4,6 +4,7 @@ import { cleanUntrustedText } from "@huglead/shared/utils";
 import * as z from "zod";
 import type { EngineMessageOf } from "../messages.js";
 import { ProviderIdSchema } from "../vendors/unipile-list.js";
+import { receivedText } from "./conversation.js";
 import {
   addressKey,
   bareMessageId,
@@ -12,8 +13,6 @@ import {
   messageIdForms,
 } from "./mail-identity.js";
 
-const MAX_TEXT_LENGTH = 10_000;
-const MAX_READ_LENGTH = 2 * MAX_TEXT_LENGTH;
 const MAX_FOLDERS = 10;
 
 const AUTOMATIC_SENDER = /^(?:mailer-daemon|postmaster)@/iu;
@@ -214,7 +213,7 @@ export function receivedJobOf(
       sendTo: email.reply_to.find((address) => !isOwn(address)) ?? sentFrom,
       sentFrom,
       subject: cleanUntrustedText(email.subject.slice(0, 1000), 1000),
-      text: cleanUntrustedText(email.body_plain.slice(0, MAX_READ_LENGTH), MAX_TEXT_LENGTH),
+      text: receivedText(email.body_plain),
       threadId: email.thread_id ?? null,
       unipileMessageId: email.id ?? null,
     },

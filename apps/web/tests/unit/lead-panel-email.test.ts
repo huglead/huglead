@@ -223,10 +223,10 @@ describe("sending an email from the lead", () => {
 });
 
 describe("an email nobody knows the result of", () => {
-  it("can only be looked for again while the look-up fails", async () => {
+  it("can be looked for again, or marked as sent, while the look-up fails", async () => {
     shows("unchecked");
     await openPanel();
-    expect(buttons()).toEqual(["Check again", "Copy"]);
+    expect(buttons()).toEqual(["Check again", "Copy", "Mark as sent"]);
 
     shows("not_found");
     click(buttonNamed("Check again"));
@@ -259,7 +259,7 @@ describe("an email nobody knows the result of", () => {
 
 describe("a member who sends by hand", () => {
   it("has the buttons of today and one link to connect a mailbox", async () => {
-    sending = { accounts: [], status: "on" };
+    sending = { accepted: [], accounts: [], status: "on" };
     await openPanel();
 
     expect(buttons()).toEqual([

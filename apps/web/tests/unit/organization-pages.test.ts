@@ -127,8 +127,12 @@ describe("openPageGroups", () => {
 });
 
 describe("offersSending", () => {
-  const nothing: SendingDto = { status: "on", accounts: [sendingAccount(null)] };
-  const mailbox: SendingDto = { status: "on", accounts: [sendingAccount("account-1")] };
+  const nothing: SendingDto = { status: "on", accepted: [], accounts: [sendingAccount(null)] };
+  const mailbox: SendingDto = {
+    status: "on",
+    accepted: [],
+    accounts: [sendingAccount("account-1")],
+  };
 
   it.each<[boolean, string, Viewer, SendingDto | undefined]>([
     [true, "a paying organization where sending is on", member, nothing],

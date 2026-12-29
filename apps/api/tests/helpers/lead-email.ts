@@ -14,8 +14,11 @@ import {
 } from "@huglead/shared/dtos";
 import type {
   AnswerLeadBody,
+  MarkAnswerSentBody,
   PostLeadCommentBody,
+  RequestLeadConnectionBody,
   SendLeadEmailBody,
+  SendLeadMessageBody,
 } from "@huglead/shared/validators";
 import { vi } from "vitest";
 import { createProduct } from "./campaign-product.js";
@@ -114,7 +117,13 @@ export async function lookAfter(
   minutes: 1 | 5 | 15,
   channel?: MessageChannel,
 ): Promise<void> {
-  const { occurredAt, pressId } = await storedMessage(leadId, channel);
+  await lookAfterPress(await storedMessage(leadId, channel), minutes);
+}
+
+export async function lookAfterPress(
+  { occurredAt, pressId }: Pick<LeadMessage, "occurredAt" | "pressId">,
+  minutes: 1 | 5 | 15,
+): Promise<void> {
   const wait = minutes * time.ONE_MINUTE;
   vi.setSystemTime(occurredAt.getTime() + wait);
   await deliverJobs(
@@ -135,13 +144,19 @@ export function leadMessageClient(web: ReturnType<typeof sessionClient>) {
     user: SessionTestUser,
     method: "GET" | "POST",
     path: string,
-    body?: AnswerLeadBody | PostLeadCommentBody | SendLeadEmailBody,
+    body?:
+      | AnswerLeadBody
+      | MarkAnswerSentBody
+      | PostLeadCommentBody
+      | RequestLeadConnectionBody
+      | SendLeadEmailBody
+      | SendLeadMessageBody,
   ): Promise<Thread> => {
     const response = await web(user, method, path, body);
     await settleBackgroundWork();
 
     if (response.status !== httpStatus.OK) {
-      return { answering: [], messages: [], status: response.status };
+      return { answering: [], connection: null, messages: [], status: response.status };
     }
 
     const { data } = LeadConversationResponseSchema.parse(await response.json());
@@ -166,8 +181,20 @@ export function leadMessageClient(web: ReturnType<typeof sessionClient>) {
     comment: async (user: SessionTestUser, lead: LeadRef, seen: PostLeadCommentBody) =>
       ask(user, "POST", `${pathOf(lead)}/messages/reply/send`, seen),
 
+    connect: async (user: SessionTestUser, lead: LeadRef, seen: RequestLeadConnectionBody) =>
+      read(user, "POST", `${pathOf(lead)}/connection-request`, seen),
+
     conversation: async (user: SessionTestUser, lead: LeadRef) =>
       ask(user, "GET", `${pathOf(lead)}/conversation`),
+
+    linkedin: async (user: SessionTestUser, lead: LeadRef) =>
+      read(user, "GET", `${pathOf(lead)}/linkedin`),
+
+    markAnswerSent: async (user: SessionTestUser, lead: LeadRef, body: MarkAnswerSentBody) =>
+      read(user, "POST", `${pathOf(lead)}/conversation/answers/mark-sent`, body),
+
+    message: async (user: SessionTestUser, lead: LeadRef, seen: SendLeadMessageBody) =>
+      read(user, "POST", `${pathOf(lead)}/messages/direct/send`, seen),
 
     send: async (user: SessionTestUser, lead: LeadRef, seen = seenEmail()) =>
       ask(user, "POST", `${pathOf(lead)}/messages/email/send`, seen),

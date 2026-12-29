@@ -4,6 +4,7 @@ import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
+import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
 import { LeadMessageRepository } from "./lead-message.repository.js";
 import { LeadReportRepository } from "./lead-report.repository.js";
@@ -37,6 +38,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     company: new CompanyRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
+    leadConnection: new LeadConnectionRepository(client),
     leadEvent: new LeadEventRepository(client),
     leadMessage: new LeadMessageRepository(client),
     leadReport: new LeadReportRepository(client),
@@ -85,6 +87,11 @@ export {
   type CompanyKeys,
 } from "./company.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
+export {
+  LeadConnectionRepository,
+  type ConnectionRead,
+  type LeadConnection,
+} from "./lead-connection.repository.js";
 export { LeadEventRepository } from "./lead-event.repository.js";
 export {
   LeadMessageRepository,

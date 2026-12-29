@@ -24,6 +24,7 @@ import {
 } from "../helpers/organization-roster.js";
 import { sendingClient, setUpSending } from "../helpers/sending.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+import { everyStoredWord } from "../helpers/stored-words.js";
 
 const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
@@ -95,19 +96,6 @@ async function timesReplied(leadId: string): Promise<number> {
 
 async function received(leadId: string) {
   return prisma.leadMessage.findMany({ where: { direction: "incoming", leadId } });
-}
-
-async function everyStoredWord(): Promise<string> {
-  const tables = await prisma.$queryRaw<Array<{ name: string }>>`
-    SELECT name FROM sqlite_master WHERE type = 'table'
-  `;
-  const rows = await Promise.all(
-    tables
-      .filter(({ name }) => !/^(?:_|d1_|sqlite_)/u.test(name))
-      .map(async ({ name }) => prisma.$queryRawUnsafe(`SELECT * FROM "${name}"`)),
-  );
-
-  return JSON.stringify(rows);
 }
 
 async function expectNoTrace(event: UnipileEvent): Promise<void> {

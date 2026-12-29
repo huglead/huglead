@@ -3,6 +3,7 @@ import {
   LeadMessageFailureSchema,
   LeadMessageKindSchema,
   LeadMessageStateSchema,
+  LeadRelationSchema,
   MessageChannelSchema,
 } from "@huglead/storage-values";
 import * as z from "zod";
@@ -10,7 +11,10 @@ import * as z from "zod";
 const LeadConversationMessageSchema = z.object({
   id: z.uuid(),
   direction: LeadMessageDirectionSchema,
-  kind: LeadMessageKindSchema,
+  kind: LeadMessageKindSchema.describe(
+    "`request` is a connection request on LinkedIn, `first` what Huglead suggested, and `answer` " +
+      "everything after it",
+  ),
   channel: MessageChannelSchema,
   subject: z.string().nullable(),
   text: z.string().describe("Plain text, without the older messages quoted below an answer"),
@@ -25,7 +29,7 @@ const LeadConversationMessageSchema = z.object({
     "`unconfirmed` while Huglead looks for it at the provider, `not_found` once it wasn't there, " +
       "`unchecked` when the look-up itself failed, and `received` for what the lead wrote",
   ),
-  failure: LeadMessageFailureSchema.exclude(["signed_out"])
+  failure: LeadMessageFailureSchema.exclude(["relation_changed", "signed_out"])
     .nullable()
     .describe(
       "Why the caller's own last press sent nothing, for as long as that still matters, or why a " +
@@ -51,6 +55,17 @@ const LeadAnsweringSchema = z.discriminatedUnion("by", [
 
 export type LeadAnsweringDto = z.infer<typeof LeadAnsweringSchema>;
 
+const LeadConnectionSchema = z.object({
+  address: z.string().describe("The LinkedIn profile that was read"),
+  relation: LeadRelationSchema.nullable().describe(
+    "`stranger` can only get a connection request, `requested` has one from the caller, `asked` " +
+      "sent one to the caller, `unreachable` can't get either, and null is not known",
+  ),
+  isAccepted: z.boolean().describe("Whether the lead said yes to the caller's request"),
+});
+
+export type LeadConnectionDto = z.infer<typeof LeadConnectionSchema>;
+
 const LeadConversationSchema = z.object({
   messages: z
     .array(LeadConversationMessageSchema)
@@ -61,6 +76,9 @@ const LeadConversationSchema = z.object({
       "Who can answer the lead, for each channel the lead wrote on: the member whose account " +
         "started it, and `nobody` once that account isn't connected any more",
     ),
+  connection: LeadConnectionSchema.nullable().describe(
+    "How the caller's own LinkedIn account knows the lead, null while nobody looked",
+  ),
 });
 
 export type LeadConversationDto = z.infer<typeof LeadConversationSchema>;

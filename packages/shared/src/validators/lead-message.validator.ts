@@ -29,6 +29,27 @@ export const PostLeadCommentBodySchema = z.object({
 
 export type PostLeadCommentBody = z.infer<typeof PostLeadCommentBodySchema>;
 
+const profileAddress = z
+  .string()
+  .min(1)
+  .max(website.MAX_LENGTH)
+  .describe("The address of the LinkedIn profile the caller saw");
+
+export const SendLeadMessageBodySchema = z.object({
+  address: profileAddress,
+  text: seenText,
+  after: lastPress,
+});
+
+export type SendLeadMessageBody = z.infer<typeof SendLeadMessageBodySchema>;
+
+export const RequestLeadConnectionBodySchema = z.object({
+  address: profileAddress,
+  after: lastPress,
+});
+
+export type RequestLeadConnectionBody = z.infer<typeof RequestLeadConnectionBodySchema>;
+
 export const AnswerLeadBodySchema = z.object({
   text: z.string().trim().min(1).max(sentText.MAX_LENGTH),
   lastMessageId: z
@@ -37,3 +58,9 @@ export const AnswerLeadBodySchema = z.object({
 });
 
 export type AnswerLeadBody = z.infer<typeof AnswerLeadBodySchema>;
+
+export const MarkAnswerSentBodySchema = z.object({
+  pressId: z.uuid().describe("The `pressId` of the answer that couldn't be looked up"),
+});
+
+export type MarkAnswerSentBody = z.infer<typeof MarkAnswerSentBodySchema>;

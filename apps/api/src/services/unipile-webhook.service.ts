@@ -3,6 +3,7 @@ import * as z from "zod";
 import { enqueue } from "../engine/enqueue.js";
 import { bouncedMessageOf } from "../engine/sending/bounced.js";
 import { NewEmailPayloadSchema, receivedJobOf } from "../engine/sending/new-email.js";
+import { NewMessagePayloadSchema, receivedMessageJobOf } from "../engine/sending/new-message.js";
 import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
@@ -11,6 +12,8 @@ const ACCOUNT_REMOVED = "account.remove";
 const ACCOUNT_CHANGED = /^account\.(?:reconnect|locked|unlocked|status\..+)$/;
 const EMAIL_ARRIVED = "email.new";
 const EMAIL_BOUNCED = "email.new.bounce";
+const MESSAGE_ARRIVED = "message.new";
+const RELATION_ADDED = "relation.new";
 
 const WRONG_ADDRESS: ReadonlySet<string> = new Set([
   "mailbox_name_not_allowed",
@@ -48,6 +51,16 @@ const EmailArrivedSchema = z.object({
   account_id: AccountIdSchema,
   account_name: z.string().nullish().catch(null),
   payload: NewEmailPayloadSchema,
+});
+
+const MessageArrivedSchema = z.object({
+  account_id: AccountIdSchema,
+  payload: NewMessagePayloadSchema,
+});
+
+const RelationAddedSchema = z.object({
+  account_id: AccountIdSchema,
+  payload: z.object({ user: z.object({ id: z.string().trim().min(1) }) }),
 });
 
 type ArrivedEmail = z.infer<typeof EmailArrivedSchema>;
@@ -94,6 +107,17 @@ async function takeArrivedEmail({
 }: ArrivedEmail): Promise<void> {
   const ours = await repositories.leadMessage.listAnswerable(unipileAccountId);
   const job = receivedJobOf({ ...payload, accountName: accountName ?? null }, ours);
+
+  if (job !== null) {
+    await enqueue(job);
+  }
+}
+
+async function takeArrivedMessage({
+  account_id: unipileAccountId,
+  payload,
+}: z.infer<typeof MessageArrivedSchema>): Promise<void> {
+  const job = await receivedMessageJobOf(unipileAccountId, payload);
 
   if (job !== null) {
     await enqueue(job);
@@ -159,6 +183,26 @@ export class UnipileWebhookService {
       }
 
       await takeArrivedEmail(arrived.data);
+    } else if (type === MESSAGE_ARRIVED) {
+      const arrived = MessageArrivedSchema.safeParse(event.data);
+
+      if (!arrived.success) {
+        return unreadable(type);
+      }
+
+      await takeArrivedMessage(arrived.data);
+    } else if (type === RELATION_ADDED) {
+      const added = RelationAddedSchema.safeParse(event.data);
+
+      if (!added.success) {
+        return unreadable(type);
+      }
+
+      await repositories.leadConnection.accept({
+        acceptedAt: new Date(),
+        personId: added.data.payload.user.id,
+        unipileAccountId: added.data.account_id,
+      });
     }
 
     return "taken";

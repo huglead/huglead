@@ -1,7 +1,11 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { isUnipileSetUp } from "../engine/vendors/unipile.js";
+import { requireUser } from "../lib/context.js";
+import type { AppEnv } from "../lib/factory.js";
 import { type FlagUser, isFeatureOn } from "../lib/feature-flags.js";
+import type { LeadViewer } from "../services/lead-message.service.js";
 import {
   type OrganizationMembershipWithAccess,
   requireOrganizationMembershipForShellOf,
@@ -28,6 +32,16 @@ export async function requireSendingOf(
   await requireSendingOn(user);
 
   return resolved;
+}
+
+export async function requireLeadViewer(
+  c: Context<AppEnv>,
+  { leadId, organizationId }: Omit<LeadViewer, "userId">,
+): Promise<LeadViewer> {
+  const user = requireUser(c);
+  await requireSendingOf(organizationId, user);
+
+  return { leadId, organizationId, userId: user.id };
 }
 
 export async function requireDisconnectOf(organizationId: string, user: FlagUser): Promise<void> {

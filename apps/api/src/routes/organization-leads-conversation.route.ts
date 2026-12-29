@@ -2,10 +2,9 @@ import type { RouteHandler } from "@hono/zod-openapi";
 import { createRoute } from "@hono/zod-openapi";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { LeadConversationResponseSchema } from "@huglead/shared/dtos";
-import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
-import { requireSendingOf } from "../middlewares/sending.middleware.js";
+import { requireLeadViewer } from "../middlewares/sending.middleware.js";
 import { leadMessageService } from "../services/index.js";
 import {
   invalidRequestResponse,
@@ -36,15 +35,10 @@ export const organizationLeadsConversationHandler: RouteHandler<
   typeof organizationLeadsConversationRoute,
   AppEnv
 > = async (c) => {
-  const { leadId, organizationId } = c.req.valid("param");
-  const user = requireUser(c);
-  await requireSendingOf(organizationId, user);
+  const viewer = await requireLeadViewer(c, c.req.valid("param"));
 
   return c.json(
-    {
-      success: true,
-      data: await leadMessageService.conversation({ leadId, organizationId, userId: user.id }),
-    },
+    { success: true, data: await leadMessageService.conversation(viewer) },
     httpStatus.OK,
   );
 };

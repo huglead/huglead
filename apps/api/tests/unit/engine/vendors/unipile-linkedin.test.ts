@@ -5,10 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addComment,
   findOwnComment,
-  isPostGone,
   readPost,
 } from "../../../../src/engine/vendors/unipile-linkedin.js";
-import { UnipileError } from "../../../../src/engine/vendors/unipile.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
 
@@ -202,19 +200,5 @@ describe("findOwnComment", () => {
     listing([[{ ...OWN, is_sender: undefined }]]);
 
     await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("can't be read");
-  });
-});
-
-describe("isPostGone", () => {
-  it.each([
-    [404, "provider/resource_not_found", true],
-    [404, "api/resource_not_found", false],
-    [410, "provider/resource_not_found", false],
-  ])("reads HTTP %i %s as %j", (status, type, expected) => {
-    expect(isPostGone(new UnipileError("Unipile answered", { status, type }))).toBe(expected);
-  });
-
-  it("isn't true for an error that isn't Unipile's", () => {
-    expect(isPostGone(new Error("404"))).toBe(false);
   });
 });

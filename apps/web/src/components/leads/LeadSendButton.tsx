@@ -3,7 +3,7 @@
 import { Button } from "@huglead/ui";
 import type { LeadSender } from "../../hooks/useLeadSender";
 import type { LeadSendingAction } from "../../lib/lead-sending";
-import type { SendingChannel } from "../../lib/sending-lines";
+import type { SendingPress } from "../../lib/sending-lines";
 
 interface LeadSendButtonProps {
   action: LeadSendingAction;
@@ -13,7 +13,14 @@ interface LeadSendButtonProps {
 
 const RECOVERY_LABELS = { check: "Check again", reconnect: "Reconnect" };
 
-const LABELS: Record<SendingChannel, Record<LeadSendingAction["type"], string>> = {
+const LABELS: Record<SendingPress, Record<LeadSendingAction["type"], string>> = {
+  direct: {
+    ...RECOVERY_LABELS,
+    send: "Send message",
+    send_again: "Send again",
+    sending: "Sending…",
+    waiting: "Send message",
+  },
   email: {
     ...RECOVERY_LABELS,
     send: "Send email",
@@ -27,6 +34,13 @@ const LABELS: Record<SendingChannel, Record<LeadSendingAction["type"], string>> 
     send_again: "Post again",
     sending: "Posting…",
     waiting: "Post comment",
+  },
+  request: {
+    ...RECOVERY_LABELS,
+    send: "Send connection request",
+    send_again: "Send again",
+    sending: "Sending…",
+    waiting: "Send connection request",
   },
 };
 

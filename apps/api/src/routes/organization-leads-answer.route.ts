@@ -4,10 +4,9 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema, LeadConversationResponseSchema } from "@huglead/shared/dtos";
 import { AnswerLeadBodySchema } from "@huglead/shared/validators";
 import { keepAlive } from "../lib/background.js";
-import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
-import { requireSendingOf } from "../middlewares/sending.middleware.js";
+import { requireLeadViewer } from "../middlewares/sending.middleware.js";
 import { leadMessageService } from "../services/index.js";
 import {
   invalidRequestResponse,
@@ -52,10 +51,7 @@ export const organizationLeadsAnswerHandler: RouteHandler<
   typeof organizationLeadsAnswerRoute,
   AppEnv
 > = async (c) => {
-  const { leadId, organizationId } = c.req.valid("param");
-  const user = requireUser(c);
-  await requireSendingOf(organizationId, user);
-  const viewer = { leadId, organizationId, userId: user.id };
+  const viewer = await requireLeadViewer(c, c.req.valid("param"));
 
   return c.json(
     {

@@ -12,6 +12,14 @@ const OptionsSchema = z.object({
   "webhook-url": z.url(),
 });
 
+const PersonSchema = z
+  .strictObject({
+    distance: z.enum(["FIRST_DEGREE", "OUT_OF_NETWORK", "SECOND_DEGREE", "THIRD_DEGREE"]),
+    name: z.string().min(1),
+    request: z.enum(["received", "sent"]),
+  })
+  .partial();
+
 const { values } = parseArgs({
   options: {
     "api-key": { type: "string" },
@@ -121,6 +129,57 @@ unipile.app.post("/emails/:address/answer", async (c) => {
       .sentTo(c.req.param("address"))
       .map(async (email) => deliver(unipile.answer(email, { body_plain: text }))),
   );
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.put("/linkedin/people/:slug", async (c) => {
+  unipile.linkedin.join(c.req.param("slug"), PersonSchema.parse(await c.req.json()));
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.get("/linkedin/people/:slug", (c) => {
+  const person = unipile.linkedin.personAt(c.req.param("slug"));
+
+  return c.json({
+    requests: unipile.linkedin.requests.filter(({ personId }) => personId === person.id).length,
+    texts: unipile.linkedin.textsTo(person),
+  });
+});
+
+unipile.app.post("/linkedin/people/:slug/accept", async (c) => {
+  const person = unipile.linkedin.personAt(c.req.param("slug"));
+  await Promise.all(
+    unipile.linkedin
+      .accountsThatKnow(person)
+      .map(async (accountId) => deliver(unipile.connect(accountId, person))),
+  );
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.post("/linkedin/people/:slug/write", async (c) => {
+  const person = unipile.linkedin.personAt(c.req.param("slug"));
+  const text = await c.req.text();
+  await Promise.all(
+    unipile.linkedin
+      .accountsThatKnow(person)
+      .map(async (accountId) => deliver(unipile.write(accountId, person, text))),
+  );
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.post("/linkedin/next/lost", (c) => {
+  unipile.linkedin.loseNextAnswer(async () => {
+    throw new Error("The connection was cut");
+  });
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.post("/linkedin/next/refused", (c) => {
+  unipile.linkedin.refuseNext({
+    detail: "You have reached the limit for relation requests.",
+    status: httpStatus.FORBIDDEN,
+    type: "provider/usage_limit_reached",
+  });
   return c.body(null, httpStatus.NO_CONTENT);
 });
 

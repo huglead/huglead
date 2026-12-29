@@ -3,6 +3,7 @@ import type {
   LeadConversationDto,
   LeadConversationMessageDto,
 } from "@huglead/shared/dtos";
+import type { LeadSendingFacts, PressFacts } from "../../src/lib/lead-sending";
 
 export function conversationMessageFixture(
   message: Partial<LeadConversationMessageDto> = {},
@@ -27,9 +28,19 @@ export function conversationMessageFixture(
   };
 }
 
+export const IDLE: PressFacts = { isSending: false, notice: null };
+
+export const NO_PRESSES: LeadSendingFacts["presses"] = {
+  direct: IDLE,
+  email: IDLE,
+  reply: IDLE,
+  request: IDLE,
+};
+
 export function conversationFixture(
   messages: LeadConversationMessageDto[],
   answering: LeadAnsweringDto[] = [],
+  connection: LeadConversationDto["connection"] = null,
 ): LeadConversationDto {
-  return { answering, messages };
+  return { answering, connection, messages };
 }

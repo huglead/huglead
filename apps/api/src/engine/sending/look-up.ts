@@ -3,13 +3,13 @@ import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueueTogether } from "../enqueue.js";
 import { messageIdForms } from "./mail-identity.js";
+import { searchFor } from "./message-search.js";
 import { senderOf } from "./senders.js";
 import { recordNewlySent } from "./settle-sent.js";
 
 const LOOKS_AFTER_MS = [time.ONE_MINUTE, time.FIVE_MINUTES, time.FIFTEEN_MINUTES];
 const STOPPED_AFTER_MS = time.TWO_MINUTES;
 const LOOKS_LOST_AFTER_MS = 2 * time.TEN_MINUTES;
-const CLOCK_DRIFT_MS = time.TWO_MINUTES;
 
 type LookResult = Extract<LeadMessageState, "not_found" | "sent" | "unchecked">;
 
@@ -58,21 +58,17 @@ export async function enqueueLooks({ id, pressId }: PressedMessage): Promise<voi
 }
 
 export async function lookFor(message: LeadMessage): Promise<boolean> {
-  const { channel, occurredAt, sendingAccount, unsureSince } = message;
+  const { occurredAt, sendingAccount, unsureSince } = message;
 
   if (!sendingAccount?.unipileAccountId || sendingAccount.removedAt !== null) {
     throw new Error("The account that may have sent a message is gone");
   }
 
-  const pressedAt = unsureSince ?? occurredAt;
-  const facts = await senderOf(channel).find(sendingAccount.unipileAccountId, message, {
-    isTaken: async ({ messageId, unipileMessageId }) =>
-      repositories.leadMessage.isHeldByAnother(message, {
-        messageIds: messageIdForms(messageId),
-        unipileMessageId,
-      }),
-    since: new Date(pressedAt.getTime() - CLOCK_DRIFT_MS),
-  });
+  const facts = await senderOf(message).find(
+    { ...sendingAccount, unipileAccountId: sendingAccount.unipileAccountId },
+    message,
+    searchFor(message, unsureSince ?? occurredAt),
+  );
 
   if (facts === null) {
     return false;

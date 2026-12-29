@@ -93,11 +93,11 @@ describe("sendingPollMs", () => {
   it("asks every three seconds while an account is connecting", () => {
     const accounts = [account("connected"), account("connecting")];
 
-    expect(sendingPollMs({ status: "on", accounts })).toBe(3 * time.ONE_SECOND);
+    expect(sendingPollMs({ status: "on", accepted: [], accounts })).toBe(3 * time.ONE_SECOND);
   });
 
   it("watches slowly otherwise, and never once the feature is off", () => {
-    const slow = sendingPollMs({ status: "on", accounts: [account("connected")] });
+    const slow = sendingPollMs({ status: "on", accepted: [], accounts: [account("connected")] });
 
     expect(slow).toBeLessThanOrEqual(time.ONE_MINUTE);
     expect(slow).toBeGreaterThan(3 * time.ONE_SECOND);

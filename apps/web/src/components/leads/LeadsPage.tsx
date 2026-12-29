@@ -16,6 +16,7 @@ import {
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../LoadErrorRetry";
 import { AppPage } from "../shell/AppPage";
+import { AcceptedLeads } from "./AcceptedLeads";
 import { LeadList } from "./LeadList";
 import { LeadPanel } from "./LeadPanel";
 import { LeadsSkeleton } from "./LeadsSkeleton";
@@ -61,6 +62,7 @@ function OpenLeads() {
           ref={ref}
           tabIndex={-1}
         >
+          <AcceptedLeads onOpenLead={openLead} />
           <LeadList
             answeredView={answeredView}
             leads={shown}

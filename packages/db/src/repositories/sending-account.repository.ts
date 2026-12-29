@@ -234,6 +234,13 @@ export class SendingAccountRepository {
     return count > 0;
   }
 
+  public async markKeepsSentMail(
+    id: string,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.sendingAccount.updateMany({ where: { id }, data: { keepsSentMail: true } });
+  }
+
   public async hasAny(tx: SendingAccountRepositoryParams = this.prisma): Promise<boolean> {
     return (await tx.sendingAccount.findFirst({ select: { id: true } })) !== null;
   }

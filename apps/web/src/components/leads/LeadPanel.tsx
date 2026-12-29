@@ -113,7 +113,7 @@ function OpenLeadContent({
 }: Readonly<OpenLeadContentProps>) {
   const changeLead = useChangeLead({ leadId, onChanged, organizationId });
   const sender = useLeadSender(leadId);
-  const answer = useAnswerLead({ leadId, organizationId });
+  const answers = useAnswerLead({ leadId, organizationId });
   const openLead = useOpenLead({ lead, leadId, organizationId });
 
   return (
@@ -134,7 +134,7 @@ function OpenLeadContent({
         <>
           <LeadWhy lead={lead} />
           <LeadMessages
-            answer={answer}
+            answers={answers}
             changeLead={changeLead}
             lead={lead}
             openLead={openLead}

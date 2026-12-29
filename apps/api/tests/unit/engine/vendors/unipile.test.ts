@@ -1,6 +1,7 @@
 import { SendingAccountKind } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import {
@@ -8,6 +9,7 @@ import {
   createAuthLink,
   deleteAccount,
   isAccountGone,
+  isGoneAtProvider,
   readAccount,
   UnipileError,
 } from "../../../../src/engine/vendors/unipile.js";
@@ -266,5 +268,39 @@ describe("what a failed call says", () => {
       message: "Unipile account could not be reached",
       status: null,
     });
+  });
+});
+
+describe("what a provider says about a refusal", () => {
+  it("can be asked for, and is in no report", async () => {
+    const detail = "You have reached the limit for relation requests.";
+    answer(() =>
+      Response.json(
+        { detail, type: "provider/usage_limit_reached" },
+        { status: httpStatus.FORBIDDEN },
+      ),
+    );
+
+    const failure = await failureOf(readAccount("acc_1"));
+
+    expect(failure.says(/limit/u)).toBe(true);
+    expect(failure.says(/weeks/u)).toBe(false);
+    expect(new UnipileError("Unipile answered").says(/limit/u)).toBe(false);
+    expect(inspect(failure)).not.toContain("limit for");
+    expect(JSON.stringify(failure)).not.toContain("limit for");
+  });
+});
+
+describe("isGoneAtProvider", () => {
+  it.each([
+    [404, "provider/resource_not_found", true],
+    [404, "api/resource_not_found", false],
+    [410, "provider/resource_not_found", false],
+  ])("reads HTTP %i %s as %j", (status, type, expected) => {
+    expect(isGoneAtProvider(new UnipileError("Unipile answered", { status, type }))).toBe(expected);
+  });
+
+  it("isn't true for an error that isn't Unipile's", () => {
+    expect(isGoneAtProvider(new Error("404"))).toBe(false);
   });
 });

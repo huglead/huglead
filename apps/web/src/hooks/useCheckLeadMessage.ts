@@ -1,19 +1,19 @@
 "use client";
 
 import { queryKeys } from "@huglead/shared/constants";
-import type { LeadConversationDto } from "@huglead/shared/dtos";
+import type { LeadConversationDto, MessageChannel } from "@huglead/shared/dtos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
-import type { SendingChannel } from "../lib/sending-lines";
 import { useApiClient } from "../providers/ApiClientProvider";
 import type { LeadConversationRef } from "./useLeadConversation";
+import { useSaveConversation } from "./useSaveConversation";
 
 export function useCheckLeadMessage({ leadId, organizationId }: LeadConversationRef) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
-  const conversationKey = queryKeys.leadConversation(organizationId, leadId);
+  const saveConversation = useSaveConversation({ leadId, organizationId });
 
-  return useMutation<LeadConversationDto, Error, SendingChannel>({
+  return useMutation<LeadConversationDto, Error, MessageChannel>({
     mutationFn: async (channel) => {
       const body = await unwrapJson(
         () =>
@@ -26,8 +26,7 @@ export function useCheckLeadMessage({ leadId, organizationId }: LeadConversation
       return body.data;
     },
     onSuccess: async (conversation) => {
-      await queryClient.cancelQueries({ queryKey: conversationKey });
-      queryClient.setQueryData<LeadConversationDto>(conversationKey, conversation);
+      await saveConversation(conversation);
       void queryClient.invalidateQueries({ queryKey: queryKeys.leadLists(organizationId) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.lead(organizationId, leadId) });
     },

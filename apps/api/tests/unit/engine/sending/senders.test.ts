@@ -1,30 +1,61 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LostMessage, SendingFrom } from "../../../../src/engine/sending/message-sender.js";
 import { senderOf } from "../../../../src/engine/sending/senders.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
 
-const EMAIL = { sendTo: "tobin@example.com", subject: null, text: "Hi" };
+const { leadConnection, markKeepsSentMail } = vi.hoisted(() => ({
+  leadConnection: { claimRead: vi.fn(), find: vi.fn(async () => null) },
+  markKeepsSentMail: vi.fn(),
+}));
+
+vi.mock("@huglead/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@huglead/db")>()),
+  repositories: { leadConnection, sendingAccount: { markKeepsSentMail } },
+}));
+
+const ACCOUNT: SendingFrom = {
+  id: "a_1",
+  keepsSentMail: false,
+  provider: "google",
+  unipileAccountId: "acc_1",
+};
+
+const EMAIL: LostMessage = {
+  channel: "email",
+  id: "m_1",
+  kind: "first",
+  leadId: "l_1",
+  organizationId: "o_1",
+  personId: null,
+  pressId: "press_1",
+  sendTo: "tobin@example.com",
+  subject: null,
+  text: "Hi",
+  threadId: null,
+};
 
 beforeEach(() => {
+  markKeepsSentMail.mockReset();
   env.UNIPILE_API_KEY = "unipile-key";
   env.UNIPILE_BASE_URL = undefined;
   installFetchRoutes();
 });
 
 describe("senderOf", () => {
-  it("knows no way to send a direct message", () => {
-    expect(() => senderOf("direct")).toThrow("can't send on the channel direct");
-  });
-
   it("neither posts nor looks for a comment at an address without a post's number", async () => {
     const answered = vi.fn(async () => Response.json({}));
     routeOrigin("https://api.unipile.com", answered);
-    const { find, send } = senderOf("reply");
-    const comment = { ...EMAIL, sendTo: "https://www.linkedin.com/posts/tobin" };
+    const comment = {
+      ...EMAIL,
+      channel: "reply" as const,
+      sendTo: "https://www.linkedin.com/posts/tobin",
+    };
+    const { find, send } = senderOf(comment);
 
-    await expect(send("acc_1", comment, null)).rejects.toMatchObject({ failure: "unavailable" });
+    await expect(send(ACCOUNT, comment, null)).rejects.toMatchObject({ failure: "unavailable" });
     await expect(
-      find("acc_1", comment, { isTaken: async () => false, since: new Date() }),
+      find(ACCOUNT, comment, { isTaken: async () => false, since: new Date() }),
     ).rejects.toThrow("needs the address of a LinkedIn post");
     expect(answered).not.toHaveBeenCalled();
   });
@@ -50,7 +81,7 @@ describe("senderOf", () => {
         ],
       });
     });
-    const { find, send } = senderOf("email");
+    const { find, send } = senderOf(EMAIL);
     const facts = {
       messageId: null,
       sentFrom: null,
@@ -58,10 +89,10 @@ describe("senderOf", () => {
       unipileMessageId: "email_1",
     };
 
-    await expect(send("acc_1", EMAIL, null)).resolves.toEqual(facts);
+    await expect(send(ACCOUNT, EMAIL, null)).resolves.toEqual(facts);
     expect(bodies).toEqual([{ plain_text: "Hi", subject: "", to: [{ email: EMAIL.sendTo }] }]);
     const search = { isTaken: async () => false, since: new Date("2026-12-28T12:00:00.000Z") };
-    await expect(find("acc_1", EMAIL, search)).resolves.toEqual(facts);
+    await expect(find(ACCOUNT, EMAIL, search)).resolves.toEqual(facts);
   });
 
   it.each([
@@ -78,7 +109,7 @@ describe("senderOf", () => {
         }),
       ),
     );
-    const { complete } = senderOf("email");
+    const { complete } = senderOf(EMAIL);
     const facts = {
       messageId: known,
       sentFrom: null,
@@ -86,12 +117,12 @@ describe("senderOf", () => {
       unipileMessageId: "email_1",
     };
 
-    await expect(complete?.("acc_1", facts)).resolves.toMatchObject({
+    await expect(complete?.(ACCOUNT, facts)).resolves.toMatchObject({
       messageId: known ?? "<2@mail.example>",
       sentFrom: "ada@example.com",
       threadId: "thread_1",
     });
-    await expect(complete?.("acc_1", { ...facts, unipileMessageId: null })).resolves.toBeNull();
+    await expect(complete?.(ACCOUNT, { ...facts, unipileMessageId: null })).resolves.toBeNull();
   });
 
   it.each([
@@ -105,7 +136,7 @@ describe("senderOf", () => {
     });
     const answered = { messageId: "<0@mail.example>", threadId: null, unipileMessageId: repliesTo };
 
-    await senderOf("email").send("acc_1", { ...EMAIL, subject: "Re: Hello" }, answered);
+    await senderOf(EMAIL).send(ACCOUNT, { ...EMAIL, subject: "Re: Hello" }, answered);
 
     expect(bodies).toEqual([
       {
@@ -115,5 +146,72 @@ describe("senderOf", () => {
         ...(repliesTo !== null && { reply_to_provider_id: repliesTo }),
       },
     ]);
+  });
+
+  describe("an email that isn't among the sent ones", () => {
+    const search = { isTaken: async () => false, since: new Date("2026-12-28T12:00:00.000Z") };
+    const find = async (account: Partial<SendingFrom>) =>
+      senderOf(EMAIL).find({ ...ACCOUNT, ...account }, EMAIL, search);
+
+    function listing(...sent: readonly object[]): void {
+      routeOrigin("https://api.unipile.com", async ({ url }) =>
+        Response.json({
+          data: new URL(url).pathname.endsWith("/folders") ? [{ id: "sent", role: "SENT" }] : sent,
+        }),
+      );
+    }
+
+    it.each<[string, Partial<SendingFrom>]>([
+      ["Google", { provider: "google" }],
+      ["Microsoft", { provider: "outlook" }],
+      ["a mailbox where an earlier one was found", { keepsSentMail: true, provider: "imap" }],
+    ])("never went out from %s", async (_where, account) => {
+      listing();
+      await expect(find(account)).resolves.toBeNull();
+    });
+
+    it.each(["imap", null])("may have gone out from a mailbox at %s", async (provider) => {
+      listing();
+      await expect(find({ provider })).rejects.toThrow("may keep no copies");
+      expect(markKeepsSentMail).not.toHaveBeenCalled();
+    });
+
+    it("tells later ones apart once such a mailbox showed one", async () => {
+      listing({
+        date: "2026-12-28T12:00:01.000Z",
+        id: "email_1",
+        to: [{ email: "tobin@example.com" }],
+      });
+
+      await expect(find({ provider: "imap" })).resolves.toMatchObject({
+        unipileMessageId: "email_1",
+      });
+      expect(markKeepsSentMail).toHaveBeenCalledExactlyOnceWith(ACCOUNT.id);
+    });
+  });
+
+  it("neither asks nor looks for a person at an address that isn't a member's", async () => {
+    const answered = vi.fn(async () => Response.json({}));
+    routeOrigin("https://api.unipile.com", answered);
+    const message = {
+      ...EMAIL,
+      channel: "direct" as const,
+      personId: "p_1",
+      sendTo: "https://linkedin.com/company/orbit",
+    };
+
+    await expect(senderOf(message).send(ACCOUNT, message, null)).rejects.toMatchObject({
+      cause: { message: "Only a member's LinkedIn profile can be read" },
+      failure: "unavailable",
+    });
+    expect(answered).not.toHaveBeenCalled();
+  });
+
+  it("answers in no chat when the answered message had none", async () => {
+    const answer = { ...EMAIL, channel: "direct" as const, kind: "answer" as const };
+
+    await expect(senderOf(answer).send(ACCOUNT, answer, null)).rejects.toMatchObject({
+      failure: "unavailable",
+    });
   });
 });

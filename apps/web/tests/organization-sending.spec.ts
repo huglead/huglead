@@ -1,6 +1,8 @@
 import { httpStatus, routes } from "@huglead/shared/constants";
 import {
   LeadListResponseSchema,
+  LeadResponseSchema,
+  type LeadStatus,
   type LeadSummaryDto,
   OrganizationResponseSchema,
   type SendingAccountState,
@@ -25,6 +27,9 @@ const SUBJECT = "Your invoices";
 const TEXT = "Seeded product does this. How do you handle it today?";
 const ANSWER = "By hand. <b>Show me</b>";
 const REPLY = "Does Thursday work?";
+const DIRECT_TEXT = "Hi Sam, saw you asked for a simpler way to send reminders. Worth a look?";
+
+const LinkedinPersonSchema = z.object({ requests: z.number(), texts: z.array(z.string()) });
 
 const SentEmailsSchema = z.array(z.object({ plain_text: z.string(), subject: z.string() }));
 
@@ -55,6 +60,20 @@ async function leadsOf(
 ): Promise<LeadSummaryDto[]> {
   const listed = await apiRequest.get(`/api/organizations/${organizationId}/leads`);
   return LeadListResponseSchema.parse(await listed.json()).data.leads;
+}
+
+async function expectStatus(
+  apiRequest: APIRequestContext,
+  organizationId: string,
+  leadName: string,
+  status: LeadStatus,
+): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        (await leadsOf(apiRequest, organizationId)).find(({ name }) => name === leadName)?.status,
+    )
+    .toBe(status);
 }
 
 async function writeEmailsViaApi(
@@ -91,10 +110,57 @@ async function openLead(page: Page, slug: string, name: string): Promise<Locator
   const lead = page.getByRole("link", { exact: true, name });
   await expectHydrated(lead, `the lead ${name}`);
   await lead.click();
-  const panel = page.getByRole("dialog", { exact: true, name });
+
+  return page.getByRole("dialog", { exact: true, name });
+}
+
+async function openEmail(page: Page, slug: string, name: string): Promise<Locator> {
+  const panel = await openLead(page, slug, name);
   await openTab(page, "Email");
 
   return panel;
+}
+
+async function connectAccount(
+  page: Page,
+  slug: string,
+  label: "Email" | "LinkedIn",
+): Promise<void> {
+  await expectSendingPage(page, slug);
+  const connect = page.getByRole("button", { exact: true, name: `Connect ${label}` });
+  await expectHydrated(connect, `the ${label} row`);
+  await connect.click();
+
+  if (label === "LinkedIn") {
+    await page.getByRole("dialog").getByRole("checkbox").click();
+  }
+
+  await goToUnipile(page).click();
+  await logInButton(page).click();
+  await expectSendingPage(page, slug);
+  await expect(accountRow(page, label).getByText("Connected", { exact: true })).toBeVisible();
+}
+
+async function joinLinkedinViaApi(
+  apiRequest: APIRequestContext,
+  organizationId: string,
+  leadName: string,
+): Promise<string> {
+  const lead = (await leadsOf(apiRequest, organizationId)).find(({ name }) => name === leadName);
+  const leadPath = `/api/organizations/${organizationId}/leads/${lead?.id ?? ""}`;
+  const ready = await apiRequest.put(`${leadPath}/status`, { data: { status: "ready" } });
+  expect(ready.ok(), `making ${leadName} ready failed: ${await ready.text()}`).toBe(true);
+
+  const opened = await apiRequest.get(leadPath);
+  const { messages } = LeadResponseSchema.parse(await opened.json()).data;
+  const address = messages.find(({ channel }) => channel === "direct")?.sendTo ?? "";
+  const slug = new URL(address).pathname.split("/").at(-1) ?? "";
+  const joined = await apiRequest.put(`${fakeUnipileOrigin}/linkedin/people/${slug}`, {
+    data: { name: leadName },
+  });
+  expect(joined.ok(), "the fake should know the lead").toBe(true);
+
+  return `${fakeUnipileOrigin}/linkedin/people/${slug}`;
 }
 
 async function linkedInState(
@@ -260,22 +326,14 @@ test("a member sends an email from the lead, reads why one wasn't sent, never ge
     );
 
     await test.step("connects a mailbox from the lead's email", async () => {
-      const panel = await openLead(page, slug, FIRST_LEAD);
+      const panel = await openEmail(page, slug, FIRST_LEAD);
       await expect(panel.getByRole("link", { exact: true, name: "Open email" })).toBeVisible();
       await panel.getByRole("link", { name: "Connect email to send it from here" }).click();
-      await expectSendingPage(page, slug);
-
-      const connect = page.getByRole("button", { exact: true, name: "Connect Email" });
-      await expectHydrated(connect, "the Email row");
-      await connect.click();
-      await goToUnipile(page).click();
-      await logInButton(page).click();
-      await expectSendingPage(page, slug);
-      await expect(accountRow(page, "Email").getByText("Connected", { exact: true })).toBeVisible();
+      await connectAccount(page, slug, "Email");
     });
 
     await test.step("reads that the provider refused the email, and sends it with a new press", async () => {
-      const panel = await openLead(page, slug, FIRST_LEAD);
+      const panel = await openEmail(page, slug, FIRST_LEAD);
       const send = panel.getByRole("button", { exact: true, name: "Send email" });
       await expect(send).toBeVisible();
       await expect(panel.getByRole("link", { exact: true, name: "Open email" })).toHaveCount(0);
@@ -295,7 +353,7 @@ test("a member sends an email from the lead, reads why one wasn't sent, never ge
     });
 
     await test.step("can't send again while nobody knows whether the email went out", async () => {
-      const panel = await openLead(page, slug, SECOND_LEAD);
+      const panel = await openEmail(page, slug, SECOND_LEAD);
       await apiRequest.post(`${fakeUnipileOrigin}/emails/next/lost`);
       await panel.getByRole("button", { exact: true, name: "Send email" }).click();
       await expect(panel.getByText("Checking whether it was sent…")).toBeVisible();
@@ -316,13 +374,8 @@ test("a member sends an email from the lead, reads why one wasn't sent, never ge
         },
       );
       expect(answered.ok(), "the fake should deliver the answer").toBe(true);
-      await expect
-        .poll(
-          async () =>
-            (await leadsOf(apiRequest, id)).find(({ name }) => name === SECOND_LEAD)?.status,
-        )
-        .toBe("replied");
-      const panel = await openLead(page, slug, SECOND_LEAD);
+      await expectStatus(apiRequest, id, SECOND_LEAD, "replied");
+      const panel = await openEmail(page, slug, SECOND_LEAD);
       await expect(panel.getByRole("heading", { name: /^Sam replied/u })).toBeVisible();
       await expect(panel.getByText(ANSWER, { exact: true })).toBeVisible();
 
@@ -341,17 +394,98 @@ test("a member sends an email from the lead, reads why one wasn't sent, never ge
     await test.step("reads that the first email bounced", async () => {
       const bounced = await apiRequest.post(`${fakeUnipileOrigin}/emails/${firstAddress}/bounce`);
       expect(bounced.ok(), "the fake should report the bounce").toBe(true);
-      await expect
-        .poll(
-          async () =>
-            (await leadsOf(apiRequest, id)).find(({ name }) => name === FIRST_LEAD)?.status,
-        )
-        .toBe("ready");
-      const panel = await openLead(page, slug, FIRST_LEAD);
+      await expectStatus(apiRequest, id, FIRST_LEAD, "ready");
+      const panel = await openEmail(page, slug, FIRST_LEAD);
 
       await expect(panel.getByText("This address doesn't work.")).toBeVisible();
       await expect(panel.getByText("Ready", { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: /^Send/u })).toHaveCount(0);
+    });
+  } finally {
+    await apiRequest.delete(`/api/organizations/${id}`);
+  }
+});
+
+test("a member connects LinkedIn, asks a stranger to connect, writes once they accept, and answers them", async ({
+  apiRequest,
+  page,
+}) => {
+  const slug = uniqueSlug("linkedin");
+  const created = await apiRequest.post("/api/organizations", {
+    data: { name: "LinkedIn Organization", slug },
+  });
+  expect(created.status(), "the organization should be created").toBe(httpStatus.CREATED);
+  const { id } = OrganizationResponseSchema.parse(await created.json()).data;
+
+  const panel = page.getByRole("dialog", { exact: true, name: SECOND_LEAD });
+  const ask = panel.getByRole("button", { exact: true, name: "Send connection request" });
+  const write = panel.getByRole("button", { exact: true, name: "Send message" });
+
+  try {
+    await seedLeadsViaApi(apiRequest, id);
+    const person = await joinLinkedinViaApi(apiRequest, id, SECOND_LEAD);
+    const reached = async () =>
+      LinkedinPersonSchema.parse(await (await apiRequest.get(person)).json());
+
+    await test.step("connects LinkedIn from the lead", async () => {
+      await openLead(page, slug, SECOND_LEAD);
+      await expect(panel.getByRole("link", { exact: true, name: "Open profile" })).toBeVisible();
+      await panel.getByRole("link", { name: "Connect LinkedIn to send it from here" }).click();
+      await connectAccount(page, slug, "LinkedIn");
+    });
+
+    await test.step("reads that LinkedIn's limit is reached, and asks with a new press", async () => {
+      await openLead(page, slug, SECOND_LEAD);
+      await expect(panel.getByText("You aren't connected yet.")).toBeVisible();
+      await expect(write).toHaveCount(0);
+      await apiRequest.post(`${fakeUnipileOrigin}/linkedin/next/refused`);
+      await ask.click();
+      await expect(
+        panel.getByText("LinkedIn's limit for connection requests is reached."),
+      ).toBeVisible();
+
+      await ask.click();
+      await expect(panel.getByText("Request sent", { exact: true })).toBeVisible();
+      await expect(panel.getByText("Ready", { exact: true })).toBeVisible();
+      await expect(ask).toHaveCount(0);
+      expect(await reached()).toEqual({ requests: 1, texts: [] });
+    });
+
+    await test.step("sees above the list that they accepted, and writes to them", async () => {
+      const accepted = await apiRequest.post(`${person}/accept`);
+      expect(accepted.ok(), "the fake should report the new connection").toBe(true);
+      await page.goto(routes.organizationHome(slug));
+      const line = page.getByRole("listitem").filter({ hasText: "accepted your request." });
+      await expect(line).toHaveText(new RegExp(`^${SECOND_LEAD} accepted your request\\.`, "u"));
+      expect(await reached(), "accepting should send nothing").toEqual({ requests: 1, texts: [] });
+
+      await line.getByRole("button", { name: "Write to them" }).click();
+      await expect(panel.getByText("Sam accepted your request", { exact: true })).toBeVisible();
+      await write.click();
+      await expect(panel.getByText("Sent", { exact: true })).toBeVisible();
+      await expect(panel.getByText("Contacted", { exact: true })).toBeVisible();
+      await expect(write).toHaveCount(0);
+      expect(await reached()).toEqual({ requests: 1, texts: [DIRECT_TEXT] });
+      await expect(line).toHaveCount(0);
+    });
+
+    await test.step("reads their answer in the open panel, and answers in the same chat", async () => {
+      const answered = await apiRequest.post(`${person}/write`, {
+        data: ANSWER,
+        headers: { "Content-Type": "text/plain" },
+      });
+      expect(answered.ok(), "the fake should deliver the message").toBe(true);
+      await expectStatus(apiRequest, id, SECOND_LEAD, "replied");
+      await openLead(page, slug, SECOND_LEAD);
+      await expect(panel.getByRole("heading", { name: /^Sam replied/u })).toBeVisible();
+      await expect(panel.getByText(ANSWER, { exact: true })).toBeVisible();
+      await expect(panel.getByText("Replied", { exact: true })).toBeVisible();
+
+      await panel.getByRole("textbox", { exact: true, name: "Write your answer" }).fill(REPLY);
+      await panel.getByRole("button", { exact: true, name: "Send reply" }).click();
+      await expect(panel.getByRole("heading", { name: /^You replied/u })).toBeVisible();
+      await expect(panel.getByText(REPLY, { exact: true })).toBeVisible();
+      expect(await reached()).toEqual({ requests: 1, texts: [DIRECT_TEXT, REPLY] });
     });
   } finally {
     await apiRequest.delete(`/api/organizations/${id}`);

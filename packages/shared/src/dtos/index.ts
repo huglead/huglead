@@ -49,6 +49,7 @@ export type { HealthResponse } from "./health-response.dto.js";
 export { LeadConversationResponseSchema } from "./lead-conversation.dto.js";
 export type {
   LeadAnsweringDto,
+  LeadConnectionDto,
   LeadConversationDto,
   LeadConversationMessageDto,
   LeadConversationResponse,
@@ -253,6 +254,7 @@ export {
   SendingResponseSchema,
 } from "./sending.dto.js";
 export type {
+  AcceptedLeadDto,
   SendingAccountDto,
   SendingAccountKind,
   SendingAccountState,

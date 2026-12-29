@@ -22,7 +22,11 @@ import {
   sendNotice,
   withUnconfirmedFirst,
 } from "../../src/lib/lead-sending";
-import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
+import {
+  conversationFixture,
+  conversationMessageFixture,
+  NO_PRESSES,
+} from "../support/conversation-fixture";
 
 const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
 const MESSAGE: LeadMessageDto = {
@@ -35,6 +39,7 @@ const MESSAGE: LeadMessageDto = {
 const SENT_STATES = ["sending", "unconfirmed", "sent"] as const;
 const TODAY = {
   action: null,
+  connection: null,
   isSent: false,
   line: null,
   offersConnect: false,
@@ -42,7 +47,6 @@ const TODAY = {
   openAt: MESSAGE.sendTo,
 };
 const COPY_ONLY = { ...TODAY, offersMarkSent: false, openAt: null };
-const IDLE: PressFacts = { isSending: false, notice: null };
 const SEEN = {
   address: "robin@orbit.example",
   after: null,
@@ -52,6 +56,7 @@ const SEEN = {
 
 function sendingWith(state: SendingAccountState): SendingDto {
   return {
+    accepted: [],
     accounts: [
       { id: null, isSlow: false, kind: "linkedin", name: null, state: "connected" },
       { id: null, isSlow: false, kind: "email", name: null, state },
@@ -76,8 +81,9 @@ function viewOf(
   return leadSendingView(
     {
       conversation: conversationFixture([]),
+      isReadingConnection: false,
       isUnreadable: false,
-      presses: { email: { isSending, notice }, reply: IDLE },
+      presses: { ...NO_PRESSES, email: { isSending, notice } },
       sending: sendingWith("connected"),
       ...facts,
     },
@@ -123,7 +129,6 @@ describe("the email of a lead before any press", () => {
     ["without a subject", {}, { subject: null }],
     ["once it was sent by hand", {}, { sent: true }],
     ["while a mailbox is being connected", { sending: sendingWith("connecting") }, {}],
-    ["for a direct message", {}, { channel: "direct" }],
   ])("has the buttons of today %s", (_, facts, message) => {
     expect(viewOf(facts, message)).toEqual(TODAY);
   });
@@ -133,7 +138,7 @@ describe("the email of a lead before any press", () => {
   });
 
   it("offers to connect a mailbox", () => {
-    const linkedInOnly: SendingDto = { accounts: [], status: "on" };
+    const linkedInOnly: SendingDto = { accepted: [], accounts: [], status: "on" };
 
     expect(viewOf({ sending: sendingWith("not_connected") })).toEqual({
       ...TODAY,
@@ -216,11 +221,12 @@ describe("the email of a lead after a press", () => {
     expect(view).toMatchObject({ action: null, offersMarkSent: true });
   });
 
-  it("can only be looked for again when the look-up failed", () => {
+  it("can be looked for again, or marked as sent, when the look-up failed", () => {
     expect(pressed({ state: "unchecked" })).toEqual({
       ...COPY_ONLY,
       action: { channel: "email", type: "check" },
       line: "We couldn't check your sent mail.",
+      offersMarkSent: true,
     });
   });
 
@@ -440,6 +446,7 @@ describe("a press that failed", () => {
     const answer = conversationMessageFixture({ direction: "incoming", kind: "answer" });
     const before = {
       answering: [{ by: "caller", channel: "email", sendTo: "robin@orbit.example" }],
+      connection: { address: "https://linkedin.com/in/robin", isAccepted: true, relation: null },
       messages: [...conversationWith({}).messages, answer],
     } satisfies LeadConversationDto;
     const unsure = {
@@ -451,6 +458,7 @@ describe("a press that failed", () => {
 
     expect(withUnconfirmedFirst(undefined, { channel: "email", seen: SEEN })).toEqual({
       answering: [],
+      connection: null,
       messages: [unsure],
     });
     expect(

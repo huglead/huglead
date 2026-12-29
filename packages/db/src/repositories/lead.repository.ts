@@ -616,6 +616,18 @@ export class LeadRepository {
     return row === null ? null : toLead(row);
   }
 
+  public async listByIds(
+    ids: readonly string[],
+    organizationId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithContext[]> {
+    const rows = await collectChunked(ids, async (chunk) =>
+      tx.lead.findMany({ where: { id: { in: chunk }, organizationId }, include: leadContext }),
+    );
+
+    return rows.map(toLead);
+  }
+
   public async listOrganizationIds(
     ids: readonly string[],
     tx: LeadRepositoryParams = this.prisma,

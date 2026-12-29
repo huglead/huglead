@@ -150,7 +150,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
       messageId: z.string().nullable(),
       sendTo: z.string(),
       sentFrom: z.string(),
-      subject: z.string(),
+      subject: z.string().nullable(),
       text: z.string(),
       threadId: z.string().nullable(),
       unipileMessageId: z.string().nullable(),

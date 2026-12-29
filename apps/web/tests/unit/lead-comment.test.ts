@@ -20,7 +20,11 @@ import {
   sendNotice,
   withUnconfirmedFirst,
 } from "../../src/lib/lead-sending";
-import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
+import {
+  conversationFixture,
+  conversationMessageFixture,
+  NO_PRESSES,
+} from "../support/conversation-fixture";
 
 const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
 const POST = "https://www.linkedin.com/posts/robin_studio-activity-7312345678901234567-AbCd";
@@ -37,6 +41,7 @@ const SEEN = { address: POST, after: null, text: "Same here." };
 const POST_COMMENT = { channel: "reply", seen: SEEN, type: "send" };
 const TODAY = {
   action: null,
+  connection: null,
   isSent: false,
   line: null,
   offersConnect: false,
@@ -52,6 +57,7 @@ type Facts = Partial<Omit<LeadSendingFacts, "presses"> & PressFacts>;
 
 function sendingWith(state: SendingAccountState): SendingDto {
   return {
+    accepted: [],
     accounts: [
       { id: null, isSlow: false, kind: "linkedin", name: null, state },
       { id: null, isSlow: false, kind: "email", name: null, state: "connected" },
@@ -82,8 +88,13 @@ function viewOf(
   return leadSendingView(
     {
       conversation: conversationFixture([]),
+      isReadingConnection: false,
       isUnreadable: false,
-      presses: { email: { isSending: true, notice: "Not this" }, reply: { isSending, notice } },
+      presses: {
+        ...NO_PRESSES,
+        email: { isSending: true, notice: "Not this" },
+        reply: { isSending, notice },
+      },
       sending: sendingWith("connected"),
       ...facts,
     },
@@ -200,6 +211,7 @@ describe("the public reply of a lead after a press", () => {
       ...PRESSED,
       action: { channel: "reply", type: "check" },
       line: "We couldn't check the comments on this post.",
+      offersMarkSent: true,
     });
   });
 

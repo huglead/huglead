@@ -1,10 +1,10 @@
 import {
+  type LeadMessage,
   LeadMessageFailure,
-  MessageChannel,
-  type OutgoingMessage,
-  type ProviderIds,
+  LeadMessageKind,
+  type MessageChannel,
+  repositories,
   SendingAccountKind,
-  type SentFacts,
 } from "@huglead/db";
 import { limits } from "@huglead/shared/constants";
 import { linkedinPostId } from "@huglead/shared/utils";
@@ -12,50 +12,48 @@ import { findSentEmail, readEmailFacts, sendEmail } from "../vendors/unipile-ema
 import {
   addComment,
   findOwnComment,
-  isPostGone,
   type LinkedinPost,
   readPost,
 } from "../vendors/unipile-linkedin.js";
-import { failureOf, NotSentError } from "./refusal.js";
+import { isGoneAtProvider } from "../vendors/unipile.js";
+import { directSender, requestSender } from "./linkedin-senders.js";
+import type { MessageSender } from "./message-sender.js";
+import { beforeSending, NotSentError } from "./refusal.js";
 
-type MessageText = Pick<OutgoingMessage, "sendTo" | "subject" | "text">;
-
-export interface MessageSearch {
-  isTaken: (facts: SentFacts) => Promise<boolean>;
-  since: Date;
-}
-
-export interface MessageSender {
-  accountKind: SendingAccountKind;
-  complete?: (accountId: string, facts: SentFacts) => Promise<SentFacts | null>;
-  find: (
-    accountId: string,
-    message: MessageText,
-    search: MessageSearch,
-  ) => Promise<SentFacts | null>;
-  firstMessagesPerDay: number;
-  send: (
-    accountId: string,
-    message: MessageText,
-    repliesTo: ProviderIds | null,
-  ) => Promise<SentFacts>;
-}
+const PROVIDERS_KEEPING_SENT_MAIL: ReadonlySet<string | null> = new Set(["google", "outlook"]);
 
 const emailSender: MessageSender = {
   accountKind: SendingAccountKind.email,
-  complete: async (accountId, { messageId, unipileMessageId }) => {
+  complete: async ({ unipileAccountId }, { messageId, unipileMessageId }) => {
     if (unipileMessageId === null) {
       return null;
     }
 
-    const known = await readEmailFacts(accountId, unipileMessageId);
+    const known = await readEmailFacts(unipileAccountId, unipileMessageId);
     return { ...known, messageId: messageId ?? known.messageId };
   },
-  find: async (accountId, { sendTo, subject }, search) =>
-    findSentEmail(accountId, { ...search, sendTo, subject: subject ?? "" }),
-  firstMessagesPerDay: limits.MAX_FIRST_EMAILS_PER_DAY,
-  send: async (accountId, { sendTo, subject, text }, repliesTo) =>
-    sendEmail(accountId, {
+  dailyLimit: { count: limits.MAX_FIRST_EMAILS_PER_DAY, name: "email" },
+  find: async (account, { sendTo, subject }, search) => {
+    const { id, keepsSentMail, provider, unipileAccountId } = account;
+    const isKept = keepsSentMail || PROVIDERS_KEEPING_SENT_MAIL.has(provider);
+    const found = await findSentEmail(unipileAccountId, {
+      ...search,
+      sendTo,
+      subject: subject ?? "",
+    });
+
+    if (found === null && !isKept) {
+      throw new Error("This mailbox may keep no copies of what it sends");
+    }
+
+    if (found !== null && !isKept) {
+      await repositories.sendingAccount.markKeepsSentMail(id);
+    }
+
+    return found;
+  },
+  send: async ({ unipileAccountId }, { sendTo, subject, text }, repliesTo) =>
+    sendEmail(unipileAccountId, {
       repliesTo: repliesTo?.unipileMessageId ?? null,
       sendTo,
       subject: subject ?? "",
@@ -74,13 +72,7 @@ async function postAt(accountId: string, address: string): Promise<LinkedinPost>
 }
 
 async function openPostId(accountId: string, address: string): Promise<string> {
-  let post: LinkedinPost;
-
-  try {
-    post = await postAt(accountId, address);
-  } catch (err) {
-    throw failureOf(err) === null ? new NotSentError(LeadMessageFailure.unavailable, err) : err;
-  }
+  const post = await beforeSending(async () => postAt(accountId, address));
 
   if (!post.takesComments) {
     throw new NotSentError(LeadMessageFailure.comments_closed);
@@ -91,39 +83,34 @@ async function openPostId(accountId: string, address: string): Promise<string> {
 
 const commentSender: MessageSender = {
   accountKind: SendingAccountKind.linkedin,
-  find: async (accountId, { sendTo, text }, search) => {
+  dailyLimit: { count: limits.MAX_COMMENTS_PER_DAY, name: "reply" },
+  find: async ({ unipileAccountId }, { sendTo, text }, search) => {
     try {
-      const { id } = await postAt(accountId, sendTo);
-      return await findOwnComment(accountId, id, { ...search, text });
+      const { id } = await postAt(unipileAccountId, sendTo);
+      return await findOwnComment(unipileAccountId, id, { ...search, text });
     } catch (err) {
-      if (isPostGone(err)) {
+      if (isGoneAtProvider(err)) {
         return null;
       }
 
       throw err;
     }
   },
-  firstMessagesPerDay: limits.MAX_COMMENTS_PER_DAY,
-  send: async (accountId, { sendTo, text }) => {
+  send: async ({ unipileAccountId }, { sendTo, text }) => {
     try {
-      return await addComment(accountId, await openPostId(accountId, sendTo), text);
+      return await addComment(unipileAccountId, await openPostId(unipileAccountId, sendTo), text);
     } catch (err) {
-      throw isPostGone(err) ? new NotSentError(LeadMessageFailure.post_gone, err) : err;
+      throw isGoneAtProvider(err) ? new NotSentError(LeadMessageFailure.post_gone, err) : err;
     }
   },
 };
 
-const SENDERS: ReadonlyMap<MessageChannel, MessageSender> = new Map([
-  [MessageChannel.email, emailSender],
-  [MessageChannel.reply, commentSender],
-]);
+const SENDERS: Readonly<Record<MessageChannel, MessageSender>> = {
+  direct: directSender,
+  email: emailSender,
+  reply: commentSender,
+};
 
-export function senderOf(channel: MessageChannel): MessageSender {
-  const sender = SENDERS.get(channel);
-
-  if (sender === undefined) {
-    throw new Error(`Huglead can't send on the channel ${channel}`);
-  }
-
-  return sender;
+export function senderOf({ channel, kind }: Pick<LeadMessage, "channel" | "kind">): MessageSender {
+  return kind === LeadMessageKind.request ? requestSender : SENDERS[channel];
 }

@@ -1,31 +1,39 @@
 import {
+  type AccountAtUnipile,
+  type LeadConnection,
   type LeadMessage,
   LeadMessageDirection,
   LeadMessageFailure,
   LeadMessageKind,
   LeadMessageState,
+  LeadStatus,
   type LeadWithContext,
   MessageChannel,
   type OutgoingMessage,
   repositories,
-  SendingAccountKind,
   SendingAccountStatus,
 } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import type {
   LeadAnsweringDto,
+  LeadConnectionDto,
   LeadConversationDto,
   LeadConversationMessageDto,
 } from "@huglead/shared/dtos";
-import { mayPostComment } from "@huglead/shared/utils";
+import { linkedinMember, mayPostComment } from "@huglead/shared/utils";
 import type {
   AnswerLeadBody,
+  MarkAnswerSentBody,
   PostLeadCommentBody,
+  RequestLeadConnectionBody,
   SendLeadEmailBody,
+  SendLeadMessageBody,
 } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { shownAddressOf } from "../engine/lead-links.js";
 import { messagesInUseOf } from "../engine/lead-messages.js";
+import { reportFailure } from "../engine/report-failure.js";
+import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
 import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
 import { canLookUp, currentStateOf, settleByLooking } from "../engine/sending/look-up.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
@@ -38,9 +46,22 @@ const FAILURE_SHOWN_MS = time.ONE_HOUR;
 const REPLY_PREFIX = /^re\s*:/iu;
 
 const LASTING_FAILURES: ReadonlySet<LeadMessageFailure> = new Set([
+  LeadMessageFailure.asked_recently,
   LeadMessageFailure.refused,
   LeadMessageFailure.post_gone,
   LeadMessageFailure.comments_closed,
+]);
+
+const NOT_SENT: ReadonlySet<LeadMessageState> = new Set([
+  LeadMessageState.failed,
+  LeadMessageState.not_found,
+]);
+
+const MAY_BE_SENT: ReadonlySet<LeadStatus> = new Set([
+  LeadStatus.ready,
+  LeadStatus.contacted,
+  LeadStatus.replied,
+  LeadStatus.meeting,
 ]);
 
 export interface LeadViewer {
@@ -62,7 +83,11 @@ function shownFailureOf(
   { userId }: LeadViewer,
   now: Date,
 ): LeadConversationMessageDto["failure"] {
-  if (failure === null || failure === LeadMessageFailure.signed_out) {
+  if (
+    failure === null ||
+    failure === LeadMessageFailure.relation_changed ||
+    failure === LeadMessageFailure.signed_out
+  ) {
     return null;
   }
 
@@ -89,7 +114,7 @@ function toMessageDto(
     kind,
     channel,
     subject,
-    text: isIncoming ? withoutQuotes(text) : text,
+    text: isIncoming && channel === MessageChannel.email ? withoutQuotes(text) : text,
     sendTo,
     sentFrom: isIncoming ? sentFrom : null,
     occurredAt: occurredAt.toISOString(),
@@ -100,6 +125,10 @@ function toMessageDto(
     pressId,
     canCheck: !isIncoming && canLookUp(message, viewer.userId),
   };
+}
+
+function toConnectionDto({ acceptedAt, address, relation }: LeadConnection): LeadConnectionDto {
+  return { address, isAccepted: acceptedAt !== null, relation };
 }
 
 function isOurAnswer({ direction, kind }: LeadMessage): boolean {
@@ -115,8 +144,12 @@ function isShownTo(
   { userId }: LeadViewer,
   conversation: readonly LeadMessage[],
 ): boolean {
-  const { channel, sendingAccount, state } = message;
+  const { channel, kind, sendingAccount, state } = message;
   const isSettled = state === LeadMessageState.sent || state === LeadMessageState.bounced;
+
+  if (kind === LeadMessageKind.request) {
+    return sendingAccount?.userId === userId && sendingAccount.removedAt === null;
+  }
 
   if (!isOurAnswer(message) || isSettled) {
     return true;
@@ -166,6 +199,19 @@ function mayCarryComment(
   { address, text }: PostLeadCommentBody,
 ): boolean {
   return topSignal !== null && !hasOwnWords(topSignal) && mayPostComment(address, text);
+}
+
+async function runningAccountOf(
+  { organizationId, userId }: LeadViewer,
+  message: Pick<LeadMessage, "channel" | "kind">,
+): Promise<AccountAtUnipile | null> {
+  const account = await repositories.sendingAccount.findConnected({
+    kind: senderOf(message).accountKind,
+    organizationId,
+    userId,
+  });
+
+  return account?.status === SendingAccountStatus.running ? account : null;
 }
 
 async function mayPressAgain(previous: LeadMessage | null, userId: string): Promise<boolean> {
@@ -224,6 +270,81 @@ export class LeadMessageService {
       : this.conversationFor(viewer);
   }
 
+  public async sendMessage(
+    viewer: LeadViewer,
+    seen: SendLeadMessageBody,
+  ): Promise<LeadConversationDto> {
+    const lead = await requestedLead(viewer.organizationId, viewer.leadId);
+
+    return linkedinMember(seen.address) === null
+      ? this.conversationFor(viewer)
+      : this.sendFirst(viewer, lead, { ...seen, channel: MessageChannel.direct, subject: null });
+  }
+
+  public async requestConnection(
+    viewer: LeadViewer,
+    { address, after }: RequestLeadConnectionBody,
+  ): Promise<LeadConversationDto> {
+    const { leadId, organizationId, userId } = viewer;
+    const lead = await requestedLead(organizationId, leadId);
+    const place = { channel: MessageChannel.direct, kind: LeadMessageKind.request };
+    const account = await runningAccountOf(viewer, place);
+    const previous =
+      account === null
+        ? null
+        : await repositories.leadMessage.findRequest({ leadId, sendingAccountId: account.id });
+
+    if (account !== null && (previous?.pressId ?? null) === after) {
+      if (profileAddressOf(lead) !== address) {
+        throw new HTTPException(httpStatus.CONFLICT, { message: errors.MESSAGE_CHANGED });
+      }
+
+      if (await mayPressAgain(previous, userId)) {
+        await pressFirst({
+          account,
+          after,
+          message: {
+            ...place,
+            id: previous?.id ?? crypto.randomUUID(),
+            leadId,
+            organizationId,
+            pressId: crypto.randomUUID(),
+            sendTo: address,
+            subject: null,
+            text: "",
+          },
+          userId,
+        });
+      }
+    }
+
+    return this.conversationFor(viewer);
+  }
+
+  public async lookAtLinkedin(viewer: LeadViewer): Promise<LeadConversationDto> {
+    const { leadId, organizationId } = viewer;
+    const lead = await requestedLead(organizationId, leadId);
+    const address = profileAddressOf(lead);
+    const place = { channel: MessageChannel.direct, kind: LeadMessageKind.first };
+    const [account, first] = await Promise.all([
+      runningAccountOf(viewer, place),
+      repositories.leadMessage.findFirstTo({ channel: place.channel, leadId }),
+    ]);
+    const isWritten =
+      (lead.sentText !== null && lead.sentChannel === place.channel) ||
+      (first !== null && !NOT_SENT.has(first.state));
+
+    if (account !== null && address !== null && !isWritten && MAY_BE_SENT.has(lead.status)) {
+      await reportFailure(
+        "lead_connection_read",
+        async () => readConnectionWhenDue(account, { address, leadId, organizationId }),
+        { sendingAccountId: account.id },
+      );
+    }
+
+    return this.conversationFor(viewer);
+  }
+
   public async check(viewer: LeadViewer, channel: MessageChannel): Promise<LeadConversationDto> {
     await requestedLead(viewer.organizationId, viewer.leadId);
     const messages = await repositories.leadMessage.listByLead(viewer);
@@ -261,15 +382,11 @@ export class LeadMessageService {
       throw new HTTPException(httpStatus.FORBIDDEN, { message: errors.FORBIDDEN });
     }
 
-    const account = await repositories.sendingAccount.findConnected({
-      kind: SendingAccountKind.email,
-      organizationId,
-      userId,
-    });
+    const account = await runningAccountOf(viewer, answered);
 
     if (
-      account?.id === answered.sendingAccountId &&
-      account.status === SendingAccountStatus.running &&
+      account !== null &&
+      account.id === answered.sendingAccountId &&
       (await mayPressAgain(conversation.findLast(isOurAnswer) ?? null, userId))
     ) {
       await pressAnswer({
@@ -284,6 +401,24 @@ export class LeadMessageService {
     return this.conversationFor(viewer);
   }
 
+  public async markAnswerSent(
+    viewer: LeadViewer,
+    { pressId }: MarkAnswerSentBody,
+  ): Promise<LeadConversationDto> {
+    await requestedLead(viewer.organizationId, viewer.leadId);
+    const messages = await repositories.leadMessage.listByLead(viewer);
+    const answer = messages.find((message) => message.pressId === pressId && isOurAnswer(message));
+
+    if (
+      answer?.sendingAccount?.userId === viewer.userId &&
+      currentStateOf(answer, new Date()) === LeadMessageState.unchecked
+    ) {
+      await repositories.leadMessage.markSent(answer, answer);
+    }
+
+    return this.conversationFor(viewer);
+  }
+
   private async sendFirst(
     viewer: LeadViewer,
     lead: LeadWithContext,
@@ -291,22 +426,18 @@ export class LeadMessageService {
   ): Promise<LeadConversationDto> {
     const { leadId, organizationId, userId } = viewer;
     const { address: sendTo, after, channel, subject, text } = seen;
+    const kind = LeadMessageKind.first;
     const [previous, account] = await Promise.all([
       repositories.leadMessage.findFirstTo({ channel, leadId }),
-      repositories.sendingAccount.findConnected({
-        kind: senderOf(channel).accountKind,
-        organizationId,
-        userId,
-      }),
+      runningAccountOf(viewer, { channel, kind }),
     ]);
 
-    if (account?.status === SendingAccountStatus.running && (previous?.pressId ?? null) === after) {
+    if (account !== null && (previous?.pressId ?? null) === after) {
       await assertUnchanged(lead, seen);
 
       if (await mayPressAgain(previous, userId)) {
         const id = previous?.id ?? crypto.randomUUID();
         const pressId = crypto.randomUUID();
-        const kind = LeadMessageKind.first;
         const place = { channel, id, kind, leadId, organizationId, pressId };
         await pressFirst({ account, after, message: { ...place, sendTo, subject, text }, userId });
       }
@@ -316,7 +447,10 @@ export class LeadMessageService {
   }
 
   private async conversationFor(viewer: LeadViewer): Promise<LeadConversationDto> {
-    const messages = await repositories.leadMessage.listByLead(viewer);
+    const [messages, connection] = await Promise.all([
+      repositories.leadMessage.listByLead(viewer),
+      repositories.leadConnection.findForMember(viewer),
+    ]);
     const now = new Date();
     const lastFromPerson = new Map(
       messages.filter(isFromPerson).map((message) => [message.channel, message]),
@@ -329,6 +463,7 @@ export class LeadMessageService {
       answering: await Promise.all(
         [...lastFromPerson.values()].map(async (message) => answeringOf(message, viewer)),
       ),
+      connection: connection === null ? null : toConnectionDto(connection),
     };
   }
 }

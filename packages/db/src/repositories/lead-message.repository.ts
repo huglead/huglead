@@ -3,17 +3,28 @@ import {
   type LeadMessageFailure,
   LeadMessageKind,
   LeadMessageState,
+  MessageChannel,
 } from "@huglead/storage-values";
 import { type LeadMessage as LeadMessageRow, Prisma, type SendingAccount } from "@prisma/client";
 
 const WITH_ACCOUNT = {
   sendingAccount: {
-    select: { id: true, removedAt: true, unipileAccountId: true, userId: true },
+    select: {
+      id: true,
+      keepsSentMail: true,
+      provider: true,
+      removedAt: true,
+      unipileAccountId: true,
+      userId: true,
+    },
   },
 } as const;
 
 export type LeadMessage = LeadMessageRow & {
-  sendingAccount: Pick<SendingAccount, "id" | "removedAt" | "unipileAccountId" | "userId"> | null;
+  sendingAccount: Pick<
+    SendingAccount,
+    "id" | "keepsSentMail" | "provider" | "removedAt" | "unipileAccountId" | "userId"
+  > | null;
 };
 
 export type PressedMessage = Pick<LeadMessage, "id" | "pressId">;
@@ -28,13 +39,17 @@ export type ProviderIds = Pick<LeadMessage, "messageId" | "threadId" | "unipileM
 
 export type SentFacts = ProviderIds & Pick<LeadMessage, "sentFrom">;
 
-export interface NewAnswer extends OutgoingMessage {
+interface ClaimedMessage extends OutgoingMessage {
   occurredAt: Date;
   sendingAccountId: string;
   userId: string;
 }
 
-export interface NewPress extends NewAnswer {
+export interface NewAnswer extends ClaimedMessage {
+  threadId: string | null;
+}
+
+export interface NewPress extends ClaimedMessage {
   after: string | null;
 }
 
@@ -86,6 +101,13 @@ interface HeldIds {
   unipileMessageId: string | null;
 }
 
+interface ChatWriter {
+  chatId: string;
+  personId: string;
+  unipileAccountId: string;
+  writtenBefore: Date;
+}
+
 interface ListBounceableInput {
   messageIds: readonly string[];
   unipileAccountId: string;
@@ -97,6 +119,7 @@ export interface LeadMessageDelegate {
   findFirst(args: {
     where: Prisma.LeadMessageWhereInput;
     include: typeof WITH_ACCOUNT;
+    orderBy?: Prisma.LeadMessageOrderByWithRelationInput[];
   }): Promise<LeadMessage | null>;
   findMany<T extends Prisma.LeadMessageFindManyArgs>(
     args: Prisma.SelectSubset<T, Prisma.LeadMessageFindManyArgs>,
@@ -132,7 +155,7 @@ const {
   unconfirmed,
 } = LeadMessageState;
 
-function mayUseAccount({ organizationId, sendingAccountId, userId }: NewAnswer) {
+function mayUseAccount({ organizationId, sendingAccountId, userId }: ClaimedMessage) {
   return Prisma.sql`
     EXISTS (
       SELECT 1 FROM "sending_account" a
@@ -181,6 +204,47 @@ export class LeadMessageRepository {
     });
   }
 
+  public async findRequest(
+    { leadId, sendingAccountId }: { leadId: string; sendingAccountId: string },
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<LeadMessage | null> {
+    return tx.leadMessage.findFirst({
+      where: { kind: LeadMessageKind.request, leadId, sendingAccountId },
+      include: WITH_ACCOUNT,
+    });
+  }
+
+  public async findWrittenTo(
+    { chatId, personId, unipileAccountId, writtenBefore }: ChatWriter,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<LeadMessage | null> {
+    const ours: Prisma.LeadMessageWhereInput = {
+      channel: MessageChannel.direct,
+      direction: LeadMessageDirection.outgoing,
+      occurredAt: { lt: writtenBefore },
+      sendingAccount: { connectedAt: { not: null }, removedAt: null, unipileAccountId },
+      state: { notIn: [failed, notFound] },
+    };
+    const newestFirst: Prisma.LeadMessageOrderByWithRelationInput[] = [
+      { occurredAt: "desc" },
+      { id: "desc" },
+    ];
+    const inChat = await tx.leadMessage.findFirst({
+      where: { ...ours, threadId: chatId },
+      include: WITH_ACCOUNT,
+      orderBy: newestFirst,
+    });
+
+    return (
+      inChat ??
+      tx.leadMessage.findFirst({
+        where: { ...ours, personId },
+        include: WITH_ACCOUNT,
+        orderBy: newestFirst,
+      })
+    );
+  }
+
   public async listByLead(
     { leadId, organizationId }: Pick<LeadMessage, "leadId" | "organizationId">,
     tx: LeadMessageRepositoryParams = this.prisma,
@@ -196,7 +260,7 @@ export class LeadMessageRepository {
     press: NewPress,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
-    const { after, channel, id, leadId, occurredAt, organizationId, pressId, sendTo } = press;
+    const { after, channel, id, kind, leadId, occurredAt, organizationId, pressId, sendTo } = press;
     const { sendingAccountId, subject, text } = press;
     const claimed = await tx.$executeRaw(
       after === null
@@ -206,7 +270,7 @@ export class LeadMessageRepository {
               "state", "text", "subject", "sendTo", "pressId", "occurredAt", "updatedAt"
             )
             SELECT
-              ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, 'outgoing', 'first',
+              ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, 'outgoing', ${kind},
               ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${occurredAt},
               ${occurredAt}
             WHERE ${mayBeSent(press)}
@@ -216,6 +280,8 @@ export class LeadMessageRepository {
             UPDATE "lead_message"
             SET "sendingAccountId" = ${sendingAccountId}, "state" = ${sending}, "failure" = NULL,
               "text" = ${text}, "subject" = ${subject}, "sendTo" = ${sendTo},
+              "personId" = CASE WHEN "sendTo" = ${sendTo} THEN "personId" END,
+              "unsureSince" = CASE WHEN "sendTo" = ${sendTo} THEN "unsureSince" END,
               "pressId" = ${pressId}, "occurredAt" = ${occurredAt}, "recordedAt" = NULL,
               "unipileMessageId" = NULL, "messageId" = NULL, "threadId" = NULL, "sentFrom" = NULL,
               "updatedAt" = ${occurredAt}
@@ -225,6 +291,9 @@ export class LeadMessageRepository {
               AND (
                 "state" IN (${failed}, ${notFound})
                 OR ("state" = ${bounced} AND lower("sendTo") <> lower(${sendTo}))
+                OR (
+                  "kind" = 'request' AND "state" IN (${sent}, ${unchecked}) AND "sendTo" <> ${sendTo}
+                )
               )
               AND ${mayBeSent(press)}
           `,
@@ -238,16 +307,16 @@ export class LeadMessageRepository {
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { channel, id, leadId, occurredAt, organizationId, pressId, sendTo } = answer;
-    const { sendingAccountId, subject, text } = answer;
+    const { sendingAccountId, subject, text, threadId } = answer;
     const claimed = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead_message" (
         "id", "organizationId", "leadId", "sendingAccountId", "direction", "kind", "channel",
-        "state", "text", "subject", "sendTo", "pressId", "occurredAt", "updatedAt"
+        "state", "text", "subject", "sendTo", "pressId", "threadId", "occurredAt", "updatedAt"
       )
       SELECT
         ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, 'outgoing', 'answer',
-        ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${occurredAt},
-        ${occurredAt}
+        ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${threadId},
+        ${occurredAt}, ${occurredAt}
       WHERE ${mayUseAccount(answer)}
         AND EXISTS (
           SELECT 1 FROM "lead" l
@@ -436,6 +505,19 @@ export class LeadMessageRepository {
       where: { id, pressId },
       data: { messageId, sentFrom, threadId },
     });
+  }
+
+  public async savePerson(
+    { id, pressId }: PressedMessage,
+    personId: string,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.leadMessage.updateMany({
+      where: { id, pressId, state: sending },
+      data: { personId },
+    });
+
+    return count > 0;
   }
 
   public async saveMovedId(

@@ -1,6 +1,6 @@
 import { timeoutSignal } from "@huglead/async-utils";
 import { SendingAccountKind, SendingAccountStatus, type SendingAccountFacts } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
 import { SendingAccountStatusSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { env } from "../../env.js";
@@ -11,6 +11,7 @@ const BASE_URL = "https://api.unipile.com/v2";
 const TIMEOUT_MS = time.TEN_SECONDS;
 const LINK_LIFETIME_MS = time.TEN_MINUTES;
 const ACCOUNT_GONE = "api/resource_not_found";
+const GONE_AT_PROVIDER = "provider/resource_not_found";
 const CONVERSATIONS_PER_PAGE = 1000;
 
 const PROVIDERS = {
@@ -31,6 +32,7 @@ const LOGIN_CONFIG = {
 
 const ErrorSchema = z
   .object({
+    detail: z.string().max(1000).optional().catch(undefined),
     type: z.string().max(100).nullable().catch(null),
     req_id: z.union([z.string(), z.number()]).optional().catch(undefined),
     "req-id": z.union([z.string(), z.number()]).optional().catch(undefined),
@@ -77,6 +79,7 @@ interface UnipileRequest {
 
 interface UnipileErrorDetails {
   cause?: unknown;
+  detail?: string;
   status?: number;
   type?: string | null;
 }
@@ -99,20 +102,39 @@ export interface AuthLinkRequest {
 }
 
 export class UnipileError extends Error {
+  readonly #detail: string;
+
   public readonly status: number | null;
 
   public readonly type: string | null;
 
-  public constructor(message: string, { cause, status, type }: UnipileErrorDetails = {}) {
+  public constructor(
+    message: string,
+    { cause, detail = "", status, type }: UnipileErrorDetails = {},
+  ) {
     super(message, { cause });
+    this.#detail = detail;
     this.name = "UnipileError";
     this.status = status ?? null;
     this.type = type ?? null;
+  }
+
+  // The provider's own words stay out of the message, because error reports carry that.
+  public says(words: RegExp): boolean {
+    return words.test(this.#detail);
   }
 }
 
 export function isAccountGone(err: unknown): boolean {
   return err instanceof UnipileError && err.type === ACCOUNT_GONE;
+}
+
+export function isGoneAtProvider(err: unknown): boolean {
+  return (
+    err instanceof UnipileError &&
+    err.status === httpStatus.NOT_FOUND &&
+    err.type === GONE_AT_PROVIDER
+  );
 }
 
 export function isUnipileSetUp(): boolean {
@@ -139,11 +161,12 @@ function requestHeaders({ body, headers, operation }: UnipileRequest): Headers {
 
 function refusal(operation: string, status: number, text: string): UnipileError {
   const parsed = JsonTextSchema.safeParse(text);
-  const { type, req_id: id, "req-id": otherId } = ErrorSchema.parse(parsed.data);
+  const { detail, type, req_id: id, "req-id": otherId } = ErrorSchema.parse(parsed.data);
   const requestId = id ?? otherId;
   const named = [`HTTP ${String(status)}`, type, requestId && `request ${String(requestId)}`];
 
   return new UnipileError(`Unipile ${operation} answered ${named.filter(Boolean).join(", ")}`, {
+    detail,
     status,
     type,
   });
