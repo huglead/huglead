@@ -3,9 +3,9 @@ import { confirmedAccounts, type SocialAccounts } from "@huglead/shared/utils";
 import { ownAccountSchemas, type UpdateProductBody } from "@huglead/shared/validators";
 import * as z from "zod";
 import { pickFields, withoutOvertaken } from "./changed-fields";
+import { nameList } from "./name-list";
 import { optionalSchema } from "./optional-schema";
-
-const nameList = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
+import { isNotFoundOnX } from "./x-accounts-not-found";
 
 export const SocialAccountsFormSchema = z.object({
   companyLinkedinUrl: optionalSchema(ownAccountSchemas.companyLinkedinUrl),
@@ -113,6 +113,21 @@ export function foundAccounts(
   );
 
   return Object.keys(found).length === 0 ? null : found;
+}
+
+const X_FIELDS = ["companyXHandle", "personalXHandle"] as const;
+const NOT_FOUND_TEXT = "We couldn't find this account on X. Check the spelling.";
+
+export function notFoundTexts(
+  typed: Partial<SocialAccountsFormValues>,
+  notFound: readonly string[],
+): Partial<SocialAccountsFormValues> {
+  const names = X_FIELDS.filter((name) => {
+    const handle = SocialAccountsFormSchema.shape[name].safeParse(typed[name]).data ?? null;
+    return isNotFoundOnX(handle, notFound);
+  });
+
+  return Object.fromEntries(names.map((name) => [name, NOT_FOUND_TEXT]));
 }
 
 export function accountNameList(accounts: Partial<SocialAccountsFormValues>): string {

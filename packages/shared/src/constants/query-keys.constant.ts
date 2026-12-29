@@ -56,4 +56,6 @@ export const queryKeys = {
   organizationSlugAvailable: (slug: string, excludeOrganizationId: string | null) =>
     ["organizations", "slug-available", slug, excludeOrganizationId] as const,
   visitorSession: () => ["visitor-session"] as const,
+  xAccountsNotFound: (organizationId: string) =>
+    ["organizations", organizationId, "x-accounts-not-found"] as const,
 } as const;

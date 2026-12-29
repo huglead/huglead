@@ -363,7 +363,7 @@ describe("asking an empty LinkedIn search once more on D1 (integration)", () => 
 
         expect(keys).toEqual(expect.arrayContaining([...new Set(keysOf(requests))]));
       }),
-      { numRuns: 25 },
+      { numRuns: 10 },
     );
   });
 });

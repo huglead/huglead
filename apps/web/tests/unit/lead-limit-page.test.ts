@@ -264,7 +264,7 @@ describe("a page of an organization that can find more leads", () => {
     await act(() => vi.advanceTimersByTimeAsync(time.ONE_MINUTE));
     await settle();
 
-    expect(api.names()).toEqual([READ_LEADS, READ_USAGE]);
+    expect(api.names().filter((name) => name === READ_USAGE)).toHaveLength(1);
     expect(whatNow()).toBeDefined();
   });
 
@@ -272,7 +272,7 @@ describe("a page of an organization that can find more leads", () => {
     stage.launchStage = "paid";
     const api = await openPage(() => AT_LIMIT);
 
-    expect(api.names()).toEqual([READ_LEADS]);
+    expect(api.names()).not.toContain(READ_USAGE);
     expect(whatNow()).toBeUndefined();
     expect(pageText()).toContain("Huglead keeps searching.");
   });

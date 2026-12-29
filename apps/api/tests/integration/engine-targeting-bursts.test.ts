@@ -18,6 +18,7 @@ import { seedLead } from "../helpers/engine-leads.js";
 import { answerBrands, whileNextCampaignIsChanged } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
+import { answerFetch } from "../helpers/fetch-routes.js";
 import { answerGrades, askedTexts, type GraderRequest } from "../helpers/grader.js";
 import {
   endPlan,
@@ -277,6 +278,60 @@ afterEach(async () => {
 afterAll(async () => {
   await resetEngine();
   await prisma.$disconnect();
+});
+
+describe.each<[string, UpdateProductBody, UpdateProductBody]>([
+  ["a competitor", { competitors: [rival] }, { competitors: [] }],
+  [
+    "the company",
+    { ownAccounts: { companyXHandle: "Rival" } },
+    { ownAccounts: { companyXHandle: null } },
+  ],
+  [
+    "a person",
+    { ownAccounts: { personalXHandle: "rival" } },
+    { ownAccounts: { personalXHandle: null } },
+  ],
+])("the X handle of %s that X doesn't know (integration)", (_whose, add, remove) => {
+  let requests: Request[];
+
+  async function runMinutes(minutes: number): Promise<void> {
+    for (let minute = 0; minute < minutes; minute += 1) {
+      await tick(time.ONE_MINUTE);
+    }
+  }
+
+  beforeEach(async () => {
+    requests = answerFetch(
+      "https://treg.to/call/getxapi.x.user.followers?userName=rival",
+      () => new Response("Could not find user", { status: httpStatus.NOT_FOUND }),
+    );
+    await seedProduct();
+    await save(add);
+    await runMinutes(10);
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([0, 1, 10])(
+    "is asked for once more when it is added again after %i minutes",
+    async (minutes) => {
+      await save(remove);
+      await runMinutes(minutes);
+      await save(add);
+      await runMinutes(10);
+
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it("is not asked for again when anything else is saved", async () => {
+    await save({ ...add, keywords: ["late invoices"] });
+    await save({ competitors: [...(add.competitors ?? []), twin] });
+    await save({ ownAccounts: { companyLinkedinUrl: null } });
+    await runMinutes(10);
+
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe("a burst of targeting changes (integration)", () => {
