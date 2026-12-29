@@ -1,11 +1,18 @@
+import type { CampaignProduct } from "@huglead/db";
 import { errors, productLimits } from "@huglead/shared/constants";
-import type { CampaignDto, CreatedCampaignDto } from "@huglead/shared/dtos";
+import type { CreatedCampaignDto } from "@huglead/shared/dtos";
 import { visibleTextSchema } from "@huglead/shared/validators";
 import * as z from "zod";
 import { keepAlive } from "../../lib/background.js";
 import { campaignService } from "../../services/index.js";
 import { leadLimitStep } from "../lead-limit.js";
-import { changeProduct } from "../profile/organization-product.js";
+import {
+  answerForProduct,
+  campaignProfileOf,
+  changeProduct,
+  sharedProfileOf,
+} from "../profile/organization-product.js";
+import { profileVersionOf } from "../profile/profile-version.js";
 import { describeActiveCampaigns, describeSaved, isRefusal } from "./campaign-answer.js";
 import { defineTool, type ToolResult } from "./define-tool.js";
 
@@ -20,28 +27,20 @@ const NAME_TAKEN = {
     "Nothing was created, because another campaign already has this name. Ask the founder for a different one, then call create_campaign again.",
 } as const;
 
-function describeCustomer(campaign: CampaignDto) {
-  return {
-    ideal_customer: campaign.idealCustomer,
-    target_titles: campaign.targetTitles,
-    target_industries: campaign.targetIndustries,
-    target_locations: campaign.targetLocations,
-    target_company_types: campaign.targetCompanyTypes,
-    target_company_sizes: campaign.targetCompanySizes,
-    exclusions: campaign.exclusions,
-    keywords: campaign.keywords,
-    tracked_events: campaign.trackedEvents,
-    campaign_goal: campaign.campaignGoal,
-  };
-}
-
 async function describeCreated(
   organizationId: string,
   { campaign, suggested }: CreatedCampaignDto,
+  product: CampaignProduct,
 ): Promise<ToolResult> {
   const limitStep = await leadLimitStep(organizationId);
   const showStep = suggested ? SHOW_TARGETS : ASK_FOR_TARGETS;
-  const answer = { ...describeSaved(campaign), looks_for: describeCustomer(campaign), suggested };
+  const answer = {
+    ...describeSaved(campaign),
+    version: profileVersionOf(product),
+    company: sharedProfileOf(product),
+    looks_for: campaignProfileOf(product),
+    suggested,
+  };
 
   if (campaign.state !== "paused") {
     return {
@@ -87,7 +86,11 @@ export const createCampaignTool = defineTool({
           campaignService.create(organizationId, { idealCustomer, name }, request),
         );
 
-        return await describeCreated(organizationId, created);
+        return await answerForProduct(
+          organizationId,
+          { campaign_id: created.campaign.id },
+          async ({ product }) => describeCreated(organizationId, created, product),
+        );
       } catch (err) {
         if (isRefusal(err, errors.CAMPAIGN_NAME_TAKEN)) {
           return NAME_TAKEN;

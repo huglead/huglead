@@ -1,5 +1,5 @@
 import { type OrganizationRole, prisma, type Product, repositories } from "@huglead/db";
-import { limits, routes } from "@huglead/shared/constants";
+import { limits, routes, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ import {
   deliverBuildJobs,
   deliverJobs,
   takeJobs,
+  whileNextCampaignIsChanged,
 } from "../helpers/engine-profile.js";
 import { resetEngine } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
@@ -363,6 +364,113 @@ describe("a product past its profile during the beta (integration)", () => {
       url,
     });
     expect(sentJobs).toEqual([]);
+  });
+});
+
+describe("an assistant that corrects a setup the founder changed since (integration)", () => {
+  const TYPED = ["Studio owner", "Typed by the founder"];
+  const REFUSED = {
+    status: "changed_meanwhile",
+    version: expect.any(String),
+    next_step: expect.stringMatching(
+      /^Nothing was changed.*as it is now.*again on top.*`version`.*confirm_setup/u,
+    ),
+  };
+
+  async function founderSaves({ organizationId }: Product, targetTitles: string[]): Promise<void> {
+    await productService.updateOfOrganization(organizationId, { targetTitles });
+  }
+
+  it("keeps what the founder typed, leaves the stage alone, and saves on top of it then", async () => {
+    const product = await seedReviewed();
+    const { version } = await ask("get_product");
+    await founderSaves(product, TYPED);
+    const before = await repositories.product.findById(product.id);
+
+    const refused = await ask("update_product", {
+      target_titles: ["Studio owner", "Agent"],
+      version,
+    });
+
+    expect(refused).toMatchObject({
+      ...REFUSED,
+      company: { name: "Acme" },
+      targeting: { target_titles: TYPED },
+    });
+    await expect(repositories.product.findById(product.id)).resolves.toEqual(before);
+    await expect(ask("get_product")).resolves.toEqual({
+      ...refused,
+      status: "targeting_to_confirm",
+      next_step: expect.any(String),
+    });
+
+    const target_titles = [...TYPED, "Agent"];
+    await expect(
+      ask("update_product", { target_titles, version: refused.version }),
+    ).resolves.toMatchObject({ status: "targeting_to_confirm", targeting: { target_titles } });
+  });
+
+  it("does not take over from a run that stopped when the version is outdated", async () => {
+    const product = await seedReviewed({
+      status: "building",
+      updatedAt: new Date(Date.now() - time.ONE_HOUR),
+    });
+
+    await expect(
+      ask("update_product", { industry: "Finance", version: "of-something-else" }),
+    ).resolves.toMatchObject({ ...REFUSED, company: { industry: "Software" } });
+    await expect(repositories.product.findById(product.id)).resolves.toMatchObject({
+      status: "building",
+      updatedAt: product.updatedAt,
+    });
+
+    const { version } = await ask("get_product");
+    await expect(ask("update_product", { industry: "Finance", version })).resolves.toMatchObject({
+      status: "targeting_to_confirm",
+      company: { industry: "Finance" },
+    });
+  });
+
+  it("keeps what the founder saves while the change is stored", async () => {
+    const product = await seedReviewed();
+    const { version } = await ask("get_product");
+    whileNextCampaignIsChanged(async () => founderSaves(product, TYPED));
+
+    await expect(
+      ask("update_product", { target_titles: ["Studio owner", "Agent"], version }),
+    ).resolves.toMatchObject({ ...REFUSED, targeting: { target_titles: TYPED } });
+  });
+
+  it("shows every list the version stands for before there is anyone to look for", async () => {
+    const rival = { name: "Rival", domain: "rival.example" };
+    await seedReviewed({
+      competitors: [{ ...rival, linkedinUrl: null, logoUrl: null, xHandle: null }],
+      icp: "",
+      onboardingStep: "profile",
+      tone: null,
+    });
+
+    for (const status of ["profile_incomplete", "profile_to_confirm"]) {
+      await expect(ask("get_product")).resolves.toMatchObject({
+        status,
+        targeting: { competitors: [rival] },
+        version: expect.any(String),
+      });
+      await ask("update_product", { tone: "direct" });
+    }
+  });
+
+  it("needs no new yes for a new version of the same profile", async () => {
+    await seedReviewed();
+    const { confirmation, version } = await ask("get_product");
+
+    const answer = await ask("update_product", {
+      own_accounts: { company_x_handle: "@acme" },
+      version,
+    });
+
+    expect(answer).toMatchObject({ confirmation, status: "targeting_to_confirm" });
+    expect(answer.version).not.toBe(version);
   });
 });
 

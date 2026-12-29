@@ -290,6 +290,32 @@ describe("the setup of another organization of that account (integration)", () =
     expect(sentJobs).toEqual([]);
   });
 
+  it("shows an outdated correction the profile and its version, also when the website said nothing", async () => {
+    const product = await seedOfAccount({
+      ...REVIEWED,
+      description: null,
+      onboardingStep: "profile",
+    });
+    await useUpLeads();
+    const industry = "Finance";
+
+    const refused = await ask("update_product", { industry, version: "of-something-else" });
+    expect(refused).toMatchObject({
+      status: "changed_meanwhile",
+      company: { description: null, industry: "Software" },
+      targeting: { target_titles: ["Studio owner"] },
+      version: expect.any(String),
+      next_step: expect.stringMatching(
+        /^Nothing was changed.*This answer shows the profile.*used up/u,
+      ),
+    });
+    await expect(storedProduct(product.id)).resolves.toMatchObject({ industry: "Software" });
+
+    await expect(
+      ask("update_product", { industry, version: refused.version }),
+    ).resolves.toMatchObject({ company: { industry }, next_step: USED_UP });
+  });
+
   it("works out no ideal customer, and reads no website", async () => {
     await seedOfAccount({ ...REVIEWED, icp: "", offer: "", onboardingStep: "profile" });
     const profile = await ask("get_product");

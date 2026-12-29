@@ -259,7 +259,10 @@ describe("an assistant of an organization with one campaign (integration)", () =
     expect(answer.status).not.toBe("which_campaign");
 
     if (name !== "update_tracking") {
-      await expect(ask(name, { ...input, campaign_id: first.campaignId })).resolves.toEqual(answer);
+      await expect(ask(name, { ...input, campaign_id: first.campaignId })).resolves.toEqual({
+        ...answer,
+        ...(name === "update_product" ? { version: expect.any(String) } : {}),
+      });
     }
   });
 
@@ -297,6 +300,7 @@ describe("an assistant that names no campaign when there are several (integratio
       status: "ready",
       product_id: first.id,
       website: "https://acme.example",
+      version: expect.any(String),
       profile: {
         name: "Acme",
         industry: null,
@@ -906,6 +910,16 @@ describe("an assistant that creates a campaign (integration)", () => {
       status: "active",
       campaign_id: expect.any(String),
       name: "Dental clinics",
+      version: expect.any(String),
+      company: {
+        name: "Acme",
+        industry: null,
+        description: "Reminds late payers",
+        key_features: [],
+        social_proof: [],
+        offer: "Chases late invoices",
+        competitors: [expect.objectContaining({ name: "Rival" })],
+      },
       looks_for: {
         ideal_customer: DENTISTS,
         target_titles: acmeTargets.titles,
@@ -917,6 +931,9 @@ describe("an assistant that creates a campaign (integration)", () => {
         keywords: acmeWords.keywords,
         tracked_events: expect.any(Array),
         campaign_goal: "meetings",
+        pain_points: ["clients pay late"],
+        tone: null,
+        voice: "Friendly",
       },
       suggested: true,
       next_step: expect.stringMatching(

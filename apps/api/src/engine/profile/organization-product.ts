@@ -16,9 +16,11 @@ import {
 } from "../campaign-product.js";
 import { leadLimitStep } from "../lead-limit.js";
 import { setupIssueOf } from "../preview/setup-failure.js";
+import { rowVersionOf } from "../row-version.js";
 import { ToolError, type ToolResult } from "../tools/define-tool.js";
 import { profileConstants } from "./constants.js";
 import { keywordsWithoutRoom } from "./keyword-room.js";
+import { profileVersionOf } from "./profile-version.js";
 import {
   competitorKey,
   isBuyerSearch,
@@ -131,7 +133,7 @@ export function profileOf(product: CampaignProduct) {
   };
 }
 
-function sharedProfileOf(product: CampaignProduct) {
+export function sharedProfileOf(product: CampaignProduct) {
   const {
     campaign_goal: _campaignGoal,
     pain_points: _painPoints,
@@ -140,6 +142,12 @@ function sharedProfileOf(product: CampaignProduct) {
   } = companyOf(product);
   const { competitors, offer } = targetingOf(product);
   return { ...company, offer, competitors };
+}
+
+export function campaignProfileOf(product: CampaignProduct) {
+  const { competitors: _competitors, offer: _offer, ...targets } = targetingOf(product);
+  const { campaign_goal, pain_points, tone } = companyOf(product);
+  return { ...targets, campaign_goal, pain_points, tone, voice: product.voice };
 }
 
 export function wholeProfileOf(product: CampaignProduct) {
@@ -282,6 +290,7 @@ async function productAnswer(
         status,
         product_id,
         website,
+        version: profileVersionOf(product),
         profile: wholeProfileOf(product),
         own_accounts: ownAccountsOf(product),
         watching: await watchedBy(product, before),
@@ -292,6 +301,7 @@ async function productAnswer(
         status,
         product_id,
         website,
+        version: profileVersionOf(product),
         profile: wholeProfileOf(product),
         ...(pausedStep === null ? {} : { own_accounts: ownAccountsOf(product) }),
         watching: await watchedBy(product, before),
@@ -326,6 +336,7 @@ async function companyAnswer(choice: ProductChoice): Promise<ToolResult> {
     status: rows.product.status,
     product_id,
     website,
+    version: rowVersionOf(rows.product),
     profile: sharedProfileOf(product),
     own_accounts: ownAccountsOf(product),
     watching: { competitors: watchedCompetitors(product, competitorLeads) },
