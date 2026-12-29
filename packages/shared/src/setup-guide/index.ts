@@ -123,7 +123,7 @@ Show the profile to your user and ask what is wrong or missing. Two things only 
 - \`campaign_goal\`: \`conversations\` (get people talking first) or \`meetings\` (ask for a call early).
 - \`tone\`: \`professional\`, \`conversational\` or \`direct\`.
 
-Save the corrections with \`update_product\`. A list replaces the stored list, so send all of it. When your user says the profile is right, call \`confirm_setup\` with the \`confirmation\` of the last answer. Huglead now works out who to look for, in about half a minute.
+Save the corrections with \`update_product\`. A list replaces the stored list, so send all of it. Always send the \`version\` of the last answer too. If your user changed something on the page since, nothing is saved: the \`status\` is \`changed_meanwhile\`, and the answer shows what is stored now. When your user says the profile is right, call \`confirm_setup\` with the \`confirmation\` of the last answer. Huglead now works out who to look for, in about half a minute.
 
 Every correction makes a new \`confirmation\`. If your user said exactly what to change and approved the rest, that is their yes to the new answer. If you chose or worded anything yourself, show it to them first.
 

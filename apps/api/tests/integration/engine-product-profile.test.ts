@@ -569,6 +569,7 @@ describe("building a profile on D1 (integration)", () => {
       status: "ready",
       product_id: productId,
       website: WEBSITE,
+      version: expect.any(String),
       profile: {
         name: "Acme",
         industry: null,

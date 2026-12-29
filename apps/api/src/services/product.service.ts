@@ -41,9 +41,11 @@ import { requirePublicWebsite } from "./require-public-website.js";
 const UPDATE_TRIES = 10;
 const MANUAL_STEP: OnboardingStep = "profile";
 
+type ProductChanges = UpdateProductBody | ((product: CampaignProduct) => UpdateProductBody);
+
 interface UpdateOptions {
   campaignId?: string;
-  seenVersion?: number;
+  isAsSeen?: (product: CampaignProduct) => boolean;
 }
 
 interface UpdateMode {
@@ -195,8 +197,8 @@ export class ProductService {
 
   public async updateOfOrganization(
     organizationId: string,
-    changes: UpdateProductBody,
-    { campaignId, seenVersion }: UpdateOptions = {},
+    wanted: ProductChanges,
+    { campaignId, isAsSeen }: UpdateOptions = {},
   ): Promise<CampaignProduct> {
     let product = await findRequestedCampaign(organizationId, campaignId);
 
@@ -205,12 +207,13 @@ export class ProductService {
         throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
       }
 
-      if (seenVersion !== undefined && seenVersion !== product.version) {
+      if (isAsSeen?.(product) === false) {
         throw new HTTPException(httpStatus.PRECONDITION_FAILED, {
           message: errors.PRODUCT_CHANGED,
         });
       }
 
+      const changes = typeof wanted === "function" ? wanted(product) : wanted;
       const isSettingUp = await isBeingSetUp(product);
       const startsBuild = await owesBuild(product, changes);
       const updated = await this.updateIfUnchanged(product, changes, { isSettingUp, startsBuild });

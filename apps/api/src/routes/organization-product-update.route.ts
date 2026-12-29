@@ -95,7 +95,7 @@ export async function updateOrganizationProduct(
   await requireOrganizationActionOf("changeProduct", organizationId, userId);
 
   const product = await productService.updateOfOrganization(organizationId, body, {
-    seenVersion,
+    isAsSeen: ({ version }) => seenVersion === undefined || version === seenVersion,
   });
 
   return toProductDto(product, await setupIssueOf(product));
