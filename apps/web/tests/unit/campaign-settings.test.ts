@@ -315,7 +315,7 @@ describe("the sidebar", () => {
       organization: { accessState: "restricted", viewerRole: "member" },
     });
 
-    expect(links().map(({ textContent }) => textContent)).toEqual(["Connect"]);
+    expect(links().map(({ textContent }) => textContent)).toEqual(["MCP"]);
   });
 
   it("hands the focus from one Campaigns link to the other, and only then", async () => {

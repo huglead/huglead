@@ -13,10 +13,10 @@ export type OrganizationPageId =
   | "billing"
   | "campaigns"
   | "competitors"
-  | "connect"
   | "goals"
   | "keywords"
   | "leads"
+  | "mcp"
   | "members"
   | "messages"
   | "organization"
@@ -68,11 +68,6 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         id: "leads",
         label: "Leads",
       },
-      {
-        href: routes.organizationConnect,
-        id: "connect",
-        label: "Connect",
-      },
     ],
   },
   {
@@ -112,6 +107,11 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationMembers,
         id: "members",
         label: "Members",
+      },
+      {
+        href: routes.organizationMcp,
+        id: "mcp",
+        label: "MCP",
       },
       {
         canOpen: canOpenBilling,
