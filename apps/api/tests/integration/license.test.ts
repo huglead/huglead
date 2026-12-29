@@ -60,7 +60,7 @@ const LIMIT = limits.MAX_BETA_LEADS_PER_ACCOUNT;
 const LAST_MOMENT = Date.parse(`${license.expiresOn}T23:59:59.999Z`);
 const TEST_TIMEOUT_MS = 60_000;
 const NEEDS_A_KEY =
-  "This account has reached 500 leads, which is as far as this installation goes without a license key, so Huglead has stopped looking for new people. Tell the founder that all their leads stay and that they can go on working with them. A license key lifts the limit: they get one by writing to hello@huglead.com, and it goes into LICENSE_KEY on the api.";
+  "This account has reached its limit of 500 people checked, which is as far as this installation goes without a license key, so Huglead has stopped looking for new people. Only the ones who fit become leads. Tell the founder that all their leads stay and that they can go on working with them. A license key lifts the limit: they get one by writing to hello@huglead.com, and it goes into LICENSE_KEY on the api.";
 const ContentSchema = z.tuple([z.object({ text: z.string() })]);
 
 const web = sessionClient(app, mockGetSession);
@@ -83,7 +83,7 @@ afterAll(async () => {
 });
 
 it(
-  "a license key on a self-hosted installation starts a stopped search again, finds more than 500 leads, and stops after its last day (integration)",
+  "a license key on a self-hosted installation starts a stopped search again, has more than 500 people checked, and stops after its last day (integration)",
   async () => {
     const founder = await seedStarter(`${randomUUID()}@studio.example`);
     const product = await seedOwned(founder);

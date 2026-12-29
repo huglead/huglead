@@ -5,14 +5,14 @@ const stageTexts = {
   beta: {
     cost: `## 6. The beta
 
-Huglead is in beta and free to use. Each account can find up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads, counted over all its organizations and including leads that are hidden, rejected or in a deleted organization. After that Huglead stops looking for new leads. The ones you have stay in your account.
+Huglead is in beta and free to use. Each account can have up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked, counted over all its organizations. A person or company counts once Huglead stores them as a possible lead, so those who turn out not to fit, those you reject and those in a deleted organization count too. After that Huglead stops looking for new people. The leads you have stay in your account.
 
 We may change or end the beta. We never charge you for using it.
 
 ## 7. Refunds
 
 There is nothing to refund, because the beta is free.`,
-    lastUpdated: "December 28, 2026",
+    lastUpdated: "December 29, 2026",
     pageDescription:
       "What Huglead does, what the free beta includes, and what you are responsible for.",
     role: "operated",

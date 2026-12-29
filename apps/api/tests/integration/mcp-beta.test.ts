@@ -270,8 +270,8 @@ describe("a product past its profile during the beta (integration)", () => {
 
       await expect(ask("get_started")).resolves.toEqual({
         ...summary,
-        leads_found: 0,
-        lead_limit: limits.MAX_BETA_LEADS_PER_ACCOUNT,
+        people_checked: 0,
+        people_checked_limit: limits.MAX_BETA_LEADS_PER_ACCOUNT,
       });
       await expect(ask("list_leads")).resolves.toEqual(summary);
 

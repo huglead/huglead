@@ -241,15 +241,16 @@ export const LANDING_PRICING: LandingOfferCopy = {
 export const LANDING_BETA: LandingOfferCopy = {
   amount: BETA_LEADS,
   first: "Free while we're in beta,",
-  included: [...ALWAYS_INCLUDED, `Room for two products, ${BETA_LEADS} leads in total`],
-  second: `${BETA_LEADS} leads on us`,
-  unit: "leads for free",
+  included: [...ALWAYS_INCLUDED, `Room for two products, ${BETA_LEADS} people checked in total`],
+  second: `${BETA_LEADS} people checked for you`,
+  unit: "people checked",
 };
 
-export const LANDING_BETA_DETAIL = "No card and no plan to pick. The public launch is coming soon.";
+export const LANDING_BETA_DETAIL =
+  "Only the ones who fit become leads. No card and no plan to pick. The public launch is coming soon.";
 
 export const LANDING_SELF_HOSTING = {
-  detail: `Huglead is open source. Host it on your own Cloudflare account, with your own API keys. A license key lifts the limit of ${BETA_LEADS} leads for each account.`,
+  detail: `Huglead is open source. Host it on your own Cloudflare account, with your own API keys. A license key lifts the limit of ${BETA_LEADS} people checked for each account.`,
   githubLabel: "View on GitHub",
   heading: "Or run it yourself",
 } as const;
@@ -305,16 +306,15 @@ export const LANDING_BETA_FAQ_ANSWERS: LandingFaqAnswers = {
   ...LANDING_FAQ_ANSWERS,
   cost: {
     question: "What does it cost?",
-    answer: `Nothing. Huglead is in beta, and your first ${BETA_LEADS} leads are on us. You don't add a card, and the beta never turns into a bill.`,
+    answer: `Nothing. Huglead is in beta, and your first ${BETA_LEADS} people checked are on us. You don't add a card, and the beta never turns into a bill.`,
   },
   limit: {
-    question: `What happens after ${BETA_LEADS} leads?`,
-    answer:
-      "Huglead stops looking for new people. Your leads and their messages stay. The public launch is coming soon. Until then you can run Huglead yourself, and a license key lifts the limit there.",
+    question: `What happens after ${BETA_LEADS} people are checked?`,
+    answer: `Huglead stops looking for new people. Only the ones who fit become leads, so expect fewer than ${BETA_LEADS} leads. Your leads and their messages stay. The public launch is coming soon. Until then you can run Huglead yourself, and a license key lifts the limit there.`,
   },
   license: {
     question: "Is Huglead open source?",
-    answer: `Yes, under the AGPL-3.0 license. The code is on GitHub, and you can host it yourself. Without a license key it finds up to ${BETA_LEADS} leads for each account. Email ${LICENSE_EMAIL} to get a key.`,
+    answer: `Yes, under the AGPL-3.0 license. The code is on GitHub, and you can host it yourself. Without a license key it stops at ${BETA_LEADS} people checked for each account. Email ${LICENSE_EMAIL} to get a key.`,
   },
 };
 
