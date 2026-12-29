@@ -48,6 +48,7 @@
 
   &::view-transition-group(day) {
     z-index: 1;
+    width: 100vw;
   }
 
   &::view-transition-group(night) {
@@ -56,6 +57,8 @@
 
   &::view-transition-group(page) {
     z-index: 3;
+    transform-origin: 50% 30rem;
+    animation: to-auth-pass 260ms ease-in-out both;
   }
 
   &::view-transition-group(card) {
@@ -64,12 +67,13 @@
 
   &::view-transition-group(logo) {
     z-index: 5;
-    animation-duration: 600ms;
+    animation-duration: 500ms;
     animation-timing-function: var(--ease-travel);
   }
 
   &::view-transition-group(consent) {
     z-index: 6;
+    animation: none;
   }
 
   &::view-transition-old(*),
@@ -88,51 +92,59 @@
   }
 
   &::view-transition-old(day) {
+    height: 100%;
+    object-fit: cover;
+    object-position: 0 0;
     transform-origin: 50% 30rem;
-    animation: to-auth-approach 700ms var(--ease-travel) both;
+    animation: to-auth-approach 500ms var(--ease-travel) both;
   }
 
   &::view-transition-image-pair(night) {
-    animation: to-auth-dusk 550ms linear both;
+    animation: to-auth-dusk 340ms linear both;
   }
 
   &::view-transition-new(night) {
     mask-image: linear-gradient(black 33.3%, transparent 66.6%);
     mask-size: 100% 300%;
-    animation: to-auth-nightfall 640ms ease-in-out 60ms both;
+    transform-origin: 50% 0;
+    animation: to-auth-nightfall 440ms ease-in-out 120ms both;
   }
 
   &::view-transition-old(page) {
-    animation: to-auth-out 180ms var(--ease-quick) both;
+    animation: to-auth-out 260ms ease-in-out both;
   }
 
   &::view-transition-old(logo) {
-    animation: to-auth-out 160ms linear 180ms both;
+    animation: to-auth-out 80ms linear 180ms both;
   }
 
   &::view-transition-new(logo) {
-    animation: to-auth-in 160ms linear 180ms both;
+    animation: to-auth-in 80ms linear 180ms both;
   }
 
   &::view-transition-new(card):only-child {
-    animation: to-auth-rise 440ms var(--ease-arrival) 220ms both;
+    animation: to-auth-rise 420ms var(--ease-arrival) 110ms both;
   }
 }
 
 :root:active-view-transition-type(from-hero-button) {
   &::view-transition-group(card) {
-    animation-duration: 500ms;
-    animation-delay: 40ms;
-    animation-fill-mode: both;
+    animation-duration: 400ms;
     animation-timing-function: var(--ease-travel);
   }
 
   &::view-transition-image-pair(card) {
+    --to-auth-button: var(--color-accent-fill);
+
     overflow: clip;
     border-radius: var(--radius-auth-phone);
     background-color: var(--color-bg);
     box-shadow: var(--shadow-panel);
-    animation: to-auth-grow 500ms var(--ease-travel) 40ms both;
+    animation: to-auth-grow 400ms var(--ease-travel) both;
+
+    @media (hover: hover) {
+      --to-auth-button: var(--color-landing-accent-hover);
+    }
 
     @variant sm {
       border-radius: var(--radius-auth);
@@ -145,7 +157,7 @@
     width: auto;
     height: auto;
     margin: auto;
-    animation: to-auth-out 90ms linear both;
+    animation: to-auth-out 110ms linear 90ms both;
   }
 
   &::view-transition-new(card) {
@@ -153,7 +165,7 @@
     width: auto;
     height: auto;
     translate: -50%;
-    animation: to-auth-in 220ms linear 260ms both;
+    animation: to-auth-in 120ms linear 200ms both;
   }
 }
 
@@ -187,19 +199,26 @@
   }
 }
 
+@keyframes to-auth-pass {
+  to {
+    scale: 1.05;
+  }
+}
+
 @keyframes to-auth-dusk {
   from {
     background-color: transparent;
   }
 
   to {
-    background-color: --alpha(var(--color-scene-shade) / 80%);
+    background-color: var(--color-scene-shade);
   }
 }
 
 @keyframes to-auth-nightfall {
   from {
     mask-position: 0 100%;
+    transform: scaleY(1.05);
   }
 
   to {
@@ -213,7 +232,7 @@
     transform: translateY(2rem) scale(0.97);
   }
 
-  45% {
+  30% {
     opacity: 1;
   }
 }
@@ -221,6 +240,14 @@
 @keyframes to-auth-grow {
   from {
     border-radius: var(--radius-landing-control);
-    background-color: var(--color-accent-fill);
+  }
+
+  from,
+  50% {
+    background-color: var(--to-auth-button);
+  }
+
+  80% {
+    background-color: var(--color-bg);
   }
 }

@@ -31,7 +31,7 @@ const scenes = vi.hoisted((): FakeScene[] => []);
 
 vi.mock("../../src/components/living-range/open-scene", () => ({
   openScene: (options: SceneOptions) => new FakeScene(options),
-  warmFirstStill: () => Promise.resolve(),
+  warmStills: () => Promise.resolve(),
 }));
 
 class FakeScene implements Scene {
@@ -125,7 +125,7 @@ let asked = 0;
 let readyState: DocumentReadyState = "complete";
 
 function moduleOf(openScene: OpenScene): SceneModule {
-  return { openScene, warmFirstStill: () => Promise.resolve() };
+  return { openScene, warmStills: () => Promise.resolve() };
 }
 
 function keep(
@@ -307,13 +307,13 @@ describe("SceneKeeper", () => {
   });
 
   it("opens at once, without waiting for an idle page, for a visitor it was warmed up for", async () => {
-    const warmFirstStill = vi.fn(() => Promise.resolve());
+    const warmStills = vi.fn(() => Promise.resolve());
     const keeper = new SceneKeeper(() =>
-      Promise.resolve({ ...moduleOf((options) => new FakeScene(options)), warmFirstStill }),
+      Promise.resolve({ ...moduleOf((options) => new FakeScene(options)), warmStills }),
     );
     await keeper.warm("dark");
     await keeper.warm("dark");
-    expect(warmFirstStill.mock.calls).toEqual([["dark"]]);
+    expect(warmStills.mock.calls).toEqual([["dark"]]);
 
     keeper.enter(document.createElement("div"));
     keeper.show("login");

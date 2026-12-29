@@ -15,18 +15,20 @@ function leadsToAuth(target: EventTarget | null): boolean {
   return link !== null && AUTH_PATHS.has(link.pathname);
 }
 
-async function warmAuth(): Promise<void> {
-  try {
-    const { fontFamily } = getComputedStyle(document.body);
-    const [{ sceneKeeper }] = await Promise.all([
-      import("../living-range/scene-keeper"),
-      document.fonts.load(`600 1em ${fontFamily}`),
-    ]);
+async function warmScene(): Promise<void> {
+  const { sceneKeeper } = await import("../living-range/scene-keeper");
 
-    await sceneKeeper.warm(resolveTheme());
-  } catch (error) {
-    reportError(error, { tags: { optional_widget: "living-range" } });
-  }
+  await sceneKeeper.warm(resolveTheme());
+}
+
+async function warmHeadingFont(): Promise<void> {
+  const [family = ""] = getComputedStyle(document.body).fontFamily.split(",");
+
+  await document.fonts.load(`600 1em ${family}`);
+}
+
+function warmUp(optional_widget: string, warming: Promise<void>): void {
+  warming.catch((error: unknown) => reportError(error, { tags: { optional_widget } }));
 }
 
 export function LandingAuthWarmup() {
@@ -39,7 +41,8 @@ export function LandingAuthWarmup() {
     const onIntent = ({ target }: Event) => {
       if (leadsToAuth(target)) {
         listening.abort();
-        void warmAuth();
+        warmUp("living-range", warmScene());
+        warmUp("auth-heading-font", warmHeadingFont());
       }
     };
 

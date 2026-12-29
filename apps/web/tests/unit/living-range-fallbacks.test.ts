@@ -411,9 +411,21 @@ describe("LivingRange stays live", () => {
     open();
     await device.show(2, 400);
     expect(device.contexts).toEqual([]);
-    expect(maps()).toEqual([]);
 
     transition.finish();
+    await device.until(isLive, "live");
+    expect(maps(), "asked for during the transition, and only once").toEqual(["/wide.bin"]);
+    expect(rememberedAt()).toBeNull();
+  });
+
+  it("after a view transition that held up its frames while it started", async () => {
+    const arrive = device.hold("/wide.bin");
+    open();
+    await vi.waitFor(() => expect(device.contexts).toHaveLength(1));
+    const transition = playViewTransition();
+    await device.show(1, 330);
+    transition.finish();
+    arrive();
     await device.until(isLive, "live");
     expect(rememberedAt()).toBeNull();
   });

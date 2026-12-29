@@ -22,7 +22,7 @@ export type OpenScene = (options: SceneOptions) => Scene;
 
 export interface SceneModule {
   readonly openScene: OpenScene;
-  readonly warmFirstStill: (theme: SceneTheme) => Promise<void>;
+  readonly warmStills: (theme: SceneTheme) => Promise<void>;
 }
 
 export class SceneKeeper {
@@ -65,9 +65,9 @@ export class SceneKeeper {
     this.isExpected = true;
 
     try {
-      const { warmFirstStill } = await this.loadScene();
+      const { warmStills } = await this.loadScene();
 
-      await warmFirstStill(theme);
+      await warmStills(theme);
     } catch (error) {
       this.isExpected = false;
       reportSceneError(error);

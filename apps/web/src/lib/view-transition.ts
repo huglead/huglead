@@ -1,6 +1,6 @@
 const ACTIVE = ":active-view-transition";
 
-function isViewTransitionActive(): boolean {
+export function isViewTransitionActive(): boolean {
   return CSS.supports(`selector(${ACTIVE})`) && document.documentElement.matches(ACTIVE);
 }
 
