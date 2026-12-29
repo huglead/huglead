@@ -10,7 +10,7 @@ import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { decodeJsonColumn, decodeSentLists, decodeStringList } from "../d1-columns.js";
 import { payingSearchingOrganization } from "./live-subscriber.js";
-import { type Product, toProduct, unusedColumns } from "./product.repository.js";
+import { type Product, toProduct } from "./product.repository.js";
 import { isNewVersion, nextUpdatedAt, type SeenRow } from "./row-lock.js";
 
 const stringListColumns = [
@@ -120,9 +120,7 @@ export function productOfCampaign(product: Product, campaign: Campaign): Campaig
   };
 }
 
-const withProduct = {
-  product: { omit: unusedColumns },
-} satisfies Prisma.CampaignInclude;
+const withProduct = { product: true } satisfies Prisma.CampaignInclude;
 
 interface CampaignConditions {
   product?: SeenRow;

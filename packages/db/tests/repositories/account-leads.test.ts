@@ -207,8 +207,8 @@ describe("OrganizationRepository.liftLeadLimit on D1", () => {
       organizations().liftLeadLimit(lift),
     ]);
 
-    expect(lifted.flat().toSorted()).toEqual(["first", "second", "third"]);
-    expect(lifted[0]?.toSorted()).toEqual(["first", "second"]);
+    const inOrder = lifted.toSorted((left, right) => right.length - left.length);
+    expect(inOrder.map((ids) => ids.toSorted())).toEqual([["first", "second"], ["third"]]);
     await expect(markedIds()).resolves.toEqual([]);
   });
 
