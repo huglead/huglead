@@ -83,6 +83,7 @@ type Lead = Awaited<ReturnType<typeof seedEmailLead>>;
 let unipile: FakeUnipile;
 let organization: OrganizationRoster;
 let member: SessionTestUser;
+let accountId: string;
 
 function errorAnswer(status: number, type: string): Response {
   return Response.json({ object: "Error", type, status, title: type }, { status });
@@ -110,9 +111,7 @@ async function pressWithoutAnswer() {
   return lead;
 }
 
-async function keepSentMail(count: number, before = 0): Promise<void> {
-  const accountsOfMember = await prisma.sendingAccount.findMany({ where: { userId: member.id } });
-  const accountId = accountsOfMember[0]?.unipileAccountId ?? "";
+function keepSentMail(count: number, before = 0): void {
   const date = new Date(Date.now() - before + time.ONE_SECOND);
 
   for (let index = 0; index < count; index += 1) {
@@ -122,7 +121,7 @@ async function keepSentMail(count: number, before = 0): Promise<void> {
 
 async function pressNotFound() {
   const lead = await pressWithoutAnswer();
-  unipile.mailboxes.sent.length = 0;
+  unipile.mailboxes.sent.pop();
   await lookAfter(lead.id, 15);
 
   return lead;
@@ -137,7 +136,7 @@ beforeEach(async () => {
   unipile = setUpSending();
   organization = await seedPaidOrganization();
   ({ member } = organization);
-  await accounts.connect(unipile, member, organization, "email");
+  ({ accountId } = await accounts.connect(unipile, member, organization, "email"));
 });
 
 afterEach(async () => {
@@ -274,10 +273,10 @@ describe.each(offsetHandling)(
     });
 
     it("is known not to be there once the look reached an email from before the press", async () => {
-      await keepSentMail(60, time.ONE_DAY);
+      keepSentMail(60, time.ONE_DAY);
       const lead = await pressWithoutAnswer();
       unipile.mailboxes.sent.pop();
-      await keepSentMail(20);
+      keepSentMail(20);
       await lookAfter(lead.id, 15);
 
       const { message } = await conversation(member, lead);
@@ -355,14 +354,55 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
   });
 
   it("offers only another check after more emails since the press than it can read", async () => {
+    keepSentMail(60, time.ONE_DAY);
     const lead = await pressWithoutAnswer();
-    unipile.mailboxes.sent.length = 0;
-    await keepSentMail(300);
+    unipile.mailboxes.sent.pop();
+    keepSentMail(300);
     await lookAfter(lead.id, 15);
 
     await expect(conversation(member, lead)).resolves.toMatchObject({
       message: { canCheck: true, state: "unchecked" },
     });
+  });
+
+  it("reads only what was sent up to the press once very much was sent after it", async () => {
+    keepSentMail(60, time.ONE_DAY);
+    const lead = await pressWithoutAnswer();
+    const kept = unipile.mailboxes.sent.splice(-1);
+    await lookAfter(lead.id, 15);
+    vi.setSystemTime(Date.now() + 3 * time.ONE_DAY);
+    keepSentMail(300);
+    const again = async () => send(member, lead, seenEmail((await storedMessage(lead.id)).pressId));
+
+    unipile.mailboxes.sent.push(...kept);
+    await expect(again()).resolves.toMatchObject({ message: { state: "sent" } });
+    expect(sendCalls()).toBe(1);
+  });
+
+  it("knows that it isn't there, however much was sent since", async () => {
+    keepSentMail(60, time.ONE_DAY);
+    const lead = await pressNotFound();
+    vi.setSystemTime(Date.now() + 3 * time.ONE_DAY);
+    keepSentMail(300);
+
+    const { pressId } = await storedMessage(lead.id);
+    await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
+      message: { state: "sent" },
+    });
+    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
+  });
+
+  it("finds the second copy of one that was lost twice", async () => {
+    keepSentMail(60, time.ONE_DAY);
+    const lead = await pressNotFound();
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+    loseNextAnswer();
+    await send(member, lead, seenEmail((await storedMessage(lead.id)).pressId));
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+    keepSentMail(300);
+
+    await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
+    expect(sendCalls()).toBe(2);
   });
 
   it("waits for the next look when an earlier one failed", async () => {
@@ -432,6 +472,17 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
     await check(member, lead);
     await send(member, lead, seenEmail(message?.pressId ?? null));
     expect(sendCalls()).toBe(1);
+  });
+
+  it("goes on in the same mailbox after it was disconnected and connected again", async () => {
+    const lead = await pressWithoutAnswer();
+    const looks = sentJobs.splice(0);
+    await accounts.connectAgain(unipile, member, organization, accountId);
+    sentJobs.push(...looks);
+    await lookAfter(lead.id, 15);
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
   });
 });
 
@@ -712,6 +763,34 @@ describe("a third address after a lost email and a bounced one (integration)", (
     await expect(conversation(member, lead)).resolves.toMatchObject({
       message: { failure: "wrong_address", state: "bounced" },
     });
+  });
+
+  it("gets the third from the same mailbox after it was connected again", async () => {
+    const { lead } = await lostAndBounced();
+    await accounts.connectAgain(unipile, member, organization, accountId);
+
+    await expect(sendTo(member, lead, THIRD)).resolves.toMatchObject({
+      message: { sendTo: THIRD, state: "sent" },
+    });
+    expect(unipile.mailboxes.sentTo(THIRD)).toHaveLength(1);
+  });
+
+  it("goes back to the first one after very much was sent since", async () => {
+    keepSentMail(60, time.ONE_DAY);
+    const lead = await pressNotFound();
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+    unipile.mailboxes.refuseNextSend({
+      status: httpStatus.UNPROCESSABLE_CONTENT,
+      type: "provider/unprocessable_entity",
+    });
+    await sendTo(member, lead, SECOND);
+    keepSentMail(300);
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    await expect(sendTo(member, lead, ADDRESS)).resolves.toMatchObject({
+      message: { sendTo: ADDRESS, state: "sent" },
+    });
+    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
   });
 
   it("tells a teammate that it isn't clear, and sends nothing", async () => {

@@ -21,10 +21,15 @@ interface ListInput<T> {
   isTooOld?: (item: T) => boolean;
   itemSchema: z.ZodType<T>;
   itemsPerPage: number;
+  oldInARow?: number;
   operation: string;
   path: string;
   query?: Readonly<Record<string, string>>;
   total?: number;
+}
+
+export class UnclearListError extends Error {
+  public override readonly name = "UnclearListError";
 }
 
 export function accountPath(accountId: string, path: string): string {
@@ -48,16 +53,28 @@ async function unlessOffsetRefused<T>(isByOffset: boolean, page: Promise<T>): Pr
 }
 
 export async function findInList<T extends ListedItem>(
-  { isTooOld, itemSchema, itemsPerPage, operation, path, query, total }: ListInput<T>,
+  input: ListInput<T>,
   likenessOf: (item: T) => Likeness | Promise<Likeness>,
 ): Promise<T | null> {
-  const pageSchema = z.object({ data: z.array(itemSchema), next_cursor: z.string().nullish() });
+  const { isTooOld, itemSchema, itemsPerPage, oldInARow = 1, operation, path, query } = input;
+  const pageSchema = z
+    .object({
+      data: z.array(itemSchema),
+      next_cursor: z.string().nullish(),
+      total_count: z.number().nullish().catch(null),
+    })
+    .transform(({ data, next_cursor: next, total_count: count }) => ({
+      data,
+      next: next || null,
+      total: typeof count === "number" && count >= data.length ? count : null,
+    }));
   const seenIds = new Set<string>();
   let cursor: string | null = null;
   let hasUnclear = false;
-  let isPageFull = false;
   let isProven = false;
   let itemsRead = 0;
+  let oldOnes = 0;
+  let total = input.total ?? null;
 
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const params = new URLSearchParams({ ...query, limit: String(itemsPerPage) });
@@ -78,9 +95,10 @@ export async function findInList<T extends ListedItem>(
     );
     const unseen = answer?.data.filter(({ id }) => !id || !seenIds.has(id)) ?? [];
     const isRepeated = isByOffset && unseen.length === 0 && answer?.data.length !== 0;
+    total = input.total ?? answer?.total ?? total;
 
     if (answer === null || isRepeated) {
-      isProven = total === undefined ? !isPageFull : seenIds.size >= total;
+      isProven = total !== null && seenIds.size >= total;
       break;
     }
 
@@ -96,33 +114,32 @@ export async function findInList<T extends ListedItem>(
       }
 
       hasUnclear ||= likeness === "unclear";
+      oldOnes = isTooOld?.(item) ? oldOnes + 1 : 0;
     }
 
-    const last = answer.data.at(-1);
-    const next: string | null = answer.next_cursor || null;
-
-    if (last !== undefined && isTooOld?.(last)) {
+    if (oldOnes >= oldInARow) {
       isProven = true;
       break;
     }
 
-    if (next === null && (cursor !== null || last === undefined)) {
-      isProven = total === undefined || seenIds.size >= total;
+    if (answer.next === null && (cursor !== null || answer.data.length === 0)) {
+      isProven = total === null || seenIds.size >= total;
       break;
     }
 
-    isPageFull = answer.data.length >= itemsPerPage;
     itemsRead += answer.data.length;
-    cursor = next;
+    cursor = answer.next;
   }
 
   if (hasUnclear) {
-    throw new Error(`Unipile ${operation} lists something that may be the one looked for`);
+    throw new UnclearListError(
+      `Unipile ${operation} lists something that may be the one looked for`,
+    );
   }
 
   if (isProven) {
     return null;
   }
 
-  throw new Error(`Unipile ${operation} is too short to say that something isn't there`);
+  throw new UnclearListError(`Unipile ${operation} is too short to say that something isn't there`);
 }

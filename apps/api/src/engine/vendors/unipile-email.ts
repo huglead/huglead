@@ -8,11 +8,14 @@ import {
   findInList,
   ListedDateSchema,
   ProviderIdSchema,
+  UnclearListError,
 } from "./unipile-list.js";
 import { callUnipile } from "./unipile.js";
 
 const SEND_TIMEOUT_MS = time.THIRTY_SECONDS;
 const ITEMS_PER_PAGE = 50;
+const READ_PAST_PRESS_MS = time.ONE_HOUR;
+const READ_PAST_PRESS_DAY_MS = 2 * time.ONE_DAY;
 const SENT_ROLE = "SENT";
 const DRAFTS_ROLE = "DRAFTS";
 
@@ -56,8 +59,15 @@ export interface EmailToSend {
 }
 
 interface SentEmailSearch extends Pick<EmailToSend, "sendTo" | "subject"> {
+  isListedByDate: boolean;
   isTaken: (facts: SentFacts) => Promise<boolean>;
   since: Date;
+  until: Date;
+}
+
+interface SentFolder {
+  id: string;
+  total: number;
 }
 
 function factsOf(email: Partial<z.infer<typeof EmailSchema>>): SentFacts {
@@ -118,24 +128,12 @@ export async function isFolderOfOwnMail(accountId: string, folderId: string): Pr
   return role === SENT_ROLE || role === DRAFTS_ROLE;
 }
 
-export async function findSentEmail(
+async function findInFolder(
   accountId: string,
-  { isTaken, sendTo, since, subject }: SentEmailSearch,
+  { id: folderId, total }: SentFolder,
+  { isListedByDate, isTaken, sendTo, since, subject }: SentEmailSearch,
+  before?: Date,
 ): Promise<SentFacts | null> {
-  const folder = await findInList(
-    {
-      itemSchema: FolderSchema,
-      itemsPerPage: ITEMS_PER_PAGE,
-      operation: "email_folders",
-      path: accountPath(accountId, "/folders"),
-    },
-    ({ role }) => (role === SENT_ROLE ? "same" : "other"),
-  );
-
-  if (folder === null) {
-    throw new Error("Unipile lists no folder for sent emails");
-  }
-
   const isTooOld = ({ date }: z.infer<typeof ListedEmailSchema>) => date <= since;
 
   const email = await findInList(
@@ -143,10 +141,11 @@ export async function findSentEmail(
       isTooOld,
       itemSchema: ListedEmailSchema,
       itemsPerPage: ITEMS_PER_PAGE,
+      oldInARow: isListedByDate ? 1 : ITEMS_PER_PAGE,
       operation: "folder_emails",
-      path: accountPath(accountId, `/folders/${encodeURIComponent(folder.id)}/emails`),
-      query: { meta_only: "true" },
-      total: folder.total_count,
+      path: accountPath(accountId, `/folders/${encodeURIComponent(folderId)}/emails`),
+      query: { meta_only: "true", ...(before && { before: before.toISOString() }) },
+      total,
     },
     async (listed) => {
       const { subject: listedSubject, to } = listed;
@@ -163,4 +162,37 @@ export async function findSentEmail(
   );
 
   return email === null ? null : factsOf(email);
+}
+
+export async function findSentEmail(
+  accountId: string,
+  search: SentEmailSearch,
+): Promise<SentFacts | null> {
+  const folder = await findInList(
+    {
+      itemSchema: FolderSchema,
+      itemsPerPage: ITEMS_PER_PAGE,
+      operation: "email_folders",
+      path: accountPath(accountId, "/folders"),
+    },
+    ({ role }) => (role === SENT_ROLE ? "same" : "other"),
+  );
+
+  if (folder === null) {
+    throw new Error("Unipile lists no folder for sent emails");
+  }
+
+  const { id, total_count: total } = folder;
+  const readPast = search.isListedByDate ? READ_PAST_PRESS_MS : READ_PAST_PRESS_DAY_MS;
+  const before = new Date(search.until.getTime() + readPast);
+
+  try {
+    return await findInFolder(accountId, { id, total }, search);
+  } catch (err) {
+    if (!(err instanceof UnclearListError) || before >= new Date()) {
+      throw err;
+    }
+  }
+
+  return findInFolder(accountId, { id, total: Number.POSITIVE_INFINITY }, search, before);
 }

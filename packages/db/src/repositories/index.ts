@@ -95,6 +95,7 @@ export {
 export { LeadEventRepository } from "./lead-event.repository.js";
 export {
   LeadMessageRepository,
+  type AccountIdentity,
   type AnswerableMessage,
   type FoundPress,
   type LeadMessage,

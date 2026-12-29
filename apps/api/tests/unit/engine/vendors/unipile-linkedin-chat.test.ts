@@ -33,8 +33,12 @@ function answer(body: unknown): void {
   answerBy(() => Response.json(body));
 }
 
-function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
-  answerBy((query) => pageAt(query, pages, pagedBy));
+function listing(
+  pages: ReadonlyArray<readonly object[]>,
+  pagedBy?: PagedBy,
+  total?: number | null,
+): void {
+  answerBy((query) => pageAt(query, pages, pagedBy, total));
 }
 
 beforeEach(() => {
@@ -175,23 +179,21 @@ describe("findOwnMessage", () => {
     );
   });
 
-  it.each(ONE_PAGE)("says no once a short list has no more to give: %s", async (pagedBy) => {
-    const theirs = { ...OWN, is_sender: false };
-    listing([[theirs, { ...theirs, id: "m_2" }]], pagedBy);
+  it.each(ONE_PAGE)("can tell from one page alone only when it holds all: %s", async (pagedBy) => {
+    for (const count of [2, PER_PAGE]) {
+      const theirs = Array.from({ length: count }, (_, index) => ({
+        ...OWN,
+        id: `m_${String(index)}`,
+        is_sender: false,
+      }));
+      listing([theirs], pagedBy, count);
+      await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).resolves.toBeNull();
 
-    await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).resolves.toBeNull();
-    expect(requests).toHaveLength(2);
-  });
-
-  it.each(ONE_PAGE)("can't tell from a full page alone: %s", async (pagedBy) => {
-    const full = Array.from({ length: PER_PAGE }, (_, index) => ({
-      ...OWN,
-      id: `m_${String(index)}`,
-      is_sender: false,
-    }));
-    listing([full], pagedBy);
-
-    await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).rejects.toThrow("too short");
+      for (const total of [count + 1, null]) {
+        listing([theirs], pagedBy, total);
+        await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).rejects.toThrow("too short");
+      }
+    }
   });
 
   it.each([

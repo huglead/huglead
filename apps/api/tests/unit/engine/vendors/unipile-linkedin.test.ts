@@ -35,8 +35,12 @@ function answer(respond: (url: URL) => Response): void {
   });
 }
 
-function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
-  answer(({ searchParams }) => pageAt(searchParams, pages, pagedBy));
+function listing(
+  pages: ReadonlyArray<readonly object[]>,
+  pagedBy?: PagedBy,
+  total?: number | null,
+): void {
+  answer(({ searchParams }) => pageAt(searchParams, pages, pagedBy, total));
 }
 
 function theirs(count: number): Array<typeof THEIRS> {
@@ -171,20 +175,30 @@ describe("findOwnComment", () => {
   );
 
   it.each(ONE_PAGE)(
-    "knows from one short page that it isn't there, with the %s",
+    "knows from one page that it isn't there only when that holds all of them, with the %s",
     async (pagedBy) => {
-      listing([theirs(PER_PAGE - 1)], pagedBy);
+      for (const count of [1, PER_PAGE - 1, PER_PAGE]) {
+        listing([theirs(count)], pagedBy, count);
+        await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
 
-      await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
-      expect(requests).toHaveLength(2);
+        for (const total of [count + 1, count - 1, 0, null, undefined]) {
+          listing([theirs(count)], pagedBy, total);
+          await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
+        }
+      }
     },
   );
 
-  it.each(ONE_PAGE)("doesn't take one full page for the whole, with the %s", async (pagedBy) => {
-    listing([theirs(PER_PAGE)], pagedBy);
+  it.each<PagedBy>(["cursor", "offset"])(
+    "doesn't take the end for the whole while there are said to be more, by %s",
+    async (pagedBy) => {
+      listing([theirs(3), []], pagedBy, 4);
+      await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
 
-    await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
-  });
+      listing([theirs(3), []], pagedBy, 3);
+      await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
+    },
+  );
 
   it("never says it isn't there while it is, wherever it is and whatever became of its text", async () => {
     await fc.assert(
@@ -193,8 +207,9 @@ describe("findOwnComment", () => {
         fc.nat({ max: 30 }),
         fc.oneof(fc.constant(TEXT), fc.constant(null), fc.string()),
         fc.integer({ max: PER_PAGE, min: 1 }),
-        fc.constantFrom<PagedBy[]>("cursor", "offset"),
-        async (newer, older, text, perPage, pagedBy) => {
+        fc.constantFrom<PagedBy[]>("cursor", "offset", ...ONE_PAGE),
+        fc.boolean(),
+        async (newer, older, text, perPage, pagedBy, isCounted) => {
           const comments = [
             ...theirs(newer),
             { ...OWN, text },
@@ -209,6 +224,7 @@ describe("findOwnComment", () => {
               comments.slice(page * perPage, (page + 1) * perPage),
             ),
             pagedBy,
+            isCounted ? comments.length : null,
           );
 
           const [outcome] = await Promise.allSettled([findOwnComment("acc_1", "post_1", SEARCH)]);

@@ -3,6 +3,7 @@ model LeadMessage {
   organizationId   String
   leadId           String
   sendingAccountId String?
+  providerUserId   String?
   direction        LeadMessageDirection
   kind             LeadMessageKind
   channel          MessageChannel

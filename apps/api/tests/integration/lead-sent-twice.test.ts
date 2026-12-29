@@ -8,8 +8,10 @@ import {
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
 import {
-  offsetsArbitrary,
+  connectAccount,
+  type ConnectedAccounts,
   plainStep,
+  providerArbitrary,
   type SendKind,
   sendKinds,
   sendStepsArbitrary,
@@ -30,33 +32,7 @@ const RUNS_PER_KIND = 6;
 
 let organization: OrganizationRoster;
 let unipile: FakeUnipile;
-let accounts: Record<"email" | "linkedin", string>;
-
-async function connect(kind: "email" | "linkedin"): Promise<string> {
-  const {
-    id,
-    name,
-    provider,
-    user_id: providerUserId,
-  } = unipile.addAccount(kind === "email" ? "google" : "linkedin");
-  const now = new Date();
-  await prisma.sendingAccount.create({
-    data: {
-      attemptedAt: now,
-      connectedAt: now,
-      kind,
-      name,
-      organizationId: organization.organizationId,
-      provider,
-      providerUserId,
-      state: id,
-      unipileAccountId: id,
-      userId: organization.member.id,
-    },
-  });
-
-  return id;
-}
+let accounts: ConnectedAccounts;
 
 beforeAll(async () => {
   organization = await seedPaidOrganization();
@@ -66,7 +42,10 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.spyOn(console, "log").mockReturnValue(undefined);
   unipile = setUpSending();
-  accounts = { email: await connect("email"), linkedin: await connect("linkedin") };
+  accounts = {
+    email: await connectAccount(unipile, organization, "email"),
+    linkedin: await connectAccount(unipile, organization, "linkedin"),
+  };
 });
 
 afterEach(async () => {
@@ -128,9 +107,11 @@ describe("nobody gets the same message twice (integration)", () => {
     "whatever happens to one %s, unless the member was told and pressed again",
     async (kind) => {
       await fc.assert(
-        fc.asyncProperty(sendStepsArbitrary, offsetsArbitrary, async (steps, offsets) => {
-          unipile.offsets = offsets;
-          const world = await SendWorld.open({ accounts, kind, organization, unipile });
+        fc.asyncProperty(sendStepsArbitrary, providerArbitrary, async (steps, provider) => {
+          const { countsLists, hasOlderMail, offsets } = provider;
+          Object.assign(unipile, { countsLists, offsets });
+          const options = { accounts, hasOlderMail, kind, organization, unipile };
+          const world = await SendWorld.open(options);
 
           for (const step of steps) {
             expect(await world.take(step)).toEqual([]);

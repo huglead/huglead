@@ -26,6 +26,7 @@ export function isToSamePlace(
 
 function unsurePressesOf({
   lostPresses,
+  occurredAt: until,
   personId,
   sendTo,
   subject,
@@ -34,7 +35,7 @@ function unsurePressesOf({
 }: LeadMessage): LostPress[] {
   return since === null
     ? lostPresses
-    : [{ personId, sendTo, since, subject, text }, ...lostPresses];
+    : [{ personId, sendTo, since, subject, text, until }, ...lostPresses];
 }
 
 export function asUnsure(message: LeadMessage): LeadMessage {

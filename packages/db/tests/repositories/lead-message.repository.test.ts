@@ -2,6 +2,7 @@ import type { LeadMessageState, LeadStatus } from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  type AccountIdentity,
   type FoundPress,
   type LeadMessage,
   LeadMessageRepository,
@@ -42,6 +43,7 @@ const PRESS: NewPress = {
   isElsewhere: false,
   personId: null,
   pressId: "press_1",
+  providerUserId: "ada",
   sendTo: "tobin@example.com",
   sendingAccountId: "a_1",
   subject: "Hello",
@@ -56,6 +58,7 @@ const LOST: LostPress = {
   since: NOW,
   subject: "Hi",
   text: "Hello",
+  until: NOW,
 };
 
 const RECEIVED: ReceivedMessage = {
@@ -160,6 +163,7 @@ describe("claiming the first message of a lead", () => {
       kind: "first",
       occurredAt: NOW,
       pressId: `press_${String(claimed.indexOf(true))}`,
+      providerUserId: "ada",
       sendTo: "tobin@example.com",
       sendingAccount: { id: "a_1", unipileAccountId: "acc_a_1", userId: "u_1" },
       state: "sending",
@@ -179,6 +183,18 @@ describe("claiming the first message of a lead", () => {
 
     expect(claimed.filter(Boolean)).toHaveLength(1);
     await expect(stored()).resolves.toMatchObject({ failure: null, state: "sending" });
+  });
+
+  it("remembers who pressed last", async () => {
+    await inState("failed");
+    await seedAccount({ id: "a_2", kind: "linkedin" });
+    const press = pressAfter("failed", { providerUserId: "grace", sendingAccountId: "a_2" });
+    await messages().claimFirst(press);
+
+    await expect(stored()).resolves.toMatchObject({
+      providerUserId: "grace",
+      sendingAccountId: "a_2",
+    });
   });
 
   it.each<[LeadMessageState, boolean]>([
@@ -451,10 +467,11 @@ describe("an earlier press that is looked for before another", () => {
   it("takes the place of the last one, which stays lost", async () => {
     const last = await inState("unchecked", { failure: "unavailable" });
     const { personId, sendTo, subject, text } = last;
-    const stillLost = [{ personId, sendTo, since: minutesAfter(5), subject, text }];
+    const until = minutesAfter(10);
+    const stillLost = [{ personId, sendTo, since: minutesAfter(5), subject, text, until }];
 
     await expect(messages().bringBack(last, LOST, stillLost)).resolves.toBe(true);
-    const { since, ...press } = LOST;
+    const { since, until: _until, ...press } = LOST;
     await expect(stored()).resolves.toMatchObject({
       ...press,
       failure: null,
@@ -478,7 +495,15 @@ describe("an earlier press that is looked for before another", () => {
 
 describe("an email that was looked up", () => {
   const FORMS = ["1@mail.example", "<1@mail.example>"];
-  const FOUND: FoundPress = { facts: IDS, messageIds: FORMS, press: LOST, stillLost: [] };
+  const ACCOUNT: AccountIdentity = { id: "a_1", providerUserId: "ada" };
+  const HELD = { ...IDS, account: ACCOUNT, messageIds: FORMS };
+  const FOUND: FoundPress = {
+    account: ACCOUNT,
+    facts: IDS,
+    messageIds: FORMS,
+    press: LOST,
+    stillLost: [],
+  };
 
   async function anotherEmail(data: Partial<Prisma.LeadMessageUncheckedCreateInput>) {
     const {
@@ -506,12 +531,10 @@ describe("an email that was looked up", () => {
     const press = await inState("unconfirmed");
     await anotherEmail({ messageId: null, unipileMessageId: null });
 
-    await expect(messages().isHeldByAnother(press, { ...IDS, messageIds: FORMS })).resolves.toBe(
-      false,
-    );
+    await expect(messages().isHeldByAnother(press, HELD)).resolves.toBe(false);
     await expect(messages().markFound(press, FOUND)).resolves.toBe(true);
     await expect(messages().markFound(press, FOUND)).resolves.toBe(false);
-    const { since: _since, ...sent } = LOST;
+    const { since: _since, until: _until, ...sent } = LOST;
     await expect(stored()).resolves.toMatchObject({ ...IDS, ...sent, state: "sent" });
   });
 
@@ -536,11 +559,36 @@ describe("an email that was looked up", () => {
     const press = await inState("unconfirmed");
     await anotherEmail(data);
 
-    await expect(messages().isHeldByAnother(press, { ...IDS, messageIds: FORMS })).resolves.toBe(
-      true,
-    );
+    await expect(messages().isHeldByAnother(press, HELD)).resolves.toBe(true);
     await expect(messages().markFound(press, FOUND)).resolves.toBe(false);
     await expect(stored()).resolves.toMatchObject({ messageId: null, state: "unconfirmed" });
+  });
+
+  it.each<[string, Partial<Prisma.LeadMessageUncheckedCreateInput>, string | null, boolean]>([
+    ["whose account was connected again", { sendingAccountId: null }, "ada", true],
+    ["whose account was replaced", { sendingAccountId: "a_2" }, "ada", true],
+    ["of another mailbox", { providerUserId: "grace", sendingAccountId: "a_2" }, "ada", false],
+    ["of nobody known", { providerUserId: null, sendingAccountId: null }, null, false],
+    ["of nobody known, on the same account", { providerUserId: null }, null, true],
+  ])("belongs to the message that holds it %s", async (_whose, data, providerUserId, expected) => {
+    await seedAccount({ id: "a_2", connectedAt: null, removedAt: NOW });
+    const press = await inState("unconfirmed");
+    await anotherEmail(data);
+    const account = { ...ACCOUNT, providerUserId };
+
+    await expect(messages().isHeldByAnother(press, { ...HELD, account })).resolves.toBe(expected);
+    await expect(messages().markFound(press, { ...FOUND, account })).resolves.toBe(!expected);
+  });
+
+  it("isn't held by a message of another organization", async () => {
+    const press = await inState("unconfirmed");
+    await seedOrganization(d1.client, "o_2");
+    await seedProduct(d1.client, "p_2", "o_2");
+    await seedLead(d1.client, "l_2", { organizationId: "o_2", productId: "p_2" });
+    await anotherEmail({ leadId: "l_2", organizationId: "o_2" });
+
+    await expect(messages().isHeldByAnother(press, HELD)).resolves.toBe(false);
+    await expect(messages().markFound(press, FOUND)).resolves.toBe(true);
   });
 
   it("goes to one of two messages that are looked for at the same moment", async () => {
@@ -558,7 +606,7 @@ describe("an email that was looked up", () => {
   it("is told apart from other emails when it has no id at all", async () => {
     const press = await inState("unconfirmed");
     await anotherEmail(NO_IDS);
-    const nothing = { messageIds: [], unipileMessageId: null };
+    const nothing = { account: ACCOUNT, messageIds: [], unipileMessageId: null };
 
     await expect(messages().isHeldByAnother(press, nothing)).resolves.toBe(false);
     await expect(

@@ -32,6 +32,7 @@ const SendBodySchema = z.strictObject({
 });
 
 const EmailsQuerySchema = z.strictObject({
+  before: z.iso.datetime().optional(),
   cursor: z.string().optional(),
   limit: z.string().optional(),
   meta_only: z.enum(["false", "true"]).optional(),
@@ -132,6 +133,12 @@ export class FakeMailboxes {
 
   public sentTo(address: string): FakeEmail[] {
     return this.sent.filter(({ to }) => to.some(({ email }) => email === address));
+  }
+
+  public moveTo(accountId: string, before: string): void {
+    this.sent
+      .filter((email) => email.accountId === before)
+      .forEach((email) => Object.assign(email, { accountId }));
   }
 
   public keepSent(accountId: string, address: string, date = new Date()): FakeEmail {
@@ -269,10 +276,13 @@ export class FakeMailboxes {
       return account;
     }
 
-    EmailsQuerySchema.parse(c.req.query());
+    const { before } = EmailsQuerySchema.parse(c.req.query());
     const emails = this.sent
       .filter(
-        ({ accountId }) => accountId === account.id && c.req.param("folderId") === SENT_FOLDER,
+        ({ accountId, date }) =>
+          accountId === account.id &&
+          c.req.param("folderId") === SENT_FOLDER &&
+          (before === undefined || Date.parse(date) < Date.parse(before)),
       )
       .toSorted((left, right) => right.date.localeCompare(left.date))
       .map(({ plain_text: _body, ...email }) => ({

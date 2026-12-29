@@ -32,7 +32,7 @@ export interface FakeComment {
 export class FakePosts {
   public readonly comments: FakeComment[] = [];
 
-  public hidesComments = false;
+  public readonly withHiddenComments = new Set<FakePost>();
 
   private readonly afterComment: Array<() => Promise<Response>> = [];
 
@@ -54,6 +54,10 @@ export class FakePosts {
     this.posts.set(nativeId, post);
 
     return post;
+  }
+
+  public nameAlso(post: FakePost, nativeId: string): void {
+    this.posts.set(nativeId, post);
   }
 
   public remove(nativeId: string): void {
@@ -190,7 +194,7 @@ export class FakePosts {
       });
     }
 
-    if (post === undefined || this.hidesComments) {
+    if (post === undefined || this.withHiddenComments.has(post)) {
       return this.refuseUnknownPost(c);
     }
 

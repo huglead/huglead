@@ -20,13 +20,13 @@ import { directSender, requestSender } from "./linkedin-senders.js";
 import type { MessageSender, SendingFrom } from "./message-sender.js";
 import { beforeSending, NotSentError } from "./refusal.js";
 
-const PROVIDERS_KEEPING_SENT_MAIL: ReadonlySet<string | null> = new Set(["google", "outlook"]);
+const KNOWN_MAIL_PROVIDERS: ReadonlySet<string | null> = new Set(["google", "outlook"]);
 
 function isKeepingSentMail({
   keepsSentMail,
   provider,
 }: Pick<SendingFrom, "keepsSentMail" | "provider">): boolean {
-  return keepsSentMail || PROVIDERS_KEEPING_SENT_MAIL.has(provider);
+  return keepsSentMail || KNOWN_MAIL_PROVIDERS.has(provider);
 }
 
 const emailSender: MessageSender = {
@@ -48,6 +48,7 @@ const emailSender: MessageSender = {
   find: async (account, { sendTo, subject }, search) => {
     const found = await findSentEmail(account.unipileAccountId, {
       ...search,
+      isListedByDate: KNOWN_MAIL_PROVIDERS.has(account.provider),
       sendTo,
       subject: subject ?? "",
     });
@@ -94,9 +95,11 @@ const commentSender: MessageSender = {
     const { id: postId } = await postAt(unipileAccountId, sendTo);
     return findOwnComment(unipileAccountId, postId, { ...search, text });
   },
-  send: async ({ unipileAccountId }, { sendTo, text }) => {
+  send: async ({ unipileAccountId }, { sendTo, text }, _repliesTo, isThereAlready) => {
     try {
-      return await addComment(unipileAccountId, await openPostId(unipileAccountId, sendTo), text);
+      const postId = await openPostId(unipileAccountId, sendTo);
+
+      return (await isThereAlready()) ? null : await addComment(unipileAccountId, postId, text);
     } catch (err) {
       throw isGoneAtProvider(err) ? new NotSentError(LeadMessageFailure.post_gone, err) : err;
     }

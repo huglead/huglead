@@ -8,6 +8,7 @@ export function pageAt(
   query: URLSearchParams,
   pages: ReadonlyArray<readonly object[]>,
   pagedBy: PagedBy = "cursor",
+  total?: number | null,
 ): Response {
   const cursor = Number(query.get("cursor") ?? "0");
   const offset = Number(query.get("offset") ?? "0");
@@ -20,7 +21,7 @@ export function pageAt(
   }
 
   if (pagedBy === "offset ignored" || pagedBy === "offset refused") {
-    return Response.json({ data: pages[0] ?? [] });
+    return Response.json({ data: pages[0] ?? [], total_count: total });
   }
 
   if (pagedBy === "cursor" && offset === 0) {
@@ -28,9 +29,13 @@ export function pageAt(
     return Response.json({
       data: pages[cursor] ?? [],
       next_cursor: next < pages.length ? String(next) : null,
+      total_count: total,
     });
   }
 
   const after = pages.findIndex((_, page) => pages.slice(0, page).flat().length === offset);
-  return Response.json({ data: pagedBy === "offset" ? (pages[after] ?? []) : [] });
+  return Response.json({
+    data: pagedBy === "offset" ? (pages[after] ?? []) : [],
+    total_count: total,
+  });
 }

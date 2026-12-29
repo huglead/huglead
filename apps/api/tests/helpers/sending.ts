@@ -1,17 +1,17 @@
 import type { SendingAccountKind } from "@huglead/db";
-import { httpStatus } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
 import {
   type SendingAccountDto,
   SendingLinkResponseSchema,
   SendingResponseSchema,
 } from "@huglead/shared/dtos";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { httpRequest } from "../../src/constants/http-request.constant.js";
 import { env } from "../../src/env.js";
-import { sentJobs } from "./cloudflare-workers.js";
+import { sentJobs, settleBackgroundWork } from "./cloudflare-workers.js";
 import { deliverJobs } from "./engine-profile.js";
-import { FakeUnipile, type Login, type UnipileEvent } from "./fake-unipile.js";
+import { FakeUnipile, type Login, type Person, type UnipileEvent } from "./fake-unipile.js";
 import { installFetchRoutes, routeOrigin } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
 import type { RequestTarget, sessionClient, SessionTestUser } from "./session-client.js";
@@ -81,38 +81,66 @@ export function sendingClient(app: RequestTarget, web: ReturnType<typeof session
     await runJobs();
   };
 
-  return {
-    accounts: async (user: SessionTestUser, to: OrganizationId): Promise<SendingAccountDto[]> => {
-      const response = await web(user, "GET", `/organizations/${to.organizationId}/sending`);
-      const { data } = SendingResponseSchema.parse(await response.json());
+  const listed = async (
+    user: SessionTestUser,
+    to: OrganizationId,
+  ): Promise<SendingAccountDto[]> => {
+    const response = await web(user, "GET", `/organizations/${to.organizationId}/sending`);
+    const { data } = SendingResponseSchema.parse(await response.json());
 
-      return data.status === "on" ? data.accounts : [];
-    },
+    return data.status === "on" ? data.accounts : [];
+  };
+
+  const connect = async (
+    unipile: FakeUnipile,
+    user: SessionTestUser,
+    to: OrganizationId,
+    kind: SendingAccountKind = "linkedin",
+    person: Person = {},
+  ): Promise<Login> => {
+    const login = unipile.logIn(await link(user, to, kind), person);
+    await receive(login);
+    const { status } = await confirm(user, to, returnedIds(login.returnUrl));
+    expect(status).toBe(httpStatus.OK);
+
+    return login;
+  };
+
+  const disconnect = async (
+    user: SessionTestUser,
+    to: OrganizationId,
+    connectionId: string,
+  ): Promise<number> =>
+    (await web(user, "DELETE", `${connectionsPath(to)}/${connectionId}`)).status;
+
+  return {
+    accounts: listed,
 
     confirm,
 
-    connect: async (
+    connect,
+
+    connectAgain: async (
       unipile: FakeUnipile,
       user: SessionTestUser,
       to: OrganizationId,
-      kind: SendingAccountKind = "linkedin",
+      accountId: string,
     ): Promise<Login> => {
-      const login = unipile.logIn(await link(user, to, kind));
-      await receive(login);
-      const { status } = await confirm(user, to, returnedIds(login.returnUrl));
-      expect(status).toBe(httpStatus.OK);
+      const { name, provider, user_id } = unipile.accountOf(accountId);
+      const kind = provider === "linkedin" ? "linkedin" : "email";
+      const connected = (await listed(user, to)).find((account) => account.kind === kind);
+      await disconnect(user, to, connected?.id ?? "");
+      await settleBackgroundWork();
+      vi.setSystemTime(Date.now() + time.ONE_SECOND);
+      const login = await connect(unipile, user, to, kind, { name, user_id });
+      unipile.moveTo(login.accountId, accountId);
 
       return login;
     },
 
     deliver,
 
-    disconnect: async (
-      user: SessionTestUser,
-      to: OrganizationId,
-      connectionId: string,
-    ): Promise<number> =>
-      (await web(user, "DELETE", `${connectionsPath(to)}/${connectionId}`)).status,
+    disconnect,
 
     link,
 

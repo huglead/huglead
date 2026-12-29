@@ -107,6 +107,15 @@ export class FakeLinkedin {
     return person;
   }
 
+  public moveTo(accountId: string, before: string): void {
+    [...this.chats, ...this.messages, ...this.requests]
+      .filter((item) => item.accountId === before)
+      .forEach((item) => Object.assign(item, { accountId }));
+    this.people.forEach(({ id }) => {
+      this.relations.set(`${accountId} ${id}`, this.relationOf(before, id));
+    });
+  }
+
   public leave({ id }: FakePerson): void {
     this.people.splice(0, this.people.length, ...this.people.filter((one) => one.id !== id));
   }

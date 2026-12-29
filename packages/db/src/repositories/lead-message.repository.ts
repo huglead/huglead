@@ -13,8 +13,6 @@ const WITH_ACCOUNT = {
   sendingAccount: {
     select: {
       id: true,
-      keepsSentMail: true,
-      provider: true,
       removedAt: true,
       unipileAccountId: true,
       userId: true,
@@ -28,6 +26,7 @@ const LostPressSchema = z.object({
   since: D1DateSchema,
   subject: z.string().nullable(),
   text: z.string(),
+  until: D1DateSchema,
 });
 
 const LostPressesSchema = z.array(LostPressSchema);
@@ -35,10 +34,7 @@ const LostPressesSchema = z.array(LostPressSchema);
 export type LostPress = z.infer<typeof LostPressSchema>;
 
 interface StoredMessage extends LeadMessageRow {
-  sendingAccount: Pick<
-    SendingAccount,
-    "id" | "keepsSentMail" | "provider" | "removedAt" | "unipileAccountId" | "userId"
-  > | null;
+  sendingAccount: Pick<SendingAccount, "id" | "removedAt" | "unipileAccountId" | "userId"> | null;
 }
 
 export type LeadMessage = Omit<StoredMessage, "lostPresses"> & { lostPresses: LostPress[] };
@@ -64,6 +60,7 @@ export type SentFacts = ProviderIds & Pick<LeadMessage, "sentFrom">;
 
 interface ClaimedMessage extends OutgoingMessage {
   occurredAt: Date;
+  providerUserId: string | null;
   sendingAccountId: string;
   userId: string;
 }
@@ -125,9 +122,12 @@ export type AnswerableMessage = Pick<
   | "threadId"
 > & { sendingAccount: Pick<SendingAccount, "name" | "providerUserId"> | null };
 
-type LookedUpMessage = PressedMessage & Pick<LeadMessage, "sendingAccountId" | "state">;
+type LookedUpMessage = PressedMessage & Pick<LeadMessage, "state">;
+
+export type AccountIdentity = Pick<SendingAccount, "id" | "providerUserId">;
 
 export interface FoundPress {
+  account: AccountIdentity;
   facts: SentFacts;
   messageIds: readonly string[];
   press: LostPress;
@@ -135,6 +135,7 @@ export interface FoundPress {
 }
 
 interface HeldIds {
+  account: AccountIdentity;
   messageIds: readonly string[];
   unipileMessageId: string | null;
 }
@@ -284,7 +285,8 @@ export class LeadMessageRepository {
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { after, channel, id, kind, leadId, occurredAt, organizationId, pressId, sendTo } = press;
-    const { isElsewhere, lostPresses, personId, sendingAccountId, subject, text } = press;
+    const { isElsewhere, lostPresses, personId, providerUserId, sendingAccountId } = press;
+    const { subject, text } = press;
     const mayLeaveComment = isElsewhere
       ? Prisma.sql`OR ("kind" = 'first' AND "channel" = 'reply' AND "state" = ${unchecked})`
       : Prisma.empty;
@@ -292,20 +294,22 @@ export class LeadMessageRepository {
       after === null
         ? Prisma.sql`
             INSERT INTO "lead_message" (
-              "id", "organizationId", "leadId", "sendingAccountId", "direction", "kind", "channel",
-              "state", "text", "subject", "sendTo", "pressId", "occurredAt", "updatedAt"
+              "id", "organizationId", "leadId", "sendingAccountId", "providerUserId", "direction",
+              "kind", "channel", "state", "text", "subject", "sendTo", "pressId", "occurredAt",
+              "updatedAt"
             )
             SELECT
-              ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, 'outgoing', ${kind},
-              ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${occurredAt},
-              ${occurredAt}
+              ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, ${providerUserId},
+              'outgoing', ${kind}, ${channel}, ${sending}, ${text}, ${subject}, ${sendTo},
+              ${pressId}, ${occurredAt}, ${occurredAt}
             WHERE ${mayBeSent(press)}
             ON CONFLICT DO NOTHING
           `
         : Prisma.sql`
             UPDATE "lead_message"
-            SET "sendingAccountId" = ${sendingAccountId}, "state" = ${sending}, "failure" = NULL,
-              "text" = ${text}, "subject" = ${subject}, "sendTo" = ${sendTo},
+            SET "sendingAccountId" = ${sendingAccountId}, "providerUserId" = ${providerUserId},
+              "state" = ${sending}, "failure" = NULL, "text" = ${text}, "subject" = ${subject},
+              "sendTo" = ${sendTo},
               "personId" = ${personId}, "unsureSince" = ${press.unsureSince},
               "lostPresses" = ${JSON.stringify(lostPresses)}, "pressId" = ${pressId},
               "occurredAt" = ${occurredAt}, "recordedAt" = NULL, "unipileMessageId" = NULL,
@@ -336,17 +340,17 @@ export class LeadMessageRepository {
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { after, channel, id, leadId, occurredAt, organizationId, pressId, sendTo } = answer;
-    const { sendingAccountId, sentBefore, subject, text, threadId, unsureSince } = answer;
+    const { providerUserId, sendingAccountId, sentBefore, subject, text, threadId } = answer;
     const claimed = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead_message" (
-        "id", "organizationId", "leadId", "sendingAccountId", "direction", "kind", "channel",
-        "state", "text", "subject", "sendTo", "pressId", "threadId", "unsureSince", "occurredAt",
-        "updatedAt"
+        "id", "organizationId", "leadId", "sendingAccountId", "providerUserId", "direction",
+        "kind", "channel", "state", "text", "subject", "sendTo", "pressId", "threadId",
+        "unsureSince", "occurredAt", "updatedAt"
       )
       SELECT
-        ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, 'outgoing', 'answer',
-        ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${threadId},
-        ${unsureSince}, ${occurredAt}, ${occurredAt}
+        ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, ${providerUserId}, 'outgoing',
+        'answer', ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${threadId},
+        ${answer.unsureSince}, ${occurredAt}, ${occurredAt}
       WHERE ${mayUseAccount(answer)}
         AND EXISTS (
           SELECT 1 FROM "lead" l
@@ -443,8 +447,8 @@ export class LeadMessageRepository {
   }
 
   public async markFound(
-    { id, pressId, sendingAccountId, state }: LookedUpMessage,
-    { facts, messageIds, press, stillLost }: FoundPress,
+    { id, pressId, state }: LookedUpMessage,
+    { account, facts, messageIds, press, stillLost }: FoundPress,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { messageId, sentFrom, threadId, unipileMessageId } = facts;
@@ -461,8 +465,12 @@ export class LeadMessageRepository {
         AND "state" IN (${Prisma.join(states)})
         AND NOT EXISTS (
           SELECT 1 FROM "lead_message" o
-          WHERE o."sendingAccountId" = ${sendingAccountId}
+          WHERE o."organizationId" = "lead_message"."organizationId"
             AND o."id" <> ${id}
+            AND (
+              o."sendingAccountId" = ${account.id}
+              OR o."providerUserId" = ${account.providerUserId}
+            )
             AND (
               o."messageId" IN (${Prisma.join([null, ...messageIds])})
               OR o."unipileMessageId" = ${unipileMessageId}
@@ -491,17 +499,23 @@ export class LeadMessageRepository {
   }
 
   public async isHeldByAnother(
-    { id, sendingAccountId }: Pick<LeadMessage, "id" | "sendingAccountId">,
-    { messageIds, unipileMessageId }: HeldIds,
+    { id, organizationId }: Pick<LeadMessage, "id" | "organizationId">,
+    { account, messageIds, unipileMessageId }: HeldIds,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
+    const { id: sendingAccountId, providerUserId } = account;
     const holders = await tx.leadMessage.count({
       where: {
         id: { not: id },
-        sendingAccountId,
-        OR: [
-          { messageId: { in: [...messageIds] } },
-          ...(unipileMessageId === null ? [] : [{ unipileMessageId }]),
+        organizationId,
+        AND: [
+          { OR: [{ sendingAccountId }, ...(providerUserId === null ? [] : [{ providerUserId }])] },
+          {
+            OR: [
+              { messageId: { in: [...messageIds] } },
+              ...(unipileMessageId === null ? [] : [{ unipileMessageId }]),
+            ],
+          },
         ],
       },
     });

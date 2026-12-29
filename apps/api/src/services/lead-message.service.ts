@@ -36,8 +36,9 @@ import { reportFailure } from "../engine/report-failure.js";
 import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
 import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
 import {
-  canLookUp,
+  accountOf,
   currentStateOf,
+  isFrom,
   mayGoElsewhere,
   settleBeforeElsewhere,
   settleByLooking,
@@ -111,10 +112,15 @@ function shownFailureOf(
   return isShown ? failure : null;
 }
 
+interface MemberView {
+  accounts: readonly AccountAtUnipile[];
+  now: Date;
+  viewer: LeadViewer;
+}
+
 function toMessageDto(
   message: LeadMessage,
-  viewer: LeadViewer,
-  now: Date,
+  { accounts, now, viewer }: MemberView,
 ): LeadConversationMessageDto {
   const { attachmentCount, channel, direction, id, isAutomatic, kind, occurredAt } = message;
   const { pressId, sendTo, sentFrom, subject, text } = message;
@@ -135,7 +141,7 @@ function toMessageDto(
     state: currentStateOf(message, now),
     failure: shownFailureOf(message, viewer, now),
     pressId,
-    canCheck: !isIncoming && canLookUp(message, viewer.userId),
+    canCheck: !isIncoming && accountOf(message, accounts) !== null,
   };
 }
 
@@ -226,7 +232,10 @@ async function runningAccountOf(
   return account?.status === SendingAccountStatus.running ? account : null;
 }
 
-async function mayPressAgain(previous: LeadMessage | null, userId: string): Promise<boolean> {
+async function mayPressAgain(
+  previous: LeadMessage | null,
+  account: AccountAtUnipile,
+): Promise<boolean> {
   const isBouncedAfterLost =
     previous?.state === LeadMessageState.bounced && previous.lostPresses.length > 0;
 
@@ -234,8 +243,8 @@ async function mayPressAgain(previous: LeadMessage | null, userId: string): Prom
     return true;
   }
 
-  if (canLookUp(previous, userId)) {
-    return (await settleByLooking(previous)) === LeadMessageState.not_found;
+  if (isFrom(previous, account)) {
+    return (await settleByLooking(previous, account)) === LeadMessageState.not_found;
   }
 
   if (isBouncedAfterLost) {
@@ -248,13 +257,13 @@ async function mayPressAgain(previous: LeadMessage | null, userId: string): Prom
 async function lastToPressAfter(
   previous: LeadMessage | null,
   sendTo: string,
-  userId: string,
+  account: AccountAtUnipile,
 ): Promise<LeadMessage | null | undefined> {
   if (previous !== null && mayGoElsewhere(previous, sendTo)) {
-    return canLookUp(previous, userId) ? settleBeforeElsewhere(previous, sendTo) : undefined;
+    return isFrom(previous, account) ? settleBeforeElsewhere(previous, account, sendTo) : undefined;
   }
 
-  return (await mayPressAgain(previous, userId)) ? previous : undefined;
+  return (await mayPressAgain(previous, account)) ? previous : undefined;
 }
 
 function answerOf(
@@ -354,7 +363,7 @@ export class LeadMessageService {
         throw new HTTPException(httpStatus.CONFLICT, { message: errors.MESSAGE_CHANGED });
       }
 
-      if (await mayPressAgain(previous, userId)) {
+      if (await mayPressAgain(previous, account)) {
         await pressFirst({
           account,
           message: {
@@ -401,18 +410,24 @@ export class LeadMessageService {
   }
 
   public async check(viewer: LeadViewer, channel: MessageChannel): Promise<LeadConversationDto> {
-    await requestedLead(viewer.organizationId, viewer.leadId);
-    const messages = await repositories.leadMessage.listByLead(viewer);
+    const { leadId, organizationId, userId } = viewer;
+    await requestedLead(organizationId, leadId);
+    const [messages, accounts] = await Promise.all([
+      repositories.leadMessage.listByLead(viewer),
+      repositories.sendingAccount.listConnected({ organizationId, userId }),
+    ]);
     const now = new Date();
     const unchecked = messages.filter(
       (message) =>
-        message.channel === channel &&
-        currentStateOf(message, now) === LeadMessageState.unchecked &&
-        canLookUp(message, viewer.userId),
+        message.channel === channel && currentStateOf(message, now) === LeadMessageState.unchecked,
     );
 
     for (const message of unchecked) {
-      await settleByLooking(message);
+      const account = accountOf(message, accounts);
+
+      if (account !== null) {
+        await settleByLooking(message, account);
+      }
     }
 
     return this.conversationFor(viewer);
@@ -443,8 +458,8 @@ export class LeadMessageService {
     if (
       account !== null &&
       account.id === answered.sendingAccountId &&
-      (await mayPressAgain(last, userId)) &&
-      (same === last || (await mayPressAgain(same, userId)))
+      (await mayPressAgain(last, account)) &&
+      (same === last || (await mayPressAgain(same, account)))
     ) {
       await pressAnswer({
         account,
@@ -494,7 +509,7 @@ export class LeadMessageService {
 
     if (account !== null && (previous?.pressId ?? null) === after) {
       await assertUnchanged(lead, seen);
-      const last = await lastToPressAfter(previous, sendTo, userId);
+      const last = await lastToPressAfter(previous, sendTo, account);
 
       if (last !== undefined) {
         const id = last?.id ?? crypto.randomUUID();
@@ -509,9 +524,11 @@ export class LeadMessageService {
   }
 
   private async conversationFor(viewer: LeadViewer): Promise<LeadConversationDto> {
-    const [messages, connection] = await Promise.all([
+    const { organizationId, userId } = viewer;
+    const [messages, connection, accounts] = await Promise.all([
       repositories.leadMessage.listByLead(viewer),
       repositories.leadConnection.findForMember(viewer),
+      repositories.sendingAccount.listConnected({ organizationId, userId }),
     ]);
     const now = new Date();
     const lastFromPerson = new Map(
@@ -521,7 +538,7 @@ export class LeadMessageService {
     return {
       messages: messages
         .filter((message) => isShownTo(message, viewer, messages))
-        .map((message) => toMessageDto(message, viewer, now)),
+        .map((message) => toMessageDto(message, { accounts, now, viewer })),
       answering: await Promise.all(
         [...lastFromPerson.values()].map(async (message) => answeringOf(message, viewer)),
       ),

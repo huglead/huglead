@@ -99,7 +99,7 @@ interface FakeUnipileOptions {
   webhookUrl: string;
 }
 
-type Person = Partial<Pick<FakeAccount, "name" | "user_id">>;
+export type Person = Partial<Pick<FakeAccount, "name" | "user_id">>;
 
 export function signUnipileEvent(body: string, secret: string, timestamp = "1798459200"): string {
   const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
@@ -122,6 +122,8 @@ export class FakeUnipile {
   public readonly missed = new Map<string, MissedEvent>();
 
   public offsets: OffsetHandling = "honoured";
+
+  public countsLists = false;
 
   public readonly posts: FakePosts;
 
@@ -232,6 +234,21 @@ export class FakeUnipile {
     );
   }
 
+  public accountOf(accountId: string): FakeAccount {
+    const account = this.accounts.get(accountId);
+
+    if (account === undefined) {
+      throw new Error(`The fake Unipile has no account ${accountId}`);
+    }
+
+    return account;
+  }
+
+  public moveTo(accountId: string, before: string): void {
+    this.linkedin.moveTo(accountId, before);
+    this.mailboxes.moveTo(accountId, before);
+  }
+
   public answer(sent: FakeEmail, change: Partial<ArrivedEmail> = {}): UnipileEvent {
     return this.arrive(sent.accountId, {
       from: sent.to,
@@ -318,16 +335,6 @@ export class FakeUnipile {
     return { body, signature: signUnipileEvent(body, this.options.webhookSecret) };
   }
 
-  private accountOf(accountId: string): FakeAccount {
-    const account = this.accounts.get(accountId);
-
-    if (account === undefined) {
-      throw new Error(`The fake Unipile has no account ${accountId}`);
-    }
-
-    return account;
-  }
-
   private accountIn(c: Context): FakeAccount | Response {
     const account = this.accounts.get(c.req.param("accountId") ?? "");
 
@@ -387,6 +394,7 @@ export class FakeUnipile {
       object,
       data: items.slice(start, next),
       ...(next < items.length && { next_cursor: String(next) }),
+      ...(this.countsLists && { total_count: items.length }),
     });
   }
 
