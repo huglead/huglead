@@ -815,17 +815,31 @@ describe("building a profile on D1 (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
-  it("keeps a profile the user typed, and gives it templates and searches", async () => {
+  it.each([
+    {
+      expected: { icp: acmeProfile.ideal_customer, reads: 1 },
+      typed: { name: "Studio Ledger", offer: "Keeps the books of small studios" },
+      what: "an offer and writes the rest",
+    },
+    {
+      expected: { icp: "Small studios", reads: 0 },
+      typed: { icp: "Small studios", offer: "Keeps the books of small studios" },
+      what: "an offer and an ideal customer without reading the website",
+    },
+  ])("keeps $what, with templates and searches", async ({ expected, typed }) => {
     const scrapes = answerScrape(acmePage);
-    answerModel(acmeProfile);
+    answerModel({ ...acmeProfile, competitors: [] });
     await setProduct();
-    const typed = { name: "Studio Ledger", offer: "Keeps the books of small studios" };
     await saveCampaignProgress(await storedProduct(), typed);
 
     await expect(deliverBuildJobs()).resolves.toEqual(["acknowledged"]);
 
     const { id } = await storedProduct();
-    await expect(storedProduct()).resolves.toMatchObject({ ...typed, icp: "", status: "ready" });
+    await expect(storedProduct()).resolves.toMatchObject({
+      ...typed,
+      icp: expected.icp,
+      status: "ready",
+    });
     await expect(repositories.messageTemplate.listByCampaignId(id)).resolves.toMatchObject([
       { channel: "direct", text: expect.stringContaining("{signal}") },
       { channel: "email", text: expect.stringContaining("{signal}") },
@@ -834,7 +848,7 @@ describe("building a profile on D1 (integration)", () => {
     await expect(prisma.productQuery.count({ where: { productId: id } })).resolves.toBeGreaterThan(
       0,
     );
-    expect(scrapes).toEqual([]);
+    expect(scrapes).toHaveLength(expected.reads);
   });
 
   it("writes the profile of a stalled build again from a description, and keeps the exclusions", async () => {
@@ -861,6 +875,35 @@ describe("building a profile on D1 (integration)", () => {
       voice: acmeProfile.voice,
       painPoints: acmeProfile.pain_points,
       exclusions: ["agencies"],
+    });
+  });
+
+  it("keeps the competitors somebody typed when a stalled build is described again", async () => {
+    answerScrape(acmePage);
+    answerModel(acmeProfile);
+    await setProduct();
+    const { id } = await storedProduct();
+    const typed = {
+      name: "Typed",
+      domain: "typed.example",
+      linkedinUrl: null,
+      logoUrl: null,
+      xHandle: null,
+    };
+    await changeProduct(id, { competitors: [typed] });
+    await changeProducts(organization, { updatedAt: minutesAgo(10) });
+
+    await setProduct({ description: DESCRIPTION });
+    await expect(storedProduct()).resolves.toMatchObject({
+      competitors: [typed],
+      status: "building",
+    });
+
+    await deliverBuildJobs();
+    await expect(storedProduct()).resolves.toMatchObject({
+      competitors: [typed],
+      offer: acmeProfile.offer,
+      status: "ready",
     });
   });
 

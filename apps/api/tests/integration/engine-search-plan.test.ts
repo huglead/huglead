@@ -13,6 +13,7 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import type { ToolOrganization } from "../../src/engine/tools/define-tool.js";
 import { getProductTool } from "../../src/engine/tools/get-product.tool.js";
 import { setProductTool } from "../../src/engine/tools/set-product.tool.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -647,7 +648,7 @@ describe("retrying a build on D1 (integration)", () => {
     await expect(watchedPhrases("x")).resolves.toEqual(["still waiting for payment"]);
   });
 
-  it("watches the competitors of a rewritten profile instead of those of the profile it replaced", async () => {
+  it("watches the saved competitors when a product is described again, and others once somebody changes them", async () => {
     const unfinishedPlan = async () => {
       failNextProductWrite();
       return acmePlan;
@@ -657,19 +658,36 @@ describe("retrying a build on D1 (integration)", () => {
       await changeProducts(organization, { updatedAt: new Date(Date.now() - time.TEN_MINUTES) });
       await startBuild("acme.example", description);
     };
-    const replaced = ["rival", "twin", "third"];
-    answerProfilesOf(...replaced, "newcomer");
-    answerModel(profileNaming(...replaced), unfinishedPlan);
+    const saveCompetitors = async (...names: string[]) => {
+      const { id } = await storedProduct();
+      const competitors = names.map((name) => ({
+        name,
+        domain: `${name}.example`,
+        linkedinUrl: `https://linkedin.com/company/${name}`,
+        logoUrl: null,
+        xHandle: name,
+      }));
+      await changeProduct(id, { competitors });
+    };
+    const found = ["rival", "twin", "third"];
+    answerProfilesOf(...found, "newcomer");
+    answerModel(profileNaming(...found), unfinishedPlan);
     await startBuild();
     await expect(deliverBuild()).resolves.toEqual(RETRIED);
-    await expect(liveCompetitorSearches()).resolves.toEqual(bothSearchesOf(...replaced));
+    await expect(liveCompetitorSearches()).resolves.toEqual(bothSearchesOf(...found));
 
-    answerModel(profileNaming("newcomer", "twin"), unfinishedPlan);
+    answerModel(profileNaming("newcomer"), unfinishedPlan);
     await startAgain("Acme reminds late payers.");
+    await expect(deliverBuild()).resolves.toEqual(RETRIED);
+    await expect(liveCompetitorSearches()).resolves.toEqual(bothSearchesOf(...found));
+
+    await saveCompetitors("newcomer", "twin");
+    await startAgain("Acme reminds late payers of studios.");
     await expect(deliverBuild()).resolves.toEqual(RETRIED);
     await expect(liveCompetitorSearches()).resolves.toEqual(bothSearchesOf("newcomer", "twin"));
 
-    answerModel(profileNaming("twin", "rival"));
+    answerModel(profileNaming("newcomer"));
+    await saveCompetitors("twin", "rival");
     await startAgain("Acme reminds late payers of design studios.");
     await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
 
