@@ -12,6 +12,7 @@ import {
   HashtagIcon,
   InboxIcon,
   MegaphoneIcon,
+  PaperAirplaneIcon,
   ScaleIcon,
   UsersIcon,
 } from "@heroicons/react/24/outline";
@@ -41,6 +42,7 @@ const PAGE_ICONS: Readonly<Record<OrganizationPageId, ReactNode>> = {
   messages: <ChatBubbleLeftRightIcon className="size-4.5 shrink-0" />,
   organization: <Cog6ToothIcon className="size-4.5 shrink-0" />,
   profile: <BuildingOffice2Icon className="size-4.5 shrink-0" />,
+  sending: <PaperAirplaneIcon className="size-4.5 shrink-0" />,
   signals: <BoltIcon className="size-4.5 shrink-0" />,
   targeting: <FunnelIcon className="size-4.5 shrink-0" />,
 };

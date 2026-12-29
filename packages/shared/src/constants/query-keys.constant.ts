@@ -11,10 +11,14 @@ export const queryKeys = {
     ["organizations", organizationId, "keywords-without-room", campaignId, keywords] as const,
   lead: (organizationId: string, leadId: string) =>
     ["organizations", organizationId, "leads", "details", leadId] as const,
+  leadConversation: (organizationId: string, leadId: string) =>
+    ["organizations", organizationId, "leads", "conversation", leadId] as const,
   leadDetails: (organizationId: string) =>
     ["organizations", organizationId, "leads", "details"] as const,
   leadList: (organizationId: string, view: Readonly<Record<string, string>>) =>
     ["organizations", organizationId, "leads", "list", view] as const,
+  leadLinkedin: (organizationId: string, leadId: string, address: string | null) =>
+    ["organizations", organizationId, "leads", "linkedin", leadId, address] as const,
   leadLists: (organizationId: string) =>
     ["organizations", organizationId, "leads", "list"] as const,
   leadPreview: (organizationId: string) =>
@@ -53,8 +57,12 @@ export const queryKeys = {
     ["organizations", organizationId, "subscription"] as const,
   organizationProduct: (organizationId: string) =>
     ["organizations", organizationId, "product"] as const,
+  organizationSending: (organizationId: string) =>
+    ["organizations", organizationId, "sending"] as const,
   organizations: (userId: string) => ["organizations", userId] as const,
   organizationSlugAvailable: (slug: string, excludeOrganizationId: string | null) =>
     ["organizations", "slug-available", slug, excludeOrganizationId] as const,
   visitorSession: () => ["visitor-session"] as const,
+  xAccountsNotFound: (organizationId: string) =>
+    ["organizations", organizationId, "x-accounts-not-found"] as const,
 } as const;

@@ -67,7 +67,7 @@ async function pollPhrase(query: SignalQuery, phrase: string, since: Date): Prom
   const treg = tregClient(query, recordUsage);
   const search: LinkedInSearch = { words: searchWords(phrase), ...searchWindow(since) };
   const posts = await switchProviders(providers, {
-    primary: async () => searchLinkedInThroughTreg(search, treg),
+    primary: async () => searchLinkedInThroughTreg(search, query.id, treg),
     backup: async () => searchLinkedInThroughApify(search, recordUsage),
     empty: [],
     isReplay: treg.isReplay,

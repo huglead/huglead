@@ -1,20 +1,33 @@
 "use client";
 
-import { ArrowTopRightOnSquareIcon, DocumentDuplicateIcon } from "@heroicons/react/24/outline";
-import type { LeadMessageDto, LeadStatus } from "@huglead/shared/dtos";
-import { Button, Chip, cn, Text } from "@huglead/ui";
+import {
+  ArrowTopRightOnSquareIcon,
+  CheckIcon,
+  DocumentDuplicateIcon,
+} from "@heroicons/react/24/outline";
+import { routes } from "@huglead/shared/constants";
+import type { LeadMessageDto, LeadStatus, MessageChannel } from "@huglead/shared/dtos";
+import { Button, Chip, cn, Link, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useCopyText, type CopyOutcome } from "../../hooks/useCopyText";
+import { useLeadConnection } from "../../hooks/useLeadConnection";
+import type { LeadSender } from "../../hooks/useLeadSender";
+import { firstNameOf, isAnswered, isBeingChecked } from "../../lib/lead-conversation";
 import { messageLink } from "../../lib/lead-labels";
+import { leadSendingView, offersUndo, readsConnection } from "../../lib/lead-sending";
+import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
+import { LeadSendButton } from "./LeadSendButton";
 import { MarkSentButton } from "./MarkSentButton";
 import { MessageBubble } from "./MessageBubble";
 import { UndoSentRow } from "./UndoSentRow";
 
 interface LeadMessageProps {
   changeLead: ChangeLead;
+  leadName: string;
   message: LeadMessageDto;
   noRecipientNote: string;
   onMarked: () => void;
+  sender: LeadSender;
   status: LeadStatus;
 }
 
@@ -31,53 +44,105 @@ function copyNote(outcome: CopyOutcome): string {
   }
 }
 
+const CONNECT_LABELS: Record<MessageChannel, string> = {
+  direct: "Connect LinkedIn to send it from here",
+  email: "Connect email to send it from here",
+  reply: "Connect LinkedIn to post it from here",
+};
+
+interface ConnectLinkProps {
+  channel: MessageChannel;
+}
+
+function ConnectLink({ channel }: Readonly<ConnectLinkProps>) {
+  const { slug } = useActiveOrganization();
+
+  return (
+    <Text className="mt-3 text-dense/4.75 text-fg-muted">
+      <Link href={routes.organizationSending(slug)}>{CONNECT_LABELS[channel]}</Link>
+    </Text>
+  );
+}
+
 export function LeadMessage({
   changeLead,
+  leadName,
   message,
   noRecipientNote,
   onMarked,
+  sender,
   status,
 }: Readonly<LeadMessageProps>) {
-  const { channel, sendTo, sent, text } = message;
+  const { channel, sendTo, sent, subject, text } = message;
   const { copy, outcome, textRef } = useCopyText<HTMLDivElement>();
-  const link = messageLink(message);
+  const { isLoading: isReadingConnection } = useLeadConnection(sender.lead, {
+    address: sendTo,
+    enabled: readsConnection(sender.facts, message, status),
+  });
+  const view = leadSendingView({ ...sender.facts, isReadingConnection }, message, status);
+  const { action, connection } = view;
+  const isJustAccepted = connection === "accepted" && view.line === null;
+  const line = isJustAccepted ? `${firstNameOf(leadName)} accepted your request` : view.line;
+  const link = messageLink({ channel, sendTo: view.openAt, subject });
+  const isSent = sent || view.isSent;
+  const { conversation } = sender.facts;
+  const isCopyMain =
+    action === null &&
+    connection === null &&
+    !isAnswered(conversation, channel) &&
+    !isBeingChecked(conversation, channel);
 
   return (
     <>
       <MessageBubble message={message} textRef={textRef} />
 
-      {sendTo === null && !sent ? (
+      {sendTo === null && !isSent ? (
         <Text className="mt-2 text-fg-muted">{noRecipientNote}</Text>
       ) : null}
 
+      <Text
+        className={cn(line === null ? "sr-only" : "mt-2 flex items-center gap-1.5 text-fg-soft")}
+        role="status"
+      >
+        {isJustAccepted ? (
+          <CheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" strokeWidth={2} />
+        ) : null}
+        {line}
+      </Text>
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {action === null ? null : (
+          <LeadSendButton action={action} onDone={onMarked} sender={sender} />
+        )}
         <Button
           className="w-24"
+          color={isCopyMain ? "primary" : "neutral"}
           doneLabel={COPIED_LABEL}
           onClick={() => void copy(text)}
           status={outcome === "copied" ? "success" : "idle"}
+          variant={isCopyMain ? "solid" : "outline"}
         >
           <DocumentDuplicateIcon aria-hidden="true" />
           Copy
         </Button>
         {link === null ? null : (
           <Button
-            color="neutral"
+            color={connection === "asked" ? "primary" : "neutral"}
             href={link.href}
             rel="noopener noreferrer"
             target="_blank"
-            variant="outline"
+            variant={connection === "asked" ? "solid" : "outline"}
           >
             {link.label}
             <ArrowTopRightOnSquareIcon aria-hidden="true" />
           </Button>
         )}
-        {sent ? (
+        {isSent || connection === "requested" ? (
           <Chip className="ml-auto" color="success">
-            Sent
+            {isSent ? "Sent" : "Request sent"}
           </Chip>
         ) : null}
-        {status === "ready" ? (
+        {status === "ready" && view.offersMarkSent ? (
           <MarkSentButton
             changeLead={changeLead}
             className="ml-auto"
@@ -87,7 +152,9 @@ export function LeadMessage({
         ) : null}
       </div>
 
-      {sent && status === "contacted" ? (
+      {view.offersConnect ? <ConnectLink channel={channel} /> : null}
+
+      {sent && status === "contacted" && offersUndo(sender.facts, message) ? (
         <UndoSentRow changeLead={changeLead} onUndone={onMarked} />
       ) : null}
 

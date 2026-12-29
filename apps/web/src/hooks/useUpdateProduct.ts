@@ -71,6 +71,9 @@ export function useUpdateProduct() {
 
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData<ProductDto | null>(queryKey, product);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.xAccountsNotFound(organizationId),
+      });
     },
     scope: { id: "product" },
   });

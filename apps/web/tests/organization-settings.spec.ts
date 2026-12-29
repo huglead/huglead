@@ -57,7 +57,7 @@ const MAIN_CAMPAIGN = "Main campaign";
 const ONLY_ORGANIZATION_BLOCK = "You can't delete your only organization.";
 const LAST_PAGE =
   launchStage === "beta"
-    ? { href: routes.organizationMembers, label: "Members" }
+    ? { href: routes.organizationSending, label: "Sending accounts" }
     : { href: routes.organizationBilling, label: "Billing" };
 
 async function createOrganization(
@@ -181,6 +181,7 @@ test.describe("Organization settings page (authenticated)", () => {
           "Settings",
           "Members",
           "MCP",
+          "Sending accounts",
           ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
       });
@@ -1116,6 +1117,7 @@ test.describe("Organization settings page (member)", () => {
           "Settings",
           "Members",
           "MCP",
+          "Sending accounts",
         ]);
         await openCampaign(page, MAIN_CAMPAIGN);
         await sidebarLink(page, "Targeting").click();

@@ -24,6 +24,7 @@ interface CompetitorsFieldProps {
   organizationId: string;
   product: ProductDto | null;
   targeting: TargetingForm;
+  xHandlesNotFound?: readonly string[];
 }
 
 export function CompetitorsField({
@@ -31,6 +32,7 @@ export function CompetitorsField({
   organizationId,
   product,
   targeting,
+  xHandlesNotFound = [],
 }: Readonly<CompetitorsFieldProps>) {
   const { change, isReadOnly, values } = targeting;
   const { competitors } = values;
@@ -88,6 +90,7 @@ export function CompetitorsField({
           onLastRemoved={() => addRef.current?.focus()}
           onRemove={handleRemove}
           product={product}
+          xHandlesNotFound={xHandlesNotFound}
         />
       )}
       {isReadOnly ? null : (

@@ -7,6 +7,7 @@ export function opensWithoutPlan(
 ): boolean {
   return (
     pathname === routes.organizationMcp(slug) ||
+    pathname === routes.organizationSending(slug) ||
     (viewerRole === "owner" &&
       (pathname === routes.organizationHome(slug) ||
         pathname === routes.organizationSettings(slug)))

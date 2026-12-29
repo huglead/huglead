@@ -14,6 +14,7 @@ import {
   isRejected,
   sendVendorRequest,
   statusError,
+  type VendorAnswer,
 } from "./vendor-request.js";
 
 export interface TokenPrice {
@@ -72,6 +73,7 @@ export interface StructuredCompletionRequest<T> {
   maxTokens: number;
   maxTokensWhenCutOff?: number;
   maxPrice?: TokenPrice;
+  preferredTokensPerSecond?: number;
   reasoningEffort?: ReasoningEffort;
   reservedCostMicros?: number;
   temperature?: number;
@@ -136,19 +138,35 @@ async function askModel<T>(
       type: "json_schema",
       json_schema: { name, strict: true, schema: z.toJSONSchema(schema) },
     },
-    provider: { require_parameters: true, max_price: maxPrice },
+    provider: {
+      require_parameters: true,
+      max_price: maxPrice,
+      preferred_min_throughput: request.preferredTokensPerSecond,
+    },
   };
   const price = maxPrice ?? MAX_MICROS_PER_TOKEN[model];
   const highestMicros = price === undefined ? 0 : highestCostMicros(body, maxTokens, price);
-  const answer = await sendVendorRequest({
-    ...call,
-    apiKey: env.OPENROUTER_API_KEY,
-    method: "POST",
-    url: COMPLETIONS_URL,
-    body,
-    maxCostMicros: maxPrice === undefined ? undefined : highestMicros,
-    timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  });
+  const unknownCostMicros = request.reservedCostMicros ?? Math.ceil(highestMicros);
+  let answer: VendorAnswer;
+
+  try {
+    answer = await sendVendorRequest({
+      ...call,
+      apiKey: env.OPENROUTER_API_KEY,
+      method: "POST",
+      url: COMPLETIONS_URL,
+      body,
+      maxCostMicros: maxPrice === undefined ? undefined : highestMicros,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    });
+  } catch (err) {
+    if (!isUnpaid && err instanceof VendorError && err.code === "unreachable") {
+      await recordUsage({ ...call, units: 0, costMicros: unknownCostMicros });
+    }
+
+    throw err;
+  }
+
   const billed = UsageBodySchema.safeParse(answer.body);
   const { cost, total_tokens: units } = billed.data?.usage ?? { cost: null, total_tokens: 0 };
   const { reservation } = answer;
@@ -159,8 +177,7 @@ async function askModel<T>(
     const costMicros = Math.round(cost * COST_MICROS_PER_CREDIT);
     await recordUsage({ ...call, units, costMicros, reservation });
   } else if (reservation === undefined && isAnswered) {
-    const costMicros = request.reservedCostMicros ?? Math.ceil(highestMicros);
-    await recordUsage({ ...call, units, costMicros });
+    await recordUsage({ ...call, units, costMicros: unknownCostMicros });
   } else if (reservation !== undefined && !billed.success && isRejected(answer.status)) {
     await recordUsage({ ...call, units, costMicros: 0, reservation });
   }

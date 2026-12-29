@@ -1,5 +1,6 @@
 import type { LaunchStage } from "@huglead/storage-values";
 import { emails } from "../constants/email.constant.js";
+import { limits } from "../constants/limits.constant.js";
 import { MCP_URL } from "../constants/mcp.constant.js";
 import { routes } from "../constants/route.constant.js";
 
@@ -14,8 +15,7 @@ interface StageTexts {
 
 const stageTexts = (appUrl: string): Readonly<Record<LaunchStage, StageTexts>> => ({
   beta: {
-    outcome:
-      "At the end your user has a company profile and a description of who to look for, and Huglead starts looking for leads. Huglead is in beta and free: your user's account can find up to 500 leads.",
+    outcome: `At the end your user has a company profile and a description of who to look for, and Huglead starts looking for leads. Huglead is in beta and free: it checks up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people for your user's account, and only the ones who fit become leads.`,
     plans: `- \`plan\` is \`beta\`: this organization is set up. Don't set it up again.
 - \`plan\` is \`setup\` until the setup is finished. If there is no \`status\`, your user isn't the organization's owner, and only the owner can finish it.`,
     search:

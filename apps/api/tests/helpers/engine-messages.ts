@@ -77,6 +77,41 @@ export const messageOfType: MessageOfEachType = {
   "company.brand": { type: "company.brand", companyId: "company-1", leadId: "lead-1" },
   "rejection.changed": { type: "rejection.changed", leadId: "lead-1" },
   "digest.send": { type: "digest.send", organizationId: "organization-1" },
+  "sending.added": {
+    type: "sending.added",
+    sendingAccountId: "sending-account-1",
+    unipileAccountId: "acc_1",
+  },
+  "message.look": {
+    type: "message.look",
+    leadMessageId: "message-1",
+    pressId: "press-1",
+    isLast: false,
+  },
+  "message.bounced": {
+    type: "message.bounced",
+    leadMessageId: "message-1",
+    pressId: "press-1",
+    failure: "came_back",
+  },
+  "message.received": {
+    type: "message.received",
+    leadMessageId: "message-1",
+    folderIds: ["folder_1"],
+    message: {
+      attachmentCount: 0,
+      date: "2026-12-28T12:00:00.000Z",
+      isAutomatic: false,
+      messageId: "<1@mail.example>",
+      sendTo: "tobin@example.com",
+      sentFrom: "tobin@example.com",
+      subject: "Re: Hello",
+      text: "Tell me more",
+      threadId: "thread_1",
+      unipileMessageId: "email_1",
+    },
+  },
+  "sending.look": { type: "sending.look", sendingAccountId: "sending-account-1" },
 };
 
 export const allMessages: readonly EngineMessage[] = Object.values(messageOfType);

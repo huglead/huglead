@@ -18,6 +18,7 @@ import { seedLead } from "../helpers/engine-leads.js";
 import { answerBrands, whileNextCampaignIsChanged } from "../helpers/engine-profile.js";
 import { EngineQueue } from "../helpers/engine-queue.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
+import { answerFetch } from "../helpers/fetch-routes.js";
 import { answerGrades, askedTexts, type GraderRequest } from "../helpers/grader.js";
 import {
   endPlan,
@@ -71,6 +72,7 @@ const ROUND_PAUSE_MS = time.TWO_MINUTES;
 const SESSION_EXPIRES_MS = time.FIFTEEN_MINUTES;
 const PLANNED = ["job_change", "decision_maker", "job_opening"] as const;
 const PLANNED_CALLS = ["jobs", "model:event_plan", "people"];
+const CALLS_PER_EMPTY_SEARCH = 2;
 const LOGO = "https://media.brand.dev/twin.png";
 
 const rival = {
@@ -276,6 +278,60 @@ afterEach(async () => {
 afterAll(async () => {
   await resetEngine();
   await prisma.$disconnect();
+});
+
+describe.each<[string, UpdateProductBody, UpdateProductBody]>([
+  ["a competitor", { competitors: [rival] }, { competitors: [] }],
+  [
+    "the company",
+    { ownAccounts: { companyXHandle: "Rival" } },
+    { ownAccounts: { companyXHandle: null } },
+  ],
+  [
+    "a person",
+    { ownAccounts: { personalXHandle: "rival" } },
+    { ownAccounts: { personalXHandle: null } },
+  ],
+])("the X handle of %s that X doesn't know (integration)", (_whose, add, remove) => {
+  let requests: Request[];
+
+  async function runMinutes(minutes: number): Promise<void> {
+    for (let minute = 0; minute < minutes; minute += 1) {
+      await tick(time.ONE_MINUTE);
+    }
+  }
+
+  beforeEach(async () => {
+    requests = answerFetch(
+      "https://treg.to/call/getxapi.x.user.followers?userName=rival",
+      () => new Response("Could not find user", { status: httpStatus.NOT_FOUND }),
+    );
+    await seedProduct();
+    await save(add);
+    await runMinutes(10);
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([0, 1, 10])(
+    "is asked for once more when it is added again after %i minutes",
+    async (minutes) => {
+      await save(remove);
+      await runMinutes(minutes);
+      await save(add);
+      await runMinutes(10);
+
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it("is not asked for again when anything else is saved", async () => {
+    await save({ ...add, keywords: ["late invoices"] });
+    await save({ competitors: [...(add.competitors ?? []), twin] });
+    await save({ ownAccounts: { companyLinkedinUrl: null } });
+    await runMinutes(10);
+
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe("a burst of targeting changes (integration)", () => {
@@ -491,7 +547,7 @@ describe("a burst of targeting changes (integration)", () => {
     ]);
     expect(paid.inputs("competitor:linkedin")).toEqual([rival.linkedinUrl]);
     expect(paid.inputs("competitor:x")).toEqual(["rival"]);
-    expect(paid.count("search:linkedin")).toBe(1);
+    expect(paid.count("search:linkedin")).toBe(CALLS_PER_EMPTY_SEARCH);
     expect(paid.count("search:x")).toBe(1);
     expect(new Set(paid.inputs("search:reddit"))).toEqual(new Set(["unpaid invoices"]));
   });
@@ -1787,7 +1843,7 @@ describe("changes that meet a run (integration)", () => {
 
       expect(runs()).toMatchObject({ apply: 1, events: 1 });
       expect(paid.count("model:event_plan")).toBe(1);
-      expect(paid.count("search:linkedin")).toBe(1);
+      expect(paid.count("search:linkedin")).toBe(CALLS_PER_EMPTY_SEARCH);
       expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
       await expectSearchesToMatch();
     },
@@ -1806,7 +1862,7 @@ describe("changes that meet a run (integration)", () => {
     await queue.runFor(time.THIRTY_MINUTES);
 
     expect(runs()).toEqual({ apply: 2, events: 0, polls: 4 });
-    expect(paid.count("search:linkedin")).toBe(1);
+    expect(paid.count("search:linkedin")).toBe(CALLS_PER_EMPTY_SEARCH);
     expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
     await expectSearchesToMatch();
   });
@@ -1856,7 +1912,7 @@ describe("changes that meet a run (integration)", () => {
 
       await queue.runFor(time.THIRTY_MINUTES);
       expect(runs()).toMatchObject({ apply: runsWanted, events: 0 });
-      expect(paid.count("search:linkedin")).toBe(runsWanted);
+      expect(paid.count("search:linkedin")).toBe(runsWanted * CALLS_PER_EMPTY_SEARCH);
       await expectSearchesToMatch();
     },
   );
@@ -1887,7 +1943,7 @@ describe("changes that meet a run (integration)", () => {
     await queue.runFor(time.TEN_MINUTES);
     expect(runs()).toMatchObject({ apply: 1, events: 1 });
     expect(paid.count("model:event_plan")).toBe(1);
-    expect(paid.count("search:linkedin")).toBe(1);
+    expect(paid.count("search:linkedin")).toBe(CALLS_PER_EMPTY_SEARCH);
 
     forgetRuns();
     await save({ keywords: [], trackedEvents: ["job_change"] });
@@ -1940,7 +1996,7 @@ describe("changes that meet a run (integration)", () => {
     expect(queue.count("targeting.settle")).toBeGreaterThan(1);
     expect(paid.count("model:event_plan")).toBe(1);
     expect(paid.count("people")).toBe(1);
-    expect(paid.count("search:linkedin")).toBe(2);
+    expect(paid.count("search:linkedin")).toBe(2 * CALLS_PER_EMPTY_SEARCH);
     expect(paid.count("search:x")).toBe(2);
     expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
     await expectSearchesToMatch();
@@ -1959,7 +2015,7 @@ describe("changes that meet a run (integration)", () => {
     await queue.runFor(time.THIRTY_MINUTES);
 
     expect(runs()).toEqual({ apply: 1, events: 0, polls: 4 });
-    expect(paid.count("search:linkedin")).toBe(1);
+    expect(paid.count("search:linkedin")).toBe(CALLS_PER_EMPTY_SEARCH);
     expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
     await expectSearchesToMatch();
   });
@@ -2275,7 +2331,7 @@ describe("a burst around a plan that ends or a build (integration)", () => {
 
     expect(paid.count("model:event_plan")).toBe(1);
     expect(paid.count("people")).toBe(1);
-    expect(paid.count("search:linkedin")).toBe(1);
+    expect(paid.count("search:linkedin")).toBe(CALLS_PER_EMPTY_SEARCH);
     expect(paid.inputs("competitor:linkedin")).toEqual([twin.linkedinUrl]);
     await expectSearchesToMatch();
   });
