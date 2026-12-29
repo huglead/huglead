@@ -16,6 +16,7 @@ import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
 import { profileHash } from "../../src/engine/person.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
+import { recheckOldLeads } from "../../src/engine/recheck-old-leads.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
@@ -475,6 +476,139 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     await applyChange();
     await expect(statuses()).resolves.toEqual(["new", "new", "new", ...others]);
     expect(lookedUpAgain().toSorted()).toEqual(ids.slice(0, 3).toSorted());
+  });
+
+  const movedTo = (companyName: string): NonNullable<LeadSeed["signal"]> => ({
+    companyName,
+    kind: "job_change",
+    source: "linkedin",
+  });
+  const NOW = new Date();
+  const LONG_AGO = new Date(NOW.getTime() - time.THIRTY_DAYS);
+
+  it.each<{ expected: LeadStatus; rival?: Partial<Competitor>; seed: LeadSeed; what: string }>([
+    {
+      what: "whose post names a namesake by its website, also once the name is stored",
+      expected: "ready",
+      rival: { domain: "orbit.example" },
+      seed: {
+        person: { company: "Orbit Inc" },
+        signal: { companyDomain: "orbit-dental.example", companyName: "Orbit", source: "web" },
+      },
+    },
+    {
+      what: "whose post names the competitor's website, also once the name is stored",
+      expected: "hidden",
+      rival: { domain: "orbit.example", name: "Orbit HQ" },
+      seed: {
+        person: { company: "Orbit" },
+        signal: { companyDomain: "orbit.example", companyName: "Orbit", source: "web" },
+      },
+    },
+    {
+      what: "who works elsewhere now, whatever website the post names",
+      expected: "ready",
+      rival: { domain: "orbit.example" },
+      seed: {
+        person: { company: "Nova" },
+        signal: { companyDomain: "orbit.example", companyName: "Orbit", source: "web" },
+      },
+    },
+    {
+      what: "who left the new job by the time the profile was read",
+      expected: "ready",
+      seed: { person: { company: "Nova", enrichedAt: NOW }, signal: movedTo("Orbit") },
+    },
+    {
+      what: "who left the new job for the competitor by then",
+      expected: "hidden",
+      seed: { person: { company: "Orbit", enrichedAt: NOW }, signal: movedTo("Nova") },
+    },
+    {
+      what: "whose profile names no job since the new one",
+      expected: "hidden",
+      seed: { person: { company: null, enrichedAt: NOW }, signal: movedTo("Orbit") },
+    },
+    {
+      what: "who left the competitor after the profile was read",
+      expected: "ready",
+      seed: { person: { company: "Orbit", enrichedAt: LONG_AGO }, signal: movedTo("Nova") },
+    },
+    {
+      what: "who joined the competitor after the profile was read",
+      expected: "hidden",
+      seed: { person: { company: "Nova", enrichedAt: LONG_AGO }, signal: movedTo("Orbit") },
+    },
+  ])("leaves a lead $expected $what", async ({ expected, rival, seed }) => {
+    await change({ competitors: [{ ...RIVAL, ...rival }] });
+    const { id } = await seedLead(product, { ...seed, lead: { status: "ready" } });
+
+    await applyChange();
+
+    await expect(statusOf(id)).resolves.toBe(expected);
+  });
+
+  it("goes by the page of the employer that the profile names instead of the new job's", async () => {
+    const linkedinUrl = "https://linkedin.com/company/orbit";
+    await change({ competitors: [{ ...RIVAL, linkedinUrl, name: "Orbit HQ" }] });
+    const { id: companyId } = await prisma.company.create({
+      data: { enrichedAt: NOW, linkedinUrl, name: "Orbit Germany" },
+    });
+    const { id } = await seedLead(product, {
+      lead: { status: "ready" },
+      person: { company: "Orbit Germany", companyId, enrichedAt: NOW },
+      signal: { ...movedTo("Nova"), companyDomain: "nova.example" },
+    });
+
+    await applyChange();
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+  });
+
+  it("checks the leads from before once in every campaign, without paying for anything", async () => {
+    const other = await addCampaign(product);
+    const seedEach = async (statuses: readonly LeadStatus[], person: LeadSeed["person"]) =>
+      Promise.all(
+        [product, { ...product, campaignId: other.campaignId }].flatMap((owner) =>
+          statuses.map(async (status) => seedLead(owner, { lead: { status }, person })),
+        ),
+      );
+    const statuses = async (leads: ReadonlyArray<{ id: string }>) =>
+      new Set(await Promise.all(leads.map(async ({ id }) => statusOf(id))));
+    const old = await seedEach(["new", "ready"], { company: "Orbit" });
+    const decided = await seedEach(["contacted"], { company: "Orbit" });
+    const rejected = await seedEach(["rejected"], { company: "Orbit" });
+    const others = await seedEach(["ready"], { headline: "Founder at Nova, past CTO at Orbit" });
+
+    await recheckOldLeads();
+    await recheckOldLeads();
+
+    await expect(statuses(old)).resolves.toEqual(new Set(["hidden"]));
+    await expect(statuses(decided)).resolves.toEqual(new Set(["contacted"]));
+    await expect(statuses(rejected)).resolves.toEqual(new Set(["rejected"]));
+    await expect(statuses(others)).resolves.toEqual(new Set(["ready"]));
+    expect(sentJobs).toEqual([]);
+    await expect(prisma.providerUsage.count()).resolves.toBe(0);
+
+    const later = await seedEach(["ready"], { company: "Orbit" });
+    await recheckOldLeads();
+    await expect(statuses(later)).resolves.toEqual(new Set(["ready"]));
+  });
+
+  it("goes on with the campaign whose check failed", async () => {
+    await addCampaign(product);
+    const list = vi.spyOn(repositories.lead, "listNextByStatus");
+    list.mockRejectedValueOnce(new Error("D1 is down"));
+    const { id } = await seedLead(product, {
+      lead: { status: "ready" },
+      person: { company: "Orbit" },
+    });
+
+    await expect(recheckOldLeads()).rejects.toThrow("D1 is down");
+    await expect(statusOf(id)).resolves.toBe("ready");
+    await recheckOldLeads();
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
   });
 
   it("checks every shown lead, and leaves one alone that is contacted meanwhile", async () => {

@@ -59,6 +59,7 @@ export interface TitledLead extends ContactLead {
     | "companyName"
     | "kind"
     | "parentUrl"
+    | "postedAt"
     | "source"
     | "url"
   > | null;
@@ -129,13 +130,16 @@ export function unlessCompany(
   return text == null || isSameCompanyName(text, company ?? "") ? null : text;
 }
 
-function shownJobOf(lead: ContactLead): Pick<PersonFacts, "company" | "companyId" | "role"> {
+function shownJobOf(
+  lead: ContactLead,
+): Pick<PersonFacts, "company" | "companyId" | "enrichedAt" | "role"> {
   const { contactPerson, editedCompany, editedPosition } = lead;
   const isContactJobKnown = (contactPerson?.company ?? contactPerson?.role ?? null) !== null;
   const found = isContactJobKnown ? contactPerson : ownPersonOf(lead);
   const job = {
     company: found?.company ?? null,
     companyId: found?.companyId ?? null,
+    enrichedAt: found?.enrichedAt ?? null,
     role: editedPosition ?? unlessCompany(found?.role, found?.company ?? editedCompany),
   };
 
@@ -153,6 +157,7 @@ function shownJobOf(lead: ContactLead): Pick<PersonFacts, "company" | "companyId
   }
 
   return {
+    ...job,
     company: editedCompany,
     companyId: null,
     role: job.company === null ? job.role : editedPosition,

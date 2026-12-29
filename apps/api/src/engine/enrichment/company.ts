@@ -57,11 +57,11 @@ interface PaidLookup {
 export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | "settled";
 
 interface LeadCompanyFields {
-  person: Pick<Person, "company" | "companyId" | "headline"> | null;
+  person: Pick<Person, "company" | "companyId" | "enrichedAt" | "headline"> | null;
   personKey: string;
   topSignal: Pick<
     Signal,
-    "authorHeadline" | "companyDomain" | "companyName" | "kind" | "parentUrl"
+    "authorHeadline" | "companyDomain" | "companyName" | "kind" | "parentUrl" | "postedAt"
   > | null;
 }
 
@@ -94,13 +94,36 @@ export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyField
   return stored ?? topSignal?.authorHeadline ?? null;
 }
 
-function recordedCompanyOf({ person, personKey, topSignal }: LeadCompanyFields): KnownCompany {
-  if (topSignal?.kind === SignalKind.job_change) {
-    const domain = competitorDomain(topSignal.companyDomain ?? "");
+/**
+ * The new employer a job change names. The change is dated when the profile was read, so it is newer
+ * than the stored employer, unless the profile was read again since and names another one.
+ */
+export function newJobOf({
+  person,
+  topSignal,
+}: Pick<LeadCompanyFields, "person" | "topSignal">): KnownCompany | null {
+  if (topSignal?.kind !== SignalKind.job_change) {
+    return null;
+  }
 
-    if (domain !== null || topSignal.companyName !== null) {
-      return { domain, id: null, linkedinUrl: null, name: topSignal.companyName };
-    }
+  const { companyDomain, companyName: name, postedAt } = topSignal;
+  const domain = competitorDomain(companyDomain ?? "");
+  const isOver =
+    name !== null &&
+    (person?.enrichedAt ?? postedAt) > postedAt &&
+    !isSameCompanyName(person?.company ?? name, name);
+
+  return isOver || (domain === null && name === null)
+    ? null
+    : { domain, id: null, linkedinUrl: null, name };
+}
+
+function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
+  const { person, personKey, topSignal } = lead;
+  const newJob = newJobOf(lead);
+
+  if (newJob !== null) {
+    return newJob;
   }
 
   const hiringPage = topSignal?.kind === SignalKind.hiring ? topSignal.parentUrl : null;
@@ -128,7 +151,10 @@ export function employerOf(
 ): Employer {
   const { person, personKey, topSignal } = lead;
   const recorded = recordedCompanyOf(lead);
-  const postDomain = person?.company == null ? topSignal?.companyDomain : null;
+  // A stored employer can be a copy of the one in the post, so the post's website still tells it apart.
+  const isOfPost =
+    person?.company == null || isSameCompanyName(person.company, topSignal?.companyName ?? "");
+  const postDomain = isOfPost ? topSignal?.companyDomain : null;
 
   return {
     domain: company?.domain ?? recorded.domain ?? postDomain ?? null,

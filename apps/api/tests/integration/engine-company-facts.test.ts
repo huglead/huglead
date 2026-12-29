@@ -695,12 +695,44 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
       authorProfileUrl: ROBIN_URL,
       companyDomain: "orbit.example",
       companyName: "Orbit",
+      postedAt: new Date(),
     };
     const lead = await seedLead(move, await seedSubscriber("company-reader"), "job_change");
 
     await enrich(lead);
 
     await expect(lookups[0]?.json()).resolves.toEqual({ domain: "orbit.example" });
+    await expect(companyOf(lead)).resolves.toMatchObject(ORBIT_FACTS);
+  });
+
+  it("looks up the website of a job change when neither it nor the profile names the employer", async () => {
+    answerCompany();
+    answerFetch(linkedInProfileCall(ROBIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
+    const move = { authorProfileUrl: ROBIN_URL, companyDomain: "orbit.example" };
+    const lead = await seedLead(move, product, "job_change");
+
+    await enrich(lead);
+
+    await expect(companyOf(lead)).resolves.toMatchObject(ORBIT_FACTS);
+  });
+
+  it("keeps the new employer of a job change when a later lookup names no job", async () => {
+    answerCompany();
+    await enrich(await seedEmployee("robin", { name: "Nova", domain: "nova.example" }));
+    await expirePeople();
+    answerFetch(linkedInProfileCall(ROBIN_URL), () => linkedInAnswer({ firstName: "Robin" }));
+    const move = {
+      authorProfileUrl: ROBIN_URL,
+      companyDomain: "orbit.example",
+      companyName: "Orbit",
+    };
+    const lead = await seedLead(move, await seedSubscriber("company-reader"), "job_change");
+
+    await enrich(lead);
+
+    await expect(repositories.lead.findById(lead.id)).resolves.toMatchObject({
+      person: { company: "Orbit", name: "Robin" },
+    });
     await expect(companyOf(lead)).resolves.toMatchObject(ORBIT_FACTS);
   });
 });

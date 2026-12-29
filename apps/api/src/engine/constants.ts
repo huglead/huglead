@@ -167,6 +167,7 @@ export const engineConstants = {
   leadRetriedForMs: time.ONE_WEEK,
   productReplansPerTick: 2,
   staleLeadKeysPerTick: 500,
+  campaignRechecksPerTick: 20,
   liftedLimitsPerTick: 20,
   stuckLeads: { leadsPerTick: 20, minWaitMs: time.ONE_HOUR },
   withoutFacts: { leadsPerTick: 10, minAgeMs: time.ONE_HOUR, retryAfterMs: 6 * time.ONE_HOUR },

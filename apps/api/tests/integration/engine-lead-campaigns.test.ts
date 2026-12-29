@@ -178,7 +178,8 @@ async function seedRobin(
 }
 
 function joining(name: string, domain: string): PostSeed {
-  return { signal: { companyDomain: domain, companyName: name, kind: "job_change" } };
+  const postedAt = new Date();
+  return { signal: { companyDomain: domain, companyName: name, kind: "job_change", postedAt } };
 }
 
 async function joinedCompany(name: string, domain: string): Promise<PostSeed> {

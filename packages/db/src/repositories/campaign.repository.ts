@@ -255,6 +255,19 @@ export class CampaignRepository {
     return this.listOldestFirst({ product: { organizationId } }, tx);
   }
 
+  public async listIdsAfter(
+    afterId: string,
+    limit: number,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<Array<Pick<Campaign, "id" | "productId">>> {
+    return tx.campaign.findMany({
+      where: { id: { gt: afterId } },
+      orderBy: { id: "asc" },
+      select: { id: true, productId: true },
+      take: limit,
+    });
+  }
+
   public async listPayingWithChosenEvents(
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<CampaignProduct[]> {

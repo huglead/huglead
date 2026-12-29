@@ -1,9 +1,9 @@
 import { hostWithoutWww } from "@huglead/shared/utils";
+import { NOT_STAFF_TERMS } from "../grading/former-jobs.js";
 import {
   isTitleTerm,
   isWorkTerm,
   NO_EMPLOYER_NAMES,
-  NOT_STAFF_TERMS,
   TITLE_TERMS,
 } from "../grading/headline-jobs.js";
 import type { PersonName } from "../person-name.js";

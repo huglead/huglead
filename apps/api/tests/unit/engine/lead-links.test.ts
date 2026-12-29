@@ -48,6 +48,7 @@ function signalOf(details: Partial<NonNullable<TitledLead["topSignal"]>> = {}) {
     companyName: null,
     kind: "asking" as const,
     parentUrl: null,
+    postedAt: new Date(),
     source: "linkedin" as const,
     url: "https://linkedin.com/feed/1",
     ...details,

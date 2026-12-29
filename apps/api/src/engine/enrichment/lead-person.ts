@@ -23,7 +23,7 @@ import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
-import { companiesOf, knownCompanyOf } from "./company.js";
+import { companiesOf, knownCompanyOf, newJobOf } from "./company.js";
 import { profileCluesOf, typedCluesOf } from "./contact-clues.js";
 import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
@@ -168,6 +168,18 @@ function authorOf({ topSignal }: LeadWithContext): PersonDetails {
   };
 }
 
+function employerWithoutLookup(
+  { topSignal }: LeadWithContext,
+  current: Person | null,
+  company: string | null,
+): Pick<PersonData, "company" | "companyId"> {
+  const name = newJobOf({ person: current, topSignal })?.name ?? null;
+
+  return name === null || isSameCompanyName(name, company ?? "")
+    ? { company }
+    : { company: name, companyId: null };
+}
+
 function enrichedAtAfter(
   { answer, isFreeMiss = false }: ProfileLookup,
   current: Person | null,
@@ -194,8 +206,9 @@ async function savePerson(
   const person = await repositories.person.upsert(profileUrl, {
     ...addressesOf(profileUrl, found),
     ...check,
-    company: companyId === undefined ? known.company : found.company,
-    companyId,
+    ...(companyId === undefined
+      ? employerWithoutLookup(lead, current, known.company)
+      : { company: found.company, companyId }),
     ...(found.email !== null && { email: found.email }),
     enrichedAt: enrichedAtAfter(lookup, current),
     headline: headline ?? undefined,
