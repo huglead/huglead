@@ -8,6 +8,8 @@ import {
 import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deleteOldSignals } from "../../src/engine/cleanup.js";
+import { countLead } from "../../src/engine/grading/count-lead.js";
 import { removePerson } from "../../src/engine/person.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import { signalSources } from "../../src/engine/sources/registry.js";
@@ -62,6 +64,32 @@ let companyReads: number;
 let product: CampaignProduct;
 let query: SignalQuery;
 
+/** A customer who watches the competitor under a name of their own. */
+async function follow(
+  name: string,
+  data: Pick<CampaignProduct, "description" | "painPoints">,
+  nameOfCompetitor: string,
+): Promise<{ product: CampaignProduct; query: SignalQuery }> {
+  const { linkedinUrl } = COMPETITOR;
+  const unwatched = { domain: null, linkedinUrl: null, logoUrl: null, xHandle: null };
+  const { id } = await seedReadySubscriber(name);
+  const following = await changeProduct(id, {
+    ...data,
+    competitors: [
+      { ...unwatched, name: "Globex" },
+      { ...unwatched, linkedinUrl, name: nameOfCompetitor },
+    ],
+  });
+  const subscription = await subscribeProduct({
+    kind: "engaging",
+    product: following,
+    source: "linkedin",
+    spec: COMPETITOR,
+  });
+
+  return { product: following, query: subscription.query };
+}
+
 function daysFromNow(days: number): Date {
   return new Date(NOW.getTime() + days * time.ONE_DAY);
 }
@@ -113,6 +141,12 @@ function keysOf(requests: readonly Request[]): Array<string | null> {
   return requests.map(({ headers }) => headers.get("idempotency-key"));
 }
 
+async function gradeEveryone(): Promise<void> {
+  sentJobs.push(...sentJobs.splice(0).filter(({ type }) => type === "signals.grade"));
+  answerGrades((asked) => asked.map((signal) => gradeFor(signal, { fit: 90, kind: "engaging" })));
+  await deliverGradeJobs();
+}
+
 /** Links that many people found under employees' posts before, without paying for them. */
 async function seedTaken(count: number, daysAgo: number): Promise<void> {
   const at = daysFromNow(-daysAgo).toISOString().replace("Z", "+00:00");
@@ -154,23 +188,14 @@ beforeEach(async () => {
     companyReads += 1;
     return tregPage([]);
   });
-  const { linkedinUrl } = COMPETITOR;
-  const unwatched = { domain: null, linkedinUrl: null, logoUrl: null, xHandle: null };
-  const { id } = await seedReadySubscriber("tern");
-  product = await changeProduct(id, {
-    competitors: [
-      { ...unwatched, name: "Globex" },
-      { ...unwatched, linkedinUrl, name: "Orbit Labs" },
-    ],
-    description: "Tern writes the notes of sales calls.",
-    painPoints: ["Notes take too long"],
-  });
-  ({ query } = await subscribeProduct({
-    kind: "engaging",
-    product,
-    source: "linkedin",
-    spec: COMPETITOR,
-  }));
+  ({ product, query } = await follow(
+    "tern",
+    {
+      description: "Tern writes the notes of sales calls.",
+      painPoints: ["Notes take too long"],
+    },
+    "Orbit Labs",
+  ));
   sentJobs.length = 0;
 });
 
@@ -219,13 +244,11 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
 
     expect(topics).toEqual([
       {
-        competitor: { domain: "orbit.example", name: "Orbit Labs" },
-        products: [
-          {
-            description: "Tern writes the notes of sales calls.",
-            painPoints: ["Notes take too long"],
-          },
-        ],
+        competitor: { domain: "orbit.example", name: "Orbit" },
+        product: {
+          description: "Tern writes the notes of sales calls.",
+          painPoints: ["Notes take too long"],
+        },
         posts: [
           { ref: 1, untrusted_text: expect.stringMatching(/^Our notes write themselves/) },
           { ref: 2, untrusted_text: "Off topic: my marathon" },
@@ -260,8 +283,7 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     const before = await storedQuery(query);
     expect(before).toMatchObject({ employeesReadAt: NOW, runCount: 1, signalCount: 3 });
 
-    answerGrades((asked) => asked.map((signal) => gradeFor(signal, { fit: 90, kind: "engaging" })));
-    await deliverGradeJobs();
+    await gradeEveryone();
 
     const grades = await prisma.signalGrade.findMany({
       orderBy: { signal: { externalId: "asc" } },
@@ -273,14 +295,14 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
         filterReason: null,
         leadId: expect.any(String),
         whyNow:
-          "Commented on a post by ada Example, VP Sales at Orbit Labs: \u201CWe just moved away from this.\u201D",
+          "Commented on a post by ada Example, VP Sales at Orbit: \u201CWe just moved away from this.\u201D",
       },
       { filterReason: "competitor_employee", leadId: null, whyNow: null },
       {
         filterReason: null,
         leadId: expect.any(String),
         whyNow: expect.stringMatching(
-          /^Reacted to a post by ada Example, VP Sales at Orbit Labs: \u201COur notes write/,
+          /^Reacted to a post by ada Example, VP Sales at Orbit: \u201COur notes write/,
         ),
       },
     ]);
@@ -291,6 +313,158 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
       leadCount: 0,
       nextRunAt: before.nextRunAt,
       runsSinceLead: before.runsSinceLead,
+    });
+  });
+
+  it("still speed the company page up when they turn up there later, and count as one lead", async () => {
+    const ada = employee("ada", [post("71", 3, { commenters: ["Kim"], reactors: ["Sam"] })]);
+    const employees = new FakeEmployees([ada]);
+    answerTopics();
+    await pollAndCollect();
+    await gradeEveryone();
+    const leads = async () => (await prisma.productQuery.findFirstOrThrow()).leadCount;
+    await expect(leads()).resolves.toBe(2);
+    await expect(storedQuery(query)).resolves.toMatchObject({ lastLeadAt: null, leadCount: 0 });
+
+    const reacted = (name: string, id: string, daysAgo: number) =>
+      newSignal(id, {
+        authorName: name,
+        authorHeadline: "Operations lead at Example Works",
+        authorProfileUrl: publicAddress(`${name.toLowerCase()}-example`),
+        kind: "engaging",
+        postedAt: daysFromNow(-daysAgo),
+      });
+    await storeSignals(
+      query,
+      [
+        reacted("Kim", "reaction:9:Kim", 1),
+        reacted("Pat", "reaction:9:Pat", 1),
+        reacted("Zoe", "reaction:72:Zoe:employee", 2),
+        reacted("Zoe", "reaction:9:Zoe", 1),
+      ],
+      NOW,
+    );
+    await gradeEveryone();
+
+    await expect(leads()).resolves.toBe(4);
+    await expect(storedQuery(query)).resolves.toMatchObject({ lastLeadAt: NOW, leadCount: 3 });
+    await expect(prisma.lead.count()).resolves.toBe(4);
+    expect(employees.lists).toHaveLength(2);
+  });
+
+  it("are counted for the pace by the next try when that failed", async () => {
+    const reacted = newSignal("reaction:9:Kim", {
+      authorHeadline: "Operations lead at Example Works",
+      authorName: "Kim",
+      authorProfileUrl: publicAddress("kim-example"),
+      kind: "engaging",
+    });
+    await storeSignals(query, [reacted], NOW);
+    vi.spyOn(repositories.signalQuery, "recordLead").mockRejectedValueOnce(new Error("D1 is down"));
+
+    await gradeEveryone();
+
+    const { id: leadId, topSignalId } = await prisma.lead.findFirstOrThrow();
+    await expect(storedQuery(query)).resolves.toMatchObject({ leadCount: 0 });
+    await countLead({ campaignId: product.campaignId, leadId, signalId: topSignalId }, NOW);
+    await countLead({ campaignId: product.campaignId, leadId, signalId: topSignalId }, NOW);
+    await expect(storedQuery(query)).resolves.toMatchObject({ leadCount: 1 });
+    await expect(prisma.productQuery.findFirstOrThrow()).resolves.toMatchObject({ leadCount: 1 });
+  });
+
+  it("tell no customer what another wrote about the competitor or their own product", async () => {
+    const wren = { description: "Wren is our secret plan.", painPoints: ["Orbit is too dear"] };
+    await follow("wren", wren, "Orbit (avoid)");
+    sentJobs.length = 0;
+    const ada = employee("ada", [post("71", 3, { commenters: ["Kim"], reactors: ["Sam"] })]);
+    const employees = new FakeEmployees([ada]);
+    const topics = answerTopics();
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+    });
+
+    expect(topics.map((asked) => asked.product)).toEqual(
+      expect.arrayContaining([
+        wren,
+        { description: product.description, painPoints: product.painPoints },
+      ]),
+    );
+    expect(topics).toHaveLength(2);
+    expect(employees.lists).toEqual(["comments:71", "reactions:71"]);
+    const [shared, searches] = await Promise.all([
+      prisma.signal.findMany(),
+      prisma.signalQuery.findMany(),
+    ]);
+    expect(shared).toHaveLength(2);
+    expect(shared.every(({ text }) => text.includes("Account Executive at Orbit\n"))).toBe(true);
+    const written = JSON.stringify([
+      shared,
+      searches,
+      lines,
+      topics.map(({ competitor }) => competitor),
+    ]);
+    expect(written).not.toMatch(/avoid|dear|secret|Orbit Labs/i);
+  });
+
+  it("are asked about once for every product, and one product's yes is enough", async () => {
+    await follow("wren", { description: "Wren", painPoints: [] }, "Orbit");
+    sentJobs.length = 0;
+    const employees = new FakeEmployees([
+      employee("ada", [
+        post("71", 3, { reactors: ["Kim"] }),
+        post("72", 4, { reactors: ["Sam"] }),
+        post("73", 5, { reactors: ["Pat"] }),
+      ]),
+    ]);
+    answerTopics((posts, { product: { description } }) => {
+      const isWren = description === "Wren";
+      return posts.map(({ ref }) => ({ ref, isOnTopic: ref === (isWren ? 1 : 3) }));
+    });
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(employees.lists.toSorted()).toEqual(["reactions:71", "reactions:73"]);
+  });
+
+  it("are not paid for once nobody follows the competitor any more", async () => {
+    const employees = new FakeEmployees([employee("ada", [post("71", 3, { reactors: ["Kim"] })])]);
+    const topics = answerTopics();
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    await prisma.productQuery.updateMany({ data: { droppedAt: NOW } });
+
+    await expect(collect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics).toEqual([]);
+    expect(employees.lists).toEqual([]);
+  });
+
+  it("name the competitor by its address while LinkedIn's name for it is unknown", async () => {
+    const employees = new FakeEmployees([employee("ada", [post("71", 3, { reactors: ["Kim"] })])]);
+    employees.onSearch = () =>
+      Response.json({
+        elements: [
+          {
+            ...person("Ada", { id: "ACwAAada" }),
+            firstName: "ada",
+            lastName: "Example",
+            linkedinUrl: "https://www.linkedin.com/in/ACwAAada",
+            currentPositions: ["Heron", "Nova"].map((companyName) => ({
+              companyName,
+              current: true,
+              title: "VP Sales",
+            })),
+          },
+        ],
+        status: httpStatus.OK,
+      });
+    const topics = answerTopics();
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics[0]?.competitor).toEqual({ domain: "orbit.example", name: "orbit.example" });
+    await expect(prisma.signal.findFirstOrThrow()).resolves.toMatchObject({
+      text: expect.stringContaining("Reacted to a post by ada Example of orbit.example"),
     });
   });
 
@@ -481,6 +655,88 @@ describe("reads that fail or are refused, on D1 (integration)", () => {
     ]);
   });
 
+  it("keep the one page and the one list that were paid for when all others fail for good", async () => {
+    const employees = new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) =>
+        employee(slug, [
+          post(`${slug}1`, 1, { commenters: ["Kim"], reactors: ["Sam"] }),
+          post(`${slug}2`, 1.1, { commenters: ["Lee"], reactors: ["Pat"] }),
+        ]),
+      ),
+    );
+    answerTopics();
+    await pollAndCollect();
+    const refused = () => Response.json({}, { status: httpStatus.BAD_REQUEST });
+    employees.onPage = (slug) => (slug === "cy" ? null : refused());
+    employees.onList = (list) => (list === "reactions:cy2" ? null : refused());
+
+    await expect(pollOnDay(3)).resolves.toEqual(["acknowledged"]);
+
+    expect(employees.lists).toEqual([
+      "comments:cy1",
+      "reactions:cy1",
+      "comments:cy2",
+      "reactions:cy2",
+    ]);
+    await expect(taken()).resolves.toEqual(["reaction cy2 Pat"]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: daysFromNow(3) });
+    expect(mockReportError.mock.calls.map(([, context]) => context.extra.phase)).toEqual([
+      ...["ada", "bo"].map(() => "competitor_employee_posts"),
+      ...["comments", "reactions", "comments"].map(() => "competitor_employee_engagers"),
+    ]);
+
+    employees.pages.length = 0;
+    await pollOnDay(4);
+    expect(employees.pages).toEqual([]);
+  });
+
+  it.each([
+    ["page of posts", { onPage: true }],
+    ["list of people", { onPage: false }],
+  ])("fail the job when every %s fails, and come back the next day", async (_, { onPage }) => {
+    const employees = new FakeEmployees(
+      ["ada", "bo"].map((slug) => employee(slug, [post(slug, 1, { reactors: ["Sam"] })])),
+    );
+    answerTopics();
+    await pollAndCollect();
+    const refused = () => Response.json({}, { status: httpStatus.BAD_REQUEST });
+    employees[onPage ? "onPage" : "onList"] = refused;
+
+    await pollOnDay(3);
+
+    await expect(taken()).resolves.toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: NOW });
+
+    employees[onPage ? "onPage" : "onList"] = () => null;
+    await expect(pollOnDay(4)).resolves.toEqual(["acknowledged"]);
+    await expect(taken()).resolves.toEqual(["reaction ada Sam", "reaction bo Sam"]);
+  });
+
+  it("are tried once more at each step that may pass the next time", async () => {
+    const employees = new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) => employee(slug, [post(slug, 1, { reactors: ["Sam"] })])),
+    );
+    answerTopics();
+    await pollAndCollect();
+    const failing = new Set(["bo", "reactions:cy"]);
+    const failOnce = (name: string) =>
+      failing.delete(name) ? Response.json({}, { status: httpStatus.BAD_GATEWAY }) : null;
+    employees.onPage = failOnce;
+    employees.onList = failOnce;
+    vi.setSystemTime(daysFromNow(3));
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+
+    for (const answer of [RETRIED, RETRIED, "acknowledged"]) {
+      sentJobs.push(...jobs);
+      await expect(collect()).resolves.toEqual([answer]);
+    }
+
+    await expect(taken()).resolves.toEqual(
+      ["ada", "bo", "cy"].map((slug) => `reaction ${slug} Sam`),
+    );
+  });
+
   it("keep what was read once the balance is empty, and skip who opted out", async () => {
     const employees = new FakeEmployees(
       ["ada", "bo", "cy"].map((slug) =>
@@ -564,6 +820,29 @@ describe("the monthly ceilings of the people under employees' posts, on D1 (inte
     expect(employees.lists).toEqual(["comments:a"]);
     expect(topics).toHaveLength(1);
     await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: daysFromNow(3) });
+  });
+
+  it("hold for a campaign that starts to follow a search at its ceiling", async () => {
+    await seedTaken(2499, 25);
+    await follow("wren", { description: "", painPoints: [] }, "Orbit");
+    const { id: productId } = await prisma.product.findFirstOrThrow({
+      where: { NOT: { id: product.id } },
+    });
+    const graded = async () => prisma.signalGrade.count({ where: { productId } });
+    await expect(graded()).resolves.toBe(2499);
+    vi.setSystemTime(daysFromNow(6));
+    await deleteOldSignals();
+    await expect(graded()).resolves.toBe(0);
+
+    const later = ["a", "b"].map((name) => newSignal(`reaction:${name}:1:employee`));
+    await storeSignals(query, [...later, newSignal("reaction:a:page")], new Date());
+
+    await expect(graded()).resolves.toBe(2);
+    vi.setSystemTime(daysFromNow(31));
+    await deleteOldSignals();
+    await expect(prisma.employeeGradeBatch.count({ where: { queryId: query.id } })).resolves.toBe(
+      2,
+    );
   });
 
   it("hold when two jobs store people at once, and nobody beyond them is graded", async () => {

@@ -91,14 +91,14 @@ function actorOf(who: object | string): object {
 const TopicsRequestSchema = z.object({
   competitor: z.object({ domain: z.string(), name: z.string() }),
   posts: z.array(z.object({ ref: z.int(), untrusted_text: z.string() })),
-  products: z.array(z.unknown()),
+  product: z.object({ description: z.string(), painPoints: z.array(z.string()) }),
 });
 
 export type TopicsRequest = z.infer<typeof TopicsRequestSchema>;
 
 /** Answers which posts are on topic: all but those that begin with "Off topic". */
 export function answerTopics(
-  answer: (posts: TopicsRequest["posts"]) => object[] = (posts) =>
+  answer: (posts: TopicsRequest["posts"], request: TopicsRequest) => object[] = (posts) =>
     posts.map(({ ref, untrusted_text: text }) => ({
       ref,
       isOnTopic: !text.startsWith("Off topic"),
@@ -111,7 +111,7 @@ export function answerTopics(
     const asked = TopicsRequestSchema.parse(JSON.parse(messages[1].content));
     requests.push(asked);
 
-    return completion({ answers: answer(asked.posts) }, { total_tokens: 900, cost: 0.001 });
+    return completion({ answers: answer(asked.posts, asked) }, { total_tokens: 900, cost: 0.001 });
   });
 
   return requests;

@@ -1,6 +1,11 @@
 import type { Prisma } from "@prisma/client";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { SignalGradeRepository } from "../../src/repositories/signal-grade.repository.js";
+import {
+  EMPLOYEE_SIGNAL_ENDING,
+  SignalRepository,
+} from "../../src/repositories/signal.repository.js";
 import {
   seedLead,
   seedOrganization,
@@ -17,7 +22,14 @@ const d1 = useScratchPrisma();
 const POSTED_AT = new Date("2026-06-01T00:00:00.000Z");
 const NOW = new Date("2026-06-02T00:00:00.000Z");
 const LATER = new Date("2026-06-03T00:00:00.000Z");
-const PENDING = { now: NOW, previewEndsAfter: NOW, postedAfter: POSTED_AT, queryId: "q_1" };
+const PENDING = {
+  now: NOW,
+  peopleLimit: { max: 2500, since: new Date("2026-05-03T00:00:00.000Z") },
+  previewEndsAfter: NOW,
+  postedAfter: POSTED_AT,
+  queryId: "q_1",
+};
+const PROPERTY_TIMEOUT_MS = 120_000;
 
 function grades(): SignalGradeRepository {
   return new SignalGradeRepository(d1.client);
@@ -133,7 +145,161 @@ describe("SignalGradeRepository.createPending on D1", () => {
   });
 });
 
+describe("SignalGradeRepository.createPending for people under employees' posts, on D1", () => {
+  function dayAt(day: number): Date {
+    const date = new Date(NOW);
+    date.setUTCDate(date.getUTCDate() + day);
+    return date;
+  }
+
+  async function seedPeople(names: readonly string[], day = 0): Promise<string[]> {
+    await d1.client.signal.createMany({
+      data: names.map((id) => ({
+        id,
+        createdAt: dayAt(day),
+        externalId: `reaction:${id}${EMPLOYEE_SIGNAL_ENDING}`,
+        kind: "engaging" as const,
+        postedAt: dayAt(day),
+        source: "linkedin" as const,
+        text: "Invented",
+        url: `https://forum.example/${id}`,
+      })),
+    });
+    await d1.client.querySignal.createMany({
+      data: names.map((signalId) => ({ queryId: "q_1", signalId })),
+    });
+
+    return [...names];
+  }
+
+  function pendingAt(day: number, max: number) {
+    return {
+      ...PENDING,
+      now: dayAt(day),
+      peopleLimit: { max, since: dayAt(day - 30) },
+      previewEndsAfter: dayAt(day),
+      postedAfter: dayAt(day - 30),
+    };
+  }
+
+  it("takes the newest of them up to the limit of each campaign, and every other signal", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribe("p_2", "t_2");
+    await seedLinkedSignals(["page_1", "page_2"]);
+    await seedPeople(["old_1", "old_2"], 0);
+    await seedPeople(["new_1", "new_2"], 1);
+
+    await expect(grades().createPending({ ...pendingAt(1, 3), campaignId: "p_1" })).resolves.toBe(
+      5,
+    );
+    await expect(gradedPairs()).resolves.toEqual(
+      ["new_1", "new_2", "old_1", "page_1", "page_2"].map((id) => `p_1 ${id}`),
+    );
+    await expect(grades().createPending(pendingAt(1, 3))).resolves.toBe(5);
+    await expect(grades().createPending(pendingAt(1, 3))).resolves.toBe(0);
+  });
+
+  it("still counts those whose signals were deleted since, for 30 days", async () => {
+    await subscribe("p_1", "t_1");
+    await seedPeople(["a_1", "a_2", "a_3"], 0);
+    await expect(grades().createPending(pendingAt(29, 4))).resolves.toBe(3);
+    await new SignalRepository(d1.client).deleteWithoutLead(dayAt(1), 10);
+    await expect(d1.client.signalGrade.count()).resolves.toBe(0);
+    const signalIds = await seedPeople(["b_1", "b_2", "b_3"], 31);
+
+    await expect(grades().createPending({ ...pendingAt(31, 4), signalIds })).resolves.toBe(1);
+    await expect(grades().createPending({ ...pendingAt(58, 4), signalIds })).resolves.toBe(0);
+    await expect(grades().createPending({ ...pendingAt(59, 4), signalIds })).resolves.toBe(2);
+
+    await grades().deleteEmployeeBatches(dayAt(31));
+    await expect(d1.client.employeeGradeBatch.findMany()).resolves.toHaveLength(2);
+  });
+
+  it(
+    "never takes more than the limit in 30 days, however joins, reads and cleanups race",
+    async () => {
+      let run = 0;
+
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(
+            fc.record({
+              calls: fc.integer({ min: 1, max: 3 }),
+              isJoin: fc.boolean(),
+              people: fc.integer({ min: 0, max: 20 }),
+              waitDays: fc.integer({ min: 0, max: 20 }),
+            }),
+            { minLength: 1, maxLength: 6 },
+          ),
+          fc.integer({ min: 0, max: 25 }),
+          async (steps, max) => {
+            run += 1;
+            await d1.client.signal.deleteMany();
+            await d1.client.productQuery.deleteMany();
+            await seedCustomer(`t_run_${String(run)}`);
+            await subscribe(`p_run_${String(run)}`, `t_run_${String(run)}`);
+            const graded: Array<{ count: number; day: number }> = [];
+            let day = 0;
+
+            for (const [index, { calls, isJoin, people, waitDays }] of steps.entries()) {
+              day += waitDays;
+              await new SignalRepository(d1.client).deleteWithoutLead(dayAt(day - 30), 1000);
+              const names = Array.from(
+                { length: people },
+                (_, person) => `s_${String(run)}_${String(index)}_${String(person)}`,
+              );
+              const signalIds = await seedPeople(names, day);
+              const pending = { ...pendingAt(day, max), ...(!isJoin && { signalIds }) };
+              const counts = await Promise.all(
+                Array.from({ length: calls }, async () => grades().createPending(pending)),
+              );
+              graded.push({ count: counts.reduce((sum, count) => sum + count, 0), day });
+            }
+
+            for (const { day: last } of graded) {
+              const inMonth = graded.filter(({ day: at }) => at > last - 30 && at <= last);
+              expect(inMonth.reduce((sum, { count }) => sum + count, 0)).toBeLessThanOrEqual(max);
+            }
+
+            expect(graded[0]?.count).toBe(Math.min(max, steps[0]?.people ?? 0));
+          },
+        ),
+        { numRuns: 25 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+});
+
 describe("SignalGradeRepository on D1", () => {
+  it("counts a lead for the pace by its first post outside employees' posts, counted or not", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribeSecondCampaign();
+    await seedLinkedSignals(["s_1", "s_2"]);
+    await seedSignal(d1.client, "s_employee", { externalId: `comment:1${EMPLOYEE_SIGNAL_ENDING}` });
+    const owner = { leadId: "l_1", organizationId: "t_1", productId: "p_1", queryId: "q_1" };
+    await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
+    await d1.client.signalGrade.createMany({
+      data: ["s_1", "s_2", "s_employee"].flatMap((signalId) =>
+        ["p_1", "c_2"].map((campaignId) => ({ ...owner, campaignId, signalId })),
+      ),
+    });
+    const of = (signalId: string, campaignId = "p_1") => ({ campaignId, leadId: "l_1", signalId });
+
+    await expect(grades().markCounted(of("s_employee"), NOW)).resolves.toBe("q_1");
+    await expect(grades().markPaced(of("s_employee"), NOW)).resolves.toBeNull();
+    await expect(grades().markCounted(of("s_1"), NOW)).resolves.toBeNull();
+
+    const atOnce = await Promise.all(["s_1", "s_2"].map((id) => grades().markPaced(of(id), NOW)));
+    expect(atOnce.filter((queryId) => queryId !== null)).toEqual(["q_1"]);
+    await expect(grades().markPaced(of("s_1", "c_2"), NOW)).resolves.toBe("q_1");
+    await expect(grades().markPaced(of("s_2", "c_2"), NOW)).resolves.toBeNull();
+
+    await grades().unmarkPaced(of("s_1", "c_2"));
+    await expect(grades().markPaced(of("s_2", "c_2"), NOW)).resolves.toBe("q_1");
+    await expect(grades().markCounted(of("s_2", "c_2"), NOW)).resolves.toBe("q_1");
+  });
+
   it("lists what was never queued, for the query or for one of its campaigns", async () => {
     await subscribe("p_1", "t_1");
     await subscribe("p_2", "t_2");

@@ -1,5 +1,4 @@
 import { repositories } from "@huglead/db";
-import { isUnderEmployeePost } from "../sources/engagement.js";
 
 interface FoundLead {
   campaignId: string;
@@ -7,15 +6,19 @@ interface FoundLead {
   signalId: string | null;
 }
 
-/** A search is read more often while its own feed brings leads, not for those of its employees. */
-async function countForPace(queryId: string, signalId: string, now: Date): Promise<void> {
-  const signals = await repositories.signal.findByIds([signalId]);
-
-  if (!signals.some(isUnderEmployeePost)) {
-    await repositories.signalQuery.recordLead(queryId, now);
+async function countOrUndo(count: Promise<void>, undo: () => Promise<void>): Promise<void> {
+  try {
+    await count;
+  } catch (err) {
+    await undo();
+    throw err;
   }
 }
 
+/**
+ * Counts a lead once for the customer, and once for the pace of the search that found it: a search
+ * is read more often while its own feed brings leads, not for those of a competitor's employees.
+ */
 export async function countLead(
   { campaignId, leadId, signalId }: FoundLead,
   now: Date,
@@ -24,19 +27,22 @@ export async function countLead(
     return;
   }
 
-  const { productQuery, signalGrade } = repositories;
+  const { productQuery, signalGrade, signalQuery } = repositories;
   const found = { campaignId, leadId, signalId };
   const queryId = await signalGrade.markCounted(found, now);
 
-  if (queryId === null) {
-    return;
+  if (queryId !== null) {
+    await countOrUndo(
+      productQuery.recordGrades({ campaignId, graded: 0, leads: 1, now, queryId }),
+      async () => signalGrade.unmarkCounted(found),
+    );
   }
 
-  try {
-    await countForPace(queryId, signalId, now);
-    await productQuery.recordGrades({ campaignId, graded: 0, leads: 1, now, queryId });
-  } catch (err) {
-    await signalGrade.unmarkCounted(found);
-    throw err;
+  const pacedQueryId = await signalGrade.markPaced(found, now);
+
+  if (pacedQueryId !== null) {
+    await countOrUndo(signalQuery.recordLead(pacedQueryId, now), async () =>
+      signalGrade.unmarkPaced(found),
+    );
   }
 }

@@ -7,6 +7,7 @@ import type { Lead } from "./lead.repository.js";
 import { liveSubscriberSql } from "./live-subscriber.js";
 import { type CampaignIds, campaignOfGradeSql, ofCampaign } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
+import { EMPLOYEE_SIGNAL_ENDING, type PeopleLimit } from "./signal.repository.js";
 
 export type SignalGradeWithSignal = Prisma.SignalGradeGetPayload<{ include: { signal: true } }>;
 
@@ -41,6 +42,8 @@ interface ListFilteredInput {
 interface CreatePendingInput {
   campaignId?: string;
   now: Date;
+  /** How many people from posts by a competitor's employees each campaign may have graded. */
+  peopleLimit: PeopleLimit;
   postedAfter: Date;
   previewEndsAfter: Date;
   queryId: string;
@@ -83,6 +86,8 @@ const pendingGrade = {
   signalId: true,
 } satisfies Prisma.SignalGradeSelect;
 
+const isUnderEmployeePostSql = Prisma.sql`s."externalId" LIKE ${`%${EMPLOYEE_SIGNAL_ENDING}`}`;
+
 const GradeCountsSchema = z.object({
   found: z.number(),
   graded: z.number(),
@@ -103,7 +108,12 @@ export interface SignalGradeDelegate {
   }): Promise<{ count: number }>;
 }
 
+export interface EmployeeGradeBatchDelegate {
+  deleteMany(args: { where: Prisma.EmployeeGradeBatchWhereInput }): Promise<{ count: number }>;
+}
+
 export interface SignalGradeRepositoryParams {
+  employeeGradeBatch: EmployeeGradeBatchDelegate;
   signalGrade: SignalGradeDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
@@ -141,33 +151,110 @@ export class SignalGradeRepository {
   public constructor(private readonly prisma: SignalGradeRepositoryParams) {}
 
   public async createPending(
-    { campaignId, now, postedAfter, previewEndsAfter, queryId, signalIds }: CreatePendingInput,
+    {
+      campaignId,
+      now,
+      peopleLimit,
+      postedAfter,
+      previewEndsAfter,
+      queryId,
+      signalIds,
+    }: CreatePendingInput,
     tx: SignalGradeRepositoryParams = this.prisma,
   ): Promise<number> {
     const ofSubscriber =
       campaignId === undefined ? Prisma.empty : Prisma.sql`AND pq."campaignId" = ${campaignId}`;
-    const insertPending = async (ofSignals: Prisma.Sql): Promise<number> =>
+    const ofSignals =
+      signalIds === undefined
+        ? Prisma.empty
+        : Prisma.sql`AND s."id" IN (SELECT "value" FROM json_each(${JSON.stringify(signalIds)}))`;
+    const pendingSql = Prisma.sql`
+      FROM "query_signal" qs
+      JOIN "signal" s ON s."id" = qs."signalId"
+      JOIN "product_query" pq ON pq."queryId" = qs."queryId"
+      WHERE qs."queryId" = ${queryId}
+        AND s."postedAt" >= ${postedAfter}
+        AND ${liveSubscriberSql(previewEndsAfter)}
+        AND NOT EXISTS (
+          SELECT 1 FROM "signal_grade" g
+          WHERE g."campaignId" = pq."campaignId" AND g."signalId" = s."id"
+        )
+        ${ofSubscriber} ${ofSignals}
+    `;
+    const [created, ofEmployees] = await Promise.all([
       tx.$executeRaw(Prisma.sql`
         INSERT INTO "signal_grade" (
           "id", "organizationId", "productId", "campaignId", "signalId", "queryId", "createdAt"
         )
         SELECT lower(hex(randomblob(16))), pq."organizationId", pq."productId", pq."campaignId",
           s."id", qs."queryId", ${now}
-        FROM "query_signal" qs
-        JOIN "signal" s ON s."id" = qs."signalId"
-        JOIN "product_query" pq ON pq."queryId" = qs."queryId"
-        WHERE qs."queryId" = ${queryId}
-          AND s."postedAt" >= ${postedAfter}
-          AND ${liveSubscriberSql(previewEndsAfter)}
-          ${ofSubscriber} ${ofSignals}
+        ${pendingSql} AND NOT ${isUnderEmployeePostSql}
         ON CONFLICT ("campaignId", "signalId") DO NOTHING
-      `);
+      `),
+      this.createPendingOfEmployees(pendingSql, { now, peopleLimit, queryId }, tx),
+    ]);
 
-    return signalIds === undefined
-      ? insertPending(Prisma.empty)
-      : countChunked(signalIds, async (chunk) =>
-          insertPending(Prisma.sql`AND s."id" IN (${Prisma.join(chunk)})`),
-        );
+    return created + ofEmployees;
+  }
+
+  /**
+   * Books the places first, in one statement, and then grades the newest people in them. The people
+   * and their grades are deleted after 30 days, while the places they took still count.
+   */
+  private async createPendingOfEmployees(
+    pendingSql: Prisma.Sql,
+    {
+      now,
+      peopleLimit: { max, since },
+      queryId,
+    }: Pick<CreatePendingInput, "now" | "peopleLimit" | "queryId">,
+    tx: SignalGradeRepositoryParams,
+  ): Promise<number> {
+    const booking = `${crypto.randomUUID()}:`;
+    const booked = await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "employee_grade_batch" ("id", "campaignId", "queryId", "size", "createdAt")
+      SELECT ${booking} || w."campaignId", w."campaignId", ${queryId},
+        min(w."size", ${max} - w."taken"), ${now}
+      FROM (
+        SELECT pq."campaignId", count(*) AS "size", (
+          SELECT coalesce(sum(b."size"), 0) FROM "employee_grade_batch" b
+          WHERE b."campaignId" = pq."campaignId" AND b."queryId" = ${queryId}
+            AND b."createdAt" > ${since}
+        ) AS "taken"
+        ${pendingSql} AND ${isUnderEmployeePostSql}
+        GROUP BY pq."campaignId"
+      ) w
+      WHERE w."taken" < ${max}
+    `);
+
+    if (booked === 0) {
+      return 0;
+    }
+
+    return tx.$executeRaw(Prisma.sql`
+      INSERT INTO "signal_grade" (
+        "id", "organizationId", "productId", "campaignId", "signalId", "queryId", "createdAt"
+      )
+      SELECT lower(hex(randomblob(16))), w."organizationId", w."productId", w."campaignId",
+        w."signalId", ${queryId}, ${now}
+      FROM (
+        SELECT pq."organizationId", pq."productId", pq."campaignId", s."id" AS "signalId",
+          row_number() OVER (
+            PARTITION BY pq."campaignId" ORDER BY s."createdAt" DESC, s."id"
+          ) AS "place"
+        ${pendingSql} AND ${isUnderEmployeePostSql}
+      ) w
+      JOIN "employee_grade_batch" b ON b."id" = ${booking} || w."campaignId"
+      WHERE w."place" <= b."size"
+      ON CONFLICT ("campaignId", "signalId") DO NOTHING
+    `);
+  }
+
+  public async deleteEmployeeBatches(
+    createdBefore: Date,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.employeeGradeBatch.deleteMany({ where: { createdAt: { lt: createdBefore } } });
   }
 
   public async listUnqueued(
@@ -337,24 +424,13 @@ export class SignalGradeRepository {
     await updateByIds(ids, { leadId: null }, { leadId }, tx);
   }
 
+  /** The search of the first post that counts a lead of a campaign for the customer. */
   public async markCounted(
-    { campaignId, leadId, signalId }: FoundLeadInput,
+    found: FoundLeadInput,
     now: Date,
     tx: SignalGradeRepositoryParams = this.prisma,
   ): Promise<string | null> {
-    const marked = await tx.$queryRaw(Prisma.sql`
-      UPDATE "signal_grade" SET "countedAt" = ${now}
-      WHERE "leadId" = ${leadId} AND "signalId" = ${signalId} AND "queryId" IS NOT NULL
-        AND coalesce("campaignId", "productId") = ${campaignId}
-        AND NOT EXISTS (
-          SELECT 1 FROM "signal_grade" g
-          WHERE g."leadId" = ${leadId} AND ${campaignOfGradeSql} = ${campaignId}
-            AND g."countedAt" IS NOT NULL
-        )
-      RETURNING "queryId" AS "id"
-    `);
-
-    return parseRawRows("markCounted", IdRowSchema, marked)[0]?.id ?? null;
+    return this.markFirst(Prisma.sql`"countedAt"`, found, now, tx);
   }
 
   public async unmarkCounted(
@@ -365,6 +441,54 @@ export class SignalGradeRepository {
       where: { ...ofCampaign(campaignId), leadId, signalId },
       data: { countedAt: null },
     });
+  }
+
+  /**
+   * The search of the first post that counts a lead of a campaign for the pace. Posts by employees
+   * are not read at that pace, so whoever was found under one may still be the first of a page.
+   */
+  public async markPaced(
+    found: FoundLeadInput,
+    now: Date,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<string | null> {
+    const isOfPageSql = Prisma.sql`AND NOT EXISTS (
+      SELECT 1 FROM "signal" s WHERE s."id" = ${found.signalId} AND ${isUnderEmployeePostSql}
+    )`;
+
+    return this.markFirst(Prisma.sql`"pacedAt"`, found, now, tx, isOfPageSql);
+  }
+
+  public async unmarkPaced(
+    { campaignId, leadId, signalId }: FoundLeadInput,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalGrade.updateMany({
+      where: { ...ofCampaign(campaignId), leadId, signalId },
+      data: { pacedAt: null },
+    });
+  }
+
+  private async markFirst(
+    markSql: Prisma.Sql,
+    { campaignId, leadId, signalId }: FoundLeadInput,
+    now: Date,
+    tx: SignalGradeRepositoryParams,
+    onlyIfSql: Prisma.Sql = Prisma.empty,
+  ): Promise<string | null> {
+    const marked = await tx.$queryRaw(Prisma.sql`
+      UPDATE "signal_grade" SET ${markSql} = ${now}
+      WHERE "leadId" = ${leadId} AND "signalId" = ${signalId} AND "queryId" IS NOT NULL
+        AND coalesce("campaignId", "productId") = ${campaignId}
+        AND NOT EXISTS (
+          SELECT 1 FROM "signal_grade" g
+          WHERE g."leadId" = ${leadId} AND ${campaignOfGradeSql} = ${campaignId}
+            AND g.${markSql} IS NOT NULL
+        ) ${onlyIfSql}
+      RETURNING "queryId" AS "id"
+    `);
+
+    return parseRawRows("markFirst", IdRowSchema, marked)[0]?.id ?? null;
   }
 
   public async listByLeadIds(

@@ -1,7 +1,6 @@
-import { type CampaignProduct, type PeopleLimit, repositories } from "@huglead/db";
+import { type PeopleLimit, repositories } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { authorProfileUrlOf } from "../person.js";
-import { competitorKey } from "../profile/searches.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import { countsOf, POST_MIN_AGE_MS, turnsOf } from "./due-posts.js";
 import { type ActiveEmployee, memberUrlOf } from "./employee-ranking.js";
@@ -26,6 +25,12 @@ export interface EmployeesReading {
   asOf: Date;
   query: CompetitorQuery;
   runId: string;
+}
+
+/** The people whose posts are read, and what LinkedIn or else the web calls their employer. */
+export interface CompetitorStaff {
+  employer: string;
+  people: ActiveEmployee[];
 }
 
 interface PeopleRoom {
@@ -80,20 +85,6 @@ async function roomAt({ asOf, query }: EmployeesReading): Promise<PeopleRoom> {
   const [inMonth, inRead] = await Promise.all([leftOf(month), leftOf(read)]);
 
   return inMonth < inRead ? { left: inMonth, limit: "month" } : { left: inRead, limit: "read" };
-}
-
-function competitorName(
-  followers: readonly CampaignProduct[],
-  { domain, linkedinUrl }: CompetitorQuery["spec"],
-): string {
-  const followed = followers
-    .flatMap(({ competitors }) => competitors)
-    .find(
-      (competitor) =>
-        competitorKey(competitor) === domain || competitor.linkedinUrl === linkedinUrl,
-    );
-
-  return followed?.name ?? domain;
 }
 
 function withDuePosts(person: ActiveEmployee, { asOf, query }: EmployeesReading): PostsOfOne {
@@ -207,7 +198,7 @@ function logRead(
 
 /** Turns the people who engaged with the employees' due posts into signals, within every limit. */
 export async function readEmployeeEngagers(
-  people: readonly ActiveEmployee[],
+  { employer, people }: CompetitorStaff,
   reading: EmployeesReading,
 ): Promise<Pick<PollResult, "peopleLimits" | "signals">> {
   const { asOf, query, runId } = reading;
@@ -219,16 +210,15 @@ export async function readEmployeeEngagers(
     room.left > 0 ? due.slice(0, postLimits.askedAbout) : [],
   );
   const followers = await repositories.campaign.listPayingFollowers(queryId, postLimits.products);
-  const competitor = competitorName(followers, spec);
   const onTopic = await onTopicPosts(asked, {
-    competitor: { domain: spec.domain, name: competitor },
+    competitor: { domain: spec.domain, name: employer },
     products: followers,
     queryId,
   });
   const signals = await readTurns(
     inTurns(posts, onTopic),
     {
-      competitor,
+      competitor: employer,
       lists: listReads(run, "competitor_employee_engagers"),
       reader: tregEngagerReader(employeesTreg(run)),
       staff: new Set(people.flatMap(addressesOf)),

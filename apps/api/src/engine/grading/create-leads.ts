@@ -10,6 +10,7 @@ import { engineConstants } from "../constants.js";
 import { enqueueAll } from "../enqueue.js";
 import { accountLeadLimit } from "../lead-limit.js";
 import { authorProfileUrlOf, personKey, removedAuthorsOf, removePerson } from "../person.js";
+import { isUnderEmployeePost } from "../sources/engagement.js";
 import { inTurnOf, leadsByPost, postKeyOf } from "./copied-posts.js";
 import { countLead } from "./count-lead.js";
 import { knownPersonKey } from "./known-lead.js";
@@ -133,6 +134,14 @@ async function takeHiddenMeanwhile(
   return (await repositories.lead.moveToCampaign(leadId, place)) ? [best] : [];
 }
 
+/** The post that counts each lead, and the first of a page: posts by employees don't set the pace. */
+function postsToCount(graded: readonly GradedLead[]): GradedLead[] {
+  const here = graded.filter(({ countsHere }) => countsHere);
+  const ofPage = here.find(({ grade }) => !isUnderEmployeePost(grade.signal));
+
+  return [...new Set([...here.slice(0, 1), ...(ofPage === undefined ? [] : [ofPage])])];
+}
+
 async function makeLeads(
   wanted: readonly ScoredGradeWithSignal[],
   signals: ReadonlyArray<ScoredGradeWithSignal["signal"]>,
@@ -163,13 +172,16 @@ async function makeLeads(
   );
   await enqueueAll(taken.flat().map(({ leadId }) => ({ type: "lead.enrich", leadId })));
 
-  const found = [...byLead.values()].flatMap(
-    (graded) => graded.find(({ countsHere }) => countsHere) ?? [],
-  );
+  const found = [...Array.from(byLead.values(), postsToCount), ...taken];
   await Promise.all(
-    [...found, ...taken.flat()].map(({ grade: { signalId }, leadId }) =>
-      countLead({ campaignId: input.campaignId, leadId, signalId }, input.now),
-    ),
+    found.map(async (posts) => {
+      for (const {
+        grade: { signalId },
+        leadId,
+      } of posts) {
+        await countLead({ campaignId: input.campaignId, leadId, signalId }, input.now);
+      }
+    }),
   );
 }
 

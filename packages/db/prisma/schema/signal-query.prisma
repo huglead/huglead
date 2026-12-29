@@ -22,11 +22,12 @@ model SignalQuery {
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
-  employees CompetitorEmployee[]
-  grades    SignalGrade[]
-  products  ProductQuery[]
-  signals   QuerySignal[]
-  usage     ProviderUsage[]
+  employees      CompetitorEmployee[]
+  employeeGrades EmployeeGradeBatch[]
+  grades         SignalGrade[]
+  products       ProductQuery[]
+  signals        QuerySignal[]
+  usage          ProviderUsage[]
 
   @@index([status, nextRunAt])
   @@map("signal_query")

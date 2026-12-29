@@ -11,7 +11,7 @@ export type SignalCreate = Omit<
   "createdAt" | "grades" | "id" | "queries" | "source" | "topLeads"
 >;
 
-/** How many people from posts by a competitor's employees one search may take since a moment. */
+/** How many people from posts by a competitor's employees may be taken since a moment. */
 export interface PeopleLimit {
   max: number;
   since: Date;

@@ -36,6 +36,15 @@ export function oldestPostedAt(now: Date): Date {
   return new Date(now.getTime() - engineConstants.signalMaxAgeMs);
 }
 
+function peopleLimitAt(now: Date): PeopleLimit {
+  const { budgetWindowMs, competitorEmployees } = engineConstants;
+
+  return {
+    max: competitorEmployees.people.maxPerMonth,
+    since: new Date(now.getTime() - budgetWindowMs),
+  };
+}
+
 function webUrlOrNull(value: string | null): string | null {
   return value === null ? null : (parseWebUrl(value)?.href ?? null);
 }
@@ -153,6 +162,7 @@ export async function storeSignals(
   await repositories.signal.linkToQuery(query.id, ids, now, limits);
   await repositories.signalGrade.createPending({
     now,
+    peopleLimit: peopleLimitAt(now),
     postedAfter,
     previewEndsAfter: searchingPreviewEndsAfter(new Date()),
     queryId: query.id,
@@ -171,6 +181,7 @@ export async function gradeStoredSignals({
   await repositories.signalGrade.createPending({
     campaignId,
     now,
+    peopleLimit: peopleLimitAt(now),
     postedAfter: oldestPostedAt(now),
     previewEndsAfter: searchingPreviewEndsAfter(new Date()),
     queryId,
