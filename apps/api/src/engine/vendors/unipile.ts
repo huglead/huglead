@@ -12,6 +12,7 @@ const TIMEOUT_MS = time.TEN_SECONDS;
 const LINK_LIFETIME_MS = time.TEN_MINUTES;
 const ACCOUNT_GONE = "api/resource_not_found";
 const GONE_AT_PROVIDER = "provider/resource_not_found";
+const PARAMETER_REFUSED = /^(?:api|provider)\/invalid_parameters$/;
 const CONVERSATIONS_PER_PAGE = 1000;
 
 const PROVIDERS = {
@@ -133,6 +134,14 @@ export function isGoneAtProvider(err: unknown): boolean {
     err instanceof UnipileError &&
     err.status === httpStatus.NOT_FOUND &&
     err.type === GONE_AT_PROVIDER
+  );
+}
+
+export function isParameterRefused(err: unknown): boolean {
+  return (
+    err instanceof UnipileError &&
+    err.status === httpStatus.BAD_REQUEST &&
+    PARAMETER_REFUSED.test(err.type ?? "")
   );
 }
 

@@ -1,6 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { linkedinPostId, mayPostComment } from "../../src/utils/linkedin-post.util.js";
+import {
+  isSameLinkedinPost,
+  linkedinPostId,
+  mayPostComment,
+} from "../../src/utils/linkedin-post.util.js";
 
 const POST =
   "https://www.linkedin.com/posts/robin-example_studio-activity-7312345678901234567-AbCd";
@@ -67,6 +71,19 @@ describe("the number of a LinkedIn post", () => {
         expect(linkedinPostId(address)).toBeNull();
       }),
     );
+  });
+});
+
+describe("two addresses of LinkedIn posts", () => {
+  it.each([
+    ["one post in both forms", POST, `${URN}/`, true],
+    ["one post with other words", POST, POST.replace("studio", "office"), true],
+    ["two posts", POST, URN.replace("7312", "7313"), false],
+    ["two kinds of number", POST, URN.replace("activity", "ugcPost"), false],
+    ["no posts", "https://x.com/robin/status/73", "https://x.com/robin/status/73", false],
+  ])("lead to the same one for %s", (_what, left, right, expected) => {
+    expect(isSameLinkedinPost(left, right)).toBe(expected);
+    expect(isSameLinkedinPost(right, left)).toBe(expected);
   });
 });
 

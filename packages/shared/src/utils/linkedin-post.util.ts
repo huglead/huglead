@@ -25,6 +25,11 @@ export function linkedinPostId(address: string): string | null {
   return type === undefined || id === undefined ? null : `${type}:${id}`;
 }
 
+export function isSameLinkedinPost(left: string, right: string): boolean {
+  const id = linkedinPostId(left);
+  return id !== null && id === linkedinPostId(right);
+}
+
 export function mayPostComment(address: string, text: string): boolean {
   return linkedinPostId(address) !== null && !MENTION.test(text);
 }

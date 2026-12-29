@@ -57,6 +57,16 @@ const ConversationsQuerySchema = z.strictObject({
   status: z.enum(["failed", "success"]).optional(),
 });
 
+const PageQuerySchema = z.object({
+  cursor: z.coerce.number().int().default(0),
+  limit: z.coerce.number().int().min(1).default(DEFAULT_PAGE),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const offsetHandling = ["honoured", "ignored", "refused"] as const;
+
+export type OffsetHandling = (typeof offsetHandling)[number];
+
 const EventBodySchema = z.object({ id: z.string(), type: z.string() });
 
 export interface UnipileEvent {
@@ -89,7 +99,7 @@ interface FakeUnipileOptions {
   webhookUrl: string;
 }
 
-type Person = Partial<Pick<FakeAccount, "name" | "user_id">>;
+export type Person = Partial<Pick<FakeAccount, "name" | "user_id">>;
 
 export function signUnipileEvent(body: string, secret: string, timestamp = "1798459200"): string {
   const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
@@ -110,6 +120,10 @@ export class FakeUnipile {
   public readonly mailboxes: FakeMailboxes;
 
   public readonly missed = new Map<string, MissedEvent>();
+
+  public offsets: OffsetHandling = "honoured";
+
+  public countsLists = false;
 
   public readonly posts: FakePosts;
 
@@ -152,6 +166,7 @@ export class FakeUnipile {
     this.app.post("/v2/webhooks/events/:eventId/replay", (c) => this.replay(c));
     const parts = {
       accountIn: (c: Context) => this.accountIn(c),
+      page: (c: Context, items: readonly object[], object: string) => this.page(c, items, object),
       refuse: (c: Context, failure: UnipileFailure) => this.refuse(c, failure),
     };
     this.linkedin = new FakeLinkedin(this.app, parts);
@@ -217,6 +232,21 @@ export class FakeUnipile {
       accountId,
       { timestamp: new Date().toISOString() },
     );
+  }
+
+  public accountOf(accountId: string): FakeAccount {
+    const account = this.accounts.get(accountId);
+
+    if (account === undefined) {
+      throw new Error(`The fake Unipile has no account ${accountId}`);
+    }
+
+    return account;
+  }
+
+  public moveTo(accountId: string, before: string): void {
+    this.linkedin.moveTo(accountId, before);
+    this.mailboxes.moveTo(accountId, before);
   }
 
   public answer(sent: FakeEmail, change: Partial<ArrivedEmail> = {}): UnipileEvent {
@@ -305,16 +335,6 @@ export class FakeUnipile {
     return { body, signature: signUnipileEvent(body, this.options.webhookSecret) };
   }
 
-  private accountOf(accountId: string): FakeAccount {
-    const account = this.accounts.get(accountId);
-
-    if (account === undefined) {
-      throw new Error(`The fake Unipile has no account ${accountId}`);
-    }
-
-    return account;
-  }
-
   private accountIn(c: Context): FakeAccount | Response {
     const account = this.accounts.get(c.req.param("accountId") ?? "");
 
@@ -358,6 +378,24 @@ export class FakeUnipile {
 
   private refuse(c: Context, { detail = "", status, type }: UnipileFailure): Response {
     return c.json({ object: "Error", type, status, title: type, detail, req_id: "req_1" }, status);
+  }
+
+  private page(c: Context, items: readonly object[], object: string): Response {
+    const { cursor, limit, offset } = PageQuerySchema.parse(c.req.query());
+
+    if (offset > 0 && this.offsets === "refused") {
+      return this.refuse(c, { status: httpStatus.BAD_REQUEST, type: "api/invalid_parameters" });
+    }
+
+    const start = this.offsets === "honoured" ? cursor + offset : cursor;
+    const next = start + limit;
+
+    return c.json({
+      object,
+      data: items.slice(start, next),
+      ...(next < items.length && { next_cursor: String(next) }),
+      ...(this.countsLists && { total_count: items.length }),
+    });
   }
 
   private async createLink(c: Context): Promise<Response> {

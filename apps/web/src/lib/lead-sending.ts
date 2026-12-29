@@ -8,7 +8,12 @@ import type {
   SendingAccountKind,
   SendingDto,
 } from "@huglead/shared/dtos";
-import { linkedinMember, linkedinPostId, mayPostComment } from "@huglead/shared/utils";
+import {
+  isSameLinkedinPost,
+  linkedinMember,
+  linkedinPostId,
+  mayPostComment,
+} from "@huglead/shared/utils";
 import type {
   PostLeadCommentBody,
   RequestLeadConnectionBody,
@@ -122,6 +127,19 @@ function isPostClosed(
   return (
     (first?.failure === "comments_closed" || first?.failure === "post_gone") &&
     first.sendTo === sendTo
+  );
+}
+
+function mayGoElsewhere(
+  { canCheck, sendTo: lastTo, state }: LeadConversationMessageDto,
+  { channel, sendTo }: LeadMessageDto,
+): boolean {
+  return (
+    channel === "reply" &&
+    state === "unchecked" &&
+    canCheck &&
+    sendTo !== null &&
+    !isSameLinkedinPost(lastTo, sendTo)
   );
 }
 
@@ -290,7 +308,10 @@ export function leadSendingView(
   const failure = failureOf(first, message);
   const failed = failure === null ? null : sendingFailures[channel][failure];
 
-  if (first?.state === "not_found" || first?.state === "unchecked") {
+  if (
+    (first?.state === "not_found" || first?.state === "unchecked") &&
+    !mayGoElsewhere(first, message)
+  ) {
     if (!first.canCheck) {
       return { ...byHand, line: lines.unclear, openAt: pressed.openAt ?? sendTo };
     }

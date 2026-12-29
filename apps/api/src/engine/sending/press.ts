@@ -4,6 +4,7 @@ import {
   LeadMessageFailure,
   LeadMessageKind,
   LeadMessageState,
+  type LostPress,
   MessageChannel,
   type OutgoingMessage,
   type ProviderIds,
@@ -23,9 +24,9 @@ import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
 import { isAccountGone } from "../vendors/unipile.js";
-import { enqueueLooks } from "./look-up.js";
-import { pressesBefore } from "./lost-presses.js";
-import { failureOf } from "./refusal.js";
+import { enqueueLooks, isLostOneThere } from "./look-up.js";
+import { isToSamePlace, pressesBefore } from "./lost-presses.js";
+import { failureOf, NotSentError } from "./refusal.js";
 import { senderOf } from "./senders.js";
 import { settleSent } from "./settle-sent.js";
 
@@ -124,10 +125,23 @@ function completeInBackground(
   runInBackground(saveKnown(), { leadMessageId: message.id, phase: "lead_message_facts" });
 }
 
+async function isThereAlready(
+  message: OutgoingMessage,
+  account: AccountAtUnipile,
+  lostPresses: readonly LostPress[],
+): Promise<boolean> {
+  try {
+    return await isLostOneThere(message, account, lostPresses);
+  } catch (err) {
+    throw new NotSentError(LeadMessageFailure.unavailable, err);
+  }
+}
+
 async function sendOnce(
   message: OutgoingMessage,
   account: AccountAtUnipile,
   repliesTo: ProviderIds | null,
+  lostPresses: readonly LostPress[] = [],
 ): Promise<void> {
   const { leadMessage } = repositories;
   let places: ClaimedPlaces | null;
@@ -146,10 +160,12 @@ async function sendOnce(
   }
 
   const startedAt = new Date();
-  let facts: SentFacts;
+  let facts: SentFacts | null;
 
   try {
-    facts = await senderOf(message).send(account, message, repliesTo);
+    facts = await senderOf(message).send(account, message, repliesTo, async () =>
+      isThereAlready(message, account, lostPresses),
+    );
   } catch (err) {
     const failure = failureOf(err);
 
@@ -167,6 +183,13 @@ async function sendOnce(
     return;
   }
 
+  if (facts === null) {
+    await reportFailure("lead_message_found", async () => releasePlaces(places), {
+      leadMessageId: message.id,
+    });
+    return;
+  }
+
   await settleSent(message, facts);
   completeInBackground(message, account, facts);
 }
@@ -177,17 +200,20 @@ export async function pressFirst({
   previous,
   userId,
 }: FirstPress): Promise<void> {
+  const before = pressesBefore(previous, message);
   const isClaimed = await repositories.leadMessage.claimFirst({
     ...message,
-    ...pressesBefore(previous, message),
+    ...before,
     after: previous,
+    isElsewhere: previous !== null && !isToSamePlace(previous, message.sendTo),
     occurredAt: new Date(),
+    providerUserId: account.providerUserId,
     sendingAccountId: account.id,
     userId,
   });
 
   if (isClaimed) {
-    await sendOnce(message, account, null);
+    await sendOnce(message, account, null, before.lostPresses);
   }
 }
 
@@ -205,6 +231,7 @@ export async function pressAnswer({
     ...message,
     after,
     occurredAt,
+    providerUserId: account.providerUserId,
     sendingAccountId: account.id,
     sentBefore,
     threadId: message.channel === MessageChannel.direct ? repliesTo.threadId : null,

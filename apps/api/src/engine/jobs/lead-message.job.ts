@@ -11,7 +11,7 @@ import type { EngineMessageOf } from "../messages.js";
 import { type Outcome, recordOutcome } from "../outcomes.js";
 import { reportFailure } from "../report-failure.js";
 import { momentAfter } from "../sending/conversation.js";
-import { lookFor, settleByLooking } from "../sending/look-up.js";
+import { accountOf, lookFor, settleByLooking } from "../sending/look-up.js";
 import { bareMessageId, isSameAddress } from "../sending/mail-identity.js";
 import { recordSent, settleSent, takeBackSent } from "../sending/settle-sent.js";
 import { isFolderOfOwnMail } from "../vendors/unipile-email.js";
@@ -43,9 +43,13 @@ export async function lookForMessageJob({
     message?.state === LeadMessageState.sending ||
     message?.state === LeadMessageState.unconfirmed
   ) {
+    const { organizationId } = message;
+    const connected = await repositories.sendingAccount.listConnected({ organizationId });
+    const account = accountOf(message, connected);
+
     await (isLast
-      ? settleByLooking(message)
-      : reportFailure("lead_message_look", async () => void (await lookFor(message)), {
+      ? settleByLooking(message, account)
+      : reportFailure("lead_message_look", async () => void (await lookFor(message, account)), {
           leadMessageId: message.id,
         }));
   }
