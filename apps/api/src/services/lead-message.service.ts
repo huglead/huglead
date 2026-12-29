@@ -43,6 +43,7 @@ import {
   settleBeforeElsewhere,
   settleByLooking,
 } from "../engine/sending/look-up.js";
+import { isToSamePlace } from "../engine/sending/lost-presses.js";
 import { isSameAddress } from "../engine/sending/mail-identity.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
@@ -266,6 +267,24 @@ async function lastToPressAfter(
   return (await mayPressAgain(previous, account)) ? previous : undefined;
 }
 
+async function lastRequestBefore(
+  previous: LeadMessage | null,
+  sendTo: string,
+  account: AccountAtUnipile,
+): Promise<LeadMessage | null | undefined> {
+  if (previous === null || isToSamePlace(previous, sendTo)) {
+    return (await mayPressAgain(previous, account)) ? previous : undefined;
+  }
+
+  const state = currentStateOf(previous, new Date());
+
+  if (state === LeadMessageState.unchecked) {
+    await repositories.leadMessage.markUnsure(previous, state);
+  }
+
+  return { ...previous, state };
+}
+
 function answerOf(
   answered: LeadMessage,
   conversation: readonly LeadMessage[],
@@ -363,12 +382,14 @@ export class LeadMessageService {
         throw new HTTPException(httpStatus.CONFLICT, { message: errors.MESSAGE_CHANGED });
       }
 
-      if (await mayPressAgain(previous, account)) {
+      const last = await lastRequestBefore(previous, address, account);
+
+      if (last !== undefined) {
         await pressFirst({
           account,
           message: {
             ...place,
-            id: previous?.id ?? crypto.randomUUID(),
+            id: last?.id ?? crypto.randomUUID(),
             leadId,
             organizationId,
             pressId: crypto.randomUUID(),
@@ -376,7 +397,7 @@ export class LeadMessageService {
             subject: null,
             text: "",
           },
-          previous,
+          previous: last,
           userId,
         });
       }
@@ -454,12 +475,16 @@ export class LeadMessageService {
     const account = await runningAccountOf(viewer, answered);
     const message = answerOf(answered, conversation, body.text);
     const { last, same } = triesBefore(conversation, message);
+    const isHeldUp = conversation.some(
+      (other) => isOurAnswer(other) && HOLDS_NEXT_UP.has(other.state),
+    );
 
     if (
+      !isHeldUp &&
       account !== null &&
       account.id === answered.sendingAccountId &&
-      (await mayPressAgain(last, account)) &&
-      (same === last || (await mayPressAgain(same, account)))
+      (same === last || (await mayPressAgain(same, account))) &&
+      (await mayPressAgain(last, account))
     ) {
       await pressAnswer({
         account,

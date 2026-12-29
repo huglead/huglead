@@ -10,15 +10,16 @@ import {
 } from "@huglead/db";
 import { limits, time } from "@huglead/shared/constants";
 import { linkedinMember } from "@huglead/shared/utils";
-import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
+import { claimPlaces, type PlaceLimit, releasePlaces } from "../../lib/claim-places.js";
 import { leadChannels } from "../drafting/channels.js";
 import { shownAddressOf } from "../lead-links.js";
 import { type LinkedinPerson, readPerson } from "../vendors/unipile-linkedin-people.js";
 import type { SendingFrom } from "./message-sender.js";
 
 const KEPT_MS = time.ONE_DAY;
-const KEPT_WHILE_ASKED_MS = time.TWO_MINUTES;
+const KEPT_WHILE_ASKED_MS = time.FIFTEEN_SECONDS;
 const KEPT_WHILE_REQUESTED_MS = 6 * time.ONE_HOUR;
+const MAX_READS_WHILE_ASKED_PER_DAY = 5;
 
 const NEVER_SENT: ReadonlySet<LeadMessageState> = new Set([
   LeadMessageState.failed,
@@ -126,6 +127,27 @@ export async function readConnection(
   return readAndSave(account, read);
 }
 
+function readLimits(
+  { id, providerUserId }: AccountAtUnipile,
+  { leadId }: LeadProfile,
+  isWaiting: boolean,
+): PlaceLimit[] {
+  const owner = providerUserId ?? id;
+  const lifetimeMs = time.ONE_DAY;
+  const ofAccount = {
+    count: limits.MAX_LINKEDIN_PROFILES_PER_DAY,
+    key: `sending:profile:${owner}`,
+    lifetimeMs,
+  };
+  const ofLead = {
+    count: MAX_READS_WHILE_ASKED_PER_DAY,
+    key: `sending:profile-asked:${owner}:${leadId}`,
+    lifetimeMs,
+  };
+
+  return isWaiting ? [ofLead, ofAccount] : [ofAccount];
+}
+
 export async function readConnectionWhenDue(
   account: AccountAtUnipile,
   profile: LeadProfile,
@@ -138,18 +160,14 @@ export async function readConnectionWhenDue(
     return;
   }
 
-  const places = await claimPlaces(
-    [
-      {
-        count: limits.MAX_LINKEDIN_PROFILES_PER_DAY,
-        key: `sending:profile:${account.providerUserId ?? account.id}`,
-        lifetimeMs: time.ONE_DAY,
-      },
-    ],
-    { id: read.id },
-  );
+  const isWaiting = before?.relation === LeadRelation.asked && before.address === read.address;
+  const places = await claimPlaces(readLimits(account, profile, isWaiting), { id: read.id });
 
   if (places === null) {
+    if (isWaiting) {
+      await leadConnection.saveFound(before, { ...before, relation: null });
+    }
+
     return;
   }
 

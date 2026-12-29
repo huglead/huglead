@@ -16,7 +16,7 @@ export type ConnectionRead = Pick<
 >;
 
 export type FoundConnection = Pick<LeadConnection, "acceptedAt" | "personId"> & {
-  relation: LeadRelation;
+  relation: LeadRelation | null;
 };
 
 type LeadAtAccount = Pick<LeadConnection, "leadId" | "sendingAccountId">;

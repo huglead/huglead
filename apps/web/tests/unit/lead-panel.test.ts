@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadPanel } from "../../src/components/leads/LeadPanel";
+import { SessionViewerContext } from "../../src/hooks/useSessionUser";
 import { NO_NEIGHBOURS, type LeadNeighbours } from "../../src/lib/lead-neighbours";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
@@ -145,7 +146,11 @@ async function openPanel(): Promise<void> {
       { client: new QueryClient() },
       createElement(ApiClientProvider, {
         children: createElement(ActiveOrganizationProvider, {
-          children: createElement(Panel),
+          children: createElement(
+            SessionViewerContext,
+            { value: { signOut: vi.fn(), user: null } },
+            createElement(Panel),
+          ),
           organization: ORGANIZATION,
         }),
         fetch: answerCall,

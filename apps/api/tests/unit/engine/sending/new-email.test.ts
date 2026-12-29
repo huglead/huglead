@@ -9,14 +9,14 @@ const LEAD = "tobin@example.com";
 const OLIVE = "olive@orbit.example";
 const NOOR = "noor@example.com";
 const OURS: AnswerableMessage = {
-  channel: "email",
+  accountName: "ada@example.com",
+  accountUserId: null,
   id: "m_1",
   kind: "first",
   leadId: "l_1",
   messageId: "<1@mail.example>",
   occurredAt: new Date("2026-12-28T12:00:00.000Z"),
   sendTo: LEAD,
-  sendingAccount: { name: "ada@example.com", providerUserId: null },
   sentFrom: null,
   subject: "Hello",
   threadId: "thread_1",
@@ -146,17 +146,13 @@ describe("receivedJobOf", () => {
 
   it.each<[string, AnswerableMessage, string | null]>([
     ["the account's name", OURS, null],
-    ["the name in the event", { ...OURS, sendingAccount: null }, "Ada@Example.com"],
+    ["the name in the event", { ...OURS, accountName: null }, "Ada@Example.com"],
     [
       "the provider's user id",
-      { ...OURS, sendingAccount: { name: "Ada", providerUserId: "ada@example.com" } },
+      { ...OURS, accountName: "Ada", accountUserId: "ada@example.com" },
       "Ada",
     ],
-    [
-      "the sender of our email",
-      { ...OURS, sendingAccount: null, sentFrom: "ada@example.com" },
-      null,
-    ],
+    ["the sender of our email", { ...OURS, accountName: null, sentFrom: "ada@example.com" }, null],
   ])("knows the mailbox's own mail by %s", (_name, ours, accountName) => {
     const own = { ...ANSWER, from: [{ email: "ada@example.com" }], to: [{ email: LEAD }] };
 
@@ -165,10 +161,19 @@ describe("receivedJobOf", () => {
   });
 
   it.each<[string, object, boolean]>([
-    ["the lead's other address, answering our email", inReplyTo("<1@mail.example>"), true],
+    ["someone at another domain, answering our email", inReplyTo("<1@mail.example>"), false],
+    [
+      "someone at another domain, answering our email and the lead",
+      { ...inReplyTo("<1@mail.example>"), cc: [{ email: LEAD }] },
+      true,
+    ],
     [
       "someone whose mail also went to an address that can't be read",
-      { ...inReplyTo("<1@mail.example>"), to: [{ email: "Team" }, { email: "ada@example.com" }] },
+      {
+        ...inReplyTo("<1@mail.example>"),
+        cc: [{ email: "Team" }, { email: LEAD }],
+        to: [{ email: "Team" }, { email: "ada@example.com" }],
+      },
       true,
     ],
     ["a colleague, answering what the member forwarded", inReplyTo("<forward@x.example>"), false],
@@ -178,7 +183,6 @@ describe("receivedJobOf", () => {
       { ...inReplyTo("<lead@x.example>"), cc: [{ email: LEAD }] },
       true,
     ],
-    ["someone who names more than our email", inReplyTo("<1@mail.example> <2@x.example>"), false],
     ["someone who names no mail", {}, false],
     [
       "someone whose mail didn't go to the mailbox",
@@ -210,13 +214,35 @@ describe("receivedJobOf", () => {
     expect(jobOf({ ...olive, ...inReplyTo("<other@x.example>") }, ours)).toBeNull();
   });
 
+  it.each([
+    { from: "kim@comet.example", isKept: true, lead: "tobin@comet.example" },
+    { from: "kim@comet.example", isKept: false, lead: "tobin@orbit.example" },
+    { from: "kim@gmail.com", isKept: false, lead: "tobin@gmail.com" },
+    {
+      from: "kim@comet.example",
+      isKept: false,
+      lead: "tobin@comet.example",
+      more: " <2@x.example>",
+    },
+  ])(
+    "takes an answer to $lead from $from only at their company, and to nothing more: $more",
+    ({ from, isKept, lead, more = "" }) => {
+      const headers = inReplyTo(`<1@mail.example>${more}`);
+      const answer = { ...ANSWER, ...headers, from: [{ email: from }] };
+
+      expect(jobOf(answer, [{ ...OURS, sendTo: lead }]) !== null).toBe(isKept);
+    },
+  );
+
   it("never takes mail from the member's own company, or when that isn't known", () => {
     const noor = { ...ANSWER, ...inReplyTo("<1@mail.example>"), from: [{ email: NOOR }] };
-    const unknown = [{ ...OURS, sendingAccount: null }];
+    const unknown = [{ ...OURS, accountName: null }];
 
     expect(jobOf(noor)).toBeNull();
     expect(jobOf({ ...noor, cc: [{ email: LEAD }] })).toBeNull();
-    expect(jobOf({ ...noor, from: [{ email: OLIVE }] }, unknown, "Ada")).toBeNull();
+    const olive = { ...noor, cc: [{ email: LEAD }], from: [{ email: OLIVE }] };
+    expect(jobOf(olive)).not.toBeNull();
+    expect(jobOf(olive, unknown, "Ada")).toBeNull();
     expect(jobOf(ANSWER, unknown, "Ada")).not.toBeNull();
   });
 

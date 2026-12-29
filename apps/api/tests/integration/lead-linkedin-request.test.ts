@@ -196,20 +196,67 @@ describe("how the member's LinkedIn knows a lead (integration)", () => {
     expect(profileReads(unipile)).toHaveLength(2);
   });
 
-  it("is read again minutes after they asked, since the member accepts on LinkedIn", async () => {
+  it("is read again 15 seconds after they asked, since the member accepts on LinkedIn", async () => {
     const to = await seed({ request: "received" });
     await look(to);
     unipile.linkedin.relate(accountId, to.person, { distance: "FIRST_DEGREE", request: null });
-    vi.setSystemTime(Date.now() + time.TWO_MINUTES - 1);
+    vi.setSystemTime(Date.now() + time.FIFTEEN_SECONDS - 1);
     await expect(look(to)).resolves.toMatchObject({ relation: "asked" });
     expect(profileReads(unipile)).toHaveLength(1);
     vi.setSystemTime(Date.now() + 1);
 
     await expect(look(to)).resolves.toMatchObject({ isAccepted: false, relation: "connected" });
-    vi.setSystemTime(Date.now() + time.TWO_MINUTES);
+    vi.setSystemTime(Date.now() + time.FIFTEEN_SECONDS);
     await look(to);
     expect(profileReads(unipile)).toHaveLength(2);
   });
+
+  it("is read again five times a day at most while they wait, however often the member comes back", async () => {
+    const to = await seed({ request: "received" });
+    const found = [];
+
+    for (let minute = 0; minute < 60; minute += 1) {
+      found.push((await look(to))?.relation);
+      vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    }
+
+    expect(profileReads(unipile)).toHaveLength(6);
+    expect(found).toEqual([
+      ...Array.from({ length: 6 }, () => "asked"),
+      ...Array.from({ length: 54 }, () => null),
+    ]);
+    await expect(look(await seed())).resolves.toMatchObject({ relation: "stranger" });
+
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+    await expect(look(to)).resolves.toMatchObject({ relation: "asked" });
+  });
+
+  it("is unknown once no read is left, so that who was accepted can be written to", async () => {
+    const accepted = await seed({ request: "received" });
+    const waiting = await seed({ request: "received" });
+    const others = await Promise.all(Array.from({ length: 38 }, async () => seed()));
+    await Promise.all([accepted, waiting, ...others].map(async (to) => look(to)));
+    expect(profileReads(unipile)).toHaveLength(40);
+    unipile.linkedin.relate(accountId, accepted.person, {
+      distance: "FIRST_DEGREE",
+      request: null,
+    });
+    vi.setSystemTime(Date.now() + time.ONE_HOUR);
+
+    await expect(look(accepted)).resolves.toMatchObject({ relation: null });
+    await expect(look(waiting)).resolves.toMatchObject({ relation: null });
+    expect(profileReads(unipile)).toHaveLength(40);
+
+    await client.message(member, accepted.lead, seenMessage(accepted));
+    await expect(leadState(accepted.lead.id)).resolves.toMatchObject({ status: "contacted" });
+    await expect(client.message(member, waiting.lead, seenMessage(waiting))).resolves.toMatchObject(
+      {
+        connection: { relation: "asked" },
+        messages: [{ failure: null, state: "failed" }],
+      },
+    );
+    await expect(leadState(waiting.lead.id)).resolves.toEqual(UNTOUCHED);
+  }, 60_000);
 
   it("is unreachable when nobody is there", async () => {
     const to = await seed();
@@ -653,6 +700,62 @@ describe("a request whose result is unknown (integration)", () => {
 
     await client.check(member, to.lead, "direct");
     await expect(requestOf(to)).resolves.toMatchObject({ state: "sent" });
+  });
+
+  describe("to a profile the lead doesn't have any more", () => {
+    async function changeProfile(to: LinkedinLead): Promise<LinkedinLead> {
+      const person = unipile.linkedin.join("robin-next");
+      const address = "https://linkedin.com/in/robin-next";
+      await prisma.lead.update({ where: { id: to.lead.id }, data: { personKey: address } });
+
+      return { ...to, address, person };
+    }
+
+    function askedPeople(): string[] {
+      return unipile.linkedin.requests.map(({ personId }) => personId);
+    }
+
+    it.each([5, 19])("holds the next one back for %i minutes, and says so", async (minutes) => {
+      const to = await pressWithoutAnswer();
+      const next = await changeProfile(to);
+      vi.setSystemTime(Date.now() + minutes * time.ONE_MINUTE);
+
+      await expect(press(next, (await requestOf(to))?.pressId)).resolves.toMatchObject({
+        request: { sendTo: to.address, state: "unconfirmed" },
+      });
+      expect(askedPeople()).toEqual([to.person.id]);
+    });
+
+    it.each([20, 600])("lets the next one out after %i minutes without a look", async (minutes) => {
+      const to = await pressWithoutAnswer();
+      vi.setSystemTime(Date.now() + minutes * time.ONE_MINUTE);
+      const lost = await requestOf(to);
+      expect(lost).toMatchObject({ state: "unchecked" });
+      await press(to, lost?.pressId);
+      expect(askedPeople()).toEqual([to.person.id]);
+
+      const next = await changeProfile(to);
+      const answers = await Promise.all([press(next, lost?.pressId), press(next, lost?.pressId)]);
+      expect(answers.map(({ status }) => status)).toEqual([httpStatus.OK, httpStatus.OK]);
+      await expect(requestOf(to)).resolves.toMatchObject({
+        sendTo: next.address,
+        state: "sent",
+      });
+      expect(askedPeople()).toEqual([to.person.id, next.person.id]);
+    });
+
+    it("lets the next one out at once when the first wasn't found, and shows up after all", async () => {
+      const to = await pressWithoutAnswer();
+      forgetRequest(to);
+      await lookLater(to, 15);
+      unipile.linkedin.relate(accountId, to.person, { request: "sent" });
+      const next = await changeProfile(to);
+
+      await expect(press(next, (await requestOf(to))?.pressId)).resolves.toMatchObject({
+        request: { sendTo: next.address, state: "sent" },
+      });
+      expect(askedPeople()).toContain(next.person.id);
+    });
   });
 
   it("isn't looked for when the profile was never read", async () => {

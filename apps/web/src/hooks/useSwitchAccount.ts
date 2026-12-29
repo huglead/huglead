@@ -2,6 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { clearAnswerDrafts } from "../lib/answer-draft";
 import { ApiError } from "../lib/api-response";
 import { signOut } from "../lib/auth-client";
 import { reportError } from "../lib/error-reporting";
@@ -28,6 +29,7 @@ export function useSwitchAccount(loginHref: string): UseSwitchAccountResult {
     },
     onSuccess: () => {
       saveSignedIn(false);
+      clearAnswerDrafts();
       window.location.assign(loginHref);
     },
   });

@@ -187,6 +187,20 @@ describe("an answer to an email from Huglead (integration)", () => {
         thread_id: undefined,
       }),
     ],
+    [
+      "one of hundreds of references",
+      () => ({
+        headers: [
+          {
+            name: "References",
+            value: Array.from({ length: 300 }, (_, index) =>
+              index === 150 ? lastSent().message_id : `<${String(index)}@elsewhere.example>`,
+            ).join("\r\n "),
+          },
+        ],
+        thread_id: undefined,
+      }),
+    ],
   ])("is recognized by %s", async (_name, change) => {
     const lead = await writtenTo();
 
@@ -214,6 +228,19 @@ describe("an answer to an email from Huglead (integration)", () => {
     await expect(received(lead.id)).resolves.toHaveLength(1);
   });
 
+  it("is recognized after a mail the member wrote to them came back", async () => {
+    unipile.mailboxes.answerSendsWith(() => ({}));
+    const lead = await writtenTo();
+    const ours = lastSent();
+    await arrive(unipile.bounce(unipile.mailboxes.keepSent(accountId, ADDRESS)));
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    await arrive(unipile.answer(ours));
+
+    await expect(received(lead.id)).resolves.toHaveLength(1);
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+  });
+
   it("proves that an email went out nobody knew the result of", async () => {
     const lead = await seedEmailLead(organization);
     unipile.mailboxes.loseNextAnswer(async () => Promise.reject(new TypeError("fetch failed")));
@@ -236,6 +263,7 @@ describe("an answer to an email from Huglead (integration)", () => {
 
     await arrive(
       unipile.answer(lastSent(), {
+        cc: [{ email: ADDRESS }],
         from: [{ display_name: "Olive", email: COLLEAGUE }],
         reply_to: [{ email: OWN_ADDRESS }, { email: "office@example.com" }],
       }),
@@ -313,6 +341,15 @@ describe("mail that belongs to no lead leaves no trace (integration)", () => {
         thread_id: lastSent().thread_id,
       }),
     ],
+    [
+      "from someone at another domain who got a copy and answers only the member",
+      () => ({
+        from: [{ email: COLLEAGUE }],
+        headers: replyHeaders(),
+        subject: `Re: ${SUBJECT}`,
+        thread_id: lastSent().thread_id,
+      }),
+    ],
     ["without a sender", () => ({ from: [], thread_id: lastSent().thread_id })],
   ])("when it comes %s", async (_name, change) => {
     const lead = await writtenTo();
@@ -338,6 +375,22 @@ describe("mail that belongs to no lead leaves no trace (integration)", () => {
       expect(sentJobs).toEqual([]);
     },
   );
+
+  it("when it answers a mail the member wrote to the lead and others, which came back", async () => {
+    unipile.mailboxes.answerSendsWith(() => ({}));
+    await writtenTo();
+    const written = unipile.mailboxes.keepSent(accountId, ADDRESS);
+    await arrive(unipile.bounce(written));
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    await expectNoTrace(
+      unipile.answer(written, {
+        body_plain: SECRET,
+        cc: [{ email: ADDRESS }],
+        from: [{ email: COLLEAGUE }],
+      }),
+    );
+  });
 
   it("when another account, or one that was disconnected, gets it", async () => {
     const lead = await writtenTo();
@@ -418,7 +471,7 @@ describe("an answer that can't be stored at once (integration)", () => {
 
   it("is tried again when someone else wrote it, and never parked with its words", async () => {
     const lead = await writtenTo();
-    const job = await queued({ from: [{ email: COLLEAGUE }] });
+    const job = await queued({ cc: [{ email: ADDRESS }], from: [{ email: COLLEAGUE }] });
     const lines: string[] = [];
 
     for (const attempt of [1, 4]) {
@@ -523,7 +576,10 @@ describe("the same answer more than once (integration)", () => {
 describe("what an answer does to the lead (integration)", () => {
   it.each([
     { name: "marked by its server", change: { headers: [OUT_OF_OFFICE] } },
-    { name: "from a mail server", change: { from: [{ email: "MAILER-DAEMON@orbit.example" }] } },
+    {
+      name: "from a mail server",
+      change: { cc: [{ email: ADDRESS }], from: [{ email: "MAILER-DAEMON@orbit.example" }] },
+    },
   ])("is nothing when it is automatic, $name", async ({ change }) => {
     const lead = await writtenTo();
 

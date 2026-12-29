@@ -32,6 +32,7 @@ const isThereAlready = async () => false;
 
 const SEARCH: MessageSearch = {
   isTaken: async () => false,
+  otherTexts: [],
   since: new Date("2026-12-28T12:00:00.000Z"),
   until: new Date("2026-12-28T12:02:00.000Z"),
 };

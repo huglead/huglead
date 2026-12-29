@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { vi } from "vitest";
 import { LeadPanel } from "../../src/components/leads/LeadPanel";
+import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
 import { NO_NEIGHBOURS } from "../../src/lib/lead-neighbours";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
@@ -42,9 +43,29 @@ export function buttonsAt(message: string, selector = "button, a"): string[] {
   return [...(section?.querySelectorAll(selector) ?? [])].map(({ textContent }) => textContent);
 }
 
-export async function openLeadPanel(answerCall: typeof fetch): Promise<void> {
+interface OpenPanelOptions {
+  client?: QueryClient;
+  leadId?: string;
+  userId?: string;
+}
+
+function viewerWith(id: string): SessionViewer {
+  return {
+    signOut: vi.fn(),
+    user: { createdAt: new Date(0), email: "ada@acme.example", id, image: null, name: "Ada" },
+  };
+}
+
+export async function openLeadPanel(
+  answerCall: typeof fetch,
+  {
+    client = new QueryClient({ defaultOptions: { mutations: { networkMode: "always" } } }),
+    leadId = LEAD_ID,
+    userId = "user-ada",
+  }: OpenPanelOptions = {},
+): Promise<void> {
   const panel = createElement(LeadPanel, {
-    leadId: LEAD_ID,
+    leadId,
     neighbours: NO_NEIGHBOURS,
     onChanged: vi.fn(),
     onClose: vi.fn(),
@@ -54,14 +75,13 @@ export async function openLeadPanel(answerCall: typeof fetch): Promise<void> {
     showsCampaign: false,
     summary: undefined,
   });
-  const client = new QueryClient({ defaultOptions: { mutations: { networkMode: "always" } } });
   mount(
     createElement(
       QueryClientProvider,
       { client },
       createElement(ApiClientProvider, {
         children: createElement(ActiveOrganizationProvider, {
-          children: panel,
+          children: createElement(SessionViewerContext, { value: viewerWith(userId) }, panel),
           organization: ORGANIZATION,
         }),
         fetch: answerCall,
