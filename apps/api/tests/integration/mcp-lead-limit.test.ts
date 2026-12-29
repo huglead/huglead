@@ -32,7 +32,7 @@ type Answer = Record<string, unknown>;
 
 const LIMIT = limits.MAX_BETA_LEADS_PER_ACCOUNT;
 const USED_UP =
-  "The beta's 500 leads are used up, so Huglead has stopped looking for new people. Tell the founder that all their leads stay and that they can go on working with them. The public launch is coming soon. Until then they can host Huglead themselves: the code is at https://github.com/huglead/huglead. It stops at 500 leads for each account there too, until they add a license key. There is nothing to buy yet, so don't offer to pay.";
+  "This account has reached its limit of 500 people checked, so Huglead has stopped looking for new people. Only the ones who fit become leads. Tell the founder that all their leads stay and that they can go on working with them. The public launch is coming soon. Until then they can host Huglead themselves: the code is at https://github.com/huglead/huglead. It stops at 500 people checked for each account there too, until they add a license key. There is nothing to buy yet, so don't offer to pay.";
 const PROMISE =
   /arrive|first leads come|keeps searching|look(?:s|ing) for (?:their |the )?(?:first )?leads|more searches|searches are running|start within/iu;
 const ContentSchema = z.tuple([z.object({ text: z.string() })]);
@@ -104,7 +104,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("an assistant whose founder used up the beta's leads (integration)", () => {
+describe("an assistant whose founder reached the beta's limit (integration)", () => {
   it.each([
     ["ready", "Call list_leads and show the founder the leads that are ready: 2. "],
     [
@@ -118,15 +118,15 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
       await seedLeads(await seedStarted(), 2, status);
 
       await expect(ask("get_started")).resolves.toMatchObject({
-        leads_found: 2,
-        lead_limit: LIMIT,
-        next_step: expect.not.stringContaining("used up"),
+        people_checked: 2,
+        people_checked_limit: LIMIT,
+        next_step: expect.not.stringContaining("people checked"),
       });
 
       await useUpLeads();
       await expect(ask("get_started")).resolves.toMatchObject({
-        leads_found: LIMIT + 2,
-        lead_limit: LIMIT,
+        people_checked: LIMIT + 2,
+        people_checked_limit: LIMIT,
         next_step: `${step}${USED_UP}`,
       });
     },
@@ -182,7 +182,7 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
       ask("update_tracking", { remove_phrases: ["never watched"] }),
     ).resolves.toMatchObject({
       next_step: expect.stringMatching(
-        /could not be done.*Everything else in this call was done\. The beta's 500 leads are used up/u,
+        /could not be done.*Everything else in this call was done\. This account has reached its limit of 500 people checked/u,
       ),
     });
     await expect(storedProduct(product.id)).resolves.toMatchObject({ voice: "Calm" });
@@ -266,8 +266,8 @@ describe("the setup of another organization of that account (integration)", () =
 
     const started = await ask("get_started");
     expect(started).toMatchObject({
-      leads_found: LIMIT,
-      lead_limit: LIMIT,
+      people_checked: LIMIT,
+      people_checked_limit: LIMIT,
       next_step: USED_UP,
       status: "targeting_to_confirm",
     });
@@ -306,7 +306,7 @@ describe("the setup of another organization of that account (integration)", () =
       targeting: { target_titles: ["Studio owner"] },
       version: expect.any(String),
       next_step: expect.stringMatching(
-        /^Nothing was changed.*This answer shows the profile.*used up/u,
+        /^Nothing was changed.*This answer shows the profile.*limit of 500 people checked/u,
       ),
     });
     await expect(storedProduct(product.id)).resolves.toMatchObject({ industry: "Software" });

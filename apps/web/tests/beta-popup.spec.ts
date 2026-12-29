@@ -21,11 +21,11 @@ test("is welcomed once in each tab, and reads what happens after the last lead w
   let context: BrowserContext | undefined;
 
   const welcome = (tab: Page) =>
-    tab.getByRole("dialog", { exact: true, name: `${LIMIT} leads on us` });
+    tab.getByRole("dialog", { exact: true, name: `${LIMIT} people checked for free` });
   const end = (tab: Page) =>
     tab.getByRole("dialog", { exact: true, name: "You've reached the end of the beta" });
   const row = (tab: Page, found: string) =>
-    tab.getByRole("button", { exact: true, name: `Beta ${found} of ${LIMIT} leads` });
+    tab.getByRole("button", { exact: true, name: `Beta ${found} of ${LIMIT} people checked` });
 
   try {
     const organization = await createSubjectOrganization(founder, tag);

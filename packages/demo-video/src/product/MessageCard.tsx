@@ -2,7 +2,7 @@ import { DocumentDuplicateIcon } from "@heroicons/react/24/outline";
 import type { LeadMessageDto } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import { MessageBubble } from "@web/components/leads/MessageBubble";
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { pressStyle } from "../kit/math/motion";
 
 interface CopyButtonProps {
@@ -10,16 +10,18 @@ interface CopyButtonProps {
   press?: number;
 }
 
+/** `Button` shows "Copied" only when its status changes after it was drawn, so it starts as "Copy". */
 export function CopyButton({ copied = false, press = 0 }: Readonly<CopyButtonProps>) {
-  const [done, setDone] = useState(false);
-
-  useLayoutEffect(() => {
-    setDone(copied);
-  }, [copied]);
+  const [box, setBox] = useState<HTMLElement | null>(null);
 
   return (
-    <div className="w-24" style={pressStyle(press)}>
-      <Button className="w-24" doneLabel="Copied" holdDone status={done ? "success" : "idle"}>
+    <div className="w-24" ref={setBox} style={pressStyle(press)}>
+      <Button
+        className="w-24"
+        doneLabel="Copied"
+        holdDone
+        status={copied && box !== null ? "success" : "idle"}
+      >
         <DocumentDuplicateIcon aria-hidden="true" />
         Copy
       </Button>

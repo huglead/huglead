@@ -67,7 +67,7 @@ test.describe("landing page", () => {
       ["Start with your website, see who to write to", "Find my leads"],
       IS_BETA
         ? [
-            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads on us`,
+            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked for you`,
             "Find my leads",
           ]
         : [PRICE_REGION, "Get started"],
@@ -190,7 +190,7 @@ test.describe("landing page", () => {
       await expect(
         faq.getByRole("button", {
           name: IS_BETA
-            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`
+            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people are checked?`
             : "Is Huglead open source?",
         }),
       ).toBeFocused();
