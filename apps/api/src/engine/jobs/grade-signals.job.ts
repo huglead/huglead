@@ -5,11 +5,17 @@ import {
   type SignalGradeResult,
   type SignalGradeWithSignal,
 } from "@huglead/db";
+import { reportError } from "../../lib/error-reporting.js";
 import { engineConstants } from "../constants.js";
 import { hashOf } from "../fingerprint.js";
 import { createLeads } from "../grading/create-leads.js";
 import { type FilterProfile, findFilterReason } from "../grading/free-filters.js";
-import { type GradeExample, gradeSignals, type ModelGrade } from "../grading/grader.js";
+import {
+  type GradeExample,
+  gradeSignals,
+  type GradingAnswer,
+  type ModelGrade,
+} from "../grading/grader.js";
 import { companyLookup, nameCompany } from "../grading/name-company.js";
 import { ownPeopleOf } from "../grading/own-people.js";
 import {
@@ -85,11 +91,7 @@ async function applyFreeFilters(
 async function askGrader(
   { decided, learned, now, product }: GradingContext,
   grades: readonly SignalGradeWithSignal[],
-): Promise<ReadonlyMap<string, ModelGrade>> {
-  if (grades.length === 0) {
-    return new Map();
-  }
-
+): Promise<GradingAnswer> {
   return gradeSignals(
     {
       accepted: decided.accepted.slice(0, gradeExamplesPerOutcome).flatMap(toExample),
@@ -178,8 +180,13 @@ async function gradePosts(found: CampaignProduct, signalIds: readonly string[]):
   const decided = await decidedLeadsOf(campaignId);
   const learned = await learnFrom(product, decided);
   const context = { decided, learned, now, product };
-  const [answer] = await Promise.allSettled([askGrader(context, passed)]);
-  const answers = answer.status === "fulfilled" ? answer.value : new Map<string, ModelGrade>();
+  const { failures, grades: answers } = await askGrader(context, passed);
+  const [failure, otherFailure] = failures;
+
+  if (failures.length > 1 && String(otherFailure) !== String(failure)) {
+    reportError(otherFailure, { extra: { campaignId, phase: "grade_people" } });
+  }
+
   const graded = await storeGrades(await toUpdates(context, passed, answers));
   const unanswered = passed.filter(({ signalId }) => !answers.has(signalId));
 
@@ -187,9 +194,9 @@ async function gradePosts(found: CampaignProduct, signalIds: readonly string[]):
   await countGrades(campaignId, [...filtered, ...graded], now);
   await createLeads({ campaignId, now, productId, signalIds });
 
-  if (answer.status === "rejected") {
-    if (!isMissingKey(answer.reason)) {
-      throw answer.reason;
+  if (failure !== undefined) {
+    if (!isMissingKey(failure)) {
+      throw failure;
     }
 
     await reportMissingKey("OPENROUTER_API_KEY");

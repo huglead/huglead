@@ -239,15 +239,6 @@ async function askWriter(
       return null;
     }
 
-    if (err instanceof VendorError && err.code === "unreachable") {
-      await recordUsage({
-        provider: err.provider,
-        operation,
-        units: 0,
-        costMicros: writerCallMaxCostMicros,
-      });
-    }
-
     throw err;
   }
 }

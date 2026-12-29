@@ -11,7 +11,7 @@ import {
 import type { ProviderUsageInput } from "../../../../src/engine/usage.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes } from "../../../helpers/fetch-routes.js";
-import { answerGrades, gradeFor } from "../../../helpers/grader.js";
+import { answerGrades, failQuestion, gradeFor } from "../../../helpers/grader.js";
 import { NO_TARGETS } from "../../../helpers/targets.js";
 
 const signal: GraderSignal = {
@@ -65,7 +65,7 @@ const batch: GradingBatch = {
 
 const usage: ProviderUsageInput[] = [];
 
-async function grade(
+async function ask(
   signals = batch.signals,
   product = batch.product,
   turnedDownFor = batch.turnedDownFor,
@@ -81,6 +81,13 @@ async function grade(
   );
 }
 
+async function grade(...asked: Parameters<typeof ask>) {
+  const { failures, grades } = await ask(...asked);
+  expect(failures).toEqual([]);
+
+  return grades;
+}
+
 beforeEach(() => {
   usage.length = 0;
   env.OPENROUTER_API_KEY = "openrouter-test-key";
@@ -94,8 +101,8 @@ afterEach(() => {
 describe("gradeSignals", () => {
   it.each([
     { most: 2700, posts: 1 },
+    { most: 9000, posts: 10 },
     { most: 16_000, posts: 20 },
-    { most: 16_000, posts: 30 },
   ])("asks for at most $most tokens to grade $posts posts", async ({ most, posts }) => {
     const signals = Array.from({ length: posts }, (_, index) => ({
       ...signal,
@@ -189,6 +196,34 @@ describe("gradeSignals", () => {
       { provider: "openrouter", operation: "signals.grade", units: 1200, costMicros: 1500 },
     ]);
   });
+
+  it("asks fast providers first, for posts and for people, and rules out none by price", async () => {
+    const requests = answerGrades();
+
+    await grade([signal, person]);
+
+    const provider = { preferred_min_throughput: 150, require_parameters: true };
+    expect(requests.map(({ settings }) => settings.provider)).toEqual([provider, provider]);
+  });
+
+  it.each([
+    { answered: signal, failed: "people_grades" },
+    { answered: person, failed: "signal_grades" },
+  ])(
+    "returns the grades of the other question, and none of $failed, when that one is cut off",
+    async ({ answered, failed }) => {
+      const content = JSON.stringify({ grades: [gradeFor({ ref: 1 })] });
+      answerGrades();
+      failQuestion(failed, () =>
+        Response.json({ choices: [{ finish_reason: "length", message: { content } }] }),
+      );
+
+      const { failures, grades } = await ask([signal, person]);
+
+      expect([...grades.keys()]).toEqual([answered.id]);
+      expect(failures).toMatchObject([{ code: "invalid_response", name: "VendorError" }]);
+    },
+  );
 
   it("grades for a product without a website, sent as null", async () => {
     const requests = answerGrades();

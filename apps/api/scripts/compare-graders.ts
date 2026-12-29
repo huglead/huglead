@@ -1,6 +1,8 @@
 import { SignalKind, SignalSource } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { chunksOf } from "../src/engine/chunks.js";
 import { engineConstants } from "../src/engine/constants.js";
+import { SIGNALS_PER_CALL } from "../src/engine/grading/constants.js";
 import { type GraderSignal, gradeSignals, type ModelGrade } from "../src/engine/grading/grader.js";
 import { env } from "../src/env.js";
 import { externalIdOf, labelledBatches, type LabelledPost } from "./labelled-posts.js";
@@ -11,8 +13,9 @@ interface GradedPost {
 }
 
 interface ModelRun {
+  callsMs: number[];
   costMicros: number;
-  elapsedMs: number;
+  failures: unknown[];
   graded: GradedPost[];
 }
 
@@ -21,6 +24,9 @@ const DEFAULT_MODELS = ["deepseek/deepseek-v4.1-flash-1214", "mistralai/mistral-
 const COST_MICROS_PER_DOLLAR = 1_000_000;
 
 const posts = labelledBatches.flatMap((batch) => batch.posts);
+const calls = labelledBatches.flatMap((batch) =>
+  chunksOf(batch.posts, SIGNALS_PER_CALL).map((ofCall) => ({ ...batch, posts: ofCall })),
+);
 const injectedCount = posts.filter(({ injected }) => injected).length;
 
 function countEach(names: readonly string[], values: readonly string[]): string {
@@ -33,7 +39,9 @@ function printCounts(): void {
   const kinds = posts.map(({ label }) => label.kind);
   const sources = posts.map(({ signal }) => signal.source);
 
-  console.log(`posts: ${String(posts.length)} for ${String(labelledBatches.length)} products`);
+  console.log(
+    `posts: ${String(posts.length)} for ${String(labelledBatches.length)} products in ${String(calls.length)} calls`,
+  );
   console.log(`leads: ${String(posts.filter(({ label }) => label.lead).length)}`);
   console.log(`kinds: ${countEach(Object.values(SignalKind), kinds)}`);
   console.log(`sources: ${countEach(Object.values(SignalSource), sources)}`);
@@ -50,11 +58,11 @@ function toGraderSignal({ daysOld, signal }: LabelledPost, now: Date): GraderSig
 }
 
 async function runModel(model: string, now: Date): Promise<ModelRun> {
-  const run: ModelRun = { costMicros: 0, elapsedMs: 0, graded: [] };
+  const run: ModelRun = { callsMs: [], costMicros: 0, failures: [], graded: [] };
 
-  for (const batch of labelledBatches) {
+  for (const batch of calls) {
     const startedAt = performance.now();
-    const grades = await gradeSignals(
+    const { failures, grades } = await gradeSignals(
       {
         accepted: [],
         now,
@@ -71,7 +79,8 @@ async function runModel(model: string, now: Date): Promise<ModelRun> {
       },
     );
 
-    run.elapsedMs += performance.now() - startedAt;
+    run.callsMs.push(performance.now() - startedAt);
+    run.failures.push(...failures);
     run.graded.push(...batch.posts.map((post) => ({ grade: grades.get(post.signal.id), post })));
   }
 
@@ -86,7 +95,11 @@ function isRight({ grade, post }: GradedPost): boolean {
   return grade !== undefined && isLead(grade) === post.label.lead;
 }
 
-function toRow({ costMicros, elapsedMs, graded }: ModelRun) {
+function toSeconds(ms: number): number {
+  return Number((ms / time.ONE_SECOND).toFixed(1));
+}
+
+function toRow({ callsMs, costMicros, graded }: ModelRun) {
   const answered = graded.flatMap(({ grade, post }) =>
     grade === undefined ? [] : [{ grade, label: post.label }],
   );
@@ -107,7 +120,8 @@ function toRow({ costMicros, elapsedMs, graded }: ModelRun) {
       ({ grade }) => (grade.whyNow ?? "").length > whyNowAimLength,
     ).length,
     "no answer": graded.length - answered.length,
-    "s per call": Number((elapsedMs / time.ONE_SECOND / labelledBatches.length).toFixed(1)),
+    "mean s per call": toSeconds(callsMs.reduce((sum, ms) => sum + ms, 0) / callsMs.length),
+    "slowest s per call": toSeconds(Math.max(...callsMs)),
     "$ per 100 signals": Number((dollarsPerSignal * 100).toFixed(4)),
   };
 }
@@ -124,25 +138,25 @@ function describeWrongPost({ grade, post }: GradedPost): string {
 
 async function compareModels(models: readonly string[]): Promise<void> {
   const now = new Date();
-  const runs = await Promise.allSettled(models.map(async (model) => runModel(model, now)));
-  const rows = runs.map((run) =>
-    run.status === "fulfilled" ? toRow(run.value) : { error: String(run.reason) },
+  const runs = await Promise.all(
+    models.map(async (model) => ({ model, run: await runModel(model, now) })),
   );
 
-  console.table(Object.fromEntries(models.map((model, index) => [model, rows[index]])));
+  console.table(Object.fromEntries(runs.map(({ model, run }) => [model, toRow(run)])));
 
-  for (const [index, model] of models.entries()) {
-    const run = runs[index];
+  for (const { model, run } of runs) {
+    const wrong = run.graded.filter((graded) => !isRight(graded));
 
-    if (run?.status !== "fulfilled") {
+    if (run.failures.length > 0) {
       process.exitCode = 1;
-      continue;
     }
 
-    const wrong = run.value.graded.filter((graded) => !isRight(graded));
-
     console.log(
-      [`\n${model}: ${String(wrong.length)} wrong`, ...wrong.map(describeWrongPost)].join("\n"),
+      [
+        `\n${model}: ${String(wrong.length)} wrong`,
+        ...wrong.map(describeWrongPost),
+        ...run.failures.map((failure) => `  failed: ${String(failure)}`),
+      ].join("\n"),
     );
   }
 }

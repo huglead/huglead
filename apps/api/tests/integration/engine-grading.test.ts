@@ -4,6 +4,7 @@ import { setTimeout } from "node:timers/promises";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { enqueue } from "../../src/engine/enqueue.js";
+import type { EngineMessage } from "../../src/engine/messages.js";
 import { profileHash, removePerson } from "../../src/engine/person.js";
 import { releaseOverdueGrades, storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
@@ -30,6 +31,7 @@ import {
   type AnsweredGrade,
   answerGrades,
   askedTexts,
+  failQuestion,
   gradeFor,
   type GraderRequest,
 } from "../helpers/grader.js";
@@ -57,6 +59,11 @@ const PROFILE = {
   painPoints: ["Lost notes"],
   exclusions: ["homework"],
 } satisfies Partial<ProductData>;
+
+const POST_AND_PERSON = [
+  newSignal("asks", { text: "asks" }),
+  newSignal("reacts", { authorHeadline: "Runs a studio", kind: "engaging", text: "reacts" }),
+];
 
 let product: Subscriber;
 let query: SignalQuery;
@@ -269,7 +276,7 @@ describe("grading signals on D1 (integration)", () => {
     });
   });
 
-  it("stores the 18 grades it got of 20 and asks only for the other 2 on the retry", async () => {
+  it("stores the 18 grades it got for a job of 20 and asks only for the other 2 on the retry", async () => {
     const requests = answerGrades((signals) =>
       signals.slice(0, 18).map((asked) => gradeFor(asked)),
     );
@@ -278,7 +285,11 @@ describe("grading signals on D1 (integration)", () => {
       Array.from({ length: 20 }, (_, index) => newSignal(`post-${String(index)}`)),
       NOW,
     );
-    const [job] = sentJobs;
+    const { campaignId, id: productId } = product;
+    const signals = await prisma.signal.findMany();
+    const signalIds = signals.map(({ id }) => id);
+    const job: EngineMessage = { type: "signals.grade", campaignId, productId, signalIds };
+    sentJobs.splice(0, sentJobs.length, job);
 
     await deliverGradeJobs();
 
@@ -298,6 +309,78 @@ describe("grading signals on D1 (integration)", () => {
     await expect(gradedCount()).resolves.toBe(20);
     await expect(prisma.signalGrade.count({ where: { gradedAt: null } })).resolves.toBe(0);
   });
+
+  it.each([
+    { answered: "asks", failed: "people_grades", lost: "reacts" },
+    { answered: "reacts", failed: "signal_grades", lost: "asks" },
+  ])(
+    "keeps the grades it paid for when only $failed gets no answer, and asks only that again",
+    async ({ answered, failed, lost }) => {
+      const first = answerGrades();
+      failQuestion(failed, () => {
+        throw new DOMException("Timed out", "TimeoutError");
+      });
+      await storeSignals(query, POST_AND_PERSON, NOW);
+      const [job] = sentJobs;
+
+      await deliverGradeJobs();
+
+      expect([...outcomes.values()]).toEqual([{ retryAfterSeconds: 30 }]);
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ code: "unreachable" }),
+        expect.anything(),
+      );
+      const grades = await storedGrades();
+      const kept = grades.get(answered);
+      expect(kept).toMatchObject({ gradedAt: expect.any(Date), leadId: expect.any(String) });
+      expect(grades.get(lost)).toMatchObject({ gradedAt: null, queuedAt: null, score: null });
+      await expect(
+        prisma.providerUsage.findMany({ orderBy: { units: "desc" } }),
+      ).resolves.toMatchObject([
+        { costMicros: 1500, units: 1200 },
+        { costMicros: expect.any(Number), operation: "signals.grade", units: 0 },
+      ]);
+
+      const retried = answerGrades();
+      await consumeEngineBatch(batchOf(delivery("again", job, 2)));
+
+      expect(outcomes.get("again")).toBe("acknowledged");
+      expect([first, retried].map((requests) => requests.map(askedTexts))).toEqual([
+        [[answered]],
+        [[lost]],
+      ]);
+      expect((await storedGrades()).get(answered)).toEqual(kept);
+      await expect(gradedCount()).resolves.toBe(2);
+      await expect(storedLeads()).resolves.toHaveLength(2);
+    },
+  );
+
+  it.each([
+    { people: httpStatus.BAD_GATEWAY, reports: 1 },
+    { people: httpStatus.GATEWAY_TIMEOUT, reports: 2 },
+  ])(
+    "stores no grade when posts end in HTTP 502 and people in $people, and reports it in $reports",
+    async ({ people, reports }) => {
+      answerGrades();
+      failQuestion("signal_grades", () => Response.json({}, { status: httpStatus.BAD_GATEWAY }));
+      failQuestion("people_grades", () => Response.json({}, { status: people }));
+
+      await deliverSignals(POST_AND_PERSON);
+
+      expect([...outcomes.values()]).toEqual([{ retryAfterSeconds: 30 }]);
+      await expect(
+        prisma.signalGrade.count({ where: { gradedAt: null, queuedAt: null } }),
+      ).resolves.toBe(2);
+      expect(mockReportError).toHaveBeenCalledTimes(reports);
+
+      for (const status of [httpStatus.BAD_GATEWAY, people]) {
+        expect(mockReportError).toHaveBeenCalledWith(
+          expect.objectContaining({ status }),
+          expect.anything(),
+        );
+      }
+    },
+  );
 
   it("keeps and counts the first answer when two deliveries ask about the same signal", async () => {
     await storeSignals(query, [newSignal("a")], NOW);

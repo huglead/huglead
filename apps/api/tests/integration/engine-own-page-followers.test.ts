@@ -11,7 +11,7 @@ import { env } from "../../src/env.js";
 import { campaignService } from "../../src/services/index.js";
 import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
-import { poll } from "../helpers/engine-poll.js";
+import { poll, pollTimes, RETRIED } from "../helpers/engine-poll.js";
 import { deliverQueryJobs, resetEngine, storedQuery } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import { seedUnpaid, subscribePaying } from "../helpers/preview.js";
@@ -320,7 +320,9 @@ describe("the followers of an own LinkedIn page on D1 (integration)", () => {
 
   it.each([
     ["the connection broke", new Error("connection lost")],
-    ["the gateway failed", Response.json({}, { status: httpStatus.BAD_GATEWAY })],
+    ["the key was still in use", Response.json({}, { status: httpStatus.CONFLICT })],
+    ["the key was gone", Response.json({}, { status: httpStatus.GONE })],
+    ["the provider failed", Response.json({}, { status: httpStatus.FAILED_DEPENDENCY })],
     ["the answer named no job", Response.json({})],
   ])(
     "are asked for again only by a retry of the same run when %s and nobody knows what was sold",
@@ -333,18 +335,51 @@ describe("the followers of an own LinkedIn page on D1 (integration)", () => {
         return answer.clone();
       });
 
-      await poll(query);
-      await poll(query);
+      await pollTimes(4, query);
       await moveTo(2);
       await expect(poll(query)).resolves.toBe("acknowledged");
 
-      expect(searches).toHaveLength(2);
+      expect(searches).toHaveLength(4);
       expect(keysOf(searches).size).toBe(1);
       await expect(bought()).resolves.toEqual([
         { costMicros: 1_230_000, units: expect.any(Number) },
       ]);
     },
   );
+
+  it("give the money back when HTTP 502 follows a lost answer, and a new job starts the next day", async () => {
+    const lost = answerSearch(() => {
+      throw new Error("connection lost");
+    });
+    await expect(poll(query)).resolves.toEqual(RETRIED);
+    await expect(bought()).resolves.toEqual([{ costMicros: 1_230_000, units: 0 }]);
+    const failed = answerSearch(() => Response.json({}, { status: httpStatus.BAD_GATEWAY }));
+
+    await expect(poll(query)).resolves.toEqual(RETRIED);
+
+    expect([lost.length, failed.length]).toEqual([1, 1]);
+    expect(keysOf([...lost, ...failed]).size).toBe(1);
+    await expect(bought()).resolves.toEqual([{ costMicros: 0, units: 0 }]);
+
+    const searches = answerSearch();
+    await moveTo(1);
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    expect(searches).toHaveLength(1);
+    expect((await storedQuery(query)).cursor).toContain(JOB);
+  });
+
+  it("cost what HTTP 502 says they cost", async () => {
+    answerSearch(() =>
+      Response.json(
+        {},
+        { status: httpStatus.BAD_GATEWAY, headers: { "X-Treg-Cost-Micro": "24500" } },
+      ),
+    );
+
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    await expect(bought()).resolves.toEqual([{ costMicros: 24_500, units: 1 }]);
+  });
 
   it.each([
     ["a refusal", Response.json({}, { status: httpStatus.PAYMENT_REQUIRED })],

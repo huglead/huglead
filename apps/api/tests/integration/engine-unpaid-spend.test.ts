@@ -6,6 +6,7 @@ import * as z from "zod";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import { SIGNALS_PER_CALL } from "../../src/engine/grading/constants.js";
 import { gradeSignals } from "../../src/engine/grading/grader.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
@@ -16,8 +17,10 @@ import {
   reserveCost,
 } from "../../src/engine/preview/unpaid-run.js";
 import { profileConstants } from "../../src/engine/profile/constants.js";
+import { storeSignals } from "../../src/engine/signals.js";
 import { adapter as linkedInAdapter } from "../../src/engine/sources/linkedin.js";
 import { redditSource } from "../../src/engine/sources/reddit.js";
+import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { collectUsage, usageRecorder } from "../../src/engine/usage.js";
 import { runActor } from "../../src/engine/vendors/apify.js";
 import { contextDevClient } from "../../src/engine/vendors/context-dev.js";
@@ -25,11 +28,13 @@ import { completeStructured } from "../../src/engine/vendors/openrouter.js";
 import { searchTweets } from "../../src/engine/vendors/socialdata.js";
 import { tregClient } from "../../src/engine/vendors/treg.js";
 import { storedProduct } from "../helpers/campaign-product.js";
+import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
-import { newSignal, resetEngine } from "../helpers/engine-source.js";
+import { newSignal, phraseQuery, resetEngine } from "../helpers/engine-source.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerGrades, askedTexts } from "../helpers/grader.js";
 import { costRows, previewTimes, seedUnpaid } from "../helpers/preview.js";
 import { redditPost } from "../helpers/reddit-answers.js";
 import { signalQuery } from "../helpers/signal-query.js";
@@ -185,6 +190,14 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     ["openrouter", "no usage", () => Response.json(completion), 2100],
     [
       "openrouter",
+      "nothing in time",
+      () => {
+        throw new DOMException("Timed out", "TimeoutError");
+      },
+      2100,
+    ],
+    [
+      "openrouter",
       "a gateway error",
       () => Response.json({}, { status: httpStatus.BAD_GATEWAY }),
       2100,
@@ -282,10 +295,15 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     expect(sent).toMatchObject([{ max_tokens: profileConstants.planMaxTokens }]);
   });
 
-  it("gives grading room for its longest answer, since it is asked once", async () => {
+  it("gives grading room for its longest answer, and for 180 posts at once after the plan and the searches", async () => {
     const run = await openPreview();
     const product = await storedProduct(run.productId);
-    const post = { ...newSignal("post-1"), id: "signal-1", source: "reddit" } as const;
+    const posts = Array.from({ length: SIGNALS_PER_CALL }, (_, index) => ({
+      ...newSignal(`post-${String(index)}`, { text: "a".repeat(600) }),
+      id: `signal-${String(index)}`,
+      source: "reddit" as const,
+    }));
+    const planAndSearchesMicros = 134_000;
     answerAll(() => Response.json(completion));
 
     await inUnpaidRun(run, async () => {
@@ -296,16 +314,20 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
             now: new Date(),
             product: { ...product, ...NO_TARGETS, competitors: [], exclusions: [], painPoints: [] },
             rejected: [],
-            signals: [post],
+            signals: posts,
             turnedDownFor: [],
           },
           { model: engineConstants.graderModel, recordUsage },
         ),
-      ).rejects.toMatchObject({ code: "invalid_response" });
+      ).resolves.toMatchObject({ failures: [{ code: "invalid_response" }] });
     });
 
     const sent = await Promise.all(requests.map(async (request) => request.json()));
-    expect(sent).toMatchObject([{ max_tokens: 16_000 }]);
+    expect(sent).toMatchObject([{ max_tokens: 12_000 }]);
+    const [reserved] = await costRows(run.productId);
+    assert.ok(reserved !== undefined);
+    const gradingMicros = (180 / SIGNALS_PER_CALL) * reserved.costMicros;
+    expect(planAndSearchesMicros + gradingMicros).toBeLessThanOrEqual(runCapMicros);
   });
 
   it("leaves room for two more tries of the largest model request after one that failed", async () => {
@@ -576,6 +598,51 @@ describe("a job the budget stops, on D1 (integration)", () => {
     const { busyTries: attempts } = previewConstants;
     await expect(deliverSpending(productId, 1, { attempts })).resolves.toBe("acknowledged");
     expect(mockReportMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the grades it could pay for, and asks the other question once there is room", async () => {
+    const { productId } = await openPreview();
+    const product = await findCampaignProduct(productId);
+    assert.ok(product !== null);
+    const { query } = await subscribeProduct(phraseQuery(product, "late payers"));
+    sentJobs.length = 0;
+    await storeSignals(
+      query,
+      [
+        newSignal("asks", { text: "asks" }),
+        newSignal("reacts", { authorHeadline: "Runs a studio", kind: "engaging", text: "reacts" }),
+      ],
+      new Date(),
+    );
+    const [job] = sentJobs;
+    const { id: held } = await prisma.providerUsage.create({
+      data: {
+        costMicros: runCapMicros - 30_000,
+        operation: "preview:posts",
+        productId,
+        provider: "treg",
+        units: 0,
+      },
+    });
+    const asked = answerGrades();
+
+    await consumeEngineBatch(batchOf(delivery("first", job)));
+
+    expect(outcomes.get("first")).toEqual({
+      retryAfterSeconds: previewConstants.busyRetrySeconds,
+    });
+    expect(asked).toHaveLength(1);
+    await expect(
+      prisma.signalGrade.findMany({ where: { gradedAt: { not: null } } }),
+    ).resolves.toMatchObject([{ leadId: expect.any(String) }]);
+
+    await prisma.providerUsage.update({ where: { id: held }, data: { costMicros: 0 } });
+    await consumeEngineBatch(batchOf(delivery("again", job, 2)));
+
+    expect(outcomes.get("again")).toBe("acknowledged");
+    expect(asked.map(askedTexts).toSorted()).toEqual([["asks"], ["reacts"]]);
+    await expect(prisma.signalGrade.count({ where: { gradedAt: null } })).resolves.toBe(0);
+    expect(mockReportError).not.toHaveBeenCalled();
   });
 
   it("never repeats a build, which has given its product back by then", async () => {
