@@ -206,6 +206,18 @@ describe("gradeSignals", () => {
     expect(requests.map(({ settings }) => settings.provider)).toEqual([provider, provider]);
   });
 
+  it("requires one grade for every signal in the answer, for posts and for people", async () => {
+    const requests = answerGrades();
+
+    await grade([signal, other, person]);
+
+    const grades = (count: number) => ({ type: "array", minItems: count, maxItems: count });
+    expect(requests.map(({ settings }) => settings)).toMatchObject([
+      { response_format: { json_schema: { schema: { properties: { grades: grades(2) } } } } },
+      { response_format: { json_schema: { schema: { properties: { grades: grades(1) } } } } },
+    ]);
+  });
+
   it.each([
     { answered: signal, failed: "people_grades" },
     { answered: person, failed: "signal_grades" },

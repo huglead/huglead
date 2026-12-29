@@ -18,7 +18,6 @@ import {
 } from "../profile/buying-events.js";
 import { planEventSearches } from "../profile/plan-events.js";
 import { liveOf } from "../profile/searches.js";
-import { reportFailure } from "../report-failure.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
 import { findReturning, rememberSwitchedOff } from "../switched-off-searches.js";
@@ -150,11 +149,7 @@ async function planMissing(
 
   if (!(await planAgainIfOutdated(product, added, message))) {
     const answered = missing.filter((event) => current.missing.includes(event));
-    await reportFailure(
-      "engine_owed_events",
-      async () => settleEvents(product.campaignId, answered),
-      { ...campaignIdsOf(product) },
-    );
+    await settleEvents(campaignIdsOf(product), answered);
   }
 }
 
@@ -174,6 +169,8 @@ async function matchSearches(message: PlanMessage, sources: SignalSources): Prom
   }
 
   const covered = returned.flatMap(({ query }) => coveredEvents(query));
+  await settleEvents(campaignIdsOf(tracked.product), covered);
+
   const missing = tracked.missing.filter((event) => !covered.includes(event));
 
   if (missing.length > 0 && (await needsPlan({ ...tracked, missing }, message))) {
