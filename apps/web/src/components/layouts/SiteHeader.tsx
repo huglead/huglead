@@ -46,7 +46,7 @@ export function SiteHeader({
             {SITE_PRIMARY_LINKS.map((link) => (
               <SiteNavLinkItem
                 className={cn(
-                  "inline-flex h-8.5 items-center rounded-control-sm px-3 text-row font-medium",
+                  "inline-flex h-8.5 items-center rounded-control-sm px-2 text-row font-medium md:px-3",
                   "text-sidebar-ink transition-colors duration-150 ease-quick",
                   "hover:bg-glass/40 hover:text-fg hover:no-underline",
                   "aria-[current=page]:bg-glass/60 aria-[current=page]:text-fg",

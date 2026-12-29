@@ -1,4 +1,5 @@
 import {
+  DOCS_URL,
   emails,
   GITHUB_REPOSITORY_URL,
   launchStage,
@@ -40,6 +41,15 @@ function filmsRequested(page: Page): Set<string> {
   });
 
   return films;
+}
+
+async function expectDocsLink(scope: Locator): Promise<void> {
+  const docs = scope.getByRole("link", { name: "Docs", exact: true });
+
+  await expect(docs).toBeVisible();
+  await expect(docs).toHaveAttribute("href", DOCS_URL);
+  await expect(docs).toHaveAttribute("target", "_blank");
+  await expect(docs).toHaveAttribute("rel", "noopener");
 }
 
 async function expectFilmPaused(page: Page, paused: boolean): Promise<void> {
@@ -240,6 +250,7 @@ test.describe("landing page", () => {
       "href",
       routes.connect,
     );
+    await expectDocsLink(header);
     await expect(header.getByRole("link", { name: "Changelog" })).toHaveAttribute(
       "href",
       routes.changelog,
@@ -334,6 +345,7 @@ test.describe("landing page", () => {
       await menuButton.click();
       await expect(changelog).toBeVisible();
       await expect(header.getByRole("link", { name: "Connect" })).toBeVisible();
+      await expectDocsLink(header);
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
 
@@ -433,6 +445,7 @@ test.describe("landing page", () => {
       "href",
       routes.connect,
     );
+    await expectDocsLink(footer);
     await expect(footer.getByRole("link", { name: "Changelog" })).toHaveAttribute(
       "href",
       routes.changelog,
