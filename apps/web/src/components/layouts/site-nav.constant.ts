@@ -1,14 +1,23 @@
-import { launchStage, routes } from "@huglead/shared/constants";
+import { DOCS_URL, launchStage, routes } from "@huglead/shared/constants";
 import { cn } from "@huglead/ui";
 
 export interface SiteNavLink {
   href: string;
   label: string;
+  rel?: "noopener";
+  target?: "_blank";
 }
 
 const takesPayment = launchStage === "paid";
 
 const CHANGELOG_LINK: SiteNavLink = { href: routes.changelog, label: "Changelog" };
+
+const DOCS_LINK: SiteNavLink = {
+  href: DOCS_URL,
+  label: "Docs",
+  rel: "noopener",
+  target: "_blank",
+};
 
 const PRICING_LINKS: ReadonlyArray<SiteNavLink> = takesPayment
   ? [{ href: routes.pricing, label: "Pricing" }]
@@ -17,6 +26,7 @@ const PRICING_LINKS: ReadonlyArray<SiteNavLink> = takesPayment
 export const SITE_PRIMARY_LINKS: ReadonlyArray<SiteNavLink> = [
   ...PRICING_LINKS,
   { href: routes.connect, label: "Connect" },
+  DOCS_LINK,
   CHANGELOG_LINK,
 ];
 
@@ -29,6 +39,7 @@ export const SITE_LEGAL_LINKS: ReadonlyArray<SiteNavLink> = [
 export const SITE_FOOTER_LINKS: ReadonlyArray<SiteNavLink> = [
   ...PRICING_LINKS,
   ...SITE_LEGAL_LINKS,
+  DOCS_LINK,
   CHANGELOG_LINK,
 ];
 

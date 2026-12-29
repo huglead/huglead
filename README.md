@@ -5,7 +5,7 @@ Huglead finds people who show buying intent in public and hands them to your own
 - `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/settings/mcp` inside the app, which also lists the apps a person connected and disconnects them), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, campaigns, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
-- `apps/docs`: short pages for people who use Huglead, written in MDX for Mintlify.
+- `apps/docs`: short pages for people who use Huglead, written in MDX for Mintlify, which publishes them at https://docs.huglead.com.
 - `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs), `iac`, the Terraform for the Cloudflare account and the GitHub repo settings, and [`demo-video`](packages/demo-video/README.md), the landing page's demo videos in code.
 
 Bun workspaces and Turborepo tie it together. GitHub Actions runs CI on pull requests and deploys `main`.
@@ -98,6 +98,7 @@ For a linked worktree that another tool created outside this repo's folder, run 
   4. applies D1 migrations;
   5. deploys the api Worker, then the web Worker, each tagged with the git SHA;
   6. smoke-tests the public hostnames.
+- No workflow deploys the docs: Mintlify's GitHub App publishes `apps/docs` at https://docs.huglead.com on every merge to `main`.
 - `security.yml` audits dependencies.
 
 Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). Terraform owns the account resources and publishes the GitHub Actions variables and secrets the deploy reads.
@@ -139,6 +140,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
    - Turnstile;
    - the Worker custom domains, the zone TLS settings (HTTPS only) and the CDN response headers;
    - the DMARC records (`packages/iac/modules/dmarc`). The MX, SPF, DKIM and MTA-STS records of the mail providers are managed outside Terraform;
+   - the three DNS records that point docs.huglead.com to Mintlify (`packages/iac/modules/dns-records`);
    - a scoped deploy token;
    - every Actions variable and secret listed below.
 
@@ -173,8 +175,9 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 1. Fork the repository, turn on GitHub Actions in the fork, and follow the checklist with your own domain. Skip the Paddle step.
 2. Replace the values that name huglead.com:
    - In `packages/iac/environments/prod/variables.tf`, `web_hostname`, `api_hostname`, `mcp_hostname` and `cdn_hostname`, and the check on `cdn_hostname`, which only accepts `cdn.huglead.com`. Keep the api's hostname under the web app's, because the session cookie is set for `web_hostname`.
+   - In `packages/iac/environments/prod/main.tf`, remove `module "dns_records"`. Its records point docs.huglead.com to Huglead's own Mintlify project. If you publish the docs yourself, replace them with the records Mintlify shows for your hostname, and change the huglead.com addresses in `apps/docs`.
    - In `packages/iac/environments/prod/backend.hcl`, the state bucket and the account ID in `endpoints`.
-   - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key.
+   - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key. `docs.constant.ts` can stay too, unless you publish the docs yourself: the ones at docs.huglead.com describe the same software, but they show huglead.com's addresses. The right address for connecting an assistant is on your own `/connect` page.
    - `posthog.json`, if you turn PostHog on.
    - The name, which starts in `apps/web/src/lib/brand.ts`, the logo and its images (listed under [First-time setup](#first-time-setup)), and the terms and the privacy page in `apps/web/src/content/legal/`. Use your own.
    - The tests that name an old value. A push to `main` runs them before it deploys.

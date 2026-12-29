@@ -55,6 +55,8 @@ export function SiteHeaderMenu({ children }: Readonly<SiteHeaderMenuProps>) {
             href={link.href}
             key={link.href}
             onClick={close}
+            rel={link.rel}
+            target={link.target}
           >
             {link.label}
           </MenuItem>
