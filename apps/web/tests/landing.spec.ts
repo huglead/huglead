@@ -10,10 +10,10 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { webOrigin } from "./ports";
 import {
-  expectInAppConnectPage,
+  expectMcpPage,
   expectPublicConnectPage,
   openConnectFromSiteHeader,
-  sidebarConnectLink,
+  sidebarMcpLink,
 } from "./support/connect-page";
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
@@ -590,22 +590,22 @@ test.describe("connect page, signed out", () => {
 });
 
 test.describe("public pages, signed in", () => {
-  test("Connect opens in the app from a link to one assistant, the sidebar and the site header", async ({
+  test("the MCP page opens from a link to one assistant, the sidebar and Connect in the site header", async ({
     page,
   }) => {
     await test.step("open a link to ChatGPT", async () => {
       await page.goto(`${routes.connect}#chatgpt`);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
       await expect(tabPanel(page, "ChatGPT")).toBeVisible();
       await expect(tabPanel(page, "Claude")).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
     });
 
-    await test.step("choose Connect in the sidebar of the account page", async () => {
+    await test.step("choose MCP in the sidebar of the account page", async () => {
       await page.goto(routes.account);
-      await expect(sidebarConnectLink(page)).not.toHaveAttribute("aria-current");
-      await sidebarConnectLink(page).click();
-      await expectInAppConnectPage(page);
+      await expect(sidebarMcpLink(page)).not.toHaveAttribute("aria-current");
+      await sidebarMcpLink(page).click();
+      await expectMcpPage(page);
       await expect(tabPanel(page, "Claude")).toBeVisible();
     });
 
@@ -613,7 +613,7 @@ test.describe("public pages, signed in", () => {
       await page.goto(routes.changelog);
       await page.waitForLoadState("networkidle");
       await openConnectFromSiteHeader(page);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
     });
   });
 

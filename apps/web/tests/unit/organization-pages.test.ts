@@ -20,15 +20,19 @@ const unpaid: Pick<Viewer, "accessState" | "onboardingRequired"> = {
   onboardingRequired: true,
 };
 
-const HOME: Group = ["Home", ["Campaigns", "Leads", "Connect"]];
+const HOME: Group = ["Home", ["Campaigns", "Leads"]];
 const PROSPECTING: Group = ["Prospecting", ["Company profile", "Social accounts", "Competitors"]];
 const CAMPAIGN_PAGES = ["Goals", "Messages", "Targeting", "Signals", "Keywords"];
 const EVERYTHING: Group[] = [
   HOME,
   PROSPECTING,
-  ["Organization", ["Settings", "Members", "Billing"]],
+  ["Organization", ["Settings", "Members", "MCP", "Billing"]],
 ];
-const WITHOUT_BILLING: Group[] = [HOME, PROSPECTING, ["Organization", ["Settings", "Members"]]];
+const WITHOUT_BILLING: Group[] = [
+  HOME,
+  PROSPECTING,
+  ["Organization", ["Settings", "Members", "MCP"]],
+];
 
 async function pagesAt(launchStage: Stage) {
   restartInStage(launchStage);
@@ -62,26 +66,26 @@ describe("openPageGroups", () => {
     ["everything but billing for a member", member, WITHOUT_BILLING],
     ["everything for the owner after the plan ended", { ...paidOwner, ...ended }, EVERYTHING],
     [
-      "the leads, Connect and the organization itself for the owner before the first payment",
+      "the leads, the organization itself and MCP for the owner before the first payment",
       { ...paidOwner, ...unpaid },
       [
-        ["Home", ["Leads", "Connect"]],
-        ["Organization", ["Settings"]],
+        ["Home", ["Leads"]],
+        ["Organization", ["Settings", "MCP"]],
       ],
     ],
-    ["Connect for an admin after the plan ended", { ...admin, ...ended }, [["Home", ["Connect"]]]],
-    ["Connect for a member after the plan ended", { ...member, ...ended }, [["Home", ["Connect"]]]],
-    ["Connect for an admin before the payment", { ...admin, ...unpaid }, [["Home", ["Connect"]]]],
-    ["Connect for a member before the payment", { ...member, ...unpaid }, [["Home", ["Connect"]]]],
+    ["MCP for an admin after the plan ended", { ...admin, ...ended }, [["Organization", ["MCP"]]]],
+    ["MCP for a member after the plan ended", { ...member, ...ended }, [["Organization", ["MCP"]]]],
+    ["MCP for an admin before the payment", { ...admin, ...unpaid }, [["Organization", ["MCP"]]]],
+    ["MCP for a member before the payment", { ...member, ...unpaid }, [["Organization", ["MCP"]]]],
   ])("lists %s", async (_viewer, viewer, groups) => {
     await expect(labelsAt("paid", viewer)).resolves.toEqual(groups);
   });
 
-  it("lists the sending accounts after the members once sending is offered", async () => {
+  it("lists the sending accounts after MCP once sending is offered", async () => {
     await expect(labelsAt("beta", { ...member, isSendingOffered: true })).resolves.toEqual([
       HOME,
       PROSPECTING,
-      ["Organization", ["Settings", "Members", "Sending accounts"]],
+      ["Organization", ["Settings", "Members", "MCP", "Sending accounts"]],
     ]);
   });
 
@@ -102,8 +106,8 @@ describe("openPageGroups", () => {
       Campaigns: "/acme/settings/campaigns",
       Competitors: "/acme/settings/competitors",
       "Company profile": "/acme/settings/profile",
-      Connect: "/acme/connect",
       Leads: "/acme",
+      MCP: "/acme/settings/mcp",
       Members: "/acme/settings/members",
       Settings: "/acme/settings",
       "Social accounts": "/acme/settings/accounts",

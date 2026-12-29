@@ -23,7 +23,7 @@ import {
 } from "@playwright/test";
 import { randomInt } from "node:crypto";
 import { apiBaseUrl, expect, test, webOrigin } from "./fixtures";
-import { expectInAppConnectPage } from "./support/connect-page";
+import { expectMcpPage } from "./support/connect-page";
 import { CORS_HEADERS } from "./support/cors";
 import { expectLeadsPage, seedLeadsViaApi } from "./support/leads-page";
 import { latestEmailLink } from "./support/mail-outbox";
@@ -259,9 +259,9 @@ test.describe("Setting up a new account (throwaway founder)", () => {
     expect(organization.name).toBe(`${founder.name}'s organization`);
     expect(organization.slug).toMatch(DEFAULT_SLUG);
 
-    await test.step("open Connect in the app before paying, then go back to the setup", async () => {
+    await test.step("open the MCP page before paying, then go back to the setup", async () => {
       await page.goto(routes.connect);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
       await finishSetup(page).click();
       await expect(websiteHeading(page)).toBeVisible();
     });
@@ -1044,7 +1044,7 @@ test.describe("Setting up a new account (throwaway founder)", () => {
     });
   });
 
-  test("switches between two organizations, where an unfinished one opens Connect or its own setup", async () => {
+  test("switches between two organizations, where an unfinished one opens the MCP page or its own setup", async () => {
     const paid = await createSubjectOrganization(founder, founder.tag, { label: "Paid" });
     const websiteField = page.getByLabel("Website", { exact: true });
 
@@ -1077,16 +1077,14 @@ test.describe("Setting up a new account (throwaway founder)", () => {
       await expect(page).toHaveURL((url) => url.pathname === routes.organizationHome(paid.slug));
     });
 
-    await test.step("pick the unfinished one on Connect, stay on Connect, and finish its setup", async () => {
-      await sidebarLink(page, "Connect").click();
-      await expectInAppConnectPage(page);
+    await test.step("pick the unfinished one on the MCP page, stay on it, and finish its setup", async () => {
+      await sidebarLink(page, "MCP").click();
+      await expectMcpPage(page);
       await organizationSwitcherButton(page, paid.name).click();
       await organizationSwitcherRow(page, unpaid.name).click();
-      await expect(page).toHaveURL(
-        (url) => url.pathname === routes.organizationConnect(unpaid.slug),
-      );
-      await expectInAppConnectPage(page);
-      await expect(sidebarLinks(page)).toHaveText(["Leads", "Connect", "Settings"]);
+      await expect(page).toHaveURL((url) => url.pathname === routes.organizationMcp(unpaid.slug));
+      await expectMcpPage(page);
+      await expect(sidebarLinks(page)).toHaveText(["Leads", "Settings", "MCP"]);
       await sidebarLink(page, "Settings").click();
       await expect(organizationSettingsHeading(page)).toBeVisible();
       await finishSetup(page).click();

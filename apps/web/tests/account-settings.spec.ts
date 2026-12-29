@@ -169,7 +169,7 @@ test.describe("Account settings page (authenticated)", () => {
       await page.goto(routes.organizationHome(slug));
       await expect(
         page.getByRole("link", { name: "Connect your assistant", exact: true }),
-      ).toHaveAttribute("href", routes.organizationConnect(slug));
+      ).toHaveAttribute("href", routes.organizationMcp(slug));
 
       await openAccountSettingsFromMenu(page, testUser.email);
 
