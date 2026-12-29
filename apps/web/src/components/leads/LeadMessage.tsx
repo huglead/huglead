@@ -7,14 +7,15 @@ import {
 } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import type { LeadMessageDto, LeadStatus, MessageChannel } from "@huglead/shared/dtos";
-import { Button, Chip, cn, Link, Text } from "@huglead/ui";
+import { Button, Chip, cn, DoubleCheckIcon, Link, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useCopyText, type CopyOutcome } from "../../hooks/useCopyText";
 import { useLeadConnection } from "../../hooks/useLeadConnection";
 import type { LeadSender } from "../../hooks/useLeadSender";
+import { useMarkAnswerSent } from "../../hooks/useMarkAnswerSent";
 import { firstNameOf, isAnswered, isBeingChecked } from "../../lib/lead-conversation";
 import { messageLink } from "../../lib/lead-labels";
-import { leadSendingView, offersUndo, readsConnection } from "../../lib/lead-sending";
+import { firstOn, leadSendingView, offersUndo, readsConnection } from "../../lib/lead-sending";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LeadSendButton } from "./LeadSendButton";
 import { MarkSentButton } from "./MarkSentButton";
@@ -79,6 +80,7 @@ export function LeadMessage({
     address: sendTo,
     enabled: readsConnection(sender.facts, message, status),
   });
+  const marking = useMarkAnswerSent(sender.lead);
   const view = leadSendingView({ ...sender.facts, isReadingConnection }, message, status);
   const { action, connection } = view;
   const isJustAccepted = connection === "accepted" && view.line === null;
@@ -86,6 +88,10 @@ export function LeadMessage({
   const link = messageLink({ channel, sendTo: view.openAt, subject });
   const isSent = sent || view.isSent;
   const { conversation } = sender.facts;
+  const lost =
+    status !== "ready" && view.offersMarkSent && action?.type === "check"
+      ? firstOn(channel, conversation)
+      : undefined;
   const isCopyMain =
     action === null &&
     connection === null &&
@@ -150,6 +156,19 @@ export function LeadMessage({
             onSent={onMarked}
           />
         ) : null}
+        {lost === undefined ? null : (
+          <Button
+            className="ml-auto"
+            color="neutral"
+            failedLabel="Try again"
+            onClick={() => marking.mutate({ pressId: lost.pressId }, { onSuccess: onMarked })}
+            status={marking.isSuccess ? "idle" : marking.status}
+            variant="plain"
+          >
+            <DoubleCheckIcon className="text-sidebar-icon" />
+            Mark as sent
+          </Button>
+        )}
       </div>
 
       {view.offersConnect ? <ConnectLink channel={channel} /> : null}

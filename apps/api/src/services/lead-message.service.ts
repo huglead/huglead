@@ -47,6 +47,7 @@ import { isToSamePlace } from "../engine/sending/lost-presses.js";
 import { isSameAddress } from "../engine/sending/mail-identity.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
+import { settleSent } from "../engine/sending/settle-sent.js";
 import { hasOwnWords } from "../engine/sources/engagement.js";
 import { requestedLead } from "./requested-lead.js";
 
@@ -507,13 +508,14 @@ export class LeadMessageService {
   ): Promise<LeadConversationDto> {
     await requestedLead(viewer.organizationId, viewer.leadId);
     const messages = await repositories.leadMessage.listByLead(viewer);
-    const answer = messages.find((message) => message.pressId === pressId && isOurAnswer(message));
+    const message = messages.find((one) => one.pressId === pressId);
+    const isTheirs =
+      message?.kind === LeadMessageKind.first ||
+      (message?.kind === LeadMessageKind.answer &&
+        message.sendingAccount?.userId === viewer.userId);
 
-    if (
-      answer?.sendingAccount?.userId === viewer.userId &&
-      currentStateOf(answer, new Date()) === LeadMessageState.unchecked
-    ) {
-      await repositories.leadMessage.markSent(answer, answer);
+    if (isTheirs && currentStateOf(message, new Date()) === LeadMessageState.unchecked) {
+      await settleSent(message, message);
     }
 
     return this.conversationFor(viewer);

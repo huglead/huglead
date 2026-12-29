@@ -42,6 +42,7 @@ type Answer = () => Promise<Response>;
 let answerPress: Answer;
 let conversation: LeadConversationDto;
 let lead: LeadDetailsDto;
+let marked: unknown[];
 let presses: unknown[];
 let requests: string[];
 let sending: SendingDto;
@@ -61,6 +62,11 @@ const answerCall: typeof fetch = async (input, init) => {
   const path = pathname.replace(`/api/organizations/${ORGANIZATION_ID}`, "");
   requests.push(`${init?.method ?? "GET"} ${path.replace(LEAD_ID, "lead")}`);
 
+  if (path.endsWith("/answers/mark-sent")) {
+    marked.push(JSON.parse(String(init?.body)));
+    shows("sent");
+  }
+
   if (path.endsWith("/email/send")) {
     presses.push(JSON.parse(String(init?.body)));
     return answerPress();
@@ -70,7 +76,7 @@ const answerCall: typeof fetch = async (input, init) => {
     return answerWith(sending);
   }
 
-  return answerWith(/\/(?:conversation|check)$/u.test(path) ? conversation : lead);
+  return answerWith(/\/(?:conversation|check|mark-sent)$/u.test(path) ? conversation : lead);
 };
 
 function buttons(): string[] {
@@ -86,6 +92,7 @@ beforeEach(() => {
   answerPress = sendIt;
   conversation = conversationFixture([]);
   lead = leadDetailsFixture({ id: LEAD_ID, messages: [EMAIL] });
+  marked = [];
   presses = [];
   requests = [];
   sending = sendingFrom("email", "connected");
@@ -240,6 +247,21 @@ describe("an email nobody knows the result of", () => {
     await wait(ANSWERED_MS);
     expect(presses).toMatchObject([{ after: PRESS_ID }]);
     expect(buttons()).toEqual(["Copy"]);
+  });
+
+  it("can be marked as sent also when the lead isn't ready any more", async () => {
+    lead = { ...lead, status: "replied" };
+    shows("unchecked");
+    await openPanel();
+    expect(buttons()).toEqual(["Check again", "Copy", "Mark as sent"]);
+
+    click(buttonNamed("Mark as sent"));
+    await wait(ANSWERED_MS);
+
+    expect(marked).toEqual([{ pressId: PRESS_ID }]);
+    expect(presses).toEqual([]);
+    expect(buttons()).toEqual(["Copy"]);
+    expect(shownText()).toContain("Sent");
   });
 
   it("shows that the email bounced, without a way to send it", async () => {

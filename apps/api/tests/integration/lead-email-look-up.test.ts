@@ -52,7 +52,7 @@ const { cronExpressions, runCron } = await import("../../src/cron.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { check, conversation, send } = leadMessageClient(web);
+const { check, conversation, markAnswerSent, send } = leadMessageClient(web);
 
 const SENT = { sentChannel: "email", sentText: TEXT, status: "contacted" };
 const UNTOUCHED = { sentChannel: null, sentText: null, status: "ready" };
@@ -480,6 +480,29 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
     const looks = lookCalls().length;
     await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
     expect(lookCalls()).toHaveLength(looks);
+    expect(sendCalls()).toBe(1);
+  });
+
+  it("can be marked as sent for a lead who was contacted in another way", async () => {
+    const lead = await seedEmailLead(organization, { status: "contacted" });
+    loseNextAnswer();
+    const { message } = await send(member, lead);
+    const mark = async () => markAnswerSent(member, lead, { pressId: message?.pressId ?? "" });
+    unipile.mailboxes.sent.length = 0;
+    await expect(mark()).resolves.toMatchObject({ messages: [{ state: "unconfirmed" }] });
+
+    unipile.failNextWith({
+      status: httpStatus.SERVICE_UNAVAILABLE,
+      type: "provider/service_unavailable",
+    });
+    await lookAfter(lead.id, 15);
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { canCheck: true, state: "unchecked" },
+    });
+
+    await expect(mark()).resolves.toMatchObject({ messages: [{ state: "sent" }] });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+    await settleBackgroundWork();
     expect(sendCalls()).toBe(1);
   });
 
