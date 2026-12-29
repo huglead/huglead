@@ -5,6 +5,7 @@ import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
+import { LeadMessageRepository } from "./lead-message.repository.js";
 import { LeadReportRepository } from "./lead-report.repository.js";
 import { LeadRepository } from "./lead.repository.js";
 import { MessageTemplateRepository } from "./message-template.repository.js";
@@ -37,6 +38,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
     leadEvent: new LeadEventRepository(client),
+    leadMessage: new LeadMessageRepository(client),
     leadReport: new LeadReportRepository(client),
     messageTemplate: new MessageTemplateRepository(client),
     oauthClient: new OauthClientRepository(client),
@@ -84,6 +86,14 @@ export {
 } from "./company.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export { LeadEventRepository } from "./lead-event.repository.js";
+export {
+  LeadMessageRepository,
+  type LeadMessage,
+  type NewPress,
+  type OutgoingMessage,
+  type PressedMessage,
+  type ProviderIds,
+} from "./lead-message.repository.js";
 export {
   LeadReportRepository,
   type LeadOutcomeCounts,
@@ -173,6 +183,7 @@ export {
 export { RemovedPersonRepository } from "./removed-person.repository.js";
 export {
   SendingAccountRepository,
+  type AccountAtUnipile,
   type RemovedAccountFilter,
   type SendingAccount,
   type SendingAccountFacts,

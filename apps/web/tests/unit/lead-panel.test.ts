@@ -11,6 +11,7 @@ import { act, createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadPanel } from "../../src/components/leads/LeadPanel";
 import { NO_NEIGHBOURS, type LeadNeighbours } from "../../src/lib/lead-neighbours";
+import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import {
   buttonNamed,
@@ -24,6 +25,7 @@ import {
 } from "../support/dom";
 import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
 import { ORGANIZATION_ID } from "../support/product-api";
+import { ORGANIZATION } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
@@ -96,6 +98,11 @@ function isAction(action: string | undefined): action is Exclude<keyof typeof an
 
 const answerCall: typeof fetch = async (input, init) => {
   const { pathname } = new URL(input instanceof Request ? input.url : input);
+
+  if (pathname.endsWith("/sending")) {
+    return Response.json({ data: { status: "off" }, success: true });
+  }
+
   const [, leadId, action] =
     pathname
       .split("/leads/")
@@ -136,7 +143,13 @@ async function openPanel(): Promise<void> {
     createElement(
       QueryClientProvider,
       { client: new QueryClient() },
-      createElement(ApiClientProvider, { children: createElement(Panel), fetch: answerCall }),
+      createElement(ApiClientProvider, {
+        children: createElement(ActiveOrganizationProvider, {
+          children: createElement(Panel),
+          organization: ORGANIZATION,
+        }),
+        fetch: answerCall,
+      }),
     ),
   );
   await pass(1);

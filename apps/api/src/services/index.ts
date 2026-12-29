@@ -5,6 +5,7 @@ import { CompanySearchService } from "./company-search.service.js";
 import { DeletedOrganizationService } from "./deleted-organization.service.js";
 import { emailService } from "./email.service.js";
 import { KeywordIdeasService } from "./keyword-ideas.service.js";
+import { LeadMessageService } from "./lead-message.service.js";
 import { LeadPreviewService } from "./lead-preview.service.js";
 import { LeadService } from "./lead.service.js";
 import { MessageStyleService } from "./message-style.service.js";
@@ -53,6 +54,7 @@ export const productDraftService = new ProductDraftService({
 });
 export const leadPreviewService = new LeadPreviewService();
 export const leadService = new LeadService();
+export const leadMessageService = new LeadMessageService();
 export const messageStyleService = new MessageStyleService();
 export const previewService = new PreviewService({ resumePaidWork });
 export const organizationBillingService = new OrganizationBillingService();

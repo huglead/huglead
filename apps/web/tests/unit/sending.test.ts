@@ -61,7 +61,7 @@ describe("sendingAccountView", () => {
   it("offers a login only where it helps, and a way out of every connected account", () => {
     const actions = SendingAccountStateSchema.options.map((state) => [
       state,
-      sendingAccountView(account(state)).actions,
+      sendingAccountView(account(state), true).actions,
     ]);
 
     expect(Object.fromEntries(actions)).toEqual({
@@ -74,9 +74,15 @@ describe("sendingAccountView", () => {
     });
   });
 
+  it("offers only the way out where the organization has no plan", () => {
+    expect(sendingAccountView(account("not_connected"), false).actions).toEqual([]);
+    expect(sendingAccountView(account("connected"), false).actions).toEqual(["Disconnect"]);
+    expect(sendingAccountView(account("signed_out"), false).actions).toEqual(["Disconnect"]);
+  });
+
   it("says that connecting takes long only once it does", () => {
-    expect(sendingAccountView(account("connecting")).note).toBeNull();
-    expect(sendingAccountView(account("connecting", true))).toMatchObject({
+    expect(sendingAccountView(account("connecting"), true).note).toBeNull();
+    expect(sendingAccountView(account("connecting", true), true)).toMatchObject({
       note: "This is taking longer than usual. You can leave this page open.",
       status: "Connecting…",
     });

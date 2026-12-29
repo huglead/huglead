@@ -72,6 +72,7 @@ interface UnipileRequest {
   method: "DELETE" | "GET" | "POST";
   operation: string;
   path: string;
+  timeoutMs?: number;
 }
 
 interface UnipileErrorDetails {
@@ -149,7 +150,7 @@ function refusal(operation: string, status: number, text: string): UnipileError 
 }
 
 async function send(request: UnipileRequest): Promise<UnipileAnswer & { ok: boolean }> {
-  const { body, method, operation, path } = request;
+  const { body, method, operation, path, timeoutMs = TIMEOUT_MS } = request;
   const headers = requestHeaders(request);
 
   try {
@@ -157,7 +158,7 @@ async function send(request: UnipileRequest): Promise<UnipileAnswer & { ok: bool
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: timeoutSignal(TIMEOUT_MS),
+      signal: timeoutSignal(timeoutMs),
     });
 
     return { ok: response.ok, status: response.status, text: await response.text() };
@@ -176,7 +177,7 @@ async function askUnipile(request: UnipileRequest): Promise<UnipileAnswer> {
   return { status, text };
 }
 
-async function callUnipile<T>(request: UnipileRequest, schema: z.ZodType<T>): Promise<T> {
+export async function callUnipile<T>(request: UnipileRequest, schema: z.ZodType<T>): Promise<T> {
   const { status, text } = await askUnipile(request);
   const answer = JsonTextSchema.pipe(schema).safeParse(text);
 

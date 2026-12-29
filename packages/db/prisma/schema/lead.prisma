@@ -51,6 +51,7 @@ model Lead {
   topSignal     Signal?         @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
   events        LeadEvent[]
   grades        SignalGrade[]
+  conversation  LeadMessage[]
   usage         ProviderUsage[]
 
   @@unique([productId, personKey])

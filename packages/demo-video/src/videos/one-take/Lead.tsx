@@ -1,6 +1,7 @@
 import { LeadMessages } from "@web/components/leads/LeadMessages";
 import { LeadWhy } from "@web/components/leads/LeadWhy";
 import { useChangeLead } from "@web/hooks/useChangeLead";
+import type { LeadEmail } from "@web/hooks/useLeadEmail";
 import type { OpenLead } from "@web/hooks/useOpenLead";
 import { useLayoutEffect, useRef, useState } from "react";
 import { organization } from "../../fixtures";
@@ -25,6 +26,19 @@ const UNDO_GAP = 8;
 const opened: OpenLead = {
   request: { isRetry: false, status: "success" },
   retry: refuseInteraction,
+};
+
+/** Sending with Huglead is behind a flag, so the video shows the panel without it. */
+const byHand: LeadEmail = {
+  act: refuseInteraction,
+  facts: {
+    conversation: undefined,
+    isSending: false,
+    isUnreadable: false,
+    notice: null,
+    sending: undefined,
+  },
+  statusOf: () => "idle",
 };
 
 interface Spot {
@@ -78,7 +92,7 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
         className="relative overflow-hidden"
         style={{ height: panel.message - (lead === draft.sent ? panel.spare : 0) - UNDO_GAP }}
       >
-        <LeadMessages changeLead={changeLead} lead={lead} openLead={opened} />
+        <LeadMessages changeLead={changeLead} email={byHand} lead={lead} openLead={opened} />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>
     </>

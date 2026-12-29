@@ -1,0 +1,420 @@
+import { errors, httpStatus, time } from "@huglead/shared/constants";
+import {
+  type LeadConversationDto,
+  type LeadConversationMessageDto,
+  type LeadMessageDto,
+  type LeadStatus,
+  type SendingAccountState,
+  SendingAccountStateSchema,
+  type SendingDto,
+} from "@huglead/shared/dtos";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { ApiError } from "../../src/lib/api-response";
+import {
+  conversationPollMs,
+  hasMoved,
+  type LeadEmailFacts,
+  leadEmailView,
+  mayHaveSent,
+  offersUndo,
+  sendNotice,
+  withUnconfirmedEmail,
+} from "../../src/lib/lead-email";
+
+const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
+const MESSAGE: LeadMessageDto = {
+  channel: "email",
+  sendTo: "robin@orbit.example",
+  sent: false,
+  subject: "Late payers",
+  text: "Hi Robin",
+};
+const SENT_STATES = ["sending", "unconfirmed", "sent"] as const;
+const TODAY = {
+  action: null,
+  isSent: false,
+  line: null,
+  offersConnect: false,
+  offersMarkSent: true,
+  offersOpen: true,
+};
+const COPY_ONLY = { ...TODAY, offersMarkSent: false, offersOpen: false };
+const SEEN = {
+  address: "robin@orbit.example",
+  after: null,
+  subject: "Late payers",
+  text: "Hi Robin",
+};
+
+function sendingWith(state: SendingAccountState): SendingDto {
+  return {
+    accounts: [
+      { id: null, isSlow: false, kind: "linkedin", name: null, state: "connected" },
+      { id: null, isSlow: false, kind: "email", name: null, state },
+    ],
+    status: "on",
+  };
+}
+
+function conversationWith(email: Partial<LeadConversationMessageDto>): LeadConversationDto {
+  return {
+    messages: [
+      {
+        canCheck: true,
+        channel: "email",
+        failure: null,
+        pressId: PRESS_ID,
+        sendTo: "robin@orbit.example",
+        state: "failed",
+        subject: "Late payers",
+        text: "Hi Robin",
+        ...email,
+      },
+    ],
+  };
+}
+
+function viewOf(
+  facts: Partial<LeadEmailFacts> = {},
+  message: Partial<LeadMessageDto> = {},
+  status: LeadStatus = "ready",
+) {
+  return leadEmailView(
+    {
+      conversation: { messages: [] },
+      isSending: false,
+      isUnreadable: false,
+      notice: null,
+      sending: sendingWith("connected"),
+      ...facts,
+    },
+    { ...MESSAGE, ...message },
+    status,
+  );
+}
+
+function pressed(email: Partial<LeadConversationMessageDto>, facts: Partial<LeadEmailFacts> = {}) {
+  return viewOf({ conversation: conversationWith(email), ...facts });
+}
+
+describe("the email of a lead before any press", () => {
+  it("is sent from the member's own mailbox, or copied", () => {
+    expect(viewOf()).toEqual({ ...COPY_ONLY, action: { seen: SEEN, type: "send" } });
+  });
+
+  it.each<LeadStatus>(["ready", "contacted", "replied", "meeting"])(
+    "can be sent to a lead that is %s",
+    (status) => {
+      expect(viewOf({}, {}, status).action).toEqual({ seen: SEEN, type: "send" });
+    },
+  );
+
+  it.each<LeadStatus>(["new", "won", "rejected", "hidden"])(
+    "has the buttons of today for a lead that is %s",
+    (status) => {
+      expect(viewOf({}, {}, status)).toEqual(TODAY);
+    },
+  );
+
+  it.each<[string, Partial<LeadEmailFacts>, Partial<LeadMessageDto>]>([
+    ["while it isn't known whether Huglead can send", { sending: undefined }, {}],
+    ["without the feature", { sending: { status: "off" } }, {}],
+    ["without a key for Unipile", { sending: { status: "unavailable" } }, {}],
+    ["without an address", {}, { sendTo: null }],
+    ["without a subject", {}, { subject: null }],
+    ["once it was sent by hand", {}, { sent: true }],
+    ["while a mailbox is being connected", { sending: sendingWith("connecting") }, {}],
+    ["for a direct message", {}, { channel: "direct" }],
+    ["for a public reply", {}, { channel: "reply" }],
+  ])("has the buttons of today %s", (_, facts, message) => {
+    expect(viewOf(facts, message)).toEqual(TODAY);
+  });
+
+  it("offers to connect a mailbox", () => {
+    const linkedInOnly: SendingDto = { accounts: [], status: "on" };
+
+    expect(viewOf({ sending: sendingWith("not_connected") })).toEqual({
+      ...TODAY,
+      offersConnect: true,
+    });
+    expect(viewOf({ sending: linkedInOnly })).toEqual({ ...TODAY, offersConnect: true });
+  });
+
+  it("offers to log in again once the mailbox is signed out", () => {
+    expect(viewOf({ sending: sendingWith("signed_out") })).toEqual({
+      ...COPY_ONLY,
+      action: { type: "reconnect" },
+      line: "Your mailbox is signed out.",
+    });
+  });
+
+  it.each<[string, Partial<LeadEmailFacts>]>([
+    ["the mailbox can't be reached", { sending: sendingWith("unreachable") }],
+    ["Unipile doesn't answer", { sending: sendingWith("unavailable") }],
+    ["what was sent before can't be read", { conversation: undefined, isUnreadable: true }],
+  ])("says that it can't be sent while %s", (_, facts) => {
+    expect(viewOf(facts)).toEqual({ ...TODAY, line: "Sending isn't available right now." });
+  });
+
+  it("offers nothing to send with before it is known what was sent", () => {
+    const conversation = undefined;
+
+    expect(viewOf({ conversation })).toEqual({ ...COPY_ONLY, action: { type: "waiting" } });
+    expect(viewOf({ conversation, sending: sendingWith("not_connected") })).toEqual(COPY_ONLY);
+  });
+});
+
+describe("the email of a lead after a press", () => {
+  it("is being sent", () => {
+    const sending = { ...COPY_ONLY, action: { type: "sending" } };
+
+    expect(viewOf({ isSending: true })).toEqual(sending);
+    expect(pressed({ state: "sending" })).toEqual(sending);
+  });
+
+  it("is sent, whatever the lead or the mailbox became", () => {
+    const sent = { ...COPY_ONLY, isSent: true };
+    const conversation = conversationWith({ state: "sent" });
+
+    expect(pressed({ state: "sent" }, { isSending: true })).toEqual(sent);
+    expect(viewOf({ conversation }, { sent: true }, "contacted")).toEqual(sent);
+    expect(viewOf({ conversation, sending: sendingWith("not_connected") }, {}, "won")).toEqual(
+      sent,
+    );
+  });
+
+  it("has no send button while nobody knows whether it was sent", () => {
+    const checking = { ...COPY_ONLY, line: "Checking whether it was sent…" };
+
+    expect(pressed({ state: "unconfirmed" })).toEqual(checking);
+    expect(pressed({ state: "unconfirmed" }, { isSending: true })).toEqual(checking);
+  });
+
+  it("can be sent again, or marked as sent, when it wasn't found", () => {
+    expect(pressed({ state: "not_found" })).toEqual({
+      ...COPY_ONLY,
+      action: { seen: { ...SEEN, after: PRESS_ID }, type: "send_again" },
+      line: "We couldn't find it in your sent mail. Check there before you send it again.",
+      offersMarkSent: true,
+    });
+  });
+
+  it.each<[string, Partial<LeadEmailFacts>, Partial<LeadMessageDto>]>([
+    ["the mailbox can't be reached", { sending: sendingWith("unreachable") }, {}],
+    ["the address is gone", {}, { sendTo: null }],
+  ])("can't be sent again while %s", (_, facts, message) => {
+    const view = viewOf(
+      { conversation: conversationWith({ state: "not_found" }), ...facts },
+      message,
+    );
+
+    expect(view).toMatchObject({ action: null, offersMarkSent: true });
+  });
+
+  it("can only be looked for again when the look-up failed", () => {
+    expect(pressed({ state: "unchecked" })).toEqual({
+      ...COPY_ONLY,
+      action: { type: "check" },
+      line: "We couldn't check your sent mail.",
+    });
+  });
+
+  it.each(["not_found", "unchecked"] as const)(
+    "needs the mailbox to be signed in when it is %s",
+    (state) => {
+      expect(pressed({ state }, { sending: sendingWith("signed_out") })).toMatchObject({
+        action: { type: "reconnect" },
+        line: "Your mailbox is signed out.",
+      });
+    },
+  );
+
+  it.each(["not_found", "unchecked"] as const)(
+    "is left to the reader when it is %s and went from another account",
+    (state) => {
+      expect(pressed({ canCheck: false, state })).toEqual({
+        ...TODAY,
+        line: "It isn't clear whether this was sent.",
+      });
+    },
+  );
+
+  it.each([
+    ["refused", "Your mail provider refused this email."],
+    ["limit_reached", "You've sent 20 emails in the last 24 hours. Try again later."],
+    ["unavailable", "Sending isn't available right now."],
+  ] as const)(
+    "says why nothing was sent when it is %s, and can be tried again",
+    (failure, line) => {
+      expect(pressed({ failure })).toEqual({
+        ...COPY_ONLY,
+        action: { seen: { ...SEEN, after: PRESS_ID }, type: "send" },
+        line,
+      });
+      expect(pressed({ failure, state: "not_found" })).toMatchObject({
+        action: { type: "send_again" },
+        line,
+      });
+    },
+  );
+
+  it.each<Partial<LeadConversationMessageDto>>([
+    { sendTo: "old@orbit.example" },
+    { subject: "Before" },
+    { text: "Before" },
+    { failure: null },
+  ])("says nothing about a failure of another message: %j", (before) => {
+    expect(pressed({ failure: "refused", ...before })).toMatchObject({
+      action: { type: "send" },
+      line: null,
+    });
+  });
+
+  it("says that the message changed, before what went wrong earlier", () => {
+    const notice = "The message changed. Check it and send again.";
+
+    expect(viewOf({ notice }).line).toBe(notice);
+    expect(pressed({ failure: "refused" }, { notice }).line).toBe(notice);
+    expect(pressed({ state: "not_found" }, { notice }).line).toBe(notice);
+    expect(pressed({ state: "unconfirmed" }, { notice }).line).not.toBe(notice);
+  });
+
+  it("can't be sent after it bounced, until the address changes", () => {
+    const conversation = conversationWith({ state: "bounced" });
+
+    expect(viewOf({ conversation })).toEqual({
+      ...COPY_ONLY,
+      line: "This address doesn't work.",
+    });
+    expect(viewOf({ conversation }, { sendTo: "new@orbit.example" })).toEqual({
+      ...COPY_ONLY,
+      action: { seen: { ...SEEN, address: "new@orbit.example", after: PRESS_ID }, type: "send" },
+    });
+  });
+
+  it("never has a way to send it while it was or may have been sent", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...SENT_STATES),
+        fc.constantFrom(...SendingAccountStateSchema.options),
+        fc.constantFrom<LeadStatus>("ready", "contacted", "replied", "meeting"),
+        fc.boolean(),
+        fc.option(fc.string()),
+        (state, mailbox, status, isSending, notice) => {
+          const view = viewOf(
+            {
+              conversation: conversationWith({ state }),
+              isSending,
+              notice,
+              sending: sendingWith(mailbox),
+            },
+            {},
+            status,
+          );
+
+          expect(["sending", undefined]).toContain(view.action?.type);
+          expect(view).toMatchObject({ offersMarkSent: false, offersOpen: false });
+        },
+      ),
+    );
+  });
+});
+
+describe("offersUndo", () => {
+  const sending = sendingWith("connected");
+
+  it("is no longer there once Huglead sent the email", () => {
+    const conversation = conversationWith({ state: "sent" });
+
+    expect(offersUndo({ conversation, sending }, "email")).toBe(false);
+    expect(offersUndo({ conversation, sending })).toBe(false);
+    expect(offersUndo({ conversation: undefined, sending }, "email")).toBe(false);
+  });
+
+  it("is there for what was sent by hand", () => {
+    const conversation = conversationWith({ state: "failed" });
+
+    expect(offersUndo({ conversation, sending }, "email")).toBe(true);
+    expect(offersUndo({ conversation: { messages: [] }, sending })).toBe(true);
+    expect(offersUndo({ conversation: undefined, sending }, "direct")).toBe(true);
+    expect(offersUndo({ conversation: undefined, sending: undefined }, "email")).toBe(true);
+    expect(offersUndo({ conversation: undefined, sending: { status: "off" } })).toBe(true);
+  });
+});
+
+describe("conversationPollMs", () => {
+  it.each([
+    ["sending", time.FIVE_SECONDS],
+    ["unconfirmed", time.FIVE_SECONDS],
+    ["sent", time.THIRTY_SECONDS],
+    ["failed", false],
+    ["not_found", false],
+    ["unchecked", false],
+    ["bounced", false],
+  ] as const)("asks again for an email that is %s", (state, every) => {
+    expect(conversationPollMs(conversationWith({ state }))).toBe(every);
+  });
+
+  it("asks once when nothing was sent", () => {
+    expect(conversationPollMs({ messages: [] })).toBe(false);
+    expect(conversationPollMs(undefined)).toBe(false);
+  });
+});
+
+describe("hasMoved", () => {
+  it("sees a message that is new or has another state", () => {
+    const sending = conversationWith({ state: "sending" });
+
+    expect(hasMoved({ messages: [] }, sending)).toBe(true);
+    expect(hasMoved(sending, conversationWith({ state: "sent" }))).toBe(true);
+    expect(hasMoved(sending, conversationWith({ canCheck: false, state: "sending" }))).toBe(false);
+  });
+});
+
+describe("a press that failed", () => {
+  it.each([
+    new TypeError("Failed to fetch"),
+    new SyntaxError("Unexpected end of JSON input"),
+    new ApiError("Internal error", httpStatus.INTERNAL_SERVER_ERROR),
+    new ApiError("Bad gateway", httpStatus.BAD_GATEWAY),
+    new ApiError("Unavailable", httpStatus.SERVICE_UNAVAILABLE),
+    new ApiError("Timeout", httpStatus.REQUEST_TIMEOUT),
+  ])("may have sent the email after %s", (err) => {
+    expect(mayHaveSent(err)).toBe(true);
+    expect(sendNotice(err)).toBe("Sending isn't available right now.");
+  });
+
+  it("sent nothing when the api turned it away", () => {
+    const changed = new ApiError(errors.MESSAGE_CHANGED, httpStatus.CONFLICT);
+    const tooMany = new ApiError("Too many requests", httpStatus.TOO_MANY_REQUESTS);
+
+    expect(mayHaveSent(changed)).toBe(false);
+    expect(sendNotice(changed)).toBe("The message changed. Check it and send again.");
+    expect(mayHaveSent(tooMany)).toBe(false);
+    expect(sendNotice(tooMany)).toBe("Sending isn't available right now.");
+    expect(sendNotice(null)).toBeNull();
+  });
+
+  it("is unconfirmed until the api says what became of it", () => {
+    const unsure = {
+      canCheck: false,
+      channel: "email",
+      failure: null,
+      sendTo: "robin@orbit.example",
+      state: "unconfirmed",
+      subject: "Late payers",
+      text: "Hi Robin",
+    };
+    const [other] = conversationWith({ channel: "direct" }).messages;
+    const before = { messages: [...conversationWith({}).messages, ...(other ? [other] : [])] };
+
+    expect(withUnconfirmedEmail(undefined, SEEN).messages).toEqual([
+      { ...unsure, pressId: expect.any(String) },
+    ]);
+    expect(withUnconfirmedEmail(before, { ...SEEN, after: PRESS_ID }).messages).toEqual([
+      other,
+      { ...unsure, pressId: PRESS_ID },
+    ]);
+  });
+});

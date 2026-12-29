@@ -237,14 +237,16 @@ describe("who gets an answer about sending (integration)", () => {
     },
   );
 
-  it("asks a stranger's PostHog nothing, and an ended plan neither", async () => {
+  it("asks PostHog nothing about a stranger, or about connecting after the plan ended", async () => {
     flagsFor(organization.member.id);
     const other = await seedPaidOrganization();
     const path = `/organizations/${organization.organizationId}/sending`;
 
     expect((await web(other.owner, "GET", path)).status).toBe(httpStatus.NOT_FOUND);
     await endPlan(organization);
-    expect((await web(organization.member, "GET", path)).status).toBe(httpStatus.PAYMENT_REQUIRED);
+    await expect(statusOf(organization.member, "", { kind: "linkedin" })).resolves.toBe(
+      httpStatus.PAYMENT_REQUIRED,
+    );
     expect(asked).toEqual([]);
   });
 

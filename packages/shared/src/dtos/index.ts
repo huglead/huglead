@@ -46,6 +46,12 @@ export { ErrorResponseSchema, toErrorResponseDto } from "./error-response.dto.js
 export type { ErrorResponse } from "./error-response.dto.js";
 export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto.js";
 export type { HealthResponse } from "./health-response.dto.js";
+export { LeadConversationResponseSchema } from "./lead-conversation.dto.js";
+export type {
+  LeadConversationDto,
+  LeadConversationMessageDto,
+  LeadConversationResponse,
+} from "./lead-conversation.dto.js";
 export {
   AiScoreLevelSchema,
   BetaStartResponseSchema,

@@ -7,13 +7,12 @@ import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { type FlagUser, isFeatureOn } from "../lib/feature-flags.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
-import { requirePaidOrganizationActionOf } from "../middlewares/organization.middleware.js";
+import { requireOrganizationMembershipForShellOf } from "../middlewares/organization.middleware.js";
 import { sendingService } from "../services/index.js";
 import {
   invalidRequestResponse,
   OrganizationIdParamsSchema,
   organizationNotFoundResponse,
-  organizationUnpaidResponse,
 } from "./organization-route-common.js";
 
 export const organizationSendingGetRoute = createRoute({
@@ -29,7 +28,6 @@ export const organizationSendingGetRoute = createRoute({
         "feature isn't on for them, `unavailable` while Huglead has no Unipile key",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
-    [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
     [httpStatus.NOT_FOUND]: organizationNotFoundResponse,
   },
 });
@@ -55,7 +53,7 @@ export const organizationSendingGetHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   const user = requireUser(c);
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, user.id);
+  await requireOrganizationMembershipForShellOf(organizationId, user.id);
 
   return c.json({ success: true, data: await sendingOf(organizationId, user) }, httpStatus.OK);
 };

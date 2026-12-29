@@ -132,6 +132,7 @@ async function stored({ organizationId }: TargetIds) {
       campaigns: { orderBy: { id: "asc" } },
       invites: true,
       leadEvents: true,
+      leadMessages: true,
       leads: true,
       members: { orderBy: { userId: "asc" } },
       product: true,

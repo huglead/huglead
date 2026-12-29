@@ -32,4 +32,6 @@ export const jobHandlers: JobHandlers = {
   "digest.send": async () => (await import("./jobs/send-digest.job.js")).sendDigestJob,
   "sending.added": async () => (await import("./jobs/sending-account.job.js")).accountAddedJob,
   "sending.look": async () => (await import("./jobs/sending-account.job.js")).lookAtAccountJob,
+  "message.look": async () => (await import("./jobs/lead-message.job.js")).lookForMessageJob,
+  "message.bounced": async () => (await import("./jobs/lead-message.job.js")).messageBouncedJob,
 };

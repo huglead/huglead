@@ -1,4 +1,4 @@
-import type { OrganizationDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingAccountDto, SendingDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
@@ -45,6 +45,16 @@ const WITHOUT_BILLING: Group[] = [
   PROSPECTING,
   ["Organization", ["Organization settings", "Members"]],
 ];
+
+function sendingAccount(id: string | null): SendingAccountDto {
+  return {
+    id,
+    kind: "email",
+    state: id === null ? "not_connected" : "connected",
+    name: null,
+    isSlow: false,
+  };
+}
 
 async function groupsAt(launchStage: Stage, viewer: Viewer) {
   restartInStage(launchStage);
@@ -116,14 +126,22 @@ describe("openPageGroups", () => {
   });
 });
 
-describe("mayAskAboutSending", () => {
-  it.each<[boolean, string, Viewer]>([
-    [true, "a paying organization", member],
-    [false, "an organization whose plan ended", { ...paidOwner, ...ended }],
-    [false, "an organization in its onboarding", { ...paidOwner, onboardingRequired: true }],
-  ])("is %s for %s", async (expected, _viewer, viewer) => {
-    const { mayAskAboutSending } = await import("../../src/lib/organization-pages");
+describe("offersSending", () => {
+  const nothing: SendingDto = { status: "on", accounts: [sendingAccount(null)] };
+  const mailbox: SendingDto = { status: "on", accounts: [sendingAccount("account-1")] };
 
-    expect(mayAskAboutSending(viewer)).toBe(expected);
+  it.each<[boolean, string, Viewer, SendingDto | undefined]>([
+    [true, "a paying organization where sending is on", member, nothing],
+    [true, "a paying organization while the key is missing", member, { status: "unavailable" }],
+    [false, "a paying organization where sending is off", member, { status: "off" }],
+    [false, "an answer that isn't there yet", member, undefined],
+    [true, "an account left behind by an ended plan", { ...member, ...ended }, mailbox],
+    [true, "an account left behind by the beta", { ...member, ...unpaid }, mailbox],
+    [false, "an ended plan with no account", { ...paidOwner, ...ended }, nothing],
+    [false, "an ended plan without a key", { ...member, ...ended }, { status: "unavailable" }],
+  ])("is %s for %s", async (expected, _name, viewer, sending) => {
+    const { offersSending } = await import("../../src/lib/organization-pages");
+
+    expect(offersSending(viewer, sending)).toBe(expected);
   });
 });

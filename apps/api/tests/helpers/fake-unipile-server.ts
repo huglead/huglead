@@ -86,8 +86,36 @@ unipile.app.post("/accounts/:accountId/status/:status", async (c) => {
   return c.body(null, httpStatus.NO_CONTENT);
 });
 
+unipile.app.post("/emails/next/lost", (c) => {
+  unipile.mailboxes.loseNextAnswer(async () => {
+    throw new Error("The connection was cut");
+  });
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.post("/emails/next/refused", (c) => {
+  unipile.mailboxes.refuseNextSend({
+    status: httpStatus.UNPROCESSABLE_CONTENT,
+    type: "provider/unprocessable_entity",
+  });
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
+unipile.app.get("/emails/:address", (c) =>
+  c.json(unipile.mailboxes.sentTo(c.req.param("address"))),
+);
+
+unipile.app.post("/emails/:address/bounce", async (c) => {
+  await Promise.all(
+    unipile.mailboxes
+      .sentTo(c.req.param("address"))
+      .map(async (email) => deliver(unipile.bounce(email))),
+  );
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
 createServer((incoming, outgoing) => {
-  void (async () => {
+  const answer = async () => {
     const { method = "GET", url = "/" } = incoming;
     const body = await buffer(incoming);
     const response = await unipile.app.fetch(
@@ -101,5 +129,10 @@ createServer((incoming, outgoing) => {
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(new Uint8Array(await response.arrayBuffer()));
     await Promise.all(unipile.replays.splice(0).map(deliver));
-  })();
+  };
+
+  answer().catch((err: unknown) => {
+    console.error(err);
+    outgoing.destroy();
+  });
 }).listen(port);

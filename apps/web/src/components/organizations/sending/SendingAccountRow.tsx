@@ -20,6 +20,7 @@ const ICONS: Readonly<Record<SendingAccountKind, ReactNode>> = {
 interface SendingAccountRowProps {
   account: SendingAccountDto;
   isLeaving: boolean;
+  mayConnect: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
   onReconnect: () => void;
@@ -28,11 +29,12 @@ interface SendingAccountRowProps {
 export function SendingAccountRow({
   account,
   isLeaving,
+  mayConnect,
   onConnect,
   onDisconnect,
   onReconnect,
 }: Readonly<SendingAccountRowProps>) {
-  const { actions, dot, note, status } = sendingAccountView(account);
+  const { actions, dot, note, status } = sendingAccountView(account, mayConnect);
   const label = LABELS[account.kind];
   const handlers: Readonly<Record<SendingAccountAction, () => void>> = {
     Connect: onConnect,

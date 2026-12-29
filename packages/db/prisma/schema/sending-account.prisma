@@ -21,6 +21,7 @@ model SendingAccount {
 
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages     LeadMessage[]
 
   @@unique([organizationId, userId, kind], where: { connectedAt: { not: null } }, map: "sending_account_connected_key")
 

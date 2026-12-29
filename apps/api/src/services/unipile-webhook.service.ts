@@ -1,12 +1,14 @@
 import { repositories } from "@huglead/db";
 import * as z from "zod";
 import { enqueue } from "../engine/enqueue.js";
+import { bouncedMessageOf } from "../engine/sending/bounced.js";
 import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
 const ACCOUNT_ADDED = "account.add";
 const ACCOUNT_REMOVED = "account.remove";
 const ACCOUNT_CHANGED = /^account\.(?:reconnect|locked|unlocked|status\..+)$/;
+const EMAIL_BOUNCED = "email.new.bounce";
 
 const AccountIdSchema = z.string().min(1);
 
@@ -25,6 +27,16 @@ const AccountRemovedSchema = z.object({
 
 const AccountChangedSchema = z.object({ account_id: AccountIdSchema });
 
+const EmailBouncedSchema = z.object({
+  account_id: AccountIdSchema,
+  payload: z.object({
+    addresses: z.string().nullish().catch(null),
+    email_id: z.string().nullish().catch(null),
+  }),
+});
+
+type BouncedEmail = z.infer<typeof EmailBouncedSchema>;
+
 export type EventOutcome = "taken" | "unreadable";
 
 async function takeAddedAccount(unipileAccountId: string, state: string): Promise<void> {
@@ -40,6 +52,19 @@ async function takeChangedAccount(unipileAccountId: string): Promise<void> {
 
   if (account !== null) {
     await enqueue({ type: "sending.look", sendingAccountId: account.id });
+  }
+}
+
+async function takeBouncedEmail({ account_id, payload }: BouncedEmail): Promise<void> {
+  const message = await bouncedMessageOf({
+    addresses: (payload.addresses ?? "").split(","),
+    messageId: payload.email_id ?? "",
+    unipileAccountId: account_id,
+  });
+
+  if (message !== null) {
+    const { id: leadMessageId, pressId } = message;
+    await enqueue({ type: "message.bounced", leadMessageId, pressId });
   }
 }
 
@@ -86,6 +111,14 @@ export class UnipileWebhookService {
       }
 
       await takeChangedAccount(changed.data.account_id);
+    } else if (type === EMAIL_BOUNCED) {
+      const bounced = EmailBouncedSchema.safeParse(event.data);
+
+      if (!bounced.success) {
+        return unreadable(type);
+      }
+
+      await takeBouncedEmail(bounced.data);
     }
 
     return "taken";

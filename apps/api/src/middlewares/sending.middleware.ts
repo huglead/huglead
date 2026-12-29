@@ -4,15 +4,11 @@ import { isUnipileSetUp } from "../engine/vendors/unipile.js";
 import { type FlagUser, isFeatureOn } from "../lib/feature-flags.js";
 import {
   type OrganizationMembershipWithAccess,
+  requireOrganizationMembershipForShellOf,
   requirePaidOrganizationActionOf,
 } from "./organization.middleware.js";
 
-export async function requireSendingOf(
-  organizationId: string,
-  user: FlagUser,
-): Promise<OrganizationMembershipWithAccess> {
-  const resolved = await requirePaidOrganizationActionOf("decideLeads", organizationId, user.id);
-
+async function requireSendingOn(user: FlagUser): Promise<void> {
   if (!(await isFeatureOn("send-from-huglead", user))) {
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
   }
@@ -22,6 +18,19 @@ export async function requireSendingOf(
       message: errors.SERVICE_UNAVAILABLE,
     });
   }
+}
+
+export async function requireSendingOf(
+  organizationId: string,
+  user: FlagUser,
+): Promise<OrganizationMembershipWithAccess> {
+  const resolved = await requirePaidOrganizationActionOf("decideLeads", organizationId, user.id);
+  await requireSendingOn(user);
 
   return resolved;
+}
+
+export async function requireDisconnectOf(organizationId: string, user: FlagUser): Promise<void> {
+  await requireOrganizationMembershipForShellOf(organizationId, user.id);
+  await requireSendingOn(user);
 }

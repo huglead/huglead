@@ -82,6 +82,17 @@ export const messageOfType: MessageOfEachType = {
     sendingAccountId: "sending-account-1",
     unipileAccountId: "acc_1",
   },
+  "message.look": {
+    type: "message.look",
+    leadMessageId: "message-1",
+    pressId: "press-1",
+    isLast: false,
+  },
+  "message.bounced": {
+    type: "message.bounced",
+    leadMessageId: "message-1",
+    pressId: "press-1",
+  },
   "sending.look": { type: "sending.look", sendingAccountId: "sending-account-1" },
 };
 

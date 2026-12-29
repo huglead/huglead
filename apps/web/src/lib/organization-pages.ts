@@ -1,11 +1,11 @@
 import { launchStage, routes } from "@huglead/shared/constants";
-import type { OrganizationDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 
-type OrganizationViewer = Pick<
-  OrganizationDto,
-  "accessState" | "onboardingRequired" | "viewerRole"
-> & { isSendingOffered?: boolean };
+type OrganizationPlanFacts = Pick<OrganizationDto, "accessState" | "onboardingRequired">;
+
+type OrganizationViewer = OrganizationPlanFacts &
+  Pick<OrganizationDto, "viewerRole"> & { isSendingOffered?: boolean };
 
 export type OrganizationPageId =
   | "accounts"
@@ -45,11 +45,19 @@ function canOpenAfterOnboarding(viewer: OrganizationViewer): boolean {
   return !viewer.onboardingRequired && canOpenWithAccess(viewer);
 }
 
-export function mayAskAboutSending({
-  accessState,
-  onboardingRequired,
-}: Pick<OrganizationViewer, "accessState" | "onboardingRequired">): boolean {
+export function mayUseSending({ accessState, onboardingRequired }: OrganizationPlanFacts): boolean {
   return accessState === "normal" && !onboardingRequired;
+}
+
+export function offersSending(
+  organization: OrganizationPlanFacts,
+  sending: SendingDto | undefined,
+): boolean {
+  if (mayUseSending(organization)) {
+    return sending !== undefined && sending.status !== "off";
+  }
+
+  return sending?.status === "on" && sending.accounts.some(({ id }) => id !== null);
 }
 
 function canOpenBilling(viewer: OrganizationViewer): boolean {

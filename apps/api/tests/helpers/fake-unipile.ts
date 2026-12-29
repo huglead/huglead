@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { createHmac, randomUUID } from "node:crypto";
 import * as z from "zod";
+import { type FakeEmail, FakeMailboxes } from "./fake-mailboxes.js";
 
 const LINKEDIN = "linkedin";
 const ENDPOINT_ID = "we_1";
@@ -93,7 +94,7 @@ interface FakeUnipileOptions {
   webhookUrl: string;
 }
 
-interface UnipileFailure {
+export interface UnipileFailure {
   detail?: string;
   status: ContentfulStatusCode;
   type: string;
@@ -115,6 +116,8 @@ export class FakeUnipile {
 
   public readonly links = new Map<string, AuthLinkBody>();
 
+  public readonly mailboxes: FakeMailboxes;
+
   public readonly missed = new Map<string, MissedEvent>();
 
   public readonly replays: UnipileEvent[] = [];
@@ -128,6 +131,9 @@ export class FakeUnipile {
   public constructor(options: FakeUnipileOptions) {
     this.options = options;
     this.endpoints = [{ enabled: true, id: ENDPOINT_ID, url: options.webhookUrl }];
+    this.app.onError((err) => {
+      throw err;
+    });
     this.app.use("/v2/*", async (c, next) => {
       this.requests.push(c.req.raw.clone());
       const answer = this.answers.shift();
@@ -151,6 +157,10 @@ export class FakeUnipile {
     this.app.get("/v2/webhooks/endpoints/", (c) => this.listEndpoints(c));
     this.app.get("/v2/webhooks/conversations/", (c) => this.listConversations(c));
     this.app.post("/v2/webhooks/events/:eventId/replay", (c) => this.replay(c));
+    this.mailboxes = new FakeMailboxes(this.app, {
+      findAccount: (accountId) => this.accounts.get(accountId),
+      refuse: (c, failure) => this.refuse(c, failure),
+    });
   }
 
   public answerNextWith(answer: () => Promise<Response>): void {
@@ -211,6 +221,18 @@ export class FakeUnipile {
       accountId,
       { timestamp: new Date().toISOString() },
     );
+  }
+
+  public bounce({ accountId, message_id: messageId, to }: FakeEmail): UnipileEvent {
+    return this.event("email.new.bounce", accountId, {
+      addresses: to.map(({ email }) => email).join(","),
+      bounce_id: `email_${randomUUID()}`,
+      code: "550",
+      date: new Date().toISOString(),
+      email_id: messageId,
+      reason: "I'm sorry to have to inform you that your message could not be delivered.",
+      type: "no_such_recipient",
+    });
   }
 
   public remove(accountId: string): UnipileEvent {

@@ -121,6 +121,19 @@ export class SendingAccountRepository {
     });
   }
 
+  public async findConnected(
+    login: Extract<SendingAccountScope, { kind: SendingAccountKind }>,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<AccountAtUnipile | null> {
+    const connected = await tx.sendingAccount.findMany({
+      where: { ...login, connectedAt: { not: null } },
+      orderBy: [{ id: "asc" }],
+      take: 1,
+    });
+
+    return connected.find(isAtUnipile) ?? null;
+  }
+
   public async startReconnect(
     id: string,
     { attemptedAt, state }: Pick<SendingAttempt, "attemptedAt" | "state">,

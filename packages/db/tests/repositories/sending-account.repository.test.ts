@@ -200,6 +200,23 @@ describe("SendingAccountRepository on D1", () => {
     expect(listed.map(({ id }) => id)).toEqual([open.id, mailbox.id]);
   });
 
+  it("finds the one account a member sends with, and nobody else's", async () => {
+    const LOGIN = { kind: "linkedin", organizationId: "o_1", userId: "u_1" } as const;
+    await attempt("still_open", { attemptedAt: minutesAfter(-1) });
+    await connected("a_colleague", { userId: "u_2" });
+    await connected("a_mailbox", { kind: "email" });
+    await expect(accounts().findConnected(LOGIN)).resolves.toBeNull();
+
+    const own = await connected("own");
+    await expect(accounts().findConnected(LOGIN)).resolves.toMatchObject({
+      id: own.id,
+      unipileAccountId: "acc_own",
+    });
+
+    await accounts().release(LOGIN, NOW);
+    await expect(accounts().findConnected(LOGIN)).resolves.toBeNull();
+  });
+
   it("starts a reconnect only for a connected account and asks for a new confirmation", async () => {
     const { id } = await connected("s_1");
     const open = await attempt("s_open", { kind: "email" });

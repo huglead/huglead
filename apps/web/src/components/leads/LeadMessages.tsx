@@ -5,8 +5,10 @@ import type { LeadDetailsDto, LeadStatus, TemplateIssueDto } from "@huglead/shar
 import { cn, Link, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
+import type { LeadEmail } from "../../hooks/useLeadEmail";
 import type { OpenLead } from "../../hooks/useOpenLead";
 import { shownDraft } from "../../lib/lead-draft";
+import { offersUndo } from "../../lib/lead-email";
 import { messageChannelLabels } from "../../lib/lead-labels";
 import { noRecipientNote } from "../../lib/lead-position";
 import { templateIssueLines } from "../../lib/template-labels";
@@ -20,6 +22,7 @@ import { UndoSentRow } from "./UndoSentRow";
 
 interface LeadMessagesProps {
   changeLead: ChangeLead;
+  email: LeadEmail;
   lead: LeadDetailsDto;
   openLead: OpenLead;
 }
@@ -82,7 +85,7 @@ function NoMessage({
   );
 }
 
-export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessagesProps>) {
+export function LeadMessages({ changeLead, email, lead, openLead }: Readonly<LeadMessagesProps>) {
   const { messages, status } = lead;
   const [best] = messages;
   const { keepFocus, ref } = useKeepFocus<HTMLElement>();
@@ -105,6 +108,7 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
         {(message) => (
           <LeadMessage
             changeLead={changeLead}
+            email={email}
             message={message}
             noRecipientNote={noRecipientNote(lead)}
             onMarked={keepFocus}
@@ -126,7 +130,7 @@ export function LeadMessages({ changeLead, lead, openLead }: Readonly<LeadMessag
           </LeadDraft>
         </div>
       )}
-      {status === "contacted" && !messages.some(({ sent }) => sent) ? (
+      {status === "contacted" && !messages.some(({ sent }) => sent) && offersUndo(email.facts) ? (
         <UndoSentRow changeLead={changeLead} onUndone={keepFocus} />
       ) : null}
     </LeadPanelSection>

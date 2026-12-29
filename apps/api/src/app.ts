@@ -78,10 +78,14 @@ import {
   organizationLeadPreviewStartRoute,
   organizationLeadUsageHandler,
   organizationLeadUsageRoute,
+  organizationLeadsCheckEmailHandler,
+  organizationLeadsCheckEmailRoute,
   organizationLeadsContactHandler,
   organizationLeadsContactLookupHandler,
   organizationLeadsContactLookupRoute,
   organizationLeadsContactRoute,
+  organizationLeadsConversationHandler,
+  organizationLeadsConversationRoute,
   organizationLeadsCountHandler,
   organizationLeadsCountRoute,
   organizationLeadsGetHandler,
@@ -96,6 +100,8 @@ import {
   organizationLeadsRejectRoute,
   organizationLeadsRemoveContactHandler,
   organizationLeadsRemoveContactRoute,
+  organizationLeadsSendEmailHandler,
+  organizationLeadsSendEmailRoute,
   organizationLeadsStatusHandler,
   organizationLeadsStatusRoute,
   organizationLeadsUndoRejectionHandler,
@@ -386,6 +392,9 @@ export const app = baseApp
   .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
+  .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
+  .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
+  .openapi(organizationLeadsCheckEmailRoute, organizationLeadsCheckEmailHandler)
   .openapi(invitesPreviewRoute, invitesPreviewHandler)
   .openapi(invitesAcceptRoute, invitesAcceptHandler);
 

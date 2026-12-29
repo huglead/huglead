@@ -72,13 +72,17 @@ export function readSendingReturn(params: Pick<URLSearchParams, "get">): Sending
     : { confirmation: null, problem: SENDING_FAILED };
 }
 
-export function sendingAccountView({ isSlow, state }: SendingAccountDto): SendingAccountView {
-  return isSlow
-    ? {
-        ...VIEWS[state],
-        note: "This is taking longer than usual. You can leave this page open.",
-      }
-    : VIEWS[state];
+export function sendingAccountView(
+  { isSlow, state }: SendingAccountDto,
+  mayConnect: boolean,
+): SendingAccountView {
+  const view = VIEWS[state];
+
+  return {
+    ...view,
+    actions: mayConnect ? view.actions : view.actions.filter((action) => action === "Disconnect"),
+    note: isSlow ? "This is taking longer than usual. You can leave this page open." : view.note,
+  };
 }
 
 export function sendingPollMs(sending: SendingDto | undefined): number | false {

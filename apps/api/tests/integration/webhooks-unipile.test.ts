@@ -97,6 +97,14 @@ describe("POST /api/webhooks/unipile (integration)", () => {
     { name: "another type", event: { type: "message.new", account_id: "acc_known" } },
     { name: "an unknown account", event: { type: "account.reconnect", account_id: "acc_other" } },
     {
+      name: "a bounced email Huglead didn't send",
+      event: {
+        type: "email.new.bounce",
+        account_id: "acc_known",
+        payload: { addresses: ["a@b.c"] },
+      },
+    },
+    {
       name: "a state nobody made",
       event: { type: "account.add", payload: { account: { id: "acc_new" }, state: "other" } },
     },
@@ -171,6 +179,11 @@ describe("POST /api/webhooks/unipile (integration)", () => {
       type: "account.add",
     },
     { name: "without an account id", body: `{"type":"account.locked"}`, type: "account.locked" },
+    {
+      name: "without a payload",
+      body: `{"type":"email.new.bounce","account_id":"acc_known"}`,
+      type: "email.new.bounce",
+    },
     {
       name: "of an account it doesn't name",
       body: `{"type":"account.remove","payload":{}}`,

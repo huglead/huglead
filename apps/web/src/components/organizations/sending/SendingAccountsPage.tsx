@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useConnectSending } from "../../../hooks/useConnectSending";
 import { useSending } from "../../../hooks/useSending";
 import { useSendingReturn } from "../../../hooks/useSendingReturn";
+import { mayUseSending } from "../../../lib/organization-pages";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../../account/AccountSection";
 import { SectionPanel } from "../../account/SectionPanel";
@@ -20,10 +21,15 @@ import { SendingAccountsSkeleton } from "./SendingAccountsSkeleton";
 
 interface SendingAccountListProps {
   accounts: readonly SendingAccountDto[];
+  mayConnect: boolean;
   organizationId: string;
 }
 
-function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccountListProps>) {
+function SendingAccountList({
+  accounts,
+  mayConnect,
+  organizationId,
+}: Readonly<SendingAccountListProps>) {
   const { connect, leavingFor } = useConnectSending(organizationId);
   const [askedKind, setAskedKind] = useState<SendingAccountKind | null>(null);
   const [leftId, setLeftId] = useState<string | null>(null);
@@ -37,6 +43,7 @@ function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccoun
             account={account}
             isLeaving={leavingFor === account.kind}
             key={account.kind}
+            mayConnect={mayConnect}
             onConnect={() => setAskedKind(account.kind)}
             onDisconnect={() => setLeftId(account.id)}
             onReconnect={() => connect(account.kind)}
@@ -70,7 +77,8 @@ function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccoun
 }
 
 export function SendingAccountsPage() {
-  const { id: organizationId } = useActiveOrganization();
+  const organization = useActiveOrganization();
+  const { id: organizationId } = organization;
   const { isConfirming, problem } = useSendingReturn(organizationId);
   const {
     data: sending,
@@ -104,7 +112,11 @@ export function SendingAccountsPage() {
             </Note>
           )}
           {sending.status === "on" ? (
-            <SendingAccountList accounts={sending.accounts} organizationId={organizationId} />
+            <SendingAccountList
+              accounts={sending.accounts}
+              mayConnect={mayUseSending(organization)}
+              organizationId={organizationId}
+            />
           ) : (
             <Text className="text-fg-soft">
               Sending isn&apos;t available yet. Huglead&apos;s Unipile key is missing.

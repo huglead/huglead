@@ -1,16 +1,28 @@
 // @vitest-environment happy-dom
 import type { LeadDetailsDto, LeadMessageDto } from "@huglead/shared/dtos";
-import { createElement } from "react";
+import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
+import type { LeadEmail } from "../../src/hooks/useLeadEmail";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
-import { buttonNamed, click, mount, unmountAll } from "../support/dom";
+import { afterTimers, buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
 
 const change = vi.fn<ChangeLead["change"]>();
 const retry = vi.fn<OpenLead["retry"]>();
 const changeLead: ChangeLead = { change, pendingRejection: undefined, statusOf: () => "idle" };
+const email: LeadEmail = {
+  act: vi.fn(),
+  facts: {
+    conversation: undefined,
+    isSending: false,
+    isUnreadable: false,
+    notice: null,
+    sending: { status: "off" },
+  },
+  statusOf: () => "idle",
+};
 const openLead: OpenLead = { request: { isRetry: false, status: "success" }, retry };
 
 const DIRECT: LeadMessageDto = {
@@ -24,7 +36,7 @@ const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
 
 function open(lead: Partial<LeadDetailsDto>): HTMLElement {
   return mount(
-    createElement(LeadMessages, { changeLead, lead: leadDetailsFixture(lead), openLead }),
+    createElement(LeadMessages, { changeLead, email, lead: leadDetailsFixture(lead), openLead }),
   );
 }
 
@@ -78,6 +90,35 @@ describe("a message that isn't written yet", () => {
 
     expect(textContent).toContain("Huglead is still looking this person up.");
     expect(buttons()).toEqual([]);
+  });
+});
+
+describe("a lead with several messages", () => {
+  it("stays on the message that was just sent, which then comes first", async () => {
+    const warn = vi.spyOn(console, "error");
+    let markSent: () => void;
+    const Messages = () => {
+      const [isSent, setIsSent] = useState(false);
+      markSent = () => setIsSent(true);
+      const messages = isSent ? [{ ...REPLY, sent: true }, DIRECT] : [DIRECT, REPLY];
+
+      return createElement(LeadMessages, {
+        changeLead,
+        email,
+        lead: leadDetailsFixture({ messages }),
+        openLead,
+      });
+    };
+    mount(createElement(Messages));
+
+    click(buttonNamed("Public reply"));
+    act(() => markSent());
+    await afterTimers();
+
+    const selected = document.querySelector("[role=tab][aria-selected=true]");
+    expect(selected?.textContent).toBe("Public reply");
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

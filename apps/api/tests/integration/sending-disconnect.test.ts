@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import type { FakeUnipile, Login } from "../helpers/fake-unipile.js";
 import {
+  endPlan,
   type OrganizationRoster,
   removeSeededOrganizations,
   seedBetaOrganization,
@@ -135,6 +136,21 @@ describe("disconnecting an account (integration)", () => {
     expect([...unipile.accounts.keys()]).toEqual([mailbox.accountId]);
     expect(deletedIds()).toEqual([accountId]);
     await expect(heldIds()).resolves.toEqual([mailbox.accountId]);
+  });
+
+  it("works after the plan ended, for the member's own account alone", async () => {
+    const { accountId } = await connect(unipile, member, organization);
+    const { id } = await connectionOf(member);
+    await endPlan(organization);
+
+    await expect(disconnect(organization.admin, organization, id ?? "")).resolves.toBe(
+      httpStatus.NOT_FOUND,
+    );
+    await expect(stateOf()).resolves.toBe("connected");
+    await expect(leaveBehind()).resolves.toBe(httpStatus.OK);
+
+    await expect(stateOf()).resolves.toBe("not_connected");
+    expect(deletedIds()).toEqual([accountId]);
   });
 
   it("lets a new account in at once", async () => {

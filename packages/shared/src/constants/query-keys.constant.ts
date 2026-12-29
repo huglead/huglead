@@ -10,6 +10,8 @@ export const queryKeys = {
     ["organizations", organizationId, "keywords-without-room", campaignId, keywords] as const,
   lead: (organizationId: string, leadId: string) =>
     ["organizations", organizationId, "leads", "details", leadId] as const,
+  leadConversation: (organizationId: string, leadId: string) =>
+    ["organizations", organizationId, "leads", "conversation", leadId] as const,
   leadDetails: (organizationId: string) =>
     ["organizations", organizationId, "leads", "details"] as const,
   leadList: (organizationId: string, view: Readonly<Record<string, string>>) =>

@@ -16,6 +16,7 @@ model Organization {
   invites         OrganizationInvite[]
   lastForUsers    User[]                    @relation("UserLastOrganization")
   leadEvents      LeadEvent[]
+  leadMessages    LeadMessage[]
   leads           Lead[]
   members         OrganizationMember[]
   paddleAddresses PaddleAddress[]

@@ -81,6 +81,13 @@ export const organizationLeadNotFoundResponse = {
   description: "Lead or organization not found, or caller is not a member",
 } as const;
 
+export const organizationLeadConversationNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the lead, the organization, one the caller is a member of, or the whole feature, " +
+    "which isn't on for every user",
+} as const;
+
 export const organizationSendingNotFoundResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:

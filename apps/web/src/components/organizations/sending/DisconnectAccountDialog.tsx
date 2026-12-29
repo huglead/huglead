@@ -29,6 +29,12 @@ export function DisconnectAccountDialog({
 }: Readonly<DisconnectAccountDialogProps>) {
   const { mutate: disconnect, status } = useDisconnectSending(organizationId);
 
+  const close = () => {
+    if (status !== "pending") {
+      onClose();
+    }
+  };
+
   const handleDisconnect = () => {
     disconnect(connectionId, {
       onError: (err) => {
@@ -44,7 +50,7 @@ export function DisconnectAccountDialog({
       description="Huglead can't send or show new answers from this account."
       doneLabel="Disconnected"
       failedLabel={failedLabel("disconnect")}
-      onClose={onClose}
+      onClose={close}
       onConfirm={handleDisconnect}
       pendingLabel="Disconnecting…"
       status={status}
