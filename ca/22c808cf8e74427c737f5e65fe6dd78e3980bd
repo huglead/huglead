@@ -1,0 +1,48 @@
+apps/api/src/engine/tools/lead-answer.ts
+  h_7a810244f30886 2-3,23-31
+apps/web/src/components/landing/LandingHeader.tsx
+  h_7a810244f30886 5,36,55,59-62,90-91,94
+apps/web/src/components/landing/LandingLeadHeader.tsx
+  h_7a810244f30886 2,8-9,12-17,20,27
+apps/web/src/components/landing/LandingScoring.tsx
+  h_7a810244f30886 6,148-153,160
+apps/web/src/components/landing/LandingSignals.tsx
+  h_7a810244f30886 3,35-39,46,63
+apps/web/src/components/leads/LeadPanelHeader.tsx
+  h_7a810244f30886 4-5,50,52
+apps/web/src/content/marketing-copy.ts
+  h_7a810244f30886 48-56,76
+apps/web/src/lib/ai-score.ts
+  h_7a810244f30886 11-14,16
+apps/web/src/lib/competitor-merge.ts
+  h_7a810244f30886 24-27,29,83-92,95,100-101,104-105
+apps/web/src/lib/save-from-latest.ts
+  h_7a810244f30886 33-34
+apps/web/tests/landing.spec.ts
+  h_7a810244f30886 287-320
+apps/web/tests/unit/competitor-merge-edits.test.ts
+  h_7a810244f30886 25,39,83-86,153-175,273-319
+apps/web/tests/unit/competitor-merge.test.ts
+  h_7a810244f30886 164-196
+apps/web/tests/unit/lead-panel.test.ts
+  h_7a810244f30886 424-433
+apps/web/tests/unit/save-from-latest.test.ts
+  h_7a810244f30886 63-74
+packages/demo-video/README.md
+  h_7a810244f30886 80
+packages/demo-video/src/product/ProductStage.tsx
+  h_7a810244f30886 12
+packages/demo-video/src/videos/one-take/cast.ts
+  h_7a810244f30886 34-35,37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca22c808cf8e74427c737f5e65fe6dd78e3980bd",
+  "prompts": {},
+  "humans": {
+    "h_7a810244f30886": {
+      "author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
