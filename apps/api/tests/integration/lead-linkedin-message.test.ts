@@ -675,7 +675,6 @@ describe("messages that belong to no lead leave no trace (integration)", () => {
   });
 });
 
-// Invariant: one press leads to at most one send call, and no cron, queue retry or webhook sends.
 describe("requests and first messages in any order (integration)", () => {
   const PRESSES = ["ask", "send"];
   const TROUBLES = ["", ", lost", ", refused"];

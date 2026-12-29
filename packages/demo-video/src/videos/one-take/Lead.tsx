@@ -18,13 +18,9 @@ import { glide } from "./path";
 import { Sheet, type SheetLight } from "./Sheet";
 import { at, clicked, part, TAKE } from "./timeline";
 
-/** Finds the button both as "Copy" and as "Copied", so it always comes back from its press. */
 const COPY = "Cop";
-/** As much room above the blue card as beside it. */
 const WHY_SPACE = "pt-5";
-/** The app offers "Undo" in small print below a sent message. The panel ends before that line. */
 const UNDO_GAP = 8;
-/** The app writes the message when a lead is opened. Here it is already written. */
 const opened: OpenLead = {
   request: { isRetry: false, status: "success" },
   retry: refuseInteraction,
@@ -32,7 +28,6 @@ const opened: OpenLead = {
 
 const idle: PressFacts = { isSending: false, notice: null };
 
-/** Sending with Huglead is behind a flag, so the video shows the panel without it. */
 const byHand: LeadSender = {
   act: refuseInteraction,
   facts: {
@@ -60,7 +55,6 @@ interface Spot {
   top: number;
 }
 
-/** The app keeps "Copied" inside a click handler, so the kit's copy of that button lies on top. */
 function CopiedFace() {
   const ref = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -119,7 +113,6 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
   );
 }
 
-/** The light finds the reason first, then comes down to the message. At dusk it stays on "Sent". */
 function lightAt(seconds: number): SheetLight {
   if (seconds < clicked.sent) {
     return {
@@ -149,7 +142,6 @@ export function Lead() {
   const enter = progress(seconds, { at: at.panel, duration: 1.5, easing: glide });
   const trimmed = progress(seconds, { at: at.push, duration: 0.75, easing: glide });
   const cut = panel.why * trimmed;
-  // In step with the camera, so the panel's lower edge only ever rises.
   const pushed = progress(seconds, { at: at.push, duration: TAKE.push, easing: glide });
   const spare =
     panel.spare * (1 - pushed + progress(seconds, { at: clicked.sent, duration: 0.45 }));

@@ -138,7 +138,6 @@ describe("findOwnMessage", () => {
     },
   );
 
-  // Invariant: "not there" is only ever said about a chat that was read back to the press.
   it("never says no about a list that ends too early", async () => {
     await fc.assert(
       fc.asyncProperty(

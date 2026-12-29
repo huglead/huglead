@@ -119,7 +119,6 @@ export class UnipileError extends Error {
     this.type = type ?? null;
   }
 
-  // The provider's own words stay out of the message, because error reports carry that.
   public says(words: RegExp): boolean {
     return words.test(this.#detail);
   }

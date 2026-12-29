@@ -31,7 +31,6 @@ describe("the member behind a LinkedIn profile", () => {
     expect(linkedinMember(address)).toBeNull();
   });
 
-  // Invariant: whoever an address names is the one that is asked for, whatever letters the name has.
   it("comes back out of its own address", () => {
     fc.assert(
       fc.property(
