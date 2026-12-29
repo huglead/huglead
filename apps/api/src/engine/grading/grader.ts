@@ -304,12 +304,13 @@ async function askAbout<T extends Pick<AnsweredGrade, "ref">>(
     return [];
   }
 
+  const oneForEach = { minItems: batch.signals.length, maxItems: batch.signals.length };
   const answer = await completeStructured(
     {
       operation: "signals.grade",
       model,
       name,
-      schema: z.object({ grades: z.array(schema) }),
+      schema: z.object({ grades: z.array(schema).meta(oneForEach) }),
       messages: [
         { role: "system", content: system },
         { role: "user", content: toUserMessage(batch) },

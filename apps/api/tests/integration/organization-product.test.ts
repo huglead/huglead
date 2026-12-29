@@ -1223,6 +1223,31 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expectRefusedUpdate({ voice: "Warm" }, httpStatus.CONFLICT, errors.PRODUCT_BUILDING);
   });
 
+  it("changes the website of a stalled build and none of its texts, and builds only for a plan", async () => {
+    const stalledAt = new Date(Date.now() - profileConstants.buildStalledAfterMs);
+    const id = await seedProduct({ status: "building", updatedAt: stalledAt });
+    const before = await stored(id);
+    const changed = { ...before, version: expect.any(Number) };
+    const [first, second] = ["https://first.example", "https://second.example"];
+
+    expect((await update({ website: first })).status).toBe(httpStatus.OK);
+    await expect(stored(id)).resolves.toEqual({
+      ...changed,
+      updatedAt: expect.any(Date),
+      url: first,
+    });
+    expect(sentJobs.splice(0)).toEqual([
+      { type: "profile.build", productId: id, startedAt: expect.any(String) },
+    ]);
+    await expectRefusedUpdate({ website: second }, httpStatus.CONFLICT, errors.PRODUCT_BUILDING);
+
+    await changeProduct(id, { updatedAt: stalledAt });
+    await endPlan(organization);
+    expect((await update({ website: second })).status).toBe(httpStatus.OK);
+    await expect(stored(id)).resolves.toEqual({ ...changed, url: second });
+    expect(sentJobs).toEqual([]);
+  });
+
   it("clears only the offer when a stalled build of a company with two campaigns starts again", async () => {
     const id = await seedProduct({
       icp: "Typed customer",
@@ -1280,7 +1305,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       return saveProgress(...input);
     });
 
-    await expectError(await update(RENAME), httpStatus.NOT_FOUND, errors.NOT_FOUND);
+    await expectError(await update({ name: "Renamed" }), httpStatus.NOT_FOUND, errors.NOT_FOUND);
   });
 
   it("refuses a change when the build starts just before it", async () => {

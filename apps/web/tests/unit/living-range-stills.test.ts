@@ -85,6 +85,21 @@ describe("StillLayer", () => {
     expect(painted(layer)).toEqual(["/light-night-landscape.avif"]);
   });
 
+  it("paints a picture that was fetched before in the first frame, without a request or a fade", () => {
+    const layer = new StillLayer({
+      onChange: vi.fn(),
+      onError: vi.fn(),
+      ready: ["light-night-landscape"],
+      urls: stills,
+    });
+    layer.resize(DESKTOP);
+    layer.show(light("night"));
+
+    expect(painted(layer)).toEqual(["/light-night-landscape.avif"]);
+    expect(layer.isFading).toBe(false);
+    expect(asked).toEqual([]);
+  });
+
   it("leaves the colours of a picture that doesn't arrive, and tells about it once", async () => {
     const onError = vi.fn();
     const missing = new Error("404");

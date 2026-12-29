@@ -44,6 +44,7 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 
 | Service                | Main checkout |
 | ---------------------- | ------------- |
+| demo video studio      | 25440         |
 | web                    | 26440         |
 | api Worker             | 27440         |
 | state Worker           | 28440         |
@@ -52,7 +53,7 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 | fake Unipile (e2e)     | 31440         |
 | docs preview           | 32440         |
 
-`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port, and the other services follow at +1000 to +6000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port. The demo video studio is at -1000, and the other services follow at +1000 to +6000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
 
 `./dx.sh bun run dev` leaves the docs out. To preview them, run `./dx.sh bun run --cwd apps/docs dev`. The first start downloads Mintlify's client.
 
@@ -124,7 +125,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
    - in the PostHog project settings, under **Trusted workloads**, add a GitHub Actions workload for this repository with the deployment environment `production` and the scope `error_tracking:write`.
 7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. The contact search needs the treg key; without the context.dev or SocialData key, it skips the steps that use them. The check of Reddit leads needs the OpenRouter key. To add one later, apply and deploy again.
 
-   Sending from Huglead needs [Unipile](https://dashboardv2.unipile.com), API v2: make a Production application and a Service Key, which is `unipile_api_key`. Add a webhook endpoint `https://api.huglead.com/api/webhooks/unipile` for all accounts with `email.new`, `email.new.bounce`, `message.new`, `relation.new` and every event that starts with `account.`; its signing secret is `unipile_webhook_secret`. Without both, "Sending accounts" says that sending isn't available. Only people with the PostHog flag `send-from-huglead` see that page, so this needs PostHog too. Unipile's keys expire: note the end date and replace the key before it.
+   Sending from Huglead needs [Unipile](https://dashboardv2.unipile.com), API v2: make a Production application and a Service Key, which is `unipile_api_key`. Add a webhook endpoint `https://api.huglead.com/api/webhooks/unipile` for all accounts with `email.new`, `email.new.bounce`, `message.new`, `relation.new` and every event that starts with `account.`; its signing secret is `unipile_webhook_secret`. Without both, "Sending accounts" says that sending isn't available. Only people with the PostHog flag `send-from-huglead` see that page, so this needs PostHog too. Before you turn it on for others, correct every text that says Huglead sends or reads no messages: the terms, the landing page's FAQ, the setup guide in `packages/shared`, the instructions for assistants in `apps/api`, and the docs in `apps/docs`. The privacy policy has to add connected accounts and Unipile. Unipile's keys expire: note the end date and replace the key before it.
 
 8. **GitHub.** Create an environment named `production` in the repository settings and limit its deployments to the `main` branch; the deploy job runs in it. Then create a token that can manage the repository's Actions variables and that environment's secrets.
 9. **Apply.** Copy `packages/iac/environments/prod/terraform.tfvars.example` to `terraform.tfvars` and fill it in. The example's `paddle_environment` is `production`. For a first test deploy, set it to `sandbox` and leave the vendor keys empty (step 4). Then run:

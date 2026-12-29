@@ -35,6 +35,7 @@ function haloColour(zone: InkZone, { halo, ink }: TextLook): string {
 function firstStepOf(pathname: string): SceneStep {
   switch (pathname) {
     case routes.login:
+    case routes.signup:
       return "login";
     case routes.onboarding:
       return "website";
@@ -117,7 +118,7 @@ export function LivingRangeBackdrop({ children, step }: Readonly<LivingRangeBack
     <div className="contents scene-text" ref={pageRef} style={textOnWash(shown)}>
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-lvh scene-wash"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-lvh scene-wash to-auth-night"
         ref={hostRef}
         style={washProperties(shown)}
       />

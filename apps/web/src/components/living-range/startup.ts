@@ -1,3 +1,4 @@
+import { isViewTransitionActive } from "../../lib/view-transition";
 import type { Rest, Turns } from "./assets";
 
 const LIVE_TURNS = 5;
@@ -51,7 +52,11 @@ export class StartupWatch implements Turns {
   private readonly watchFrames = (): void => {
     const now = performance.now();
 
-    if (this.turns >= LIVE_TURNS && document.visibilityState === "visible") {
+    if (
+      this.turns >= LIVE_TURNS &&
+      document.visibilityState === "visible" &&
+      !isViewTransitionActive()
+    ) {
       this.longest = Math.max(this.longest, now - this.lastFrame);
     }
 

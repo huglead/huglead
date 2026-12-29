@@ -80,7 +80,7 @@ function hasChosenLists(product: CampaignProduct): boolean {
 }
 
 function keepsCompetitors(product: CampaignProduct): boolean {
-  return hasChosenLists(product) || (isOnboarding(product) && product.competitors.length > 0);
+  return hasChosenLists(product) || product.competitors.length > 0;
 }
 
 function keepsPainPoints(product: CampaignProduct): boolean {
@@ -186,6 +186,12 @@ export async function storeProfile(
   const changes = await describeProduct(product);
 
   if (changes === null) {
+    const current = await findBuilding(product.id, product.rows.product.updatedAt.toISOString());
+
+    if (current !== null && current.offer !== "") {
+      return { hasFoundCompetitors: false, product: current };
+    }
+
     const stopped = await updateCampaignProduct(product, {
       status: "needs_description",
     });

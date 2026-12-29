@@ -183,7 +183,7 @@ async function build(
   sources: SignalSources,
 ): Promise<void> {
   const stored =
-    found.offer === ""
+    found.offer === "" || found.icp === ""
       ? await storeProfile(found, startedAt)
       : { hasFoundCompetitors: false, product: found };
 
