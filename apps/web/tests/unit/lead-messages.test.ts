@@ -3,6 +3,7 @@ import type { LeadDetailsDto, LeadMessageDto } from "@huglead/shared/dtos";
 import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
+import type { AnswerLead } from "../../src/hooks/useAnswerLead";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
 import type { LeadEmail } from "../../src/hooks/useLeadEmail";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
@@ -23,6 +24,13 @@ const email: LeadEmail = {
   },
   statusOf: () => "idle",
 };
+const answer: AnswerLead = {
+  draft: null,
+  isSending: false,
+  notice: null,
+  send: vi.fn(),
+  write: vi.fn(),
+};
 const openLead: OpenLead = { request: { isRetry: false, status: "success" }, retry };
 
 const DIRECT: LeadMessageDto = {
@@ -36,7 +44,13 @@ const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
 
 function open(lead: Partial<LeadDetailsDto>): HTMLElement {
   return mount(
-    createElement(LeadMessages, { changeLead, email, lead: leadDetailsFixture(lead), openLead }),
+    createElement(LeadMessages, {
+      answer,
+      changeLead,
+      email,
+      lead: leadDetailsFixture(lead),
+      openLead,
+    }),
   );
 }
 
@@ -103,6 +117,7 @@ describe("a lead with several messages", () => {
       const messages = isSent ? [{ ...REPLY, sent: true }, DIRECT] : [DIRECT, REPLY];
 
       return createElement(LeadMessages, {
+        answer,
         changeLead,
         email,
         lead: leadDetailsFixture({ messages }),

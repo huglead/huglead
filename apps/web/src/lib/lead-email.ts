@@ -1,4 +1,4 @@
-import { httpStatus, limits, time } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
 import type {
   LeadConversationDto,
   LeadConversationMessageDto,
@@ -9,24 +9,13 @@ import type {
 } from "@huglead/shared/dtos";
 import type { SendLeadEmailBody } from "@huglead/shared/validators";
 import { ApiError } from "./api-response";
+import { sendingFailures, sendingLines } from "./sending-lines";
 
 const SETTLING_POLL_MS = time.FIVE_SECONDS;
 const ANSWER_POLL_MS = time.THIRTY_SECONDS;
 
-const BOUNCED = "This address doesn't work.";
 const CHANGED = "The message changed. Check it and send again.";
-const CHECKING = "Checking whether it was sent…";
-const NOT_FOUND = "We couldn't find it in your sent mail. Check there before you send it again.";
-const SIGNED_OUT = "Your mailbox is signed out.";
-const UNAVAILABLE = "Sending isn't available right now.";
-const UNCHECKED = "We couldn't check your sent mail.";
 const UNCLEAR = "It isn't clear whether this was sent.";
-
-const FAILURES: Readonly<Record<NonNullable<LeadConversationMessageDto["failure"]>, string>> = {
-  limit_reached: `You've sent ${String(limits.MAX_FIRST_EMAILS_PER_DAY)} emails in the last 24 hours. Try again later.`,
-  refused: "Your mail provider refused this email.",
-  unavailable: UNAVAILABLE,
-};
 
 const SENDABLE: ReadonlySet<LeadStatus> = new Set(["contacted", "meeting", "ready", "replied"]);
 
@@ -75,13 +64,15 @@ const BY_HAND: LeadEmailView = { ...COPY_ONLY, offersMarkSent: true, offersOpen:
 const RECONNECT: LeadEmailView = {
   ...COPY_ONLY,
   action: { type: "reconnect" },
-  line: SIGNED_OUT,
+  line: sendingLines.signedOut,
 };
 
 function firstEmailIn(
   conversation: LeadConversationDto | undefined,
 ): LeadConversationMessageDto | undefined {
-  return conversation?.messages.find(({ channel }) => channel === "email");
+  return conversation?.messages.find(
+    ({ channel, kind }) => channel === "email" && kind === "first",
+  );
 }
 
 function seenOf(
@@ -101,7 +92,7 @@ function failureLine(
     first.sendTo === sendTo &&
     first.subject === subject &&
     first.text === text
-    ? FAILURES[first.failure]
+    ? sendingFailures[first.failure]
     : null;
 }
 
@@ -125,7 +116,7 @@ export function leadEmailView(
   }
 
   if (first?.state === "unconfirmed") {
-    return { ...COPY_ONLY, line: CHECKING };
+    return { ...COPY_ONLY, line: sendingLines.checking };
   }
 
   if (isSending || first?.state === "sending") {
@@ -134,7 +125,7 @@ export function leadEmailView(
 
   const mailbox = sending.accounts.find(({ kind }) => kind === "email")?.state;
   const seen = seenOf(message, first);
-  const line = notice ?? failureLine(first, message);
+  const failure = failureLine(first, message);
 
   if (first?.state === "not_found" || first?.state === "unchecked") {
     if (!first.canCheck) {
@@ -146,13 +137,13 @@ export function leadEmailView(
     }
 
     if (first.state === "unchecked") {
-      return { ...COPY_ONLY, action: { type: "check" }, line: UNCHECKED };
+      return { ...COPY_ONLY, action: { type: "check" }, line: sendingLines.unchecked };
     }
 
     return {
       ...COPY_ONLY,
       action: mailbox === "connected" && seen !== null ? { seen, type: "send_again" } : null,
-      line: line ?? NOT_FOUND,
+      line: notice === CHANGED ? notice : (failure ?? sendingLines.notFound),
       offersMarkSent: true,
     };
   }
@@ -162,7 +153,9 @@ export function leadEmailView(
   }
 
   if (first?.state === "bounced" && first.sendTo === seen.address) {
-    return { ...COPY_ONLY, line: BOUNCED };
+    return first.failure === "wrong_address"
+      ? { ...COPY_ONLY, line: sendingFailures.wrong_address }
+      : { ...BY_HAND, line: sendingFailures.came_back };
   }
 
   if (conversation === undefined && !isUnreadable) {
@@ -172,13 +165,13 @@ export function leadEmailView(
   switch (mailbox) {
     case "connected":
       return conversation === undefined
-        ? { ...BY_HAND, line: UNAVAILABLE }
-        : { ...COPY_ONLY, action: { seen, type: "send" }, line };
+        ? { ...BY_HAND, line: sendingLines.unavailable }
+        : { ...COPY_ONLY, action: { seen, type: "send" }, line: notice ?? failure };
     case "signed_out":
       return RECONNECT;
     case "unavailable":
     case "unreachable":
-      return { ...BY_HAND, line: UNAVAILABLE };
+      return { ...BY_HAND, line: sendingLines.unavailable };
     case "connecting":
       return BY_HAND;
     case "not_connected":
@@ -205,7 +198,7 @@ export function conversationPollMs(conversation: LeadConversationDto | undefined
     return SETTLING_POLL_MS;
   }
 
-  return states.has("sent") ? ANSWER_POLL_MS : false;
+  return states.has("sent") || states.has("received") ? ANSWER_POLL_MS : false;
 }
 
 export function hasMoved(before: LeadConversationDto, after: LeadConversationDto): boolean {
@@ -224,26 +217,49 @@ export function sendNotice(err: Error | null): string | null {
     return null;
   }
 
-  return err instanceof ApiError && err.status === httpStatus.CONFLICT ? CHANGED : UNAVAILABLE;
+  return err instanceof ApiError && err.status === httpStatus.CONFLICT
+    ? CHANGED
+    : sendingLines.unavailable;
+}
+
+type Press = Pick<
+  LeadConversationMessageDto,
+  "channel" | "kind" | "pressId" | "sendTo" | "subject" | "text"
+>;
+
+export function unconfirmedMessage(press: Press): LeadConversationMessageDto {
+  return {
+    ...press,
+    attachmentCount: 0,
+    canCheck: false,
+    direction: "outgoing",
+    failure: null,
+    id: crypto.randomUUID(),
+    isAutomatic: false,
+    occurredAt: new Date().toISOString(),
+    sentFrom: null,
+    state: "unconfirmed",
+  };
 }
 
 export function withUnconfirmedEmail(
   conversation: LeadConversationDto | undefined,
   { address, after, subject, text }: SendLeadEmailBody,
 ): LeadConversationDto {
+  const first = firstEmailIn(conversation);
+
   return {
+    answering: conversation?.answering ?? [],
     messages: [
-      ...(conversation?.messages.filter(({ channel }) => channel !== "email") ?? []),
-      {
-        canCheck: false,
+      unconfirmedMessage({
         channel: "email",
-        failure: null,
+        kind: "first",
         pressId: after ?? crypto.randomUUID(),
         sendTo: address,
-        state: "unconfirmed",
         subject,
         text,
-      },
+      }),
+      ...(conversation?.messages.filter((message) => message !== first) ?? []),
     ],
   };
 }

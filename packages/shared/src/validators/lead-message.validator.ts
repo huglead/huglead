@@ -16,3 +16,12 @@ export const SendLeadEmailBodySchema = z.object({
 });
 
 export type SendLeadEmailBody = z.infer<typeof SendLeadEmailBodySchema>;
+
+export const AnswerLeadBodySchema = z.object({
+  text: z.string().trim().min(1).max(sentText.MAX_LENGTH),
+  lastMessageId: z
+    .uuid()
+    .describe("The last message the caller saw. The same words after it are sent once"),
+});
+
+export type AnswerLeadBody = z.infer<typeof AnswerLeadBodySchema>;

@@ -38,11 +38,17 @@ describe("senderOf", () => {
       });
     });
     const { find, send } = senderOf("email");
-    const ids = { messageId: null, threadId: null, unipileMessageId: "email_1" };
+    const facts = {
+      messageId: null,
+      sentFrom: null,
+      threadId: null,
+      unipileMessageId: "email_1",
+    };
 
-    await expect(send("acc_1", EMAIL)).resolves.toEqual(ids);
+    await expect(send("acc_1", EMAIL, null)).resolves.toEqual(facts);
     expect(bodies).toEqual([{ plain_text: "Hi", subject: "", to: [{ email: EMAIL.sendTo }] }]);
-    await expect(find("acc_1", EMAIL, new Date("2026-12-28T12:00:00.000Z"))).resolves.toEqual(ids);
+    const search = { isTaken: async () => false, since: new Date("2026-12-28T12:00:00.000Z") };
+    await expect(find("acc_1", EMAIL, search)).resolves.toEqual(facts);
   });
 
   it.each([
@@ -51,16 +57,50 @@ describe("senderOf", () => {
   ])("keeps $name Message-ID beside the thread", async ({ known }) => {
     routeOrigin("https://api.unipile.com", () =>
       Promise.resolve(
-        Response.json({ id: "email_1", message_id: "<2@mail.example>", thread_id: "thread_1" }),
+        Response.json({
+          id: "email_1",
+          from: [{ email: "ada@example.com" }],
+          message_id: "<2@mail.example>",
+          thread_id: "thread_1",
+        }),
       ),
     );
     const { complete } = senderOf("email");
-    const ids = { messageId: known, threadId: null, unipileMessageId: "email_1" };
+    const facts = {
+      messageId: known,
+      sentFrom: null,
+      threadId: null,
+      unipileMessageId: "email_1",
+    };
 
-    await expect(complete("acc_1", ids)).resolves.toMatchObject({
+    await expect(complete("acc_1", facts)).resolves.toMatchObject({
       messageId: known ?? "<2@mail.example>",
+      sentFrom: "ada@example.com",
       threadId: "thread_1",
     });
-    await expect(complete("acc_1", { ...ids, unipileMessageId: null })).resolves.toBeNull();
+    await expect(complete("acc_1", { ...facts, unipileMessageId: null })).resolves.toBeNull();
+  });
+
+  it.each([
+    { name: "in the thread of what it answers", repliesTo: "email_0" },
+    { name: "without a thread when the answered email has no id", repliesTo: null },
+  ])("sends an answer $name", async ({ repliesTo }) => {
+    const bodies: unknown[] = [];
+    routeOrigin("https://api.unipile.com", async (request) => {
+      bodies.push(await request.json());
+      return Response.json({ object: "EmailSent" });
+    });
+    const answered = { messageId: "<0@mail.example>", threadId: null, unipileMessageId: repliesTo };
+
+    await senderOf("email").send("acc_1", { ...EMAIL, subject: "Re: Hello" }, answered);
+
+    expect(bodies).toEqual([
+      {
+        plain_text: "Hi",
+        subject: "Re: Hello",
+        to: [{ email: EMAIL.sendTo }],
+        ...(repliesTo !== null && { reply_to_provider_id: repliesTo }),
+      },
+    ]);
   });
 });

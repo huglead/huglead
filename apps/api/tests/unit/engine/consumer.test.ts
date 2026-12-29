@@ -94,6 +94,7 @@ describe("consumeEngineBatch", () => {
         "digest.send": load,
         "message.bounced": load,
         "message.look": load,
+        "message.received": load,
       },
     );
 
@@ -158,6 +159,32 @@ describe("consumeEngineBatch", () => {
     expect([...outcomes.values()]).toEqual(
       [30, 60, 120, 3600].map((retryAfterSeconds) => ({ retryAfterSeconds })),
     );
+  });
+
+  it("lets go of a lead's answer at the last try, which would keep its text in a queue", async () => {
+    const received = messageOfType["message.received"];
+    const failure = new Error("D1 is down");
+
+    await consumeEngineBatch(
+      batchOf(
+        delivery("third", received, 3),
+        delivery("last", received, 4),
+        delivery("other", messageOfType["query.poll"], 4),
+      ),
+      {
+        "message.received": async () => async () => {
+          throw failure;
+        },
+        ...pollFailingWith(failure),
+      },
+    );
+
+    expect(Object.fromEntries(outcomes)).toEqual({
+      last: "acknowledged",
+      other: { retryAfterSeconds: 240 },
+      third: { retryAfterSeconds: 120 },
+    });
+    expect(JSON.stringify(vi.mocked(reportError).mock.calls)).not.toContain(received.message.text);
   });
 
   it("reports and drops a message with an invalid body, without its content", async () => {

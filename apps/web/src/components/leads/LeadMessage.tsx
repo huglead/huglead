@@ -7,6 +7,7 @@ import { Button, Chip, cn, Link, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useCopyText, type CopyOutcome } from "../../hooks/useCopyText";
 import type { LeadEmail } from "../../hooks/useLeadEmail";
+import { isAnswered } from "../../lib/lead-conversation";
 import { leadEmailView, offersUndo } from "../../lib/lead-email";
 import { messageLink } from "../../lib/lead-labels";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
@@ -61,6 +62,7 @@ export function LeadMessage({
   const { action, line } = view;
   const link = view.offersOpen ? messageLink(message) : null;
   const isSent = sent || view.isSent;
+  const isCopyMain = action === null && !isAnswered(email.facts.conversation, channel);
 
   return (
     <>
@@ -82,11 +84,11 @@ export function LeadMessage({
         )}
         <Button
           className="w-24"
-          color={action === null ? "primary" : "neutral"}
+          color={isCopyMain ? "primary" : "neutral"}
           doneLabel={COPIED_LABEL}
           onClick={() => void copy(text)}
           status={outcome === "copied" ? "success" : "idle"}
-          variant={action === null ? "solid" : "outline"}
+          variant={isCopyMain ? "solid" : "outline"}
         >
           <DocumentDuplicateIcon aria-hidden="true" />
           Copy

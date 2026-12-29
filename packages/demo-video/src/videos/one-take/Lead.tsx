@@ -1,5 +1,6 @@
 import { LeadMessages } from "@web/components/leads/LeadMessages";
 import { LeadWhy } from "@web/components/leads/LeadWhy";
+import type { AnswerLead } from "@web/hooks/useAnswerLead";
 import { useChangeLead } from "@web/hooks/useChangeLead";
 import type { LeadEmail } from "@web/hooks/useLeadEmail";
 import type { OpenLead } from "@web/hooks/useOpenLead";
@@ -39,6 +40,14 @@ const byHand: LeadEmail = {
     sending: undefined,
   },
   statusOf: () => "idle",
+};
+
+const noAnswer: AnswerLead = {
+  draft: null,
+  isSending: false,
+  notice: null,
+  send: refuseInteraction,
+  write: refuseInteraction,
 };
 
 interface Spot {
@@ -92,7 +101,13 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
         className="relative overflow-hidden"
         style={{ height: panel.message - (lead === draft.sent ? panel.spare : 0) - UNDO_GAP }}
       >
-        <LeadMessages changeLead={changeLead} email={byHand} lead={lead} openLead={opened} />
+        <LeadMessages
+          answer={noAnswer}
+          changeLead={changeLead}
+          email={byHand}
+          lead={lead}
+          openLead={opened}
+        />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>
     </>

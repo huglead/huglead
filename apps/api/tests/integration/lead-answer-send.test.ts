@@ -1,0 +1,533 @@
+import { errors, httpStatus, limits, time } from "@huglead/shared/constants";
+import { ErrorResponseSchema } from "@huglead/shared/dtos";
+import fc from "fast-check";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { jobDelays, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
+import { serveDurableObjects } from "../helpers/durable-objects.js";
+import { deliverJobs } from "../helpers/engine-profile.js";
+import type { ArrivedEmail, FakeEmail } from "../helpers/fake-mailboxes.js";
+import type { FakeUnipile, UnipileFailure } from "../helpers/fake-unipile.js";
+import {
+  ADDRESS,
+  leadEmailClient,
+  leadState,
+  seedEmailLead,
+  SUBJECT,
+} from "../helpers/lead-email.js";
+import {
+  type OrganizationRoster,
+  removeSeededOrganizations,
+  seedPaidOrganization,
+} from "../helpers/organization-roster.js";
+import { sendingClient, setUpSending } from "../helpers/sending.js";
+import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
+
+const { mockGetSession, mockReportError } = vi.hoisted(() => ({
+  mockGetSession: vi.fn<() => Promise<unknown>>(),
+  mockReportError: vi.fn(),
+}));
+
+vi.mock("../../src/lib/auth.js", () => ({
+  auth: {
+    api: { getSession: async () => ({ headers: new Headers(), response: await mockGetSession() }) },
+    handler: vi.fn(),
+  },
+}));
+
+vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
+  reportError: mockReportError,
+  reportMessage: vi.fn(),
+}));
+
+const { app } = await import("../../src/app.js");
+const { prisma } = await import("@huglead/db");
+const { env } = await import("../../src/env.js");
+
+const web = sessionClient(app, mockGetSession);
+const accounts = sendingClient(app, web);
+const { answer, check, send, thread } = leadEmailClient(web);
+
+const TEXT = "Does Thursday work?";
+const REFUSED: UnipileFailure = {
+  status: httpStatus.UNPROCESSABLE_CONTENT,
+  type: "provider/unprocessable_entity",
+};
+
+let unipile: FakeUnipile;
+let organization: OrganizationRoster;
+let member: SessionTestUser;
+
+type Lead = Awaited<ReturnType<typeof seedEmailLead>>;
+
+function firstSent(): FakeEmail {
+  const [email] = unipile.mailboxes.sent;
+
+  if (email === undefined) {
+    throw new Error("Nothing was sent");
+  }
+
+  return email;
+}
+
+async function sentAnswers(): Promise<unknown[]> {
+  const calls = unipile.requests.filter(({ url }) => url.endsWith("/emails/send")).slice(1);
+  return Promise.all(calls.map(async (call) => call.clone().json()));
+}
+
+async function hear(change: Partial<ArrivedEmail> = {}): Promise<void> {
+  vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+  await accounts.receive({
+    event: unipile.answer(firstSent(), { body_plain: "Tell me more", ...change }),
+  });
+}
+
+async function answeredLead(change: Partial<ArrivedEmail> = {}): Promise<Lead> {
+  const lead = await seedEmailLead(organization);
+  await send(member, lead);
+  await hear(change);
+
+  return lead;
+}
+
+async function lastMessageId(lead: Lead, user = member): Promise<string> {
+  const { messages } = await thread(user, lead);
+  return messages.at(-1)?.id ?? "";
+}
+
+async function reply(lead: Lead, text = TEXT, user = member) {
+  return answer(user, lead, { lastMessageId: await lastMessageId(lead, user), text });
+}
+
+function loseNextAnswer(): void {
+  unipile.mailboxes.loseNextAnswer(async () => Promise.reject(new TypeError("fetch failed")));
+}
+
+async function lookAgain(minutes: 1 | 5 | 15): Promise<void> {
+  vi.setSystemTime(Date.now() + minutes * time.ONE_MINUTE);
+  await deliverJobs(
+    sentJobs.filter((job) => job.type === "message.look" && jobDelays.get(job) === minutes * 60),
+  );
+}
+
+async function disconnect(): Promise<void> {
+  const listed = await accounts.accounts(member, organization);
+  const mailbox = listed.find(({ kind }) => kind === "email");
+  await accounts.disconnect(member, organization, mailbox?.id ?? "");
+  await settleBackgroundWork();
+}
+
+async function startAnew(): Promise<void> {
+  sentJobs.length = 0;
+  unipile = setUpSending();
+  organization = await seedPaidOrganization();
+  ({ member } = organization);
+  await accounts.connect(unipile, member, organization, "email");
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-28T12:00:00.000Z"));
+  serveDurableObjects();
+  mockReportError.mockClear();
+  await startAnew();
+});
+
+afterEach(async () => {
+  await settleBackgroundWork();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+afterAll(async () => {
+  await removeSeededOrganizations();
+  await prisma.$disconnect();
+});
+
+describe("answering a lead (integration)", () => {
+  it("sends one email in their thread, and shows it below what they wrote", async () => {
+    const lead = await answeredLead({ id: "email_theirs" });
+    const before = await leadState(lead.id);
+
+    const { answering, messages, status } = await reply(lead);
+
+    expect(status).toBe(httpStatus.OK);
+    await expect(sentAnswers()).resolves.toEqual([
+      {
+        plain_text: TEXT,
+        reply_to_provider_id: "email_theirs",
+        subject: `Re: ${SUBJECT}`,
+        to: [{ email: ADDRESS }],
+      },
+    ]);
+    expect(messages).toMatchObject([
+      { kind: "first", state: "sent" },
+      { state: "received", text: "Tell me more" },
+      { direction: "outgoing", kind: "answer", state: "sent", text: TEXT },
+    ]);
+    expect(answering).toMatchObject([{ by: "caller" }]);
+    expect(unipile.mailboxes.sent[1]?.thread_id).toBe(firstSent().thread_id);
+    await expect(leadState(lead.id)).resolves.toEqual(before);
+    await expect(prisma.leadEvent.count({ where: { leadId: lead.id } })).resolves.toBe(3);
+  });
+
+  it("goes to who the last message seen asked for, not to one that came since", async () => {
+    const lead = await answeredLead({ id: "email_1", reply_to: [{ email: "office@example.com" }] });
+    const seen = await lastMessageId(lead);
+    await hear({ from: [{ email: "olive@orbit.example" }], id: "email_2" });
+
+    await answer(member, lead, { lastMessageId: seen, text: TEXT });
+    await reply(lead, "And you, Olive?");
+
+    await expect(sentAnswers()).resolves.toMatchObject([
+      { reply_to_provider_id: "email_1", to: [{ email: "office@example.com" }] },
+      { reply_to_provider_id: "email_2", to: [{ email: "olive@orbit.example" }] },
+    ]);
+  });
+
+  it("answers the person when a machine wrote last", async () => {
+    const lead = await answeredLead({ id: "email_person" });
+    await hear({
+      from: [{ email: "robot@orbit.example" }],
+      headers: [{ name: "Auto-Submitted", value: "auto-generated" }],
+    });
+
+    await expect(reply(lead)).resolves.toMatchObject({ status: httpStatus.OK });
+
+    await expect(sentAnswers()).resolves.toMatchObject([
+      { reply_to_provider_id: "email_person", to: [{ email: ADDRESS }] },
+    ]);
+  });
+
+  it("reaches them when their mail has no id at Unipile, or moved to another folder", async () => {
+    const lead = await answeredLead({ id: "", message_id: "<theirs@mail.example>" });
+    await reply(lead, "One");
+    await hear({ folders: ["folder_plain"], id: "email_moved", message_id: "theirs@mail.example" });
+    await reply(lead, "Two");
+
+    const [one, two] = await sentAnswers();
+    expect(one).not.toHaveProperty("reply_to_provider_id");
+    expect(two).toMatchObject({ reply_to_provider_id: "email_moved" });
+  });
+
+  it.each([{ subject: "RE: Hello" }, { subject: null }])(
+    "adds no second Re:, and none to nothing: $subject",
+    async ({ subject }) => {
+      const lead = await answeredLead();
+      await prisma.leadMessage.updateMany({
+        data: { subject },
+        where: { kind: "first", leadId: lead.id },
+      });
+
+      await reply(lead);
+
+      await expect(sentAnswers()).resolves.toMatchObject([{ subject: subject ?? "" }]);
+    },
+  );
+
+  it("doesn't count towards the daily limit of first emails", async () => {
+    const lead = await answeredLead();
+
+    for (let index = 0; index <= limits.MAX_FIRST_EMAILS_PER_DAY; index += 1) {
+      const { messages } = await reply(lead, `Answer ${String(index)}`);
+      expect(messages.at(-1)).toMatchObject({ state: "sent" });
+    }
+  });
+
+  it("is recognized when they answer the answer", async () => {
+    const lead = await answeredLead();
+    await reply(lead);
+    const ours = unipile.mailboxes.sent[1];
+    await accounts.receive({
+      event: unipile.answer(ours ?? firstSent(), { body_plain: "Yes!", thread_id: "thread_new" }),
+    });
+
+    const { messages } = await thread(member, lead);
+    expect(messages.map(({ text }) => text).slice(1)).toEqual(["Tell me more", TEXT, "Yes!"]);
+  });
+});
+
+describe("the same answer more than once (integration)", () => {
+  it("is one email, for many presses and from any tab", async () => {
+    const lead = await answeredLead();
+    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+
+    const answers = await Promise.all(
+      Array.from({ length: 5 }, async () => answer(member, lead, body)),
+    );
+    await answer(member, lead, { ...body, text: `  ${TEXT}\n` });
+
+    expect(answers.map(({ status }) => status)).toEqual(answers.map(() => httpStatus.OK));
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+  });
+
+  it("can be said again once something new was said", async () => {
+    const lead = await answeredLead();
+    await reply(lead);
+    await hear();
+    await reply(lead);
+
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+
+  it("isn't sent beside another one that is still under way", async () => {
+    const lead = await answeredLead();
+    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    loseNextAnswer();
+    await answer(member, lead, body);
+
+    const { messages } = await answer(member, lead, { ...body, text: "Something else" });
+
+    expect(messages.at(-1)).toMatchObject({ state: "unconfirmed", text: TEXT });
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+  });
+
+  it("is sent at most once per press, whatever happens in between", async () => {
+    const STEPS = ["hear", "look", "check", "press", "press, lost", "press, refused", "repeat"];
+
+    await fc.assert(
+      fc.asyncProperty(fc.array(fc.constantFrom(...STEPS), { maxLength: 10 }), async (steps) => {
+        await startAnew();
+        const lead = await answeredLead();
+        const callsOf = new Map<string, number>();
+        let body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+
+        for (const step of steps) {
+          const before = (await sentAnswers()).length;
+
+          if (step === "hear") {
+            await hear();
+          } else if (step === "look") {
+            await lookAgain(15);
+          } else if (step === "check") {
+            await check(member, lead);
+          } else {
+            if (step !== "repeat") {
+              body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+            }
+
+            if (step === "press, lost") {
+              loseNextAnswer();
+            } else if (step === "press, refused") {
+              unipile.mailboxes.refuseNextSend(REFUSED);
+            }
+
+            await Promise.all([answer(member, lead, body), answer(member, lead, body)]);
+          }
+
+          const calls = (await sentAnswers()).length - before;
+          const isPress = step === "repeat" || step.startsWith("press");
+          const total = (callsOf.get(body.lastMessageId) ?? 0) + calls;
+          callsOf.set(body.lastMessageId, isPress ? total : 0);
+          expect(isPress ? total : calls).toBeLessThanOrEqual(isPress ? 1 : 0);
+        }
+      }),
+      { numRuns: 12 },
+    );
+  }, 180_000);
+});
+
+describe("an answer nobody knows the result of (integration)", () => {
+  it("is looked for, and turns to sent without a second email", async () => {
+    const lead = await answeredLead();
+    loseNextAnswer();
+
+    const { messages } = await reply(lead);
+    expect(messages.at(-1)).toMatchObject({ canCheck: true, failure: null, state: "unconfirmed" });
+    await reply(lead);
+    await lookAgain(1);
+
+    const { messages: found } = await thread(member, lead);
+    expect(found.at(-1)).toMatchObject({ state: "sent", text: TEXT });
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+  });
+
+  it("isn't taken for the answer before it", async () => {
+    const lead = await answeredLead();
+    await reply(lead, "One");
+    loseNextAnswer();
+    await reply(lead, "Two");
+    unipile.mailboxes.sent.pop();
+    await lookAgain(15);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(-2)).toMatchObject([
+      { state: "sent", text: "One" },
+      { state: "not_found", text: "Two" },
+    ]);
+  });
+
+  it("is looked for once more before it is sent again", async () => {
+    const lead = await answeredLead();
+    loseNextAnswer();
+    await reply(lead);
+    const kept = unipile.mailboxes.sent.splice(1);
+    await lookAgain(15);
+    unipile.mailboxes.sent.push(...kept);
+
+    const { messages } = await reply(lead);
+
+    expect(messages.at(-1)).toMatchObject({ state: "sent" });
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+  });
+
+  it("can be checked again while the look-up fails, then sent again", async () => {
+    const lead = await answeredLead();
+    loseNextAnswer();
+    await reply(lead);
+    unipile.failNextWith({
+      status: httpStatus.SERVICE_UNAVAILABLE,
+      type: "provider/service_unavailable",
+    });
+    await lookAgain(15);
+    const { messages: unchecked } = await reply(lead);
+    expect(unchecked.at(-1)).toMatchObject({ state: "unchecked" });
+
+    unipile.mailboxes.sent.pop();
+    await check(member, lead);
+    const { messages: notFound } = await thread(member, lead);
+    expect(notFound.at(-1)).toMatchObject({ state: "not_found", text: TEXT });
+
+    const { messages } = await reply(lead);
+    expect(messages.map(({ state }) => state)).toEqual(["sent", "received", "sent"]);
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+});
+
+describe("an answer that wasn't sent (integration)", () => {
+  it("keeps its text and says why to its writer alone, and can be pressed again", async () => {
+    const lead = await answeredLead();
+    unipile.mailboxes.refuseNextSend(REFUSED);
+
+    const { messages } = await reply(lead);
+    expect(messages.at(-1)).toMatchObject({ failure: "refused", state: "failed", text: TEXT });
+    const { messages: seenByOwner } = await thread(organization.owner, lead);
+    expect(seenByOwner).toHaveLength(2);
+
+    const { messages: again } = await reply(lead);
+    expect(again.map(({ state }) => state)).toEqual(["sent", "received", "sent"]);
+  });
+
+  it("asks to log in again when the mailbox was signed out", async () => {
+    const lead = await answeredLead();
+    unipile.mailboxes.refuseNextSend({
+      status: httpStatus.UNAUTHORIZED,
+      type: "provider/invalid_authorization",
+    });
+
+    const { messages } = await reply(lead);
+
+    expect(messages.at(-1)).toMatchObject({ failure: null, state: "failed", text: TEXT });
+    const listed = await accounts.accounts(member, organization);
+    expect(listed.find(({ kind }) => kind === "email")?.state).toBe("signed_out");
+    await reply(lead);
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+  });
+
+  it("says that it came back when it bounced", async () => {
+    const lead = await answeredLead();
+    await reply(lead);
+    const ours = unipile.mailboxes.sent[1];
+    await accounts.receive({ event: unipile.bounce(ours ?? firstSent(), "mailbox_over_quota") });
+
+    const { messages } = await thread(member, lead);
+    expect(messages.map(({ failure, state }) => ({ failure, state }))).toEqual([
+      { failure: null, state: "sent" },
+      { failure: null, state: "received" },
+      { failure: "came_back", state: "bounced" },
+    ]);
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+  });
+});
+
+describe("who can answer (integration)", () => {
+  it("is only the member whose account started the conversation", async () => {
+    const lead = await answeredLead();
+    await accounts.connect(unipile, organization.owner, organization, "email");
+
+    const { answering, messages } = await thread(organization.owner, lead);
+    expect(messages.map(({ text }) => text).at(-1)).toBe("Tell me more");
+    expect(answering).toEqual([{ by: "teammate", channel: "email", name: "Roster User" }]);
+
+    const path = `/organizations/${lead.organizationId}/leads/${lead.id}/conversation/answers`;
+    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    const response = await web(organization.owner, "POST", path, body);
+    expect(response.status).toBe(httpStatus.FORBIDDEN);
+    expect(ErrorResponseSchema.parse(await response.json()).message).toBe(errors.FORBIDDEN);
+    await expect(sentAnswers()).resolves.toEqual([]);
+  });
+
+  it("is nobody once the account is gone, also after connecting another one", async () => {
+    const lead = await answeredLead();
+    const seen = await lastMessageId(lead);
+    await disconnect();
+    vi.setSystemTime(Date.now() + time.ONE_SECOND);
+
+    for (const isConnectedAgain of [false, true]) {
+      if (isConnectedAgain) {
+        await accounts.connect(unipile, member, organization, "email");
+      }
+
+      const { answering, messages } = await answer(member, lead, {
+        lastMessageId: seen,
+        text: TEXT,
+      });
+      expect(messages).toHaveLength(2);
+      expect(answering).toEqual([{ by: "nobody", channel: "email" }]);
+    }
+
+    await expect(thread(organization.owner, lead)).resolves.toMatchObject({
+      answering: [{ by: "teammate", name: "Roster User" }],
+    });
+    await prisma.sendingAccount.updateMany({
+      data: { userId: null },
+      where: { userId: member.id },
+    });
+    await expect(thread(organization.owner, lead)).resolves.toMatchObject({
+      answering: [{ by: "nobody" }],
+    });
+    await expect(sentAnswers()).resolves.toEqual([]);
+  });
+
+  it("is nobody before a person answered", async () => {
+    const lead = await seedEmailLead(organization);
+    await send(member, lead);
+
+    await expect(reply(lead)).resolves.toMatchObject({ answering: [], status: httpStatus.OK });
+    await expect(
+      answer(member, lead, { lastMessageId: crypto.randomUUID(), text: TEXT }),
+    ).resolves.toMatchObject({ status: httpStatus.OK });
+    await expect(sentAnswers()).resolves.toEqual([]);
+  });
+
+  it.each([
+    { name: "no text", body: { lastMessageId: crypto.randomUUID(), text: " \n" } },
+    { name: "too much text", body: { lastMessageId: crypto.randomUUID(), text: "a".repeat(5001) } },
+    { name: "no message seen", body: { lastMessageId: "", text: TEXT } },
+  ])("refuses $name", async ({ body }) => {
+    const lead = await seedEmailLead(organization);
+
+    await expect(answer(member, lead, body)).resolves.toMatchObject({
+      status: httpStatus.BAD_REQUEST,
+    });
+  });
+
+  it("knows no lead of another organization, and no conversation without the feature", async () => {
+    const lead = await answeredLead();
+    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    const other = await seedPaidOrganization();
+    const theirs = { id: lead.id, organizationId: other.organizationId };
+
+    await expect(answer(other.owner, theirs, body)).resolves.toMatchObject({
+      status: httpStatus.NOT_FOUND,
+    });
+    env.FEATURE_FLAGS_ON = [];
+    env.POSTHOG_KEY = undefined;
+    await expect(answer(member, lead, body)).resolves.toMatchObject({
+      status: httpStatus.NOT_FOUND,
+    });
+    await expect(sentAnswers()).resolves.toEqual([]);
+  });
+});

@@ -1,15 +1,17 @@
-import type { ProviderIds } from "@huglead/db";
+import type { SentFacts } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
+import { isSameAddress } from "../sending/mail-identity.js";
 import { callUnipile } from "./unipile.js";
 
 const SEND_TIMEOUT_MS = time.THIRTY_SECONDS;
 const ITEMS_PER_PAGE = 50;
 const MAX_PAGES = 5;
 const SENT_ROLE = "SENT";
+const DRAFTS_ROLE = "DRAFTS";
 const UNCACHED = { "Cache-Control": "no-cache" };
 
-const ProviderIdSchema = z.string().trim().min(1).max(1000).nullish().catch(null);
+export const ProviderIdSchema = z.string().trim().min(1).max(1000).nullish().catch(null);
 
 const EmailSentSchema = z.object({
   object: z.literal("EmailSent"),
@@ -21,6 +23,10 @@ const EmailSchema = z.object({
   id: ProviderIdSchema,
   message_id: ProviderIdSchema,
   thread_id: ProviderIdSchema,
+  from: z
+    .array(z.object({ email: z.email() }))
+    .nullish()
+    .catch(null),
 });
 
 const ListedEmailSchema = EmailSchema.extend({
@@ -29,15 +35,19 @@ const ListedEmailSchema = EmailSchema.extend({
   to: z.array(z.object({ email: z.string() })).nullish(),
 });
 
-const FolderSchema = z.object({ id: z.string().min(1), role: z.string().nullish() });
+const FolderRoleSchema = z.object({ role: z.string().nullish() });
+
+const FolderSchema = FolderRoleSchema.extend({ id: z.string().min(1) });
 
 export interface EmailToSend {
+  repliesTo: string | null;
   sendTo: string;
   subject: string;
   text: string;
 }
 
 interface SentEmailSearch extends Pick<EmailToSend, "sendTo" | "subject"> {
+  isTaken: (facts: SentFacts) => Promise<boolean>;
   since: Date;
 }
 
@@ -52,11 +62,12 @@ function accountPath(accountId: string, path: string): string {
   return `/${encodeURIComponent(accountId)}${path}`;
 }
 
-function idsOf({ id, message_id: messageId, thread_id: threadId }: z.infer<typeof EmailSchema>) {
+function factsOf(email: Partial<z.infer<typeof EmailSchema>>): SentFacts {
   return {
-    messageId: messageId ?? null,
-    threadId: threadId ?? null,
-    unipileMessageId: id ?? null,
+    messageId: email.message_id ?? null,
+    sentFrom: email.from?.[0]?.email ?? null,
+    threadId: email.thread_id ?? null,
+    unipileMessageId: email.id ?? null,
   };
 }
 
@@ -64,13 +75,9 @@ function asOneLine(text: string): string {
   return text.trim().replaceAll(/\s+/gu, " ");
 }
 
-function isSameAddress(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase();
-}
-
 async function findInList<T>(
   { itemSchema, operation, path, query }: ListInput<T>,
-  isWanted: (item: T) => boolean,
+  isWanted: (item: T) => Promise<boolean> | boolean,
 ): Promise<T | null> {
   const pageSchema = z.object({ data: z.array(itemSchema), next_cursor: z.string().nullish() });
   let cursor: string | null = null;
@@ -86,10 +93,15 @@ async function findInList<T>(
       { headers: UNCACHED, method: "GET", operation, path: `${path}?${params.toString()}` },
       pageSchema,
     );
-    const found = answer.data.find(isWanted);
 
-    if (found !== undefined || !answer.next_cursor) {
-      return found ?? null;
+    for (const item of answer.data) {
+      if (await isWanted(item)) {
+        return item;
+      }
+    }
+
+    if (!answer.next_cursor) {
+      return null;
     }
 
     cursor = answer.next_cursor;
@@ -100,23 +112,28 @@ async function findInList<T>(
 
 export async function sendEmail(
   accountId: string,
-  { sendTo, subject, text }: EmailToSend,
-): Promise<ProviderIds> {
+  { repliesTo, sendTo, subject, text }: EmailToSend,
+): Promise<SentFacts> {
   const sent = await callUnipile(
     {
       operation: "email_send",
       method: "POST",
       path: accountPath(accountId, "/emails/send"),
-      body: { to: [{ email: sendTo }], subject, plain_text: text },
+      body: {
+        to: [{ email: sendTo }],
+        subject,
+        plain_text: text,
+        ...(repliesTo !== null && { reply_to_provider_id: repliesTo }),
+      },
       timeoutMs: SEND_TIMEOUT_MS,
     },
     EmailSentSchema,
   );
 
-  return idsOf(sent);
+  return factsOf(sent);
 }
 
-export async function readEmailIds(accountId: string, emailId: string): Promise<ProviderIds> {
+export async function readEmailFacts(accountId: string, emailId: string): Promise<SentFacts> {
   const email = await callUnipile(
     {
       operation: "email",
@@ -126,13 +143,26 @@ export async function readEmailIds(accountId: string, emailId: string): Promise<
     EmailSchema,
   );
 
-  return idsOf(email);
+  return factsOf(email);
+}
+
+export async function isFolderOfOwnMail(accountId: string, folderId: string): Promise<boolean> {
+  const { role } = await callUnipile(
+    {
+      operation: "email_folder",
+      method: "GET",
+      path: accountPath(accountId, `/folders/${encodeURIComponent(folderId)}`),
+    },
+    FolderRoleSchema,
+  );
+
+  return role === SENT_ROLE || role === DRAFTS_ROLE;
 }
 
 export async function findSentEmail(
   accountId: string,
-  { sendTo, since, subject }: SentEmailSearch,
-): Promise<ProviderIds | null> {
+  { isTaken, sendTo, since, subject }: SentEmailSearch,
+): Promise<SentFacts | null> {
   const folder = await findInList(
     {
       itemSchema: FolderSchema,
@@ -153,7 +183,9 @@ export async function findSentEmail(
       path: accountPath(accountId, `/folders/${encodeURIComponent(folder.id)}/emails`),
       query: { after: since.toISOString(), meta_only: "true" },
     },
-    ({ date, subject: listedSubject, to }) => {
+    async (listed) => {
+      const { date, subject: listedSubject, to } = listed;
+
       if (date <= since || asOneLine(listedSubject ?? "") !== asOneLine(subject)) {
         return false;
       }
@@ -162,9 +194,12 @@ export async function findSentEmail(
         throw new Error("Unipile lists a sent email without saying who got it");
       }
 
-      return to.some(({ email: address }) => isSameAddress(address, sendTo));
+      return (
+        to.some(({ email: address }) => isSameAddress(address, sendTo)) &&
+        !(await isTaken(factsOf(listed)))
+      );
     },
   );
 
-  return email === null ? null : idsOf(email);
+  return email === null ? null : factsOf(email);
 }

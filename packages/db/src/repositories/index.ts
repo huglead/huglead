@@ -88,11 +88,14 @@ export { EngineAccessRepository, type ProductAccess } from "./engine-access.repo
 export { LeadEventRepository } from "./lead-event.repository.js";
 export {
   LeadMessageRepository,
+  type AnswerableMessage,
   type LeadMessage,
+  type NewAnswer,
   type NewPress,
   type OutgoingMessage,
   type PressedMessage,
   type ProviderIds,
+  type SentFacts,
 } from "./lead-message.repository.js";
 export {
   LeadReportRepository,

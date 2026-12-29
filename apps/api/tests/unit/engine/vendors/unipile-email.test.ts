@@ -2,18 +2,21 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   findSentEmail,
-  readEmailIds,
+  isFolderOfOwnMail,
+  readEmailFacts,
   sendEmail,
 } from "../../../../src/engine/vendors/unipile-email.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
 
-const EMAIL = { sendTo: "tobin@example.com", subject: "Hello", text: "Hi" };
+const EMAIL = { repliesTo: null, sendTo: "tobin@example.com", subject: "Hello", text: "Hi" };
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
+const SEARCH = { ...EMAIL, isTaken: async () => false, since: SINCE };
 const LISTED = {
   id: "email_1",
   message_id: "<1@mail.example>",
   date: "2026-12-28T12:00:01.000Z",
+  from: [{ email: "ada@example.com" }],
   subject: "Hello",
   to: [{ email: "tobin@example.com" }],
 };
@@ -55,6 +58,7 @@ describe("sendEmail", () => {
 
     await expect(sendEmail("acc_1", EMAIL)).resolves.toEqual({
       messageId: "<1@mail.example>",
+      sentFrom: null,
       threadId: null,
       unipileMessageId: "email_1",
     });
@@ -85,12 +89,13 @@ describe("sendEmail", () => {
   );
 });
 
-describe("readEmailIds", () => {
-  it("reads the thread without the email's text", async () => {
+describe("readEmailFacts", () => {
+  it("reads the thread and the sender without the email's text", async () => {
     answer(() => ({ ...LISTED, thread_id: "thread_1" }));
 
-    await expect(readEmailIds("acc_1", "email/1")).resolves.toEqual({
+    await expect(readEmailFacts("acc_1", "email/1")).resolves.toEqual({
       messageId: "<1@mail.example>",
+      sentFrom: "ada@example.com",
       threadId: "thread_1",
       unipileMessageId: "email_1",
     });
@@ -100,11 +105,37 @@ describe("readEmailIds", () => {
   });
 });
 
+describe("isFolderOfOwnMail", () => {
+  it.each([
+    { role: "SENT", expected: true },
+    { role: "DRAFTS", expected: true },
+    { role: "INBOX", expected: false },
+    { role: null, expected: false },
+    { role: undefined, expected: false },
+  ])("says $expected for the role $role", async ({ expected, role }) => {
+    answer(() => ({ object: "EmailFolder", id: "folder/1", name: "Folder", role }));
+
+    await expect(isFolderOfOwnMail("acc_1", "folder/1")).resolves.toBe(expected);
+    expect(requests[0]?.url).toBe("https://api.unipile.com/v2/acc_1/folders/folder%2F1");
+  });
+});
+
 describe("findSentEmail", () => {
+  it("goes past an email that belongs to another message", async () => {
+    listing([LISTED, { ...LISTED, id: "email_2" }]);
+
+    await expect(
+      findSentEmail("acc_1", {
+        ...SEARCH,
+        isTaken: async ({ unipileMessageId }) => unipileMessageId === "email_1",
+      }),
+    ).resolves.toMatchObject({ unipileMessageId: "email_2" });
+  });
+
   it("reads on until the last page", async () => {
     listing([{ ...LISTED, subject: "Lunch?" }], [], [LISTED]);
 
-    await expect(findSentEmail("acc_1", { ...EMAIL, since: SINCE })).resolves.toMatchObject({
+    await expect(findSentEmail("acc_1", SEARCH)).resolves.toMatchObject({
       unipileMessageId: "email_1",
     });
     expect(requests).toHaveLength(4);
@@ -112,12 +143,10 @@ describe("findSentEmail", () => {
 
   it("finds nothing only when every page was read", async () => {
     listing([{ ...LISTED, subject: null }], [{ ...LISTED, date: SINCE.toISOString() }]);
-    await expect(findSentEmail("acc_1", { ...EMAIL, since: SINCE })).resolves.toBeNull();
+    await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
 
     listing(...Array.from({ length: 10 }, () => []));
-    await expect(findSentEmail("acc_1", { ...EMAIL, since: SINCE })).rejects.toThrow(
-      "too many pages",
-    );
+    await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too many pages");
   });
 
   it.each([
@@ -126,6 +155,6 @@ describe("findSentEmail", () => {
   ])("doesn't say it isn't there when an email comes without $name", async ({ email }) => {
     listing([email]);
 
-    await expect(findSentEmail("acc_1", { ...EMAIL, since: SINCE })).rejects.toThrow("Unipile");
+    await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("Unipile");
   });
 });

@@ -505,7 +505,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
         throw new Error("The claims storage is down");
       }
 
-      return { claimed: true };
+      return action === "read" ? { value: null } : { claimed: true };
     });
 
     await expect(openAndDraft(lead.id)).resolves.toBe("acknowledged");

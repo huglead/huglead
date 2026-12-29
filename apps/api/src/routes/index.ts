@@ -75,6 +75,10 @@ export {
   organizationLeadUsageRoute,
 } from "./organization-lead-usage.route.js";
 export {
+  organizationLeadsAnswerHandler,
+  organizationLeadsAnswerRoute,
+} from "./organization-leads-answer.route.js";
+export {
   organizationLeadsCheckEmailHandler,
   organizationLeadsCheckEmailRoute,
 } from "./organization-leads-check-email.route.js";

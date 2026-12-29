@@ -2,8 +2,9 @@ import { type LeadMessage, LeadMessageState, type PressedMessage, repositories }
 import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueueTogether } from "../enqueue.js";
+import { messageIdForms } from "./mail-identity.js";
 import { senderOf } from "./senders.js";
-import { settleSent } from "./settle-sent.js";
+import { recordNewlySent } from "./settle-sent.js";
 
 const LOOKS_AFTER_MS = [time.ONE_MINUTE, time.FIVE_MINUTES, time.FIFTEEN_MINUTES];
 const STOPPED_AFTER_MS = time.TWO_MINUTES;
@@ -64,17 +65,23 @@ export async function lookFor(message: LeadMessage): Promise<boolean> {
   }
 
   const pressedAt = unsureSince ?? occurredAt;
-  const ids = await senderOf(channel).find(
-    sendingAccount.unipileAccountId,
-    message,
-    new Date(pressedAt.getTime() - CLOCK_DRIFT_MS),
-  );
+  const facts = await senderOf(channel).find(sendingAccount.unipileAccountId, message, {
+    isTaken: async ({ messageId, unipileMessageId }) =>
+      repositories.leadMessage.isHeldByAnother(message, {
+        messageIds: messageIdForms(messageId),
+        unipileMessageId,
+      }),
+    since: new Date(pressedAt.getTime() - CLOCK_DRIFT_MS),
+  });
 
-  if (ids === null) {
+  if (facts === null) {
     return false;
   }
 
-  await settleSent(message, ids);
+  if (await repositories.leadMessage.markFound(message, facts, messageIdForms(facts.messageId))) {
+    await recordNewlySent(message);
+  }
+
   return true;
 }
 

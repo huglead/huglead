@@ -7,6 +7,7 @@ import type { FakeAccount, UnipileFailure } from "./fake-unipile.js";
 const FOLDERS = [
   { id: "folder_inbox", name: "Inbox", role: "INBOX" },
   { id: "folder_plain", name: "Receipts" },
+  { id: "folder_drafts", name: "Drafts", role: "DRAFTS" },
   { id: "folder_sent", name: "Sent", role: "SENT" },
 ];
 const DEFAULT_PAGE = 20;
@@ -20,6 +21,7 @@ const SendBodySchema = z.strictObject({
   to: z.array(AttendeeSchema).min(1),
   subject: z.string().optional(),
   plain_text: z.string().optional(),
+  reply_to_provider_id: z.string().min(1).optional(),
 });
 
 const PageQuerySchema = z.object({
@@ -41,6 +43,27 @@ export type FakeEmail = z.infer<typeof SendBodySchema> & {
   message_id: string;
   thread_id: string;
 };
+
+export interface ArrivedEmail {
+  attachments: Array<{ is_inline?: boolean; name: string }>;
+  bcc: Array<{ email: string }>;
+  body: string;
+  body_plain: string;
+  cc: Array<{ email: string }>;
+  date: string | null;
+  folders: string[];
+  from: Array<{ display_name?: string; email: string }>;
+  headers: Array<{ name: string; value: string }>;
+  id: string;
+  is_unread: boolean;
+  message_id: string;
+  object: "Email";
+  reply_to: Array<{ email: string }>;
+  snippet: string;
+  subject: string;
+  thread_id: string;
+  to: Array<{ email: string }>;
+}
 
 interface FakeMailboxesOptions {
   findAccount: (accountId: string) => FakeAccount | undefined;
@@ -67,6 +90,8 @@ export class FakeMailboxes {
 
   private readonly afterSend: Array<() => Promise<Response>> = [];
 
+  private readonly arrived: ArrivedEmail[] = [];
+
   private idsInAnswer: ((email: FakeEmail) => SentIds) | null = null;
 
   private readonly options: FakeMailboxesOptions;
@@ -78,7 +103,37 @@ export class FakeMailboxes {
     app.post("/v2/:accountId/emails/send", async (c) => this.send(c));
     app.get("/v2/:accountId/emails/:emailId", (c) => this.read(c));
     app.get("/v2/:accountId/folders", (c) => this.listFolders(c));
+    app.get("/v2/:accountId/folders/:folderId", (c) => this.readFolder(c));
     app.get("/v2/:accountId/folders/:folderId/emails", (c) => this.listEmails(c));
+  }
+
+  public arrive(address: string, change: Partial<ArrivedEmail>): ArrivedEmail {
+    const id = randomUUID();
+    const text = change.body_plain ?? "Hello";
+    const email: ArrivedEmail = {
+      attachments: [],
+      bcc: [],
+      body: `<p>${text}</p>`,
+      body_plain: text,
+      cc: [],
+      date: new Date().toISOString(),
+      folders: ["folder_inbox"],
+      from: [{ email: "someone@example.com" }],
+      headers: [],
+      id: `email_${id}`,
+      is_unread: true,
+      message_id: `<${id}@elsewhere.example>`,
+      object: "Email",
+      reply_to: [],
+      snippet: text.slice(0, 100),
+      subject: "Lunch?",
+      thread_id: `thread_${id}`,
+      to: [{ email: address }],
+      ...change,
+    };
+    this.arrived.push(email);
+
+    return email;
   }
 
   public loseNextAnswer(answer: () => Promise<Response>): void {
@@ -137,6 +192,16 @@ export class FakeMailboxes {
       return this.options.refuse(c, refusal);
     }
 
+    const { reply_to_provider_id: repliedId } = body.data;
+    const replied = this.arrived.find((other) => other.id === repliedId);
+
+    if (repliedId !== undefined && replied === undefined) {
+      return this.options.refuse(c, {
+        status: httpStatus.NOT_FOUND,
+        type: "provider/resource_not_found",
+      });
+    }
+
     const id = randomUUID();
     const email = {
       ...body.data,
@@ -144,7 +209,7 @@ export class FakeMailboxes {
       date: new Date().toISOString(),
       id: `email_${id}`,
       message_id: `<${id}@mail.example>`,
-      thread_id: `thread_${id}`,
+      thread_id: replied?.thread_id ?? `thread_${id}`,
     };
     this.sent.push(email);
     const lost = this.afterSend.shift();
@@ -172,7 +237,29 @@ export class FakeMailboxes {
           status: httpStatus.NOT_FOUND,
           type: "provider/resource_not_found",
         })
-      : c.json({ object: "Email", ...email, folders: ["folder_sent"] });
+      : c.json({
+          object: "Email",
+          ...email,
+          from: [{ email: account.name }],
+          folders: ["folder_sent"],
+        });
+  }
+
+  private readFolder(c: Context): Response {
+    const account = this.accountOf(c);
+
+    if (account instanceof Response) {
+      return account;
+    }
+
+    const folder = this.folders.find(({ id }) => id === c.req.param("folderId"));
+
+    return folder === undefined
+      ? this.options.refuse(c, {
+          status: httpStatus.NOT_FOUND,
+          type: "provider/resource_not_found",
+        })
+      : c.json({ object: "EmailFolder", ...folder, total_count: 1, unread_count: 0 });
   }
 
   private listFolders(c: Context): Response {
@@ -206,6 +293,7 @@ export class FakeMailboxes {
         ...email,
         body: "",
         body_plain: "",
+        from: [{ email: account.name }],
         folders: ["folder_sent"],
       }));
 

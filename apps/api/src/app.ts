@@ -78,6 +78,8 @@ import {
   organizationLeadPreviewStartRoute,
   organizationLeadUsageHandler,
   organizationLeadUsageRoute,
+  organizationLeadsAnswerHandler,
+  organizationLeadsAnswerRoute,
   organizationLeadsCheckEmailHandler,
   organizationLeadsCheckEmailRoute,
   organizationLeadsContactHandler,
@@ -395,6 +397,7 @@ export const app = baseApp
   .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
   .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
   .openapi(organizationLeadsCheckEmailRoute, organizationLeadsCheckEmailHandler)
+  .openapi(organizationLeadsAnswerRoute, organizationLeadsAnswerHandler)
   .openapi(invitesPreviewRoute, invitesPreviewHandler)
   .openapi(invitesAcceptRoute, invitesAcceptHandler);
 

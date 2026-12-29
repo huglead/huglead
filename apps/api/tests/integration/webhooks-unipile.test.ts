@@ -165,7 +165,11 @@ describe("POST /api/webhooks/unipile (integration)", () => {
   });
 
   it("takes a mail far bigger than any other request, up to 5 MB", async () => {
-    const mail = (bytes: number) => ({ type: "email.new", payload: { body: "a".repeat(bytes) } });
+    const mail = (bytes: number) => ({
+      type: "email.new",
+      account_id: "acc_known",
+      payload: { email: { body: "a".repeat(bytes) } },
+    });
 
     await expect(send(mail(4 * 1024 * 1024))).resolves.toBe(httpStatus.OK);
     await expect(send(mail(5 * 1024 * 1024))).resolves.toBe(httpStatus.CONTENT_TOO_LARGE);

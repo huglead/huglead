@@ -23,6 +23,8 @@ const FIRST_LEAD = "Robin Vale";
 const SECOND_LEAD = "Sam Hollis";
 const SUBJECT = "Your invoices";
 const TEXT = "Seeded product does this. How do you handle it today?";
+const ANSWER = "By hand. <b>Show me</b>";
+const REPLY = "Does Thursday work?";
 
 const SentEmailsSchema = z.array(z.object({ plain_text: z.string(), subject: z.string() }));
 
@@ -233,7 +235,7 @@ test("a member connects LinkedIn, logs in again after losing the session, reads 
   }
 });
 
-test("a member sends an email from the lead, reads why one wasn't sent, and never gets a second one out", async ({
+test("a member sends an email from the lead, reads why one wasn't sent, never gets a second one out, and answers the lead", async ({
   apiRequest,
   page,
 }) => {
@@ -303,6 +305,37 @@ test("a member sends an email from the lead, reads why one wasn't sent, and neve
       await expect(panel.getByText("Checking whether it was sent…")).toBeVisible();
       await expect(panel.getByRole("button", { name: /^Send/u })).toHaveCount(0);
       expect(await emailsSentTo(apiRequest, secondAddress)).toHaveLength(1);
+    });
+
+    await test.step("reads what the lead answered, and answers in the panel", async () => {
+      const answered = await apiRequest.post(
+        `${fakeUnipileOrigin}/emails/${secondAddress}/answer`,
+        {
+          data: ANSWER,
+          headers: { "Content-Type": "text/plain" },
+        },
+      );
+      expect(answered.ok(), "the fake should deliver the answer").toBe(true);
+      await expect
+        .poll(
+          async () =>
+            (await leadsOf(apiRequest, id)).find(({ name }) => name === SECOND_LEAD)?.status,
+        )
+        .toBe("replied");
+      const panel = await openLead(page, slug, SECOND_LEAD);
+      await expect(panel.getByRole("heading", { name: /^Sam replied/u })).toBeVisible();
+      await expect(panel.getByText(ANSWER, { exact: true })).toBeVisible();
+
+      const box = panel.getByRole("textbox", { exact: true, name: "Write your answer" });
+      await box.fill(REPLY);
+      await panel.getByRole("button", { exact: true, name: "Send reply" }).click();
+      await expect(panel.getByRole("heading", { name: /^You replied/u })).toBeVisible();
+      await expect(panel.getByText(REPLY, { exact: true })).toBeVisible();
+      await expect(box).toHaveValue("");
+      expect(await emailsSentTo(apiRequest, secondAddress)).toEqual([
+        { plain_text: TEXT, subject: SUBJECT },
+        { plain_text: REPLY, subject: `Re: ${SUBJECT}` },
+      ]);
     });
 
     await test.step("reads that the first email bounced", async () => {

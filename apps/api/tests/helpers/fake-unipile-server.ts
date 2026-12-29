@@ -114,6 +114,16 @@ unipile.app.post("/emails/:address/bounce", async (c) => {
   return c.body(null, httpStatus.NO_CONTENT);
 });
 
+unipile.app.post("/emails/:address/answer", async (c) => {
+  const text = await c.req.text();
+  await Promise.all(
+    unipile.mailboxes
+      .sentTo(c.req.param("address"))
+      .map(async (email) => deliver(unipile.answer(email, { body_plain: text }))),
+  );
+  return c.body(null, httpStatus.NO_CONTENT);
+});
+
 createServer((incoming, outgoing) => {
   const answer = async () => {
     const { method = "GET", url = "/" } = incoming;

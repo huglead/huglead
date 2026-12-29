@@ -1,5 +1,6 @@
 import { type LeadMessage, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { isSameAddress, messageIdForms } from "./mail-identity.js";
 
 const BOUNCES_WITHIN_MS = time.ONE_WEEK;
 
@@ -9,29 +10,20 @@ interface Bounce {
   unipileAccountId: string;
 }
 
-function comparable(value: string): string {
-  return value
-    .trim()
-    .replace(/^<(?<id>.*)>$/u, "$<id>")
-    .toLowerCase();
-}
-
 export async function bouncedMessageOf({
   addresses,
   messageId,
   unipileAccountId,
 }: Bounce): Promise<LeadMessage | null> {
-  const bareId = messageId.trim().replaceAll(/^<|>$/gu, "");
   const candidates = await repositories.leadMessage.listBounceable({
-    messageIds: [bareId, `<${bareId}>`],
+    messageIds: messageIdForms(messageId),
     unipileAccountId,
     withoutIdSince: new Date(Date.now() - BOUNCES_WITHIN_MS),
   });
-  const refused = new Set(addresses.map(comparable));
 
   return (
     candidates.find((message) => message.messageId !== null) ??
-    candidates.find(({ sendTo }) => refused.has(comparable(sendTo))) ??
+    candidates.find(({ sendTo }) => addresses.some((address) => isSameAddress(address, sendTo))) ??
     null
   );
 }

@@ -14,6 +14,7 @@ import { LeadPanel } from "../../src/components/leads/LeadPanel";
 import { NO_NEIGHBOURS } from "../../src/lib/lead-neighbours";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
+import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
 import { buttonNamed, click, mount, unmountAll, wait } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
 import { ORGANIZATION_ID } from "../support/product-api";
@@ -32,16 +33,7 @@ const EMAIL: LeadMessageDto = {
   subject: "Late payers",
   text: "Hi Robin",
 };
-const SENT: LeadConversationMessageDto = {
-  canCheck: true,
-  channel: "email",
-  failure: null,
-  pressId: PRESS_ID,
-  sendTo: "robin@orbit.example",
-  state: "sent",
-  subject: "Late payers",
-  text: "Hi Robin",
-};
+const SENT = conversationMessageFixture({ pressId: PRESS_ID });
 const ANSWERED_MS = 200;
 
 type Answer = () => Promise<Response>;
@@ -69,7 +61,7 @@ function mailbox(state: "connected" | "signed_out"): SendingDto {
 }
 
 function shows(state: LeadConversationMessageDto["state"], email: Partial<typeof SENT> = {}) {
-  conversation = { messages: [{ ...SENT, state, ...email }] };
+  conversation = conversationFixture([{ ...SENT, state, ...email }]);
 }
 
 async function sendIt(): Promise<Response> {
@@ -139,7 +131,7 @@ async function openPanel(): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   answerPress = sendIt;
-  conversation = { messages: [] };
+  conversation = conversationFixture([]);
   lead = leadDetailsFixture({ id: LEAD_ID, messages: [EMAIL] });
   presses = [];
   requests = [];
@@ -302,7 +294,7 @@ describe("an email nobody knows the result of", () => {
     await openPanel();
     expect(buttons()).toEqual(["Copy"]);
 
-    shows("bounced");
+    shows("bounced", { failure: "wrong_address" });
     lead = { ...lead, messages: [EMAIL], status: "ready" };
     await wait(time.THIRTY_SECONDS);
 

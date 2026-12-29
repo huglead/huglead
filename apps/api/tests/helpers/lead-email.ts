@@ -8,10 +8,11 @@ import {
 } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import {
+  type LeadConversationDto,
   type LeadConversationMessageDto,
   LeadConversationResponseSchema,
 } from "@huglead/shared/dtos";
-import type { SendLeadEmailBody } from "@huglead/shared/validators";
+import type { AnswerLeadBody, SendLeadEmailBody } from "@huglead/shared/validators";
 import { vi } from "vitest";
 import { createProduct } from "./campaign-product.js";
 import { jobDelays, sentJobs, settleBackgroundWork } from "./cloudflare-workers.js";
@@ -35,6 +36,10 @@ interface LeadEmailSeed {
 
 interface EmailAnswer {
   message: LeadConversationMessageDto | undefined;
+  status: number;
+}
+
+interface Thread extends LeadConversationDto {
   status: number;
 }
 
@@ -109,24 +114,32 @@ export function leadEmailClient(web: ReturnType<typeof sessionClient>) {
   const pathOf = ({ id, organizationId }: LeadRef) =>
     `/organizations/${organizationId}/leads/${id}`;
 
-  const ask = async (
+  const read = async (
     user: SessionTestUser,
     method: "GET" | "POST",
     path: string,
-    body?: SendLeadEmailBody,
-  ): Promise<EmailAnswer> => {
+    body?: AnswerLeadBody | SendLeadEmailBody,
+  ): Promise<Thread> => {
     const response = await web(user, method, path, body);
     await settleBackgroundWork();
 
     if (response.status !== httpStatus.OK) {
-      return { message: undefined, status: response.status };
+      return { answering: [], messages: [], status: response.status };
     }
 
     const { data } = LeadConversationResponseSchema.parse(await response.json());
-    return { message: data.messages[0], status: response.status };
+    return { ...data, status: response.status };
+  };
+
+  const ask = async (...request: Parameters<typeof read>): Promise<EmailAnswer> => {
+    const { messages, status } = await read(...request);
+    return { message: messages[0], status };
   };
 
   return {
+    answer: async (user: SessionTestUser, lead: LeadRef, body: AnswerLeadBody) =>
+      read(user, "POST", `${pathOf(lead)}/conversation/answers`, body),
+
     check: async (user: SessionTestUser, lead: LeadRef) =>
       ask(user, "POST", `${pathOf(lead)}/messages/email/check`),
 
@@ -135,5 +148,8 @@ export function leadEmailClient(web: ReturnType<typeof sessionClient>) {
 
     send: async (user: SessionTestUser, lead: LeadRef, seen = seenEmail()) =>
       ask(user, "POST", `${pathOf(lead)}/messages/email/send`, seen),
+
+    thread: async (user: SessionTestUser, lead: LeadRef) =>
+      read(user, "GET", `${pathOf(lead)}/conversation`),
   };
 }

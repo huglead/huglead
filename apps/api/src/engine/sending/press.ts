@@ -1,15 +1,22 @@
 import {
   type AccountAtUnipile,
   LeadMessageFailure,
+  LeadMessageKind,
   LeadMessageState,
   type OutgoingMessage,
   type ProviderIds,
   repositories,
   SendingAccountStatus,
+  type SentFacts,
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { runInBackground } from "../../lib/background.js";
-import { type ClaimedPlaces, claimPlaces, releasePlaces } from "../../lib/claim-places.js";
+import {
+  type ClaimedPlaces,
+  claimPlaces,
+  type PlaceLimit,
+  releasePlaces,
+} from "../../lib/claim-places.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
@@ -19,11 +26,19 @@ import { failureOf } from "./refusal.js";
 import { senderOf } from "./senders.js";
 import { settleSent } from "./settle-sent.js";
 
-export interface Press {
+interface Press {
   account: AccountAtUnipile;
-  after: string | null;
   message: OutgoingMessage;
   userId: string;
+}
+
+export interface FirstPress extends Press {
+  after: string | null;
+}
+
+export interface AnswerPress extends Press {
+  occurredAt: Date;
+  repliesTo: ProviderIds;
 }
 
 interface Refusal {
@@ -32,20 +47,26 @@ interface Refusal {
   startedAt: Date;
 }
 
-function placeKey({ channel }: OutgoingMessage, { id, providerUserId }: AccountAtUnipile): string {
-  return `sending:${channel}:${providerUserId ?? id}`;
+function dailyLimits(
+  { channel, kind }: OutgoingMessage,
+  { id, providerUserId }: AccountAtUnipile,
+): PlaceLimit[] {
+  return kind === LeadMessageKind.first
+    ? [
+        {
+          count: senderOf(channel).firstMessagesPerDay,
+          key: `sending:${channel}:${providerUserId ?? id}`,
+          lifetimeMs: time.ONE_DAY,
+        },
+      ]
+    : [];
 }
 
 async function prepare(
   message: OutgoingMessage,
   account: AccountAtUnipile,
 ): Promise<ClaimedPlaces | null> {
-  const limit = {
-    count: senderOf(message.channel).dailyLimit,
-    key: placeKey(message, account),
-    lifetimeMs: time.ONE_DAY,
-  };
-  const places = await claimPlaces([limit], { id: message.pressId });
+  const places = await claimPlaces(dailyLimits(message, account), { id: message.pressId });
 
   if (places !== null) {
     try {
@@ -83,20 +104,24 @@ async function learnFromRefusal(
 function completeInBackground(
   message: OutgoingMessage,
   { unipileAccountId }: AccountAtUnipile,
-  ids: ProviderIds,
+  facts: SentFacts,
 ): void {
   const complete = async () => {
-    const known = await senderOf(message.channel).complete(unipileAccountId, ids);
+    const known = await senderOf(message.channel).complete(unipileAccountId, facts);
 
     if (known !== null) {
-      await repositories.leadMessage.saveIds(message, known);
+      await repositories.leadMessage.saveFacts(message, known);
     }
   };
 
-  runInBackground(complete(), { leadMessageId: message.id, phase: "lead_message_ids" });
+  runInBackground(complete(), { leadMessageId: message.id, phase: "lead_message_facts" });
 }
 
-async function sendOnce(message: OutgoingMessage, account: AccountAtUnipile): Promise<void> {
+async function sendOnce(
+  message: OutgoingMessage,
+  account: AccountAtUnipile,
+  repliesTo: ProviderIds | null,
+): Promise<void> {
   const { leadMessage } = repositories;
   let places: ClaimedPlaces | null;
 
@@ -114,10 +139,10 @@ async function sendOnce(message: OutgoingMessage, account: AccountAtUnipile): Pr
   }
 
   const startedAt = new Date();
-  let ids: ProviderIds;
+  let facts: SentFacts;
 
   try {
-    ids = await senderOf(message.channel).send(account.unipileAccountId, message);
+    facts = await senderOf(message.channel).send(account.unipileAccountId, message, repliesTo);
   } catch (err) {
     const failure = failureOf(err);
 
@@ -135,11 +160,11 @@ async function sendOnce(message: OutgoingMessage, account: AccountAtUnipile): Pr
     return;
   }
 
-  await settleSent(message, ids);
-  completeInBackground(message, account, ids);
+  await settleSent(message, facts);
+  completeInBackground(message, account, facts);
 }
 
-export async function press({ account, after, message, userId }: Press): Promise<void> {
+export async function pressFirst({ account, after, message, userId }: FirstPress): Promise<void> {
   const isClaimed = await repositories.leadMessage.claimFirst({
     ...message,
     after,
@@ -149,6 +174,25 @@ export async function press({ account, after, message, userId }: Press): Promise
   });
 
   if (isClaimed) {
-    await sendOnce(message, account);
+    await sendOnce(message, account, null);
+  }
+}
+
+export async function pressAnswer({
+  account,
+  message,
+  occurredAt,
+  repliesTo,
+  userId,
+}: AnswerPress): Promise<void> {
+  const isClaimed = await repositories.leadMessage.claimAnswer({
+    ...message,
+    occurredAt,
+    sendingAccountId: account.id,
+    userId,
+  });
+
+  if (isClaimed) {
+    await sendOnce(message, account, repliesTo);
   }
 }

@@ -214,6 +214,51 @@ describe("a send whose result is unknown (integration)", () => {
     await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
   });
 
+  it("isn't taken for the same email to another lead", async () => {
+    const other = await seedEmailLead(organization);
+    await send(member, other);
+    const lead = await pressWithoutAnswer();
+    const [theirs] = unipile.mailboxes.sent;
+    unipile.mailboxes.sent.splice(1);
+
+    await lookAfter(lead.id, 15);
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { state: "not_found" },
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
+    await expect(storedMessage(other.id)).resolves.toMatchObject({
+      messageId: theirs?.message_id,
+      state: "sent",
+    });
+  });
+
+  it("is found beside the same email to another lead", async () => {
+    const other = await seedEmailLead(organization);
+    await send(member, other);
+    const lead = await pressWithoutAnswer();
+    const [, ours] = unipile.mailboxes.sent;
+
+    await lookAfter(lead.id, 1);
+
+    await expect(storedMessage(lead.id)).resolves.toMatchObject({
+      messageId: ours?.message_id,
+      state: "sent",
+    });
+  });
+
+  it("goes to one of two leads that are looked for at the same moment", async () => {
+    const leads = [await pressWithoutAnswer(), await pressWithoutAnswer()];
+    unipile.mailboxes.sent.splice(1);
+    vi.setSystemTime(Date.now() + time.FIFTEEN_MINUTES);
+    await deliverJobs(
+      sentJobs.splice(0).filter((job) => job.type === "message.look" && job.isLast),
+    );
+
+    const states = await Promise.all(leads.map(async ({ id }) => leadState(id)));
+    expect(states.filter(({ status }) => status === "contacted")).toHaveLength(1);
+  });
+
   it("recognizes the subject and the address as a mail server writes them", async () => {
     const lead = await pressWithoutAnswer();
     Object.assign(unipile.mailboxes.sent[0] ?? {}, {
@@ -392,19 +437,41 @@ describe("sending again what wasn't found (integration)", () => {
 });
 
 describe("a bounced email (integration)", () => {
-  function bounceEvent(change: object = {}): UnipileEvent {
+  function bounceEvent(change: object = {}, type?: string | null): UnipileEvent {
     const [email] = unipile.mailboxes.sent;
 
     if (email === undefined) {
       throw new Error("Nothing was sent");
     }
 
-    return unipile.bounce({ ...email, ...change });
+    return unipile.bounce({ ...email, ...change }, type);
   }
 
-  async function bounce(change: object = {}): Promise<void> {
-    await accounts.receive({ event: bounceEvent(change) });
+  async function bounce(change: object = {}, type?: string | null): Promise<void> {
+    await accounts.receive({ event: bounceEvent(change, type) });
   }
+
+  it.each([
+    { failure: "wrong_address", type: "no_such_recipient" },
+    { failure: "wrong_address", type: "user_not_local" },
+    { failure: "wrong_address", type: "mailbox_name_not_allowed" },
+    { failure: "came_back", type: "spam_content" },
+    { failure: "came_back", type: "mailbox_over_quota" },
+    { failure: "came_back", type: "rate_limited" },
+    { failure: "came_back", type: "something_new" },
+    { failure: "came_back", type: null },
+  ])("blames the address only for a reason like that: $type", async ({ failure, type }) => {
+    const lead = await seedEmailLead(organization);
+    await send(member, lead);
+    await bounce({}, type);
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+
+    for (const user of [member, organization.owner]) {
+      await expect(conversation(user, lead)).resolves.toMatchObject({
+        message: { failure, state: "bounced" },
+      });
+    }
+  });
 
   it("brings the lead back to Ready, and can go to another address alone", async () => {
     const lead = await seedEmailLead(organization);
@@ -460,7 +527,7 @@ describe("a bounced email (integration)", () => {
     const { markSent } = repositories.leadMessage;
     vi.spyOn(repositories.leadMessage, "markSent").mockImplementationOnce(async (press, ids) => {
       const isSent = await markSent.call(repositories.leadMessage, press, ids);
-      await repositories.leadMessage.markBounced(press);
+      await repositories.leadMessage.markBounced(press, "wrong_address");
       return isSent;
     });
 
@@ -497,12 +564,12 @@ describe("a bounced email (integration)", () => {
     const lead = await seedEmailLead(organization);
     await send(member, lead);
     const { id: leadMessageId, pressId } = await storedMessage(lead.id);
-    await deliverJobs([{ type: "message.bounced", leadMessageId, pressId }]);
+    await deliverJobs([{ type: "message.bounced", failure: "came_back", leadMessageId, pressId }]);
     await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
 
     const path = `/organizations/${organization.organizationId}/leads/${lead.id}/sent`;
     await web(member, "PUT", path, { channel: "email", text: TEXT });
-    await deliverJobs([{ type: "message.bounced", leadMessageId, pressId }]);
+    await deliverJobs([{ type: "message.bounced", failure: "came_back", leadMessageId, pressId }]);
     await expect(leadState(lead.id)).resolves.toEqual(SENT);
   });
 
@@ -511,7 +578,7 @@ describe("a bounced email (integration)", () => {
     await send(member, lead);
     const { id: leadMessageId } = await storedMessage(lead.id);
     const pressId = crypto.randomUUID();
-    await deliverJobs([{ type: "message.bounced", leadMessageId, pressId }]);
+    await deliverJobs([{ type: "message.bounced", failure: "came_back", leadMessageId, pressId }]);
 
     await expect(conversation(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
     await expect(leadState(lead.id)).resolves.toEqual(SENT);

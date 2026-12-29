@@ -21,6 +21,7 @@ import {
   sendNotice,
   withUnconfirmedEmail,
 } from "../../src/lib/lead-email";
+import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
 
 const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
 const MESSAGE: LeadMessageDto = {
@@ -58,21 +59,9 @@ function sendingWith(state: SendingAccountState): SendingDto {
 }
 
 function conversationWith(email: Partial<LeadConversationMessageDto>): LeadConversationDto {
-  return {
-    messages: [
-      {
-        canCheck: true,
-        channel: "email",
-        failure: null,
-        pressId: PRESS_ID,
-        sendTo: "robin@orbit.example",
-        state: "failed",
-        subject: "Late payers",
-        text: "Hi Robin",
-        ...email,
-      },
-    ],
-  };
+  return conversationFixture([
+    conversationMessageFixture({ pressId: PRESS_ID, state: "failed", ...email }),
+  ]);
 }
 
 function viewOf(
@@ -82,7 +71,7 @@ function viewOf(
 ) {
   return leadEmailView(
     {
-      conversation: { messages: [] },
+      conversation: conversationFixture([]),
       isSending: false,
       isUnreadable: false,
       notice: null,
@@ -280,16 +269,44 @@ describe("the email of a lead after a press", () => {
     expect(pressed({ state: "unconfirmed" }, { notice }).line).not.toBe(notice);
   });
 
-  it("can't be sent after it bounced, until the address changes", () => {
-    const conversation = conversationWith({ state: "bounced" });
+  it("still asks to look before sending again when the request itself had failed", () => {
+    const notice = "Sending isn't available right now.";
 
-    expect(viewOf({ conversation })).toEqual({
-      ...COPY_ONLY,
-      line: "This address doesn't work.",
-    });
-    expect(viewOf({ conversation }, { sendTo: "new@orbit.example" })).toEqual({
-      ...COPY_ONLY,
-      action: { seen: { ...SEEN, address: "new@orbit.example", after: PRESS_ID }, type: "send" },
+    expect(viewOf({ notice }).line).toBe(notice);
+    expect(pressed({ state: "not_found" }, { notice }).line).toBe(
+      "We couldn't find it in your sent mail. Check there before you send it again.",
+    );
+    expect(pressed({ failure: "refused", state: "not_found" }, { notice }).line).toBe(
+      "Your mail provider refused this email.",
+    );
+  });
+
+  it.each([
+    ["wrong_address", { ...COPY_ONLY, line: "This address doesn't work." }],
+    ["came_back", { ...TODAY, line: "This email came back." }],
+    [null, { ...TODAY, line: "This email came back." }],
+  ] as const)(
+    "blames the address for a bounce only when that is why (%s), and waits for another one",
+    (failure, view) => {
+      const conversation = conversationWith({ failure, state: "bounced" });
+
+      expect(viewOf({ conversation })).toEqual(view);
+      expect(viewOf({ conversation }, { sendTo: "new@orbit.example" })).toEqual({
+        ...COPY_ONLY,
+        action: { seen: { ...SEEN, address: "new@orbit.example", after: PRESS_ID }, type: "send" },
+      });
+    },
+  );
+
+  it("isn't mixed up with an answer", () => {
+    const answers = [
+      conversationMessageFixture({ kind: "answer", state: "unconfirmed" }),
+      conversationMessageFixture({ kind: "answer", state: "sent" }),
+    ];
+
+    expect(viewOf({ conversation: conversationFixture(answers) }).action).toEqual({
+      seen: SEEN,
+      type: "send",
     });
   });
 
@@ -336,7 +353,7 @@ describe("offersUndo", () => {
     const conversation = conversationWith({ state: "failed" });
 
     expect(offersUndo({ conversation, sending }, "email")).toBe(true);
-    expect(offersUndo({ conversation: { messages: [] }, sending })).toBe(true);
+    expect(offersUndo({ conversation: conversationFixture([]), sending })).toBe(true);
     expect(offersUndo({ conversation: undefined, sending }, "direct")).toBe(true);
     expect(offersUndo({ conversation: undefined, sending: undefined }, "email")).toBe(true);
     expect(offersUndo({ conversation: undefined, sending: { status: "off" } })).toBe(true);
@@ -348,6 +365,7 @@ describe("conversationPollMs", () => {
     ["sending", time.FIVE_SECONDS],
     ["unconfirmed", time.FIVE_SECONDS],
     ["sent", time.THIRTY_SECONDS],
+    ["received", time.THIRTY_SECONDS],
     ["failed", false],
     ["not_found", false],
     ["unchecked", false],
@@ -357,7 +375,7 @@ describe("conversationPollMs", () => {
   });
 
   it("asks once when nothing was sent", () => {
-    expect(conversationPollMs({ messages: [] })).toBe(false);
+    expect(conversationPollMs(conversationFixture([]))).toBe(false);
     expect(conversationPollMs(undefined)).toBe(false);
   });
 });
@@ -366,7 +384,7 @@ describe("hasMoved", () => {
   it("sees a message that is new or has another state", () => {
     const sending = conversationWith({ state: "sending" });
 
-    expect(hasMoved({ messages: [] }, sending)).toBe(true);
+    expect(hasMoved(conversationFixture([]), sending)).toBe(true);
     expect(hasMoved(sending, conversationWith({ state: "sent" }))).toBe(true);
     expect(hasMoved(sending, conversationWith({ canCheck: false, state: "sending" }))).toBe(false);
   });
@@ -397,24 +415,22 @@ describe("a press that failed", () => {
   });
 
   it("is unconfirmed until the api says what became of it", () => {
+    const answer = conversationMessageFixture({ direction: "incoming", kind: "answer" });
+    const before = {
+      answering: [{ by: "caller", channel: "email", sendTo: "robin@orbit.example" }],
+      messages: [...conversationWith({}).messages, answer],
+    } satisfies LeadConversationDto;
     const unsure = {
-      canCheck: false,
-      channel: "email",
-      failure: null,
-      sendTo: "robin@orbit.example",
-      state: "unconfirmed",
-      subject: "Late payers",
-      text: "Hi Robin",
+      ...conversationMessageFixture({ canCheck: false, state: "unconfirmed" }),
+      id: expect.any(String),
+      occurredAt: expect.any(String),
+      pressId: expect.any(String),
     };
-    const [other] = conversationWith({ channel: "direct" }).messages;
-    const before = { messages: [...conversationWith({}).messages, ...(other ? [other] : [])] };
 
-    expect(withUnconfirmedEmail(undefined, SEEN).messages).toEqual([
-      { ...unsure, pressId: expect.any(String) },
-    ]);
-    expect(withUnconfirmedEmail(before, { ...SEEN, after: PRESS_ID }).messages).toEqual([
-      other,
-      { ...unsure, pressId: PRESS_ID },
-    ]);
+    expect(withUnconfirmedEmail(undefined, SEEN)).toEqual({ answering: [], messages: [unsure] });
+    expect(withUnconfirmedEmail(before, { ...SEEN, after: PRESS_ID })).toEqual({
+      ...before,
+      messages: [{ ...unsure, pressId: PRESS_ID }, answer],
+    });
   });
 });

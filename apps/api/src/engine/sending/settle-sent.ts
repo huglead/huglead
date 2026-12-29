@@ -1,4 +1,10 @@
-import { LeadStatus, type OutgoingMessage, type ProviderIds, repositories } from "@huglead/db";
+import {
+  LeadMessageKind,
+  LeadStatus,
+  type OutgoingMessage,
+  repositories,
+  type SentFacts,
+} from "@huglead/db";
 import { recordOutcome, undoOutcome } from "../outcomes.js";
 import { reportFailure } from "../report-failure.js";
 
@@ -31,10 +37,16 @@ export async function recordSent(message: OutgoingMessage): Promise<void> {
   }
 }
 
-export async function settleSent(message: OutgoingMessage, ids: ProviderIds): Promise<void> {
-  if (await repositories.leadMessage.markSent(message, ids)) {
+export async function recordNewlySent(message: OutgoingMessage): Promise<void> {
+  if (message.kind === LeadMessageKind.first) {
     await reportFailure("lead_message_record", async () => recordSent(message), {
       leadMessageId: message.id,
     });
+  }
+}
+
+export async function settleSent(message: OutgoingMessage, facts: SentFacts): Promise<void> {
+  if (await repositories.leadMessage.markSent(message, facts)) {
+    await recordNewlySent(message);
   }
 }

@@ -1,14 +1,22 @@
-import { repositories } from "@huglead/db";
+import { LeadMessageFailure, repositories } from "@huglead/db";
 import * as z from "zod";
 import { enqueue } from "../engine/enqueue.js";
 import { bouncedMessageOf } from "../engine/sending/bounced.js";
+import { NewEmailPayloadSchema, receivedJobOf } from "../engine/sending/new-email.js";
 import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
 const ACCOUNT_ADDED = "account.add";
 const ACCOUNT_REMOVED = "account.remove";
 const ACCOUNT_CHANGED = /^account\.(?:reconnect|locked|unlocked|status\..+)$/;
+const EMAIL_ARRIVED = "email.new";
 const EMAIL_BOUNCED = "email.new.bounce";
+
+const WRONG_ADDRESS: ReadonlySet<string> = new Set([
+  "mailbox_name_not_allowed",
+  "no_such_recipient",
+  "user_not_local",
+]);
 
 const AccountIdSchema = z.string().min(1);
 
@@ -32,9 +40,17 @@ const EmailBouncedSchema = z.object({
   payload: z.object({
     addresses: z.string().nullish().catch(null),
     email_id: z.string().nullish().catch(null),
+    type: z.string().nullish().catch(null),
   }),
 });
 
+const EmailArrivedSchema = z.object({
+  account_id: AccountIdSchema,
+  account_name: z.string().nullish().catch(null),
+  payload: NewEmailPayloadSchema,
+});
+
+type ArrivedEmail = z.infer<typeof EmailArrivedSchema>;
 type BouncedEmail = z.infer<typeof EmailBouncedSchema>;
 
 export type EventOutcome = "taken" | "unreadable";
@@ -64,7 +80,23 @@ async function takeBouncedEmail({ account_id, payload }: BouncedEmail): Promise<
 
   if (message !== null) {
     const { id: leadMessageId, pressId } = message;
-    await enqueue({ type: "message.bounced", leadMessageId, pressId });
+    const failure = WRONG_ADDRESS.has(payload.type ?? "")
+      ? LeadMessageFailure.wrong_address
+      : LeadMessageFailure.came_back;
+    await enqueue({ type: "message.bounced", failure, leadMessageId, pressId });
+  }
+}
+
+async function takeArrivedEmail({
+  account_id: unipileAccountId,
+  account_name: accountName,
+  payload,
+}: ArrivedEmail): Promise<void> {
+  const ours = await repositories.leadMessage.listAnswerable(unipileAccountId);
+  const job = receivedJobOf({ ...payload, accountName: accountName ?? null }, ours);
+
+  if (job !== null) {
+    await enqueue(job);
   }
 }
 
@@ -119,6 +151,14 @@ export class UnipileWebhookService {
       }
 
       await takeBouncedEmail(bounced.data);
+    } else if (type === EMAIL_ARRIVED) {
+      const arrived = EmailArrivedSchema.safeParse(event.data);
+
+      if (!arrived.success) {
+        return unreadable(type);
+      }
+
+      await takeArrivedEmail(arrived.data);
     }
 
     return "taken";

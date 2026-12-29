@@ -48,6 +48,7 @@ export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto
 export type { HealthResponse } from "./health-response.dto.js";
 export { LeadConversationResponseSchema } from "./lead-conversation.dto.js";
 export type {
+  LeadAnsweringDto,
   LeadConversationDto,
   LeadConversationMessageDto,
   LeadConversationResponse,

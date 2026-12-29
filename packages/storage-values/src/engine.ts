@@ -222,7 +222,7 @@ export const LeadMessageDirectionSchema = z.enum(["outgoing", "incoming"]);
 export type LeadMessageDirection = z.infer<typeof LeadMessageDirectionSchema>;
 export const LeadMessageDirection = LeadMessageDirectionSchema.enum;
 
-export const LeadMessageKindSchema = z.enum(["first"]);
+export const LeadMessageKindSchema = z.enum(["first", "answer"]);
 export type LeadMessageKind = z.infer<typeof LeadMessageKindSchema>;
 export const LeadMessageKind = LeadMessageKindSchema.enum;
 
@@ -234,6 +234,7 @@ export const LeadMessageStateSchema = z.enum([
   "not_found",
   "unchecked",
   "bounced",
+  "received",
 ]);
 export type LeadMessageState = z.infer<typeof LeadMessageStateSchema>;
 export const LeadMessageState = LeadMessageStateSchema.enum;
@@ -243,6 +244,8 @@ export const LeadMessageFailureSchema = z.enum([
   "signed_out",
   "limit_reached",
   "unavailable",
+  "wrong_address",
+  "came_back",
 ]);
 export type LeadMessageFailure = z.infer<typeof LeadMessageFailureSchema>;
 export const LeadMessageFailure = LeadMessageFailureSchema.enum;

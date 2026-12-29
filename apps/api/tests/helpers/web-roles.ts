@@ -41,6 +41,7 @@ export const leastWebRoles: Readonly<Record<string, Role>> = {
   [`POST ${ORGANIZATION_PATH}/invites`]: "admin",
   [`POST ${ORGANIZATION_PATH}/invites/{inviteId}/resend`]: "admin",
   [`POST ${ORGANIZATION_PATH}/leads/{leadId}/contact-lookup`]: "member",
+  [`POST ${ORGANIZATION_PATH}/leads/{leadId}/conversation/answers`]: "member",
   [`POST ${ORGANIZATION_PATH}/leads/{leadId}/messages/email/check`]: "member",
   [`POST ${ORGANIZATION_PATH}/leads/{leadId}/messages/email/send`]: "member",
   [`POST ${ORGANIZATION_PATH}/leads/{leadId}/opened`]: "member",

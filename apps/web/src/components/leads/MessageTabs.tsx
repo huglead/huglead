@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { messageChannelLabels } from "../../lib/lead-labels";
 
 interface MessageTabsProps {
+  answeredChannel?: MessageChannel | null;
   children: (message: LeadMessageDto) => ReactNode;
   messages: readonly LeadMessageDto[];
 }
@@ -14,11 +15,18 @@ interface ChannelTabsProps extends MessageTabsProps {
   bestChannel: MessageChannel;
 }
 
-function ChannelTabs({ bestChannel, children, messages }: Readonly<ChannelTabsProps>) {
+function ChannelTabs({
+  answeredChannel,
+  bestChannel,
+  children,
+  messages,
+}: Readonly<ChannelTabsProps>) {
   const [firstChannel] = useState(bestChannel);
+  const [picked, setPicked] = useState<MessageChannel | null>(null);
+  const answered = messages.find(({ channel }) => channel === answeredChannel)?.channel;
 
   return (
-    <Tabs defaultValue={firstChannel} variant="pill">
+    <Tabs onValueChange={setPicked} value={picked ?? answered ?? firstChannel} variant="pill">
       <TabsList aria-label="Where to send it" className="mb-3">
         {messages.map(({ channel }) => (
           <TabsTab key={channel} value={channel}>
@@ -35,7 +43,7 @@ function ChannelTabs({ bestChannel, children, messages }: Readonly<ChannelTabsPr
   );
 }
 
-export function MessageTabs({ children, messages }: Readonly<MessageTabsProps>) {
+export function MessageTabs({ answeredChannel, children, messages }: Readonly<MessageTabsProps>) {
   const [best] = messages;
 
   if (best === undefined || messages.length === 1) {
@@ -45,7 +53,12 @@ export function MessageTabs({ children, messages }: Readonly<MessageTabsProps>) 
   const channels = messages.map(({ channel }) => channel).toSorted();
 
   return (
-    <ChannelTabs bestChannel={best.channel} key={channels.join()} messages={messages}>
+    <ChannelTabs
+      answeredChannel={answeredChannel}
+      bestChannel={best.channel}
+      key={channels.join()}
+      messages={messages}
+    >
       {children}
     </ChannelTabs>
   );

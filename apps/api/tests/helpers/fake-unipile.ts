@@ -3,7 +3,7 @@ import { type Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { createHmac, randomUUID } from "node:crypto";
 import * as z from "zod";
-import { type FakeEmail, FakeMailboxes } from "./fake-mailboxes.js";
+import { type ArrivedEmail, type FakeEmail, FakeMailboxes } from "./fake-mailboxes.js";
 
 const LINKEDIN = "linkedin";
 const ENDPOINT_ID = "we_1";
@@ -223,7 +223,25 @@ export class FakeUnipile {
     );
   }
 
-  public bounce({ accountId, message_id: messageId, to }: FakeEmail): UnipileEvent {
+  public answer(sent: FakeEmail, change: Partial<ArrivedEmail> = {}): UnipileEvent {
+    return this.arrive(sent.accountId, {
+      from: sent.to,
+      headers: [{ name: "In-Reply-To", value: sent.message_id }],
+      subject: `Re: ${sent.subject ?? ""}`,
+      thread_id: sent.thread_id,
+      ...change,
+    });
+  }
+
+  public arrive(accountId: string, change: Partial<ArrivedEmail> = {}): UnipileEvent {
+    const email = this.mailboxes.arrive(this.accountOf(accountId).name, change);
+    return this.event("email.new", accountId, { email, folder_id: email.folders[0] });
+  }
+
+  public bounce(
+    { accountId, message_id: messageId, to }: FakeEmail,
+    type: string | null = "no_such_recipient",
+  ): UnipileEvent {
     return this.event("email.new.bounce", accountId, {
       addresses: to.map(({ email }) => email).join(","),
       bounce_id: `email_${randomUUID()}`,
@@ -231,7 +249,7 @@ export class FakeUnipile {
       date: new Date().toISOString(),
       email_id: messageId,
       reason: "I'm sorry to have to inform you that your message could not be delivered.",
-      type: "no_such_recipient",
+      type,
     });
   }
 
