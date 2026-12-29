@@ -13,6 +13,11 @@ export const ListedDateSchema = z.iso
 
 export type Likeness = "other" | "same" | "unclear";
 
+export interface TextSearch {
+  otherTexts: readonly string[];
+  text: string;
+}
+
 interface ListedItem {
   id?: string | null;
 }
@@ -21,6 +26,7 @@ interface ListInput<T> {
   isTooOld?: (item: T) => boolean;
   itemSchema: z.ZodType<T>;
   itemsPerPage: number;
+  maxPages?: number;
   oldInARow?: number;
   operation: string;
   path: string;
@@ -40,6 +46,30 @@ export function asOneLine(text: string): string {
   return text.trim().replaceAll(/\s+/gu, " ");
 }
 
+export function likenessOfText(
+  shown: string,
+  { otherTexts, text }: TextSearch,
+  wordsOf: (text: string) => string,
+): Likeness {
+  const isExactly = (wanted: string) => asOneLine(shown) === asOneLine(wanted);
+  const isAlike = (wanted: string) => wordsOf(wanted) !== "" && wordsOf(shown) === wordsOf(wanted);
+  const others = otherTexts.filter((other) => asOneLine(other) !== asOneLine(text));
+
+  if (isExactly(text)) {
+    return "same";
+  }
+
+  if (others.some(isExactly)) {
+    return "other";
+  }
+
+  if (others.some(isAlike)) {
+    return isAlike(text) ? "unclear" : "other";
+  }
+
+  return isAlike(text) ? "same" : "unclear";
+}
+
 async function unlessOffsetRefused<T>(isByOffset: boolean, page: Promise<T>): Promise<T | null> {
   try {
     return await page;
@@ -56,7 +86,8 @@ export async function findInList<T extends ListedItem>(
   input: ListInput<T>,
   likenessOf: (item: T) => Likeness | Promise<Likeness>,
 ): Promise<T | null> {
-  const { isTooOld, itemSchema, itemsPerPage, oldInARow = 1, operation, path, query } = input;
+  const { isTooOld, itemSchema, itemsPerPage, operation, path, query } = input;
+  const { maxPages = MAX_PAGES, oldInARow = 1 } = input;
   const pageSchema = z
     .object({
       data: z.array(itemSchema),
@@ -76,7 +107,7 @@ export async function findInList<T extends ListedItem>(
   let oldOnes = 0;
   let total = input.total ?? null;
 
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  for (let page = 0; page < maxPages; page += 1) {
     const params = new URLSearchParams({ ...query, limit: String(itemsPerPage) });
     const isByOffset: boolean = cursor === null && itemsRead > 0;
 

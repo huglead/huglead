@@ -14,7 +14,7 @@ import { reportError } from "../../lib/error-reporting.js";
 import { enqueueTogether } from "../enqueue.js";
 import { asUnsure, isToSamePlace, pressesToFind } from "./lost-presses.js";
 import { messageIdForms } from "./mail-identity.js";
-import { searchFor } from "./message-search.js";
+import { otherAnswersWithoutCopy, searchFor } from "./message-search.js";
 import type { LostMessage, SendingFrom } from "./message-sender.js";
 import { senderOf } from "./senders.js";
 import { recordNewlySent } from "./settle-sent.js";
@@ -100,7 +100,8 @@ async function isFoundAt(
   stillLost: readonly LostPress[],
 ): Promise<boolean> {
   const pressed = { ...message, ...press };
-  const facts = await senderOf(message).find(account, pressed, searchFor(message, account, press));
+  const search = await searchFor(message, account, press);
+  const facts = await senderOf(message).find(account, pressed, search);
 
   if (facts === null) {
     return false;
@@ -174,6 +175,22 @@ export async function lookFor(message: LeadMessage, account: SendingFrom | null)
   return false;
 }
 
+async function lookForThoseBefore(message: LeadMessage, account: SendingFrom): Promise<void> {
+  const others = await otherAnswersWithoutCopy(message);
+  const before = others.filter(
+    (other) =>
+      other.state === notFound && other.occurredAt < message.occurredAt && isFrom(other, account),
+  );
+
+  for (const other of before.toReversed()) {
+    try {
+      await lookFor(other, account);
+    } catch (err) {
+      reportFailedLook(err, other);
+    }
+  }
+}
+
 export async function settleByLooking(
   message: LeadMessage,
   account: SendingFrom | null,
@@ -189,6 +206,10 @@ export async function settleByLooking(
 
   if (result !== sent) {
     await repositories.leadMessage.markUnsure(message, result);
+  }
+
+  if (result !== unchecked && account !== null) {
+    await lookForThoseBefore(message, account);
   }
 
   return result;

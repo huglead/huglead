@@ -430,6 +430,38 @@ describe("LivingRange stays live", () => {
     expect(rememberedAt()).toBeNull();
   });
 
+  it("at the best quality after a view transition that slowed down its first pictures", async () => {
+    const { drawMs } = device.card;
+    let transition: ReturnType<typeof playViewTransition> | undefined;
+    device.during("fenceSync", 2, () => {
+      transition = playViewTransition();
+      device.card.drawMs = 90;
+    });
+    open();
+    await device.until(() => transition !== undefined, "it draws the second picture");
+    await device.show(30);
+    device.card.drawMs = drawMs;
+    transition?.finish();
+    await device.until(isLive, "live");
+
+    expect(host.querySelector("canvas")?.width).toBe(DESKTOP.width);
+    expect(rememberedAt()).toBeNull();
+  });
+
+  it("at the best quality after a view transition that slowed down its frames", async () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    await goLive();
+    await device.show(40);
+    const { width } = host.querySelector("canvas") ?? {};
+    const transition = playViewTransition();
+    await device.show(20, SLOW_MS);
+    transition.finish();
+    await device.show(40);
+
+    expect(width).toBeGreaterThan(DESKTOP.width);
+    expect(host.querySelector("canvas")?.width).toBe(width);
+  });
+
   it("at the lowest quality when its first pictures took 70 ms and its frames keep up", async () => {
     device.card.drawMs = LOWEST_QUALITY_DRAW_MS;
     await goLive();

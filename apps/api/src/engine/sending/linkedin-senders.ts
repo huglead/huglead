@@ -135,10 +135,10 @@ async function knownFacts(
   }
 
   const { text } = message;
-  const search = searchFor(message, account, { since: pressedAt, until: pressedAt });
   let found: SentFacts | null;
 
   try {
+    const search = await searchFor(message, account, { since: pressedAt, until: pressedAt });
     found = await findOwnMessage(account.unipileAccountId, sent.chatId, { ...search, text });
   } catch (err) {
     throw new Error("LinkedIn took a message that can't be read back", { cause: err });

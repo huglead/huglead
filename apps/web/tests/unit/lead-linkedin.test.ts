@@ -255,6 +255,32 @@ describe("a connection request", () => {
     });
   });
 
+  it("waits while one to an older profile is still being checked", () => {
+    const older = (message: Said) => request({ sendTo: OTHER_PROFILE, ...message });
+    const checking = {
+      ...COPY_ONLY,
+      line: "Checking whether it was sent…",
+      openAt: OTHER_PROFILE,
+    };
+
+    for (const relation of ["stranger", null] as const) {
+      expect(viewOf(knownAs(relation, [older({ state: "unconfirmed" })]))).toEqual(checking);
+      expect(viewOf(knownAs(relation, [older({ state: "sending" })]))).toEqual(sending);
+    }
+
+    expect(viewOf(knownAs("stranger", [older({ state: "unchecked" })]))).toMatchObject({
+      action: { ...REQUEST, seen: { address: PROFILE, after: REQUEST_ID } },
+      line: STRANGER,
+    });
+  });
+
+  it("gives way to the message when nobody knows any more whether they are connected", () => {
+    const stopped = request({ state: "failed" });
+
+    expect(viewOf(knownAs("asked", [stopped]))).toMatchObject({ connection: "asked" });
+    expect(viewOf(knownAs(null, [stopped]))).toEqual({ ...COPY_ONLY, action: SEND });
+  });
+
   it("can be sent again once it wasn't found", () => {
     const notFound = knownAs("stranger", [request({ state: "not_found" })]);
     const notice = "The profile changed. Check it and send again.";

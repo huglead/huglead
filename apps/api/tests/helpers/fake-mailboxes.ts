@@ -31,11 +31,12 @@ const SendBodySchema = z.strictObject({
   reply_to_provider_id: z.string().min(1).optional(),
 });
 
-const EmailsQuerySchema = z.strictObject({
+const EmailQuerySchema = z.strictObject({ meta_only: z.enum(["false", "true"]).optional() });
+
+const EmailsQuerySchema = EmailQuerySchema.extend({
   before: z.iso.datetime().optional(),
   cursor: z.string().optional(),
   limit: z.string().optional(),
-  meta_only: z.enum(["false", "true"]).optional(),
   offset: z.string().optional(),
 });
 
@@ -221,19 +222,25 @@ export class FakeMailboxes {
       return account;
     }
 
+    const { meta_only: metaOnly } = EmailQuerySchema.parse(c.req.query());
     const email = this.sent.find(({ id }) => id === c.req.param("emailId"));
 
-    return email === undefined
-      ? this.options.refuse(c, {
-          status: httpStatus.NOT_FOUND,
-          type: "provider/resource_not_found",
-        })
-      : c.json({
-          object: "Email",
-          ...email,
-          from: [{ email: account.name }],
-          folders: [SENT_FOLDER],
-        });
+    if (email === undefined) {
+      return this.options.refuse(c, {
+        status: httpStatus.NOT_FOUND,
+        type: "provider/resource_not_found",
+      });
+    }
+
+    const { plain_text: text = "", ...kept } = email;
+
+    return c.json({
+      object: "Email",
+      ...kept,
+      body_plain: metaOnly === "true" ? "" : text,
+      from: [{ email: account.name }],
+      folders: [SENT_FOLDER],
+    });
   }
 
   private folderOf({ id, ...folder }: FakeFolder, { id: accountId }: Pick<FakeAccount, "id">) {

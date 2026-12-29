@@ -5,6 +5,7 @@ import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
+import type { FakeEmail } from "../helpers/fake-mailboxes.js";
 import { type FakeUnipile, offsetHandling, type UnipileEvent } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
@@ -101,6 +102,23 @@ function loseNextAnswer(): void {
   unipile.mailboxes.loseNextAnswer(async () =>
     errorAnswer(httpStatus.INTERNAL_SERVER_ERROR, "api/internal_error"),
   );
+}
+
+function refuseNextSend(): void {
+  unipile.mailboxes.refuseNextSend({
+    status: httpStatus.UNPROCESSABLE_CONTENT,
+    type: "provider/unprocessable_entity",
+  });
+}
+
+function sentLast(): FakeEmail {
+  const email = unipile.mailboxes.sent.at(-1);
+
+  if (email === undefined) {
+    throw new Error("Nothing was sent");
+  }
+
+  return email;
 }
 
 async function pressWithoutAnswer() {
@@ -357,7 +375,7 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
     keepSentMail(60, time.ONE_DAY);
     const lead = await pressWithoutAnswer();
     unipile.mailboxes.sent.pop();
-    keepSentMail(300);
+    keepSentMail(600);
     await lookAfter(lead.id, 15);
 
     await expect(conversation(member, lead)).resolves.toMatchObject({
@@ -371,7 +389,7 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
     const kept = unipile.mailboxes.sent.splice(-1);
     await lookAfter(lead.id, 15);
     vi.setSystemTime(Date.now() + 3 * time.ONE_DAY);
-    keepSentMail(300);
+    keepSentMail(600);
     const again = async () => send(member, lead, seenEmail((await storedMessage(lead.id)).pressId));
 
     unipile.mailboxes.sent.push(...kept);
@@ -379,17 +397,37 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
     expect(sendCalls()).toBe(1);
   });
 
-  it("knows that it isn't there, however much was sent since", async () => {
+  it.each([
+    { count: 300, name: "goes out again once all that was sent since was read", state: "sent" },
+    { count: 600, name: "stays unclear while a part of it is unread", state: "unchecked" },
+  ])("$name", async ({ count, state }) => {
     keepSentMail(60, time.ONE_DAY);
     const lead = await pressNotFound();
     vi.setSystemTime(Date.now() + 3 * time.ONE_DAY);
+    keepSentMail(count);
+
+    const { pressId } = await storedMessage(lead.id);
+    await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
+      message: { state },
+    });
+    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(state === "sent" ? 1 : 0);
+  });
+
+  it("is found when it got its date long after the press, however much was sent since", async () => {
+    keepSentMail(60, time.ONE_DAY);
+    const lead = await pressWithoutAnswer();
+    const [late] = unipile.mailboxes.sent.splice(-1);
+    await lookAfter(lead.id, 15);
+    vi.setSystemTime(Date.now() + 2 * time.ONE_HOUR);
+    unipile.mailboxes.sent.push({ ...(late ?? sentLast()), date: new Date().toISOString() });
+    vi.setSystemTime(Date.now() + time.ONE_HOUR);
     keepSentMail(300);
 
     const { pressId } = await storedMessage(lead.id);
     await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
       message: { state: "sent" },
     });
-    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
+    expect(sendCalls()).toBe(1);
   });
 
   it("finds the second copy of one that was lost twice", async () => {
@@ -399,7 +437,7 @@ describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (
     loseNextAnswer();
     await send(member, lead, seenEmail((await storedMessage(lead.id)).pressId));
     vi.setSystemTime(Date.now() + time.ONE_DAY);
-    keepSentMail(300);
+    keepSentMail(600);
 
     await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
     expect(sendCalls()).toBe(2);
@@ -583,18 +621,11 @@ describe.each(offsetHandling)(
       return { lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
     }
 
-    function refuseNext(): void {
-      unipile.mailboxes.refuseNextSend({
-        status: httpStatus.UNPROCESSABLE_CONTENT,
-        type: "provider/unprocessable_entity",
-      });
-    }
-
     it.each<[string, (lead: Lead) => Promise<unknown>]>([
       [
         "is refused",
         async (lead) => {
-          refuseNext();
+          refuseNextSend();
           await expect(sendTo(lead, OTHER)).resolves.toMatchObject({
             message: { failure: "refused", sendTo: OTHER, state: "not_found" },
           });
@@ -614,7 +645,7 @@ describe.each(offsetHandling)(
       [
         "is only the same one in other letters, and is refused",
         async (lead) => {
-          refuseNext();
+          refuseNextSend();
           await sendTo(lead, "TOBIN@example.com");
         },
       ],
@@ -656,7 +687,7 @@ describe.each(offsetHandling)(
 
     it("goes back to the first address once that one still isn't there", async () => {
       const { lead } = await lostUntilLater();
-      refuseNext();
+      refuseNextSend();
       await sendTo(lead, OTHER);
 
       await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
@@ -667,7 +698,7 @@ describe.each(offsetHandling)(
 
     it("can be checked again when that look fails, without calling the second one lost", async () => {
       const { lead } = await lostUntilLater();
-      refuseNext();
+      refuseNextSend();
       await sendTo(lead, OTHER);
       unipile.failNextWith({
         status: httpStatus.SERVICE_UNAVAILABLE,
@@ -779,10 +810,7 @@ describe("a third address after a lost email and a bounced one (integration)", (
     keepSentMail(60, time.ONE_DAY);
     const lead = await pressNotFound();
     vi.setSystemTime(Date.now() + time.ONE_DAY);
-    unipile.mailboxes.refuseNextSend({
-      status: httpStatus.UNPROCESSABLE_CONTENT,
-      type: "provider/unprocessable_entity",
-    });
+    refuseNextSend();
     await sendTo(member, lead, SECOND);
     keepSentMail(300);
     vi.setSystemTime(Date.now() + time.ONE_MINUTE);
@@ -791,6 +819,50 @@ describe("a third address after a lost email and a bounced one (integration)", (
       message: { sendTo: ADDRESS, state: "sent" },
     });
     expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
+  });
+
+  it("sends no second copy to an address it came back from, after another one", async () => {
+    const lead = await pressWithoutAnswer();
+    const first = unipile.mailboxes.sent.splice(0);
+    await lookAfter(lead.id, 15);
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    loseNextAnswer();
+    await sendTo(member, lead, ADDRESS);
+    const [again] = unipile.mailboxes.sentTo(ADDRESS);
+    unipile.mailboxes.sent.unshift(...first);
+    await lookAfter(lead.id, 1);
+    await accounts.receive({ event: unipile.bounce(again ?? sentLast()) });
+    refuseNextSend();
+    await expect(sendTo(member, lead, SECOND)).resolves.toMatchObject({
+      message: { failure: "refused", sendTo: SECOND },
+    });
+    const calls = sendCalls();
+
+    await expect(sendTo(member, lead, ADDRESS)).resolves.toMatchObject({
+      message: { failure: "wrong_address", sendTo: ADDRESS, state: "bounced" },
+    });
+
+    expect(sendCalls()).toBe(calls);
+    await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
+    await expect(sendTo(member, lead, THIRD)).resolves.toMatchObject({
+      message: { sendTo: THIRD, state: "sent" },
+    });
+  });
+
+  it("still knows an address it came back from after the first one was found", async () => {
+    const { lead, showUp } = await lostAndBounced();
+    showUp();
+    await expect(sendTo(member, lead, THIRD)).resolves.toMatchObject({
+      message: { sendTo: ADDRESS, state: "sent" },
+    });
+    await accounts.receive({ event: unipile.bounce(sentLast()) });
+    const calls = sendCalls();
+
+    await expect(sendTo(member, lead, SECOND.toUpperCase())).resolves.toMatchObject({
+      message: { failure: "wrong_address", state: "bounced" },
+    });
+
+    expect(sendCalls()).toBe(calls);
   });
 
   it("tells a teammate that it isn't clear, and sends nothing", async () => {

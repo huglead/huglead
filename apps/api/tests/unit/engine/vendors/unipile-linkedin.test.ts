@@ -17,7 +17,7 @@ const BEFORE = "2026-12-28T12:00:00.000Z";
 const AFTER = "2026-12-28T12:00:01.000Z";
 const OWN = { id: "comment_1", created_at: AFTER, is_sender: true, text: TEXT };
 const THEIRS = { id: "comment_2", created_at: AFTER, is_sender: false, text: TEXT };
-const SEARCH = { isTaken: async () => false, since: SINCE, text: TEXT };
+const SEARCH = { isTaken: async () => false, otherTexts: [], since: SINCE, text: TEXT };
 const PER_PAGE = 20;
 const FOUND = {
   messageId: null,

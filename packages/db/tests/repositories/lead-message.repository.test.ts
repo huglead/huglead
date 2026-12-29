@@ -1,8 +1,10 @@
 import type { LeadMessageState, LeadStatus } from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type AccountIdentity,
+  type AnswerSearch,
   type FoundPress,
   type LeadMessage,
   LeadMessageRepository,
@@ -438,6 +440,27 @@ describe("what became of a press", () => {
     },
   );
 
+  it("remembers every address it came back from, and no other", async () => {
+    const first = { failure: "came_back", sendTo: "tobin@example.com" } as const;
+    await inState("bounced", { ...first, bounces: [] });
+    await messages().claimFirst(pressAfter("bounced", { sendTo: "t.new@example.com" }));
+    await expect(stored()).resolves.toMatchObject({ bounces: [first], failure: null });
+
+    const second = { failure: "wrong_address", sendTo: "t.new@example.com" } as const;
+    const again = {
+      ...pressAfter("bounced"),
+      after: { pressId: "press_2", state: "bounced" },
+    } as const;
+    await messages().markBounced({ id: again.id, pressId: "press_2" }, second.failure);
+    await messages().claimFirst({ ...again, pressId: "press_3", sendTo: "tobin@work.example" });
+    await expect(stored()).resolves.toMatchObject({ bounces: [first, second] });
+
+    await messages().markFailed({ id: again.id, pressId: "press_3" }, "refused");
+    const last = { pressId: "press_3", state: "failed" } as const;
+    await messages().claimFirst({ ...again, after: last, pressId: "press_4" });
+    await expect(stored()).resolves.toMatchObject({ bounces: [first, second], state: "sending" });
+  });
+
   it("stays bounced when there is nothing to look for", async () => {
     const press = await inState("bounced", { failure: "came_back" });
     await messages().markUnsure(press, "unchecked");
@@ -538,14 +561,17 @@ describe("an email that was looked up", () => {
     await expect(stored()).resolves.toMatchObject({ ...IDS, ...sent, state: "sent" });
   });
 
-  it("is sent after a bounce only when that was already seen", async () => {
-    const press = await inState("bounced");
+  it("is sent after a bounce only when that was already seen, and remembers it", async () => {
+    const press = await inState("bounced", { failure: "wrong_address" });
+    const { sendTo } = await stored();
 
     await expect(messages().markFound({ ...press, state: "sending" }, FOUND)).resolves.toBe(false);
     await expect(
       messages().markFound(press, { ...FOUND, stillLost: [{ ...LOST, personId: null }] }),
     ).resolves.toBe(true);
     await expect(stored()).resolves.toMatchObject({
+      bounces: [{ failure: "wrong_address", sendTo }],
+      failure: null,
       lostPresses: [{ ...LOST, personId: null }],
       state: "sent",
     });
@@ -662,34 +688,128 @@ describe("what a lead answered", () => {
   });
 });
 
-describe("the messages an account may get an answer to", () => {
-  it("are what it sent, while it is connected", async () => {
+describe("the messages an email may answer", () => {
+  const OTHERS = Array.from({ length: 300 }, (_, index) => `<${String(index)}@elsewhere.example>`);
+  const SEARCH: AnswerSearch = {
+    messageIds: [],
+    sendTo: "someone@example.com",
+    threadId: IDS.threadId,
+    unipileAccountId: "acc_a_1",
+  };
+
+  it("are what its account sent, while it is connected", async () => {
     await inState("sent", IDS);
     await messages().saveReceived(RECEIVED);
 
-    await expect(messages().listAnswerable("acc_a_1")).resolves.toEqual([
+    await expect(messages().listAnswerable(SEARCH)).resolves.toEqual([
       {
-        channel: "email",
+        accountName: null,
+        accountUserId: null,
         id: "m_1",
         kind: "first",
         leadId: "l_1",
         messageId: IDS.messageId,
         occurredAt: NOW,
         sendTo: PRESS.sendTo,
-        sendingAccount: { name: null, providerUserId: null },
         sentFrom: IDS.sentFrom,
         subject: PRESS.subject,
         threadId: IDS.threadId,
       },
     ]);
-    await expect(messages().listAnswerable("acc_other")).resolves.toEqual([]);
+    await expect(
+      messages().listAnswerable({ ...SEARCH, unipileAccountId: "acc_other" }),
+    ).resolves.toEqual([]);
 
     await d1.client.leadMessage.updateMany({ data: { state: "failed" } });
-    await expect(messages().listAnswerable("acc_a_1")).resolves.toEqual([]);
+    await expect(messages().listAnswerable(SEARCH)).resolves.toEqual([]);
 
     await d1.client.leadMessage.updateMany({ data: { state: "sent" } });
     await d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } });
-    await expect(messages().listAnswerable("acc_a_1")).resolves.toEqual([]);
+    await expect(messages().listAnswerable(SEARCH)).resolves.toEqual([]);
+  });
+
+  it("are all those to the leads that a full search would match, and no others", async () => {
+    const LEADS = ["l_1", "l_2", "l_3"];
+    const MESSAGE_IDS = ["<1@mail.example>", "2@mail.example", "<3@mail.example>"];
+    const THREADS = ["thread_1", "thread_2"];
+    const ADDRESSES = ["tobin@example.com", "Robin@Example.com"];
+
+    for (const id of LEADS.slice(1)) {
+      await seedLead(d1.client, id, { organizationId: "o_1", productId: "p_1" });
+    }
+
+    await seedAccount({ id: "a_2", kind: "linkedin" });
+    const outgoing = fc.record({
+      leadId: fc.constantFrom(...LEADS),
+      messageId: fc.option(fc.constantFrom(...MESSAGE_IDS)),
+      minutes: fc.nat({ max: 5 }),
+      sendingAccountId: fc.constantFrom("a_1", "a_1", "a_1", "a_2", null),
+      sendTo: fc.constantFrom(...ADDRESSES),
+      state: fc.constantFrom<LeadMessageState[]>(
+        "sending",
+        "sent",
+        "bounced",
+        "failed",
+        "unconfirmed",
+        "not_found",
+        "unchecked",
+      ),
+      threadId: fc.option(fc.constantFrom(...THREADS)),
+    });
+    const search = fc.record({
+      hasOthers: fc.boolean(),
+      messageIds: fc.uniqueArray(fc.constantFrom(...MESSAGE_IDS), { maxLength: 2 }),
+      sendTo: fc.constantFrom("tobin@example.com", "robin@example.com", "someone@example.com"),
+      threadId: fc.option(fc.constantFrom(...THREADS, "thread_other")),
+    });
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(outgoing, { maxLength: 8 }),
+        search,
+        async (sent, { hasOthers, messageIds, sendTo, threadId }) => {
+          await d1.client.leadMessage.deleteMany();
+          await d1.client.leadMessage.createMany({
+            data: sent.map(({ minutes, ...message }, index) => ({
+              ...message,
+              channel: "email",
+              direction: "outgoing",
+              id: `m_${String(index)}`,
+              kind: "answer",
+              occurredAt: minutesAfter(minutes),
+              organizationId: "o_1",
+              pressId: `press_${String(index)}`,
+              text: "Hi",
+            })),
+          });
+          const everything = await d1.client.leadMessage.findMany({
+            orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+            where: { sendingAccountId: "a_1", state: { not: "failed" } },
+          });
+          const matched = everything.filter(
+            (message) =>
+              (message.threadId !== null && message.threadId === threadId) ||
+              (message.messageId !== null && messageIds.includes(message.messageId)) ||
+              (message.messageId === null &&
+                message.threadId === null &&
+                message.sendTo.toLowerCase() === sendTo),
+          );
+          const leadIds = new Set(matched.map(({ leadId }) => leadId));
+
+          const found = await messages().listAnswerable({
+            messageIds: hasOthers ? [...OTHERS, ...messageIds] : messageIds,
+            sendTo,
+            threadId,
+            unipileAccountId: "acc_a_1",
+          });
+
+          expect(found.map(({ id }) => id)).toEqual(
+            everything.filter(({ leadId }) => leadIds.has(leadId)).map(({ id }) => id),
+          );
+        },
+      ),
+      { numRuns: 60 },
+    );
   });
 });
 
@@ -936,7 +1056,12 @@ describe("the messages of an account that may bounce", () => {
     await expect(find("<2@mail.example>")).resolves.toEqual([]);
     await expect(find("<1@mail.example>", "acc_other")).resolves.toEqual([]);
 
+    await d1.client.leadMessage.updateMany({ data: { state: "bounced" } });
+    await expect(find("<1@mail.example>")).resolves.toMatchObject([{ leadId: "l_1" }]);
     await d1.client.leadMessage.updateMany({ data: { messageId: null } });
+    await expect(find("<1@mail.example>")).resolves.toEqual([]);
+
+    await d1.client.leadMessage.updateMany({ data: { state: "sent" } });
     await expect(find("<2@mail.example>")).resolves.toMatchObject([{ leadId: "l_1" }]);
 
     await d1.client.leadMessage.updateMany({ data: { occurredAt: minutesAfter(-2) } });

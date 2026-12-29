@@ -8,6 +8,7 @@ import type {
   SendingDto,
 } from "@huglead/shared/dtos";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getQueryClient } from "../../src/lib/react-query";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
 import { buttonNamed, click, typeInto, unmountAll, wait } from "../support/dom";
 import {
@@ -16,6 +17,7 @@ import {
   buttonsAt,
   LEAD_ID,
   openLeadPanel,
+  refuse,
   sendingFrom,
   shownText,
 } from "../support/lead-panel";
@@ -95,6 +97,7 @@ type Answer = (body: unknown) => Promise<Response>;
 
 let answerPress: Answer;
 let conversation: LeadConversationDto;
+let failsToLook: boolean;
 let found: LeadConversationDto;
 let lead: LeadDetailsDto;
 let presses: Array<[path: string, body: unknown]>;
@@ -132,7 +135,7 @@ const answerCall: typeof fetch = async (input, init) => {
   }
 
   if (path === "/linkedin") {
-    return becomes(found);
+    return failsToLook ? refuse(httpStatus.SERVICE_UNAVAILABLE, "Try again later") : becomes(found);
   }
 
   return answerWith(path === "/conversation" ? conversation : lead);
@@ -154,6 +157,7 @@ async function press(label: string): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   conversation = conversationFixture([]);
+  failsToLook = false;
   found = knownAs("connected");
   lead = leadDetailsFixture({ id: LEAD_ID, messages: [DIRECT], name: "Odalys Renner" });
   presses = [];
@@ -163,6 +167,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountAll();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
 
@@ -262,6 +267,89 @@ describe("asking LinkedIn about a lead", () => {
   });
 });
 
+describe("a lead who asked the member to connect", () => {
+  const ASKED = "They asked to connect. Accept it on LinkedIn first.";
+
+  function looks(): number {
+    return requests.filter((path) => path === "/linkedin").length;
+  }
+
+  async function shows(event: "focus" | "visibilitychange"): Promise<void> {
+    window.dispatchEvent(new Event(event));
+    await wait(ANSWERED_MS);
+  }
+
+  async function comeBackToTab(): Promise<void> {
+    await wait(time.FIFTEEN_SECONDS);
+    await shows("visibilitychange");
+    await shows("focus");
+  }
+
+  async function openInApp(): Promise<void> {
+    await openLeadPanel(answerCall, { client: getQueryClient() });
+  }
+
+  afterEach(() => getQueryClient().clear());
+
+  it("can be written to once the member accepted and is back in the tab", async () => {
+    found = knownAs("asked");
+    await openInApp();
+    expect(shownText()).toContain(ASKED);
+    await wait(time.THIRTY_MINUTES);
+    expect(looks()).toBe(1);
+
+    await comeBackToTab();
+    expect(looks()).toBe(2);
+    expect(shownText()).toContain(ASKED);
+
+    found = knownAs("connected");
+    await comeBackToTab();
+    expect(shownText()).not.toContain(ASKED);
+    expect(buttons()).toEqual(["Send message", "Copy"]);
+
+    await comeBackToTab();
+    expect(looks()).toBe(3);
+  });
+
+  it("can be written to once the member accepted in a window beside this one", async () => {
+    found = knownAs("asked");
+    await openInApp();
+    await wait(time.FIFTEEN_SECONDS);
+
+    found = knownAs("connected");
+    await shows("focus");
+    expect(shownText()).not.toContain(ASKED);
+    expect(buttons()).toEqual(["Send message", "Copy"]);
+    expect(looks()).toBe(2);
+  });
+
+  it("is looked at once for one return, also when that look fails", async () => {
+    found = knownAs("asked");
+    await openInApp();
+    failsToLook = true;
+
+    await comeBackToTab();
+    expect(looks()).toBe(2);
+    expect(shownText()).toContain(ASKED);
+
+    await comeBackToTab();
+    expect(looks()).toBe(3);
+  });
+
+  it("is looked at again also when a press found out that they asked", async () => {
+    found = knownAs(null);
+    await openInApp();
+    answerPress = async () => becomes(knownAs("asked", [{ ...MESSAGE, state: "failed" }]));
+    await press("Send message");
+    expect(shownText()).toContain(ASKED);
+
+    found = knownAs("connected", [{ ...MESSAGE, state: "failed" }]);
+    await comeBackToTab();
+    expect(shownText()).not.toContain(ASKED);
+    expect(buttons()).toContain("Send message");
+  });
+});
+
 describe("a conversation on LinkedIn, from the lead", () => {
   it("shows what they wrote after they accepted, and answers it", async () => {
     lead = { ...lead, status: "replied" };
@@ -352,6 +440,13 @@ describe("a lead who answered by email and on LinkedIn", () => {
     expect(box().value).toBe("On LinkedIn");
     await press("Email");
     expect(box().value).toBe("By email");
+
+    unmountAll();
+    await openPanel();
+    await press("Email");
+    expect(box().value).toBe("By email");
+    await press("Direct message");
+    expect(box().value).toBe("On LinkedIn");
   });
 
   it("is offered nothing by email of a LinkedIn answer that was lost on the way", async () => {

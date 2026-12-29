@@ -389,6 +389,10 @@ export class LivingRange {
 
   private async timeDraw(engine: SceneEngine, rest: Rest): Promise<number> {
     for (;;) {
+      while (isViewTransitionActive()) {
+        await rest();
+      }
+
       await this.whenVisible();
 
       const before = performance.now();
@@ -396,7 +400,11 @@ export class LivingRange {
       this.draw();
       await engine.settle(rest);
 
-      if (document.visibilityState === "visible" && this.hiddenAt < before) {
+      if (
+        document.visibilityState === "visible" &&
+        this.hiddenAt < before &&
+        !isViewTransitionActive()
+      ) {
         return performance.now() - before;
       }
     }
@@ -513,7 +521,7 @@ export class LivingRange {
     this.draw();
     this.updateText(box);
 
-    if (!first) {
+    if (!first && !isViewTransitionActive()) {
       this.onVerdict(this.guard.frame(gap));
       this.meter.frame(gap);
     }

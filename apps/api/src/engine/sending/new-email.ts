@@ -1,4 +1,4 @@
-import { type AnswerableMessage, LeadMessageKind } from "@huglead/db";
+import { type AnswerableMessage, type AnswerSearch, LeadMessageKind } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import { cleanUntrustedText } from "@huglead/shared/utils";
 import * as z from "zod";
@@ -92,6 +92,18 @@ function namedIn(email: Email, header: string): Set<string> {
   return new Set(headerValues(email, header).flatMap((value) => value.match(MESSAGE_ID) ?? []));
 }
 
+function referencesIn(email: Email): Set<string> {
+  return new Set([...namedIn(email, "in-reply-to"), ...namedIn(email, "references")]);
+}
+
+export function answerSearchOf({ email }: NewEmailPayload): Omit<AnswerSearch, "unipileAccountId"> {
+  return {
+    messageIds: [...referencesIn(email)].flatMap(messageIdForms),
+    sendTo: addressKey(email.from[0] ?? ""),
+    threadId: email.thread_id ?? null,
+  };
+}
+
 function isAutomatic(email: Email, sentFrom: string): boolean {
   const isMarked = headerValues(email, "auto-submitted").some(
     (value) => value.split(";", 1)[0]?.trim().toLowerCase() !== "no",
@@ -119,7 +131,7 @@ function answeredMessageOf(
   ours: readonly AnswerableMessage[],
 ): AnswerableMessage | null {
   const inReplyTo = namedIn(email, "in-reply-to");
-  const references = new Set([...inReplyTo, ...namedIn(email, "references")]);
+  const references = referencesIn(email);
   const rules = [
     ({ threadId }: AnswerableMessage) => threadId !== null && threadId === email.thread_id,
     (message: AnswerableMessage) => isNamedIn(references, message),
@@ -142,10 +154,10 @@ function ownAddressesOf(
   accountName: string | null,
   ours: readonly AnswerableMessage[],
 ): Set<string> {
-  const names = ours.flatMap(({ sendingAccount, sentFrom }) => [
-    sentFrom,
-    sendingAccount?.name,
-    sendingAccount?.providerUserId,
+  const names = ours.flatMap((message) => [
+    message.accountName,
+    message.accountUserId,
+    message.sentFrom,
   ]);
 
   return new Set(
@@ -174,11 +186,14 @@ function isFromTheirSide(
   const answered = [...namedIn(email, "in-reply-to")];
   const ourIds = new Set(sentToLead.flatMap(({ messageId }) => messageIdForms(messageId)));
   const isToOurEmail = answered.length > 0 && answered.every((id) => ourIds.has(id));
+  const isWrittenTo = sentToLead.some(
+    ({ sendTo }) => isSameAddress(sendTo, sentFrom) || isSameCompany(sendTo, sentFrom),
+  );
 
   return (
     readers.some((address) => ownAddresses.has(addressKey(address))) &&
     ![...ownAddresses].some((own) => isSameCompany(own, sentFrom)) &&
-    (isToOurEmail || readers.some(isLead))
+    (readers.some(isLead) || (isToOurEmail && isWrittenTo))
   );
 }
 

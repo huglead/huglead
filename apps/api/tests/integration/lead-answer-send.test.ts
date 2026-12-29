@@ -126,6 +126,13 @@ async function lookAgain(minutes: 1 | 5 | 15): Promise<void> {
   );
 }
 
+async function markLastSent(lead: Lead): Promise<void> {
+  unipile.failNextWith(BUSY);
+  await lookAgain(15);
+  const { messages } = await thread(member, lead);
+  await markAnswerSent(member, lead, { pressId: messages.at(-1)?.pressId ?? "" });
+}
+
 async function disconnect(): Promise<void> {
   const listed = await accounts.accounts(member, organization);
   const mailbox = listed.find(({ kind }) => kind === "email");
@@ -191,7 +198,11 @@ describe("answering a lead (integration)", () => {
   it("goes to who the last message seen asked for, not to one that came since", async () => {
     const lead = await answeredLead({ id: "email_1", reply_to: [{ email: "office@example.com" }] });
     const seen = await seenIn(lead);
-    await hear({ from: [{ email: "olive@orbit.example" }], id: "email_2" });
+    await hear({
+      cc: [{ email: ADDRESS }],
+      from: [{ email: "olive@orbit.example" }],
+      id: "email_2",
+    });
 
     await answer(member, lead, seen);
     await reply(lead, "And you, Olive?");
@@ -205,6 +216,7 @@ describe("answering a lead (integration)", () => {
   it("answers the person when a machine wrote last", async () => {
     const lead = await answeredLead({ id: "email_person" });
     await hear({
+      cc: [{ email: ADDRESS }],
       from: [{ email: "robot@orbit.example" }],
       headers: [{ name: "Auto-Submitted", value: "auto-generated" }],
     });
@@ -427,6 +439,187 @@ describe("an answer nobody knows the result of (integration)", () => {
     ]);
   });
 
+  function deliverLate(showUp: () => void): void {
+    showUp();
+    Object.assign(unipile.mailboxes.sent.at(-1) ?? {}, { date: new Date().toISOString() });
+  }
+
+  async function checkAgain(lead: Lead): Promise<void> {
+    unipile.failNextWith(BUSY);
+    await lookAgain(15);
+    const { messages } = await thread(member, lead);
+    expect(messages.at(-1)).toMatchObject({ canCheck: true, state: "unchecked" });
+    await check(member, lead);
+  }
+
+  it.each([
+    { how: "by the last look", look: async () => lookAgain(15) },
+    { how: "by Check again", look: checkAgain },
+  ])("is told from an earlier lost one that is delivered late $how", async ({ look }) => {
+    const lead = await answeredLead();
+    const showUp = await loseUntilNotFound(lead, "One");
+    loseNextAnswer();
+    await reply(lead, "Two");
+    unipile.mailboxes.sent.pop();
+    deliverLate(showUp);
+
+    await look(lead);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(2)).toMatchObject([
+      { state: "sent", text: "One" },
+      { state: "not_found", text: "Two" },
+    ]);
+    const { messages: again } = await reply(lead, "Two");
+    expect(again.slice(2)).toMatchObject([
+      { state: "sent", text: "One" },
+      { state: "sent", text: "Two" },
+    ]);
+    await expect(sentAnswers()).resolves.toHaveLength(3);
+  });
+
+  it("is found before the last one when it is written again", async () => {
+    const lead = await answeredLead();
+    const showUp = await loseUntilNotFound(lead, "One");
+    await loseUntilNotFound(lead, "Two");
+    deliverLate(showUp);
+
+    const { messages } = await reply(lead, "One");
+
+    expect(messages.slice(2)).toMatchObject([
+      { state: "sent", text: "One" },
+      { state: "not_found", text: "Two" },
+    ]);
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+
+  it.each([
+    {
+      name: "came back",
+      settle: async () =>
+        accounts.receive({ event: unipile.bounce(unipile.mailboxes.sent[1] ?? firstSent()) }),
+      state: "bounced",
+    },
+    { name: "was marked as sent", settle: markLastSent, state: "sent" },
+  ])("isn't confused with another lost one that $name", async ({ settle, state }) => {
+    const lead = await answeredLead();
+    await loseUntilNotFound(lead, "One");
+    loseNextAnswer();
+    await reply(lead, "Two");
+    await settle(lead);
+
+    const { messages } = await reply(lead, "One");
+
+    expect(messages.slice(2)).toMatchObject([
+      { state, text: "Two" },
+      { state: "sent", text: "One" },
+    ]);
+    await expect(sentAnswers()).resolves.toHaveLength(3);
+  });
+
+  it("is never offered again when its copy could be that of the same words before", async () => {
+    const lead = await answeredLead();
+    await loseUntilNotFound(lead);
+    loseNextAnswer();
+    await reply(lead);
+    unipile.failNextWith(BUSY);
+    await lookAgain(15);
+
+    await check(member, lead);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(2)).toMatchObject([{ state: "sent", text: TEXT }]);
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+
+  it.each([
+    {
+      name: "came back",
+      settle: async () =>
+        accounts.receive({ event: unipile.bounce(unipile.mailboxes.sent[1] ?? firstSent()) }),
+      state: "bounced",
+    },
+    { name: "was marked as sent", settle: markLastSent, state: "sent" },
+  ])("keeps its own copy when the same words before it $name", async ({ settle, state }) => {
+    const lead = await answeredLead();
+    loseNextAnswer();
+    await reply(lead);
+    await settle(lead);
+    unipile.mailboxes.sent.pop();
+    const showUp = await loseUntilNotFound(lead);
+    loseNextAnswer();
+    await reply(lead, "Or Friday?");
+    unipile.mailboxes.sent.pop();
+    unipile.failNextWith(BUSY);
+    await lookAgain(15);
+    deliverLate(showUp);
+    const seen = await seenIn(lead);
+
+    await check(member, lead);
+    await answer(member, lead, seen);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(2)).toMatchObject([
+      { state, text: TEXT },
+      { state: "sent", text: TEXT },
+      { state: "not_found", text: "Or Friday?" },
+    ]);
+    await expect(sentAnswers()).resolves.toHaveLength(3);
+  });
+
+  it("is settled even when nobody can tell what became of an earlier lost one", async () => {
+    const lead = await answeredLead();
+    await loseUntilNotFound(lead, "One");
+    loseNextAnswer();
+    await reply(lead, "Two");
+    unipile.mailboxes.sent.pop();
+    const beforeTwo = new Date(Date.now() - time.FIVE_MINUTES);
+    unipile.mailboxes.keepSent(firstSent().accountId, ADDRESS, beforeTwo);
+    mockReportError.mockClear();
+
+    await lookAgain(15);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(2)).toMatchObject([{ state: "not_found", text: "Two" }]);
+    const { id: leadMessageId, state } = await prisma.leadMessage.findFirstOrThrow({
+      where: { leadId: lead.id, text: "One" },
+    });
+    expect(state).toBe("not_found");
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { leadMessageId, phase: "lead_message_look" },
+    });
+  });
+
+  it("is never offered again because a lost one before it had its words without a quote", async () => {
+    const quoting = "Thursday works.\n\n> Can we do Thursday?";
+    const lead = await answeredLead();
+    await loseUntilNotFound(lead, "Thursday works.");
+    loseNextAnswer();
+    await reply(lead, quoting);
+
+    await checkAgain(lead);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(2)).toMatchObject([{ state: "sent", text: quoting }]);
+  });
+
+  it("is told from a lost one before it by nothing but its link", async () => {
+    const lead = await answeredLead();
+    const showUp = await loseUntilNotFound(lead, "Book here: https://cal.example/a");
+    loseNextAnswer();
+    await reply(lead, "Book here: https://cal.example/b");
+    unipile.mailboxes.sent.pop();
+    deliverLate(showUp);
+
+    await checkAgain(lead);
+
+    const { messages } = await thread(member, lead);
+    expect(messages.slice(2)).toMatchObject([
+      { state: "sent", text: "Book here: https://cal.example/a" },
+      { state: "not_found", text: "Book here: https://cal.example/b" },
+    ]);
+  });
+
   it("is looked for once more before it is sent again", async () => {
     const lead = await answeredLead();
     loseNextAnswer();
@@ -593,6 +786,19 @@ describe("an answer that wasn't sent (integration)", () => {
     expect(listed.find(({ kind }) => kind === "email")?.state).toBe("signed_out");
     await reply(lead);
     await expect(sentAnswers()).resolves.toHaveLength(1);
+  });
+
+  it("doesn't come back because the bounce of another email is told twice", async () => {
+    const lead = await answeredLead();
+    const bounce = unipile.bounce(firstSent());
+    await accounts.receive({ event: bounce });
+    unipile.mailboxes.answerSendsWith(() => ({}));
+    await reply(lead);
+
+    await accounts.receive({ event: bounce });
+
+    const { messages } = await thread(member, lead);
+    expect(messages.map(({ state }) => state)).toEqual(["bounced", "received", "sent"]);
   });
 
   it("says that it came back when it bounced", async () => {

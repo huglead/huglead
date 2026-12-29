@@ -169,7 +169,7 @@ export class PersonRepository {
 
   /**
    * Moves the companies that were stored on a person by a name in their headline to the leads that
-   * showed it, as migration 0040 does, for what the api of before wrote until it was replaced.
+   * showed it, as migration 0041 does, for what the api of before wrote until it was replaced.
    */
   public async releaseNamedCompanies(tx: PersonRepositoryParams = this.prisma): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
