@@ -265,6 +265,12 @@ export interface Assistant {
   refreshToken: string;
 }
 
+interface AllowedAssistant {
+  clientId: string;
+  code: string;
+  verifier: string;
+}
+
 export async function askToConnect(
   browser: Browser,
   clientId: string,
@@ -295,28 +301,45 @@ export function newVerifier(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export async function connectAssistant(auth: AuthHarness, person: Browser): Promise<Assistant> {
-  const server = new Browser(auth.auth);
-  const registered = await server.post("/oauth2/register", {
+export async function registerAssistant(auth: AuthHarness): Promise<string> {
+  const registered = await new Browser(auth.auth).post("/oauth2/register", {
     client_name: "Test Assistant",
     redirect_uris: [ASSISTANT_REDIRECT],
     token_endpoint_auth_method: "none",
   });
-  const { client_id: clientId } = RegisteredClientSchema.parse(await registered.json());
+
+  return RegisteredClientSchema.parse(await registered.json()).client_id;
+}
+
+export async function allowAssistant(person: Browser, clientId: string): Promise<AllowedAssistant> {
   const verifier = newVerifier();
-  const consentPage = await askToConnect(person, clientId, verifier);
-  const agreed = await answerConsent(person, consentPage, true);
+  const agreed = await answerConsent(person, await askToConnect(person, clientId, verifier), true);
   const { url } = ConsentDecisionSchema.parse(await agreed.json());
-  const traded = await server.postForm("/oauth2/token", {
+
+  return { clientId, code: new URL(url).searchParams.get("code") ?? "", verifier };
+}
+
+export async function redeemCode(
+  auth: AuthHarness,
+  { clientId, code, verifier }: AllowedAssistant,
+  extraFields: Record<string, string> = {},
+): Promise<Response> {
+  return new Browser(auth.auth).postForm("/oauth2/token", {
     grant_type: "authorization_code",
     client_id: clientId,
-    code: new URL(url).searchParams.get("code") ?? "",
+    code,
     code_verifier: verifier,
     redirect_uri: ASSISTANT_REDIRECT,
     resource: MCP_RESOURCE,
+    ...extraFields,
   });
+}
 
-  return { clientId, refreshToken: RefreshTokenSchema.parse(await traded.json()).refresh_token };
+export async function connectAssistant(auth: AuthHarness, person: Browser): Promise<Assistant> {
+  const clientId = await registerAssistant(auth);
+  const redeemed = await redeemCode(auth, await allowAssistant(person, clientId));
+
+  return { clientId, refreshToken: RefreshTokenSchema.parse(await redeemed.json()).refresh_token };
 }
 
 export async function refreshAssistant(auth: AuthHarness, assistant: Assistant): Promise<Response> {

@@ -1,3 +1,5 @@
+import { errors, httpStatus } from "@huglead/shared/constants";
+import { HTTPException } from "hono/http-exception";
 import { auth } from "../lib/auth.js";
 import { withErrorScope } from "../lib/error-reporting.js";
 import { factory } from "../lib/factory.js";
@@ -37,4 +39,19 @@ export const attachSession = factory.createMiddleware(async (c, next) => {
       c.res.headers.append("Set-Cookie", cookie);
     }
   });
+});
+
+export const requireStoredSession = factory.createMiddleware(async (c, next) => {
+  const stored = await auth.api.getSession({
+    headers: c.req.raw.headers,
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+
+  if (stored === null) {
+    throw new HTTPException(httpStatus.UNAUTHORIZED, { message: errors.UNAUTHORIZED });
+  }
+
+  c.set("user", stored.user);
+  c.set("session", stored.session);
+  await next();
 });

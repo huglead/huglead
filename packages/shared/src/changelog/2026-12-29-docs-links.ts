@@ -5,7 +5,7 @@ export const docsLinksEntry: ChangelogItem = {
   title: "Docs for Huglead",
   description:
     "Look up how to set up Huglead, work your leads and connect your AI assistant in the new docs.",
-  version: "0.1.18",
+  version: "0.1.19",
   date: "2026-12-29",
   body: `You can now look up how Huglead works at docs.huglead.com, or open Docs from the header, the footer or your account menu.
 

@@ -4,10 +4,12 @@ import type { Locator, Page, Request } from "@playwright/test";
 import * as z from "zod";
 import { apiBaseUrl, expect, test, webOrigin } from "./fixtures";
 import { startAssistant, type Assistant, type AssistantProtocol } from "./support/assistant";
+import { expectMcpPage } from "./support/connect-page";
 import { recordHydrationErrors } from "./support/hydration";
 import { expectLeadsPage } from "./support/leads-page";
 import { websiteHeading } from "./support/onboarding";
 import {
+  createSubjectOrganization,
   disposeSubjects,
   signUpSubject,
   subjectTag,
@@ -357,7 +359,7 @@ test.describe("Login page (sent by an assistant)", () => {
     return searchParams;
   }
 
-  test("signs in and answers it: cancel, start an expired request again, switch to an account without a plan, allow, and the assistant works", async ({
+  test("signs in and answers it: cancel, start an expired request again, switch to an account without a plan, allow, the assistant works, and disconnecting it ends its access", async ({
     page,
     testUser,
   }) => {
@@ -440,6 +442,33 @@ test.describe("Login page (sent by an assistant)", () => {
         await client.close();
       });
     }
+
+    await test.step("find the assistant on the MCP page of the account's organization and disconnect it", async () => {
+      const client = await assistant.open("auto");
+      const { slug } = await createSubjectOrganization(unpaid, unpaid.tag, { noPlan: true });
+      await page.goto(routes.organizationMcp(slug));
+      await expectMcpPage(page);
+
+      const connectedApps = page.getByRole("region", { name: "Connected apps", exact: true });
+      await expect(connectedApps.getByRole("listitem")).toHaveCount(1);
+      await expect(connectedApps.getByRole("listitem")).toContainText(assistantName);
+
+      await connectedApps.getByRole("button", { name: `Disconnect ${assistantName}` }).click();
+      await page
+        .getByRole("dialog", { name: "Disconnect this app", exact: true })
+        .getByRole("button", { name: "Disconnect", exact: true })
+        .click();
+
+      await expect(page.getByText(`Disconnected ${assistantName}`, { exact: true })).toBeVisible();
+      await expect(
+        connectedApps.getByText("No apps connected yet.", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        assistant.answerFrom(client, "get_started"),
+        "the token a disconnected assistant still holds should be refused, and its refresh too",
+      ).rejects.toMatchObject({ code: "invalid_grant" });
+      await client.close();
+    });
   });
 });
 

@@ -25,6 +25,10 @@ import { registerAccountE2eRoutes } from "./routes/account-e2e.route.js";
 import { registerEmailE2eRoutes } from "./routes/email-e2e.route.js";
 import { registerEmailUnsubscribeRoutes } from "./routes/email-unsubscribe.route.js";
 import {
+  accountConnectedAppsDisconnectHandler,
+  accountConnectedAppsDisconnectRoute,
+  accountConnectedAppsListHandler,
+  accountConnectedAppsListRoute,
   accountGoogleDisconnectRoute,
   accountPasswordSetRoute,
   avatarConfirmRoute,
@@ -324,6 +328,8 @@ export const app = baseApp
   .openapi(loginMethodRoute, makeLoginMethodHandler(accountDeps))
   .openapi(accountPasswordSetRoute, makeAccountPasswordSetHandler(accountDeps))
   .openapi(accountGoogleDisconnectRoute, makeAccountGoogleDisconnectHandler(accountDeps))
+  .openapi(accountConnectedAppsListRoute, accountConnectedAppsListHandler)
+  .openapi(accountConnectedAppsDisconnectRoute, accountConnectedAppsDisconnectHandler)
   .openapi(avatarPresignRoute, makeAvatarPresignHandler(avatarDeps))
   .openapi(avatarConfirmRoute, makeAvatarConfirmHandler(avatarDeps))
   .openapi(avatarDeleteRoute, makeAvatarDeleteHandler(avatarDeps))

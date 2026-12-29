@@ -57,7 +57,7 @@ export async function resolveInAppConnectRoute(): Promise<string | null> {
       signal: AbortSignal.timeout(CONNECT_LOOKUP_TIMEOUT_MS),
     });
 
-    return organization === null ? null : routes.organizationConnect(organization.slug);
+    return organization === null ? null : routes.organizationMcp(organization.slug);
   } catch (error) {
     if (!isRefusedSession(error)) {
       reportError(error, { extra: { phase: "resolve_in_app_connect" } });

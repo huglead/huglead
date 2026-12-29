@@ -6,7 +6,7 @@ export function opensWithoutPlan(
   { slug, viewerRole }: Pick<OrganizationDto, "slug" | "viewerRole">,
 ): boolean {
   return (
-    pathname === routes.organizationConnect(slug) ||
+    pathname === routes.organizationMcp(slug) ||
     pathname === routes.organizationSending(slug) ||
     (viewerRole === "owner" &&
       (pathname === routes.organizationHome(slug) ||
