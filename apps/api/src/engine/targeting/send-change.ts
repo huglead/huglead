@@ -5,7 +5,9 @@ import { campaignIdsOf, otherCampaignsOf, updateCampaignProduct } from "../campa
 import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import type { Targeting } from "../messages.js";
+import { wantedCompetitorSearches } from "../profile/searches.js";
 import { reportFailure } from "../report-failure.js";
+import { rememberMissed } from "./missed-changes.js";
 import { isPlanOutdated } from "./plan-inputs.js";
 import {
   customerDebt,
@@ -17,7 +19,7 @@ import {
   startReplanSession,
 } from "./replan-claims.js";
 import { rememberFollowed, startWaiting } from "./settle-targeting.js";
-import { startsWork, targetingOf } from "./targeting-change.js";
+import { startsWork, targetingOf, workFor } from "./targeting-change.js";
 import { wasStarted } from "./was-started.js";
 
 interface CampaignChange {
@@ -104,11 +106,12 @@ function isUnchanged(before: ChangeMarks, after: ChangeMarks): boolean {
 
 async function takeBack(before: CampaignProduct, after: CampaignProduct): Promise<void> {
   const { campaign, product } = before.rows;
-  const { competitors, description, offer, painPoints, status } = product;
+  const { competitors, description, offer, status } = product;
   const {
     exclusions,
     icp,
     keywords,
+    painPoints,
     targetCompanySizes,
     targetCompanyTypes,
     targetIndustries,
@@ -120,13 +123,14 @@ async function takeBack(before: CampaignProduct, after: CampaignProduct): Promis
   await updateCampaignProduct(after, {
     ...(isUnchanged(product, after.rows.product)
       ? {}
-      : { competitors, description, offer, painPoints, status }),
+      : { competitors, description, offer, status }),
     ...(isUnchanged(campaign, after.rows.campaign)
       ? {}
       : {
           exclusions,
           icp,
           keywords,
+          painPoints,
           targetCompanySizes,
           targetCompanyTypes,
           targetIndustries,
@@ -172,8 +176,27 @@ async function sendReplans(
   }
 }
 
+async function rememberMissedEdit(before: CampaignProduct, after: Targeting): Promise<void> {
+  const [change] = workFor({
+    after,
+    before,
+    ...campaignIdsOf(before),
+    changedAt: new Date().toISOString(),
+    live: wantedCompetitorSearches(before.competitors),
+  });
+
+  if (change?.type === "targeting.apply") {
+    await rememberMissed(change);
+  }
+}
+
 async function waitIfChanged(before: CampaignProduct, after: Targeting): Promise<void> {
-  if (!startsWork(before, after) || !(await wasStarted(before))) {
+  if (!startsWork(before, after)) {
+    return;
+  }
+
+  if (!(await wasStarted(before))) {
+    await rememberMissedEdit(before, after);
     return;
   }
 

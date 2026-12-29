@@ -1,6 +1,7 @@
 import { launchStage, routes } from "@huglead/shared/constants";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
+import { hasPathPrefix } from "./path-prefix";
 
 type OrganizationViewer = Pick<
   OrganizationDto,
@@ -23,11 +24,10 @@ export type OrganizationPageId =
   | "signals"
   | "targeting";
 
-interface OrganizationPage {
+export interface OrganizationPage {
   canOpen?: (viewer: OrganizationViewer) => boolean;
   href: (organizationSlug: string) => string;
   id: OrganizationPageId;
-  isPerCampaign?: boolean;
   label: string;
 }
 
@@ -56,6 +56,12 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
   {
     label: "Home",
     pages: [
+      {
+        canOpen: canOpenAfterOnboarding,
+        href: routes.organizationCampaigns,
+        id: "campaigns",
+        label: "Campaigns",
+      },
       {
         canOpen: canOpenWithAccess,
         href: routes.organizationHome,
@@ -86,46 +92,6 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
       },
       {
         canOpen: canOpenAfterOnboarding,
-        href: routes.organizationGoals,
-        id: "goals",
-        isPerCampaign: true,
-        label: "Goals",
-      },
-      {
-        canOpen: canOpenAfterOnboarding,
-        href: routes.organizationMessages,
-        id: "messages",
-        label: "Messages",
-      },
-      {
-        canOpen: canOpenAfterOnboarding,
-        href: routes.organizationCampaigns,
-        id: "campaigns",
-        label: "Campaigns",
-      },
-      {
-        canOpen: canOpenAfterOnboarding,
-        href: routes.organizationTargeting,
-        id: "targeting",
-        isPerCampaign: true,
-        label: "Targeting",
-      },
-      {
-        canOpen: canOpenAfterOnboarding,
-        href: routes.organizationSignals,
-        id: "signals",
-        isPerCampaign: true,
-        label: "Signals",
-      },
-      {
-        canOpen: canOpenAfterOnboarding,
-        href: routes.organizationKeywords,
-        id: "keywords",
-        isPerCampaign: true,
-        label: "Keywords",
-      },
-      {
-        canOpen: canOpenAfterOnboarding,
         href: routes.organizationCompetitors,
         id: "competitors",
         label: "Competitors",
@@ -139,7 +105,7 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         canOpen: canOpenWithAccess,
         href: routes.organizationSettings,
         id: "organization",
-        label: "Organization settings",
+        label: "Settings",
       },
       {
         canOpen: canOpenAfterOnboarding,
@@ -156,6 +122,27 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
     ],
   },
 ];
+
+const campaignPages: ReadonlyArray<OrganizationPage> = [
+  { href: routes.organizationGoals, id: "goals", label: "Goals" },
+  { href: routes.organizationMessages, id: "messages", label: "Messages" },
+  { href: routes.organizationTargeting, id: "targeting", label: "Targeting" },
+  { href: routes.organizationSignals, id: "signals", label: "Signals" },
+  { href: routes.organizationKeywords, id: "keywords", label: "Keywords" },
+];
+
+export function isCampaignPage(pathname: string): boolean {
+  const [, organizationSlug = ""] = pathname.split("/");
+
+  return hasPathPrefix(
+    pathname,
+    campaignPages.map(({ href }) => href(organizationSlug)),
+  );
+}
+
+export function openCampaignPages(viewer: OrganizationViewer): ReadonlyArray<OrganizationPage> {
+  return canOpenAfterOnboarding(viewer) ? campaignPages : [];
+}
 
 export function openPageGroups(viewer: OrganizationViewer): OrganizationPageGroup[] {
   return pageGroups

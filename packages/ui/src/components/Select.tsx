@@ -2,14 +2,12 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { CheckIcon, ChevronDownIcon, ChevronUpDownIcon } from "@heroicons/react/24/outline";
 import type { ReactNode, Ref } from "react";
 import { cn } from "../utils.js";
-import { Chip } from "./Chip.js";
 import { listOptionStyles, listPopupStyles } from "./popup-styles.js";
 import { selectBoxStyles, selectSizeStyles, type SelectSize } from "./select-styles.js";
 
 type SelectVariant = "box" | "row" | "text";
 
 export interface SelectOption {
-  badge?: string;
   description?: string;
   disabled?: boolean;
   hint?: string;
@@ -77,7 +75,7 @@ interface SelectTriggerValueProps {
 }
 
 function SelectTriggerValue({ options, placeholder }: Readonly<SelectTriggerValueProps>) {
-  if (!options.some((option) => option.leading !== undefined || option.badge !== undefined)) {
+  if (!options.some((option) => option.leading !== undefined)) {
     return <BaseSelect.Value className="min-w-0 truncate" placeholder={placeholder} />;
   }
 
@@ -92,7 +90,6 @@ function SelectTriggerValue({ options, placeholder }: Readonly<SelectTriggerValu
           <>
             {option.leading}
             <span className="truncate">{option.label}</span>
-            {option.badge === undefined ? null : <Chip color="accent">{option.badge}</Chip>}
           </>
         );
       }}
@@ -180,7 +177,6 @@ export function Select({
                   <span className="flex min-w-0 items-center gap-2">
                     {option.leading}
                     <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
-                    {option.badge === undefined ? null : <Chip color="accent">{option.badge}</Chip>}
                   </span>
                   {option.description === undefined ? null : (
                     <span className="w-0 min-w-full text-dense/4.5 font-normal text-fg-muted">

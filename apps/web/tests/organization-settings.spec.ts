@@ -15,6 +15,7 @@ import { expect, test, webOrigin } from "./fixtures";
 import { PNG_1X1, stubCdnLogos, stubR2Storage } from "./support/attachments";
 import { expectAutosaved } from "./support/autosave";
 import { closeBetaPopups } from "./support/beta-popup";
+import { campaignRow, expectInCampaign, openCampaign } from "./support/campaigns";
 import {
   addColleague,
   removeColleague,
@@ -41,6 +42,7 @@ import {
   organizationSwitcherRow,
   sidebarGroupLinks,
   sidebarLink,
+  sidebarLinks,
 } from "./support/sidebar";
 import {
   createSubjectOrganization,
@@ -51,6 +53,7 @@ import {
 } from "./support/subject";
 import { uniqueSlug } from "./support/unique";
 
+const MAIN_CAMPAIGN = "Main campaign";
 const ONLY_ORGANIZATION_BLOCK = "You can't delete your only organization.";
 const LAST_PAGE =
   launchStage === "beta"
@@ -168,29 +171,32 @@ test.describe("Organization settings page (authenticated)", () => {
 
       await test.step("the owner finds every page in three groups", async () => {
         await page.goto(routes.organizationConnect(slug));
-        await expect(sidebarGroupLinks(page, "Home")).toHaveText(["Leads", "Connect"]);
+        await expect(sidebarGroupLinks(page, "Home")).toHaveText(["Campaigns", "Leads", "Connect"]);
         await expect(sidebarGroupLinks(page, "Prospecting")).toHaveText([
           "Company profile",
           "Social accounts",
-          "Goals",
-          "Messages",
-          "Campaigns",
-          "Targeting",
-          "Signals",
-          "Keywords",
           "Competitors",
         ]);
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
-          "Organization settings",
+          "Settings",
           "Members",
           ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
       });
 
-      await test.step("the owner opens Signals and Keywords, each with only its own content", async () => {
+      await test.step("the owner opens the campaign, and in it Signals and Keywords, each with only its own content", async () => {
         const main = page.getByRole("main");
         const buyingMoment = main.getByRole("switch", { exact: true, name: "New job" });
         const addKeyword = main.getByLabel("Add keyword", { exact: true });
+
+        await openCampaign(page, MAIN_CAMPAIGN);
+        await expect(sidebarGroupLinks(page, MAIN_CAMPAIGN)).toHaveText([
+          "Goals",
+          "Messages",
+          "Targeting",
+          "Signals",
+          "Keywords",
+        ]);
 
         await sidebarLink(page, "Signals").click();
         await expect(pageHeading("Signals")).toBeVisible();
@@ -204,11 +210,11 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(buyingMoment).toHaveCount(0);
       });
 
-      await test.step("the owner switches the organization, and stays on Keywords", async () => {
+      await test.step("the owner switches the organization, and lands on its campaigns", async () => {
         await organizationSwitcherButton(page, "Sidebar Organization").click();
         await organizationSwitcherRow(page, "Second Organization").click();
         await expect(page).toHaveURL(
-          (url) => url.pathname === routes.organizationKeywords(otherSlug),
+          (url) => url.pathname === routes.organizationCampaigns(otherSlug),
         );
         await expect(organizationSwitcherButton(page, "Second Organization")).toBeVisible();
       });
@@ -432,7 +438,7 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("an uploaded logo shows on Organization settings and in the switcher, and removing it brings back the initial", async ({
+  test("an uploaded logo shows on Settings and in the switcher, and removing it brings back the initial", async ({
     apiRequest,
     page,
   }) => {
@@ -576,8 +582,8 @@ test.describe("Organization settings page (authenticated)", () => {
       await test.step("the owner has it written again, and opens another page at once", async () => {
         await write.click();
         await expect(description).toHaveValue(draft.description);
-        await sidebarLink(page, "Goals").click();
-        await expect(pageHeading("Goals")).toBeVisible();
+        await sidebarLink(page, "Competitors").click();
+        await expect(pageHeading("Competitors")).toBeVisible();
         await expect(leaveDialog(page)).toHaveCount(0);
       });
 
@@ -632,6 +638,7 @@ test.describe("Organization settings page (authenticated)", () => {
         const before = await productOf(apiRequest, organizationId);
         await page.goto(routes.organizationHome(slug));
         await expectLeadsPage(page);
+        await openCampaign(page, MAIN_CAMPAIGN);
         await openSection("Targeting");
         await expect(pageHeading("Targeting")).toBeVisible();
         await expect(main.getByLabel("Add job title", { exact: true })).toBeVisible();
@@ -678,6 +685,7 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner adds a competitor that can't be watched, and is told after a reload", async () => {
+        await openSection("Campaigns");
         await openSection("Competitors");
         await expect(pageHeading("Competitors")).toBeVisible();
         await main.getByRole("button", { exact: true, name: "Add competitor" }).click();
@@ -704,26 +712,16 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("another campaign is picked, changed, and stays chosen on the next page and after a reload", async ({
+  test("a campaign is opened from its row, changed, and stays open on its other pages and after a reload", async ({
     apiRequest,
     page,
   }) => {
     const slug = uniqueSlug("ts-campaigns");
     const organizationId = await createOrganization(apiRequest, "Campaigns Organization", slug);
     const main = page.getByRole("main");
-    const picker = main.getByRole("combobox", { exact: true, name: "Campaign" });
     const idealCustomer = main.getByLabel("Ideal customer", { exact: true });
-    const pausedNote = main.getByText(
-      "This campaign is paused. Changes are saved and used when you resume it.",
-      { exact: true },
-    );
     const pageHeading = (name: string) =>
       page.getByRole("heading", { exact: true, level: 1, name });
-    const pick = async (name: string) => {
-      await picker.click();
-      await page.getByRole("option", { name }).click();
-      await expect(picker).toHaveText(new RegExp(`^${name}`, "u"));
-    };
 
     try {
       await seedProductViaApi(apiRequest, organizationId, "finished");
@@ -731,31 +729,59 @@ test.describe("Organization settings page (authenticated)", () => {
       const [first] = await campaignsOf(apiRequest, organizationId);
       const firstCustomer = first?.idealCustomer ?? "";
 
-      await test.step("the owner picks the other campaign, which is paused", async () => {
-        await page.goto(routes.organizationTargeting(slug));
-        await expect(idealCustomer).toHaveValue(firstCustomer);
-        await expect(pausedNote).toHaveCount(0);
-        await pick("Clinics");
-        await expect(idealCustomer).toHaveValue("");
-        await expect(pausedNote).toBeVisible();
+      await test.step("the owner opens the paused campaign, whose menu takes the sidebar", async () => {
+        await page.goto(routes.organizationHome(slug));
+        await openCampaign(page, "Clinics");
+        await expect(
+          main.getByText(
+            "This campaign is paused. Changes are saved and used when you resume it.",
+            {
+              exact: true,
+            },
+          ),
+        ).toBeVisible();
+        await expect(sidebarLinks(page)).toHaveText([
+          "Campaigns",
+          "Goals",
+          "Messages",
+          "Targeting",
+          "Signals",
+          "Keywords",
+        ]);
       });
 
       await test.step("the owner says who it is for, and goes on to Goals at once", async () => {
+        await sidebarLink(page, "Targeting").click();
+        await expect(idealCustomer).toHaveValue("");
         await idealCustomer.fill("Clinics that lose calls after hours");
         await sidebarLink(page, "Goals").click();
         await expect(pageHeading("Goals")).toBeVisible();
-        await expect(picker).toHaveText(/^Clinics/u);
-        await expect(
-          main.getByRole("heading", { name: "Campaign goal", exact: true }),
-        ).toBeVisible();
+        await expectInCampaign(page, "Clinics");
       });
 
-      await test.step("the owner finds both after a reload and on the way back", async () => {
+      await test.step("the owner finds both after a reload", async () => {
         await page.reload();
-        await expect(picker).toHaveText(/^Clinics/u);
+        await expectInCampaign(page, "Clinics");
         await sidebarLink(page, "Targeting").click();
         await expect(idealCustomer).toHaveValue("Clinics that lose calls after hours");
-        await pick(first?.name ?? "");
+      });
+
+      await test.step("the owner goes back to the campaigns with the keyboard, and once more with the browser", async () => {
+        await sidebarLink(page, "Campaigns").press("Enter");
+        await expect(pageHeading("Campaigns")).toBeVisible();
+        await expect(sidebarLink(page, "Campaigns")).toBeFocused();
+        await expect(sidebarLink(page, "Targeting")).toHaveCount(0);
+        await page.goBack();
+        await expect(pageHeading("Targeting")).toBeVisible();
+        await expect(sidebarLink(page, "Targeting")).toHaveAttribute("aria-current", "page");
+        await page.goForward();
+        await expect(pageHeading("Campaigns")).toBeVisible();
+        await expect(sidebarLink(page, "Leads")).toBeVisible();
+      });
+
+      await test.step("the owner opens the first campaign, which kept its own customer", async () => {
+        await openCampaign(page, MAIN_CAMPAIGN);
+        await sidebarLink(page, "Targeting").click();
         await expect(idealCustomer).toHaveValue(firstCustomer);
       });
 
@@ -783,13 +809,8 @@ test.describe("Organization settings page (authenticated)", () => {
         page.getByRole("heading", { exact: true, level: 1, name: "Campaigns" }),
       ).toBeVisible();
     };
-    const row = (name: string) =>
-      main
-        .getByRole("list", { exact: true, name: "Campaigns" })
-        .getByRole("listitem")
-        .filter({ has: page.getByRole("link", { exact: true, name }) });
     const expectState = async (name: string, state: string) =>
-      expect(row(name).getByText(state, { exact: true })).toBeVisible();
+      expect(campaignRow(page, name).getByText(state, { exact: true })).toBeVisible();
 
     try {
       await seedProductViaApi(apiRequest, organizationId, "finished");
@@ -807,9 +828,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(
           page.getByRole("heading", { exact: true, level: 1, name: "Targeting" }),
         ).toBeVisible();
-        await expect(main.getByRole("combobox", { exact: true, name: "Campaign" })).toHaveText(
-          "Dental clinics",
-        );
+        await expectInCampaign(page, "Dental clinics");
         await expect(main.getByLabel("Ideal customer", { exact: true })).toHaveValue(idealCustomer);
       });
 
@@ -831,6 +850,14 @@ test.describe("Organization settings page (authenticated)", () => {
         await expectState("Dental clinics", "Starting");
       });
 
+      await test.step("a click on another row only closes an open menu", async () => {
+        const button = main.getByRole("button", { exact: true, name: "Actions for Vets" });
+        await button.click();
+        await expect(button).toHaveAttribute("aria-expanded", "true");
+        await campaignRow(page, MAIN_CAMPAIGN).click();
+        await expect(button).toHaveAttribute("aria-expanded", "false");
+      });
+
       await test.step("the owner can't resume a third one", async () => {
         await chooseRowMenuItem(main, "Vets", "Resume");
         await expect(
@@ -841,7 +868,7 @@ test.describe("Organization settings page (authenticated)", () => {
 
       const stored = await campaignsOf(apiRequest, organizationId);
       expect(stored.map(({ name, state }) => ({ name, isPaused: state === "paused" }))).toEqual([
-        { name: "Main campaign", isPaused: false },
+        { name: MAIN_CAMPAIGN, isPaused: false },
         { name: "Vets", isPaused: true },
         { name: "Dental clinics", isPaused: false },
       ]);
@@ -864,7 +891,7 @@ test.describe("Organization settings page (authenticated)", () => {
     try {
       await test.step("the owner saves a new name without a connection", async () => {
         await page.goto(routes.organizationConnect(slug));
-        await sidebarLink(page, "Organization settings").click();
+        await sidebarLink(page, "Settings").click();
         await expect(nameInput).toHaveValue("Unsaved Organization");
         await typeInto(nameInput, "Unsaved Organization v2");
         await context.setOffline(true);
@@ -900,7 +927,7 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner returns to the saved name, and leaves without a question", async () => {
-        await sidebarLink(page, "Organization settings").click();
+        await sidebarLink(page, "Settings").click();
         await expect(nameInput).toHaveValue("Unsaved Organization");
         await members.click();
         await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
@@ -1084,10 +1111,8 @@ test.describe("Organization settings page (member)", () => {
       });
 
       await test.step("the member reads who Huglead looks for, and can't change it", async () => {
-        await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
-          "Organization settings",
-          "Members",
-        ]);
+        await expect(sidebarGroupLinks(page, "Organization")).toHaveText(["Settings", "Members"]);
+        await openCampaign(page, MAIN_CAMPAIGN);
         await sidebarLink(page, "Targeting").click();
         await expect(page.getByRole("heading", { level: 1, name: "Targeting" })).toBeVisible();
         await expect(main.getByText("Studio owner", { exact: true })).toBeVisible();

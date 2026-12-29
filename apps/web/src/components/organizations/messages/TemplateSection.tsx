@@ -8,18 +8,19 @@ import { useMessagePreview } from "../../../hooks/useMessagePreview";
 import type { MessageStyleForm } from "../../../hooks/useMessageStyleForm";
 import { isMissing } from "../../../lib/api-response";
 import { templateCoverage, templateFieldProblem, writtenSubject } from "../../../lib/message-style";
-import type { ProductSection } from "../product/ProductSettingsPage";
+import type { CampaignSection } from "../campaigns/CampaignSettingsPage";
 import { TemplateEditor } from "./TemplateEditor";
 import { TemplatePreview } from "./TemplatePreview";
 
 const PREVIEW_DELAY_MS = 300;
 
-interface TemplateSectionProps extends Omit<ProductSection, "product"> {
+interface TemplateSectionProps extends Omit<CampaignSection, "page" | "product"> {
   form: MessageStyleForm;
   style: MessageStyleDto;
 }
 
 export function TemplateSection({
+  campaign,
   canManage,
   form,
   isLapsed,
@@ -36,6 +37,7 @@ export function TemplateSection({
   const problem = textProblem ?? subjectProblem;
   const isReady = canManage && !isLapsed && text !== "" && problem === null;
   const { data, error, refetch } = useMessagePreview({
+    campaignId: campaign.id,
     isEnabled: isReady,
     leadId,
     organizationId,

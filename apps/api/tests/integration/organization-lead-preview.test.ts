@@ -1,4 +1,3 @@
-import type { Prisma } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import {
   type LeadPreviewDto,
@@ -10,7 +9,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { previewConstants } from "../../src/engine/preview/constants.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
@@ -72,7 +71,7 @@ const LOOKED_UP = { enrichedAt: new Date() };
 
 let organization: OrganizationRoster;
 
-async function seedProduct(data: Partial<Prisma.ProductUncheckedCreateInput> = {}) {
+async function seedProduct(data: Partial<ProductData> = {}) {
   return createProduct({
     organizationId: organization.organizationId,
     url: "https://acme.example",

@@ -10,7 +10,7 @@ import type { SaveMessageStyleBodySchema } from "@huglead/shared/validators";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as z from "zod";
-import { createProduct } from "../helpers/campaign-product.js";
+import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import { installFetchRoutes } from "../helpers/fetch-routes.js";
@@ -97,15 +97,15 @@ function pathOf(rest: string, { organizationId } = organization): string {
   return `/organizations/${organizationId}${rest}`;
 }
 
-async function readStyle(user: SessionTestUser = organization.member) {
-  const response = await web(user, "GET", pathOf("/messages"));
+async function readStyle(user: SessionTestUser = organization.member, query = "") {
+  const response = await web(user, "GET", pathOf(`/messages${query}`));
   expect(response.status).toBe(httpStatus.OK);
 
   return MessageStyleResponseSchema.parse(await response.json()).data;
 }
 
-async function save(body: z.input<typeof SaveMessageStyleBodySchema>) {
-  const response = await web(organization.admin, "PUT", pathOf("/messages"), body);
+async function save(body: z.input<typeof SaveMessageStyleBodySchema>, query = "") {
+  const response = await web(organization.admin, "PUT", pathOf(`/messages${query}`), body);
   expect(response.status).toBe(httpStatus.OK);
 
   return MessageStyleResponseSchema.parse(await response.json()).data;
@@ -115,9 +115,10 @@ async function useTemplate(text: string) {
   return save({ mode: "template", text });
 }
 
-async function preview(text: string, leadId: string | null = null) {
+async function preview(text: string, leadId: string | null = null, query = "") {
   const body = { leadId, text };
-  const response = await web(organization.admin, "POST", pathOf("/messages/preview"), body);
+  const path = pathOf(`/messages/preview${query}`);
+  const response = await web(organization.admin, "POST", path, body);
   expect(response.status).toBe(httpStatus.OK);
 
   return MessagePreviewResponseSchema.parse(await response.json()).data;
@@ -141,6 +142,10 @@ async function drawer(leadId: string): Promise<LeadDetailsDto> {
 
 async function markSent(leadId: string, channel: string): Promise<LeadDetailsDto> {
   return changeLead("PUT", leadId, "/sent", { channel });
+}
+
+async function call(tool: typeof getLeadTool, input: object) {
+  return tool.call(toolCaller(organization.organizationId), input);
 }
 
 function textsOf({ messages }: Pick<LeadDetailsDto, "messages">) {
@@ -279,7 +284,7 @@ describe("choosing how messages are written (integration)", () => {
 
   it("uses the stored template again without touching it when only the choice is sent", async () => {
     await save({ mode: "template", subject: "Late payers", text: PLAIN });
-    const stored = await repositories.messageTemplate.listByProductId(product.id);
+    const stored = await repositories.messageTemplate.listByCampaignId(product.campaignId);
 
     await save({ mode: "ai" });
     await expect(save({ mode: "template" })).resolves.toMatchObject({
@@ -288,7 +293,9 @@ describe("choosing how messages are written (integration)", () => {
       text: PLAIN,
     });
 
-    await expect(repositories.messageTemplate.listByProductId(product.id)).resolves.toEqual(stored);
+    await expect(
+      repositories.messageTemplate.listByCampaignId(product.campaignId),
+    ).resolves.toEqual(stored);
   });
 
   it.each([{}, { subject: "Late payers" }, { subject: null }])(
@@ -301,9 +308,9 @@ describe("choosing how messages are written (integration)", () => {
       expect(refused.status).toBe(httpStatus.BAD_REQUEST);
       await expect(refused.json()).resolves.toMatchObject({ message: errors.INVALID_DATA });
       await expect(readStyle()).resolves.toMatchObject({ mode: "ai", subject: null, text: null });
-      await expect(prisma.product.findUnique({ where: { id: product.id } })).resolves.toMatchObject(
-        { messageMode: "ai" },
-      );
+      await expect(
+        prisma.campaign.findUnique({ where: { id: product.campaignId } }),
+      ).resolves.toMatchObject({ messageMode: "ai" });
     },
   );
 
@@ -328,7 +335,7 @@ describe("choosing how messages are written (integration)", () => {
 
   it("goes on with Huglead's messages while no template is written", async () => {
     const lead = await seedReady();
-    await repositories.product.saveMessageMode(product.id, "template");
+    await repositories.campaign.saveMessageMode(product.campaignId, "template");
 
     await expect(readStyle()).resolves.toMatchObject({ mode: "ai", text: null });
     expect(textsOf(await drawer(lead.id))).toEqual({ direct: DIRECT, reply: REPLY });
@@ -462,7 +469,7 @@ describe("choosing how messages are written (integration)", () => {
   it("saves a template for a product that has none yet, but not while its profile is built", async () => {
     await prisma.messageTemplate.deleteMany({ where: { productId: product.id } });
     await useTemplate(PLAIN);
-    const stored = await repositories.messageTemplate.listByProductId(product.id);
+    const stored = await repositories.messageTemplate.listByCampaignId(product.campaignId);
 
     expect(stored.map(({ fixedText, version }) => ({ fixedText, version }))).toEqual(
       Array.from({ length: 3 }, () => ({ fixedText: PLAIN, version: 1 })),
@@ -572,11 +579,100 @@ describe("previewing a template (integration)", () => {
   });
 });
 
-describe("the founder's own template in the assistant's tools (integration)", () => {
-  async function call(tool: typeof getLeadTool, input: object) {
-    return tool.call(toolCaller(organization.organizationId), input);
-  }
+describe("the messages of one of two campaigns (integration)", () => {
+  let ofFirst: Awaited<ReturnType<typeof seedReady>>;
+  let ofSecond: Awaited<ReturnType<typeof seedReady>>;
+  let query: string;
 
+  beforeEach(async () => {
+    const second = await addCampaign(product);
+    query = `?campaign=${second.campaignId}`;
+    ofFirst = await seedReady();
+    await seedReady();
+    ofSecond = await seedLead(second, {
+      lead: { channel: "reply", messages: WRITTEN, status: "ready", topScore: 70 },
+    });
+  });
+
+  it("saves and counts them for that campaign alone", async () => {
+    const before = await readStyle();
+
+    await expect(save({ mode: "template", text: PLAIN }, query)).resolves.toMatchObject({
+      checkedLeads: 1,
+      mode: "template",
+      text: PLAIN,
+      unsentLeads: 1,
+    });
+
+    expect(before).toMatchObject({ checkedLeads: 2, mode: "ai", text: null, unsentLeads: 2 });
+    await expect(readStyle()).resolves.toEqual(before);
+    await expect(readStyle(undefined, `?campaign=${product.campaignId}`)).resolves.toEqual(before);
+    expect(textsOf(await drawer(ofFirst.id))).toEqual({ direct: DIRECT, reply: REPLY });
+    expect(textsOf(await drawer(ofSecond.id))).toEqual({ direct: PLAIN, reply: PLAIN });
+  });
+
+  it("previews them on its own leads only", async () => {
+    await expect(preview(PLAIN, null, query)).resolves.toMatchObject({
+      checkedLeads: 1,
+      choices: [{ id: ofSecond.id }],
+      lead: { id: ofSecond.id },
+      reachedLeads: 1,
+    });
+    const { choices } = await preview(PLAIN);
+    expect(choices).toHaveLength(2);
+    expect(choices).not.toContainEqual(expect.objectContaining({ id: ofSecond.id }));
+
+    for (const [path, leadId] of [
+      ["/messages/preview", ofSecond.id],
+      [`/messages/preview${query}`, ofFirst.id],
+    ] as const) {
+      const body = { leadId, text: PLAIN };
+      const response = await web(organization.admin, "POST", pathOf(path), body);
+      expect(response.status).toBe(httpStatus.NOT_FOUND);
+    }
+  });
+
+  it("gives each lead of one list what its own campaign writes", async () => {
+    await save({ mode: "template", text: NAMED }, query);
+    const response = await web(organization.member, "GET", pathOf("/leads"));
+    const { leads } = LeadListResponseSchema.parse(await response.json()).data;
+
+    expect(Object.fromEntries(leads.map(({ id, lacksMessage }) => [id, lacksMessage]))).toEqual(
+      expect.objectContaining({ [ofFirst.id]: false, [ofSecond.id]: true }),
+    );
+
+    await save({ mode: "template", text: PLAIN }, query);
+    const { leads: listed } = await call(listLeadsTool, {});
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lead_id: ofFirst.id,
+          message: expect.objectContaining({ text: REPLY }),
+        }),
+        expect.objectContaining({
+          lead_id: ofSecond.id,
+          message: expect.objectContaining({ text: PLAIN }),
+        }),
+      ]),
+    );
+
+    for (const [{ id: leadId }, text] of [
+      [ofFirst, REPLY],
+      [ofSecond, PLAIN],
+    ] as const) {
+      await expect(call(getLeadTool, { lead_id: leadId })).resolves.toMatchObject({
+        messages: expect.arrayContaining([expect.objectContaining({ channel: "reply", text })]),
+      });
+      const contacted = { channel: "reply", lead_id: leadId, outcome: "contacted" };
+      await call(recordOutcomesTool, { outcomes: [contacted] });
+      await expect(storedLead(leadId)).resolves.toMatchObject({ sentText: text });
+    }
+
+    expect(sentJobs).toEqual([]);
+  });
+});
+
+describe("the founder's own template in the assistant's tools (integration)", () => {
   it("gives the message of the template, and names what is missing instead of asking to write", async () => {
     const known = await seedFromLinkedIn();
     const unknown = await seedReady();
@@ -653,7 +749,7 @@ describe("the founder's own template in the assistant's tools (integration)", ()
   it("shows the template, and changes nothing about how Huglead writes while it is in use", async () => {
     await seedReady();
     await useTemplate(PLAIN);
-    const before = await repositories.messageTemplate.listByProductId(product.id);
+    const before = await repositories.messageTemplate.listByCampaignId(product.campaignId);
 
     await expect(call(getTemplatesTool, {})).resolves.toMatchObject({
       products: [{ own_template: PLAIN }],
@@ -666,7 +762,9 @@ describe("the founder's own template in the assistant's tools (integration)", ()
         instructions: "Be brief.",
       }),
     ).resolves.toMatchObject({ status: "own_template_in_use" });
-    await expect(repositories.messageTemplate.listByProductId(product.id)).resolves.toEqual(before);
+    await expect(
+      repositories.messageTemplate.listByCampaignId(product.campaignId),
+    ).resolves.toEqual(before);
     expect(sentJobs).toEqual([]);
   });
 });

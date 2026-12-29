@@ -23,7 +23,7 @@ export function sidebarGroupLinks(page: Page, name: string): Locator {
 }
 
 export function organizationSettingsHeading(page: Page): Locator {
-  return page.getByRole("heading", { level: 1, name: "Organization settings", exact: true });
+  return page.getByRole("heading", { level: 1, name: "Settings", exact: true });
 }
 
 function isPage(scope: Page | Locator): scope is Page {
@@ -65,7 +65,7 @@ export async function openAccountSettingsFromMenu(
 
   await userMenuButton(area, email).click();
   await area
-    .getByRole("link", { name: "Settings", exact: true })
+    .getByRole("link", { name: "Account settings", exact: true })
     .and(page.locator(`[href="${routes.account}"]`))
     .click();
 }

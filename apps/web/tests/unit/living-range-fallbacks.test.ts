@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { time, type LivingRangeViewedProperties } from "@huglead/shared/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SceneText } from "../../src/components/living-range/crossing";
 import { LivingRange, type SceneAssets } from "../../src/components/living-range/living-range";
-import type { SceneStep } from "../../src/components/living-range/steps";
+import type { SceneInk, SceneStep } from "../../src/components/living-range/steps";
 import { storageKeys } from "../../src/lib/storage-keys";
 import { mapStills } from "../support/living-range";
 import {
@@ -13,6 +14,8 @@ import {
   SceneDevice,
   SLOW_MS,
   SMOOTH_MS,
+  TABLET,
+  TABLET_ON_ITS_SIDE,
 } from "../support/scene-device";
 
 vi.mock("../../src/lib/error-reporting");
@@ -30,12 +33,14 @@ let host: HTMLElement;
 let errors: unknown[];
 let outcomes: LivingRangeViewedProperties[];
 let scenes: LivingRange[];
+let texts: SceneText[];
 
 function open(step: SceneStep = "goals"): LivingRange {
   const scene = new LivingRange({
     assets,
     onError: (error) => errors.push(error),
     onOutcome: (outcome) => outcomes.push(outcome),
+    onText: (text) => texts.push(text),
     seenAt: performance.now(),
     step,
     theme: "light",
@@ -95,6 +100,7 @@ beforeEach(() => {
   errors = [];
   outcomes = [];
   scenes = [];
+  texts = [];
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -445,6 +451,42 @@ describe("LivingRange stays live", () => {
     await device.until(isLive, "live");
 
     expect(host.querySelector("canvas")?.width).toBe(DESKTOP.width);
+  });
+});
+
+describe("LivingRange while it is live", () => {
+  it("asks for no still when a tablet is turned, and falls back to the one of its new shape", async () => {
+    device.turn(TABLET);
+    await goLive("signals");
+    device.asked.length = 0;
+    device.turn(TABLET_ON_ITS_SIDE);
+    await device.show(60);
+    expect(device.asked).toEqual([]);
+
+    loseContext();
+    await expectStill("/light-morning-landscape.avif");
+  });
+
+  it("changes the ink with the old picture that fades away after a change of the theme", async () => {
+    const plain = (ink: SceneInk) => ({ halo: 0, ink });
+    const inks = () => Object.values(texts.at(-1) ?? {}).map(({ ink }) => ink);
+    const scene = await goLive("signals");
+    device.tellsProgress = true;
+    scene.setTheme("dark");
+    expect(inks(), "in the first frame").toEqual(["dark", "dark", "dark"]);
+
+    await device.show(12);
+    expect(inks(), "after 200 of 600 ms").toEqual(["dark", "dark", "dark"]);
+
+    await device.show(12);
+    expect(inks(), "after 400 of 600 ms").toEqual(["light", "light", "light"]);
+
+    await device.show(15);
+    expect(texts.at(-1)).toEqual({
+      ground: plain("light"),
+      sky: plain("light"),
+      top: plain("light"),
+    });
   });
 });
 

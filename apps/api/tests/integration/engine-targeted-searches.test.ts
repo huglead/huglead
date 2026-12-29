@@ -1,6 +1,5 @@
 import {
   type CampaignProduct,
-  type Prisma,
   prisma,
   type ProductQueryOrigin,
   repositories,
@@ -23,7 +22,7 @@ import { rememberRejected } from "../../src/engine/rejected-searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { sendTargetingChange } from "../../src/engine/targeting/send-change.js";
 import { env } from "../../src/env.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { changeProduct, type ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePlan,
@@ -107,20 +106,18 @@ async function productOf(id: string): Promise<CampaignProduct> {
 
 async function change(
   { id }: CampaignProduct,
-  data: Prisma.ProductUncheckedUpdateInput,
+  data: Partial<ProductData>,
 ): Promise<CampaignProduct> {
   await changeProduct(id, data);
   return productOf(id);
 }
 
-async function customer(data: Prisma.ProductUncheckedUpdateInput = {}): Promise<CampaignProduct> {
+async function customer(data: Partial<ProductData> = {}): Promise<CampaignProduct> {
   const { id } = await seedReadySubscriber("targeted");
   return change(await productOf(id), data);
 }
 
-async function onboardingCustomer(
-  data: Partial<Prisma.ProductUncheckedCreateInput>,
-): Promise<CampaignProduct> {
+async function onboardingCustomer(data: Partial<ProductData>): Promise<CampaignProduct> {
   const product = await seedUnpaid({ onboardingStep: "payment", ...data });
   await subscribePaying(product.organizationId);
 
@@ -196,10 +193,7 @@ async function takeChange(): Promise<EngineMessageOf<"targeting.apply">> {
   return message;
 }
 
-async function save(
-  before: CampaignProduct,
-  data: Prisma.ProductUncheckedUpdateInput,
-): Promise<CampaignProduct> {
+async function save(before: CampaignProduct, data: Partial<ProductData>): Promise<CampaignProduct> {
   sentJobs.length = 0;
   const after = await change(before, data);
   await sendTargetingChange(before, after);
@@ -209,7 +203,7 @@ async function save(
 
 async function saveAndApply(
   before: CampaignProduct,
-  data: Prisma.ProductUncheckedUpdateInput,
+  data: Partial<ProductData>,
 ): Promise<CampaignProduct> {
   const after = await save(before, data);
   await applyTargetingJob(await takeChange(), sources);
@@ -642,7 +636,7 @@ describe("the searches for people and jobs with targeting on D1 (integration)", 
 });
 
 describe("a changed targeting of a customer on D1 (integration)", () => {
-  async function watching(data: Prisma.ProductUncheckedUpdateInput): Promise<CampaignProduct> {
+  async function watching(data: Partial<ProductData>): Promise<CampaignProduct> {
     const product = await customer(data);
     await subscribe(product, "assistant phrase", "keyword");
     await subscribe(product, "planned phrase", "planned");
@@ -1032,7 +1026,7 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     await expect(phrasesOf(product)).resolves.toMatchObject({ x: ["my keyword"] });
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
+  it.each<[string, Partial<ProductData>]>([
     ["nothing about whom to look for", { voice: "Another voice" }],
     ["an exclusion without any targets", { exclusions: ["agencies"] }],
     ["the name of a competitor", { competitors: [competitor("Rival", { name: "Rival Labs" })] }],

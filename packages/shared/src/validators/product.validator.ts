@@ -197,6 +197,8 @@ export const UpdateCampaignBodySchema = ProductChangesSchema.pick({
   idealCustomer: true,
   exclusions: true,
   campaignGoal: true,
+  tone: true,
+  painPoints: true,
   trackedEvents: true,
   targetTitles: true,
   targetIndustries: true,

@@ -1,10 +1,10 @@
-import type { CampaignProduct, Organization, Prisma } from "@huglead/db";
+import type { CampaignProduct, Organization } from "@huglead/db";
 import { routes, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findFirstCampaignProduct } from "../../src/engine/campaign-product.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, type LeadSeed } from "../helpers/engine-leads.js";
 import {
@@ -73,7 +73,7 @@ const DESCRIBED = {
   tone: "direct",
   onboardingStep: "profile",
   status: "ready",
-} satisfies Partial<Prisma.ProductUncheckedCreateInput>;
+} satisfies Partial<ProductData>;
 const TARGETED = {
   ...DESCRIBED,
   offer: "Reminds late payers so you do not have to",
@@ -82,7 +82,7 @@ const TARGETED = {
   keywords: ["late invoices"],
   keywordSuggestions: ["unpaid invoices"],
   onboardingStep: "titles",
-} satisfies Partial<Prisma.ProductUncheckedCreateInput>;
+} satisfies Partial<ProductData>;
 const SETUP_TOOLS: readonly string[] = [
   "get_started",
   "set_product",
@@ -135,7 +135,7 @@ async function ownOrganization(
 
 async function seedProduct(
   { id: organizationId }: Pick<Organization, "id">,
-  data: Partial<Prisma.ProductUncheckedCreateInput> = DESCRIBED,
+  data: Partial<ProductData> = DESCRIBED,
 ): Promise<CampaignProduct> {
   const { id } = await createProduct({
     organizationId,
@@ -450,10 +450,7 @@ describe("a setup from an empty account to the checkout link (integration)", () 
 });
 
 describe("who may call which tool before anyone paid (integration)", () => {
-  async function seedWorkspace(
-    organization: Organization,
-    data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-  ) {
+  async function seedWorkspace(organization: Organization, data: Partial<ProductData> = {}) {
     const workspace = await seedToolWorkspace(
       organization.id,
       "Acme",
@@ -1126,7 +1123,7 @@ describe("correcting the setup in chat (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
-  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>, Answer, RegExp]>([
+  it.each<[string, Partial<ProductData>, Answer, RegExp]>([
     ["Huglead still works on it", { status: "building" }, { website: "other.example" }, /working/u],
     ["it has a profile", {}, { description: DESCRIPTION }, /Nothing was changed.*has a profile/u],
     [

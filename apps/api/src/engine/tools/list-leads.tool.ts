@@ -8,6 +8,7 @@ import {
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
+import { ownTemplatesOf } from "../drafting/own-template.js";
 import { topGradeOf } from "../lead-facts.js";
 import { leadLimitStep } from "../lead-limit.js";
 import { type MessagesInUse, messagesInUseOf } from "../lead-messages.js";
@@ -262,9 +263,10 @@ export const listLeadsTool = defineTool({
     const { product } = choice.product.rows;
     const campaigns = choice.campaigns.map(({ rows }) => rows.campaign);
     const page = leads.slice(0, limit);
+    const ownTemplates = await ownTemplatesOf(choice.campaigns, templates);
     const [pageGrades, inUseOf] = await Promise.all([
       repositories.signalGrade.listShownByLeads(page),
-      messagesInUseOf(page, product),
+      messagesInUseOf(page, ownTemplates),
     ]);
     const grades = Map.groupBy(pageGrades, ({ leadId }) => leadId);
 

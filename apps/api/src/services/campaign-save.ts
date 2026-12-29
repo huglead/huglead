@@ -5,7 +5,7 @@ import {
   type Product,
   repositories,
 } from "@huglead/db";
-import { errors, httpStatus } from "@huglead/shared/constants";
+import { errors, httpStatus, toneVoices } from "@huglead/shared/constants";
 import type { UpdateCampaignBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -43,29 +43,45 @@ export function assertNotBuilding(product: CampaignProduct, isSettingUp: boolean
   }
 }
 
-export function toCampaignSettings({
-  campaignGoal,
-  exclusions,
-  idealCustomer,
-  keywords,
-  targetCompanySizes,
-  targetCompanyTypes,
-  targetIndustries,
-  targetLocations,
-  targetTitles,
-  trackedEvents,
-}: CampaignSettingsBody): Partial<CampaignSettings> {
-  return {
-    ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
+function voiceOfTone(
+  product: CampaignProduct,
+  tone: CampaignSettingsBody["tone"],
+): string | undefined {
+  const isKept = tone === product.tone && product.voice !== "";
+  return tone === undefined || isKept ? undefined : toneVoices[tone];
+}
+
+export function toCampaignSettings(
+  product: CampaignProduct,
+  {
     campaignGoal,
     exclusions,
+    idealCustomer,
     keywords,
+    painPoints,
     targetCompanySizes,
     targetCompanyTypes,
     targetIndustries,
     targetLocations,
     targetTitles,
+    tone,
     trackedEvents,
+  }: CampaignSettingsBody,
+): Partial<CampaignSettings> {
+  return {
+    ...(idealCustomer === undefined ? {} : { icp: idealCustomer }),
+    campaignGoal,
+    exclusions,
+    keywords,
+    painPoints,
+    targetCompanySizes,
+    targetCompanyTypes,
+    targetIndustries,
+    targetLocations,
+    targetTitles,
+    tone,
+    trackedEvents,
+    voice: voiceOfTone(product, tone),
   };
 }
 

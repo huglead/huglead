@@ -6,8 +6,8 @@ import {
   type CampaignProductUpdate,
   findCampaignProduct,
   findFirstCampaignProduct,
+  isOnlyCampaign,
   listCampaignProducts,
-  unwrittenCustomer,
   updateCampaignProduct,
 } from "../campaign-product.js";
 import { needsDescription } from "../profile/build-stalled.js";
@@ -89,11 +89,14 @@ async function unwrittenProfile(
   current: CampaignProduct,
   description: string | undefined,
 ): Promise<CampaignProductUpdate> {
-  const isRewritten = current.status === "building" && description !== undefined;
+  if (current.status !== "building" || description === undefined || isOnboarding(current)) {
+    return {};
+  }
 
-  return isRewritten && !isOnboarding(current)
-    ? { ...(await unwrittenCustomer(current)), voice: "", painPoints: [] }
-    : {};
+  return {
+    offer: "",
+    ...((await isOnlyCampaign(current)) ? { icp: "", painPoints: [], voice: "" } : {}),
+  };
 }
 
 async function markBuilding(

@@ -21,6 +21,7 @@ export interface ProductSection {
 }
 
 interface ProductSettingsPageProps {
+  breadcrumb?: ReactNode;
   children: (section: ProductSection) => ReactNode;
   skeleton: ReactNode;
   title: string;
@@ -29,6 +30,7 @@ interface ProductSettingsPageProps {
 }
 
 export function ProductSettingsPage({
+  breadcrumb,
   children,
   skeleton,
   title,
@@ -47,7 +49,7 @@ export function ProductSettingsPage({
 
   if (isPending) {
     return (
-      <AppPage capped title={title} titleInfo={titleInfo}>
+      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
         {skeleton}
       </AppPage>
     );
@@ -55,7 +57,7 @@ export function ProductSettingsPage({
 
   if (product === undefined) {
     return (
-      <AppPage capped title={title} titleInfo={titleInfo}>
+      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
         <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
       </AppPage>
     );
@@ -63,7 +65,7 @@ export function ProductSettingsPage({
 
   if (product === null) {
     return (
-      <AppPage capped title={title} titleInfo={titleInfo}>
+      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
         <ProductMissingEmptyState organizationSlug={slug} />
       </AppPage>
     );
@@ -71,14 +73,14 @@ export function ProductSettingsPage({
 
   if (product.status === "building" && !hasUnsavedEdits) {
     return (
-      <AppPage capped title={title} titleInfo={titleInfo}>
+      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
         {product.isSetupDelayed ? <SetupDelayed as="page" /> : <ProductBuildingState />}
       </AppPage>
     );
   }
 
   return (
-    <AppPage capped title={title} titleInfo={titleInfo} toolbar={toolbar}>
+    <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb ?? toolbar}>
       <div className="flex flex-col gap-3.5">
         {canManage ? null : (
           <Note tone="neutral">Only owners and admins can change these settings.</Note>

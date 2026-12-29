@@ -14,7 +14,7 @@ import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
 import { claimOnce } from "../../src/lib/claims.js";
-import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct, type ProductData } from "../helpers/campaign-product.js";
 import {
   failNextSend,
   jobDelays,
@@ -70,7 +70,7 @@ const NOTHING_CHANGED: Omit<EngineMessageOf<"targeting.apply">, "campaignId" | "
   removedKeywords: [],
 };
 
-type ProductChange = Prisma.ProductUncheckedUpdateInput;
+type ProductChange = Partial<ProductData>;
 
 let product: Subscriber;
 

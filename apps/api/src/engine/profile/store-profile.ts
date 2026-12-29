@@ -143,7 +143,7 @@ export async function describeProduct(
   const { icp, name, offer, painPoints, templates, voice } = profile;
 
   if (isOnboarding(product)) {
-    await repositories.messageTemplate.deleteWithoutFixedText(product.id);
+    await repositories.messageTemplate.deleteWithoutFixedText(product.campaignId);
   }
 
   await createTemplates(product, templates);

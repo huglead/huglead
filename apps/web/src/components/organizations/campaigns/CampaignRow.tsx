@@ -2,20 +2,21 @@
 
 import { PauseIcon, PencilSquareIcon, PlayIcon } from "@heroicons/react/24/outline";
 import type { CampaignDto, CampaignListDto } from "@huglead/shared/dtos";
-import { Chip, Link, MenuItem, Text } from "@huglead/ui";
+import { Chip, cn, Link, MenuItem, Text } from "@huglead/ui";
 import { toast } from "sonner";
 import { useSetCampaignStatus } from "../../../hooks/useSetCampaignStatus";
 import {
   campaignChip,
   campaignErrorText,
+  campaignGoalsHref,
   campaignLeadsHref,
   campaignLeadsText,
-  campaignTargetingHref,
 } from "../../../lib/campaigns";
 import type { ListHintHandle } from "../../ListHint";
 import { RowActionsMenu } from "../../RowActionsMenu";
 import {
   CAMPAIGN_FACTS_CLASS,
+  CAMPAIGN_MENU_CLASS,
   CAMPAIGN_ROW_CLASS,
   CAMPAIGN_TEXT_CLASS,
 } from "./campaign-row-styles";
@@ -69,18 +70,26 @@ export function CampaignRow({
   };
 
   return (
-    <li className={CAMPAIGN_ROW_CLASS}>
-      <div className={CAMPAIGN_TEXT_CLASS}>
+    <li
+      className={cn(
+        CAMPAIGN_ROW_CLASS,
+        "group/row transition-colors duration-150 hover:bg-bg-elevated",
+      )}
+    >
+      <div className={CAMPAIGN_TEXT_CLASS} title={idealCustomer}>
         <Link
-          className="max-w-full self-start truncate text-sm/5 font-medium text-fg"
-          href={campaignTargetingHref(organizationSlug, list, campaign)}
-          title={name}
+          className={cn(
+            "max-w-full self-start truncate text-sm/5 font-medium text-fg outline-none",
+            "after:absolute after:inset-0 group-first/row:after:rounded-t-panel",
+            "group-last/row:after:rounded-b-panel hover:no-underline",
+            "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2",
+            "focus-visible:after:outline-accent",
+          )}
+          href={campaignGoalsHref(organizationSlug, list, campaign)}
         >
           {name}
         </Link>
-        <Text className="truncate text-dense/4.5 text-fg-muted" title={idealCustomer}>
-          {idealCustomer}
-        </Text>
+        <Text className="truncate text-dense/4.5 text-fg-muted">{idealCustomer}</Text>
       </div>
 
       <div className={CAMPAIGN_FACTS_CLASS}>
@@ -88,7 +97,7 @@ export function CampaignRow({
           <Chip color={color}>{label}</Chip>
         </span>
         <Link
-          className="text-sm/5 whitespace-nowrap text-fg-soft sm:text-right"
+          className="relative z-10 -my-2 py-2 text-sm/5 whitespace-nowrap text-fg-soft sm:text-right"
           href={campaignLeadsHref(organizationSlug, list, campaign)}
         >
           {campaignLeadsText(campaign)}
@@ -96,7 +105,7 @@ export function CampaignRow({
       </div>
 
       {canManage ? (
-        <div className="max-sm:col-start-2 max-sm:row-start-1">
+        <div className={CAMPAIGN_MENU_CLASS}>
           <RowActionsMenu actionHint={actionHint} busy={setStatus.isPending} name={name}>
             {(choose) => (
               <>

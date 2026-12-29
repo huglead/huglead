@@ -4,29 +4,27 @@ import { launchStage } from "@huglead/shared/constants";
 import { cn } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { isCappedPage } from "../../lib/capped-page";
+import { isCampaignPage } from "../../lib/organization-pages";
 import { CAPPED_PAGE_CLASS } from "../shell/app-page.constant";
 
 const BAR = cn("skeleton rounded-chip");
 const NAV_GROUPS = [
-  { label: cn("w-10"), rows: [cn("w-10"), cn("w-15")] },
+  { label: cn("w-10"), rows: [cn("w-18"), cn("w-10"), cn("w-15")] },
+  { label: cn("w-19"), rows: [cn("w-28"), cn("w-27"), cn("w-21")] },
   {
-    label: cn("w-19"),
-    rows: [
-      cn("w-28"),
-      cn("w-27"),
-      cn("w-11"),
-      cn("w-17"),
-      cn("w-16"),
-      cn("w-12"),
-      cn("w-18"),
-      cn("w-21"),
-    ],
+    label: cn("w-20"),
+    rows: [cn("w-13"), cn("w-16"), ...(launchStage === "paid" ? [cn("w-9")] : [])],
   },
-  { label: cn("w-20"), rows: [cn("w-36"), cn("w-16"), cn("w-9")] },
 ];
+const CAMPAIGN_ROWS = [cn("w-11"), cn("w-17"), cn("w-16"), cn("w-12"), cn("w-18")];
 
 interface NavRowSkeletonProps {
   width: string;
+}
+
+interface NavGroupSkeletonProps {
+  label: string;
+  rows: readonly string[];
 }
 
 function NavRowSkeleton({ width }: Readonly<NavRowSkeletonProps>) {
@@ -38,9 +36,9 @@ function NavRowSkeleton({ width }: Readonly<NavRowSkeletonProps>) {
   );
 }
 
-function NavSkeleton() {
-  return NAV_GROUPS.map(({ label, rows }) => (
-    <div className="flex shrink-0 flex-col gap-0.5" key={label}>
+function NavGroupSkeleton({ label, rows }: Readonly<NavGroupSkeletonProps>) {
+  return (
+    <div className="flex shrink-0 flex-col gap-0.5">
       <span className="flex h-5.75 shrink-0 items-start px-2.5 pt-1">
         <span className={cn(BAR, "h-3", label)} />
       </span>
@@ -48,12 +46,22 @@ function NavSkeleton() {
         <NavRowSkeleton key={width} width={width} />
       ))}
     </div>
-  ));
+  );
+}
+
+function CampaignMenuSkeleton() {
+  return (
+    <>
+      <NavRowSkeleton width={cn("w-18")} />
+      <NavGroupSkeleton label={cn("w-28")} rows={CAMPAIGN_ROWS} />
+    </>
+  );
 }
 
 export function AppBootSkeleton() {
   const pathname = usePathname();
   const capped = isCappedPage(pathname);
+  const isInCampaign = isCampaignPage(pathname);
 
   return (
     <div className="flex min-h-dvh shrink-0">
@@ -67,7 +75,11 @@ export function AppBootSkeleton() {
         </div>
 
         <div className="mt-3.5 flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
-          <NavSkeleton />
+          {isInCampaign ? (
+            <CampaignMenuSkeleton />
+          ) : (
+            NAV_GROUPS.map((group) => <NavGroupSkeleton key={group.label} {...group} />)
+          )}
         </div>
 
         {launchStage === "beta" ? (
@@ -95,9 +107,16 @@ export function AppBootSkeleton() {
             capped ? CAPPED_PAGE_CLASS : null,
           )}
         >
-          <div className="flex h-16 shrink-0 items-center gap-3.5 lg:mb-4.5 lg:h-9">
-            <span className={cn(BAR, "size-4.5")} />
-            <span className={cn(BAR, "h-6 w-32")} />
+          <div className="flex shrink-0 flex-col lg:mb-4.5 lg:flex-row lg:items-center">
+            <div className="flex h-16 items-center gap-3.5 lg:h-9 lg:flex-1">
+              <span className={cn(BAR, "size-4.5")} />
+              <span className={cn(BAR, "h-6 w-32")} />
+            </div>
+            {isInCampaign ? (
+              <div className="flex h-5 items-center max-lg:mb-3.5">
+                <span className={cn(BAR, "h-3.5 w-48")} />
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-1 h-60 rounded-panel bg-bg shadow-panel lg:mt-0" />

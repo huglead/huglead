@@ -67,7 +67,12 @@ export function toolInputs({ leadId, phrase, product, spellings }: ToolWorkspace
     list_leads: { product_id: id },
     get_lead: { lead_id: leadId },
     get_templates: { product_id: id },
-    update_template: { product_id: id, channel: "email", instructions: "Be brief." },
+    update_template: {
+      product_id: id,
+      campaign_id: id,
+      channel: "email",
+      instructions: "Be brief.",
+    },
     update_tracking: { product_id: id, remove_phrases: [phrase] },
     create_campaign: { name: "Dental clinics", ideal_customer: "Dentists with late payers" },
     update_campaign: { campaign_id: id, status: "active" },
