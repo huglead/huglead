@@ -53,5 +53,7 @@ export const apiPort = basePorts.api + portOffset;
 export const apiInspectorPort = basePorts.apiInspector + portOffset;
 export const stateWorkerPort = basePorts.stateWorker + portOffset;
 export const stateWorkerInspectorPort = basePorts.stateWorkerInspector + portOffset;
+export const fakeUnipilePort = basePorts.fakeUnipile + portOffset;
 export const webOrigin = `http://localhost:${webPort}`;
 export const apiBaseUrl = `http://localhost:${apiPort}`;
+export const fakeUnipileOrigin = `http://localhost:${fakeUnipilePort}`;

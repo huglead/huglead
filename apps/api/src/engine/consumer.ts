@@ -7,6 +7,7 @@ import {
   withErrorScope,
 } from "../lib/error-reporting.js";
 import { isBalanceRefusal, reportEmptyBalance, sendAgainLater } from "./balance-refusal.js";
+import { engineConstants } from "./constants.js";
 import { jobHandlers, type JobHandlers } from "./handlers.js";
 import { dropJob, runWithAccess } from "./job-access.js";
 import { jobIds, type JobOutcome, logJob } from "./job-log.js";
@@ -56,6 +57,10 @@ async function runJob<T extends EngineMessageType>(
 
 function canRunAgain({ type }: EngineMessage, { reason }: BudgetRefusedError): boolean {
   return reason === "busy" && type !== "profile.build";
+}
+
+function wouldOutliveItsTries({ type }: EngineMessage, attempts: number): boolean {
+  return type === "message.received" && attempts >= engineConstants.triesPerJob;
 }
 
 async function giveUp(job: EngineMessage, { run }: BudgetRefusedError): Promise<void> {
@@ -119,6 +124,11 @@ async function consumeMessage(
       await reportFailure("engine_empty_balance", async () => reportEmptyBalance(err));
     } else {
       reportError(err, { extra: { type, attempt: message.attempts, ...jobIds(job) } });
+    }
+
+    if (wouldOutliveItsTries(job, message.attempts)) {
+      message.ack();
+      return;
     }
 
     if (!(err instanceof VendorError) || err.retryable) {

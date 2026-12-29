@@ -1,5 +1,6 @@
 import { BuyingEvent, type CampaignIds } from "@huglead/db";
 import { ProductSchema } from "@huglead/shared/dtos";
+import { LeadMessageFailureSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
 
@@ -120,6 +121,41 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     waitedFor: WaitedForSchema,
   }),
   z.object({ type: z.literal("digest.send"), organizationId: IdSchema }),
+  z.object({
+    type: z.literal("sending.added"),
+    sendingAccountId: IdSchema,
+    unipileAccountId: IdSchema,
+  }),
+  z.object({ type: z.literal("sending.look"), sendingAccountId: IdSchema }),
+  z.object({
+    type: z.literal("message.look"),
+    leadMessageId: IdSchema,
+    pressId: IdSchema,
+    isLast: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("message.bounced"),
+    leadMessageId: IdSchema,
+    pressId: IdSchema,
+    failure: LeadMessageFailureSchema.extract(["came_back", "wrong_address"]),
+  }),
+  z.object({
+    type: z.literal("message.received"),
+    leadMessageId: IdSchema,
+    folderIds: z.array(z.string()),
+    message: z.object({
+      attachmentCount: z.int().nonnegative(),
+      date: z.iso.datetime({ offset: true }).nullable(),
+      isAutomatic: z.boolean(),
+      messageId: z.string().nullable(),
+      sendTo: z.string(),
+      sentFrom: z.string(),
+      subject: z.string().nullable(),
+      text: z.string(),
+      threadId: z.string().nullable(),
+      unipileMessageId: z.string().nullable(),
+    }),
+  }),
 ]);
 
 export type EngineMessage = z.infer<typeof EngineMessageSchema>;

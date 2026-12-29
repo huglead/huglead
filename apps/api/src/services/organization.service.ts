@@ -5,6 +5,7 @@ import type {
   OrganizationWithViewerAccess,
   OrganizationWithViewerRole,
   Prisma,
+  SendingAccountScope,
 } from "@huglead/db";
 import {
   OrganizationRole as OrganizationRoleEnum,
@@ -50,6 +51,7 @@ export interface SlugAvailability {
 }
 
 export interface OrganizationServiceDeps {
+  deleteSendingAccounts: (removed: SendingAccountScope) => void;
   finishDeletion: (organizationId: string) => Promise<void>;
 }
 
@@ -324,6 +326,7 @@ export class OrganizationService {
         await repositories.user.updateLastOrganization(userId, fallbackOrganization.id, tx);
       }
 
+      await repositories.sendingAccount.release({ organizationId }, new Date(), tx);
       await repositories.organization.softDelete(organizationId, logoFolder(organizationId), tx);
 
       try {
@@ -333,6 +336,7 @@ export class OrganizationService {
       }
     });
 
+    this.deps.deleteSendingAccounts({ organizationId });
     await this.deps.finishDeletion(organizationId);
   }
 

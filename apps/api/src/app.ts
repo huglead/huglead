@@ -78,24 +78,42 @@ import {
   organizationLeadPreviewStartRoute,
   organizationLeadUsageHandler,
   organizationLeadUsageRoute,
+  organizationLeadsAnswerHandler,
+  organizationLeadsAnswerRoute,
+  organizationLeadsCheckMessageHandler,
+  organizationLeadsCheckMessageRoute,
   organizationLeadsContactHandler,
   organizationLeadsContactLookupHandler,
   organizationLeadsContactLookupRoute,
   organizationLeadsContactRoute,
+  organizationLeadsConversationHandler,
+  organizationLeadsConversationRoute,
   organizationLeadsCountHandler,
   organizationLeadsCountRoute,
   organizationLeadsGetHandler,
   organizationLeadsGetRoute,
+  organizationLeadsLinkedinHandler,
+  organizationLeadsLinkedinRoute,
   organizationLeadsListHandler,
   organizationLeadsListRoute,
+  organizationLeadsMarkAnswerSentHandler,
+  organizationLeadsMarkAnswerSentRoute,
   organizationLeadsMarkSentHandler,
   organizationLeadsMarkSentRoute,
   organizationLeadsOpenedHandler,
   organizationLeadsOpenedRoute,
+  organizationLeadsPostCommentHandler,
+  organizationLeadsPostCommentRoute,
   organizationLeadsRejectHandler,
   organizationLeadsRejectRoute,
   organizationLeadsRemoveContactHandler,
   organizationLeadsRemoveContactRoute,
+  organizationLeadsRequestConnectionHandler,
+  organizationLeadsRequestConnectionRoute,
+  organizationLeadsSendEmailHandler,
+  organizationLeadsSendEmailRoute,
+  organizationLeadsSendMessageHandler,
+  organizationLeadsSendMessageRoute,
   organizationLeadsStatusHandler,
   organizationLeadsStatusRoute,
   organizationLeadsUndoRejectionHandler,
@@ -149,6 +167,14 @@ import {
   organizationProductUpdateRoute,
   organizationProductXAccountsNotFoundHandler,
   organizationProductXAccountsNotFoundRoute,
+  organizationSendingConfirmHandler,
+  organizationSendingConfirmRoute,
+  organizationSendingConnectHandler,
+  organizationSendingConnectRoute,
+  organizationSendingDisconnectHandler,
+  organizationSendingDisconnectRoute,
+  organizationSendingGetHandler,
+  organizationSendingGetRoute,
   organizationsCreateHandler,
   organizationsCreateRoute,
   organizationsDeleteHandler,
@@ -182,6 +208,7 @@ import { registerOrganizationLeadsE2eRoute } from "./routes/organization-leads-e
 import { registerOrganizationProductE2eRoute } from "./routes/organization-product-e2e.route.js";
 import { registerContextDevWebhookRoute } from "./routes/webhooks-context-dev.route.js";
 import { registerPaddleWebhookRoute } from "./routes/webhooks-paddle.route.js";
+import { registerUnipileWebhookRoute } from "./routes/webhooks-unipile.route.js";
 import { accountService } from "./services/account.service.js";
 import { avatarService } from "./services/avatar.service.js";
 import {
@@ -189,6 +216,7 @@ import {
   organizationPlanBillingService,
   organizationPlanService,
   paddleWebhookService,
+  unipileWebhookService,
 } from "./services/index.js";
 
 const CORS_PREFLIGHT_MAX_AGE_SECONDS = 7200;
@@ -243,7 +271,10 @@ baseApp.on(
     maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
   }),
 );
-baseApp.use("/api/*", bodyLimit({ maxSize: httpRequest.BODY_LIMIT_BYTES }));
+baseApp.use(
+  "/api/*",
+  except(httpRequest.UNIPILE_WEBHOOK_PATH, bodyLimit({ maxSize: httpRequest.BODY_LIMIT_BYTES })),
+);
 
 baseApp.post(magicLink.SEND_PATH, (c) => c.notFound());
 baseApp.on(
@@ -273,6 +304,7 @@ baseApp.use("/api/*", attachSession);
 
 registerPaddleWebhookRoute(baseApp, { paddleWebhookService });
 registerContextDevWebhookRoute(baseApp);
+registerUnipileWebhookRoute(baseApp, { unipileWebhookService });
 registerEmailUnsubscribeRoutes(baseApp);
 registerInviteTokenE2eRoute(baseApp);
 registerEmailE2eRoutes(baseApp);
@@ -371,6 +403,19 @@ export const app = baseApp
   .openapi(organizationMessageStyleGetRoute, organizationMessageStyleGetHandler)
   .openapi(organizationMessageStyleSaveRoute, organizationMessageStyleSaveHandler)
   .openapi(organizationMessagePreviewRoute, organizationMessagePreviewHandler)
+  .openapi(organizationSendingGetRoute, organizationSendingGetHandler)
+  .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
+  .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
+  .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
+  .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
+  .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
+  .openapi(organizationLeadsPostCommentRoute, organizationLeadsPostCommentHandler)
+  .openapi(organizationLeadsMarkAnswerSentRoute, organizationLeadsMarkAnswerSentHandler)
+  .openapi(organizationLeadsLinkedinRoute, organizationLeadsLinkedinHandler)
+  .openapi(organizationLeadsRequestConnectionRoute, organizationLeadsRequestConnectionHandler)
+  .openapi(organizationLeadsSendMessageRoute, organizationLeadsSendMessageHandler)
+  .openapi(organizationLeadsCheckMessageRoute, organizationLeadsCheckMessageHandler)
+  .openapi(organizationLeadsAnswerRoute, organizationLeadsAnswerHandler)
   .openapi(invitesPreviewRoute, invitesPreviewHandler)
   .openapi(invitesAcceptRoute, invitesAcceptHandler);
 

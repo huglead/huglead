@@ -13,5 +13,5 @@ export function refusedLicenseNoteOf(usage: LeadUsageDto | undefined): string | 
 
   return license === null || limit === null
     ? null
-    : `${licenseNoteOf(license)} Without a valid one, this account finds up to ${String(limit)} leads.`;
+    : `${licenseNoteOf(license)} Without a valid one, this account stops at ${String(limit)} people checked.`;
 }

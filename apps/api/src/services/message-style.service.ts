@@ -30,6 +30,7 @@ import { messagesInUse } from "../engine/lead-messages.js";
 import { createTemplates } from "../engine/profile/message-templates.js";
 import { toLeadMessages } from "./lead.service.js";
 import { findRequestedCampaign } from "./requested-campaign.js";
+import { requestedLead } from "./requested-lead.js";
 
 type TemplateParts = Omit<Extract<SaveMessageStyleBody, { mode: "template" }>, "mode">;
 
@@ -100,9 +101,9 @@ async function previewLead(
   leadId: string,
   template: OwnTemplate,
 ): Promise<MessagePreview> {
-  const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
+  const lead = await requestedLead(organizationId, leadId);
 
-  if (lead?.campaignId !== campaignId) {
+  if (lead.campaignId !== campaignId) {
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
   }
 

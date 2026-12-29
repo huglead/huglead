@@ -16,6 +16,7 @@ model User {
   oauthConsents           OauthConsent[]
   oauthRefreshTokens      OauthRefreshToken[]
   paddleAddresses         PaddleAddress[]
+  sendingAccounts         SendingAccount[]
   sentOrganizationInvites OrganizationInvite[] @relation("OrganizationInviteInvitedBy")
   sessions                Session[]
   organizationMemberships OrganizationMember[]

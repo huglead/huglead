@@ -17,6 +17,11 @@ interface Ridge {
   trusted: readonly [from: number, to: number];
 }
 
+interface TracedRidge {
+  heights: Float32Array;
+  ridge: Ridge;
+}
+
 const WIDTH = 2560;
 const HEIGHT = 1707;
 const WIDE = 3400;
@@ -272,7 +277,7 @@ function softened(heights: Float32Array): Float32Array {
 
 await mkdir(ASSETS, { recursive: true });
 
-const ridges = [far, middle, near].map((ridge) => ({
+const ridges: readonly TracedRidge[] = [far, middle, near].map((ridge) => ({
   heights: softened(roughened(traced(ridge), ridge.trusted)),
   ridge,
 }));
@@ -291,7 +296,7 @@ await sharp(lines, { raw: { channels: 3, height: ridges.length, width: WIDE } })
   .png({ compressionLevel: 9 })
   .toFile(join(ASSETS, "ridge-lines.png"));
 
-for (const [index, { heights, ridge }] of ridges.entries()) {
+async function saveTone({ heights, ridge }: TracedRidge, index: number): Promise<string> {
   const hidden = ridges[index + 1]?.heights;
   const tone = new Uint8Array(WIDE * DEPTH);
 
@@ -317,5 +322,7 @@ for (const [index, { heights, ridge }] of ridges.entries()) {
     .resize({ width: TONE_WIDTH })
     .webp({ effort: 6, quality: 96 })
     .toFile(file);
-  console.log(`${file} ${Math.round(size / 1024)} KB`);
+  return `${file} ${Math.round(size / 1024)} KB`;
 }
+
+console.log((await Promise.all(ridges.map(saveTone))).join("\n"));

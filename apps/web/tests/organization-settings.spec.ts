@@ -57,7 +57,7 @@ const MAIN_CAMPAIGN = "Main campaign";
 const ONLY_ORGANIZATION_BLOCK = "You can't delete your only organization.";
 const LAST_PAGE =
   launchStage === "beta"
-    ? { href: routes.organizationMembers, label: "Members" }
+    ? { href: routes.organizationSending, label: "Sending accounts" }
     : { href: routes.organizationBilling, label: "Billing" };
 
 async function createOrganization(
@@ -180,6 +180,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
           "Settings",
           "Members",
+          "Sending accounts",
           ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
       });
@@ -1111,7 +1112,11 @@ test.describe("Organization settings page (member)", () => {
       });
 
       await test.step("the member reads who Huglead looks for, and can't change it", async () => {
-        await expect(sidebarGroupLinks(page, "Organization")).toHaveText(["Settings", "Members"]);
+        await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
+          "Settings",
+          "Members",
+          "Sending accounts",
+        ]);
         await openCampaign(page, MAIN_CAMPAIGN);
         await sidebarLink(page, "Targeting").click();
         await expect(page.getByRole("heading", { level: 1, name: "Targeting" })).toBeVisible();

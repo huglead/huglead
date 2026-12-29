@@ -17,7 +17,7 @@ export interface LimitedLeadUsage extends LeadUsageDto {
 type LeadLimit = Pick<LimitedLeadUsage, "license" | "limit">;
 
 const STOPPED =
-  "so Huglead has stopped looking for new people. Tell the founder that all their leads stay and that they can go on working with them.";
+  "so Huglead has stopped looking for new people. Only the ones who fit become leads. Tell the founder that all their leads stay and that they can go on working with them.";
 
 async function currentLeadLimit(): Promise<LeadLimit | null> {
   if (launchStage !== "beta") {
@@ -65,14 +65,16 @@ export function isAtLeadLimit(usage: LimitedLeadUsage | null): boolean {
   return usage !== null && usage.found >= usage.limit;
 }
 
-function usedUpStep(limit: number): string {
+function limitReachedStep(limit: number): string {
+  const reached = `This account has reached its limit of ${String(limit)} people checked`;
+
   return isOwnInstallation(env.APP_URL)
-    ? `The beta's ${String(limit)} leads are used up, ${STOPPED} The public launch is coming soon. Until then they can host Huglead themselves: the code is at ${GITHUB_REPOSITORY_URL}. It stops at ${String(limit)} leads for each account there too, until they add a license key. There is nothing to buy yet, so don't offer to pay.`
-    : `This account has reached ${String(limit)} leads, which is as far as this installation goes without a license key, ${STOPPED} A license key lifts the limit: they get one by writing to ${LICENSE_EMAIL}, and it goes into LICENSE_KEY on the api.`;
+    ? `${reached}, ${STOPPED} The public launch is coming soon. Until then they can host Huglead themselves: the code is at ${GITHUB_REPOSITORY_URL}. It stops at ${String(limit)} people checked for each account there too, until they add a license key. There is nothing to buy yet, so don't offer to pay.`
+    : `${reached}, which is as far as this installation goes without a license key, ${STOPPED} A license key lifts the limit: they get one by writing to ${LICENSE_EMAIL}, and it goes into LICENSE_KEY on the api.`;
 }
 
 export function leadLimitStepOf(usage: LimitedLeadUsage | null): string | null {
-  return usage !== null && isAtLeadLimit(usage) ? usedUpStep(usage.limit) : null;
+  return usage !== null && isAtLeadLimit(usage) ? limitReachedStep(usage.limit) : null;
 }
 
 export async function leadLimitStep(organizationId: string): Promise<string | null> {

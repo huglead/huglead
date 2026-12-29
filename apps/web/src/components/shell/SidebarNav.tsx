@@ -11,6 +11,7 @@ import { useKeepLinkFocus } from "./useKeepLinkFocus";
 
 interface SidebarNavProps {
   activeOrganization: OrganizationDto;
+  isSendingOffered: boolean;
   onNavigate: () => void;
   ref: Ref<HTMLElement>;
 }
@@ -37,10 +38,16 @@ function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
   );
 }
 
-export function SidebarNav({ activeOrganization, onNavigate, ref }: Readonly<SidebarNavProps>) {
+export function SidebarNav({
+  activeOrganization,
+  isSendingOffered,
+  onNavigate,
+  ref,
+}: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
   const campaignsLinkRef = useKeepLinkFocus();
-  const campaignPages = isCampaignPage(pathname) ? openCampaignPages(activeOrganization) : [];
+  const viewer = { ...activeOrganization, isSendingOffered };
+  const campaignPages = isCampaignPage(pathname) ? openCampaignPages(viewer) : [];
 
   return (
     <nav aria-label="Sidebar" className="flex flex-col gap-3.5" ref={ref}>
@@ -53,7 +60,7 @@ export function SidebarNav({ activeOrganization, onNavigate, ref }: Readonly<Sid
           pathname={pathname}
         />
       ) : (
-        openPageGroups(activeOrganization).map(({ label, pages }) => (
+        openPageGroups(viewer).map(({ label, pages }) => (
           <SidebarNavGroup key={label} label={label}>
             {pages.map((page) => {
               const path = page.href(activeOrganization.slug);

@@ -240,6 +240,7 @@ describe("the sidebar", () => {
     const Sidebar = () =>
       createElement(SidebarNav, {
         activeOrganization: { ...ORGANIZATION, ...organization },
+        isSendingOffered: false,
         onNavigate: vi.fn(),
         ref: () => undefined,
       });
@@ -628,7 +629,7 @@ describe("a paused campaign", () => {
     expect(pageText()).not.toContain("resume");
   });
 
-  it("promises no more than is true while the plan has lapsed, or the leads are used up", async () => {
+  it("promises no more than is true while the plan has lapsed, or the limit is reached", async () => {
     const paused = { campaigns: [PAUSED], chosen: SECOND.id };
     await open(TargetingPage, { ...paused, organization: { accessState: "restricted" } });
     expect(pageText()).toContain("start when your plan is active again.");
@@ -643,7 +644,7 @@ describe("a paused campaign", () => {
     });
     await wait(time.ONE_SECOND);
     await wait(time.ONE_SECOND);
-    expect(pageText()).toContain("leads are used up");
+    expect(pageText()).toContain("limit of 500 people checked");
     expect(pageText()).toContain(ALSO_PAUSED_NOTE);
     expect(pageText()).not.toContain(PAUSED_NOTE);
   });

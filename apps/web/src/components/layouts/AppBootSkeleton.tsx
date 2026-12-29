@@ -85,7 +85,7 @@ export function AppBootSkeleton() {
         {launchStage === "beta" ? (
           <div className="mt-1 flex h-9 shrink-0 items-center gap-1.75 px-2.5">
             <span className={cn(BAR, "h-5.5 w-11")} />
-            <span className={cn(BAR, "h-3.5 w-26")} />
+            <span className={cn(BAR, "h-3 w-35")} />
           </div>
         ) : null}
 

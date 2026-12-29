@@ -2,38 +2,23 @@
 
 import { PauseIcon, PlayIcon } from "@heroicons/react/16/solid";
 import { ButtonIcon, cn } from "@huglead/ui";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { LANDING_DEMO } from "../../content/marketing-copy";
+import { useDemoFilm } from "../../hooks/useDemoFilm";
 import { useInViewport } from "../../hooks/useInViewport";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { usePageLoaded } from "../../hooks/usePageLoaded";
 import { useSavesData } from "../../hooks/useSavesData";
 import { LANDING_DEMO_CUTS } from "./landing-demo-files";
-import { REDUCED_MOTION, UNDER_SM } from "./landing-media";
+import { UNDER_SM } from "./landing-media";
 import { LandingDemoFilm } from "./LandingDemoFilm";
 import { LandingDemoPicture } from "./LandingDemoPicture";
 
-type VisitorChoice = "pause" | "play";
-
-const LOAD_MARGIN = "300px";
-
 export function LandingDemo() {
   const frameRef = useRef<HTMLDivElement>(null);
-  const [choice, setChoice] = useState<VisitorChoice>();
-  const [hasFilm, setHasFilm] = useState(false);
-  const isPageLoaded = usePageLoaded();
-  const isNear = useInViewport(frameRef, LOAD_MARGIN);
+  const { drop, hasFilm, pause, toggle, wantsFilm } = useDemoFilm(frameRef);
   const isInView = useInViewport(frameRef);
   const isPhone = useMediaQuery(UNDER_SM);
-  const prefersLessMotion = useMediaQuery(REDUCED_MOTION);
   const savesData = useSavesData();
-
-  const wantsFilm = choice === undefined ? !prefersLessMotion && !savesData : choice === "play";
-
-  if (!hasFilm && wantsFilm && (choice === "play" || (isPageLoaded && isNear))) {
-    setHasFilm(true);
-  }
-
   const src = LANDING_DEMO_CUTS[isPhone ? "phone" : "desktop"].video;
 
   return (
@@ -49,11 +34,8 @@ export function LandingDemo() {
         {hasFilm ? (
           <LandingDemoFilm
             key={src}
-            onFail={() => {
-              setChoice("pause");
-              setHasFilm(false);
-            }}
-            onRefuse={() => setChoice("pause")}
+            onFail={drop}
+            onRefuse={pause}
             playing={wantsFilm && isInView}
             src={src}
           />
@@ -63,7 +45,7 @@ export function LandingDemo() {
         <ButtonIcon
           aria-label={wantsFilm ? LANDING_DEMO.pauseLabel : LANDING_DEMO.playLabel}
           className="absolute right-3 bottom-3 sm:right-4 sm:bottom-4"
-          onClick={() => setChoice(wantsFilm ? "pause" : "play")}
+          onClick={toggle}
           shape="round"
           size="base"
           variant="elevated"
