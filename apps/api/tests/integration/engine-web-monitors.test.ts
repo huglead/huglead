@@ -1,10 +1,11 @@
-import type { SignalQuery } from "@huglead/db";
+import type { SignalKind, SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { contextDevToken, runCompletedEvent } from "../helpers/context-dev-webhook.js";
 import { outcomes } from "../helpers/engine-batch.js";
 import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerHtml, answerPage, clearPages, linkedData } from "../helpers/pinned-pages.js";
 import { SEARCH_URL } from "../helpers/web-answers.js";
 import {
   listedMonitor,
@@ -32,6 +33,15 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   reportMessage: mockReportMessage,
 }));
 
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../helpers/pinned-pages.js")).createPageAgent,
+}));
+
 const { app } = await import("../../src/app.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { checkMonitors, dispatchDueQueries } = await import("../../src/engine/dispatcher.js");
@@ -47,10 +57,10 @@ const NEXT_DAY = new Date(NOW.getTime() + time.ONE_DAY);
 const DETECTED_AT = new Date(NOW.getTime() - time.ONE_HOUR);
 const PUBLISHED_AT = new Date(NOW.getTime() - 2 * time.ONE_DAY);
 
-async function subscribed() {
+async function subscribed(phrase = 'hiring "head of support"', kind: SignalKind = "hiring") {
   const product = await seedSubscriber("subscriber");
   const { query } = await subscribeProduct(
-    { ...phraseQuery(product, 'hiring "head of support"'), source: "web", kind: "hiring" },
+    { ...phraseQuery(product, phrase), source: "web", kind },
     NOW,
   );
 
@@ -74,6 +84,7 @@ beforeEach(async () => {
   mockReportError.mockClear();
   mockReportMessage.mockClear();
   installFetchRoutes();
+  clearPages();
   await resetEngine();
 });
 
@@ -222,8 +233,8 @@ describe("starting a web monitor on D1 (integration)", () => {
 });
 
 describe("collecting a web monitor's run on D1 (integration)", () => {
-  it("stores what the vendor's API says the run found, once, with its cost", async () => {
-    const { product, query } = await subscribed();
+  async function monitored(phrase?: string, kind?: SignalKind) {
+    const { product, query } = await subscribed(phrase, kind);
     const { created } = serveMonitors(query.id);
     answerSearches();
     await deliverQueryJobs(signalSources);
@@ -238,6 +249,143 @@ describe("collecting a web monitor's run on D1 (integration)", () => {
       expect(res.status).toBe(httpStatus.OK);
       await deliverQueryJobs(signalSources);
     };
+
+    return { callWebhook, product, query };
+  }
+
+  function pageUrl(name: string): string {
+    return `https://news.example/${name}`;
+  }
+
+  function page(html: string): Response {
+    return new Response(html, { headers: { "content-type": "text/html" } });
+  }
+
+  function serveUndated(answers: Record<string, () => Response>) {
+    const names = Object.keys(answers);
+    const opened = Object.entries(answers).map(([name, answer]) =>
+      answerPage(pageUrl(name), answer),
+    );
+    const read = serveRun({
+      monitorId: "mon_1",
+      runId: "run_1",
+      credits: 2,
+      detectedAt: DETECTED_AT,
+      evidence: names.map((name) => ({ url: pageUrl(name), after: "Orbit news of the day" })),
+      results: names
+        .filter((name) => name !== "unlisted")
+        .map((name) => ({ url: pageUrl(name), published_at: null })),
+    });
+
+    return { opened, read };
+  }
+
+  async function storedDates(): Promise<Record<string, Date>> {
+    const signals = await prisma.signal.findMany();
+    return Object.fromEntries(signals.map(({ postedAt, url }) => [url, postedAt]));
+  }
+
+  it("turns no old news into a signal when only the page itself tells its date", async () => {
+    const url = pageUrl("churnzero-raises");
+    const { callWebhook, product } = await monitored(
+      "customer success startup raises funding",
+      "funding",
+    );
+    serveRun({
+      monitorId: "mon_1",
+      runId: "run_1",
+      credits: 2,
+      detectedAt: DETECTED_AT,
+      evidence: [{ url, after: "Customer success startup ChurnZero raises seed funding" }],
+      results: [{ url, published_at: null }],
+    });
+    answerHtml(url, '<meta property="article:published_time" content="2017-09-05">');
+
+    await callWebhook("run_1");
+
+    await expect(prisma.signal.findMany()).resolves.toEqual([]);
+    await expect(gradeJobsOf(product)).resolves.toEqual([]);
+  });
+
+  it.each(["funding", "launch"] as const)(
+    "stores a %s page that the vendor cannot date only when the page tells its date",
+    async (kind) => {
+      const { callWebhook, product, query } = await monitored("orbit news", kind);
+      const { opened, read } = serveUndated({
+        blocked: () => new Response("No robots", { status: httpStatus.FORBIDDEN }),
+        dated: () => page(linkedData("NewsArticle", { datePublished: PUBLISHED_AT })),
+        file: () => Response.json({ datePublished: PUBLISHED_AT }),
+        undated: () => page("<p>Raised today</p>"),
+        unlisted: () => page(linkedData("BlogPosting", { datePublished: PUBLISHED_AT })),
+      });
+
+      await callWebhook("run_1");
+
+      await expect(storedDates()).resolves.toEqual({
+        [pageUrl("dated")]: PUBLISHED_AT,
+        [pageUrl("unlisted")]: PUBLISHED_AT,
+      });
+      await expect(gradeJobsOf(product)).resolves.toEqual([
+        [pageUrl("dated"), pageUrl("unlisted")],
+      ]);
+      await expect(storedQuery(query)).resolves.toMatchObject({ cursor: "run_1", failureCount: 0 });
+      expect(opened.map((requests) => requests.length)).toEqual([1, 1, 1, 1, 1]);
+      expect(read).toHaveLength(3);
+      await expect(prisma.providerUsage.count()).resolves.toBe(1);
+      expect(mockReportError).not.toHaveBeenCalled();
+      expect(mockReportMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps an opening without any date as found today, and believes the date a page tells", async () => {
+    const { callWebhook, product } = await monitored("orbit news");
+    serveUndated({
+      blocked: () => new Response("No robots", { status: httpStatus.FORBIDDEN }),
+      fresh: () => page(linkedData("JobPosting", { datePosted: PUBLISHED_AT })),
+      old: () => page(linkedData("NewsArticle", { datePublished: "2017-09-05" })),
+      undated: () => page("<p>Join us</p>"),
+    });
+
+    await callWebhook("run_1");
+
+    await expect(storedDates()).resolves.toEqual({
+      [pageUrl("blocked")]: DETECTED_AT,
+      [pageUrl("fresh")]: PUBLISHED_AT,
+      [pageUrl("undated")]: DETECTED_AT,
+    });
+    await expect(gradeJobsOf(product)).resolves.toEqual([
+      ["blocked", "fresh", "undated"].map(pageUrl),
+    ]);
+  });
+
+  it("opens no page that the vendor dates or that would not be stored anyway", async () => {
+    const { callWebhook } = await monitored("orbit news", "funding");
+    const after = "Orbit news of the day";
+    const evidence = [
+      { url: pageUrl("dated"), after },
+      { url: pageUrl("unrelated"), after: "Garden tools on sale" },
+      { url: "https://www.linkedin.com/pulse/orbit", after },
+    ];
+    const opened = evidence.map(({ url }) =>
+      answerHtml(url, linkedData("NewsArticle", { datePublished: DETECTED_AT })),
+    );
+    serveRun({
+      monitorId: "mon_1",
+      runId: "run_1",
+      credits: 2,
+      detectedAt: DETECTED_AT,
+      evidence,
+      results: [{ url: pageUrl("dated"), published_at: PUBLISHED_AT.toISOString() }],
+    });
+
+    await callWebhook("run_1");
+
+    await expect(storedDates()).resolves.toEqual({ [pageUrl("dated")]: PUBLISHED_AT });
+    expect(opened.flat()).toEqual([]);
+  });
+
+  it("stores what the vendor's API says the run found, once, with its cost", async () => {
+    const { callWebhook, product, query } = await monitored();
     const read = serveRun({
       monitorId: "mon_1",
       runId: "run_1",

@@ -42,6 +42,11 @@ export function answerImage(url: string, mediaType: AvatarMediaType = "image/jpe
   );
 }
 
+export function linkedData(type: string, dates: Record<string, Date | string>): string {
+  const item = JSON.stringify({ "@context": "https://schema.org", "@type": type, ...dates });
+  return `<script type="application/ld+json">${item}</script>`;
+}
+
 export function answerHtml(url: string, html: string, type = "text/html"): string[] {
   return answerPage(url, () => new Response(html, { headers: { "Content-Type": type } }));
 }

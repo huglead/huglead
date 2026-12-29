@@ -5,11 +5,13 @@ import { parseWebUrl } from "../web-url.js";
 import type { NewSignal } from "./adapter.js";
 import { matchesPhrase } from "./phrase-match.js";
 
-export interface WebPage {
+export interface WebPage<PostedAt> {
   url: string;
   text: string;
-  postedAt: Date;
+  postedAt: PostedAt;
 }
+
+type WebSignal<PostedAt> = Omit<NewSignal, "postedAt"> & Pick<WebPage<PostedAt>, "postedAt">;
 
 export const EXCLUDED_DOMAINS = ["reddit.com", "x.com", "twitter.com", "linkedin.com"];
 
@@ -19,11 +21,11 @@ function isExcluded({ hostname }: URL): boolean {
   return EXCLUDED_DOMAINS.some((domain) => isOnDomain(hostname, domain));
 }
 
-export function toSignal(
-  { postedAt, text, url }: WebPage,
+export function toSignal<PostedAt>(
+  { postedAt, text, url }: WebPage<PostedAt>,
   kind: SignalKind,
   phrase: string,
-): NewSignal | null {
+): WebSignal<PostedAt> | null {
   const page = parseWebUrl(url);
 
   if (page === null || isExcluded(page) || !matchesPhrase(phrase, text)) {
