@@ -1,0 +1,197 @@
+README.md
+  s_c8ce0f90135e56::t_74ace85d905906 122
+apps/api/src/app.ts
+  s_c8ce0f90135e56::t_399f4ce623bd38 81-82,87-88,103-104,395-397
+apps/api/src/engine/handlers.ts
+  s_c8ce0f90135e56::t_513b9292d0f215 35-36
+apps/api/src/engine/job-access.ts
+  s_c8ce0f90135e56::t_b81bb98cd3f271 118-119
+apps/api/src/engine/job-log.ts
+  s_c8ce0f90135e56::t_27124ee18f4708 16
+apps/api/src/engine/jobs/lead-message.job.ts
+  s_c8ce0f90135e56::t_51eec442ee7519 1-49
+apps/api/src/engine/messages.ts
+  s_c8ce0f90135e56::t_329cdad62a79eb 129-135
+apps/api/src/engine/sending/bounced.ts
+  s_c8ce0f90135e56::t_e8edb607012b08 1-37
+apps/api/src/engine/sending/look-up.ts
+  s_c8ce0f90135e56::t_e6386951d5b208 1-96
+apps/api/src/engine/sending/press.ts
+  s_c8ce0f90135e56::t_f90913b126a170 1-154
+apps/api/src/engine/sending/refusal.ts
+  s_c8ce0f90135e56::t_413e78b3866372 1-35
+apps/api/src/engine/sending/senders.ts
+  s_c8ce0f90135e56::t_bc411aa775813f 1-42
+apps/api/src/engine/sending/settle-sent.ts
+  s_c8ce0f90135e56::t_7cfbcac1ecd1ec 1-40
+apps/api/src/engine/vendors/unipile-email.ts
+  s_c8ce0f90135e56::t_5c86796c0aed88 1-170
+apps/api/src/engine/vendors/unipile.ts
+  s_c8ce0f90135e56::t_21045a2a3a91b2 75,153,161,180
+apps/api/src/middlewares/sending.middleware.ts
+  s_c8ce0f90135e56::t_01e1d095e867ca 7,11,21-28,32-36
+apps/api/src/routes/index.ts
+  s_c8ce0f90135e56::t_ce9a08886d5971 77-80,89-92,117-120
+apps/api/src/routes/organization-leads-check-email.route.ts
+  s_c8ce0f90135e56::t_4ce266b9de2bb3 1-51
+apps/api/src/routes/organization-leads-conversation.route.ts
+  s_c8ce0f90135e56::t_8405baeed3574b 1-50
+apps/api/src/routes/organization-leads-send-email.route.ts
+  s_c8ce0f90135e56::t_435a5ef08d1e99 1-65
+apps/api/src/routes/organization-route-common.ts
+  s_c8ce0f90135e56::t_7acd5eabc49634 84-90
+apps/api/src/routes/organization-sending-disconnect.route.ts
+  s_c8ce0f90135e56::t_63bb3ba2d5a086 8,26-27,41
+apps/api/src/routes/organization-sending-get.route.ts
+  s_c8ce0f90135e56::t_abe66bdedcc663 10,56
+apps/api/src/services/index.ts
+  s_c8ce0f90135e56::t_4889406a296150 8,57
+apps/api/src/services/lead-message.service.ts
+  s_c8ce0f90135e56::t_15c6d0408e6a7a 1-162
+apps/api/src/services/unipile-webhook.service.ts
+  s_c8ce0f90135e56::t_7bb9f54efa9dae 4,11,30-39,58-70,114-121
+apps/api/tests/helpers/engine-messages.ts
+  s_c8ce0f90135e56::t_dc9b7f254fa117 85-95
+apps/api/tests/helpers/fake-mailboxes.ts
+  s_c8ce0f90135e56::t_327ac4145a5849 1-214
+apps/api/tests/helpers/fake-unipile-server.ts
+  s_c8ce0f90135e56::t_39fe10a79197e0 89-116,118,132-137
+apps/api/tests/helpers/fake-unipile.ts
+  s_c8ce0f90135e56::t_731ae5cc30edec 6,97,119-120,134-136,160-163,226-237
+apps/api/tests/helpers/lead-email.ts
+  s_c8ce0f90135e56::t_209f59c5b321d1 1-139
+apps/api/tests/helpers/web-roles.ts
+  s_c8ce0f90135e56::t_5849fd8878d1e3 26,44-45
+apps/api/tests/integration/lead-email-look-up.test.ts
+  s_c8ce0f90135e56::t_e12f6be337036e 1-614
+apps/api/tests/integration/lead-email-send.test.ts
+  s_c8ce0f90135e56::t_cbefa5aa1290f1 1-578
+apps/api/tests/integration/organization-access.test.ts
+  s_c8ce0f90135e56::t_072318b4ea16d1 135
+apps/api/tests/integration/organization-sending.test.ts
+  s_c8ce0f90135e56::t_625bbb20607e20 240,247-249
+apps/api/tests/integration/sending-disconnect.test.ts
+  s_c8ce0f90135e56::t_43854353018114 8,141-155
+apps/api/tests/integration/webhooks-unipile.test.ts
+  s_c8ce0f90135e56::t_018033cb3b3c5e 99-106,182-186
+apps/api/tests/unit/engine/consumer.test.ts
+  s_c8ce0f90135e56::t_fbde8cd1ebc9e3 95-96
+apps/api/tests/unit/engine/enqueue.test.ts
+  s_c8ce0f90135e56::t_f5da90885acef5 33
+apps/api/tests/unit/engine/sending/refusal.test.ts
+  s_c8ce0f90135e56::t_eb72ed0b2ed186 1-55
+apps/api/tests/unit/engine/sending/senders.test.ts
+  s_c8ce0f90135e56::t_14d77c4f44ef3c 1-66
+apps/api/tests/unit/engine/vendors/unipile-email.test.ts
+  s_c8ce0f90135e56::t_d861dbe7813f90 1-131
+apps/web/src/components/leads/LeadEmailButton.tsx
+  s_c8ce0f90135e56::t_bde9334ccdacc4 1-37
+apps/web/src/components/leads/LeadMessage.tsx
+  s_c8ce0f90135e56::t_dcbe909702fb06 4,6,9-10,12-13,20,40-49,52,60-63,69,73-78,80-82,85,89,106,111,121-123
+apps/web/src/components/leads/LeadMessages.tsx
+  s_c8ce0f90135e56::t_3603a1ae2730e1 8,11,25,88,111,133
+apps/web/src/components/leads/LeadPanel.tsx
+  s_c8ce0f90135e56::t_ee31a873f98a2c 8,114,134
+apps/web/src/components/leads/MessageTabs.tsx
+  s_c8ce0f90135e56::t_24b3175992a81e 1-3,5,13-15,17-18,21,37-52
+apps/web/src/components/organizations/sending/DisconnectAccountDialog.tsx
+  s_c8ce0f90135e56::t_f6b9adce90c9f8 32-37,53
+apps/web/src/components/organizations/sending/SendingAccountRow.tsx
+  s_c8ce0f90135e56::t_aeb933d27a6963 23,32,37
+apps/web/src/components/organizations/sending/SendingAccountsPage.tsx
+  s_c8ce0f90135e56::t_3b34b8797b16c9 10,24,28-32,46,80-81,115-119
+apps/web/src/hooks/useCheckLeadEmail.ts
+  s_c8ce0f90135e56::t_8abb0187102cdf 1-34
+apps/web/src/hooks/useIsSendingOffered.ts
+  s_c8ce0f90135e56::t_87c37e05ce7556 4,11,14
+apps/web/src/hooks/useLeadConversation.ts
+  s_c8ce0f90135e56::t_52d655c2ce5cd8 1-53
+apps/web/src/hooks/useLeadEmail.ts
+  s_c8ce0f90135e56::t_2f1722c9c8d29a 1-59
+apps/web/src/hooks/useSendLeadEmail.ts
+  s_c8ce0f90135e56::t_550e2fd571558a 1-62
+apps/web/src/lib/lead-email.ts
+  s_c8ce0f90135e56::t_ec282406d93662 1-249
+apps/web/src/lib/organization-pages.ts
+  s_c8ce0f90135e56::t_18dc5cee82a90a 2,5-8,48,52-62
+apps/web/src/lib/sending.ts
+  s_c8ce0f90135e56::t_b3319326065cf3 75-85
+apps/web/src/lib/unpaid-access.ts
+  s_c8ce0f90135e56::t_606b47aa5a01b2 10
+apps/web/tests/organization-sending.spec.ts
+  s_c8ce0f90135e56::t_44acba6bc27ed3 3-4,9,11,14,18,22-27,50-97,235-326
+apps/web/tests/unit/disconnect-account-dialog.test.ts
+  s_c8ce0f90135e56::t_f32858157a39ad 1-66
+apps/web/tests/unit/lead-email.test.ts
+  s_c8ce0f90135e56::t_fb281e61eb9b88 1-420
+apps/web/tests/unit/lead-messages.test.ts
+  s_c8ce0f90135e56::t_5acad5959c4872 3,7,9,15-25,39,96-124
+apps/web/tests/unit/lead-panel-email.test.ts
+  s_c8ce0f90135e56::t_0b0671423363c8 1-340
+apps/web/tests/unit/lead-panel.test.ts
+  s_c8ce0f90135e56::t_77ff003c074fe1 14,28,101-105,146-152
+apps/web/tests/unit/organization-pages.test.ts
+  s_c8ce0f90135e56::t_b183a999ae733b 1,49-58,129-143,145
+apps/web/tests/unit/sending.test.ts
+  s_c8ce0f90135e56::t_8b956b58c616fb 64,77-82,84-85
+apps/web/tests/unit/unpaid-access.test.ts
+  s_c8ce0f90135e56::t_413b61e9d5b633 9-12,17,23,36-40
+packages/db/migrations/0029_lead_message.sql
+  s_c8ce0f90135e56::t_720be9315e558e 1-39
+packages/db/prisma/schema/lead-message.prisma
+  s_c8ce0f90135e56::t_410bc39b97f05b 1-68
+packages/db/prisma/schema/lead.prisma
+  s_c8ce0f90135e56::t_d69fb33f5d2ce5 54
+packages/db/prisma/schema/organization.prisma
+  s_c8ce0f90135e56::t_a7b0f2b44eff90 19
+packages/db/prisma/schema/sending-account.prisma
+  s_c8ce0f90135e56::t_bb9546c49e2919 24
+packages/db/src/index.ts
+  s_c8ce0f90135e56::t_8a05248b358ef0 32-35,61
+packages/db/src/repositories/index.ts
+  s_c8ce0f90135e56::t_358ba55192e93b 8,41,89-96,186
+packages/db/src/repositories/lead-message.repository.ts
+  s_c8ce0f90135e56::t_a7dff6afe308aa 1-264
+packages/db/src/repositories/sending-account.repository.ts
+  s_c8ce0f90135e56::t_bb8758ce1b8ed8 124-136
+packages/db/tests/repositories/lead-message.repository.test.ts
+  s_c8ce0f90135e56::t_c7d87622d71087 1-358
+packages/db/tests/repositories/sending-account.repository.test.ts
+  s_c8ce0f90135e56::t_f9e5ddc21b565f 203-219
+packages/db/tests/storage-values-prisma.test.ts
+  s_c8ce0f90135e56::t_104af83a99b4a4 5-8,27-30,52-55
+packages/demo-video/src/videos/one-take/Lead.tsx
+  s_c8ce0f90135e56::t_2ae2acbcb679dd 4,31-43,95
+packages/shared/src/constants/error.constant.ts
+  s_c8ce0f90135e56::t_37d1d95cb27574 17
+packages/shared/src/constants/limits.constant.ts
+  s_c8ce0f90135e56::t_ea9034df98c931 5
+packages/shared/src/constants/query-keys.constant.ts
+  s_c8ce0f90135e56::t_b7402a2cd8c25b 13-14
+packages/shared/src/dtos/index.ts
+  s_c8ce0f90135e56::t_3fe9684678cb32 49-54
+packages/shared/src/dtos/lead-conversation.dto.ts
+  s_c8ce0f90135e56::t_75e195c0eceb6e 1-39
+packages/shared/src/validators/index.ts
+  s_c8ce0f90135e56::t_36eb3e2c43ac0e 27-28
+packages/shared/src/validators/lead-message.validator.ts
+  s_c8ce0f90135e56::t_ec4d77640778c8 1-18
+packages/storage-values/src/engine.ts
+  s_c8ce0f90135e56::t_ca678b57a986d5 220-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad90accaf195ca05685e84a674141da6a8f07ad4",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
