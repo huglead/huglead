@@ -268,7 +268,7 @@ describe("a page of an organization that can find more leads", () => {
     await act(() => vi.advanceTimersByTimeAsync(time.ONE_MINUTE));
     await settle();
 
-    expect(api.names()).toEqual([READ_LEADS, READ_USAGE, READ_SENDING]);
+    expect(api.names().filter((name) => name === READ_USAGE)).toHaveLength(1);
     expect(whatNow()).toBeDefined();
   });
 

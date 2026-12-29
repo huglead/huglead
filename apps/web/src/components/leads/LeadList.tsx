@@ -25,6 +25,7 @@ import { LeadListPanel } from "./LeadListPanel";
 import { LeadRow } from "./LeadRow";
 import { LeadsEmptyState } from "./LeadsEmptyState";
 import { LeadSort } from "./LeadSort";
+import { XAccountNotes } from "./XAccountNotes";
 
 interface LeadListProps {
   answeredView: LeadsView;
@@ -105,12 +106,18 @@ export function LeadList({
   );
 
   if (!hasTabs && leads.length === 0) {
-    return isSetupDelayed ? <SetupDelayed as="page" /> : emptyState;
+    return (
+      <>
+        <XAccountNotes />
+        {isSetupDelayed ? <SetupDelayed as="page" /> : emptyState}
+      </>
+    );
   }
 
   return (
     <>
       {isSetupDelayed ? <SetupDelayed as="note" /> : null}
+      <XAccountNotes />
       <Tabs
         className={LEAD_PANEL_CLASS}
         onValueChange={(value: string) => onShow({ statuses: statusesOfTab(value) })}

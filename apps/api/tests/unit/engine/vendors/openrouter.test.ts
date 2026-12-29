@@ -8,7 +8,7 @@ import {
   completeStructured,
   type StructuredCompletionRequest,
 } from "../../../../src/engine/vendors/openrouter.js";
-import { answerFetch, installFetchRoutes } from "../../../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes, routeFetch } from "../../../helpers/fetch-routes.js";
 
 interface MockEnv {
   OPENROUTER_API_KEY: string | undefined;
@@ -233,6 +233,30 @@ describe("completeStructured", () => {
       await expect(completeStructured(reserved, recordUsage)).rejects.toThrow("openrouter");
       expect(usage).toEqual([]);
     }
+  });
+
+  it("records a call that got no answer in time at the most it can cost, once", async () => {
+    const lost = { ...grade, model: engineConstants.graderModel };
+    const bodies: string[] = [];
+    routeFetch(COMPLETIONS_URL, async (request) => {
+      bodies.push(await request.text());
+      throw new DOMException("Timed out", "TimeoutError");
+    });
+
+    await expect(completeStructured(lost, recordUsage)).rejects.toMatchObject({
+      code: "unreachable",
+      retryable: true,
+    });
+    await expect(
+      completeStructured({ ...lost, reservedCostMicros: 800 }, recordUsage),
+    ).rejects.toMatchObject({ code: "unreachable" });
+
+    const promptTokens = 1000 + (bodies[0]?.length ?? 0);
+    const row = { operation: "grade", provider: "openrouter", units: 0 };
+    expect(usage).toEqual([
+      { ...row, costMicros: Math.ceil(promptTokens * 0.3 + grade.maxTokens * 1.2) },
+      { ...row, costMicros: 800 },
+    ]);
   });
 
   it("asks once more with more room when the answer was cut off, and never uses half of one", async () => {

@@ -218,6 +218,7 @@ export {
   ProfileDraftResponseSchema,
   SetupRetryResponseSchema,
   TargetingDraftResponseSchema,
+  XAccountsNotFoundResponseSchema,
   isPlanningPreview,
   toProductDto,
 } from "./product.dto.js";
@@ -247,6 +248,8 @@ export type {
   SetupRetryResponse,
   TargetingDraftDto,
   TargetingDraftResponse,
+  XAccountsNotFoundDto,
+  XAccountsNotFoundResponse,
 } from "./product.dto.js";
 export {
   SendingAccountStateSchema,

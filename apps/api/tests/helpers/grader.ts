@@ -1,6 +1,7 @@
+import assert from "node:assert/strict";
 import * as z from "zod";
 import type { PersonVerdict } from "../../src/engine/grading/engagement-fit.js";
-import { routeFetch } from "./fetch-routes.js";
+import { fetchRouteFor, routeFetch } from "./fetch-routes.js";
 import { completion, CompletionRequestSchema, COMPLETIONS_URL } from "./openrouter.js";
 
 const AskedSignalSchema = z.looseObject({ ref: z.int(), untrusted_text: z.string() });
@@ -62,6 +63,16 @@ export function answerGrades(
   });
 
   return requests;
+}
+
+export function failQuestion(name: string, fail: () => Response): void {
+  const answer = fetchRouteFor(COMPLETIONS_URL);
+  assert.ok(answer !== undefined);
+
+  routeFetch(COMPLETIONS_URL, async (request) => {
+    const body = await request.clone().text();
+    return body.includes(`"name":"${name}"`) ? fail() : answer(request);
+  });
 }
 
 export function askedTexts({ user }: GraderRequest): string[] {

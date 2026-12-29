@@ -3,6 +3,7 @@
 import { routes } from "@huglead/shared/constants";
 import type { TargetingForm } from "../../../hooks/useTargetingDraft";
 import { useCompetitorsField } from "../../../hooks/useTargetingField";
+import { useXAccountsNotFound } from "../../../hooks/useXAccountsNotFound";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AutosaveField } from "../../forms/AutosaveField";
 import { GroupError } from "../../forms/GroupError";
@@ -25,6 +26,11 @@ export function CompetitorsForm({
     product,
   });
   const hasXAccount = targeting.values.competitors.some(({ xHandle }) => xHandle !== null);
+  const notFound = useXAccountsNotFound({
+    enabled: !isLapsed,
+    followsChanges: true,
+    organizationId,
+  });
 
   const change: TargetingForm["change"] = (changes) => {
     targeting.change(changes);
@@ -50,6 +56,7 @@ export function CompetitorsForm({
               organizationId={organizationId}
               product={product}
               targeting={{ ...targeting, change }}
+              xHandlesNotFound={notFound.competitors}
             />
             <GroupError action={errorAction}>{error}</GroupError>
           </SingleFieldSection>
