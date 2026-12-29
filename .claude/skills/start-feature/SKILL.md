@@ -1,6 +1,6 @@
 ---
 name: start-feature
-description: Takes a rough idea or bug report to production unattended; triages it, creates its worktree, plans the spec without questions, then ships it through review, PR, CI, merge, deploy and a production smoke check. Also resumes a stopped run.
+description: Takes a rough idea or bug report to production unattended; triages it, creates its worktree, plans the spec without questions, then ships it through review, PR, docs, CI, merge, deploy and a production smoke check. Also resumes a stopped run.
 argument-hint: "[--bug|--feature] <idea or bug report> | {name} to resume"
 allowed-tools: Bash Read Write Skill Agent EnterWorktree ExitWorktree Monitor
 ---

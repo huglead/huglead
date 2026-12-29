@@ -1,22 +1,34 @@
 import { prisma, type SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
+import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { removePerson } from "../../src/engine/person.js";
 import { env } from "../../src/env.js";
-import { poll, pollTimes, RETRIED, storedIds, subscribeTo } from "../helpers/engine-poll.js";
+import {
+  loggedPoll,
+  poll,
+  pollTimes,
+  RETRIED,
+  storedIds,
+  subscribeTo,
+} from "../helpers/engine-poll.js";
 import { resetEngine, storedQuery } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes, routeAddress } from "../helpers/fetch-routes.js";
 
-const { mockReportMessage } = vi.hoisted(() => ({ mockReportMessage: vi.fn() }));
+const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
+  mockReportError: vi.fn(),
+  mockReportMessage: vi.fn(),
+}));
 
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
-  reportError: vi.fn(),
+  reportError: mockReportError,
   reportMessage: mockReportMessage,
 }));
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
 const ENDPOINT = "harvestapi.linkedin.post.search";
+const ASKED_AGAIN = "linkedin_search_asked_again";
 const ACTOR_URL =
   "https://api.apify.com/v2/actors/harvestapi~linkedin-post-search/run-sync-get-dataset-items?timeout=90&maxTotalChargeUsd=0.06";
 const FIRST_LOOK = "sortBy=relevance&postedLimit=month";
@@ -53,13 +65,46 @@ function answerTreg(look: string, answer: () => Response): Request[] {
   return answerFetch(`https://treg.to/call/${ENDPOINT}?${search}`, answer);
 }
 
-function findPosts(look: string, elements: object[]): Request[] {
-  return answerTreg(look, () =>
-    Response.json(
-      { elements, status: httpStatus.OK, cost: 0.5 },
-      { headers: { "X-Treg-Cost-Micro": "4000" } },
-    ),
+function foundPosts(...elements: object[]): Response {
+  return Response.json(
+    { elements, status: httpStatus.OK, cost: 0.5 },
+    { headers: { "X-Treg-Cost-Micro": "4000" } },
   );
+}
+
+function findPosts(look: string, elements: object[]): Request[] {
+  return answerTreg(look, () => foundPosts(...elements));
+}
+
+function emptyAnswer(headers: Record<string, string> = {}): Response {
+  return Response.json(
+    {},
+    { headers: { "X-Treg-Cost-Micro": "4000", "X-Treg-Result-State": "empty", ...headers } },
+  );
+}
+
+function replayedEmptyAnswer(): Response {
+  return emptyAnswer({ "X-Treg-Cost-Micro": "0", "X-Treg-Idempotent-Replay": "true" });
+}
+
+function outage(): Response {
+  return Response.json({}, { status: httpStatus.SERVICE_UNAVAILABLE });
+}
+
+function inTurn(...answers: (() => Response)[]): () => Response {
+  const left = [...answers];
+  return () => (left.shift() ?? outage)();
+}
+
+function keysOf(requests: Request[]): (string | null)[] {
+  return requests.map(({ headers }) => headers.get("idempotency-key"));
+}
+
+async function keysOfRun(query: SignalQuery): Promise<string[]> {
+  const { nextRunAt } = await storedQuery(query);
+  const key = `${query.id}:${String(nextRunAt.getTime())}:${ENDPOINT}:1`;
+
+  return [key, `${key}:again`];
 }
 
 function answerApify(items: object[]): Request[] {
@@ -77,6 +122,7 @@ async function subscribeLinkedIn(): Promise<SignalQuery> {
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  mockReportError.mockClear();
   mockReportMessage.mockClear();
   env.TREG_TOKEN = "treg-test-token";
   env.APIFY_TOKEN = "apify-test-token";
@@ -214,23 +260,111 @@ describe("polling LinkedIn phrases on D1 (integration)", () => {
     };
     const overlap = time.ONE_HOUR;
 
-    await expect(pollAfter(0)).resolves.toEqual({ day: 0, week: 0, month: 1 });
-    await expect(pollAfter(time.ONE_DAY - overlap)).resolves.toEqual({ day: 1, week: 0, month: 1 });
+    await expect(pollAfter(0)).resolves.toEqual({ day: 0, week: 0, month: 2 });
+    await expect(pollAfter(time.ONE_DAY - overlap)).resolves.toEqual({ day: 2, week: 0, month: 2 });
     await expect(pollAfter(time.ONE_DAY - overlap + 1)).resolves.toEqual({
-      day: 1,
-      week: 1,
-      month: 1,
-    });
-    await expect(pollAfter(time.ONE_WEEK - overlap)).resolves.toEqual({
-      day: 1,
-      week: 2,
-      month: 1,
-    });
-    await expect(pollAfter(time.ONE_WEEK - overlap + 1)).resolves.toEqual({
-      day: 1,
+      day: 2,
       week: 2,
       month: 2,
     });
+    await expect(pollAfter(time.ONE_WEEK - overlap)).resolves.toEqual({
+      day: 2,
+      week: 4,
+      month: 2,
+    });
+    await expect(pollAfter(time.ONE_WEEK - overlap + 1)).resolves.toEqual({
+      day: 2,
+      week: 4,
+      month: 4,
+    });
+  });
+});
+
+describe("asking an empty LinkedIn search once more on D1 (integration)", () => {
+  it("stores the posts of the second answer when the first is empty, under another key", async () => {
+    const query = await subscribeLinkedIn();
+    const keys = await keysOfRun(query);
+    const requests = answerTreg(
+      FIRST_LOOK,
+      inTurn(emptyAnswer, () => foundPosts(post("71"))),
+    );
+
+    const lines = await loggedPoll(query, ASKED_AGAIN);
+
+    await expect(storedIds()).resolves.toEqual(["post:71"]);
+    expect(keysOf(requests)).toEqual(keys);
+    expect(lines).toEqual([{ message: ASKED_AGAIN, queryId: query.id, outcome: "posts" }]);
+  });
+
+  it("ends as nothing new when both answers are empty", async () => {
+    const query = await subscribeLinkedIn();
+    const requests = answerTreg(FIRST_LOOK, emptyAnswer);
+
+    await expect(loggedPoll(query, ASKED_AGAIN)).resolves.toEqual([
+      { message: ASKED_AGAIN, queryId: query.id, outcome: "empty" },
+    ]);
+
+    expect(requests).toHaveLength(2);
+    expect(mockReportError).not.toHaveBeenCalled();
+    await expect(storedIds()).resolves.toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ failureCount: 0, lastRunAt: NOW });
+  });
+
+  it("writes no line when the second answer is a replay", async () => {
+    const query = await subscribeLinkedIn();
+    const requests = answerTreg(FIRST_LOOK, replayedEmptyAnswer);
+
+    await expect(loggedPoll(query, ASKED_AGAIN)).resolves.toEqual([]);
+
+    expect(requests).toHaveLength(2);
+  });
+
+  it("fails the run when the second call fails, and sends the same two keys on the next try", async () => {
+    const query = await subscribeLinkedIn();
+    const keys = await keysOfRun(query);
+    const requests = answerTreg(
+      FIRST_LOOK,
+      inTurn(emptyAnswer, outage, replayedEmptyAnswer, () => foundPosts(post("71"))),
+    );
+
+    await expect(poll(query)).resolves.toEqual(RETRIED);
+    await expect(storedQuery(query)).resolves.toMatchObject({ failureCount: 1, lastRunAt: null });
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    expect(keysOf(requests)).toEqual([...keys, ...keys]);
+    await expect(storedIds()).resolves.toEqual(["post:71"]);
+  });
+
+  it("never sends more than two keys in one run, however often the queue tries it", async () => {
+    const answer = fc.constantFrom(
+      emptyAnswer,
+      replayedEmptyAnswer,
+      outage,
+      () => foundPosts(),
+      () => foundPosts(post("71")),
+      () => Response.json({ status: httpStatus.NOT_FOUND }),
+    );
+    const answers = fc.array(answer, { minLength: 8, maxLength: 8 });
+
+    await fc.assert(
+      fc.asyncProperty(answers, async (happening) => {
+        await resetEngine();
+        const query = await subscribeLinkedIn();
+        const keys = await keysOfRun(query);
+        const next = inTurn(...happening);
+        const requests: Request[] = [];
+        answerApify([]);
+        routeAddress(`https://treg.to/call/${ENDPOINT}`, async (request) => {
+          requests.push(request);
+          return next();
+        });
+
+        await pollTimes(4, query);
+
+        expect(keys).toEqual(expect.arrayContaining([...new Set(keysOf(requests))]));
+      }),
+      { numRuns: 10 },
+    );
   });
 });
 

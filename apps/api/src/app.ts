@@ -165,6 +165,8 @@ import {
   organizationProductTargetingDraftRoute,
   organizationProductUpdateHandler,
   organizationProductUpdateRoute,
+  organizationProductXAccountsNotFoundHandler,
+  organizationProductXAccountsNotFoundRoute,
   organizationSendingConfirmHandler,
   organizationSendingConfirmRoute,
   organizationSendingConnectHandler,
@@ -367,6 +369,7 @@ export const app = baseApp
     organizationProductKeywordsWithoutRoomRoute,
     organizationProductKeywordsWithoutRoomHandler,
   )
+  .openapi(organizationProductXAccountsNotFoundRoute, organizationProductXAccountsNotFoundHandler)
   .openapi(organizationProductUpdateRoute, organizationProductUpdateHandler)
   .openapi(organizationProductAnalysisRoute, organizationProductAnalysisHandler)
   .openapi(organizationProductCustomerRoute, organizationProductCustomerHandler)

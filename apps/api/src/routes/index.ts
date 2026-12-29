@@ -241,6 +241,10 @@ export {
   organizationProductUpdateRoute,
 } from "./organization-product-update.route.js";
 export {
+  organizationProductXAccountsNotFoundHandler,
+  organizationProductXAccountsNotFoundRoute,
+} from "./organization-product-x-accounts-not-found.route.js";
+export {
   organizationSendingConfirmHandler,
   organizationSendingConfirmRoute,
 } from "./organization-sending-confirm.route.js";

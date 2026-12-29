@@ -1,0 +1,55 @@
+---
+title: "Messages"
+description: "Choose who writes your messages, send them yourself, and avoid looking like spam."
+---
+
+## Choose who writes them
+
+Each campaign has a **Messages** page with two choices:
+
+- **AI-powered icebreaker**: Huglead writes each message from what the lead said or did, when you open the lead. What you choose on the **Goals** page shapes it.
+- **My own template**: every lead gets your words, with their details filled in.
+
+When you change this, messages you haven't sent change too. Messages you marked as sent stay as they are.
+
+## Write a template
+
+These variables are filled in for each lead:
+
+| Variable        | What it becomes                       |
+| --------------- | ------------------------------------- |
+| `{first_name}`  | Their first name                      |
+| `{last_name}`   | Their last name                       |
+| `{company}`     | Their company                         |
+| `{job_title}`   | Their job title                       |
+| `{sender_name}` | The name of your organization's owner |
+
+If Huglead doesn't know a detail, that lead gets no message. To send one anyway, add a fallback after a vertical bar:
+
+```text
+Hi {first_name|there},
+```
+
+This becomes "Hi Anna," or "Hi there,".
+
+## Send a message
+
+Huglead drafts a direct message, a public reply or an email. Copy it, open the person's profile or post, change what you like and send it yourself. Then select **Mark as sent**.
+
+If you marked it by mistake, select **Undo** next to **Not sent after all?**.
+
+When they answer, [change the status](/leads#keep-the-status-current) of the lead.
+
+## Say that the product is yours
+
+A public reply that names your product or has a link has to say that it is yours. If your template leaves this out, Huglead adds a line at the end of the reply.
+
+## Avoid looking like spam
+
+Reddit, X and LinkedIn may restrict your account for unwanted or automated messages. Our advice:
+
+- Write to one person at a time, a few minutes apart.
+- Send at most about ten messages a day on each platform, and fewer from a new account.
+- Use one channel for each person.
+- Don't send everybody the same text. If you use a template, add something about the person before you send it.
+- Read a community's rules before you reply there.
