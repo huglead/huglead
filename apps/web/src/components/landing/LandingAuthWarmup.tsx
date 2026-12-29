@@ -7,6 +7,7 @@ import { savesData } from "../../lib/saves-data";
 import { resolveTheme } from "../../lib/theme";
 
 const INTENTS = ["focusin", "pointerdown", "pointerover"] as const;
+const NEAR_SCREEN_PX = 100;
 const AUTH_PATHS: ReadonlySet<string> = new Set([routes.login, routes.signup]);
 
 function leadsToAuth(target: EventTarget | null): boolean {
@@ -31,7 +32,32 @@ function warmUp(optional_widget: string, warming: Promise<void>): void {
   warming.catch((error: unknown) => reportError(error, { tags: { optional_widget } }));
 }
 
+function isUnseen(section: Element): boolean {
+  const { bottom, top } = section.getBoundingClientRect();
+
+  return bottom < -NEAR_SCREEN_PX || top > window.innerHeight + NEAR_SCREEN_PX;
+}
+
+function markUnseenSections({ target }: Event): void {
+  if (!leadsToAuth(target)) {
+    return;
+  }
+
+  const sections = [...document.querySelectorAll("main > *, footer")];
+  const unseen = new Set(sections.filter(isUnseen));
+
+  for (const section of sections) {
+    section.toggleAttribute("data-unseen", unseen.has(section));
+  }
+}
+
 export function LandingAuthWarmup() {
+  useEffect(() => {
+    document.addEventListener("click", markUnseenSections, { capture: true, passive: true });
+
+    return () => document.removeEventListener("click", markUnseenSections, { capture: true });
+  }, []);
+
   useEffect(() => {
     if (savesData()) {
       return undefined;

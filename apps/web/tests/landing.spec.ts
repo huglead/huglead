@@ -495,9 +495,9 @@ test.describe("landing page", () => {
   });
 
   test(
-    "the hero call to action moves into the signup page, or swaps to it at once in Safari",
+    "the hero call to action moves into the signup page",
     { tag: "@browsers" },
-    async ({ browserName, page }) => {
+    async ({ page }) => {
       await page.goto(routes.home);
 
       const button = heroSignupButton(page);
@@ -510,12 +510,8 @@ test.describe("landing page", () => {
         page.getByRole("heading", { name: "Create your Huglead account" }),
       ).toBeVisible();
 
-      if (browserName === "webkit") {
-        expect(await moves.jsonValue()).toEqual([]);
-      } else {
-        await expect.poll(() => moves.jsonValue()).toEqual([expect.any(Number)]);
-        expect(await moves.jsonValue()).not.toEqual([0]);
-      }
+      await expect.poll(() => moves.jsonValue()).toEqual([expect.any(Number)]);
+      expect(await moves.jsonValue()).not.toEqual([0]);
     },
   );
 
@@ -535,7 +531,7 @@ test.describe("landing page", () => {
   test(
     "Back from the login page returns to the same section, with no move",
     { tag: "@browsers" },
-    async ({ browserName, page }) => {
+    async ({ page }) => {
       await page.goto(routes.home);
 
       const section = page.getByRole("heading", { name: "See who is asking for what you sell" });
@@ -545,7 +541,7 @@ test.describe("landing page", () => {
       await section.scrollIntoViewIfNeeded();
       await signIn.click();
       await expect(page).toHaveURL(routes.login);
-      await expect.poll(() => moves.jsonValue()).toHaveLength(browserName === "webkit" ? 0 : 1);
+      await expect.poll(() => moves.jsonValue()).toHaveLength(1);
       const movesThere = await moves.jsonValue();
 
       await page.goBack();

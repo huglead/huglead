@@ -26,6 +26,22 @@ function pointAt(href: string, type: string): void {
   label.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
+function moveTo(section: HTMLElement, top: number): void {
+  vi.spyOn(section, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 100, 400));
+}
+
+function sectionAt(top: number): HTMLElement {
+  const section = document.createElement("section");
+
+  moveTo(section, top);
+
+  return section;
+}
+
+function unseenSections(): Element[] {
+  return [...document.querySelectorAll("[data-unseen]")];
+}
+
 beforeEach(() => {
   warm.mockClear();
   loadFont.mockClear();
@@ -70,6 +86,27 @@ describe("LandingAuthWarmup", () => {
     expect(vi.mocked(reportError).mock.calls).toEqual([
       [missing, { tags: { optional_widget: "auth-heading-font" } }],
     ]);
+  });
+
+  it("marks the sections far from the screen, afresh on every click that leads to auth", () => {
+    const main = document.createElement("main");
+    const [far, near, seen] = [sectionAt(1000), sectionAt(850), sectionAt(300)];
+
+    vi.stubGlobal("innerHeight", 800);
+    main.append(far, near, seen);
+    document.body.append(main);
+    mount(createElement(LandingAuthWarmup));
+
+    pointAt(routes.changelog, "click");
+    expect(unseenSections()).toEqual([]);
+
+    pointAt(routes.signup, "click");
+    expect(unseenSections()).toEqual([far]);
+
+    moveTo(far, 300);
+    moveTo(seen, -600);
+    pointAt(routes.login, "click");
+    expect(unseenSections()).toEqual([seen]);
   });
 
   it("downloads nothing early for a visitor who saves data", async () => {
