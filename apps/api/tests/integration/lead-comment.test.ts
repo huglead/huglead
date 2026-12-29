@@ -636,17 +636,17 @@ describe("a comment whose result is unknown (integration)", () => {
     expect(commentCalls()).toHaveLength(1);
   });
 
-  it("can't be under a post that is gone since, which the next press says", async () => {
+  it("can only be checked again while LinkedIn says that the post is gone", async () => {
     await connect();
     const lead = await pressWithoutAnswer();
     unipile.posts.remove(POST_ID);
     await lookLater(lead, 15);
     await expect(conversation(member, lead)).resolves.toMatchObject({
-      message: { state: "not_found" },
+      message: { canCheck: true, state: "unchecked" },
     });
 
     await expect(press(lead, seen(await pressedId(lead)))).resolves.toMatchObject({
-      message: { failure: "post_gone", state: "not_found" },
+      message: { state: "unchecked" },
     });
     expect(commentCalls()).toHaveLength(1);
   });

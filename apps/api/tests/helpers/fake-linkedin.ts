@@ -26,6 +26,7 @@ const MessageBodySchema = z.strictObject({ text: z.string().min(1) });
 const MessagesQuerySchema = z.strictObject({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).optional(),
+  offset: z.string().optional(),
 });
 
 type Distance = "FIRST_DEGREE" | "OUT_OF_NETWORK" | "SECOND_DEGREE" | "THIRD_DEGREE";

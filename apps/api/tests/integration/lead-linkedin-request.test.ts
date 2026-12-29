@@ -98,6 +98,11 @@ async function storedRequest({ lead }: LinkedinLead) {
   return prisma.leadMessage.findFirstOrThrow({ where: { kind: "request", leadId: lead.id } });
 }
 
+async function write(to: LinkedinLead): Promise<void> {
+  unipile.linkedin.relate(accountId, to.person, { distance: "FIRST_DEGREE" });
+  await client.message(member, to.lead, seenMessage(to));
+}
+
 function requestCalls(): Request[] {
   return callsTo(unipile, REQUESTS);
 }
@@ -249,12 +254,12 @@ describe("how the member's LinkedIn knows a lead (integration)", () => {
   });
 
   it.each<[string, (to: LinkedinLead) => Promise<unknown>]>([
+    ["written to", async (to) => write(to)],
     [
-      "written to",
+      "maybe written to",
       async (to) => {
-        unipile.linkedin.relate(accountId, to.person, { distance: "FIRST_DEGREE" });
-        await client.message(member, to.lead, seenMessage(to));
-        unipile.requests.length = 0;
+        lose();
+        await write(to);
       },
     ],
     [
@@ -297,9 +302,22 @@ describe("how the member's LinkedIn knows a lead (integration)", () => {
   ])("isn't read for a lead that was %s", async (_what, prepare) => {
     const to = await seed();
     await prepare(to);
+    unipile.requests.length = 0;
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
     await look(to);
 
     expect(profileReads(unipile)).toEqual([]);
+  });
+
+  it("is read again the day after a message to them wasn't sent", async () => {
+    const to = await seed();
+    unipile.linkedin.refuseNext(SIGNED_OUT);
+    await write(to);
+    await accounts.receive({ event: unipile.change(accountId, { status: "running" }) });
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+
+    await expect(look(to)).resolves.toMatchObject({ relation: "connected" });
+    expect(profileReads(unipile)).toHaveLength(2);
   });
 
   it("is read for at most 40 leads a day, and at any time by a press", async () => {

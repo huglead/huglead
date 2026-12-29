@@ -10,6 +10,7 @@ import {
 } from "../../../../src/engine/vendors/unipile-linkedin-chat.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
+import { pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
 const TEXT = "Hi Odalys,\n\nwant to see ours?";
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
@@ -21,11 +22,19 @@ const PER_PAGE = 20;
 
 let requests: Request[];
 
-function answer(body: unknown): void {
+function answerBy(respond: (query: URLSearchParams) => unknown): void {
   routeOrigin("https://api.unipile.com", async (request) => {
     requests.push(request);
-    return Response.json(body);
+    return Response.json(respond(new URL(request.url).searchParams));
   });
+}
+
+function answer(body: unknown): void {
+  answerBy(() => body);
+}
+
+function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
+  answerBy((query) => pageAt(query, pages, pagedBy));
 }
 
 beforeEach(() => {
@@ -97,8 +106,8 @@ describe("the chats of a person", () => {
 });
 
 describe("findOwnMessage", () => {
-  const find = async (...data: readonly object[]) => {
-    answer({ data });
+  const find = async (...listed: readonly object[]) => {
+    listing([listed]);
     return findOwnMessage("acc_1", "chat_1", SEARCH);
   };
 
@@ -123,7 +132,7 @@ describe("findOwnMessage", () => {
   });
 
   it("says no only for a message another row holds", async () => {
-    answer({ data: [OWN] });
+    listing([[OWN]]);
     const isTaken = vi.fn(async () => true);
     await expect(findOwnMessage("acc_1", "chat_1", { ...SEARCH, isTaken })).resolves.toBeNull();
     expect(isTaken).toHaveBeenCalledExactlyOnceWith(
@@ -138,26 +147,32 @@ describe("findOwnMessage", () => {
     },
   );
 
-  it("never says no about a list that ends too early", async () => {
+  it("says no only when it read back to the press, in five pages of any length", async () => {
+    const theirs = { ...OWN, is_sender: false };
     await fc.assert(
       fc.asyncProperty(
-        fc.integer({ min: 0, max: PER_PAGE }),
+        fc.array(fc.integer({ max: PER_PAGE, min: 1 }), { maxLength: 7 }),
+        fc.constantFrom<PagedBy[]>("cursor", "offset"),
         fc.boolean(),
-        fc.boolean(),
-        async (count, hasMore, reachesBack) => {
-          const theirs = Array.from({ length: count }, (_, index) => ({
-            ...OWN,
-            id: `m_${String(index)}`,
-            is_sender: false,
-            timestamp: reachesBack && index === count - 1 ? BEFORE : AFTER,
-          }));
-          answer({ data: theirs, next_cursor: hasMore ? "next" : null });
+        async (counts, pagedBy, isThere) => {
+          const newer = counts.map((count) => Array.from({ length: count }, () => theirs));
+          const own = isThere ? [[OWN]] : [];
+          listing([...newer, ...own, [{ ...theirs, timestamp: BEFORE }]], pagedBy);
 
           const [outcome] = await Promise.allSettled([findOwnMessage("acc_1", "chat_1", SEARCH)]);
-          const isProven = (!hasMore && count < PER_PAGE) || (reachesBack && count > 0);
-          expect(outcome.status).toBe(isProven ? "fulfilled" : "rejected");
+          expect(outcome).toMatchObject(
+            counts.length < 5
+              ? { value: isThere ? { unipileMessageId: OWN.id } : null }
+              : { status: "rejected" },
+          );
         },
       ),
     );
+  });
+
+  it("can't tell from a list that starts anew with every page", async () => {
+    answer({ data: [{ ...OWN, is_sender: false }] });
+
+    await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).rejects.toThrow("too short");
   });
 });

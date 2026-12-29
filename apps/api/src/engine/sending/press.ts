@@ -1,5 +1,6 @@
 import {
   type AccountAtUnipile,
+  type LeadMessage,
   LeadMessageFailure,
   LeadMessageKind,
   LeadMessageState,
@@ -23,6 +24,7 @@ import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
 import { isAccountGone } from "../vendors/unipile.js";
 import { enqueueLooks } from "./look-up.js";
+import { pressesBefore } from "./lost-presses.js";
 import { failureOf } from "./refusal.js";
 import { senderOf } from "./senders.js";
 import { settleSent } from "./settle-sent.js";
@@ -34,12 +36,14 @@ interface Press {
 }
 
 export interface FirstPress extends Press {
-  after: string | null;
+  previous: LeadMessage | null;
 }
 
 export interface AnswerPress extends Press {
+  after: string | null;
   occurredAt: Date;
   repliesTo: ProviderIds;
+  sentBefore: number;
   unsureSince: Date | null;
 }
 
@@ -167,10 +171,16 @@ async function sendOnce(
   completeInBackground(message, account, facts);
 }
 
-export async function pressFirst({ account, after, message, userId }: FirstPress): Promise<void> {
+export async function pressFirst({
+  account,
+  message,
+  previous,
+  userId,
+}: FirstPress): Promise<void> {
   const isClaimed = await repositories.leadMessage.claimFirst({
     ...message,
-    after,
+    ...pressesBefore(previous, message),
+    after: previous,
     occurredAt: new Date(),
     sendingAccountId: account.id,
     userId,
@@ -183,16 +193,20 @@ export async function pressFirst({ account, after, message, userId }: FirstPress
 
 export async function pressAnswer({
   account,
+  after,
   message,
   occurredAt,
   repliesTo,
+  sentBefore,
   unsureSince,
   userId,
 }: AnswerPress): Promise<void> {
   const isClaimed = await repositories.leadMessage.claimAnswer({
     ...message,
+    after,
     occurredAt,
     sendingAccountId: account.id,
+    sentBefore,
     threadId: message.channel === MessageChannel.direct ? repliesTo.threadId : null,
     unsureSince,
     userId,

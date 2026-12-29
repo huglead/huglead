@@ -2,10 +2,12 @@ import type { LeadMessageState, LeadStatus } from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  type FoundPress,
   type LeadMessage,
   LeadMessageRepository,
+  type LostPress,
+  type NewAnswer,
   type NewPress,
-  type PressedMessage,
   type ReceivedMessage,
   type SentFacts,
 } from "../../src/repositories/lead-message.repository.js";
@@ -34,14 +36,25 @@ const PRESS: NewPress = {
   id: "m_1",
   kind: "first",
   leadId: "l_1",
+  lostPresses: [],
   occurredAt: NOW,
   organizationId: "o_1",
+  personId: null,
   pressId: "press_1",
   sendTo: "tobin@example.com",
   sendingAccountId: "a_1",
   subject: "Hello",
   text: "Hi Tobin",
+  unsureSince: null,
   userId: "u_1",
+};
+
+const LOST: LostPress = {
+  personId: "p_1",
+  sendTo: "t@example.com",
+  since: NOW,
+  subject: "Hi",
+  text: "Hello",
 };
 
 const RECEIVED: ReceivedMessage = {
@@ -102,12 +115,16 @@ async function stored(): Promise<LeadMessage> {
 async function inState(
   state: LeadMessageState,
   data: Prisma.LeadMessageUncheckedUpdateInput = {},
-): Promise<PressedMessage> {
+): Promise<LeadMessage> {
   await messages().claimFirst(PRESS);
   const { id } = await stored();
   await d1.client.leadMessage.update({ where: { id }, data: { state, ...data } });
 
-  return { id, pressId: PRESS.pressId };
+  return stored();
+}
+
+function pressAfter(state: LeadMessageState, change: Partial<NewPress> = {}): NewPress {
+  return { ...PRESS, after: { pressId: "press_1", state }, pressId: "press_2", ...change };
 }
 
 beforeEach(async () => {
@@ -155,7 +172,7 @@ describe("claiming the first message of a lead", () => {
 
     const claimed = await Promise.all(
       Array.from({ length: 8 }, async (_, press) =>
-        messages().claimFirst({ ...PRESS, after: "press_1", pressId: `again_${String(press)}` }),
+        messages().claimFirst(pressAfter("failed", { pressId: `again_${String(press)}` })),
       ),
     );
 
@@ -174,19 +191,16 @@ describe("claiming the first message of a lead", () => {
   ])("lets a press after %s have it: %s", async (state, expected) => {
     await inState(state);
 
-    await expect(
-      messages().claimFirst({ ...PRESS, after: "press_1", pressId: "press_2" }),
-    ).resolves.toBe(expected);
+    await expect(messages().claimFirst(pressAfter(state))).resolves.toBe(expected);
   });
 
   it("gives a bounced one back only for another address", async () => {
     await inState("bounced", { ...IDS, recordedAt: NOW });
-    const again = { ...PRESS, after: "press_1", pressId: "press_2" };
+    const pressTo = async (sendTo: string) =>
+      messages().claimFirst(pressAfter("bounced", { sendTo }));
 
-    await expect(messages().claimFirst({ ...again, sendTo: "TOBIN@example.com" })).resolves.toBe(
-      false,
-    );
-    await expect(messages().claimFirst({ ...again, sendTo: "t@example.com" })).resolves.toBe(true);
+    await expect(pressTo("TOBIN@example.com")).resolves.toBe(false);
+    await expect(pressTo("t@example.com")).resolves.toBe(true);
     await expect(stored()).resolves.toMatchObject({
       ...NO_IDS,
       recordedAt: null,
@@ -199,8 +213,11 @@ describe("claiming the first message of a lead", () => {
 
     await expect(messages().claimFirst({ ...PRESS, pressId: "press_2" })).resolves.toBe(false);
     await expect(
-      messages().claimFirst({ ...PRESS, after: "press_0", pressId: "press_2" }),
+      messages().claimFirst(
+        pressAfter("failed", { after: { pressId: "press_0", state: "failed" } }),
+      ),
     ).resolves.toBe(false);
+    await expect(messages().claimFirst(pressAfter("sending"))).resolves.toBe(false);
   });
 
   it.each<[string, Prisma.SendingAccountUncheckedUpdateInput]>([
@@ -287,12 +304,11 @@ describe("what became of a press", () => {
     const press = await inState("sending");
     await messages().markUnsure(press, "unconfirmed");
     await messages().markUnsure(press, "not_found");
-    await messages().claimFirst({
-      ...PRESS,
-      after: "press_1",
-      occurredAt: minutesAfter(20),
-      pressId: "press_2",
-    });
+    const { unsureSince } = await stored();
+    expect(unsureSince).toEqual(NOW);
+    await messages().claimFirst(
+      pressAfter("not_found", { occurredAt: minutesAfter(20), unsureSince }),
+    );
 
     await expect(stored()).resolves.toMatchObject({ state: "sending", unsureSince: NOW });
     await messages().markFailed({ id: press.id, pressId: "press_2" }, "refused");
@@ -301,6 +317,33 @@ describe("what became of a press", () => {
       occurredAt: minutesAfter(20),
       state: "not_found",
       unsureSince: NOW,
+    });
+  });
+
+  it("remembers one to another address too, which the second one never settles", async () => {
+    await inState("not_found", { unsureSince: NOW });
+    await messages().claimFirst(pressAfter("not_found", { lostPresses: [LOST] }));
+    await messages().markFailed({ id: PRESS.id, pressId: "press_2" }, "refused");
+    await expect(stored()).resolves.toMatchObject({
+      lostPresses: [LOST],
+      state: "not_found",
+      unsureSince: null,
+    });
+
+    for (const state of ["unchecked", "not_found"] as const) {
+      await messages().markUnsure({ id: PRESS.id, pressId: "press_2" }, state);
+      await expect(stored()).resolves.toMatchObject({ state, unsureSince: null });
+    }
+
+    await messages().claimFirst({
+      ...pressAfter("not_found", { lostPresses: [LOST], pressId: "press_3" }),
+      after: { pressId: "press_2", state: "not_found" },
+      occurredAt: minutesAfter(5),
+    });
+    await messages().markUnsure({ id: PRESS.id, pressId: "press_3" }, "unconfirmed");
+    await expect(stored()).resolves.toMatchObject({
+      lostPresses: [LOST],
+      unsureSince: minutesAfter(5),
     });
   });
 
@@ -348,15 +391,15 @@ describe("what became of a press", () => {
 });
 
 describe("an email that was looked up", () => {
-  const FOUND = ["1@mail.example", "<1@mail.example>"];
+  const FORMS = ["1@mail.example", "<1@mail.example>"];
+  const FOUND: FoundPress = { facts: IDS, messageIds: FORMS, press: LOST, stillLost: [] };
 
   async function anotherEmail(data: Partial<Prisma.LeadMessageUncheckedCreateInput>) {
+    const { after: _after, lostPresses: _lostPresses, userId: _userId, ...press } = PRESS;
     await d1.client.leadMessage.create({
       data: {
-        ...PRESS,
+        ...press,
         ...IDS,
-        after: undefined,
-        userId: undefined,
         direction: "outgoing",
         id: "m_other",
         kind: "answer",
@@ -368,51 +411,67 @@ describe("an email that was looked up", () => {
   }
 
   it("is sent when no other message of the account holds it", async () => {
-    const press = { ...(await inState("unconfirmed")), sendingAccountId: "a_1" };
+    const press = await inState("unconfirmed");
     await anotherEmail({ messageId: null, unipileMessageId: null });
 
-    await expect(messages().isHeldByAnother(press, { ...IDS, messageIds: FOUND })).resolves.toBe(
+    await expect(messages().isHeldByAnother(press, { ...IDS, messageIds: FORMS })).resolves.toBe(
       false,
     );
-    await expect(messages().markFound(press, IDS, FOUND)).resolves.toBe(true);
-    await expect(messages().markFound(press, IDS, FOUND)).resolves.toBe(false);
-    await expect(stored()).resolves.toMatchObject({ ...IDS, state: "sent" });
+    await expect(messages().markFound(press, FOUND)).resolves.toBe(true);
+    await expect(messages().markFound(press, FOUND)).resolves.toBe(false);
+    const { since: _since, ...sent } = LOST;
+    await expect(stored()).resolves.toMatchObject({ ...IDS, ...sent, state: "sent" });
+  });
+
+  it("is sent after a bounce only when that was already seen", async () => {
+    const press = await inState("bounced");
+
+    await expect(messages().markFound({ ...press, state: "sending" }, FOUND)).resolves.toBe(false);
+    await expect(
+      messages().markFound(press, { ...FOUND, stillLost: [{ ...LOST, personId: null }] }),
+    ).resolves.toBe(true);
+    await expect(stored()).resolves.toMatchObject({
+      lostPresses: [{ ...LOST, personId: null }],
+      state: "sent",
+    });
   });
 
   it.each([
     { name: "its Message-ID", data: { unipileMessageId: null } },
-    { name: "its Message-ID in brackets", data: { messageId: FOUND[0], unipileMessageId: null } },
+    { name: "its Message-ID in brackets", data: { messageId: FORMS[0], unipileMessageId: null } },
     { name: "its id at Unipile", data: { messageId: null } },
   ])("belongs to the message that holds $name", async ({ data }) => {
-    const press = { ...(await inState("unconfirmed")), sendingAccountId: "a_1" };
+    const press = await inState("unconfirmed");
     await anotherEmail(data);
 
-    await expect(messages().isHeldByAnother(press, { ...IDS, messageIds: FOUND })).resolves.toBe(
+    await expect(messages().isHeldByAnother(press, { ...IDS, messageIds: FORMS })).resolves.toBe(
       true,
     );
-    await expect(messages().markFound(press, IDS, FOUND)).resolves.toBe(false);
+    await expect(messages().markFound(press, FOUND)).resolves.toBe(false);
     await expect(stored()).resolves.toMatchObject({ messageId: null, state: "unconfirmed" });
   });
 
   it("goes to one of two messages that are looked for at the same moment", async () => {
-    const first = { ...(await inState("unconfirmed")), sendingAccountId: "a_1" };
+    const first = await inState("unconfirmed");
     await anotherEmail({ ...NO_IDS, state: "unconfirmed" });
-    const other = { id: "m_other", pressId: "press_other", sendingAccountId: "a_1" };
+    const other = { ...first, id: "m_other", pressId: "press_other" };
 
     const found = await Promise.all(
-      [first, other].map(async (press) => messages().markFound(press, IDS, FOUND)),
+      [first, other].map(async (press) => messages().markFound(press, FOUND)),
     );
 
     expect(found.filter(Boolean)).toHaveLength(1);
   });
 
   it("is told apart from other emails when it has no id at all", async () => {
-    const press = { ...(await inState("unconfirmed")), sendingAccountId: "a_1" };
+    const press = await inState("unconfirmed");
     await anotherEmail(NO_IDS);
     const nothing = { messageIds: [], unipileMessageId: null };
 
     await expect(messages().isHeldByAnother(press, nothing)).resolves.toBe(false);
-    await expect(messages().markFound(press, NO_IDS, [])).resolves.toBe(true);
+    await expect(
+      messages().markFound(press, { ...FOUND, facts: NO_IDS, messageIds: [] }),
+    ).resolves.toBe(true);
   });
 });
 
@@ -495,46 +554,81 @@ describe("the messages an account may get an answer to", () => {
 });
 
 describe("claiming an answer", () => {
-  const ANSWER = {
+  const ANSWER: NewAnswer = {
     ...PRESS,
+    after: null,
     id: "m_answer",
-    kind: "answer" as const,
+    kind: "answer",
     pressId: "press_answer",
+    sentBefore: 0,
     threadId: "chat_1",
-    unsureSince: null,
+  };
+  const NEXT: NewAnswer = {
+    ...ANSWER,
+    after: ANSWER.id,
+    id: "m_next",
+    occurredAt: minutesAfter(1),
+    pressId: "press_next",
   };
 
-  it("gives it to one of many presses with the same id", async () => {
+  async function answeredBefore(state: LeadMessageState): Promise<void> {
+    await messages().claimAnswer(ANSWER);
+    await d1.client.leadMessage.updateMany({ data: { state } });
+  }
+
+  it("gives it to one of many presses at the same moment", async () => {
     const claimed = await Promise.all(
       Array.from({ length: 6 }, async (_, press) =>
-        messages().claimAnswer({ ...ANSWER, pressId: `press_${String(press)}` }),
+        messages().claimAnswer({ ...ANSWER, id: `m_${String(press)}` }),
       ),
     );
 
     expect(claimed.filter(Boolean)).toHaveLength(1);
-    await expect(messages().findById(ANSWER.id)).resolves.toMatchObject({
+    await expect(messages().findById(`m_${String(claimed.indexOf(true))}`)).resolves.toMatchObject({
       direction: "outgoing",
       kind: "answer",
-      pressId: `press_${String(claimed.indexOf(true))}`,
       state: "sending",
       threadId: "chat_1",
     });
   });
 
-  it.each<[LeadMessageState, boolean]>([
-    ["sending", false],
-    ["unconfirmed", false],
-    ["unchecked", false],
-    ["not_found", true],
-    ["failed", true],
-    ["sent", true],
-    ["bounced", true],
-  ])("while the one before it is %s: %s", async (state, expected) => {
-    await messages().claimAnswer(ANSWER);
-    await d1.client.leadMessage.updateMany({ data: { state } });
+  it.each<[LeadMessageState, boolean, boolean]>([
+    ["sending", false, false],
+    ["unconfirmed", false, false],
+    ["unchecked", false, false],
+    ["not_found", true, true],
+    ["failed", true, true],
+    ["sent", false, true],
+    ["bounced", false, true],
+  ])(
+    "after one that is %s: in the same words %s, in others %s",
+    async (state, inSameWords, inOthers) => {
+      await answeredBefore(state);
+      await expect(messages().claimAnswer(NEXT)).resolves.toBe(inSameWords);
 
-    await expect(messages().claimAnswer({ ...ANSWER, id: "m_next" })).resolves.toBe(expected);
-    await expect(messages().claimAnswer(ANSWER)).resolves.toBe(false);
+      await d1.client.leadMessage.deleteMany();
+      await answeredBefore(state);
+      await expect(messages().claimAnswer({ ...NEXT, text: "Other words" })).resolves.toBe(
+        inOthers,
+      );
+    },
+  );
+
+  it.each<LeadMessageState>(["sent", "bounced"])(
+    "in the same words goes to a caller who saw that they were %s",
+    async (state) => {
+      await answeredBefore(state);
+
+      await expect(messages().claimAnswer({ ...NEXT, sentBefore: 1 })).resolves.toBe(true);
+    },
+  );
+
+  it("refuses a caller who missed the last one, but not one who missed what the lead wrote", async () => {
+    await answeredBefore("failed");
+    await expect(messages().claimAnswer({ ...NEXT, after: null })).resolves.toBe(false);
+
+    await messages().saveReceived({ ...RECEIVED, occurredAt: minutesAfter(1) });
+    await expect(messages().claimAnswer(NEXT)).resolves.toBe(true);
   });
 
   it("isn't held up by the first message", async () => {
@@ -559,8 +653,13 @@ describe("claiming a connection request", () => {
     subject: null,
     text: "",
   };
-  const AGAIN = { ...REQUEST, after: "press_1", pressId: "press_2" };
-  const TO_ANOTHER = { ...AGAIN, sendTo: "https://linkedin.com/in/robin" };
+
+  const again = (state: LeadMessageState, change: Partial<NewPress> = {}): NewPress => ({
+    ...REQUEST,
+    after: { pressId: "press_1", state },
+    pressId: "press_2",
+    ...change,
+  });
 
   const storedRequest = async () =>
     messages().findRequest({ leadId: "l_1", sendingAccountId: "a_1" });
@@ -596,24 +695,26 @@ describe("claiming a connection request", () => {
     await messages().claimFirst(REQUEST);
     await d1.client.leadMessage.updateMany({ data: { state } });
 
-    await expect(messages().claimFirst(AGAIN)).resolves.toBe(toThem);
+    await expect(
+      messages().claimFirst(again(state, { sendTo: REQUEST.sendTo.toUpperCase() })),
+    ).resolves.toBe(toThem);
     await d1.client.leadMessage.updateMany({ data: { pressId: "press_1", state } });
-    await expect(messages().claimFirst(TO_ANOTHER)).resolves.toBe(toAnother);
+    await expect(
+      messages().claimFirst(again(state, { sendTo: "https://linkedin.com/in/robin" })),
+    ).resolves.toBe(toAnother);
   });
 
-  it("remembers who was asked only for the same profile", async () => {
+  it("remembers who was asked", async () => {
     await messages().claimFirst(REQUEST);
     await expect(messages().savePerson({ ...REQUEST, pressId: "press_0" }, "p_1")).resolves.toBe(
       false,
     );
     await expect(messages().savePerson(REQUEST, "p_1")).resolves.toBe(true);
     await messages().markUnsure(REQUEST, "not_found");
-
-    await messages().claimFirst(AGAIN);
     await expect(storedRequest()).resolves.toMatchObject({ personId: "p_1", unsureSince: NOW });
-    await messages().markFailed(AGAIN, "refused");
-    await messages().claimFirst({ ...TO_ANOTHER, after: "press_2", pressId: "press_3" });
-    await expect(storedRequest()).resolves.toMatchObject({ personId: null, unsureSince: null });
+
+    await messages().claimFirst(again("not_found", { personId: "p_2", unsureSince: NOW }));
+    await expect(storedRequest()).resolves.toMatchObject({ personId: "p_2", unsureSince: NOW });
   });
 });
 

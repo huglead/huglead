@@ -28,6 +28,7 @@ const EmailsQuerySchema = z.strictObject({
   cursor: z.string().optional(),
   limit: z.string().optional(),
   meta_only: z.enum(["false", "true"]).optional(),
+  offset: z.string().optional(),
 });
 
 export type FakeEmail = z.infer<typeof SendBodySchema> & {

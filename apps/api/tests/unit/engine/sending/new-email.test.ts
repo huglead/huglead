@@ -139,6 +139,7 @@ describe("receivedJobOf", () => {
     ["1@mail.example", true],
     ["<11@mail.example>", false],
     ["<1@mail.example.evil>", false],
+    ["<>", false],
   ])("compares whole Message-IDs: %s", (value, isOurs) => {
     expect(jobOf({ ...ANSWER, ...reference(value) }) !== null).toBe(isOurs);
   });
@@ -165,6 +166,11 @@ describe("receivedJobOf", () => {
 
   it.each<[string, object, boolean]>([
     ["the lead's other address, answering our email", inReplyTo("<1@mail.example>"), true],
+    [
+      "someone whose mail also went to an address that can't be read",
+      { ...inReplyTo("<1@mail.example>"), to: [{ email: "Team" }, { email: "ada@example.com" }] },
+      true,
+    ],
     ["a colleague, answering what the member forwarded", inReplyTo("<forward@x.example>"), false],
     ["a person in Cc, answering only the member", inReplyTo("<lead@x.example>"), false],
     [

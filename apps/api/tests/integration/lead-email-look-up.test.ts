@@ -3,15 +3,18 @@ import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { serveDurableObjects } from "../helpers/durable-objects.js";
+import { written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import type { FakeUnipile, UnipileEvent } from "../helpers/fake-unipile.js";
 import {
+  ADDRESS,
   leadMessageClient,
   leadState,
   lookAfter,
   seedEmailLead,
   seenEmail,
   storedMessage,
+  SUBJECT,
   TEXT,
   timesContacted,
 } from "../helpers/lead-email.js";
@@ -74,6 +77,8 @@ const LOST_ANSWERS = [
     lose: async () => new Response("Forbidden", { status: httpStatus.FORBIDDEN }),
   },
 ];
+
+type Lead = Awaited<ReturnType<typeof seedEmailLead>>;
 
 let unipile: FakeUnipile;
 let organization: OrganizationRoster;
@@ -436,6 +441,124 @@ describe("sending again what wasn't found (integration)", () => {
       message: { failure: "refused", state: "not_found" },
     });
     expect(sendCalls()).toBe(2);
+  });
+});
+
+describe("another address after a send whose result is unknown (integration)", () => {
+  const OTHER = "t.new@example.com";
+
+  async function sendTo(lead: Lead, address: string) {
+    await prisma.lead.update({ where: { id: lead.id }, data: { editedEmail: address } });
+    const { pressId } = await storedMessage(lead.id);
+    return send(member, lead, seenEmail(pressId, { address }));
+  }
+
+  async function lostUntilLater(): Promise<{ lead: Lead; showUp: () => void }> {
+    const lead = await pressWithoutAnswer();
+    const kept = unipile.mailboxes.sent.splice(0);
+    await lookAfter(lead.id, 15);
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    return { lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+  }
+
+  function refuseNext(): void {
+    unipile.mailboxes.refuseNextSend({
+      status: httpStatus.UNPROCESSABLE_CONTENT,
+      type: "provider/unprocessable_entity",
+    });
+  }
+
+  it.each<[string, (lead: Lead) => Promise<unknown>]>([
+    [
+      "is refused",
+      async (lead) => {
+        refuseNext();
+        await expect(sendTo(lead, OTHER)).resolves.toMatchObject({
+          message: { failure: "refused", sendTo: OTHER, state: "not_found" },
+        });
+      },
+    ],
+    [
+      "comes back",
+      async (lead) => {
+        await sendTo(lead, OTHER);
+        const [email] = unipile.mailboxes.sentTo(OTHER);
+
+        if (email !== undefined) {
+          await accounts.receive({ event: unipile.bounce(email) });
+        }
+      },
+    ],
+    [
+      "is only the same one in other letters, and is refused",
+      async (lead) => {
+        refuseNext();
+        await sendTo(lead, "TOBIN@example.com");
+      },
+    ],
+  ])("still looks for the first one when the second %s", async (_what, sendSecond) => {
+    const { lead, showUp } = await lostUntilLater();
+    await sendSecond(lead);
+    const calls = sendCalls();
+    showUp();
+
+    await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
+      message: { failure: null, state: "sent" },
+    });
+    expect(sendCalls()).toBe(calls);
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+  });
+
+  it("shows the first one as it was sent when it is found instead of the second", async () => {
+    const { lead, showUp } = await lostUntilLater();
+    loseNextAnswer();
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: { editedEmail: OTHER, messages: { email: written("Hi there", "Hello") } },
+    });
+    const { pressId } = await storedMessage(lead.id);
+    await send(
+      member,
+      lead,
+      seenEmail(pressId, { address: OTHER, subject: "Hello", text: "Hi there" }),
+    );
+    unipile.mailboxes.sent.length = 0;
+    showUp();
+    await lookAfter(lead.id, 1);
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { sendTo: ADDRESS, state: "sent", subject: SUBJECT, text: TEXT },
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+  });
+
+  it("goes back to the first address once that one still isn't there", async () => {
+    const { lead } = await lostUntilLater();
+    refuseNext();
+    await sendTo(lead, OTHER);
+
+    await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
+      message: { sendTo: ADDRESS, state: "sent" },
+    });
+    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
+  });
+
+  it("can be checked again when that look fails, without calling the second one lost", async () => {
+    const { lead } = await lostUntilLater();
+    refuseNext();
+    await sendTo(lead, OTHER);
+    unipile.failNextWith({
+      status: httpStatus.SERVICE_UNAVAILABLE,
+      type: "provider/service_unavailable",
+    });
+
+    await expect(sendTo(lead, OTHER)).resolves.toMatchObject({ message: { state: "unchecked" } });
+    await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "not_found" } });
+    await expect(storedMessage(lead.id)).resolves.toMatchObject({
+      lostPresses: [{ sendTo: ADDRESS }],
+      unsureSince: null,
+    });
   });
 });
 

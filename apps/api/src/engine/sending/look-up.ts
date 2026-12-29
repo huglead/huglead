@@ -1,7 +1,14 @@
-import { type LeadMessage, LeadMessageState, type PressedMessage, repositories } from "@huglead/db";
+import {
+  type LeadMessage,
+  LeadMessageState,
+  type LostPress,
+  type PressedMessage,
+  repositories,
+} from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueueTogether } from "../enqueue.js";
+import { pressesToFind } from "./lost-presses.js";
 import { messageIdForms } from "./mail-identity.js";
 import { searchFor } from "./message-search.js";
 import { senderOf } from "./senders.js";
@@ -57,28 +64,58 @@ export async function enqueueLooks({ id, pressId }: PressedMessage): Promise<voi
   );
 }
 
-export async function lookFor(message: LeadMessage): Promise<boolean> {
-  const { occurredAt, sendingAccount, unsureSince } = message;
+async function isFoundAt(
+  message: LeadMessage,
+  press: LostPress,
+  stillLost: readonly LostPress[],
+): Promise<boolean> {
+  const { sendingAccount } = message;
 
   if (!sendingAccount?.unipileAccountId || sendingAccount.removedAt !== null) {
     throw new Error("The account that may have sent a message is gone");
   }
 
+  const pressed = { ...message, ...press };
   const facts = await senderOf(message).find(
     { ...sendingAccount, unipileAccountId: sendingAccount.unipileAccountId },
-    message,
-    searchFor(message, unsureSince ?? occurredAt),
+    pressed,
+    searchFor(message, press.since),
   );
 
   if (facts === null) {
     return false;
   }
 
-  if (await repositories.leadMessage.markFound(message, facts, messageIdForms(facts.messageId))) {
-    await recordNewlySent(message);
+  const messageIds = messageIdForms(facts.messageId);
+
+  if (await repositories.leadMessage.markFound(message, { facts, messageIds, press, stillLost })) {
+    await recordNewlySent(pressed);
   }
 
   return true;
+}
+
+export async function lookFor(message: LeadMessage): Promise<boolean> {
+  const presses = pressesToFind(message);
+  const failures: unknown[] = [];
+
+  for (const press of presses) {
+    const others = presses.filter((other) => other !== press);
+
+    try {
+      if (await isFoundAt(message, press, others)) {
+        return true;
+      }
+    } catch (err) {
+      failures.push(err);
+    }
+  }
+
+  if (failures.length > 0) {
+    throw failures[0];
+  }
+
+  return false;
 }
 
 export async function settleByLooking(message: LeadMessage): Promise<LookResult> {

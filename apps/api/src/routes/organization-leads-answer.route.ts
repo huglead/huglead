@@ -32,9 +32,10 @@ export const organizationLeadsAnswerRoute = createRoute({
       content: { "application/json": { schema: LeadConversationResponseSchema } },
       description:
         "What became of the answer, which goes to whoever wrote last before the message the " +
-        "caller saw. The same words after the same message are sent once. An answer that comes " +
-        "while another one is still under way, or whose account is gone or signed out, sends " +
-        "nothing and gets the current state",
+        "caller saw. The same words go out again only for a caller who saw every time they went " +
+        "out before. An answer from a caller who missed the last one, that comes while another " +
+        "one is still under way, or whose account is gone or signed out, sends nothing and gets " +
+        "the current state",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,

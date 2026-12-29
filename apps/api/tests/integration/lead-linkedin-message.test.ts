@@ -1,6 +1,6 @@
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
-import type { SendLeadMessageBody } from "@huglead/shared/validators";
+import type { AnswerLeadBody, SendLeadMessageBody } from "@huglead/shared/validators";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jobDelays, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
@@ -10,7 +10,7 @@ import { deliverJobs } from "../helpers/engine-profile.js";
 import type { FakeLinkedinMessage, FakePerson } from "../helpers/fake-linkedin.js";
 import type { UnipileFailure } from "../helpers/fake-unipile-part.js";
 import type { FakeUnipile, UnipileEvent } from "../helpers/fake-unipile.js";
-import { leadMessageClient, leadState, storedMessage } from "../helpers/lead-email.js";
+import { answerSeen, leadMessageClient, leadState, storedMessage } from "../helpers/lead-email.js";
 import {
   callsTo,
   DIRECT_TEXT,
@@ -131,6 +131,14 @@ async function lastMessage(to: LinkedinLead) {
   }
 
   return message;
+}
+
+async function answerTo({ lead }: LinkedinLead, text: string): Promise<AnswerLeadBody> {
+  return answerSeen((await client.thread(member, lead)).messages, text);
+}
+
+async function answer(to: LinkedinLead, text: string) {
+  return client.answer(member, to.lead, await answerTo(to, text));
 }
 
 async function received({ lead }: LinkedinLead) {
@@ -451,8 +459,7 @@ describe("what a lead writes on LinkedIn (integration)", () => {
   it("is answered in the same chat, once, whatever was sent today", async () => {
     const to = await writtenTo();
     await hear(to);
-    const { id: lastMessageId } = await lastMessage(to);
-    const body = { lastMessageId, text: "See https://acme.example" };
+    const body = await answerTo(to, "See https://acme.example");
 
     const [{ messages }] = await Promise.all([
       client.answer(member, to.lead, body),
@@ -479,9 +486,8 @@ describe("what a lead writes on LinkedIn (integration)", () => {
   it("proves nothing about an answer nobody knows the result of, which is looked for", async () => {
     const to = await writtenTo();
     await hear(to);
-    const { id: lastMessageId } = await lastMessage(to);
     lose();
-    await client.answer(member, to.lead, { lastMessageId, text: "One moment" });
+    await answer(to, "One moment");
     await expect(lastMessage(to)).resolves.toMatchObject({ canCheck: true, state: "unconfirmed" });
     await lookAgain(1);
 
@@ -494,14 +500,10 @@ describe("what a lead writes on LinkedIn (integration)", () => {
     async (readBack) => {
       const to = await writtenTo();
       await hear(to);
-      const answer = async () => {
-        const { id: lastMessageId } = await lastMessage(to);
-        return client.answer(member, to.lead, { lastMessageId, text: "One moment" });
-      };
       takeWithoutId(to, readBack);
-      const { messages } = await answer();
+      const { messages } = await answer(to, "One moment");
       expect(messages.at(-1)).toMatchObject({ failure: null, state: "unconfirmed" });
-      await answer();
+      await answer(to, "One moment");
       await lookAgain(1);
 
       await expect(lastMessage(to)).resolves.toMatchObject({ kind: "answer", state: "sent" });
@@ -516,9 +518,8 @@ describe("what a lead writes on LinkedIn (integration)", () => {
       data: { threadId: null },
       where: { direction: "incoming", leadId: to.lead.id },
     });
-    const { id: lastMessageId } = await lastMessage(to);
 
-    const { messages } = await client.answer(member, to.lead, { lastMessageId, text: "Hi" });
+    const { messages } = await answer(to, "Hi");
 
     expect(messages.at(-1)).toMatchObject({ failure: "unavailable", state: "failed" });
     expect(callsTo(unipile, ANSWER_SENDS)).toEqual([]);
@@ -542,8 +543,7 @@ describe("what a lead writes on LinkedIn (integration)", () => {
     });
     expect(unipile.linkedin.sentBy(accountId)).toEqual([]);
 
-    const { id: lastMessageId } = await lastMessage(to);
-    await client.answer(member, to.lead, { lastMessageId, text: "Of course!" });
+    await answer(to, "Of course!");
     expect(unipile.linkedin.sentBy(accountId).map(({ text }) => text)).toEqual(["Of course!"]);
   });
 

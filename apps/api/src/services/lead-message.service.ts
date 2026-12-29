@@ -36,10 +36,10 @@ import { reportFailure } from "../engine/report-failure.js";
 import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
 import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
 import { canLookUp, currentStateOf, settleByLooking } from "../engine/sending/look-up.js";
+import { isSameAddress } from "../engine/sending/mail-identity.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
 import { hasOwnWords } from "../engine/sources/engagement.js";
-import { derivedUuid } from "../lib/idempotency.js";
 import { requestedLead } from "./requested-lead.js";
 
 const FAILURE_SHOWN_MS = time.ONE_HOUR;
@@ -55,6 +55,12 @@ const LASTING_FAILURES: ReadonlySet<LeadMessageFailure> = new Set([
 const NOT_SENT: ReadonlySet<LeadMessageState> = new Set([
   LeadMessageState.failed,
   LeadMessageState.not_found,
+]);
+
+const HOLDS_NEXT_UP: ReadonlySet<LeadMessageState> = new Set([
+  LeadMessageState.sending,
+  LeadMessageState.unconfirmed,
+  LeadMessageState.unchecked,
 ]);
 
 const MAY_BE_SENT: ReadonlySet<LeadStatus> = new Set([
@@ -155,9 +161,10 @@ function isShownTo(
     return true;
   }
 
-  const lastTry = conversation.findLast((other) => other.channel === channel && isOurAnswer(other));
+  const answers = conversation.filter((other) => other.channel === channel && isOurAnswer(other));
+  const shown = answers.findLast((answer) => HOLDS_NEXT_UP.has(answer.state)) ?? answers.at(-1);
 
-  return lastTry === message && sendingAccount?.userId === userId;
+  return shown === message && sendingAccount?.userId === userId;
 }
 
 async function answeringOf(
@@ -214,30 +221,28 @@ async function runningAccountOf(
 }
 
 async function mayPressAgain(previous: LeadMessage | null, userId: string): Promise<boolean> {
-  if (previous?.state !== LeadMessageState.not_found) {
-    return true;
-  }
+  const isLost =
+    previous?.state === LeadMessageState.not_found ||
+    (previous?.state === LeadMessageState.bounced && previous.lostPresses.length > 0);
 
   return (
-    canLookUp(previous, userId) && (await settleByLooking(previous)) === LeadMessageState.not_found
+    !isLost ||
+    (canLookUp(previous, userId) &&
+      (await settleByLooking(previous)) === LeadMessageState.not_found)
   );
-}
-
-function unsureSinceOf(before: LeadMessage | null, { sendTo, text }: OutgoingMessage): Date | null {
-  return before?.sendTo === sendTo && before.text === text ? before.unsureSince : null;
 }
 
 function answerOf(
   answered: LeadMessage,
   conversation: readonly LeadMessage[],
-  { lastMessageId, text }: AnswerLeadBody,
+  text: string,
 ): OutgoingMessage {
   const { channel, leadId, organizationId, sendTo } = answered;
   const subject = conversation.find(({ kind }) => kind === LeadMessageKind.first)?.subject ?? null;
 
   return {
     channel,
-    id: derivedUuid(`answer:${leadId}`, JSON.stringify([lastMessageId, text])),
+    id: crypto.randomUUID(),
     kind: LeadMessageKind.answer,
     leadId,
     organizationId,
@@ -246,6 +251,28 @@ function answerOf(
     subject: subject === null || REPLY_PREFIX.test(subject) ? subject : `Re: ${subject}`,
     text,
   };
+}
+
+interface TriesBefore {
+  last: LeadMessage | null;
+  same: LeadMessage | null;
+}
+
+function triesBefore(
+  conversation: readonly LeadMessage[],
+  { sendTo, text }: OutgoingMessage,
+): TriesBefore {
+  const tries = conversation.filter(
+    (message) => isOurAnswer(message) && message.state !== LeadMessageState.failed,
+  );
+  const same = tries.findLast(
+    (message) =>
+      message.state === LeadMessageState.not_found &&
+      message.text === text &&
+      isSameAddress(message.sendTo, sendTo),
+  );
+
+  return { last: tries.at(-1) ?? null, same: same ?? null };
 }
 
 export class LeadMessageService {
@@ -305,7 +332,6 @@ export class LeadMessageService {
       if (await mayPressAgain(previous, userId)) {
         await pressFirst({
           account,
-          after,
           message: {
             ...place,
             id: previous?.id ?? crypto.randomUUID(),
@@ -316,6 +342,7 @@ export class LeadMessageService {
             subject: null,
             text: "",
           },
+          previous,
           userId,
         });
       }
@@ -373,9 +400,8 @@ export class LeadMessageService {
     const isLastSeen = ({ id }: LeadMessage) => id === body.lastMessageId;
     const channelSeen = messages.find(isLastSeen)?.channel;
     const conversation = messages.filter(({ channel }) => channel === channelSeen);
-    const answered = conversation
-      .slice(0, conversation.findIndex(isLastSeen) + 1)
-      .findLast(isFromPerson);
+    const seen = conversation.slice(0, conversation.findIndex(isLastSeen) + 1);
+    const answered = seen.findLast(isFromPerson);
 
     if (answered === undefined) {
       return this.conversationFor(viewer);
@@ -386,23 +412,23 @@ export class LeadMessageService {
     }
 
     const account = await runningAccountOf(viewer, answered);
-    const before =
-      conversation.findLast(
-        (message) => isOurAnswer(message) && message.state !== LeadMessageState.failed,
-      ) ?? null;
+    const message = answerOf(answered, conversation, body.text);
+    const { last, same } = triesBefore(conversation, message);
 
     if (
       account !== null &&
       account.id === answered.sendingAccountId &&
-      (await mayPressAgain(before, userId))
+      (await mayPressAgain(last, userId)) &&
+      (same === last || (await mayPressAgain(same, userId)))
     ) {
-      const message = answerOf(answered, conversation, body);
       await pressAnswer({
         account,
+        after: seen.findLast(isOurAnswer)?.id ?? null,
         message,
         occurredAt: momentAfter(messages, new Date()),
         repliesTo: answered,
-        unsureSince: unsureSinceOf(before, message),
+        sentBefore: body.sentBefore,
+        unsureSince: same?.unsureSince ?? null,
         userId,
       });
     }
@@ -448,7 +474,8 @@ export class LeadMessageService {
         const id = previous?.id ?? crypto.randomUUID();
         const pressId = crypto.randomUUID();
         const place = { channel, id, kind, leadId, organizationId, pressId };
-        await pressFirst({ account, after, message: { ...place, sendTo, subject, text }, userId });
+        const message = { ...place, sendTo, subject, text };
+        await pressFirst({ account, message, previous, userId });
       }
     }
 

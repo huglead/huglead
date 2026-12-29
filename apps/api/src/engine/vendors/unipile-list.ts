@@ -37,14 +37,16 @@ export async function findInList<T>(
   const pageSchema = z.object({ data: z.array(itemSchema), next_cursor: z.string().nullish() });
   let cursor: string | null = null;
   let hasUnclear = false;
-  let isAllRead = false;
-  let last: T | undefined;
+  let isReadToEnd = false;
+  let itemsRead = 0;
 
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  for (let page = 0; page < MAX_PAGES && !isReadToEnd; page += 1) {
     const params = new URLSearchParams({ ...query, limit: String(itemsPerPage) });
 
     if (cursor !== null) {
       params.set("cursor", cursor);
+    } else if (itemsRead > 0) {
+      params.set("offset", String(itemsRead));
     }
 
     const answer: z.infer<typeof pageSchema> = await callUnipile(
@@ -60,22 +62,21 @@ export async function findInList<T>(
       }
 
       hasUnclear ||= likeness === "unclear";
-      last = item;
     }
 
-    if (!answer.next_cursor) {
-      isAllRead = answer.data.length < itemsPerPage;
-      break;
-    }
-
-    cursor = answer.next_cursor;
+    const last = answer.data.at(-1);
+    const next = answer.next_cursor || null;
+    const isLastPage = next === null && (cursor !== null || last === undefined);
+    isReadToEnd = isLastPage || (last !== undefined && isTooOld?.(last) === true);
+    itemsRead += answer.data.length;
+    cursor = next;
   }
 
   if (hasUnclear) {
     throw new Error(`Unipile ${operation} lists something that may be the one looked for`);
   }
 
-  if (isAllRead || (last !== undefined && isTooOld?.(last))) {
+  if (isReadToEnd) {
     return null;
   }
 

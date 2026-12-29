@@ -229,7 +229,7 @@ function answerBox({
   const text = box.text.trim();
   const failure =
     attempt?.failure && attempt.text === text ? sendingFailures[channel][attempt.failure] : null;
-  const answer = { lastMessageId, text };
+  const answer = { lastMessageId, sentBefore: timesSent(text, messages), text };
   const isMissing = state === "not_found";
 
   return {

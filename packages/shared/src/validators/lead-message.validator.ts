@@ -54,7 +54,16 @@ export const AnswerLeadBodySchema = z.object({
   text: z.string().trim().min(1).max(sentText.MAX_LENGTH),
   lastMessageId: z
     .uuid()
-    .describe("The last message the caller saw. The same words after it are sent once"),
+    .describe(
+      "The last message the caller saw. Nothing is sent when another answer was tried since",
+    ),
+  sentBefore: z
+    .int()
+    .nonnegative()
+    .describe(
+      "How often the caller saw these words sent as an answer on this channel, bounced ones " +
+        "included. Nothing is sent when they went out more often since",
+    ),
 });
 
 export type AnswerLeadBody = z.infer<typeof AnswerLeadBodySchema>;

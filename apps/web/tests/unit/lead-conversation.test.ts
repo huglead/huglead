@@ -230,7 +230,7 @@ describe("the box to answer in", () => {
     expect(boxOf([], { draft: typed(" \n") })).toEqual({ ...empty, text: " \n" });
     expect(boxOf([], { draft: typed(" Sure\n") })).toEqual({
       ...empty,
-      action: { answer: { lastMessageId: "theirs", text: "Sure" }, type: "send" },
+      action: { answer: { lastMessageId: "theirs", sentBefore: 0, text: "Sure" }, type: "send" },
       text: " Sure\n",
     });
   });
@@ -250,8 +250,23 @@ describe("the box to answer in", () => {
 
     const again = draftOf("Sure", conversationFixture([FIRST, THEIRS, ours()]), "email");
     expect(boxOf([ours()], { draft: again })).toMatchObject({
-      action: { answer: { lastMessageId: "ours", text: "Sure" }, type: "send" },
+      action: { answer: { lastMessageId: "ours", sentBefore: 1, text: "Sure" }, type: "send" },
       text: "Sure",
+    });
+  });
+
+  it("tells how often the caller saw these words go out, on this channel and by itself", () => {
+    const shown = [
+      ours({ id: "first_time" }),
+      ours({ failure: "came_back", id: "came_back", state: "bounced" }),
+      ours({ id: "other_words", text: "Sure!" }),
+      ours({ channel: "direct", id: "elsewhere" }),
+      { ...THEIRS, id: "their_words", text: "Sure" },
+      ours({ failure: "refused", id: "refused", state: "failed" }),
+    ];
+
+    expect(boxOf(shown)).toMatchObject({
+      action: { answer: { lastMessageId: "refused", sentBefore: 2, text: "Sure" } },
     });
   });
 
@@ -284,7 +299,10 @@ describe("the box to answer in", () => {
     const attempt = ours({ state: "not_found" });
 
     expect(boxOf([attempt])).toEqual({
-      action: { answer: { lastMessageId: "ours", text: "Sure" }, type: "send_again" },
+      action: {
+        answer: { lastMessageId: "ours", sentBefore: 0, text: "Sure" },
+        type: "send_again",
+      },
       channel: "email",
       isLocked: false,
       line: NOT_FOUND,
@@ -303,7 +321,7 @@ describe("the box to answer in", () => {
     const attempt = ours({ failure: "refused", state: "failed" });
 
     expect(boxOf([attempt])).toMatchObject({
-      action: { answer: { lastMessageId: "ours", text: "Sure" }, type: "send" },
+      action: { answer: { lastMessageId: "ours", sentBefore: 0, text: "Sure" }, type: "send" },
       line: "Your mail provider refused this email.",
       text: "Sure",
     });
@@ -388,7 +406,7 @@ describe("the box to answer in", () => {
 });
 
 describe("an answer whose request was cut off", () => {
-  const body = { lastMessageId: "theirs", text: "Sure" };
+  const body = { lastMessageId: "theirs", sentBefore: 0, text: "Sure" };
 
   it("is unconfirmed until the api says what became of it", () => {
     const other = ours({ channel: "direct", id: "other", state: "failed" });

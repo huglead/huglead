@@ -17,37 +17,43 @@ import {
 } from "../vendors/unipile-linkedin.js";
 import { isGoneAtProvider } from "../vendors/unipile.js";
 import { directSender, requestSender } from "./linkedin-senders.js";
-import type { MessageSender } from "./message-sender.js";
+import type { MessageSender, SendingFrom } from "./message-sender.js";
 import { beforeSending, NotSentError } from "./refusal.js";
 
 const PROVIDERS_KEEPING_SENT_MAIL: ReadonlySet<string | null> = new Set(["google", "outlook"]);
 
+function isKeepingSentMail({
+  keepsSentMail,
+  provider,
+}: Pick<SendingFrom, "keepsSentMail" | "provider">): boolean {
+  return keepsSentMail || PROVIDERS_KEEPING_SENT_MAIL.has(provider);
+}
+
 const emailSender: MessageSender = {
   accountKind: SendingAccountKind.email,
-  complete: async ({ unipileAccountId }, { messageId, unipileMessageId }) => {
+  complete: async (account, { messageId, unipileMessageId }) => {
     if (unipileMessageId === null) {
       return null;
     }
 
-    const known = await readEmailFacts(unipileAccountId, unipileMessageId);
+    const known = await readEmailFacts(account.unipileAccountId, unipileMessageId);
+
+    if (!isKeepingSentMail(account)) {
+      await repositories.sendingAccount.markKeepsSentMail(account.id);
+    }
+
     return { ...known, messageId: messageId ?? known.messageId };
   },
   dailyLimit: { count: limits.MAX_FIRST_EMAILS_PER_DAY, name: "email" },
   find: async (account, { sendTo, subject }, search) => {
-    const { id, keepsSentMail, provider, unipileAccountId } = account;
-    const isKept = keepsSentMail || PROVIDERS_KEEPING_SENT_MAIL.has(provider);
-    const found = await findSentEmail(unipileAccountId, {
+    const found = await findSentEmail(account.unipileAccountId, {
       ...search,
       sendTo,
       subject: subject ?? "",
     });
 
-    if (found === null && !isKept) {
+    if (found === null && !isKeepingSentMail(account)) {
       throw new Error("This mailbox may keep no copies of what it sends");
-    }
-
-    if (found !== null && !isKept) {
-      await repositories.sendingAccount.markKeepsSentMail(id);
     }
 
     return found;
@@ -71,18 +77,6 @@ async function postAt(accountId: string, address: string): Promise<LinkedinPost>
   return readPost(accountId, postId);
 }
 
-async function postIdUnlessGone(accountId: string, address: string): Promise<string | null> {
-  try {
-    return (await postAt(accountId, address)).id;
-  } catch (err) {
-    if (isGoneAtProvider(err)) {
-      return null;
-    }
-
-    throw err;
-  }
-}
-
 async function openPostId(accountId: string, address: string): Promise<string> {
   const post = await beforeSending(async () => postAt(accountId, address));
 
@@ -97,8 +91,8 @@ const commentSender: MessageSender = {
   accountKind: SendingAccountKind.linkedin,
   dailyLimit: { count: limits.MAX_COMMENTS_PER_DAY, name: "reply" },
   find: async ({ unipileAccountId }, { sendTo, text }, search) => {
-    const postId = await postIdUnlessGone(unipileAccountId, sendTo);
-    return postId === null ? null : findOwnComment(unipileAccountId, postId, { ...search, text });
+    const { id: postId } = await postAt(unipileAccountId, sendTo);
+    return findOwnComment(unipileAccountId, postId, { ...search, text });
   },
   send: async ({ unipileAccountId }, { sendTo, text }) => {
     try {

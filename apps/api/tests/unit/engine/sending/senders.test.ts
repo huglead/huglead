@@ -1,3 +1,5 @@
+import type { SentFacts } from "@huglead/db";
+import { httpStatus } from "@huglead/shared/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LostMessage, SendingFrom } from "../../../../src/engine/sending/message-sender.js";
 import { senderOf } from "../../../../src/engine/sending/senders.js";
@@ -43,6 +45,24 @@ beforeEach(() => {
 });
 
 describe("senderOf", () => {
+  it("doesn't take a post that can't be found for one without the comment", async () => {
+    routeOrigin("https://api.unipile.com", async () =>
+      Response.json(
+        { object: "Error", type: "provider/resource_not_found" },
+        { status: httpStatus.NOT_FOUND },
+      ),
+    );
+    const comment = {
+      ...EMAIL,
+      channel: "reply" as const,
+      sendTo: "https://www.linkedin.com/feed/update/urn:li:activity:7461257878499151234",
+    };
+
+    await expect(
+      senderOf(comment).find(ACCOUNT, comment, { isTaken: async () => false, since: new Date() }),
+    ).rejects.toThrow("Unipile");
+  });
+
   it("neither posts nor looks for a comment at an address without a post's number", async () => {
     const answered = vi.fn(async () => Response.json({}));
     routeOrigin("https://api.unipile.com", answered);
@@ -125,6 +145,36 @@ describe("senderOf", () => {
     await expect(complete?.(ACCOUNT, { ...facts, unipileMessageId: null })).resolves.toBeNull();
   });
 
+  it.each<[string, Partial<SendingFrom>, SentFacts["unipileMessageId"], number]>([
+    ["another mailbox by an email it kept", { provider: "imap" }, "email_1", 1],
+    ["an unknown mailbox by an email it kept", { provider: null }, "email_1", 1],
+    ["nothing by an email that was sent without a copy", { provider: "imap" }, null, 0],
+    ["nothing new", { keepsSentMail: true, provider: "imap" }, "email_1", 0],
+    ["nothing new of Google", { provider: "google" }, "email_1", 0],
+  ])("learns of %s", async (_what, account, unipileMessageId, times) => {
+    routeOrigin("https://api.unipile.com", async () => Response.json({ id: "email_1" }));
+    const { complete } = senderOf(EMAIL);
+
+    await complete?.(
+      { ...ACCOUNT, ...account },
+      { messageId: null, sentFrom: null, threadId: null, unipileMessageId },
+    );
+
+    expect(markKeepsSentMail).toHaveBeenCalledTimes(times);
+  });
+
+  it("learns nothing from a mailbox that can't show what it sent", async () => {
+    routeOrigin("https://api.unipile.com", async () =>
+      Response.json({ object: "Error" }, { status: httpStatus.NOT_FOUND }),
+    );
+    const facts = { messageId: null, sentFrom: null, threadId: null, unipileMessageId: "email_1" };
+
+    await expect(
+      senderOf(EMAIL).complete?.({ ...ACCOUNT, provider: "imap" }, facts),
+    ).rejects.toThrow("Unipile");
+    expect(markKeepsSentMail).not.toHaveBeenCalled();
+  });
+
   it.each([
     { name: "in the thread of what it answers", repliesTo: "email_0" },
     { name: "without a thread when the answered email has no id", repliesTo: null },
@@ -164,7 +214,7 @@ describe("senderOf", () => {
     it.each<[string, Partial<SendingFrom>]>([
       ["Google", { provider: "google" }],
       ["Microsoft", { provider: "outlook" }],
-      ["a mailbox where an earlier one was found", { keepsSentMail: true, provider: "imap" }],
+      ["a mailbox that kept an earlier one", { keepsSentMail: true, provider: "imap" }],
     ])("never went out from %s", async (_where, account) => {
       listing();
       await expect(find(account)).resolves.toBeNull();
@@ -176,7 +226,7 @@ describe("senderOf", () => {
       expect(markKeepsSentMail).not.toHaveBeenCalled();
     });
 
-    it("tells later ones apart once such a mailbox showed one", async () => {
+    it("is no proof of anything when it is found, since the member may have sent it", async () => {
       listing({
         date: "2026-12-28T12:00:01.000Z",
         id: "email_1",
@@ -186,7 +236,7 @@ describe("senderOf", () => {
       await expect(find({ provider: "imap" })).resolves.toMatchObject({
         unipileMessageId: "email_1",
       });
-      expect(markKeepsSentMail).toHaveBeenCalledExactlyOnceWith(ACCOUNT.id);
+      expect(markKeepsSentMail).not.toHaveBeenCalled();
     });
   });
 

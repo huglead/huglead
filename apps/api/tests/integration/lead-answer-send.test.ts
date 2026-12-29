@@ -1,5 +1,6 @@
 import { errors, httpStatus, limits, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
+import type { AnswerLeadBody } from "@huglead/shared/validators";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jobDelays, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
@@ -10,6 +11,7 @@ import type { UnipileFailure } from "../helpers/fake-unipile-part.js";
 import type { FakeUnipile } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
+  answerSeen,
   leadMessageClient,
   leadState,
   seedEmailLead,
@@ -55,6 +57,11 @@ const REFUSED: UnipileFailure = {
   type: "provider/unprocessable_entity",
 };
 
+const BUSY: UnipileFailure = {
+  status: httpStatus.SERVICE_UNAVAILABLE,
+  type: "provider/service_unavailable",
+};
+
 let unipile: FakeUnipile;
 let organization: OrganizationRoster;
 let member: SessionTestUser;
@@ -91,13 +98,21 @@ async function answeredLead(change: Partial<ArrivedEmail> = {}): Promise<Lead> {
   return lead;
 }
 
-async function lastMessageId(lead: Lead, user = member): Promise<string> {
-  const { messages } = await thread(user, lead);
-  return messages.at(-1)?.id ?? "";
+async function seenIn(lead: Lead, text = TEXT, user = member): Promise<AnswerLeadBody> {
+  return answerSeen((await thread(user, lead)).messages, text);
 }
 
 async function reply(lead: Lead, text = TEXT, user = member) {
-  return answer(user, lead, { lastMessageId: await lastMessageId(lead, user), text });
+  return answer(user, lead, await seenIn(lead, text, user));
+}
+
+async function loseUntilNotFound(lead: Lead, text = TEXT): Promise<() => void> {
+  loseNextAnswer();
+  await reply(lead, text);
+  const kept = unipile.mailboxes.sent.splice(-1);
+  await lookAgain(15);
+
+  return () => void unipile.mailboxes.sent.push(...kept);
 }
 
 function loseNextAnswer(): void {
@@ -175,10 +190,10 @@ describe("answering a lead (integration)", () => {
 
   it("goes to who the last message seen asked for, not to one that came since", async () => {
     const lead = await answeredLead({ id: "email_1", reply_to: [{ email: "office@example.com" }] });
-    const seen = await lastMessageId(lead);
+    const seen = await seenIn(lead);
     await hear({ from: [{ email: "olive@orbit.example" }], id: "email_2" });
 
-    await answer(member, lead, { lastMessageId: seen, text: TEXT });
+    await answer(member, lead, seen);
     await reply(lead, "And you, Olive?");
 
     await expect(sentAnswers()).resolves.toMatchObject([
@@ -252,7 +267,7 @@ describe("answering a lead (integration)", () => {
 describe("the same answer more than once (integration)", () => {
   it("is one email, for many presses and from any tab", async () => {
     const lead = await answeredLead();
-    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    const body = await seenIn(lead);
 
     const answers = await Promise.all(
       Array.from({ length: 5 }, async () => answer(member, lead, body)),
@@ -272,9 +287,61 @@ describe("the same answer more than once (integration)", () => {
     await expect(sentAnswers()).resolves.toHaveLength(2);
   });
 
+  it.each([
+    {
+      name: "another tab found it",
+      settle: async (lead: Lead) => reply(lead),
+    },
+    {
+      name: "they answered it",
+      settle: async () => hear({ headers: [], thread_id: "thread_other" }),
+    },
+  ])("isn't sent again from a tab that doesn't show that $name", async ({ settle }) => {
+    const lead = await answeredLead();
+    const showUp = await loseUntilNotFound(lead);
+    const outdated = await seenIn(lead);
+    showUp();
+    await settle(lead);
+
+    const { messages } = await answer(member, lead, outdated);
+
+    expect(messages.filter(({ text }) => text === TEXT)).toMatchObject([{ state: "sent" }]);
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+    await reply(lead);
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+
+  it("isn't sent from a tab that misses what became of the last one", async () => {
+    const lead = await answeredLead();
+    unipile.mailboxes.refuseNextSend(REFUSED);
+    await reply(lead);
+    const outdated = await seenIn(lead);
+    await reply(lead, "Or Friday?");
+    await loseUntilNotFound(lead);
+
+    const { messages } = await answer(member, lead, outdated);
+
+    expect(messages.at(-1)).toMatchObject({ state: "not_found", text: TEXT });
+    await expect(sentAnswers()).resolves.toHaveLength(3);
+    await reply(lead);
+    await expect(sentAnswers()).resolves.toHaveLength(4);
+  });
+
+  it("is one email for two tabs that saw different last messages", async () => {
+    const lead = await answeredLead();
+    const seenBefore = await seenIn(lead);
+    await hear();
+    const seenSince = await seenIn(lead);
+
+    await answer(member, lead, seenBefore);
+    await answer(member, lead, seenSince);
+
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+  });
+
   it("isn't sent beside another one that is still under way", async () => {
     const lead = await answeredLead();
-    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    const body = await seenIn(lead);
     loseNextAnswer();
     await answer(member, lead, body);
 
@@ -292,7 +359,7 @@ describe("the same answer more than once (integration)", () => {
         await startAnew();
         const lead = await answeredLead();
         const callsOf = new Map<string, number>();
-        let body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+        let body = await seenIn(lead);
 
         for (const step of steps) {
           const before = (await sentAnswers()).length;
@@ -305,7 +372,7 @@ describe("the same answer more than once (integration)", () => {
             await check(member, lead);
           } else {
             if (step !== "repeat") {
-              body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+              body = await seenIn(lead);
             }
 
             if (step === "press, lost") {
@@ -395,6 +462,39 @@ describe("an answer nobody knows the result of (integration)", () => {
     expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(2);
   });
 
+  it("is still looked for after other words were sent", async () => {
+    const lead = await answeredLead();
+    const showUp = await loseUntilNotFound(lead);
+    await reply(lead, "Or Friday?");
+    showUp();
+
+    const { messages } = await reply(lead);
+
+    expect(messages.slice(2).map(({ state, text }) => ({ state, text }))).toEqual([
+      { state: "sent", text: TEXT },
+      { state: "sent", text: "Or Friday?" },
+    ]);
+    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(3);
+  });
+
+  it("can be checked again when that look fails, and holds the next one up until then", async () => {
+    const lead = await answeredLead();
+    const showUp = await loseUntilNotFound(lead);
+    await reply(lead, "Or Friday?");
+    unipile.failNextWith(BUSY);
+
+    const { messages } = await reply(lead);
+    expect(messages.filter(({ state }) => state === "unchecked")).toMatchObject([
+      { canCheck: true, text: TEXT },
+    ]);
+    showUp();
+    await check(member, lead);
+
+    const { messages: found } = await thread(member, lead);
+    expect(found.map(({ state }) => state)).toEqual(["sent", "received", "sent", "sent"]);
+    await expect(sentAnswers()).resolves.toHaveLength(2);
+  });
+
   it("can be checked again while the look-up fails, then sent again", async () => {
     const lead = await answeredLead();
     loseNextAnswer();
@@ -424,6 +524,7 @@ describe("an answer from a mailbox that may keep no copies (integration)", () =>
       data: { provider: "imap" },
       where: { userId: member.id },
     });
+    unipile.mailboxes.answerSendsWith(({ message_id }) => ({ id: "", message_id }));
     const lead = await answeredLead();
     loseNextAnswer();
     const { messages } = await reply(lead);
@@ -520,7 +621,7 @@ describe("who can answer (integration)", () => {
     expect(answering).toEqual([{ by: "teammate", channel: "email", name: "Roster User" }]);
 
     const path = `/organizations/${lead.organizationId}/leads/${lead.id}/conversation/answers`;
-    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    const body = await seenIn(lead);
     const response = await web(organization.owner, "POST", path, body);
     expect(response.status).toBe(httpStatus.FORBIDDEN);
     expect(ErrorResponseSchema.parse(await response.json()).message).toBe(errors.FORBIDDEN);
@@ -529,7 +630,7 @@ describe("who can answer (integration)", () => {
 
   it("is nobody once the account is gone, also after connecting another one", async () => {
     const lead = await answeredLead();
-    const seen = await lastMessageId(lead);
+    const seen = await seenIn(lead);
     await disconnect();
     vi.setSystemTime(Date.now() + time.ONE_SECOND);
 
@@ -538,10 +639,7 @@ describe("who can answer (integration)", () => {
         await accounts.connect(unipile, member, organization, "email");
       }
 
-      const { answering, messages } = await answer(member, lead, {
-        lastMessageId: seen,
-        text: TEXT,
-      });
+      const { answering, messages } = await answer(member, lead, seen);
       expect(messages).toHaveLength(2);
       expect(answering).toEqual([{ by: "nobody", channel: "email" }]);
     }
@@ -564,18 +662,19 @@ describe("who can answer (integration)", () => {
     await send(member, lead);
 
     await expect(reply(lead)).resolves.toMatchObject({ answering: [], status: httpStatus.OK });
-    await expect(
-      answer(member, lead, { lastMessageId: crypto.randomUUID(), text: TEXT }),
-    ).resolves.toMatchObject({ status: httpStatus.OK });
+    await expect(answer(member, lead, answerSeen([], TEXT))).resolves.toMatchObject({
+      status: httpStatus.OK,
+    });
     await expect(sentAnswers()).resolves.toEqual([]);
   });
 
   it.each([
-    { name: "no text", body: { lastMessageId: crypto.randomUUID(), text: " \n" } },
-    { name: "too much text", body: { lastMessageId: crypto.randomUUID(), text: "a".repeat(5001) } },
-    { name: "no message seen", body: { lastMessageId: "", text: TEXT } },
-  ])("refuses $name", async ({ body }) => {
+    { name: "no text", change: { text: " \n" } },
+    { name: "too much text", change: { text: "a".repeat(5001) } },
+    { name: "no message seen", change: { lastMessageId: "" } },
+  ])("refuses $name", async ({ change }) => {
     const lead = await seedEmailLead(organization);
+    const body = { ...answerSeen([], TEXT), ...change };
 
     await expect(answer(member, lead, body)).resolves.toMatchObject({
       status: httpStatus.BAD_REQUEST,
@@ -584,7 +683,7 @@ describe("who can answer (integration)", () => {
 
   it("knows no lead of another organization, and no conversation without the feature", async () => {
     const lead = await answeredLead();
-    const body = { lastMessageId: await lastMessageId(lead), text: TEXT };
+    const body = await seenIn(lead);
     const other = await seedPaidOrganization();
     const theirs = { id: lead.id, organizationId: other.organizationId };
 

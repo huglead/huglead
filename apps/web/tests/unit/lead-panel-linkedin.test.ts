@@ -284,7 +284,7 @@ describe("a conversation on LinkedIn, from the lead", () => {
 
     await press("Send reply");
     expect(presses).toEqual([
-      ["/conversation/answers", { lastMessageId: THEIRS.id, text: "Here it is" }],
+      ["/conversation/answers", { lastMessageId: THEIRS.id, sentBefore: 0, text: "Here it is" }],
     ]);
   });
 

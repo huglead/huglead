@@ -11,6 +11,7 @@ const CommentBodySchema = z.strictObject({ text: z.string().min(1) });
 const CommentsQuerySchema = z.strictObject({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(MAX_COMMENTS_PER_PAGE).optional(),
+  offset: z.string().optional(),
   sort_by: z.enum(["MOST_RECENT", "MOST_RELEVANT"]).default("MOST_RELEVANT"),
 });
 

@@ -224,7 +224,7 @@ describe("answering from the panel", () => {
     resolve(await sendIt());
     await wait(ANSWERED_MS);
 
-    expect(presses).toEqual([{ lastMessageId: THEIRS.id, text: "Sure, Thursday?" }]);
+    expect(presses).toEqual([{ lastMessageId: THEIRS.id, sentBefore: 0, text: "Sure, Thursday?" }]);
     expect(shownText()).toMatch(/Tell me more.*You replied .*Sure, Thursday\?/u);
     expect(box()).toMatchObject({ readOnly: false, value: "" });
     expect(document.activeElement?.tagName).toBe("SECTION");

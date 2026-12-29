@@ -90,6 +90,23 @@ export function seenEmail(
   return { address: ADDRESS, after, subject: SUBJECT, text: TEXT, ...change };
 }
 
+export function answerSeen(
+  messages: readonly LeadConversationMessageDto[],
+  text: string,
+): AnswerLeadBody {
+  const last = messages.at(-1);
+  const alreadySent = messages.filter(
+    (message) =>
+      message.channel === last?.channel &&
+      message.direction === "outgoing" &&
+      message.kind === "answer" &&
+      (message.state === "sent" || message.state === "bounced") &&
+      message.text === text.trim(),
+  );
+
+  return { lastMessageId: last?.id ?? crypto.randomUUID(), sentBefore: alreadySent.length, text };
+}
+
 export async function storedMessage(
   leadId: string,
   channel: MessageChannel = MessageChannel.email,

@@ -9,6 +9,7 @@ import {
 } from "../../../../src/engine/vendors/unipile-email.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
+import { pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
 const EMAIL = { repliesTo: null, sendTo: "tobin@example.com", subject: "Hello", text: "Hi" };
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
@@ -33,18 +34,12 @@ function answer(respond: (url: URL) => unknown): void {
   });
 }
 
-function listing(...pages: ReadonlyArray<readonly object[]>): void {
-  answer(({ pathname, searchParams }) => {
-    if (pathname.endsWith("/folders")) {
-      return { data: [{ id: "sent/1", role: "SENT" }] };
-    }
-
-    const page = Number(searchParams.get("cursor") ?? "0");
-    return {
-      data: pages[page] ?? [],
-      next_cursor: page + 1 < pages.length ? String(page + 1) : null,
-    };
-  });
+function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
+  answer(({ pathname, searchParams }) =>
+    pathname.endsWith("/folders")
+      ? { data: [{ id: "sent/1", role: "SENT" }] }
+      : pageAt(searchParams, pages, pagedBy),
+  );
 }
 
 beforeEach(() => {
@@ -125,7 +120,7 @@ describe("isFolderOfOwnMail", () => {
 
 describe("findSentEmail", () => {
   it("goes past an email that belongs to another message", async () => {
-    listing([LISTED, { ...LISTED, id: "email_2" }]);
+    listing([[LISTED, { ...LISTED, id: "email_2" }]]);
 
     await expect(
       findSentEmail("acc_1", {
@@ -136,7 +131,7 @@ describe("findSentEmail", () => {
   });
 
   it("reads on until the last page", async () => {
-    listing([{ ...LISTED, subject: "Lunch?" }], [], [LISTED]);
+    listing([[{ ...LISTED, subject: "Lunch?" }], [], [LISTED]]);
 
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toMatchObject({
       unipileMessageId: "email_1",
@@ -144,14 +139,31 @@ describe("findSentEmail", () => {
     expect(requests).toHaveLength(4);
   });
 
+  it("reads on after a short page when the mailbox knows no cursors", async () => {
+    listing([[TO_ANOTHER, TO_ANOTHER], [LISTED]], "offset");
+
+    await expect(findSentEmail("acc_1", SEARCH)).resolves.toMatchObject({
+      unipileMessageId: "email_1",
+    });
+    expect(requests.slice(1).map(({ url }) => new URL(url).searchParams.get("offset"))).toEqual([
+      null,
+      "2",
+    ]);
+  });
+
   it("finds nothing only when every page was read", async () => {
-    listing([TO_ANOTHER], [{ ...LISTED, date: SINCE.toISOString() }]);
+    const pages = [[TO_ANOTHER], [{ ...LISTED, date: SINCE.toISOString() }]];
+    listing(pages);
+    await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
+    listing(pages, "offset");
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
 
-    listing(...Array.from({ length: 10 }, () => []));
+    listing(Array.from({ length: 10 }, () => []));
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
-
-    listing(Array.from({ length: PER_PAGE }, () => TO_ANOTHER));
+    listing(
+      Array.from({ length: 10 }, () => [TO_ANOTHER]),
+      "offset",
+    );
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
   });
 
@@ -162,7 +174,7 @@ describe("findSentEmail", () => {
     { name: "without its subject", email: { ...LISTED, subject: null } },
     { name: "with a changed subject", email: { ...LISTED, subject: "[Acme] Hello" } },
   ])("doesn't say it isn't there when an email comes $name", async ({ email }) => {
-    listing([email]);
+    listing([[email]]);
 
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("Unipile");
   });
@@ -172,15 +184,18 @@ describe("findSentEmail", () => {
       fc.asyncProperty(
         fc.nat({ max: 300 }),
         fc.oneof(fc.constant("Hello"), fc.constant(null), fc.string()),
-        async (newer, subject) => {
+        fc.integer({ max: PER_PAGE, min: 1 }),
+        fc.constantFrom<PagedBy[]>("cursor", "offset"),
+        async (newer, subject, perPage, pagedBy) => {
           const emails = [
             ...Array.from({ length: newer }, () => TO_ANOTHER),
             { ...LISTED, subject },
           ];
           listing(
-            ...Array.from({ length: Math.ceil(emails.length / PER_PAGE) }, (_, page) =>
-              emails.slice(page * PER_PAGE, (page + 1) * PER_PAGE),
+            Array.from({ length: Math.ceil(emails.length / perPage) }, (_, page) =>
+              emails.slice(page * perPage, (page + 1) * perPage),
             ),
+            pagedBy,
           );
 
           const [outcome] = await Promise.allSettled([findSentEmail("acc_1", SEARCH)]);

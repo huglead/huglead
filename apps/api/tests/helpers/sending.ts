@@ -16,7 +16,7 @@ import { installFetchRoutes, routeOrigin } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
 import type { RequestTarget, sessionClient, SessionTestUser } from "./session-client.js";
 
-const UNIPILE_ORIGIN = "https://api.unipile.com";
+export const UNIPILE_ORIGIN = "https://api.unipile.com";
 const UNIPILE_KEY = "unipile-key";
 export const UNIPILE_SECRET = "unipile-webhook-secret";
 
