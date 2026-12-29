@@ -16,6 +16,7 @@ import {
   reserveCost,
 } from "../../src/engine/preview/unpaid-run.js";
 import { profileConstants } from "../../src/engine/profile/constants.js";
+import { adapter as linkedInAdapter } from "../../src/engine/sources/linkedin.js";
 import { redditSource } from "../../src/engine/sources/reddit.js";
 import { collectUsage, usageRecorder } from "../../src/engine/usage.js";
 import { runActor } from "../../src/engine/vendors/apify.js";
@@ -24,6 +25,7 @@ import { completeStructured } from "../../src/engine/vendors/openrouter.js";
 import { searchTweets } from "../../src/engine/vendors/socialdata.js";
 import { tregClient } from "../../src/engine/vendors/treg.js";
 import { storedProduct } from "../helpers/campaign-product.js";
+import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { newSignal, resetEngine } from "../helpers/engine-source.js";
@@ -458,6 +460,44 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     expect(requests).toHaveLength(1);
     expect(mockReportError).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { asked: 2, outcome: "empty", room: 9000 },
+    { asked: 1, outcome: "refused", room: 8999 },
+  ])(
+    "asks an empty LinkedIn search $asked times with $room micros left",
+    async ({ asked, outcome, room }) => {
+      const run = await openPreview();
+      const spent = { costMicros: runCapMicros - room, operation: "preview:posts", units: 1 };
+      await repositories.providerUsage.create({
+        ...spent,
+        provider: "treg",
+        productId: run.productId,
+        createdAt: new Date(Date.now() - time.ONE_MINUTE),
+      });
+      answerAll(() =>
+        Response.json({ elements: [] }, { headers: { "X-Treg-Cost-Micro": "4000" } }),
+      );
+      const query = signalQuery({ spec: { type: "phrase", phrase: "late payers" } });
+
+      const lines = await captureConsoleLines(async () => {
+        await expect(
+          inUnpaidRun(run, async () => linkedInAdapter.poll(query, new Date())),
+        ).resolves.toMatchObject({ signals: [] });
+      });
+
+      expect(requests).toHaveLength(asked);
+      expect(loggedLines(lines, "linkedin_search_asked_again")).toMatchObject([{ outcome }]);
+      await expect(costRows(run.productId)).resolves.toEqual([
+        spent,
+        ...requests.map(() => ({
+          costMicros: 4000,
+          operation: "preview:harvestapi.linkedin.post.search",
+          units: 1,
+        })),
+      ]);
+    },
+  );
 
   it("never passes fifty cents, however many calls run at once", async () => {
     const run = await openPreview();
