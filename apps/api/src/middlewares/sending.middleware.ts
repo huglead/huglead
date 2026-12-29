@@ -4,7 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { isUnipileSetUp } from "../engine/vendors/unipile.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
-import { type FlagUser, isFeatureOn } from "../lib/feature-flags.js";
+import { isFeatureOn } from "../lib/feature-flags.js";
 import type { LeadViewer } from "../services/lead-message.service.js";
 import {
   type OrganizationMembershipWithAccess,
@@ -12,8 +12,8 @@ import {
   requirePaidOrganizationActionOf,
 } from "./organization.middleware.js";
 
-async function requireSendingOn(user: FlagUser): Promise<void> {
-  if (!(await isFeatureOn("send-from-huglead", user))) {
+async function requireSendingOn(userId: string): Promise<void> {
+  if (!(await isFeatureOn("send-from-huglead", userId))) {
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
   }
 
@@ -26,10 +26,10 @@ async function requireSendingOn(user: FlagUser): Promise<void> {
 
 export async function requireSendingOf(
   organizationId: string,
-  user: FlagUser,
+  userId: string,
 ): Promise<OrganizationMembershipWithAccess> {
-  const resolved = await requirePaidOrganizationActionOf("decideLeads", organizationId, user.id);
-  await requireSendingOn(user);
+  const resolved = await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  await requireSendingOn(userId);
 
   return resolved;
 }
@@ -38,13 +38,13 @@ export async function requireLeadViewer(
   c: Context<AppEnv>,
   { leadId, organizationId }: Omit<LeadViewer, "userId">,
 ): Promise<LeadViewer> {
-  const user = requireUser(c);
-  await requireSendingOf(organizationId, user);
+  const { id: userId } = requireUser(c);
+  await requireSendingOf(organizationId, userId);
 
-  return { leadId, organizationId, userId: user.id };
+  return { leadId, organizationId, userId };
 }
 
-export async function requireDisconnectOf(organizationId: string, user: FlagUser): Promise<void> {
-  await requireOrganizationMembershipForShellOf(organizationId, user.id);
-  await requireSendingOn(user);
+export async function requireDisconnectOf(organizationId: string, userId: string): Promise<void> {
+  await requireOrganizationMembershipForShellOf(organizationId, userId);
+  await requireSendingOn(userId);
 }

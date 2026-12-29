@@ -374,6 +374,27 @@ describe("an answer nobody knows the result of (integration)", () => {
     await expect(sentAnswers()).resolves.toHaveLength(1);
   });
 
+  it.each([
+    { refusedState: "not_found", states: [], text: TEXT },
+    { refusedState: "failed", states: ["failed"], text: "Or Friday?" },
+  ])("is still looked for after $text was refused", async ({ refusedState, states, text }) => {
+    const lead = await answeredLead();
+    loseNextAnswer();
+    await reply(lead);
+    const kept = unipile.mailboxes.sent.splice(1);
+    await lookAgain(15);
+    unipile.mailboxes.refuseNextSend(REFUSED);
+    const { messages: refused } = await reply(lead, text);
+    expect(refused.at(-1)).toMatchObject({ failure: "refused", state: refusedState });
+    unipile.mailboxes.sent.push(...kept);
+
+    const { messages } = await reply(lead, text);
+
+    expect(messages.map(({ state }) => state)).toEqual(["sent", "received", "sent", ...states]);
+    expect(messages[2]).toMatchObject({ text: TEXT });
+    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(2);
+  });
+
   it("can be checked again while the look-up fails, then sent again", async () => {
     const lead = await answeredLead();
     loseNextAnswer();

@@ -40,6 +40,7 @@ export interface FirstPress extends Press {
 export interface AnswerPress extends Press {
   occurredAt: Date;
   repliesTo: ProviderIds;
+  unsureSince: Date | null;
 }
 
 interface Refusal {
@@ -185,6 +186,7 @@ export async function pressAnswer({
   message,
   occurredAt,
   repliesTo,
+  unsureSince,
   userId,
 }: AnswerPress): Promise<void> {
   const isClaimed = await repositories.leadMessage.claimAnswer({
@@ -192,6 +194,7 @@ export async function pressAnswer({
     occurredAt,
     sendingAccountId: account.id,
     threadId: message.channel === MessageChannel.direct ? repliesTo.threadId : null,
+    unsureSince,
     userId,
   });
 

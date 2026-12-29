@@ -31,6 +31,8 @@ export interface FakeComment {
 export class FakePosts {
   public readonly comments: FakeComment[] = [];
 
+  public hidesComments = false;
+
   private readonly afterComment: Array<() => Promise<Response>> = [];
 
   private readonly options: FakePartOptions;
@@ -187,7 +189,7 @@ export class FakePosts {
       });
     }
 
-    if (post === undefined) {
+    if (post === undefined || this.hidesComments) {
       return this.refuseUnknownPost(c);
     }
 

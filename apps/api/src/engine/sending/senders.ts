@@ -71,6 +71,18 @@ async function postAt(accountId: string, address: string): Promise<LinkedinPost>
   return readPost(accountId, postId);
 }
 
+async function postIdUnlessGone(accountId: string, address: string): Promise<string | null> {
+  try {
+    return (await postAt(accountId, address)).id;
+  } catch (err) {
+    if (isGoneAtProvider(err)) {
+      return null;
+    }
+
+    throw err;
+  }
+}
+
 async function openPostId(accountId: string, address: string): Promise<string> {
   const post = await beforeSending(async () => postAt(accountId, address));
 
@@ -85,16 +97,8 @@ const commentSender: MessageSender = {
   accountKind: SendingAccountKind.linkedin,
   dailyLimit: { count: limits.MAX_COMMENTS_PER_DAY, name: "reply" },
   find: async ({ unipileAccountId }, { sendTo, text }, search) => {
-    try {
-      const { id } = await postAt(unipileAccountId, sendTo);
-      return await findOwnComment(unipileAccountId, id, { ...search, text });
-    } catch (err) {
-      if (isGoneAtProvider(err)) {
-        return null;
-      }
-
-      throw err;
-    }
+    const postId = await postIdUnlessGone(unipileAccountId, sendTo);
+    return postId === null ? null : findOwnComment(unipileAccountId, postId, { ...search, text });
   },
   send: async ({ unipileAccountId }, { sendTo, text }) => {
     try {

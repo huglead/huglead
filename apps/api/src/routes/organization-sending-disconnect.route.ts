@@ -37,9 +37,9 @@ export const organizationSendingDisconnectHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { connectionId, organizationId } = c.req.valid("param");
-  const user = requireUser(c);
-  await requireDisconnectOf(organizationId, user);
-  await sendingService.disconnect({ connectionId, organizationId, userId: user.id });
+  const { id: userId } = requireUser(c);
+  await requireDisconnectOf(organizationId, userId);
+  await sendingService.disconnect({ connectionId, organizationId, userId });
 
   return c.json(toSuccessResponseDto(), httpStatus.OK);
 };

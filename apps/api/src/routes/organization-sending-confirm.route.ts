@@ -53,12 +53,12 @@ export const organizationSendingConfirmHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
-  const user = requireUser(c);
-  await requireSendingOf(organizationId, user);
+  const { id: userId } = requireUser(c);
+  await requireSendingOf(organizationId, userId);
   await sendingService.confirmConnection({
     ...c.req.valid("json"),
     organizationId,
-    userId: user.id,
+    userId,
   });
 
   return c.json(toSuccessResponseDto(), httpStatus.OK);

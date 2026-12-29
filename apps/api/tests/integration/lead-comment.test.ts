@@ -625,6 +625,17 @@ describe("a comment whose result is unknown (integration)", () => {
     await expect(leadState(lead.id)).resolves.toEqual(SENT);
   });
 
+  it("isn't posted again when only the list of comments is gone, not the post", async () => {
+    await connect();
+    const lead = await pressWithoutAnswer();
+    unipile.posts.hidesComments = true;
+    await lookLater(lead, 15);
+
+    const { message } = await press(lead, seen(await pressedId(lead)));
+    expect(message).toMatchObject({ canCheck: true, state: "unchecked" });
+    expect(commentCalls()).toHaveLength(1);
+  });
+
   it("can't be under a post that is gone since, which the next press says", async () => {
     await connect();
     const lead = await pressWithoutAnswer();

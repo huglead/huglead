@@ -5,7 +5,7 @@ import { type SendingDto, SendingResponseSchema } from "@huglead/shared/dtos";
 import { isUnipileSetUp } from "../engine/vendors/unipile.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
-import { type FlagUser, isFeatureOn } from "../lib/feature-flags.js";
+import { isFeatureOn } from "../lib/feature-flags.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requireOrganizationMembershipForShellOf } from "../middlewares/organization.middleware.js";
 import { sendingService } from "../services/index.js";
@@ -33,8 +33,8 @@ export const organizationSendingGetRoute = createRoute({
   },
 });
 
-async function sendingOf(organizationId: string, user: FlagUser): Promise<SendingDto> {
-  if (!(await isFeatureOn("send-from-huglead", user))) {
+async function sendingOf(organizationId: string, userId: string): Promise<SendingDto> {
+  if (!(await isFeatureOn("send-from-huglead", userId))) {
     return { status: "off" };
   }
 
@@ -42,7 +42,7 @@ async function sendingOf(organizationId: string, user: FlagUser): Promise<Sendin
     return { status: "unavailable" };
   }
 
-  const member = { organizationId, userId: user.id };
+  const member = { organizationId, userId };
   const [accounts, accepted] = await Promise.all([
     sendingService.listAccounts(member),
     sendingService.listAccepted(member),
@@ -56,8 +56,8 @@ export const organizationSendingGetHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
-  const user = requireUser(c);
-  await requireOrganizationMembershipForShellOf(organizationId, user.id);
+  const { id: userId } = requireUser(c);
+  await requireOrganizationMembershipForShellOf(organizationId, userId);
 
-  return c.json({ success: true, data: await sendingOf(organizationId, user) }, httpStatus.OK);
+  return c.json({ success: true, data: await sendingOf(organizationId, userId) }, httpStatus.OK);
 };

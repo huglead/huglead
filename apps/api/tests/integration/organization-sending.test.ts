@@ -106,15 +106,15 @@ afterAll(async () => {
 });
 
 describe("the flag of sending from Huglead (integration)", () => {
-  it("is on for the one user it is on for, and off for the owner next to them", async () => {
+  it("is on for one user and off for the owner next to them, and PostHog gets ids alone", async () => {
     const { member, owner } = organization;
     flagsFor(member.id);
 
     await expect(ask(member)).resolves.toEqual(ON);
     await expect(ask(owner)).resolves.toEqual(OFF);
     expect(asked).toEqual([
-      { api_key: POSTHOG_KEY, distinct_id: member.id, person_properties: { email: member.email } },
-      { api_key: POSTHOG_KEY, distinct_id: owner.id, person_properties: { email: owner.email } },
+      { api_key: POSTHOG_KEY, distinct_id: member.id },
+      { api_key: POSTHOG_KEY, distinct_id: owner.id },
     ]);
   });
 

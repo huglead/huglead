@@ -223,6 +223,10 @@ async function mayPressAgain(previous: LeadMessage | null, userId: string): Prom
   );
 }
 
+function unsureSinceOf(before: LeadMessage | null, { sendTo, text }: OutgoingMessage): Date | null {
+  return before?.sendTo === sendTo && before.text === text ? before.unsureSince : null;
+}
+
 function answerOf(
   answered: LeadMessage,
   conversation: readonly LeadMessage[],
@@ -382,17 +386,23 @@ export class LeadMessageService {
     }
 
     const account = await runningAccountOf(viewer, answered);
+    const before =
+      conversation.findLast(
+        (message) => isOurAnswer(message) && message.state !== LeadMessageState.failed,
+      ) ?? null;
 
     if (
       account !== null &&
       account.id === answered.sendingAccountId &&
-      (await mayPressAgain(conversation.findLast(isOurAnswer) ?? null, userId))
+      (await mayPressAgain(before, userId))
     ) {
+      const message = answerOf(answered, conversation, body);
       await pressAnswer({
         account,
-        message: answerOf(answered, conversation, body),
+        message,
         occurredAt: momentAfter(messages, new Date()),
         repliesTo: answered,
+        unsureSince: unsureSinceOf(before, message),
         userId,
       });
     }

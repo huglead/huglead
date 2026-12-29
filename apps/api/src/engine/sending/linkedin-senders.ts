@@ -135,7 +135,13 @@ async function knownFacts(
   }
 
   const search = searchFor({ id, sendingAccountId }, pressedAt);
-  const found = await findOwnMessage(unipileAccountId, sent.chatId, { ...search, text });
+  let found: SentFacts | null;
+
+  try {
+    found = await findOwnMessage(unipileAccountId, sent.chatId, { ...search, text });
+  } catch (err) {
+    throw new Error("LinkedIn took a message that can't be read back", { cause: err });
+  }
 
   if (found === null) {
     throw new Error("LinkedIn shows no message where one was sent");

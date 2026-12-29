@@ -47,6 +47,7 @@ interface ClaimedMessage extends OutgoingMessage {
 
 export interface NewAnswer extends ClaimedMessage {
   threadId: string | null;
+  unsureSince: Date | null;
 }
 
 export interface NewPress extends ClaimedMessage {
@@ -307,16 +308,17 @@ export class LeadMessageRepository {
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { channel, id, leadId, occurredAt, organizationId, pressId, sendTo } = answer;
-    const { sendingAccountId, subject, text, threadId } = answer;
+    const { sendingAccountId, subject, text, threadId, unsureSince } = answer;
     const claimed = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead_message" (
         "id", "organizationId", "leadId", "sendingAccountId", "direction", "kind", "channel",
-        "state", "text", "subject", "sendTo", "pressId", "threadId", "occurredAt", "updatedAt"
+        "state", "text", "subject", "sendTo", "pressId", "threadId", "unsureSince", "occurredAt",
+        "updatedAt"
       )
       SELECT
         ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, 'outgoing', 'answer',
         ${channel}, ${sending}, ${text}, ${subject}, ${sendTo}, ${pressId}, ${threadId},
-        ${occurredAt}, ${occurredAt}
+        ${unsureSince}, ${occurredAt}, ${occurredAt}
       WHERE ${mayUseAccount(answer)}
         AND EXISTS (
           SELECT 1 FROM "lead" l

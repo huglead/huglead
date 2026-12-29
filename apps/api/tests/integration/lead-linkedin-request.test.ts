@@ -49,7 +49,7 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { prisma } = await import("@huglead/db");
+const { prisma, repositories } = await import("@huglead/db");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
@@ -551,6 +551,23 @@ describe("a request whose result is unknown (integration)", () => {
     await expect(leadState(to.lead.id)).resolves.toEqual(UNTOUCHED);
   });
 
+  it("isn't sent twice when saving what LinkedIn took fails", async () => {
+    const to = await seed();
+    const { leadConnection } = repositories;
+    const save = leadConnection.saveFound.bind(leadConnection);
+    vi.spyOn(leadConnection, "saveFound")
+      .mockImplementationOnce(save)
+      .mockRejectedValueOnce(new Error("Stopped"));
+
+    const { request } = await press(to);
+    expect(request).toMatchObject({ canCheck: true, failure: null, state: "unconfirmed" });
+    await press(to, request?.pressId);
+    await lookLater(to, 1);
+
+    await expect(requestOf(to)).resolves.toMatchObject({ state: "sent" });
+    expect(requestCalls()).toHaveLength(1);
+  });
+
   it("is found when it was accepted at once", async () => {
     const to = await pressWithoutAnswer();
     unipile.linkedin.relate(accountId, to.person, { distance: "FIRST_DEGREE", request: null });
@@ -636,8 +653,7 @@ describe("a request whose result is unknown (integration)", () => {
 
   it("asks nobody when a newer press took over", async () => {
     const to = await seed();
-    const { leadMessage } = (await import("@huglead/db")).repositories;
-    vi.spyOn(leadMessage, "savePerson").mockResolvedValueOnce(false);
+    vi.spyOn(repositories.leadMessage, "savePerson").mockResolvedValueOnce(false);
 
     await expect(press(to)).resolves.toMatchObject({ request: { failure: "unavailable" } });
     expect(requestCalls()).toEqual([]);

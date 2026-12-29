@@ -50,13 +50,13 @@ export const organizationSendingConnectHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   const { kind } = c.req.valid("json");
-  const user = requireUser(c);
-  const { organization } = await requireSendingOf(organizationId, user);
+  const { id: userId } = requireUser(c);
+  const { organization } = await requireSendingOf(organizationId, userId);
   const link = await sendingService.startConnection({
     kind,
     organizationId,
     organizationSlug: organization.slug,
-    userId: user.id,
+    userId,
   });
 
   return c.json({ success: true, data: { link } }, httpStatus.OK);

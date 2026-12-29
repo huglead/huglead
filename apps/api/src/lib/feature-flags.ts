@@ -14,11 +14,6 @@ const OFF = "off";
 
 export type FeatureFlag = "send-from-huglead";
 
-export interface FlagUser {
-  email: string;
-  id: string;
-}
-
 const FlagsAnswerSchema = z.object({
   errorsWhileComputingFlags: z.boolean().default(false),
   flags: z.record(z.string(), z.unknown()),
@@ -26,15 +21,11 @@ const FlagsAnswerSchema = z.object({
 
 const FlagSchema = z.object({ enabled: z.boolean() });
 
-async function askPosthog(key: string, flag: FeatureFlag, user: FlagUser): Promise<boolean> {
+async function askPosthog(key: string, flag: FeatureFlag, userId: string): Promise<boolean> {
   const response = await fetch(FLAGS_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      api_key: key,
-      distinct_id: user.id,
-      person_properties: { email: user.email },
-    }),
+    body: JSON.stringify({ api_key: key, distinct_id: userId }),
     signal: timeoutSignal(FLAGS_TIMEOUT_MS),
   });
 
@@ -56,7 +47,7 @@ async function askPosthog(key: string, flag: FeatureFlag, user: FlagUser): Promi
   return false;
 }
 
-export async function isFeatureOn(flag: FeatureFlag, user: FlagUser): Promise<boolean> {
+export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<boolean> {
   if (env.FEATURE_FLAGS_ON.includes(flag)) {
     return true;
   }
@@ -65,7 +56,7 @@ export async function isFeatureOn(flag: FeatureFlag, user: FlagUser): Promise<bo
     return false;
   }
 
-  const claimKey = `feature:${flag}:${user.id}`;
+  const claimKey = `feature:${flag}:${userId}`;
 
   try {
     const kept = await readClaim(claimKey);
@@ -74,7 +65,7 @@ export async function isFeatureOn(flag: FeatureFlag, user: FlagUser): Promise<bo
       return kept === ON;
     }
 
-    const isOn = await askPosthog(env.POSTHOG_KEY, flag, user);
+    const isOn = await askPosthog(env.POSTHOG_KEY, flag, userId);
     runInBackground(replaceClaim(claimKey, KEPT_MS, isOn ? ON : OFF), {
       phase: "feature_flag_keep",
     });

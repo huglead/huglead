@@ -501,6 +501,7 @@ describe("claiming an answer", () => {
     kind: "answer" as const,
     pressId: "press_answer",
     threadId: "chat_1",
+    unsureSince: null,
   };
 
   it("gives it to one of many presses with the same id", async () => {

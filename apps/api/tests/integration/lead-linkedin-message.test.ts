@@ -64,6 +64,11 @@ const BUSY: UnipileFailure = {
   status: httpStatus.SERVICE_UNAVAILABLE,
   type: "provider/service_unavailable",
 };
+const UNREADABLE: UnipileFailure[] = [
+  { status: httpStatus.TOO_MANY_REQUESTS, type: "api/too_many_requests" },
+  { status: httpStatus.NOT_FOUND, type: "provider/resource_not_found" },
+  { status: httpStatus.UNAUTHORIZED, type: "provider/invalid_authorization" },
+];
 
 let unipile: FakeUnipile;
 let organization: OrganizationRoster;
@@ -138,6 +143,15 @@ function firstSends(): Request[] {
 
 function lose(): void {
   unipile.linkedin.loseNextAnswer(async () => Promise.reject(new TypeError("fetch failed")));
+}
+
+function takeWithoutId({ person }: LinkedinLead, readBack: UnipileFailure): void {
+  const { id: chat_id } = unipile.linkedin.openChat(accountId, person);
+  unipile.linkedin.loseNextAnswer(async () => {
+    unipile.failNextWith(readBack);
+    const object = callsTo(unipile, ANSWER_SENDS).length > 0 ? "MessageSent" : "ChatStarted";
+    return Response.json({ object, chat_id, message_id: null });
+  });
 }
 
 async function startAnew(): Promise<void> {
@@ -373,6 +387,21 @@ describe("a LinkedIn message whose result is unknown (integration)", () => {
     await expect(press(to)).resolves.toMatchObject({ first: { state: "unconfirmed" } });
     expect(firstSends()).toHaveLength(1);
   });
+
+  it.each(UNREADABLE)(
+    "isn't sent twice when LinkedIn took it without an id and its chat answers $status $type",
+    async (readBack) => {
+      const to = await seedConnected();
+      takeWithoutId(to, readBack);
+      const { first } = await press(to);
+      expect(first).toMatchObject({ canCheck: true, failure: null, state: "unconfirmed" });
+      await press(to, first?.pressId);
+      await lookAgain(1);
+
+      await expect(lastMessage(to)).resolves.toMatchObject({ kind: "first", state: "sent" });
+      expect(firstSends()).toHaveLength(1);
+    },
+  );
 });
 
 describe("what a lead writes on LinkedIn (integration)", () => {
@@ -459,6 +488,26 @@ describe("what a lead writes on LinkedIn (integration)", () => {
     await expect(lastMessage(to)).resolves.toMatchObject({ state: "sent", text: "One moment" });
     expect(callsTo(unipile, ANSWER_SENDS)).toHaveLength(1);
   });
+
+  it.each(UNREADABLE)(
+    "isn't answered twice when LinkedIn took it without an id and the chat answers $status $type",
+    async (readBack) => {
+      const to = await writtenTo();
+      await hear(to);
+      const answer = async () => {
+        const { id: lastMessageId } = await lastMessage(to);
+        return client.answer(member, to.lead, { lastMessageId, text: "One moment" });
+      };
+      takeWithoutId(to, readBack);
+      const { messages } = await answer();
+      expect(messages.at(-1)).toMatchObject({ failure: null, state: "unconfirmed" });
+      await answer();
+      await lookAgain(1);
+
+      await expect(lastMessage(to)).resolves.toMatchObject({ kind: "answer", state: "sent" });
+      expect(callsTo(unipile, ANSWER_SENDS)).toHaveLength(1);
+    },
+  );
 
   it("isn't answered when their chat is unknown", async () => {
     const to = await writtenTo();
