@@ -76,7 +76,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
   }, [isBar]);
 
   return (
-    <header className="@container pointer-events-none fixed inset-x-0 top-0 z-40 to-auth-header noscript:absolute">
+    <header className="@container pointer-events-none fixed inset-x-0 top-0 z-40 noscript:absolute">
       <nav
         aria-label="Primary"
         className={cn(

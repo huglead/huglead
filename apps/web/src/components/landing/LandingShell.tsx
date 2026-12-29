@@ -18,7 +18,7 @@ export function LandingShell({ children, starCount }: Readonly<LandingShellProps
     <div
       className={cn(
         geistLight.variable,
-        "flex min-h-dvh flex-col bg-landing-mist to-auth-fog tracking-normal",
+        "flex min-h-dvh flex-col to-auth-page bg-landing-mist tracking-normal",
       )}
     >
       <meta content="light dark" name="color-scheme" />
@@ -26,11 +26,7 @@ export function LandingShell({ children, starCount }: Readonly<LandingShellProps
       <SkipToContent />
       <LandingHeader stars={<LandingStarButton starCount={starCount} />} />
 
-      <main
-        className="flex w-full flex-1 flex-col outline-none to-auth-page"
-        id={SITE_MAIN_ID}
-        tabIndex={-1}
-      >
+      <main className="flex w-full flex-1 flex-col outline-none" id={SITE_MAIN_ID} tabIndex={-1}>
         {children}
       </main>
 

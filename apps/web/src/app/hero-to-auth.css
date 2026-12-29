@@ -12,6 +12,7 @@
 
 @utility to-auth-page {
   :root:active-view-transition-type(to-auth) & {
+    background-color: transparent;
     view-transition-name: page;
   }
 }
@@ -19,18 +20,6 @@
 @utility to-auth-bare {
   :root:active-view-transition-type(to-auth) & {
     background-color: transparent;
-  }
-}
-
-@utility to-auth-fog {
-  :root:active-view-transition-type(to-auth) & {
-    background-color: var(--color-landing-fog);
-  }
-}
-
-@utility to-auth-header {
-  :root:active-view-transition-type(to-auth) & {
-    view-transition-name: header;
   }
 }
 
@@ -53,6 +42,10 @@
 }
 
 :root:active-view-transition-type(to-auth) {
+  & body {
+    background: var(--color-landing-fog);
+  }
+
   &::view-transition-group(day) {
     z-index: 1;
   }
@@ -65,22 +58,18 @@
     z-index: 3;
   }
 
-  &::view-transition-group(header) {
+  &::view-transition-group(card) {
     z-index: 4;
   }
 
-  &::view-transition-group(card) {
-    z-index: 5;
-  }
-
   &::view-transition-group(logo) {
-    z-index: 6;
+    z-index: 5;
     animation-duration: 600ms;
     animation-timing-function: var(--ease-travel);
   }
 
   &::view-transition-group(consent) {
-    z-index: 7;
+    z-index: 6;
   }
 
   &::view-transition-old(*),
@@ -114,10 +103,6 @@
   }
 
   &::view-transition-old(page) {
-    animation: to-auth-out 180ms var(--ease-quick) both;
-  }
-
-  &::view-transition-old(header) {
     animation: to-auth-out 180ms var(--ease-quick) both;
   }
 

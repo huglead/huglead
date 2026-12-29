@@ -13,6 +13,7 @@ vi.mock("../../src/components/living-range/scene-keeper", () => ({
 }));
 
 const warm = vi.mocked(sceneKeeper.warm);
+const loadFont = vi.fn(() => Promise.resolve([]));
 
 function pointAt(href: string, type: string): void {
   const link = document.createElement("a");
@@ -26,10 +27,13 @@ function pointAt(href: string, type: string): void {
 
 beforeEach(() => {
   warm.mockClear();
+  loadFont.mockClear();
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load: loadFont } });
 });
 
 afterEach(() => {
   unmountAll();
+  Reflect.deleteProperty(document, "fonts");
   vi.unstubAllGlobals();
 });
 
@@ -38,15 +42,19 @@ describe("LandingAuthWarmup", () => {
     [routes.signup, "pointerover"],
     [routes.login, "pointerdown"],
     [routes.signup, "focusin"],
-  ])("warms the scene up once for a visitor headed to %s (%s)", async (href, type) => {
-    mount(createElement(LandingAuthWarmup));
-    pointAt(routes.changelog, type);
-    pointAt(href, type);
-    pointAt(href, type);
-    await vi.waitFor(() => expect(warm).toHaveBeenCalled());
+  ])(
+    "warms the scene and the heading font up once for a visitor headed to %s (%s)",
+    async (href, type) => {
+      mount(createElement(LandingAuthWarmup));
+      pointAt(routes.changelog, type);
+      pointAt(href, type);
+      pointAt(href, type);
+      await vi.waitFor(() => expect(warm).toHaveBeenCalled());
 
-    expect(warm).toHaveBeenCalledOnce();
-  });
+      expect(warm).toHaveBeenCalledOnce();
+      expect(loadFont).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^600 /u));
+    },
+  );
 
   it("downloads nothing early for a visitor who saves data", async () => {
     vi.stubGlobal("navigator", { connection: { saveData: true } });
@@ -55,5 +63,6 @@ describe("LandingAuthWarmup", () => {
     await vi.dynamicImportSettled();
 
     expect(warm).not.toHaveBeenCalled();
+    expect(loadFont).not.toHaveBeenCalled();
   });
 });

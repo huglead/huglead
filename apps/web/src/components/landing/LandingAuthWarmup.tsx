@@ -15,9 +15,13 @@ function leadsToAuth(target: EventTarget | null): boolean {
   return link !== null && AUTH_PATHS.has(link.pathname);
 }
 
-async function warmScene(): Promise<void> {
+async function warmAuth(): Promise<void> {
   try {
-    const { sceneKeeper } = await import("../living-range/scene-keeper");
+    const { fontFamily } = getComputedStyle(document.body);
+    const [{ sceneKeeper }] = await Promise.all([
+      import("../living-range/scene-keeper"),
+      document.fonts.load(`600 1em ${fontFamily}`),
+    ]);
 
     await sceneKeeper.warm(resolveTheme());
   } catch (error) {
@@ -35,7 +39,7 @@ export function LandingAuthWarmup() {
     const onIntent = ({ target }: Event) => {
       if (leadsToAuth(target)) {
         listening.abort();
-        void warmScene();
+        void warmAuth();
       }
     };
 
