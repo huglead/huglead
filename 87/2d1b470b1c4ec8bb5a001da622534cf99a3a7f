@@ -1,0 +1,143 @@
+apps/api/src/app.ts
+  s_c8ce0f90135e56::t_289ae18ea59dff 83-84,101-102,401-402
+apps/api/src/engine/lead-links.ts
+  s_c8ce0f90135e56::t_830fecdbe5e548 1,11,29-35
+apps/api/src/engine/sending/new-email.ts
+  s_c8ce0f90135e56::t_3b879633f2bf12 6
+apps/api/src/engine/sending/press.ts
+  s_c8ce0f90135e56::t_bb79315334f9d6 109-116,123
+apps/api/src/engine/sending/refusal.ts
+  s_c8ce0f90135e56::t_3722ada2963432 15-24,26-29
+apps/api/src/engine/sending/senders.ts
+  s_c8ce0f90135e56::t_1e5c2d3d6fc92b 2,6,10,12-19,29-30,45,66-115,118
+apps/api/src/engine/vendors/unipile-email.ts
+  s_c8ce0f90135e56::t_83a975394d1a4f 5-11,36,122,126,136,143-145,147-148,151
+apps/api/src/engine/vendors/unipile-linkedin.ts
+  s_c8ce0f90135e56::t_2190387ff3101d 1-139
+apps/api/src/engine/vendors/unipile-list.ts
+  s_c8ce0f90135e56::t_8c030c89563bd8 1-83
+apps/api/src/engine/vendors/unipile.ts
+  s_c8ce0f90135e56::t_0c2ae3588fe206 170
+apps/api/src/routes/index.ts
+  s_c8ce0f90135e56::t_7b7e87079823fe 82-84,117-120
+apps/api/src/routes/organization-leads-check-message.route.ts
+  s_c8ce0f90135e56::t_70d8695f92859e 5,20,22,24-28,33-35,44-45,48,54
+apps/api/src/routes/organization-leads-post-comment.route.ts
+  s_c8ce0f90135e56::t_95746910070d8f 1-66
+apps/api/src/services/lead-message.service.ts
+  s_c8ce0f90135e56::t_534c52d6c64598 20-25,27,32-33,40-45,52-59,65,72,148,152-159,164-170,212-214,216-220,222-224,227,233,287-317
+apps/api/src/services/lead.service.ts
+  s_c8ce0f90135e56::t_503ac32b024da8 62-68,216-217,219
+apps/api/tests/helpers/fake-mailboxes.ts
+  s_c8ce0f90135e56::t_3c282d0348b935 5,75,79,134,187,209,226,238
+apps/api/tests/helpers/fake-posts.ts
+  s_c8ce0f90135e56::t_28ae4560ef8629 1-214
+apps/api/tests/helpers/fake-unipile-part.ts
+  s_c8ce0f90135e56::t_88c605d2528693 1-45
+apps/api/tests/helpers/fake-unipile.ts
+  s_c8ce0f90135e56::t_7af340b5f6f635 6-13,111-112,150-155,289-303
+apps/api/tests/helpers/lead-email.ts
+  s_c8ce0f90135e56::t_caaac2825d34bb 15-19,23,50,52,67,74-82,90-94,112-117,130,138,160-167
+apps/api/tests/helpers/web-roles.ts
+  s_c8ce0f90135e56::t_4298c8f6cc9d0d 46-47
+apps/api/tests/integration/lead-answer-send.test.ts
+  s_c8ce0f90135e56::t_74e46402a3ac11 9-10,13,50
+apps/api/tests/integration/lead-comment.test.ts
+  s_c8ce0f90135e56::t_8dda35589ee644 1-807
+apps/api/tests/integration/lead-email-answers.test.ts
+  s_c8ce0f90135e56::t_5bb528113255df 12,54
+apps/api/tests/integration/lead-email-look-up.test.ts
+  s_c8ce0f90135e56::t_70c897bb994074 9,51,291-294
+apps/api/tests/integration/lead-email-send.test.ts
+  s_c8ce0f90135e56::t_8ba368bba72a7d 11,55
+apps/api/tests/unit/engine/sending/refusal.test.ts
+  s_c8ce0f90135e56::t_74a7b2f4d716f2 4,27-33
+apps/api/tests/unit/engine/sending/senders.test.ts
+  s_c8ce0f90135e56::t_ffd745043490f4 1,15-29,89,94
+apps/api/tests/unit/engine/vendors/unipile-email.test.ts
+  s_c8ce0f90135e56::t_ee95c0ddd2dcc0 2,24-25,148,152-155,159-164,169-191
+apps/api/tests/unit/engine/vendors/unipile-linkedin.test.ts
+  s_c8ce0f90135e56::t_99c056a0f8fd71 1-220
+apps/web/src/components/leads/LeadAnswerBox.tsx
+  s_c8ce0f90135e56::t_4c7a471c544ac5 7,14,32,40,75
+apps/web/src/components/leads/LeadConversation.tsx
+  s_c8ce0f90135e56::t_6ac7dca3412678 6,17,48,50,67
+apps/web/src/components/leads/LeadMessage.tsx
+  s_c8ce0f90135e56::t_bffd0273fc6f2f 5,9,12,14,24,41-45,50-54,64,67,69,71,73,83,87,91,131,133
+apps/web/src/components/leads/LeadMessages.tsx
+  s_c8ce0f90135e56::t_68ee57f8f216ac 9,15,31,97,103,118,126,150
+apps/web/src/components/leads/LeadPanel.tsx
+  s_c8ce0f90135e56::t_bd5cb8b2d32b87 9,115,141
+apps/web/src/components/leads/LeadSendButton.tsx
+  s_c8ce0f90135e56::t_2cb6f265b3b1dc 4-6,8-9,11,14-30,33,36-37,43,45
+apps/web/src/hooks/useAnswerLead.ts
+  s_c8ce0f90135e56::t_1214851600d8f3 7,45
+apps/web/src/hooks/useCheckLeadMessage.ts
+  s_c8ce0f90135e56::t_89c076d8bf46f8 7,11,16-17,20-23
+apps/web/src/hooks/useConversationPress.ts
+  s_c8ce0f90135e56::t_2f3eafb6ac51c0 6,10
+apps/web/src/hooks/useLeadConversation.ts
+  s_c8ce0f90135e56::t_ed47a854ddc552 7
+apps/web/src/hooks/useLeadSender.ts
+  s_c8ce0f90135e56::t_d2077e300a547e 4-9,13,16,20-23,26,34-36,41-50,56-59,62-63
+apps/web/src/hooks/usePostLeadComment.ts
+  s_c8ce0f90135e56::t_003b3b7590ac60 1-32
+apps/web/src/hooks/useSendLeadEmail.ts
+  s_c8ce0f90135e56::t_8f0f1ca308eaca 5,28-29
+apps/web/src/lib/lead-conversation.ts
+  s_c8ce0f90135e56::t_02d8301dbd7176 9,55-56,121,175,183,187,191,196,203
+apps/web/src/lib/lead-sending.ts
+  s_c8ce0f90135e56::t_f297fb516d5a57 7,10-11,13,30-33,35-42,45-50,54-55,60,63,69,72-73,77,81-98,100-105,108,111-113,117-118,121-126,129-135,138,142,146,150-154,157-162,166,169-170,174,178-180,186,189,191-192,196-199,202-215,217,220,222,225-238,243-244,246,250-257,261,263,267-271,285,290-291,314,316,318-319,325,329
+apps/web/src/lib/sending-lines.ts
+  s_c8ce0f90135e56::t_35e7286040d6b6 2,4-19,22,25-44,46-48,51-64
+apps/web/tests/support/lead-panel.ts
+  s_c8ce0f90135e56::t_e388a53ae1a8d1 1-71
+apps/web/tests/unit/lead-comment.test.ts
+  s_c8ce0f90135e56::t_a4b3f5bb2baa92 1-318
+apps/web/tests/unit/lead-messages.test.ts
+  s_c8ce0f90135e56::t_48213d218234ae 8,16,21-24,54,126
+apps/web/tests/unit/lead-panel-comment.test.ts
+  s_c8ce0f90135e56::t_2352e88a15566c 1-233
+apps/web/tests/unit/lead-panel-conversation.test.ts
+  s_c8ce0f90135e56::t_18138b6a364b5e 13-22,112,120,135,309
+apps/web/tests/unit/lead-panel-email.test.ts
+  s_c8ce0f90135e56::t_5055155fa4921e 12-22,77,81,91,182
+apps/web/tests/unit/lead-sending.test.ts
+  s_c8ce0f90135e56::t_3efbbecede9a38 17-18,21,23-24,42,44-45,69-70,72,76,80,89,95-98,104-108,119,131-134,148,153,164-167,174,201,207,222,231,256,311-315,327,354,367,369,375,377-380,425,433,435-436,452-458
+packages/db/prisma/schema/lead-message.prisma
+  s_c8ce0f90135e56::t_a4fa03b53318fd 73-74
+packages/demo-video/src/videos/one-take/Lead.tsx
+  s_c8ce0f90135e56::t_6a66319428e1ea 5,33,38-41,111
+packages/shared/src/constants/limits.constant.ts
+  s_c8ce0f90135e56::t_70f594e312c7c9 5
+packages/shared/src/utils/index.ts
+  s_c8ce0f90135e56::t_36dc94725e5833 33
+packages/shared/src/utils/linkedin-post.util.ts
+  s_c8ce0f90135e56::t_75c38c07ade2b9 1-30
+packages/shared/src/utils/own-account.util.ts
+  s_c8ce0f90135e56::t_9e9cfd34772402 8
+packages/shared/src/validators/index.ts
+  s_c8ce0f90135e56::t_1b63b63f44351e 27-36
+packages/shared/src/validators/lead-message.validator.ts
+  s_c8ce0f90135e56::t_f846708ddb953d 4-13,18-19,24-31
+packages/shared/tests/utils/linkedin-post.util.test.ts
+  s_c8ce0f90135e56::t_da319d7ca3529a 1-89
+packages/storage-values/src/engine.ts
+  s_c8ce0f90135e56::t_ed29f5f433ac8e 249-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "872d1b470b1c4ec8bb5a001da622534cf99a3a7f",
+  "prompts": {},
+  "sessions": {
+    "s_c8ce0f90135e56": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4429ee6b-6524-4584-89da-d2d420268d58",
+        "model": "unknown"
+      },
+      "human_author": "Aaron Delasy <aaron@delasy.com>"
+    }
+  }
+}
