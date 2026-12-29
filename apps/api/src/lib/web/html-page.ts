@@ -5,7 +5,7 @@ export interface HtmlPage {
   title: string | null;
 }
 
-const TOKENS =
+export const HTML_TOKENS =
   /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<[a-z/!?][^>]*(?:>|$)|[^<]+|</gi;
 const TITLE_START = /^<title[\s>]/i;
 const LINK_START = /^<a\s/i;
@@ -28,7 +28,7 @@ const NAMED_ENTITIES: ReadonlyMap<string | undefined, string> = new Map([
   ["quot", '"'],
 ]);
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(ENTITY, (entity, decimal?: string, hex?: string, name?: string) => {
     const code = Number.parseInt(decimal ?? hex ?? "", hex === undefined ? 10 : 16);
     const isCharacter = code > 0 && code <= LAST_CODE_POINT;
@@ -65,7 +65,7 @@ export function parseHtml(html: string): HtmlPage {
   const words: string[] = [];
   let isTitle = false;
 
-  for (const [token] of html.matchAll(TOKENS)) {
+  for (const [token] of html.matchAll(HTML_TOKENS)) {
     if (!token.startsWith("<")) {
       const text = decodeEntities(token);
       words.push(text);

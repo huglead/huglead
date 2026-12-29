@@ -1,4 +1,4 @@
-import { repositories, type SignalQuery } from "@huglead/db";
+import { repositories, type SignalKind, type SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { claimOnce } from "../../lib/claims.js";
@@ -11,8 +11,9 @@ import {
   contextDevClient,
   COST_MICROS_PER_CREDIT,
 } from "../vendors/context-dev.js";
-import type { PollResult } from "./adapter.js";
+import type { NewSignal, PollResult } from "./adapter.js";
 import { contextDevPhrase } from "./context-dev-phrase.js";
+import { readPublishDates } from "./page-dates.js";
 import { EXCLUDED_DOMAINS, toSignal, VendorDateSchema, type WebPage } from "./web-page.js";
 
 const CREATE = "monitor_create";
@@ -43,6 +44,11 @@ const MonitorResultsSchema = z.object({
     })
     .nullish(),
 });
+
+interface MonitorChange {
+  detectedAt: Date;
+  pages: WebPage<Date | null>[];
+}
 
 export function monitorPath(monitorId: string): `/${string}` {
   return `/monitors/${encodeURIComponent(monitorId)}`;
@@ -88,12 +94,12 @@ export async function deleteMonitor(client: ContextDevClient, monitorId: string)
   }
 }
 
-async function changedPages(
+async function readChange(
   client: ContextDevClient,
   path: `/${string}`,
   changeId: string,
-): Promise<WebPage[]> {
-  const [change, { baseline }] = await Promise.all([
+): Promise<MonitorChange> {
+  const [{ detected_at: detectedAt, evidence }, { baseline }] = await Promise.all([
     client.request({
       operation: RUN,
       method: "GET",
@@ -106,9 +112,33 @@ async function changedPages(
     baseline?.results.map(({ published_at: date, url }) => [url, date] as const),
   );
 
-  return change.evidence.flatMap(({ after: text, url }) =>
-    url === undefined ? [] : [{ postedAt: publishedAt.get(url) ?? change.detected_at, text, url }],
-  );
+  return {
+    detectedAt,
+    pages: evidence.flatMap(({ after: text, url }) =>
+      url === undefined ? [] : [{ postedAt: publishedAt.get(url) ?? null, text, url }],
+    ),
+  };
+}
+
+async function toDatedSignals(
+  { detectedAt, pages }: MonitorChange,
+  kind: SignalKind,
+  phrase: string,
+): Promise<NewSignal[]> {
+  const signals = pages
+    .map((page) => toSignal(page, kind, phrase))
+    .filter((signal) => signal !== null);
+  const undated = signals.filter(({ postedAt }) => postedAt === null);
+  const statedDates = await readPublishDates(undated.map(({ url }) => url));
+  const fallback = kind === "hiring" ? detectedAt : null;
+
+  return signals.flatMap((signal) => {
+    const postedAt = signal.postedAt ?? statedDates.get(signal.url) ?? fallback;
+
+    return postedAt === null
+      ? []
+      : [{ ...signal, postedAt: postedAt > detectedAt ? detectedAt : postedAt }];
+  });
 }
 
 async function createMonitor(
@@ -242,10 +272,10 @@ export async function collectRun(
     costMicros: credits * COST_MICROS_PER_CREDIT,
   });
 
-  const pages = changeId ? await changedPages(client, path, changeId) : [];
+  const change = changeId ? await readChange(client, path, changeId) : null;
 
   return {
-    signals: pages.map((page) => toSignal(page, kind, phrase)).filter((signal) => signal !== null),
+    signals: change === null ? [] : await toDatedSignals(change, kind, phrase),
     cursor: externalRunId,
     usage: usage.total(),
   };

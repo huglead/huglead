@@ -1,5 +1,5 @@
 import { ABORTED, timeoutSignal, untilAborted } from "@huglead/async-utils";
-import type { AvatarMediaType } from "@huglead/shared/constants";
+import { type AvatarMediaType, time } from "@huglead/shared/constants";
 import { hostWithoutWww } from "@huglead/shared/utils";
 import { discardBody } from "../http-body.js";
 import { readBodyStart, readCappedBody } from "../read-capped-body.js";
@@ -11,6 +11,8 @@ import {
   redirectTarget,
 } from "./pinned-agent.js";
 import { assertPublicUrlWithDns } from "./ssrf.js";
+
+export const PAGE_LIMITS = { maxBytes: 1024 * 1024, timeoutMs: time.TEN_SECONDS };
 
 const MAX_REDIRECTS = 3;
 const PAGE_HEADERS = {

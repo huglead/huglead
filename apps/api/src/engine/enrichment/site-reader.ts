@@ -2,7 +2,12 @@ import { time } from "@huglead/shared/constants";
 import { isMailboxHost, isOnDomain } from "@huglead/shared/utils";
 import * as z from "zod";
 import { type HtmlPage, parseHtml } from "../../lib/web/html-page.js";
-import { fetchPublicPage, isSameSite, type PublicPage } from "../../lib/web/public-fetch.js";
+import {
+  fetchPublicPage,
+  isSameSite,
+  PAGE_LIMITS,
+  type PublicPage,
+} from "../../lib/web/public-fetch.js";
 import { containsPhrase } from "../fingerprint.js";
 import { decodedUrl } from "../person.js";
 import { parseWebUrl } from "../web-url.js";
@@ -23,7 +28,6 @@ interface ParsedPage extends HtmlPage {
 }
 
 const MAX_OTHER_PAGES = 3;
-const PAGE_LIMITS = { maxBytes: 1024 * 1024, timeoutMs: time.TEN_SECONDS };
 const SITE_TIMEOUT_MS = 20 * time.ONE_SECOND;
 const MAILTO = /^mailto:/i;
 const FIRST_SLASHES = /^\/+/;
