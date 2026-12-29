@@ -1,11 +1,10 @@
 import { httpStatus } from "@huglead/shared/constants";
-import { cleanUntrustedText } from "@huglead/shared/utils";
+import { cleanAppName } from "@huglead/shared/utils";
 import * as z from "zod";
 import { ApiError } from "./api-response";
 import { authClient } from "./auth-client";
 import { isWebAddress } from "./oauth-request";
 
-const NAME_MAX_LENGTH = 60;
 const UNNAMED_ASSISTANT = "an assistant";
 const EXPIRED_REQUEST = "invalid_signature";
 
@@ -31,9 +30,7 @@ export async function fetchAssistant(clientId: string): Promise<Assistant | null
   });
 
   if (error === null) {
-    const name = cleanUntrustedText(data.client_name ?? "", NAME_MAX_LENGTH);
-
-    return { name: name === "" ? UNNAMED_ASSISTANT : name };
+    return { name: cleanAppName(data.client_name) ?? UNNAMED_ASSISTANT };
   }
 
   if (unknownClientStatuses.has(error.status)) {

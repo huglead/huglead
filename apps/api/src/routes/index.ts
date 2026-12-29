@@ -1,4 +1,10 @@
 export {
+  accountConnectedAppsDisconnectHandler,
+  accountConnectedAppsDisconnectRoute,
+  accountConnectedAppsListHandler,
+  accountConnectedAppsListRoute,
+} from "./account-connected-apps.route.js";
+export {
   accountGoogleDisconnectRoute,
   makeAccountGoogleDisconnectHandler,
 } from "./account-google.route.js";

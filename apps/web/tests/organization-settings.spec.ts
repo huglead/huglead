@@ -170,8 +170,8 @@ test.describe("Organization settings page (authenticated)", () => {
       await seedProductViaApi(apiRequest, otherId, "finished");
 
       await test.step("the owner finds every page in three groups", async () => {
-        await page.goto(routes.organizationConnect(slug));
-        await expect(sidebarGroupLinks(page, "Home")).toHaveText(["Campaigns", "Leads", "Connect"]);
+        await page.goto(routes.organizationMcp(slug));
+        await expect(sidebarGroupLinks(page, "Home")).toHaveText(["Campaigns", "Leads"]);
         await expect(sidebarGroupLinks(page, "Prospecting")).toHaveText([
           "Company profile",
           "Social accounts",
@@ -180,6 +180,7 @@ test.describe("Organization settings page (authenticated)", () => {
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
           "Settings",
           "Members",
+          "MCP",
           "Sending accounts",
           ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
@@ -891,7 +892,7 @@ test.describe("Organization settings page (authenticated)", () => {
 
     try {
       await test.step("the owner saves a new name without a connection", async () => {
-        await page.goto(routes.organizationConnect(slug));
+        await page.goto(routes.organizationMcp(slug));
         await sidebarLink(page, "Settings").click();
         await expect(nameInput).toHaveValue("Unsaved Organization");
         await typeInto(nameInput, "Unsaved Organization v2");
@@ -1115,6 +1116,7 @@ test.describe("Organization settings page (member)", () => {
         await expect(sidebarGroupLinks(page, "Organization")).toHaveText([
           "Settings",
           "Members",
+          "MCP",
           "Sending accounts",
         ]);
         await openCampaign(page, MAIN_CAMPAIGN);

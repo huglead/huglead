@@ -126,6 +126,29 @@ module "dmarc" {
   }
 }
 
+module "dns_records" {
+  source = "../../modules/dns-records"
+
+  zone_id = var.cloudflare_zone_id
+  records = {
+    docs = {
+      name    = "docs.huglead.com"
+      type    = "CNAME"
+      content = "cname.mintlify.builders"
+    }
+    docs_ownership = {
+      name    = "_cf-custom-hostname.docs.huglead.com"
+      type    = "TXT"
+      content = "\"0067a75d-ed94-4c21-87ba-984199951c27\""
+    }
+    docs_acme = {
+      name    = "_acme-challenge.docs.huglead.com"
+      type    = "CNAME"
+      content = "docs.huglead.com.798c61617cd2b8f1.dcv.cloudflare.com"
+    }
+  }
+}
+
 module "turnstile" {
   source = "../../modules/turnstile"
 
