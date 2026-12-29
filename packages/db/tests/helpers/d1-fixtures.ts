@@ -6,11 +6,11 @@ import type {
   Person,
   Prisma,
   PrismaClient,
+  Product,
   Signal,
   SignalQuery,
   User,
 } from "@prisma/client";
-import { unusedColumns } from "../../src/repositories/product.repository.js";
 
 type SeedRow<Input, Key extends keyof Input> = Partial<Input> & Required<Pick<Input, Key>>;
 
@@ -116,11 +116,8 @@ export async function seedProduct(
   id: string,
   organizationId: string,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Prisma.ProductGetPayload<{ omit: typeof unusedColumns }>> {
-  return client.product.create({
-    omit: unusedColumns,
-    data: { ...productInput(id, organizationId), ...data },
-  });
+): Promise<Product> {
+  return client.product.create({ data: { ...productInput(id, organizationId), ...data } });
 }
 
 export async function seedProducts(

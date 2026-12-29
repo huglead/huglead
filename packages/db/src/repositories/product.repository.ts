@@ -1,6 +1,6 @@
 import type { OwnAccounts, ProductCompetitor } from "@huglead/storage-values";
 import { OwnAccountsSchema, ProductCompetitorSchema, ProductStatus } from "@huglead/storage-values";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Product as ProductRow } from "@prisma/client";
 import * as z from "zod";
 import {
   collectChunked,
@@ -10,16 +10,6 @@ import {
 } from "../d1-columns.js";
 import { payingSearchingOrganization } from "./live-subscriber.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
-
-export const unusedColumns = {
-  exclusions: true,
-  messageMode: true,
-  painPoints: true,
-  tone: true,
-  voice: true,
-} as const satisfies Prisma.ProductOmit;
-
-type ProductRow = Prisma.ProductGetPayload<{ omit: typeof unusedColumns }>;
 
 const stringListColumns = ["keyFeatures", "socialProof"] as const;
 
@@ -39,7 +29,7 @@ export type ProductCreate = Pick<
 
 export type ProductUpdate = Omit<
   Prisma.ProductUncheckedUpdateManyInput,
-  keyof ProductJsonColumns | keyof typeof unusedColumns | "version"
+  keyof ProductJsonColumns | "version"
 > &
   Partial<ProductJsonColumns>;
 
@@ -131,23 +121,17 @@ interface OnboardingStepSave {
 }
 
 export interface ProductDelegate {
-  findFirst(args: {
-    omit: typeof unusedColumns;
-    where: Prisma.ProductWhereInput;
-  }): Promise<ProductRow | null>;
+  findFirst(args: { where: Prisma.ProductWhereInput }): Promise<ProductRow | null>;
   findMany(args: {
-    omit: typeof unusedColumns;
     where: Prisma.ProductWhereInput;
     orderBy?: Prisma.ProductOrderByWithRelationInput;
     take?: number;
   }): Promise<ProductRow[]>;
   update(args: {
-    omit: typeof unusedColumns;
     where: { id: string };
     data: Prisma.ProductUncheckedUpdateManyInput;
   }): Promise<ProductRow>;
   updateManyAndReturn(args: {
-    omit: typeof unusedColumns;
     where: Prisma.ProductWhereInput;
     data: Prisma.ProductUncheckedUpdateManyInput;
   }): Promise<ProductRow[]>;
@@ -192,7 +176,7 @@ export class ProductRepository {
     id: string,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const row = await tx.product.findFirst({ omit: unusedColumns, where: { id } });
+    const row = await tx.product.findFirst({ where: { id } });
     return row === null ? null : toProduct(row);
   }
 
@@ -200,7 +184,7 @@ export class ProductRepository {
     organizationId: string,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const row = await tx.product.findFirst({ omit: unusedColumns, where: { organizationId } });
+    const row = await tx.product.findFirst({ where: { organizationId } });
     return row === null ? null : toProduct(row);
   }
 
@@ -209,7 +193,7 @@ export class ProductRepository {
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product[]> {
     const rows = await collectChunked(organizationIds, async (chunk) =>
-      tx.product.findMany({ omit: unusedColumns, where: { organizationId: { in: chunk } } }),
+      tx.product.findMany({ where: { organizationId: { in: chunk } } }),
     );
     return rows.map(toProduct);
   }
@@ -219,7 +203,6 @@ export class ProductRepository {
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product[]> {
     const rows = await tx.product.findMany({
-      omit: unusedColumns,
       where: {
         organization: payingSearchingOrganization,
         OR: [
@@ -246,7 +229,6 @@ export class ProductRepository {
   ): Promise<Product> {
     return toProduct(
       await tx.product.update({
-        omit: unusedColumns,
         where: { id },
         data: toUpdateData(data),
       }),
@@ -296,7 +278,6 @@ export class ProductRepository {
     conditions: ProductConditions = {},
   ): Promise<Product | null> {
     const [row] = await tx.product.updateManyAndReturn({
-      omit: unusedColumns,
       where: isAsSeen(lock, conditions),
       data: toUpdateData(data),
     });

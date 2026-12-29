@@ -1,25 +1,19 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { PrismaClient } from "@prisma/client";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, inject } from "vitest";
-import type { PlatformProxy } from "wrangler";
 import * as z from "zod";
 import { createPrismaClient, useD1Binding } from "../../src/d1-client.js";
+import { type LocalD1, openLocalD1 } from "../../src/local-d1.js";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../../migrations/", import.meta.url));
 const D1_DIR = "d1";
 const SCRATCH_START_TIMEOUT_MS = 120_000;
 const OBJECT_DIR = path.join(D1_DIR, "miniflare-D1DatabaseObject");
-
-const WRANGLER_CONFIG = {
-  name: "huglead-scratch-d1",
-  compatibility_date: "2026-08-04",
-  d1_databases: [{ binding: "DB", database_name: "scratch", database_id: "scratch" }],
-};
 
 export type SqlValue = string | number | null;
 export type SqlRow = Record<string, SqlValue>;
@@ -42,30 +36,17 @@ export interface ScratchD1Template {
   open(seed?: (db: DatabaseSync) => void): ScratchD1;
 }
 
-interface ScratchEnv {
-  DB: D1Database;
-}
-
-type ScratchProxy = PlatformProxy<ScratchEnv>;
-
 function scratchDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "huglead-scratch-d1-"));
-  writeFileSync(path.join(dir, "wrangler.jsonc"), JSON.stringify(WRANGLER_CONFIG));
-  return dir;
+  return mkdtempSync(path.join(tmpdir(), "huglead-scratch-d1-"));
 }
 
-async function startProxy(dir: string): Promise<ScratchProxy> {
-  const { getPlatformProxy } = await import("wrangler");
-
-  return getPlatformProxy<ScratchEnv>({
-    configPath: path.join(dir, "wrangler.jsonc"),
-    persist: { path: dir },
-  });
+async function openScratch(dir: string): Promise<LocalD1> {
+  return openLocalD1({ databaseId: "scratch", persistPath: dir });
 }
 
 function recordStatements(database: D1Database, statements: string[]): D1Database {
   return new Proxy(database, {
-    get(target, property) {
+    get: (target, property) => {
       if (property === "prepare") {
         return (query: string) => {
           statements.push(query);
@@ -89,13 +70,13 @@ function withDatabase<T>(file: string, run: (db: DatabaseSync) => T): T {
   }
 }
 
-export function migrationNames(): string[] {
+function migrationNames(): string[] {
   return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(".sql"))
     .sort();
 }
 
-export function applyMigrations(db: DatabaseSync, names: readonly string[]): void {
+function applyMigrations(db: DatabaseSync, names: readonly string[]): void {
   for (const name of names) {
     db.exec(readFileSync(path.join(MIGRATIONS_DIR, name), "utf8"));
   }
@@ -114,12 +95,12 @@ declare module "vitest" {
 
 export async function buildScratchD1Template(): Promise<ScratchD1Location> {
   const dir = scratchDir();
-  const proxy = await startProxy(dir);
+  const local = await openScratch(dir);
 
   try {
-    await proxy.env.DB.prepare("SELECT 1").first();
+    await local.database.exec("SELECT 1");
   } finally {
-    await proxy.dispose();
+    await local.dispose();
   }
 
   const fileName = readdirSync(path.join(dir, OBJECT_DIR)).find(
@@ -156,8 +137,8 @@ function openCopy(location: ScratchD1Location, seed?: (db: DatabaseSync) => void
     read: (run) => withDatabase(file, run),
     connect: async (run) => {
       const statements: string[] = [];
-      const scratch = await startProxy(dir);
-      useD1Binding(recordStatements(scratch.env.DB, statements));
+      const scratch = await openScratch(dir);
+      useD1Binding(recordStatements(scratch.database, statements));
       const client = createPrismaClient();
 
       try {
@@ -200,12 +181,10 @@ const RESET_TABLE_QUERY =
 async function startLiveScratch(): Promise<LiveScratch> {
   const { dir } = copyTemplate(inject("scratchD1Template"));
   const statements: string[] = [];
-  const proxy = await startProxy(dir);
-  const database = proxy.env.DB;
+  const { database, dispose } = await openScratch(dir);
   useD1Binding(recordStatements(database, statements));
   const client = createPrismaClient();
-  await client.$queryRaw`SELECT 1`;
-  const { results } = await database.prepare(RESET_TABLE_QUERY).all();
+  const tables = await client.$queryRawUnsafe(RESET_TABLE_QUERY);
 
   return {
     client,
@@ -213,21 +192,23 @@ async function startLiveScratch(): Promise<LiveScratch> {
     database,
     tables: z
       .array(TableNameSchema)
-      .parse(results)
+      .parse(tables)
       .map(({ name }) => name),
     dispose: async () => {
       await client.$disconnect();
-      await proxy.dispose();
+      await dispose();
       rmSync(dir, { recursive: true, force: true });
     },
   };
 }
 
 async function emptyTables(scratch: LiveScratch): Promise<void> {
-  await scratch.database.batch([
-    scratch.database.prepare("PRAGMA defer_foreign_keys = on"),
-    ...scratch.tables.map((name) => scratch.database.prepare(`DELETE FROM "${name}"`)),
-  ]);
+  await scratch.database.exec(
+    [
+      "PRAGMA defer_foreign_keys = on",
+      ...scratch.tables.map((name) => `DELETE FROM "${name}"`),
+    ].join("\n"),
+  );
   scratch.statements.length = 0;
 }
 

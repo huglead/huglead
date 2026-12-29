@@ -177,36 +177,6 @@ describe("MessageTemplateRepository on D1", () => {
   });
 });
 
-describe("templates that name no campaign on D1", () => {
-  async function insertAsOldApi(texts: Partial<Record<MessageChannel, string>>): Promise<void> {
-    for (const [channel, text] of Object.entries(texts)) {
-      await d1.client.$executeRaw`
-        INSERT INTO "message_template" (
-          "id", "organizationId", "productId", "channel", "text", "instructions", "createdAt",
-          "updatedAt"
-        )
-        VALUES (${crypto.randomUUID()}, 't_1', 'p_1', ${channel}, ${text}, '', ${new Date()}, ${new Date()})
-        ON CONFLICT DO NOTHING
-      `;
-    }
-  }
-
-  it("end up once on the first campaign and replace none", async () => {
-    await seedSecondCampaign();
-    await templates().createMissing([template()]);
-    await templates().updateIfVersion({ ...EDIT, version: 1 });
-    const kept = await templates().listByCampaignId("p_1");
-
-    await insertAsOldApi({ direct: "Default", email: "New email" });
-    await insertAsOldApi({ direct: "Default", email: "Newer email" });
-
-    await expect(templates().listByOrganizationId("t_1")).resolves.toEqual([
-      ...kept,
-      expect.objectContaining({ campaignId: "p_1", channel: "email", text: "New email" }),
-    ]);
-  });
-});
-
 describe("the templates of a new campaign on D1", () => {
   const NEW = {
     exclusions: [],

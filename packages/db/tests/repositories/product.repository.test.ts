@@ -6,7 +6,6 @@ import {
   isOnboarding,
   isSetUp,
   ProductRepository,
-  unusedColumns,
   type Product,
   type ProductCreate,
   type ProductUpdate,
@@ -87,7 +86,7 @@ async function readProduct(id: string): Promise<Product> {
 }
 
 async function stored(id: string) {
-  return d1.client.product.findUniqueOrThrow({ omit: unusedColumns, where: { id } });
+  return d1.client.product.findUniqueOrThrow({ where: { id } });
 }
 
 describe("isOnboarding", () => {
