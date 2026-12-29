@@ -29,6 +29,11 @@ export {
   CampaignStatus,
   foundLeadStatuses,
   LeadEventType,
+  LeadMessageDirection,
+  LeadMessageFailure,
+  LeadMessageKind,
+  LeadMessageState,
+  LeadRelation,
   LeadStatus,
   MessageChannel,
   MessageMode,
@@ -39,6 +44,8 @@ export {
   ProductQueryOrigin,
   ProductStatus,
   RejectionCode,
+  SendingAccountKind,
+  SendingAccountStatus,
   SignalKind,
   SignalQueryStatus,
   SignalSource,
@@ -52,6 +59,8 @@ export * from "./parse-env.js";
 export * from "./repositories/index.js";
 
 export type { Campaign } from "./repositories/campaign.repository.js";
+export type { LeadConnection } from "./repositories/lead-connection.repository.js";
+export type { LeadMessage } from "./repositories/lead-message.repository.js";
 export type { Lead } from "./repositories/lead.repository.js";
 export type { OrganizationInvite } from "./repositories/organization-invite.repository.js";
 export type { OrganizationMember } from "./repositories/organization-member.repository.js";
@@ -62,4 +71,5 @@ export type {
 } from "./repositories/organization-subscription.repository.js";
 export type { Organization } from "./repositories/organization.repository.js";
 export type { Product } from "./repositories/product.repository.js";
+export type { SendingAccount } from "./repositories/sending-account.repository.js";
 export type { SignalQuery } from "./repositories/signal-query.repository.js";

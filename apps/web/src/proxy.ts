@@ -9,6 +9,7 @@ import { hasPathPrefix } from "./lib/path-prefix";
 const NOT_FOUND_PATH = "/404/not-found";
 const SIGNED_IN_CONNECT_PATH = `${routes.connect}/signed-in`;
 const REDIRECT_CACHE_CONTROL = "private, no-store";
+const UNIPILE_ERROR_DETAIL = "error_detail";
 
 const guestPaths: ReadonlySet<string> = new Set([
   routes.forgotPassword,
@@ -69,8 +70,16 @@ function signedInLanding(request: NextRequest): NextResponse {
   );
 }
 
+function withoutOtherAccountId(request: NextRequest): NextResponse {
+  const { pathname, searchParams } = request.nextUrl;
+  const kept = new URLSearchParams(searchParams);
+  kept.delete(UNIPILE_ERROR_DETAIL);
+
+  return redirect(request, `${pathname}?${kept.toString()}`);
+}
+
 export function proxy(request: NextRequest): NextResponse {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
   const hasSession = getSessionCookie(request) !== null;
 
   if (guestPaths.has(pathname)) {
@@ -92,6 +101,14 @@ export function proxy(request: NextRequest): NextResponse {
   }
 
   const [, organizationSlug = ""] = pathname.split("/");
+
+  if (
+    pathname === routes.organizationSending(organizationSlug) &&
+    searchParams.has(UNIPILE_ERROR_DETAIL)
+  ) {
+    return withoutOtherAccountId(request);
+  }
+
   return hasSession && isPossibleOrganizationSlug(organizationSlug)
     ? NextResponse.next()
     : notFound(request);

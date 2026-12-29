@@ -202,3 +202,65 @@ export const ContactSearchesSchema = z.record(
   }),
 );
 export type ContactSearches = z.infer<typeof ContactSearchesSchema>;
+
+export const SendingAccountKindSchema = z.enum(["linkedin", "email"]);
+export type SendingAccountKind = z.infer<typeof SendingAccountKindSchema>;
+export const SendingAccountKind = SendingAccountKindSchema.enum;
+
+export const SendingAccountStatusSchema = z.enum([
+  "running",
+  "disconnected",
+  "errored",
+  "partial",
+  "degraded",
+  "locked",
+]);
+export type SendingAccountStatus = z.infer<typeof SendingAccountStatusSchema>;
+export const SendingAccountStatus = SendingAccountStatusSchema.enum;
+
+export const LeadMessageDirectionSchema = z.enum(["outgoing", "incoming"]);
+export type LeadMessageDirection = z.infer<typeof LeadMessageDirectionSchema>;
+export const LeadMessageDirection = LeadMessageDirectionSchema.enum;
+
+export const LeadMessageKindSchema = z.enum(["request", "first", "answer"]);
+export type LeadMessageKind = z.infer<typeof LeadMessageKindSchema>;
+export const LeadMessageKind = LeadMessageKindSchema.enum;
+
+export const LeadMessageStateSchema = z.enum([
+  "sending",
+  "sent",
+  "failed",
+  "unconfirmed",
+  "not_found",
+  "unchecked",
+  "bounced",
+  "received",
+]);
+export type LeadMessageState = z.infer<typeof LeadMessageStateSchema>;
+export const LeadMessageState = LeadMessageStateSchema.enum;
+
+export const LeadMessageFailureSchema = z.enum([
+  "refused",
+  "signed_out",
+  "limit_reached",
+  "unavailable",
+  "wrong_address",
+  "came_back",
+  "post_gone",
+  "comments_closed",
+  "relation_changed",
+  "request_limit",
+  "asked_recently",
+]);
+export type LeadMessageFailure = z.infer<typeof LeadMessageFailureSchema>;
+export const LeadMessageFailure = LeadMessageFailureSchema.enum;
+
+export const LeadRelationSchema = z.enum([
+  "connected",
+  "stranger",
+  "requested",
+  "asked",
+  "unreachable",
+]);
+export type LeadRelation = z.infer<typeof LeadRelationSchema>;
+export const LeadRelation = LeadRelationSchema.enum;

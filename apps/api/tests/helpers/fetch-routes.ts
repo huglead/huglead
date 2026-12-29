@@ -4,6 +4,7 @@ export type FetchRoute = (request: Request) => Promise<Response>;
 
 const routes = new Map<string, FetchRoute>();
 const addressRoutes = new Map<string, FetchRoute>();
+const originRoutes = new Map<string, FetchRoute>();
 
 export function urlOf(input: Parameters<typeof fetch>[0]): string {
   if (typeof input === "string") {
@@ -22,12 +23,16 @@ export function installFetchRoutes(): void {
 
   routes.clear();
   addressRoutes.clear();
+  originRoutes.clear();
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
       const url = urlOf(input);
       const [address = ""] = url.split("?", 1);
-      const route = routes.get(url) ?? addressRoutes.get(address);
+      const route =
+        routes.get(url) ??
+        addressRoutes.get(address) ??
+        originRoutes.get(URL.parse(url)?.origin ?? "");
 
       if (route === undefined) {
         return realFetch(input, init);
@@ -44,6 +49,10 @@ export function routeFetch(url: string, route: FetchRoute): void {
 
 export function routeAddress(address: string, route: FetchRoute): void {
   addressRoutes.set(address, route);
+}
+
+export function routeOrigin(origin: string, route: FetchRoute): void {
+  originRoutes.set(origin, route);
 }
 
 export function answerFetch(url: string, answer: () => Response): Request[] {

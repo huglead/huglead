@@ -1,12 +1,11 @@
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
+import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import type { EngineMessage, EngineMessageType } from "../../src/engine/messages.js";
 import { jobDelays, sentJobs } from "./cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "./engine-batch.js";
-
-const MAX_ATTEMPTS = 4;
 
 interface WaitingJob {
   attempts: number;
@@ -92,7 +91,7 @@ export class EngineQueue {
     for (const { attempts, id, job } of batch) {
       const outcome = outcomes.get(id);
 
-      if (typeof outcome === "object" && attempts < MAX_ATTEMPTS) {
+      if (typeof outcome === "object" && attempts < engineConstants.triesPerJob) {
         const delayMs = (outcome.retryAfterSeconds ?? 0) * time.ONE_SECOND;
         this.waiting.push({ attempts: attempts + 1, dueAt: Date.now() + delayMs, job });
       }

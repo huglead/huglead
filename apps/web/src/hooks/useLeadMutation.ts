@@ -34,6 +34,9 @@ export function useLeadMutation<Change>({
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: listsKey }) === 1) {
         void queryClient.invalidateQueries({ queryKey: listsKey });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.organizationSending(organizationId),
+        });
       }
     },
     onSuccess: (changed) => {

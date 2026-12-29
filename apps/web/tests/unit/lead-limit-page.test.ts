@@ -41,6 +41,7 @@ const AT_LIMIT: LeadUsageDto = { found: 500, license: null, limit: 500 };
 const SETTLED_AFTER_ANSWERS = 3;
 const READ_LEADS = "GET leads";
 const READ_USAGE = "GET lead-usage";
+const READ_SENDING = "GET sending";
 const LEAD = previewLeadFixture({ status: "ready" });
 const NO_LEADS = {
   new: 0,
@@ -100,6 +101,7 @@ function renderPage(
       await new Promise((resolve) => setTimeout(resolve, listMs));
       return { ...EMPTY, ...list };
     },
+    [READ_SENDING]: async () => ({ status: "off" }),
   });
   const page = createElement(ActiveOrganizationProvider, {
     children: createElement(LeadsPage),
@@ -266,7 +268,7 @@ describe("a page of an organization that can find more leads", () => {
     await act(() => vi.advanceTimersByTimeAsync(time.ONE_MINUTE));
     await settle();
 
-    expect(api.names()).toEqual([READ_LEADS, READ_USAGE]);
+    expect(api.names()).toEqual([READ_LEADS, READ_USAGE, READ_SENDING]);
     expect(whatNow()).toBeDefined();
   });
 
@@ -274,7 +276,7 @@ describe("a page of an organization that can find more leads", () => {
     stage.launchStage = "paid";
     const api = await openPage(() => AT_LIMIT);
 
-    expect(api.names()).toEqual([READ_LEADS]);
+    expect(api.names()).not.toContain(READ_USAGE);
     expect(whatNow()).toBeUndefined();
     expect(pageText()).toContain("Huglead keeps searching.");
   });

@@ -12,6 +12,11 @@ interface PlaceHolder {
   reuseAfterMs?: number;
 }
 
+interface Place {
+  claim: string | null;
+  key: string;
+}
+
 export interface ClaimedPlaces {
   keys: string[];
   value: string;
@@ -23,23 +28,29 @@ function placeKeys({ count, key }: PlaceLimit): string[] {
   return Array.from({ length: count }, (_, place) => `${key}:${String(place + 1)}`);
 }
 
-async function heldSince(key: string, id: string): Promise<number | null> {
-  const [holderId, claimedAt] = (await readClaim(key))?.split(SEPARATOR) ?? [];
+function claimedAtBy(claim: string | null, id: string): number | null {
+  const [holderId, claimedAt] = claim?.split(SEPARATOR) ?? [];
   return holderId === id ? Number(claimedAt) : null;
 }
 
-async function holdsAlready(key: string, { id, reuseAfterMs }: PlaceHolder): Promise<boolean> {
+function holdsAlready(claim: string | null, { id, reuseAfterMs }: PlaceHolder): boolean {
   if (reuseAfterMs === undefined) {
     return false;
   }
 
-  const since = await heldSince(key, id);
+  const since = claimedAtBy(claim, id);
   return since !== null && since <= Date.now() - reuseAfterMs;
 }
 
+async function readPlaces(limit: PlaceLimit): Promise<Place[]> {
+  return Promise.all(placeKeys(limit).map(async (key) => ({ claim: await readClaim(key), key })));
+}
+
 export async function tookPlaceAfter(limit: PlaceLimit, id: string, after: Date): Promise<boolean> {
-  const since = await Promise.all(placeKeys(limit).map((key) => heldSince(key, id)));
-  return since.some((claimedAt) => claimedAt !== null && claimedAt > after.getTime());
+  return (await readPlaces(limit)).some(({ claim }) => {
+    const claimedAt = claimedAtBy(claim, id);
+    return claimedAt !== null && claimedAt > after.getTime();
+  });
 }
 
 async function claimPlace(
@@ -47,15 +58,13 @@ async function claimPlace(
   holder: PlaceHolder,
   { keys, value }: ClaimedPlaces,
 ): Promise<boolean> {
-  const places = placeKeys(limit);
+  const places = await readPlaces(limit);
 
-  for (const key of places) {
-    if (await holdsAlready(key, holder)) {
-      return true;
-    }
+  if (places.some(({ claim }) => holdsAlready(claim, holder))) {
+    return true;
   }
 
-  for (const key of places) {
+  for (const { key } of places.filter(({ claim }) => claim === null)) {
     keys.push(key);
 
     if (await claimOnce(key, limit.lifetimeMs, value)) {
