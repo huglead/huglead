@@ -283,6 +283,20 @@ describe("gradeSignals", () => {
     }
   });
 
+  it("asks to rule out who works for a competitor now, and nobody who used to", async () => {
+    const requests = answerGrades();
+
+    await grade([signal, person]);
+
+    expect(requests).toHaveLength(2);
+
+    for (const { system } of requests) {
+      expect(system).toContain("one of its competitors");
+      expect(system).toContain("only when it is clearly their job now");
+      expect(system).toContain("A former job there");
+    }
+  });
+
   it("asks for reasons that guess nobody's gender, for posts and for people", async () => {
     const requests = answerGrades();
 

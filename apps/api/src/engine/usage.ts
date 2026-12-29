@@ -7,6 +7,8 @@ export interface ProviderUsageInput {
   units: number;
   costMicros: number;
   isCostUnknown?: boolean;
+  /** What a call cost the first time, when it was now answered from memory. */
+  replayedCostMicros?: number;
   reservation?: string;
 }
 

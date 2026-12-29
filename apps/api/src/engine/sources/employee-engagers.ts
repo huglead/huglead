@@ -1,15 +1,11 @@
 import { type PeopleLimit, repositories } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { authorProfileUrlOf } from "../person.js";
+import type { TregCaller } from "../vendors/treg.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import { countsOf, POST_MIN_AGE_MS, turnsOf } from "./due-posts.js";
 import { type ActiveEmployee, memberUrlOf } from "./employee-ranking.js";
-import {
-  type CompetitorQuery,
-  employeesTreg,
-  type ListReads,
-  listReads,
-} from "./employee-reads.js";
+import { type CompetitorQuery, type ListReads, listReads } from "./employee-reads.js";
 import {
   employeeWording,
   type EngagerReader,
@@ -25,6 +21,7 @@ export interface EmployeesReading {
   asOf: Date;
   query: CompetitorQuery;
   runId: string;
+  treg: TregCaller;
 }
 
 /** The people whose posts are read, and what LinkedIn or else the web calls their employer. */
@@ -78,13 +75,14 @@ function limitsAt(asOf: Date): Record<PeopleRoom["limit"], PeopleLimit> {
   };
 }
 
-async function roomAt({ asOf, query }: EmployeesReading): Promise<PeopleRoom> {
-  const leftOf = async ({ max, since }: PeopleLimit) =>
-    max - (await repositories.signal.countEmployeeSignals(query.id, since));
-  const { month, read } = limitsAt(asOf);
-  const [inMonth, inRead] = await Promise.all([leftOf(month), leftOf(read)]);
+/** The room before this read. People that an earlier try of the job stored must find theirs again. */
+async function roomAt({ asOf: before, query }: EmployeesReading): Promise<PeopleRoom> {
+  const { month, read } = limitsAt(before);
+  const { since } = month;
+  const taken = await repositories.signal.countEmployeeSignals(query.id, { before, since });
+  const left = month.max - taken;
 
-  return inMonth < inRead ? { left: inMonth, limit: "month" } : { left: inRead, limit: "read" };
+  return left < read.max ? { left, limit: "month" } : { left: read.max, limit: "read" };
 }
 
 function withDuePosts(person: ActiveEmployee, { asOf, query }: EmployeesReading): PostsOfOne {
@@ -137,15 +135,18 @@ async function readPost(
   const peopleIn = (engagers: PostEngagers) =>
     toEngagingSignals(post, engagers, wording).filter((signal) => !isByOneOf(staff, signal));
 
-  const comments = commentCount === 0 ? [] : await lists.read(async () => reader.comments(post));
+  const paidComments =
+    commentCount === 0 ? [] : await lists.read(async () => reader.comments(post));
+  const comments = paidComments ?? [];
   const hasRoom = peopleIn({ comments, reactions: [] }).length < left;
-  const reactions =
+  const paidReactions =
     likes === 0 || !hasRoom ? [] : await lists.read(async () => reader.reactions(post));
+  const reactions = paidReactions ?? [];
   const signals = peopleIn({ comments, reactions }).slice(0, left);
 
   counts.comments += comments.length;
   counts.people += signals.length;
-  counts.posts += lists.isStopped() ? 0 : 1;
+  counts.posts += paidComments === null || paidReactions === null ? 0 : 1;
   counts.reactions += reactions.length;
 
   return signals;
@@ -161,7 +162,7 @@ async function readTurns(
   for (const turn of turns) {
     const left = room - signals.length;
 
-    if (left <= 0 || reads.lists.isStopped()) {
+    if (left <= 0) {
       break;
     }
 
@@ -201,9 +202,8 @@ export async function readEmployeeEngagers(
   { employer, people }: CompetitorStaff,
   reading: EmployeesReading,
 ): Promise<Pick<PollResult, "peopleLimits" | "signals">> {
-  const { asOf, query, runId } = reading;
+  const { asOf, query, runId, treg } = reading;
   const { id: queryId, spec } = query;
-  const run = { queryId, runId };
   const room = await roomAt(reading);
   const posts = people.map((person) => withDuePosts(person, reading));
   const asked = posts.flatMap(({ due }) =>
@@ -214,13 +214,14 @@ export async function readEmployeeEngagers(
     competitor: { domain: spec.domain, name: employer },
     products: followers,
     queryId,
+    runId,
   });
   const signals = await readTurns(
     inTurns(posts, onTopic),
     {
       competitor: employer,
-      lists: listReads(run, "competitor_employee_engagers"),
-      reader: tregEngagerReader(employeesTreg(run)),
+      lists: listReads({ queryId, runId }, "competitor_employee_engagers"),
+      reader: tregEngagerReader(treg),
       staff: new Set(people.flatMap(addressesOf)),
     },
     room.left,

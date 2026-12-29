@@ -233,7 +233,7 @@ describe("tregClient", () => {
     answer(found, { "X-Treg-Cost-Micro": "4000" });
     await client.request(search);
     expect(client.isReplay()).toBe(false);
-    expect(usage).toEqual([usageOf(0), usageOf(4000)]);
+    expect(usage).toEqual([{ ...usageOf(0), replayedCostMicros: 4000 }, usageOf(4000)]);
   });
 
   it.each([

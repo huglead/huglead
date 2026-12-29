@@ -6,7 +6,7 @@ import { hasUsableKey } from "../missing-key.js";
 import { removedAddressesOf, removePerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPageUrl } from "../profile/competitors.js";
-import { unlessRefused } from "../read-refused.js";
+import { ReadRefusedError, unlessRefused } from "../read-refused.js";
 import type { VendorError } from "../vendor-error.js";
 import type { TregCaller } from "../vendors/treg.js";
 import type { CollectTurn, PollResult } from "./adapter.js";
@@ -27,9 +27,9 @@ import {
 } from "./employee-ranking.js";
 import {
   type CompetitorQuery,
-  type EmployeesRun,
   employeesTreg,
   failedRead,
+  isTooFew,
   type NeededReads,
   reservationsOf,
   settleFailures,
@@ -134,28 +134,38 @@ async function postsOf(treg: TregCaller, { searchUrl }: Searchable): Promise<Own
 
 async function readEveryone<T extends Searchable>(
   people: readonly T[],
-  run: EmployeesRun,
+  { query, runId, treg }: EmployeesReading,
   needed: NeededReads,
 ): Promise<Array<PostsOf<T>>> {
-  const treg = employeesTreg(run);
   const read: Array<PostsOf<T>> = [];
   const failures: VendorError[] = [];
+  let refusal: ReadRefusedError | null = null;
 
   for (const person of people) {
     try {
       read.push({ person, posts: await postsOf(treg, person) });
     } catch (err) {
-      failures.push(failedRead(err));
+      if (err instanceof ReadRefusedError) {
+        refusal = err;
+      } else {
+        failures.push(failedRead(err));
+      }
     }
   }
 
+  const tried = people.length;
   await settleFailures({
-    ...run,
     failures,
     needed,
     phase: "competitor_employee_posts",
-    tried: people.length,
+    queryId: query.id,
+    runId,
+    tried,
   });
+
+  if (refusal !== null && isTooFew({ needed, read: read.length, tried })) {
+    throw refusal;
+  }
 
   return read;
 }
@@ -175,19 +185,19 @@ async function withoutRemoved<T>(
 }
 
 /** Keeps the most active of the people who work there now, and returns them with their posts. */
-async function chooseEmployees({ asOf, query, runId }: EmployeesReading): Promise<CompetitorStaff> {
+async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorStaff> {
+  const { asOf, query, treg } = reading;
   const { employerName, id: queryId, spec } = query;
   const { domain, linkedinUrl } = spec;
-  const run = { queryId, runId };
   const since = new Date(asOf.getTime() - activeWithinMs);
-  const found = (await searchActiveEmployees(employeesTreg(run), linkedinUrl)).slice(0, candidates);
+  const found = (await searchActiveEmployees(treg, linkedinUrl)).slice(0, candidates);
   const companyName = companyNameIn(found, { domain, linkedinUrl });
   const page: EmployerPage = { domain, linkedinUrl, name: companyName ?? domain };
   const staff = found.map((person) => toCandidate(person, companyName)).filter(hasMainJob);
   const removed = await removedAddressesOf(staff.map(({ searchUrl }) => [searchUrl]));
   const read = await readEveryone(
     staff.filter(({ searchUrl }) => !removed.has(searchUrl)),
-    run,
+    reading,
     "half",
   );
   const active = read
@@ -219,14 +229,15 @@ async function chooseEmployees({ asOf, query, runId }: EmployeesReading): Promis
 }
 
 /** Reads the people chosen before, and takes those off the list who work elsewhere by now. */
-async function readListed({ asOf, query, runId }: EmployeesReading): Promise<CompetitorStaff> {
+async function readListed(reading: EmployeesReading): Promise<CompetitorStaff> {
+  const { asOf, query } = reading;
   const { employerName, id: queryId, spec } = query;
   const { domain, linkedinUrl } = spec;
   const page: EmployerPage = { domain, linkedinUrl, name: employerName ?? domain };
   const since = new Date(asOf.getTime() - activeWithinMs);
   const listed = await repositories.competitorEmployee.listByQuery(queryId);
   const known = await withoutRemoved(listed, (employee) => employee);
-  const read = await readEveryone(known, { queryId, runId }, "any");
+  const read = await readEveryone(known, reading, "any");
   const people = mostActiveFirst(
     read.map(({ person, posts }) => toListedEmployee(person, posts, since)),
   );
@@ -252,17 +263,19 @@ export async function collectEmployees(
     return null;
   }
 
-  const reading: EmployeesReading = { asOf: query.lastRunAt ?? query.createdAt, query, runId };
+  const reading: EmployeesReading = {
+    asOf: query.lastRunAt ?? query.createdAt,
+    query,
+    runId,
+    treg: employeesTreg({ queryId: query.id, runId }),
+  };
   const staff = await unlessRefused(async () =>
     isChoosing ? chooseEmployees(reading) : readListed(reading),
   );
-  const found = staff === null ? { signals: [] } : await readEmployeeEngagers(staff, reading);
+  const read =
+    staff === null
+      ? { signals: [] }
+      : { ...(await readEmployeeEngagers(staff, reading)), employeesReadAt: reading.asOf };
 
-  return {
-    ...found,
-    cursor: query.cursor,
-    isAside: true,
-    isPartial: true,
-    ...(staff === null && isChoosing ? {} : { employeesReadAt: reading.asOf }),
-  };
+  return { ...read, cursor: query.cursor, isAside: true, isPartial: true };
 }

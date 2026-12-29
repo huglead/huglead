@@ -26,7 +26,8 @@ export function companyTerms(name: string): string[] {
   return terms.length === 0 || isLegalForm(terms) ? textTerms(name) : terms;
 }
 
+/** Whether two names are one name, however it is spaced: "OpenAI" and "Open AI, Inc.". */
 export function isSameCompanyName(left: string, right: string): boolean {
-  const name = companyTerms(left).join(" ");
-  return name !== "" && name === companyTerms(right).join(" ");
+  const name = companyTerms(left).join("");
+  return name !== "" && name === companyTerms(right).join("");
 }

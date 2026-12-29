@@ -146,7 +146,7 @@ describe("SignalRepository on D1", () => {
     expect(links[0]?.createdAt).toEqual(NOW);
   });
 
-  it("counts the people from posts by employees whom a search took since a moment", async () => {
+  it("counts the people from posts by employees whom a search took in a period", async () => {
     await seedQuery(d1.client, "q_1");
     await seedQuery(d1.client, "q_2");
     const before = new Date(NOW.getTime() - 1);
@@ -160,9 +160,13 @@ describe("SignalRepository on D1", () => {
     await store(["comment:3:employee"], "q_1", before);
     await store(["comment:4:employee"], "q_2", NOW);
 
-    await expect(signals().countEmployeeSignals("q_1", NOW)).resolves.toBe(2);
-    await expect(signals().countEmployeeSignals("q_1", before)).resolves.toBe(3);
-    await expect(signals().countEmployeeSignals("q_none", before)).resolves.toBe(0);
+    const later = new Date(NOW.getTime() + 1);
+    const count = async (queryId: string, since: Date, until: Date) =>
+      signals().countEmployeeSignals(queryId, { before: until, since });
+    await expect(count("q_1", NOW, later)).resolves.toBe(2);
+    await expect(count("q_1", before, later)).resolves.toBe(3);
+    await expect(count("q_1", before, NOW)).resolves.toBe(1);
+    await expect(count("q_none", before, later)).resolves.toBe(0);
   });
 
   it(
@@ -211,7 +215,8 @@ describe("SignalRepository on D1", () => {
 
             const asked = new Set(runs.flat()).size;
             const room = Math.max(Math.min(perRun, perMonth - linkedBefore), 0);
-            await expect(signals().countEmployeeSignals(queryId, RUN_STARTED)).resolves.toBe(
+            const period = { before: new Date(NOW.getTime() + 1), since: RUN_STARTED };
+            await expect(signals().countEmployeeSignals(queryId, period)).resolves.toBe(
               Math.min(asked, room),
             );
           },

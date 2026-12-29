@@ -6,7 +6,7 @@ import { isBalanceRefusal, reportEmptyBalance } from "../balance-refusal.js";
 import { engineConstants } from "../constants.js";
 import { reserveMonthlyForQuery } from "../monthly-cap.js";
 import { noneIfOptedOut } from "../own-read.js";
-import { ReadRefusedError } from "../read-refused.js";
+import { ReadRefusedError, unlessRefused } from "../read-refused.js";
 import { settledTreg } from "../reserved-treg.js";
 import { VendorError } from "../vendor-error.js";
 import { COST_MICROS_PER_USD, type TregCaller } from "../vendors/treg.js";
@@ -20,22 +20,24 @@ export interface EmployeesRun {
   runId: string;
 }
 
-/** Reads one list after another, until the money for them is refused. */
 export interface ListReads {
-  isStopped: () => boolean;
-  /** An empty list stands for one that could not be read. */
-  read: <T>(list: () => Promise<T[]>) => Promise<T[]>;
+  /** An empty list stands for one that could not be read, and null for one that was not paid for. */
+  read: <T>(list: () => Promise<T[]>) => Promise<T[] | null>;
   settle: () => Promise<void>;
 }
 
 /** What one step can go on with: any read, or no fewer than half of them. */
 export type NeededReads = "any" | "half";
 
-interface FailedReads extends EmployeesRun {
-  failures: readonly VendorError[];
+interface ReadCount {
   needed: NeededReads;
-  phase: string;
+  read: number;
   tried: number;
+}
+
+interface FailedReads extends EmployeesRun, Omit<ReadCount, "read"> {
+  failures: readonly VendorError[];
+  phase: string;
 }
 
 const { monthlyMaxMicros, operation } = engineConstants.competitorEmployees;
@@ -44,7 +46,18 @@ export function reservationsOf(queryId: string, endpoint: string): string {
   return `employees:${queryId}:${endpoint}:`;
 }
 
+/**
+ * Reads for one job. Once the money ends, it only repeats the calls that an earlier try of the job
+ * has paid for, so that what they brought is not lost.
+ */
 export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
+  let isMoneyLeft = true;
+
+  function refused(reason: string): ReadRefusedError {
+    isMoneyLeft = false;
+    return new ReadRefusedError(`${operation} ${reason}`);
+  }
+
   return {
     request: async (request) => {
       const { endpoint, item, maxCostUsd } = request;
@@ -56,36 +69,46 @@ export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
         maxCostMicros,
         reservation,
         reserve: async () =>
-          reserveMonthlyForQuery({
+          isMoneyLeft &&
+          (await reserveMonthlyForQuery({
             id: reservation,
             maxCostMicros,
             monthlyMaxMicros,
             operation,
             provider: "treg",
             queryId,
-          }),
+          })),
       });
 
       if (treg === null) {
-        throw new ReadRefusedError(`${operation} reached its monthly ceiling`);
+        throw refused("reached its monthly ceiling");
       }
 
-      return treg.request(request);
+      try {
+        return await treg.request(request);
+      } catch (err) {
+        if (!isBalanceRefusal(err)) {
+          throw err;
+        }
+
+        await reportEmptyBalance(err);
+        throw refused("found an empty balance");
+      }
     },
   };
 }
 
 /** The failure of one read, which the others can go on without. */
 export function failedRead(err: unknown): VendorError {
-  if (!(err instanceof VendorError) || isBalanceRefusal(err)) {
+  if (!(err instanceof VendorError)) {
     throw err;
   }
 
   return err;
 }
 
-function isLost({ failures, needed, tried }: FailedReads): boolean {
-  return needed === "half" ? failures.length * 2 > tried : failures.length === tried;
+export function isTooFew({ needed, read, tried }: ReadCount): boolean {
+  return needed === "half" ? read * 2 < tried : read === 0;
 }
 
 /**
@@ -94,7 +117,7 @@ function isLost({ failures, needed, tried }: FailedReads): boolean {
  * that failed, or what the others cost would be lost.
  */
 export async function settleFailures(reads: FailedReads): Promise<void> {
-  const { failures, phase, queryId, runId } = reads;
+  const { failures, phase, queryId, runId, tried } = reads;
   const passing = failures.find(({ retryable }) => retryable);
   const retryKey = `engine:competitor-employees-retry:${phase}:${queryId}:${runId}`;
 
@@ -102,7 +125,10 @@ export async function settleFailures(reads: FailedReads): Promise<void> {
     return;
   }
 
-  if (isLost(reads) || (passing !== undefined && (await claimOnce(retryKey, time.ONE_DAY)))) {
+  if (
+    isTooFew({ ...reads, read: tried - failures.length }) ||
+    (passing !== undefined && (await claimOnce(retryKey, time.ONE_DAY)))
+  ) {
     throw passing ?? failures[0];
   }
 
@@ -113,30 +139,16 @@ export async function settleFailures(reads: FailedReads): Promise<void> {
 
 export function listReads(run: EmployeesRun, phase: string): ListReads {
   const failures: VendorError[] = [];
-  let isStopped = false;
   let tried = 0;
 
   return {
-    isStopped: () => isStopped,
     read: async (list) => {
-      if (isStopped) {
-        return [];
-      }
-
       tried += 1;
 
       try {
-        return await noneIfOptedOut(list);
+        return await unlessRefused(async () => noneIfOptedOut(list));
       } catch (err) {
-        if (isBalanceRefusal(err)) {
-          isStopped = true;
-          await reportEmptyBalance(err);
-        } else if (err instanceof ReadRefusedError) {
-          isStopped = true;
-        } else {
-          failures.push(failedRead(err));
-        }
-
+        failures.push(failedRead(err));
         return [];
       }
     },

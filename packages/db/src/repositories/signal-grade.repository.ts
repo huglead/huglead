@@ -199,7 +199,9 @@ export class SignalGradeRepository {
 
   /**
    * Books the places first, in one statement, and then grades the newest people in them. The people
-   * and their grades are deleted after 30 days, while the places they took still count.
+   * and their grades are deleted after 30 days, while the places they took still count. Asked again
+   * for the same people, because their grades could not be stored, it finds the places it booked. A
+   * grade is named after its place, so each place holds one, also when two jobs ask at once.
    */
   private async createPendingOfEmployees(
     pendingSql: Prisma.Sql,
@@ -210,24 +212,31 @@ export class SignalGradeRepository {
     }: Pick<CreatePendingInput, "now" | "peopleLimit" | "queryId">,
     tx: SignalGradeRepositoryParams,
   ): Promise<number> {
-    const booking = `${crypto.randomUUID()}:`;
-    const booked = await tx.$executeRaw(Prisma.sql`
+    const rows = await tx.$queryRaw(Prisma.sql`
       INSERT INTO "employee_grade_batch" ("id", "campaignId", "queryId", "size", "createdAt")
-      SELECT ${booking} || w."campaignId", w."campaignId", ${queryId},
-        min(w."size", ${max} - w."taken"), ${now}
+      SELECT w."id", w."campaignId", ${queryId}, min(w."size", ${max} - w."taken"), ${now}
       FROM (
-        SELECT pq."campaignId", count(*) AS "size", (
+        SELECT p.*, (
           SELECT coalesce(sum(b."size"), 0) FROM "employee_grade_batch" b
-          WHERE b."campaignId" = pq."campaignId" AND b."queryId" = ${queryId}
-            AND b."createdAt" > ${since}
+          WHERE b."campaignId" = p."campaignId" AND b."queryId" = ${queryId}
+            AND b."createdAt" > ${since} AND b."id" <> p."id"
         ) AS "taken"
-        ${pendingSql} AND ${isUnderEmployeePostSql}
-        GROUP BY pq."campaignId"
+        FROM (
+          SELECT pq."campaignId", count(*) AS "size",
+            pq."campaignId" || ':' || min(s."id") || ':' || max(s."id") || ':' || count(*) AS "id"
+          ${pendingSql} AND ${isUnderEmployeePostSql}
+          GROUP BY pq."campaignId"
+        ) p
       ) w
       WHERE w."taken" < ${max}
+      ON CONFLICT ("id") DO UPDATE SET
+        "size" = excluded."size",
+        "createdAt" = excluded."createdAt"
+      RETURNING "id"
     `);
+    const booked = parseRawRows("createPendingOfEmployees", IdRowSchema, rows);
 
-    if (booked === 0) {
+    if (booked.length === 0) {
       return 0;
     }
 
@@ -235,7 +244,7 @@ export class SignalGradeRepository {
       INSERT INTO "signal_grade" (
         "id", "organizationId", "productId", "campaignId", "signalId", "queryId", "createdAt"
       )
-      SELECT lower(hex(randomblob(16))), w."organizationId", w."productId", w."campaignId",
+      SELECT b."id" || ':' || w."place", w."organizationId", w."productId", w."campaignId",
         w."signalId", ${queryId}, ${now}
       FROM (
         SELECT pq."organizationId", pq."productId", pq."campaignId", s."id" AS "signalId",
@@ -244,9 +253,12 @@ export class SignalGradeRepository {
           ) AS "place"
         ${pendingSql} AND ${isUnderEmployeePostSql}
       ) w
-      JOIN "employee_grade_batch" b ON b."id" = ${booking} || w."campaignId"
+      JOIN "employee_grade_batch" b ON b."campaignId" = w."campaignId"
+        AND b."id" IN (
+          SELECT "value" FROM json_each(${JSON.stringify(booked.map(({ id }) => id))})
+        )
       WHERE w."place" <= b."size"
-      ON CONFLICT ("campaignId", "signalId") DO NOTHING
+      ON CONFLICT DO NOTHING
     `);
   }
 

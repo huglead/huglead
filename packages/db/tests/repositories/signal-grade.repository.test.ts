@@ -1,7 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SignalGradeRepository } from "../../src/repositories/signal-grade.repository.js";
+import {
+  SignalGradeRepository,
+  type SignalGradeRepositoryParams,
+} from "../../src/repositories/signal-grade.repository.js";
 import {
   EMPLOYEE_SIGNAL_ENDING,
   SignalRepository,
@@ -213,6 +216,35 @@ describe("SignalGradeRepository.createPending for people under employees' posts,
 
     await grades().deleteEmployeeBatches(dayAt(31));
     await expect(d1.client.employeeGradeBatch.findMany()).resolves.toHaveLength(2);
+  });
+
+  it("takes no second place for the people whose grades could not be stored", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribe("p_2", "t_2");
+    const signalIds = await seedPeople(["a_1", "a_2", "a_3"], 0);
+    const pending = { ...pendingAt(1, 4), signalIds };
+    let isDown = true;
+    const failing: SignalGradeRepositoryParams = {
+      employeeGradeBatch: d1.client.employeeGradeBatch,
+      signalGrade: d1.client.signalGrade,
+      $queryRaw: async (sql) => d1.client.$queryRaw(sql),
+      $executeRaw: async (sql) => {
+        if (isDown && sql.sql.includes('JOIN "employee_grade_batch"')) {
+          isDown = false;
+          throw new Error("D1 is down");
+        }
+
+        return d1.client.$executeRaw(sql);
+      },
+    };
+
+    await expect(grades().createPending(pending, failing)).rejects.toThrow("D1 is down");
+    await expect(gradedPairs()).resolves.toEqual([]);
+    await expect(grades().createPending({ ...pending, now: dayAt(2) })).resolves.toBe(6);
+
+    await expect(
+      d1.client.employeeGradeBatch.findMany({ select: { createdAt: true, size: true } }),
+    ).resolves.toEqual([1, 2].map(() => ({ createdAt: dayAt(2), size: 3 })));
   });
 
   it(

@@ -136,18 +136,21 @@ export class FakeEmployees {
 
   public onSearch: (() => Response) | null = null;
 
+  private readonly paidKeys = new Set<string>();
+
   public constructor(people: FakeEmployee[] = []) {
     this.people = people;
     routeAddress(`${API}.leads.search`, async (request) => {
       this.searches.push(request);
-      return this.onSearch?.() ?? this.searchAnswer();
+      return this.paidOnce(request, this.onSearch?.() ?? this.searchAnswer());
     });
     routeAddress(`${API}.user.posts`, async (request) => {
       this.pages.push(request);
       const profile = new URL(request.url).searchParams.get("profile") ?? "";
       const slug = profile.replace("https://www.linkedin.com/in/ACwAA", "");
       const employee = this.people.find((person) => person.slug === slug);
-      return this.onPage?.(slug) ?? tregPage(employee === undefined ? [] : postsOf(employee));
+      const page = this.onPage?.(slug) ?? tregPage(employee === undefined ? [] : postsOf(employee));
+      return this.paidOnce(request, page);
     });
     this.answerList("comments", ({ commenters = [], id, postedAt }) =>
       commenters.map((who, index) =>
@@ -167,6 +170,20 @@ export class FakeEmployees {
     );
   }
 
+  /** Like treg, charges nothing for a call it answered before under the same key. */
+  private paidOnce({ headers }: Request, answer: Response): Response {
+    const key = headers.get("idempotency-key") ?? "";
+
+    if (this.paidKeys.has(key)) {
+      answer.headers.set("X-Treg-Cost-Micro", "0");
+      answer.headers.set("X-Treg-Idempotent-Replay", "true");
+    } else if (answer.ok) {
+      this.paidKeys.add(key);
+    }
+
+    return answer;
+  }
+
   private answerList(
     list: "comments" | "reactions",
     elementsOf: (post: FakePost) => object[],
@@ -180,7 +197,8 @@ export class FakeEmployees {
       this.lists.push(name);
       this.listRequests.push(request);
 
-      return this.onList?.(name) ?? tregPage(post === undefined ? [] : elementsOf(post));
+      const page = this.onList?.(name) ?? tregPage(post === undefined ? [] : elementsOf(post));
+      return this.paidOnce(request, page);
     });
   }
 

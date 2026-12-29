@@ -72,7 +72,7 @@ describe("findFilterReason", () => {
     { companyDomain: "novadesk.example" },
     { companyDomain: "https://careers.NovaDesk.example/jobs" },
     { companyName: "NOVA desk" },
-    { authorHeadline: "Engineer | Head of Sales at Nova Desk" },
+    { authorHeadline: "Head of Sales at Nova Desk" },
   ])("filters the product's own company: %j", (data) => {
     expect(reasonFor(data)).toBe("own_company");
   });
@@ -140,14 +140,11 @@ describe("findFilterReason", () => {
     { companyName: "orbit" },
     { companyName: "Rival" },
     { companyName: "Heron" },
-    { authorHeadline: "Building things · CTO @Orbit" },
-    { authorHeadline: "Former teacher, now at ORBIT" },
+    { authorHeadline: "CTO @Orbit" },
     { authorProfileUrl: "https://de.linkedin.com/company/orbit" },
     { authorProfileUrl: "https://x.com/Orbit_HQ" },
     { companyName: "Orbit, Inc." },
     { authorHeadline: "VP of Sales at Orbit Inc." },
-    { authorHeadline: "Engineer at Orbit helping teams ship" },
-    { authorHeadline: "VP Sales, Orbit" },
     { kind: "hiring", parentUrl: "https://www.linkedin.com/company/orbit/", companyName: "O" },
   ])("filters a competitor's employee: %j", (data) => {
     expect(reasonFor(data)).toBe("competitor_employee");
@@ -184,7 +181,8 @@ describe("findFilterReason", () => {
     { authorProfileUrl: "https://x.com/orbit_hq_fans" },
     { authorProfileUrl: "orbit" },
     { authorHeadline: "Head of Sales at Orbit Dental" },
-    { authorHeadline: "Former VP Sales, Orbit" },
+    { authorHeadline: "VP Sales at Orbit | At Nova now" },
+    { authorHeadline: "Engineer | Head of Sales at Nova Desk" },
     { authorHeadline: "Founder at Nova | VP Sales at Orbit (2019-2022)" },
     { authorHeadline: "Founder at Nova | Scaled sales at Orbit" },
     { companyDomain: "orbit-dental.example", companyName: "Orbit" },

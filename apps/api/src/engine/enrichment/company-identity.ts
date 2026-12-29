@@ -3,47 +3,55 @@ import { isProfileHost } from "@huglead/shared/utils";
 import { competitorDomain, textTerms } from "../fingerprint.js";
 import { websiteKey } from "../preview/limit-keys.js";
 import { type Brand, companyPageUrl } from "../profile/competitors.js";
-import { companyTerms } from "../targeting/company-name.js";
+import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
 
 interface SiteOwner extends Pick<Company, "linkedinUrl" | "name"> {
   domain: string;
 }
 
-const LEGAL_NAME_WORDS: ReadonlySet<string> = new Set([
-  "and",
-  "co",
-  "company",
-  "corp",
-  "corporation",
-  "gmbh",
-  "group",
-  "inc",
-  "limited",
-  "llc",
-  "ltd",
-  "of",
-  "the",
-]);
-
-const COMMON_NAME_WORDS: ReadonlySet<string> = new Set([
+const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
   "agency",
   "ai",
+  "and",
   "app",
   "apps",
+  "bank",
+  "capital",
   "cloud",
+  "co",
+  "company",
   "consulting",
+  "corp",
+  "corporation",
   "data",
   "digital",
+  "finance",
+  "financial",
   "global",
+  "gmbh",
+  "group",
+  "health",
+  "healthcare",
+  "holding",
+  "holdings",
   "hq",
+  "inc",
+  "insurance",
   "international",
   "io",
   "lab",
   "labs",
+  "limited",
+  "llc",
+  "ltd",
+  "marketing",
   "media",
+  "medical",
   "network",
   "networks",
+  "of",
   "online",
+  "partners",
   "platform",
   "service",
   "services",
@@ -55,30 +63,30 @@ const COMMON_NAME_WORDS: ReadonlySet<string> = new Set([
   "tech",
   "technologies",
   "technology",
+  "the",
+  "ventures",
 ]);
 
-function wordsWithoutLegalForm(name: string): string[] {
-  return textTerms(name).filter((word) => !LEGAL_NAME_WORDS.has(word));
-}
-
 /** The words that tell one company from another: "Orbit AI" is told by "orbit", not by "ai". */
-export function nameWords(name: string): string[] {
-  const words = wordsWithoutLegalForm(name);
-  const telling = words.filter((word) => !COMMON_NAME_WORDS.has(word));
-
-  return telling.length > 0 ? telling : words;
+export function tellingWords(name: string): string[] {
+  return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
 }
 
+/**
+ * Whether two names can be one company's, as "Orbit Labs" and "Orbit GmbH" can. An unknown name can
+ * be anybody's. Something else must confirm it: by its name alone, only the same name will do.
+ */
 export function sharesName(left: string | null, right: string | null): boolean {
-  const [name, otherName] = [left ?? "", right ?? ""];
-  const [words, others] = [nameWords(name), nameWords(otherName)];
+  const [name, other] = [left ?? "", right ?? ""];
+  const [short = [], long = []] = [name, other]
+    .map(tellingWords)
+    .toSorted((first, second) => first.length - second.length);
 
   return (
-    words.length === 0 ||
-    others.length === 0 ||
-    words.some((word) => others.includes(word)) ||
-    words.join("") === others.join("") ||
-    wordsWithoutLegalForm(name).join("") === wordsWithoutLegalForm(otherName).join("")
+    [name, other].some((unknown) => textTerms(unknown).length === 0) ||
+    isSameCompanyName(name, other) ||
+    (short.length > 0 &&
+      (short.every((word) => long.includes(word)) || short.join("") === long.join("")))
   );
 }
 

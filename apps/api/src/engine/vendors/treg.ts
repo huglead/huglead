@@ -129,12 +129,14 @@ export function tregClient(
       replayed = answer.headers.get("X-Treg-Idempotent-Replay") === "true";
       const reportedMicros = numericHeader(answer.headers, "X-Treg-Cost-Micro");
       const costMicros = reportedMicros ?? (answer.ok ? maxCostMicros : 0);
+      const paidBefore = numericHeader(answer.headers, "X-Treg-Original-Cost-Micro");
 
       await recordUsage({
         ...call,
         units: 1,
         costMicros: reservation === undefined ? costMicros : (reportedMicros ?? maxCostMicros),
         ...(mayStillCharge(answer) && { isCostUnknown: true }),
+        ...(replayed && paidBefore !== null && { replayedCostMicros: paidBefore }),
         reservation,
       });
 
@@ -146,8 +148,7 @@ export function tregClient(
         return null;
       }
 
-      const paidBefore = numericHeader(answer.headers, "X-Treg-Original-Cost-Micro") ?? 0;
-      const isFree = costMicros === 0 && paidBefore === 0;
+      const isFree = costMicros === 0 && (paidBefore ?? 0) === 0;
       const status = failedStatus(answer);
 
       if (status !== null) {

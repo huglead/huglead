@@ -455,14 +455,14 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     const seeds: Array<[LeadStatus, LeadSeed]> = [
       ["new", { person }],
       ["ready", { person }],
-      ["ready", { signal: { authorHeadline: "VP Sales, Orbit" } }],
+      ["ready", { signal: { authorHeadline: "VP Sales at Orbit" } }],
       ["contacted", { person }],
       ["replied", { person }],
       ["meeting", { person }],
       ["won", { person }],
       ["rejected", { person }],
       ["ready", { person: { company: "Orbit Dental" } }],
-      ["ready", { signal: { authorHeadline: "Former VP Sales, Orbit" } }],
+      ["ready", { signal: { authorHeadline: "VP Sales at Orbit | At Nova now" } }],
     ];
     const ids: string[] = [];
 
@@ -670,7 +670,12 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
 });
 
 describe("deciding on a headline that may name a past job at a competitor on D1 (integration)", () => {
-  const HEADLINES = ["VP Sales at Orbit (2019-2022)", "Founder at Nova | Scaled sales at Orbit"];
+  const HEADLINES = [
+    "VP Sales at Orbit | At Nova now",
+    "VP Sales at Orbit | Open to opportunities",
+    "Ehemaliger Sales Manager at Orbit",
+  ];
+  const ORBIT_PAGE = { name: "Orbit", universalName: "orbit" };
   const profileWith = (...currentPosition: object[]) => ({ currentPosition, firstName: "Robin" });
   const ANSWERS: Array<{ expected: LeadStatus; profile: object | null; what: string }> = [
     {
@@ -688,11 +693,12 @@ describe("deciding on a headline that may name a past job at a competitor on D1 
   ];
 
   beforeEach(async () => {
-    const rival = { domain: null, linkedinUrl: null, logoUrl: null, name: "Orbit", xHandle: null };
+    const linkedinUrl = "https://linkedin.com/company/orbit";
+    const rival = { domain: null, linkedinUrl, logoUrl: null, name: "Orbit", xHandle: null };
     await change({ ...NO_TARGETS, competitors: [rival] });
     answerNoPersonSearch();
     routeAddress(COMPANY_URL, async () => Response.json({ output: null, raw: {} }));
-    routeAddress(COMPANY_SEARCH_URL, async () => Response.json({ elements: [] }));
+    routeAddress(COMPANY_SEARCH_URL, async () => Response.json({ elements: [ORBIT_PAGE] }));
   });
 
   it.each(HEADLINES.flatMap((headline) => ANSWERS.map((answer) => ({ ...answer, headline }))))(

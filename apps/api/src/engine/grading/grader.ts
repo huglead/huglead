@@ -15,7 +15,12 @@ import {
 } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { completeStructured } from "../vendors/openrouter.js";
-import { fitOf, PERSON_VERDICT_MESSAGE, PersonVerdictSchema } from "./engagement-fit.js";
+import {
+  fitOf,
+  PERSON_VERDICT_MESSAGE,
+  PersonVerdictSchema,
+  STAFF_MESSAGE,
+} from "./engagement-fit.js";
 import { ENGAGING_KINDS, hasNoWordsOfNeed, isStatedFact, leadScore } from "./lead-score.js";
 import type { TurnedDownFor } from "./rejection-lessons.js";
 
@@ -136,7 +141,7 @@ intent, a whole number from 0 to 100:
 - 40 to 69: talks about the topic.
 - below 40: shows no need.
 Someone selling or promoting something, their own new product included, gets 10 or less, whatever else they say.
-Someone working for the product's own company or for one of its competitors gets 10 or less.
+Someone working now for the product's own company or for one of its competitors gets 10 or less. ${STAFF_MESSAGE}
 Someone teaching, giving advice or listing tools without a need of their own gets 10 or less.
 
 fit, a whole number from 0 to 100: how well the author matches icp. Start at 50 when nothing is known about them, and go by what the post says. A match with exclusions gets 10 or less. When turnedDownFor names the role, the industry or the location, compare that part of icp with the post more closely than the rest. When the post does not tell, it changes nothing.

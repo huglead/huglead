@@ -1,6 +1,11 @@
 import { hostWithoutWww } from "@huglead/shared/utils";
-import { NOT_STAFF_TERMS } from "../grading/former-jobs.js";
-import { isTitleTerm, isWorkTerm, NO_EMPLOYER_NAMES, TITLE_TERMS } from "../grading/job-words.js";
+import {
+  isTitleTerm,
+  isWorkTerm,
+  NO_EMPLOYER_NAMES,
+  NOT_STAFF_TERMS,
+  TITLE_TERMS,
+} from "../grading/headline-jobs.js";
 import type { PersonName } from "../person-name.js";
 import { companyTerms } from "../targeting/company-name.js";
 import { parseWebUrl } from "../web-url.js";

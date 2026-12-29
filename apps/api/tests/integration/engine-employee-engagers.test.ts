@@ -114,10 +114,14 @@ async function pollAndCollect(): Promise<unknown[]> {
   return collect();
 }
 
-async function pollOnDay(days: number): Promise<unknown[]> {
+async function moveToDay(days: number): Promise<void> {
   const now = daysFromNow(days);
   vi.setSystemTime(now);
   await prisma.signalQuery.update({ where: { id: query.id }, data: { nextRunAt: now } });
+}
+
+async function pollOnDay(days: number): Promise<unknown[]> {
+  await moveToDay(days);
   return pollAndCollect();
 }
 
@@ -772,6 +776,174 @@ describe("reads that fail or are refused, on D1 (integration)", () => {
       expect.anything(),
     );
     await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: NOW });
+  });
+});
+
+describe("a repeated job near its monthly ceilings, on D1 (integration)", () => {
+  const CEILING = 1_250_000;
+  const failed = (costMicros?: number) =>
+    Response.json(
+      {},
+      {
+        status: httpStatus.BAD_GATEWAY,
+        ...(costMicros !== undefined && { headers: { "X-Treg-Cost-Micro": String(costMicros) } }),
+      },
+    );
+
+  async function spentMicros(): Promise<number> {
+    const { _sum: sum } = await prisma.providerUsage.aggregate({
+      where: { operation: OPERATION, queryId: query.id },
+      _sum: { costMicros: true },
+    });
+
+    return sum.costMicros ?? 0;
+  }
+
+  /** Reads the employees chosen before on day 3 with that much money left, and again after a failure. */
+  async function readAgain(employees: FakeEmployees, leftMicros: number): Promise<void> {
+    await pollAndCollect();
+    await prisma.providerUsage.deleteMany();
+    await seedSpent(CEILING - leftMicros);
+    await moveToDay(3);
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+    let hasFailed = false;
+    const { onList } = employees;
+    employees.onList = (list) => {
+      const answer = hasFailed ? null : (onList?.(list) ?? null);
+      hasFailed ||= answer !== null;
+      return answer;
+    };
+
+    for (const answer of [RETRIED, "acknowledged"]) {
+      sentJobs.push(...jobs);
+      await expect(collect()).resolves.toEqual([answer]);
+    }
+  }
+
+  function threeEmployees(daysAgo = 1): FakeEmployees {
+    return new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) =>
+        employee(slug, [post(slug, daysAgo, { reactors: ["Sam"] })]),
+      ),
+    );
+  }
+
+  it("keeps every list it paid for, and pays no more than the first time", async () => {
+    const employees = threeEmployees();
+    answerTopics();
+    employees.onList = (list) =>
+      list === "reactions:bo" && daysFromNow(2) < new Date() ? failed() : null;
+
+    await readAgain(employees, 26_000);
+
+    await expect(taken()).resolves.toEqual(
+      ["ada", "bo", "cy"].map((slug) => `reaction ${slug} Sam`),
+    );
+    await expect(spentMicros()).resolves.toBe(CEILING - 2000);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: daysFromNow(3) });
+  });
+
+  it("keeps the lists it paid for when the one that failed can't be paid for any more", async () => {
+    const employees = threeEmployees();
+    answerTopics();
+    employees.onList = (list) =>
+      list === "reactions:ada" && daysFromNow(2) < new Date() ? failed(0) : null;
+
+    await readAgain(employees, 21_000);
+
+    await expect(taken()).resolves.toEqual(["bo", "cy"].map((slug) => `reaction ${slug} Sam`));
+    await expect(spentMicros()).resolves.toBeLessThanOrEqual(CEILING);
+  });
+
+  it("keeps the lists it paid for when the model would now judge the posts differently", async () => {
+    const employees = threeEmployees();
+    let isOnTopic = true;
+    const topics = answerTopics((posts) => posts.map(({ ref }) => ({ ref, isOnTopic })));
+    employees.onList = (list) => {
+      if (daysFromNow(2) > new Date() || list !== "reactions:cy") {
+        return null;
+      }
+
+      isOnTopic = false;
+      return failed();
+    };
+
+    await readAgain(employees, CEILING);
+
+    await expect(taken()).resolves.toHaveLength(3);
+    expect(topics).toHaveLength(1);
+  });
+
+  it("reads the posts another day when nobody's page can be paid for", async () => {
+    const employees = threeEmployees();
+    answerTopics();
+    await pollAndCollect();
+    await prisma.providerUsage.deleteMany();
+    await seedSpent(CEILING - 4999);
+    employees.pages.length = 0;
+
+    await expect(pollOnDay(3)).resolves.toEqual(["acknowledged"]);
+    expect(employees.pages).toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: NOW });
+
+    await prisma.providerUsage.deleteMany();
+    await expect(pollOnDay(4)).resolves.toEqual(["acknowledged"]);
+    await expect(taken()).resolves.toHaveLength(3);
+  });
+
+  it("tries the whole read again when the database fails, instead of going on without a list", async () => {
+    const employees = threeEmployees(3);
+    answerTopics();
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+    const find = repositories.providerUsage.findById.bind(repositories.providerUsage);
+    let hasFailed = false;
+    vi.spyOn(repositories.providerUsage, "findById").mockImplementation(async (id) => {
+      if (!hasFailed && employees.lists.length === 1) {
+        hasFailed = true;
+        throw new Error("D1 is down");
+      }
+
+      return find(id);
+    });
+
+    sentJobs.push(...jobs);
+    await expect(collect()).resolves.toEqual([RETRIED]);
+    await expect(taken()).resolves.toEqual([]);
+
+    sentJobs.push(...jobs);
+    await expect(collect()).resolves.toEqual(["acknowledged"]);
+    await expect(taken()).resolves.toHaveLength(3);
+    expect(new Set(keysOf(employees.listRequests)).size).toBe(3);
+  });
+
+  it.each([
+    ["one read", 1, 1],
+    ["the month", 2200, 1],
+  ])("grades everybody it stored, however full %s is with them", async (_, seeded, daysAgo) => {
+    await seedTaken(seeded, daysAgo);
+    const names = Array.from({ length: 300 }, (_name, index) => `R${String(index)}`);
+    const employees = new FakeEmployees([employee("ada", [post("a", 3, { reactors: names })])]);
+    answerTopics();
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+    vi.spyOn(repositories.signalGrade, "createPending").mockRejectedValueOnce(
+      new Error("D1 is down"),
+    );
+
+    for (const answer of [RETRIED, "acknowledged"]) {
+      sentJobs.push(...jobs);
+      await expect(collect()).resolves.toEqual([answer]);
+    }
+
+    expect(new Set(keysOf(employees.listRequests)).size).toBe(1);
+    await expect(taken()).resolves.toHaveLength(seeded + 300);
+    await expect(
+      prisma.signalGrade.count({
+        where: { signal: { externalId: { startsWith: "reaction:a:" } } },
+      }),
+    ).resolves.toBe(300);
   });
 });
 

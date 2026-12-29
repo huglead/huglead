@@ -412,7 +412,7 @@ describe("the monthly ceiling of a competitor's employees on D1 (integration)", 
       const employees = new FakeEmployees([{ slug: "ada" }]);
       await pollAndCollect(query);
       await prisma.providerUsage.deleteMany();
-      employees.people = ["bo", "cy", "dee", "eve"].map((slug) => ({ slug }));
+      employees.people = ["bo", "cy", "dee", "eve", "fay"].map((slug) => ({ slug }));
       employees.searches.length = 0;
       employees.pages.length = 0;
       await moveTo(query, 30);

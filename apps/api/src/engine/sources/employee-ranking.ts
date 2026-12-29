@@ -1,11 +1,11 @@
 import type { CompetitorEmployeeData } from "@huglead/db";
-import { nameWords, sharesName } from "../enrichment/company-identity.js";
+import { sharesName, tellingWords } from "../enrichment/company-identity.js";
 import { seatOf } from "../enrichment/current-job.js";
 import { competitorDomain, textTerms } from "../fingerprint.js";
-import { statedEmployer } from "../grading/headline-jobs.js";
+import { isStaffOf, statedEmployer } from "../grading/headline-jobs.js";
 import { searchable } from "../lead-keys.js";
 import { canonicalProfileUrl, isLinkedInPerson, linkedInMemberUrl } from "../person.js";
-import { isEmployedAt } from "../targeting/employer.js";
+import { companyTerms } from "../targeting/company-name.js";
 import { cleanUntrustedField, cleanUntrustedText, FIELD_MAX_LENGTH } from "../untrusted-text.js";
 import type { OwnPost } from "./linkedin-engager.js";
 import type { FoundEmployee } from "./linkedin-treg.js";
@@ -53,13 +53,13 @@ function isLikePage(name: string, page: CompanyPage): boolean {
 
   return (
     competitorDomain(name) === page.domain ||
-    [textTerms(name).join(""), ...nameWords(name)].some((word) => labels.includes(word))
+    [textTerms(name).join(""), ...tellingWords(name)].some((word) => labels.includes(word))
   );
 }
 
 /** "Orbit" is often found at orbithq.com. That proves little, so it only settles a tie. */
 function isPartOfPage(name: string, page: CompanyPage): boolean {
-  const word = nameWords(name).join("");
+  const word = tellingWords(name).join("");
   return word.length >= MIN_PART_LENGTH && labelsOf(page).some((label) => label.includes(word));
 }
 
@@ -153,20 +153,19 @@ function toEmployee(
   return { employee, found, posts, recent };
 }
 
-/** Whether the headline above their newest post names another employer. */
+/** Whether the headline above their newest post names another employer, and not this one as well. */
 export function worksElsewhere(
-  { employee: { profileUrl }, posts: [latest] }: ActiveEmployee,
-  page: EmployerPage,
+  { posts: [latest] }: ActiveEmployee,
+  { domain, name }: EmployerPage,
 ): boolean {
   const headline = latest?.author.info ?? null;
   const stated = statedEmployer(headline);
 
-  if (stated === null || sharesName(stated, page.name)) {
-    return false;
-  }
-
-  return ![stated, null].some((name) =>
-    isEmployedAt({ domain: null, headline, linkedinUrl: null, name, profileUrl }, page),
+  return (
+    stated !== null &&
+    !sharesName(stated, name) &&
+    competitorDomain(stated) !== domain &&
+    !isStaffOf(headline, companyTerms(name))
   );
 }
 

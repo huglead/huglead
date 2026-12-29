@@ -2,7 +2,7 @@ import { type CampaignProduct, repositories } from "@huglead/db";
 import { isOnDomain } from "@huglead/shared/utils";
 import { ownDomainOf, sharesName } from "../enrichment/company-identity.js";
 import { competitorDomain } from "../fingerprint.js";
-import { employersIn } from "../grading/headline-jobs.js";
+import { onlyEmployerIn } from "../grading/headline-jobs.js";
 import { canonicalProfileUrl, xProfileUrl } from "../person.js";
 import { companyPageUrl } from "../profile/competitors.js";
 import { isSameCompanyName } from "./company-name.js";
@@ -16,7 +16,10 @@ interface LinkedInNamed {
   linkedinName?: string;
 }
 
-/** Where a lead works now, and the profile it was found under. The headline counts only without a name. */
+/**
+ * Where a lead works now, and the profile it was found under. The headline counts only without a
+ * name, and only when it says nothing but one job: anything more is for the grader and the lookup.
+ */
 export interface Employer {
   domain: string | null;
   headline: string | null;
@@ -90,8 +93,8 @@ export function isEmployedAt(employer: Employer, company: KnownCompany): boolean
     return isSame;
   }
 
-  const stated = employer.name === null ? employersIn(employer.headline) : [employer.name];
-  return stated.some((name) => isNamed(name, company));
+  const stated = employer.name ?? onlyEmployerIn(employer.headline);
+  return stated !== null && isNamed(stated, company);
 }
 
 export function isCompetitorEmployee(

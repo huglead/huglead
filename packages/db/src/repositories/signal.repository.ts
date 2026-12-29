@@ -61,6 +61,11 @@ export interface SignalRepositoryParams {
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
 }
 
+interface CountedPeriod {
+  before: Date;
+  since: Date;
+}
+
 function employeeSignalsSinceSql(queryId: string, since: Date): Prisma.Sql {
   return Prisma.sql`
     SELECT count(*) AS "count" FROM "query_signal" qs
@@ -141,10 +146,12 @@ export class SignalRepository {
 
   public async countEmployeeSignals(
     queryId: string,
-    since: Date,
+    { before, since }: CountedPeriod,
     tx: SignalRepositoryParams = this.prisma,
   ): Promise<number> {
-    const rows = await tx.$queryRaw(employeeSignalsSinceSql(queryId, since));
+    const rows = await tx.$queryRaw(
+      Prisma.sql`${employeeSignalsSinceSql(queryId, since)} AND qs."createdAt" < ${before}`,
+    );
 
     return parseRawRows("countEmployeeSignals", CountRowSchema, rows).reduce(
       (total, { count }) => total + count,

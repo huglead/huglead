@@ -17,7 +17,7 @@ import { reportError } from "../../lib/error-reporting.js";
 import { organizationPlanService } from "../../services/organization-plan.service.js";
 import { engineConstants } from "../constants.js";
 import { competitorDomain, hashOf } from "../fingerprint.js";
-import { statedEmployer } from "../grading/headline-jobs.js";
+import { onlyEmployerIn, statedEmployer } from "../grading/headline-jobs.js";
 import { reportMissingKey } from "../missing-key.js";
 import { isLinkedInPerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
@@ -144,12 +144,26 @@ export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
     : recorded;
 }
 
+/** Whether a company was only searched by a name in the headline, which may be of a past job. */
+function isGuessedCompany(lead: LeadCompanyFields): boolean {
+  const { domain, linkedinUrl, name } = recordedCompanyOf(lead);
+  const headline = jobHeadlineOf(lead);
+  const stated = statedEmployer(headline);
+
+  return (
+    [domain, linkedinUrl, name].every((fact) => fact === null) &&
+    stated !== null &&
+    !isSameCompanyName(stated, onlyEmployerIn(headline) ?? "")
+  );
+}
+
 /** Whom a lead works for now: what was looked up, else what its post and headline state. */
 export function employerOf(
   lead: LeadCompanyFields,
-  company?: Pick<Company, "domain" | "linkedinUrl" | "name">,
+  found?: Pick<Company, "domain" | "linkedinUrl" | "name">,
 ): Employer {
   const { person, personKey, topSignal } = lead;
+  const company = isGuessedCompany(lead) ? undefined : found;
   const recorded = recordedCompanyOf(lead);
   // A stored employer can be a copy of the one in the post, so the post's website still tells it apart.
   const isOfPost =
