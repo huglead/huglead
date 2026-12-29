@@ -3,6 +3,7 @@ import { errors, httpStatus, time } from "@huglead/shared/constants";
 import type { LeadUsageDto, OrganizationDto } from "@huglead/shared/dtos";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { storageKeys } from "../../src/lib/storage-keys";
 import { buttonNamed, click, mount, press, unmountAll } from "../support/dom";
 import { restartInStage, type Stage } from "../support/launch-stage";
 import { refusal } from "../support/product-api";
@@ -17,7 +18,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/acme" }));
 
 type Usage = () => Promise<LeadUsageDto | Response>;
 
-const WELCOME = "500 leads on us";
+const WELCOME = "500 people checked for free";
 const END = "You've reached the end of the beta";
 const START = "Start finding leads";
 const OWN_APP_URL = "https://huglead.com";
@@ -84,6 +85,15 @@ function dialogText(): string {
   return openDialog()?.textContent ?? "";
 }
 
+function tooltipText(): string | undefined {
+  return document.querySelector("[role=tooltip]")?.textContent;
+}
+
+async function focusRow(selector: string): Promise<void> {
+  act(() => document.querySelector<HTMLElement>(selector)?.focus());
+  await settle();
+}
+
 function linkTo(name: string): HTMLAnchorElement | undefined {
   return [...document.querySelectorAll("a")].find(({ textContent }) => textContent === name);
 }
@@ -135,13 +145,13 @@ describe("the welcome to the beta", () => {
     expect(title()).toBe(WELCOME);
   });
 
-  it("says how many leads were found, once there is one", async () => {
+  it("says how many people were checked, once there is one", async () => {
     await loadPage(found(1));
-    expect(dialogText()).toContain("1 of 500 found so far");
+    expect(dialogText()).toContain("1 of 500 people checked so far");
 
     await loadPage(found(0));
     expect(title()).toBe(WELCOME);
-    expect(dialogText()).not.toContain("found so far");
+    expect(dialogText()).not.toContain("checked so far");
   });
 
   it("waits for the usage, and shows without a count when it can't be read", async () => {
@@ -154,7 +164,7 @@ describe("the welcome to the beta", () => {
     await settle();
 
     expect(title()).toBe(WELCOME);
-    expect(dialogText()).not.toContain("found so far");
+    expect(dialogText()).not.toContain("checked so far");
     expect(rowText()).toBe("Beta");
   });
 
@@ -182,7 +192,7 @@ describe("the welcome to the beta", () => {
     click(buttonNamed(START));
     await settle();
 
-    click(buttonNamed("Beta132 of 500 leads"));
+    click(buttonNamed("Beta132 of 500 people checked"));
     await settle();
     expect(title()).toBe(WELCOME);
 
@@ -256,7 +266,36 @@ describe("the end of the beta", () => {
     await settle();
 
     expect(title()).toBe(END);
-    expect(rowText()).toBe("Beta500 of 500 leads");
+    expect(rowText()).toBe("Beta500 of 500 people checked");
+  });
+});
+
+describe("the count in the sidebar", () => {
+  it.each<[string, string, string]>([
+    ["huglead.com", OWN_APP_URL, "button[aria-haspopup=dialog]"],
+    ["a self-hosted installation", SELF_HOSTED_APP_URL, "[tabindex='0']"],
+  ])(
+    "is of people checked at %s, and says on focus who becomes a lead",
+    async (_case, appUrl, row) => {
+      clientEnv.NEXT_PUBLIC_APP_URL = appUrl;
+      sessionStorage.setItem(storageKeys.betaWelcomeClosed, "true");
+      await loadPage(found(351));
+
+      expect(document.querySelector(row)?.textContent).toBe("Beta351 of 500 people checked");
+      expect(tooltipText()).toBeUndefined();
+
+      await focusRow(row);
+      expect(tooltipText()).toBe("Only the ones who fit become leads.");
+    },
+  );
+
+  it("has no hint while there is no count", async () => {
+    sessionStorage.setItem(storageKeys.betaWelcomeClosed, "true");
+    await loadPage(() => Promise.resolve(refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND)));
+
+    await focusRow("button[aria-haspopup=dialog]");
+    expect(rowText()).toBe("Beta");
+    expect(tooltipText()).toBeUndefined();
   });
 });
 
@@ -276,7 +315,7 @@ describe("a self-hosted installation without a license key that counts", () => {
   });
 
   it.each<[string, Usage, string]>([
-    ["leads are left", found(132), "Beta132 of 500 leads"],
+    ["leads are left", found(132), "Beta132 of 500 people checked"],
     [
       "the usage can't be read",
       () => Promise.resolve(refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND)),
@@ -298,7 +337,7 @@ describe("a self-hosted installation without a license key that counts", () => {
   ])("says at the limit that a license key lifts it, when %s", async (_case, license, reason) => {
     await loadPage(() => Promise.resolve({ ...AT_LIMIT, license }));
 
-    expect(title()).toBe("This account has reached 500 leads");
+    expect(title()).toBe("This account has reached its limit");
     expect(dialogText()).toContain("It goes into LICENSE_KEY on your api.");
     expect(
       /Your license key expired on.*?\.|The key in.*?\./u.exec(dialogText())?.[0] ?? null,
@@ -306,22 +345,22 @@ describe("a self-hosted installation without a license key that counts", () => {
     expect(dialogText()).not.toMatch(/beta|launch/iu);
     expect(dialogLinks()).toEqual([EMAIL_LINK]);
     expect(document.body.textContent).toContain(
-      "This account has reached 500 leads, so Huglead has stopped looking for new ones.",
+      "This account has reached its limit of 500 people checked, so Huglead has stopped looking for new ones.",
     );
-    expect(document.body.textContent).not.toContain("this account finds up to");
+    expect(document.body.textContent).not.toContain("Without a valid one");
 
     click(buttonNamed("Close"));
     await settle();
-    click(buttonNamed("Beta500 of 500 leads"));
+    click(buttonNamed("Beta500 of 500 people checked"));
     await settle();
-    expect(title()).toBe("This account has reached 500 leads");
+    expect(title()).toBe("This account has reached its limit");
   });
 
-  it("counts the leads that an expired key found beyond the limit", async () => {
+  it("counts the people that an expired key had checked beyond the limit", async () => {
     await loadPage(() => Promise.resolve({ found: 1536, license: EXPIRED, limit: 500 }));
 
-    expect(title()).toBe("This account has reached 500 leads");
-    expect(rowText()).toBe("Beta1,536 leads, limit 500");
+    expect(title()).toBe("This account has reached its limit");
+    expect(rowText()).toBe("Beta1,536 people checked");
   });
 });
 
@@ -331,13 +370,13 @@ describe("the note about a refused license key", () => {
       "invalid",
       SELF_HOSTED_APP_URL,
       INVALID,
-      "The key in LICENSE_KEY isn't valid. Without a valid one, this account finds up to 500 leads.",
+      "The key in LICENSE_KEY isn't valid. Without a valid one, this account stops at 500 people checked.",
     ],
     [
       "expired",
       "http://localhost:26440",
       EXPIRED,
-      "Your license key expired on March 1, 2027. Without a valid one, this account finds up to 500 leads.",
+      "Your license key expired on March 1, 2027. Without a valid one, this account stops at 500 people checked.",
     ],
   ])("shows an %s key at %s before the limit is reached", async (_case, appUrl, license, note) => {
     clientEnv.NEXT_PUBLIC_APP_URL = appUrl;

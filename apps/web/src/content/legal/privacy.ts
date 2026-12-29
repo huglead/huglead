@@ -4,8 +4,8 @@ const stageTexts = {
   beta: {
     billing: "",
     freeUse:
-      "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the leads your account has found. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 28, 2026",
+      "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the people Huglead has checked for your account. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
+    lastUpdated: "December 29, 2026",
     processor: "",
     purpose: "",
   },

@@ -175,7 +175,7 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 3. Create your own vendor keys. Each vendor bills you directly for the searches.
 
-**The license key.** Without one everything works, but each account finds up to 500 leads, and each organization has up to 20 campaigns, 2 of them active at a time. With one there are no limits. To get a key, email hello@huglead.com with the name of your company. Then:
+**The license key.** Without one everything works, but each account stops at 500 people checked, of whom only the ones who fit become leads, and each organization has up to 20 campaigns, 2 of them active at a time. With one there are no limits. To get a key, email hello@huglead.com with the name of your company. Then:
 
 - on Cloudflare, once the api is deployed, export `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, run this and paste the key when it asks:
 
@@ -187,15 +187,15 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 - on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
 
-When the key is accepted, the sidebar no longer counts leads. When it isn't valid or has expired, the app says so. After the key's last day the limits are back. All leads stay, and the campaigns that run go on.
+When the key is accepted, the sidebar no longer counts the people checked. When it isn't valid or has expired, the app says so. After the key's last day the limits are back. All leads stay, and the campaigns that run go on.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 
 ## Turn payments on
 
-Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 leads per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
+Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 people checked per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
 
-1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The lead limit, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day.
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The limit on people checked, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day.
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
 3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/landing.spec.ts tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.
