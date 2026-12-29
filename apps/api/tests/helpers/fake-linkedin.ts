@@ -2,12 +2,7 @@ import { httpStatus } from "@huglead/shared/constants";
 import type { Context, Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import {
-  type FakeAccount,
-  type FakePartOptions,
-  pageOf,
-  type UnipileFailure,
-} from "./fake-unipile-part.js";
+import type { FakeAccount, FakePartOptions, UnipileFailure } from "./fake-unipile-part.js";
 
 const ProfileQuerySchema = z.strictObject({ variant: z.literal("linkedin_classic") });
 
@@ -110,6 +105,15 @@ export class FakeLinkedin {
     this.people.push(person);
 
     return person;
+  }
+
+  public moveTo(accountId: string, before: string): void {
+    [...this.chats, ...this.messages, ...this.requests]
+      .filter((item) => item.accountId === before)
+      .forEach((item) => Object.assign(item, { accountId }));
+    this.people.forEach(({ id }) => {
+      this.relations.set(`${accountId} ${id}`, this.relationOf(before, id));
+    });
   }
 
   public leave({ id }: FakePerson): void {
@@ -473,7 +477,7 @@ export class FakeLinkedin {
 
     const newestFirst = this.messages.filter(({ chatId }) => chatId === chat.id).toReversed();
 
-    return pageOf(
+    return this.options.page(
       c,
       newestFirst.map((message) => this.toMessage(message, account)),
       "Messages",

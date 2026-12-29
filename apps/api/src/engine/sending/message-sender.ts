@@ -9,7 +9,7 @@ import type {
 
 export type SendingFrom = Pick<
   AccountAtUnipile,
-  "id" | "keepsSentMail" | "provider" | "unipileAccountId"
+  "id" | "keepsSentMail" | "provider" | "providerUserId" | "unipileAccountId"
 >;
 
 export type LostMessage = OutgoingMessage & Pick<LeadMessage, "personId" | "threadId">;
@@ -17,6 +17,7 @@ export type LostMessage = OutgoingMessage & Pick<LeadMessage, "personId" | "thre
 export interface MessageSearch {
   isTaken: (facts: SentFacts) => Promise<boolean>;
   since: Date;
+  until: Date;
 }
 
 export interface MessageSender {
@@ -32,5 +33,6 @@ export interface MessageSender {
     account: SendingFrom,
     message: OutgoingMessage,
     repliesTo: ProviderIds | null,
-  ) => Promise<SentFacts>;
+    isThereAlready: () => Promise<boolean>,
+  ) => Promise<SentFacts | null>;
 }

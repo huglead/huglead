@@ -126,19 +126,20 @@ async function chatsOf(
 }
 
 async function knownFacts(
-  { id: sendingAccountId, unipileAccountId }: SendingFrom,
-  { id, text }: OutgoingMessage,
+  account: SendingFrom,
+  message: OutgoingMessage,
   { pressedAt, sent }: { pressedAt: Date; sent: MessageInChat },
 ): Promise<SentFacts> {
   if (sent.messageId !== null) {
     return chatFactsOf(sent);
   }
 
-  const search = searchFor({ id, sendingAccountId }, pressedAt);
+  const { text } = message;
+  const search = searchFor(message, account, { since: pressedAt, until: pressedAt });
   let found: SentFacts | null;
 
   try {
-    found = await findOwnMessage(unipileAccountId, sent.chatId, { ...search, text });
+    found = await findOwnMessage(account.unipileAccountId, sent.chatId, { ...search, text });
   } catch (err) {
     throw new Error("LinkedIn took a message that can't be read back", { cause: err });
   }

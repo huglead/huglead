@@ -2,7 +2,7 @@ import { httpStatus } from "@huglead/shared/constants";
 import type { Context, Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import { type FakePartOptions, pageOf, type UnipileFailure } from "./fake-unipile-part.js";
+import type { FakePartOptions, UnipileFailure } from "./fake-unipile-part.js";
 
 const MAX_COMMENTS_PER_PAGE = 100;
 
@@ -15,7 +15,7 @@ const CommentsQuerySchema = z.strictObject({
   sort_by: z.enum(["MOST_RECENT", "MOST_RELEVANT"]).default("MOST_RELEVANT"),
 });
 
-interface FakePost {
+export interface FakePost {
   id: string;
   nativeId: string;
   takesComments: boolean;
@@ -32,7 +32,7 @@ export interface FakeComment {
 export class FakePosts {
   public readonly comments: FakeComment[] = [];
 
-  public hidesComments = false;
+  public readonly withHiddenComments = new Set<FakePost>();
 
   private readonly afterComment: Array<() => Promise<Response>> = [];
 
@@ -54,6 +54,10 @@ export class FakePosts {
     this.posts.set(nativeId, post);
 
     return post;
+  }
+
+  public nameAlso(post: FakePost, nativeId: string): void {
+    this.posts.set(nativeId, post);
   }
 
   public remove(nativeId: string): void {
@@ -190,7 +194,7 @@ export class FakePosts {
       });
     }
 
-    if (post === undefined || this.hidesComments) {
+    if (post === undefined || this.withHiddenComments.has(post)) {
       return this.refuseUnknownPost(c);
     }
 
@@ -208,7 +212,7 @@ export class FakePosts {
       text,
     }));
 
-    return pageOf(
+    return this.options.page(
       c,
       query.data.sort_by === "MOST_RECENT" ? comments.toReversed() : comments,
       "Comments",

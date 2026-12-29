@@ -4,6 +4,7 @@ import {
   type SendingAccount,
   type SendingAccountFacts,
   SendingAccountRepository,
+  type SendingAccountScope,
   type SendingAttempt,
 } from "../../src/repositories/sending-account.repository.js";
 import { seedMember, seedOrganization, seedUser } from "../helpers/d1-fixtures.js";
@@ -215,6 +216,22 @@ describe("SendingAccountRepository on D1", () => {
 
     await accounts().release(LOGIN, NOW);
     await expect(accounts().findConnected(LOGIN)).resolves.toBeNull();
+  });
+
+  it("lists the accounts that are connected, of one member or of all", async () => {
+    await attempt("still_open", { attemptedAt: minutesAfter(-1) });
+    const mailbox = await connected("a_mailbox", { kind: "email" });
+    const own = await connected("b_own");
+    const colleague = await connected("c_colleague", { userId: "u_2" });
+    const idsIn = async (scope: SendingAccountScope) =>
+      (await accounts().listConnected(scope)).map(({ id }) => id).toSorted();
+
+    await expect(idsIn({ organizationId: "o_1", userId: "u_1" })).resolves.toEqual(
+      [mailbox.id, own.id].toSorted(),
+    );
+    await expect(idsIn({ organizationId: "o_1" })).resolves.toEqual(
+      [mailbox.id, own.id, colleague.id].toSorted(),
+    );
   });
 
   it("remembers that a mailbox keeps what it sends", async () => {

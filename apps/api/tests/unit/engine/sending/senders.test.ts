@@ -1,7 +1,11 @@
 import type { SentFacts } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LostMessage, SendingFrom } from "../../../../src/engine/sending/message-sender.js";
+import type {
+  LostMessage,
+  MessageSearch,
+  SendingFrom,
+} from "../../../../src/engine/sending/message-sender.js";
 import { senderOf } from "../../../../src/engine/sending/senders.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
@@ -20,7 +24,16 @@ const ACCOUNT: SendingFrom = {
   id: "a_1",
   keepsSentMail: false,
   provider: "google",
+  providerUserId: "ada",
   unipileAccountId: "acc_1",
+};
+
+const isThereAlready = async () => false;
+
+const SEARCH: MessageSearch = {
+  isTaken: async () => false,
+  since: new Date("2026-12-28T12:00:00.000Z"),
+  until: new Date("2026-12-28T12:02:00.000Z"),
 };
 
 const EMAIL: LostMessage = {
@@ -58,9 +71,7 @@ describe("senderOf", () => {
       sendTo: "https://www.linkedin.com/feed/update/urn:li:activity:7461257878499151234",
     };
 
-    await expect(
-      senderOf(comment).find(ACCOUNT, comment, { isTaken: async () => false, since: new Date() }),
-    ).rejects.toThrow("Unipile");
+    await expect(senderOf(comment).find(ACCOUNT, comment, SEARCH)).rejects.toThrow("Unipile");
   });
 
   it("neither posts nor looks for a comment at an address without a post's number", async () => {
@@ -73,10 +84,12 @@ describe("senderOf", () => {
     };
     const { find, send } = senderOf(comment);
 
-    await expect(send(ACCOUNT, comment, null)).rejects.toMatchObject({ failure: "unavailable" });
-    await expect(
-      find(ACCOUNT, comment, { isTaken: async () => false, since: new Date() }),
-    ).rejects.toThrow("needs the address of a LinkedIn post");
+    await expect(send(ACCOUNT, comment, null, isThereAlready)).rejects.toMatchObject({
+      failure: "unavailable",
+    });
+    await expect(find(ACCOUNT, comment, SEARCH)).rejects.toThrow(
+      "needs the address of a LinkedIn post",
+    );
     expect(answered).not.toHaveBeenCalled();
   });
 
@@ -109,10 +122,9 @@ describe("senderOf", () => {
       unipileMessageId: "email_1",
     };
 
-    await expect(send(ACCOUNT, EMAIL, null)).resolves.toEqual(facts);
+    await expect(send(ACCOUNT, EMAIL, null, isThereAlready)).resolves.toEqual(facts);
     expect(bodies).toEqual([{ plain_text: "Hi", subject: "", to: [{ email: EMAIL.sendTo }] }]);
-    const search = { isTaken: async () => false, since: new Date("2026-12-28T12:00:00.000Z") };
-    await expect(find(ACCOUNT, EMAIL, search)).resolves.toEqual(facts);
+    await expect(find(ACCOUNT, EMAIL, SEARCH)).resolves.toEqual(facts);
   });
 
   it.each([
@@ -186,7 +198,12 @@ describe("senderOf", () => {
     });
     const answered = { messageId: "<0@mail.example>", threadId: null, unipileMessageId: repliesTo };
 
-    await senderOf(EMAIL).send(ACCOUNT, { ...EMAIL, subject: "Re: Hello" }, answered);
+    await senderOf(EMAIL).send(
+      ACCOUNT,
+      { ...EMAIL, subject: "Re: Hello" },
+      answered,
+      isThereAlready,
+    );
 
     expect(bodies).toEqual([
       {
@@ -199,14 +216,15 @@ describe("senderOf", () => {
   });
 
   describe("an email that isn't among the sent ones", () => {
-    const search = { isTaken: async () => false, since: new Date("2026-12-28T12:00:00.000Z") };
     const find = async (account: Partial<SendingFrom>) =>
-      senderOf(EMAIL).find({ ...ACCOUNT, ...account }, EMAIL, search);
+      senderOf(EMAIL).find({ ...ACCOUNT, ...account }, EMAIL, SEARCH);
 
-    function listing(...sent: readonly object[]): void {
+    function listing(sent: readonly object[] = [], total = sent.length): void {
       routeOrigin("https://api.unipile.com", async ({ url }) =>
         Response.json({
-          data: new URL(url).pathname.endsWith("/folders") ? [{ id: "sent", role: "SENT" }] : sent,
+          data: new URL(url).pathname.endsWith("/folders")
+            ? [{ id: "sent", role: "SENT", total_count: total }]
+            : sent,
         }),
       );
     }
@@ -226,12 +244,23 @@ describe("senderOf", () => {
       expect(markKeepsSentMail).not.toHaveBeenCalled();
     });
 
+    it("is only told by an older one where a mailbox lists its emails by date", async () => {
+      listing([{ date: "2026-12-28T11:00:00.000Z", id: "email_0" }], 1000);
+
+      await expect(find({ provider: "google" })).resolves.toBeNull();
+      await expect(find({ provider: "outlook" })).resolves.toBeNull();
+      await expect(find({ keepsSentMail: true, provider: "imap" })).rejects.toThrow("too short");
+      await expect(find({ keepsSentMail: true, provider: null })).rejects.toThrow("too short");
+    });
+
     it("is no proof of anything when it is found, since the member may have sent it", async () => {
-      listing({
-        date: "2026-12-28T12:00:01.000Z",
-        id: "email_1",
-        to: [{ email: "tobin@example.com" }],
-      });
+      listing([
+        {
+          date: "2026-12-28T12:00:01.000Z",
+          id: "email_1",
+          to: [{ email: "tobin@example.com" }],
+        },
+      ]);
 
       await expect(find({ provider: "imap" })).resolves.toMatchObject({
         unipileMessageId: "email_1",
@@ -250,7 +279,9 @@ describe("senderOf", () => {
       sendTo: "https://linkedin.com/company/orbit",
     };
 
-    await expect(senderOf(message).send(ACCOUNT, message, null)).rejects.toMatchObject({
+    await expect(
+      senderOf(message).send(ACCOUNT, message, null, isThereAlready),
+    ).rejects.toMatchObject({
       cause: { message: "Only a member's LinkedIn profile can be read" },
       failure: "unavailable",
     });
@@ -260,7 +291,9 @@ describe("senderOf", () => {
   it("answers in no chat when the answered message had none", async () => {
     const answer = { ...EMAIL, channel: "direct" as const, kind: "answer" as const };
 
-    await expect(senderOf(answer).send(ACCOUNT, answer, null)).rejects.toMatchObject({
+    await expect(
+      senderOf(answer).send(ACCOUNT, answer, null, isThereAlready),
+    ).rejects.toMatchObject({
       failure: "unavailable",
     });
   });

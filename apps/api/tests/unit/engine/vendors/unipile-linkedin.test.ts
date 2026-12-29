@@ -9,7 +9,7 @@ import {
 } from "../../../../src/engine/vendors/unipile-linkedin.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
-import { pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
+import { ONE_PAGE, pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
 const TEXT = "Same here.\n\nHappy to compare notes.";
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
@@ -35,8 +35,16 @@ function answer(respond: (url: URL) => Response): void {
   });
 }
 
-function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
-  answer(({ searchParams }) => Response.json(pageAt(searchParams, pages, pagedBy)));
+function listing(
+  pages: ReadonlyArray<readonly object[]>,
+  pagedBy?: PagedBy,
+  total?: number | null,
+): void {
+  answer(({ searchParams }) => pageAt(searchParams, pages, pagedBy, total));
+}
+
+function theirs(count: number): Array<typeof THEIRS> {
+  return Array.from({ length: count }, (_, place) => ({ ...THEIRS, id: `theirs_${place}` }));
 }
 
 beforeEach(() => {
@@ -155,7 +163,7 @@ describe("findOwnComment", () => {
   it.each<PagedBy>(["cursor", "offset"])(
     "knows it isn't there under very many only once it read back to the press, by %s",
     async (pagedBy) => {
-      const newer = Array.from({ length: 9 }, () => [THEIRS]);
+      const newer = theirs(9).map((comment) => [comment]);
       const older = { ...THEIRS, created_at: BEFORE };
       listing([...newer.slice(0, 3), [THEIRS, older], ...newer], pagedBy);
       await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
@@ -166,6 +174,32 @@ describe("findOwnComment", () => {
     },
   );
 
+  it.each(ONE_PAGE)(
+    "knows from one page that it isn't there only when that holds all of them, with the %s",
+    async (pagedBy) => {
+      for (const count of [1, PER_PAGE - 1, PER_PAGE]) {
+        listing([theirs(count)], pagedBy, count);
+        await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
+
+        for (const total of [count + 1, count - 1, 0, null, undefined]) {
+          listing([theirs(count)], pagedBy, total);
+          await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
+        }
+      }
+    },
+  );
+
+  it.each<PagedBy>(["cursor", "offset"])(
+    "doesn't take the end for the whole while there are said to be more, by %s",
+    async (pagedBy) => {
+      listing([theirs(3), []], pagedBy, 4);
+      await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
+
+      listing([theirs(3), []], pagedBy, 3);
+      await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
+    },
+  );
+
   it("never says it isn't there while it is, wherever it is and whatever became of its text", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -173,18 +207,24 @@ describe("findOwnComment", () => {
         fc.nat({ max: 30 }),
         fc.oneof(fc.constant(TEXT), fc.constant(null), fc.string()),
         fc.integer({ max: PER_PAGE, min: 1 }),
-        fc.constantFrom<PagedBy[]>("cursor", "offset"),
-        async (newer, older, text, perPage, pagedBy) => {
+        fc.constantFrom<PagedBy[]>("cursor", "offset", ...ONE_PAGE),
+        fc.boolean(),
+        async (newer, older, text, perPage, pagedBy, isCounted) => {
           const comments = [
-            ...Array.from({ length: newer }, () => THEIRS),
+            ...theirs(newer),
             { ...OWN, text },
-            ...Array.from({ length: older }, () => ({ ...THEIRS, created_at: BEFORE })),
+            ...theirs(older).map(({ id }) => ({
+              ...THEIRS,
+              id: `older_${id}`,
+              created_at: BEFORE,
+            })),
           ];
           listing(
             Array.from({ length: Math.ceil(comments.length / perPage) }, (_, page) =>
               comments.slice(page * perPage, (page + 1) * perPage),
             ),
             pagedBy,
+            isCounted ? comments.length : null,
           );
 
           const [outcome] = await Promise.allSettled([findOwnComment("acc_1", "post_1", SEARCH)]);
