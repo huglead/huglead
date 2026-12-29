@@ -127,7 +127,7 @@
   }
 
   &::view-transition-new(card):only-child {
-    animation: to-auth-rise 420ms var(--ease-arrival) 110ms both;
+    animation: to-auth-rise 360ms var(--ease-arrival) 200ms both;
   }
 }
 
