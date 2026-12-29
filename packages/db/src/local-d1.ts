@@ -72,9 +72,10 @@ export async function openLocalD1({ databaseId, persistPath }: LocalD1Options): 
     }),
   });
 
-  const database = new Proxy(await miniflare.getD1Database("DB"), {
-    get: (target, property) =>
-      property === "prepare" ? prepare : Reflect.get(target, property, target),
+  const remote = await miniflare.getD1Database("DB");
+  const database = new Proxy({} as D1Database, {
+    get: (_target, property) =>
+      property === "prepare" ? prepare : Reflect.get(remote, property, remote),
   });
 
   return { database, dispose: () => miniflare.dispose() };

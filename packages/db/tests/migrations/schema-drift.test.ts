@@ -11,8 +11,6 @@ const PRISMA_DIFF_TIMEOUT_MS = 60_000;
 
 const APPROVED_DRIFT: Record<string, string> = {
   "trigger campaign_templates": "copies the first campaign's templates to a new campaign",
-  "trigger message_template_first_campaign":
-    "gives a template without a campaign to the first one, for the api that names none",
   "trigger organization_owner_membership": "makes the creator the owner on insert",
   "trigger product_first_campaign": "gives a product its first campaign on insert",
 };

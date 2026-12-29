@@ -7,14 +7,9 @@ model Product {
   industry       String?
   offer          String        @default("")
   competitors    Json
-  painPoints     Json          @default("[]")
-  exclusions     Json          @default("[]")
   keyFeatures    Json          @default("[]")
   socialProof    Json          @default("[]")
-  voice          String        @default("")
-  tone           String?
   ownAccounts    Json          @default("{}")
-  messageMode    String        @default("ai")
   status         ProductStatus @default(building)
   onboardingStep String?
   previewEndsAt  DateTime?

@@ -4,7 +4,7 @@ export const mapNames = ["albedo", "cover", "depth", "mask", "normal", "suna", "
 
 export type MapName = (typeof mapNames)[number];
 
-export const TERRAIN = { bounce: 100, ground: 400, ridge: 257 };
+export const TERRAIN = { bounce: 100, ground: 400, ridge: 257, shadow: 256 };
 export const DOME = { columns: 49, moments: 41, rows: 61 };
 
 export interface SunSample {

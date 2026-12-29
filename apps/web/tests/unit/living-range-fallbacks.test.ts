@@ -19,6 +19,12 @@ import {
 } from "../support/scene-device";
 
 vi.mock("../../src/lib/error-reporting");
+vi.mock("../../src/components/living-range/assets", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../../src/components/living-range/assets")>();
+
+  return { ...original, TERRAIN: { ...original.TERRAIN, shadow: 16 } };
+});
 
 const assets: SceneAssets = {
   packs: { phone: "/phone.bin", wide: "/wide.bin" },
