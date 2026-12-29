@@ -118,6 +118,12 @@
     animation: to-auth-out 260ms ease-in-out both;
   }
 
+  &::view-transition-old(logo),
+  &::view-transition-new(logo) {
+    width: auto;
+    height: 100%;
+  }
+
   &::view-transition-old(logo) {
     animation: to-auth-out 80ms linear 180ms both;
   }
