@@ -43,7 +43,6 @@ interface KnownCompany {
 interface NamedEmployer {
   id: string;
   name: string;
-  profileUrl: string;
 }
 
 interface PaidLookup {
@@ -57,6 +56,8 @@ interface PaidLookup {
 export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | "settled";
 
 interface LeadCompanyFields {
+  /** The company found by the name in the lead's own post or headline, which may be of a past job. */
+  namedCompanyId: string | null;
   person: Pick<Person, "company" | "companyId" | "enrichedAt" | "headline"> | null;
   personKey: string;
   topSignal: Pick<
@@ -118,8 +119,14 @@ export function newJobOf({
     : { domain, id: null, linkedinUrl: null, name };
 }
 
+function hasLookedUpEmployer<T extends Pick<Person, "company" | "companyId">>(
+  person: T | null,
+): person is T {
+  return person !== null && (person.company !== null || person.companyId !== null);
+}
+
 function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
-  const { person, personKey, topSignal } = lead;
+  const { namedCompanyId, person, personKey, topSignal } = lead;
   const newJob = newJobOf(lead);
 
   if (newJob !== null) {
@@ -130,7 +137,7 @@ function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
 
   return {
     domain: null,
-    id: person?.companyId ?? null,
+    id: hasLookedUpEmployer(person) ? person.companyId : namedCompanyId,
     linkedinUrl: companyPageUrl(hiringPage) ?? companyPageUrl(personKey),
     name: person?.company ?? topSignal?.companyName ?? null,
   };
@@ -139,21 +146,25 @@ function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
 export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
   const recorded = recordedCompanyOf(lead);
 
-  return recorded.domain === null && recorded.name === null
-    ? { ...recorded, name: statedEmployer(jobHeadlineOf(lead)) }
-    : recorded;
+  if (recorded.domain !== null || recorded.name !== null) {
+    return recorded;
+  }
+
+  const name = statedEmployer(jobHeadlineOf(lead));
+  const isStillNamed = name !== null || hasLookedUpEmployer(lead.person);
+
+  return { ...recorded, id: isStillNamed ? recorded.id : null, name };
 }
 
-/** Whether a company was only searched by a name in the headline, which may be of a past job. */
+/** Whether a company is only known by a name in the headline, which may be of a past job. */
 function isGuessedCompany(lead: LeadCompanyFields): boolean {
   const { domain, linkedinUrl, name } = recordedCompanyOf(lead);
   const headline = jobHeadlineOf(lead);
-  const stated = statedEmployer(headline);
 
   return (
+    !hasLookedUpEmployer(lead.person) &&
     [domain, linkedinUrl, name].every((fact) => fact === null) &&
-    stated !== null &&
-    !isSameCompanyName(stated, onlyEmployerIn(headline) ?? "")
+    !isSameCompanyName(statedEmployer(headline) ?? "", onlyEmployerIn(headline) ?? "")
   );
 }
 
@@ -215,8 +226,14 @@ async function storedCompanyOf(lead: LeadWithContext): Promise<Company | null> {
   const known = knownCompanyOf(lead);
   const stored = known.id === null ? null : await repositories.company.findById(known.id);
   const identity = identityOf(known);
+  const isOfOldHeadline =
+    stored !== null && !hasLookedUpEmployer(lead.person) && !sharesName(stored.name, known.name);
 
-  return stored ?? (identity === null ? null : repositories.company.findOrCreate(identity));
+  if (stored !== null && !isOfOldHeadline) {
+    return stored;
+  }
+
+  return identity === null ? null : repositories.company.findOrCreate(identity);
 }
 
 function answeredDomain({ domain, website }: CompanyAnswer): string | null {
@@ -322,13 +339,12 @@ export function namedEmployerOf(lead: LeadWithContext): NamedEmployer | null {
     : {
         id: hashOf([lead.productId, companyTerms(name)]),
         name,
-        profileUrl: person.profileUrl,
       };
 }
 
 async function companyNamed(
-  { id: leadId, productId }: LeadWithContext,
-  { id, name, profileUrl }: NamedEmployer,
+  { id: leadId, person, productId }: LeadWithContext,
+  { id, name }: NamedEmployer,
 ): Promise<Company | null> {
   const day = Math.floor(Date.now() / time.ONE_DAY);
   const treg = await lookupClient({
@@ -360,7 +376,10 @@ async function companyNamed(
   }
 
   const company = await repositories.company.findOrCreate({ linkedinUrl });
-  await repositories.person.linkCompanyIfNone(profileUrl, company.id);
+
+  await (person === null || person.company === null
+    ? repositories.lead.linkNamedCompany(leadId, company.id)
+    : repositories.person.linkCompanyIfNone(person.profileUrl, company.id));
 
   return company;
 }

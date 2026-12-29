@@ -43,6 +43,7 @@ export const NOTHING_TYPED: TypedDetails = {
 
 export interface ContactLead extends TypedDetails {
   contactPerson: ContactFacts | null;
+  namedCompanyId: string | null;
   person: PersonFacts | null;
   personKey: string;
 }

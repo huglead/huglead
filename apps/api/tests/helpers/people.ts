@@ -3,7 +3,7 @@ import { NOTHING_TYPED } from "../../src/engine/lead-facts.js";
 
 const CREATED_AT = new Date("2026-12-24T00:00:00.000Z");
 
-export const NO_CONTACT = { ...NOTHING_TYPED, contactPerson: null };
+export const NO_CONTACT = { ...NOTHING_TYPED, contactPerson: null, namedCompanyId: null };
 
 export function newPerson(data: Partial<Person> = {}): Person {
   return {

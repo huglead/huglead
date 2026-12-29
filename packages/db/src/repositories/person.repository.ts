@@ -155,12 +155,34 @@ export class PersonRepository {
     return count > 0;
   }
 
+  /** Only for an employer that was looked up: one a headline names may be of a past job. */
   public async linkCompanyIfNone(
     profileUrl: string,
     companyId: string,
     tx: PersonRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.person.updateMany({ where: { profileUrl, companyId: null }, data: { companyId } });
+    await tx.person.updateMany({
+      where: { company: { not: null }, companyId: null, profileUrl },
+      data: { companyId },
+    });
+  }
+
+  /**
+   * Moves the companies that were stored on a person by a name in their headline to the leads that
+   * showed it, as migration 0040 does, for what the api of before wrote until it was replaced.
+   */
+  public async releaseNamedCompanies(tx: PersonRepositoryParams = this.prisma): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "lead" SET "namedCompanyId" = (
+        SELECT p."companyId" FROM "person" p WHERE p."id" = "lead"."personId"
+      )
+      WHERE "personId" IN (
+        SELECT "id" FROM "person" WHERE "company" IS NULL AND "companyId" IS NOT NULL
+      )
+    `);
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "person" SET "companyId" = NULL WHERE "company" IS NULL AND "companyId" IS NOT NULL
+    `);
   }
 
   public async replaceAvatar(

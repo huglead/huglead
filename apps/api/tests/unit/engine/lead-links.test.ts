@@ -125,6 +125,7 @@ describe("companyDetailsOf", () => {
     const anyLead = fc
       .record({
         id: fc.constant("lead"),
+        namedCompanyId: optional(anySlug),
         person: optional(
           fc
             .record({
@@ -159,8 +160,9 @@ describe("companyDetailsOf", () => {
     await fc.assert(
       fc.asyncProperty(anyLead, async (lead) => {
         const details = companyDetailsOf(lead, (await companiesOf([lead])).get(lead.id));
-        const { person, personKey, topSignal } = lead;
+        const { namedCompanyId, person, personKey, topSignal } = lead;
         const named = [
+          namedCompanyId,
           person?.company,
           person?.companyId,
           topSignal.companyName,

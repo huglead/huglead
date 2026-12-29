@@ -1,5 +1,5 @@
 import { textTerms } from "../fingerprint.js";
-import { companyTerms } from "../targeting/company-name.js";
+import { companyTerms, isOneName } from "../targeting/company-name.js";
 
 interface StatedJob {
   employer: string;
@@ -171,6 +171,7 @@ function onlyJobIn(
   const isOnlyJob =
     !MORE_THAN_A_TITLE.test(title) &&
     isJob(textTerms(title)) &&
+    isOneName(employer) &&
     !NO_EMPLOYER_NAMES.has(companyTerms(employer).join(" "));
 
   return isOnlyJob ? [employer] : [];
@@ -178,7 +179,8 @@ function onlyJobIn(
 
 /**
  * The company of a headline that says nothing but one job, such as "VP Sales at Orbit". Whatever
- * follows the name is part of it, so "VP Sales at Orbit | At Nova now" names no company anybody has.
+ * follows the name is part of it, so "VP Sales at Orbit helping brands" names no company anybody has,
+ * and "VP Sales at Orbit | AI" names none at all.
  */
 export function onlyEmployerIn(headline: string | null): string | null {
   const text = (headline ?? "").trim();

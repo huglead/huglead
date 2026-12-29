@@ -6,6 +6,7 @@ model Lead {
   personKey          String
   personId           String?
   topSignalId        String?
+  namedCompanyId     String?
   topScore           Int
   status             LeadStatus      @default(new)
   statusChangedAt    DateTime        @default(now())
@@ -49,6 +50,7 @@ model Lead {
   campaign      Campaign?        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   topSignal     Signal?          @relation(fields: [topSignalId], references: [id], onDelete: SetNull)
+  namedCompany  Company?         @relation(fields: [namedCompanyId], references: [id], onDelete: SetNull)
   events        LeadEvent[]
   grades        SignalGrade[]
   conversation  LeadMessage[]

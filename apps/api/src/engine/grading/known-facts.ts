@@ -12,7 +12,10 @@ import { authorProfileUrlOf, personKey } from "../person.js";
 import { isStatedFact } from "./lead-score.js";
 import { statedDetails, type StatedDetails } from "./stated-details.js";
 
-type Subject = Pick<LeadWithContext, "id" | "person" | "personKey" | "topSignal">;
+type Subject = Pick<
+  LeadWithContext,
+  "id" | "namedCompanyId" | "person" | "personKey" | "topSignal"
+>;
 
 export type KnownFacts = Readonly<Record<RejectionCode, ReadonlySet<string>>>;
 
@@ -119,6 +122,7 @@ export async function factsOfAuthors(signals: readonly Signal[]): Promise<Map<st
   return factsOf(
     signals.map((signal) => ({
       id: signal.id,
+      namedCompanyId: null,
       person: byUrl.get(authorProfileUrlOf(signal) ?? "") ?? null,
       personKey: personKey(signal),
       topSignal: signal,

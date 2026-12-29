@@ -194,6 +194,7 @@ export async function placeLead(
     }
 
     const { place } = chosen;
+    const isShown = fitting !== undefined || (await repositories.lead.isApproached(leadId));
     const isSamePost =
       place.campaignId === lead.campaignId && place.topSignalId === lead.topSignalId;
     const isWritten = await repositories.lead.updateIfPlaceUnchanged(
@@ -201,7 +202,7 @@ export async function placeLead(
       {
         ...place,
         ...(isSamePost ? {} : { keysAt: null }),
-        ...(fitting === undefined ? { status: hidden } : whenFitting),
+        ...(isShown ? whenFitting : { status: hidden }),
       },
     );
     seen = isWritten ? null : lead;
@@ -213,7 +214,7 @@ export async function placeLead(
     const { campaignId, topSignalId: signalId } = place;
     await countLead({ campaignId, leadId, signalId }, new Date());
 
-    if (fitting !== undefined) {
+    if (isShown) {
       return "fitting";
     }
 

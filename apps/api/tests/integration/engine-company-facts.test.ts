@@ -8,6 +8,7 @@ import { companiesOf } from "../../src/engine/enrichment/company.js";
 import { personKey } from "../../src/engine/person.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs, env as workerEnv } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import {
@@ -295,6 +296,65 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
       { productId: product.id, costMicros: 1_000 },
       { productId: product.id, costMicros: 4_000 },
     ]);
+  });
+
+  it("keeps a company it only knows from a headline to that lead, not to the person", async () => {
+    const searches = answerPages("Orbit");
+    answerCompany();
+    const profileUrl = "https://x.com/robin";
+    await repositories.person.upsert(profileUrl, {
+      company: null,
+      enrichedAt: new Date(),
+      location: null,
+      name: "Robin Orbit",
+      role: null,
+    });
+    const former = await seedLead({
+      authorHeadline: "VP Sales at Orbit (2019-2022) | Dad",
+      authorProfileUrl: profileUrl,
+    });
+    await expect(enrich(former)).resolves.toBe("acknowledged");
+    await expect(companyOf(former)).resolves.toMatchObject(ORBIT_FACTS);
+
+    const rival = await seedSubscriber("orbit-rival");
+    await changeProduct(rival.id, {
+      competitors: [
+        { domain: "orbit.example", linkedinUrl: null, logoUrl: null, name: "Orbit", xHandle: null },
+      ],
+    });
+    const changed = { authorHeadline: "Dad. Coffee.", authorProfileUrl: profileUrl };
+    const found = await seedLead(changed, rival);
+    await expect(enrich(found)).resolves.toBe("acknowledged");
+
+    await expect(repositories.lead.findById(found.id)).resolves.toMatchObject({
+      person: { companyId: null, profileUrl },
+      status: "ready",
+    });
+    await expect(companyOf(found)).resolves.toBeUndefined();
+    expect(searches).toHaveLength(1);
+  });
+
+  it("forgets the company of a headline once the lead names another one, or none", async () => {
+    answerPages("Orbit");
+    answerCompany();
+    await storePerson("robin", {});
+    const lead = await seedLead({
+      authorHeadline: "Head of Ops at Orbit",
+      authorProfileUrl: ROBIN_URL,
+    });
+    await enrich(lead);
+    await expect(companyOf(lead)).resolves.toMatchObject(ORBIT_FACTS);
+    const say = async (headline: string) => prisma.person.updateMany({ data: { headline } });
+
+    await say("Dad. Coffee.");
+    await expect(companyOf(lead)).resolves.toBeUndefined();
+
+    await say("Head of Ops at Tern");
+    await expect(companyOf(lead)).resolves.toBeUndefined();
+    const searches = answerPages("Tern");
+    answerCompany({ ...ORBIT, name: "Tern" });
+    await enrichAgain(lead);
+    expect(searches).toHaveLength(1);
   });
 
   it.each([

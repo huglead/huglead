@@ -117,7 +117,7 @@ export function findFilterReason(
 
   const { competitors, name, ownPeople, url } = product;
   const personKey = signal.authorProfileUrl ?? "";
-  const employer = employerOf({ person: null, personKey, topSignal: signal });
+  const employer = employerOf({ namedCompanyId: null, person: null, personKey, topSignal: signal });
 
   if (
     isEmployedAt(employer, { domain: url, linkedinUrl: null, name }) ||

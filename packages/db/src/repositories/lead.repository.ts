@@ -20,12 +20,13 @@ import * as z from "zod";
 import {
   chunkBoundParameters,
   collectChunked,
+  countChunked,
   decodeJsonColumn,
   decodeStringList,
 } from "../d1-columns.js";
 import { accountLeadCountSql, accountOrganizationIdsSql } from "./account-leads.js";
+import { notApproached } from "./approached.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
-import { NEVER_SENT } from "./never-sent.js";
 import {
   type CampaignIds,
   campaignOfGradeSql,
@@ -196,7 +197,7 @@ interface NextLeadsInput extends CampaignIds {
 
 interface LeadMove {
   from: LeadStatus;
-  to: LeadStatus;
+  to: Exclude<LeadStatus, "hidden">;
 }
 
 interface UnsentLeadsInput {
@@ -270,6 +271,7 @@ const unsentLead = {
   id: true,
   channel: true,
   messages: true,
+  namedCompanyId: true,
   personKey: true,
   editedCompany: true,
   editedEmail: true,
@@ -692,8 +694,8 @@ export class LeadRepository {
         OR EXISTS (
           SELECT 1 FROM "company" c
           WHERE (
-            c."id" = p."companyId" OR c."id" = f."companyId" OR c."domain" = s."companyDomain"
-            OR c."linkedinUrl" = l."personKey"
+            c."id" = p."companyId" OR c."id" = f."companyId" OR c."id" = l."namedCompanyId"
+            OR c."domain" = s."companyDomain" OR c."linkedinUrl" = l."personKey"
           ) AND c."updatedAt" >= l."keysAt"
         )
       ORDER BY l."keysAt" ASC, l."id" ASC
@@ -942,23 +944,49 @@ export class LeadRepository {
 
   public async moveStatus(
     ids: readonly string[],
-    move: LeadMove,
+    { from, to }: LeadMove,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<string[]> {
-    return this.moveWhere(ids, move, Prisma.empty, tx);
+    const now = new Date();
+    const moved = await collectChunked(ids, async (chunk) => {
+      const rows = await tx.$queryRaw(Prisma.sql`
+        UPDATE "lead" SET "status" = ${to}, "statusChangedAt" = ${now}, "updatedAt" = ${now}
+        WHERE "status" = ${from} AND "id" IN (${Prisma.join(chunk)})
+        RETURNING "id"
+      `);
+
+      return parseRawRows("moveStatus", IdRowSchema, rows);
+    });
+
+    return moved.map(({ id }) => id);
   }
 
-  public async hideUnlessMessaged(
+  public async hideUnlessApproached(
     ids: readonly string[],
     from: LeadStatus,
     tx: LeadRepositoryParams = this.prisma,
-  ): Promise<string[]> {
-    const isUnmessaged = Prisma.sql`AND NOT EXISTS (
-      SELECT 1 FROM "lead_message" m
-      WHERE m."leadId" = "lead"."id" AND m."state" NOT IN (${Prisma.join(NEVER_SENT)})
-    )`;
+  ): Promise<void> {
+    await countChunked(ids, async (chunk) => {
+      const { count } = await tx.lead.updateMany({
+        where: { ...notApproached, id: { in: chunk }, status: from },
+        data: toUpdateData({ status: LeadStatusSchema.enum.hidden }),
+      });
 
-    return this.moveWhere(ids, { from, to: LeadStatusSchema.enum.hidden }, isUnmessaged, tx);
+      return count;
+    });
+  }
+
+  public async isApproached(id: string, tx: LeadRepositoryParams = this.prisma): Promise<boolean> {
+    return (await tx.lead.count({ where: { id, NOT: notApproached } })) > 0;
+  }
+
+  /** Keeps the company found by the name in a lead's post or headline to that lead alone. */
+  public async linkNamedCompany(
+    id: string,
+    namedCompanyId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.lead.updateMany({ where: { id }, data: { namedCompanyId } });
   }
 
   public async takeStuck(
@@ -1056,6 +1084,7 @@ export class LeadRepository {
     const { count } = await tx.lead.updateMany({
       where: {
         ...ofCampaign(campaignId),
+        ...(data.status === LeadStatusSchema.enum.hidden && notApproached),
         id,
         status: { in: [...statuses] },
         topScore,
@@ -1239,26 +1268,6 @@ export class LeadRepository {
     `);
 
     return moved > 0;
-  }
-
-  private async moveWhere(
-    ids: readonly string[],
-    { from, to }: LeadMove,
-    condition: Prisma.Sql,
-    tx: LeadRepositoryParams,
-  ): Promise<string[]> {
-    const now = new Date();
-    const moved = await collectChunked(ids, async (chunk) => {
-      const rows = await tx.$queryRaw(Prisma.sql`
-        UPDATE "lead" SET "status" = ${to}, "statusChangedAt" = ${now}, "updatedAt" = ${now}
-        WHERE "status" = ${from} AND "id" IN (${Prisma.join(chunk)}) ${condition}
-        RETURNING "id"
-      `);
-
-      return parseRawRows("moveWhere", IdRowSchema, rows);
-    });
-
-    return moved.map(({ id }) => id);
   }
 
   private async markAccountAtLimit(

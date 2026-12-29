@@ -112,7 +112,7 @@ async function hideRuledOut(
     isRuledOut(employerOf(lead, companies.get(lead.id)), product),
   );
 
-  await repositories.lead.hideUnlessMessaged(
+  await repositories.lead.hideUnlessApproached(
     ruledOut.map(({ id }) => id),
     from,
   );

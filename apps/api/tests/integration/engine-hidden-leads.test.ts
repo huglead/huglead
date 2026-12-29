@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import { companiesOf } from "../../src/engine/enrichment/company.js";
 import { applyTargetingJob } from "../../src/engine/jobs/apply-targeting.job.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
@@ -485,43 +486,130 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     expect(lookedUpAgain().toSorted()).toEqual(ids.slice(0, 3).toSorted());
   });
 
-  it("keeps the leads somebody asked to connect, once it is added", async () => {
-    await change({ competitors: [] });
-    const expected: Array<[LeadMessageState, LeadStatus]> = [
-      ["sent", "ready"],
-      ["unconfirmed", "ready"],
-      ["failed", "hidden"],
-    ];
-    const ids: string[] = [];
+  interface Approach {
+    connection?: Partial<Prisma.LeadConnectionUncheckedCreateInput>;
+    message?: LeadMessageState;
+  }
 
-    for (const [state] of expected) {
-      const { id } = await seedLead(product, {
-        lead: { status: "ready" },
-        person: { company: "Orbit Inc" },
-      });
+  async function approach(leadId: string, { connection, message }: Approach): Promise<void> {
+    const { organizationId } = product;
+
+    if (message !== undefined) {
       await prisma.leadMessage.create({
         data: {
           channel: "direct",
           direction: "outgoing",
           kind: "request",
-          leadId: id,
+          leadId,
           occurredAt: new Date(),
-          organizationId: product.organizationId,
+          organizationId,
           pressId: randomUUID(),
-          sendTo: "https://www.linkedin.com/in/tobin-invented",
-          state,
+          sendTo: LINKEDIN_URL,
+          state: message,
           text: "Hi Tobin",
         },
       });
+    }
+
+    if (connection !== undefined) {
+      const { id: sendingAccountId } = await prisma.sendingAccount.create({
+        data: { attemptedAt: new Date(), kind: "linkedin", organizationId, state: randomUUID() },
+      });
+      await prisma.leadConnection.create({
+        data: {
+          address: LINKEDIN_URL,
+          leadId,
+          organizationId,
+          readAt: new Date(),
+          sendingAccountId,
+          ...connection,
+        },
+      });
+    }
+  }
+
+  const approaches: Array<[LeadStatus, Approach]> = [
+    ["ready", { message: "sent" }],
+    ["ready", { message: "unconfirmed" }],
+    ["ready", { connection: { relation: "requested" } }],
+    ["ready", { connection: { acceptedAt: new Date(), relation: "connected" } }],
+    ["hidden", { message: "failed" }],
+    ["hidden", { connection: { relation: "connected" } }],
+    ["hidden", { connection: { relation: "asked" } }],
+    ["hidden", { connection: { relation: null } }],
+  ];
+
+  it.each([
+    { check: async () => applyChange(), when: "once it is added" },
+    { check: recheckOldLeads, when: "when the leads from before are checked" },
+  ])("keeps the leads somebody already approached $when", async ({ check }) => {
+    await change({ competitors: [RIVAL] });
+    const ids: string[] = [];
+
+    for (const [, made] of approaches) {
+      const { id } = await seedLead(product, {
+        lead: { status: "ready" },
+        person: { company: "Orbit Inc" },
+      });
+      await approach(id, made);
       ids.push(id);
     }
 
-    await change({ competitors: [RIVAL] });
-    await applyChange();
+    await check();
 
     await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(
-      expected.map(([, status]) => status),
+      approaches.map(([status]) => status),
     );
+  });
+
+  it("shows a lead somebody already approached once it is looked up, and hides nobody else", async () => {
+    await change({ competitors: [RIVAL] });
+    const enrichedAt = new Date();
+    const { id: companyId } = await prisma.company.create({
+      data: { domain: DOMAIN, enrichedAt, name: "Orbit" },
+    });
+    const person = { company: "Orbit", companyId, enrichedAt };
+    const asked = await seedLead(product, { person });
+    const other = await seedLead(product, { person });
+    await approach(asked.id, { connection: { relation: "requested" } });
+
+    await expect(enrich(asked.id)).resolves.toBe("acknowledged");
+    await enrich(other.id);
+
+    await expect(statusOf(asked.id)).resolves.toBe("ready");
+    await expect(statusOf(other.id)).resolves.toBe("hidden");
+  });
+
+  it("takes no company for an employer that was only guessed from an old headline", async () => {
+    await change({ competitors: [{ ...RIVAL, domain: DOMAIN }] });
+    const { id: companyId } = await prisma.company.create({
+      data: { domain: DOMAIN, enrichedAt: new Date(), name: "Orbit" },
+    });
+    const status = "ready";
+    const changed = await seedLead(product, {
+      lead: { status },
+      person: { companyId },
+      signal: { authorHeadline: "Dad. Coffee." },
+    });
+    const former = await seedLead(product, {
+      lead: { status },
+      person: { companyId },
+      signal: { authorHeadline: "VP Sales at Orbit (2019-2022) | Dad" },
+    });
+    const staff = await seedLead(product, {
+      lead: { status },
+      person: { company: "Orbit", companyId },
+    });
+
+    await recheckOldLeads();
+
+    await expect(statusOf(changed.id)).resolves.toBe("ready");
+    await expect(statusOf(former.id)).resolves.toBe("ready");
+    await expect(statusOf(staff.id)).resolves.toBe("hidden");
+    const lead = await storedLead(former.id);
+    expect(lead.person).toMatchObject({ companyId: null });
+    expect((await companiesOf([lead])).get(lead.id)).toMatchObject({ id: companyId });
+    await expect(storedLead(staff.id)).resolves.toMatchObject({ person: { companyId } });
   });
 
   const movedTo = (companyName: string): NonNullable<LeadSeed["signal"]> => ({
@@ -675,10 +763,10 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
       })),
     });
     const { id: contacted } = await prisma.lead.findFirstOrThrow({ orderBy: { id: "asc" } });
-    const move = repositories.lead.moveStatus.bind(repositories.lead);
-    vi.spyOn(repositories.lead, "moveStatus").mockImplementation(async (...input) => {
+    const hide = repositories.lead.hideUnlessApproached.bind(repositories.lead);
+    vi.spyOn(repositories.lead, "hideUnlessApproached").mockImplementation(async (...input) => {
       await prisma.lead.update({ where: { id: contacted }, data: { status: "contacted" } });
-      return move(...input);
+      return hide(...input);
     });
 
     await applyChange();

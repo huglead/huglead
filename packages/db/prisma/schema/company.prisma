@@ -17,7 +17,8 @@ model Company {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  people Person[]
+  people     Person[]
+  namedLeads Lead[]
 
   @@index([linkedinUrl])
   @@map("company")
