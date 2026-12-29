@@ -5,6 +5,7 @@ export const queryKeys = {
   companySearch: (organizationId: string, query: string) =>
     ["organizations", organizationId, "companies", query] as const,
   connectedAccounts: () => ["account", "connected-accounts"] as const,
+  connectedApps: () => ["account", "connected-apps"] as const,
   invitePreview: (token: string) => ["invites", token, "preview"] as const,
   keywordsWithoutRoom: (organizationId: string, campaignId: string, keywords: readonly string[]) =>
     ["organizations", organizationId, "keywords-without-room", campaignId, keywords] as const,

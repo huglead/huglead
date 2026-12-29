@@ -108,7 +108,7 @@ export {
   type MessageTemplateCreate,
 } from "./message-template.repository.js";
 export { OauthClientRepository } from "./oauth-client.repository.js";
-export { OauthConsentRepository } from "./oauth-consent.repository.js";
+export { OauthConsentRepository, type AppConnection } from "./oauth-consent.repository.js";
 export type { CampaignIds } from "./of-campaign.js";
 export {
   OrganizationInviteRepository,
