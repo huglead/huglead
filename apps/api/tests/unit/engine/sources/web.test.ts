@@ -1,7 +1,9 @@
-import { httpStatus } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webSource } from "../../../../src/engine/sources/web.js";
 import { answerFetch, installFetchRoutes } from "../../../helpers/fetch-routes.js";
+import { answerHtml, clearPages, linkedData } from "../../../helpers/pinned-pages.js";
 import { competitorQuery, signalQuery } from "../../../helpers/signal-query.js";
 import { SEARCH_URL, webResult } from "../../../helpers/web-answers.js";
 import {
@@ -15,6 +17,15 @@ import {
 vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
 });
+
+vi.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
+
+vi.mock("../../../../src/lib/web/pinned-agent.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../../../src/lib/web/pinned-agent.js")>()),
+  createPinnedAgent: (await import("../../../helpers/pinned-pages.js")).createPageAgent,
+}));
 
 const SINCE = new Date("2026-12-17T23:59:59.999Z");
 const NEWS_INDEX = { id: "news", date: { from: "2026-12-17" } };
@@ -44,6 +55,7 @@ async function storedIdsFor(...urls: string[]): Promise<string[]> {
 
 beforeEach(() => {
   installFetchRoutes();
+  clearPages();
 });
 
 afterEach(() => {
@@ -191,6 +203,50 @@ describe("collecting a monitor's run", () => {
       "GET /mon%2F1",
       "GET /mon%2F1/runs/run%2F..%2F1%3F",
     ]);
+  });
+
+  it("dates no signal after it was found, nor any news that neither vendor nor page dates", async () => {
+    const date = fc.option(
+      fc.date({
+        min: new Date("2017-01-01"),
+        max: new Date(DETECTED_AT.getTime() + time.ONE_WEEK),
+        noInvalidDate: true,
+      }),
+    );
+    const pages = fc.array(fc.record({ stated: date, vendor: date }), { maxLength: 6 });
+    const kinds = fc.constantFrom("hiring", "funding", "launch", "asking");
+
+    await fc.assert(
+      fc.asyncProperty(kinds, pages, async (kind, drawn) => {
+        const found = drawn.map((page, index) => ({
+          ...page,
+          url: `https://news.example/${String(index)}`,
+        }));
+        clearPages();
+        found.forEach(({ stated, url }) =>
+          answerHtml(url, stated ? linkedData("Article", { datePublished: stated }) : ""),
+        );
+        serveRun({
+          monitorId: "mon/1",
+          runId: "run_1",
+          credits: 2,
+          detectedAt: DETECTED_AT,
+          evidence: found.map(({ url }) => ({ url, after: "Hiring a head of support" })),
+          results: found.map(({ url, vendor }) => ({
+            url,
+            published_at: vendor?.toISOString() ?? null,
+          })),
+        });
+
+        const { signals = [] } = (await collect({ ...monitored, kind }, "run_1")) ?? {};
+        const dated = found.filter(({ stated, vendor }) => (vendor ?? stated) !== null);
+
+        expect(signals.filter(({ postedAt }) => postedAt > DETECTED_AT)).toEqual([]);
+        expect(signals.map(({ url }) => url)).toEqual(
+          (kind === "hiring" ? found : dated).map(({ url }) => url),
+        );
+      }),
+    );
   });
 
   it("answers a run it already collected without a request or a cost", async () => {
