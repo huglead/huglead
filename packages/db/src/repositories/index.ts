@@ -173,8 +173,10 @@ export {
 export { RemovedPersonRepository } from "./removed-person.repository.js";
 export {
   SendingAccountRepository,
+  type RemovedAccountFilter,
   type SendingAccount,
   type SendingAccountFacts,
+  type SendingAccountScope,
   type SendingAttempt,
 } from "./sending-account.repository.js";
 export {

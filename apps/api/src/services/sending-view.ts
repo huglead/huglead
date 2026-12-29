@@ -28,11 +28,12 @@ function isConnected(row: SendingAccount): row is ConnectedAccount {
 }
 
 function connectedDto(account: ConnectedAccount, now: Date): SendingAccountDto {
-  const { confirmedAt, connectedAt, kind, name, status } = account;
+  const { confirmedAt, connectedAt, id, kind, name, status } = account;
   const isBackAgain = confirmedAt !== null && confirmedAt > connectedAt;
   const isReconnecting = isSignedOut(account) && isBackAgain && isRecent(confirmedAt, now);
 
   return {
+    id,
     kind,
     state: isReconnecting ? "connecting" : CONNECTED_STATES[status],
     name,
@@ -56,6 +57,7 @@ function accountDto(
   const isConnecting = confirmedAt !== null || isRecent(addedAt, now);
 
   return {
+    id: null,
     kind,
     state: isConnecting ? "connecting" : "not_connected",
     name: null,

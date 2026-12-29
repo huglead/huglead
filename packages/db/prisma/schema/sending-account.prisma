@@ -15,6 +15,7 @@ model SendingAccount {
   confirmedAt       DateTime?
   returnedAccountId String?
   connectedAt       DateTime?
+  removedAt         DateTime?
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
 

@@ -14,6 +14,7 @@ import { LoadErrorRetry } from "../../LoadErrorRetry";
 import { Note } from "../../Note";
 import { AppPage } from "../../shell/AppPage";
 import { ConnectAccountDialog } from "./ConnectAccountDialog";
+import { DisconnectAccountDialog } from "./DisconnectAccountDialog";
 import { SendingAccountRow } from "./SendingAccountRow";
 import { SendingAccountsSkeleton } from "./SendingAccountsSkeleton";
 
@@ -25,6 +26,8 @@ interface SendingAccountListProps {
 function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccountListProps>) {
   const { connect, leavingFor } = useConnectSending(organizationId);
   const [askedKind, setAskedKind] = useState<SendingAccountKind | null>(null);
+  const [leftId, setLeftId] = useState<string | null>(null);
+  const left = accounts.find(({ id }) => id !== null && id === leftId);
 
   return (
     <>
@@ -35,6 +38,7 @@ function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccoun
             isLeaving={leavingFor === account.kind}
             key={account.kind}
             onConnect={() => setAskedKind(account.kind)}
+            onDisconnect={() => setLeftId(account.id)}
             onReconnect={() => connect(account.kind)}
           />
         ))}
@@ -47,6 +51,17 @@ function SendingAccountList({ accounts, organizationId }: Readonly<SendingAccoun
             kind={askedKind}
             onClose={() => setAskedKind(null)}
             onConnect={() => connect(askedKind)}
+          />
+        )}
+      </Presence>
+
+      <Presence>
+        {left === undefined || leftId === null ? null : (
+          <DisconnectAccountDialog
+            connectionId={leftId}
+            kind={left.kind}
+            onClose={() => setLeftId(null)}
+            organizationId={organizationId}
           />
         )}
       </Presence>

@@ -5,6 +5,7 @@ import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
 const ACCOUNT_ADDED = "account.add";
+const ACCOUNT_REMOVED = "account.remove";
 const ACCOUNT_CHANGED = /^account\.(?:reconnect|locked|unlocked|status\..+)$/;
 
 const AccountIdSchema = z.string().min(1);
@@ -16,6 +17,10 @@ const AccountAddedSchema = z.object({
     account: z.object({ id: AccountIdSchema }),
     state: z.string().nullish(),
   }),
+});
+
+const AccountRemovedSchema = z.object({
+  payload: z.object({ account: z.object({ id: AccountIdSchema }) }),
 });
 
 const AccountChangedSchema = z.object({ account_id: AccountIdSchema });
@@ -65,6 +70,14 @@ export class UnipileWebhookService {
       if (state) {
         await takeAddedAccount(account.id, state);
       }
+    } else if (type === ACCOUNT_REMOVED) {
+      const removed = AccountRemovedSchema.safeParse(event.data);
+
+      if (!removed.success) {
+        return unreadable(type);
+      }
+
+      await repositories.sendingAccount.forgetAccount(removed.data.payload.account.id, new Date());
     } else if (ACCOUNT_CHANGED.test(type)) {
       const changed = AccountChangedSchema.safeParse(event.data);
 

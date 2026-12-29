@@ -1,7 +1,7 @@
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import {
@@ -10,6 +10,7 @@ import {
   type ServedRoute,
   urlFor,
 } from "../helpers/openapi-requests.js";
+import { setUpSending } from "../helpers/sending.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 import { leastWebRoles, webCounterparts } from "../helpers/web-roles.js";
 
@@ -58,29 +59,42 @@ async function seedTarget() {
     painPoints: [],
     exclusions: [],
   });
-  const [{ campaignId }, { id: leadId }, { id: inviteId }] = await Promise.all([
-    addCampaign(product),
-    seedLead(product, {
-      lead: { status: "ready" },
-      person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
-      signal: null,
-    }),
-    prisma.organizationInvite.create({
-      data: {
-        organizationId,
-        email: `${randomUUID()}@example.com`,
-        role: "member",
-        token: randomUUID(),
-        invitedById: owner.id,
-        lastSentAt: new Date(Date.now() - time.ONE_DAY),
-        expiresAt: new Date(Date.now() + time.ONE_DAY),
-      },
-    }),
-  ]);
+  const now = new Date();
+  const [{ campaignId }, { id: leadId }, { id: inviteId }, { id: connectionId }] =
+    await Promise.all([
+      addCampaign(product),
+      seedLead(product, {
+        lead: { status: "ready" },
+        person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
+        signal: null,
+      }),
+      prisma.organizationInvite.create({
+        data: {
+          organizationId,
+          email: `${randomUUID()}@example.com`,
+          role: "member",
+          token: randomUUID(),
+          invitedById: owner.id,
+          lastSentAt: new Date(Date.now() - time.ONE_DAY),
+          expiresAt: new Date(Date.now() + time.ONE_DAY),
+        },
+      }),
+      prisma.sendingAccount.create({
+        data: {
+          attemptedAt: now,
+          connectedAt: now,
+          kind: "linkedin",
+          organizationId,
+          state: randomUUID(),
+          unipileAccountId: randomUUID(),
+          userId: owner.id,
+        },
+      }),
+    ]);
 
   return {
     admin,
-    ids: { campaignId, inviteId, leadId, organizationId, userId: admin.id },
+    ids: { campaignId, connectionId, inviteId, leadId, organizationId, userId: admin.id },
     member,
     owner,
   };
@@ -121,6 +135,7 @@ async function stored({ organizationId }: TargetIds) {
       leads: true,
       members: { orderBy: { userId: "asc" } },
       product: true,
+      sendingAccounts: true,
       subscription: true,
     },
   });
@@ -129,8 +144,13 @@ async function stored({ organizationId }: TargetIds) {
 const NOT_FOUND = { message: errors.NOT_FOUND, status: httpStatus.NOT_FOUND };
 const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
+beforeEach(() => {
+  setUpSending();
+});
+
 afterEach(async () => {
   await settleBackgroundWork();
+  vi.unstubAllGlobals();
   await removeSeededOrganizations();
 });
 

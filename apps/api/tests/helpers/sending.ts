@@ -1,14 +1,17 @@
 import type { SendingAccountKind } from "@huglead/db";
+import { httpStatus } from "@huglead/shared/constants";
 import {
   type SendingAccountDto,
   SendingLinkResponseSchema,
   SendingResponseSchema,
 } from "@huglead/shared/dtos";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
+import { expect } from "vitest";
+import { httpRequest } from "../../src/constants/http-request.constant.js";
 import { env } from "../../src/env.js";
 import { sentJobs } from "./cloudflare-workers.js";
 import { deliverJobs } from "./engine-profile.js";
-import { FakeUnipile, type UnipileEvent } from "./fake-unipile.js";
+import { FakeUnipile, type Login, type UnipileEvent } from "./fake-unipile.js";
 import { installFetchRoutes, routeOrigin } from "./fetch-routes.js";
 import type { OrganizationRoster } from "./organization-roster.js";
 import type { RequestTarget, sessionClient, SessionTestUser } from "./session-client.js";
@@ -28,6 +31,7 @@ export function setUpSending(): FakeUnipile {
     apiKey: UNIPILE_KEY,
     loginOrigin: "https://auth.unipile.com",
     webhookSecret: UNIPILE_SECRET,
+    webhookUrl: `${env.BASE_URL}${httpRequest.UNIPILE_WEBHOOK_PATH}`,
   });
 
   installFetchRoutes();
@@ -52,6 +56,31 @@ export function sendingClient(app: RequestTarget, web: ReturnType<typeof session
   const start = async (user: SessionTestUser, to: OrganizationId, kind: SendingAccountKind) =>
     web(user, "POST", connectionsPath(to), { kind });
 
+  const link = async (user: SessionTestUser, to: OrganizationId, kind: SendingAccountKind) => {
+    const response = await start(user, to, kind);
+    return SendingLinkResponseSchema.parse(await response.json()).data.link;
+  };
+
+  const confirm = async (
+    user: SessionTestUser,
+    to: OrganizationId,
+    body: ConfirmSendingConnectionBody,
+  ) => web(user, "POST", `${connectionsPath(to)}/confirm`, body);
+
+  const deliver = async ({ body, signature }: UnipileEvent): Promise<Response> =>
+    app.request(httpRequest.UNIPILE_WEBHOOK_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json", "unipile-signature": signature },
+      body,
+    });
+
+  const runJobs = async (): Promise<unknown[]> => deliverJobs(sentJobs.splice(0));
+
+  const receive = async ({ event }: Pick<Login, "event">): Promise<void> => {
+    expect((await deliver(event)).status).toBe(httpStatus.OK);
+    await runJobs();
+  };
+
   return {
     accounts: async (user: SessionTestUser, to: OrganizationId): Promise<SendingAccountDto[]> => {
       const response = await web(user, "GET", `/organizations/${to.organizationId}/sending`);
@@ -60,25 +89,36 @@ export function sendingClient(app: RequestTarget, web: ReturnType<typeof session
       return data.status === "on" ? data.accounts : [];
     },
 
-    confirm: async (
+    confirm,
+
+    connect: async (
+      unipile: FakeUnipile,
       user: SessionTestUser,
       to: OrganizationId,
-      body: ConfirmSendingConnectionBody,
-    ) => web(user, "POST", `${connectionsPath(to)}/confirm`, body),
+      kind: SendingAccountKind = "linkedin",
+    ): Promise<Login> => {
+      const login = unipile.logIn(await link(user, to, kind));
+      await receive(login);
+      const { status } = await confirm(user, to, returnedIds(login.returnUrl));
+      expect(status).toBe(httpStatus.OK);
 
-    deliver: async ({ body, signature }: UnipileEvent): Promise<Response> =>
-      app.request("/api/webhooks/unipile", {
-        method: "POST",
-        headers: { "content-type": "application/json", "unipile-signature": signature },
-        body,
-      }),
-
-    link: async (user: SessionTestUser, to: OrganizationId, kind: SendingAccountKind) => {
-      const response = await start(user, to, kind);
-      return SendingLinkResponseSchema.parse(await response.json()).data.link;
+      return login;
     },
 
-    runJobs: async (): Promise<unknown[]> => deliverJobs(sentJobs.splice(0)),
+    deliver,
+
+    disconnect: async (
+      user: SessionTestUser,
+      to: OrganizationId,
+      connectionId: string,
+    ): Promise<number> =>
+      (await web(user, "DELETE", `${connectionsPath(to)}/${connectionId}`)).status,
+
+    link,
+
+    receive,
+
+    runJobs,
 
     start,
   };

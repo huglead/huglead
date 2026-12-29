@@ -6,15 +6,18 @@ import * as z from "zod";
 import { resetCloudflareFakes } from "../helpers/cloudflare-workers.js";
 
 const {
+  mockAskForMissedEvents,
   mockCaptureException,
   mockCheckMonitors,
   mockDeletedOrganizationService,
   mockDeleteOldSignals,
   mockDeleteUnusedOauthClients,
   mockDispatchDueQueries,
+  mockEndOldAttempts,
   mockEnqueueDigests,
   mockFinishPaidOnboardings,
   mockFinishRemovals,
+  mockFinishRemovedAccounts,
   mockPlanMissingEvents,
   mockRefreshStaleLeadKeys,
   mockReleaseOverdueGrades,
@@ -28,15 +31,18 @@ const {
   mockSendStuckLeads,
   mockOrganizationPlanBillingService,
 } = vi.hoisted(() => ({
+  mockAskForMissedEvents: vi.fn(async () => undefined),
   mockCaptureException: vi.fn(),
   mockCheckMonitors: vi.fn(async () => undefined),
   mockDeletedOrganizationService: { finishAll: vi.fn(async () => undefined) },
   mockDeleteOldSignals: vi.fn(async () => undefined),
   mockDeleteUnusedOauthClients: vi.fn(async () => undefined),
   mockDispatchDueQueries: vi.fn(async () => undefined),
+  mockEndOldAttempts: vi.fn(async () => undefined),
   mockEnqueueDigests: vi.fn(async () => undefined),
   mockFinishPaidOnboardings: vi.fn(async () => undefined),
   mockFinishRemovals: vi.fn(async () => undefined),
+  mockFinishRemovedAccounts: vi.fn(async () => undefined),
   mockPlanMissingEvents: vi.fn(async () => undefined),
   mockRefreshStaleLeadKeys: vi.fn(async () => undefined),
   mockReleaseOverdueGrades: vi.fn(async () => undefined),
@@ -83,6 +89,13 @@ vi.mock("../../src/engine/replace-searches.js", () => ({
 vi.mock("../../src/engine/resume-searches.js", () => ({
   resumeStoppedSearches: mockResumeStoppedSearches,
 }));
+vi.mock("../../src/engine/sending/attempts.js", () => ({ endOldAttempts: mockEndOldAttempts }));
+vi.mock("../../src/engine/sending/missed-events.js", () => ({
+  askForMissedEvents: mockAskForMissedEvents,
+}));
+vi.mock("../../src/engine/sending/removed-accounts.js", () => ({
+  finishRemovedAccounts: mockFinishRemovedAccounts,
+}));
 vi.mock("../../src/engine/signals.js", () => ({ releaseOverdueGrades: mockReleaseOverdueGrades }));
 vi.mock("../../src/engine/stuck-leads.js", () => ({ sendStuckLeads: mockSendStuckLeads }));
 vi.mock("../../src/engine/unchecked-links.js", () => ({
@@ -126,7 +139,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again and has the links of Reddit leads checked every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins and asks for missed Unipile events every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -140,6 +153,9 @@ describe("runCron", () => {
     expect(mockSendLeadsWithUncheckedLinks).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendOwedCampaignStarts).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
+    expect(mockEndOldAttempts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockAskForMissedEvents).toHaveBeenCalledExactlyOnceWith();
+    expect(mockFinishRemovedAccounts).not.toHaveBeenCalled();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
     expect(mockCheckMonitors).not.toHaveBeenCalled();
   });
@@ -161,6 +177,7 @@ describe("runCron", () => {
     expect(mockEnqueueDigests).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeleteUnusedOauthClients).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeletedOrganizationService.finishAll).toHaveBeenCalledExactlyOnceWith();
+    expect(mockFinishRemovedAccounts).toHaveBeenCalledExactlyOnceWith();
     expect(mockDispatchDueQueries).not.toHaveBeenCalled();
   });
 

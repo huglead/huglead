@@ -1,3 +1,4 @@
+import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
 import { CampaignService } from "./campaign.service.js";
 import { CompanySearchService } from "./company-search.service.js";
@@ -61,6 +62,7 @@ export const deletedOrganizationService = new DeletedOrganizationService({
   paddle: paddleProvider,
 });
 export const organizationService = new OrganizationService({
+  deleteSendingAccounts: deleteRemovedInBackground,
   finishDeletion: (organizationId) => deletedOrganizationService.finish(organizationId),
 });
 export const productService = new ProductService({
@@ -92,6 +94,7 @@ export const paddleWebhookService = new PaddleWebhookService({
 });
 
 export const organizationRosterService = new OrganizationRosterService({
+  deleteSendingAccounts: deleteRemovedInBackground,
   sendInviteEmail: (params) => emailService.sendOrganizationInvite(params),
 });
 

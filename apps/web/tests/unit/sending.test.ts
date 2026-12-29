@@ -10,7 +10,7 @@ import { readSendingReturn, sendingAccountView, sendingPollMs } from "../../src/
 const FAILED = "That didn't work. Try again.";
 
 function account(state: SendingAccountState, isSlow = false): SendingAccountDto {
-  return { kind: "linkedin", state, name: null, isSlow };
+  return { id: null, kind: "linkedin", state, name: null, isSlow };
 }
 
 function returned(query: string) {
@@ -58,19 +58,19 @@ describe("readSendingReturn", () => {
 });
 
 describe("sendingAccountView", () => {
-  it("offers a button only where it helps", () => {
+  it("offers a login only where it helps, and a way out of every connected account", () => {
     const actions = SendingAccountStateSchema.options.map((state) => [
       state,
-      sendingAccountView(account(state)).action,
+      sendingAccountView(account(state)).actions,
     ]);
 
     expect(Object.fromEntries(actions)).toEqual({
-      not_connected: "Connect",
-      connecting: null,
-      connected: null,
-      signed_out: "Reconnect",
-      unreachable: null,
-      unavailable: null,
+      not_connected: ["Connect"],
+      connecting: [],
+      connected: ["Disconnect"],
+      signed_out: ["Reconnect", "Disconnect"],
+      unreachable: ["Disconnect"],
+      unavailable: ["Disconnect"],
     });
   });
 

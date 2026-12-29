@@ -1,4 +1,4 @@
-import type { SendingAccountStatus } from "@huglead/storage-values";
+import type { SendingAccountKind, SendingAccountStatus } from "@huglead/storage-values";
 import { Prisma, type SendingAccount as SendingAccountRow } from "@prisma/client";
 
 export type SendingAccount = SendingAccountRow;
@@ -12,6 +12,30 @@ export type SendingAccountFacts = Pick<SendingAccount, "name" | "provider" | "pr
   status: SendingAccountStatus;
 };
 
+export type SendingAccountScope =
+  | { organizationId: string }
+  | { organizationId: string; userId: string }
+  | { kind: SendingAccountKind; organizationId: string; userId: string };
+
+export type AccountAtUnipile = SendingAccount & { unipileAccountId: string };
+
+export interface RemovedAccountFilter {
+  kind?: SendingAccountKind;
+  organizationId?: string;
+  removedSince?: Date;
+  userId?: string;
+}
+
+type UnwantedAccount = Pick<SendingAccount, "kind" | "organizationId" | "state" | "userId"> & {
+  removedAt: Date;
+  unipileAccountId: string;
+};
+
+interface ListRemovedInput extends RemovedAccountFilter {
+  after: string;
+  limit: number;
+}
+
 interface ListForMemberInput {
   attemptedSince: Date;
   organizationId: string;
@@ -24,12 +48,18 @@ interface SaveCheckInput {
   unipileAccountId: string;
 }
 
+function isAtUnipile(account: SendingAccount): account is AccountAtUnipile {
+  return account.unipileAccountId !== null;
+}
+
 export interface SendingAccountDelegate {
   create(args: { data: Prisma.SendingAccountUncheckedCreateInput }): Promise<SendingAccount>;
   deleteMany(args: { where: Prisma.SendingAccountWhereInput }): Promise<{ count: number }>;
+  findFirst(args: { select: { id: true } }): Promise<{ id: string } | null>;
   findMany(args: {
     where: Prisma.SendingAccountWhereInput;
     orderBy: Prisma.SendingAccountOrderByWithRelationInput[];
+    take?: number;
   }): Promise<SendingAccount[]>;
   findUnique(args: {
     where: Prisma.SendingAccountWhereUniqueInput;
@@ -84,6 +114,7 @@ export class SendingAccountRepository {
       where: {
         organizationId,
         userId,
+        removedAt: null,
         OR: [{ connectedAt: { not: null } }, { attemptedAt: { gt: attemptedSince } }],
       },
       orderBy: [{ attemptedAt: "desc" }, { id: "desc" }],
@@ -142,6 +173,7 @@ export class SendingAccountRepository {
       SET "connectedAt" = ${connectedAt}, "updatedAt" = ${connectedAt}
       WHERE "id" = ${id}
         AND "connectedAt" IS NULL
+        AND "removedAt" IS NULL
         AND "addedAt" IS NOT NULL
         AND "confirmedAt" IS NOT NULL
         AND "returnedAccountId" = "unipileAccountId"
@@ -157,6 +189,7 @@ export class SendingAccountRepository {
             AND o."userId" = "sending_account"."userId"
             AND o."kind" = "sending_account"."kind"
             AND o."id" <> "sending_account"."id"
+            AND o."removedAt" IS NULL
             AND (
               o."connectedAt" IS NOT NULL
               OR o."attemptedAt" > "sending_account"."attemptedAt"
@@ -188,10 +221,127 @@ export class SendingAccountRepository {
     return count > 0;
   }
 
-  public async deleteByUnipileAccountId(
-    unipileAccountId: string,
+  public async hasAny(tx: SendingAccountRepositoryParams = this.prisma): Promise<boolean> {
+    return (await tx.sendingAccount.findFirst({ select: { id: true } })) !== null;
+  }
+
+  public async release(
+    scope: SendingAccountScope,
+    removedAt: Date,
     tx: SendingAccountRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.sendingAccount.deleteMany({ where: { unipileAccountId } });
+    await tx.sendingAccount.updateMany({
+      where: { ...scope, removedAt: null },
+      data: { connectedAt: null, removedAt },
+    });
+  }
+
+  public async releaseAttempts(
+    scope: SendingAccountScope,
+    removedAt: Date,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.sendingAccount.updateMany({
+      where: { ...scope, connectedAt: null, removedAt: null },
+      data: { removedAt },
+    });
+  }
+
+  public async releaseUnproven(
+    { attemptedUntil, removedAt }: { attemptedUntil: Date; removedAt: Date },
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.sendingAccount.updateMany({
+      where: {
+        attemptedAt: { lte: attemptedUntil },
+        connectedAt: null,
+        removedAt: null,
+        unipileAccountId: { not: null },
+      },
+      data: { removedAt },
+    });
+  }
+
+  public async releaseWithoutMember(
+    removedAt: Date,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "sending_account"
+      SET "connectedAt" = NULL, "removedAt" = ${removedAt}, "updatedAt" = ${removedAt}
+      WHERE "removedAt" IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "organization_member" m
+          JOIN "organization" o ON o."id" = m."organizationId" AND o."deletedAt" IS NULL
+          WHERE m."organizationId" = "sending_account"."organizationId"
+            AND m."userId" = "sending_account"."userId"
+        )
+    `);
+  }
+
+  public async keepUnwanted(
+    { kind, organizationId, removedAt, state, unipileAccountId, userId }: UnwantedAccount,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "sending_account" (
+        "id", "organizationId", "userId", "kind", "unipileAccountId", "state",
+        "attemptedAt", "removedAt", "updatedAt"
+      )
+      VALUES (
+        ${crypto.randomUUID()}, ${organizationId}, ${userId}, ${kind}, ${unipileAccountId}, ${state},
+        ${removedAt}, ${removedAt}, ${removedAt}
+      )
+      ON CONFLICT ("unipileAccountId") DO NOTHING
+    `);
+  }
+
+  public async listRemoved(
+    { after, limit, removedSince, ...scope }: ListRemovedInput,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<AccountAtUnipile[]> {
+    const rows = await tx.sendingAccount.findMany({
+      where: {
+        ...scope,
+        id: { gt: after },
+        removedAt: { not: null, gte: removedSince },
+        unipileAccountId: { not: null },
+      },
+      orderBy: [{ id: "asc" }],
+      take: limit,
+    });
+
+    return rows.filter(isAtUnipile);
+  }
+
+  public async deleteAttemptsWithoutAccount(
+    attemptedBefore: Date,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.sendingAccount.deleteMany({
+      where: { attemptedAt: { lt: attemptedBefore }, connectedAt: null, unipileAccountId: null },
+    });
+  }
+
+  public async forgetAccount(
+    unipileAccountId: string,
+    removedAt: Date,
+    tx: SendingAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.sendingAccount.updateMany({
+      where: { unipileAccountId },
+      data: {
+        addedAt: null,
+        checkedAt: null,
+        confirmedAt: null,
+        connectedAt: null,
+        name: null,
+        provider: null,
+        providerUserId: null,
+        removedAt,
+        returnedAccountId: null,
+        unipileAccountId: null,
+      },
+    });
   }
 }

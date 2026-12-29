@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { reportFailure } from "../engine/report-failure.js";
 import { connectIfProven, openAttemptsSince } from "../engine/sending/attempts.js";
 import { lookAtAccount } from "../engine/sending/look-at-account.js";
+import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { createAuthLink, isAccountGone } from "../engine/vendors/unipile.js";
 import { env } from "../env.js";
 import { isSignedOut, toSendingAccountDtos } from "./sending-view.js";
@@ -20,10 +21,18 @@ interface StartConnectionInput extends SendingMember {
   organizationSlug: string;
 }
 
+interface DisconnectInput extends SendingMember {
+  connectionId: string;
+}
+
 type ConfirmConnectionInput = ConfirmSendingConnectionBody & SendingMember;
 
 function conflict(): HTTPException {
   return new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+}
+
+function notFound(): HTTPException {
+  return new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
 }
 
 export class SendingService {
@@ -42,7 +51,10 @@ export class SendingService {
     const connected = rows.find((row) => row.kind === kind && row.connectedAt !== null);
 
     if (connected === undefined) {
-      await repositories.sendingAccount.createAttempt({ ...attempt, kind, organizationId, userId });
+      const login = { kind, organizationId, userId };
+      await repositories.sendingAccount.releaseAttempts(login, attempt.attemptedAt);
+      deleteRemovedInBackground(login);
+      await repositories.sendingAccount.createAttempt({ ...attempt, ...login });
     } else if (
       !isSignedOut(connected) ||
       !(await repositories.sendingAccount.startReconnect(connected.id, attempt))
@@ -61,7 +73,7 @@ export class SendingService {
       });
     } catch (err) {
       if (accountId !== undefined && isAccountGone(err)) {
-        await repositories.sendingAccount.deleteByUnipileAccountId(accountId);
+        await repositories.sendingAccount.forgetAccount(accountId, new Date());
         throw conflict();
       }
 
@@ -81,10 +93,13 @@ export class SendingService {
     const attempt = await repositories.sendingAccount.findByState(state);
 
     if (attempt?.organizationId !== organizationId || attempt.userId !== userId) {
-      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+      throw notFound();
     }
 
-    if (attempt.unipileAccountId !== null && attempt.unipileAccountId !== accountId) {
+    if (
+      attempt.removedAt !== null ||
+      (attempt.unipileAccountId !== null && attempt.unipileAccountId !== accountId)
+    ) {
       throw conflict();
     }
 
@@ -108,6 +123,26 @@ export class SendingService {
     ) {
       throw conflict();
     }
+  }
+
+  public async disconnect({
+    connectionId,
+    organizationId,
+    userId,
+  }: DisconnectInput): Promise<void> {
+    const account = await repositories.sendingAccount.findById(connectionId);
+
+    if (
+      account?.organizationId !== organizationId ||
+      account.userId !== userId ||
+      account.connectedAt === null
+    ) {
+      throw notFound();
+    }
+
+    const login = { kind: account.kind, organizationId, userId };
+    await repositories.sendingAccount.release(login, new Date());
+    deleteRemovedInBackground(login);
   }
 
   private async canStillConnect({

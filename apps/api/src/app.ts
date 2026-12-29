@@ -151,6 +151,8 @@ import {
   organizationSendingConfirmRoute,
   organizationSendingConnectHandler,
   organizationSendingConnectRoute,
+  organizationSendingDisconnectHandler,
+  organizationSendingDisconnectRoute,
   organizationSendingGetHandler,
   organizationSendingGetRoute,
   organizationsCreateHandler,
@@ -383,6 +385,7 @@ export const app = baseApp
   .openapi(organizationSendingGetRoute, organizationSendingGetHandler)
   .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
+  .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
   .openapi(invitesPreviewRoute, invitesPreviewHandler)
   .openapi(invitesAcceptRoute, invitesAcceptHandler);
 

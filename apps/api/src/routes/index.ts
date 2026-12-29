@@ -213,6 +213,10 @@ export {
   organizationSendingConnectRoute,
 } from "./organization-sending-connect.route.js";
 export {
+  organizationSendingDisconnectHandler,
+  organizationSendingDisconnectRoute,
+} from "./organization-sending-disconnect.route.js";
+export {
   organizationSendingGetHandler,
   organizationSendingGetRoute,
 } from "./organization-sending-get.route.js";

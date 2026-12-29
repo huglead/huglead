@@ -6,6 +6,7 @@ import * as z from "zod";
 import {
   type AuthLinkRequest,
   createAuthLink,
+  deleteAccount,
   isAccountGone,
   readAccount,
   UnipileError,
@@ -186,6 +187,44 @@ describe("readAccount", () => {
 
     await expect(readAccount("acc/1")).resolves.toMatchObject({ name: null, providerUserId: null });
     expect(requests[0]?.url).toBe("https://api.unipile.com/v2/accounts/acc%2F1");
+  });
+});
+
+describe("deleteAccount", () => {
+  it.each([
+    { name: "deleted it", body: { success: true }, status: httpStatus.OK },
+    {
+      name: "no longer knows it",
+      body: { type: "api/resource_not_found" },
+      status: httpStatus.NOT_FOUND,
+    },
+  ])("is done when Unipile $name", async ({ body, status }) => {
+    answer(() => Response.json(body, { status }));
+
+    await expect(deleteAccount("acc/1")).resolves.toBeUndefined();
+    expect(requests.map(({ method, url }) => [method, url])).toEqual([
+      ["DELETE", "https://api.unipile.com/v2/accounts/acc%2F1"],
+    ]);
+  });
+
+  it.each([
+    { name: "says it didn't work", body: { success: false }, status: httpStatus.OK },
+    { name: "says nothing we can read", body: null, status: httpStatus.OK },
+    { name: "has no such address", body: "404 page not found", status: httpStatus.NOT_FOUND },
+    {
+      name: "can't find something at the provider",
+      body: { type: "provider/resource_not_found" },
+      status: httpStatus.NOT_FOUND,
+    },
+    {
+      name: "is down",
+      body: { type: "api/internal_error" },
+      status: httpStatus.INTERNAL_SERVER_ERROR,
+    },
+  ])("isn't done when Unipile $name", async ({ body, status }) => {
+    answer(() => Response.json(body, { status }));
+
+    await expect(failureOf(deleteAccount("acc_1"))).resolves.toMatchObject({ status });
   });
 });
 

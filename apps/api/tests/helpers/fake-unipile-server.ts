@@ -27,6 +27,7 @@ const unipile = new FakeUnipile({
   apiKey: options["api-key"],
   loginOrigin: origin,
   webhookSecret: options["webhook-secret"],
+  webhookUrl: options["webhook-url"],
 });
 
 const LOGIN_PAGE = `<!doctype html>
@@ -35,15 +36,20 @@ const LOGIN_PAGE = `<!doctype html>
   <form method="post"><button>Log in</button></form>
 </html>`;
 
-async function deliver({ body, signature }: UnipileEvent): Promise<void> {
-  const response = await fetch(options["webhook-url"], {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Unipile-Signature": signature },
-    body,
-  });
+async function deliver(event: UnipileEvent): Promise<void> {
+  try {
+    const response = await fetch(options["webhook-url"], {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Unipile-Signature": event.signature },
+      body: event.body,
+    });
 
-  if (!response.ok) {
-    throw new Error(`The webhook answered HTTP ${String(response.status)}`);
+    if (!response.ok) {
+      throw new Error(`The webhook answered HTTP ${String(response.status)}`);
+    }
+  } catch (err) {
+    console.error(err);
+    unipile.miss(event);
   }
 }
 
@@ -61,6 +67,18 @@ unipile.app.post("/login/:id", async (c) => {
   const { event, returnUrl } = unipile.logIn(link);
   await deliver(event);
   return c.redirect(returnUrl, httpStatus.SEE_OTHER);
+});
+
+unipile.app.get("/accounts/:accountId", (c) =>
+  c.body(
+    null,
+    unipile.accounts.has(c.req.param("accountId")) ? httpStatus.NO_CONTENT : httpStatus.NOT_FOUND,
+  ),
+);
+
+unipile.app.delete("/accounts/:accountId", async (c) => {
+  await deliver(unipile.remove(c.req.param("accountId")));
+  return c.body(null, httpStatus.NO_CONTENT);
 });
 
 unipile.app.post("/accounts/:accountId/status/:status", async (c) => {
@@ -82,5 +100,6 @@ createServer((incoming, outgoing) => {
 
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(new Uint8Array(await response.arrayBuffer()));
+    await Promise.all(unipile.replays.splice(0).map(deliver));
   })();
 }).listen(port);

@@ -26,25 +26,32 @@ export interface SendingReturn {
   problem: string | null;
 }
 
+export type SendingAccountAction = "Connect" | "Disconnect" | "Reconnect";
+
 export interface SendingAccountView {
-  action: "Connect" | "Reconnect" | null;
+  actions: readonly SendingAccountAction[];
   dot: "success" | "warning" | null;
   note: string | null;
   status: string;
 }
 
 const VIEWS: Readonly<Record<SendingAccountState, SendingAccountView>> = {
-  not_connected: { action: "Connect", dot: null, note: null, status: "Not connected" },
-  connecting: { action: null, dot: null, note: null, status: "Connecting…" },
-  connected: { action: null, dot: "success", note: null, status: "Connected" },
-  signed_out: { action: "Reconnect", dot: "warning", note: null, status: "Signed out" },
+  not_connected: { actions: ["Connect"], dot: null, note: null, status: "Not connected" },
+  connecting: { actions: [], dot: null, note: null, status: "Connecting…" },
+  connected: { actions: ["Disconnect"], dot: "success", note: null, status: "Connected" },
+  signed_out: {
+    actions: ["Reconnect", "Disconnect"],
+    dot: "warning",
+    note: null,
+    status: "Signed out",
+  },
   unreachable: {
-    action: null,
+    actions: ["Disconnect"],
     dot: null,
     note: null,
     status: "Not reachable right now. Unipile is trying again.",
   },
-  unavailable: { action: null, dot: null, note: null, status: UNAVAILABLE },
+  unavailable: { actions: ["Disconnect"], dot: null, note: null, status: UNAVAILABLE },
 };
 
 export function readSendingReturn(params: Pick<URLSearchParams, "get">): SendingReturn | null {

@@ -1,4 +1,5 @@
 import { httpStatus, time } from "@huglead/shared/constants";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { failNextObjectCall } from "../helpers/durable-objects.js";
@@ -41,8 +42,8 @@ const OFF = { status: "off" };
 const ON = {
   status: "on",
   accounts: [
-    { kind: "linkedin", state: "not_connected", name: null, isSlow: false },
-    { kind: "email", state: "not_connected", name: null, isSlow: false },
+    { id: null, kind: "linkedin", state: "not_connected", name: null, isSlow: false },
+    { id: null, kind: "email", state: "not_connected", name: null, isSlow: false },
   ],
 };
 
@@ -71,9 +72,14 @@ async function ask(user: SessionTestUser): Promise<unknown> {
   return Object(await response.json()).data;
 }
 
-async function statusOf(user: SessionTestUser, path: string, body: object): Promise<number> {
+async function statusOf(
+  user: SessionTestUser,
+  path: string,
+  body?: object,
+  method = "POST",
+): Promise<number> {
   const base = `/organizations/${organization.organizationId}/sending/connections`;
-  return (await web(user, "POST", `${base}${path}`, body)).status;
+  return (await web(user, method, `${base}${path}`, body)).status;
 }
 
 beforeEach(async () => {
@@ -215,6 +221,9 @@ describe("who gets an answer about sending (integration)", () => {
     );
     await expect(
       statusOf(organization.member, "/confirm", { accountId: "acc_1", state: "s_1" }),
+    ).resolves.toBe(httpStatus.NOT_FOUND);
+    await expect(
+      statusOf(organization.member, `/${randomUUID()}`, undefined, "DELETE"),
     ).resolves.toBe(httpStatus.NOT_FOUND);
   });
 

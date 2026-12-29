@@ -171,6 +171,11 @@ describe("POST /api/webhooks/unipile (integration)", () => {
       type: "account.add",
     },
     { name: "without an account id", body: `{"type":"account.locked"}`, type: "account.locked" },
+    {
+      name: "of an account it doesn't name",
+      body: `{"type":"account.remove","payload":{}}`,
+      type: "account.remove",
+    },
   ])("lets Unipile send an event $name again, and reports its type alone", async (event) => {
     const response = await post(event.body, signUnipileEvent(event.body, UNIPILE_SECRET));
 

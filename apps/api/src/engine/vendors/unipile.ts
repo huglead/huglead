@@ -11,6 +11,7 @@ const BASE_URL = "https://api.unipile.com/v2";
 const TIMEOUT_MS = time.TEN_SECONDS;
 const LINK_LIFETIME_MS = time.TEN_MINUTES;
 const ACCOUNT_GONE = "api/resource_not_found";
+const CONVERSATIONS_PER_PAGE = 1000;
 
 const PROVIDERS = {
   [SendingAccountKind.linkedin]: "linkedin",
@@ -55,10 +56,20 @@ const AccountSchema = z
     }),
   );
 
+const AccountDeletedSchema = z.object({ success: z.literal(true) });
+
+const WebhookEndpointsSchema = z.object({
+  data: z.array(z.object({ enabled: z.boolean(), id: z.string().min(1), url: z.string() })),
+});
+
+const ConversationsSchema = z.object({
+  data: z.array(z.object({ event_id: z.string().min(1) })),
+});
+
 interface UnipileRequest {
   body?: unknown;
   headers?: Readonly<Record<string, string>>;
-  method: "GET" | "POST";
+  method: "DELETE" | "GET" | "POST";
   operation: string;
   path: string;
 }
@@ -67,6 +78,16 @@ interface UnipileErrorDetails {
   cause?: unknown;
   status?: number;
   type?: string | null;
+}
+
+interface UnipileAnswer {
+  status: number;
+  text: string;
+}
+
+export interface EventToReplay {
+  endpointId: string;
+  eventId: string;
 }
 
 export interface AuthLinkRequest {
@@ -127,9 +148,7 @@ function refusal(operation: string, status: number, text: string): UnipileError 
   });
 }
 
-async function send(
-  request: UnipileRequest,
-): Promise<{ ok: boolean; status: number; text: string }> {
+async function send(request: UnipileRequest): Promise<UnipileAnswer & { ok: boolean }> {
   const { body, method, operation, path } = request;
   const headers = requestHeaders(request);
 
@@ -147,13 +166,18 @@ async function send(
   }
 }
 
-async function callUnipile<T>(request: UnipileRequest, schema: z.ZodType<T>): Promise<T> {
+async function askUnipile(request: UnipileRequest): Promise<UnipileAnswer> {
   const { ok, status, text } = await send(request);
 
   if (!ok) {
     throw refusal(request.operation, status, text);
   }
 
+  return { status, text };
+}
+
+async function callUnipile<T>(request: UnipileRequest, schema: z.ZodType<T>): Promise<T> {
+  const { status, text } = await askUnipile(request);
   const answer = JsonTextSchema.pipe(schema).safeParse(text);
 
   if (!answer.success) {
@@ -200,4 +224,63 @@ export async function readAccount(accountId: string): Promise<SendingAccountFact
     },
     AccountSchema,
   );
+}
+
+export async function deleteAccount(accountId: string): Promise<void> {
+  try {
+    await callUnipile(
+      {
+        operation: "account_delete",
+        method: "DELETE",
+        path: `/accounts/${encodeURIComponent(accountId)}`,
+      },
+      AccountDeletedSchema,
+    );
+  } catch (err) {
+    if (!isAccountGone(err)) {
+      throw err;
+    }
+  }
+}
+
+export async function findWebhookEndpoint(url: string): Promise<string | null> {
+  const { data } = await callUnipile(
+    { operation: "webhook_endpoints", method: "GET", path: "/webhooks/endpoints/" },
+    WebhookEndpointsSchema,
+  );
+  const endpoint = data.find(
+    ({ enabled, url: listedUrl }) => enabled && URL.parse(listedUrl)?.href === url,
+  );
+
+  return endpoint?.id ?? null;
+}
+
+export async function listFailedEvents(endpointId: string, since: Date): Promise<string[]> {
+  const query = new URLSearchParams({
+    created_after: since.toISOString(),
+    endpoint_id: endpointId,
+    limit: String(CONVERSATIONS_PER_PAGE),
+    status: "failed",
+  });
+  const { data } = await callUnipile(
+    {
+      operation: "webhook_conversations",
+      method: "GET",
+      path: `/webhooks/conversations/?${query.toString()}`,
+      headers: { "Cache-Control": "no-cache" },
+    },
+    ConversationsSchema,
+  );
+
+  return [...new Set(data.map(({ event_id: eventId }) => eventId))];
+}
+
+export async function replayEvent({ endpointId, eventId }: EventToReplay): Promise<void> {
+  const query = new URLSearchParams({ endpoint_id: endpointId });
+
+  await askUnipile({
+    operation: "webhook_replay",
+    method: "POST",
+    path: `/webhooks/events/${encodeURIComponent(eventId)}/replay?${query.toString()}`,
+  });
 }

@@ -35,10 +35,16 @@ const { app } = await import("../../src/app.js");
 const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 
-const { accounts, confirm, deliver, link, runJobs, start } = sendingClient(
-  app,
-  sessionClient(app, mockGetSession),
-);
+const {
+  accounts,
+  confirm,
+  connect: connectTo,
+  deliver,
+  link,
+  receive,
+  runJobs,
+  start,
+} = sendingClient(app, sessionClient(app, mockGetSession));
 
 const NOT_CONNECTED = { state: "not_connected", name: null, isSlow: false };
 const CONNECTING = { state: "connecting", name: null, isSlow: false };
@@ -63,28 +69,21 @@ let unipile: FakeUnipile;
 let organization: OrganizationRoster;
 let member: SessionTestUser;
 
-async function linkedin(user = member): Promise<Omit<SendingAccountDto, "kind"> | undefined> {
+async function linkedin(
+  user = member,
+): Promise<Omit<SendingAccountDto, "id" | "kind"> | undefined> {
   const listed = await accounts(user, organization);
   const found = listed.find(({ kind }) => kind === "linkedin");
 
   return found && { state: found.state, name: found.name, isSlow: found.isSlow };
 }
 
-async function receive({ event }: Pick<Login, "event">): Promise<void> {
-  expect((await deliver(event)).status).toBe(httpStatus.OK);
-  await runJobs();
-}
-
 async function comeBack({ returnUrl }: Pick<Login, "returnUrl">, user = member): Promise<number> {
   return (await confirm(user, organization, returnedIds(returnUrl))).status;
 }
 
-async function connect(user = member, kind: SendingAccountDto["kind"] = "linkedin") {
-  const login = unipile.logIn(await link(user, organization, kind));
-  await receive(login);
-  await expect(comeBack(login, user)).resolves.toBe(httpStatus.OK);
-
-  return login;
+async function connect(user = member, kind?: SendingAccountDto["kind"]): Promise<Login> {
+  return connectTo(unipile, user, organization, kind);
 }
 
 async function rows() {
@@ -154,8 +153,8 @@ describe("connecting an account (integration)", () => {
     await connect(member, "email");
 
     await expect(accounts(member, organization)).resolves.toEqual([
-      { kind: "linkedin", ...CONNECTED },
-      { kind: "email", ...CONNECTED, name: "ada@example.com" },
+      { id: expect.any(String), kind: "linkedin", ...CONNECTED },
+      { id: expect.any(String), kind: "email", ...CONNECTED, name: "ada@example.com" },
     ]);
   });
 

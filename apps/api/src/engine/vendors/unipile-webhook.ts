@@ -1,6 +1,9 @@
+import { time } from "@huglead/shared/constants";
 import { createHmac } from "node:crypto";
 import { env } from "../../env.js";
 import { isSameText } from "../../lib/same-text.js";
+
+export const EVENTS_KEPT_MS = time.ONE_WEEK;
 
 const TIMESTAMP = "t";
 const SIGNATURE = "v0";

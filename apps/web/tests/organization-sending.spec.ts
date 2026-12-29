@@ -47,7 +47,7 @@ async function linkedInState(
     : undefined;
 }
 
-test("a member connects LinkedIn, logs in again after losing the session, and reads why a mailbox was refused", async ({
+test("a member connects LinkedIn, logs in again after losing the session, reads why a mailbox was refused, and disconnects", async ({
   apiRequest,
   page,
 }) => {
@@ -60,7 +60,7 @@ test("a member connects LinkedIn, logs in again after losing the session, and re
 
   const linkedIn = accountRow(page, "LinkedIn");
   const email = accountRow(page, "Email");
-  const connectLinkedIn = page.getByRole("button", { name: "Connect LinkedIn" });
+  const connectLinkedIn = page.getByRole("button", { exact: true, name: "Connect LinkedIn" });
   const dialog = page.getByRole("dialog", { exact: true, name: "Before you connect LinkedIn" });
 
   try {
@@ -127,7 +127,7 @@ test("a member connects LinkedIn, logs in again after losing the session, and re
     });
 
     await test.step("is told why a mailbox was refused, and can connect again", async () => {
-      const connectEmail = page.getByRole("button", { name: "Connect Email" });
+      const connectEmail = page.getByRole("button", { exact: true, name: "Connect Email" });
       await connectEmail.click();
       await goToUnipile(page).click();
       await expect(logInButton(page)).toBeVisible();
@@ -145,6 +145,28 @@ test("a member connects LinkedIn, logs in again after losing the session, and re
       );
       await expect(connectEmail).toBeEnabled();
       await expect(linkedIn.getByText("Connected", { exact: true })).toBeVisible();
+    });
+
+    await test.step("disconnects LinkedIn, which is then gone at Unipile too", async () => {
+      const disconnect = page.getByRole("button", { exact: true, name: "Disconnect LinkedIn" });
+      const question = page.getByRole("dialog", { exact: true, name: "Disconnect LinkedIn?" });
+      await expectHydrated(disconnect, "the connected row");
+      await disconnect.click();
+      await question.getByRole("button", { exact: true, name: "Cancel" }).click();
+      await expect(question).toHaveCount(0);
+      await expect(linkedIn.getByText("Connected", { exact: true })).toBeVisible();
+
+      await disconnect.click();
+      await question.getByRole("button", { exact: true, name: "Disconnect" }).click();
+
+      await expect(linkedIn.getByText("Not connected", { exact: true })).toBeVisible();
+      await expect(question).toHaveCount(0);
+      await expect(connectLinkedIn).toBeEnabled();
+      await expect
+        .poll(async () =>
+          (await apiRequest.get(`${fakeUnipileOrigin}/accounts/${accountId}`)).status(),
+        )
+        .toBe(httpStatus.NOT_FOUND);
     });
   } finally {
     await apiRequest.delete(`/api/organizations/${id}`);

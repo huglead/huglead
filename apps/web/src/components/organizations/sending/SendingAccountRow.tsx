@@ -4,7 +4,7 @@ import { EnvelopeIcon } from "@heroicons/react/24/outline";
 import type { SendingAccountDto, SendingAccountKind } from "@huglead/shared/dtos";
 import { Button, cn, LinkedInLogo, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
-import { sendingAccountView } from "../../../lib/sending";
+import { type SendingAccountAction, sendingAccountView } from "../../../lib/sending";
 import { StatusDot } from "../../StatusDot";
 
 const LABELS: Readonly<Record<SendingAccountKind, string>> = {
@@ -21,6 +21,7 @@ interface SendingAccountRowProps {
   account: SendingAccountDto;
   isLeaving: boolean;
   onConnect: () => void;
+  onDisconnect: () => void;
   onReconnect: () => void;
 }
 
@@ -28,10 +29,16 @@ export function SendingAccountRow({
   account,
   isLeaving,
   onConnect,
+  onDisconnect,
   onReconnect,
 }: Readonly<SendingAccountRowProps>) {
-  const { action, dot, note, status } = sendingAccountView(account);
+  const { actions, dot, note, status } = sendingAccountView(account);
   const label = LABELS[account.kind];
+  const handlers: Readonly<Record<SendingAccountAction, () => void>> = {
+    Connect: onConnect,
+    Disconnect: onDisconnect,
+    Reconnect: onReconnect,
+  };
 
   return (
     <li className="flex items-center gap-3 sm:gap-3.25">
@@ -62,18 +69,23 @@ export function SendingAccountRow({
         </div>
       </div>
 
-      {action === null ? null : (
-        <Button
-          aria-label={`${action} ${label}`}
-          className="shrink-0"
-          color="neutral"
-          onClick={action === "Connect" ? onConnect : onReconnect}
-          size="sm"
-          status={isLeaving ? "pending" : "idle"}
-          variant="outline"
-        >
-          {action}
-        </Button>
+      {actions.length === 0 ? null : (
+        <div className="flex shrink-0 gap-2 max-sm:flex-col">
+          {actions.map((action) => (
+            <Button
+              aria-label={`${action} ${label}`}
+              color="neutral"
+              disabled={isLeaving}
+              key={action}
+              onClick={handlers[action]}
+              size="sm"
+              status={isLeaving && action !== "Disconnect" ? "pending" : "idle"}
+              variant="outline"
+            >
+              {action}
+            </Button>
+          ))}
+        </div>
       )}
     </li>
   );

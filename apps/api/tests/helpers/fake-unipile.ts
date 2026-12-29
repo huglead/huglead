@@ -1,10 +1,13 @@
-import { httpStatus } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
 import { type Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { createHmac, randomUUID } from "node:crypto";
 import * as z from "zod";
 
 const LINKEDIN = "linkedin";
+const ENDPOINT_ID = "we_1";
+const MAX_PAGE = 1000;
+const DEFAULT_PAGE = 20;
 
 const ProviderSchema = z.enum([LINKEDIN, "google", "outlook", "imap"]);
 
@@ -42,6 +45,15 @@ const AuthLinkBodySchema = z
 
 type AuthLinkBody = z.infer<typeof AuthLinkBodySchema>;
 
+const ConversationsQuerySchema = z.strictObject({
+  created_after: z.iso.datetime().optional(),
+  endpoint_id: z.literal(ENDPOINT_ID),
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE).default(DEFAULT_PAGE),
+  status: z.enum(["failed", "success"]).optional(),
+});
+
+const EventBodySchema = z.object({ id: z.string(), type: z.string() });
+
 export interface FakeAccount {
   id: string;
   is_locked: boolean;
@@ -62,10 +74,23 @@ export interface Login {
   returnUrl: string;
 }
 
+interface MissedEvent {
+  event: UnipileEvent;
+  failedAt: Date;
+  type: string;
+}
+
+interface WebhookEndpoint {
+  enabled: boolean;
+  id: string;
+  url: string;
+}
+
 interface FakeUnipileOptions {
   apiKey: string;
   loginOrigin: string;
   webhookSecret: string;
+  webhookUrl: string;
 }
 
 interface UnipileFailure {
@@ -86,7 +111,13 @@ export class FakeUnipile {
 
   public readonly app = new Hono();
 
+  public readonly endpoints: WebhookEndpoint[];
+
   public readonly links = new Map<string, AuthLinkBody>();
+
+  public readonly missed = new Map<string, MissedEvent>();
+
+  public readonly replays: UnipileEvent[] = [];
 
   public readonly requests: Request[] = [];
 
@@ -96,6 +127,7 @@ export class FakeUnipile {
 
   public constructor(options: FakeUnipileOptions) {
     this.options = options;
+    this.endpoints = [{ enabled: true, id: ENDPOINT_ID, url: options.webhookUrl }];
     this.app.use("/v2/*", async (c, next) => {
       this.requests.push(c.req.raw.clone());
       const answer = this.answers.shift();
@@ -115,6 +147,10 @@ export class FakeUnipile {
     });
     this.app.post("/v2/auth/link", async (c) => this.createLink(c));
     this.app.get("/v2/accounts/:accountId", (c) => this.readAccount(c));
+    this.app.delete("/v2/accounts/:accountId", (c) => this.deleteAccount(c));
+    this.app.get("/v2/webhooks/endpoints/", (c) => this.listEndpoints(c));
+    this.app.get("/v2/webhooks/conversations/", (c) => this.listConversations(c));
+    this.app.post("/v2/webhooks/events/:eventId/replay", (c) => this.replay(c));
   }
 
   public answerNextWith(answer: () => Promise<Response>): void {
@@ -177,6 +213,20 @@ export class FakeUnipile {
     );
   }
 
+  public remove(accountId: string): UnipileEvent {
+    const event = this.event("account.remove", accountId, { account: { id: accountId } });
+    this.accounts.delete(accountId);
+
+    return event;
+  }
+
+  public miss(event: UnipileEvent, failedAt: Date = new Date()): string {
+    const { id, type } = EventBodySchema.parse(JSON.parse(event.body));
+    this.missed.set(id, { event, failedAt, type });
+
+    return id;
+  }
+
   public event(type: string, accountId: string, payload: object): UnipileEvent {
     const account = this.accounts.get(accountId);
     const body = JSON.stringify({
@@ -214,7 +264,7 @@ export class FakeUnipile {
     return body;
   }
 
-  private addAccount(provider: FakeAccount["provider"], person: Person): FakeAccount {
+  public addAccount(provider: FakeAccount["provider"], person: Person = {}): FakeAccount {
     const id = `acc_${randomUUID()}`;
     const account = {
       id,
@@ -250,6 +300,73 @@ export class FakeUnipile {
     const link = `${this.options.loginOrigin}/login/${randomUUID()}`;
     this.links.set(link, body.data);
     return c.json({ object: "HostedAuthLink", link });
+  }
+
+  private deleteAccount(c: Context): Response {
+    return this.accounts.delete(c.req.param("accountId") ?? "")
+      ? c.json({ success: true })
+      : this.refuse(c, { status: httpStatus.NOT_FOUND, type: "api/resource_not_found" });
+  }
+
+  private listEndpoints(c: Context): Response {
+    return c.json({
+      object: "WebhookEndpoints",
+      data: this.endpoints.map((endpoint) => ({
+        object: "WebhookEndpoint",
+        account_ids: [],
+        application_id: "app_1",
+        description: null,
+        secret: this.options.webhookSecret,
+        trigger_events: ["account.add"],
+        ...endpoint,
+      })),
+      has_more: false,
+    });
+  }
+
+  private listConversations(c: Context): Response {
+    const query = ConversationsQuerySchema.safeParse(c.req.query());
+
+    if (!query.success) {
+      return this.refuse(c, { status: httpStatus.BAD_REQUEST, type: "api/invalid_parameters" });
+    }
+
+    const { created_after: createdAfter, endpoint_id: endpointId, limit, status } = query.data;
+    const since = Math.max(Date.now() - time.ONE_WEEK, Date.parse(createdAfter ?? "1970-01-01"));
+    const failed = [...this.missed]
+      .filter(([, { failedAt }]) => status !== "success" && failedAt.getTime() >= since)
+      .toSorted(([, a], [, b]) => b.failedAt.getTime() - a.failedAt.getTime());
+
+    return c.json({
+      object: "WebhookConversations",
+      data: failed.slice(0, limit).map(([eventId, { failedAt, type }]) => ({
+        object: "WebhookConversation",
+        id: `wc_${eventId}`,
+        created_at: failedAt.toISOString(),
+        endpoint_id: endpointId,
+        event_id: eventId,
+        event_type: type,
+        first_attempt: false,
+        http_status: null,
+      })),
+      has_more: failed.length > limit,
+    });
+  }
+
+  private replay(c: Context): Response {
+    const eventId = c.req.param("eventId") ?? "";
+    const missed = this.missed.get(eventId);
+
+    if (missed === undefined) {
+      return this.refuse(c, { status: httpStatus.NOT_FOUND, type: "api/resource_not_found" });
+    }
+
+    this.missed.delete(eventId);
+    this.replays.push(missed.event);
+    return c.json(
+      { object: "EventReplay", event_id: eventId, endpoint_ids: [c.req.query("endpoint_id")] },
+      httpStatus.ACCEPTED,
+    );
   }
 
   private readAccount(c: Context): Response {

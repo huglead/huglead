@@ -15,6 +15,7 @@ export const SendingAccountStateSchema = z.enum([
 export type SendingAccountState = z.infer<typeof SendingAccountStateSchema>;
 
 const SendingAccountSchema = z.object({
+  id: z.uuid().nullable().describe("The connection to disconnect, once there is one"),
   kind: SendingAccountKindSchema,
   state: SendingAccountStateSchema,
   name: z.string().nullable().describe("What the provider calls the account, once connected"),

@@ -24,7 +24,7 @@ export async function lookAtAccount({
       throw err;
     }
 
-    await repositories.sendingAccount.deleteByUnipileAccountId(unipileAccountId);
+    await repositories.sendingAccount.forgetAccount(unipileAccountId, startedAt);
     return;
   }
 
