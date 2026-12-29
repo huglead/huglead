@@ -1,6 +1,7 @@
 import { cn, ContextDevLogo, Heading, Link, Text } from "@huglead/ui";
 import { LANDING_COPY, LANDING_HERO } from "../../content/marketing-copy";
 import { brandHeadline } from "../../lib/brand";
+import { TO_AUTH_FROM_HERO_BUTTON } from "../layouts/to-auth.constant";
 import { ConnectMenu } from "./ConnectMenu";
 import { LandingDemo } from "./LandingDemo";
 import { LandingHeroBackdrop } from "./LandingHeroBackdrop";
@@ -10,7 +11,7 @@ const CONTEXT_DEV_URL = "https://context.dev";
 
 export function LandingHero() {
   return (
-    <section className="relative isolate z-1 bg-landing-fog">
+    <section className="relative isolate z-1 bg-landing-fog to-auth-bare">
       <div
         className={cn(
           "relative flex flex-col items-center px-5 pt-23 pb-56 text-center sm:px-6 sm:pb-70",
@@ -55,7 +56,12 @@ export function LandingHero() {
         </Text>
 
         <div className="mt-6 flex w-full flex-col gap-3 sm:w-auto sm:flex-row lg:mt-7">
-          <LandingSignupButton label={LANDING_COPY.findLeadsLabel} location="landing_hero" />
+          <LandingSignupButton
+            className="to-auth-button"
+            label={LANDING_COPY.findLeadsLabel}
+            location="landing_hero"
+            transitionTypes={TO_AUTH_FROM_HERO_BUTTON}
+          />
           <ConnectMenu className="max-sm:hidden" />
         </div>
       </div>

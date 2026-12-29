@@ -57,6 +57,7 @@ interface ButtonAsLink
   ref?: Ref<HTMLAnchorElement>;
   spinnerOnly?: never;
   status?: never;
+  transitionTypes?: string[];
 }
 
 export type ButtonProps = ButtonAsButton | ButtonAsLink;

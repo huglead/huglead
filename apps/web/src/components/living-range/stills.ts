@@ -20,6 +20,15 @@ export function stillFileFor({ name, theme }: StillPicture, size: WindowSize): S
     : `dark-${name === "morning" ? "gold" : name}-${shape}`;
 }
 
+export function decodeStill(url: string, priority: "high" | "low"): Promise<HTMLImageElement> {
+  const image = new Image();
+
+  image.fetchPriority = priority;
+  image.src = url;
+
+  return image.decode().then(() => image);
+}
+
 interface Cover {
   readonly animation: Animation;
   readonly seen: Omit<SeenPicture, "amount">;
@@ -33,6 +42,7 @@ interface StillBacking {
 interface StillLayerOptions {
   onChange: () => void;
   onError: (error: unknown) => void;
+  ready?: Iterable<StillFile>;
   urls: Readonly<Record<StillFile, string>>;
 }
 
@@ -42,7 +52,7 @@ export class StillLayer {
   private readonly base = document.createElement("div");
   private readonly covers = new Set<Cover>();
   private coming: StillPicture | null = null;
-  private readonly files = new Map<StillFile, boolean>();
+  private readonly files: Map<StillFile, boolean>;
   private readonly onChange: () => void;
   private readonly onError: (error: unknown) => void;
   private painted: Cover["seen"] | null = null;
@@ -51,7 +61,8 @@ export class StillLayer {
   private size: WindowSize = { height: 0, width: 0 };
   private readonly urls: Readonly<Record<StillFile, string>>;
 
-  public constructor({ onChange, onError, urls }: Readonly<StillLayerOptions>) {
+  public constructor({ onChange, onError, ready = [], urls }: Readonly<StillLayerOptions>) {
+    this.files = new Map([...ready].map((file) => [file, true]));
     this.urls = urls;
     this.onChange = onChange;
     this.onError = onError;
@@ -130,13 +141,8 @@ export class StillLayer {
       return;
     }
 
-    const image = new Image();
-
-    image.fetchPriority = "low";
-    image.src = this.urls[file];
-
     try {
-      await image.decode();
+      await decodeStill(this.urls[file], "low");
       this.files.set(file, true);
     } catch (error) {
       this.files.set(file, false);

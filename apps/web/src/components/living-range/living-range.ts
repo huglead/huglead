@@ -4,6 +4,7 @@ import {
   type LivingRangeReason,
   type LivingRangeViewedProperties,
 } from "@huglead/shared/constants";
+import { viewTransitionEnd } from "../../lib/view-transition";
 import { onAnswer } from "./answers";
 import { fetchPack, readPack, type Rest } from "./assets";
 import { TextBacking, zoneBelowCard, type TextBox } from "./backing";
@@ -72,6 +73,7 @@ export interface LivingRangeOptions {
   readonly onError?: (error: unknown) => void;
   readonly onOutcome?: (outcome: LivingRangeViewedProperties) => void;
   readonly onText?: (text: SceneText) => void;
+  readonly readyStills?: Iterable<StillFile>;
   readonly seenAt?: number;
   readonly step: SceneStep;
   readonly theme: SceneTheme;
@@ -130,6 +132,7 @@ export class LivingRange {
     this.stills = new StillLayer({
       onChange: () => this.watchText(),
       onError: (error) => this.options.onError?.(error),
+      ready: options.readyStills,
       urls: options.assets.stills,
     });
     this.resizes = new ResizeObserver(() => this.measure());
@@ -281,6 +284,13 @@ export class LivingRange {
     this.run = new AbortController();
 
     const { signal } = this.run;
+
+    await viewTransitionEnd(signal);
+
+    if (signal.aborted) {
+      return;
+    }
+
     const watch = new StartupWatch(signal);
 
     try {

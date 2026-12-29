@@ -20,15 +20,21 @@ type TextListener = (text: SceneText | null) => void;
 export type Scene = Pick<LivingRange, "destroy" | "mount" | "setStep" | "setTheme">;
 export type OpenScene = (options: SceneOptions) => Scene;
 
+export interface SceneModule {
+  readonly openScene: OpenScene;
+  readonly warmFirstStill: (theme: SceneTheme) => Promise<void>;
+}
+
 export class SceneKeeper {
   private answered = false;
   private cancelOpening: (() => void) | null = null;
   private hasCounted = false;
   private hasFailed = false;
   private host: Element | null = null;
+  private isExpected = false;
   private leaving: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<TextListener>();
-  private readonly loadScene: () => Promise<OpenScene>;
+  private readonly loadScene: () => Promise<SceneModule>;
   private outcome: LivingRangeViewedProperties | null = null;
   private pathname: string | null = null;
   private scene: Scene | null = null;
@@ -38,7 +44,7 @@ export class SceneKeeper {
   private theme: SceneTheme = "light";
   private watch: AbortController | null = null;
 
-  public constructor(loadScene: () => Promise<OpenScene>) {
+  public constructor(loadScene: () => Promise<SceneModule>) {
     this.loadScene = loadScene;
   }
 
@@ -50,6 +56,23 @@ export class SceneKeeper {
       this.listeners.delete(listener);
     };
   };
+
+  public async warm(theme: SceneTheme): Promise<void> {
+    if (this.isExpected || this.hasFailed) {
+      return;
+    }
+
+    this.isExpected = true;
+
+    try {
+      const { warmFirstStill } = await this.loadScene();
+
+      await warmFirstStill(theme);
+    } catch (error) {
+      this.isExpected = false;
+      reportSceneError(error);
+    }
+  }
 
   public enter(host: Element): void {
     clearTimeout(this.leaving);
@@ -139,13 +162,17 @@ export class SceneKeeper {
     this.cancelOpening = null;
 
     if (this.scene === null && this.host !== null && this.step !== null && !this.hasFailed) {
-      this.cancelOpening = runWhenLoadedAndIdle(() => void this.load());
+      if (this.isExpected) {
+        void this.load();
+      } else {
+        this.cancelOpening = runWhenLoadedAndIdle(() => void this.load());
+      }
     }
   }
 
   private async load(): Promise<void> {
     try {
-      const openScene = await this.loadScene();
+      const { openScene } = await this.loadScene();
 
       if (this.scene === null && this.host !== null && this.step !== null && !this.hasFailed) {
         this.stopWatching();
@@ -216,4 +243,4 @@ function reportSceneError(error: unknown): void {
   reportError(error, { tags: { optional_widget: "living-range" } });
 }
 
-export const sceneKeeper = new SceneKeeper(async () => (await import("./open-scene")).openScene);
+export const sceneKeeper = new SceneKeeper(() => import("./open-scene"));

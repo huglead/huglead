@@ -17,6 +17,7 @@ import {
   TABLET,
   TABLET_ON_ITS_SIDE,
 } from "../support/scene-device";
+import { playViewTransition } from "../support/view-transition";
 
 vi.mock("../../src/lib/error-reporting");
 vi.mock("../../src/components/living-range/assets", async (importOriginal) => {
@@ -405,6 +406,18 @@ describe("LivingRange falls back to the still", () => {
 });
 
 describe("LivingRange stays live", () => {
+  it("after a view transition that held up its frames, and starts only once that is over", async () => {
+    const transition = playViewTransition();
+    open();
+    await device.show(2, 400);
+    expect(device.contexts).toEqual([]);
+    expect(maps()).toEqual([]);
+
+    transition.finish();
+    await device.until(isLive, "live");
+    expect(rememberedAt()).toBeNull();
+  });
+
   it("at the lowest quality when its first pictures took 70 ms and its frames keep up", async () => {
     device.card.drawMs = LOWEST_QUALITY_DRAW_MS;
     await goLive();

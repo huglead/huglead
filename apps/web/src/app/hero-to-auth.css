@@ -1,0 +1,241 @@
+@utility to-auth-day {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: day;
+  }
+}
+
+@utility to-auth-night {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: night;
+  }
+}
+
+@utility to-auth-page {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: page;
+  }
+}
+
+@utility to-auth-bare {
+  :root:active-view-transition-type(to-auth) & {
+    background-color: transparent;
+  }
+}
+
+@utility to-auth-fog {
+  :root:active-view-transition-type(to-auth) & {
+    background-color: var(--color-landing-fog);
+  }
+}
+
+@utility to-auth-header {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: header;
+  }
+}
+
+@utility to-auth-button {
+  :root:active-view-transition-type(from-hero-button) & {
+    view-transition-name: card;
+  }
+}
+
+@utility to-auth-card {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: card;
+  }
+}
+
+@utility to-auth-consent {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: consent;
+  }
+}
+
+:root:active-view-transition-type(to-auth) {
+  &::view-transition-group(day) {
+    z-index: 1;
+  }
+
+  &::view-transition-group(night) {
+    z-index: 2;
+  }
+
+  &::view-transition-group(page) {
+    z-index: 3;
+  }
+
+  &::view-transition-group(header) {
+    z-index: 4;
+  }
+
+  &::view-transition-group(card) {
+    z-index: 5;
+  }
+
+  &::view-transition-group(logo) {
+    z-index: 6;
+    animation-duration: 600ms;
+    animation-timing-function: var(--ease-travel);
+  }
+
+  &::view-transition-group(consent) {
+    z-index: 7;
+  }
+
+  &::view-transition-old(*),
+  &::view-transition-new(*) {
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-old(root),
+  &::view-transition-new(consent) {
+    animation: none;
+  }
+
+  &::view-transition-new(root),
+  &::view-transition-old(consent) {
+    display: none;
+  }
+
+  &::view-transition-old(day) {
+    transform-origin: 50% 30rem;
+    animation: to-auth-approach 700ms var(--ease-travel) both;
+  }
+
+  &::view-transition-image-pair(night) {
+    animation: to-auth-dusk 550ms linear both;
+  }
+
+  &::view-transition-new(night) {
+    mask-image: linear-gradient(black 33.3%, transparent 66.6%);
+    mask-size: 100% 300%;
+    animation: to-auth-nightfall 640ms ease-in-out 60ms both;
+  }
+
+  &::view-transition-old(page) {
+    animation: to-auth-out 180ms var(--ease-quick) both;
+  }
+
+  &::view-transition-old(header) {
+    animation: to-auth-out 180ms var(--ease-quick) both;
+  }
+
+  &::view-transition-old(logo) {
+    animation: to-auth-out 160ms linear 180ms both;
+  }
+
+  &::view-transition-new(logo) {
+    animation: to-auth-in 160ms linear 180ms both;
+  }
+
+  &::view-transition-new(card):only-child {
+    animation: to-auth-rise 440ms var(--ease-arrival) 220ms both;
+  }
+}
+
+:root:active-view-transition-type(from-hero-button) {
+  &::view-transition-group(card) {
+    animation-duration: 500ms;
+    animation-delay: 40ms;
+    animation-fill-mode: both;
+    animation-timing-function: var(--ease-travel);
+  }
+
+  &::view-transition-image-pair(card) {
+    overflow: clip;
+    border-radius: var(--radius-auth-phone);
+    background-color: var(--color-bg);
+    box-shadow: var(--shadow-panel);
+    animation: to-auth-grow 500ms var(--ease-travel) 40ms both;
+
+    @variant sm {
+      border-radius: var(--radius-auth);
+      box-shadow: var(--shadow-popover);
+    }
+  }
+
+  &::view-transition-old(card) {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: auto;
+    animation: to-auth-out 90ms linear both;
+  }
+
+  &::view-transition-new(card) {
+    inset: 0 auto auto 50%;
+    width: auto;
+    height: auto;
+    translate: -50%;
+    animation: to-auth-in 220ms linear 260ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  ::view-transition-old(*) {
+    display: none !important;
+  }
+}
+
+@keyframes to-auth-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes to-auth-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes to-auth-approach {
+  to {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes to-auth-dusk {
+  from {
+    background-color: transparent;
+  }
+
+  to {
+    background-color: --alpha(var(--color-scene-shade) / 80%);
+  }
+}
+
+@keyframes to-auth-nightfall {
+  from {
+    mask-position: 0 100%;
+  }
+
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@keyframes to-auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(2rem) scale(0.97);
+  }
+
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes to-auth-grow {
+  from {
+    border-radius: var(--radius-landing-control);
+    background-color: var(--color-accent-fill);
+  }
+}
