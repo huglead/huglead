@@ -20,7 +20,7 @@ export const organizationLeadUsageRoute = createRoute({
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: LeadUsageResponseSchema } },
-      description: "How many leads the account has found, and how many it can find",
+      description: "How many people Huglead has checked for the account, and how many it can check",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.NOT_FOUND]: organizationNotFoundResponse,

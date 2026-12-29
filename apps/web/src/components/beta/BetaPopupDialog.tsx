@@ -5,6 +5,7 @@ import type { LeadUsageDto, LicenseProblemDto } from "@huglead/shared/dtos";
 import { Button, CloseButton, cn, GitHubLogo, Heading, Modal, Peaks, Text } from "@huglead/ui";
 import { useId } from "react";
 import type { BetaPopupState } from "../../lib/beta-popup-state";
+import { PEOPLE_CHECKED_HINT } from "../../lib/lead-limit";
 import { licenseEmailHref } from "../../lib/license-email";
 import { licenseNoteOf } from "../../lib/license-note";
 import { isSelfHosted } from "../../lib/self-hosted";
@@ -53,17 +54,17 @@ function Welcome({ isReopened, onClose, titleId, usage }: Readonly<WelcomeProps>
           <span className="-ml-[0.055em] text-[8.5rem]/[0.86] tracking-price sm:text-[13rem]/[0.86]">
             {limit}
           </span>{" "}
-          <span className="mt-3 text-heading-36 tracking-title sm:mt-4 sm:text-heading-44">
-            leads on us
+          <span className="mt-3 text-heading-36 tracking-title text-balance sm:mt-4 sm:text-heading-44">
+            people checked for free
           </span>
         </Heading>
-        <Text className="mt-4 max-w-108 text-base/6 text-fg-soft">
-          Welcome to the Huglead beta. It&apos;s free: no card and no plan to pick. The public
-          launch is coming soon.
+        <Text className="mt-4 max-w-108 text-base/6 text-pretty text-fg-soft">
+          {PEOPLE_CHECKED_HINT} No card and no plan to pick in the beta. The public launch is coming
+          soon.
         </Text>
         {found > 0 ? (
           <Text className="mt-3 text-base/6 font-medium tabular-nums">
-            {found} of {limit} found so far
+            {found} of {limit} people checked so far
           </Text>
         ) : null}
       </div>
@@ -79,14 +80,14 @@ function Welcome({ isReopened, onClose, titleId, usage }: Readonly<WelcomeProps>
 function endCopy(limit: number): EndCopy {
   return isSelfHosted
     ? {
-        body: "That's as far as Huglead goes without a license key. Your leads stay yours to work with, but it has stopped looking for new ones.",
+        body: `Without a license key Huglead stops at ${String(limit)} people checked. Only the ones who fit become leads, and your leads stay yours to work with.`,
         offer: "Email us for a license key. It goes into LICENSE_KEY on your api.",
         offerTitle: "Lift the limit",
-        title: `This account has reached ${String(limit)} leads`,
+        title: "This account has reached its limit",
       }
     : {
-        body: `That's all ${String(limit)} leads, hidden and rejected ones included. They stay yours to work with, but Huglead has stopped looking for new ones. The public launch is coming soon.`,
-        offer: `Huglead is open source, so you can host it yourself, with your own API keys. It stops at ${String(limit)} leads for each account there too, until you add a license key.`,
+        body: `That's all ${String(limit)} people checked. Only the ones who fit become leads, and your leads stay yours to work with. Huglead has stopped looking for new people. The public launch is coming soon.`,
+        offer: `Huglead is open source, so you can host it yourself, with your own API keys. It stops at ${String(limit)} people checked for each account there too, until you add a license key.`,
         offerTitle: "Don't want to wait?",
         title: "You've reached the end of the beta",
       };

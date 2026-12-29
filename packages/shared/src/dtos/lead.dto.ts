@@ -179,7 +179,9 @@ const LeadUsageSchema = z.object({
   found: z
     .int()
     .nonnegative()
-    .describe("The leads of the account, more than the limit when a license key once lifted it"),
+    .describe(
+      "The people checked for the account, fitting or not, more than the limit when a license key once lifted it",
+    ),
   license: LicenseProblemSchema.nullable().describe(
     "Why the key in LICENSE_KEY does not lift the limit, null when it does or there is none",
   ),

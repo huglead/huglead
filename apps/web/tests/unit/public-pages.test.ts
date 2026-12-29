@@ -109,9 +109,9 @@ describe("the homepage", () => {
     const html = await homepageAt("beta");
     const text = textOf(html);
 
-    expect(text).toContain(`first ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads`);
+    expect(text).toContain(`first ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked`);
     expect(text).toContain("public launch is coming soon");
-    expect(text).toContain(`after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`);
+    expect(text).toContain(`after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people are checked?`);
     expect(text).not.toMatch(PAYMENT_WORDS);
     expect(linksIn(html)).toContain("https://github.com/huglead/huglead");
     expect(linksIn(html)).not.toContain(LICENSE_EMAIL);
@@ -169,9 +169,9 @@ describe("the legal texts", () => {
   it("describe the free beta with its limit, and don't name Paddle", async () => {
     const { privacy, terms } = await legalTextsAt("beta");
 
-    expect(terms).toContain(`up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads`);
+    expect(terms).toContain(`up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked`);
     expect(terms).not.toMatch(/\$\d|paddle|cancel|\/refunds/iu);
-    expect(privacy).toContain("we count the leads your account has found");
+    expect(privacy).toContain("we count the people Huglead has checked for your account");
     expect(privacy).not.toMatch(/paddle|payment|billing|before you pay/iu);
   });
 
