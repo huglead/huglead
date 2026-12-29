@@ -87,7 +87,6 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
           "[--rise:--spacing(2)] sm:[--rise:--spacing(3)] lg:[--rise:--spacing(2)]",
           "[--fade-delay:300ms] [--move-delay:0ms]",
           "data-bar:[--fade-delay:0ms] data-bar:[--move-delay:150ms]",
-          // A phone lays the page out at 980px first; the correction must not slide the header in.
           "[--move-time:0ms] data-moved:[--move-time:300ms]",
         )}
         data-bar={isBar ? "" : undefined}

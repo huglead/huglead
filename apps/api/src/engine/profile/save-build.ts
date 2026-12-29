@@ -16,7 +16,6 @@ function buildOf({ rows }: CampaignProduct): number {
   return rows.product.updatedAt.getTime();
 }
 
-// Somebody's save during a stalled build changes only the version; a newer build changes `updatedAt`.
 export async function saveBuild<Changes extends CampaignProductUpdate>(
   read: CampaignProduct,
   changesFor: (current: CampaignProduct) => Changes,

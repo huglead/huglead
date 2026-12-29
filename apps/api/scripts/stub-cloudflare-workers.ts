@@ -1,6 +1,5 @@
 import { registerHooks } from "node:module";
 
-// Node keeps the process alive for pending work, so there is nothing for waitUntil to hold.
 const STUB = "export const env = {}; export function waitUntil() {}";
 
 registerHooks({

@@ -10,7 +10,6 @@ import { useSeconds } from "../kit/useSeconds";
 import { createDemoQueryClient } from "./demo-query-client";
 
 const SCORE_TEXT = /^AI score( \d of 3)?$/u;
-/** The app reports each lead it opens. That needs no answer, because the fixtures are complete. */
 const OPENED_LEAD = /\/leads\/[^/]+\/opened$/u;
 
 async function answerRequest(input: RequestInfo | URL): Promise<Response> {
