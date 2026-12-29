@@ -59,7 +59,13 @@ import {
   whyNowOf,
 } from "../engine/lead-facts.js";
 import { searchable } from "../engine/lead-keys.js";
-import { companyDetailsOf, NO_PROFILES, profilesOf, webHref } from "../engine/lead-links.js";
+import {
+  companyDetailsOf,
+  NO_PROFILES,
+  profilesOf,
+  shownAddressOf,
+  webHref,
+} from "../engine/lead-links.js";
 import { type MessagesInUse, messagesInUse } from "../engine/lead-messages.js";
 import { recordOutcome, rejectLead, undoOutcome } from "../engine/outcomes.js";
 import { removedProfilesOf } from "../engine/person.js";
@@ -207,10 +213,10 @@ export function toLeadMessages(
   { sentChannel, sentText }: Pick<LeadWithContext, "sentChannel" | "sentText">,
   inUse: MessagesInUse,
 ): LeadMessageDto[] {
-  const messages = inUse.messages.flatMap(({ channel, sendTo: address, subject, text }) => {
+  const messages = inUse.messages.flatMap((message) => {
+    const { channel, subject, text } = message;
     const sent = sentText !== null && channel === sentChannel;
-    const isEmail = channel === messageChannels.email;
-    const sendTo = isEmail ? address : webHref(address);
+    const sendTo = shownAddressOf(message);
     const shownText = sent ? sentText : text;
 
     return sent || sendTo !== null || channel === messageChannels.direct

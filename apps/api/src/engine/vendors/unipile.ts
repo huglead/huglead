@@ -167,7 +167,7 @@ async function send(request: UnipileRequest): Promise<UnipileAnswer & { ok: bool
   }
 }
 
-async function askUnipile(request: UnipileRequest): Promise<UnipileAnswer> {
+export async function askUnipile(request: UnipileRequest): Promise<UnipileAnswer> {
   const { ok, status, text } = await send(request);
 
   if (!ok) {

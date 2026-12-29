@@ -2,7 +2,7 @@
 
 import type { SendLeadEmailBody } from "@huglead/shared/validators";
 import { unwrapJson } from "../lib/api-response";
-import { withUnconfirmedEmail } from "../lib/lead-email";
+import { withUnconfirmedFirst } from "../lib/lead-sending";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useConversationPress } from "./useConversationPress";
 import type { LeadConversationRef } from "./useLeadConversation";
@@ -25,7 +25,8 @@ export function useSendLeadEmail({ leadId, organizationId }: LeadConversationRef
 
         return body.data;
       },
-      withUnconfirmed: withUnconfirmedEmail,
+      withUnconfirmed: (conversation, seen) =>
+        withUnconfirmedFirst(conversation, { channel: "email", seen }),
     },
   );
 }

@@ -6,10 +6,11 @@ import { jobDelays, sentJobs, settleBackgroundWork } from "../helpers/cloudflare
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import type { ArrivedEmail, FakeEmail } from "../helpers/fake-mailboxes.js";
-import type { FakeUnipile, UnipileFailure } from "../helpers/fake-unipile.js";
+import type { UnipileFailure } from "../helpers/fake-unipile-part.js";
+import type { FakeUnipile } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
-  leadEmailClient,
+  leadMessageClient,
   leadState,
   seedEmailLead,
   SUBJECT,
@@ -46,7 +47,7 @@ const { env } = await import("../../src/env.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { answer, check, send, thread } = leadEmailClient(web);
+const { answer, check, send, thread } = leadMessageClient(web);
 
 const TEXT = "Does Thursday work?";
 const REFUSED: UnipileFailure = {

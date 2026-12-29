@@ -8,7 +8,7 @@ import { storedLead } from "../helpers/engine-leads.js";
 import type { FakeUnipile } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
-  leadEmailClient,
+  leadMessageClient,
   leadState,
   lookAfter,
   seedEmailLead,
@@ -52,7 +52,7 @@ const { readClaim } = await import("../../src/lib/claims.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { check, conversation, send } = leadEmailClient(web);
+const { check, conversation, send } = leadMessageClient(web);
 
 const SENT = { sentChannel: "email", sentText: TEXT, status: "contacted" };
 const UNTOUCHED = { sentChannel: null, sentText: null, status: "ready" };

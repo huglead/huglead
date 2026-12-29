@@ -3,7 +3,7 @@ import { productLimits } from "@huglead/shared/constants";
 import { cleanUntrustedText } from "@huglead/shared/utils";
 import * as z from "zod";
 import type { EngineMessageOf } from "../messages.js";
-import { ProviderIdSchema } from "../vendors/unipile-email.js";
+import { ProviderIdSchema } from "../vendors/unipile-list.js";
 import {
   addressKey,
   bareMessageId,

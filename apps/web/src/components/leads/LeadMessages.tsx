@@ -6,13 +6,13 @@ import { cn, Link, Text } from "@huglead/ui";
 import type { AnswerLead } from "../../hooks/useAnswerLead";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
-import type { LeadEmail } from "../../hooks/useLeadEmail";
+import type { LeadSender } from "../../hooks/useLeadSender";
 import type { OpenLead } from "../../hooks/useOpenLead";
 import { answeredChannel } from "../../lib/lead-conversation";
 import { shownDraft } from "../../lib/lead-draft";
-import { offersUndo } from "../../lib/lead-email";
 import { messageChannelLabels } from "../../lib/lead-labels";
 import { noRecipientNote } from "../../lib/lead-position";
+import { offersUndo } from "../../lib/lead-sending";
 import { templateIssueLines } from "../../lib/template-labels";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LeadConversation } from "./LeadConversation";
@@ -26,9 +26,9 @@ import { UndoSentRow } from "./UndoSentRow";
 interface LeadMessagesProps {
   answer: AnswerLead;
   changeLead: ChangeLead;
-  email: LeadEmail;
   lead: LeadDetailsDto;
   openLead: OpenLead;
+  sender: LeadSender;
 }
 
 const TITLE = "Suggested message";
@@ -92,15 +92,15 @@ function NoMessage({
 export function LeadMessages({
   answer,
   changeLead,
-  email,
   lead,
   openLead,
+  sender,
 }: Readonly<LeadMessagesProps>) {
   const { messages, name, status } = lead;
   const [best] = messages;
   const { keepFocus, ref } = useKeepFocus<HTMLElement>();
   const draft = shownDraft(lead, openLead.request);
-  const conversation = { answer, email, leadName: name, onDone: keepFocus };
+  const conversation = { answer, leadName: name, onDone: keepFocus, sender };
 
   const retry = () => {
     keepFocus();
@@ -115,15 +115,15 @@ export function LeadMessages({
       {best === undefined && draft === null ? (
         <NoMessage changeLead={changeLead} lead={lead} onSent={keepFocus} />
       ) : null}
-      <MessageTabs answeredChannel={answeredChannel(email.facts.conversation)} messages={messages}>
+      <MessageTabs answeredChannel={answeredChannel(sender.facts.conversation)} messages={messages}>
         {(message) => (
           <>
             <LeadMessage
               changeLead={changeLead}
-              email={email}
               message={message}
               noRecipientNote={noRecipientNote(lead)}
               onMarked={keepFocus}
+              sender={sender}
               status={status}
             />
             <LeadConversation {...conversation} channel={message.channel} />
@@ -147,7 +147,7 @@ export function LeadMessages({
           </LeadDraft>
         </div>
       )}
-      {status === "contacted" && !messages.some(({ sent }) => sent) && offersUndo(email.facts) ? (
+      {status === "contacted" && !messages.some(({ sent }) => sent) && offersUndo(sender.facts) ? (
         <UndoSentRow changeLead={changeLead} onUndone={keepFocus} />
       ) : null}
     </LeadPanelSection>

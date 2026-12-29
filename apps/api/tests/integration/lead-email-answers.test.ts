@@ -9,7 +9,7 @@ import type { ArrivedEmail, FakeEmail } from "../helpers/fake-mailboxes.js";
 import type { FakeUnipile, UnipileEvent } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
-  leadEmailClient,
+  leadMessageClient,
   leadState,
   lookAfter,
   seedEmailLead,
@@ -51,7 +51,7 @@ const { env } = await import("../../src/env.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { conversation, send, thread } = leadEmailClient(web);
+const { conversation, send, thread } = leadMessageClient(web);
 
 const SECRET = "a-private-word";
 const SOMEONE = { email: "someone@example.com" };

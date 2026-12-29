@@ -2,26 +2,26 @@
 
 import { ArrowTopRightOnSquareIcon, DocumentDuplicateIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
-import type { LeadMessageDto, LeadStatus } from "@huglead/shared/dtos";
+import type { LeadMessageDto, LeadStatus, MessageChannel } from "@huglead/shared/dtos";
 import { Button, Chip, cn, Link, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useCopyText, type CopyOutcome } from "../../hooks/useCopyText";
-import type { LeadEmail } from "../../hooks/useLeadEmail";
+import type { LeadSender } from "../../hooks/useLeadSender";
 import { isAnswered } from "../../lib/lead-conversation";
-import { leadEmailView, offersUndo } from "../../lib/lead-email";
 import { messageLink } from "../../lib/lead-labels";
+import { leadSendingView, offersUndo } from "../../lib/lead-sending";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
-import { LeadEmailButton } from "./LeadEmailButton";
+import { LeadSendButton } from "./LeadSendButton";
 import { MarkSentButton } from "./MarkSentButton";
 import { MessageBubble } from "./MessageBubble";
 import { UndoSentRow } from "./UndoSentRow";
 
 interface LeadMessageProps {
   changeLead: ChangeLead;
-  email: LeadEmail;
   message: LeadMessageDto;
   noRecipientNote: string;
   onMarked: () => void;
+  sender: LeadSender;
   status: LeadStatus;
 }
 
@@ -38,31 +38,39 @@ function copyNote(outcome: CopyOutcome): string {
   }
 }
 
-function ConnectEmailLink() {
+interface ConnectLinkProps {
+  channel: MessageChannel;
+}
+
+function ConnectLink({ channel }: Readonly<ConnectLinkProps>) {
   const { slug } = useActiveOrganization();
 
   return (
     <Text className="mt-3 text-dense/4.75 text-fg-muted">
-      <Link href={routes.organizationSending(slug)}>Connect email to send it from here</Link>
+      <Link href={routes.organizationSending(slug)}>
+        {channel === "email"
+          ? "Connect email to send it from here"
+          : "Connect LinkedIn to post it from here"}
+      </Link>
     </Text>
   );
 }
 
 export function LeadMessage({
   changeLead,
-  email,
   message,
   noRecipientNote,
   onMarked,
+  sender,
   status,
 }: Readonly<LeadMessageProps>) {
-  const { channel, sendTo, sent, text } = message;
+  const { channel, sendTo, sent, subject, text } = message;
   const { copy, outcome, textRef } = useCopyText<HTMLDivElement>();
-  const view = leadEmailView(email.facts, message, status);
+  const view = leadSendingView(sender.facts, message, status);
   const { action, line } = view;
-  const link = view.offersOpen ? messageLink(message) : null;
+  const link = messageLink({ channel, sendTo: view.openAt, subject });
   const isSent = sent || view.isSent;
-  const isCopyMain = action === null && !isAnswered(email.facts.conversation, channel);
+  const isCopyMain = action === null && !isAnswered(sender.facts.conversation, channel);
 
   return (
     <>
@@ -72,15 +80,15 @@ export function LeadMessage({
         <Text className="mt-2 text-fg-muted">{noRecipientNote}</Text>
       ) : null}
 
-      {channel === "email" ? (
+      {channel === "direct" ? null : (
         <Text className={cn(line === null ? "sr-only" : "mt-2 text-fg-soft")} role="status">
           {line}
         </Text>
-      ) : null}
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {action === null ? null : (
-          <LeadEmailButton action={action} email={email} onDone={onMarked} />
+          <LeadSendButton action={action} onDone={onMarked} sender={sender} />
         )}
         <Button
           className="w-24"
@@ -120,9 +128,9 @@ export function LeadMessage({
         ) : null}
       </div>
 
-      {view.offersConnect ? <ConnectEmailLink /> : null}
+      {view.offersConnect ? <ConnectLink channel={channel} /> : null}
 
-      {sent && status === "contacted" && offersUndo(email.facts, channel) ? (
+      {sent && status === "contacted" && offersUndo(sender.facts, message) ? (
         <UndoSentRow changeLead={changeLead} onUndone={onMarked} />
       ) : null}
 

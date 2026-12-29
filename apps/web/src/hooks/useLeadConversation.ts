@@ -4,7 +4,7 @@ import { queryKeys } from "@huglead/shared/constants";
 import type { LeadConversationDto } from "@huglead/shared/dtos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
-import { conversationPollMs, hasMoved } from "../lib/lead-email";
+import { conversationPollMs, hasMoved } from "../lib/lead-sending";
 import { useApiClient } from "../providers/ApiClientProvider";
 
 export interface LeadConversationRef {

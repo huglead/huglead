@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
 import type { AnswerLead } from "../../src/hooks/useAnswerLead";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
-import type { LeadEmail } from "../../src/hooks/useLeadEmail";
+import type { LeadSender } from "../../src/hooks/useLeadSender";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
 import { afterTimers, buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
@@ -13,13 +13,15 @@ import { leadDetailsFixture } from "../support/lead-preview-fixture";
 const change = vi.fn<ChangeLead["change"]>();
 const retry = vi.fn<OpenLead["retry"]>();
 const changeLead: ChangeLead = { change, pendingRejection: undefined, statusOf: () => "idle" };
-const email: LeadEmail = {
+const sender: LeadSender = {
   act: vi.fn(),
   facts: {
     conversation: undefined,
-    isSending: false,
     isUnreadable: false,
-    notice: null,
+    presses: {
+      email: { isSending: false, notice: null },
+      reply: { isSending: false, notice: null },
+    },
     sending: { status: "off" },
   },
   statusOf: () => "idle",
@@ -47,9 +49,9 @@ function open(lead: Partial<LeadDetailsDto>): HTMLElement {
     createElement(LeadMessages, {
       answer,
       changeLead,
-      email,
       lead: leadDetailsFixture(lead),
       openLead,
+      sender,
     }),
   );
 }
@@ -119,9 +121,9 @@ describe("a lead with several messages", () => {
       return createElement(LeadMessages, {
         answer,
         changeLead,
-        email,
         lead: leadDetailsFixture({ messages }),
         openLead,
+        sender,
       });
     };
     mount(createElement(Messages));

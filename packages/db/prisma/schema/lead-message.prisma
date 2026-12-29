@@ -70,6 +70,8 @@ enum LeadMessageFailure {
   unavailable
   wrong_address
   came_back
+  post_gone
+  comments_closed
 
   @@map("lead_message_failure")
 }

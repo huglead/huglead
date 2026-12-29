@@ -24,8 +24,16 @@ export type { UpdateBillingAddressBody } from "./billing.validator.js";
 export { FILENAME_MAX_LENGTH, filenameSchema } from "./filename.validator.js";
 export { EditLeadContactBodySchema, leadContactSchemas } from "./lead-contact.validator.js";
 export type { EditLeadContactBody } from "./lead-contact.validator.js";
-export { AnswerLeadBodySchema, SendLeadEmailBodySchema } from "./lead-message.validator.js";
-export type { AnswerLeadBody, SendLeadEmailBody } from "./lead-message.validator.js";
+export {
+  AnswerLeadBodySchema,
+  PostLeadCommentBodySchema,
+  SendLeadEmailBodySchema,
+} from "./lead-message.validator.js";
+export type {
+  AnswerLeadBody,
+  PostLeadCommentBody,
+  SendLeadEmailBody,
+} from "./lead-message.validator.js";
 export {
   MessageTemplateSchema,
   PreviewMessageTemplateBodySchema,

@@ -3,7 +3,7 @@
 import type { MessageChannel } from "@huglead/shared/dtos";
 import { Heading, Text } from "@huglead/ui";
 import type { AnswerLead } from "../../hooks/useAnswerLead";
-import type { LeadEmail } from "../../hooks/useLeadEmail";
+import type { LeadSender } from "../../hooks/useLeadSender";
 import { type ConversationEntry, conversationView } from "../../lib/lead-conversation";
 import { HumanDate } from "../HumanDate";
 import { LeadAnswerBox } from "./LeadAnswerBox";
@@ -12,9 +12,9 @@ import { MessageBubble } from "./MessageBubble";
 interface LeadConversationProps {
   answer: AnswerLead;
   channel: MessageChannel;
-  email: LeadEmail;
   leadName: string;
   onDone: () => void;
+  sender: LeadSender;
 }
 
 interface ConversationMessageProps {
@@ -43,11 +43,11 @@ function ConversationMessage({
 export function LeadConversation({
   answer,
   channel,
-  email,
   leadName,
   onDone,
+  sender,
 }: Readonly<LeadConversationProps>) {
-  const view = conversationView({ ...email.facts, ...answer }, channel, leadName);
+  const view = conversationView({ ...sender.facts, ...answer }, channel, leadName);
 
   if (view === null) {
     return null;
@@ -64,7 +64,7 @@ export function LeadConversation({
       </div>
       {note === null ? null : <Text className="mt-3 text-fg-soft">{note}</Text>}
       {box === null ? null : (
-        <LeadAnswerBox answer={answer} box={box} email={email} onDone={onDone} />
+        <LeadAnswerBox answer={answer} box={box} onDone={onDone} sender={sender} />
       )}
     </div>
   );

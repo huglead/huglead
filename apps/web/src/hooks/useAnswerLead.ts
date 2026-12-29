@@ -4,7 +4,7 @@ import type { AnswerLeadBody } from "@huglead/shared/validators";
 import { useState } from "react";
 import { unwrapJson } from "../lib/api-response";
 import { type AnswerDraft, withUnconfirmedAnswer } from "../lib/lead-conversation";
-import { sendNotice } from "../lib/lead-email";
+import { sendNotice } from "../lib/lead-sending";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useConversationPress } from "./useConversationPress";
 import type { LeadConversationRef } from "./useLeadConversation";
@@ -42,7 +42,7 @@ export function useAnswerLead({ leadId, organizationId }: LeadConversationRef): 
   return {
     draft,
     isSending,
-    notice: sendNotice(error),
+    notice: sendNotice(error, "email"),
     send,
     write: (written) => {
       reset();

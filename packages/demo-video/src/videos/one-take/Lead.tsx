@@ -2,7 +2,7 @@ import { LeadMessages } from "@web/components/leads/LeadMessages";
 import { LeadWhy } from "@web/components/leads/LeadWhy";
 import type { AnswerLead } from "@web/hooks/useAnswerLead";
 import { useChangeLead } from "@web/hooks/useChangeLead";
-import type { LeadEmail } from "@web/hooks/useLeadEmail";
+import type { LeadSender } from "@web/hooks/useLeadSender";
 import type { OpenLead } from "@web/hooks/useOpenLead";
 import { useLayoutEffect, useRef, useState } from "react";
 import { organization } from "../../fixtures";
@@ -30,13 +30,15 @@ const opened: OpenLead = {
 };
 
 /** Sending with Huglead is behind a flag, so the video shows the panel without it. */
-const byHand: LeadEmail = {
+const byHand: LeadSender = {
   act: refuseInteraction,
   facts: {
     conversation: undefined,
-    isSending: false,
     isUnreadable: false,
-    notice: null,
+    presses: {
+      email: { isSending: false, notice: null },
+      reply: { isSending: false, notice: null },
+    },
     sending: undefined,
   },
   statusOf: () => "idle",
@@ -104,9 +106,9 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
         <LeadMessages
           answer={noAnswer}
           changeLead={changeLead}
-          email={byHand}
           lead={lead}
           openLead={opened}
+          sender={byHand}
         />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>

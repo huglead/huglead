@@ -2,7 +2,7 @@ import { httpStatus } from "@huglead/shared/constants";
 import type { Context, Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import type { FakeAccount, UnipileFailure } from "./fake-unipile.js";
+import { type FakePartOptions, pageOf, type UnipileFailure } from "./fake-unipile-part.js";
 
 const FOLDERS = [
   { id: "folder_inbox", name: "Inbox", role: "INBOX" },
@@ -10,7 +10,6 @@ const FOLDERS = [
   { id: "folder_drafts", name: "Drafts", role: "DRAFTS" },
   { id: "folder_sent", name: "Sent", role: "SENT" },
 ];
-const DEFAULT_PAGE = 20;
 
 const AttendeeSchema = z.strictObject({
   display_name: z.string().optional(),
@@ -22,11 +21,6 @@ const SendBodySchema = z.strictObject({
   subject: z.string().optional(),
   plain_text: z.string().optional(),
   reply_to_provider_id: z.string().min(1).optional(),
-});
-
-const PageQuerySchema = z.object({
-  cursor: z.coerce.number().int().default(0),
-  limit: z.coerce.number().int().min(1).default(DEFAULT_PAGE),
 });
 
 const EmailsQuerySchema = z.strictObject({
@@ -65,23 +59,7 @@ export interface ArrivedEmail {
   to: Array<{ email: string }>;
 }
 
-interface FakeMailboxesOptions {
-  findAccount: (accountId: string) => FakeAccount | undefined;
-  refuse: (c: Context, failure: UnipileFailure) => Response;
-}
-
 type SentIds = Partial<Pick<FakeEmail, "id" | "message_id">>;
-
-function pageOf(c: Context, items: readonly object[], object: string): Response {
-  const { cursor, limit } = PageQuerySchema.parse(c.req.query());
-  const next = cursor + limit;
-
-  return c.json({
-    object,
-    data: items.slice(cursor, next),
-    ...(next < items.length && { next_cursor: String(next) }),
-  });
-}
 
 export class FakeMailboxes {
   public readonly folders: Array<{ id: string; name: string; role?: string }> = [...FOLDERS];
@@ -94,11 +72,11 @@ export class FakeMailboxes {
 
   private idsInAnswer: ((email: FakeEmail) => SentIds) | null = null;
 
-  private readonly options: FakeMailboxesOptions;
+  private readonly options: FakePartOptions;
 
   private readonly refusals: UnipileFailure[] = [];
 
-  public constructor(app: Hono, options: FakeMailboxesOptions) {
+  public constructor(app: Hono, options: FakePartOptions) {
     this.options = options;
     app.post("/v2/:accountId/emails/send", async (c) => this.send(c));
     app.get("/v2/:accountId/emails/:emailId", (c) => this.read(c));
@@ -152,26 +130,8 @@ export class FakeMailboxes {
     this.idsInAnswer = ids;
   }
 
-  private accountOf(c: Context): FakeAccount | Response {
-    const account = this.options.findAccount(c.req.param("accountId") ?? "");
-
-    if (account === undefined) {
-      return this.options.refuse(c, {
-        status: httpStatus.NOT_FOUND,
-        type: "api/resource_not_found",
-      });
-    }
-
-    return account.status === "running"
-      ? account
-      : this.options.refuse(c, {
-          status: httpStatus.UNAUTHORIZED,
-          type: "provider/invalid_authorization",
-        });
-  }
-
   private async send(c: Context): Promise<Response> {
-    const account = this.accountOf(c);
+    const account = this.options.accountIn(c);
 
     if (account instanceof Response) {
       return account;
@@ -224,7 +184,7 @@ export class FakeMailboxes {
   }
 
   private read(c: Context): Response {
-    const account = this.accountOf(c);
+    const account = this.options.accountIn(c);
 
     if (account instanceof Response) {
       return account;
@@ -246,7 +206,7 @@ export class FakeMailboxes {
   }
 
   private readFolder(c: Context): Response {
-    const account = this.accountOf(c);
+    const account = this.options.accountIn(c);
 
     if (account instanceof Response) {
       return account;
@@ -263,7 +223,7 @@ export class FakeMailboxes {
   }
 
   private listFolders(c: Context): Response {
-    const account = this.accountOf(c);
+    const account = this.options.accountIn(c);
     const folders = this.folders.map((folder) => ({
       object: "EmailFolder",
       ...folder,
@@ -275,7 +235,7 @@ export class FakeMailboxes {
   }
 
   private listEmails(c: Context): Response {
-    const account = this.accountOf(c);
+    const account = this.options.accountIn(c);
 
     if (account instanceof Response) {
       return account;

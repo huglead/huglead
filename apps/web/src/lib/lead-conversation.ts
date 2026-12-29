@@ -6,7 +6,7 @@ import type {
   SendingAccountState,
 } from "@huglead/shared/dtos";
 import type { AnswerLeadBody } from "@huglead/shared/validators";
-import { type LeadEmailFacts, unconfirmedMessage } from "./lead-email";
+import { type LeadSendingFacts, type PressFacts, unconfirmedMessage } from "./lead-sending";
 import { sendingFailures, sendingLines } from "./sending-lines";
 
 const DISCONNECTED =
@@ -52,10 +52,8 @@ export interface ConversationView {
   note: string | null;
 }
 
-export interface ConversationFacts extends Pick<
-  LeadEmailFacts,
-  "conversation" | "isSending" | "notice" | "sending"
-> {
+export interface ConversationFacts
+  extends PressFacts, Pick<LeadSendingFacts, "conversation" | "sending"> {
   draft: AnswerDraft | null;
 }
 
@@ -120,7 +118,7 @@ function noteOf(
   { answering }: Conversation,
 ): string | null {
   if (direction === "outgoing") {
-    return state === "bounced" ? sendingFailures[failure ?? "came_back"] : null;
+    return state === "bounced" ? sendingFailures.email[failure ?? "came_back"] : null;
   }
 
   if (attachmentCount === 0 && text !== "") {
@@ -174,7 +172,7 @@ function answerBox({
   };
 
   if (state === "unconfirmed") {
-    return { ...box, line: sendingLines.checking };
+    return { ...box, line: sendingLines.email.checking };
   }
 
   if (isSending || state === "sending") {
@@ -182,27 +180,27 @@ function answerBox({
   }
 
   if (mailbox === "signed_out") {
-    return { ...box, action: { type: "reconnect" }, line: sendingLines.signedOut };
+    return { ...box, action: { type: "reconnect" }, line: sendingLines.email.signedOut };
   }
 
   if (state === "unchecked") {
-    return { ...box, action: { type: "check" }, line: sendingLines.unchecked };
+    return { ...box, action: { type: "check" }, line: sendingLines.email.unchecked };
   }
 
   if (mailbox !== "connected") {
-    return { ...box, line: sendingLines.unavailable };
+    return { ...box, line: sendingLines.email.unavailable };
   }
 
   const text = box.text.trim();
   const failure =
-    attempt?.failure && attempt.text === text ? sendingFailures[attempt.failure] : null;
+    attempt?.failure && attempt.text === text ? sendingFailures.email[attempt.failure] : null;
   const answer = { lastMessageId, text };
   const isMissing = state === "not_found";
 
   return {
     ...box,
     action: text === "" ? { type: "waiting" } : { answer, type: isMissing ? "send_again" : "send" },
-    line: isMissing ? (failure ?? sendingLines.notFound) : (notice ?? failure),
+    line: isMissing ? (failure ?? sendingLines.email.notFound) : (notice ?? failure),
   };
 }
 

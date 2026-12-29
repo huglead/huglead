@@ -12,11 +12,15 @@ import {
   type LeadConversationMessageDto,
   LeadConversationResponseSchema,
 } from "@huglead/shared/dtos";
-import type { AnswerLeadBody, SendLeadEmailBody } from "@huglead/shared/validators";
+import type {
+  AnswerLeadBody,
+  PostLeadCommentBody,
+  SendLeadEmailBody,
+} from "@huglead/shared/validators";
 import { vi } from "vitest";
 import { createProduct } from "./campaign-product.js";
 import { jobDelays, sentJobs, settleBackgroundWork } from "./cloudflare-workers.js";
-import { seedLead, storedLead, written } from "./engine-leads.js";
+import { type LeadSeed, seedLead, storedLead, written } from "./engine-leads.js";
 import { deliverJobs } from "./engine-profile.js";
 import type { OrganizationRoster } from "./organization-roster.js";
 import type { sessionClient, SessionTestUser } from "./session-client.js";
@@ -43,9 +47,9 @@ interface Thread extends LeadConversationDto {
   status: number;
 }
 
-export async function seedEmailLead(
+export async function seedReadyLead(
   { organizationId }: OrganizationId,
-  { address = ADDRESS, status = "ready" }: LeadEmailSeed = {},
+  seed: LeadSeed,
 ): Promise<LeadWithContext> {
   const { id } =
     (await repositories.product.findByOrganizationId(organizationId)) ??
@@ -60,11 +64,20 @@ export async function seedEmailLead(
     }));
   const lead = await seedLead(
     { campaignId: id, id, organizationId },
-    { lead: { editedEmail: address, messages: { email: written(TEXT, SUBJECT) }, status } },
+    { ...seed, lead: { status: "ready", ...seed.lead } },
   );
   await prisma.leadEvent.create({ data: { organizationId, leadId: lead.id, type: "ready" } });
 
   return lead;
+}
+
+export async function seedEmailLead(
+  organization: OrganizationId,
+  { address = ADDRESS, status = "ready" }: LeadEmailSeed = {},
+): Promise<LeadWithContext> {
+  return seedReadyLead(organization, {
+    lead: { editedEmail: address, messages: { email: written(TEXT, SUBJECT) }, status },
+  });
 }
 
 export function seenEmail(
@@ -74,11 +87,11 @@ export function seenEmail(
   return { address: ADDRESS, after, subject: SUBJECT, text: TEXT, ...change };
 }
 
-export async function storedMessage(leadId: string): Promise<LeadMessage> {
-  const message = await repositories.leadMessage.findFirstTo({
-    channel: MessageChannel.email,
-    leadId,
-  });
+export async function storedMessage(
+  leadId: string,
+  channel: MessageChannel = MessageChannel.email,
+): Promise<LeadMessage> {
+  const message = await repositories.leadMessage.findFirstTo({ channel, leadId });
 
   if (message === null) {
     throw new Error("Nothing was pressed yet");
@@ -96,8 +109,12 @@ export async function leadState(leadId: string) {
   return { sentChannel, sentText, status };
 }
 
-export async function lookAfter(leadId: string, minutes: 1 | 5 | 15): Promise<void> {
-  const { occurredAt, pressId } = await storedMessage(leadId);
+export async function lookAfter(
+  leadId: string,
+  minutes: 1 | 5 | 15,
+  channel?: MessageChannel,
+): Promise<void> {
+  const { occurredAt, pressId } = await storedMessage(leadId, channel);
   const wait = minutes * time.ONE_MINUTE;
   vi.setSystemTime(occurredAt.getTime() + wait);
   await deliverJobs(
@@ -110,7 +127,7 @@ export async function lookAfter(leadId: string, minutes: 1 | 5 | 15): Promise<vo
   );
 }
 
-export function leadEmailClient(web: ReturnType<typeof sessionClient>) {
+export function leadMessageClient(web: ReturnType<typeof sessionClient>) {
   const pathOf = ({ id, organizationId }: LeadRef) =>
     `/organizations/${organizationId}/leads/${id}`;
 
@@ -118,7 +135,7 @@ export function leadEmailClient(web: ReturnType<typeof sessionClient>) {
     user: SessionTestUser,
     method: "GET" | "POST",
     path: string,
-    body?: AnswerLeadBody | SendLeadEmailBody,
+    body?: AnswerLeadBody | PostLeadCommentBody | SendLeadEmailBody,
   ): Promise<Thread> => {
     const response = await web(user, method, path, body);
     await settleBackgroundWork();
@@ -140,8 +157,14 @@ export function leadEmailClient(web: ReturnType<typeof sessionClient>) {
     answer: async (user: SessionTestUser, lead: LeadRef, body: AnswerLeadBody) =>
       read(user, "POST", `${pathOf(lead)}/conversation/answers`, body),
 
-    check: async (user: SessionTestUser, lead: LeadRef) =>
-      ask(user, "POST", `${pathOf(lead)}/messages/email/check`),
+    check: async (
+      user: SessionTestUser,
+      lead: LeadRef,
+      channel: MessageChannel = MessageChannel.email,
+    ) => ask(user, "POST", `${pathOf(lead)}/messages/${channel}/check`),
+
+    comment: async (user: SessionTestUser, lead: LeadRef, seen: PostLeadCommentBody) =>
+      ask(user, "POST", `${pathOf(lead)}/messages/reply/send`, seen),
 
     conversation: async (user: SessionTestUser, lead: LeadRef) =>
       ask(user, "GET", `${pathOf(lead)}/conversation`),

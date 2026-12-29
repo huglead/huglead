@@ -2,16 +2,19 @@ import type { SentFacts } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { isSameAddress } from "../sending/mail-identity.js";
+import {
+  accountPath,
+  asOneLine,
+  findInList,
+  ListedDateSchema,
+  ProviderIdSchema,
+} from "./unipile-list.js";
 import { callUnipile } from "./unipile.js";
 
 const SEND_TIMEOUT_MS = time.THIRTY_SECONDS;
 const ITEMS_PER_PAGE = 50;
-const MAX_PAGES = 5;
 const SENT_ROLE = "SENT";
 const DRAFTS_ROLE = "DRAFTS";
-const UNCACHED = { "Cache-Control": "no-cache" };
-
-export const ProviderIdSchema = z.string().trim().min(1).max(1000).nullish().catch(null);
 
 const EmailSentSchema = z.object({
   object: z.literal("EmailSent"),
@@ -30,7 +33,7 @@ const EmailSchema = z.object({
 });
 
 const ListedEmailSchema = EmailSchema.extend({
-  date: z.iso.datetime({ offset: true }).transform((date) => new Date(date)),
+  date: ListedDateSchema,
   subject: z.string().nullish(),
   to: z.array(z.object({ email: z.string() })).nullish(),
 });
@@ -51,17 +54,6 @@ interface SentEmailSearch extends Pick<EmailToSend, "sendTo" | "subject"> {
   since: Date;
 }
 
-interface ListInput<T> {
-  itemSchema: z.ZodType<T>;
-  operation: string;
-  path: string;
-  query?: Readonly<Record<string, string>>;
-}
-
-function accountPath(accountId: string, path: string): string {
-  return `/${encodeURIComponent(accountId)}${path}`;
-}
-
 function factsOf(email: Partial<z.infer<typeof EmailSchema>>): SentFacts {
   return {
     messageId: email.message_id ?? null,
@@ -69,45 +61,6 @@ function factsOf(email: Partial<z.infer<typeof EmailSchema>>): SentFacts {
     threadId: email.thread_id ?? null,
     unipileMessageId: email.id ?? null,
   };
-}
-
-function asOneLine(text: string): string {
-  return text.trim().replaceAll(/\s+/gu, " ");
-}
-
-async function findInList<T>(
-  { itemSchema, operation, path, query }: ListInput<T>,
-  isWanted: (item: T) => Promise<boolean> | boolean,
-): Promise<T | null> {
-  const pageSchema = z.object({ data: z.array(itemSchema), next_cursor: z.string().nullish() });
-  let cursor: string | null = null;
-
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const params = new URLSearchParams({ ...query, limit: String(ITEMS_PER_PAGE) });
-
-    if (cursor !== null) {
-      params.set("cursor", cursor);
-    }
-
-    const answer: z.infer<typeof pageSchema> = await callUnipile(
-      { headers: UNCACHED, method: "GET", operation, path: `${path}?${params.toString()}` },
-      pageSchema,
-    );
-
-    for (const item of answer.data) {
-      if (await isWanted(item)) {
-        return item;
-      }
-    }
-
-    if (!answer.next_cursor) {
-      return null;
-    }
-
-    cursor = answer.next_cursor;
-  }
-
-  throw new Error(`Unipile ${operation} has too many pages to search`);
 }
 
 export async function sendEmail(
@@ -166,10 +119,11 @@ export async function findSentEmail(
   const folder = await findInList(
     {
       itemSchema: FolderSchema,
+      itemsPerPage: ITEMS_PER_PAGE,
       operation: "email_folders",
       path: accountPath(accountId, "/folders"),
     },
-    ({ role }) => role === SENT_ROLE,
+    ({ role }) => (role === SENT_ROLE ? "same" : "other"),
   );
 
   if (folder === null) {
@@ -179,25 +133,22 @@ export async function findSentEmail(
   const email = await findInList(
     {
       itemSchema: ListedEmailSchema,
+      itemsPerPage: ITEMS_PER_PAGE,
       operation: "folder_emails",
       path: accountPath(accountId, `/folders/${encodeURIComponent(folder.id)}/emails`),
       query: { after: since.toISOString(), meta_only: "true" },
     },
     async (listed) => {
       const { date, subject: listedSubject, to } = listed;
+      const addresses = to?.map(({ email: address }) => address) ?? [];
+      const isToThem = addresses.some((address) => isSameAddress(address, sendTo));
+      const isToOthers = !isToThem && addresses.length > 0;
 
-      if (date <= since || asOneLine(listedSubject ?? "") !== asOneLine(subject)) {
-        return false;
+      if (date <= since || isToOthers || (await isTaken(factsOf(listed)))) {
+        return "other";
       }
 
-      if (!to) {
-        throw new Error("Unipile lists a sent email without saying who got it");
-      }
-
-      return (
-        to.some(({ email: address }) => isSameAddress(address, sendTo)) &&
-        !(await isTaken(factsOf(listed)))
-      );
+      return isToThem && asOneLine(listedSubject ?? "") === asOneLine(subject) ? "same" : "unclear";
     },
   );
 

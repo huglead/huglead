@@ -17,17 +17,31 @@ import type {
   LeadConversationDto,
   LeadConversationMessageDto,
 } from "@huglead/shared/dtos";
-import type { AnswerLeadBody, SendLeadEmailBody } from "@huglead/shared/validators";
+import { mayPostComment } from "@huglead/shared/utils";
+import type {
+  AnswerLeadBody,
+  PostLeadCommentBody,
+  SendLeadEmailBody,
+} from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
+import { shownAddressOf } from "../engine/lead-links.js";
 import { messagesInUseOf } from "../engine/lead-messages.js";
 import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
 import { canLookUp, currentStateOf, settleByLooking } from "../engine/sending/look-up.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
+import { senderOf } from "../engine/sending/senders.js";
+import { hasOwnWords } from "../engine/sources/engagement.js";
 import { derivedUuid } from "../lib/idempotency.js";
 import { requestedLead } from "./requested-lead.js";
 
 const FAILURE_SHOWN_MS = time.ONE_HOUR;
 const REPLY_PREFIX = /^re\s*:/iu;
+
+const LASTING_FAILURES: ReadonlySet<LeadMessageFailure> = new Set([
+  LeadMessageFailure.refused,
+  LeadMessageFailure.post_gone,
+  LeadMessageFailure.comments_closed,
+]);
 
 export interface LeadViewer {
   leadId: string;
@@ -35,19 +49,27 @@ export interface LeadViewer {
   userId: string;
 }
 
+interface SeenMessage {
+  address: string;
+  after: string | null;
+  channel: MessageChannel;
+  subject: string | null;
+  text: string;
+}
+
 function shownFailureOf(
   { failure, occurredAt, sendingAccount, state }: LeadMessage,
   { userId }: LeadViewer,
   now: Date,
 ): LeadConversationMessageDto["failure"] {
-  if (failure === LeadMessageFailure.signed_out) {
+  if (failure === null || failure === LeadMessageFailure.signed_out) {
     return null;
   }
 
   const isOld = now.getTime() - occurredAt.getTime() >= FAILURE_SHOWN_MS;
   const isShown =
     state === LeadMessageState.bounced ||
-    (sendingAccount?.userId === userId && (!isOld || failure === LeadMessageFailure.refused));
+    (sendingAccount?.userId === userId && (!isOld || LASTING_FAILURES.has(failure)));
 
   return isShown ? failure : null;
 }
@@ -123,15 +145,27 @@ async function answeringOf(
 
 async function assertUnchanged(
   lead: LeadWithContext,
-  { address, subject, text }: SendLeadEmailBody,
+  { address, channel, subject, text }: SeenMessage,
 ): Promise<void> {
   const product = await repositories.product.findById(lead.productId);
   const { messages } = (await messagesInUseOf([lead], product))(lead);
-  const email = messages.find(({ channel }) => channel === MessageChannel.email);
+  const message = messages.find((inUse) => inUse.channel === channel);
 
-  if (email?.sendTo !== address || email.subject !== subject || email.text !== text) {
+  if (
+    message === undefined ||
+    shownAddressOf(message) !== address ||
+    message.subject !== subject ||
+    message.text !== text
+  ) {
     throw new HTTPException(httpStatus.CONFLICT, { message: errors.MESSAGE_CHANGED });
   }
+}
+
+function mayCarryComment(
+  { topSignal }: LeadWithContext,
+  { address, text }: PostLeadCommentBody,
+): boolean {
+  return topSignal !== null && !hasOwnWords(topSignal) && mayPostComment(address, text);
 }
 
 async function mayPressAgain(previous: LeadMessage | null, userId: string): Promise<boolean> {
@@ -175,44 +209,28 @@ export class LeadMessageService {
     viewer: LeadViewer,
     seen: SendLeadEmailBody,
   ): Promise<LeadConversationDto> {
-    const { leadId, organizationId, userId } = viewer;
-    const channel = MessageChannel.email;
-    const lead = await requestedLead(organizationId, leadId);
-    const [previous, account] = await Promise.all([
-      repositories.leadMessage.findFirstTo({ channel, leadId }),
-      repositories.sendingAccount.findConnected({
-        kind: SendingAccountKind.email,
-        organizationId,
-        userId,
-      }),
-    ]);
-
-    if (
-      account?.status === SendingAccountStatus.running &&
-      (previous?.pressId ?? null) === seen.after
-    ) {
-      await assertUnchanged(lead, seen);
-
-      if (await mayPressAgain(previous, userId)) {
-        const { address: sendTo, after, subject, text } = seen;
-        const id = previous?.id ?? crypto.randomUUID();
-        const pressId = crypto.randomUUID();
-        const kind = LeadMessageKind.first;
-        const place = { channel, id, kind, leadId, organizationId, pressId };
-        await pressFirst({ account, after, message: { ...place, sendTo, subject, text }, userId });
-      }
-    }
-
-    return this.conversationFor(viewer);
+    const lead = await requestedLead(viewer.organizationId, viewer.leadId);
+    return this.sendFirst(viewer, lead, { ...seen, channel: MessageChannel.email });
   }
 
-  public async checkEmail(viewer: LeadViewer): Promise<LeadConversationDto> {
+  public async postComment(
+    viewer: LeadViewer,
+    seen: PostLeadCommentBody,
+  ): Promise<LeadConversationDto> {
+    const lead = await requestedLead(viewer.organizationId, viewer.leadId);
+
+    return mayCarryComment(lead, seen)
+      ? this.sendFirst(viewer, lead, { ...seen, channel: MessageChannel.reply, subject: null })
+      : this.conversationFor(viewer);
+  }
+
+  public async check(viewer: LeadViewer, channel: MessageChannel): Promise<LeadConversationDto> {
     await requestedLead(viewer.organizationId, viewer.leadId);
     const messages = await repositories.leadMessage.listByLead(viewer);
     const now = new Date();
     const unchecked = messages.filter(
       (message) =>
-        message.channel === MessageChannel.email &&
+        message.channel === channel &&
         currentStateOf(message, now) === LeadMessageState.unchecked &&
         canLookUp(message, viewer.userId),
     );
@@ -261,6 +279,37 @@ export class LeadMessageService {
         repliesTo: answered,
         userId,
       });
+    }
+
+    return this.conversationFor(viewer);
+  }
+
+  private async sendFirst(
+    viewer: LeadViewer,
+    lead: LeadWithContext,
+    seen: SeenMessage,
+  ): Promise<LeadConversationDto> {
+    const { leadId, organizationId, userId } = viewer;
+    const { address: sendTo, after, channel, subject, text } = seen;
+    const [previous, account] = await Promise.all([
+      repositories.leadMessage.findFirstTo({ channel, leadId }),
+      repositories.sendingAccount.findConnected({
+        kind: senderOf(channel).accountKind,
+        organizationId,
+        userId,
+      }),
+    ]);
+
+    if (account?.status === SendingAccountStatus.running && (previous?.pressId ?? null) === after) {
+      await assertUnchanged(lead, seen);
+
+      if (await mayPressAgain(previous, userId)) {
+        const id = previous?.id ?? crypto.randomUUID();
+        const pressId = crypto.randomUUID();
+        const kind = LeadMessageKind.first;
+        const place = { channel, id, kind, leadId, organizationId, pressId };
+        await pressFirst({ account, after, message: { ...place, sendTo, subject, text }, userId });
+      }
     }
 
     return this.conversationFor(viewer);

@@ -4,14 +4,14 @@ import { productLimits } from "@huglead/shared/constants";
 import { Button, cn, Text, Textarea } from "@huglead/ui";
 import { useId } from "react";
 import type { AnswerLead } from "../../hooks/useAnswerLead";
-import type { LeadEmail } from "../../hooks/useLeadEmail";
+import type { LeadSender } from "../../hooks/useLeadSender";
 import { type AnswerAction, type AnswerBox, draftOf } from "../../lib/lead-conversation";
 
 interface LeadAnswerBoxProps {
   answer: AnswerLead;
   box: AnswerBox;
-  email: LeadEmail;
   onDone: () => void;
+  sender: LeadSender;
 }
 
 const LABELS: Record<AnswerAction["type"], string> = {
@@ -28,8 +28,8 @@ const WRITE = "Write your answer";
 export function LeadAnswerBox({
   answer,
   box: { action, isLocked, line, recipient, text },
-  email: { act, facts, statusOf },
   onDone,
+  sender: { act, facts, statusOf },
 }: Readonly<LeadAnswerBoxProps>) {
   const recipientId = useId();
 
@@ -37,7 +37,7 @@ export function LeadAnswerBox({
     if ("answer" in pressed) {
       answer.send(pressed.answer, onDone);
     } else {
-      act({ type: pressed.type }, onDone);
+      act({ channel: "email", type: pressed.type }, onDone);
     }
   };
 
@@ -72,7 +72,7 @@ export function LeadAnswerBox({
           disabled={action.type === "waiting"}
           failedLabel="Try again"
           onClick={() => press(action)}
-          status={statusOf(action.type)}
+          status={statusOf({ channel: "email", type: action.type })}
         >
           {LABELS[action.type]}
         </Button>

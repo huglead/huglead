@@ -1,4 +1,5 @@
 import { httpStatus, time } from "@huglead/shared/constants";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   findSentEmail,
@@ -20,6 +21,8 @@ const LISTED = {
   subject: "Hello",
   to: [{ email: "tobin@example.com" }],
 };
+const TO_ANOTHER = { ...LISTED, id: "email_3", to: [{ email: "robin@example.com" }] };
+const PER_PAGE = 50;
 
 let requests: Request[];
 
@@ -142,19 +145,48 @@ describe("findSentEmail", () => {
   });
 
   it("finds nothing only when every page was read", async () => {
-    listing([{ ...LISTED, subject: null }], [{ ...LISTED, date: SINCE.toISOString() }]);
+    listing([TO_ANOTHER], [{ ...LISTED, date: SINCE.toISOString() }]);
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
 
     listing(...Array.from({ length: 10 }, () => []));
-    await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too many pages");
+    await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+
+    listing(Array.from({ length: PER_PAGE }, () => TO_ANOTHER));
+    await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
   });
 
   it.each([
-    { name: "a date", email: { ...LISTED, date: undefined } },
-    { name: "a recipient", email: { ...LISTED, to: null } },
-  ])("doesn't say it isn't there when an email comes without $name", async ({ email }) => {
+    { name: "without a date", email: { ...LISTED, date: undefined } },
+    { name: "without a recipient", email: { ...LISTED, to: null } },
+    { name: "with an empty list of recipients", email: { ...LISTED, to: [] } },
+    { name: "without its subject", email: { ...LISTED, subject: null } },
+    { name: "with a changed subject", email: { ...LISTED, subject: "[Acme] Hello" } },
+  ])("doesn't say it isn't there when an email comes $name", async ({ email }) => {
     listing([email]);
 
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("Unipile");
+  });
+
+  it("never says it isn't there while it is, whatever became of its subject", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.nat({ max: 300 }),
+        fc.oneof(fc.constant("Hello"), fc.constant(null), fc.string()),
+        async (newer, subject) => {
+          const emails = [
+            ...Array.from({ length: newer }, () => TO_ANOTHER),
+            { ...LISTED, subject },
+          ];
+          listing(
+            ...Array.from({ length: Math.ceil(emails.length / PER_PAGE) }, (_, page) =>
+              emails.slice(page * PER_PAGE, (page + 1) * PER_PAGE),
+            ),
+          );
+
+          const [outcome] = await Promise.allSettled([findSentEmail("acc_1", SEARCH)]);
+          expect(outcome).not.toEqual({ status: "fulfilled", value: null });
+        },
+      ),
+    );
   });
 });

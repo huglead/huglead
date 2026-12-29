@@ -8,26 +8,25 @@ import type {
   SendingDto,
 } from "@huglead/shared/dtos";
 import { AnswerLeadBodySchema } from "@huglead/shared/validators";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LeadPanel } from "../../src/components/leads/LeadPanel";
-import { NO_NEIGHBOURS } from "../../src/lib/lead-neighbours";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
-import { buttonNamed, click, mount, typeInto, unmountAll, wait } from "../support/dom";
+import { buttonNamed, click, typeInto, unmountAll, wait } from "../support/dom";
+import {
+  ANSWERED_MS,
+  answerWith,
+  buttonsAt,
+  LEAD_ID,
+  openLeadPanel,
+  sendingFrom,
+  shownText,
+} from "../support/lead-panel";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
-import { ORGANIZATION_ID } from "../support/product-api";
-import { ORGANIZATION } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
-const LEAD_ID = "5b0f2c1e-2f0f-4a7b-8f55-0c3f1f1a7d10";
 const LEAD = "robin@orbit.example";
-const ANSWERED_MS = 200;
 const EMAIL: LeadMessageDto = {
   channel: "email",
   sendTo: LEAD,
@@ -58,17 +57,6 @@ let conversation: LeadConversationDto;
 let lead: LeadDetailsDto;
 let presses: unknown[];
 let sending: SendingDto;
-
-function answerWith(data: unknown): Response {
-  return Response.json({ data, success: true });
-}
-
-function mailbox(state: "connected" | "signed_out"): SendingDto {
-  return {
-    accounts: [{ id: LEAD_ID, isSlow: false, kind: "email", name: "ada@example.com", state }],
-    status: "on",
-  };
-}
 
 function says(...messages: LeadConversationMessageDto[]): void {
   conversation = conversationFixture(
@@ -120,16 +108,8 @@ function box(): HTMLTextAreaElement {
   return found;
 }
 
-function shownText(): string {
-  return document.body.textContent;
-}
-
 function buttons(): string[] {
-  const section = [...document.querySelectorAll("section")].find(({ textContent }) =>
-    textContent.includes("Hi Robin"),
-  );
-
-  return [...(section?.querySelectorAll("button") ?? [])].map(({ textContent }) => textContent);
+  return buttonsAt("Hi Robin", "button");
 }
 
 function openTabName(): string | undefined {
@@ -137,32 +117,7 @@ function openTabName(): string | undefined {
 }
 
 async function openPanel(): Promise<void> {
-  const panel = createElement(LeadPanel, {
-    leadId: LEAD_ID,
-    neighbours: NO_NEIGHBOURS,
-    onChanged: vi.fn(),
-    onClose: vi.fn(),
-    onPickStatus: vi.fn(),
-    onStep: vi.fn(),
-    organizationId: ORGANIZATION_ID,
-    showsCampaign: false,
-    summary: undefined,
-  });
-  const client = new QueryClient({ defaultOptions: { mutations: { networkMode: "always" } } });
-  mount(
-    createElement(
-      QueryClientProvider,
-      { client },
-      createElement(ApiClientProvider, {
-        children: createElement(ActiveOrganizationProvider, {
-          children: panel,
-          organization: ORGANIZATION,
-        }),
-        fetch: answerCall,
-      }),
-    ),
-  );
-  await wait(3 * time.ONE_SECOND);
+  await openLeadPanel(answerCall);
 }
 
 async function reply(text: string): Promise<void> {
@@ -177,7 +132,7 @@ beforeEach(() => {
   says();
   lead = leadDetailsFixture({ id: LEAD_ID, messages: [EMAIL], status: "replied" });
   presses = [];
-  sending = mailbox("connected");
+  sending = sendingFrom("email", "connected");
 });
 
 afterEach(() => {
@@ -351,7 +306,7 @@ describe("answering from the panel", () => {
   it("keeps the words and offers to log in again when the mailbox was signed out", async () => {
     await openPanel();
     answerPress = async () => {
-      sending = mailbox("signed_out");
+      sending = sendingFrom("email", "signed_out");
       says(attempt({ state: "failed" }));
       return answerWith(conversation);
     };

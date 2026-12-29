@@ -79,9 +79,9 @@ export {
   organizationLeadsAnswerRoute,
 } from "./organization-leads-answer.route.js";
 export {
-  organizationLeadsCheckEmailHandler,
-  organizationLeadsCheckEmailRoute,
-} from "./organization-leads-check-email.route.js";
+  organizationLeadsCheckMessageHandler,
+  organizationLeadsCheckMessageRoute,
+} from "./organization-leads-check-message.route.js";
 export {
   organizationLeadsContactHandler,
   organizationLeadsContactLookupHandler,
@@ -114,6 +114,10 @@ export {
   organizationLeadsOpenedHandler,
   organizationLeadsOpenedRoute,
 } from "./organization-leads-opened.route.js";
+export {
+  organizationLeadsPostCommentHandler,
+  organizationLeadsPostCommentRoute,
+} from "./organization-leads-post-comment.route.js";
 export {
   organizationLeadsRejectHandler,
   organizationLeadsRejectRoute,

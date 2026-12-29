@@ -3,11 +3,11 @@
 import { queryKeys } from "@huglead/shared/constants";
 import type { LeadConversationDto } from "@huglead/shared/dtos";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { mayHaveSent } from "../lib/lead-email";
+import { mayHaveSent } from "../lib/lead-sending";
 import type { LeadConversationRef } from "./useLeadConversation";
 
 interface ConversationPress<TBody> {
-  name: "answer" | "send";
+  name: "answer" | "comment" | "send";
   press: (body: TBody) => Promise<LeadConversationDto>;
   withUnconfirmed: (
     conversation: LeadConversationDto | undefined,

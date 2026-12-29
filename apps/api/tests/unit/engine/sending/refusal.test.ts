@@ -1,7 +1,7 @@
 import type { LeadMessageFailure } from "@huglead/db";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { failureOf } from "../../../../src/engine/sending/refusal.js";
+import { failureOf, NotSentError } from "../../../../src/engine/sending/refusal.js";
 import { UnipileError } from "../../../../src/engine/vendors/unipile.js";
 
 function refusal(status: number | undefined, type: string | null): UnipileError {
@@ -22,6 +22,13 @@ describe("failureOf", () => {
     [429, "api/too_many_requests", "unavailable"],
   ])("reads HTTP %i %s as %s", (status, type, failure) => {
     expect(failureOf(refusal(status, type))).toBe(failure);
+  });
+
+  it("believes the sender that nothing was sent, even when the answer before was lost", () => {
+    const lost = refusal(undefined, null);
+
+    expect(failureOf(new NotSentError("comments_closed"))).toBe("comments_closed");
+    expect(failureOf(new NotSentError("unavailable", lost))).toBe("unavailable");
   });
 
   it.each([

@@ -14,13 +14,14 @@ import { ApiError } from "../../src/lib/api-response";
 import {
   conversationPollMs,
   hasMoved,
-  type LeadEmailFacts,
-  leadEmailView,
+  type LeadSendingFacts,
+  leadSendingView,
   mayHaveSent,
   offersUndo,
+  type PressFacts,
   sendNotice,
-  withUnconfirmedEmail,
-} from "../../src/lib/lead-email";
+  withUnconfirmedFirst,
+} from "../../src/lib/lead-sending";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
 
 const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
@@ -38,9 +39,10 @@ const TODAY = {
   line: null,
   offersConnect: false,
   offersMarkSent: true,
-  offersOpen: true,
+  openAt: MESSAGE.sendTo,
 };
-const COPY_ONLY = { ...TODAY, offersMarkSent: false, offersOpen: false };
+const COPY_ONLY = { ...TODAY, offersMarkSent: false, openAt: null };
+const IDLE: PressFacts = { isSending: false, notice: null };
 const SEEN = {
   address: "robin@orbit.example",
   after: null,
@@ -64,17 +66,18 @@ function conversationWith(email: Partial<LeadConversationMessageDto>): LeadConve
   ]);
 }
 
+type Facts = Partial<Omit<LeadSendingFacts, "presses"> & PressFacts>;
+
 function viewOf(
-  facts: Partial<LeadEmailFacts> = {},
+  { isSending = false, notice = null, ...facts }: Facts = {},
   message: Partial<LeadMessageDto> = {},
   status: LeadStatus = "ready",
 ) {
-  return leadEmailView(
+  return leadSendingView(
     {
       conversation: conversationFixture([]),
-      isSending: false,
       isUnreadable: false,
-      notice: null,
+      presses: { email: { isSending, notice }, reply: IDLE },
       sending: sendingWith("connected"),
       ...facts,
     },
@@ -83,19 +86,26 @@ function viewOf(
   );
 }
 
-function pressed(email: Partial<LeadConversationMessageDto>, facts: Partial<LeadEmailFacts> = {}) {
+function pressed(email: Partial<LeadConversationMessageDto>, facts: Facts = {}) {
   return viewOf({ conversation: conversationWith(email), ...facts });
 }
 
 describe("the email of a lead before any press", () => {
   it("is sent from the member's own mailbox, or copied", () => {
-    expect(viewOf()).toEqual({ ...COPY_ONLY, action: { seen: SEEN, type: "send" } });
+    expect(viewOf()).toEqual({
+      ...COPY_ONLY,
+      action: { channel: "email", seen: SEEN, type: "send" },
+    });
   });
 
   it.each<LeadStatus>(["ready", "contacted", "replied", "meeting"])(
     "can be sent to a lead that is %s",
     (status) => {
-      expect(viewOf({}, {}, status).action).toEqual({ seen: SEEN, type: "send" });
+      expect(viewOf({}, {}, status).action).toEqual({
+        channel: "email",
+        seen: SEEN,
+        type: "send",
+      });
     },
   );
 
@@ -106,18 +116,20 @@ describe("the email of a lead before any press", () => {
     },
   );
 
-  it.each<[string, Partial<LeadEmailFacts>, Partial<LeadMessageDto>]>([
+  it.each<[string, Facts, Partial<LeadMessageDto>]>([
     ["while it isn't known whether Huglead can send", { sending: undefined }, {}],
     ["without the feature", { sending: { status: "off" } }, {}],
     ["without a key for Unipile", { sending: { status: "unavailable" } }, {}],
-    ["without an address", {}, { sendTo: null }],
     ["without a subject", {}, { subject: null }],
     ["once it was sent by hand", {}, { sent: true }],
     ["while a mailbox is being connected", { sending: sendingWith("connecting") }, {}],
     ["for a direct message", {}, { channel: "direct" }],
-    ["for a public reply", {}, { channel: "reply" }],
   ])("has the buttons of today %s", (_, facts, message) => {
     expect(viewOf(facts, message)).toEqual(TODAY);
+  });
+
+  it("has the buttons of today without an address", () => {
+    expect(viewOf({}, { sendTo: null })).toEqual({ ...TODAY, openAt: null });
   });
 
   it("offers to connect a mailbox", () => {
@@ -133,12 +145,12 @@ describe("the email of a lead before any press", () => {
   it("offers to log in again once the mailbox is signed out", () => {
     expect(viewOf({ sending: sendingWith("signed_out") })).toEqual({
       ...COPY_ONLY,
-      action: { type: "reconnect" },
+      action: { channel: "email", type: "reconnect" },
       line: "Your mailbox is signed out.",
     });
   });
 
-  it.each<[string, Partial<LeadEmailFacts>]>([
+  it.each<[string, Facts]>([
     ["the mailbox can't be reached", { sending: sendingWith("unreachable") }],
     ["Unipile doesn't answer", { sending: sendingWith("unavailable") }],
     ["what was sent before can't be read", { conversation: undefined, isUnreadable: true }],
@@ -149,14 +161,17 @@ describe("the email of a lead before any press", () => {
   it("offers nothing to send with before it is known what was sent", () => {
     const conversation = undefined;
 
-    expect(viewOf({ conversation })).toEqual({ ...COPY_ONLY, action: { type: "waiting" } });
+    expect(viewOf({ conversation })).toEqual({
+      ...COPY_ONLY,
+      action: { channel: "email", type: "waiting" },
+    });
     expect(viewOf({ conversation, sending: sendingWith("not_connected") })).toEqual(COPY_ONLY);
   });
 });
 
 describe("the email of a lead after a press", () => {
   it("is being sent", () => {
-    const sending = { ...COPY_ONLY, action: { type: "sending" } };
+    const sending = { ...COPY_ONLY, action: { channel: "email", type: "sending" } };
 
     expect(viewOf({ isSending: true })).toEqual(sending);
     expect(pressed({ state: "sending" })).toEqual(sending);
@@ -183,13 +198,13 @@ describe("the email of a lead after a press", () => {
   it("can be sent again, or marked as sent, when it wasn't found", () => {
     expect(pressed({ state: "not_found" })).toEqual({
       ...COPY_ONLY,
-      action: { seen: { ...SEEN, after: PRESS_ID }, type: "send_again" },
+      action: { channel: "email", seen: { ...SEEN, after: PRESS_ID }, type: "send_again" },
       line: "We couldn't find it in your sent mail. Check there before you send it again.",
       offersMarkSent: true,
     });
   });
 
-  it.each<[string, Partial<LeadEmailFacts>, Partial<LeadMessageDto>]>([
+  it.each<[string, Facts, Partial<LeadMessageDto>]>([
     ["the mailbox can't be reached", { sending: sendingWith("unreachable") }, {}],
     ["the address is gone", {}, { sendTo: null }],
   ])("can't be sent again while %s", (_, facts, message) => {
@@ -204,7 +219,7 @@ describe("the email of a lead after a press", () => {
   it("can only be looked for again when the look-up failed", () => {
     expect(pressed({ state: "unchecked" })).toEqual({
       ...COPY_ONLY,
-      action: { type: "check" },
+      action: { channel: "email", type: "check" },
       line: "We couldn't check your sent mail.",
     });
   });
@@ -213,7 +228,7 @@ describe("the email of a lead after a press", () => {
     "needs the mailbox to be signed in when it is %s",
     (state) => {
       expect(pressed({ state }, { sending: sendingWith("signed_out") })).toMatchObject({
-        action: { type: "reconnect" },
+        action: { channel: "email", type: "reconnect" },
         line: "Your mailbox is signed out.",
       });
     },
@@ -238,7 +253,7 @@ describe("the email of a lead after a press", () => {
     (failure, line) => {
       expect(pressed({ failure })).toEqual({
         ...COPY_ONLY,
-        action: { seen: { ...SEEN, after: PRESS_ID }, type: "send" },
+        action: { channel: "email", seen: { ...SEEN, after: PRESS_ID }, type: "send" },
         line,
       });
       expect(pressed({ failure, state: "not_found" })).toMatchObject({
@@ -293,7 +308,11 @@ describe("the email of a lead after a press", () => {
       expect(viewOf({ conversation })).toEqual(view);
       expect(viewOf({ conversation }, { sendTo: "new@orbit.example" })).toEqual({
         ...COPY_ONLY,
-        action: { seen: { ...SEEN, address: "new@orbit.example", after: PRESS_ID }, type: "send" },
+        action: {
+          channel: "email",
+          seen: { ...SEEN, address: "new@orbit.example", after: PRESS_ID },
+          type: "send",
+        },
       });
     },
   );
@@ -305,6 +324,7 @@ describe("the email of a lead after a press", () => {
     ];
 
     expect(viewOf({ conversation: conversationFixture(answers) }).action).toEqual({
+      channel: "email",
       seen: SEEN,
       type: "send",
     });
@@ -331,7 +351,7 @@ describe("the email of a lead after a press", () => {
           );
 
           expect(["sending", undefined]).toContain(view.action?.type);
-          expect(view).toMatchObject({ offersMarkSent: false, offersOpen: false });
+          expect(view).toMatchObject({ offersMarkSent: false, openAt: null });
         },
       ),
     );
@@ -344,18 +364,20 @@ describe("offersUndo", () => {
   it("is no longer there once Huglead sent the email", () => {
     const conversation = conversationWith({ state: "sent" });
 
-    expect(offersUndo({ conversation, sending }, "email")).toBe(false);
+    expect(offersUndo({ conversation, sending }, MESSAGE)).toBe(false);
     expect(offersUndo({ conversation, sending })).toBe(false);
-    expect(offersUndo({ conversation: undefined, sending }, "email")).toBe(false);
+    expect(offersUndo({ conversation: undefined, sending }, MESSAGE)).toBe(false);
   });
 
   it("is there for what was sent by hand", () => {
     const conversation = conversationWith({ state: "failed" });
 
-    expect(offersUndo({ conversation, sending }, "email")).toBe(true);
+    expect(offersUndo({ conversation, sending }, MESSAGE)).toBe(true);
     expect(offersUndo({ conversation: conversationFixture([]), sending })).toBe(true);
-    expect(offersUndo({ conversation: undefined, sending }, "direct")).toBe(true);
-    expect(offersUndo({ conversation: undefined, sending: undefined }, "email")).toBe(true);
+    expect(
+      offersUndo({ conversation: undefined, sending }, { ...MESSAGE, channel: "direct" }),
+    ).toBe(true);
+    expect(offersUndo({ conversation: undefined, sending: undefined }, MESSAGE)).toBe(true);
     expect(offersUndo({ conversation: undefined, sending: { status: "off" } })).toBe(true);
   });
 });
@@ -400,7 +422,7 @@ describe("a press that failed", () => {
     new ApiError("Timeout", httpStatus.REQUEST_TIMEOUT),
   ])("may have sent the email after %s", (err) => {
     expect(mayHaveSent(err)).toBe(true);
-    expect(sendNotice(err)).toBe("Sending isn't available right now.");
+    expect(sendNotice(err, "email")).toBe("Sending isn't available right now.");
   });
 
   it("sent nothing when the api turned it away", () => {
@@ -408,10 +430,10 @@ describe("a press that failed", () => {
     const tooMany = new ApiError("Too many requests", httpStatus.TOO_MANY_REQUESTS);
 
     expect(mayHaveSent(changed)).toBe(false);
-    expect(sendNotice(changed)).toBe("The message changed. Check it and send again.");
+    expect(sendNotice(changed, "email")).toBe("The message changed. Check it and send again.");
     expect(mayHaveSent(tooMany)).toBe(false);
-    expect(sendNotice(tooMany)).toBe("Sending isn't available right now.");
-    expect(sendNotice(null)).toBeNull();
+    expect(sendNotice(tooMany, "email")).toBe("Sending isn't available right now.");
+    expect(sendNotice(null, "email")).toBeNull();
   });
 
   it("is unconfirmed until the api says what became of it", () => {
@@ -427,8 +449,13 @@ describe("a press that failed", () => {
       pressId: expect.any(String),
     };
 
-    expect(withUnconfirmedEmail(undefined, SEEN)).toEqual({ answering: [], messages: [unsure] });
-    expect(withUnconfirmedEmail(before, { ...SEEN, after: PRESS_ID })).toEqual({
+    expect(withUnconfirmedFirst(undefined, { channel: "email", seen: SEEN })).toEqual({
+      answering: [],
+      messages: [unsure],
+    });
+    expect(
+      withUnconfirmedFirst(before, { channel: "email", seen: { ...SEEN, after: PRESS_ID } }),
+    ).toEqual({
       ...before,
       messages: [{ ...unsure, pressId: PRESS_ID }, answer],
     });

@@ -246,6 +246,8 @@ export const LeadMessageFailureSchema = z.enum([
   "unavailable",
   "wrong_address",
   "came_back",
+  "post_gone",
+  "comments_closed",
 ]);
 export type LeadMessageFailure = z.infer<typeof LeadMessageFailureSchema>;
 export const LeadMessageFailure = LeadMessageFailureSchema.enum;

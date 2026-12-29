@@ -7,24 +7,26 @@ import type {
   LeadMessageDto,
   SendingDto,
 } from "@huglead/shared/dtos";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LeadPanel } from "../../src/components/leads/LeadPanel";
-import { NO_NEIGHBOURS } from "../../src/lib/lead-neighbours";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
-import { buttonNamed, click, mount, unmountAll, wait } from "../support/dom";
+import { buttonNamed, click, unmountAll, wait } from "../support/dom";
+import {
+  ANSWERED_MS,
+  answerWith,
+  buttonsAt,
+  LEAD_ID,
+  openLeadPanel,
+  refuse,
+  sendingFrom,
+  shownText,
+} from "../support/lead-panel";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
 import { ORGANIZATION_ID } from "../support/product-api";
-import { ORGANIZATION } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
 }));
 
-const LEAD_ID = "5b0f2c1e-2f0f-4a7b-8f55-0c3f1f1a7d10";
 const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
 const EMAIL: LeadMessageDto = {
   channel: "email",
@@ -34,7 +36,6 @@ const EMAIL: LeadMessageDto = {
   text: "Hi Robin",
 };
 const SENT = conversationMessageFixture({ pressId: PRESS_ID });
-const ANSWERED_MS = 200;
 
 type Answer = () => Promise<Response>;
 
@@ -44,21 +45,6 @@ let lead: LeadDetailsDto;
 let presses: unknown[];
 let requests: string[];
 let sending: SendingDto;
-
-function answerWith(data: unknown): Response {
-  return Response.json({ data, success: true });
-}
-
-function refuse(status: number, message: string): Response {
-  return Response.json({ message, success: false }, { status });
-}
-
-function mailbox(state: "connected" | "signed_out"): SendingDto {
-  return {
-    accounts: [{ id: PRESS_ID, isSlow: false, kind: "email", name: "ada@example.com", state }],
-    status: "on",
-  };
-}
 
 function shows(state: LeadConversationMessageDto["state"], email: Partial<typeof SENT> = {}) {
   conversation = conversationFixture([{ ...SENT, state, ...email }]);
@@ -88,44 +74,11 @@ const answerCall: typeof fetch = async (input, init) => {
 };
 
 function buttons(): string[] {
-  const section = [...document.querySelectorAll("section")].find(({ textContent }) =>
-    textContent.includes("Hi Robin"),
-  );
-
-  return [...(section?.querySelectorAll("button, a") ?? [])].map(({ textContent }) => textContent);
-}
-
-function shownText(): string {
-  return document.body.textContent;
+  return buttonsAt("Hi Robin");
 }
 
 async function openPanel(): Promise<void> {
-  const panel = createElement(LeadPanel, {
-    leadId: LEAD_ID,
-    neighbours: NO_NEIGHBOURS,
-    onChanged: vi.fn(),
-    onClose: vi.fn(),
-    onPickStatus: vi.fn(),
-    onStep: vi.fn(),
-    organizationId: ORGANIZATION_ID,
-    showsCampaign: false,
-    summary: undefined,
-  });
-  const client = new QueryClient({ defaultOptions: { mutations: { networkMode: "always" } } });
-  mount(
-    createElement(
-      QueryClientProvider,
-      { client },
-      createElement(ApiClientProvider, {
-        children: createElement(ActiveOrganizationProvider, {
-          children: panel,
-          organization: ORGANIZATION,
-        }),
-        fetch: answerCall,
-      }),
-    ),
-  );
-  await wait(3 * time.ONE_SECOND);
+  await openLeadPanel(answerCall);
 }
 
 beforeEach(() => {
@@ -135,7 +88,7 @@ beforeEach(() => {
   lead = leadDetailsFixture({ id: LEAD_ID, messages: [EMAIL] });
   presses = [];
   requests = [];
-  sending = mailbox("connected");
+  sending = sendingFrom("email", "connected");
 });
 
 afterEach(() => {
@@ -226,7 +179,7 @@ describe("sending an email from the lead", () => {
   it("asks to log in again when the mailbox turned out to be signed out", async () => {
     await openPanel();
     answerPress = async () => {
-      sending = mailbox("signed_out");
+      sending = sendingFrom("email", "signed_out");
       shows("failed");
       return answerWith(conversation);
     };

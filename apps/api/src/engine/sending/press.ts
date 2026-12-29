@@ -106,15 +106,21 @@ function completeInBackground(
   { unipileAccountId }: AccountAtUnipile,
   facts: SentFacts,
 ): void {
-  const complete = async () => {
-    const known = await senderOf(message.channel).complete(unipileAccountId, facts);
+  const { complete } = senderOf(message.channel);
+
+  if (complete === undefined) {
+    return;
+  }
+
+  const saveKnown = async () => {
+    const known = await complete(unipileAccountId, facts);
 
     if (known !== null) {
       await repositories.leadMessage.saveFacts(message, known);
     }
   };
 
-  runInBackground(complete(), { leadMessageId: message.id, phase: "lead_message_facts" });
+  runInBackground(saveKnown(), { leadMessageId: message.id, phase: "lead_message_facts" });
 }
 
 async function sendOnce(

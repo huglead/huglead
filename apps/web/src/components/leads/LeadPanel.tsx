@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import { useAnswerLead } from "../../hooks/useAnswerLead";
 import { type LeadRef, useChangeLead } from "../../hooks/useChangeLead";
 import { useLead } from "../../hooks/useLead";
-import { useLeadEmail } from "../../hooks/useLeadEmail";
+import { useLeadSender } from "../../hooks/useLeadSender";
 import { useOpenLead } from "../../hooks/useOpenLead";
 import { isMissing } from "../../lib/api-response";
 import type { LeadNeighbours, LeadStep } from "../../lib/lead-neighbours";
@@ -112,7 +112,7 @@ function OpenLeadContent({
   titleId,
 }: Readonly<OpenLeadContentProps>) {
   const changeLead = useChangeLead({ leadId, onChanged, organizationId });
-  const email = useLeadEmail(leadId);
+  const sender = useLeadSender(leadId);
   const answer = useAnswerLead({ leadId, organizationId });
   const openLead = useOpenLead({ lead, leadId, organizationId });
 
@@ -136,9 +136,9 @@ function OpenLeadContent({
           <LeadMessages
             answer={answer}
             changeLead={changeLead}
-            email={email}
             lead={lead}
             openLead={openLead}
+            sender={sender}
           />
           <LeadSignals lead={lead} />
           <LeadCompany lead={lead} organizationId={organizationId} />

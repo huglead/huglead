@@ -1,16 +1,19 @@
 import { httpStatus, time } from "@huglead/shared/constants";
 import { type Context, Hono } from "hono";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { createHmac, randomUUID } from "node:crypto";
 import * as z from "zod";
 import { type ArrivedEmail, type FakeEmail, FakeMailboxes } from "./fake-mailboxes.js";
+import { FakePosts } from "./fake-posts.js";
+import {
+  DEFAULT_PAGE,
+  type FakeAccount,
+  LINKEDIN,
+  ProviderSchema,
+  type UnipileFailure,
+} from "./fake-unipile-part.js";
 
-const LINKEDIN = "linkedin";
 const ENDPOINT_ID = "we_1";
 const MAX_PAGE = 1000;
-const DEFAULT_PAGE = 20;
-
-const ProviderSchema = z.enum([LINKEDIN, "google", "outlook", "imap"]);
 
 const AuthLinkBodySchema = z
   .strictObject({
@@ -55,15 +58,6 @@ const ConversationsQuerySchema = z.strictObject({
 
 const EventBodySchema = z.object({ id: z.string(), type: z.string() });
 
-export interface FakeAccount {
-  id: string;
-  is_locked: boolean;
-  name: string;
-  provider: z.infer<typeof ProviderSchema>;
-  status: string;
-  user_id: string;
-}
-
 export interface UnipileEvent {
   body: string;
   signature: string;
@@ -94,12 +88,6 @@ interface FakeUnipileOptions {
   webhookUrl: string;
 }
 
-export interface UnipileFailure {
-  detail?: string;
-  status: ContentfulStatusCode;
-  type: string;
-}
-
 type Person = Partial<Pick<FakeAccount, "name" | "user_id">>;
 
 export function signUnipileEvent(body: string, secret: string, timestamp = "1798459200"): string {
@@ -119,6 +107,8 @@ export class FakeUnipile {
   public readonly mailboxes: FakeMailboxes;
 
   public readonly missed = new Map<string, MissedEvent>();
+
+  public readonly posts: FakePosts;
 
   public readonly replays: UnipileEvent[] = [];
 
@@ -157,10 +147,12 @@ export class FakeUnipile {
     this.app.get("/v2/webhooks/endpoints/", (c) => this.listEndpoints(c));
     this.app.get("/v2/webhooks/conversations/", (c) => this.listConversations(c));
     this.app.post("/v2/webhooks/events/:eventId/replay", (c) => this.replay(c));
-    this.mailboxes = new FakeMailboxes(this.app, {
-      findAccount: (accountId) => this.accounts.get(accountId),
-      refuse: (c, failure) => this.refuse(c, failure),
-    });
+    const parts = {
+      accountIn: (c: Context) => this.accountIn(c),
+      refuse: (c: Context, failure: UnipileFailure) => this.refuse(c, failure),
+    };
+    this.mailboxes = new FakeMailboxes(this.app, parts);
+    this.posts = new FakePosts(this.app, parts);
   }
 
   public answerNextWith(answer: () => Promise<Response>): void {
@@ -292,6 +284,21 @@ export class FakeUnipile {
     }
 
     return account;
+  }
+
+  private accountIn(c: Context): FakeAccount | Response {
+    const account = this.accounts.get(c.req.param("accountId") ?? "");
+
+    if (account === undefined) {
+      return this.refuse(c, { status: httpStatus.NOT_FOUND, type: "api/resource_not_found" });
+    }
+
+    return account.status === "running"
+      ? account
+      : this.refuse(c, {
+          status: httpStatus.UNAUTHORIZED,
+          type: "provider/invalid_authorization",
+        });
   }
 
   private linkOf(link: string): AuthLinkBody {

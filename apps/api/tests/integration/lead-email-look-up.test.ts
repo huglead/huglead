@@ -6,7 +6,7 @@ import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import type { FakeUnipile, UnipileEvent } from "../helpers/fake-unipile.js";
 import {
-  leadEmailClient,
+  leadMessageClient,
   leadState,
   lookAfter,
   seedEmailLead,
@@ -48,7 +48,7 @@ const { cronExpressions, runCron } = await import("../../src/cron.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { check, conversation, send } = leadEmailClient(web);
+const { check, conversation, send } = leadMessageClient(web);
 
 const SENT = { sentChannel: "email", sentText: TEXT, status: "contacted" };
 const UNTOUCHED = { sentChannel: null, sentText: null, status: "ready" };
@@ -194,7 +194,6 @@ describe("a send whose result is unknown (integration)", () => {
 
   it.each([
     { name: "to someone else", change: { to: [{ email: "someone@example.com" }] } },
-    { name: "with another subject", change: { subject: "Lunch?" } },
     { name: "from before the press", change: { date: "2026-12-28T11:50:00.000Z" } },
     { name: "from another mailbox", change: { accountId: "acc_other" } },
   ])("isn't taken for an email $name", async ({ change }) => {
@@ -288,6 +287,10 @@ describe("a look-up that fails (integration)", () => {
     {
       name: "the email in question has no address",
       fail: () => Object.assign(unipile.mailboxes.sent[0] ?? {}, { to: undefined }),
+    },
+    {
+      name: "an email to that address since then has another subject",
+      fail: () => Object.assign(unipile.mailboxes.sent[0] ?? {}, { subject: "Lunch?" }),
     },
   ])("offers only another check when $name", async ({ fail }) => {
     const lead = await pressWithoutAnswer();

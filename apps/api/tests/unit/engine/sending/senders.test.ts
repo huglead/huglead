@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { senderOf } from "../../../../src/engine/sending/senders.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
@@ -12,8 +12,21 @@ beforeEach(() => {
 });
 
 describe("senderOf", () => {
-  it.each(["direct", "reply"] as const)("knows no way to send on the channel %s", (channel) => {
-    expect(() => senderOf(channel)).toThrow(`can't send on the channel ${channel}`);
+  it("knows no way to send a direct message", () => {
+    expect(() => senderOf("direct")).toThrow("can't send on the channel direct");
+  });
+
+  it("neither posts nor looks for a comment at an address without a post's number", async () => {
+    const answered = vi.fn(async () => Response.json({}));
+    routeOrigin("https://api.unipile.com", answered);
+    const { find, send } = senderOf("reply");
+    const comment = { ...EMAIL, sendTo: "https://www.linkedin.com/posts/tobin" };
+
+    await expect(send("acc_1", comment, null)).rejects.toMatchObject({ failure: "unavailable" });
+    await expect(
+      find("acc_1", comment, { isTaken: async () => false, since: new Date() }),
+    ).rejects.toThrow("needs the address of a LinkedIn post");
+    expect(answered).not.toHaveBeenCalled();
   });
 
   it("sends an email without a subject, and finds it", async () => {
@@ -73,12 +86,12 @@ describe("senderOf", () => {
       unipileMessageId: "email_1",
     };
 
-    await expect(complete("acc_1", facts)).resolves.toMatchObject({
+    await expect(complete?.("acc_1", facts)).resolves.toMatchObject({
       messageId: known ?? "<2@mail.example>",
       sentFrom: "ada@example.com",
       threadId: "thread_1",
     });
-    await expect(complete("acc_1", { ...facts, unipileMessageId: null })).resolves.toBeNull();
+    await expect(complete?.("acc_1", { ...facts, unipileMessageId: null })).resolves.toBeNull();
   });
 
   it.each([

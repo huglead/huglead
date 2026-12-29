@@ -12,7 +12,21 @@ const MAY_HAVE_BEEN_SENT =
 
 const REFUSED = /^provider\/|^api\/invalid_parameters$/;
 
+export class NotSentError extends Error {
+  public readonly failure: LeadMessageFailure;
+
+  public constructor(failure: LeadMessageFailure, cause?: unknown) {
+    super(`Nothing was sent: ${failure}`, { cause });
+    this.name = "NotSentError";
+    this.failure = failure;
+  }
+}
+
 export function failureOf(err: unknown): LeadMessageFailure | null {
+  if (err instanceof NotSentError) {
+    return err.failure;
+  }
+
   if (!(err instanceof UnipileError) || err.status === null || err.type === null) {
     return null;
   }
