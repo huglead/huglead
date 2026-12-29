@@ -31,14 +31,13 @@ export function useLeadConnection(
       ),
     [leadId, organizationId, queryClient],
   );
-  const isLookDue = useCallback(() => {
+  const msUntilNextLook = useCallback(() => {
     const look = queryClient.getQueryState(queryKeys.leadLinkedin(organizationId, leadId, address));
     const lookedAt = Math.max(look?.dataUpdatedAt ?? 0, look?.errorUpdatedAt ?? 0);
 
-    return (
-      shownConversation()?.connection?.relation === "asked" &&
-      Date.now() - lookedAt >= MIN_BETWEEN_LOOKS_MS
-    );
+    return shownConversation()?.connection?.relation === "asked"
+      ? Math.max(0, lookedAt + MIN_BETWEEN_LOOKS_MS - Date.now())
+      : null;
   }, [address, leadId, organizationId, queryClient, shownConversation]);
 
   const query = useQuery<LeadConversationDto["connection"]>({
@@ -63,21 +62,41 @@ export function useLeadConnection(
 
       return data.connection;
     },
-    refetchOnWindowFocus: () => (isLookDue() ? "always" : false),
+    refetchOnWindowFocus: () => (msUntilNextLook() === 0 ? "always" : false),
     retry: false,
   });
-  const { refetch } = query;
+  const { data, refetch } = query;
+  const isAsked = data?.relation === "asked";
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const lookAgain = () => {
-      if (enabled && isLookDue()) {
+      const waitMs = enabled ? msUntilNextLook() : null;
+      clearTimeout(timer);
+
+      if (waitMs === 0) {
         void refetch({ cancelRefetch: false });
+      } else if (waitMs !== null) {
+        timer = setTimeout(() => {
+          if (!document.hidden) {
+            lookAgain();
+          }
+        }, waitMs);
       }
     };
 
+    if (isAsked) {
+      lookAgain();
+    }
+
     window.addEventListener("focus", lookAgain);
-    return () => window.removeEventListener("focus", lookAgain);
-  }, [enabled, isLookDue, refetch]);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", lookAgain);
+    };
+  }, [enabled, isAsked, msUntilNextLook, refetch]);
 
   return query;
 }

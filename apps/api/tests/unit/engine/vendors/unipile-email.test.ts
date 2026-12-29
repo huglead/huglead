@@ -425,7 +425,7 @@ describe("findSentEmail", () => {
       );
     });
 
-    it("isn't kept from it by another email to them from long after the press", async () => {
+    it("can't tell while a later email to them has another subject, except for an answer", async () => {
       vi.setSystemTime("2027-01-05T12:00:00.000Z");
       const written = { ...LISTED, date: "2027-01-04T12:00:00.000Z", subject: "Lunch?" };
       respondWith(({ pathname, searchParams }) =>
@@ -434,7 +434,9 @@ describe("findSentEmail", () => {
           : pageAt(searchParams, [searchParams.has("before") ? [OLDER] : [written, OLDER]]),
       );
 
-      await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
+      await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("may be the one looked for");
+      const wanted = { otherTexts: [], text: "Hi" };
+      await expect(findSentEmail("acc_1", { ...SEARCH, wanted })).resolves.toBeNull();
     });
 
     it("can't tell until that time is over, or when it is refused", async () => {

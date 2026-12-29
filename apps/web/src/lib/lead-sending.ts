@@ -91,7 +91,7 @@ const COPY_ONLY: LeadSendingView = {
   openAt: null,
 };
 
-function firstOn(
+export function firstOn(
   channel: MessageChannel,
   conversation: LeadConversationDto | undefined,
 ): LeadConversationMessageDto | undefined {

@@ -274,32 +274,71 @@ describe("a lead who asked the member to connect", () => {
     return requests.filter((path) => path === "/linkedin").length;
   }
 
-  async function shows(event: "focus" | "visibilitychange"): Promise<void> {
-    window.dispatchEvent(new Event(event));
+  async function returnTo(...events: Array<"focus" | "visibilitychange">): Promise<void> {
+    events.forEach((event) => window.dispatchEvent(new Event(event)));
     await wait(ANSWERED_MS);
   }
 
   async function comeBackToTab(): Promise<void> {
-    await wait(time.FIFTEEN_SECONDS);
-    await shows("visibilitychange");
-    await shows("focus");
+    await wait(time.THIRTY_SECONDS);
+    await returnTo("visibilitychange", "focus");
   }
 
   async function openInApp(): Promise<void> {
     await openLeadPanel(answerCall, { client: getQueryClient() });
   }
 
-  afterEach(() => getQueryClient().clear());
+  afterEach(() => {
+    getQueryClient().clear();
+    vi.restoreAllMocks();
+  });
+
+  it("is looked at once more fifteen seconds later while the panel is still open", async () => {
+    found = knownAs("asked");
+    await openInApp();
+    expect(looks()).toBe(1);
+
+    await wait(time.FIFTEEN_SECONDS);
+    expect(looks()).toBe(2);
+    await wait(time.THIRTY_MINUTES);
+    expect(looks()).toBe(2);
+  });
+
+  it.each([
+    ["is closed", unmountAll],
+    ["is hidden", () => vi.spyOn(document, "hidden", "get").mockReturnValue(true)],
+  ])("isn't looked at while the panel %s", async (_how, leave) => {
+    found = knownAs("asked");
+    await openInApp();
+    leave();
+
+    await wait(time.THIRTY_SECONDS);
+    expect(looks()).toBe(1);
+  });
+
+  it("can be written to soon after the member accepted and came right back", async () => {
+    found = knownAs("asked");
+    await openInApp();
+    await comeBackToTab();
+    expect(looks()).toBe(3);
+
+    found = knownAs("connected");
+    await wait(time.FIVE_SECONDS);
+    await returnTo("visibilitychange", "focus");
+    expect(looks()).toBe(3);
+    expect(shownText()).toContain(ASKED);
+
+    await wait(time.TEN_SECONDS);
+    expect(looks()).toBe(4);
+    expect(shownText()).not.toContain(ASKED);
+    expect(buttons()).toEqual(["Send message", "Copy"]);
+  });
 
   it("can be written to once the member accepted and is back in the tab", async () => {
     found = knownAs("asked");
     await openInApp();
-    expect(shownText()).toContain(ASKED);
-    await wait(time.THIRTY_MINUTES);
-    expect(looks()).toBe(1);
-
     await comeBackToTab();
-    expect(looks()).toBe(2);
+    expect(looks()).toBe(3);
     expect(shownText()).toContain(ASKED);
 
     found = knownAs("connected");
@@ -308,19 +347,19 @@ describe("a lead who asked the member to connect", () => {
     expect(buttons()).toEqual(["Send message", "Copy"]);
 
     await comeBackToTab();
-    expect(looks()).toBe(3);
+    expect(looks()).toBe(4);
   });
 
   it("can be written to once the member accepted in a window beside this one", async () => {
     found = knownAs("asked");
     await openInApp();
-    await wait(time.FIFTEEN_SECONDS);
+    await wait(time.THIRTY_SECONDS);
 
     found = knownAs("connected");
-    await shows("focus");
+    await returnTo("focus");
     expect(shownText()).not.toContain(ASKED);
     expect(buttons()).toEqual(["Send message", "Copy"]);
-    expect(looks()).toBe(2);
+    expect(looks()).toBe(3);
   });
 
   it("is looked at once for one return, also when that look fails", async () => {
@@ -329,11 +368,11 @@ describe("a lead who asked the member to connect", () => {
     failsToLook = true;
 
     await comeBackToTab();
-    expect(looks()).toBe(2);
+    expect(looks()).toBe(3);
     expect(shownText()).toContain(ASKED);
 
     await comeBackToTab();
-    expect(looks()).toBe(3);
+    expect(looks()).toBe(4);
   });
 
   it("is looked at again also when a press found out that they asked", async () => {

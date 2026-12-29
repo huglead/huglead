@@ -30,8 +30,8 @@ export const organizationLeadsMarkAnswerSentRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: LeadConversationResponseSchema } },
       description:
-        "The state after the caller says that an answer went out which couldn't be looked up. " +
-        "One in any other state, or of another member, stays as it is",
+        "The state after the caller says that a message went out which couldn't be looked up. " +
+        "One in any other state, or an answer of another member, stays as it is",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,

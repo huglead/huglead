@@ -21,6 +21,7 @@ import {
   pressPointer,
   typeInto,
   unmountAll,
+  until,
 } from "../support/dom";
 import {
   createProductApi,
@@ -486,13 +487,13 @@ describe("the competitors step", () => {
     typeInto(labelledInput("Website"), "initech.test");
 
     answer({ details: FOUND_DETAILS, status: "found" });
-    await settle();
-
-    expect(fields().slice(1)).toEqual([
-      "initech.test",
-      "linkedin.com/company/initech",
-      "@initechhq",
-    ]);
+    await until(() =>
+      expect(fields().slice(1)).toEqual([
+        "initech.test",
+        "linkedin.com/company/initech",
+        "@initechhq",
+      ]),
+    );
     expect(document.activeElement).toBe(labelledInput("Website"));
   });
 
