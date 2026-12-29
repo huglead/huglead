@@ -17,7 +17,7 @@ export function OrganizationSettingsPage() {
   const canManage = canManageOrganization(organization.viewerRole);
 
   return (
-    <AppPage capped title="Organization settings">
+    <AppPage capped title="Settings">
       <div className="flex flex-col gap-3.5">
         {canManage ? null : (
           <Note tone="neutral">Only owners and admins can change these settings.</Note>

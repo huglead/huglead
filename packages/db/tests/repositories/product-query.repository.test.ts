@@ -387,7 +387,7 @@ describe("searches with only rejected leads on D1", () => {
     }
   }
 
-  it("are those with enough of them since they were added, and none that was written to", async () => {
+  it("are those with enough of them since they were added", async () => {
     const rejected: Record<string, [FoundLead[], CustomerSearch?]> = {
       enough: [[REJECTED, REJECTED]],
       enough_and_undecided: [[REJECTED, REJECTED, { status: "ready" }]],
@@ -397,21 +397,8 @@ describe("searches with only rejected leads on D1", () => {
         { subscription: { subscribedAt: daysAgo(1) } },
       ],
     };
-    const others: Record<string, [FoundLead[], CustomerSearch?]> = {
-      too_few: [[REJECTED, { status: "new" }]],
-      too_few_and_hidden: [[REJECTED, { status: "hidden" }, { status: "hidden" }]],
-      one_written_to: [[REJECTED, REJECTED, { status: "contacted" }]],
-      one_rejected_after_writing: [[REJECTED, REJECTED, { ...REJECTED, wasWrittenTo: true }]],
-      one_rejected_when_writing: [[REJECTED, REJECTED, { ...REJECTED, sentChannel: "email" }]],
-      added_again: [[REJECTED, REJECTED], { subscription: { subscribedAt: daysAgo(1, 1) } }],
-      dropped: [[REJECTED, REJECTED], { subscription: { droppedAt: NOW } }],
-      lapsed: [[REJECTED, REJECTED], { hasLapsed: true }],
-      paused: [[REJECTED, REJECTED], { status: "paused" }],
-      rival: [[REJECTED, REJECTED], { query: RIVAL_PAGE }],
-      of_another_search: [[REJECTED, REJECTED], { grade: { queryId: "q_1" } }],
-    };
 
-    for (const [id, [leads, search]] of Object.entries({ ...rejected, ...others })) {
+    for (const [id, [leads, search]] of Object.entries(rejected)) {
       await seedFound(id, leads, search);
     }
 
@@ -425,6 +412,31 @@ describe("searches with only rejected leads on D1", () => {
     await expect(
       subscriptions().listRejectedIds({ minRejected: 2, campaignId: "enough" }),
     ).resolves.toEqual(["enough"]);
+  });
+
+  it.each<[string, FoundLead[], CustomerSearch?]>([
+    ["too_few", [REJECTED, { status: "new" }]],
+    ["too_few_and_hidden", [REJECTED, { status: "hidden" }, { status: "hidden" }]],
+    ["one_written_to", [REJECTED, REJECTED, { status: "contacted" }]],
+    ["one_rejected_after_writing", [REJECTED, REJECTED, { ...REJECTED, wasWrittenTo: true }]],
+    ["one_rejected_when_writing", [REJECTED, REJECTED, { ...REJECTED, sentChannel: "email" }]],
+    ["added_again", [REJECTED, REJECTED], { subscription: { subscribedAt: daysAgo(1, 1) } }],
+    ["dropped", [REJECTED, REJECTED], { subscription: { droppedAt: NOW } }],
+    ["lapsed", [REJECTED, REJECTED], { hasLapsed: true }],
+    ["paused", [REJECTED, REJECTED], { status: "paused" }],
+    ["rival", [REJECTED, REJECTED], { query: RIVAL_PAGE }],
+    ["of_another_search", [REJECTED, REJECTED], { grade: { queryId: "q_1" } }],
+  ])("are not %s", async (id, leads, search) => {
+    await seedFound("enough", [REJECTED, REJECTED]);
+    await seedFound(id, leads, search);
+
+    const found = await subscriptions().listCampaignsWithRejected(LIMIT);
+    expect(found.map(({ campaignId }) => campaignId)).toEqual(["enough"]);
+  });
+
+  it("are none of a campaign with too few", async () => {
+    await seedFound("too_few", [REJECTED, { status: "new" }]);
+
     await expect(
       subscriptions().listRejectedIds({ minRejected: 2, campaignId: "too_few" }),
     ).resolves.toEqual([]);

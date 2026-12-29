@@ -16,6 +16,7 @@ import { campaignsEntry } from "./2026-12-28-campaigns.js";
 import { cheaperContactSearchEntry } from "./2026-12-28-cheaper-contact-search.js";
 import { freeBetaEntry } from "./2026-12-28-free-beta.js";
 import { livingAlpineSunriseEntry } from "./2026-12-28-living-alpine-sunrise.js";
+import { campaignMenuEntry } from "./2026-12-29-campaign-menu.js";
 
 export interface ChangelogItem {
   id: string;
@@ -60,6 +61,7 @@ export const changelogItems: ChangelogItem[] = [
   cheaperContactSearchEntry,
   campaignsEntry,
   livingAlpineSunriseEntry,
+  campaignMenuEntry,
 ].sort(compareChangelogItemsDesc);
 
 const [latestRelease = initialReleaseEntry] = changelogItems;

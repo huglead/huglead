@@ -266,7 +266,7 @@ test.describe("Setting up a new account (throwaway founder)", () => {
       await expect(websiteHeading(page)).toBeVisible();
     });
 
-    await test.step("before paying, Organization settings opens too, and every other page leads to the setup", async () => {
+    await test.step("before paying, Settings opens too, and every other page leads to the setup", async () => {
       await page.goto(routes.organizationSettings(organization.slug));
       await expect(organizationSettingsHeading(page)).toBeVisible();
 
@@ -1086,8 +1086,8 @@ test.describe("Setting up a new account (throwaway founder)", () => {
         (url) => url.pathname === routes.organizationConnect(unpaid.slug),
       );
       await expectInAppConnectPage(page);
-      await expect(sidebarLinks(page)).toHaveText(["Leads", "Connect", "Organization settings"]);
-      await sidebarLink(page, "Organization settings").click();
+      await expect(sidebarLinks(page)).toHaveText(["Leads", "Connect", "Settings"]);
+      await sidebarLink(page, "Settings").click();
       await expect(organizationSettingsHeading(page)).toBeVisible();
       await finishSetup(page).click();
       await expectSetupOf(page, unpaid.id, websiteField);

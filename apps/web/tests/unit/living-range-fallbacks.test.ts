@@ -457,9 +457,7 @@ describe("LivingRange stays live", () => {
 describe("LivingRange while it is live", () => {
   it("asks for no still when a tablet is turned, and falls back to the one of its new shape", async () => {
     device.turn(TABLET);
-    const scene = await goLive("goals");
-    scene.setStep("signals");
-    await device.show(60);
+    await goLive("signals");
     device.asked.length = 0;
     device.turn(TABLET_ON_ITS_SIDE);
     await device.show(60);

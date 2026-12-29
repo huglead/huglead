@@ -24,12 +24,23 @@ export const queryKeys = {
     ["organizations", organizationId, "leads", "waiting"] as const,
   messagePreview: (
     organizationId: string,
+    campaignId: string,
     subject: string | null,
     text: string,
     leadId: string | null,
-  ) => ["organizations", organizationId, "messages", "preview", subject, text, leadId] as const,
-  messageStyle: (organizationId: string) =>
-    ["organizations", organizationId, "messages", "style"] as const,
+  ) =>
+    [
+      "organizations",
+      organizationId,
+      "messages",
+      campaignId,
+      "preview",
+      subject,
+      text,
+      leadId,
+    ] as const,
+  messageStyle: (organizationId: string, campaignId: string) =>
+    ["organizations", organizationId, "messages", campaignId, "style"] as const,
   oauthClient: (clientId: string) => ["oauth-client", clientId] as const,
   organizationsRoot: () => ["organizations"] as const,
   organizationCampaigns: (organizationId: string) =>

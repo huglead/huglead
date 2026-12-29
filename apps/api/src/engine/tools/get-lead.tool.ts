@@ -1,8 +1,10 @@
 import { type LeadStatus, type MessageChannel, repositories } from "@huglead/db";
 import type { LeadDraftState } from "@huglead/shared/dtos";
 import * as z from "zod";
+import { campaignWithId, listCampaignsOfOrganization } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { dueDraftOf, isRecentlyRequested, requestDraft } from "../drafting/draft-request.js";
+import { ownTemplatesOf } from "../drafting/own-template.js";
 import { emailAtOf } from "../enrichment/email-company.js";
 import { siteOf } from "../lead-contact.js";
 import { shownCompaniesOf, shownPersonOf } from "../lead-facts.js";
@@ -28,7 +30,7 @@ const HIDDEN_LEAD =
   "Tell the founder that this person works at their own company or does not match who they look for, so Huglead writes no message. The lead comes back when what the founder looks for or excludes changes and it fits.";
 
 const WRITE_IT_YOURSELF =
-  "Write the message yourself: short, about what this person said, and with no link. Follow the product's template from get_templates when it is in use, and say in a public reply that names the product that it is the founder's own. Show it to the founder before sending.";
+  "Write the message yourself: short, about what this person said, and with no link. Follow the template of the lead's campaign from get_templates when it is in use, and say in a public reply that names the product that it is the founder's own. Show it to the founder before sending.";
 const UNWRITTEN: Record<LeadDraftState, string> = {
   drafting:
     "Huglead is writing the message now. Tell the founder who this is and why now, and call get_lead again in 15 seconds for the message.",
@@ -78,12 +80,12 @@ export const getLeadTool = defineTool({
       await requestDraft(opened, { isRetry: !isRecentlyRequested(opened) });
     }
 
-    const [lead, product, templates, campaigns] = await Promise.all([
+    const [lead, products, templates] = await Promise.all([
       repositories.lead.findByIdAndOrganizationId(leadId, organizationId),
-      repositories.product.findByOrganizationId(organizationId),
+      listCampaignsOfOrganization(organizationId),
       repositories.messageTemplate.listByOrganizationId(organizationId),
-      repositories.campaign.listByOrganizationId(organizationId),
     ]);
+    const product = campaignWithId(products, lead?.campaignId);
 
     if (lead === null || product === null) {
       throw new ToolError(
@@ -99,8 +101,12 @@ export const getLeadTool = defineTool({
       shownCompaniesOf([lead]),
     ]);
     const progress = draft === "drafting" ? DRAFT_IN_PROGRESS : { status: "found" };
-    const { person, ...summary } = describeLead(lead, grades, campaigns);
-    const inUseOf = await messagesInUseOf([lead], product);
+    const { person, ...summary } = describeLead(
+      lead,
+      grades,
+      products.map(({ rows }) => rows.campaign),
+    );
+    const inUseOf = await messagesInUseOf([lead], await ownTemplatesOf([product], templates));
     const { bestChannel, issue: templateIssue, messages: inUse } = inUseOf(lead);
     const messages = describeMessages(lead, inUse, templates);
     const { linkedin, reddit, x } = profilesOf(lead);

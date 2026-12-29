@@ -15,7 +15,7 @@ import { personKey } from "../../src/engine/person.js";
 import { replaceRejectedSearches } from "../../src/engine/replace-searches.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
-import { createProduct } from "../helpers/campaign-product.js";
+import { createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { poll } from "../helpers/engine-poll.js";
 import { acmePlan, deliverJobs } from "../helpers/engine-profile.js";
@@ -65,7 +65,7 @@ const PROFILE = {
       xHandle: null,
     })),
   ],
-} satisfies Partial<Prisma.ProductUncheckedCreateInput>;
+} satisfies Partial<ProductData>;
 
 const AskedSchema = CompletionRequestSchema.extend({
   response_format: z.object({ json_schema: z.object({ name: z.string() }) }),
@@ -109,7 +109,7 @@ function answerModel(): void {
   });
 }
 
-async function seedProduct(data: Partial<Prisma.ProductUncheckedCreateInput> = {}) {
+async function seedProduct(data: Partial<ProductData> = {}) {
   await prisma.organization.create({
     data: {
       id: ORGANIZATION_ID,

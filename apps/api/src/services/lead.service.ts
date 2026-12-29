@@ -35,8 +35,13 @@ import type {
 } from "@huglead/shared/dtos";
 import type { EditLeadContactBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
+import {
+  campaignWithId,
+  firstCampaignOf,
+  listCampaignsOfOrganization,
+} from "../engine/campaign-product.js";
 import { type DueDraft, dueDraftOf, requestDraft } from "../engine/drafting/draft-request.js";
-import { type OwnTemplate, ownTemplateOf } from "../engine/drafting/own-template.js";
+import { type OwnTemplate, ownTemplatesOf } from "../engine/drafting/own-template.js";
 import { companyLookupOf, requestCompanyBrand } from "../engine/enrichment/company-brand.js";
 import {
   type ContactChange,
@@ -283,22 +288,26 @@ function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
 
 export class LeadService {
   public async find(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    const [lead, product, campaigns] = await Promise.all([
+    const [lead, products] = await Promise.all([
       this.storedLead(organizationId, leadId),
-      repositories.product.findByOrganizationId(organizationId),
-      repositories.campaign.listByOrganizationId(organizationId),
+      listCampaignsOfOrganization(organizationId),
     ]);
-    const [grades, companies, template, draft] = await Promise.all([
+    const [grades, companies, templates, draft] = await Promise.all([
       repositories.signalGrade.listShownByLeads([lead]),
       shownCompaniesOf([lead]),
-      ownTemplateOf(product),
-      dueDraftOf(lead, product),
+      ownTemplatesOf(products),
+      dueDraftOf(lead, campaignWithId(products, lead.campaignId)),
     ]);
 
     const company = companies.get(lead.id);
     const contact = await contactOf(lead, company);
 
-    return toLeadDetails(lead, grades, company, { campaigns, contact, draft, template });
+    return toLeadDetails(lead, grades, company, {
+      campaigns: products.map(({ rows }) => rows.campaign),
+      contact,
+      draft,
+      template: templates.get(lead.campaignId) ?? null,
+    });
   }
 
   public async open(
@@ -432,13 +441,14 @@ export class LeadService {
     };
     const isNarrowed =
       match.search !== null || [campaignIds, scores, sources].some(({ length }) => length > 0);
-    const [product, campaigns, counts, narrowed, searching] = await Promise.all([
-      repositories.product.findByOrganizationId(organizationId),
-      repositories.campaign.listByOrganizationId(organizationId),
+    const [products, counts, narrowed, searching] = await Promise.all([
+      listCampaignsOfOrganization(organizationId),
       repositories.lead.countByStatus(organizationId),
       isNarrowed ? repositories.lead.countMatching(match) : null,
       areFirstSearchesRunning(organizationId),
     ]);
+    const product = firstCampaignOf(products)?.rows.product ?? null;
+    const campaigns = products.map(({ rows }) => rows.campaign);
     const matching = narrowed ?? counts;
     const shownStatuses = statuses.length === 0 ? foundLeadStatuses : statuses;
     const total = shownStatuses.reduce((sum, status) => sum + matching[status], 0);
@@ -451,10 +461,10 @@ export class LeadService {
       sort,
       statuses: shownStatuses,
     });
-    const [grades, companies, template, setupIssue] = await Promise.all([
+    const [grades, companies, templates, setupIssue] = await Promise.all([
       repositories.signalGrade.listShownByLeads(leads),
       shownCompaniesOf(leads),
-      ownTemplateOf(product),
+      ownTemplatesOf(products),
       product === null ? null : setupIssueOf(product),
     ]);
     const gradesOf = Map.groupBy(grades, ({ leadId }) => leadId);
@@ -471,7 +481,7 @@ export class LeadService {
           gradesOf.get(lead.id) ?? [],
           campaigns,
           companies.get(lead.id),
-          template,
+          templates.get(lead.campaignId),
         ),
       ),
       page: shownPage,

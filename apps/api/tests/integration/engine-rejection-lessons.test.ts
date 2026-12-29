@@ -19,7 +19,7 @@ import { storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
-import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct, type ProductData } from "../helpers/campaign-product.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
 import { acmePlan, answerModel, modelInput } from "../helpers/engine-profile.js";
@@ -57,10 +57,7 @@ const labelledSignals = labelledPosts.map(
 let product: Subscriber;
 let query: SignalQuery;
 
-async function changeProfile(
-  { id }: Subscriber,
-  data: Prisma.ProductUncheckedUpdateInput,
-): Promise<void> {
+async function changeProfile({ id }: Subscriber, data: Partial<ProductData>): Promise<void> {
   await changeProduct(id, data);
 }
 

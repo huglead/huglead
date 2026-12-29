@@ -1,4 +1,4 @@
-import { type Prisma, prisma, repositories } from "@huglead/db";
+import { prisma, repositories } from "@huglead/db";
 import { errors, httpStatus, productLimits, time } from "@huglead/shared/constants";
 import {
   type CompanyDetailsAnswerDto,
@@ -16,7 +16,7 @@ import * as z from "zod";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { countForToday } from "../../src/engine/preview/daily-counts.js";
 import * as claims from "../../src/lib/claims.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import {
   durableObjectCalls,
   respondWith,
@@ -101,7 +101,7 @@ const NO_DETAILS: CompanyDetailsDto = {
   xHandle: null,
 };
 
-type ProductColumns = Partial<Prisma.ProductUncheckedCreateInput>;
+type ProductColumns = Partial<ProductData>;
 
 interface Asker extends Pick<OrganizationRoster, "organizationId"> {
   ipAddress?: string;
@@ -227,7 +227,7 @@ async function seedProductOf(
   return id;
 }
 
-async function changeStored(data: Prisma.ProductUncheckedUpdateInput): Promise<void> {
+async function changeStored(data: Partial<ProductData>): Promise<void> {
   await changeProduct(productId, data);
 }
 
@@ -1019,7 +1019,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
     });
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput | null]>([
+  it.each<[string, Partial<ProductData> | null]>([
     ["is being worked out again", { status: "building" }],
     ["got another website", { url: "https://other.example" }],
     ["got another description", { description: "Draws logos" }],
@@ -1063,7 +1063,7 @@ describe("POST /api/organizations/{organizationId}/product/keyword-suggestions (
     },
   );
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
+  it.each<[string, Partial<ProductData>]>([
     ["offer", { offer: "" }],
     ["ideal customer", { icp: "" }],
     ["suggestions", { keywordSuggestions: [] }],

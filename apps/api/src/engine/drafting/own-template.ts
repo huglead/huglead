@@ -1,4 +1,10 @@
-import { MessageMode, type MessageTemplate, type Product, repositories } from "@huglead/db";
+import {
+  type CampaignProduct,
+  MessageMode,
+  type MessageTemplate,
+  type Product,
+  repositories,
+} from "@huglead/db";
 
 export interface OwnTemplate {
   product: Pick<Product, "name" | "url">;
@@ -20,7 +26,7 @@ export function savedTemplateSubject(
 }
 
 export function usesOwnTemplate(
-  { messageMode }: Pick<Product, "messageMode">,
+  { messageMode }: Pick<CampaignProduct, "messageMode">,
   templates: ReadonlyArray<Pick<MessageTemplate, "fixedText">>,
 ): boolean {
   return messageMode === MessageMode.template && savedTemplateText(templates) !== null;
@@ -31,18 +37,32 @@ export async function senderNameOf(organizationId: string): Promise<string | nul
   return owner?.user.name ?? null;
 }
 
-export async function ownTemplateOf(product: Product | null): Promise<OwnTemplate | null> {
-  if (product?.messageMode !== MessageMode.template) {
-    return null;
+export type OwnTemplates = ReadonlyMap<string, OwnTemplate>;
+
+export async function ownTemplatesOf(
+  campaigns: readonly CampaignProduct[],
+  known?: readonly MessageTemplate[],
+): Promise<OwnTemplates> {
+  const writing = campaigns.filter(({ messageMode }) => messageMode === MessageMode.template);
+  const organizationId = writing[0]?.organizationId;
+
+  if (organizationId === undefined) {
+    return new Map();
   }
 
   const [templates, senderName] = await Promise.all([
-    repositories.messageTemplate.listByProductId(product.id),
-    senderNameOf(product.organizationId),
+    known ?? repositories.messageTemplate.listByOrganizationId(organizationId),
+    senderNameOf(organizationId),
   ]);
-  const text = savedTemplateText(templates);
 
-  return text === null
-    ? null
-    : { product, senderName, subject: savedTemplateSubject(templates), text };
+  return new Map(
+    writing.flatMap((product) => {
+      const own = templates.filter(({ campaignId }) => campaignId === product.campaignId);
+      const text = savedTemplateText(own);
+
+      return text === null
+        ? []
+        : [[product.campaignId, { product, senderName, subject: savedTemplateSubject(own), text }]];
+    }),
+  );
 }

@@ -188,7 +188,7 @@ describe("update_product on D1 (integration)", () => {
     await expect(storedProduct()).resolves.toEqual({
       ...changed,
       rows: expect.anything(),
-      version: product.version + 2,
+      version: product.version + 1,
       updatedAt: expect.any(Date),
     });
     await expect(getProductTool.call(organization, {})).resolves.toEqual({
@@ -840,6 +840,20 @@ describe("update_tracking competitors on D1 (integration)", () => {
         { domain: "slow.example", watched: true },
       ],
     });
+  });
+
+  it("says that the product is gone when it was deleted while the lookup ran", async () => {
+    answerBrands({
+      "slow.example": async () => {
+        await prisma.organization.delete({ where: { id: product.organizationId } });
+        return { name: "Slow", socials: { linkedin: companyPage("Slow") } };
+      },
+    });
+
+    await expect(updateTracking({ add_competitors: ["slow.example"] })).rejects.toMatchObject({
+      code: "not_found",
+    });
+    await expect(prisma.productQuery.count()).resolves.toBe(0);
   });
 
   it("keeps a competitor removed that another call removed at the same moment", async () => {

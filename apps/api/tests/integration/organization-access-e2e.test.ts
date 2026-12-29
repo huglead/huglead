@@ -184,10 +184,8 @@ describe("PUT /api/e2e/organizations/:organizationId/leads (integration)", () =>
     const product = await prisma.product.create({
       data: {
         competitors: [],
-        exclusions: [],
         name: "Acme",
         organizationId,
-        painPoints: [],
         status: "building",
       },
     });

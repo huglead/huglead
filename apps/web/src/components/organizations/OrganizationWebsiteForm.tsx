@@ -38,7 +38,7 @@ export function OrganizationWebsiteForm({
     explain: refusalText,
     failedText: "Couldn't save the website.",
     organizationId,
-    page: { href: routes.organizationSettings(slug), name: "Organization settings" },
+    page: { href: routes.organizationSettings(slug), name: "Settings" },
     product,
     read: (stored) => stored.website ?? "",
     toChanges: (address) => ({ website: address || null }),

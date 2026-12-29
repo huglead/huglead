@@ -8,6 +8,8 @@ import {
   repositories,
 } from "@huglead/db";
 import type { RejectLeadBody } from "@huglead/shared/dtos";
+import { listCampaignsOfOrganization } from "./campaign-product.js";
+import { ownTemplatesOf } from "./drafting/own-template.js";
 import { enqueue } from "./enqueue.js";
 import { isUsed, type MessagesInUse, messagesInUseOf } from "./lead-messages.js";
 
@@ -52,8 +54,8 @@ function givenSent(lead: Lead, { channel, sentText }: Outcome) {
 }
 
 async function messagesOf(lead: Lead): Promise<MessagesInUse> {
-  const product = await repositories.product.findById(lead.productId);
-  const inUseOf = await messagesInUseOf([lead], product);
+  const templates = await ownTemplatesOf(await listCampaignsOfOrganization(lead.organizationId));
+  const inUseOf = await messagesInUseOf([lead], templates);
 
   return inUseOf(lead);
 }

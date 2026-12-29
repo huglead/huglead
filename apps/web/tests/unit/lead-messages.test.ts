@@ -5,8 +5,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
+import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
+import { ORGANIZATION } from "../support/settings-page";
+
+vi.mock("../../src/env/client", () => ({
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
+}));
 
 const change = vi.fn<ChangeLead["change"]>();
 const retry = vi.fn<OpenLead["retry"]>();
@@ -24,7 +33,14 @@ const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
 
 function open(lead: Partial<LeadDetailsDto>): HTMLElement {
   return mount(
-    createElement(LeadMessages, { changeLead, lead: leadDetailsFixture(lead), openLead }),
+    createElement(ActiveOrganizationProvider, {
+      children: createElement(LeadMessages, {
+        changeLead,
+        lead: leadDetailsFixture(lead),
+        openLead,
+      }),
+      organization: ORGANIZATION,
+    }),
   );
 }
 
@@ -78,6 +94,22 @@ describe("a message that isn't written yet", () => {
 
     expect(textContent).toContain("Huglead is still looking this person up.");
     expect(buttons()).toEqual([]);
+  });
+});
+
+describe("a template that doesn't fit the lead", () => {
+  it("is opened in the lead's own campaign", () => {
+    const campaign = { id: "8c2f4f0a-6f4e-4f0f-9f55-3d2d0f5c9b10", name: "Clinics" };
+    const { textContent } = open({
+      campaign,
+      status: "ready",
+      templateIssue: { missing: ["company"], tooLong: [] },
+    });
+
+    expect(textContent).toContain("Open the template");
+    expect(document.querySelector("a")?.getAttribute("href")).toBe(
+      `/acme/settings/messages?campaign=${campaign.id}`,
+    );
   });
 });
 

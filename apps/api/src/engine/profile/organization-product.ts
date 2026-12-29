@@ -132,9 +132,14 @@ export function profileOf(product: CampaignProduct) {
 }
 
 function sharedProfileOf(product: CampaignProduct) {
-  const { campaign_goal: _campaignGoal, ...company } = companyOf(product);
+  const {
+    campaign_goal: _campaignGoal,
+    pain_points: _painPoints,
+    tone: _tone,
+    ...company
+  } = companyOf(product);
   const { competitors, offer } = targetingOf(product);
-  return { ...company, voice: product.voice, offer, competitors };
+  return { ...company, offer, competitors };
 }
 
 export function wholeProfileOf(product: CampaignProduct) {
@@ -303,6 +308,11 @@ export function describeCampaign({ rows: { campaign } }: CampaignProduct) {
   return { campaign_id: id, name, status, ideal_customer: icp };
 }
 
+export function chosenCampaignOf({ campaigns, isOpen, product }: ProductChoice) {
+  const { id, name } = product.rows.campaign;
+  return isOpen || campaigns.length < 2 ? {} : { campaign: { campaign_id: id, name } };
+}
+
 async function companyAnswer(choice: ProductChoice): Promise<ToolResult> {
   const { campaigns, product } = choice;
   const { id: product_id, organizationId, rows, url: website } = product;
@@ -323,7 +333,7 @@ async function companyAnswer(choice: ProductChoice): Promise<ToolResult> {
       ...describeCampaign(campaign),
       leads_found: leadCounts.get(campaign.campaignId) ?? 0,
     })),
-    next_step: `Show the founder the profile, which all campaigns share, and the campaigns, each for one kind of customer. Ask what to correct, with update_product or update_tracking. Call get_product with a campaign_id to see one campaign with its targets and phrases. ${COMPETITORS_NOT_WATCHED} ${FOUND_ACCOUNTS} ${limitStep ?? pausedStepOf(choice) ?? LEADS_COME}`,
+    next_step: `Show the founder the profile, which all campaigns share, and the campaigns, each for one kind of customer. Ask what to correct, with update_product or update_tracking. Call get_product with a campaign_id to see one campaign with its targets, pain points, tone and phrases. ${COMPETITORS_NOT_WATCHED} ${FOUND_ACCOUNTS} ${limitStep ?? pausedStepOf(choice) ?? LEADS_COME}`,
   };
 }
 
@@ -341,8 +351,7 @@ export async function describeProduct(
     return companyAnswer(choice);
   }
 
-  const { id, name } = product.rows.campaign;
-  return { ...(await productAnswer(product, before)), campaign: { campaign_id: id, name } };
+  return { ...(await productAnswer(product, before)), ...chosenCampaignOf(choice) };
 }
 
 export function askWhichCampaign({ campaigns }: Pick<CampaignChoice, "campaigns">): ToolResult {
@@ -379,15 +388,6 @@ export async function findOrganizationProduct(
   }
 
   return product;
-}
-
-export async function productOf(
-  organizationId: string,
-  productId: string | undefined,
-): Promise<CampaignProduct | null> {
-  return productId === undefined
-    ? findFirstCampaignProduct(organizationId)
-    : findOrganizationProduct(organizationId, productId);
 }
 
 export async function chooseCampaign(

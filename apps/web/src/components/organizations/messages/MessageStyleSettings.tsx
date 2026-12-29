@@ -2,18 +2,24 @@
 
 import { useMessageStyle } from "../../../hooks/useMessageStyle";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
-import type { ProductSection } from "../product/ProductSettingsPage";
+import type { CampaignSection } from "../campaigns/CampaignSettingsPage";
 import { MessagesSkeleton } from "./MessagesSkeleton";
 import { MessageStyleForm } from "./MessageStyleForm";
 
-type MessageStyleSettingsProps = Omit<ProductSection, "product">;
+type MessageStyleSettingsProps = Omit<CampaignSection, "product">;
 
 export function MessageStyleSettings({
+  campaign,
   canManage,
   isLapsed,
   organizationId,
+  page,
 }: Readonly<MessageStyleSettingsProps>) {
-  const { data: style, isPending, refetch } = useMessageStyle(organizationId);
+  const {
+    data: style,
+    isPending,
+    refetch,
+  } = useMessageStyle({ campaignId: campaign.id, organizationId });
 
   if (isPending) {
     return <MessagesSkeleton />;
@@ -25,9 +31,11 @@ export function MessageStyleSettings({
 
   return (
     <MessageStyleForm
+      campaign={campaign}
       canManage={canManage}
       isLapsed={isLapsed}
       organizationId={organizationId}
+      page={page}
       style={style}
     />
   );

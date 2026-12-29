@@ -1,6 +1,5 @@
 "use client";
 
-import { routes } from "@huglead/shared/constants";
 import type { MessageMode, MessageStyleDto } from "@huglead/shared/dtos";
 import { useState } from "react";
 import { getErrorMessage } from "../lib/api-response";
@@ -16,8 +15,8 @@ import {
   type StyleDraft,
   type TemplateDraft,
 } from "../lib/message-style";
-import { useActiveOrganization } from "../providers/ActiveOrganizationProvider";
-import { useAutosave, type Autosave } from "./useAutosave";
+import { useAutosave, type Autosave, type UseAutosaveInput } from "./useAutosave";
+import type { CampaignMessages } from "./useMessageStyle";
 import { SAVE_FAILED_TEXTS } from "./useProductForm";
 import { useSaveMessageStyle } from "./useSaveMessageStyle";
 
@@ -35,19 +34,25 @@ export interface MessageStyleForm {
   template: TemplateDraft;
 }
 
-export function useMessageStyleForm(
-  organizationId: string,
-  style: MessageStyleDto,
-): MessageStyleForm {
-  const { slug } = useActiveOrganization();
-  const { mutateAsync: saveStyle } = useSaveMessageStyle(organizationId);
+interface UseMessageStyleFormOptions
+  extends CampaignMessages, Pick<UseAutosaveInput<StyleDraft>, "page"> {
+  style: MessageStyleDto;
+}
+
+export function useMessageStyleForm({
+  campaignId,
+  organizationId,
+  page,
+  style,
+}: Readonly<UseMessageStyleFormOptions>): MessageStyleForm {
+  const { mutateAsync: saveStyle } = useSaveMessageStyle({ campaignId, organizationId });
   const [aside, setAside] = useState<Partial<TemplateDraft>>({});
   const [isBlankOpen, setIsBlankOpen] = useState(false);
   const [lastChanged, setLastChanged] = useState<MessageStyleField>("mode");
   const autosave = useAutosave<StyleDraft>({
     failureText: (err) => getErrorMessage(err, "Couldn't save this.", SAVE_FAILED_TEXTS),
     merge: mergedStyle,
-    page: { href: routes.organizationMessages(slug), name: "Messages" },
+    page,
     rebase: rebasedStyle,
     save: async (typed, toStore) => {
       const answer = await saveStyle((known) => {
@@ -60,7 +65,7 @@ export function useMessageStyleForm(
       return storedStyle(answer);
     },
     savedValue: storedStyle(style),
-    scope: `message-style:${organizationId}`,
+    scope: `message-style:${campaignId}`,
     waitMs: autosaveWait.leaving,
   });
   const { area, before, change, error, retry, saved, status, value } = autosave;

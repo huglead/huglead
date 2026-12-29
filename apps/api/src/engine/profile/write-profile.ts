@@ -1,4 +1,4 @@
-import type { CampaignProduct, MessageChannel, Product } from "@huglead/db";
+import type { CampaignProduct, MessageChannel } from "@huglead/db";
 import { industries, productLimits } from "@huglead/shared/constants";
 import * as z from "zod";
 import { templatePlaceholders } from "../drafting/constants.js";
@@ -11,7 +11,7 @@ import { cleanProfileText } from "./profile-text.js";
 import { isNamedAfterHost } from "./website.js";
 
 type DescribedProduct = Pick<
-  Product,
+  CampaignProduct,
   | "description"
   | "id"
   | "industry"

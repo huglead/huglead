@@ -1,4 +1,5 @@
 import {
+  type CampaignProduct,
   type LeadWithContext,
   type MessageChannel,
   type MessageTemplate,
@@ -17,12 +18,12 @@ const { previewCandidates, previewCheckMs, previewsPerDay, previewTimeoutMs, tem
   draftingConstants;
 
 export async function changeTemplate(
-  productId: string,
+  campaignId: string,
   channel: MessageChannel,
   change: TemplateChange,
 ): Promise<MessageTemplate | null> {
   for (let attempt = 0; attempt < templateWriteTries; attempt += 1) {
-    const templates = await repositories.messageTemplate.listByProductId(productId);
+    const templates = await repositories.messageTemplate.listByCampaignId(campaignId);
     const current = templates.find((template) => template.channel === channel);
 
     if (current === undefined) {
@@ -40,9 +41,9 @@ export async function changeTemplate(
 
     if (
       await repositories.messageTemplate.updateIfVersion({
+        campaignId,
         channel,
         instructions,
-        productId,
         text,
         version,
       })
@@ -51,7 +52,7 @@ export async function changeTemplate(
     }
   }
 
-  throw new Error(`The ${channel} template of product ${productId} kept changing`);
+  throw new Error(`The ${channel} template of campaign ${campaignId} kept changing`);
 }
 
 async function waitForDraft(leadId: string): Promise<LeadWithContext | null> {
@@ -70,10 +71,11 @@ async function waitForDraft(leadId: string): Promise<LeadWithContext | null> {
 }
 
 export async function rewritePreview(
-  organizationId: string,
+  { campaignId, organizationId }: Pick<CampaignProduct, "campaignId" | "organizationId">,
   channel: MessageChannel,
 ): Promise<LeadWithContext | null> {
   const candidates = await repositories.lead.list({
+    campaignId,
     limit: previewCandidates,
     statuses: ["ready"],
     organizationId,

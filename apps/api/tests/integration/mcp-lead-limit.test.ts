@@ -1,4 +1,4 @@
-import { type CampaignProduct, type Prisma, prisma, repositories } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories } from "@huglead/db";
 import { limits, routes, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
@@ -9,7 +9,7 @@ import { env } from "../../src/env.js";
 import { callTool } from "../../src/mcp/call-tool.js";
 import type { McpCaller } from "../../src/mcp/setup/setup-call.js";
 import { setupTools } from "../../src/mcp/setup/setup-tools.js";
-import { addCampaign } from "../helpers/campaign-product.js";
+import { addCampaign, type ProductData, storedProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead, seedLeads } from "../helpers/engine-leads.js";
 import { resetEngine } from "../helpers/engine-source.js";
@@ -46,7 +46,7 @@ const REVIEWED = {
   onboardingStep: "review",
   targetTitles: ["Studio owner"],
   tone: "direct",
-} satisfies Partial<Prisma.ProductUncheckedCreateInput>;
+} satisfies Partial<ProductData>;
 
 const tools = new Map((await loadTools()).map((tool) => [tool.name, tool]));
 
@@ -63,18 +63,14 @@ async function ask(name: string, input: Answer = {}): Promise<Answer> {
   return AnswerSchema.parse(JSON.parse(ContentSchema.parse(content)[0].text));
 }
 
-async function seedOfAccount(
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<CampaignProduct> {
+async function seedOfAccount(data: Partial<ProductData> = {}): Promise<CampaignProduct> {
   const product = await seedOwned(founder, data);
   await setCreator(product.organizationId, founder.id);
 
   return product;
 }
 
-async function seedStarted(
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<CampaignProduct> {
+async function seedStarted(data: Partial<ProductData> = {}): Promise<CampaignProduct> {
   const product = await seedOfAccount(data);
   await repositories.organization.startBeta(product.organizationId, new Date());
 
@@ -189,9 +185,7 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
         /could not be done.*Everything else in this call was done\. The beta's 500 leads are used up/u,
       ),
     });
-    await expect(repositories.product.findById(product.id)).resolves.toMatchObject({
-      voice: "Calm",
-    });
+    await expect(storedProduct(product.id)).resolves.toMatchObject({ voice: "Calm" });
   });
 
   it.each(["building", "needs_description"] as const)(
@@ -242,7 +236,7 @@ describe("an assistant whose founder used up the beta's leads (integration)", ()
         ["get_product", { campaign_id }],
         ["list_leads", {}],
         ["list_leads", { campaign_id }],
-        ["update_product", { voice: "Calm" }],
+        ["update_product", { offer: "Collects money" }],
         ["update_product", { campaign_id, ideal_customer: "Vets" }],
         ["update_tracking", { campaign_id, add_phrases: ["vet billing"] }],
         ["create_campaign", { name: "Farms", ideal_customer: "Farmers" }],

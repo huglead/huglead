@@ -1,4 +1,4 @@
-import { type CampaignProduct, type Prisma, prisma, repositories } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import * as claims from "../../src/lib/claims.js";
 import { previewService } from "../../src/services/index.js";
 import type { PreviewStart } from "../../src/services/preview.service.js";
+import type { ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, respondWith, sentJobs } from "../helpers/cloudflare-workers.js";
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { memorySource, phraseQuery, resetEngine } from "../helpers/engine-source.js";
@@ -78,7 +79,7 @@ async function startAnalysis(
 
 async function seedDescribed(
   starter: Pick<Starter, "id">,
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
+  data: Partial<ProductData> = {},
 ): Promise<CampaignProduct> {
   return seedOwned(starter, {
     description: "Reminds late payers",
@@ -420,7 +421,7 @@ describe("PreviewService.startPreview, on D1 (integration)", () => {
     expect(outcomes.filter((status) => status === "started")).toHaveLength(2);
   });
 
-  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>]>([
+  it.each<[string, Partial<ProductData>]>([
     ["the analysis still runs", { status: "building", updatedAt: new Date() }],
     ["the profile is empty", { offer: "", status: "needs_description" }],
   ])("asks to wait while %s", async (_case, data) => {
@@ -577,7 +578,7 @@ describe("PreviewService.startPreview, on D1 (integration)", () => {
 describe("PreviewService.startAnalysis, on D1 (integration)", () => {
   async function seedAnalysed(
     starter: Starter,
-    data: Partial<Prisma.ProductUncheckedCreateInput> = {},
+    data: Partial<ProductData> = {},
   ): Promise<CampaignProduct> {
     return seedOwned(starter, { onboardingStep: "address", ...data });
   }
@@ -701,7 +702,7 @@ describe("PreviewService.startAnalysis, on D1 (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
-  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>]>([
+  it.each<[string, Partial<ProductData>]>([
     ["a build runs", { status: "building", updatedAt: new Date() }],
     ["a preview is open", { previewEndsAt: previewTimes.searching() }],
   ])("asks to wait while %s, without using up a place", async (_case, data) => {
@@ -814,7 +815,7 @@ describe("PreviewService.startCustomer, on D1 (integration)", () => {
     expect(outcomes.at(-1)).toEqual(LIMIT_REACHED);
   });
 
-  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>, object]>([
+  it.each<[string, Partial<ProductData>, object]>([
     ["is finished", { onboardingStep: null }, NOT_ALLOWED],
     ["has no description", { description: null }, NOT_ALLOWED],
     ["is being built", { status: "building", updatedAt: new Date() }, NOT_READY],

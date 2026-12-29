@@ -9,11 +9,12 @@ import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requireOrganizationActionOf } from "../middlewares/organization.middleware.js";
 import { messageStyleService } from "../services/index.js";
 import {
+  CampaignQuerySchema,
   invalidRequestResponse,
   organizationAdminOnlyResponse,
+  organizationCampaignNotFoundResponse,
   OrganizationIdParamsSchema,
   organizationProductBuildingResponse,
-  organizationProductMissingResponse,
   organizationRestrictedResponse,
 } from "./organization-route-common.js";
 
@@ -23,6 +24,7 @@ export const organizationMessageStyleSaveRoute = createRoute({
   middleware: [userLimiter(time.TEN_SECONDS, 10)],
   request: {
     params: OrganizationIdParamsSchema,
+    query: CampaignQuerySchema,
     body: {
       content: { "application/json": { schema: SaveMessageStyleBodySchema } },
       required: true,
@@ -36,7 +38,7 @@ export const organizationMessageStyleSaveRoute = createRoute({
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationRestrictedResponse,
     [httpStatus.FORBIDDEN]: organizationAdminOnlyResponse,
-    [httpStatus.NOT_FOUND]: organizationProductMissingResponse,
+    [httpStatus.NOT_FOUND]: organizationCampaignNotFoundResponse,
     [httpStatus.CONFLICT]: organizationProductBuildingResponse,
   },
 });
@@ -48,8 +50,8 @@ export const organizationMessageStyleSaveHandler: RouteHandler<
   const { organizationId } = c.req.valid("param");
   await requireOrganizationActionOf("changeMessages", organizationId, requireUser(c).id);
 
-  return c.json(
-    { success: true, data: await messageStyleService.save(organizationId, c.req.valid("json")) },
-    httpStatus.OK,
-  );
+  const { campaign } = c.req.valid("query");
+  const data = await messageStyleService.save(organizationId, c.req.valid("json"), campaign);
+
+  return c.json({ success: true as const, data }, httpStatus.OK);
 };

@@ -1,4 +1,4 @@
-import type { MessageMode, OwnAccounts, ProductCompetitor } from "@huglead/storage-values";
+import type { OwnAccounts, ProductCompetitor } from "@huglead/storage-values";
 import { OwnAccountsSchema, ProductCompetitorSchema, ProductStatus } from "@huglead/storage-values";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
@@ -11,23 +11,17 @@ import {
 import { payingSearchingOrganization } from "./live-subscriber.js";
 import { isNewVersion, nextUpdatedAt, type RowLock, type SeenRow } from "./row-lock.js";
 
-export const columnsOfCampaign = {
-  campaignGoal: true,
+export const unusedColumns = {
   exclusions: true,
-  icp: true,
-  keywords: true,
-  keywordSuggestions: true,
-  targetCompanySizes: true,
-  targetCompanyTypes: true,
-  targetIndustries: true,
-  targetLocations: true,
-  targetTitles: true,
-  trackedEvents: true,
+  messageMode: true,
+  painPoints: true,
+  tone: true,
+  voice: true,
 } as const satisfies Prisma.ProductOmit;
 
-type ProductRow = Prisma.ProductGetPayload<{ omit: typeof columnsOfCampaign }>;
+type ProductRow = Prisma.ProductGetPayload<{ omit: typeof unusedColumns }>;
 
-const stringListColumns = ["painPoints", "keyFeatures", "socialProof"] as const;
+const stringListColumns = ["keyFeatures", "socialProof"] as const;
 
 type StringListColumn = (typeof stringListColumns)[number];
 
@@ -45,14 +39,13 @@ export type ProductCreate = Pick<
 
 export type ProductUpdate = Omit<
   Prisma.ProductUncheckedUpdateManyInput,
-  keyof ProductJsonColumns | keyof typeof columnsOfCampaign | "version"
+  keyof ProductJsonColumns | keyof typeof unusedColumns | "version"
 > &
   Partial<ProductJsonColumns>;
 
 type ProductLock = RowLock & { campaignId?: never };
 
 const columnsOutsideVersion: ReadonlySet<string> = new Set<keyof ProductUpdate>([
-  "messageMode",
   "onboardingStep",
   "previewEndsAt",
   "status",
@@ -77,7 +70,6 @@ export function toProduct(row: ProductRow): Product {
   return {
     ...row,
     competitors: decodeCompetitors(row.competitors),
-    painPoints: decodeListColumn("painPoints", row.painPoints),
     keyFeatures: decodeListColumn("keyFeatures", row.keyFeatures),
     socialProof: decodeListColumn("socialProof", row.socialProof),
     ownAccounts: decodeOwnAccounts(row.ownAccounts),
@@ -140,22 +132,22 @@ interface OnboardingStepSave {
 
 export interface ProductDelegate {
   findFirst(args: {
-    omit: typeof columnsOfCampaign;
+    omit: typeof unusedColumns;
     where: Prisma.ProductWhereInput;
   }): Promise<ProductRow | null>;
   findMany(args: {
-    omit: typeof columnsOfCampaign;
+    omit: typeof unusedColumns;
     where: Prisma.ProductWhereInput;
     orderBy?: Prisma.ProductOrderByWithRelationInput;
     take?: number;
   }): Promise<ProductRow[]>;
   update(args: {
-    omit: typeof columnsOfCampaign;
+    omit: typeof unusedColumns;
     where: { id: string };
     data: Prisma.ProductUncheckedUpdateManyInput;
   }): Promise<ProductRow>;
   updateManyAndReturn(args: {
-    omit: typeof columnsOfCampaign;
+    omit: typeof unusedColumns;
     where: Prisma.ProductWhereInput;
     data: Prisma.ProductUncheckedUpdateManyInput;
   }): Promise<ProductRow[]>;
@@ -184,11 +176,11 @@ export class ProductRepository {
     const now = new Date();
     const inserted = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "product" (
-        "id", "organizationId", "url", "name", "description", "competitors", "painPoints",
-        "exclusions", "status", "onboardingStep", "createdAt", "updatedAt"
+        "id", "organizationId", "url", "name", "description", "competitors", "status",
+        "onboardingStep", "createdAt", "updatedAt"
       )
-      SELECT ${id}, ${organizationId}, ${url}, ${name}, ${description ?? null}, '[]', '[]', '[]',
-        ${status}, ${onboardingStep ?? null}, ${now}, ${now}
+      SELECT ${id}, ${organizationId}, ${url}, ${name}, ${description ?? null}, '[]', ${status},
+        ${onboardingStep ?? null}, ${now}, ${now}
       WHERE NOT EXISTS (SELECT 1 FROM "product" WHERE "organizationId" = ${organizationId})
       ON CONFLICT DO NOTHING
     `);
@@ -200,7 +192,7 @@ export class ProductRepository {
     id: string,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const row = await tx.product.findFirst({ omit: columnsOfCampaign, where: { id } });
+    const row = await tx.product.findFirst({ omit: unusedColumns, where: { id } });
     return row === null ? null : toProduct(row);
   }
 
@@ -208,7 +200,7 @@ export class ProductRepository {
     organizationId: string,
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product | null> {
-    const row = await tx.product.findFirst({ omit: columnsOfCampaign, where: { organizationId } });
+    const row = await tx.product.findFirst({ omit: unusedColumns, where: { organizationId } });
     return row === null ? null : toProduct(row);
   }
 
@@ -217,7 +209,7 @@ export class ProductRepository {
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product[]> {
     const rows = await collectChunked(organizationIds, async (chunk) =>
-      tx.product.findMany({ omit: columnsOfCampaign, where: { organizationId: { in: chunk } } }),
+      tx.product.findMany({ omit: unusedColumns, where: { organizationId: { in: chunk } } }),
     );
     return rows.map(toProduct);
   }
@@ -227,7 +219,7 @@ export class ProductRepository {
     tx: ProductRepositoryParams = this.prisma,
   ): Promise<Product[]> {
     const rows = await tx.product.findMany({
-      omit: columnsOfCampaign,
+      omit: unusedColumns,
       where: {
         organization: payingSearchingOrganization,
         OR: [
@@ -254,7 +246,7 @@ export class ProductRepository {
   ): Promise<Product> {
     return toProduct(
       await tx.product.update({
-        omit: columnsOfCampaign,
+        omit: unusedColumns,
         where: { id },
         data: toUpdateData(data),
       }),
@@ -276,16 +268,6 @@ export class ProductRepository {
     `);
 
     return saved > 0;
-  }
-
-  public async saveMessageMode(
-    id: string,
-    messageMode: MessageMode,
-    tx: ProductRepositoryParams = this.prisma,
-  ): Promise<void> {
-    await tx.$executeRaw(Prisma.sql`
-      UPDATE "product" SET "messageMode" = ${messageMode} WHERE "id" = ${id}
-    `);
   }
 
   public async updateIfUnchanged(
@@ -314,7 +296,7 @@ export class ProductRepository {
     conditions: ProductConditions = {},
   ): Promise<Product | null> {
     const [row] = await tx.product.updateManyAndReturn({
-      omit: columnsOfCampaign,
+      omit: unusedColumns,
       where: isAsSeen(lock, conditions),
       data: toUpdateData(data),
     });

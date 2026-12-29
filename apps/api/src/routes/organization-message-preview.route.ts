@@ -9,6 +9,7 @@ import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requirePaidOrganizationActionOf } from "../middlewares/organization.middleware.js";
 import { messageStyleService } from "../services/index.js";
 import {
+  CampaignQuerySchema,
   invalidRequestResponse,
   organizationAdminOnlyResponse,
   OrganizationIdParamsSchema,
@@ -21,6 +22,7 @@ export const organizationMessagePreviewRoute = createRoute({
   middleware: [userLimiter(time.TEN_SECONDS, 50)],
   request: {
     params: OrganizationIdParamsSchema,
+    query: CampaignQuerySchema,
     body: {
       content: { "application/json": { schema: PreviewMessageTemplateBodySchema } },
       required: true,
@@ -30,7 +32,7 @@ export const organizationMessagePreviewRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: MessagePreviewResponseSchema } },
       description:
-        "What this text gives the unsent leads, and the messages of one of them. Saves nothing",
+        "What this text gives the campaign's unsent leads, and the messages of one of them. Saves nothing",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
@@ -38,7 +40,7 @@ export const organizationMessagePreviewRoute = createRoute({
     [httpStatus.NOT_FOUND]: {
       content: { "application/json": { schema: ErrorResponseSchema } },
       description:
-        "Lead or organization not found, caller is not a member, or the organization has no product",
+        "Lead, campaign or organization not found, caller is not a member, or the organization has no product",
     },
   },
 });
@@ -50,8 +52,8 @@ export const organizationMessagePreviewHandler: RouteHandler<
   const { organizationId } = c.req.valid("param");
   await requirePaidOrganizationActionOf("changeMessages", organizationId, requireUser(c).id);
 
-  return c.json(
-    { success: true, data: await messageStyleService.preview(organizationId, c.req.valid("json")) },
-    httpStatus.OK,
-  );
+  const { campaign } = c.req.valid("query");
+  const data = await messageStyleService.preview(organizationId, c.req.valid("json"), campaign);
+
+  return c.json({ success: true as const, data }, httpStatus.OK);
 };

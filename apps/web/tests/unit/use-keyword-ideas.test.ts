@@ -3,7 +3,7 @@ import type { ProductDto } from "@huglead/shared/dtos";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useKeywordIdeas, type KeywordIdeas } from "../../src/hooks/useKeywordIdeas";
-import { mount, unmountAll } from "../support/dom";
+import { afterTimers, mount, unmountAll, until } from "../support/dom";
 import { createProductApi, ORGANIZATION_ID, useStoredProduct } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
 
@@ -32,22 +32,19 @@ function openIdeas() {
 
   return {
     ...api,
-    answer: (value: unknown) => {
+    answer: async (value: unknown) => {
       answerAsk(value);
-      return settle();
+      await until(() => expect(ideas.isAsking).toBe(false));
+    },
+    ask: async () => {
+      const asked = api.names().length;
+      act(() => ideas.ask());
+      await until(() => {
+        expect(api.names()).toHaveLength(asked + 1);
+        expect(ideas.isAsking).toBe(true);
+      });
     },
   };
-}
-
-function settle(): Promise<void> {
-  return act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  });
-}
-
-async function ask(): Promise<void> {
-  act(() => ideas.ask());
-  await settle();
 }
 
 afterEach(unmountAll);
@@ -57,8 +54,9 @@ describe("useKeywordIdeas", () => {
     const api = openIdeas();
     expect(ideas).toMatchObject({ isAsking: false, outcome: null });
 
-    await ask();
-    await ask();
+    await api.ask();
+    act(() => ideas.ask());
+    await afterTimers();
 
     expect(api.names()).toEqual([ASK]);
     expect(ideas).toMatchObject({ isAsking: true, outcome: null });
@@ -66,7 +64,7 @@ describe("useKeywordIdeas", () => {
 
   it("takes over the new suggestions and leaves the rest of the product alone", async () => {
     const api = openIdeas();
-    await ask();
+    await api.ask();
     await api.store({ ...PRODUCT, keywords: ["cafe logo", "saved meanwhile"] });
     await api.answer({
       added: 1,
@@ -85,7 +83,7 @@ describe("useKeywordIdeas", () => {
   it("keeps a newer, longer list when an older answer arrives after it", async () => {
     const api = openIdeas();
     const newer = { ...PRODUCT, keywordSuggestions: ["shop sign", "menu design", "window art"] };
-    await ask();
+    await api.ask();
     await api.store(newer);
     await api.answer({
       added: 1,
@@ -103,7 +101,7 @@ describe("useKeywordIdeas", () => {
     [undefined, "failed"],
   ])("says so when nothing came of it: %j", async (answer, outcome) => {
     const api = openIdeas();
-    await ask();
+    await api.ask();
     await api.answer(answer);
 
     expect(ideas).toMatchObject({ isAsking: false, outcome });
@@ -112,9 +110,9 @@ describe("useKeywordIdeas", () => {
 
   it("can be asked again after a failure", async () => {
     const api = openIdeas();
-    await ask();
+    await api.ask();
     await api.answer(undefined);
-    await ask();
+    await api.ask();
 
     expect(ideas).toMatchObject({ isAsking: true, outcome: null });
     expect(api.names()).toEqual([ASK, ASK]);

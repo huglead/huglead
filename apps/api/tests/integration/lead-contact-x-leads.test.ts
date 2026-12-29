@@ -1377,6 +1377,15 @@ describe("the limits of a click and of a month (integration)", () => {
     web: fc.constantFrom("answers", "fails", "refuses"),
   });
 
+  const STOPPED_AFTER_ACCOUNT = {
+    account: "answers",
+    brokenSave: 2,
+    email: "answers",
+    isRedelivered: false,
+    leftMicros: 40_000,
+    web: "answers",
+  };
+
   it("never reserves more than $0.013 for a click or $3 for an organization in 30 days", async () => {
     const reserve = repositories.providerUsage.reserveOrganizationCost.bind(
       repositories.providerUsage,
@@ -1431,7 +1440,7 @@ describe("the limits of a click and of a month (integration)", () => {
           expect(monthMicros).toBeLessThanOrEqual(3_000_000);
         }
       }),
-      { numRuns: 15 },
+      { examples: [[STOPPED_AFTER_ACCOUNT]], numRuns: 16 },
     );
   }, 120_000);
 });

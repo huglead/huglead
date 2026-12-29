@@ -1,4 +1,4 @@
-import { errors, httpStatus, productLimits } from "@huglead/shared/constants";
+import { errors, httpStatus, productLimits, toneVoices } from "@huglead/shared/constants";
 import {
   CampaignListResponseSchema,
   CampaignResponseSchema,
@@ -118,6 +118,9 @@ function requestsFor(campaignId: string): CampaignRequest[] {
     { method: "POST", path: `/product/targeting-draft${query}` },
     { method: "POST", path: `/product/keyword-suggestions${query}` },
     { method: "GET", path: `/product/keywords-without-room${query}` },
+    { method: "GET", path: `/messages${query}` },
+    { body: { mode: "ai" }, method: "PUT", path: `/messages${query}` },
+    { body: { leadId: null, text: "Hi" }, method: "POST", path: `/messages/preview${query}` },
   ];
 }
 
@@ -279,7 +282,9 @@ describe("who may read and change the campaigns of an organization (integration)
 
   it("lets a member ask the AI for no campaign", async () => {
     const model = answerModel({});
-    const asking = requestsFor(organization.secondId).filter(({ method }) => method === "POST");
+    const asking = requestsFor(organization.secondId).filter(
+      ({ method, path }) => method === "POST" && path.startsWith("/product"),
+    );
     expect(asking).toHaveLength(2);
 
     for (const request of asking) {
@@ -360,7 +365,10 @@ describe("who may read and change the campaigns of an organization (integration)
 
 describe("GET /api/organizations/{organizationId}/campaigns (integration)", () => {
   it("answers exactly the public fields, oldest first, with how many may be active", async () => {
-    await changeProduct(organization.firstId, { campaignGoal: "a goal from the past" });
+    await changeProduct(organization.firstId, {
+      campaignGoal: "a goal from the past",
+      tone: "a tone from the past",
+    });
     const [first, second] = [organization.firstId, organization.secondId].map(async (id) => {
       const { createdAt } = await storedCampaign(id);
       return createdAt.toISOString();
@@ -385,6 +393,8 @@ describe("GET /api/organizations/{organizationId}/campaigns (integration)", () =
           keywordSuggestions: [],
           trackedEvents: ["funding"],
           campaignGoal: null,
+          tone: null,
+          painPoints: [],
           leadCount: 0,
           version: 0,
           createdAt: await first,
@@ -405,6 +415,8 @@ describe("GET /api/organizations/{organizationId}/campaigns (integration)", () =
           keywordSuggestions: [],
           trackedEvents: ["funding"],
           campaignGoal: null,
+          tone: null,
+          painPoints: [],
           leadCount: 0,
           version: 0,
           createdAt: await second,
@@ -465,6 +477,8 @@ describe("PATCH /api/organizations/{organizationId}/campaigns/{campaignId} (inte
       keywords: ["no show patients"],
       trackedEvents: ["job_change"],
       campaignGoal: "conversations",
+      tone: "direct",
+      painPoints: ["patients don't show up"],
     };
     const before = await storedProduct(organization.firstId);
 
@@ -476,19 +490,19 @@ describe("PATCH /api/organizations/{organizationId}/campaigns/{campaignId} (inte
     await expect(storedProduct(organization.firstId)).resolves.toEqual(before);
     await expect(storedCampaign(organization.secondId)).resolves.toMatchObject({
       status: "active",
+      voice: toneVoices.direct,
     });
   });
 
   it("changes the first campaign, which the product route shows too", async () => {
-    const res = await sendChange(
-      { idealCustomer: "Agencies" },
-      { campaignId: organization.firstId },
-    );
+    const change = { idealCustomer: "Agencies", painPoints: ["clients pay late"], tone: "direct" };
 
-    await expect(campaignOf(res)).resolves.toMatchObject({ idealCustomer: "Agencies" });
+    const res = await sendChange(change, { campaignId: organization.firstId });
+
+    await expect(campaignOf(res)).resolves.toMatchObject(change);
     const product = await send({ method: "GET", path: "/product" });
     expect(ProductResponseSchema.parse(await product.json()).data).toMatchObject({
-      idealCustomer: "Agencies",
+      ...change,
       name: "Acme",
     });
     await expect(storedCampaign(organization.secondId)).resolves.toMatchObject({
@@ -505,7 +519,7 @@ describe("PATCH /api/organizations/{organizationId}/campaigns/{campaignId} (inte
     ["an empty name", { name: " " }],
     ["an invisible name", { name: INVISIBLE }],
     ["a name of 61 characters", { name: "a".repeat(61) }],
-    ["only fields of the company", { description: "Something else", tone: "direct" }],
+    ["only fields of the company", { description: "Something else", offer: "Something else" }],
     ["nothing", {}],
   ])("refuses %s, and stores nothing", async (_case, body) => {
     const before = await allStored();

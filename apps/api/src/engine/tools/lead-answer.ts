@@ -90,11 +90,11 @@ export function describeSignal(signal: Signal, grade: LeadGrade | undefined, max
 }
 
 export function describeMessages(
-  { productId, status }: Pick<LeadWithContext, "productId" | "status">,
+  { campaignId, status }: Pick<LeadWithContext, "campaignId" | "status">,
   messages: readonly ChannelMessage[],
   templates: readonly MessageTemplate[],
 ) {
-  const ownTemplates = templates.filter((template) => template.productId === productId);
+  const ownTemplates = templates.filter((template) => template.campaignId === campaignId);
 
   return messages.map(({ channel, sendTo, subject, templateVersion, text }) => ({
     channel,

@@ -5,20 +5,20 @@ import { countChunked } from "../d1-columns.js";
 
 export type MessageTemplateCreate = Pick<
   MessageTemplate,
-  "channel" | "instructions" | "productId" | "organizationId" | "text"
->;
+  "channel" | "instructions" | "organizationId" | "productId" | "text"
+> & { campaignId: string };
 
 type FixedTemplateUpdate = Partial<Pick<MessageTemplate, "fixedSubject"> & { fixedText: string }>;
 
 interface UpdateIfVersionInput {
+  campaignId: string;
   channel: MessageChannel;
   instructions: string;
-  productId: string;
   text: string;
   version: number;
 }
 
-const INSERTED_COLUMNS = 8;
+const INSERTED_COLUMNS = 9;
 
 export interface MessageTemplateDelegate {
   deleteMany(args: { where: Prisma.MessageTemplateWhereInput }): Promise<{ count: number }>;
@@ -50,16 +50,16 @@ export class MessageTemplateRepository {
       templates,
       async (chunk) => {
         const rows = chunk.map(
-          ({ channel, instructions, productId, organizationId, text }) => Prisma.sql`(
-            ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${channel}, ${text}, ${instructions},
-            ${now}, ${now}
+          ({ campaignId, channel, instructions, organizationId, productId, text }) => Prisma.sql`(
+            ${crypto.randomUUID()}, ${organizationId}, ${productId}, ${campaignId}, ${channel},
+            ${text}, ${instructions}, ${now}, ${now}
           )`,
         );
 
         return tx.$executeRaw(Prisma.sql`
           INSERT INTO "message_template" (
-            "id", "organizationId", "productId", "channel", "text", "instructions", "createdAt",
-            "updatedAt"
+            "id", "organizationId", "productId", "campaignId", "channel", "text", "instructions",
+            "createdAt", "updatedAt"
           )
           VALUES ${Prisma.join(rows)}
           ON CONFLICT DO NOTHING
@@ -70,17 +70,17 @@ export class MessageTemplateRepository {
   }
 
   public async deleteWithoutFixedText(
-    productId: string,
+    campaignId: string,
     tx: MessageTemplateRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.messageTemplate.deleteMany({ where: { productId, fixedText: null } });
+    await tx.messageTemplate.deleteMany({ where: { campaignId, fixedText: null } });
   }
 
-  public async listByProductId(
-    productId: string,
+  public async listByCampaignId(
+    campaignId: string,
     tx: MessageTemplateRepositoryParams = this.prisma,
   ): Promise<MessageTemplate[]> {
-    return tx.messageTemplate.findMany({ where: { productId }, orderBy: { channel: "asc" } });
+    return tx.messageTemplate.findMany({ where: { campaignId }, orderBy: { channel: "asc" } });
   }
 
   public async listByOrganizationId(
@@ -91,12 +91,12 @@ export class MessageTemplateRepository {
   }
 
   public async saveFixedText(
-    productId: string,
+    campaignId: string,
     { fixedSubject, fixedText }: FixedTemplateUpdate,
     tx: MessageTemplateRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.messageTemplate.updateMany({
-      where: { productId },
+      where: { campaignId },
       data: { fixedSubject, fixedText },
     });
 
@@ -104,11 +104,11 @@ export class MessageTemplateRepository {
   }
 
   public async updateIfVersion(
-    { channel, instructions, productId, text, version }: UpdateIfVersionInput,
+    { campaignId, channel, instructions, text, version }: UpdateIfVersionInput,
     tx: MessageTemplateRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.messageTemplate.updateMany({
-      where: { productId, channel, version },
+      where: { campaignId, channel, version },
       data: { instructions, text, version: { increment: 1 } },
     });
 

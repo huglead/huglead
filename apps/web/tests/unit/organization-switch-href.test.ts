@@ -27,6 +27,15 @@ describe("organizationSwitchHref", () => {
     );
   });
 
+  it.each(["goals", "messages", "targeting", "signals", "keywords"])(
+    "opens the picked organization's campaigns from a campaign's %s",
+    (section) => {
+      expect(organizationSwitchHref(`/acme/settings/${section}`, "acme", "other")).toBe(
+        "/other/settings/campaigns",
+      );
+    },
+  );
+
   it("opens the picked organization's home from a path outside the active organization", () => {
     fc.assert(
       fc.property(

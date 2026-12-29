@@ -6,16 +6,16 @@ import type { SaveMessageStyleBody } from "@huglead/shared/validators";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
-import { messageStyleQuery } from "./useMessageStyle";
+import { messageStyleQuery, type CampaignMessages } from "./useMessageStyle";
 
 const FAILED_TEXT = "Couldn't save your changes. Please try again.";
 
 type ChangesFrom = (known: MessageStyleDto) => SaveMessageStyleBody | null;
 
-export function useSaveMessageStyle(organizationId: string) {
+export function useSaveMessageStyle({ campaignId, organizationId }: CampaignMessages) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
-  const query = messageStyleQuery(apiClient, organizationId, FAILED_TEXT);
+  const query = messageStyleQuery(apiClient, { campaignId, organizationId }, FAILED_TEXT);
   const { queryKey } = query;
 
   return useMutation<MessageStyleDto, Error, ChangesFrom>({
@@ -37,6 +37,7 @@ export function useSaveMessageStyle(organizationId: string) {
           apiClient.api.organizations[":organizationId"].messages.$put({
             json: changes,
             param: { organizationId },
+            query: { campaign: campaignId },
           }),
         FAILED_TEXT,
       );
@@ -53,6 +54,6 @@ export function useSaveMessageStyle(organizationId: string) {
       queryClient.removeQueries({ queryKey: queryKeys.leadDetails(organizationId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.leadLists(organizationId) });
     },
-    scope: { id: `message-style:${organizationId}` },
+    scope: { id: `message-style:${campaignId}` },
   });
 }

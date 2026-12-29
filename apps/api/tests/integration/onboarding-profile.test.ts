@@ -1,4 +1,3 @@
-import type { Prisma } from "@huglead/db";
 import { errors, httpStatus, time, toneVoices } from "@huglead/shared/constants";
 import {
   type ErrorResponse,
@@ -14,7 +13,7 @@ import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findFirstCampaignProduct } from "../../src/engine/campaign-product.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
-import { createProduct } from "../helpers/campaign-product.js";
+import { createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -110,7 +109,7 @@ const TYPED_PROFILE = {
   socialProof: [],
 };
 
-type ProductColumns = Partial<Prisma.ProductUncheckedCreateInput>;
+type ProductColumns = Partial<ProductData>;
 type OrganizationOwner = Pick<OrganizationRoster, "organizationId" | "owner">;
 
 let organization: OrganizationRoster;
@@ -444,7 +443,7 @@ describe("POST /api/organizations/{organizationId}/product/analysis (integration
     await deliverBuildJobs();
 
     const product = await stored();
-    const templates = await repositories.messageTemplate.listByProductId(product?.id ?? "");
+    const templates = await repositories.messageTemplate.listByCampaignId(product?.id ?? "");
     expect(templates).toHaveLength(3);
     expect(templates[0]).toMatchObject({ text: "{signal} is why we built Other. Try it?" });
   });

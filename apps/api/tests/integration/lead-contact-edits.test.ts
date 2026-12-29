@@ -153,7 +153,7 @@ async function namesFor(search: string): Promise<string[]> {
 async function writeWithOwnTemplate(text: string): Promise<void> {
   await seedTemplates(product);
   await prisma.messageTemplate.updateMany({ data: { fixedText: text } });
-  await prisma.product.update({ data: { messageMode: "template" }, where: { id: product.id } });
+  await prisma.campaign.update({ data: { messageMode: "template" }, where: { id: product.id } });
 }
 
 function sendToOf({ messages }: LeadDetailsDto): Record<string, string | null> {

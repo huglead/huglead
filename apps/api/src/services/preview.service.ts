@@ -79,7 +79,7 @@ type PlaceName = keyof typeof previewConstants.places;
 
 type StartedJob = "analysis" | "customer" | "preview";
 
-function unwrittenProfile({ ownAccounts, tone, voice }: Product): CampaignProductUpdate {
+function unwrittenProfile({ ownAccounts, tone, voice }: CampaignProduct): CampaignProductUpdate {
   return {
     offer: "",
     icp: "",

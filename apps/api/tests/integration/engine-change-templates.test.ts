@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { durableObjectCalls, failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
@@ -75,16 +76,16 @@ async function seedReadyLead(product: Subscriber, topScore: number, seed: LeadSe
   return seedLead(product, { ...seed, lead: { ...READY, topScore, ...seed.lead } });
 }
 
-async function replyTemplateOf({ id }: Subscriber) {
-  const templates = await repositories.messageTemplate.listByProductId(id);
+async function replyTemplateOf({ campaignId }: Subscriber) {
+  const templates = await repositories.messageTemplate.listByCampaignId(campaignId);
   return templates.find(({ channel }) => channel === "reply");
 }
 
-async function changeReplyTemplate({ id: productId }: Subscriber, version: number): Promise<void> {
+async function changeReplyTemplate({ campaignId }: Subscriber, version: number): Promise<void> {
   await repositories.messageTemplate.updateIfVersion({
+    campaignId,
     channel: "reply",
     instructions: "Changed meanwhile.",
-    productId,
     text: TEMPLATES.reply.text,
     version,
   });
@@ -240,6 +241,59 @@ describe("update_template on D1 (integration)", () => {
     for (const lead of others) {
       await expect(storedLead(lead.id)).resolves.toEqual(lead);
     }
+  });
+
+  it("changes one campaign's template, previews it on one of its leads, and leaves the other campaign alone", async () => {
+    const first = await seedProduct();
+    const second = await addCampaign(first);
+    const ofFirst = await seedReadyLead(first, 95);
+    const [best, next] = [await seedReadyLead(second, 80), await seedReadyLead(second, 70)];
+    serveWriter(writesReply(NEW_REPLY));
+
+    await expect(
+      updateTemplate(first, { campaign_id: second.campaignId, text: NEW_TEXT }),
+    ).resolves.toMatchObject({
+      status: "updated",
+      product_id: first.id,
+      campaign: { campaign_id: second.campaignId, name: second.rows.campaign.name },
+      template: { text: NEW_TEXT, version: 2 },
+      preview: { lead_id: best.id, text: NEW_REPLY },
+      next_step: expect.stringContaining("Only the leads of this campaign"),
+    });
+
+    await expect(replyTemplateOf(first)).resolves.toMatchObject({ ...TEMPLATES.reply, version: 1 });
+    await requestDraft(ofFirst);
+    expect(sentJobs).toEqual([]);
+    await expect(storedLead(ofFirst.id)).resolves.toEqual(ofFirst);
+    await requestDraft(next);
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: next.id }]);
+  });
+
+  it("changes a template next to a campaign that writes with the founder's own", async () => {
+    const first = await seedProduct();
+    const second = await addCampaign(first);
+    const own = "Do clients pay you late?";
+    await repositories.messageTemplate.saveFixedText(first.campaignId, { fixedText: own });
+    await repositories.campaign.saveMessageMode(first.campaignId, "template");
+
+    await expect(
+      updateTemplate(first, { campaign_id: first.campaignId, text: NEW_TEXT }),
+    ).resolves.toMatchObject({
+      status: "own_template_in_use",
+      campaign: { campaign_id: first.campaignId },
+    });
+    await expect(
+      updateTemplate(first, { campaign_id: second.campaignId, text: NEW_TEXT }),
+    ).resolves.toMatchObject({ status: "updated", template: { version: 2 } });
+    await expect(getTemplates(first, { campaign_id: second.campaignId })).resolves.toMatchObject({
+      products: [
+        {
+          campaign: { campaign_id: second.campaignId },
+          own_template: null,
+          templates: [{ channel: "reply", text: NEW_TEXT }, { version: 1 }, { version: 1 }],
+        },
+      ],
+    });
   });
 
   it("keeps both messages when two templates change at the same time", async () => {
@@ -526,7 +580,7 @@ describe("update_template on D1 (integration)", () => {
       });
     }
 
-    const templates = await repositories.messageTemplate.listByProductId(product.id);
+    const templates = await repositories.messageTemplate.listByCampaignId(product.campaignId);
     expect(templates.map(({ version }) => version)).toEqual([1, 1, 1]);
     expect(sentJobs).toEqual([]);
   });

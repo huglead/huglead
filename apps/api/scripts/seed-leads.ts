@@ -455,8 +455,6 @@ async function productOf(slug: string): Promise<Pick<Product, "id" | "organizati
       offer: "Finds people who already ask for what you sell",
       status: "ready",
       competitors: [],
-      painPoints: [],
-      exclusions: [],
     },
   });
   await prisma.campaign.update({

@@ -2,6 +2,7 @@ model MessageTemplate {
   id             String         @id @default(uuid())
   organizationId String
   productId      String
+  campaignId     String?
   channel        MessageChannel
   text           String
   fixedSubject   String?
@@ -12,9 +13,10 @@ model MessageTemplate {
   updatedAt      DateTime       @updatedAt
 
   product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  campaign     Campaign?    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@unique([productId, channel])
+  @@unique([campaignId, channel])
   @@index([organizationId])
   @@map("message_template")
 }

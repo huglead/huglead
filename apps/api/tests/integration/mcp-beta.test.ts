@@ -1,10 +1,4 @@
-import {
-  type OrganizationRole,
-  prisma,
-  type Prisma,
-  type Product,
-  repositories,
-} from "@huglead/db";
+import { type OrganizationRole, prisma, type Product, repositories } from "@huglead/db";
 import { limits, routes } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { LookupAddress } from "node:dns";
@@ -18,6 +12,7 @@ import { callTool } from "../../src/mcp/call-tool.js";
 import type { McpCaller } from "../../src/mcp/setup/setup-call.js";
 import { setupTools } from "../../src/mcp/setup/setup-tools.js";
 import { organizationService, previewService, productService } from "../../src/services/index.js";
+import type { ProductData } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -71,7 +66,7 @@ const REVIEWED = {
   onboardingStep: "review",
   targetTitles: ["Studio owner"],
   tone: "direct",
-} satisfies Partial<Prisma.ProductUncheckedCreateInput>;
+} satisfies Partial<ProductData>;
 const FINISH_SETUP =
   "The setup is not finished. Call get_started to go on with it. After that Huglead starts looking for leads.";
 
@@ -103,9 +98,7 @@ async function newFounder(): Promise<McpCaller["user"]> {
   return { ...(await seedStarter(`${randomUUID()}@studio.example`)), name: "Robin Invented" };
 }
 
-async function seedReviewed(
-  data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Product> {
+async function seedReviewed(data: Partial<ProductData> = {}): Promise<Product> {
   return seedOwned(founder, { ...REVIEWED, ...data });
 }
 
@@ -254,7 +247,7 @@ describe("an assistant during the beta (integration)", () => {
 });
 
 describe("a product past its profile during the beta (integration)", () => {
-  it.each<[string, Partial<Prisma.ProductUncheckedCreateInput>, "canceled" | null]>([
+  it.each<[string, Partial<ProductData>, "canceled" | null]>([
     ["is at the review", {}, null],
     ["stands at the leads step", { onboardingStep: "leads" }, null],
     ["stands at the address step", { onboardingStep: "address" }, null],

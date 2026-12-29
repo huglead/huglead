@@ -6,7 +6,7 @@ import {
   type ProductUpdate,
   repositories,
 } from "@huglead/db";
-import { errors, httpStatus, type OnboardingStep, toneVoices } from "@huglead/shared/constants";
+import { errors, httpStatus, type OnboardingStep } from "@huglead/shared/constants";
 import { isPlanningPreview } from "@huglead/shared/dtos";
 import type { SaveOnboardingStepBody, UpdateProductBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
@@ -122,11 +122,6 @@ async function owesBuild(product: Product, { description }: UpdateProductBody): 
 async function buildChanges(product: CampaignProduct): Promise<CampaignProductUpdate> {
   const isRewritten = product.status === "building" && !isOnboarding(product);
   return { status: "building", ...(isRewritten ? await unwrittenCustomer(product) : {}) };
-}
-
-function voiceOfTone(product: Product, tone: UpdateProductBody["tone"]): string | undefined {
-  const isKept = tone === product.tone && product.voice !== "";
-  return tone === undefined || isKept ? undefined : toneVoices[tone];
 }
 
 export class ProductService {
@@ -252,21 +247,19 @@ export class ProductService {
   ): Promise<CampaignProduct | null> {
     assertNotBuilding(product, isSettingUp);
 
-    const { offer, tone, voice } = changes;
+    const { offer, voice } = changes;
     const update: CampaignProductUpdate = {
       ...(await this.websiteAndName(product, changes)),
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
       ...(startsBuild ? await buildChanges(product) : {}),
       ...(offer === undefined ? {} : { offer }),
-      ...toCampaignSettings(changes),
+      ...toCampaignSettings(product, changes),
+      ...(voice === undefined ? {} : { voice }),
       description: changes.description,
-      voice: voice ?? voiceOfTone(product, tone),
-      painPoints: changes.painPoints,
       competitors: changes.competitors,
       industry: changes.industry,
       keyFeatures: changes.keyFeatures,
       socialProof: changes.socialProof,
-      tone,
       ownAccounts:
         changes.ownAccounts === undefined
           ? undefined

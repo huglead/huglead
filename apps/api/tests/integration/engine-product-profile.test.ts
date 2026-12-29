@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import * as z from "zod";
 import { saveCampaignProgress } from "../../src/engine/campaign-product.js";
 import type { ToolOrganization } from "../../src/engine/tools/define-tool.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct, createProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   acmePage,
@@ -608,7 +608,7 @@ describe("building a profile on D1 (integration)", () => {
       watching: expect.any(Object),
       next_step: expect.stringContaining("update_product"),
     });
-    await expect(repositories.messageTemplate.listByProductId(productId)).resolves.toMatchObject([
+    await expect(repositories.messageTemplate.listByCampaignId(productId)).resolves.toMatchObject([
       { channel: "direct", version: 1, ...acmeTemplates.direct },
       { channel: "email", version: 1, ...acmeTemplates.email },
       { channel: "reply", version: 1, ...acmeTemplates.reply },
@@ -825,7 +825,7 @@ describe("building a profile on D1 (integration)", () => {
 
     const { id } = await storedProduct();
     await expect(storedProduct()).resolves.toMatchObject({ ...typed, icp: "", status: "ready" });
-    await expect(repositories.messageTemplate.listByProductId(id)).resolves.toMatchObject([
+    await expect(repositories.messageTemplate.listByCampaignId(id)).resolves.toMatchObject([
       { channel: "direct", text: expect.stringContaining("{signal}") },
       { channel: "email", text: expect.stringContaining("{signal}") },
       { channel: "reply", text: expect.stringContaining("{signal}") },
@@ -860,6 +860,22 @@ describe("building a profile on D1 (integration)", () => {
       voice: acmeProfile.voice,
       painPoints: acmeProfile.pain_points,
       exclusions: ["agencies"],
+    });
+  });
+
+  it("clears only the offer when a stalled build of a product with two campaigns is described again", async () => {
+    await setProduct();
+    const { id } = await storedProduct();
+    const typed = { icp: "Typed customer", painPoints: ["typed pain"], voice: "Typed voice" };
+    await addCampaign(await changeProduct(id, { ...typed, offer: "Earlier offer" }));
+    await changeProducts(organization, { updatedAt: minutesAgo(10) });
+
+    await setProduct({ description: DESCRIPTION });
+
+    await expect(storedProduct()).resolves.toMatchObject({
+      ...typed,
+      description: DESCRIPTION,
+      offer: "",
     });
   });
 
@@ -1013,7 +1029,7 @@ describe("building a profile on D1 (integration)", () => {
       voice: "v".repeat(200),
       painPoints: Array.from({ length: 8 }, () => "p".repeat(160)),
     });
-    await expect(repositories.messageTemplate.listByProductId(product.id)).resolves.toMatchObject([
+    await expect(repositories.messageTemplate.listByCampaignId(product.id)).resolves.toMatchObject([
       { channel: "direct", text: expect.stringMatching(/^Hi \{first_name\}, about \{signal\}: /) },
       { channel: "email", text: acmeTemplates.email.text },
       { channel: "reply", text: expect.stringMatching(/^About \{signal\}: I work on/) },
@@ -1175,9 +1191,13 @@ describe("building a profile on D1 (integration)", () => {
 
       const product = await storedProduct();
       expect(product).toMatchObject({ status: "ready", offer: described.offer });
-      await expect(repositories.messageTemplate.listByProductId(product.id)).resolves.toMatchObject(
-        [{ channel: "direct" }, { channel: "email" }, described.templates.reply],
-      );
+      await expect(
+        repositories.messageTemplate.listByCampaignId(product.id),
+      ).resolves.toMatchObject([
+        { channel: "direct" },
+        { channel: "email" },
+        described.templates.reply,
+      ]);
       expect(mockReportError).not.toHaveBeenCalled();
     },
   );
@@ -1216,6 +1236,7 @@ describe("building a profile on D1 (integration)", () => {
     await repositories.messageTemplate.createMissing([
       {
         ...organization,
+        campaignId: productId,
         channel: "reply",
         instructions: "Earlier",
         productId,
@@ -1225,7 +1246,7 @@ describe("building a profile on D1 (integration)", () => {
 
     await deliverBuildJobs();
 
-    await expect(repositories.messageTemplate.listByProductId(productId)).resolves.toMatchObject([
+    await expect(repositories.messageTemplate.listByCampaignId(productId)).resolves.toMatchObject([
       { channel: "direct", text: acmeTemplates.direct.text },
       { channel: "email", text: acmeTemplates.email.text },
       { channel: "reply", text: "Earlier {signal}" },

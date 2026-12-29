@@ -6,6 +6,7 @@ import { ProductSchema } from "./product.dto.js";
 
 const CampaignStateSchema = z.enum(["active", "paused", "starting"]);
 const StoredCampaignGoalSchema = ProductSchema.shape.campaignGoal.catch(null);
+const StoredToneSchema = ProductSchema.shape.tone.catch(null);
 
 export type CampaignState = z.infer<typeof CampaignStateSchema>;
 
@@ -23,6 +24,8 @@ export const CampaignSchema = ProductSchema.pick({
   keywordSuggestions: true,
   trackedEvents: true,
   campaignGoal: true,
+  tone: true,
+  painPoints: true,
   version: true,
   createdAt: true,
 }).extend({
@@ -110,6 +113,8 @@ export function toCampaignDto(
     keywordSuggestions: campaign.keywordSuggestions,
     trackedEvents: campaign.trackedEvents ?? [...defaultTrackedEvents],
     campaignGoal: StoredCampaignGoalSchema.parse(campaign.campaignGoal),
+    tone: StoredToneSchema.parse(campaign.tone),
+    painPoints: campaign.painPoints,
     leadCount,
     version: campaign.version,
     createdAt: campaign.createdAt.toISOString(),
