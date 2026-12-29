@@ -2,12 +2,14 @@
 
 import { GlobeAltIcon } from "@heroicons/react/24/outline";
 import { Button } from "@huglead/ui";
-import { useFormState } from "react-hook-form";
+import { useFormState, useWatch } from "react-hook-form";
 import { useProductForm } from "../../../hooks/useProductForm";
+import { useXAccountsNotFound } from "../../../hooks/useXAccountsNotFound";
 import {
   accountNameList,
   companyAccountFields,
   foundAccounts,
+  notFoundTexts,
   personalAccountFields,
   socialAccountsChangesSchema,
   toSocialAccountsFormValues,
@@ -20,6 +22,7 @@ import { SocialAccountFields } from "./SocialAccountFields";
 
 export function SocialAccountsForm({
   canManage,
+  isLapsed,
   organizationId,
   product,
 }: Readonly<ProductSection>) {
@@ -32,7 +35,14 @@ export function SocialAccountsForm({
   });
   const { control, register } = form;
   const { errors } = useFormState({ control });
+  const typed = useWatch({ control });
   const found = foundAccounts(product, changed);
+  const notFound = useXAccountsNotFound({
+    enabled: !isLapsed,
+    followsChanges: true,
+    organizationId,
+  });
+  const hints = notFoundTexts(typed, notFound.own);
 
   return (
     <>
@@ -66,6 +76,7 @@ export function SocialAccountsForm({
           <SocialAccountFields
             errors={errors}
             fields={companyAccountFields}
+            hints={hints}
             register={register}
             saysWhatIsRead
           />
@@ -74,6 +85,7 @@ export function SocialAccountsForm({
           <SocialAccountFields
             errors={errors}
             fields={personalAccountFields}
+            hints={hints}
             register={register}
             saysWhatIsRead
           />

@@ -311,7 +311,7 @@ describe("the start of a campaign (integration)", () => {
 
     await expectSearchesToMatch(productId, campaignId);
     expect(new Set(paid.inputs("search:reddit"))).toEqual(new Set(["unpaid bills"]));
-    expect(paid.inputs("search:linkedin")).toEqual(["unpaid bills"]);
+    expect(paid.inputs("search:linkedin")).toEqual(["unpaid bills", "unpaid bills"]);
     expect(paid.count("competitor:linkedin")).toBe(0);
     expect(paid.count("competitor:x")).toBe(0);
     expect(paid.inputs("model:search_plan")[0]).toMatchObject({

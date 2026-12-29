@@ -1,5 +1,6 @@
 import {
   foundLeadStatuses,
+  LeadMessageStateSchema,
   LeadStatusSchema,
   SignalSourceSchema,
   type LeadMessage,
@@ -662,6 +663,43 @@ describe("LeadRepository.moveStatus on D1", () => {
   });
 });
 
+describe("LeadRepository.hideUnlessMessaged on D1", () => {
+  it("hides the leads nobody wrote to or asked to connect, and keeps the others in place", async () => {
+    await seedOwnLead("l_none", { status: "ready", statusChangedAt: LONG_AGO });
+    await seedOwnLead("l_new", { status: "new", statusChangedAt: LONG_AGO });
+
+    for (const state of LeadMessageStateSchema.options) {
+      const id = `l_${state}`;
+      await seedOwnLead(id, { status: "ready", statusChangedAt: LONG_AGO });
+      await d1.client.leadMessage.create({
+        data: {
+          channel: "direct",
+          direction: "outgoing",
+          kind: "request",
+          leadId: id,
+          occurredAt: LONG_AGO,
+          organizationId: "t_1",
+          pressId: `press_${state}`,
+          sendTo: "https://linkedin.example/in/tobin",
+          state,
+          text: "Hi Tobin",
+        },
+      });
+    }
+
+    const all = [...LeadMessageStateSchema.options, "none", "new"].map((name) => `l_${name}`);
+    const hidden = await leads().hideUnlessMessaged(all, "ready");
+
+    const expected = ["l_failed", "l_none", "l_not_found"];
+    expect(hidden.toSorted()).toEqual(expected);
+    const rows = await d1.client.lead.findMany({
+      orderBy: { id: "asc" },
+      where: { status: "hidden" },
+    });
+    expect(idsOf(rows)).toEqual(expected);
+  });
+});
+
 describe("LeadRepository.takeStuck on D1", () => {
   const now = new Date("2026-03-01T12:00:00.000Z");
   const hoursAgo = (hours: number): Date => new Date(now.getTime() - hours * 3_600_000);
@@ -972,6 +1010,8 @@ describe("LeadRepository reads on D1", () => {
 
     await expect(leads().findByIdAndOrganizationId("l_1", "t_1")).resolves.toMatchObject(context);
     await expect(leads().findByIdAndOrganizationId("l_1", "t_2")).resolves.toBeNull();
+    await expect(leads().listByIds(["l_1", "l_gone"], "t_1")).resolves.toMatchObject([context]);
+    await expect(leads().listByIds(["l_1"], "t_2")).resolves.toEqual([]);
     await expect(leads().findById("l_1")).resolves.toMatchObject(context);
     await expect(leads().findById("l_bare")).resolves.toMatchObject({
       person: null,

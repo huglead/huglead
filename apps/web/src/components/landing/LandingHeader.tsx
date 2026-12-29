@@ -7,8 +7,10 @@ import { LANDING_COPY } from "../../content/marketing-copy";
 import { useScrolledPast } from "../../hooks/useScrolledPast";
 import { analyticsCtaAttributes, type AnalyticsCtaAttributes } from "../../lib/analytics-cta";
 import { BetaTag } from "../beta/BetaTag";
+import { SharedLogo } from "../layouts/SharedLogo";
 import { HOME_LINK_LABEL, SITE_PRIMARY_LINKS } from "../layouts/site-nav.constant";
 import { SiteNavLinkItem } from "../layouts/SiteNavLinkItem";
+import { TO_AUTH } from "../layouts/to-auth.constant";
 import { VisitorSwitch } from "../layouts/VisitorSwitch";
 import { LandingHeaderGlass } from "./LandingHeaderGlass";
 import { LandingHeaderMenu } from "./LandingHeaderMenu";
@@ -103,34 +105,36 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
         />
         <LandingHeaderGlass />
 
-        <Link
-          aria-label={HOME_LINK_LABEL}
-          className={cn(
-            travelClassName,
-            "relative flex shrink-0 items-center gap-2 rounded-chip transition-[translate]",
-            "-translate-x-(--slide) -translate-y-(--rise)",
-            "max-[22.5rem]:-translate-x-[calc(var(--slide)_-_--spacing(1.5))]",
-            "lg:-translate-x-[calc(var(--slide)_+_--spacing(5))]",
-            "group-data-bar/header:translate-none",
-            linkFocusClassName,
-          )}
-          href={routes.home}
-          ref={homeRef}
-        >
-          <Wordmark
+        <SharedLogo>
+          <Link
+            aria-label={HOME_LINK_LABEL}
             className={cn(
               travelClassName,
-              "h-8 text-fg transition-[height] group-data-bar/header:h-6",
+              "relative flex shrink-0 items-center gap-2 rounded-chip transition-[translate]",
+              "-translate-x-(--slide) -translate-y-(--rise)",
+              "max-[22.5rem]:-translate-x-[calc(var(--slide)_-_--spacing(1.5))]",
+              "lg:-translate-x-[calc(var(--slide)_+_--spacing(5))]",
+              "group-data-bar/header:translate-none",
+              linkFocusClassName,
             )}
-          />
-          <BetaTag
-            className={cn(
-              travelClassName,
-              "origin-left transition-[scale,background-color] max-[22.5rem]:hidden",
-              "group-data-bar/header:scale-86 group-data-bar/header:bg-accent-tint",
-            )}
-          />
-        </Link>
+            href={routes.home}
+            ref={homeRef}
+          >
+            <Wordmark
+              className={cn(
+                travelClassName,
+                "h-8 text-fg transition-[height] group-data-bar/header:h-6",
+              )}
+            />
+            <BetaTag
+              className={cn(
+                travelClassName,
+                "origin-left transition-[scale,background-color] max-[22.5rem]:hidden",
+                "group-data-bar/header:scale-86 group-data-bar/header:bg-accent-tint",
+              )}
+            />
+          </Link>
+        </SharedLogo>
 
         <ul
           className={cn(
@@ -183,7 +187,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
                     "group-data-bar/header:translate-none",
                   )}
                 >
-                  <Link className={textLinkClassName} href={routes.login}>
+                  <Link className={textLinkClassName} href={routes.login} transitionTypes={TO_AUTH}>
                     {LANDING_COPY.loginLabel}
                   </Link>
                 </span>
@@ -199,6 +203,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
                   })}
                   href={routes.signup}
                   label={LANDING_COPY.signupLabel}
+                  transitionTypes={TO_AUTH}
                 />
               }
             />
@@ -220,9 +225,15 @@ interface LandingHeaderButtonProps {
   ctaAttributes?: AnalyticsCtaAttributes;
   href: string;
   label: string;
+  transitionTypes?: string[];
 }
 
-function LandingHeaderButton({ ctaAttributes, href, label }: Readonly<LandingHeaderButtonProps>) {
+function LandingHeaderButton({
+  ctaAttributes,
+  href,
+  label,
+  transitionTypes,
+}: Readonly<LandingHeaderButtonProps>) {
   return (
     <span
       className={cn(
@@ -240,6 +251,7 @@ function LandingHeaderButton({ ctaAttributes, href, label }: Readonly<LandingHea
         className="static isolate group-data-bar/header:focus-visible:outline-none"
         href={href}
         size="marketing-sm"
+        transitionTypes={transitionTypes}
         variant="marketing-flat"
         {...ctaAttributes}
       >

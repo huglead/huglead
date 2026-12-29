@@ -4,8 +4,8 @@ const stageTexts = {
   beta: {
     billing: "",
     freeUse:
-      "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the leads your account has found. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 28, 2026",
+      "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the people Huglead has checked for your account. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
+    lastUpdated: "December 29, 2026",
     processor: "",
     purpose: "",
   },
@@ -13,7 +13,7 @@ const stageTexts = {
     billing: "- **Billing:** your billing address and transaction ids. Paddle holds your card.\n",
     freeUse:
       "- **What limits free use:** what you can do before you pay is limited, so that nobody can use it without end. For that we keep a one-way fingerprint of your email address for up to a year, also after your account is deleted. We also keep the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 28, 2026",
+    lastUpdated: "December 29, 2026",
     processor: "- **Paddle:** payments.\n",
     purpose: "take payments, ",
   },
@@ -89,6 +89,7 @@ These companies process data to run Huglead:
 ${processor}- **Resend:** email.
 - **Google:** sign-in, when you choose it.
 - **PostHog**, in the EU: analytics and error reports.
+- **Mintlify**, in the US: hosting the documentation.
 - **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources. To find work email addresses, treg asks further data providers.
 
 ## Cookies

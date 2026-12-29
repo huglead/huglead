@@ -25,6 +25,7 @@ import {
 } from "../d1-columns.js";
 import { accountLeadCountSql, accountOrganizationIdsSql } from "./account-leads.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
+import { NEVER_SENT } from "./never-sent.js";
 import {
   type CampaignIds,
   campaignOfGradeSql,
@@ -618,6 +619,18 @@ export class LeadRepository {
     return row === null ? null : toLead(row);
   }
 
+  public async listByIds(
+    ids: readonly string[],
+    organizationId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithContext[]> {
+    const rows = await collectChunked(ids, async (chunk) =>
+      tx.lead.findMany({ where: { id: { in: chunk }, organizationId }, include: leadContext }),
+    );
+
+    return rows.map(toLead);
+  }
+
   public async listOrganizationIds(
     ids: readonly string[],
     tx: LeadRepositoryParams = this.prisma,
@@ -929,21 +942,23 @@ export class LeadRepository {
 
   public async moveStatus(
     ids: readonly string[],
-    { from, to }: LeadMove,
+    move: LeadMove,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<string[]> {
-    const now = new Date();
-    const moved = await collectChunked(ids, async (chunk) => {
-      const rows = await tx.$queryRaw(Prisma.sql`
-        UPDATE "lead" SET "status" = ${to}, "statusChangedAt" = ${now}, "updatedAt" = ${now}
-        WHERE "status" = ${from} AND "id" IN (${Prisma.join(chunk)})
-        RETURNING "id"
-      `);
+    return this.moveWhere(ids, move, Prisma.empty, tx);
+  }
 
-      return parseRawRows("moveStatus", IdRowSchema, rows);
-    });
+  public async hideUnlessMessaged(
+    ids: readonly string[],
+    from: LeadStatus,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const isUnmessaged = Prisma.sql`AND NOT EXISTS (
+      SELECT 1 FROM "lead_message" m
+      WHERE m."leadId" = "lead"."id" AND m."state" NOT IN (${Prisma.join(NEVER_SENT)})
+    )`;
 
-    return moved.map(({ id }) => id);
+    return this.moveWhere(ids, { from, to: LeadStatusSchema.enum.hidden }, isUnmessaged, tx);
   }
 
   public async takeStuck(
@@ -1224,6 +1239,26 @@ export class LeadRepository {
     `);
 
     return moved > 0;
+  }
+
+  private async moveWhere(
+    ids: readonly string[],
+    { from, to }: LeadMove,
+    condition: Prisma.Sql,
+    tx: LeadRepositoryParams,
+  ): Promise<string[]> {
+    const now = new Date();
+    const moved = await collectChunked(ids, async (chunk) => {
+      const rows = await tx.$queryRaw(Prisma.sql`
+        UPDATE "lead" SET "status" = ${to}, "statusChangedAt" = ${now}, "updatedAt" = ${now}
+        WHERE "status" = ${from} AND "id" IN (${Prisma.join(chunk)}) ${condition}
+        RETURNING "id"
+      `);
+
+      return parseRawRows("moveWhere", IdRowSchema, rows);
+    });
+
+    return moved.map(({ id }) => id);
   }
 
   private async markAccountAtLimit(

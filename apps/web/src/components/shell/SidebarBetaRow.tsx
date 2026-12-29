@@ -1,18 +1,18 @@
 "use client";
 
 import { launchStage } from "@huglead/shared/constants";
-import { Button, cn } from "@huglead/ui";
+import { ActionHint, Button, cn } from "@huglead/ui";
 import { reopenBetaPopup } from "../../hooks/useBetaPopup";
 import { useLeadUsage } from "../../hooks/useLeadUsage";
 import { betaPopupStateOf } from "../../lib/beta-popup-state";
-import { leadCountLabel } from "../../lib/lead-limit";
+import { leadCountLabel, PEOPLE_CHECKED_HINT } from "../../lib/lead-limit";
 import { BetaTag } from "../beta/BetaTag";
 
 interface SidebarBetaRowProps {
   organizationId: string;
 }
 
-const ROW_CLASS = cn("mt-1 w-full justify-start pr-1.5 pl-2.5");
+const ROW_CLASS = cn("w-full justify-start pr-1.5 pl-2.5");
 
 export function SidebarBetaRow({ organizationId }: Readonly<SidebarBetaRowProps>) {
   const { data: usage } = useLeadUsage(organizationId);
@@ -21,28 +21,39 @@ export function SidebarBetaRow({ organizationId }: Readonly<SidebarBetaRowProps>
     return null;
   }
 
+  const count =
+    usage === undefined || usage.limit === null ? null : leadCountLabel(usage.found, usage.limit);
+  const opensNothing = betaPopupStateOf(usage) === null;
   const content = (
     <>
       <BetaTag />
-      {usage === undefined || usage.limit === null ? null : (
-        <span className="text-sm/5 font-normal text-sidebar-muted tabular-nums">
-          {leadCountLabel(usage.found, usage.limit)}
+      {count === null ? null : (
+        <span className="text-xs/5 font-normal tracking-tight whitespace-nowrap text-sidebar-muted tabular-nums">
+          {count}
         </span>
       )}
     </>
   );
 
-  return betaPopupStateOf(usage) === null ? (
-    <div className={cn(ROW_CLASS, "flex h-9 shrink-0 items-center gap-1.75")}>{content}</div>
-  ) : (
-    <Button
-      aria-haspopup="dialog"
-      className={ROW_CLASS}
-      color="neutral"
-      onClick={reopenBetaPopup}
-      variant="plain"
+  return (
+    <ActionHint
+      className="mt-1 flex shrink-0 flex-col"
+      focusable={opensNothing}
+      hint={count === null ? null : PEOPLE_CHECKED_HINT}
     >
-      {content}
-    </Button>
+      {opensNothing ? (
+        <div className={cn(ROW_CLASS, "flex h-9 items-center gap-1.75")}>{content}</div>
+      ) : (
+        <Button
+          aria-haspopup="dialog"
+          className={ROW_CLASS}
+          color="neutral"
+          onClick={reopenBetaPopup}
+          variant="plain"
+        >
+          {content}
+        </Button>
+      )}
+    </ActionHint>
   );
 }

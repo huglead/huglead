@@ -1,4 +1,5 @@
 import {
+  DOCS_URL,
   emails,
   GITHUB_REPOSITORY_URL,
   launchStage,
@@ -6,14 +7,14 @@ import {
   MCP_URL,
   routes,
 } from "@huglead/shared/constants";
-import type { Locator, Page } from "@playwright/test";
+import type { JSHandle, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { webOrigin } from "./ports";
 import {
-  expectInAppConnectPage,
+  expectMcpPage,
   expectPublicConnectPage,
   openConnectFromSiteHeader,
-  sidebarConnectLink,
+  sidebarMcpLink,
 } from "./support/connect-page";
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
@@ -29,6 +30,10 @@ function heroConnectButton(page: Page): Locator {
   return page.getByRole("button", { name: "Connect Huglead" }).first();
 }
 
+function heroSignupButton(page: Page): Locator {
+  return page.getByRole("main").getByRole("link", { name: "Find my leads" }).first();
+}
+
 function filmsRequested(page: Page): Set<string> {
   const films = new Set<string>();
   page.on("request", (request) => {
@@ -42,12 +47,48 @@ function filmsRequested(page: Page): Set<string> {
   return films;
 }
 
+async function expectDocsLink(scope: Locator): Promise<void> {
+  const docs = scope.getByRole("link", { name: "Docs", exact: true });
+
+  await expect(docs).toBeVisible();
+  await expect(docs).toHaveAttribute("href", DOCS_URL);
+  await expect(docs).toHaveAttribute("target", "_blank");
+  await expect(docs).toHaveAttribute("rel", "noopener");
+}
+
 async function expectFilmPaused(page: Page, paused: boolean): Promise<void> {
   const film = page.getByRole("main").locator("video");
 
   await expect
     .poll(() => film.evaluate((video) => video instanceof HTMLVideoElement && video.paused))
     .toBe(paused);
+}
+
+async function countMoveAnimations(page: Page): Promise<JSHandle<number[]>> {
+  return page.evaluateHandle(() => {
+    const animationsPerMove: number[] = [];
+    const start = document.startViewTransition.bind(document);
+
+    document.startViewTransition = (options) => {
+      const move = start(options);
+
+      void move.ready.then(() => {
+        const animations = document
+          .getAnimations()
+          .filter(
+            ({ effect }) =>
+              effect instanceof KeyframeEffect &&
+              effect.pseudoElement?.startsWith("::view-transition") === true &&
+              Number(effect.getTiming().duration) > 0,
+          );
+        animationsPerMove.push(animations.length);
+      });
+
+      return move;
+    };
+
+    return animationsPerMove;
+  });
 }
 
 test.describe("landing page", () => {
@@ -67,7 +108,7 @@ test.describe("landing page", () => {
       ["Start with your website, see who to write to", "Find my leads"],
       IS_BETA
         ? [
-            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads on us`,
+            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked for you`,
             "Find my leads",
           ]
         : [PRICE_REGION, "Get started"],
@@ -190,7 +231,7 @@ test.describe("landing page", () => {
       await expect(
         faq.getByRole("button", {
           name: IS_BETA
-            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`
+            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people are checked?`
             : "Is Huglead open source?",
         }),
       ).toBeFocused();
@@ -240,6 +281,7 @@ test.describe("landing page", () => {
       "href",
       routes.connect,
     );
+    await expectDocsLink(header);
     await expect(header.getByRole("link", { name: "Changelog" })).toHaveAttribute(
       "href",
       routes.changelog,
@@ -334,6 +376,7 @@ test.describe("landing page", () => {
       await menuButton.click();
       await expect(changelog).toBeVisible();
       await expect(header.getByRole("link", { name: "Connect" })).toBeVisible();
+      await expectDocsLink(header);
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
 
@@ -433,6 +476,7 @@ test.describe("landing page", () => {
       "href",
       routes.connect,
     );
+    await expectDocsLink(footer);
     await expect(footer.getByRole("link", { name: "Changelog" })).toHaveAttribute(
       "href",
       routes.changelog,
@@ -450,12 +494,78 @@ test.describe("landing page", () => {
     await expect(footer.getByRole("button", { name: "Cookie settings" })).toBeVisible();
   });
 
-  test("sends the hero call to action to the signup page", async ({ page }) => {
+  test(
+    "the hero call to action moves into the signup page",
+    { tag: "@browsers" },
+    async ({ page }) => {
+      await page.goto(routes.home);
+
+      const button = heroSignupButton(page);
+      await expectHydrated(button, "the hero call to action");
+      const moves = await countMoveAnimations(page);
+      await button.click();
+
+      await expect(page).toHaveURL(routes.signup);
+      await expect(
+        page.getByRole("heading", { name: "Create your Huglead account" }),
+      ).toBeVisible();
+
+      await expect.poll(() => moves.jsonValue()).toEqual([expect.any(Number)]);
+      expect(await moves.jsonValue()).not.toEqual([0]);
+    },
+  );
+
+  test("a visitor who asks for less motion gets the signup page at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(routes.home);
 
-    await page.getByRole("main").getByRole("link", { name: "Find my leads" }).first().click();
+    const button = heroSignupButton(page);
+    await expectHydrated(button, "the hero call to action");
+    const moves = await countMoveAnimations(page);
+    await button.click();
 
     await expect(page).toHaveURL(routes.signup);
+    await expect.poll(() => moves.jsonValue()).toEqual([0]);
+  });
+
+  test(
+    "Back from the login page returns to the same section, with no move",
+    { tag: "@browsers" },
+    async ({ page }) => {
+      await page.goto(routes.home);
+
+      const section = page.getByRole("heading", { name: "See who is asking for what you sell" });
+      const signIn = page.getByRole("banner").getByRole("link", { name: "Sign in" });
+      await expectHydrated(signIn, "the sign in link");
+      const moves = await countMoveAnimations(page);
+      await section.scrollIntoViewIfNeeded();
+      await signIn.click();
+      await expect(page).toHaveURL(routes.login);
+      await expect.poll(() => moves.jsonValue()).toHaveLength(1);
+      const movesThere = await moves.jsonValue();
+
+      await page.goBack();
+      await expect(page).toHaveURL(routes.home);
+      await expect(section).toBeInViewport();
+      expect(await moves.jsonValue()).toEqual(movesThere);
+    },
+  );
+
+  test("opens the signup page in a new tab and leaves the landing page alone", async ({
+    context,
+    page,
+  }) => {
+    await page.goto(routes.home);
+
+    const button = heroSignupButton(page);
+    await expectHydrated(button, "the hero call to action");
+    const moves = await countMoveAnimations(page);
+    const opened = context.waitForEvent("page");
+    await button.click({ modifiers: ["ControlOrMeta"] });
+
+    await expect(await opened).toHaveURL(routes.signup);
+    await expect(page).toHaveURL(routes.home);
+    expect(await moves.jsonValue()).toEqual([]);
   });
 
   test("opens the refund policy, with the address to write to, from pricing", async ({ page }) => {
@@ -590,22 +700,22 @@ test.describe("connect page, signed out", () => {
 });
 
 test.describe("public pages, signed in", () => {
-  test("Connect opens in the app from a link to one assistant, the sidebar and the site header", async ({
+  test("the MCP page opens from a link to one assistant, the sidebar and Connect in the site header", async ({
     page,
   }) => {
     await test.step("open a link to ChatGPT", async () => {
       await page.goto(`${routes.connect}#chatgpt`);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
       await expect(tabPanel(page, "ChatGPT")).toBeVisible();
       await expect(tabPanel(page, "Claude")).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
     });
 
-    await test.step("choose Connect in the sidebar of the account page", async () => {
+    await test.step("choose MCP in the sidebar of the account page", async () => {
       await page.goto(routes.account);
-      await expect(sidebarConnectLink(page)).not.toHaveAttribute("aria-current");
-      await sidebarConnectLink(page).click();
-      await expectInAppConnectPage(page);
+      await expect(sidebarMcpLink(page)).not.toHaveAttribute("aria-current");
+      await sidebarMcpLink(page).click();
+      await expectMcpPage(page);
       await expect(tabPanel(page, "Claude")).toBeVisible();
     });
 
@@ -613,7 +723,7 @@ test.describe("public pages, signed in", () => {
       await page.goto(routes.changelog);
       await page.waitForLoadState("networkidle");
       await openConnectFromSiteHeader(page);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
     });
   });
 

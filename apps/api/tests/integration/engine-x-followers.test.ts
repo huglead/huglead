@@ -1,9 +1,17 @@
-import { prisma, repositories, type SignalQuery } from "@huglead/db";
+import { type CampaignProduct, prisma, repositories, type SignalQuery } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
+import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import type { EngineMessage } from "../../src/engine/messages.js";
+import { signalSources } from "../../src/engine/sources/registry.js";
 import { pollFollowers } from "../../src/engine/sources/x-followers.js";
 import { env } from "../../src/env.js";
+import { reportError } from "../../src/lib/error-reporting.js";
+import { changeProduct } from "../helpers/campaign-product.js";
+import { sentJobs } from "../helpers/cloudflare-workers.js";
+import { batchOf, delivery } from "../helpers/engine-batch.js";
 import {
   loggedPoll,
   poll,
@@ -12,8 +20,9 @@ import {
   storedIds,
   subscribeTo,
 } from "../helpers/engine-poll.js";
-import { resetEngine, storedQuery } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
+import { deliverQueryJobs, resetEngine, storedQuery } from "../helpers/engine-source.js";
+import { answerFetch, installFetchRoutes, routeAddress } from "../helpers/fetch-routes.js";
+import { seedUnpaid, subscribePaying } from "../helpers/preview.js";
 
 const { mockReportMessage } = vi.hoisted(() => ({ mockReportMessage: vi.fn() }));
 
@@ -54,22 +63,24 @@ function followersDown(from: number, count: number) {
   return idsDown(from, count).map((id) => follower(id));
 }
 
-function answerPage(answer: () => Response): Request[] {
-  return answerFetch(`https://treg.to/call/${ENDPOINT}?userName=${SPEC.xHandle}`, answer);
+function answerPage(answer: () => Response, xHandle: string = SPEC.xHandle): Request[] {
+  return answerFetch(`https://treg.to/call/${ENDPOINT}?userName=${xHandle}`, answer);
 }
 
-function answerFollowers(followers: object[]): Request[] {
-  return answerPage(() =>
-    Response.json(
-      {
-        userName: SPEC.xHandle,
-        user_count: followers.length,
-        has_more: true,
-        next_cursor: "page-2",
-        followers,
-      },
-      { headers: { "X-Treg-Cost-Micro": "500" } },
-    ),
+function answerFollowers(followers: object[], userName: string = SPEC.xHandle): Request[] {
+  return answerPage(
+    () =>
+      Response.json(
+        {
+          userName,
+          user_count: followers.length,
+          has_more: true,
+          next_cursor: "page-2",
+          followers,
+        },
+        { headers: { "X-Treg-Cost-Micro": "500" } },
+      ),
+    userName,
   );
 }
 
@@ -91,6 +102,7 @@ async function subscribeFollowers(cursor: string | null = null): Promise<SignalQ
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   mockReportMessage.mockClear();
+  vi.mocked(reportError).mockClear();
   env.SOCIALDATA_API_KEY = "socialdata-test-key";
   env.TREG_TOKEN = "treg-test-token";
   await resetEngine();
@@ -321,6 +333,144 @@ describe("polling the new followers of a competitor on D1 (integration)", () => 
     await expect(storedQuery(query)).resolves.toMatchObject({
       intervalMinutes: 1440,
       runCount: 15,
+    });
+  });
+});
+
+type SaveHandle = (product: CampaignProduct, xHandle: string) => Promise<void>;
+
+function passTime(ms: number): void {
+  vi.setSystemTime(Date.now() + ms);
+}
+
+async function work(message: EngineMessage): Promise<void> {
+  await consumeEngineBatch(batchOf(delivery(message.type, message)));
+}
+
+const saveCompetitor: SaveHandle = async ({ campaignId, id: productId }, xHandle) => {
+  const { domain } = SPEC;
+  const competitor = { name: "Orbit", domain, linkedinUrl: null, logoUrl: null, xHandle };
+  await changeProduct(productId, { competitors: [competitor] });
+  await work({
+    type: "targeting.apply",
+    productId,
+    campaignId,
+    addedCompetitors: [domain],
+    addedKeywords: [],
+    changedAt: new Date().toISOString(),
+    haveTargetsChanged: false,
+    removedCompetitors: [domain],
+    removedKeywords: [],
+  });
+};
+
+const saveOwnAccount: SaveHandle = async ({ id: productId }, xHandle) => {
+  await changeProduct(productId, {
+    ownAccounts: { companyXHandle: xHandle, confirmed: ["companyXHandle"] },
+  });
+  await work({ type: "accounts.sync", productId });
+};
+
+async function followerSearch(
+  { campaignId }: CampaignProduct,
+  xHandle: string = SPEC.xHandle,
+): Promise<SignalQuery> {
+  const subscriptions = await repositories.productQuery.listByCampaignId(campaignId);
+  const live = subscriptions.find(
+    ({ droppedAt, query: { spec } }) =>
+      droppedAt === null &&
+      (spec.type === "followers" || spec.type === "own_followers") &&
+      spec.xHandle === xHandle,
+  );
+  assert.ok(live !== undefined);
+
+  return live.query;
+}
+
+function answerUnknown(): Request[] {
+  return answerPage(() => new Response("Could not find user", { status: httpStatus.NOT_FOUND }));
+}
+
+describe.each([
+  { account: "a competitor", save: saveCompetitor },
+  { account: "an own account", save: saveOwnAccount },
+])("the X handle of $account that may be mistyped (integration)", ({ save }) => {
+  let product: CampaignProduct;
+
+  beforeEach(async () => {
+    routeAddress("https://api.socialdata.tools/twitter/search", async () =>
+      Response.json({ next_cursor: null, tweets: [] }),
+    );
+    product = await seedUnpaid();
+    await subscribePaying(product.organizationId);
+    await save(product, SPEC.xHandle);
+    sentJobs.length = 0;
+  });
+
+  it("stops asking for an account that X doesn't know", async () => {
+    const query = await followerSearch(product);
+    const requests = answerUnknown();
+
+    await expect(loggedPoll(query, "x_account_not_found")).resolves.toEqual([
+      { message: "x_account_not_found", queryId: query.id },
+    ]);
+
+    passTime(time.ONE_DAY);
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    passTime(time.ONE_DAY);
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    expect(requests).toHaveLength(1);
+    expect(reportError).not.toHaveBeenCalled();
+    await expect(storedIds()).resolves.toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ failureCount: 0, runCount: 3 });
+  });
+
+  it.each([
+    {
+      answer: "treg's own 404",
+      body: { detail: { error: "unknown_endpoint" } },
+      report: reportError,
+      status: httpStatus.NOT_FOUND,
+    },
+    {
+      answer: "treg's own 404 that doesn't say why",
+      body: "Not found",
+      report: reportError,
+      status: httpStatus.NOT_FOUND,
+    },
+    {
+      answer: "an empty balance",
+      body: { detail: { error: "insufficient_balance" } },
+      report: mockReportMessage,
+      status: httpStatus.PAYMENT_REQUIRED,
+    },
+  ])("reports $answer, and asks again", async ({ body, report, status }) => {
+    const query = await followerSearch(product);
+    const requests = answerPage(() =>
+      Response.json(body, { headers: { "X-Treg-Error": "1" }, status }),
+    );
+
+    await poll(query);
+    passTime(time.ONE_DAY);
+    await poll(query);
+
+    expect(requests).toHaveLength(2);
+    expect(report).toHaveBeenCalled();
+    await expect(storedQuery(query)).resolves.toMatchObject({ cursor: null });
+  });
+
+  it("reads the corrected account at once", async () => {
+    answerUnknown();
+    await poll(await followerSearch(product));
+    const requests = answerFollowers(followersDown(103, 3), "orbit");
+
+    await save(product, "orbit");
+    await deliverQueryJobs(signalSources);
+
+    expect(requests).toHaveLength(1);
+    await expect(followerSearch(product, "orbit")).resolves.toMatchObject({
+      cursor: cursorOf([103, 102, 101]),
     });
   });
 });

@@ -8,6 +8,7 @@ import { LANDING_COPY } from "../../content/marketing-copy";
 import { useMenu } from "../../hooks/useMenu";
 import { analyticsCtaAttributes } from "../../lib/analytics-cta";
 import { SITE_PRIMARY_LINKS } from "../layouts/site-nav.constant";
+import { TO_AUTH } from "../layouts/to-auth.constant";
 import { VisitorSwitch } from "../layouts/VisitorSwitch";
 
 interface LandingHeaderMenuProps {
@@ -45,12 +46,14 @@ export function LandingHeaderMenu({ closed }: Readonly<LandingHeaderMenuProps>) 
         variant="marketing"
       >
         <ul>
-          {SITE_PRIMARY_LINKS.map(({ href, label }) => (
+          {SITE_PRIMARY_LINKS.map(({ href, label, rel, target }) => (
             <li key={href}>
               <MenuItem
                 className="sm:min-h-12 sm:text-base/6"
                 href={href}
                 onClick={close}
+                rel={rel}
+                target={target}
                 variant="marketing"
               >
                 {label}
@@ -79,6 +82,7 @@ export function LandingHeaderMenu({ closed }: Readonly<LandingHeaderMenuProps>) 
                   href={routes.login}
                   onClick={close}
                   size="marketing"
+                  transitionTypes={TO_AUTH}
                   variant="marketing-tint"
                 >
                   {LANDING_COPY.loginLabel}
@@ -88,6 +92,7 @@ export function LandingHeaderMenu({ closed }: Readonly<LandingHeaderMenuProps>) 
                   href={routes.signup}
                   onClick={close}
                   size="marketing"
+                  transitionTypes={TO_AUTH}
                   variant="marketing-flat"
                   {...analyticsCtaAttributes({ cta: "sign_up", location: "landing_header" })}
                 >

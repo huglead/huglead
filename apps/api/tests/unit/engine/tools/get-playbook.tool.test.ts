@@ -97,7 +97,7 @@ describe("get_playbook", () => {
     );
   });
 
-  it("gives the daily run for all five assistants, none of them tried yet", async () => {
+  it("gives the daily run for all five assistants", async () => {
     const { assistants } = await getDailyRun();
 
     expect(assistants.map(({ assistant }) => assistant)).toEqual([
@@ -107,10 +107,16 @@ describe("get_playbook", () => {
       "antigravity",
       "grok",
     ]);
+  });
 
-    for (const { good_to_know: goodToKnow } of assistants) {
-      expect(goodToKnow.at(-1)).toContain("We have not tried this with Huglead yet");
-    }
+  it("says the daily run is untried for Gemini and Antigravity only", async () => {
+    const { assistants } = await getDailyRun();
+
+    const untried = assistants.filter(({ good_to_know: goodToKnow }) =>
+      goodToKnow.some((line) => line.includes("We have not tried this with Huglead yet")),
+    );
+
+    expect(untried.map(({ assistant }) => assistant)).toEqual(["gemini", "antigravity"]);
   });
 
   it("gives only the assistant asked for, with the same prompt", async () => {

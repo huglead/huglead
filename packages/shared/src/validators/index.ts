@@ -25,6 +25,22 @@ export { FILENAME_MAX_LENGTH, filenameSchema } from "./filename.validator.js";
 export { EditLeadContactBodySchema, leadContactSchemas } from "./lead-contact.validator.js";
 export type { EditLeadContactBody } from "./lead-contact.validator.js";
 export {
+  AnswerLeadBodySchema,
+  MarkAnswerSentBodySchema,
+  PostLeadCommentBodySchema,
+  RequestLeadConnectionBodySchema,
+  SendLeadEmailBodySchema,
+  SendLeadMessageBodySchema,
+} from "./lead-message.validator.js";
+export type {
+  AnswerLeadBody,
+  MarkAnswerSentBody,
+  PostLeadCommentBody,
+  RequestLeadConnectionBody,
+  SendLeadEmailBody,
+  SendLeadMessageBody,
+} from "./lead-message.validator.js";
+export {
   MessageTemplateSchema,
   PreviewMessageTemplateBodySchema,
   SaveMessageStyleBodySchema,
@@ -87,4 +103,12 @@ export type {
   WriteProfileDraftBody,
 } from "./product.validator.js";
 export { refineSafeName } from "./safe-name.validator.js";
+export {
+  ConfirmSendingConnectionBodySchema,
+  StartSendingConnectionBodySchema,
+} from "./sending.validator.js";
+export type {
+  ConfirmSendingConnectionBody,
+  StartSendingConnectionBody,
+} from "./sending.validator.js";
 export { visibleTextListSchema, visibleTextSchema } from "./visible-text.validator.js";

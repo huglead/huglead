@@ -8,6 +8,7 @@ import type { AccountField, SocialAccountsFormValues } from "../../../lib/social
 interface SocialAccountFieldsProps {
   errors: FieldErrors<SocialAccountsFormValues>;
   fields: readonly AccountField[];
+  hints?: Partial<SocialAccountsFormValues>;
   register: (name: AccountField["name"]) => UseFormRegisterReturn;
   saysWhatIsRead?: boolean;
 }
@@ -15,6 +16,7 @@ interface SocialAccountFieldsProps {
 export function SocialAccountFields({
   errors,
   fields,
+  hints = {},
   register,
   saysWhatIsRead = false,
 }: Readonly<SocialAccountFieldsProps>) {
@@ -22,7 +24,7 @@ export function SocialAccountFields({
     <div className="grid gap-x-3.5 gap-y-4 min-[30rem]:grid-cols-2">
       {fields.map(({ label, name, placeholder, readsText }) => (
         <LabeledField
-          error={errors[name]?.message}
+          error={errors[name]?.message ?? hints[name]}
           htmlFor={`company-${name}`}
           info={saysWhatIsRead ? <InfoHint about={label}>{readsText}</InfoHint> : undefined}
           key={name}

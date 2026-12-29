@@ -29,20 +29,20 @@ locals {
   }
 
   api_worker_vars = merge({
-    APP_URL                     = local.app_url
-    BASE_URL                    = local.api_url
-    BETTER_AUTH_URL             = local.api_url
-    CDN_URL                     = local.cdn_url
-    COOKIE_DOMAIN               = var.web_hostname
-    CORS_ORIGIN                 = local.cors_origin
-    E2E                         = "false"
-    GOOGLE_OAUTH_CLIENT_ID      = var.google_oauth_client_id
-    MCP_BASE_URL                = local.mcp_url
-    NODE_ENV                    = "production"
-    PADDLE_ENVIRONMENT          = var.paddle_environment
-    PADDLE_TEAM_PLAN_PRODUCT_ID = var.paddle_team_plan_product_id
-    R2_ACCOUNT_ID               = var.cloudflare_account_id
-    R2_PUBLIC_BUCKET            = module.static_assets.bucket
+    APP_URL                             = local.app_url
+    BASE_URL                            = local.api_url
+    BETTER_AUTH_URL                     = local.api_url
+    CDN_URL                             = local.cdn_url
+    COOKIE_DOMAIN                       = var.web_hostname
+    CORS_ORIGIN                         = local.cors_origin
+    E2E                                 = "false"
+    GOOGLE_OAUTH_CLIENT_ID              = var.google_oauth_client_id
+    MCP_BASE_URL                        = local.mcp_url
+    NODE_ENV                            = "production"
+    PADDLE_ENVIRONMENT                  = var.paddle_environment
+    PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = var.paddle_organization_plan_product_id
+    R2_ACCOUNT_ID                       = var.cloudflare_account_id
+    R2_PUBLIC_BUCKET                    = module.static_assets.bucket
   }, var.posthog_key == "" ? {} : { POSTHOG_KEY = var.posthog_key })
 
   api_worker_secrets = {
@@ -59,6 +59,8 @@ locals {
     SOCIALDATA_API_KEY          = var.socialdata_api_key
     TREG_TOKEN                  = var.treg_token
     TURNSTILE_SECRET_KEY        = module.turnstile.secret_key
+    UNIPILE_API_KEY             = var.unipile_api_key
+    UNIPILE_WEBHOOK_SECRET      = var.unipile_webhook_secret
     WEBHOOK_SECRET              = random_bytes.webhook_secret.base64
   }
 }
@@ -121,6 +123,29 @@ module "dmarc" {
   policies = {
     (var.web_hostname)         = "reject"
     "mail.${var.web_hostname}" = "reject"
+  }
+}
+
+module "dns_records" {
+  source = "../../modules/dns-records"
+
+  zone_id = var.cloudflare_zone_id
+  records = {
+    docs = {
+      name    = "docs.huglead.com"
+      type    = "CNAME"
+      content = "cname.mintlify.builders"
+    }
+    docs_ownership = {
+      name    = "_cf-custom-hostname.docs.huglead.com"
+      type    = "TXT"
+      content = "\"0067a75d-ed94-4c21-87ba-984199951c27\""
+    }
+    docs_acme = {
+      name    = "_acme-challenge.docs.huglead.com"
+      type    = "CNAME"
+      content = "docs.huglead.com.798c61617cd2b8f1.dcv.cloudflare.com"
+    }
   }
 }
 

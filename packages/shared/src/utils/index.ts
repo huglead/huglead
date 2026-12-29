@@ -1,4 +1,5 @@
 export { isAnalyticsFunnelPath } from "./analytics.util.js";
+export { cleanAppName } from "./app-name.util.js";
 export { fromBase64Url } from "./base64url.util.js";
 export { formatBytes } from "./bytes.util.js";
 export { keptLogo } from "./competitor-logo.util.js";
@@ -30,6 +31,8 @@ export { readJsonBodyOrNull } from "./json-body.util.js";
 export type { JsonBody } from "./json-body.util.js";
 export { containsLink } from "./link-detection.util.js";
 export { resolveLinkRel } from "./link-rel.util.js";
+export { linkedinMember } from "./linkedin-member.util.js";
+export { isSameLinkedinPost, linkedinPostId, mayPostComment } from "./linkedin-post.util.js";
 export {
   fillTemplate,
   templateProblem,

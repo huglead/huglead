@@ -10,8 +10,8 @@ usage: state.sh {name} init <feature|bug|followups|chore> [idea]  create run.jso
        state.sh {name} put <.key> <string>                     set a string
        state.sh {name} set <.key> <json>                       set a JSON value
        state.sh {name} phase <id> <ok|fail|skip> [note]        record a phase result; <id> is setup, plan, part-NN, strip,
-                                                               sync, pr, release, ready, ci, infra, merge, deploy, smoke,
-                                                               infra-post or cleanup
+                                                               sync, pr, docs, release, ready, ci, infra, merge, deploy,
+                                                               smoke, infra-post or cleanup
        state.sh {name} add followups <text>                    append a follow-up line
        state.sh {name} drop followups <text>                   remove a follow-up line
        state.sh {name} part <NN> <sha>                         record part NN's commit
@@ -29,7 +29,7 @@ root=$(git rev-parse --show-toplevel)
 dir="$root/.factory/$name"
 file="$dir/run.json"
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-tail_phases='strip sync pr release ready ci infra merge deploy smoke infra-post cleanup'
+tail_phases='strip sync pr docs release ready ci infra merge deploy smoke infra-post cleanup'
 
 write() {
   local tmp
@@ -42,7 +42,7 @@ need() { [ -f "$file" ] || { echo "state.sh: $file missing; run init first" >&2;
 part_no() { [[ "$1" =~ ^(0[1-9]|[1-9][0-9])$ ]] || usage; }
 
 phase_id() {
-  [[ "$1" =~ ^(setup|plan|strip|sync|pr|release|ready|ci|infra|merge|deploy|smoke|infra-post|cleanup|part-(0[1-9]|[1-9][0-9]))$ ]] || usage
+  [[ "$1" =~ ^(setup|plan|strip|sync|pr|docs|release|ready|ci|infra|merge|deploy|smoke|infra-post|cleanup|part-(0[1-9]|[1-9][0-9]))$ ]] || usage
 }
 
 spec_parts() {

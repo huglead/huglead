@@ -2,13 +2,14 @@
 
 import {
   ArrowRightStartOnRectangleIcon,
+  BookOpenIcon,
   ChevronUpDownIcon,
   Cog6ToothIcon,
   HomeIcon,
   MegaphoneIcon,
   QuestionMarkCircleIcon,
 } from "@heroicons/react/24/outline";
-import { emails, routes } from "@huglead/shared/constants";
+import { DOCS_URL, emails, routes } from "@huglead/shared/constants";
 import { ActionHint, Button, cn, MenuPanel, useDismissable } from "@huglead/ui";
 import { useCallback } from "react";
 import { useSessionViewer } from "../../hooks/useSessionUser";
@@ -88,6 +89,15 @@ export function SidebarAccount({
           href={routes.changelog}
           icon={<MegaphoneIcon className="size-4.5 shrink-0" />}
           label="Changelog"
+          onClick={onNavigate}
+          variant="menu"
+        />
+
+        <SidebarNavItem
+          external="newTab"
+          href={DOCS_URL}
+          icon={<BookOpenIcon className="size-4.5 shrink-0" />}
+          label="Docs"
           onClick={onNavigate}
           variant="menu"
         />

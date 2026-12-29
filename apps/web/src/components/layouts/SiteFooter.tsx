@@ -1,12 +1,12 @@
 import { cn } from "@huglead/ui";
 import { CookieSettingsLink } from "../consent/CookieSettingsLink";
 import { CopyrightYear } from "../CopyrightYear";
-import { HoverPrefetchLink } from "../HoverPrefetchLink";
 import {
   marketingContainerClassName,
   marketingPhoneTargetClassName,
 } from "../marketing/marketing-layout.constant";
 import { SITE_FOOTER_LINKS, siteLinkFocusClassName } from "./site-nav.constant";
+import { SiteNavLinkItem } from "./SiteNavLinkItem";
 
 const FOOTER_LINK_CLASS_NAME = cn(
   "rounded-sm text-sm/5 text-fg-soft transition-colors duration-150 ease-quick",
@@ -32,11 +32,12 @@ export function SiteFooter() {
         <nav aria-label="Footer">
           <ul className="flex flex-wrap items-center gap-x-6 gap-y-1">
             {SITE_FOOTER_LINKS.map((link) => (
-              <li key={link.href}>
-                <HoverPrefetchLink className={FOOTER_LINK_CLASS_NAME} href={link.href}>
-                  {link.label}
-                </HoverPrefetchLink>
-              </li>
+              <SiteNavLinkItem
+                className={FOOTER_LINK_CLASS_NAME}
+                currentPath={undefined}
+                key={link.href}
+                link={link}
+              />
             ))}
             <li>
               <CookieSettingsLink

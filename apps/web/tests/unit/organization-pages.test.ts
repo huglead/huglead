@@ -1,8 +1,10 @@
-import type { OrganizationDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingAccountDto, SendingDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
-type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole">;
+type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole"> & {
+  isSendingOffered?: boolean;
+};
 type Group = [label: string, pages: string[]];
 
 const paidOwner: Viewer = {
@@ -18,19 +20,33 @@ const unpaid: Pick<Viewer, "accessState" | "onboardingRequired"> = {
   onboardingRequired: true,
 };
 
-const HOME: Group = ["Home", ["Campaigns", "Leads", "Connect"]];
+const HOME: Group = ["Home", ["Campaigns", "Leads"]];
 const PROSPECTING: Group = ["Prospecting", ["Company profile", "Social accounts", "Competitors"]];
 const CAMPAIGN_PAGES = ["Goals", "Messages", "Targeting", "Signals", "Keywords"];
 const EVERYTHING: Group[] = [
   HOME,
   PROSPECTING,
-  ["Organization", ["Settings", "Members", "Billing"]],
+  ["Organization", ["Settings", "Members", "MCP", "Billing"]],
 ];
-const WITHOUT_BILLING: Group[] = [HOME, PROSPECTING, ["Organization", ["Settings", "Members"]]];
+const WITHOUT_BILLING: Group[] = [
+  HOME,
+  PROSPECTING,
+  ["Organization", ["Settings", "Members", "MCP"]],
+];
 
 async function pagesAt(launchStage: Stage) {
   restartInStage(launchStage);
   return import("../../src/lib/organization-pages");
+}
+
+function sendingAccount(id: string | null): SendingAccountDto {
+  return {
+    id,
+    kind: "email",
+    state: id === null ? "not_connected" : "connected",
+    name: null,
+    isSlow: false,
+  };
 }
 
 async function groupsAt(launchStage: Stage, viewer: Viewer) {
@@ -50,19 +66,27 @@ describe("openPageGroups", () => {
     ["everything but billing for a member", member, WITHOUT_BILLING],
     ["everything for the owner after the plan ended", { ...paidOwner, ...ended }, EVERYTHING],
     [
-      "the leads, Connect and the organization itself for the owner before the first payment",
+      "the leads, the organization itself and MCP for the owner before the first payment",
       { ...paidOwner, ...unpaid },
       [
-        ["Home", ["Leads", "Connect"]],
-        ["Organization", ["Settings"]],
+        ["Home", ["Leads"]],
+        ["Organization", ["Settings", "MCP"]],
       ],
     ],
-    ["Connect for an admin after the plan ended", { ...admin, ...ended }, [["Home", ["Connect"]]]],
-    ["Connect for a member after the plan ended", { ...member, ...ended }, [["Home", ["Connect"]]]],
-    ["Connect for an admin before the payment", { ...admin, ...unpaid }, [["Home", ["Connect"]]]],
-    ["Connect for a member before the payment", { ...member, ...unpaid }, [["Home", ["Connect"]]]],
+    ["MCP for an admin after the plan ended", { ...admin, ...ended }, [["Organization", ["MCP"]]]],
+    ["MCP for a member after the plan ended", { ...member, ...ended }, [["Organization", ["MCP"]]]],
+    ["MCP for an admin before the payment", { ...admin, ...unpaid }, [["Organization", ["MCP"]]]],
+    ["MCP for a member before the payment", { ...member, ...unpaid }, [["Organization", ["MCP"]]]],
   ])("lists %s", async (_viewer, viewer, groups) => {
     await expect(labelsAt("paid", viewer)).resolves.toEqual(groups);
+  });
+
+  it("lists the sending accounts after MCP once sending is offered", async () => {
+    await expect(labelsAt("beta", { ...member, isSendingOffered: true })).resolves.toEqual([
+      HOME,
+      PROSPECTING,
+      ["Organization", ["Settings", "Members", "MCP", "Sending accounts"]],
+    ]);
   });
 
   it("lists everything but billing for everybody during the beta", async () => {
@@ -82,12 +106,36 @@ describe("openPageGroups", () => {
       Campaigns: "/acme/settings/campaigns",
       Competitors: "/acme/settings/competitors",
       "Company profile": "/acme/settings/profile",
-      Connect: "/acme/connect",
       Leads: "/acme",
+      MCP: "/acme/settings/mcp",
       Members: "/acme/settings/members",
       Settings: "/acme/settings",
       "Social accounts": "/acme/settings/accounts",
     });
+  });
+});
+
+describe("offersSending", () => {
+  const nothing: SendingDto = { status: "on", accepted: [], accounts: [sendingAccount(null)] };
+  const mailbox: SendingDto = {
+    status: "on",
+    accepted: [],
+    accounts: [sendingAccount("account-1")],
+  };
+
+  it.each<[boolean, string, Viewer, SendingDto | undefined]>([
+    [true, "a paying organization where sending is on", member, nothing],
+    [true, "a paying organization while the key is missing", member, { status: "unavailable" }],
+    [false, "a paying organization where sending is off", member, { status: "off" }],
+    [false, "an answer that isn't there yet", member, undefined],
+    [true, "an account left behind by an ended plan", { ...member, ...ended }, mailbox],
+    [true, "an account left behind by the beta", { ...member, ...unpaid }, mailbox],
+    [false, "an ended plan with no account", { ...paidOwner, ...ended }, nothing],
+    [false, "an ended plan without a key", { ...member, ...ended }, { status: "unavailable" }],
+  ])("is %s for %s", async (expected, _name, viewer, sending) => {
+    const { offersSending } = await import("../../src/lib/organization-pages");
+
+    expect(offersSending(viewer, sending)).toBe(expected);
   });
 });
 

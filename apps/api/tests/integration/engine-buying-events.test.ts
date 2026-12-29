@@ -1185,7 +1185,7 @@ describe("switching events on and off on D1 (integration)", () => {
     ]);
   });
 
-  it("are not planned again the next day for funding news that came back after a failed plan and was stopped then", async () => {
+  async function bringFundingBackAfterFailedPlan(): Promise<string> {
     answerPlan();
     await track("funding");
     await planEvents();
@@ -1200,12 +1200,32 @@ describe("switching events on and off on D1 (integration)", () => {
     const phrase = "retail startup raises funding";
     await expect(liveSearches()).resolves.toMatchObject([{ spec: { phrase } }]);
 
+    return phrase;
+  }
+
+  it("are not planned again the next day for funding news that came back after a failed plan and was stopped then", async () => {
+    const phrase = await bringFundingBackAfterFailedPlan();
+
     await changeTracking(await storedProduct(product.id), {
       addCompetitors: [],
       addPhrases: [],
       removeCompetitors: [],
       removePhrases: [phrase],
     });
+    sentJobs.length = 0;
+    await planMissingEvents();
+
+    await expect(liveSearches()).resolves.toEqual([]);
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("are not planned again the next day for funding news that came back after a failed plan and was dropped later", async () => {
+    await bringFundingBackAfterFailedPlan();
+    const { queryId } = await prisma.productQuery.findFirstOrThrow({
+      where: { productId: product.id, droppedAt: null },
+    });
+
+    await repositories.productQuery.drop({ campaignId: product.id, now: new Date(), queryId });
     sentJobs.length = 0;
     await planMissingEvents();
 

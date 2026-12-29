@@ -23,6 +23,7 @@ const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([
   httpStatus.FAILED_DEPENDENCY,
 ]);
 
+const UNNAMED_ERROR = "unnamed_error";
 const ErrorBodySchema = z.object({ detail: z.object({ error: z.string() }) });
 
 export interface TregRequest<T> {
@@ -78,7 +79,12 @@ function failedStatus(answer: VendorAnswer): number | null {
 
 function errorCode({ body, headers }: VendorAnswer): string | undefined {
   const isTregError = headers.get("X-Treg-Error") === "1";
-  return isTregError ? ErrorBodySchema.safeParse(body).data?.detail.error : undefined;
+
+  if (!isTregError) {
+    return undefined;
+  }
+
+  return ErrorBodySchema.safeParse(body).data?.detail.error ?? UNNAMED_ERROR;
 }
 
 function mayStillCharge({ headers, ok, status }: VendorAnswer): boolean {

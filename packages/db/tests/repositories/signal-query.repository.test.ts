@@ -386,6 +386,55 @@ describe("SignalQueryRepository.syncStatuses on D1", () => {
     await expect(queries().activateIfStopped("q_1", LATER)).resolves.toBe(false);
     await expect(stored("q_1")).resolves.toMatchObject({ status: "active", nextRunAt: NOW });
   });
+
+  it("starts a query over only while it still holds the cursor that was seen", async () => {
+    await seedQuery(d1.client, "q_1", { cursor: "seen", nextRunAt: LATER });
+
+    await expect(queries().startOver("q_1", "older", NOW)).resolves.toBe(false);
+    await expect(stored("q_1")).resolves.toMatchObject({ cursor: "seen", nextRunAt: LATER });
+    await expect(queries().startOver("q_1", "seen", NOW)).resolves.toBe(true);
+    await expect(stored("q_1")).resolves.toMatchObject({ cursor: null, nextRunAt: NOW });
+  });
+});
+
+describe("SignalQueryRepository.listByFingerprints on D1", () => {
+  it("lists the queries with one of the fingerprints", async () => {
+    for (const id of ["q_1", "q_2", "q_3"]) {
+      await seedQuery(d1.client, id, { fingerprint: `x:engaging:${id}` });
+    }
+
+    const found = await queries().listByFingerprints(["x:engaging:q_1", "x:engaging:q_3", "none"]);
+    expect(idsOf(found).toSorted()).toEqual(["q_1", "q_3"]);
+    await expect(queries().listByFingerprints([])).resolves.toEqual([]);
+  });
+});
+
+describe("SignalQueryRepository.listByOrganization on D1", () => {
+  it("lists what any campaign of the organization still searches for on the source", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_1", "t_1");
+    await seedProduct(d1.client, "p_2", "t_2");
+    await d1.client.campaign.create({
+      data: { id: "c_2", name: "Second", organizationId: "t_1", productId: "p_1" },
+    });
+
+    for (const [queryId, data] of [
+      ["q_first", { campaignId: "p_1", organizationId: "t_1", productId: "p_1" }],
+      ["q_second", { campaignId: "c_2", organizationId: "t_1", productId: "p_1" }],
+      ["q_dropped", { campaignId: "p_1", organizationId: "t_1", productId: "p_1", droppedAt: NOW }],
+      ["q_foreign", { campaignId: "p_2", organizationId: "t_2", productId: "p_2" }],
+      ["q_reddit", { campaignId: "p_1", organizationId: "t_1", productId: "p_1" }],
+    ] as const) {
+      await seedQuery(d1.client, queryId, { source: queryId === "q_reddit" ? "reddit" : "x" });
+      await d1.client.productQuery.create({ data: { ...data, queryId } });
+    }
+
+    expect(idsOf(await queries().listByOrganization("t_1", "x")).toSorted()).toEqual([
+      "q_first",
+      "q_second",
+    ]);
+  });
 });
 
 describe("SignalQueryRepository.listActiveByTerms on D1", () => {

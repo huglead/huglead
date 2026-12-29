@@ -134,12 +134,20 @@ const SOCIAL_CALLBACK_PATH = "/callback/:id";
 const INVALID_DATA: ErrorCode = "INVALID_DATA";
 const FOREIGN_AVATAR_MESSAGE = "Upload a profile picture instead of linking one";
 const UNAUTHORIZED: ErrorCode = "UNAUTHORIZED";
+const DISCONNECTED_DESCRIPTION = "this assistant was disconnected";
+const INVALID_TOKEN_CHALLENGE = 'Bearer error="invalid_token"';
 
 const UpdateUserImageBodySchema = z.looseObject({ image: z.unknown() });
 
 const DeleteConsentBodySchema = z.looseObject({ id: z.string() });
 
-const IssuedRefreshTokenSchema = z.looseObject({ refresh_token: z.string() });
+const WithRefreshTokenSchema = z.looseObject({ refresh_token: z.string() });
+
+const AccessTokenClaimsSchema = z.looseObject({
+  azp: z.string(),
+  iat: z.number(),
+  sub: z.string(),
+});
 
 const RepeatableQueryParamSchema = z.union([z.string(), z.tuple([z.string()], z.string())]);
 
@@ -176,9 +184,13 @@ export interface RequestOverride {
   context: Record<string, unknown>;
 }
 
-interface ConsentFilter {
-  id?: string;
+export interface ConnectionFilter {
+  client?: { id: string };
   userId: string;
+}
+
+interface ConsentFilter extends ConnectionFilter {
+  id?: string;
 }
 
 interface QueryParamValue {
@@ -301,13 +313,17 @@ async function restartUnusedPeriod(
   });
 }
 
-async function disconnectAssistants(
-  prisma: Pick<PrismaClient, "oauthClient" | "oauthConsent" | "oauthRefreshToken">,
-  userId: string,
+export async function disconnectApps(
+  prisma: Pick<
+    PrismaClient,
+    "oauthAccessToken" | "oauthClient" | "oauthConsent" | "oauthRefreshToken"
+  >,
+  connections: ConnectionFilter,
 ): Promise<void> {
-  await restartUnusedPeriod(prisma, { userId });
-  await prisma.oauthConsent.deleteMany({ where: { userId } });
-  await prisma.oauthRefreshToken.deleteMany({ where: { userId } });
+  await restartUnusedPeriod(prisma, connections);
+  await prisma.oauthConsent.deleteMany({ where: connections });
+  await prisma.oauthRefreshToken.deleteMany({ where: connections });
+  await prisma.oauthAccessToken.deleteMany({ where: connections });
 }
 
 async function agreedBefore(
@@ -477,7 +493,7 @@ export const createAuth = (config: AuthConfig) => {
       }),
       deletePasswordResetTokens(config.prisma, change.userId),
     ]);
-    await disconnectAssistants(config.prisma, change.userId);
+    await disconnectApps(config.prisma, { userId: change.userId });
     await config.sendEmailChanged({ email: change.email, newEmail: change.updateTo });
   };
 
@@ -498,28 +514,55 @@ export const createAuth = (config: AuthConfig) => {
       return;
     }
 
-    await disconnectAssistants(config.prisma, userId);
+    await disconnectApps(config.prisma, { userId });
   };
 
   const afterToken = async (ctx: HookEndpointContext) => {
-    const issued = IssuedRefreshTokenSchema.safeParse(ctx.context.returned);
+    const issued = WithRefreshTokenSchema.safeParse(ctx.context.returned);
 
     if (!issued.success) {
       return;
     }
 
-    const token = hashedToken(issued.data.refresh_token);
-    const stored = await config.prisma.oauthRefreshToken.findUnique({ where: { token } });
+    const presented = WithRefreshTokenSchema.safeParse(ctx.body);
+    const issuedToken = hashedToken(issued.data.refresh_token);
+    const presentedTokens = presented.success ? [hashedToken(presented.data.refresh_token)] : [];
+    const stored = await config.prisma.oauthRefreshToken.findMany({
+      where: { token: { in: [issuedToken, ...presentedTokens] } },
+      orderBy: { createdAt: "asc" },
+    });
+    const connection = stored.find(({ token }) => token === issuedToken);
+    const ownTokens = stored.filter(
+      ({ clientId, userId }) => clientId === connection?.clientId && userId === connection.userId,
+    );
+    const [oldest] = ownTokens;
 
-    if (stored !== null && (await agreedBefore(config.prisma, stored))) {
+    if (oldest !== undefined && (await agreedBefore(config.prisma, oldest))) {
       return;
     }
 
-    await config.prisma.oauthRefreshToken.deleteMany({ where: { token } });
+    await config.prisma.oauthRefreshToken.deleteMany({
+      where: { id: { in: ownTokens.map(({ id }) => id) } },
+    });
     throw new APIError("BAD_REQUEST", {
       error: "invalid_grant",
-      error_description: "this assistant was disconnected",
+      error_description: DISCONNECTED_DESCRIPTION,
     });
+  };
+
+  const requireConsentForUserInfo = async (claims: unknown): Promise<void> => {
+    const { azp: clientId, iat, sub: userId } = AccessTokenClaimsSchema.parse(claims);
+    const createdAt = new Date(iat * time.ONE_SECOND);
+
+    if (await agreedBefore(config.prisma, { clientId, createdAt, userId })) {
+      return;
+    }
+
+    throw new APIError(
+      "UNAUTHORIZED",
+      { error: "invalid_token", error_description: DISCONNECTED_DESCRIPTION },
+      { "WWW-Authenticate": INVALID_TOKEN_CHALLENGE },
+    );
   };
 
   const plugins = [
@@ -549,6 +592,10 @@ export const createAuth = (config: AuthConfig) => {
       grantTypes: ["authorization_code", "refresh_token"],
       clientPrivileges: refuseManagement,
       resourcePrivileges: refuseManagement,
+      customUserInfoClaims: async ({ jwt: claims }) => {
+        await requireConsentForUserInfo(claims);
+        return {};
+      },
       rateLimit: {
         token: false,
         authorize: false,
@@ -713,7 +760,7 @@ export const createAuth = (config: AuthConfig) => {
             }
 
             await context.context.internalAdapter.deleteUserSessions(verification.value);
-            await disconnectAssistants(config.prisma, verification.value);
+            await disconnectApps(config.prisma, { userId: verification.value });
           },
         },
       },
@@ -724,7 +771,7 @@ export const createAuth = (config: AuthConfig) => {
               context?.path === CHANGE_PASSWORD_PATH ? context.context.session?.user.id : undefined;
 
             if (userId !== undefined) {
-              await disconnectAssistants(config.prisma, userId);
+              await disconnectApps(config.prisma, { userId });
             }
           },
         },
@@ -759,7 +806,7 @@ export const createAuth = (config: AuthConfig) => {
         update: {
           after: async (user, context) => {
             if (context?.path === MAGIC_LINK_VERIFY_PATH) {
-              await disconnectAssistants(config.prisma, user.id);
+              await disconnectApps(config.prisma, { userId: user.id });
             }
           },
         },

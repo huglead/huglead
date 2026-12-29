@@ -7,6 +7,8 @@ import {
   apiBaseUrl,
   apiInspectorPort,
   apiPort,
+  fakeUnipileOrigin,
+  fakeUnipilePort,
   stateWorkerInspectorPort,
   stateWorkerPort,
   webOrigin,
@@ -19,6 +21,9 @@ export const e2eCdnUrl = "https://dev.cdn.huglead.com";
 
 const apiEnvFile = path.resolve(import.meta.dirname, "../../api/.env");
 
+const unipileApiKey = "e2e-unipile-key";
+const unipileWebhookSecret = "e2e-unipile-webhook-secret";
+
 const apiVars: Readonly<Record<string, string>> = {
   APIFY_TOKEN: "",
   APP_URL: webOrigin,
@@ -29,6 +34,7 @@ const apiVars: Readonly<Record<string, string>> = {
   COOKIE_DOMAIN: "localhost",
   CORS_ORIGIN: webOrigin,
   E2E: "true",
+  FEATURE_FLAGS_ON: "send-from-huglead",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
   LICENSE_KEY: "",
@@ -40,6 +46,9 @@ const apiVars: Readonly<Record<string, string>> = {
   RESEND_API_KEY: "re_e2e_test_key",
   SOCIALDATA_API_KEY: "",
   TREG_TOKEN: "",
+  UNIPILE_API_KEY: unipileApiKey,
+  UNIPILE_BASE_URL: `${fakeUnipileOrigin}/v2`,
+  UNIPILE_WEBHOOK_SECRET: unipileWebhookSecret,
   WEBHOOK_SECRET: "",
 };
 
@@ -49,7 +58,6 @@ const varsFromEnvFile: ReadonlySet<string> = new Set([
   "NODE_ENV",
   "PADDLE_ENVIRONMENT",
   "PADDLE_ORGANIZATION_PLAN_PRODUCT_ID",
-  "PADDLE_TEAM_PLAN_PRODUCT_ID",
   "R2_ACCOUNT_ID",
   "R2_ENDPOINT",
   "R2_FORCE_PATH_STYLE",
@@ -99,6 +107,14 @@ const apiCommand = [
   ...varFlags(apiVars),
 ].join(" ");
 
+const fakeUnipileCommand = [
+  "cd ../api && node --import tsx tests/helpers/fake-unipile-server.ts",
+  `--port ${fakeUnipilePort}`,
+  `--api-key ${unipileApiKey}`,
+  `--webhook-secret ${unipileWebhookSecret}`,
+  `--webhook-url ${apiBaseUrl}/api/webhooks/unipile`,
+].join(" ");
+
 export function webServers(): WebServers {
   assertNoUnknownApiVars();
 
@@ -115,6 +131,12 @@ export function webServers(): WebServers {
       reuseExistingServer: false,
       timeout: time.TWO_MINUTES,
       gracefulShutdown: { signal: "SIGINT", timeout: time.FIVE_SECONDS },
+    },
+    {
+      command: fakeUnipileCommand,
+      url: `${fakeUnipileOrigin}/ready`,
+      reuseExistingServer: false,
+      timeout: time.ONE_MINUTE,
     },
     {
       command: "rm -rf .next/server/route-cache && bun run start",

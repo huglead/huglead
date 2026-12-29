@@ -1,5 +1,6 @@
 import {
   type CampaignProduct,
+  type LeadMessageState,
   type LeadStatus,
   type Prisma,
   prisma,
@@ -482,6 +483,45 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     await applyChange();
     await expect(statuses()).resolves.toEqual(["new", "new", "new", ...others]);
     expect(lookedUpAgain().toSorted()).toEqual(ids.slice(0, 3).toSorted());
+  });
+
+  it("keeps the leads somebody asked to connect, once it is added", async () => {
+    await change({ competitors: [] });
+    const expected: Array<[LeadMessageState, LeadStatus]> = [
+      ["sent", "ready"],
+      ["unconfirmed", "ready"],
+      ["failed", "hidden"],
+    ];
+    const ids: string[] = [];
+
+    for (const [state] of expected) {
+      const { id } = await seedLead(product, {
+        lead: { status: "ready" },
+        person: { company: "Orbit Inc" },
+      });
+      await prisma.leadMessage.create({
+        data: {
+          channel: "direct",
+          direction: "outgoing",
+          kind: "request",
+          leadId: id,
+          occurredAt: new Date(),
+          organizationId: product.organizationId,
+          pressId: randomUUID(),
+          sendTo: "https://www.linkedin.com/in/tobin-invented",
+          state,
+          text: "Hi Tobin",
+        },
+      });
+      ids.push(id);
+    }
+
+    await change({ competitors: [RIVAL] });
+    await applyChange();
+
+    await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(
+      expected.map(([, status]) => status),
+    );
   });
 
   const movedTo = (companyName: string): NonNullable<LeadSeed["signal"]> => ({

@@ -17,6 +17,9 @@ import lightNightPortrait from "./assets/light-night-portrait.avif";
 import lightSunriseLandscape from "./assets/light-sunrise-landscape.avif";
 import lightSunrisePortrait from "./assets/light-sunrise-portrait.avif";
 import { LivingRange, type LivingRangeOptions, type SceneAssets } from "./living-range";
+import { isTooSlowHere, prefersStill } from "./memory";
+import { stillFor, type SceneTheme, type StillPicture } from "./steps";
+import { decodeStill, stillFileFor, type StillFile } from "./stills";
 
 const assets: SceneAssets = {
   packs: {
@@ -45,8 +48,28 @@ const assets: SceneAssets = {
   },
 };
 
-export type SceneOptions = Omit<LivingRangeOptions, "assets">;
+const warmed = new Map<StillFile, HTMLImageElement>();
+
+export type SceneOptions = Omit<LivingRangeOptions, "assets" | "readyStills">;
 
 export function openScene(options: SceneOptions): LivingRange {
-  return new LivingRange({ ...options, assets });
+  return new LivingRange({ ...options, assets, readyStills: warmed.keys() });
+}
+
+async function warmStill(picture: StillPicture, priority: "high" | "low"): Promise<void> {
+  const size = { height: window.innerHeight, width: window.innerWidth };
+  const file = stillFileFor(picture, size);
+
+  warmed.set(file, await decodeStill(assets.stills[file], priority));
+}
+
+export async function warmStills(theme: SceneTheme): Promise<void> {
+  const sunrise = { name: stillFor("login", theme), theme };
+
+  if (prefersStill() || isTooSlowHere()) {
+    await warmStill(sunrise, "high");
+  } else {
+    await warmStill({ name: "night", theme }, "high");
+    await warmStill(sunrise, "low");
+  }
 }

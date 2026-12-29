@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe("resolveInAppConnectRoute", () => {
   it.each([true, false])(
-    "opens Connect of the last organization when onboardingRequired is %s",
+    "opens the MCP page of the last organization when onboardingRequired is %s",
     async (onboardingRequired) => {
       apiFetch.mockResolvedValue(
         Response.json({
@@ -34,7 +34,7 @@ describe("resolveInAppConnectRoute", () => {
         }),
       );
 
-      expect(await resolveInAppConnectRoute()).toBe("/acme/connect");
+      expect(await resolveInAppConnectRoute()).toBe("/acme/settings/mcp");
     },
   );
 

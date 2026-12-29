@@ -1,7 +1,8 @@
 import { time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { canonicalProfileUrl, profileHash } from "../person.js";
-import type { TregCaller, TregRequest } from "../vendors/treg.js";
+import { BudgetRefusedError } from "../preview/unpaid-run.js";
+import type { TregCaller, TregClient, TregRequest } from "../vendors/treg.js";
 import { OptionalTextSchema, usableItems } from "../vendors/vendor-answer.js";
 import {
   CompetitorPostSchema,
@@ -15,6 +16,8 @@ import { type LinkedInPost, LinkedInPostSchema, type LinkedInSearch } from "./li
 
 const MAX_COST_USD = 0.005;
 const FIRST_PAGE = 1;
+const FIRST_PAGE_AGAIN = `${String(FIRST_PAGE)}:again`;
+
 export const PEOPLE_SEARCH_ENDPOINT = "harvestapi.linkedin.leads.search";
 export const POST_SEARCH_ENDPOINT = "harvestapi.linkedin.post.search";
 const PEOPLE_SEARCH = {
@@ -60,16 +63,57 @@ async function readFirstPage<T>(
   return items ?? [];
 }
 
+async function readUnlessRefused<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (err) {
+    if (err instanceof BudgetRefusedError) {
+      return null;
+    }
+
+    throw err;
+  }
+}
+
+function outcomeOf(posts: LinkedInPost[] | null): "empty" | "posts" | "refused" {
+  if (posts === null) {
+    return "refused";
+  }
+
+  return posts.length > 0 ? "posts" : "empty";
+}
+
 export async function searchLinkedInThroughTreg(
   { postedLimit, sortBy, words }: LinkedInSearch,
-  treg: TregCaller,
+  queryId: string,
+  treg: TregClient,
 ): Promise<LinkedInPost[]> {
-  return readFirstPage(treg, {
-    endpoint: POST_SEARCH_ENDPOINT,
-    item: FIRST_PAGE,
-    itemSchema: LinkedInPostSchema,
-    params: { search: words, sortBy, postedLimit },
-  });
+  const ask = async (item: number | string) =>
+    readFirstPage(treg, {
+      endpoint: POST_SEARCH_ENDPOINT,
+      item,
+      itemSchema: LinkedInPostSchema,
+      params: { search: words, sortBy, postedLimit },
+    });
+  const posts = await ask(FIRST_PAGE);
+
+  if (posts.length > 0) {
+    return posts;
+  }
+
+  const secondPosts = await readUnlessRefused(async () => ask(FIRST_PAGE_AGAIN));
+
+  if (secondPosts === null || !treg.isReplay()) {
+    console.log(
+      JSON.stringify({
+        message: "linkedin_search_asked_again",
+        queryId,
+        outcome: outcomeOf(secondPosts),
+      }),
+    );
+  }
+
+  return secondPosts ?? posts;
 }
 
 export function tregEngagerReader(treg: TregCaller): EngagerReader {

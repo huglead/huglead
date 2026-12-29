@@ -34,8 +34,9 @@ function fakeRuntime(): AnalyticsRuntime {
   };
 }
 
-function stubPage(pathname: string): void {
-  vi.stubGlobal("window", { location: { href: `https://huglead.com${pathname}`, pathname } });
+function stubPage(pathname: string, search = ""): void {
+  const href = `https://huglead.com${pathname}${search}`;
+  vi.stubGlobal("window", { location: { href, pathname } });
   vi.stubGlobal("document", { referrer: "https://search.example/" });
 }
 
@@ -148,6 +149,18 @@ describe("analytics loading", () => {
       key: "phc_test",
       landing: { referrer: "https://search.example/", url: "https://huglead.com/" },
     });
+  });
+
+  it.each([
+    ["/pricing", "https://huglead.com/pricing?utm_source=x"],
+    ["/acme/settings/sending", "https://huglead.com/acme/settings/sending"],
+  ])("keeps the query of a landing on %s only where visitors are measured", async (path, url) => {
+    stubPage(path, "?utm_source=x");
+    const analytics = await loadModule();
+    analytics.snapshotAnalyticsLanding();
+    await loaded(analytics, fakeRuntime());
+
+    expect(mocks.start.mock.calls[0]?.[0]).toMatchObject({ landing: { url } });
   });
 
   it("does not sync the route before PostHog loads", async () => {

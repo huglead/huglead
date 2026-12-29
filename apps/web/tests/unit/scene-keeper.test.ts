@@ -15,6 +15,7 @@ import {
   SceneKeeper,
   type OpenScene,
   type Scene,
+  type SceneModule,
 } from "../../src/components/living-range/scene-keeper";
 import type { SceneStep, SceneTheme } from "../../src/components/living-range/steps";
 import { captureAnalyticsEvent } from "../../src/lib/analytics";
@@ -30,6 +31,7 @@ const scenes = vi.hoisted((): FakeScene[] => []);
 
 vi.mock("../../src/components/living-range/open-scene", () => ({
   openScene: (options: SceneOptions) => new FakeScene(options),
+  warmStills: () => Promise.resolve(),
 }));
 
 class FakeScene implements Scene {
@@ -122,12 +124,16 @@ const idle: (() => void)[] = [];
 let asked = 0;
 let readyState: DocumentReadyState = "complete";
 
+function moduleOf(openScene: OpenScene): SceneModule {
+  return { openScene, warmStills: () => Promise.resolve() };
+}
+
 function keep(
   openScene: OpenScene = (options: SceneOptions) => new FakeScene(options),
 ): SceneKeeper {
   return new SceneKeeper(() => {
     asked += 1;
-    return Promise.resolve(openScene);
+    return Promise.resolve(moduleOf(openScene));
   });
 }
 
@@ -300,6 +306,42 @@ describe("SceneKeeper", () => {
     expect(onlyScene().options).toMatchObject({ answered: false, seenAt });
   });
 
+  it("opens at once, without waiting for an idle page, for a visitor it was warmed up for", async () => {
+    const warmStills = vi.fn(() => Promise.resolve());
+    const keeper = new SceneKeeper(() =>
+      Promise.resolve({ ...moduleOf((options) => new FakeScene(options)), warmStills }),
+    );
+    await keeper.warm("dark");
+    await keeper.warm("dark");
+    expect(warmStills.mock.calls).toEqual([["dark"]]);
+
+    keeper.enter(document.createElement("div"));
+    keeper.show("login");
+    await wait(0);
+
+    expect(idle).toEqual([]);
+    expect(onlyScene().options.step).toBe("login");
+  });
+
+  it("reports a warm-up that fails and still opens the scene once the page is idle", async () => {
+    const missing = new Error("Loading chunk failed");
+    const loadScene = vi
+      .fn(() => Promise.resolve(moduleOf((options) => new FakeScene(options))))
+      .mockRejectedValueOnce(missing);
+    const keeper = new SceneKeeper(loadScene);
+    await keeper.warm("light");
+    expect(reported()).toEqual([String(missing)]);
+
+    keeper.enter(document.createElement("div"));
+    keeper.show("login");
+    await wait(0);
+    expect(scenes).toEqual([]);
+
+    await becomeIdle();
+    expect(onlyScene().hosts).toHaveLength(1);
+    expect(reported()).toHaveLength(1);
+  });
+
   it("reports a module that doesn't arrive and doesn't ask for it again", async () => {
     const missing = new Error("Loading chunk failed");
     const loadScene = vi.fn(() => Promise.reject(missing));
@@ -453,7 +495,7 @@ describe("SceneKeeper with a scene that breaks", () => {
   });
 
   it("opens no second scene from a request that was already on its way", async () => {
-    const arrival = Promise.withResolvers<OpenScene>();
+    const arrival = Promise.withResolvers<SceneModule>();
     const keeper = new SceneKeeper(() => arrival.promise);
 
     keeper.enter(document.createElement("div"));
@@ -463,7 +505,7 @@ describe("SceneKeeper with a scene that breaks", () => {
     await becomeIdle();
 
     broken.add("mount");
-    arrival.resolve(openBreakable);
+    arrival.resolve(moduleOf(openBreakable));
     await wait(0);
 
     expect(scenes).toHaveLength(1);
@@ -495,7 +537,7 @@ describe("LivingRangeBackdrop", () => {
     const step = createElement(AuthStep, {
       autoFocus: false,
       children: links,
-      stepKey: page === "log in" ? "login-choice" : "signup-choice",
+      stepKey: page === "log in" ? "login-choice" : "forgot-email",
     });
 
     return createElement(LivingRangeBackdrop, {

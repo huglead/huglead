@@ -205,7 +205,7 @@ export function LeadsEmptyState({
       framed={framed}
       action={
         connect === undefined ? undefined : (
-          <Button href={routes.organizationConnect(organizationSlug)}>{connect}</Button>
+          <Button href={routes.organizationMcp(organizationSlug)}>{connect}</Button>
         )
       }
     />

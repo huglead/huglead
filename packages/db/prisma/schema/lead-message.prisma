@@ -1,0 +1,85 @@
+model LeadMessage {
+  id               String               @id @default(uuid())
+  organizationId   String
+  leadId           String
+  sendingAccountId String?
+  providerUserId   String?
+  direction        LeadMessageDirection
+  kind             LeadMessageKind
+  channel          MessageChannel
+  state            LeadMessageState
+  failure          LeadMessageFailure?
+  text             String
+  subject          String?
+  sendTo           String
+  personId         String?
+  sentFrom         String?
+  pressId          String
+  occurredAt       DateTime
+  unsureSince      DateTime?
+  lostPresses      Json                 @default("[]")
+  recordedAt       DateTime?
+  unipileMessageId String?
+  messageId        String?
+  threadId         String?
+  isAutomatic      Boolean              @default(false)
+  attachmentCount  Int                  @default(0)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  lead           Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sendingAccount SendingAccount? @relation(fields: [sendingAccountId], references: [id], onDelete: SetNull)
+
+  @@unique([leadId, channel], where: { kind: "first" }, map: "lead_message_first_key")
+  @@unique([leadId, sendingAccountId], where: { kind: "request" }, map: "lead_message_request_key")
+
+  @@index([leadId, occurredAt])
+  @@index([organizationId])
+  @@index([sendingAccountId, messageId])
+  @@map("lead_message")
+}
+
+enum LeadMessageDirection {
+  outgoing
+  incoming
+
+  @@map("lead_message_direction")
+}
+
+enum LeadMessageKind {
+  request
+  first
+  answer
+
+  @@map("lead_message_kind")
+}
+
+enum LeadMessageState {
+  sending
+  sent
+  failed
+  unconfirmed
+  not_found
+  unchecked
+  bounced
+  received
+
+  @@map("lead_message_state")
+}
+
+enum LeadMessageFailure {
+  refused
+  signed_out
+  limit_reached
+  unavailable
+  wrong_address
+  came_back
+  post_gone
+  comments_closed
+  relation_changed
+  request_limit
+  asked_recently
+
+  @@map("lead_message_failure")
+}

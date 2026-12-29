@@ -64,7 +64,13 @@ import {
   whyNowOf,
 } from "../engine/lead-facts.js";
 import { searchable } from "../engine/lead-keys.js";
-import { companyDetailsOf, NO_PROFILES, profilesOf, webHref } from "../engine/lead-links.js";
+import {
+  companyDetailsOf,
+  NO_PROFILES,
+  profilesOf,
+  shownAddressOf,
+  webHref,
+} from "../engine/lead-links.js";
 import { type MessagesInUse, messagesInUse } from "../engine/lead-messages.js";
 import { recordOutcome, rejectLead, undoOutcome } from "../engine/outcomes.js";
 import { removedProfilesOf } from "../engine/person.js";
@@ -74,6 +80,7 @@ import { refreshLeadKeys } from "../engine/refresh-lead-keys.js";
 import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
 import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
+import { requestedLead } from "./requested-lead.js";
 
 const PAGE_SIZE = 25;
 const SIGNAL_TEXT_MAX_LENGTH = 2000;
@@ -211,10 +218,10 @@ export function toLeadMessages(
   { sentChannel, sentText }: Pick<LeadWithContext, "sentChannel" | "sentText">,
   inUse: MessagesInUse,
 ): LeadMessageDto[] {
-  const messages = inUse.messages.flatMap(({ channel, sendTo: address, subject, text }) => {
+  const messages = inUse.messages.flatMap((message) => {
+    const { channel, subject, text } = message;
     const sent = sentText !== null && channel === sentChannel;
-    const isEmail = channel === messageChannels.email;
-    const sendTo = isEmail ? address : webHref(address);
+    const sendTo = shownAddressOf(message);
     const shownText = sent ? sentText : text;
 
     return sent || sendTo !== null || channel === messageChannels.direct
@@ -289,7 +296,7 @@ function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
 export class LeadService {
   public async find(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
     const [lead, products] = await Promise.all([
-      this.storedLead(organizationId, leadId),
+      requestedLead(organizationId, leadId),
       listCampaignsOfOrganization(organizationId),
     ]);
     const [grades, companies, templates, draft] = await Promise.all([
@@ -315,7 +322,7 @@ export class LeadService {
     leadId: string,
     { retry: isRetry }: OpenLeadBody,
   ): Promise<LeadDetailsDto> {
-    const lead = await this.storedLead(organizationId, leadId);
+    const lead = await requestedLead(organizationId, leadId);
     await Promise.all([requestDraft(lead, { isRetry }), requestCompanyBrand(lead)]);
     return this.find(organizationId, leadId);
   }
@@ -371,7 +378,7 @@ export class LeadService {
     leadId: string,
     status: SettableLeadStatus,
   ): Promise<LeadDetailsDto> {
-    await this.storedLead(organizationId, leadId);
+    await requestedLead(organizationId, leadId);
 
     if (!(await setLeadStatus(organizationId, leadId, status))) {
       throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
@@ -385,7 +392,7 @@ export class LeadService {
     leadId: string,
     body: EditLeadContactBody,
   ): Promise<LeadDetailsDto> {
-    const lead = await this.storedLead(organizationId, leadId);
+    const lead = await requestedLead(organizationId, leadId);
     const { data } = await this.checkedEdit(lead, body);
     await this.saveContact(lead, data);
 
@@ -397,7 +404,7 @@ export class LeadService {
     leadId: string,
     body: EditLeadContactBody,
   ): Promise<LeadDetailsDto> {
-    const stored = await this.storedLead(organizationId, leadId);
+    const stored = await requestedLead(organizationId, leadId);
     const { data, lead } = await this.checkedEdit(stored, body);
     const companies = await shownCompaniesOf([lead]);
 
@@ -412,7 +419,7 @@ export class LeadService {
   }
 
   public async removeContact(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    await rejectContact(await this.storedLead(organizationId, leadId));
+    await rejectContact(await requestedLead(organizationId, leadId));
     return this.find(organizationId, leadId);
   }
 
@@ -524,15 +531,5 @@ export class LeadService {
     }
 
     await refreshLeadKeys(lead.id);
-  }
-
-  private async storedLead(organizationId: string, leadId: string): Promise<LeadWithContext> {
-    const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
-
-    if (lead === null) {
-      throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
-    }
-
-    return lead;
   }
 }

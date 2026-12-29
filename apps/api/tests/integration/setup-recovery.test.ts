@@ -686,19 +686,34 @@ describe("a build that is still waiting when somebody may save again, on D1 (int
     return { name, domain, linkedinUrl: null, logoUrl: null, xHandle: null, ...details };
   }
 
-  async function saveOnceStalled(changes: UpdateProductBody): Promise<void> {
+  async function saveOnceStalled(
+    changes: UpdateProductBody,
+    expected: number = httpStatus.OK,
+  ): Promise<void> {
     wait(profileConstants.buildStalledAfterMs);
     const path = `/organizations/${organization.organizationId}/product`;
     const { status } = await web(organization.owner, "PATCH", path, changes);
-    expect(status).toBe(httpStatus.OK);
+    expect(status).toBe(expected);
   }
 
-  async function startUnwritten(isTimed = true): Promise<string> {
+  async function failAfterSaving(changes: UpdateProductBody): Promise<void> {
+    answerModel(async () => {
+      await saveOnceStalled(changes);
+      return BAD_REQUEST;
+    });
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+  }
+
+  async function startUnwritten(
+    isTimed = true,
+    columns: Partial<ProductData> = {},
+  ): Promise<string> {
     const { id: productId, updatedAt } = await seedPaidSetup({
       icp: "",
       name: "acme.example",
       offer: "",
       status: "building",
+      ...columns,
     });
     answerScrape(acmePage);
     answerBrands({
@@ -814,6 +829,178 @@ describe("a build that is still waiting when somebody may save again, on D1 (int
       },
       status: "ready",
     });
+  });
+
+  it("writes the rest when it is started again after somebody saved only the offer", async () => {
+    const id = await startUnwritten();
+    await failAfterSaving({ offer: "Typed offer" });
+    await expect(stored(id)).resolves.toMatchObject({
+      icp: "",
+      offer: "Typed offer",
+      status: "building",
+    });
+
+    answerModel(acmeProfile);
+    await expect(tick()).resolves.toBe(1);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      ...WRITTEN,
+      offer: "Typed offer",
+      onboardingStep: null,
+      status: "ready",
+    });
+  });
+
+  it("finishes with only the offer somebody saved when the website cannot be read", async () => {
+    const id = await startUnwritten();
+    await failAfterSaving({ offer: "Typed offer" });
+
+    answerScrape(failedOutput("WEBSITE_ACCESS_ERROR"));
+    const requests = answerModel(acmeProfile);
+    await expect(tick()).resolves.toBe(1);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      icp: "",
+      offer: "Typed offer",
+      onboardingStep: null,
+      status: "ready",
+    });
+    await expect(questionsIn(requests)).resolves.toEqual(["search_plan"]);
+  });
+
+  it("finishes with the offer somebody saved while it read a website that says too little", async () => {
+    const id = await startUnwritten();
+    answerModel(async () => {
+      await saveOnceStalled({ offer: "Typed offer" });
+      return { ...acmeProfile, understood: false };
+    });
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      icp: "",
+      offer: "Typed offer",
+      onboardingStep: null,
+      status: "ready",
+    });
+  });
+
+  it("keeps the competitors somebody saved outside onboarding when it is started again", async () => {
+    const id = await startUnwritten(true, { onboardingStep: null });
+    await failAfterSaving({ competitors: [TYPED] });
+
+    answerModel(acmeProfile);
+    await expect(tick()).resolves.toBe(1);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      competitors: [TYPED],
+      icp: acmeProfile.ideal_customer,
+      offer: acmeProfile.offer,
+      status: "ready",
+    });
+  });
+
+  async function readWebsites(scrapes: readonly Request[]): Promise<unknown[]> {
+    return Promise.all(scrapes.map(async (request) => request.clone().json()));
+  }
+
+  it("stores nothing after the website changed, and one new build reads the new one", async () => {
+    const id = await startUnwritten();
+    const scrapes = answerScrape(acmePage);
+    answerModel(async () => {
+      await saveOnceStalled({ website: "https://other.example" });
+      return acmeProfile;
+    });
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      competitors: [],
+      description: null,
+      icp: "",
+      name: "other.example",
+      offer: "",
+      status: "building",
+      url: "https://other.example",
+    });
+    expect(sentJobs).toEqual([
+      { type: "profile.build", productId: id, startedAt: expect.any(String) },
+    ]);
+
+    answerModel({ ...acmeProfile, offer: "Sells something else" });
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      offer: "Sells something else",
+      status: "ready",
+      url: "https://other.example",
+    });
+    await expect(readWebsites(scrapes)).resolves.toMatchObject([
+      { url: "https://acme.example" },
+      { url: "https://other.example" },
+    ]);
+  });
+
+  it("stores nothing after the website was removed, and a new build asks for a description", async () => {
+    const id = await startUnwritten();
+    answerModel(async () => {
+      await saveOnceStalled({ website: null });
+      return acmeProfile;
+    });
+    await deliverBuild();
+    await expect(stored(id)).resolves.toMatchObject({ offer: "", status: "building", url: null });
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({ offer: "", status: "needs_description" });
+  });
+
+  it("goes on when somebody saves the same website again", async () => {
+    const id = await startUnwritten();
+    answerModel(async () => {
+      await saveOnceStalled({ website: " ACME.example/ " });
+      return acmeProfile;
+    });
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      ...WRITTEN,
+      status: "ready",
+      url: "https://acme.example",
+    });
+    expect(sentJobs.filter(({ type }) => type === "profile.build")).toEqual([]);
+  });
+
+  it("is started again for a changed website that the queue refused, past the daily restarts", async () => {
+    const id = await startUnwritten();
+    const scrapes = answerScrape(acmePage);
+    answerModel(BAD_REQUEST);
+    await deliverBuild();
+
+    for (let round = 0; round < RESTARTS; round += 1) {
+      await expect(tick()).resolves.toBe(1);
+    }
+
+    await expect(tick()).resolves.toBe(0);
+
+    failNextSend(new Error("queue unavailable"));
+    await saveOnceStalled({ website: "https://other.example" }, httpStatus.INTERNAL_SERVER_ERROR);
+    expect(sentJobs).toEqual([]);
+    await expect(stored(id)).resolves.toMatchObject({
+      status: "building",
+      url: "https://other.example",
+    });
+
+    answerModel(acmeProfile);
+    await expect(tick()).resolves.toBe(1);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      offer: acmeProfile.offer,
+      onboardingStep: null,
+      status: "ready",
+    });
+    expect((await readWebsites(scrapes)).at(-1)).toMatchObject({ url: "https://other.example" });
   });
 
   it("fails and stores nothing when somebody saves again before each of its tries", async () => {

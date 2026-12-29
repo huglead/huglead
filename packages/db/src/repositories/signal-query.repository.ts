@@ -215,6 +215,20 @@ export class SignalQueryRepository {
     return count > 0;
   }
 
+  public async startOver(
+    id: string,
+    cursor: string,
+    nextRunAt: Date,
+    tx: SignalQueryRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.signalQuery.updateMany({
+      where: { id, cursor },
+      data: { cursor: null, nextRunAt },
+    });
+
+    return count > 0;
+  }
+
   public async makeDueIfNeverRun(
     id: string,
     now: Date,
@@ -254,6 +268,29 @@ export class SignalQueryRepository {
     tx: SignalQueryRepositoryParams = this.prisma,
   ): Promise<SignalQuery[]> {
     const rows = await tx.signalQuery.findMany({ where: { source, status: "active" } });
+    return rows.map(toSignalQuery);
+  }
+
+  public async listByFingerprints(
+    fingerprints: readonly string[],
+    tx: SignalQueryRepositoryParams = this.prisma,
+  ): Promise<SignalQuery[]> {
+    const rows = await collectChunked(fingerprints, async (chunk) =>
+      tx.signalQuery.findMany({ where: { fingerprint: { in: chunk } } }),
+    );
+
+    return rows.map(toSignalQuery);
+  }
+
+  public async listByOrganization(
+    organizationId: string,
+    source: SignalSource,
+    tx: SignalQueryRepositoryParams = this.prisma,
+  ): Promise<SignalQuery[]> {
+    const rows = await tx.signalQuery.findMany({
+      where: { source, products: { some: { organizationId, droppedAt: null } } },
+    });
+
     return rows.map(toSignalQuery);
   }
 

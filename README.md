@@ -2,9 +2,10 @@
 
 Huglead finds people who show buying intent in public and hands them to your own AI assistant. It runs entirely on Cloudflare:
 
-- `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/connect` inside the app), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, campaigns, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
+- `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/settings/mcp` inside the app, which also lists the apps a person connected and disconnects them), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, campaigns, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
+- `apps/docs`: short pages for people who use Huglead, written in MDX for Mintlify, which publishes them at https://docs.huglead.com.
 - `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs), `iac`, the Terraform for the Cloudflare account and the GitHub repo settings, and [`demo-video`](packages/demo-video/README.md), the landing page's demo videos in code.
 
 Bun workspaces and Turborepo tie it together. GitHub Actions runs CI on pull requests and deploys `main`.
@@ -43,13 +44,18 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 
 | Service                | Main checkout |
 | ---------------------- | ------------- |
+| demo video studio      | 25440         |
 | web                    | 26440         |
 | api Worker             | 27440         |
 | state Worker           | 28440         |
 | api inspector          | 29440         |
 | state Worker inspector | 30440         |
+| fake Unipile (e2e)     | 31440         |
+| docs preview           | 32440         |
 
-`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port, and the other services follow at +1000 to +4000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port. The demo video studio is at -1000, and the other services follow at +1000 to +6000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+
+`./dx.sh bun run dev` leaves the docs out. To preview them, run `./dx.sh bun run --cwd apps/docs dev`. The first start downloads Mintlify's client.
 
 ## Running commands: `./dx.sh`
 
@@ -93,6 +99,7 @@ For a linked worktree that another tool created outside this repo's folder, run 
   4. applies D1 migrations;
   5. deploys the api Worker, then the web Worker, each tagged with the git SHA;
   6. smoke-tests the public hostnames.
+- No workflow deploys the docs: Mintlify's GitHub App publishes `apps/docs` at https://docs.huglead.com on every merge to `main`.
 - `security.yml` audits dependencies.
 
 Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). Terraform owns the account resources and publishes the GitHub Actions variables and secrets the deploy reads.
@@ -117,6 +124,9 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
    - put your PostHog host and project ID in `posthog.json`;
    - in the PostHog project settings, under **Trusted workloads**, add a GitHub Actions workload for this repository with the deployment environment `production` and the scope `error_tracking:write`.
 7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. The contact search needs the treg key; without the context.dev or SocialData key, it skips the steps that use them. The check of Reddit leads needs the OpenRouter key. To add one later, apply and deploy again.
+
+   Sending from Huglead needs [Unipile](https://dashboardv2.unipile.com), API v2: make a Production application and a Service Key, which is `unipile_api_key`. Add a webhook endpoint `https://api.huglead.com/api/webhooks/unipile` for all accounts with `email.new`, `email.new.bounce`, `message.new`, `relation.new` and every event that starts with `account.`; its signing secret is `unipile_webhook_secret`. Without both, "Sending accounts" says that sending isn't available. Only people with the PostHog flag `send-from-huglead` see that page, so this needs PostHog too. Before you turn it on for others, correct every text that says Huglead sends or reads no messages: the terms, the landing page's FAQ, the setup guide in `packages/shared`, the instructions for assistants in `apps/api`, and the docs in `apps/docs`. The privacy policy has to add connected accounts and Unipile. Unipile's keys expire: note the end date and replace the key before it.
+
 8. **GitHub.** Create an environment named `production` in the repository settings and limit its deployments to the `main` branch; the deploy job runs in it. Then create a token that can manage the repository's Actions variables and that environment's secrets.
 9. **Apply.** Copy `packages/iac/environments/prod/terraform.tfvars.example` to `terraform.tfvars` and fill it in. The example's `paddle_environment` is `production`. For a first test deploy, set it to `sandbox` and leave the vendor keys empty (step 4). Then run:
 
@@ -131,6 +141,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
    - Turnstile;
    - the Worker custom domains, the zone TLS settings (HTTPS only) and the CDN response headers;
    - the DMARC records (`packages/iac/modules/dmarc`). The MX, SPF, DKIM and MTA-STS records of the mail providers are managed outside Terraform;
+   - the three DNS records that point docs.huglead.com to Mintlify (`packages/iac/modules/dns-records`);
    - a scoped deploy token;
    - every Actions variable and secret listed below.
 
@@ -145,13 +156,13 @@ Prod Terraform publishes these GitHub Actions entries, and you don't set any of 
 **Secrets**, in the `production` environment:
 
 - `CLOUDFLARE_API_TOKEN`: the deploy token.
-- `WORKER_SECRETS_JSON`: the api Worker's secrets, which the deploy passes to `wrangler deploy --secrets-file`. They are `APIFY_TOKEN`, `BETTER_AUTH_SECRET`, `CONTEXT_DEV_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OPENROUTER_API_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `R2_PUBLIC_ACCESS_KEY_ID`, `R2_PUBLIC_SECRET_ACCESS_KEY`, `RESEND_API_KEY`, `SOCIALDATA_API_KEY`, `TREG_TOKEN`, `TURNSTILE_SECRET_KEY` and `WEBHOOK_SECRET`. Terraform generates `BETTER_AUTH_SECRET` and `WEBHOOK_SECRET`. An optional key you left empty is published as an empty string.
+- `WORKER_SECRETS_JSON`: the api Worker's secrets, which the deploy passes to `wrangler deploy --secrets-file`. They are `APIFY_TOKEN`, `BETTER_AUTH_SECRET`, `CONTEXT_DEV_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `OPENROUTER_API_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `R2_PUBLIC_ACCESS_KEY_ID`, `R2_PUBLIC_SECRET_ACCESS_KEY`, `RESEND_API_KEY`, `SOCIALDATA_API_KEY`, `TREG_TOKEN`, `TURNSTILE_SECRET_KEY`, `UNIPILE_API_KEY`, `UNIPILE_WEBHOOK_SECRET` and `WEBHOOK_SECRET`. Terraform generates `BETTER_AUTH_SECRET` and `WEBHOOK_SECRET`. An optional key you left empty is published as an empty string.
 
 **Variables:**
 
 - Cloudflare IDs: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `CLOUDFLARE_KV_CACHE_ID`.
 - Web build variables: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_CDN_URL`, `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`, `NEXT_PUBLIC_PADDLE_ENVIRONMENT`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_R2_ACCOUNT_ID`, `NEXT_PUBLIC_R2_BUCKETS`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
-- api Worker variables: `WORKER_VAR_APP_URL`, `WORKER_VAR_BASE_URL`, `WORKER_VAR_BETTER_AUTH_URL`, `WORKER_VAR_CDN_URL`, `WORKER_VAR_COOKIE_DOMAIN`, `WORKER_VAR_CORS_ORIGIN`, `WORKER_VAR_E2E`, `WORKER_VAR_GOOGLE_OAUTH_CLIENT_ID`, `WORKER_VAR_MCP_BASE_URL`, `WORKER_VAR_NODE_ENV`, `WORKER_VAR_PADDLE_ENVIRONMENT`, `WORKER_VAR_PADDLE_TEAM_PLAN_PRODUCT_ID`, `WORKER_VAR_R2_ACCOUNT_ID`, `WORKER_VAR_R2_PUBLIC_BUCKET`. `WORKER_VAR_POSTHOG_KEY` is published only when a PostHog token is set.
+- api Worker variables: `WORKER_VAR_APP_URL`, `WORKER_VAR_BASE_URL`, `WORKER_VAR_BETTER_AUTH_URL`, `WORKER_VAR_CDN_URL`, `WORKER_VAR_COOKIE_DOMAIN`, `WORKER_VAR_CORS_ORIGIN`, `WORKER_VAR_E2E`, `WORKER_VAR_GOOGLE_OAUTH_CLIENT_ID`, `WORKER_VAR_MCP_BASE_URL`, `WORKER_VAR_NODE_ENV`, `WORKER_VAR_PADDLE_ENVIRONMENT`, `WORKER_VAR_PADDLE_ORGANIZATION_PLAN_PRODUCT_ID`, `WORKER_VAR_R2_ACCOUNT_ID`, `WORKER_VAR_R2_PUBLIC_BUCKET`. `WORKER_VAR_POSTHOG_KEY` is published only when a PostHog token is set.
 
 ## Host it yourself
 
@@ -165,8 +176,9 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 1. Fork the repository, turn on GitHub Actions in the fork, and follow the checklist with your own domain. Skip the Paddle step.
 2. Replace the values that name huglead.com:
    - In `packages/iac/environments/prod/variables.tf`, `web_hostname`, `api_hostname`, `mcp_hostname` and `cdn_hostname`, and the check on `cdn_hostname`, which only accepts `cdn.huglead.com`. Keep the api's hostname under the web app's, because the session cookie is set for `web_hostname`.
+   - In `packages/iac/environments/prod/main.tf`, remove `module "dns_records"`. Its records point docs.huglead.com to Huglead's own Mintlify project. If you publish the docs yourself, replace them with the records Mintlify shows for your hostname, and change the huglead.com addresses in `apps/docs`.
    - In `packages/iac/environments/prod/backend.hcl`, the state bucket and the account ID in `endpoints`.
-   - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key.
+   - In `packages/shared/src/constants`, the files `cdn.constant.ts`, `email.constant.ts`, `github.constant.ts`, `link-rel.constant.ts` and `mcp.constant.ts`. Leave `license.constant.ts` as it is: it holds the address that answers when you need a license key. `docs.constant.ts` can stay too, unless you publish the docs yourself: the ones at docs.huglead.com describe the same software, but they show huglead.com's addresses. The right address for connecting an assistant is on your own `/connect` page.
    - `posthog.json`, if you turn PostHog on.
    - The name, which starts in `apps/web/src/lib/brand.ts`, the logo and its images (listed under [First-time setup](#first-time-setup)), and the terms and the privacy page in `apps/web/src/content/legal/`. Use your own.
    - The tests that name an old value. A push to `main` runs them before it deploys.
@@ -175,7 +187,7 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 3. Create your own vendor keys. Each vendor bills you directly for the searches.
 
-**The license key.** Without one everything works, but each account finds up to 500 leads, and each organization has up to 20 campaigns, 2 of them active at a time. With one there are no limits. To get a key, email hello@huglead.com with the name of your company. Then:
+**The license key.** Without one everything works, but each account stops at 500 people checked, of whom only the ones who fit become leads, and each organization has up to 20 campaigns, 2 of them active at a time. With one there are no limits. To get a key, email hello@huglead.com with the name of your company. Then:
 
 - on Cloudflare, once the api is deployed, export `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, run this and paste the key when it asks:
 
@@ -187,15 +199,15 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 
 - on your computer, set `LICENSE_KEY` in `apps/api/.env` and start `./dx.sh bun run dev` again.
 
-When the key is accepted, the sidebar no longer counts leads. When it isn't valid or has expired, the app says so. After the key's last day the limits are back. All leads stay, and the campaigns that run go on.
+When the key is accepted, the sidebar no longer counts the people checked. When it isn't valid or has expired, the app says so. After the key's last day the limits are back. All leads stay, and the campaigns that run go on.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
 
 ## Turn payments on
 
-Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 leads per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
+Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 people checked per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
 
-1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The lead limit, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day.
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The limit on people checked, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day. In the docs, rewrite `apps/docs/limits.mdx` and the beta sentence in `apps/docs/introduction.mdx`.
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
 3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/landing.spec.ts tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.

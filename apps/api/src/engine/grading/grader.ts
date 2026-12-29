@@ -62,6 +62,11 @@ export interface GraderOptions {
   recordUsage: RecordUsage;
 }
 
+export interface GradingAnswer {
+  failures: unknown[];
+  grades: ReadonlyMap<string, ModelGrade>;
+}
+
 export interface ModelGrade {
   company: string | null;
   fit: number;
@@ -75,8 +80,10 @@ const { describedNeedIntent } = engineConstants;
 
 const EXAMPLE_TEXT_MAX_LENGTH = 500;
 const MAX_TOKENS = 16_000;
+const UNPAID_MAX_TOKENS = 12_000;
 const BASE_TOKENS = 2000;
 const TOKENS_PER_SIGNAL = 700;
+const PREFERRED_TOKENS_PER_SECOND = 150;
 
 const GradedKindSchema = z.enum(SignalKind).exclude(["engaging_own", "job_change"]);
 
@@ -290,7 +297,7 @@ function postsMessage({ product, signals }: GradingBatch): string {
 function maxTokensFor({ signals }: GradingBatch): number {
   return currentUnpaidRun() === undefined
     ? Math.min(BASE_TOKENS + signals.length * TOKENS_PER_SIGNAL, MAX_TOKENS)
-    : MAX_TOKENS;
+    : UNPAID_MAX_TOKENS;
 }
 
 async function askAbout<T extends Pick<AnsweredGrade, "ref">>(
@@ -302,18 +309,20 @@ async function askAbout<T extends Pick<AnsweredGrade, "ref">>(
     return [];
   }
 
+  const oneForEach = { minItems: batch.signals.length, maxItems: batch.signals.length };
   const answer = await completeStructured(
     {
       operation: "signals.grade",
       model,
       name,
-      schema: z.object({ grades: z.array(schema) }),
+      schema: z.object({ grades: z.array(schema).meta(oneForEach) }),
       messages: [
         { role: "system", content: system },
         { role: "user", content: toUserMessage(batch) },
       ],
       maxTokens: maxTokensFor(batch),
       maxTokensWhenCutOff: MAX_TOKENS,
+      preferredTokensPerSecond: PREFERRED_TOKENS_PER_SECOND,
       reasoningEffort: "low",
       temperature,
       timeoutMs: time.TWO_MINUTES,
@@ -331,11 +340,11 @@ async function askAbout<T extends Pick<AnsweredGrade, "ref">>(
 export async function gradeSignals(
   batch: GradingBatch,
   options: GraderOptions,
-): Promise<Map<string, ModelGrade>> {
+): Promise<GradingAnswer> {
   const people = batch.signals.filter(({ kind }) => ENGAGING_KINDS.has(kind));
   const posts = batch.signals.filter(({ kind }) => !ENGAGING_KINDS.has(kind));
   const ofPosts = { ...batch, signals: posts };
-  const grades = await Promise.all([
+  const answers = await Promise.allSettled([
     askAbout(
       ofPosts,
       {
@@ -364,5 +373,10 @@ export async function gradeSignals(
     ),
   ]);
 
-  return new Map(grades.flat());
+  return {
+    failures: answers.flatMap((answer) => (answer.status === "rejected" ? [answer.reason] : [])),
+    grades: new Map(
+      answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])),
+    ),
+  };
 }

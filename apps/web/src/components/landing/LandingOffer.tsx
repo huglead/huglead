@@ -51,7 +51,7 @@ function AmountHalf({ amount, children, unit }: Readonly<AmountHalfProps>) {
         </span>{" "}
         <span
           className={cn(
-            "pb-2.75 text-lg/6.75 tracking-landing-copy whitespace-nowrap text-landing-fg-muted",
+            "pb-2.75 text-lg/6.75 tracking-landing-copy text-landing-fg-muted",
             "sm:pb-3.25",
           )}
         >

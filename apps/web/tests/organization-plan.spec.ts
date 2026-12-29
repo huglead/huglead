@@ -15,7 +15,7 @@ import type {
 import { expect, test, webOrigin } from "./fixtures";
 import { closeBetaPopups } from "./support/beta-popup";
 import { addColleague, setColleagueRole, type Colleague } from "./support/colleague";
-import { expectInAppConnectPage } from "./support/connect-page";
+import { expectMcpPage } from "./support/connect-page";
 import { seedConsentCookie } from "./support/consent";
 import { calendarDateText } from "./support/human-date";
 import {
@@ -823,7 +823,7 @@ test.describe("A live subscription (authenticated, admin)", () => {
 });
 
 test.describe("Without a subscription (authenticated, member)", () => {
-  test("opens Connect in the app and no other page of the organization", async ({
+  test("opens the MCP page and no other page of the organization", async ({
     apiRequest,
     browser,
   }) => {
@@ -849,11 +849,11 @@ test.describe("Without a subscription (authenticated, member)", () => {
         name: launchStage === "beta" ? "Not set up yet" : "Access restricted",
       });
 
-      await test.step("the member opens Connect", async () => {
+      await test.step("the member opens the MCP page", async () => {
         await matePage.goto(routes.connect);
-        await expectInAppConnectPage(matePage);
+        await expectMcpPage(matePage);
         await expect(restricted).toHaveCount(0);
-        await expect(sidebarLinks(matePage)).toHaveText(["Connect"]);
+        await expect(sidebarLinks(matePage)).toHaveText(["MCP"]);
       });
 
       await test.step("the member opens every other page", async () => {

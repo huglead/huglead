@@ -31,6 +31,7 @@ vi.mock("../../src/env/client", () => ({
 
 const SAVE = "PATCH product";
 const SEARCH = "GET companies";
+const READ_NOT_FOUND = "GET x-accounts-not-found";
 const LONG_MS = 30 * time.ONE_SECOND;
 const POLL_MS = 5 * time.ONE_SECOND + 1;
 
@@ -221,7 +222,7 @@ describe("Competitors", () => {
   });
 
   it.each([
-    ["searches companies while paying", {}, [SEARCH]],
+    ["searches companies while paying", {}, [SEARCH, READ_NOT_FOUND]],
     ["searches no company once the plan lapsed, and still stores", LAPSED, []],
   ])("%s", async (_case, options, asked) => {
     const api = await openSettingsPage(CompetitorsPage, EMPTY, options);
@@ -247,6 +248,65 @@ describe("Competitors", () => {
 
     expect(removableNames()).toEqual(["globex"]);
     expect(api.names()).toEqual([SAVE]);
+  });
+});
+
+describe("a competitor whose X account wasn't found", () => {
+  const NOT_FOUND = "We couldn't find its X account.";
+  const CORRECT = `${NOT_FOUND} Correct it`;
+  const MISTYPED: Competitor = { ...LINKED, xHandle: "Globex_HQ" };
+  const KNOWN: Competitor = { ...UNLINKED, xHandle: "initech" };
+  const STORED: ProductDto = { ...EMPTY, competitors: [MISTYPED, KNOWN] };
+  const answers = {
+    [READ_NOT_FOUND]: async () => ({ own: ["initech"], competitors: ["globex_hq"] }),
+  };
+
+  async function untilAnswered(): Promise<void> {
+    await wait(time.ONE_SECOND);
+    await wait(1);
+  }
+
+  function rowOf(name: string): string | undefined {
+    return document.querySelector(`[title="${name}"]`)?.closest("li")?.textContent;
+  }
+
+  it("says so in its row, and is corrected in its dialog", async () => {
+    const api = await openSettingsPage(CompetitorsPage, STORED, { answers });
+    expect(pageText()).not.toContain(NOT_FOUND);
+    await untilAnswered();
+    expect(rowOf("Initech")).not.toContain(NOT_FOUND);
+
+    click(buttonNamed(CORRECT));
+    await wait(0);
+    typeInto(labelledInput("X"), "globex");
+    await leaveDialog("Save");
+
+    expect(pageText()).not.toContain(NOT_FOUND);
+    expect(api.saves()).toEqual([{ competitors: [{ ...MISTYPED, xHandle: "globex" }, KNOWN] }]);
+  });
+
+  it("asks again after the last X account is removed, for the pages opened next", async () => {
+    const api = await openSettingsPage(
+      CompetitorsPage,
+      { ...EMPTY, competitors: [MISTYPED] },
+      { answers },
+    );
+    await untilAnswered();
+    click(buttonNamed("Remove Globex"));
+    await untilAnswered();
+
+    expect(api.names()).toEqual([READ_NOT_FOUND, SAVE, READ_NOT_FOUND]);
+  });
+
+  it("only says so to a member", async () => {
+    await openSettingsPage(CompetitorsPage, STORED, {
+      answers,
+      organization: { viewerRole: "member" },
+    });
+    await untilAnswered();
+
+    expect(rowOf("Globex")).toContain(NOT_FOUND);
+    expect(pageText()).not.toContain("Correct it");
   });
 });
 

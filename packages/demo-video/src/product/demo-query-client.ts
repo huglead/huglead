@@ -1,7 +1,9 @@
+import { queryKeys } from "@huglead/shared/constants";
 import { QueryClient } from "@tanstack/react-query";
+import { leadUsage, organization, sending, xAccountsNotFound } from "../fixtures";
 
 export function createDemoQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         gcTime: Infinity,
@@ -9,7 +11,14 @@ export function createDemoQueryClient(): QueryClient {
         refetchOnReconnect: false,
         refetchOnWindowFocus: false,
         retry: false,
+        staleTime: "static",
       },
     },
   });
+
+  client.setQueryData(queryKeys.leadUsage(organization.id), leadUsage);
+  client.setQueryData(queryKeys.organizationSending(organization.id), sending);
+  client.setQueryData(queryKeys.xAccountsNotFound(organization.id), xAccountsNotFound);
+
+  return client;
 }

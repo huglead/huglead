@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
 import type { LeadDetailsDto, LeadMessageDto } from "@huglead/shared/dtos";
-import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createElement, type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeadMessages } from "../../src/components/leads/LeadMessages";
+import type { AnswerLead, LeadAnswers } from "../../src/hooks/useAnswerLead";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
+import type { LeadSender } from "../../src/hooks/useLeadSender";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, mount, unmountAll } from "../support/dom";
+import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
+import { NO_PRESSES } from "../support/conversation-fixture";
+import { afterTimers, buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
 import { ORGANIZATION } from "../support/settings-page";
 
@@ -20,6 +25,27 @@ vi.mock("../../src/env/client", () => ({
 const change = vi.fn<ChangeLead["change"]>();
 const retry = vi.fn<OpenLead["retry"]>();
 const changeLead: ChangeLead = { change, pendingRejection: undefined, statusOf: () => "idle" };
+const sender: LeadSender = {
+  act: vi.fn(),
+  facts: {
+    conversation: undefined,
+    isUnreadable: false,
+    presses: NO_PRESSES,
+    sending: { status: "off" },
+  },
+  lead: { leadId: "lead", organizationId: "organization" },
+  statusOf: () => "idle",
+};
+const answer: AnswerLead = {
+  draft: null,
+  isSending: false,
+  markSent: vi.fn(),
+  markSentStatus: "idle",
+  notice: null,
+  send: vi.fn(),
+  write: vi.fn(),
+};
+const answers: LeadAnswers = { direct: answer, email: answer };
 const openLead: OpenLead = { request: { isRetry: false, status: "success" }, retry };
 
 const DIRECT: LeadMessageDto = {
@@ -31,15 +57,30 @@ const DIRECT: LeadMessageDto = {
 };
 const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
 
-function open(lead: Partial<LeadDetailsDto>): HTMLElement {
+function show(children: ReactNode): HTMLElement {
   return mount(
-    createElement(ActiveOrganizationProvider, {
-      children: createElement(LeadMessages, {
-        changeLead,
-        lead: leadDetailsFixture(lead),
-        openLead,
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(ApiClientProvider, {
+        children: createElement(ActiveOrganizationProvider, {
+          children,
+          organization: ORGANIZATION,
+        }),
+        fetch: vi.fn(),
       }),
-      organization: ORGANIZATION,
+    ),
+  );
+}
+
+function open(lead: Partial<LeadDetailsDto>): HTMLElement {
+  return show(
+    createElement(LeadMessages, {
+      answers,
+      changeLead,
+      lead: leadDetailsFixture(lead),
+      openLead,
+      sender,
     }),
   );
 }
@@ -94,6 +135,36 @@ describe("a message that isn't written yet", () => {
 
     expect(textContent).toContain("Huglead is still looking this person up.");
     expect(buttons()).toEqual([]);
+  });
+});
+
+describe("a lead with several messages", () => {
+  it("stays on the message that was just sent, which then comes first", async () => {
+    const warn = vi.spyOn(console, "error");
+    let markSent: () => void;
+    const Messages = () => {
+      const [isSent, setIsSent] = useState(false);
+      markSent = () => setIsSent(true);
+      const messages = isSent ? [{ ...REPLY, sent: true }, DIRECT] : [DIRECT, REPLY];
+
+      return createElement(LeadMessages, {
+        answers,
+        changeLead,
+        lead: leadDetailsFixture({ messages }),
+        openLead,
+        sender,
+      });
+    };
+    show(createElement(Messages));
+
+    click(buttonNamed("Public reply"));
+    act(() => markSent());
+    await afterTimers();
+
+    const selected = document.querySelector("[role=tab][aria-selected=true]");
+    expect(selected?.textContent).toBe("Public reply");
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

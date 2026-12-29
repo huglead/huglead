@@ -12,7 +12,7 @@ export function ProductMissingEmptyState({
 }: Readonly<ProductMissingEmptyStateProps>) {
   return (
     <EmptyState
-      action={<Button href={routes.organizationConnect(organizationSlug)}>Connect</Button>}
+      action={<Button href={routes.organizationMcp(organizationSlug)}>Connect</Button>}
       body="Connect your assistant and tell it what you sell. You can change everything here after that."
       icon={BuildingStorefrontIcon}
       title="No product yet"

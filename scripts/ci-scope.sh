@@ -15,7 +15,7 @@ all_true_and_exit() {
 
 skipped_by_both() {
   case "$1" in
-    .claude/* | docs/* | scripts/* | .github/*) return 0 ;;
+    .claude/* | docs/* | apps/docs/* | scripts/* | .github/*) return 0 ;;
     README.md | */README.md | CLAUDE.md | LICENSE | ICLA.md | CCLA.md | CONTRIBUTING.md) return 0 ;;
     Dockerfile.dev | docker-compose.yml | docker-compose.external.yml | dx.sh | .gitignore) return 0 ;;
     packages/iac/*) return 0 ;;
@@ -53,7 +53,7 @@ skips_deploy() {
     scripts/prune-web-incremental-cache.sh) return 1 ;;
     .claude/* | docs/* | README.md | CLAUDE.md | scripts/* | .github/*) return 0 ;;
     LICENSE | ICLA.md | CCLA.md | CONTRIBUTING.md) return 0 ;;
-    packages/iac/assets/* | packages/demo-video/*) return 0 ;;
+    apps/docs/* | packages/iac/assets/* | packages/demo-video/*) return 0 ;;
     Dockerfile.dev | docker-compose.yml | docker-compose.external.yml | dx.sh | .gitignore | .husky/* | lint-staged.config.ts) return 0 ;;
     .jscpd.json | prettier.config.ts | .prettierignore) return 0 ;;
     *.test.ts | *.test.tsx) return 0 ;;

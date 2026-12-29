@@ -1,19 +1,21 @@
 import type { LeadMessageDto } from "@huglead/shared/dtos";
 import { Text } from "@huglead/ui";
 import type { Ref } from "react";
-import { MessageSurface } from "./MessageSurface";
+import { MessageSurface, type MessageTone } from "./MessageSurface";
 
 interface MessageBubbleProps {
   message: Pick<LeadMessageDto, "subject" | "text">;
   textRef?: Ref<HTMLDivElement>;
+  tone?: MessageTone;
 }
 
 export function MessageBubble({
   message: { subject, text },
   textRef,
+  tone,
 }: Readonly<MessageBubbleProps>) {
   return (
-    <MessageSurface>
+    <MessageSurface tone={tone}>
       {subject === null ? null : (
         <Text className="mb-2 wrap-anywhere">
           <span className="text-fg-muted">Subject: </span>

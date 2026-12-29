@@ -9,6 +9,7 @@ import {
   type ProductUpdate,
   repositories,
 } from "@huglead/db";
+import { askAgainForAdded } from "./profile/x-accounts-not-found.js";
 
 export type CampaignProductUpdate = Partial<CampaignSettings> & ProductUpdate;
 
@@ -215,6 +216,7 @@ async function saveRows(
   });
 
   if (product !== null) {
+    await askAgainForAdded(rows.product, product);
     return productOfCampaign(product, campaign);
   }
 
