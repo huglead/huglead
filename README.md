@@ -5,6 +5,7 @@ Huglead finds people who show buying intent in public and hands them to your own
 - `apps/web`: Next.js on Workers through OpenNext. It serves the landing page, the assistant setup steps (`/connect`, and `/[organizationSlug]/settings/mcp` inside the app, which also lists the apps a person connected and disconnects them), auth screens, checkout (`/onboarding`), account settings and billing, organizations (switcher, general, members and invites, company profile, goals, campaigns, targeting, signals, keywords, competitors), the changelog, and the terms, privacy and refund pages. While Huglead is a free beta, `/` has no price, `/pricing` and `/refunds` redirect, and `/home-old` keeps the homepage of the paid stage, outside search engines and every menu.
 - `apps/api`: a Hono Worker with Better Auth (password, magic link, Google), an MCP server that AI assistants sign in to with OAuth (`https://mcp.huglead.com/mcp` in production, where that hostname serves nothing else, and `/mcp` on the api port locally), Prisma on D1, Paddle billing, Resend email, Turnstile, R2 for avatars and organization logos, and PostHog error tracking.
 - `apps/state-worker`: a Worker that holds the Durable Objects.
+- `apps/docs`: short pages for people who use Huglead, written in MDX for Mintlify.
 - `packages/*`: shared code (`auth`, `db`, `emails`, `rpc`, `shared`, `ui`, configs), `iac`, the Terraform for the Cloudflare account and the GitHub repo settings, and [`demo-video`](packages/demo-video/README.md), the landing page's demo videos in code.
 
 Bun workspaces and Turborepo tie it together. GitHub Actions runs CI on pull requests and deploys `main`.
@@ -49,8 +50,11 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 | api inspector          | 29440         |
 | state Worker inspector | 30440         |
 | fake Unipile (e2e)     | 31440         |
+| docs preview           | 32440         |
 
-`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port, and the other services follow at +1000 to +5000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port, and the other services follow at +1000 to +6000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+
+`./dx.sh bun run dev` leaves the docs out. To preview them, run `./dx.sh bun run --cwd apps/docs dev`. The first start downloads Mintlify's client.
 
 ## Running commands: `./dx.sh`
 
@@ -199,7 +203,7 @@ The code is under the AGPL-3.0, and that license doesn't ask you for a key. The 
 
 Huglead is in a free beta: a new account starts its full search without paying, and the search stops at 500 people checked per account (`MAX_BETA_LEADS_PER_ACCOUNT` in `packages/shared/src/constants/limits.constant.ts`). `launchStage` in `packages/storage-values/src/index.ts` decides this. To charge for it:
 
-1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The limit on people checked, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day.
+1. Set `launchStage` to `"paid"`. An organization that joined during the beta then has to subscribe before its search goes on. The limit on people checked, the beta tag and the popup end with the beta. The homepage with the price, the pricing and refund pages, their links and the paid terms and privacy texts come back. Then set `lastUpdated` of the `paid` texts in `apps/web/src/content/legal/` to that day. In the docs, rewrite `apps/docs/limits.mdx` and the beta sentence in `apps/docs/introduction.mdx`.
 2. Finish the Paddle step of the [production checklist](#production-checklist) with a live account.
 3. Run the Playwright tests that the beta skips: after `./dx.sh bun run build`, `./dx.sh bun run --cwd apps/web playwright test tests/landing.spec.ts tests/onboarding.spec.ts tests/organization-billing.spec.ts tests/organization-plan.spec.ts`.
 4. Deploy, and delete the sandbox rows right after, as the Paddle step says.

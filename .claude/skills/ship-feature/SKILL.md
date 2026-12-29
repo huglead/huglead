@@ -1,6 +1,6 @@
 ---
 name: ship-feature
-description: Ships docs/{name}.md unattended from its feature worktree; per part it implements, reviews, fixes and commits, then strips comments, syncs main, opens the PR, releases, waits for CI, merges, waits for the deploy and smoke-checks production. Resumes from the ledger; usually run by start-feature.
+description: Ships docs/{name}.md unattended from its feature worktree; per part it implements, reviews, fixes and commits, then strips comments, syncs main, opens the PR, updates the docs site when users need it, releases, waits for CI, merges, waits for the deploy and smoke-checks production. Resumes from the ledger; usually run by start-feature.
 argument-hint: "{name}"
 allowed-tools: Bash Read Write Skill Agent ExitWorktree Monitor
 ---
@@ -38,9 +38,13 @@ The parts are the files `docs/{name}.md` § Parts lists, in order; without § Pa
 2. Write `.factory/{name}/pr-body.md` per feature-pipeline.md § PR description, from the spec, `.factory/{name}/review-*.md`, the implementer replies and `$S/state.sh {name} get .followups`.
 3. `$S/pr.sh create {name} "<title>"` → `OK: #<n> <url>`, a draft. The title follows `.claude/skills/commit-name/SKILL.md` § Flow step 4.
 
-## 5. Release (`release`)
+## 5. Docs and release (`docs`, `release`)
 
-`grep -m1 '^Release:' docs/{name}.md`. `Release: no` → `skip`. `Release: yes` → Skill `release-feature {name}` → `OK: <version> — <title>`, then `$S/commit-push.sh {name} "Release <version>"`.
+1. **Docs.** `git restore -SW apps/docs && git clean -fdq apps/docs` (drops what a stopped attempt left), then Skill `update-docs {name}`.
+   - `OK: no docs change — <why>` → `docs skip`.
+   - `OK: <pages> — <what> …` → name the pages in the Scope of `.factory/{name}/pr-body.md`, then `$S/commit-push.sh {name} "<imperative subject for the docs edit>"`, with § 1 step 6's hook fix → `docs ok`.
+   - `FAIL:` or no verdict → the same cleanup, no second try and no stop: `add followups "low docs: <line>"`, `docs skip`.
+2. **Release.** `grep -m1 '^Release:' docs/{name}.md`. `Release: no` → `skip`. `Release: yes` → Skill `release-feature {name}` → `OK: <version> — <title>`, then `$S/commit-push.sh {name} "Release <version>"`.
 
 ## 6. Ready and CI (`ready`, `ci`)
 
@@ -54,7 +58,7 @@ The parts are the files `docs/{name}.md` § Parts lists, in order; without § Pa
 
 1. `git diff --name-only origin/main...HEAD -- packages/iac/` prints nothing → `infra skip`. Otherwise feature-pipeline.md § Infra apply's before-merge steps → `infra ok`; `FAIL:` → stop.
 2. `$S/pr.sh merge {name}` → `OK: merged #<n> as <sha>`.
-   - `FAIL: behind origin/main …` or `FAIL: version …` → § 3, then § 5 again (it bumps past main's new version) when the spec says `Release: yes`, then § 6 step 2, then merge again. Count rounds in `.syncs`.
+   - `FAIL: behind origin/main …` or `FAIL: version …` → § 3, then § 5 step 2 again (it bumps past main's new version) when the spec says `Release: yes`, then § 6 step 2, then merge again. Count rounds in `.syncs`.
    - Any other `FAIL:` → stop.
 
 ## 8. Deploy (`deploy`, `smoke`, `infra-post`)

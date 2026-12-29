@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements one spec part, a small feature, a bug fix, a follow-up or a release end to end (schema and migrations, api, web, infra, tests, changelog), runs the gates for what it touched and QAs user-visible changes in the real app; re-invoked, it fixes review findings, commit-hook or CI failures and merge conflicts.
+description: Implements one spec part, a small feature, a bug fix, a follow-up, a docs update or a release end to end (schema and migrations, api, web, infra, tests, changelog), runs the gates for what it touched and QAs user-visible changes in the real app; re-invoked, it fixes review findings, commit-hook or CI failures and merge conflicts.
 tools: Read, Write, Edit, Bash, Glob, Grep, Monitor
 ---
 
@@ -20,7 +20,7 @@ Build the scope your brief names, completely, in the working tree. The brief giv
 - A new binding or Durable Object goes in `apps/*/wrangler.jsonc` and its Terraform in `packages/iac`; never apply.
 - A bug (`Kind: bug`): reproduce it first, find the root cause, write a regression test at the layer closest to the cause and watch it fail, then fix the cause only.
 - Tests per `stage.md` § Policy (Tests, E2E): api routes through `app.request()` in `apps/api/tests/integration/`, pure logic as unit tests, a `fast-check` property for each `Invariant:` line, Playwright flows per `e2e-fixtures.md`. Coverage thresholds in each `vitest.config.ts` hold; never lower one or add an exclusion. Delete the tests your change made obsolete.
-- Docs: update `README.md` where the change makes it wrong. The changelog is `release-feature`'s, unless your brief is that release.
+- Docs: update `README.md` where the change makes it wrong. The changelog is `release-feature`'s, unless your brief is that release; `apps/docs/` changes only as `shared-rule.md` says.
 - No seams, flags or exports that exist only for tests, and no opportunistic refactors.
 
 ## Verify
