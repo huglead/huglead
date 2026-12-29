@@ -38,11 +38,7 @@ function isUnseen(section: Element): boolean {
   return bottom < -NEAR_SCREEN_PX || top > window.innerHeight + NEAR_SCREEN_PX;
 }
 
-function markUnseenSections({ target }: Event): void {
-  if (!leadsToAuth(target)) {
-    return;
-  }
-
+function markUnseenSections(): void {
   const sections = [...document.querySelectorAll("main > *, footer")];
   const unseen = new Set(sections.filter(isUnseen));
 
@@ -53,9 +49,18 @@ function markUnseenSections({ target }: Event): void {
 
 export function LandingAuthWarmup() {
   useEffect(() => {
-    document.addEventListener("click", markUnseenSections, { capture: true, passive: true });
+    const leaving = new AbortController();
+    const { signal } = leaving;
+    const onClick = ({ target }: Event) => {
+      if (leadsToAuth(target)) {
+        markUnseenSections();
+        window.addEventListener("scroll", markUnseenSections, { passive: true, signal });
+      }
+    };
 
-    return () => document.removeEventListener("click", markUnseenSections, { capture: true });
+    document.addEventListener("click", onClick, { capture: true, passive: true, signal });
+
+    return () => leaving.abort();
   }, []);
 
   useEffect(() => {
