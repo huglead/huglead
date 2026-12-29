@@ -109,6 +109,22 @@ describe("LandingAuthWarmup", () => {
     expect(unseenSections()).toEqual([seen]);
   });
 
+  it("shows a section again that the visitor scrolls to while the auth page still loads", () => {
+    const main = document.createElement("main");
+    const section = sectionAt(1000);
+
+    vi.stubGlobal("innerHeight", 800);
+    main.append(section);
+    document.body.append(main);
+    mount(createElement(LandingAuthWarmup));
+    pointAt(routes.signup, "click");
+    expect(unseenSections()).toEqual([section]);
+
+    moveTo(section, 300);
+    document.dispatchEvent(new Event("scroll", { bubbles: true }));
+    expect(unseenSections()).toEqual([]);
+  });
+
   it("downloads nothing early for a visitor who saves data", async () => {
     vi.stubGlobal("navigator", { connection: { saveData: true } });
     mount(createElement(LandingAuthWarmup));
