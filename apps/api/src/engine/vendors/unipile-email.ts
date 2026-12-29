@@ -193,7 +193,8 @@ async function findInFolder(
       }
 
       if (!isToThem || asOneLine(listedSubject ?? "") !== asOneLine(subject)) {
-        return listed.date < nearUntil(search) ? "unclear" : "other";
+        const isFirstToThem = isToThem && wanted === null;
+        return isFirstToThem || listed.date < nearUntil(search) ? "unclear" : "other";
       }
 
       if (wanted === null) {

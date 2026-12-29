@@ -69,7 +69,7 @@ export const AnswerLeadBodySchema = z.object({
 export type AnswerLeadBody = z.infer<typeof AnswerLeadBodySchema>;
 
 export const MarkAnswerSentBodySchema = z.object({
-  pressId: z.uuid().describe("The `pressId` of the answer that couldn't be looked up"),
+  pressId: z.uuid().describe("The `pressId` of the message that couldn't be looked up"),
 });
 
 export type MarkAnswerSentBody = z.infer<typeof MarkAnswerSentBodySchema>;
