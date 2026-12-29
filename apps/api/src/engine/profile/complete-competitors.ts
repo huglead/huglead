@@ -1,14 +1,19 @@
 import type { CampaignProduct, Product } from "@huglead/db";
 import { claimPlaces } from "../../lib/claim-places.js";
-import { saveCampaignProgress } from "../campaign-product.js";
 import { competitorDomain } from "../fingerprint.js";
 import { profileHash } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { lookUpCompanyDomain, lookUpCompetitorPages } from "./competitors.js";
 import { profileConstants } from "./constants.js";
+import { saveBuild } from "./save-build.js";
 
 type Competitor = Product["competitors"][number];
-type FoundCompetitor = Competitor & { domain: string };
+type CompanyPages = Omit<Competitor, "domain" | "name"> & { domain: string };
+
+interface FoundPages {
+  competitor: Competitor;
+  pages: CompanyPages;
+}
 
 function lacksPages({ linkedinUrl, xHandle }: Pick<Competitor, "linkedinUrl" | "xHandle">) {
   return linkedinUrl === null && xHandle === null;
@@ -21,7 +26,7 @@ async function domainOf({ domain, name }: Competitor, productId: string): Promis
 async function findPages(
   competitor: Competitor,
   { id: productId, url }: Product,
-): Promise<FoundCompetitor | null> {
+): Promise<FoundPages | null> {
   const domain = await domainOf(competitor, productId);
 
   if (domain === null || domain === competitorDomain(url)) {
@@ -30,19 +35,41 @@ async function findPages(
 
   const pages = await lookUpCompetitorPages(domain, productId);
 
-  return pages === null || lacksPages(pages)
-    ? null
-    : {
-        ...competitor,
-        domain,
-        linkedinUrl: pages.linkedinUrl,
-        logoUrl: pages.logoUrl ?? competitor.logoUrl,
-        xHandle: pages.xHandle,
-      };
+  if (pages === null || lacksPages(pages)) {
+    return null;
+  }
+
+  const { linkedinUrl, logoUrl, xHandle } = pages;
+  return { competitor, pages: { domain, linkedinUrl, logoUrl, xHandle } };
 }
 
-function isSameCompany({ domain, linkedinUrl }: Competitor, found: FoundCompetitor): boolean {
+function isSameCompany({ domain, linkedinUrl }: Competitor, found: CompanyPages): boolean {
   return domain === found.domain || (linkedinUrl !== null && linkedinUrl === found.linkedinUrl);
+}
+
+function isUntouched(now: Competitor, { domain, name }: Competitor): boolean {
+  return now.domain === domain && now.name === name && lacksPages(now);
+}
+
+function withPages(
+  stored: readonly Competitor[],
+  found: readonly (FoundPages | null)[],
+): Competitor[] {
+  const competitors = [...stored];
+
+  for (const { competitor, pages } of found.filter((result) => result !== null)) {
+    const index = competitors.findIndex((now) => isUntouched(now, competitor));
+    const now = competitors[index];
+
+    if (
+      now !== undefined &&
+      !competitors.toSpliced(index, 1).some((other) => isSameCompany(other, pages))
+    ) {
+      competitors.splice(index, 1, { ...now, ...pages, logoUrl: pages.logoUrl ?? now.logoUrl });
+    }
+  }
+
+  return competitors;
 }
 
 async function mayLookUp({ competitors, id }: Product): Promise<boolean> {
@@ -58,7 +85,7 @@ async function mayLookUp({ competitors, id }: Product): Promise<boolean> {
 export async function completeCompetitors(
   product: CampaignProduct,
 ): Promise<CampaignProduct | null> {
-  const competitors = [...product.competitors];
+  const { competitors } = product;
 
   if (!competitors.some(lacksPages) || !(await mayLookUp(product))) {
     return product;
@@ -70,14 +97,9 @@ export async function completeCompetitors(
     ),
   );
 
-  for (const [index, competitor] of found.entries()) {
-    if (
-      competitor !== null &&
-      !competitors.toSpliced(index, 1).some((other) => isSameCompany(other, competitor))
-    ) {
-      competitors.splice(index, 1, competitor);
-    }
-  }
+  const saved = await saveBuild(product, (current) => ({
+    competitors: withPages(current.competitors, found),
+  }));
 
-  return saveCampaignProgress(product, { competitors });
+  return saved === null ? null : saved.product;
 }

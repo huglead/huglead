@@ -14,7 +14,12 @@ import { completeCompetitors } from "../profile/complete-competitors.js";
 import { createTemplates } from "../profile/message-templates.js";
 import { ownSearches } from "../profile/own-searches.js";
 import { mayStartSearches, queueSecondRound, startSearches } from "../profile/start-searches.js";
-import { findBuilding, isStillCurrent, storeProfile } from "../profile/store-profile.js";
+import {
+  findBuilding,
+  isStillCurrent,
+  type StoredProfile,
+  storeProfile,
+} from "../profile/store-profile.js";
 import { reportFailure } from "../report-failure.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { releaseHiddenLeads } from "../targeting/hidden-leads.js";
@@ -87,15 +92,14 @@ async function continueCampaigns(campaigns: readonly CampaignProduct[]): Promise
 }
 
 async function finishPaidBuild(
-  described: CampaignProduct,
-  hadCompetitors: boolean,
+  { hasFoundCompetitors, product: described }: StoredProfile,
   sources: SignalSources,
 ): Promise<void> {
   if (isOnboarding(described)) {
     await sendPreviewLeads(described.id);
   }
 
-  const isIncomplete = hadCompetitors && isOnboarding(described);
+  const isIncomplete = !hasFoundCompetitors && isOnboarding(described);
   const product = isIncomplete ? await completeCompetitors(described) : described;
 
   if (product === null) {
@@ -178,17 +182,21 @@ async function build(
   startedAt: string | undefined,
   sources: SignalSources,
 ): Promise<void> {
-  const product = found.offer === "" ? await storeProfile(found, startedAt) : found;
+  const stored =
+    found.offer === ""
+      ? await storeProfile(found, startedAt)
+      : { hasFoundCompetitors: false, product: found };
 
-  if (product === null) {
+  if (stored === null) {
     return;
   }
 
+  const { product } = stored;
   await createTemplates(product);
   const unpaidRun = currentUnpaidRun();
 
   if (unpaidRun === undefined) {
-    await finishPaidBuild(product, found.competitors.length > 0, sources);
+    await finishPaidBuild(stored, sources);
   } else {
     await finishUnpaidBuild(product, unpaidRun.kind, sources);
     await resumeIfPaid(product.id);

@@ -161,6 +161,39 @@ describe("mergedCompetitors", () => {
     expect(changed([typed], [])).toEqual([]);
   });
 
+  it.each(["Initech", "Initech Inc."])(
+    "keeps one row when the person corrects the link of a company that an agent added as %s",
+    (name) => {
+      const typed = { ...NO_COMPETITOR, domain: "initech.example", name: "Initech" };
+      const corrected = { ...typed, domain: "initech.test" };
+      const theirs = [{ ...company("Initech"), name }];
+      const before = seenRows({ before: [], mine: [typed], theirs }, [corrected]);
+
+      expect(merged([corrected], before, theirs)).toEqual([corrected]);
+    },
+  );
+
+  it("shows an agent's other company once the person corrects the link that hid it", () => {
+    const globex = company("Globex");
+    const typed = { ...globex, name: "Acme" };
+    const corrected = company("Acme");
+    const before = seenRows({ before: [], mine: [typed], theirs: [globex] }, [corrected]);
+
+    expect(merged([typed], [], [globex])).toEqual([typed]);
+    expect(merged([corrected], before, [globex])).toEqual([corrected, globex]);
+  });
+
+  it("shows the company that both added when the person's got an X account and then is another one", () => {
+    const typed = { ...NO_COMPETITOR, domain: "initech.example", name: "Initech" };
+    const [hooli, followed] = [company("Hooli"), { ...typed, xHandle: "initech" }];
+    const theirs = [company("Initech")];
+    const before = seenRows({ before: [], mine: [typed], theirs }, [followed]);
+    const later = seenRows({ before, mine: [followed], theirs }, [hooli]);
+
+    expect(merged([followed], before, theirs)).toEqual([followed]);
+    expect(merged([hooli], later, theirs)).toEqual([hooli, ...theirs]);
+  });
+
   it("shows an agent's company that stood behind the person's once it is another one", () => {
     const acme = company("Acme");
     const byHand = { ...acme, name: "Acme by hand" };

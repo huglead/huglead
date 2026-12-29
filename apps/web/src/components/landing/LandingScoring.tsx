@@ -1,9 +1,9 @@
 import { cn, Text } from "@huglead/ui";
 import {
-  LANDING_EXAMPLE,
   LANDING_PRIORITY_NAMES,
   LANDING_RANKED_LEADS,
   LANDING_SCORING,
+  LANDING_TOP_LEAD,
   LANDING_TOP_PRIORITY,
   type LandingRankedLead,
 } from "../../content/marketing-copy";
@@ -145,14 +145,19 @@ export function LandingScoring() {
               "flex grow flex-col justify-between gap-3.5 landing-tile:gap-4 landing-tile:pr-6",
             )}
           >
-            <LandingLeadHeader detail={LANDING_EXAMPLE.company} detailClassName="text-base/5.5" />
+            <LandingLeadHeader
+              detail={LANDING_TOP_LEAD.company}
+              detailClassName="text-base/5.5"
+              person={LANDING_TOP_LEAD.person}
+              portrait={LANDING_TOP_LEAD.portrait}
+            />
             <Text
               className={cn(
                 "text-xl/6.75 tracking-landing-quote",
                 "landing-tile:text-landing-quote/7.5 landing-tile:tracking-heading",
               )}
             >
-              “{LANDING_EXAMPLE.question}”
+              “{LANDING_TOP_LEAD.question}”
             </Text>
           </div>
 

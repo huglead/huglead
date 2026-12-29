@@ -17,8 +17,9 @@ import { env } from "../../src/env.js";
 import { reportMessage } from "../../src/lib/error-reporting.js";
 import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
+import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
-import { poll, RETRIED, storedIds } from "../helpers/engine-poll.js";
+import { loggedPoll, poll, RETRIED, storedIds } from "../helpers/engine-poll.js";
 import {
   deliverQueryJobs,
   phraseQuery,
@@ -114,10 +115,11 @@ function post(id: string, author: object = {}) {
   };
 }
 
-function answerMentions(start: string, answer: () => Response): Request[] {
+function answerMentions(start: string, answer: () => Response, cursor?: string): Request[] {
   const params = new URLSearchParams({
     query: `(@orbit_hq OR to:orbit_hq) -from:orbit_hq ${start}`,
     type: "Latest",
+    ...(cursor === undefined ? {} : { cursor }),
   });
   return answerFetch(`https://api.socialdata.tools/twitter/search?${params.toString()}`, answer);
 }
@@ -134,6 +136,13 @@ function tweet(id: string, data: object = {}) {
     user: { name: "Kim Example", screen_name: "kim_example", description: "Runs a studio" },
     ...data,
   };
+}
+
+function mentionPage(ids: readonly number[], nextCursor: string | null = null): Response {
+  return Response.json({
+    next_cursor: nextCursor,
+    tweets: ids.map((id) => tweet(String(id))),
+  });
 }
 
 function answerFollowers(...ids: number[]): Request[] {
@@ -327,9 +336,15 @@ describe("posts on own LinkedIn accounts on D1 (integration)", () => {
     await spend(product, monthlyMaxMicros);
     const pages = answerPosts("company", () => tregPage([post("71")]));
 
-    await expect(poll(query)).resolves.toBe("acknowledged");
+    const lines = await captureConsoleLines(async () => {
+      await expect(poll(query)).resolves.toBe("acknowledged");
+    });
 
     expect(pages).toHaveLength(0);
+    expect(loggedLines(lines, "monthly_limit_reached")).toEqual([
+      { message: "monthly_limit_reached", operation, productId: product.id, queryId: query.id },
+    ]);
+    expect(loggedLines(lines, "posts_read")).toEqual([]);
     await expect(storedQuery(query)).resolves.toMatchObject({ cursor: null, failureCount: 0 });
   });
 
@@ -419,7 +434,6 @@ describe("own X accounts on D1 (integration)", () => {
     const { product, query } = await seedSearch(X, "own_mentions");
     answerMentions(FIRST_LOOK, () =>
       Response.json({
-        next_cursor: "page-2",
         tweets: [
           tweet("104", { full_text: "No handle in here" }),
           tweet("103", { full_text: "@orbit_hq2 is someone else" }),
@@ -458,6 +472,72 @@ describe("own X accounts on D1 (integration)", () => {
     await expect(storedQuery(query)).resolves.toMatchObject({ cursor: "104" });
   });
 
+  it("are read over the pages of a search, all of their mentions", async () => {
+    const { query } = await seedSearch(X, "own_mentions");
+    const ids = Array.from({ length: 40 }, (_, index) => 140 - index);
+    answerMentions(FIRST_LOOK, () => mentionPage(ids.slice(0, 20), "page-2"));
+    answerMentions(FIRST_LOOK, () => mentionPage(ids.slice(20)), "page-2");
+
+    await expect(loggedPoll(query, "mentions_read")).resolves.toEqual([
+      { message: "mentions_read", queryId: query.id, read: 40, kept: 40, hasMore: false },
+    ]);
+
+    await expect(storedIds()).resolves.toHaveLength(40);
+    await expect(storedQuery(query)).resolves.toMatchObject({ cursor: "140" });
+  });
+
+  it.each([
+    { stop: "an empty page", pages: [[102], []], hasMore: false },
+    { stop: "a third page", pages: [[103], [102], [101]], hasMore: true },
+  ])("are read no further than $stop", async ({ hasMore, pages }) => {
+    const { product, query } = await seedSearch(X, "own_mentions");
+    pages.forEach((ids, index) => {
+      const cursor = index === 0 ? undefined : `page-${String(index + 1)}`;
+      answerMentions(FIRST_LOOK, () => mentionPage(ids, `page-${String(index + 2)}`), cursor);
+    });
+
+    await expect(loggedPoll(query, "mentions_read")).resolves.toMatchObject([{ hasMore }]);
+
+    await expect(storedIds()).resolves.toHaveLength(pages.flat().length);
+    await expect(spent(product)).resolves.toHaveLength(pages.length);
+  });
+
+  it("keep the mentions paid for when the ceiling refuses the next page, and say there are more", async () => {
+    const { product, query } = await seedSearch(X, "own_mentions");
+    await spend(product, monthlyMaxMicros - 10_000);
+    answerMentions(FIRST_LOOK, () => mentionPage([102, 101], "page-2"));
+    const nextPages = answerMentions(FIRST_LOOK, () => mentionPage([100]), "page-2");
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(poll(query)).resolves.toBe("acknowledged");
+    });
+
+    expect(nextPages).toHaveLength(0);
+    expect(loggedLines(lines, "monthly_limit_reached")).toHaveLength(1);
+    expect(loggedLines(lines, "mentions_read")).toEqual([
+      { message: "mentions_read", queryId: query.id, read: 2, kept: 2, hasMore: true },
+    ]);
+    await expect(storedIds()).resolves.toHaveLength(2);
+    await expect(storedQuery(query)).resolves.toMatchObject({ cursor: "102" });
+  });
+
+  it("are all read again when a later page fails", async () => {
+    const { query } = await seedSearch(X, "own_mentions");
+    answerMentions(FIRST_LOOK, () => mentionPage([102], "page-2"));
+    answerMentions(
+      FIRST_LOOK,
+      () => Response.json({}, { status: httpStatus.INTERNAL_SERVER_ERROR }),
+      "page-2",
+    );
+
+    await expect(poll(query)).resolves.toEqual(RETRIED);
+    await expect(storedQuery(query)).resolves.toMatchObject({ cursor: null });
+
+    answerMentions(FIRST_LOOK, () => mentionPage([101]), "page-2");
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    await expect(storedIds()).resolves.toHaveLength(2);
+  });
+
   it.each([
     ["counts a read of unknown outcome at its highest price", new Error("timeout"), 10_000],
     [
@@ -485,7 +565,7 @@ describe("own X accounts on D1 (integration)", () => {
     await spend(product, monthlyMaxMicros - 9999);
     const requests = answerMentions(FIRST_LOOK, () => Response.json({ tweets: [tweet("101")] }));
 
-    await expect(poll(query)).resolves.toBe("acknowledged");
+    await expect(loggedPoll(query, "mentions_read")).resolves.toEqual([]);
     expect(requests).toHaveLength(0);
   });
 

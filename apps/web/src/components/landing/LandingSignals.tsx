@@ -1,6 +1,6 @@
 import { BoltIcon } from "@heroicons/react/24/outline";
 import { cn, Text } from "@huglead/ui";
-import { LANDING_EXAMPLE, LANDING_SIGNALS } from "../../content/marketing-copy";
+import { LANDING_SIGNAL_EXAMPLE, LANDING_SIGNALS } from "../../content/marketing-copy";
 import { SIGNAL_PHOTO } from "./landing-photos";
 import { LandingLeadHeader } from "./LandingLeadHeader";
 import { LandingTile } from "./LandingTile";
@@ -32,14 +32,18 @@ export function LandingSignals() {
               "landing-tile:pb-6.5 reveal-waiting:scale-94 reveal-shown:animate-landing-lift",
             )}
           >
-            <LandingLeadHeader detail={LANDING_EXAMPLE.source} />
+            <LandingLeadHeader
+              detail={LANDING_SIGNAL_EXAMPLE.source}
+              person={LANDING_SIGNAL_EXAMPLE.person}
+              portrait={LANDING_SIGNAL_EXAMPLE.portrait}
+            />
             <Text
               className={cn(
                 "text-xl/6.75 tracking-landing-quote",
                 "landing-tile:text-page/8.25 landing-tile:tracking-heading",
               )}
             >
-              “{LANDING_EXAMPLE.post}”
+              “{LANDING_SIGNAL_EXAMPLE.post}”
             </Text>
           </div>
 
@@ -56,7 +60,7 @@ export function LandingSignals() {
             <div className="min-w-0">
               <Text className="text-label/5 font-medium text-landing-why-ink">Why now</Text>
               <Text className="text-prose/5.75 font-medium tracking-landing-copy">
-                {LANDING_EXAMPLE.whyNow}
+                {LANDING_SIGNAL_EXAMPLE.whyNow}
               </Text>
             </div>
           </div>

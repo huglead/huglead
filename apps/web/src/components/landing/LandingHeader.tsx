@@ -2,7 +2,7 @@
 
 import { launchStage, routes } from "@huglead/shared/constants";
 import { Button, cn, Link, Wordmark } from "@huglead/ui";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { LANDING_COPY } from "../../content/marketing-copy";
 import { useScrolledPast } from "../../hooks/useScrolledPast";
 import { analyticsCtaAttributes, type AnalyticsCtaAttributes } from "../../lib/analytics-cta";
@@ -33,7 +33,7 @@ const textLinkClassName = cn(
   linkFocusClassName,
 );
 
-const travelClassName = cn("delay-(--move-delay) duration-300 ease-travel");
+const travelClassName = cn("delay-(--move-delay) duration-(--move-time) ease-travel");
 
 const topPartClassName = cn(
   "[transition:opacity_150ms_var(--ease-quick)_var(--fade-delay),visibility_150ms_linear_var(--fade-delay)]",
@@ -52,8 +52,13 @@ function isPhoneHeader(): boolean {
 
 export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
   const isBar = useScrolledPast(BAR_AFTER_PX);
+  const [hasMoved, setHasMoved] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const homeRef = useRef<HTMLAnchorElement>(null);
+
+  if (isBar && !hasMoved) {
+    setHasMoved(true);
+  }
 
   useLayoutEffect(() => {
     const leavingPart = isBar ? TOP_PART : PHONE_BAR_PART;
@@ -82,8 +87,10 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
           "[--rise:--spacing(2)] sm:[--rise:--spacing(3)] lg:[--rise:--spacing(2)]",
           "[--fade-delay:300ms] [--move-delay:0ms]",
           "data-bar:[--fade-delay:0ms] data-bar:[--move-delay:150ms]",
+          "[--move-time:0ms] data-moved:[--move-time:300ms]",
         )}
         data-bar={isBar ? "" : undefined}
+        data-moved={hasMoved ? "" : undefined}
         ref={navRef}
       >
         <span

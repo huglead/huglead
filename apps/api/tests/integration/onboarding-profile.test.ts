@@ -421,6 +421,23 @@ describe("POST /api/organizations/{organizationId}/product/analysis (integration
       },
       status: "started",
     });
+
+    answerWebsite();
+    answerBrands({ "other.example": { x: "https://x.com/other" } });
+    await deliverBuildJobs();
+
+    await expect(stored()).resolves.toMatchObject({
+      industry: acmeProfile.industry,
+      keyFeatures: acmeProfile.key_features,
+      ownAccounts: {
+        ...NO_ACCOUNTS,
+        companyXHandle: "other",
+        personalXHandle: "ada",
+        confirmed: ["personalXHandle"],
+      },
+      socialProof: acmeProfile.social_proof,
+      voice: toneVoices.direct,
+    });
   });
 
   it("replaces the message templates written for the first website", async () => {

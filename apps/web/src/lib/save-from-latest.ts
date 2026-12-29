@@ -30,7 +30,8 @@ export async function saveFromLatest<Stored extends { version: number }, Changes
     return await send(changes, latest.version);
   } catch (err) {
     if (triesLeft > 1 && isOutdated(err)) {
-      return saveFromLatest({ changesFrom, readLatest, send }, triesLeft - 1);
+      const readAgain = () => readLatest().catch(() => Promise.reject(err));
+      return saveFromLatest({ changesFrom, readLatest: readAgain, send }, triesLeft - 1);
     }
 
     throw err;

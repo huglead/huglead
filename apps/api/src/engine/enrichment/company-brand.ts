@@ -6,7 +6,12 @@ import { engineConstants } from "../constants.js";
 import { enqueue } from "../enqueue.js";
 import { isWorkedOn, shownCompaniesOf, shownCompanyOf } from "../lead-facts.js";
 import { hasUsableKey, isMissingKey, reportMissingKey } from "../missing-key.js";
-import { isMonthlyCapReached, reserveMonthly, settledRead } from "../monthly-cap.js";
+import {
+  isMonthlyCapReached,
+  logMonthlyLimit,
+  reserveMonthly,
+  settledRead,
+} from "../monthly-cap.js";
 import { copyLogo } from "../pictures.js";
 import { type Brand, lookUpDomainBrand } from "../profile/competitors.js";
 import { reportFailure } from "../report-failure.js";
@@ -57,7 +62,7 @@ async function sendRequest(companyId: string, leadId: string): Promise<void> {
 }
 
 export async function requestCompanyBrand(lead: LeadWithContext): Promise<void> {
-  const { id: leadId, organizationId } = lead;
+  const { id: leadId, organizationId, productId } = lead;
 
   if (!isWorkedOn(lead)) {
     return;
@@ -75,7 +80,9 @@ export async function requestCompanyBrand(lead: LeadWithContext): Promise<void> 
 
       if (!hasUsableKey("CONTEXT_DEV_API_KEY")) {
         await reportMissingKey("CONTEXT_DEV_API_KEY");
-      } else if (!(await isMonthlyCapReached(organizationId, cap))) {
+      } else if (await isMonthlyCapReached(organizationId, cap)) {
+        logMonthlyLimit({ leadId, operation: cap.operation, productId });
+      } else {
         await sendRequest(company.id, leadId);
       }
     },
