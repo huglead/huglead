@@ -118,6 +118,10 @@ export function canonicalProfileUrl(url: string): string | null {
   return [`https://${host}`, ...segments].join("/");
 }
 
+export function xProfileUrl(handle: string | null): string | null {
+  return handle === null ? null : `https://x.com/${handle.toLowerCase()}`;
+}
+
 export function linkedInMemberUrl(identity: string): string | null {
   const memberId = LINKEDIN_MEMBER_ID.exec(identity)?.[1];
   return memberId === undefined ? null : `https://${LINKEDIN_HOST}/in/${memberId}`;

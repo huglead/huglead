@@ -17,6 +17,7 @@ const signal: FilterableSignal = {
   companyDomain: null,
   companyName: null,
   kind: "asking",
+  parentUrl: null,
   postedAt: POSTED_AFTER,
   source: "reddit",
   text: "Which tracker starts fast on an old laptop",
@@ -127,6 +128,11 @@ describe("findFilterReason", () => {
     { authorHeadline: "Former teacher, now at ORBIT" },
     { authorProfileUrl: "https://de.linkedin.com/company/orbit" },
     { authorProfileUrl: "https://x.com/Orbit_HQ" },
+    { companyName: "Orbit, Inc." },
+    { authorHeadline: "VP of Sales at Orbit Inc." },
+    { authorHeadline: "Engineer at Orbit helping teams ship" },
+    { authorHeadline: "VP Sales, Orbit" },
+    { kind: "hiring", parentUrl: "https://www.linkedin.com/company/orbit/", companyName: "O" },
   ])("filters a competitor's employee: %j", (data) => {
     expect(reasonFor(data)).toBe("competitor_employee");
   });
@@ -145,6 +151,16 @@ describe("findFilterReason", () => {
     { authorProfileUrl: "https://linkedin.com/company/orbital" },
     { authorProfileUrl: "https://x.com/orbit_hq_fans" },
     { authorProfileUrl: "orbit" },
+    { authorHeadline: "Head of Sales at Orbit Dental" },
+    { authorHeadline: "Former VP Sales, Orbit" },
+    { companyDomain: "orbit-dental.example", companyName: "Orbit" },
+    { companyDomain: "tern.example", authorHeadline: "CTO at Orbit" },
+    { companyName: "Tern", authorHeadline: "CTO at Orbit", kind: "job_change" },
+    {
+      kind: "hiring",
+      parentUrl: "https://linkedin.com/company/orbit-dental",
+      companyName: "Orbit",
+    },
   ])("keeps someone who only looks related: %j", (data) => {
     expect(reasonFor(data)).toBeNull();
   });

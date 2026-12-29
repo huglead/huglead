@@ -1,4 +1,10 @@
-import { type LeadStatus, type Prisma, prisma, repositories } from "@huglead/db";
+import {
+  type CampaignProduct,
+  type LeadStatus,
+  type Prisma,
+  prisma,
+  repositories,
+} from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -36,6 +42,7 @@ import {
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
+import { answerLinkedIn, LINKEDIN_URL } from "../helpers/person-lookups.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
 import { NO_TARGETS } from "../helpers/targets.js";
 
@@ -70,6 +77,7 @@ const NOTHING_CHANGED: Omit<EngineMessageOf<"targeting.apply">, "campaignId" | "
   removedKeywords: [],
 };
 
+type Competitor = CampaignProduct["competitors"][number];
 type ProductChange = Partial<ProductData>;
 
 let product: Subscriber;
@@ -381,6 +389,146 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
   });
 });
 
+describe("hiding who works for a competitor on D1 (integration)", () => {
+  const RIVAL: Competitor = {
+    name: "Orbit",
+    domain: null,
+    linkedinUrl: null,
+    xHandle: null,
+    logoUrl: null,
+  };
+
+  beforeEach(async () => {
+    await change({ ...NO_TARGETS, competitors: [RIVAL] });
+  });
+
+  it.each<{ company?: object; competitor: Partial<Competitor>; what: string }>([
+    {
+      what: "LinkedIn page",
+      company: { name: "Orbit Germany", linkedin_url: "https://linkedin.com/company/orbit" },
+      competitor: {
+        domain: "orbit.test",
+        linkedinUrl: "https://www.linkedin.com/company/orbit/",
+        name: "Orbit HQ",
+      },
+    },
+    { what: "website", competitor: { domain: DOMAIN, name: "Tern" } },
+    { what: "name", company: { name: "Orbit, Inc." }, competitor: {} },
+  ])("hides a lead whose looked-up employer has its $what", async ({ company, competitor }) => {
+    await change({ competitors: [{ ...RIVAL, ...competitor }] });
+    const { id } = await seedAtOrbit();
+    answerCompany(company);
+
+    await enrich(id);
+
+    await expect(storedLead(id)).resolves.toMatchObject({ status: "hidden", messages: {} });
+    expect(sentJobs).toEqual([]);
+  });
+
+  it.each<{ competitor: Partial<Competitor>; person?: LeadSeed["person"]; what: string }>([
+    { what: "at a namesake", competitor: { domain: "orbit-dental.example" } },
+    {
+      what: "who left it",
+      competitor: { name: "Heron" },
+      person: { headline: "Former VP Sales at Heron, now at Orbit" },
+    },
+  ])("makes a lead ready $what", async ({ competitor, person }) => {
+    await change({ competitors: [{ ...RIVAL, ...competitor }] });
+    const { id } = await seedAtOrbit({ person });
+    answerCompany({ name: "Orbit" });
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe("ready");
+  });
+
+  it("hides the leads nobody contacted once it is added, and brings them back without it", async () => {
+    await change({ competitors: [] });
+    const person = { company: "Orbit Inc" };
+    const seeds: Array<[LeadStatus, LeadSeed]> = [
+      ["new", { person }],
+      ["ready", { person }],
+      ["ready", { signal: { authorHeadline: "VP Sales, Orbit" } }],
+      ["contacted", { person }],
+      ["replied", { person }],
+      ["meeting", { person }],
+      ["won", { person }],
+      ["rejected", { person }],
+      ["ready", { person: { company: "Orbit Dental" } }],
+      ["ready", { signal: { authorHeadline: "Former VP Sales, Orbit" } }],
+    ];
+    const ids: string[] = [];
+
+    for (const [status, seed] of seeds) {
+      ids.push((await seedLead(product, { ...seed, lead: { status } })).id);
+    }
+
+    const statuses = async () => Promise.all(ids.map(statusOf));
+    const others = seeds.slice(3).map(([status]) => status);
+    await change({ competitors: [RIVAL] });
+
+    await applyChange();
+    await expect(statuses()).resolves.toEqual(["hidden", "hidden", "hidden", ...others]);
+    expect(lookedUpAgain()).toEqual([]);
+
+    await change({ competitors: [] });
+    await applyChange();
+    await expect(statuses()).resolves.toEqual(["new", "new", "new", ...others]);
+    expect(lookedUpAgain().toSorted()).toEqual(ids.slice(0, 3).toSorted());
+  });
+
+  it("checks every shown lead, and leaves one alone that is contacted meanwhile", async () => {
+    const count = 60;
+    const { id: personId } = await prisma.person.create({
+      data: { profileUrl: "https://linkedin.com/in/robin", company: "Orbit" },
+    });
+    await prisma.lead.createMany({
+      data: Array.from({ length: count }, () => ({
+        organizationId: product.organizationId,
+        campaignId: product.id,
+        productId: product.id,
+        personId,
+        personKey: randomUUID(),
+        status: "ready",
+        topScore: 80,
+        messages: {},
+      })),
+    });
+    const { id: contacted } = await prisma.lead.findFirstOrThrow({ orderBy: { id: "asc" } });
+    const move = repositories.lead.moveStatus.bind(repositories.lead);
+    vi.spyOn(repositories.lead, "moveStatus").mockImplementation(async (...input) => {
+      await prisma.lead.update({ where: { id: contacted }, data: { status: "contacted" } });
+      return move(...input);
+    });
+
+    await applyChange();
+
+    await expect(statusOf(contacted)).resolves.toBe("contacted");
+    await expect(prisma.lead.count({ where: { status: "hidden" } })).resolves.toBe(count - 1);
+  });
+
+  it.each<[LeadStatus, LeadStatus]>([
+    ["ready", "hidden"],
+    ["contacted", "contacted"],
+  ])("leaves a %s lead %s when its employer is found only later", async (status, expected) => {
+    const { id } = await seedLead(product, {
+      lead: { personKey: LINKEDIN_URL, status },
+      signal: { authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
+    });
+    answerLinkedIn({
+      firstName: "Robin",
+      currentPosition: [{ companyName: "Orbit", position: "VP Sales" }],
+    });
+
+    await deliver({ type: "lead.enrich", leadId: id, factsOnly: true });
+
+    await expect(storedLead(id)).resolves.toMatchObject({
+      status: expected,
+      person: { company: "Orbit" },
+    });
+  });
+});
+
 describe("hiding a lead while another one asks about its company on D1 (integration)", () => {
   const ABROAD = { location: "Toronto, Ontario, Canada" };
 
@@ -473,6 +621,21 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
     await deliver(waiting);
 
     expect(sentJobs).toEqual([waiting]);
+  });
+
+  it("waits for a product with competitors, whose employees the answer can show", async () => {
+    const linkedinUrl = "https://linkedin.com/company/orbit";
+    const rival = { name: "Tern", domain: null, linkedinUrl, xHandle: null, logoUrl: null };
+    await change({ ...NO_TARGETS, competitors: [rival] });
+
+    const { first, second } = await enrichDuringLookup(() =>
+      Response.json({ output: { ...ORBIT, linkedin_url: linkedinUrl }, raw: {} }),
+    );
+    await expect(statusOf(second.id)).resolves.toBe("new");
+    await deliverWaiting();
+
+    await expect(statusOf(first.id)).resolves.toBe("hidden");
+    await expect(statusOf(second.id)).resolves.toBe("hidden");
   });
 
   it("does not wait for a product without targets", async () => {

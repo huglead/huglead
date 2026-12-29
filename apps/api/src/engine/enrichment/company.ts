@@ -25,6 +25,7 @@ import { companyPagesFor, companySearchMaxMicros } from "../profile/company-sear
 import { companyPageUrl } from "../profile/competitors.js";
 import { reservedTreg } from "../reserved-treg.js";
 import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
+import type { Employer } from "../targeting/employer.js";
 import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
@@ -93,9 +94,7 @@ export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyField
   return stored ?? topSignal?.authorHeadline ?? null;
 }
 
-export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
-  const { person, personKey, topSignal } = lead;
-
+function recordedCompanyOf({ person, personKey, topSignal }: LeadCompanyFields): KnownCompany {
   if (topSignal?.kind === SignalKind.job_change) {
     const domain = competitorDomain(topSignal.companyDomain ?? "");
 
@@ -110,7 +109,33 @@ export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
     domain: null,
     id: person?.companyId ?? null,
     linkedinUrl: companyPageUrl(hiringPage) ?? companyPageUrl(personKey),
-    name: person?.company ?? topSignal?.companyName ?? statedEmployer(jobHeadlineOf(lead)),
+    name: person?.company ?? topSignal?.companyName ?? null,
+  };
+}
+
+export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
+  const recorded = recordedCompanyOf(lead);
+
+  return recorded.domain === null && recorded.name === null
+    ? { ...recorded, name: statedEmployer(jobHeadlineOf(lead)) }
+    : recorded;
+}
+
+/** Whom a lead works for now: what was looked up, else what its post and headline state. */
+export function employerOf(
+  lead: LeadCompanyFields,
+  company?: Pick<Company, "domain" | "linkedinUrl" | "name">,
+): Employer {
+  const { person, personKey, topSignal } = lead;
+  const recorded = recordedCompanyOf(lead);
+  const postDomain = person?.company == null ? topSignal?.companyDomain : null;
+
+  return {
+    domain: company?.domain ?? recorded.domain ?? postDomain ?? null,
+    headline: jobHeadlineOf(lead),
+    linkedinUrl: company?.linkedinUrl ?? recorded.linkedinUrl,
+    name: company?.name ?? recorded.name,
+    profileUrl: personKey,
   };
 }
 

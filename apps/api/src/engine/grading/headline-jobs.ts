@@ -13,6 +13,7 @@ function termSet(terms: string): ReadonlySet<string> {
 const TRAILING_OF = /\s+of$/i;
 const BEFORE_WORDS = /^[^\p{L}\p{N}]+/u;
 const HEADLINE_SEPARATORS = /[|,·•\r\n]/;
+const SECTION_SEPARATORS = /[|·•\r\n]/;
 const JOB_TITLE_TERMS = termSet(
   "account administrator advisor ai and architecture art assistant b2b backend brand business " +
     "buyer channel client cloud co commercial communications community consultant content controller " +
@@ -67,12 +68,22 @@ const DOUBTFUL_TERMS = termSet(
 const YEAR = /\b(?:19|20)\d\d\b/;
 export const NO_EMPLOYER_NAMES = new Set(["all costs", "heart", "home", "large", "night", "scale"]);
 const COMPANY_END = /[()[\]/:;–—]|\s[-+]\s/;
+const AT = /(?<![\p{L}\p{N}])at\s+/giu;
+// What often follows a title and a comma without being a company: "Product Manager, Remote".
+const AFTER_TITLE_TERMS = termSet(
+  "ads education energy fintech healthcare hybrid international media onsite outreach payments " +
+    "remote retail worldwide",
+);
 const STAFF_PHRASES = ["at", "building", "ceo of", "cto of", "founder of", "owner of"].map(
   textTerms,
 );
 const NAME_WORD = String.raw`(?=[\p{N}&'’+-]*\p{L})[\p{Lu}\p{Lo}\p{N}][\p{L}\p{M}\p{N}&'’+-]*(?:\.[\p{L}\p{N}]+)*`;
+const NAME = String.raw`${NAME_WORD}(?:\s+(?:(?:&|and|of|the)\s+)?${NAME_WORD}){0,4}`;
+const WEBSITE = String.raw`[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`;
+const LEADING_NAME = new RegExp(`^(?:${NAME}|${WEBSITE})`, "u");
+const STARTS_LIKE_A_NAME = new RegExp(String.raw`^\s*(?:[\p{Lu}\p{Lo}\p{N}]|${WEBSITE}\s*$)`, "u");
 const EMPLOYER =
-  String.raw`(?<employer>${NAME_WORD}(?:\s+(?:(?:&|and|of|the)\s+)?${NAME_WORD}){0,4})` +
+  String.raw`(?<employer>${NAME})` +
   String.raw`\.?\s*(?:$|[()\[\]/:;!?–—→\p{Extended_Pictographic}]|[-+]\s)`;
 const JOB_AT_EMPLOYER = new RegExp(
   String.raw`^(?<job>[^@]*?)(?:\s[Aa]t\s+|\s*@\s*)${EMPLOYER}`,
@@ -92,14 +103,50 @@ function piecesOf(headline: string | null): string[] {
   return (headline ?? "").split(HEADLINE_SEPARATORS);
 }
 
-export function jobsIn(headline: string | null, termsOf: (piece: string) => string[]): string[][] {
-  return piecesOf(headline)
-    .map((piece) => termsOf(piece.replaceAll("@", " at ")))
-    .filter((terms) => hasNoneOf(terms, NOT_STAFF_TERMS))
-    .flatMap((terms) => {
-      const job = terms.findIndex(isWorkTerm);
-      return job === -1 ? [] : [terms.slice(job)];
+function employersAt(piece: string): string[] {
+  return Array.from(piece.matchAll(AT), ({ 0: at, index }) => ({
+    after: piece.slice(index + at.length),
+    before: textTerms(piece.slice(0, index)),
+  }))
+    .filter(({ before }) => before.some(isWorkTerm))
+    .flatMap(({ after }) => [
+      ...after.split(COMPANY_END).slice(0, 1),
+      ...(LEADING_NAME.exec(after) ?? []),
+    ]);
+}
+
+function isJobTitle(terms: readonly string[]): boolean {
+  return terms.some((term) => TITLE_TERMS.has(term)) && terms.every(isTitleTerm);
+}
+
+function employersAfterTitle(section: string): string[] {
+  const parts = section.split(",");
+
+  return parts
+    .flatMap((_, index) =>
+      isJobTitle(textTerms(parts.slice(0, index).join(" "))) ? [parts.slice(index).join(",")] : [],
+    )
+    .filter((name) => {
+      const terms = textTerms(name);
+
+      return (
+        STARTS_LIKE_A_NAME.test(name) &&
+        isEmployerName(terms) &&
+        !terms.every((term) => isTitleTerm(term) || AFTER_TITLE_TERMS.has(term))
+      );
     });
+}
+
+/** Every company a headline may name as its author's employer now: "CTO at Orbit" or "CTO, Orbit". */
+export function employersIn(headline: string | null): string[] {
+  const sections = (headline ?? "").split(SECTION_SEPARATORS);
+  const pieces = piecesOf(headline).map((piece) => piece.replaceAll("@", " at "));
+  const isOfStaff = (text: string) => hasNoneOf(textTerms(text), NOT_STAFF_TERMS);
+
+  return [
+    ...pieces.filter(isOfStaff).flatMap(employersAt),
+    ...sections.filter(isOfStaff).flatMap(employersAfterTitle),
+  ].filter((employer) => !NO_EMPLOYER_NAMES.has(companyTerms(employer).join(" ")));
 }
 
 export function isStaffOf(headline: string | null, company: readonly string[]): boolean {
@@ -183,5 +230,5 @@ export function statedJobTitle(headline: string | null): string | null {
   const title = (statedJobIn(headline)?.title ?? "").replace(BEFORE_WORDS, "");
   const terms = textTerms(title);
 
-  return terms.some((term) => TITLE_TERMS.has(term)) && terms.every(isTitleTerm) ? title : null;
+  return isJobTitle(terms) ? title : null;
 }

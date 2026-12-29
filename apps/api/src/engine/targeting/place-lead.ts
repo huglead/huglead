@@ -7,12 +7,13 @@ import {
   type LeadWithContext,
   repositories,
 } from "@huglead/db";
-import { companiesOf } from "../enrichment/company.js";
+import { companiesOf, employerOf } from "../enrichment/company.js";
 import { isCopiedPost } from "../grading/copied-posts.js";
 import { countLead } from "../grading/count-lead.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighGrades } from "../grading/weigh-grades.js";
-import { isFitting, isOwnEmployee } from "./mismatch.js";
+import { isRuledOut } from "./employer.js";
+import { isFitting } from "./mismatch.js";
 import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
@@ -120,18 +121,21 @@ async function fittingOf(
   lead: LeadWithContext,
   candidates: readonly Candidate[],
 ): Promise<Candidate | undefined> {
-  const companies = await companiesOf(
-    candidates.map((candidate) => ({
-      ...placedIn(lead, candidate),
-      id: candidate.place.campaignId,
-    })),
-  );
-  const looked = candidates.map((candidate) => ({
+  const placed = candidates.map((candidate) => ({
+    ...placedIn(lead, candidate),
     candidate,
-    facts: { company: companies.get(candidate.place.campaignId), person: lead.person },
+    id: candidate.place.campaignId,
   }));
+  const companies = await companiesOf(placed);
+  const looked = placed.map(({ candidate, id, ...shown }) => {
+    const company = companies.get(id);
+    return {
+      candidate,
+      facts: { company, employer: employerOf(shown, company), person: lead.person },
+    };
+  });
 
-  return looked.some(({ candidate, facts }) => isOwnEmployee(facts, candidate.product))
+  return looked.some(({ candidate, facts }) => isRuledOut(facts.employer, candidate.product))
     ? undefined
     : looked.find(({ candidate, facts }) => isFitting(facts, candidate.product))?.candidate;
 }

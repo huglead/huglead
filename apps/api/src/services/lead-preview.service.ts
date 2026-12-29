@@ -11,7 +11,12 @@ import {
 import { isPlanningPreview, type LeadPreviewDto, type PreviewLeadDto } from "@huglead/shared/dtos";
 import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { engineConstants } from "../engine/constants.js";
-import { companiesOf, knownCompanyOf, namedEmployerOf } from "../engine/enrichment/company.js";
+import {
+  companiesOf,
+  employerOf,
+  knownCompanyOf,
+  namedEmployerOf,
+} from "../engine/enrichment/company.js";
 import { hasProfileToFind } from "../engine/enrichment/lead-profile.js";
 import { isRedditPerson } from "../engine/person.js";
 import { previewConstants, previewStartOf } from "../engine/preview/constants.js";
@@ -23,7 +28,7 @@ import {
 } from "../engine/preview/preview-status.js";
 import { liveOf } from "../engine/profile/searches.js";
 import { signalSources } from "../engine/sources/registry.js";
-import { isMismatch } from "../engine/targeting/mismatch.js";
+import { isFitting } from "../engine/targeting/mismatch.js";
 import { hasTargets } from "../engine/targeting/targets.js";
 import { cleanUntrustedField } from "../engine/untrusted-text.js";
 import { toLeadSummary } from "./lead.service.js";
@@ -71,7 +76,8 @@ function toPreviewLead(
   product: CampaignProduct,
 ): Omit<PreviewLead, "listedAt"> {
   const isNew = lead.status === LeadStatus.new;
-  const isMismatched = isNew && isMismatch({ company, person: lead.person }, product);
+  const facts = { company, employer: employerOf(lead, company), person: lead.person };
+  const isMismatched = isNew && !isFitting(facts, product);
 
   return {
     company,

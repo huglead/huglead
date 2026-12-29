@@ -29,6 +29,7 @@ import {
 } from "../preview/unpaid-run.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
 import { findProductAfterWait } from "../targeting/after-wait.js";
+import { hideIfRuledOut } from "../targeting/hidden-leads.js";
 import { candidatesOf, placeLead, type Placement } from "../targeting/place-lead.js";
 import { hasTargets } from "../targeting/targets.js";
 import { usageRecorder } from "../usage.js";
@@ -154,7 +155,9 @@ async function mustWaitFor(lookup: CompanyLookup, lead: LeadWithContext): Promis
     return lookup === "named_by_another_lead";
   }
 
-  return (await candidatesOf(lead)).some(({ product }) => hasTargets(product));
+  return (await candidatesOf(lead)).some(
+    ({ product }) => hasTargets(product) || product.competitors.length > 0,
+  );
 }
 
 async function waitsForEmployer(
@@ -269,6 +272,7 @@ async function enrichLead(
 
   if (lead !== null && factsOnly) {
     await addMissingFacts(lead);
+    await hideIfRuledOut(leadId);
     return undefined;
   }
 

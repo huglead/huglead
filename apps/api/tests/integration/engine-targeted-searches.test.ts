@@ -24,6 +24,7 @@ import { sendTargetingChange } from "../../src/engine/targeting/send-change.js";
 import { env } from "../../src/env.js";
 import { changeProduct, type ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
+import { seedLead, storedLead } from "../helpers/engine-leads.js";
 import {
   acmePlan,
   acmeProfile,
@@ -905,6 +906,21 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
     ]);
   });
 
+  it("checks the leads it has for the employees of a competitor nobody can watch", async () => {
+    const unwatched = competitor("Rival", { domain: null, linkedinUrl: null });
+    const start = await watching({ competitors: [] });
+    const { id } = await seedLead(start, {
+      lead: { status: "ready" },
+      person: { company: "Rival, Inc." },
+    });
+
+    const added = await saveAndApply(start, { competitors: [unwatched] });
+    await expect(storedLead(id)).resolves.toMatchObject({ status: "hidden" });
+
+    await saveAndApply(added, { competitors: [{ ...unwatched, name: "Twin" }] });
+    await expect(storedLead(id)).resolves.toMatchObject({ status: "new" });
+  });
+
   it("replaces the searches for buying events by those for the new targets, and deletes no lead", async () => {
     answerEvents();
     const product = await watching({
@@ -1029,7 +1045,10 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
   it.each<[string, Partial<ProductData>]>([
     ["nothing about whom to look for", { voice: "Another voice" }],
     ["an exclusion without any targets", { exclusions: ["agencies"] }],
-    ["the name of a competitor", { competitors: [competitor("Rival", { name: "Rival Labs" })] }],
+    [
+      "the logo of a competitor",
+      { competitors: [competitor("Rival", { logoUrl: "https://logo.example/rival.png" })] },
+    ],
   ])("sends no message for %s", async (_what, data) => {
     const product = await customer({ competitors: [competitor("Rival")] });
 

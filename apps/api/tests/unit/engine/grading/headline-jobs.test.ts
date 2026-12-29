@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  employersIn,
   isStaffOf,
   statedEmployer,
   statedJobTitle,
 } from "../../../../src/engine/grading/headline-jobs.js";
+import { isSameCompanyName } from "../../../../src/engine/targeting/company-name.js";
 
 const stated = (headline: string) => [statedJobTitle(headline), statedEmployer(headline)];
 
@@ -125,6 +127,49 @@ describe("a title of a company", () => {
     "Founder of Orbit and CEO of Nova",
   ])("invents no company for %s", (headline) => {
     expect(stated(headline)).toEqual([null, null]);
+  });
+});
+
+describe("employersIn", () => {
+  const isEmployedBy = (headline: string | null, company: string) =>
+    employersIn(headline).some((employer) => isSameCompanyName(employer, company));
+
+  it.each([
+    ["VP Sales at Orbit", "Orbit"],
+    ["VP Sales @Orbit | Runner", "Orbit"],
+    ["VP Sales at ORBIT LLC", "Orbit, Inc."],
+    ["vp sales at orbit", "Orbit"],
+    ["VP Sales at Orbit - helping brands grow", "Orbit"],
+    ["VP Sales at Orbit helping brands grow", "Orbit"],
+    ["Product at Remote", "Remote"],
+    ["VP Sales at orbit.example helping brands grow", "orbit.example"],
+    ["VP Sales, Orbit", "Orbit"],
+    ["VP Sales, orbit.example", "orbit.example"],
+    ["VP, Sales, Orbit, Inc.", "Orbit"],
+    ["Ex-Nova | Head of Growth, Orbit", "Orbit"],
+  ])("reads from %j that its author works at %s", (headline, company) => {
+    expect(isEmployedBy(headline, company)).toBe(true);
+  });
+
+  it.each([
+    [null, "Orbit"],
+    ["Former VP Sales, Orbit", "Orbit"],
+    ["Ex-VP Sales at Orbit", "Orbit"],
+    ["VP Sales, previously at Orbit", "Orbit"],
+    ["VP Sales, formerly Orbit", "Orbit"],
+    ["VP Sales at Orbit Dental", "Orbit"],
+    ["VP Sales, Orbit Dental", "Orbit"],
+    ["Meet me at Orbit", "Orbit"],
+    ["Runner, Orbit", "Orbit"],
+    ["Product Designer, Nova, Orbit", "Orbit"],
+    ["VP Sales, —", "?!"],
+    ["Building sales teams at scale", "Scale"],
+    ["Growing Sales at Scale", "Scale"],
+    ["Product Manager, Remote", "Remote"],
+    ["VP Sales, Growth", "Growth"],
+    ["Sales Manager, front of house", "Front of House"],
+  ])("does not read from %j that its author works at %s", (headline, company) => {
+    expect(isEmployedBy(headline, company)).toBe(false);
   });
 });
 

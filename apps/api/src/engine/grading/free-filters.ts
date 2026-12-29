@@ -1,13 +1,13 @@
 import { type CampaignProduct, type Signal, SignalKind, type SignalSource } from "@huglead/db";
-import { isOnDomain } from "@huglead/shared/utils";
-import { competitorDomain, containsPhrase, textTerms } from "../fingerprint.js";
-import { canonicalProfileUrl } from "../person.js";
+import { employerOf } from "../enrichment/company.js";
+import { containsPhrase, textTerms } from "../fingerprint.js";
 import { BUYER_KINDS, BUYER_SOURCES } from "../profile/searches.js";
 import { authorWords } from "../sources/engagement.js";
-import { companyTerms } from "../targeting/company-name.js";
+import { isSameCompanyName } from "../targeting/company-name.js";
+import { isCompetitorEmployee, isEmployedAt } from "../targeting/employer.js";
 import { isExcludedCompany, isExcludedWebsite } from "../targeting/exclusions.js";
 import { hasTargets, type Targets } from "../targeting/targets.js";
-import { jobsIn } from "./headline-jobs.js";
+import { employersIn } from "./headline-jobs.js";
 import { isOwnPerson, type OwnPeople } from "./own-people.js";
 
 export type FilterReason =
@@ -27,6 +27,7 @@ export type FilterableSignal = Pick<
   | "companyDomain"
   | "companyName"
   | "kind"
+  | "parentUrl"
   | "postedAt"
   | "source"
   | "text"
@@ -35,11 +36,6 @@ export type FilterableSignal = Pick<
 export interface FilterProfile
   extends Pick<CampaignProduct, "competitors" | "exclusions" | "name" | "url">, Targets {
   ownPeople: OwnPeople;
-}
-
-interface Company {
-  domain: string | null;
-  name: string;
 }
 
 const LINK = /:\/\/|www\./i;
@@ -70,73 +66,16 @@ const PROMOTION_PHRASES = [
 const JOB_AD_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(BUYER_KINDS);
 const JOB_AD_SOURCES: ReadonlySet<SignalSource> = new Set<SignalSource>(BUYER_SOURCES);
 
-function isWithinDomain(value: string | null, domain: string | null): boolean {
-  const host = competitorDomain(value);
-  return host !== null && domain !== null && isOnDomain(host, domain);
-}
-
-function isNamed(companyName: string | null, name: readonly string[]): boolean {
-  const terms = textTerms(companyName ?? "");
-  return terms.length === name.length && containsPhrase(terms, name);
-}
-
-function worksAt(headline: string | null, name: readonly string[]): boolean {
-  return jobsIn(headline, textTerms).some((job) => containsPhrase(job, ["at", ...name]));
-}
-
-function isEmployedBy(headline: string | null, company: string): boolean {
-  const name = companyTerms(company);
-  const employer = ["at", ...name].join(" ");
-
-  return (
-    name.length > 0 &&
-    jobsIn(headline, companyTerms).some((job) => job.slice(-name.length - 1).join(" ") === employer)
-  );
-}
-
-function belongsTo(signal: FilterableSignal, { domain, name }: Company): boolean {
-  const nameTerms = textTerms(name);
-
-  return (
-    isWithinDomain(signal.companyDomain, domain) ||
-    (nameTerms.length > 0 &&
-      (isNamed(signal.companyName, nameTerms) || worksAt(signal.authorHeadline, nameTerms)))
-  );
-}
-
-function isSameProfile(left: string | null, right: string | null): boolean {
-  if (left === null || right === null) {
-    return false;
-  }
-
-  const profileUrl = canonicalProfileUrl(left);
-  return profileUrl !== null && profileUrl === canonicalProfileUrl(right);
-}
-
-function isCompetitorEmployee(
-  signal: FilterableSignal,
-  competitors: FilterProfile["competitors"],
-): boolean {
-  return competitors.some(
-    ({ domain, linkedinUrl, name, xHandle }) =>
-      isSameProfile(signal.authorProfileUrl, linkedinUrl) ||
-      isSameProfile(
-        signal.authorProfileUrl,
-        xHandle === null ? null : `https://x.com/${xHandle}`,
-      ) ||
-      belongsTo(signal, { domain: competitorDomain(domain), name }),
-  );
-}
-
 function hasExcludedWord(signal: FilterableSignal, exclusions: readonly string[]): boolean {
   const { authorHeadline, companyName } = signal;
   const fields = [authorWords(signal), authorHeadline ?? ""].map(textTerms);
+  const employers = employersIn(authorHeadline);
 
   return (
     exclusions.some(
       (exclusion) =>
         fields.some((terms) => containsPhrase(terms, textTerms(exclusion))) ||
-        isEmployedBy(authorHeadline, exclusion),
+        employers.some((employer) => isSameCompanyName(employer, exclusion)),
     ) || isExcludedCompany(companyName, exclusions)
   );
 }
@@ -168,14 +107,18 @@ export function findFilterReason(
     return "too_old";
   }
 
+  const { competitors, name, ownPeople, url } = product;
+  const personKey = signal.authorProfileUrl ?? "";
+  const employer = employerOf({ person: null, personKey, topSignal: signal });
+
   if (
-    belongsTo(signal, { domain: competitorDomain(product.url), name: product.name }) ||
-    isOwnPerson(signal, product.ownPeople)
+    isEmployedAt(employer, { domain: url, linkedinUrl: null, name }) ||
+    isOwnPerson(signal, ownPeople)
   ) {
     return "own_company";
   }
 
-  if (isCompetitorEmployee(signal, product.competitors)) {
+  if (isCompetitorEmployee(employer, competitors)) {
     return "competitor_employee";
   }
 

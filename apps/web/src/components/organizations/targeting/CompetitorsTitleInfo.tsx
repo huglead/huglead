@@ -28,6 +28,10 @@ export function CompetitorsTitleInfo() {
         Huglead watches a competitor through its LinkedIn page or X account, starting a few minutes
         after you add it.
       </p>
+      <p>
+        People who work for a competitor don&apos;t become leads. The ones already in your list move
+        to your hidden leads, unless you contacted them.
+      </p>
     </InfoHint>
   );
 }

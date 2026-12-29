@@ -1,6 +1,6 @@
 import { type Product, repositories, type Signal, SignalKind } from "@huglead/db";
 import { textTerms } from "../fingerprint.js";
-import { canonicalProfileUrl, decodedUrl, isLinkedInPerson } from "../person.js";
+import { canonicalProfileUrl, decodedUrl, isLinkedInPerson, xProfileUrl } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { isStaffOf } from "./headline-jobs.js";
 import { ENGAGING_KINDS } from "./lead-score.js";
@@ -23,10 +23,6 @@ function canonicalUrls(urls: readonly (string | null)[]): string[] {
   return urls.flatMap((url) => (url === null ? [] : (canonicalProfileUrl(url) ?? [])));
 }
 
-function xProfile(handle: string | null): string | null {
-  return handle === null ? null : `https://x.com/${handle}`;
-}
-
 function nameInProfile(profileUrl: string): string {
   const slug = decodedUrl(profileUrl.slice(profileUrl.lastIndexOf("/") + 1));
   return slug.replace(SLUG_ID, "").replaceAll("-", " ");
@@ -46,8 +42,8 @@ export async function ownPeopleOf({
   const profiles = canonicalUrls([
     companyLinkedinUrl,
     personalLinkedinUrl,
-    xProfile(companyXHandle),
-    xProfile(personalXHandle),
+    xProfileUrl(companyXHandle),
+    xProfileUrl(personalXHandle),
   ]);
   const people = profiles.filter(isLinkedInPerson);
   const [members, ...connected] = await Promise.all([
