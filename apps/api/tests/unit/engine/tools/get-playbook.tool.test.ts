@@ -109,6 +109,16 @@ describe("get_playbook", () => {
     ]);
   });
 
+  it("says the daily run is untried for Gemini and Antigravity only", async () => {
+    const { assistants } = await getDailyRun();
+
+    const untried = assistants.filter(({ good_to_know: goodToKnow }) =>
+      goodToKnow.some((line) => line.includes("We have not tried this with Huglead yet")),
+    );
+
+    expect(untried.map(({ assistant }) => assistant)).toEqual(["gemini", "antigravity"]);
+  });
+
   it("gives only the assistant asked for, with the same prompt", async () => {
     const [all, one] = await Promise.all([getDailyRun(), getDailyRun({ assistant: "gemini" })]);
 
