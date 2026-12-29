@@ -43,6 +43,7 @@ export function LandingDemoFilm({
   return (
     <video
       className={cn("absolute inset-0 size-full object-cover", hasPicture ? "" : "opacity-0")}
+      inert
       loop
       muted
       onError={onFail}
