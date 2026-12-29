@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  type CompetitorQuery,
   collectEmployees,
   employeesTurn,
 } from "../../../../src/engine/sources/competitor-employees.js";
+import type { CompetitorQuery } from "../../../../src/engine/sources/employee-reads.js";
 import { env } from "../../../../src/env.js";
 import { signalQuery } from "../../../helpers/signal-query.js";
 
@@ -22,7 +22,10 @@ const spec = {
   domain: "orbit.example",
   linkedinUrl: "https://linkedin.com/company/orbit-example",
 } as const;
-const query: CompetitorQuery = { ...signalQuery({ source: "linkedin", spec }), spec };
+const query: CompetitorQuery = {
+  ...signalQuery({ source: "linkedin", spec, employeesListedAt: new Date(0) }),
+  spec,
+};
 
 afterEach(() => {
   env.TREG_TOKEN = undefined;

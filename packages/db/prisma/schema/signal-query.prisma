@@ -16,6 +16,7 @@ model SignalQuery {
   failureCount      Int               @default(0)
   signalCount       Int               @default(0)
   leadCount         Int               @default(0)
+  employerName      String?
   employeesListedAt DateTime?
   employeesReadAt   DateTime?
   createdAt         DateTime          @default(now())

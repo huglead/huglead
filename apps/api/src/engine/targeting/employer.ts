@@ -1,4 +1,4 @@
-import type { CampaignProduct } from "@huglead/db";
+import { type CampaignProduct, repositories } from "@huglead/db";
 import { isOnDomain } from "@huglead/shared/utils";
 import { ownDomainOf, sharesName } from "../enrichment/company-identity.js";
 import { competitorDomain } from "../fingerprint.js";
@@ -7,9 +7,14 @@ import { canonicalProfileUrl, xProfileUrl } from "../person.js";
 import { companyPageUrl } from "../profile/competitors.js";
 import { isSameCompanyName } from "./company-name.js";
 
-type Competitor = CampaignProduct["competitors"][number];
-type KnownCompany = Pick<Competitor, "domain" | "linkedinUrl" | "name">;
+type Competitor = CampaignProduct["competitors"][number] & LinkedInNamed;
+type KnownCompany = LinkedInNamed & Pick<Competitor, "domain" | "linkedinUrl" | "name">;
 type OwnCompany = Pick<CampaignProduct, "name" | "ownAccounts" | "url">;
+
+interface LinkedInNamed {
+  /** What people who work there name as their employer on LinkedIn, when it is known. */
+  linkedinName?: string;
+}
 
 /** Where a lead works now, and the profile it was found under. The headline counts only without a name. */
 export interface Employer {
@@ -59,8 +64,22 @@ function isNamed(stated: string, company: KnownCompany): boolean {
   const website = competitorDomain(stated);
 
   return (
-    isSameCompanyName(stated, company.name) || (website !== null && website === websiteOf(company))
+    [company.name, company.linkedinName ?? ""].some((name) => isSameCompanyName(stated, name)) ||
+    (website !== null && website === websiteOf(company))
   );
+}
+
+/** Adds what LinkedIn calls each competitor, which its watched page has shown. */
+export async function withLinkedInNames<
+  T extends Pick<CampaignProduct, "campaignId" | "competitors">,
+>(product: T): Promise<T> {
+  const names = await repositories.signalQuery.listEmployerNames(product.campaignId);
+  const competitors = product.competitors.map((competitor) => ({
+    ...competitor,
+    linkedinName: names.get(competitor.linkedinUrl ?? ""),
+  }));
+
+  return { ...product, competitors };
 }
 
 export function isEmployedAt(employer: Employer, company: KnownCompany): boolean {

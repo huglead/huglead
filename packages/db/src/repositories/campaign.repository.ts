@@ -454,13 +454,24 @@ export class CampaignRepository {
     return written === 0 ? null : { ...campaign, ...values, updatedAt, version: version + 1 };
   }
 
+  public async listPayingFollowers(
+    queryId: string,
+    limit: number,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<CampaignProduct[]> {
+    return this.listPaying({ queries: { some: { droppedAt: null, queryId } } }, {}, tx, limit);
+  }
+
   private async listPaying(
     where: Prisma.CampaignWhereInput,
     ofProduct: Prisma.ProductWhereInput,
     tx: CampaignRepositoryParams,
+    limit?: number,
   ): Promise<CampaignProduct[]> {
     const rows = await tx.campaign.findMany({
       include: withProduct,
+      orderBy: { id: "asc" },
+      take: limit,
       where: {
         ...where,
         product: {

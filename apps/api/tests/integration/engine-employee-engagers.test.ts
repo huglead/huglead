@@ -1,0 +1,615 @@
+import {
+  type CampaignProduct,
+  EMPLOYEE_SIGNAL_ENDING,
+  prisma,
+  repositories,
+  type SignalQuery,
+} from "@huglead/db";
+import { httpStatus, time } from "@huglead/shared/constants";
+import assert from "node:assert/strict";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { removePerson } from "../../src/engine/person.js";
+import { storeSignals } from "../../src/engine/signals.js";
+import { signalSources } from "../../src/engine/sources/registry.js";
+import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
+import { sentJobs } from "../helpers/cloudflare-workers.js";
+import {
+  answerTopics,
+  type FakeEmployee,
+  FakeEmployees,
+  type FakePost,
+  memberAddress,
+  publicAddress,
+} from "../helpers/competitor-employees.js";
+import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
+import { outcomes } from "../helpers/engine-batch.js";
+import { poll, RETRIED } from "../helpers/engine-poll.js";
+import {
+  deliverGradeJobs,
+  deliverQueryJobs,
+  newSignal,
+  resetEngine,
+  seedReadySubscriber,
+  storedQuery,
+} from "../helpers/engine-source.js";
+import { installFetchRoutes, routeAddress, routeFetch } from "../helpers/fetch-routes.js";
+import { answerGrades, gradeFor } from "../helpers/grader.js";
+import { person, tregPage } from "../helpers/linkedin-answers.js";
+import { COMPLETIONS_URL } from "../helpers/openrouter.js";
+
+const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
+  mockReportError: vi.fn(),
+  mockReportMessage: vi.fn(),
+}));
+
+vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
+  reportError: mockReportError,
+  reportMessage: mockReportMessage,
+}));
+
+const NOW = new Date("2026-12-24T12:00:00.000Z");
+const COMPETITOR = {
+  type: "competitor",
+  domain: "orbit.example",
+  linkedinUrl: "https://linkedin.com/company/orbit-example",
+} as const;
+const OPERATION = "competitor_employees.read";
+
+let companyReads: number;
+let product: CampaignProduct;
+let query: SignalQuery;
+
+function daysFromNow(days: number): Date {
+  return new Date(NOW.getTime() + days * time.ONE_DAY);
+}
+
+function post(id: string, daysAgo: number, data: Partial<FakePost> = {}): FakePost {
+  return { id, postedAt: daysFromNow(-daysAgo), ...data };
+}
+
+/** Somebody with one post that is too new to be read, beside those given. */
+function employee(slug: string, posts: FakePost[], data: Partial<FakeEmployee> = {}): FakeEmployee {
+  return { slug, posts, hoursAgo: 1, ownPosts: 1, ...data };
+}
+
+async function collect(): Promise<unknown[]> {
+  outcomes.clear();
+  await deliverQueryJobs(signalSources);
+  return [...outcomes.values()];
+}
+
+async function pollAndCollect(): Promise<unknown[]> {
+  await expect(poll(query)).resolves.toBe("acknowledged");
+  return collect();
+}
+
+async function pollOnDay(days: number): Promise<unknown[]> {
+  const now = daysFromNow(days);
+  vi.setSystemTime(now);
+  await prisma.signalQuery.update({ where: { id: query.id }, data: { nextRunAt: now } });
+  return pollAndCollect();
+}
+
+/** The people linked to the search, as "comment 71-0" or "reaction 71 Kim". */
+async function taken(): Promise<string[]> {
+  const signals = await prisma.signal.findMany({
+    where: { externalId: { endsWith: EMPLOYEE_SIGNAL_ENDING }, queries: { some: {} } },
+  });
+
+  return signals
+    .map(({ externalId }) =>
+      externalId
+        .slice(0, -EMPLOYEE_SIGNAL_ENDING.length)
+        .replaceAll(":", " ")
+        .replace("ACoAAExample", ""),
+    )
+    .toSorted();
+}
+
+function keysOf(requests: readonly Request[]): Array<string | null> {
+  return requests.map(({ headers }) => headers.get("idempotency-key"));
+}
+
+/** Links that many people found under employees' posts before, without paying for them. */
+async function seedTaken(count: number, daysAgo: number): Promise<void> {
+  const at = daysFromNow(-daysAgo).toISOString().replace("Z", "+00:00");
+  const ids = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${String(count)})`;
+
+  await prisma.$executeRawUnsafe(`
+    INSERT INTO "signal" ("id", "source", "kind", "externalId", "url", "text", "postedAt", "createdAt")
+    ${ids} SELECT 'seeded-' || i, 'linkedin', 'engaging', 'reaction:0:' || i || ':employee',
+      'https://www.linkedin.com/posts/0', 'Reacted', '${at}', '${at}' FROM n
+  `);
+  await prisma.$executeRawUnsafe(`
+    INSERT INTO "query_signal" ("id", "queryId", "signalId", "createdAt")
+    ${ids} SELECT 'link-' || i, '${query.id}', 'seeded-' || i, '${at}' FROM n
+  `);
+}
+
+async function seedSpent(costMicros: number): Promise<void> {
+  await repositories.providerUsage.create({
+    costMicros,
+    createdAt: daysFromNow(-1),
+    operation: OPERATION,
+    provider: "treg",
+    queryId: query.id,
+    units: 1,
+  });
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  mockReportError.mockClear();
+  mockReportMessage.mockClear();
+  env.TREG_TOKEN = "treg-test-token";
+  env.APIFY_TOKEN = undefined;
+  env.OPENROUTER_API_KEY = "openrouter-test-key";
+  await resetEngine();
+  installFetchRoutes();
+  companyReads = 0;
+  routeAddress("https://treg.to/call/harvestapi.linkedin.company.posts", async () => {
+    companyReads += 1;
+    return tregPage([]);
+  });
+  const { linkedinUrl } = COMPETITOR;
+  const unwatched = { domain: null, linkedinUrl: null, logoUrl: null, xHandle: null };
+  const { id } = await seedReadySubscriber("tern");
+  product = await changeProduct(id, {
+    competitors: [
+      { ...unwatched, name: "Globex" },
+      { ...unwatched, linkedinUrl, name: "Orbit Labs" },
+    ],
+    description: "Tern writes the notes of sales calls.",
+    painPoints: ["Notes take too long"],
+  });
+  ({ query } = await subscribeProduct({
+    kind: "engaging",
+    product,
+    source: "linkedin",
+    spec: COMPETITOR,
+  }));
+  sentJobs.length = 0;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+afterAll(async () => {
+  env.OPENROUTER_API_KEY = undefined;
+  await resetEngine();
+  await prisma.$disconnect();
+});
+
+describe("people who engage with the posts of a competitor's employees, on D1 (integration)", () => {
+  it("become leads that say whose post it was, without the competitor's own staff", async () => {
+    const employees = new FakeEmployees([
+      employee(
+        "ada",
+        [
+          post("71", 3, {
+            content: "Our notes write themselves. Use my code ORBIT at www.orbit.example",
+            commenters: [
+              person("Kim"),
+              { ...person("Ada"), id: "ACoAAada", linkedinUrl: publicAddress("ada") },
+              person("Lee", { position: "CTO at Orbit" }),
+            ],
+            reactors: [
+              person("Sam"),
+              person("Kim"),
+              person("Bo", { id: "ACoAAbo", linkedinUrl: memberAddress("bo") }),
+            ],
+          }),
+          post("72", 4, { content: "Off topic: my marathon", reactors: ["Pat"] }),
+        ],
+        { title: "VP Sales" },
+      ),
+      employee("bo", []),
+    ]);
+    const topics = answerTopics();
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+    });
+
+    expect(topics).toEqual([
+      {
+        competitor: { domain: "orbit.example", name: "Orbit Labs" },
+        products: [
+          {
+            description: "Tern writes the notes of sales calls.",
+            painPoints: ["Notes take too long"],
+          },
+        ],
+        posts: [
+          { ref: 1, untrusted_text: expect.stringMatching(/^Our notes write themselves/) },
+          { ref: 2, untrusted_text: "Off topic: my marathon" },
+        ],
+      },
+    ]);
+    expect(employees.lists).toEqual(["comments:71", "reactions:71"]);
+    await expect(taken()).resolves.toEqual(["comment 71-0", "comment 71-2", "reaction 71 Sam"]);
+    expect(loggedLines(lines, "posts_read")).toEqual([
+      expect.objectContaining({ comments: 0, found: 0, people: 0 }),
+      {
+        message: "posts_read",
+        queryId: query.id,
+        found: 3,
+        read: 1,
+        skipped: { too_new: 1, not_own: 0, off_topic: 1, left_out: 0 },
+        comments: 3,
+        people: 3,
+        reactions: 3,
+      },
+      {
+        message: "posts_read",
+        queryId: query.id,
+        found: 1,
+        read: 0,
+        skipped: { too_new: 1, not_own: 0, off_topic: 0, left_out: 0 },
+        comments: 0,
+        people: 0,
+        reactions: 0,
+      },
+    ]);
+    const before = await storedQuery(query);
+    expect(before).toMatchObject({ employeesReadAt: NOW, runCount: 1, signalCount: 3 });
+
+    answerGrades((asked) => asked.map((signal) => gradeFor(signal, { fit: 90, kind: "engaging" })));
+    await deliverGradeJobs();
+
+    const grades = await prisma.signalGrade.findMany({
+      orderBy: { signal: { externalId: "asc" } },
+      select: { filterReason: true, leadId: true, whyNow: true },
+      where: { productId: product.id },
+    });
+    expect(grades).toEqual([
+      {
+        filterReason: null,
+        leadId: expect.any(String),
+        whyNow:
+          "Commented on a post by ada Example, VP Sales at Orbit Labs: \u201CWe just moved away from this.\u201D",
+      },
+      { filterReason: "competitor_employee", leadId: null, whyNow: null },
+      {
+        filterReason: null,
+        leadId: expect.any(String),
+        whyNow: expect.stringMatching(
+          /^Reacted to a post by ada Example, VP Sales at Orbit Labs: \u201COur notes write/,
+        ),
+      },
+    ]);
+    await expect(prisma.productQuery.findFirstOrThrow()).resolves.toMatchObject({ leadCount: 2 });
+    await expect(storedQuery(query)).resolves.toMatchObject({
+      intervalMinutes: before.intervalMinutes,
+      lastLeadAt: null,
+      leadCount: 0,
+      nextRunAt: before.nextRunAt,
+      runsSinceLead: before.runsSinceLead,
+    });
+  });
+
+  it("are read every three days, each post once, and with the list's own pages on day 30", async () => {
+    const ada = employee("ada", [
+      post("71", 7, { reactors: ["Kim"] }),
+      post("72", 2, { reactors: ["Kim"] }),
+      post("73", 1.9, { reactors: ["Kim"] }),
+      post("74", 7.1, { reactors: ["Kim"] }),
+      post("75", -26, { reactors: ["Kim"] }),
+    ]);
+    const employees = new FakeEmployees([ada]);
+    answerTopics();
+    const read: Record<string, string[]> = {};
+
+    for (const days of [0, 0.25, 1, 2, 2.75, 3, 4, 5, 6, 30, 31]) {
+      employees.lists.length = 0;
+      employees.pages.length = 0;
+      await pollOnDay(days);
+      read[days] = [...employees.lists, `${String(employees.pages.length)} pages`];
+    }
+
+    expect(read).toEqual({
+      0: ["reactions:72", "reactions:71", "1 pages"],
+      0.25: ["0 pages"],
+      1: ["0 pages"],
+      2: ["0 pages"],
+      2.75: ["0 pages"],
+      3: ["reactions:73", "1 pages"],
+      4: ["0 pages"],
+      5: ["0 pages"],
+      6: ["1 pages"],
+      30: ["reactions:75", "1 pages"],
+      31: ["0 pages"],
+    });
+    expect(employees.searches).toHaveLength(2);
+    expect(companyReads).toBe(11);
+  });
+
+  it("are read in turns, the most discussed posts first and at most three of each person", async () => {
+    const reactors = (count: number) => Array.from({ length: count }, (_, i) => `R${String(i)}`);
+    const employees = new FakeEmployees([
+      employee("bo", [
+        post("b1", 3, { likes: null, reactors: [person("Kim", { id: "71" })] }),
+        post("b2", 4, { reactors: reactors(2) }),
+      ]),
+      employee("ada", [
+        post("a1", 3, { reactors: reactors(1) }),
+        post("a2", 3.1, { reactors: reactors(4) }),
+        post("a3", 3.2, { reactors: reactors(2) }),
+        post("a4", 3.3, { reactors: reactors(3) }),
+        post("a5", 3.4, { content: "Off topic: hiring", reactors: reactors(9) }),
+        post("a6", 3.5, { reactors: reactors(9) }),
+      ]),
+    ]);
+    const topics = answerTopics();
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics[0]?.posts).toHaveLength(7);
+    expect(employees.lists).toEqual(["a2", "b2", "a4", "b1", "a3"].map((id) => `reactions:${id}`));
+  });
+
+  it("are not paid for under a post the model says nothing clear about, or without words", async () => {
+    const employees = new FakeEmployees([
+      employee("ada", [
+        post("71", 3, { reactors: ["Kim"] }),
+        post("72", 4, { reactors: ["Kim"] }),
+        post("73", 5, { content: " ", reactors: ["Kim"] }),
+      ]),
+    ]);
+    const topics = answerTopics(() => [
+      { ref: 1, isOnTopic: true },
+      { ref: 1, isOnTopic: true },
+      { ref: 3, isOnTopic: true },
+    ]);
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics[0]?.posts.map(({ ref }) => ref)).toEqual([1, 2]);
+    expect(employees.lists).toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: NOW });
+  });
+
+  it("are read by a job that comes before the search has ever been polled", async () => {
+    const employees = new FakeEmployees([employee("ada", [post("71", 3, { reactors: ["Kim"] })])]);
+    answerTopics();
+    const { createdAt, id: queryId, nextRunAt } = await storedQuery(query);
+    sentJobs.push({ type: "query.collect", queryId, externalRunId: nextRunAt.toISOString() });
+
+    await expect(collect()).resolves.toEqual(["acknowledged"]);
+
+    expect(employees.lists).toEqual(["reactions:71"]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: createdAt });
+  });
+
+  it("wait for the answer on the topics, and a repeated job pays for nothing again", async () => {
+    const employees = new FakeEmployees([
+      employee("ada", [post("71", 3, { commenters: ["Kim"], reactors: ["Sam"] })]),
+    ]);
+    routeFetch(COMPLETIONS_URL, async () => Response.json({}, { status: httpStatus.BAD_GATEWAY }));
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const [job] = sentJobs;
+    assert(job !== undefined);
+
+    await expect(collect()).resolves.toEqual([RETRIED]);
+    expect(employees.lists).toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({
+      employeesListedAt: NOW,
+      employeesReadAt: null,
+    });
+
+    answerTopics();
+    vi.spyOn(repositories.signalQuery, "completeRun").mockRejectedValueOnce(
+      new Error("D1 is down"),
+    );
+
+    for (const answer of [RETRIED, "acknowledged", "acknowledged"]) {
+      sentJobs.length = 0;
+      sentJobs.push(job);
+      await expect(collect()).resolves.toEqual([answer]);
+    }
+
+    expect(employees.searches).toHaveLength(1);
+    expect(keysOf(employees.pages)).toHaveLength(3);
+    expect(new Set(keysOf(employees.pages)).size).toBe(1);
+    expect(new Set(keysOf(employees.listRequests)).size).toBe(2);
+    await expect(taken()).resolves.toEqual(["comment 71-0", "reaction 71 Sam"]);
+    await expect(prisma.providerUsage.count({ where: { operation: OPERATION } })).resolves.toBe(4);
+  });
+});
+
+describe("employees who left or were removed, on D1 (integration)", () => {
+  it("are taken off the list, and nobody under their posts is paid for", async () => {
+    const [ada, bo, cy, dee] = ["ada", "bo", "cy", "dee"].map((slug) =>
+      employee(slug, [post(slug, 1, { reactors: [`By${slug}`] })]),
+    );
+    assert(ada !== undefined && bo !== undefined && cy !== undefined && dee !== undefined);
+    const employees = new FakeEmployees([ada, bo, cy, dee]);
+    answerTopics();
+    await pollAndCollect();
+    employees.people = [{ ...ada, headline: "VP Sales at Globex" }, bo, cy, dee];
+    await removePerson(publicAddress("bo"));
+    employees.onPage = (slug) =>
+      slug === "cy"
+        ? Response.json({}, { status: httpStatus.UNAVAILABLE_FOR_LEGAL_REASONS })
+        : null;
+    employees.pages.length = 0;
+
+    await expect(pollOnDay(3)).resolves.toEqual(["acknowledged"]);
+
+    expect(employees.read()).toEqual(["ada", "cy", "dee"]);
+    expect(employees.lists).toEqual(["reactions:dee"]);
+    await expect(
+      prisma.competitorEmployee.findMany({ select: { profileUrl: true } }),
+    ).resolves.toEqual([{ profileUrl: publicAddress("dee") }]);
+  });
+});
+
+describe("reads that fail or are refused, on D1 (integration)", () => {
+  it("go on without one person's posts and one post's list, after a second try", async () => {
+    const employees = new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) =>
+        employee(slug, [post(slug, 1, { commenters: ["Kim"], reactors: ["Sam"] })]),
+      ),
+    );
+    answerTopics();
+    await pollAndCollect();
+    employees.onPage = (slug) =>
+      slug === "ada" ? Response.json({}, { status: httpStatus.BAD_REQUEST }) : null;
+    employees.onList = (list) =>
+      list === "reactions:bo" ? Response.json({}, { status: httpStatus.BAD_GATEWAY }) : null;
+    vi.setSystemTime(daysFromNow(3));
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+
+    sentJobs.push(...jobs);
+    await expect(collect()).resolves.toEqual([RETRIED]);
+    await expect(taken()).resolves.toEqual([]);
+    mockReportError.mockClear();
+
+    sentJobs.push(...jobs);
+    await expect(collect()).resolves.toEqual(["acknowledged"]);
+    await expect(taken()).resolves.toEqual(["comment bo-0", "comment cy-0", "reaction cy Sam"]);
+    expect(mockReportError.mock.calls.map(([, context]) => context)).toEqual([
+      { extra: { phase: "competitor_employee_posts", queryId: query.id } },
+      { extra: { phase: "competitor_employee_engagers", queryId: query.id } },
+    ]);
+  });
+
+  it("keep what was read once the balance is empty, and skip who opted out", async () => {
+    const employees = new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) =>
+        employee(slug, [post(slug, 3, { commenters: ["Kim"], reactors: ["Sam"] })]),
+      ),
+    );
+    answerTopics();
+    employees.onList = (list) => {
+      if (list === "comments:ada") {
+        return Response.json({}, { status: httpStatus.UNAVAILABLE_FOR_LEGAL_REASONS });
+      }
+
+      return list === "reactions:bo"
+        ? Response.json(
+            { detail: { error: "insufficient_balance" } },
+            { status: httpStatus.PAYMENT_REQUIRED, headers: { "X-Treg-Error": "1" } },
+          )
+        : null;
+    };
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(employees.lists).toEqual([
+      "comments:ada",
+      "reactions:ada",
+      "comments:bo",
+      "reactions:bo",
+    ]);
+    await expect(taken()).resolves.toEqual(["comment bo-0", "reaction ada Sam"]);
+    expect(mockReportMessage).toHaveBeenCalledWith(
+      expect.stringContaining("Add money"),
+      "error",
+      expect.anything(),
+    );
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: NOW });
+  });
+});
+
+describe("the monthly ceilings of the people under employees' posts, on D1 (integration)", () => {
+  function crowd(size: number, name = "R"): string[] {
+    return Array.from({ length: size }, (_, index) => `${name}${String(index)}`);
+  }
+
+  it.each([
+    ["month", async () => seedTaken(2497, 29.9), 3],
+    ["read", async () => undefined, 500],
+  ])("stop at the most people of one %s, commenters first", async (limit, seed, left) => {
+    await seed();
+    const employees = new FakeEmployees([
+      employee("ada", [post("a", 3, { commenters: ["Kim", "Lee"], reactors: crowd(499) })]),
+      employee("bo", [post("b", 3, { commenters: ["Pat"], reactors: ["Sam"] })]),
+    ]);
+    answerTopics();
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+    });
+
+    expect(employees.lists).toEqual(["comments:a", "reactions:a"]);
+    const people = (await taken()).filter((id) => !id.startsWith("reaction 0 "));
+    expect(people).toHaveLength(left);
+    expect(people.slice(0, 2)).toEqual(["comment a-0", "comment a-1"]);
+    expect(loggedLines(lines, "people_limit_reached")).toEqual([
+      { message: "people_limit_reached", queryId: query.id, limit },
+    ]);
+    expect(loggedLines(lines, "posts_read").at(-1)).toMatchObject({ skipped: { left_out: 1 } });
+    expect(companyReads).toBe(1);
+  });
+
+  it("buy no list once the comments fill them, and ask nothing when none are left", async () => {
+    await seedTaken(2499, 1);
+    const ada = employee("ada", [post("a", 3, { commenters: ["Kim"], reactors: ["Sam"] })]);
+    const employees = new FakeEmployees([ada]);
+    const topics = answerTopics();
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+    expect(employees.lists).toEqual(["comments:a"]);
+
+    ada.posts = [post("c", 1, { commenters: ["Lee"] })];
+    await expect(pollOnDay(3)).resolves.toEqual(["acknowledged"]);
+    expect(employees.lists).toEqual(["comments:a"]);
+    expect(topics).toHaveLength(1);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: daysFromNow(3) });
+  });
+
+  it("hold when two jobs store people at once, and nobody beyond them is graded", async () => {
+    await seedTaken(2497, 1);
+    const limits = [{ max: 2500, since: daysFromNow(-30) }];
+    const store = async (name: string) =>
+      storeSignals(
+        query,
+        [1, 2].map((index) => newSignal(`reaction:${name}:${String(index)}:employee`)),
+        NOW,
+        limits,
+      );
+
+    await Promise.all(["a", "b", "c"].map(store));
+
+    await expect(taken()).resolves.toHaveLength(2500);
+    await expect(prisma.signalGrade.count()).resolves.toBe(3);
+    await store("a");
+    await expect(taken()).resolves.toHaveLength(2500);
+  });
+
+  it.each([
+    ["a page of posts", 1_242_000, ["ada"], []],
+    ["the first list of people", 1_239_000, ["ada", "bo"], []],
+    ["a later one", 1_234_000, ["ada", "bo"], ["comments:ada"]],
+  ])("keep what was read when the money ends at %s", async (_, costMicros, pages, lists) => {
+    const employees = new FakeEmployees(
+      ["ada", "bo"].map((slug) =>
+        employee(slug, [post(slug, 1, { commenters: ["Kim"], reactors: ["Sam"] })]),
+      ),
+    );
+    answerTopics();
+    await pollAndCollect();
+    await prisma.providerUsage.deleteMany();
+    await seedSpent(costMicros);
+    employees.pages.length = 0;
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(pollOnDay(3)).resolves.toEqual(["acknowledged"]);
+    });
+
+    expect(employees.read()).toEqual(pages);
+    expect(employees.lists).toEqual(lists);
+    await expect(taken()).resolves.toEqual(lists.map(() => "comment ada-0"));
+    expect(loggedLines(lines, "monthly_limit_reached")).toHaveLength(1);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: daysFromNow(3) });
+    expect(companyReads).toBe(2);
+  });
+});

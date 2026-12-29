@@ -27,8 +27,12 @@ export interface Candidate {
 
 export interface ActiveEmployee {
   employee: CompetitorEmployeeData;
-  lastPostAt: Date;
-  posts: number;
+  /** Every post on their page, reposts and posts by others included. */
+  found: number;
+  /** Their own posts, the newest first. */
+  posts: OwnPost[];
+  /** How many of their own posts are recent. */
+  recent: number;
 }
 
 function currentCompaniesOf({ currentPositions }: FoundEmployee): string[] {
@@ -86,23 +90,15 @@ export function hasMainJob({ role }: Candidate): boolean {
   return seatOf(role) !== "side";
 }
 
-function worksElsewhere(headline: string | null, profileUrl: string, page: EmployerPage): boolean {
-  const stated = statedEmployer(headline);
-
-  if (stated === null || sharesName(stated, page.name)) {
-    return false;
-  }
-
-  return ![stated, null].some((name) =>
-    isEmployedAt({ domain: null, headline, linkedinUrl: null, name, profileUrl }, page),
-  );
-}
-
 function profileOf({ author, repostedBy }: OwnPost): string | null {
   const isOwn = (repostedBy ?? null) === null && author.type !== "company";
   const profileUrl = isOwn ? canonicalProfileUrl(author.linkedinUrl ?? "") : null;
 
   return profileUrl !== null && isLinkedInPerson(profileUrl) ? profileUrl : null;
+}
+
+export function memberUrlOf({ author }: OwnPost): string | null {
+  return linkedInMemberUrl(author.profileId ?? "");
 }
 
 /** One of the two names may hold a middle name or a suffix more: "Jane Doe" and "Jane Doe, MBA". */
@@ -129,6 +125,35 @@ function postsNamed(posts: readonly OwnPost[], name: string): [string, OwnPost[]
     .toSorted(([, left], [, right]) => right.length - left.length)[0];
 }
 
+function toEmployee(
+  employee: CompetitorEmployeeData,
+  { found, own, since }: { found: number; own: readonly OwnPost[]; since: Date },
+): ActiveEmployee {
+  const posts = own.toSorted(
+    (left, right) => right.postedAt.timestamp.getTime() - left.postedAt.timestamp.getTime(),
+  );
+  const recent = posts.filter(({ postedAt }) => postedAt.timestamp >= since).length;
+
+  return { employee, found, posts, recent };
+}
+
+/** Whether the headline above their newest post names another employer. */
+export function worksElsewhere(
+  { employee: { profileUrl }, posts: [latest] }: ActiveEmployee,
+  page: EmployerPage,
+): boolean {
+  const headline = latest?.author.info ?? null;
+  const stated = statedEmployer(headline);
+
+  if (stated === null || sharesName(stated, page.name)) {
+    return false;
+  }
+
+  return ![stated, null].some((name) =>
+    isEmployedAt({ domain: null, headline, linkedinUrl: null, name, profileUrl }, page),
+  );
+}
+
 export function toActiveEmployee(
   { name, role, searchUrl }: Candidate,
   posts: readonly OwnPost[],
@@ -136,41 +161,52 @@ export function toActiveEmployee(
   since: Date,
 ): ActiveEmployee | null {
   const [profileUrl, own] = postsNamed(posts, name) ?? ["", []];
-  const recent = own
-    .filter(({ postedAt }) => postedAt.timestamp >= since)
-    .toSorted(
-      (left, right) => right.postedAt.timestamp.getTime() - left.postedAt.timestamp.getTime(),
-    );
-  const [latest] = recent;
+  const [post] = own;
 
-  if (latest === undefined || worksElsewhere(latest.author.info, profileUrl, page)) {
+  if (post === undefined) {
     return null;
   }
 
-  const { author, postedAt } = latest;
-
-  return {
-    employee: {
-      memberUrl: linkedInMemberUrl(author.profileId ?? ""),
-      name: cleanUntrustedText(author.name, FIELD_MAX_LENGTH),
+  const person = toEmployee(
+    {
+      memberUrl: memberUrlOf(post),
+      name: cleanUntrustedText(post.author.name, FIELD_MAX_LENGTH),
       profileUrl,
       role,
       searchUrl,
     },
-    lastPostAt: postedAt.timestamp,
-    posts: recent.length,
-  };
+    { found: posts.length, own, since },
+  );
+
+  return person.recent === 0 || worksElsewhere(person, page) ? null : person;
 }
 
-export function mostActive(
-  people: readonly ActiveEmployee[],
-  limit: number,
-): CompetitorEmployeeData[] {
-  return people
-    .toSorted(
-      (left, right) =>
-        right.posts - left.posts || right.lastPostAt.getTime() - left.lastPostAt.getTime(),
-    )
-    .slice(0, limit)
-    .map(({ employee }) => employee);
+/** Somebody chosen before, with the posts that are on their page now. */
+export function toListedEmployee(
+  employee: CompetitorEmployeeData,
+  posts: readonly OwnPost[],
+  since: Date,
+): ActiveEmployee {
+  const own = posts.filter((post) => {
+    const profileUrl = profileOf(post);
+    const memberUrl = memberUrlOf(post);
+
+    return (
+      profileUrl !== null &&
+      (profileUrl === employee.profileUrl ||
+        (memberUrl !== null && memberUrl === employee.memberUrl))
+    );
+  });
+
+  return toEmployee(employee, { found: posts.length, own, since });
+}
+
+function lastPostAt({ posts: [latest] }: ActiveEmployee): number {
+  return latest?.postedAt.timestamp.getTime() ?? 0;
+}
+
+export function mostActiveFirst(people: readonly ActiveEmployee[]): ActiveEmployee[] {
+  return people.toSorted(
+    (left, right) => right.recent - left.recent || lastPostAt(right) - lastPostAt(left),
+  );
 }

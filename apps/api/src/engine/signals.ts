@@ -1,4 +1,10 @@
-import { type PendingGrade, repositories, type SignalQuery, type SignalSource } from "@huglead/db";
+import {
+  type PendingGrade,
+  type PeopleLimit,
+  repositories,
+  type SignalQuery,
+  type SignalSource,
+} from "@huglead/db";
 import { chunksOf } from "./chunks.js";
 import { engineConstants } from "./constants.js";
 import { enqueueAll, MAX_MESSAGES_PER_BATCH } from "./enqueue.js";
@@ -130,6 +136,7 @@ export async function storeSignals(
   query: SignalQuery,
   signals: readonly NewSignal[],
   now: Date,
+  limits: readonly PeopleLimit[] = [],
 ): Promise<number> {
   const postedAfter = oldestPostedAt(now);
   const storable = signals
@@ -143,7 +150,7 @@ export async function storeSignals(
   );
 
   await repositories.signal.deleteByAuthorProfileUrls([...(await removedAuthorsOf(authors))]);
-  await repositories.signal.linkToQuery(query.id, ids, now);
+  await repositories.signal.linkToQuery(query.id, ids, now, limits);
   await repositories.signalGrade.createPending({
     now,
     postedAfter,

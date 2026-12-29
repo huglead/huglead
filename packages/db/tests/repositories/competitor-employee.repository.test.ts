@@ -62,6 +62,25 @@ describe("CompetitorEmployeeRepository on D1", () => {
     await expect(namesOf("q_2")).resolves.toEqual(["ada"]);
   });
 
+  it("lists one search's people, and takes some off that list alone", async () => {
+    await employees().replaceList("q_1", [employee("cy"), employee("ada"), employee("bo")]);
+    await employees().replaceList("q_2", [employee("ada")]);
+
+    await expect(employees().listByQuery("q_1")).resolves.toMatchObject([
+      employee("ada"),
+      employee("bo"),
+      employee("cy"),
+    ]);
+    await employees().deleteFromList("q_1", []);
+    await employees().deleteFromList("q_1", [
+      employee("ada").profileUrl,
+      employee("cy").profileUrl,
+    ]);
+
+    await expect(namesOf("q_1")).resolves.toEqual(["bo"]);
+    await expect(namesOf("q_2")).resolves.toEqual(["ada"]);
+  });
+
   it("finds and deletes a person in every list by any of their addresses", async () => {
     const { memberUrl, profileUrl, searchUrl } = employee("ada");
     const unknown = "https://linkedin.com/in/unknown";

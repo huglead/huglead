@@ -18,6 +18,10 @@ const StoredEmployeeRowSchema = z.object({
 });
 
 export interface CompetitorEmployeeDelegate {
+  findMany(args: {
+    where: Prisma.CompetitorEmployeeWhereInput;
+    orderBy: Prisma.CompetitorEmployeeOrderByWithRelationInput;
+  }): Promise<CompetitorEmployee[]>;
   deleteMany(args: { where: Prisma.CompetitorEmployeeWhereInput }): Promise<{ count: number }>;
   upsert(args: {
     where: { queryId_profileUrl: { profileUrl: string; queryId: string } };
@@ -61,6 +65,23 @@ export class CompetitorEmployeeRepository {
 
     await tx.competitorEmployee.deleteMany({
       where: { queryId, profileUrl: { notIn: employees.map(({ profileUrl }) => profileUrl) } },
+    });
+  }
+
+  public async listByQuery(
+    queryId: string,
+    tx: CompetitorEmployeeRepositoryParams = this.prisma,
+  ): Promise<CompetitorEmployee[]> {
+    return tx.competitorEmployee.findMany({ where: { queryId }, orderBy: { profileUrl: "asc" } });
+  }
+
+  public async deleteFromList(
+    queryId: string,
+    profileUrls: readonly string[],
+    tx: CompetitorEmployeeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.competitorEmployee.deleteMany({
+      where: { queryId, profileUrl: { in: [...profileUrls] } },
     });
   }
 

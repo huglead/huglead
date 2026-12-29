@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   companyNameIn,
   hasMainJob,
-  mostActive,
+  mostActiveFirst,
   toActiveEmployee,
   toCandidate,
+  toListedEmployee,
+  worksElsewhere,
 } from "../../../../src/engine/sources/employee-ranking.js";
 import { type OwnPost, OwnPostSchema } from "../../../../src/engine/sources/linkedin-engager.js";
 
@@ -78,6 +80,7 @@ describe("companyNameIn", () => {
     ["the page", "Orbit Labs", { domain: "1234", linkedinUrl: `${COMPANIES}/orbit-labs` }],
     ["a word of the website", "Orbit Labs", PAGE],
     ["nothing", null, { domain: "kestrel.example", linkedinUrl: `${COMPANIES}/kestrel` }],
+    ["both", null, { domain: "nova.example", linkedinUrl: `${COMPANIES}/orbit-labs` }],
   ])("takes of two names shared by as many people the one like %s", (_, name, page) => {
     const people = [
       found(position("Founder", "Nova Labs"), position("Advisor", name ?? "Orbit Labs")),
@@ -162,8 +165,9 @@ describe("toActiveEmployee", () => {
         role: "VP Sales",
         searchUrl: SEARCH_URL,
       },
-      lastPostAt: new Date(NOW.getTime() - 2 * time.ONE_DAY),
-      posts: 2,
+      found: 8,
+      posts: [posts[2], posts[1], posts[0]],
+      recent: 2,
     });
   });
 
@@ -178,7 +182,7 @@ describe("toActiveEmployee", () => {
 
     expect(active([...together, post()])).toMatchObject({
       employee: { name: "Jane Doe", profileUrl: "https://linkedin.com/in/jane-doe" },
-      posts: 1,
+      recent: 1,
     });
     expect(active(together)).toBeNull();
   });
@@ -197,7 +201,7 @@ describe("toActiveEmployee", () => {
   });
 
   it("counts a post that quotes another one as the person's own", () => {
-    expect(active([post({ repostedBy: null })])).toMatchObject({ posts: 1 });
+    expect(active([post({ repostedBy: null })])).toMatchObject({ recent: 1 });
   });
 
   it("leaves out who only reposts, or posted nothing in the last 30 days", () => {
@@ -225,26 +229,70 @@ describe("toActiveEmployee", () => {
   });
 });
 
-describe("mostActive", () => {
-  function person(name: string, posts: number, lastPostAt: Date) {
+describe("toListedEmployee", () => {
+  const employee = {
+    memberUrl: "https://linkedin.com/in/ACoAAExampleJane",
+    name: "Jane Doe",
+    profileUrl: "https://linkedin.com/in/jane-before",
+    role: "VP Sales",
+    searchUrl: SEARCH_URL,
+  };
+  const renamed = { linkedinUrl: "https://www.linkedin.com/in/jane-now" };
+
+  it("knows their own posts by either address, and nobody else's", () => {
+    const old = post({ author: { ...renamed, profileId: null }, daysAgo: 1 });
+    const own = [
+      post({ author: renamed, daysAgo: 40 }),
+      post({ author: { linkedinUrl: employee.profileUrl, profileId: null }, daysAgo: 3 }),
+    ];
+    const repost = post({ author: renamed, repostedBy: { name: "Jane Doe" } });
+
+    expect(toListedEmployee(employee, [...own, old, repost], SINCE)).toEqual({
+      employee,
+      found: 4,
+      posts: own.toReversed(),
+      recent: 1,
+    });
+    expect(toListedEmployee({ ...employee, memberUrl: null }, [old], SINCE)).toMatchObject({
+      posts: [],
+    });
+  });
+
+  it("goes by the headline of the newest post, and keeps somebody without posts", () => {
+    const left = { ...renamed, info: "VP Sales at Globex" };
+    const stayed = { ...renamed, info: "VP Sales at Orbit Labs" };
+    const isElsewhere = (...posts: OwnPost[]) =>
+      worksElsewhere(toListedEmployee(employee, posts, SINCE), PAGE);
+
+    expect(isElsewhere(post({ author: stayed, daysAgo: 9 }), post({ author: left }))).toBe(true);
+    expect(isElsewhere(post({ author: left, daysAgo: 9 }), post({ author: stayed }))).toBe(false);
+    expect(isElsewhere()).toBe(false);
+  });
+});
+
+describe("mostActiveFirst", () => {
+  function person(name: string, recent: number, daysAgo: number | null) {
     const employee = { memberUrl: null, name, profileUrl: name, role: null, searchUrl: name };
-    return { employee, lastPostAt, posts };
+    return { employee, found: 9, posts: daysAgo === null ? [] : [post({ daysAgo })], recent };
   }
 
-  it("ranks by the number of posts, then by who posted last, and cuts at the limit", () => {
-    const earlier = new Date(NOW.getTime() - 1);
+  it("ranks by the number of recent posts, then by who posted last", () => {
     const people = [
-      person("two-earlier", 2, earlier),
-      person("one", 1, NOW),
-      person("three", 3, earlier),
-      person("two-latest", 2, NOW),
+      person("two-earlier", 2, 3),
+      person("silent", 0, null),
+      person("none-recent", 0, 90),
+      person("one", 1, 1),
+      person("three", 3, 9),
+      person("two-latest", 2, 2),
     ];
 
-    expect(mostActive(people, 3).map(({ name }) => name)).toEqual([
+    expect(mostActiveFirst(people).map(({ employee }) => employee.name)).toEqual([
       "three",
       "two-latest",
       "two-earlier",
+      "one",
+      "none-recent",
+      "silent",
     ]);
-    expect(mostActive(people, 10)).toHaveLength(4);
   });
 });

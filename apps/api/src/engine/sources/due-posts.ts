@@ -5,7 +5,7 @@ import { reportError } from "../../lib/error-reporting.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import type { CompetitorPost, PostEngagers } from "./linkedin-engager.js";
 
-const POST_MIN_AGE_MS = 2 * time.ONE_DAY;
+export const POST_MIN_AGE_MS = 2 * time.ONE_DAY;
 const POST_MAX_AGE_MS = time.ONE_WEEK;
 const MAX_POSTS_PER_POLL = 10;
 
@@ -23,16 +23,20 @@ export interface ReadPost {
 
 type PostTurn = "due" | "reposted" | "too_new" | "too_old" | "read_before";
 
-function turnsOf<Post extends CompetitorPost>(
-  posts: readonly Post[],
-  cursor: string | null,
-): Map<PostTurn, Post[]> {
-  const now = Date.now();
-  const latest = new Date(now - POST_MIN_AGE_MS);
-  const earliest = new Date(now - POST_MAX_AGE_MS);
-  const lastFinished = PublishedAtCursorSchema.parse(cursor);
+interface Read {
+  at: number;
+  /** When the newest post read before was published. */
+  readUpTo: Date | null;
+}
 
-  return Map.groupBy(posts, ({ postedAt: { timestamp }, repostedBy }) => {
+export function turnsOf<Post extends CompetitorPost>(
+  posts: readonly Post[],
+  { at, readUpTo }: Read,
+): Record<string, Post[]> {
+  const latest = new Date(at - POST_MIN_AGE_MS);
+  const earliest = new Date(at - POST_MAX_AGE_MS);
+
+  const turnOf = ({ postedAt: { timestamp }, repostedBy }: Post): PostTurn => {
     if (repostedBy !== undefined && repostedBy !== null) {
       return "reposted";
     }
@@ -45,8 +49,14 @@ function turnsOf<Post extends CompetitorPost>(
       return "too_old";
     }
 
-    return lastFinished !== null && timestamp <= lastFinished ? "read_before" : "due";
-  });
+    return readUpTo !== null && timestamp <= readUpTo ? "read_before" : "due";
+  };
+
+  return Object.fromEntries(Map.groupBy(posts, turnOf));
+}
+
+export function countsOf(groups: Record<string, readonly unknown[]>): Record<string, number> {
+  return Object.fromEntries(Object.entries(groups).map(([why, { length }]) => [why, length]));
 }
 
 function oldestFirst(left: CompetitorPost, right: CompetitorPost): number {
@@ -58,7 +68,8 @@ export async function readDuePosts<Post extends CompetitorPost>(
   posts: readonly Post[],
   readEngagers: (post: Post) => Promise<ReadPost | null>,
 ): Promise<Pick<PollResult, "cursor" | "signals">> {
-  const { due = [], ...skipped } = Object.fromEntries(turnsOf(posts, query.cursor));
+  const readUpTo = PublishedAtCursorSchema.parse(query.cursor);
+  const { due = [], ...skipped } = turnsOf(posts, { at: Date.now(), readUpTo });
   const signals: NewSignal[] = [];
   const listed = { comments: 0, reactions: 0 };
   let { cursor } = query;
@@ -102,7 +113,7 @@ export async function readDuePosts<Post extends CompetitorPost>(
       found: posts.length,
       read: finishedPosts,
       skipped: {
-        ...Object.fromEntries(Object.entries(skipped).map(([why, { length }]) => [why, length])),
+        ...countsOf(skipped),
         left_for_next_time: due.length - finishedPosts,
       },
       ...listed,

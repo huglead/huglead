@@ -1,4 +1,4 @@
-import { repositories, type SignalQuery } from "@huglead/db";
+import { type CompetitorEmployeeData, repositories } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import { claimOnce, readClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
@@ -10,17 +10,20 @@ import { unlessRefused } from "../read-refused.js";
 import type { VendorError } from "../vendor-error.js";
 import type { TregCaller } from "../vendors/treg.js";
 import type { CollectTurn, PollResult } from "./adapter.js";
+import { type EmployeesReading, readEmployeeEngagers } from "./employee-engagers.js";
 import {
   type ActiveEmployee,
-  type Candidate,
   companyNameIn,
   type EmployerPage,
   hasMainJob,
-  mostActive,
+  mostActiveFirst,
   toActiveEmployee,
   toCandidate,
+  toListedEmployee,
+  worksElsewhere,
 } from "./employee-ranking.js";
 import {
+  type CompetitorQuery,
   type EmployeesRun,
   employeesTreg,
   failedRead,
@@ -35,19 +38,18 @@ import {
 } from "./linkedin-treg.js";
 import { isOptOut } from "./provider-switch.js";
 
-type CompetitorSpec = Extract<SignalQuery["spec"], { type: "competitor" }>;
-type EmployeesRead = Pick<PollResult, "cursor" | "isAside" | "isPartial" | "signals">;
+type EmployeesRead = Omit<PollResult, "usage">;
 
-export interface CompetitorQuery extends SignalQuery {
-  spec: CompetitorSpec;
+interface Searchable {
+  searchUrl: string;
 }
 
-interface CandidatePosts {
-  candidate: Candidate;
+interface PostsOf<T extends Searchable> {
+  person: T;
   posts: OwnPost[];
 }
 
-const { activeWithinMs, askEveryMs, candidates, listAgainMs, listEveryMs } =
+const { activeWithinMs, askEveryMs, candidates, listAgainMs, listEveryMs, readEveryMs } =
   engineConstants.competitorEmployees;
 
 const MAX_EMPLOYEES: number = productLimits.competitors.MAX_EMPLOYEES;
@@ -83,6 +85,21 @@ async function isListDue(query: CompetitorQuery, runId: string): Promise<boolean
   );
 }
 
+/** People chosen by this run are read in it as well, also when the job has to be repeated. */
+function isReadDue(query: CompetitorQuery): boolean {
+  const { employeesListedAt: listedAt, employeesReadAt, lastRunAt } = query;
+  const readAt = employeesReadAt?.getTime() ?? 0;
+
+  if (listedAt === null || !isReadable(query)) {
+    return false;
+  }
+
+  return (
+    Date.now() - readAt >= readEveryMs ||
+    (listedAt.getTime() === lastRunAt?.getTime() && readAt < listedAt.getTime())
+  );
+}
+
 async function claimTurn(queryId: string, runId: string): Promise<boolean> {
   const key = `engine:competitor-employees:${queryId}`;
   return (await claimOnce(key, askEveryMs, runId)) || (await readClaim(key)) === runId;
@@ -91,13 +108,14 @@ async function claimTurn(queryId: string, runId: string): Promise<boolean> {
 /** The job that reads a competitor's employees, when it is due. A repeated poll asks for it again. */
 export async function employeesTurn(query: CompetitorQuery): Promise<CollectTurn | undefined> {
   const externalRunId = query.nextRunAt.toISOString();
+  const isDue = isReadDue(query) || (await isListDue(query, externalRunId));
 
-  return (await isListDue(query, externalRunId)) && (await claimTurn(query.id, externalRunId))
+  return isDue && (await claimTurn(query.id, externalRunId))
     ? { delaySeconds: 0, externalRunId }
     : undefined;
 }
 
-async function postsOf(treg: TregCaller, { searchUrl }: Candidate): Promise<OwnPost[]> {
+async function postsOf(treg: TregCaller, { searchUrl }: Searchable): Promise<OwnPost[]> {
   try {
     return await readEmployeePosts(treg, searchUrl);
   } catch (err) {
@@ -110,17 +128,17 @@ async function postsOf(treg: TregCaller, { searchUrl }: Candidate): Promise<OwnP
   }
 }
 
-async function readEveryone(
-  treg: TregCaller,
-  people: readonly Candidate[],
+async function readEveryone<T extends Searchable>(
+  people: readonly T[],
   run: EmployeesRun,
-): Promise<CandidatePosts[]> {
-  const read: CandidatePosts[] = [];
+): Promise<Array<PostsOf<T>>> {
+  const treg = employeesTreg(run);
+  const read: Array<PostsOf<T>> = [];
   const failures: VendorError[] = [];
 
-  for (const candidate of people) {
+  for (const person of people) {
     try {
-      read.push({ candidate, posts: await postsOf(treg, candidate) });
+      read.push({ person, posts: await postsOf(treg, person) });
     } catch (err) {
       failures.push(failedRead(err));
     }
@@ -136,39 +154,53 @@ async function readEveryone(
   return read;
 }
 
-async function withoutRemoved(people: readonly ActiveEmployee[]): Promise<ActiveEmployee[]> {
-  const addresses = people.map(({ employee: { memberUrl, profileUrl, searchUrl } }) =>
-    [memberUrl, profileUrl, searchUrl].filter((url) => url !== null),
-  );
+async function withoutRemoved<T>(
+  people: readonly T[],
+  employeeOf: (person: T) => CompetitorEmployeeData,
+): Promise<T[]> {
+  const addresses = people
+    .map(employeeOf)
+    .map(({ memberUrl, profileUrl, searchUrl }) =>
+      [memberUrl, profileUrl, searchUrl].filter((url) => url !== null),
+    );
   const removed = await removedAddressesOf(addresses);
 
-  return people.filter(({ employee }) => !removed.has(employee.profileUrl));
+  return people.filter((person) => !removed.has(employeeOf(person).profileUrl));
 }
 
-async function chooseEmployees(
-  { id: queryId, spec: { domain, linkedinUrl } }: CompetitorQuery,
-  runId: string,
-): Promise<void> {
-  const listedAt = new Date();
-  const since = new Date(listedAt.getTime() - activeWithinMs);
-  const treg = employeesTreg({ queryId, runId });
-  const found = (await searchActiveEmployees(treg, linkedinUrl)).slice(0, candidates);
+/** Keeps the most active of the people who work there now, and returns them with their posts. */
+async function chooseEmployees({
+  asOf,
+  query,
+  runId,
+}: EmployeesReading): Promise<ActiveEmployee[]> {
+  const { id: queryId, spec } = query;
+  const { domain, linkedinUrl } = spec;
+  const run = { queryId, runId };
+  const since = new Date(asOf.getTime() - activeWithinMs);
+  const found = (await searchActiveEmployees(employeesTreg(run), linkedinUrl)).slice(0, candidates);
   const companyName = companyNameIn(found, { domain, linkedinUrl });
   const page: EmployerPage = { domain, linkedinUrl, name: companyName ?? domain };
   const staff = found.map((person) => toCandidate(person, companyName)).filter(hasMainJob);
   const removed = await removedAddressesOf(staff.map(({ searchUrl }) => [searchUrl]));
   const read = await readEveryone(
-    treg,
     staff.filter(({ searchUrl }) => !removed.has(searchUrl)),
-    { queryId, runId },
+    run,
   );
   const active = read
-    .map(({ candidate, posts }) => toActiveEmployee(candidate, posts, page, since))
+    .map(({ person, posts }) => toActiveEmployee(person, posts, page, since))
     .filter((person) => person !== null);
-  const kept = mostActive(await withoutRemoved(active), MAX_EMPLOYEES);
+  const present = await withoutRemoved(active, ({ employee }) => employee);
+  const kept = mostActiveFirst(present).slice(0, MAX_EMPLOYEES);
 
-  await repositories.competitorEmployee.replaceList(queryId, kept);
-  await repositories.signalQuery.setEmployeesListedAt(queryId, listedAt);
+  await repositories.competitorEmployee.replaceList(
+    queryId,
+    kept.map(({ employee }) => employee),
+  );
+  await repositories.signalQuery.setEmployeesListed(queryId, {
+    employeesListedAt: asOf,
+    employerName: companyName,
+  });
   console.log(
     JSON.stringify({
       message: "employees_listed",
@@ -179,17 +211,59 @@ async function chooseEmployees(
       kept: kept.length,
     }),
   );
+
+  return kept;
+}
+
+/** Reads the people chosen before, and takes those off the list who work elsewhere by now. */
+async function readListed({ asOf, query, runId }: EmployeesReading): Promise<ActiveEmployee[]> {
+  const { employerName, id: queryId, spec } = query;
+  const { domain, linkedinUrl } = spec;
+  const page: EmployerPage = { domain, linkedinUrl, name: employerName ?? domain };
+  const since = new Date(asOf.getTime() - activeWithinMs);
+  const listed = await repositories.competitorEmployee.listByQuery(queryId);
+  const read = await readEveryone(await withoutRemoved(listed, (employee) => employee), {
+    queryId,
+    runId,
+  });
+  const people = mostActiveFirst(
+    read.map(({ person, posts }) => toListedEmployee(person, posts, since)),
+  );
+  const { gone = [], present = [] } = Object.groupBy(people, (person) =>
+    worksElsewhere(person, page) ? "gone" : "present",
+  );
+
+  await repositories.competitorEmployee.deleteFromList(
+    queryId,
+    gone.map(({ employee }) => employee.profileUrl),
+  );
+
+  return present;
 }
 
 export async function collectEmployees(
   query: CompetitorQuery,
   runId: string,
 ): Promise<EmployeesRead | null> {
-  if (!(await isListDue(query, runId))) {
+  const isChoosing = await isListDue(query, runId);
+
+  if (!isChoosing && !isReadDue(query)) {
     return null;
   }
 
-  await unlessRefused(async () => chooseEmployees(query, runId));
+  const reading: EmployeesReading = { asOf: query.lastRunAt ?? query.createdAt, query, runId };
+  const people = await unlessRefused(async () =>
+    isChoosing ? chooseEmployees(reading) : readListed(reading),
+  );
+  const aside = { cursor: query.cursor, isAside: true, isPartial: true };
 
-  return { cursor: query.cursor, isAside: true, isPartial: true, signals: [] };
+  if (people === null && isChoosing) {
+    return { ...aside, signals: [] };
+  }
+
+  return {
+    ...aside,
+    ...(await readEmployeeEngagers(people ?? [], reading)),
+    employeesReadAt: reading.asOf,
+  };
 }

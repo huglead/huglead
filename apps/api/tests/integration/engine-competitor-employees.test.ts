@@ -195,7 +195,9 @@ describe("choosing a competitor's most active employees on D1 (integration)", ()
 
     await expect(storedQuery(query)).resolves.toMatchObject({
       cursor: polled.cursor,
-      employeesListedAt: new Date(NOW.getTime() + time.ONE_MINUTE),
+      employeesListedAt: NOW,
+      employeesReadAt: NOW,
+      employerName: "Orbit",
       intervalMinutes: polled.intervalMinutes,
       lastRunAt: NOW,
       nextRunAt: polled.nextRunAt,
@@ -218,11 +220,12 @@ describe("choosing a competitor's most active employees on D1 (integration)", ()
       where: { profileUrl: publicAddress("ada") },
     });
 
-    for (const days of [1, 15, 29.99]) {
+    for (const days of [1, 15, 29]) {
       await moveTo(query, days);
-      await expect(pollAndCollect(query)).resolves.toEqual([]);
+      await pollAndCollect(query);
     }
 
+    expect(employees.searches).toHaveLength(1);
     employees.people = [{ slug: "ada", title: "VP Sales" }, { slug: "eve" }];
     await moveTo(query, 30);
     await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
@@ -290,7 +293,7 @@ describe("asking for a competitor's employees on D1 (integration)", () => {
     await expect(pollAndCollect(query)).resolves.toEqual([RETRIED]);
     await expect(spent(query)).resolves.toBe(100_000);
 
-    for (const days of [31, 33, 36.9]) {
+    for (const days of [31, 33, 36]) {
       await moveTo(query, days);
       await pollAndCollect(query);
     }
@@ -323,7 +326,7 @@ describe("asking for a competitor's employees on D1 (integration)", () => {
     const query = await subscribeTo("linkedin", COMPETITOR);
     const employees = new FakeEmployees([{ slug: "ada" }, { slug: "bo" }]);
     const job = await askForEmployees(query);
-    vi.spyOn(repositories.signalQuery, "setEmployeesListedAt").mockRejectedValueOnce(
+    vi.spyOn(repositories.signalQuery, "setEmployeesListed").mockRejectedValueOnce(
       new Error("D1 is down"),
     );
 
@@ -478,12 +481,15 @@ describe("people who can't or mustn't be read, on D1 (integration)", () => {
     expect(keys.size).toBe(26);
   });
 
-  it("fails the job when nobody can be read", async () => {
+  it.each([
+    ["fails the job", httpStatus.BAD_GATEWAY, RETRIED],
+    ["gives the job up", httpStatus.BAD_REQUEST, "acknowledged"],
+  ])("%s when nobody can be read: HTTP %i", async (_, status, answer) => {
     const query = await subscribeTo("linkedin", COMPETITOR);
     const employees = new FakeEmployees([{ slug: "ada" }, { slug: "bo" }]);
-    employees.onPage = outage;
+    employees.onPage = () => Response.json({}, { status });
 
-    await expect(pollAndCollect(query)).resolves.toEqual([RETRIED]);
+    await expect(pollAndCollect(query)).resolves.toEqual([answer]);
     expect(employees.pages).toHaveLength(2);
     await expect(storedQuery(query)).resolves.toMatchObject({ employeesListedAt: null });
   });

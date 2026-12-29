@@ -7,7 +7,7 @@ import {
 } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
 import { companiesOf, employerOf } from "../enrichment/company.js";
-import { isRuledOut } from "./employer.js";
+import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isFitting } from "./mismatch.js";
 import { candidatesOf, leadIn } from "./place-lead.js";
 import { findSettledProduct } from "./settle-targeting.js";
@@ -91,7 +91,7 @@ async function checkLeads(
       return;
     }
 
-    await check(leads, product);
+    await check(leads, await withLinkedInNames(product));
     afterId = leads.at(-1)?.id ?? afterId;
   } while (leads.length === LEADS_PER_CHECK);
 }

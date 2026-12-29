@@ -1,5 +1,6 @@
 "use client";
 
+import { productLimits } from "@huglead/shared/constants";
 import { InfoHint } from "@huglead/ui";
 import { useOrganizationProduct } from "../../../hooks/useOrganizationProduct";
 import { isUnwatched } from "../../../lib/competitors";
@@ -26,7 +27,8 @@ export function CompetitorsTitleInfo() {
       )}
       <p>
         Huglead watches a competitor through its LinkedIn page or X account, starting a few minutes
-        after you add it.
+        after you add it. On LinkedIn, it also reads posts by up to{" "}
+        {productLimits.competitors.MAX_EMPLOYEES} people who work there.
       </p>
       <p>
         People who work for a competitor don&apos;t become leads. The ones already in your list move

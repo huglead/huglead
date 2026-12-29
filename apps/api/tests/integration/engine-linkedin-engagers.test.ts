@@ -92,7 +92,7 @@ async function subscribeCompetitor(linkedinUrl = PAGE_URL): Promise<SignalQuery>
   const query = await subscribeTo("linkedin", spec);
   await prisma.signalQuery.update({
     where: { id: query.id },
-    data: { employeesListedAt: NOW },
+    data: { employeesListedAt: NOW, employeesReadAt: NOW },
   });
 
   return query;

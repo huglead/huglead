@@ -4,8 +4,9 @@ import { reportMessage } from "../../lib/error-reporting.js";
 import { usageRecorder } from "../usage.js";
 import { type TregClient, tregClient } from "../vendors/treg.js";
 import type { NewSignal, PollResult, SignalSourceAdapter } from "./adapter.js";
-import { collectEmployees, type CompetitorQuery, employeesTurn } from "./competitor-employees.js";
+import { collectEmployees, employeesTurn } from "./competitor-employees.js";
 import { readDuePosts, type ReadPost } from "./due-posts.js";
+import type { CompetitorQuery } from "./employee-reads.js";
 import { apifyEngagerReader, searchLinkedInThroughApify } from "./linkedin-apify.js";
 import {
   type CompetitorPost,
@@ -45,10 +46,7 @@ interface ReadEngagers extends ReadPost {
   usedBackup: boolean;
 }
 
-type LinkedInPoll = Pick<
-  PollResult,
-  "collectNext" | "cursor" | "isAside" | "isPartial" | "signals"
->;
+type LinkedInPoll = Omit<PollResult, "usage">;
 
 const providers: SourceProviders = {
   source: "linkedin",

@@ -192,8 +192,10 @@ export {
   type SignalQueryCreate,
 } from "./signal-query.repository.js";
 export {
+  EMPLOYEE_SIGNAL_ENDING,
   SignalRepository,
   type HandleAuthor,
+  type PeopleLimit,
   type SignalAuthor,
   type SignalCreate,
 } from "./signal.repository.js";

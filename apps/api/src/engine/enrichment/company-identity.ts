@@ -65,20 +65,16 @@ export function nameWords(name: string): string[] {
   return telling.length > 0 ? telling : words;
 }
 
-function joinedName(name: string | null): string {
-  return textTerms(name ?? "").join("");
-}
-
 export function sharesName(left: string | null, right: string | null): boolean {
-  const words = nameWords(left ?? "");
-  const others = nameWords(right ?? "");
+  const [name, otherName] = [left ?? "", right ?? ""];
+  const [words, others] = [nameWords(name), nameWords(otherName)];
 
   return (
     words.length === 0 ||
     others.length === 0 ||
     words.some((word) => others.includes(word)) ||
     words.join("") === others.join("") ||
-    joinedName(left) === joinedName(right)
+    textTerms(name).join("") === textTerms(otherName).join("")
   );
 }
 

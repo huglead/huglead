@@ -12,7 +12,7 @@ import { isCopiedPost } from "../grading/copied-posts.js";
 import { countLead } from "../grading/count-lead.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighGrades } from "../grading/weigh-grades.js";
-import { isRuledOut } from "./employer.js";
+import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isFitting } from "./mismatch.js";
 import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
@@ -91,7 +91,9 @@ export async function candidatesOf(lead: LeadWithContext): Promise<Candidate[]> 
         const place = placeIn(campaignId, lead, grades);
         const product = await findSettledProduct({ campaignId, productId });
 
-        return place === null || product === null ? [] : [{ grades, place, product }];
+        return place === null || product === null
+          ? []
+          : [{ grades, place, product: await withLinkedInNames(product) }];
       },
     ),
   );

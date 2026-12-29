@@ -16,6 +16,7 @@ const signal: FilterableSignal = {
   authorProfileUrl: null,
   companyDomain: null,
   companyName: null,
+  externalId: "post:1",
   kind: "asking",
   parentUrl: null,
   postedAt: POSTED_AFTER,
@@ -114,6 +115,21 @@ describe("findFilterReason", () => {
     expect(reasonFor(own("I sell art", "Hello"))).toBe("excluded_word");
   });
 
+  it("holds nothing in an employee's post against someone who engaged with it", () => {
+    const under = (externalId: string, said: string): Partial<FilterableSignal> => ({
+      externalId: `${externalId}:employee`,
+      kind: "engaging",
+      text: `${said}\n\nThe post: Use my code TERN at www.tern.example. We sell art.`,
+    });
+    const commented = "Commented on a post by Ada, VP Art at Orbit";
+
+    expect(
+      reasonFor(under("reaction:1:2", "Reacted to a post by Ada, VP Art at Orbit")),
+    ).toBeNull();
+    expect(reasonFor(under("comment:1", `${commented}\n\nWell said`))).toBeNull();
+    expect(reasonFor(under("comment:1", `${commented}\n\nI sell art`))).toBe("excluded_word");
+  });
+
   it("goes by the name alone for a product without a website", () => {
     expect(reasonFor({ companyName: "Nova Desk" }, { url: null })).toBe("own_company");
     expect(reasonFor({ companyDomain: "novadesk.example" }, { url: null })).toBeNull();
@@ -135,6 +151,22 @@ describe("findFilterReason", () => {
     { kind: "hiring", parentUrl: "https://www.linkedin.com/company/orbit/", companyName: "O" },
   ])("filters a competitor's employee: %j", (data) => {
     expect(reasonFor(data)).toBe("competitor_employee");
+  });
+
+  it("knows a competitor's employee by the name the company has on LinkedIn", () => {
+    const competitors = product.competitors.map((competitor) =>
+      competitor.name === "Orbit" ? { ...competitor, linkedinName: "Orbit Systems" } : competitor,
+    );
+    const data = { authorHeadline: "VP Sales at Orbit Systems" };
+
+    expect(reasonFor(data)).toBeNull();
+    expect(reasonFor(data, { competitors })).toBe("competitor_employee");
+    expect(
+      reasonFor(
+        { companyDomain: "systems.example", companyName: "Orbit Systems" },
+        { competitors },
+      ),
+    ).toBeNull();
   });
 
   it.each<Partial<FilterableSignal>>([

@@ -52,9 +52,10 @@ async function runQuery(
     }
 
     await usageRecorder({ queryId })(result.usage);
-    const newSignals = await storeSignals(query, result.signals, startedAt);
+    const newSignals = await storeSignals(query, result.signals, startedAt, result.peopleLimits);
     const completed = await repositories.signalQuery.completeRun(queryId, {
       cursor: result.cursor,
+      employeesReadAt: result.employeesReadAt,
       isAside: result.isAside,
       isPartial: result.isPartial,
       newSignals,

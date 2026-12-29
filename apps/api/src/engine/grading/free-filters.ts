@@ -26,6 +26,7 @@ export type FilterableSignal = Pick<
   | "authorProfileUrl"
   | "companyDomain"
   | "companyName"
+  | "externalId"
   | "kind"
   | "parentUrl"
   | "postedAt"
