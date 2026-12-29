@@ -3,7 +3,7 @@ import { browserSettings } from "./browser";
 import { env } from "./env";
 import { ENV_FILE, webpackOverride } from "./webpack-override";
 
-const STUDIO_PORT_STEP = 5000;
+const STUDIO_PORT_STEP = -1000;
 
 Config.overrideWebpackConfig(webpackOverride());
 Config.setBrowserExecutable(browserSettings.browserExecutable);
