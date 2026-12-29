@@ -1,5 +1,4 @@
 import type { LeadDetailsDto, PreviewLeadDto } from "@huglead/shared/dtos";
-import { LANDING_EXAMPLE } from "@web/content/marketing-copy";
 import { leads, summaryOf, type DemoLead } from "../../fixtures";
 
 export const WEBSITE = "easyvanroutes.example";
@@ -25,21 +24,18 @@ export const found: readonly PreviewLeadDto[] = [
   previewOf(leads.laura, "Copies addresses into a map app."),
 ];
 
-const { person, post, source } = LANDING_EXAMPLE;
 const portrait = leads.rachel.post?.portrait;
 
 if (portrait === undefined) {
   throw new Error("Her post needs her portrait.");
 }
 
-const question = post.lastIndexOf(". ") + 2;
-
 export const publicPost = {
-  ask: post.slice(question),
-  person,
+  ask: "What can replace it?",
+  person: leads.rachel.details.name,
   portrait,
-  source,
-  story: post.slice(0, question).trim(),
+  source: "Found in a public LinkedIn post",
+  story: "Our delivery routes live in a spreadsheet and it breaks every Monday.",
 } as const;
 
 const MESSAGE = "Hi Rachel, our route planner can replace that spreadsheet. Want to see it?";

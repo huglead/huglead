@@ -60,6 +60,18 @@ describe("saveFromLatest", () => {
     expect(store.read().names).toEqual(["first", "theirs", "mine"]);
   });
 
+  it("fails with the refusal when the read after it gets no answer", async () => {
+    const store = openStore();
+    store.send.mockRejectedValue(OUTDATED);
+    const readLatest = vi
+      .fn<typeof store.readLatest>()
+      .mockImplementationOnce(store.readLatest)
+      .mockRejectedValue(new TypeError("Failed to fetch"));
+
+    await expect(saveFromLatest({ ...store, readLatest })).rejects.toBe(OUTDATED);
+    expect(store.send).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["after a few tries when it is outdated every time", OUTDATED, MOST_TRIES],
     ["at once for any other reason", new ApiError(errors.PRODUCT_BUILDING, httpStatus.CONFLICT), 1],

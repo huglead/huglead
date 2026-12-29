@@ -21,9 +21,12 @@ function isUnchanged(left: Competitor, right: Competitor): boolean {
   return equalFields(left, right) === FIELDS.length;
 }
 
+function isLikeNamed(left: Competitor, right: Competitor): boolean {
+  return companyNameKey(left.name) === companyNameKey(right.name);
+}
+
 function likeness(left: Competitor, right: Competitor): number {
-  const isLikeNamed = companyNameKey(left.name) === companyNameKey(right.name);
-  const name = left.name === right.name ? SAME_NAME : isLikeNamed ? LIKE_NAME : 0;
+  const name = left.name === right.name ? SAME_NAME : isLikeNamed(left, right) ? LIKE_NAME : 0;
   const links = (["domain", "linkedinUrl"] as const).filter(
     (link) => left[link] !== null && left[link] === right[link],
   );
@@ -77,19 +80,29 @@ export function seenRows(edit: ListEdit<Competitor>, next: readonly Competitor[]
   const shown = mergedCompetitors(edit);
   const matches = matchedRows(edit.before, edit.theirs);
   const origins = new Map([...matches].map(([origin, place]) => [place, edit.before[origin]]));
-  const removed = next.length < shown.length ? shown.filter((row) => !next.includes(row)) : [];
+  const isShorter = next.length < shown.length;
+  const removed = isShorter ? shown.filter((row) => !next.includes(row)) : [];
+
+  const correctedCover = (row: Competitor): Competitor | undefined => {
+    const index = competitorIndex(shown, row);
+    const [cover, corrected] = [shown[index], next[index]];
+    const isUncovered = !isShorter && competitorIndex(next, row) === -1;
+
+    return isUncovered && cover && corrected && isLikeNamed(cover, corrected) ? cover : undefined;
+  };
 
   return edit.theirs.flatMap((row, place) => {
+    const cover = correctedCover(row);
     const seen = shown.includes(row)
       ? row
       : (origins.get(place) ?? removed[competitorIndex(removed, row)]);
 
-    if (seen === undefined) {
-      return [];
+    if ([cover, seen].some((known) => known !== undefined && isLikeNamed(known, row))) {
+      return [row];
     }
 
-    if (companyNameKey(seen.name) === companyNameKey(row.name)) {
-      return [row];
+    if (cover !== undefined || seen === undefined) {
+      return [];
     }
 
     return next.some((other) => isUnchanged(other, seen)) ? [] : [seen];
