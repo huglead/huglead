@@ -4,6 +4,7 @@ import {
   type LivingRangeReason,
   type LivingRangeViewedProperties,
 } from "@huglead/shared/constants";
+import { isViewTransitionActive, viewTransitionEnd } from "../../lib/view-transition";
 import { onAnswer } from "./answers";
 import { fetchPack, readPack, type Rest } from "./assets";
 import { TextBacking, zoneBelowCard, type TextBox } from "./backing";
@@ -72,9 +73,15 @@ export interface LivingRangeOptions {
   readonly onError?: (error: unknown) => void;
   readonly onOutcome?: (outcome: LivingRangeViewedProperties) => void;
   readonly onText?: (text: SceneText) => void;
+  readonly readyStills?: Iterable<StillFile>;
   readonly seenAt?: number;
   readonly step: SceneStep;
   readonly theme: SceneTheme;
+}
+
+interface EarlyMaps {
+  readonly file: Promise<ArrayBuffer>;
+  readonly set: MapSet;
 }
 
 interface CanvasFade {
@@ -92,6 +99,7 @@ export class LivingRange {
   private canvas: HTMLCanvasElement | null = null;
   private canvasFade: CanvasFade | null = null;
   private copyFade: CopyFade | null = null;
+  private earlyMaps: EarlyMaps | null = null;
   private engine: SceneEngine | null = null;
   private frameRequest = 0;
   private guard = new SpeedGuard();
@@ -130,6 +138,7 @@ export class LivingRange {
     this.stills = new StillLayer({
       onChange: () => this.watchText(),
       onError: (error) => this.options.onError?.(error),
+      ready: options.readyStills,
       urls: options.assets.stills,
     });
     this.resizes = new ResizeObserver(() => this.measure());
@@ -281,6 +290,14 @@ export class LivingRange {
     this.run = new AbortController();
 
     const { signal } = this.run;
+
+    this.earlyMaps = isViewTransitionActive() ? this.askEarlyForMaps(signal) : null;
+    await viewTransitionEnd(signal);
+
+    if (signal.aborted) {
+      return;
+    }
+
     const watch = new StartupWatch(signal);
 
     try {
@@ -322,6 +339,15 @@ export class LivingRange {
     }
   }
 
+  private askEarlyForMaps(signal: AbortSignal): EarlyMaps {
+    const set = mapSetFor(this.size);
+    const file = fetchPack(this.options.assets.packs[set], signal);
+
+    void Promise.allSettled([file]);
+
+    return { file, set };
+  }
+
   private async loadMaps(
     engine: SceneEngine,
     watch: StartupWatch,
@@ -335,7 +361,9 @@ export class LivingRange {
 
     while (this.loadedSet !== mapSetFor(this.size)) {
       const set = mapSetFor(this.size);
-      const file = await fetchPack(this.options.assets.packs[set], signal);
+      const file = await (this.earlyMaps?.set === set
+        ? this.earlyMaps.file
+        : fetchPack(this.options.assets.packs[set], signal));
       const pack = await readPack(file, watch);
 
       await engine.load(pack, watch.rest);

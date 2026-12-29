@@ -1,0 +1,257 @@
+@utility to-auth-day {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: day;
+  }
+}
+
+@utility to-auth-night {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: night;
+  }
+}
+
+@utility to-auth-page {
+  :root:active-view-transition-type(to-auth) & {
+    background-color: transparent;
+    view-transition-name: page;
+  }
+}
+
+@utility to-auth-bare {
+  :root:active-view-transition-type(to-auth) & {
+    background-color: transparent;
+  }
+}
+
+@utility to-auth-button {
+  :root:active-view-transition-type(from-hero-button) & {
+    view-transition-name: card;
+  }
+}
+
+@utility to-auth-card {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: card;
+  }
+}
+
+@utility to-auth-consent {
+  :root:active-view-transition-type(to-auth) & {
+    view-transition-name: consent;
+  }
+}
+
+:root:active-view-transition-type(to-auth) {
+  & body {
+    background: var(--color-landing-fog);
+  }
+
+  & [data-unseen] {
+    visibility: hidden;
+  }
+
+  &::view-transition-group(day) {
+    z-index: 1;
+    width: 100vw;
+  }
+
+  &::view-transition-group(night) {
+    z-index: 2;
+  }
+
+  &::view-transition-group(page) {
+    z-index: 3;
+    transform-origin: 50% 30rem;
+    animation: to-auth-pass 260ms ease-in-out both;
+  }
+
+  &::view-transition-group(card) {
+    z-index: 4;
+  }
+
+  &::view-transition-group(logo) {
+    z-index: 5;
+    animation-duration: 500ms;
+    animation-timing-function: var(--ease-travel);
+  }
+
+  &::view-transition-group(consent) {
+    z-index: 6;
+    animation: none;
+  }
+
+  &::view-transition-old(*),
+  &::view-transition-new(*) {
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-old(root),
+  &::view-transition-new(consent) {
+    animation: none;
+  }
+
+  &::view-transition-new(root),
+  &::view-transition-old(consent) {
+    display: none;
+  }
+
+  &::view-transition-old(day) {
+    height: 100%;
+    object-fit: cover;
+    object-position: 0 0;
+    transform-origin: 50% 30rem;
+    animation: to-auth-approach 500ms var(--ease-travel) both;
+  }
+
+  &::view-transition-image-pair(night) {
+    animation: to-auth-dusk 340ms linear both;
+  }
+
+  &::view-transition-new(night) {
+    mask-image: linear-gradient(black 33.3%, transparent 66.6%);
+    mask-size: 100% 300%;
+    transform-origin: 50% 0;
+    animation: to-auth-nightfall 440ms ease-in-out 120ms both;
+  }
+
+  &::view-transition-old(page) {
+    animation: to-auth-out 260ms ease-in-out both;
+  }
+
+  &::view-transition-old(logo) {
+    animation: to-auth-out 80ms linear 180ms both;
+  }
+
+  &::view-transition-new(logo) {
+    animation: to-auth-in 80ms linear 180ms both;
+  }
+
+  &::view-transition-new(card):only-child {
+    animation: to-auth-rise 420ms var(--ease-arrival) 110ms both;
+  }
+}
+
+:root:active-view-transition-type(from-hero-button) {
+  &::view-transition-group(card) {
+    animation-duration: 400ms;
+    animation-timing-function: var(--ease-travel);
+  }
+
+  &::view-transition-image-pair(card) {
+    --to-auth-button: var(--color-accent-fill);
+
+    overflow: clip;
+    border-radius: var(--radius-auth-phone);
+    background-color: var(--color-bg);
+    box-shadow: var(--shadow-panel);
+    animation: to-auth-grow 400ms var(--ease-travel) both;
+
+    @media (hover: hover) {
+      --to-auth-button: var(--color-landing-accent-hover);
+    }
+
+    @variant sm {
+      border-radius: var(--radius-auth);
+      box-shadow: var(--shadow-popover);
+    }
+  }
+
+  &::view-transition-old(card) {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: auto;
+    animation: to-auth-out 110ms linear 90ms both;
+  }
+
+  &::view-transition-new(card) {
+    inset: 0 auto auto 50%;
+    width: auto;
+    height: auto;
+    translate: -50%;
+    animation: to-auth-in 120ms linear 200ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  ::view-transition-old(*) {
+    display: none !important;
+  }
+}
+
+@keyframes to-auth-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes to-auth-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes to-auth-approach {
+  to {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes to-auth-pass {
+  to {
+    scale: 1.05;
+  }
+}
+
+@keyframes to-auth-dusk {
+  from {
+    background-color: transparent;
+  }
+
+  to {
+    background-color: var(--color-scene-shade);
+  }
+}
+
+@keyframes to-auth-nightfall {
+  from {
+    mask-position: 0 100%;
+    transform: scaleY(1.05);
+  }
+
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@keyframes to-auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(2rem) scale(0.97);
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes to-auth-grow {
+  from {
+    border-radius: var(--radius-landing-control);
+  }
+
+  from,
+  50% {
+    background-color: var(--to-auth-button);
+  }
+
+  80% {
+    background-color: var(--color-bg);
+  }
+}

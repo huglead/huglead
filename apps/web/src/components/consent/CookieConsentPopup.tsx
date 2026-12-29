@@ -65,7 +65,7 @@ export function CookieConsentPopup({
         "md:inset-x-auto md:right-4 md:bottom-[max(1rem,env(safe-area-inset-bottom))]",
         "md:w-164 md:rounded-dialog md:px-5 md:py-3.5",
         "flex flex-col gap-3.5 md:flex-row md:items-center md:gap-5",
-        "motion-safe:animate-consent-in",
+        "to-auth-consent motion-safe:animate-consent-in",
       )}
     >
       <Text className="text-fg-muted md:min-w-0 md:flex-1">

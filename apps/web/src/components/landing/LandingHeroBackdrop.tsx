@@ -4,7 +4,7 @@ import { LandingPhoto } from "./LandingPhoto";
 
 export function LandingHeroBackdrop() {
   return (
-    <div className="absolute inset-0 -z-1 overflow-clip">
+    <div className="absolute inset-0 -z-1 overflow-clip to-auth-day">
       <LandingNightfall className="bg-linear-to-b from-landing-sky-top to-landing-sky to-40%">
         <div className="absolute top-34 left-1/2 h-191 w-160 -translate-x-1/2 mask-[linear-gradient(transparent,black_170px,black_80%,transparent)] sm:top-15 sm:h-240 sm:w-[max(1440px,100%)] sm:mask-[linear-gradient(transparent,black_220px,black_80%,transparent)]">
           <LandingPhoto alt="" photo={HERO_PHOTO} priority />
