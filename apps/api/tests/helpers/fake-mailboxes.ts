@@ -2,13 +2,21 @@ import { httpStatus } from "@huglead/shared/constants";
 import type { Context, Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import { type FakePartOptions, pageOf, type UnipileFailure } from "./fake-unipile-part.js";
+import type { FakeAccount, FakePartOptions, UnipileFailure } from "./fake-unipile-part.js";
 
-const FOLDERS = [
+const SENT_FOLDER = "folder_sent";
+
+interface FakeFolder {
+  id: string;
+  name: string;
+  role?: string;
+}
+
+const FOLDERS: readonly FakeFolder[] = [
   { id: "folder_inbox", name: "Inbox", role: "INBOX" },
   { id: "folder_plain", name: "Receipts" },
   { id: "folder_drafts", name: "Drafts", role: "DRAFTS" },
-  { id: "folder_sent", name: "Sent", role: "SENT" },
+  { id: SENT_FOLDER, name: "Sent", role: "SENT" },
 ];
 
 const AttendeeSchema = z.strictObject({
@@ -24,7 +32,6 @@ const SendBodySchema = z.strictObject({
 });
 
 const EmailsQuerySchema = z.strictObject({
-  after: z.iso.datetime().optional(),
   cursor: z.string().optional(),
   limit: z.string().optional(),
   meta_only: z.enum(["false", "true"]).optional(),
@@ -63,7 +70,7 @@ export interface ArrivedEmail {
 type SentIds = Partial<Pick<FakeEmail, "id" | "message_id">>;
 
 export class FakeMailboxes {
-  public readonly folders: Array<{ id: string; name: string; role?: string }> = [...FOLDERS];
+  public readonly folders: FakeFolder[] = [...FOLDERS];
 
   public readonly sent: FakeEmail[] = [];
 
@@ -125,6 +132,22 @@ export class FakeMailboxes {
 
   public sentTo(address: string): FakeEmail[] {
     return this.sent.filter(({ to }) => to.some(({ email }) => email === address));
+  }
+
+  public keepSent(accountId: string, address: string, date = new Date()): FakeEmail {
+    const id = randomUUID();
+    const email = {
+      accountId,
+      date: date.toISOString(),
+      id: `email_${id}`,
+      message_id: `<${id}@mail.example>`,
+      subject: "Lunch?",
+      thread_id: `thread_${id}`,
+      to: [{ email: address }],
+    };
+    this.sent.push(email);
+
+    return email;
   }
 
   public answerSendsWith(ids: (email: FakeEmail) => SentIds): void {
@@ -202,8 +225,13 @@ export class FakeMailboxes {
           object: "Email",
           ...email,
           from: [{ email: account.name }],
-          folders: ["folder_sent"],
+          folders: [SENT_FOLDER],
         });
+  }
+
+  private folderOf({ id, ...folder }: FakeFolder, { id: accountId }: Pick<FakeAccount, "id">) {
+    const inIt = this.sent.filter((email) => id === SENT_FOLDER && email.accountId === accountId);
+    return { object: "EmailFolder", id, ...folder, total_count: inIt.length, unread_count: 0 };
   }
 
   private readFolder(c: Context): Response {
@@ -220,19 +248,18 @@ export class FakeMailboxes {
           status: httpStatus.NOT_FOUND,
           type: "provider/resource_not_found",
         })
-      : c.json({ object: "EmailFolder", ...folder, total_count: 1, unread_count: 0 });
+      : c.json(this.folderOf(folder, account));
   }
 
   private listFolders(c: Context): Response {
     const account = this.options.accountIn(c);
-    const folders = this.folders.map((folder) => ({
-      object: "EmailFolder",
-      ...folder,
-      total_count: 1,
-      unread_count: 0,
-    }));
 
-    return account instanceof Response ? account : pageOf(c, folders, "EmailFolders");
+    if (account instanceof Response) {
+      return account;
+    }
+
+    const folders = this.folders.map((folder) => this.folderOf(folder, account));
+    return this.options.page(c, folders, "EmailFolders");
   }
 
   private listEmails(c: Context): Response {
@@ -242,11 +269,10 @@ export class FakeMailboxes {
       return account;
     }
 
-    const { after = "" } = EmailsQuerySchema.parse(c.req.query());
+    EmailsQuerySchema.parse(c.req.query());
     const emails = this.sent
       .filter(
-        ({ accountId, date }) =>
-          accountId === account.id && date > after && c.req.param("folderId") === "folder_sent",
+        ({ accountId }) => accountId === account.id && c.req.param("folderId") === SENT_FOLDER,
       )
       .toSorted((left, right) => right.date.localeCompare(left.date))
       .map(({ plain_text: _body, ...email }) => ({
@@ -255,9 +281,9 @@ export class FakeMailboxes {
         body: "",
         body_plain: "",
         from: [{ email: account.name }],
-        folders: ["folder_sent"],
+        folders: [SENT_FOLDER],
       }));
 
-    return pageOf(c, emails, "Emails");
+    return this.options.page(c, emails, "Emails");
   }
 }

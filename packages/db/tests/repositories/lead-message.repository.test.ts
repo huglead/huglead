@@ -39,6 +39,7 @@ const PRESS: NewPress = {
   lostPresses: [],
   occurredAt: NOW,
   organizationId: "o_1",
+  isElsewhere: false,
   personId: null,
   pressId: "press_1",
   sendTo: "tobin@example.com",
@@ -208,6 +209,27 @@ describe("claiming the first message of a lead", () => {
     });
   });
 
+  it.each<[string, Partial<NewPress>, LeadMessageState, boolean]>([
+    ["a comment on another post", { isElsewhere: true }, "unchecked", true],
+    ["a comment on the same post", {}, "unchecked", false],
+    ["a comment on another post", { isElsewhere: true }, "unconfirmed", false],
+    ["a comment on another post", { isElsewhere: true }, "sent", false],
+    ["an email", { channel: "email", isElsewhere: true }, "unchecked", false],
+  ])("lets %s, %j, after %s have it: %s", async (_what, change, state, expected) => {
+    const press: NewPress = { ...PRESS, channel: "reply", ...change };
+    await messages().claimFirst({ ...press, isElsewhere: false });
+    await d1.client.leadMessage.updateMany({ data: { state } });
+
+    await expect(
+      messages().claimFirst({
+        ...press,
+        after: { pressId: PRESS.pressId, state },
+        lostPresses: [LOST],
+        pressId: "press_2",
+      }),
+    ).resolves.toBe(expected);
+  });
+
   it("never gives it to a press that saw an older state", async () => {
     await inState("failed");
 
@@ -371,6 +393,41 @@ describe("what became of a press", () => {
     },
   );
 
+  it.each(["came_back", "wrong_address"] as const)(
+    "is unclear after one that %s only for the lost ones, and then is what it was",
+    async (failure) => {
+      await inState("not_found");
+      await messages().claimFirst(pressAfter("not_found", { lostPresses: [LOST] }));
+      const press = await stored();
+      await messages().markBounced(press, failure);
+      const before = await stored();
+
+      for (const late of ["unconfirmed", "not_found"] as const) {
+        await messages().markUnsure(press, late);
+        await expect(stored()).resolves.toEqual(before);
+      }
+
+      await messages().markUnsure(press, "unchecked");
+      await expect(messages().markSent(press, IDS)).resolves.toBe(false);
+      await expect(stored()).resolves.toMatchObject({
+        failure,
+        lostPresses: [LOST],
+        state: "unchecked",
+        unsureSince: null,
+      });
+
+      await messages().markUnsure(press, "unchecked");
+      await messages().markUnsure(press, "not_found");
+      await expect(stored()).resolves.toEqual({ ...before, updatedAt: expect.any(Date) });
+    },
+  );
+
+  it("stays bounced when there is nothing to look for", async () => {
+    const press = await inState("bounced", { failure: "came_back" });
+    await messages().markUnsure(press, "unchecked");
+    await expect(stored()).resolves.toMatchObject({ failure: "came_back", state: "bounced" });
+  });
+
   it("counts as recorded only while it is sent, until that is forgotten", async () => {
     const press = await inState("sent");
     await expect(messages().markRecorded(press, NOW)).resolves.toBe(true);
@@ -390,12 +447,47 @@ describe("what became of a press", () => {
   });
 });
 
+describe("an earlier press that is looked for before another", () => {
+  it("takes the place of the last one, which stays lost", async () => {
+    const last = await inState("unchecked", { failure: "unavailable" });
+    const { personId, sendTo, subject, text } = last;
+    const stillLost = [{ personId, sendTo, since: minutesAfter(5), subject, text }];
+
+    await expect(messages().bringBack(last, LOST, stillLost)).resolves.toBe(true);
+    const { since, ...press } = LOST;
+    await expect(stored()).resolves.toMatchObject({
+      ...press,
+      failure: null,
+      lostPresses: stillLost,
+      pressId: last.pressId,
+      state: "unchecked",
+      unsureSince: since,
+    });
+  });
+
+  it.each<[string, (last: LeadMessage) => LeadMessage]>([
+    ["pressed again", (last) => ({ ...last, pressId: "press_0" })],
+    ["settled", (last) => ({ ...last, state: "sending" })],
+  ])("doesn't when the last one was %s since", async (_what, asSeen) => {
+    const last = await inState("unchecked");
+
+    await expect(messages().bringBack(asSeen(last), LOST, [])).resolves.toBe(false);
+    await expect(stored()).resolves.toEqual(last);
+  });
+});
+
 describe("an email that was looked up", () => {
   const FORMS = ["1@mail.example", "<1@mail.example>"];
   const FOUND: FoundPress = { facts: IDS, messageIds: FORMS, press: LOST, stillLost: [] };
 
   async function anotherEmail(data: Partial<Prisma.LeadMessageUncheckedCreateInput>) {
-    const { after: _after, lostPresses: _lostPresses, userId: _userId, ...press } = PRESS;
+    const {
+      after: _after,
+      isElsewhere: _isElsewhere,
+      lostPresses: _lostPresses,
+      userId: _userId,
+      ...press
+    } = PRESS;
     await d1.client.leadMessage.create({
       data: {
         ...press,

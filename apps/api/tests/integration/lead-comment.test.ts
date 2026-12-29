@@ -47,7 +47,7 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { prisma } = await import("@huglead/db");
+const { prisma, repositories } = await import("@huglead/db");
 const { env } = await import("../../src/env.js");
 const { readClaim } = await import("../../src/lib/claims.js");
 const { cronExpressions, runCron } = await import("../../src/cron.js");
@@ -649,6 +649,195 @@ describe("a comment whose result is unknown (integration)", () => {
       message: { state: "unchecked" },
     });
     expect(commentCalls()).toHaveLength(1);
+  });
+});
+
+describe("another post after a comment whose result is unknown (integration)", () => {
+  const OTHER_ID = "activity:7399999999999999999";
+  const OTHER_URL = `https://www.linkedin.com/feed/update/urn:li:${OTHER_ID}`;
+
+  let other: typeof post;
+
+  async function pressAt(lead: LeadWithContext, address: string, user = member) {
+    await prisma.signal.update({ where: { id: lead.topSignalId ?? "" }, data: { url: address } });
+    return press(lead, seen(await pressedId(lead), { address }), user);
+  }
+
+  async function lostOnGonePost(): Promise<LeadWithContext> {
+    const lead = await pressWithoutAnswer();
+    unipile.posts.remove(POST_ID);
+    await lookLater(lead, 15);
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    return lead;
+  }
+
+  async function lostOnHiddenComments(): Promise<LeadWithContext> {
+    const lead = await pressWithoutAnswer();
+    unipile.posts.hidesComments = true;
+    await lookLater(lead, 15);
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    return lead;
+  }
+
+  async function refusedElsewhere(lead: LeadWithContext): Promise<void> {
+    unipile.posts.refuseNextComment(REFUSED);
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({
+      message: { failure: "refused", sendTo: OTHER_URL, state: "not_found" },
+    });
+  }
+
+  beforeEach(async () => {
+    other = unipile.posts.publish(OTHER_ID);
+    await connect();
+  });
+
+  it("gets the comment when the first post is gone", async () => {
+    const lead = await lostOnGonePost();
+
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({
+      message: { failure: null, sendTo: OTHER_URL, state: "sent" },
+    });
+    expect(unipile.posts.comments.filter(({ postId }) => postId === other.id)).toHaveLength(1);
+    await expect(storedMessage(lead.id, "reply")).resolves.toMatchObject({
+      lostPresses: [{ sendTo: POST_URL, since: new Date("2026-12-28T12:00:00.000Z"), text: TEXT }],
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+    await expect(timesContacted(lead.id)).resolves.toBe(1);
+  });
+
+  it("gets it when the queue lost every look for the first one too", async () => {
+    const lead = await pressWithoutAnswer();
+    unipile.posts.remove(POST_ID);
+    vi.setSystemTime(Date.now() + time.THIRTY_MINUTES);
+
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({ message: { state: "sent" } });
+    await expect(storedMessage(lead.id, "reply")).resolves.toMatchObject({
+      lostPresses: [{ sendTo: POST_URL, since: new Date("2026-12-28T12:00:00.000Z") }],
+    });
+  });
+
+  it("gets nothing while the first one may still arrive", async () => {
+    const lead = await pressWithoutAnswer();
+
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({
+      message: { sendTo: POST_URL, state: "unconfirmed" },
+    });
+    expect(commentCalls()).toHaveLength(1);
+  });
+
+  it("gets one of two presses at the same moment", async () => {
+    const lead = await lostOnGonePost();
+    await Promise.all([1, 2].map(async () => pressAt(lead, OTHER_URL)));
+
+    expect(unipile.posts.comments.filter(({ postId }) => postId === other.id)).toHaveLength(1);
+  });
+
+  it("can be tried again there after it was refused", async () => {
+    const lead = await lostOnGonePost();
+    await refusedElsewhere(lead);
+
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({ message: { state: "sent" } });
+  });
+
+  it("is looked for there alone when nobody knows about that one either", async () => {
+    const lead = await lostOnGonePost();
+    unipile.posts.comments.length = 0;
+    loseNextAnswer();
+    await pressAt(lead, OTHER_URL);
+    unipile.posts.comments.length = 0;
+    await lookLater(lead, 1);
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { state: "unconfirmed" },
+    });
+    await lookLater(lead, 15);
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { sendTo: OTHER_URL, state: "not_found" },
+    });
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({ message: { state: "sent" } });
+    expect(unipile.posts.comments).toHaveLength(1);
+  });
+
+  it("gets nothing when the first one is found after all", async () => {
+    const lead = await lostOnHiddenComments();
+    unipile.posts.hidesComments = false;
+
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({
+      message: { sendTo: POST_URL, state: "sent" },
+    });
+    expect(commentCalls()).toHaveLength(1);
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+  });
+
+  it("isn't another one when only its address is written differently", async () => {
+    const lead = await lostOnHiddenComments();
+    const address = `https://www.linkedin.com/feed/update/urn:li:${POST_ID}`;
+
+    await expect(pressAt(lead, address)).resolves.toMatchObject({
+      message: { canCheck: true, sendTo: POST_URL, state: "unchecked" },
+    });
+    expect(commentCalls()).toHaveLength(1);
+  });
+
+  it("isn't one that was pressed before and is still unclear, which can be checked", async () => {
+    const lead = await lostOnHiddenComments();
+    await refusedElsewhere(lead);
+    const calls = commentCalls().length;
+
+    await expect(pressAt(lead, POST_URL)).resolves.toMatchObject({
+      message: { canCheck: true, failure: null, sendTo: POST_URL, state: "unchecked" },
+    });
+    unipile.posts.hidesComments = false;
+    await expect(check(lead)).resolves.toMatchObject({
+      message: { sendTo: POST_URL, state: "sent" },
+    });
+    expect(commentCalls()).toHaveLength(calls);
+  });
+
+  it("can be the first one again once the comment isn't there", async () => {
+    const lead = await lostOnHiddenComments();
+    await refusedElsewhere(lead);
+    unipile.posts.hidesComments = false;
+    unipile.posts.comments.length = 0;
+
+    await expect(pressAt(lead, POST_URL)).resolves.toMatchObject({
+      message: { sendTo: POST_URL, state: "sent" },
+    });
+    expect(unipile.posts.comments).toMatchObject([{ postId: post.id }]);
+  });
+
+  it("gets nothing when another tab went on in between", async () => {
+    const lead = await lostOnHiddenComments();
+    await refusedElsewhere(lead);
+    const calls = postCalls().length;
+    vi.spyOn(repositories.leadMessage, "bringBack").mockResolvedValueOnce(false);
+
+    await pressAt(lead, POST_URL);
+    expect(postCalls()).toHaveLength(calls);
+  });
+
+  it("gets nothing from someone who can't look for the first one", async () => {
+    await connect(organization.owner);
+    const lead = await lostOnGonePost();
+    const calls = commentCalls().length;
+
+    await expect(pressAt(lead, OTHER_URL, organization.owner)).resolves.toMatchObject({
+      message: { canCheck: false, sendTo: POST_URL, state: "unchecked" },
+    });
+
+    const listed = await accounts.accounts(member, organization);
+    const linkedin = listed.find(({ kind }) => kind === "linkedin");
+    await accounts.disconnect(member, organization, linkedin?.id ?? "");
+    await settleBackgroundWork();
+    vi.setSystemTime(Date.now() + time.ONE_SECOND);
+    await connect();
+
+    await expect(pressAt(lead, OTHER_URL)).resolves.toMatchObject({
+      message: { canCheck: false, state: "unchecked" },
+    });
+    expect(commentCalls()).toHaveLength(calls);
   });
 });
 

@@ -9,7 +9,7 @@ import {
 } from "../../../../src/engine/vendors/unipile-email.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
-import { pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
+import { ONE_PAGE, pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
 const EMAIL = { repliesTo: null, sendTo: "tobin@example.com", subject: "Hello", text: "Hi" };
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
@@ -23,23 +23,39 @@ const LISTED = {
   to: [{ email: "tobin@example.com" }],
 };
 const TO_ANOTHER = { ...LISTED, id: "email_3", to: [{ email: "robin@example.com" }] };
+const OLDER = { ...LISTED, id: "email_0", date: SINCE.toISOString() };
 const PER_PAGE = 50;
 
 let requests: Request[];
 
-function answer(respond: (url: URL) => unknown): void {
+function respondWith(respond: (url: URL) => Response): void {
   routeOrigin("https://api.unipile.com", async (request) => {
     requests.push(request);
-    return Response.json(respond(new URL(request.url)));
+    return respond(new URL(request.url));
   });
 }
 
-function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
-  answer(({ pathname, searchParams }) =>
+function answer(respond: () => unknown): void {
+  respondWith(() => Response.json(respond()));
+}
+
+function listing(
+  pages: ReadonlyArray<readonly object[]>,
+  pagedBy?: PagedBy,
+  total: number | undefined = pages.flat().length,
+): void {
+  respondWith(({ pathname, searchParams }) =>
     pathname.endsWith("/folders")
-      ? { data: [{ id: "sent/1", role: "SENT" }] }
+      ? Response.json({ data: [{ id: "sent/1", role: "SENT", total_count: total }] })
       : pageAt(searchParams, pages, pagedBy),
   );
+}
+
+function othersSince(count: number): object[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...TO_ANOTHER,
+    id: `other_${String(index)}`,
+  }));
 }
 
 beforeEach(() => {
@@ -131,7 +147,7 @@ describe("findSentEmail", () => {
   });
 
   it("reads on until the last page", async () => {
-    listing([[{ ...LISTED, subject: "Lunch?" }], [], [LISTED]]);
+    listing([[{ ...LISTED, id: "email_2", subject: "Lunch?" }], [], [LISTED]]);
 
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toMatchObject({
       unipileMessageId: "email_1",
@@ -140,7 +156,7 @@ describe("findSentEmail", () => {
   });
 
   it("reads on after a short page when the mailbox knows no cursors", async () => {
-    listing([[TO_ANOTHER, TO_ANOTHER], [LISTED]], "offset");
+    listing([othersSince(2), [LISTED]], "offset");
 
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toMatchObject({
       unipileMessageId: "email_1",
@@ -152,19 +168,63 @@ describe("findSentEmail", () => {
   });
 
   it("finds nothing only when every page was read", async () => {
-    const pages = [[TO_ANOTHER], [{ ...LISTED, date: SINCE.toISOString() }]];
-    listing(pages);
+    listing([othersSince(1), []]);
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
-    listing(pages, "offset");
+    listing([othersSince(1), []], "offset");
     await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
 
     listing(Array.from({ length: 10 }, () => []));
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
     listing(
-      Array.from({ length: 10 }, () => [TO_ANOTHER]),
+      othersSince(10).map((email) => [email]),
       "offset",
     );
     await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+  });
+
+  it.each<PagedBy>(["cursor", "offset", ...ONE_PAGE])(
+    "finds nothing once it reached an email from before the press: %s",
+    async (pagedBy) => {
+      listing([[...othersSince(30), OLDER], [LISTED]], pagedBy, 1000);
+
+      await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it.each(ONE_PAGE)(
+    "believes a page without an older email only when it is the whole folder: %s",
+    async (pagedBy) => {
+      listing([othersSince(PER_PAGE)], pagedBy);
+      await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
+
+      listing([othersSince(20)], pagedBy, 21);
+      await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+      listing([othersSince(20).map((email) => ({ ...email, id: null }))], pagedBy);
+      await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+      respondWith(({ pathname, searchParams }) =>
+        pathname.endsWith("/folders")
+          ? Response.json({ data: [{ id: "sent/1", role: "SENT" }] })
+          : pageAt(searchParams, [othersSince(20)], pagedBy),
+      );
+      await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+    },
+  );
+
+  it.each<PagedBy>(["cursor", "offset"])(
+    "doesn't believe a list that ends before the folder does, by %s",
+    async (pagedBy) => {
+      listing([[]], pagedBy, 1);
+      await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+      listing([othersSince(2), othersSince(2)], pagedBy, 3);
+      await expect(findSentEmail("acc_1", SEARCH)).rejects.toThrow("too short");
+    },
+  );
+
+  it("isn't stopped by an older email without a readable recipient", async () => {
+    listing([[{ ...OLDER, to: [{ display_name: "Undisclosed recipients" }] }]]);
+
+    await expect(findSentEmail("acc_1", SEARCH)).resolves.toBeNull();
   });
 
   it.each([
@@ -183,13 +243,18 @@ describe("findSentEmail", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.nat({ max: 300 }),
+        fc.nat({ max: 60 }),
         fc.oneof(fc.constant("Hello"), fc.constant(null), fc.string()),
         fc.integer({ max: PER_PAGE, min: 1 }),
-        fc.constantFrom<PagedBy[]>("cursor", "offset"),
-        async (newer, subject, perPage, pagedBy) => {
+        fc.constantFrom<PagedBy[]>("cursor", "offset", ...ONE_PAGE),
+        async (newer, older, subject, perPage, pagedBy) => {
           const emails = [
-            ...Array.from({ length: newer }, () => TO_ANOTHER),
+            ...othersSince(newer),
             { ...LISTED, subject },
+            ...Array.from({ length: older }, (_, index) => ({
+              ...OLDER,
+              id: `older_${String(index)}`,
+            })),
           ];
           listing(
             Array.from({ length: Math.ceil(emails.length / perPage) }, (_, page) =>

@@ -3,15 +3,26 @@ import {
   LeadMessageKind,
   LeadMessageState,
   type LostPress,
+  MessageChannel,
   type OutgoingMessage,
   type PressesBefore,
 } from "@huglead/db";
+import { isSameLinkedinPost } from "@huglead/shared/utils";
 import { isSameAddress } from "./mail-identity.js";
 
 const ON_ITS_WAY: ReadonlySet<LeadMessageState> = new Set([
   LeadMessageState.sending,
   LeadMessageState.unconfirmed,
 ]);
+
+export function isToSamePlace(
+  { channel, sendTo }: Pick<LeadMessage, "channel" | "sendTo">,
+  address: string,
+): boolean {
+  return channel === MessageChannel.reply
+    ? isSameLinkedinPost(sendTo, address)
+    : isSameAddress(sendTo, address);
+}
 
 function unsurePressesOf({
   lostPresses,
@@ -26,24 +37,27 @@ function unsurePressesOf({
     : [{ personId, sendTo, since, subject, text }, ...lostPresses];
 }
 
-export function pressesToFind(message: LeadMessage): LostPress[] {
+export function asUnsure(message: LeadMessage): LeadMessage {
   const { lostPresses, occurredAt, state, unsureSince } = message;
   const isLastSettled = lostPresses.length > 0 && !ON_ITS_WAY.has(state);
 
-  return unsurePressesOf(
-    isLastSettled ? message : { ...message, unsureSince: unsureSince ?? occurredAt },
-  );
+  return isLastSettled ? message : { ...message, unsureSince: unsureSince ?? occurredAt };
+}
+
+export function pressesToFind(message: LeadMessage): LostPress[] {
+  return unsurePressesOf(asUnsure(message));
 }
 
 export function pressesBefore(
   previous: LeadMessage | null,
-  { kind, sendTo }: Pick<OutgoingMessage, "kind" | "sendTo">,
+  message: Pick<OutgoingMessage, "channel" | "kind" | "sendTo">,
 ): PressesBefore {
   const lost = previous === null ? [] : unsurePressesOf(previous);
-  const toThem = lost.find((press) => isSameAddress(press.sendTo, sendTo));
+  const toThem = lost.find((press) => isToSamePlace(message, press.sendTo));
 
   return {
-    lostPresses: kind === LeadMessageKind.first ? lost.filter((press) => press !== toThem) : [],
+    lostPresses:
+      message.kind === LeadMessageKind.first ? lost.filter((press) => press !== toThem) : [],
     personId: toThem?.personId ?? null,
     unsureSince: toThem?.since ?? null,
   };

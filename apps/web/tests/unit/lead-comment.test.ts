@@ -29,6 +29,7 @@ import {
 const PRESS_ID = "0d3a9c0e-6c51-4f39-9d5f-7f4c6f0f9a01";
 const POST = "https://www.linkedin.com/posts/robin_studio-activity-7312345678901234567-AbCd";
 const OTHER_POST = "https://www.linkedin.com/feed/update/urn:li:activity:7399999999999999999";
+const SAME_POST = "https://www.linkedin.com/feed/update/urn:li:activity:7312345678901234567";
 const ON_X = "https://x.com/robin/status/73";
 const MESSAGE: LeadMessageDto = {
   channel: "reply",
@@ -231,6 +232,26 @@ describe("the public reply of a lead after a press", () => {
       action: { seen: { address: OTHER_POST } },
       openAt: POST,
     });
+  });
+
+  it("can go on another post while nobody knows about the last one, and only there", () => {
+    const conversation = conversationWith({ state: "unchecked" });
+
+    expect(viewOf({ conversation }, { sendTo: OTHER_POST })).toEqual({
+      ...COPY_ONLY,
+      action: { ...POST_COMMENT, seen: { ...SEEN, address: OTHER_POST, after: PRESS_ID } },
+    });
+    expect(viewOf({ conversation }, { sendTo: SAME_POST })).toMatchObject({
+      action: { type: "check" },
+      openAt: POST,
+    });
+    expect(viewOf({ conversation }, { sendTo: null })).toMatchObject({ action: { type: "check" } });
+    expect(
+      viewOf(
+        { conversation: conversationWith({ canCheck: false, state: "unchecked" }) },
+        { sendTo: OTHER_POST },
+      ),
+    ).toMatchObject({ action: null, line: "It isn't clear whether this was sent." });
   });
 
   it("can't be posted again once its text has a name after an @", () => {

@@ -9,7 +9,7 @@ import {
 } from "../../../../src/engine/vendors/unipile-linkedin.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
-import { pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
+import { ONE_PAGE, pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
 const TEXT = "Same here.\n\nHappy to compare notes.";
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
@@ -36,7 +36,11 @@ function answer(respond: (url: URL) => Response): void {
 }
 
 function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
-  answer(({ searchParams }) => Response.json(pageAt(searchParams, pages, pagedBy)));
+  answer(({ searchParams }) => pageAt(searchParams, pages, pagedBy));
+}
+
+function theirs(count: number): Array<typeof THEIRS> {
+  return Array.from({ length: count }, (_, place) => ({ ...THEIRS, id: `theirs_${place}` }));
 }
 
 beforeEach(() => {
@@ -155,7 +159,7 @@ describe("findOwnComment", () => {
   it.each<PagedBy>(["cursor", "offset"])(
     "knows it isn't there under very many only once it read back to the press, by %s",
     async (pagedBy) => {
-      const newer = Array.from({ length: 9 }, () => [THEIRS]);
+      const newer = theirs(9).map((comment) => [comment]);
       const older = { ...THEIRS, created_at: BEFORE };
       listing([...newer.slice(0, 3), [THEIRS, older], ...newer], pagedBy);
       await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
@@ -165,6 +169,22 @@ describe("findOwnComment", () => {
       await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
     },
   );
+
+  it.each(ONE_PAGE)(
+    "knows from one short page that it isn't there, with the %s",
+    async (pagedBy) => {
+      listing([theirs(PER_PAGE - 1)], pagedBy);
+
+      await expect(findOwnComment("acc_1", "post_1", SEARCH)).resolves.toBeNull();
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it.each(ONE_PAGE)("doesn't take one full page for the whole, with the %s", async (pagedBy) => {
+    listing([theirs(PER_PAGE)], pagedBy);
+
+    await expect(findOwnComment("acc_1", "post_1", SEARCH)).rejects.toThrow("too short");
+  });
 
   it("never says it isn't there while it is, wherever it is and whatever became of its text", async () => {
     await fc.assert(
@@ -176,9 +196,13 @@ describe("findOwnComment", () => {
         fc.constantFrom<PagedBy[]>("cursor", "offset"),
         async (newer, older, text, perPage, pagedBy) => {
           const comments = [
-            ...Array.from({ length: newer }, () => THEIRS),
+            ...theirs(newer),
             { ...OWN, text },
-            ...Array.from({ length: older }, () => ({ ...THEIRS, created_at: BEFORE })),
+            ...theirs(older).map(({ id }) => ({
+              ...THEIRS,
+              id: `older_${id}`,
+              created_at: BEFORE,
+            })),
           ];
           listing(
             Array.from({ length: Math.ceil(comments.length / perPage) }, (_, page) =>

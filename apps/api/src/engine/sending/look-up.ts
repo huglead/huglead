@@ -2,13 +2,14 @@ import {
   type LeadMessage,
   LeadMessageState,
   type LostPress,
+  MessageChannel,
   type PressedMessage,
   repositories,
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueueTogether } from "../enqueue.js";
-import { pressesToFind } from "./lost-presses.js";
+import { asUnsure, isToSamePlace, pressesToFind } from "./lost-presses.js";
 import { messageIdForms } from "./mail-identity.js";
 import { searchFor } from "./message-search.js";
 import { senderOf } from "./senders.js";
@@ -17,6 +18,11 @@ import { recordNewlySent } from "./settle-sent.js";
 const LOOKS_AFTER_MS = [time.ONE_MINUTE, time.FIVE_MINUTES, time.FIFTEEN_MINUTES];
 const STOPPED_AFTER_MS = time.TWO_MINUTES;
 const LOOKS_LOST_AFTER_MS = 2 * time.TEN_MINUTES;
+
+const OPEN_FOR_ANOTHER_POST: ReadonlySet<LeadMessageState> = new Set([
+  LeadMessageState.not_found,
+  LeadMessageState.unchecked,
+]);
 
 type LookResult = Extract<LeadMessageState, "not_found" | "sent" | "unchecked">;
 
@@ -48,6 +54,18 @@ export function canLookUp(
     sendingAccount.removedAt === null &&
     sendingAccount.unipileAccountId !== null
   );
+}
+
+export function mayGoElsewhere(message: LeadMessage, sendTo: string): boolean {
+  return (
+    message.channel === MessageChannel.reply &&
+    OPEN_FOR_ANOTHER_POST.has(currentStateOf(message, new Date())) &&
+    !isToSamePlace(message, sendTo)
+  );
+}
+
+function reportFailedLook(err: unknown, { id: leadMessageId }: LeadMessage): void {
+  reportError(err, { extra: { leadMessageId, phase: "lead_message_look" } });
 }
 
 export async function enqueueLooks({ id, pressId }: PressedMessage): Promise<void> {
@@ -107,7 +125,11 @@ export async function lookFor(message: LeadMessage): Promise<boolean> {
         return true;
       }
     } catch (err) {
-      failures.push(err);
+      if (message.channel === MessageChannel.reply && !isToSamePlace(message, press.sendTo)) {
+        reportFailedLook(err, message);
+      } else {
+        failures.push(err);
+      }
     }
   }
 
@@ -124,7 +146,7 @@ export async function settleByLooking(message: LeadMessage): Promise<LookResult>
   try {
     result = (await lookFor(message)) ? sent : notFound;
   } catch (err) {
-    reportError(err, { extra: { leadMessageId: message.id, phase: "lead_message_look" } });
+    reportFailedLook(err, message);
     result = unchecked;
   }
 
@@ -133,4 +155,27 @@ export async function settleByLooking(message: LeadMessage): Promise<LookResult>
   }
 
   return result;
+}
+
+export async function settleBeforeElsewhere(
+  message: LeadMessage,
+  sendTo: string,
+): Promise<LeadMessage | undefined> {
+  const { channel } = message;
+  const presses = pressesToFind(message);
+  const earlier = presses.find((press) => isToSamePlace({ channel, sendTo }, press.sendTo));
+  let last = asUnsure(message);
+
+  if (earlier !== undefined) {
+    const { since: unsureSince, ...press } = earlier;
+    const lostPresses = presses.filter((other) => other !== earlier);
+
+    if (!(await repositories.leadMessage.bringBack(message, earlier, lostPresses))) {
+      return undefined;
+    }
+
+    last = { ...message, ...press, lostPresses, state: unchecked, unsureSince };
+  }
+
+  return { ...last, state: await settleByLooking(last) };
 }

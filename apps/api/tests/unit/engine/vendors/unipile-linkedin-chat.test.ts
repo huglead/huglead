@@ -1,4 +1,4 @@
-import { time } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -10,7 +10,7 @@ import {
 } from "../../../../src/engine/vendors/unipile-linkedin-chat.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
-import { pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
+import { ONE_PAGE, pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
 const TEXT = "Hi Odalys,\n\nwant to see ours?";
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
@@ -22,15 +22,15 @@ const PER_PAGE = 20;
 
 let requests: Request[];
 
-function answerBy(respond: (query: URLSearchParams) => unknown): void {
+function answerBy(respond: (query: URLSearchParams) => Response): void {
   routeOrigin("https://api.unipile.com", async (request) => {
     requests.push(request);
-    return Response.json(respond(new URL(request.url).searchParams));
+    return respond(new URL(request.url).searchParams);
   });
 }
 
 function answer(body: unknown): void {
-  answerBy(() => body);
+  answerBy(() => Response.json(body));
 }
 
 function listing(pages: ReadonlyArray<readonly object[]>, pagedBy?: PagedBy): void {
@@ -155,7 +155,12 @@ describe("findOwnMessage", () => {
         fc.constantFrom<PagedBy[]>("cursor", "offset"),
         fc.boolean(),
         async (counts, pagedBy, isThere) => {
-          const newer = counts.map((count) => Array.from({ length: count }, () => theirs));
+          const newer = counts.map((count, page) =>
+            Array.from({ length: count }, (_, index) => ({
+              ...theirs,
+              id: `m_${String(page)}_${String(index)}`,
+            })),
+          );
           const own = isThere ? [[OWN]] : [];
           listing([...newer, ...own, [{ ...theirs, timestamp: BEFORE }]], pagedBy);
 
@@ -170,9 +175,40 @@ describe("findOwnMessage", () => {
     );
   });
 
-  it("can't tell from a list that starts anew with every page", async () => {
-    answer({ data: [{ ...OWN, is_sender: false }] });
+  it.each(ONE_PAGE)("says no once a short list has no more to give: %s", async (pagedBy) => {
+    const theirs = { ...OWN, is_sender: false };
+    listing([[theirs, { ...theirs, id: "m_2" }]], pagedBy);
+
+    await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).resolves.toBeNull();
+    expect(requests).toHaveLength(2);
+  });
+
+  it.each(ONE_PAGE)("can't tell from a full page alone: %s", async (pagedBy) => {
+    const full = Array.from({ length: PER_PAGE }, (_, index) => ({
+      ...OWN,
+      id: `m_${String(index)}`,
+      is_sender: false,
+    }));
+    listing([full], pagedBy);
 
     await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).rejects.toThrow("too short");
+  });
+
+  it.each([
+    { name: "the first page is refused", refusesAll: true, type: "api/invalid_parameters" },
+    {
+      name: "it is refused for another reason",
+      refusesAll: false,
+      type: "api/invalid_auth_format",
+    },
+    { name: "it is refused without a reason", refusesAll: false, type: null },
+  ])("can't tell when $name", async ({ refusesAll, type }) => {
+    answerBy((query) =>
+      refusesAll || query.has("offset")
+        ? Response.json({ object: "Error", type }, { status: httpStatus.BAD_REQUEST })
+        : Response.json({ data: [{ ...OWN, is_sender: false }] }),
+    );
+
+    await expect(findOwnMessage("acc_1", "chat_1", SEARCH)).rejects.toMatchObject({ type });
   });
 });

@@ -57,6 +57,16 @@ const ConversationsQuerySchema = z.strictObject({
   status: z.enum(["failed", "success"]).optional(),
 });
 
+const PageQuerySchema = z.object({
+  cursor: z.coerce.number().int().default(0),
+  limit: z.coerce.number().int().min(1).default(DEFAULT_PAGE),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const offsetHandling = ["honoured", "ignored", "refused"] as const;
+
+export type OffsetHandling = (typeof offsetHandling)[number];
+
 const EventBodySchema = z.object({ id: z.string(), type: z.string() });
 
 export interface UnipileEvent {
@@ -111,6 +121,8 @@ export class FakeUnipile {
 
   public readonly missed = new Map<string, MissedEvent>();
 
+  public offsets: OffsetHandling = "honoured";
+
   public readonly posts: FakePosts;
 
   public readonly replays: UnipileEvent[] = [];
@@ -152,6 +164,7 @@ export class FakeUnipile {
     this.app.post("/v2/webhooks/events/:eventId/replay", (c) => this.replay(c));
     const parts = {
       accountIn: (c: Context) => this.accountIn(c),
+      page: (c: Context, items: readonly object[], object: string) => this.page(c, items, object),
       refuse: (c: Context, failure: UnipileFailure) => this.refuse(c, failure),
     };
     this.linkedin = new FakeLinkedin(this.app, parts);
@@ -358,6 +371,23 @@ export class FakeUnipile {
 
   private refuse(c: Context, { detail = "", status, type }: UnipileFailure): Response {
     return c.json({ object: "Error", type, status, title: type, detail, req_id: "req_1" }, status);
+  }
+
+  private page(c: Context, items: readonly object[], object: string): Response {
+    const { cursor, limit, offset } = PageQuerySchema.parse(c.req.query());
+
+    if (offset > 0 && this.offsets === "refused") {
+      return this.refuse(c, { status: httpStatus.BAD_REQUEST, type: "api/invalid_parameters" });
+    }
+
+    const start = this.offsets === "honoured" ? cursor + offset : cursor;
+    const next = start + limit;
+
+    return c.json({
+      object,
+      data: items.slice(start, next),
+      ...(next < items.length && { next_cursor: String(next) }),
+    });
   }
 
   private async createLink(c: Context): Promise<Response> {

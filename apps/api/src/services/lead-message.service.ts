@@ -35,7 +35,13 @@ import { currentMessagesOf } from "../engine/lead-messages.js";
 import { reportFailure } from "../engine/report-failure.js";
 import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
 import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
-import { canLookUp, currentStateOf, settleByLooking } from "../engine/sending/look-up.js";
+import {
+  canLookUp,
+  currentStateOf,
+  mayGoElsewhere,
+  settleBeforeElsewhere,
+  settleByLooking,
+} from "../engine/sending/look-up.js";
 import { isSameAddress } from "../engine/sending/mail-identity.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
@@ -221,15 +227,34 @@ async function runningAccountOf(
 }
 
 async function mayPressAgain(previous: LeadMessage | null, userId: string): Promise<boolean> {
-  const isLost =
-    previous?.state === LeadMessageState.not_found ||
-    (previous?.state === LeadMessageState.bounced && previous.lostPresses.length > 0);
+  const isBouncedAfterLost =
+    previous?.state === LeadMessageState.bounced && previous.lostPresses.length > 0;
 
-  return (
-    !isLost ||
-    (canLookUp(previous, userId) &&
-      (await settleByLooking(previous)) === LeadMessageState.not_found)
-  );
+  if (previous?.state !== LeadMessageState.not_found && !isBouncedAfterLost) {
+    return true;
+  }
+
+  if (canLookUp(previous, userId)) {
+    return (await settleByLooking(previous)) === LeadMessageState.not_found;
+  }
+
+  if (isBouncedAfterLost) {
+    await repositories.leadMessage.markUnsure(previous, LeadMessageState.unchecked);
+  }
+
+  return false;
+}
+
+async function lastToPressAfter(
+  previous: LeadMessage | null,
+  sendTo: string,
+  userId: string,
+): Promise<LeadMessage | null | undefined> {
+  if (previous !== null && mayGoElsewhere(previous, sendTo)) {
+    return canLookUp(previous, userId) ? settleBeforeElsewhere(previous, sendTo) : undefined;
+  }
+
+  return (await mayPressAgain(previous, userId)) ? previous : undefined;
 }
 
 function answerOf(
@@ -469,13 +494,14 @@ export class LeadMessageService {
 
     if (account !== null && (previous?.pressId ?? null) === after) {
       await assertUnchanged(lead, seen);
+      const last = await lastToPressAfter(previous, sendTo, userId);
 
-      if (await mayPressAgain(previous, userId)) {
-        const id = previous?.id ?? crypto.randomUUID();
+      if (last !== undefined) {
+        const id = last?.id ?? crypto.randomUUID();
         const pressId = crypto.randomUUID();
         const place = { channel, id, kind, leadId, organizationId, pressId };
         const message = { ...place, sendTo, subject, text };
-        await pressFirst({ account, message, previous, userId });
+        await pressFirst({ account, message, previous: last, userId });
       }
     }
 

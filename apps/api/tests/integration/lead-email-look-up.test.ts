@@ -5,7 +5,7 @@ import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
-import type { FakeUnipile, UnipileEvent } from "../helpers/fake-unipile.js";
+import { type FakeUnipile, offsetHandling, type UnipileEvent } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
   leadMessageClient,
@@ -110,6 +110,16 @@ async function pressWithoutAnswer() {
   return lead;
 }
 
+async function keepSentMail(count: number, before = 0): Promise<void> {
+  const accountsOfMember = await prisma.sendingAccount.findMany({ where: { userId: member.id } });
+  const accountId = accountsOfMember[0]?.unipileAccountId ?? "";
+  const date = new Date(Date.now() - before + time.ONE_SECOND);
+
+  for (let index = 0; index < count; index += 1) {
+    unipile.mailboxes.keepSent(accountId, "someone@example.com", date);
+  }
+}
+
 async function pressNotFound() {
   const lead = await pressWithoutAnswer();
   unipile.mailboxes.sent.length = 0;
@@ -142,140 +152,174 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("a send whose result is unknown (integration)", () => {
-  it.each(LOST_ANSWERS)(
-    "is neither sent nor failed after $name, and turns to sent once it is found",
-    async ({ lose }) => {
-      const lead = await seedEmailLead(organization);
-      unipile.mailboxes.loseNextAnswer(lose);
+describe.each(offsetHandling)(
+  "a send whose result is unknown, offset %s (integration)",
+  (offsets) => {
+    beforeEach(() => {
+      unipile.offsets = offsets;
+    });
 
-      const { message } = await send(member, lead);
-      expect(message).toMatchObject({ canCheck: true, failure: null, state: "unconfirmed" });
-      await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
+    it.each(LOST_ANSWERS)(
+      "is neither sent nor failed after $name, and turns to sent once it is found",
+      async ({ lose }) => {
+        const lead = await seedEmailLead(organization);
+        unipile.mailboxes.loseNextAnswer(lose);
 
-      await expect(send(member, lead, seenEmail(message?.pressId ?? null))).resolves.toMatchObject({
-        message: { state: "unconfirmed" },
-      });
+        const { message } = await send(member, lead);
+        expect(message).toMatchObject({ canCheck: true, failure: null, state: "unconfirmed" });
+        await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
+
+        await expect(
+          send(member, lead, seenEmail(message?.pressId ?? null)),
+        ).resolves.toMatchObject({
+          message: { state: "unconfirmed" },
+        });
+        await lookAfter(lead.id, 1);
+
+        await expect(conversation(member, lead)).resolves.toMatchObject({
+          message: { state: "sent" },
+        });
+        await expect(leadState(lead.id)).resolves.toEqual(SENT);
+        await lookAfter(lead.id, 15);
+        await expect(timesContacted(lead.id)).resolves.toBe(1);
+        expect(sendCalls()).toBe(1);
+      },
+    );
+
+    it("keeps its place in the daily limit", async () => {
+      await pressWithoutAnswer();
+      const [account] = await prisma.sendingAccount.findMany({ where: { userId: member.id } });
+
+      await expect(
+        readClaim(`sending:email:${account?.providerUserId ?? ""}:1`),
+      ).resolves.not.toBeNull();
+    });
+
+    it("asks for the newest of the sent folder's own list, uncached", async () => {
+      unipile.mailboxes.folders.unshift(
+        ...Array.from({ length: 60 }, (_, index) => ({
+          id: `f_${String(index)}`,
+          name: "Project",
+        })),
+      );
+      const lead = await pressWithoutAnswer();
       await lookAfter(lead.id, 1);
 
+      const emails = lookCalls().at(-1);
+      const url = new URL(emails?.url ?? "");
+      expect(url.pathname).toMatch(/\/folders\/folder_sent\/emails$/u);
+      expect(Object.fromEntries(url.searchParams)).toEqual({ limit: "50", meta_only: "true" });
+      expect(lookCalls().map((call) => call.headers.get("cache-control"))).toEqual([
+        "no-cache",
+        "no-cache",
+        "no-cache",
+      ]);
       await expect(conversation(member, lead)).resolves.toMatchObject({
         message: { state: "sent" },
       });
-      await expect(leadState(lead.id)).resolves.toEqual(SENT);
+    });
+
+    it.each([
+      { name: "to someone else", change: { to: [{ email: "someone@example.com" }] } },
+      { name: "from before the press", change: { date: "2026-12-28T11:50:00.000Z" } },
+      { name: "from another mailbox", change: { accountId: "acc_other" } },
+    ])("isn't taken for an email $name", async ({ change }) => {
+      const lead = await pressWithoutAnswer();
+      Object.assign(unipile.mailboxes.sent[0] ?? {}, change);
+
+      await lookAfter(lead.id, 1);
+      await lookAfter(lead.id, 5);
+      await expect(conversation(member, lead)).resolves.toMatchObject({
+        message: { state: "unconfirmed" },
+      });
       await lookAfter(lead.id, 15);
-      await expect(timesContacted(lead.id)).resolves.toBe(1);
-      expect(sendCalls()).toBe(1);
-    },
-  );
 
-  it("keeps its place in the daily limit", async () => {
-    await pressWithoutAnswer();
-    const [account] = await prisma.sendingAccount.findMany({ where: { userId: member.id } });
-
-    await expect(
-      readClaim(`sending:email:${account?.providerUserId ?? ""}:1`),
-    ).resolves.not.toBeNull();
-  });
-
-  it("asks for the sent folder's own list, uncached, from just before the press", async () => {
-    unipile.mailboxes.folders.unshift(
-      ...Array.from({ length: 60 }, (_, index) => ({ id: `f_${String(index)}`, name: "Project" })),
-    );
-    const lead = await pressWithoutAnswer();
-    await lookAfter(lead.id, 1);
-
-    const emails = lookCalls().at(-1);
-    const url = new URL(emails?.url ?? "");
-    expect(url.pathname).toMatch(/\/folders\/folder_sent\/emails$/u);
-    expect(url.searchParams.get("after")).toBe("2026-12-28T11:58:00.000Z");
-    expect(url.searchParams.get("meta_only")).toBe("true");
-    expect(lookCalls().map((call) => call.headers.get("cache-control"))).toEqual([
-      "no-cache",
-      "no-cache",
-      "no-cache",
-    ]);
-    await expect(conversation(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
-  });
-
-  it.each([
-    { name: "to someone else", change: { to: [{ email: "someone@example.com" }] } },
-    { name: "from before the press", change: { date: "2026-12-28T11:50:00.000Z" } },
-    { name: "from another mailbox", change: { accountId: "acc_other" } },
-  ])("isn't taken for an email $name", async ({ change }) => {
-    const lead = await pressWithoutAnswer();
-    Object.assign(unipile.mailboxes.sent[0] ?? {}, change);
-
-    await lookAfter(lead.id, 1);
-    await lookAfter(lead.id, 5);
-    await expect(conversation(member, lead)).resolves.toMatchObject({
-      message: { state: "unconfirmed" },
-    });
-    await lookAfter(lead.id, 15);
-
-    await expect(conversation(member, lead)).resolves.toMatchObject({
-      message: { state: "not_found" },
-    });
-    await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
-  });
-
-  it("isn't taken for the same email to another lead", async () => {
-    const other = await seedEmailLead(organization);
-    await send(member, other);
-    const lead = await pressWithoutAnswer();
-    const [theirs] = unipile.mailboxes.sent;
-    unipile.mailboxes.sent.splice(1);
-
-    await lookAfter(lead.id, 15);
-
-    await expect(conversation(member, lead)).resolves.toMatchObject({
-      message: { state: "not_found" },
-    });
-    await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
-    await expect(storedMessage(other.id)).resolves.toMatchObject({
-      messageId: theirs?.message_id,
-      state: "sent",
-    });
-  });
-
-  it("is found beside the same email to another lead", async () => {
-    const other = await seedEmailLead(organization);
-    await send(member, other);
-    const lead = await pressWithoutAnswer();
-    const [, ours] = unipile.mailboxes.sent;
-
-    await lookAfter(lead.id, 1);
-
-    await expect(storedMessage(lead.id)).resolves.toMatchObject({
-      messageId: ours?.message_id,
-      state: "sent",
-    });
-  });
-
-  it("goes to one of two leads that are looked for at the same moment", async () => {
-    const leads = [await pressWithoutAnswer(), await pressWithoutAnswer()];
-    unipile.mailboxes.sent.splice(1);
-    vi.setSystemTime(Date.now() + time.FIFTEEN_MINUTES);
-    await deliverJobs(
-      sentJobs.splice(0).filter((job) => job.type === "message.look" && job.isLast),
-    );
-
-    const states = await Promise.all(leads.map(async ({ id }) => leadState(id)));
-    expect(states.filter(({ status }) => status === "contacted")).toHaveLength(1);
-  });
-
-  it("recognizes the subject and the address as a mail server writes them", async () => {
-    const lead = await pressWithoutAnswer();
-    Object.assign(unipile.mailboxes.sent[0] ?? {}, {
-      subject: "Your invoicing\r\n question",
-      to: [{ display_name: "Tobin", email: "Tobin@Example.com" }],
+      await expect(conversation(member, lead)).resolves.toMatchObject({
+        message: { state: "not_found" },
+      });
+      await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
     });
 
-    await lookAfter(lead.id, 1);
-    await expect(conversation(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
-  });
-});
+    it("isn't taken for the same email to another lead", async () => {
+      const other = await seedEmailLead(organization);
+      await send(member, other);
+      const lead = await pressWithoutAnswer();
+      const [theirs] = unipile.mailboxes.sent;
+      unipile.mailboxes.sent.splice(1);
 
-describe("a look-up that fails (integration)", () => {
+      await lookAfter(lead.id, 15);
+
+      await expect(conversation(member, lead)).resolves.toMatchObject({
+        message: { state: "not_found" },
+      });
+      await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
+      await expect(storedMessage(other.id)).resolves.toMatchObject({
+        messageId: theirs?.message_id,
+        state: "sent",
+      });
+    });
+
+    it("is found beside the same email to another lead", async () => {
+      const other = await seedEmailLead(organization);
+      await send(member, other);
+      const lead = await pressWithoutAnswer();
+      const [, ours] = unipile.mailboxes.sent;
+
+      await lookAfter(lead.id, 1);
+
+      await expect(storedMessage(lead.id)).resolves.toMatchObject({
+        messageId: ours?.message_id,
+        state: "sent",
+      });
+    });
+
+    it("is known not to be there once the look reached an email from before the press", async () => {
+      await keepSentMail(60, time.ONE_DAY);
+      const lead = await pressWithoutAnswer();
+      unipile.mailboxes.sent.pop();
+      await keepSentMail(20);
+      await lookAfter(lead.id, 15);
+
+      const { message } = await conversation(member, lead);
+      expect(message).toMatchObject({ canCheck: true, state: "not_found" });
+      await expect(send(member, lead, seenEmail(message?.pressId ?? null))).resolves.toMatchObject({
+        message: { state: "sent" },
+      });
+      expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
+    });
+
+    it("goes to one of two leads that are looked for at the same moment", async () => {
+      const leads = [await pressWithoutAnswer(), await pressWithoutAnswer()];
+      unipile.mailboxes.sent.splice(1);
+      vi.setSystemTime(Date.now() + time.FIFTEEN_MINUTES);
+      await deliverJobs(
+        sentJobs.splice(0).filter((job) => job.type === "message.look" && job.isLast),
+      );
+
+      const states = await Promise.all(leads.map(async ({ id }) => leadState(id)));
+      expect(states.filter(({ status }) => status === "contacted")).toHaveLength(1);
+    });
+
+    it("recognizes the subject and the address as a mail server writes them", async () => {
+      const lead = await pressWithoutAnswer();
+      Object.assign(unipile.mailboxes.sent[0] ?? {}, {
+        subject: "Your invoicing\r\n question",
+        to: [{ display_name: "Tobin", email: "Tobin@Example.com" }],
+      });
+
+      await lookAfter(lead.id, 1);
+      await expect(conversation(member, lead)).resolves.toMatchObject({
+        message: { state: "sent" },
+      });
+    });
+  },
+);
+
+describe.each(offsetHandling)("a look-up that fails, offset %s (integration)", (offsets) => {
+  beforeEach(() => {
+    unipile.offsets = offsets;
+  });
+
   it.each([
     {
       name: "Unipile doesn't answer",
@@ -308,6 +352,17 @@ describe("a look-up that fails (integration)", () => {
       message: { state: "unchecked" },
     });
     expect(sendCalls()).toBe(1);
+  });
+
+  it("offers only another check after more emails since the press than it can read", async () => {
+    const lead = await pressWithoutAnswer();
+    unipile.mailboxes.sent.length = 0;
+    await keepSentMail(300);
+    await lookAfter(lead.id, 15);
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { canCheck: true, state: "unchecked" },
+    });
   });
 
   it("waits for the next look when an earlier one failed", async () => {
@@ -380,185 +435,295 @@ describe("a look-up that fails (integration)", () => {
   });
 });
 
-describe("sending again what wasn't found (integration)", () => {
-  it("looks once more, and sends nothing when the email turned up", async () => {
-    const lead = await pressWithoutAnswer();
-    const kept = unipile.mailboxes.sent.splice(0);
-    await lookAfter(lead.id, 15);
-    unipile.mailboxes.sent.push(...kept);
-    const { pressId } = await storedMessage(lead.id);
-
-    await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
-      message: { state: "sent" },
-    });
-    expect(sendCalls()).toBe(1);
-    await expect(leadState(lead.id)).resolves.toEqual(SENT);
-  });
-
-  it("sends nothing when that look fails", async () => {
-    const lead = await pressNotFound();
-    const { pressId } = await storedMessage(lead.id);
-    unipile.failNextWith({
-      status: httpStatus.SERVICE_UNAVAILABLE,
-      type: "provider/service_unavailable",
+describe.each(offsetHandling)(
+  "sending again what wasn't found, offset %s (integration)",
+  (offsets) => {
+    beforeEach(() => {
+      unipile.offsets = offsets;
     });
 
-    await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
-      message: { state: "unchecked" },
+    it("looks once more, and sends nothing when the email turned up", async () => {
+      const lead = await pressWithoutAnswer();
+      const kept = unipile.mailboxes.sent.splice(0);
+      await lookAfter(lead.id, 15);
+      unipile.mailboxes.sent.push(...kept);
+      const { pressId } = await storedMessage(lead.id);
+
+      await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
+        message: { state: "sent" },
+      });
+      expect(sendCalls()).toBe(1);
+      await expect(leadState(lead.id)).resolves.toEqual(SENT);
     });
-    expect(sendCalls()).toBe(1);
-  });
 
-  it("sends once more for one of two tabs, and never for another member", async () => {
-    await accounts.connect(unipile, organization.owner, organization, "email");
-    const lead = await pressNotFound();
-    const { pressId } = await storedMessage(lead.id);
-
-    await expect(send(organization.owner, lead, seenEmail(pressId))).resolves.toMatchObject({
-      message: { canCheck: false, state: "not_found" },
-    });
-    expect(sendCalls()).toBe(1);
-
-    await Promise.all([1, 2].map(async () => send(member, lead, seenEmail(pressId))));
-    expect(sendCalls()).toBe(2);
-    await expect(conversation(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
-    await expect(timesContacted(lead.id)).resolves.toBe(1);
-  });
-
-  it("still doesn't know about the first one when the second is refused", async () => {
-    const lead = await pressNotFound();
-    const { pressId } = await storedMessage(lead.id);
-    vi.spyOn(repositories.leadMessage, "claimFirst").mockImplementationOnce(async (press) => {
+    it("sends nothing when that look fails", async () => {
+      const lead = await pressNotFound();
+      const { pressId } = await storedMessage(lead.id);
       unipile.failNextWith({
+        status: httpStatus.SERVICE_UNAVAILABLE,
+        type: "provider/service_unavailable",
+      });
+
+      await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
+        message: { state: "unchecked" },
+      });
+      expect(sendCalls()).toBe(1);
+    });
+
+    it("sends once more for one of two tabs, and never for another member", async () => {
+      await accounts.connect(unipile, organization.owner, organization, "email");
+      const lead = await pressNotFound();
+      const { pressId } = await storedMessage(lead.id);
+
+      await expect(send(organization.owner, lead, seenEmail(pressId))).resolves.toMatchObject({
+        message: { canCheck: false, state: "not_found" },
+      });
+      expect(sendCalls()).toBe(1);
+
+      await Promise.all([1, 2].map(async () => send(member, lead, seenEmail(pressId))));
+      expect(sendCalls()).toBe(2);
+      await expect(conversation(member, lead)).resolves.toMatchObject({
+        message: { state: "sent" },
+      });
+      await expect(timesContacted(lead.id)).resolves.toBe(1);
+    });
+
+    it("still doesn't know about the first one when the second is refused", async () => {
+      const lead = await pressNotFound();
+      const { pressId } = await storedMessage(lead.id);
+      vi.spyOn(repositories.leadMessage, "claimFirst").mockImplementationOnce(async (press) => {
+        unipile.failNextWith({
+          status: httpStatus.UNPROCESSABLE_CONTENT,
+          type: "provider/unprocessable_entity",
+        });
+        vi.restoreAllMocks();
+        return repositories.leadMessage.claimFirst(press);
+      });
+
+      await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
+        message: { failure: "refused", state: "not_found" },
+      });
+      expect(sendCalls()).toBe(2);
+    });
+  },
+);
+
+describe.each(offsetHandling)(
+  "another address after a send whose result is unknown, offset %s (integration)",
+  (offsets) => {
+    beforeEach(() => {
+      unipile.offsets = offsets;
+    });
+
+    const OTHER = "t.new@example.com";
+
+    async function sendTo(lead: Lead, address: string) {
+      await prisma.lead.update({ where: { id: lead.id }, data: { editedEmail: address } });
+      const { pressId } = await storedMessage(lead.id);
+      return send(member, lead, seenEmail(pressId, { address }));
+    }
+
+    async function lostUntilLater(): Promise<{ lead: Lead; showUp: () => void }> {
+      const lead = await pressWithoutAnswer();
+      const kept = unipile.mailboxes.sent.splice(0);
+      await lookAfter(lead.id, 15);
+      vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+      return { lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+    }
+
+    function refuseNext(): void {
+      unipile.mailboxes.refuseNextSend({
         status: httpStatus.UNPROCESSABLE_CONTENT,
         type: "provider/unprocessable_entity",
       });
-      vi.restoreAllMocks();
-      return repositories.leadMessage.claimFirst(press);
+    }
+
+    it.each<[string, (lead: Lead) => Promise<unknown>]>([
+      [
+        "is refused",
+        async (lead) => {
+          refuseNext();
+          await expect(sendTo(lead, OTHER)).resolves.toMatchObject({
+            message: { failure: "refused", sendTo: OTHER, state: "not_found" },
+          });
+        },
+      ],
+      [
+        "comes back",
+        async (lead) => {
+          await sendTo(lead, OTHER);
+          const [email] = unipile.mailboxes.sentTo(OTHER);
+
+          if (email !== undefined) {
+            await accounts.receive({ event: unipile.bounce(email) });
+          }
+        },
+      ],
+      [
+        "is only the same one in other letters, and is refused",
+        async (lead) => {
+          refuseNext();
+          await sendTo(lead, "TOBIN@example.com");
+        },
+      ],
+    ])("still looks for the first one when the second %s", async (_what, sendSecond) => {
+      const { lead, showUp } = await lostUntilLater();
+      await sendSecond(lead);
+      const calls = sendCalls();
+      showUp();
+
+      await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
+        message: { failure: null, state: "sent" },
+      });
+      expect(sendCalls()).toBe(calls);
+      await expect(leadState(lead.id)).resolves.toEqual(SENT);
     });
 
-    await expect(send(member, lead, seenEmail(pressId))).resolves.toMatchObject({
-      message: { failure: "refused", state: "not_found" },
+    it("shows the first one as it was sent when it is found instead of the second", async () => {
+      const { lead, showUp } = await lostUntilLater();
+      loseNextAnswer();
+      await prisma.lead.update({
+        where: { id: lead.id },
+        data: { editedEmail: OTHER, messages: { email: written("Hi there", "Hello") } },
+      });
+      const { pressId } = await storedMessage(lead.id);
+      await send(
+        member,
+        lead,
+        seenEmail(pressId, { address: OTHER, subject: "Hello", text: "Hi there" }),
+      );
+      unipile.mailboxes.sent.length = 0;
+      showUp();
+      await lookAfter(lead.id, 1);
+
+      await expect(conversation(member, lead)).resolves.toMatchObject({
+        message: { sendTo: ADDRESS, state: "sent", subject: SUBJECT, text: TEXT },
+      });
+      await expect(leadState(lead.id)).resolves.toEqual(SENT);
     });
-    expect(sendCalls()).toBe(2);
-  });
-});
 
-describe("another address after a send whose result is unknown (integration)", () => {
-  const OTHER = "t.new@example.com";
+    it("goes back to the first address once that one still isn't there", async () => {
+      const { lead } = await lostUntilLater();
+      refuseNext();
+      await sendTo(lead, OTHER);
 
-  async function sendTo(lead: Lead, address: string) {
+      await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
+        message: { sendTo: ADDRESS, state: "sent" },
+      });
+      expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
+    });
+
+    it("can be checked again when that look fails, without calling the second one lost", async () => {
+      const { lead } = await lostUntilLater();
+      refuseNext();
+      await sendTo(lead, OTHER);
+      unipile.failNextWith({
+        status: httpStatus.SERVICE_UNAVAILABLE,
+        type: "provider/service_unavailable",
+      });
+
+      await expect(sendTo(lead, OTHER)).resolves.toMatchObject({ message: { state: "unchecked" } });
+      await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "not_found" } });
+      await expect(storedMessage(lead.id)).resolves.toMatchObject({
+        lostPresses: [{ sendTo: ADDRESS }],
+        unsureSince: null,
+      });
+    });
+  },
+);
+
+describe("a third address after a lost email and a bounced one (integration)", () => {
+  const SECOND = "t.new@example.com";
+  const THIRD = "tobin@work.example";
+
+  async function sendTo(user: SessionTestUser, lead: Lead, address: string) {
     await prisma.lead.update({ where: { id: lead.id }, data: { editedEmail: address } });
     const { pressId } = await storedMessage(lead.id);
-    return send(member, lead, seenEmail(pressId, { address }));
+    return send(user, lead, seenEmail(pressId, { address }));
   }
 
-  async function lostUntilLater(): Promise<{ lead: Lead; showUp: () => void }> {
+  async function lostAndBounced() {
     const lead = await pressWithoutAnswer();
     const kept = unipile.mailboxes.sent.splice(0);
     await lookAfter(lead.id, 15);
     vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    await sendTo(member, lead, SECOND);
+    const [second] = unipile.mailboxes.sentTo(SECOND);
 
-    return { lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+    if (second === undefined) {
+      throw new Error("The second email wasn't sent");
+    }
+
+    const bounce = async () => accounts.receive({ event: unipile.bounce(second) });
+    await bounce();
+
+    return { bounce, lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
   }
 
-  function refuseNext(): void {
-    unipile.mailboxes.refuseNextSend({
-      status: httpStatus.UNPROCESSABLE_CONTENT,
-      type: "provider/unprocessable_entity",
-    });
-  }
-
-  it.each<[string, (lead: Lead) => Promise<unknown>]>([
-    [
-      "is refused",
-      async (lead) => {
-        refuseNext();
-        await expect(sendTo(lead, OTHER)).resolves.toMatchObject({
-          message: { failure: "refused", sendTo: OTHER, state: "not_found" },
-        });
-      },
-    ],
-    [
-      "comes back",
-      async (lead) => {
-        await sendTo(lead, OTHER);
-        const [email] = unipile.mailboxes.sentTo(OTHER);
-
-        if (email !== undefined) {
-          await accounts.receive({ event: unipile.bounce(email) });
-        }
-      },
-    ],
-    [
-      "is only the same one in other letters, and is refused",
-      async (lead) => {
-        refuseNext();
-        await sendTo(lead, "TOBIN@example.com");
-      },
-    ],
-  ])("still looks for the first one when the second %s", async (_what, sendSecond) => {
-    const { lead, showUp } = await lostUntilLater();
-    await sendSecond(lead);
-    const calls = sendCalls();
-    showUp();
-
-    await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
-      message: { failure: null, state: "sent" },
-    });
-    expect(sendCalls()).toBe(calls);
-    await expect(leadState(lead.id)).resolves.toEqual(SENT);
-  });
-
-  it("shows the first one as it was sent when it is found instead of the second", async () => {
-    const { lead, showUp } = await lostUntilLater();
-    loseNextAnswer();
-    await prisma.lead.update({
-      where: { id: lead.id },
-      data: { editedEmail: OTHER, messages: { email: written("Hi there", "Hello") } },
-    });
-    const { pressId } = await storedMessage(lead.id);
-    await send(
-      member,
-      lead,
-      seenEmail(pressId, { address: OTHER, subject: "Hello", text: "Hi there" }),
-    );
-    unipile.mailboxes.sent.length = 0;
-    showUp();
-    await lookAfter(lead.id, 1);
-
-    await expect(conversation(member, lead)).resolves.toMatchObject({
-      message: { sendTo: ADDRESS, state: "sent", subject: SUBJECT, text: TEXT },
-    });
-    await expect(leadState(lead.id)).resolves.toEqual(SENT);
-  });
-
-  it("goes back to the first address once that one still isn't there", async () => {
-    const { lead } = await lostUntilLater();
-    refuseNext();
-    await sendTo(lead, OTHER);
-
-    await expect(sendTo(lead, ADDRESS)).resolves.toMatchObject({
-      message: { sendTo: ADDRESS, state: "sent" },
-    });
-    expect(unipile.mailboxes.sentTo(ADDRESS)).toHaveLength(1);
-  });
-
-  it("can be checked again when that look fails, without calling the second one lost", async () => {
-    const { lead } = await lostUntilLater();
-    refuseNext();
-    await sendTo(lead, OTHER);
+  async function failLook(user: SessionTestUser, lead: Lead) {
     unipile.failNextWith({
       status: httpStatus.SERVICE_UNAVAILABLE,
       type: "provider/service_unavailable",
     });
+    return sendTo(user, lead, THIRD);
+  }
 
-    await expect(sendTo(lead, OTHER)).resolves.toMatchObject({ message: { state: "unchecked" } });
-    await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "not_found" } });
-    await expect(storedMessage(lead.id)).resolves.toMatchObject({
-      lostPresses: [{ sendTo: ADDRESS }],
-      unsureSince: null,
+  it("offers a check when nobody could look for the first one, and then the third", async () => {
+    const { lead } = await lostAndBounced();
+    const calls = sendCalls();
+
+    await expect(failLook(member, lead)).resolves.toMatchObject({
+      message: { canCheck: true, sendTo: SECOND, state: "unchecked" },
     });
+    expect(sendCalls()).toBe(calls);
+
+    await expect(check(member, lead)).resolves.toMatchObject({
+      message: { failure: "wrong_address", sendTo: SECOND, state: "bounced" },
+    });
+    await sendTo(member, lead, SECOND);
+    expect(sendCalls()).toBe(calls);
+    await expect(sendTo(member, lead, THIRD)).resolves.toMatchObject({
+      message: { sendTo: THIRD, state: "sent" },
+    });
+    expect(unipile.mailboxes.sentTo(THIRD)).toHaveLength(1);
+    expect(unipile.mailboxes.sentTo(SECOND)).toHaveLength(1);
+  });
+
+  it("sends nothing more when that check finds the first one", async () => {
+    const { lead, showUp } = await lostAndBounced();
+    await failLook(member, lead);
+    const calls = sendCalls();
+    showUp();
+
+    await expect(check(member, lead)).resolves.toMatchObject({
+      message: { failure: null, sendTo: ADDRESS, state: "sent" },
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+    await sendTo(member, lead, THIRD);
+    expect(sendCalls()).toBe(calls);
+  });
+
+  it("still knows that the second one came back when that is told again", async () => {
+    const { bounce, lead } = await lostAndBounced();
+    await failLook(member, lead);
+    await bounce();
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { failure: "wrong_address", state: "bounced" },
+    });
+  });
+
+  it("tells a teammate that it isn't clear, and sends nothing", async () => {
+    await accounts.connect(unipile, organization.owner, organization, "email");
+    const { lead } = await lostAndBounced();
+    const calls = sendCalls();
+
+    await expect(sendTo(organization.owner, lead, THIRD)).resolves.toMatchObject({
+      message: { canCheck: false, state: "unchecked" },
+    });
+    expect(sendCalls()).toBe(calls);
+    await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "bounced" } });
   });
 });
 

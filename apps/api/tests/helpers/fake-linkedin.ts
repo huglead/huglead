@@ -2,12 +2,7 @@ import { httpStatus } from "@huglead/shared/constants";
 import type { Context, Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import {
-  type FakeAccount,
-  type FakePartOptions,
-  pageOf,
-  type UnipileFailure,
-} from "./fake-unipile-part.js";
+import type { FakeAccount, FakePartOptions, UnipileFailure } from "./fake-unipile-part.js";
 
 const ProfileQuerySchema = z.strictObject({ variant: z.literal("linkedin_classic") });
 
@@ -473,7 +468,7 @@ export class FakeLinkedin {
 
     const newestFirst = this.messages.filter(({ chatId }) => chatId === chat.id).toReversed();
 
-    return pageOf(
+    return this.options.page(
       c,
       newestFirst.map((message) => this.toMessage(message, account)),
       "Messages",

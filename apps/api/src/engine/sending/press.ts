@@ -24,7 +24,7 @@ import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
 import { isAccountGone } from "../vendors/unipile.js";
 import { enqueueLooks } from "./look-up.js";
-import { pressesBefore } from "./lost-presses.js";
+import { isToSamePlace, pressesBefore } from "./lost-presses.js";
 import { failureOf } from "./refusal.js";
 import { senderOf } from "./senders.js";
 import { settleSent } from "./settle-sent.js";
@@ -181,6 +181,7 @@ export async function pressFirst({
     ...message,
     ...pressesBefore(previous, message),
     after: previous,
+    isElsewhere: previous !== null && !isToSamePlace(previous, message.sendTo),
     occurredAt: new Date(),
     sendingAccountId: account.id,
     userId,

@@ -35,12 +35,18 @@ const EmailSchema = z.object({
 const ListedEmailSchema = EmailSchema.extend({
   date: ListedDateSchema,
   subject: z.string().nullish(),
-  to: z.array(z.object({ email: z.string() })).nullish(),
+  to: z
+    .array(z.object({ email: z.string() }))
+    .nullish()
+    .catch(null),
 });
 
 const FolderRoleSchema = z.object({ role: z.string().nullish() });
 
-const FolderSchema = FolderRoleSchema.extend({ id: z.string().min(1) });
+const FolderSchema = FolderRoleSchema.extend({
+  id: z.string().min(1),
+  total_count: z.number().catch(Number.POSITIVE_INFINITY),
+});
 
 export interface EmailToSend {
   repliesTo: string | null;
@@ -130,21 +136,25 @@ export async function findSentEmail(
     throw new Error("Unipile lists no folder for sent emails");
   }
 
+  const isTooOld = ({ date }: z.infer<typeof ListedEmailSchema>) => date <= since;
+
   const email = await findInList(
     {
+      isTooOld,
       itemSchema: ListedEmailSchema,
       itemsPerPage: ITEMS_PER_PAGE,
       operation: "folder_emails",
       path: accountPath(accountId, `/folders/${encodeURIComponent(folder.id)}/emails`),
-      query: { after: since.toISOString(), meta_only: "true" },
+      query: { meta_only: "true" },
+      total: folder.total_count,
     },
     async (listed) => {
-      const { date, subject: listedSubject, to } = listed;
+      const { subject: listedSubject, to } = listed;
       const addresses = to?.map(({ email: address }) => address) ?? [];
       const isToThem = addresses.some((address) => isSameAddress(address, sendTo));
       const isToOthers = !isToThem && addresses.length > 0;
 
-      if (date <= since || isToOthers || (await isTaken(factsOf(listed)))) {
+      if (isTooOld(listed) || isToOthers || (await isTaken(factsOf(listed)))) {
         return "other";
       }
 

@@ -206,7 +206,9 @@ describe("senderOf", () => {
     function listing(...sent: readonly object[]): void {
       routeOrigin("https://api.unipile.com", async ({ url }) =>
         Response.json({
-          data: new URL(url).pathname.endsWith("/folders") ? [{ id: "sent", role: "SENT" }] : sent,
+          data: new URL(url).pathname.endsWith("/folders")
+            ? [{ id: "sent", role: "SENT", total_count: sent.length }]
+            : sent,
         }),
       );
     }
