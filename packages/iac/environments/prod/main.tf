@@ -29,20 +29,20 @@ locals {
   }
 
   api_worker_vars = merge({
-    APP_URL                     = local.app_url
-    BASE_URL                    = local.api_url
-    BETTER_AUTH_URL             = local.api_url
-    CDN_URL                     = local.cdn_url
-    COOKIE_DOMAIN               = var.web_hostname
-    CORS_ORIGIN                 = local.cors_origin
-    E2E                         = "false"
-    GOOGLE_OAUTH_CLIENT_ID      = var.google_oauth_client_id
-    MCP_BASE_URL                = local.mcp_url
-    NODE_ENV                    = "production"
-    PADDLE_ENVIRONMENT          = var.paddle_environment
-    PADDLE_TEAM_PLAN_PRODUCT_ID = var.paddle_team_plan_product_id
-    R2_ACCOUNT_ID               = var.cloudflare_account_id
-    R2_PUBLIC_BUCKET            = module.static_assets.bucket
+    APP_URL                             = local.app_url
+    BASE_URL                            = local.api_url
+    BETTER_AUTH_URL                     = local.api_url
+    CDN_URL                             = local.cdn_url
+    COOKIE_DOMAIN                       = var.web_hostname
+    CORS_ORIGIN                         = local.cors_origin
+    E2E                                 = "false"
+    GOOGLE_OAUTH_CLIENT_ID              = var.google_oauth_client_id
+    MCP_BASE_URL                        = local.mcp_url
+    NODE_ENV                            = "production"
+    PADDLE_ENVIRONMENT                  = var.paddle_environment
+    PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = var.paddle_organization_plan_product_id
+    R2_ACCOUNT_ID                       = var.cloudflare_account_id
+    R2_PUBLIC_BUCKET                    = module.static_assets.bucket
   }, var.posthog_key == "" ? {} : { POSTHOG_KEY = var.posthog_key })
 
   api_worker_secrets = {
