@@ -1,4 +1,4 @@
-import type { Company, Signal } from "@huglead/db";
+import { type Company, MessageChannel, type Signal } from "@huglead/db";
 import type { LeadCompanyDto, LeadProfileDto, LeadProfilesDto } from "@huglead/shared/dtos";
 import { ownDomainOf } from "./enrichment/company-identity.js";
 import {
@@ -8,6 +8,7 @@ import {
   shownPersonOf,
   type TitledLead,
 } from "./lead-facts.js";
+import type { ChannelMessage } from "./lead-messages.js";
 import {
   canonicalProfileUrl,
   decodedUrl,
@@ -23,6 +24,13 @@ export const NO_PROFILES: LeadProfilesDto = { linkedin: null, reddit: null, x: n
 
 export function webHref(url: string | null | undefined): string | null {
   return parseWebUrl(url ?? "")?.href ?? null;
+}
+
+export function shownAddressOf({
+  channel,
+  sendTo,
+}: Pick<ChannelMessage, "channel" | "sendTo">): string | null {
+  return channel === MessageChannel.email ? sendTo : webHref(sendTo);
 }
 
 function profileOf(url: string | null | undefined, handle: string): LeadProfileDto | null {

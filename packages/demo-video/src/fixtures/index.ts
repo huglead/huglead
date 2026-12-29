@@ -2,9 +2,12 @@ import type {
   LeadDetailsDto,
   LeadListDto,
   LeadSummaryDto,
+  LeadUsageDto,
   OrganizationDto,
+  SendingDto,
   SignalKind,
   SignalSource,
+  XAccountsNotFoundDto,
 } from "@huglead/shared/dtos";
 import { hoursAgo } from "./clock";
 
@@ -71,6 +74,12 @@ export const organization: OrganizationDto = {
   slug: "routewell",
   viewerRole: "owner",
 };
+
+export const leadUsage: LeadUsageDto = { found: 7, license: null, limit: null };
+
+export const sending: SendingDto = { status: "off" };
+
+export const xAccountsNotFound: XAccountsNotFoundDto = { competitors: [], own: [] };
 
 const SOURCE_SITES: Record<SignalSource, string> = {
   linkedin: "https://linkedin.com/in/example-",

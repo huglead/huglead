@@ -1,6 +1,7 @@
 import { targetingWait, time } from "@huglead/shared/constants";
 
 export const engineConstants = {
+  triesPerJob: 4,
   defaultIntervalMinutes: { reddit: 180, x: 180, linkedin: 1440, web: 1440 },
   followersIntervalMinutes: 1440,
   ownMentionsIntervalMinutes: 360,

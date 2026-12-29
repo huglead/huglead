@@ -2,7 +2,8 @@ import { type PendingGrade, repositories, type SignalQuery, type SignalSource } 
 import { chunksOf } from "./chunks.js";
 import { engineConstants } from "./constants.js";
 import { enqueueAll, MAX_MESSAGES_PER_BATCH } from "./enqueue.js";
-import { type EngineMessageOf, MAX_SIGNALS_PER_GRADE } from "./messages.js";
+import { SIGNALS_PER_CALL } from "./grading/constants.js";
+import type { EngineMessageOf } from "./messages.js";
 import { authorProfileUrlOf, removedAuthorsOf } from "./person.js";
 import { searchingPreviewEndsAfter } from "./preview/constants.js";
 import type { NewSignal } from "./sources/adapter.js";
@@ -24,7 +25,7 @@ interface GradeJob {
   message: EngineMessageOf<"signals.grade">;
 }
 
-const UNQUEUED_PAGE_SIZE = MAX_MESSAGES_PER_BATCH * MAX_SIGNALS_PER_GRADE;
+const UNQUEUED_PAGE_SIZE = MAX_MESSAGES_PER_BATCH * SIGNALS_PER_CALL;
 
 export function oldestPostedAt(now: Date): Date {
   return new Date(now.getTime() - engineConstants.signalMaxAgeMs);
@@ -74,7 +75,7 @@ function toGradeJobs(grades: readonly PendingGrade[]): GradeJob[] {
   for (const { campaignId, id, productId, signalId } of grades) {
     const open = jobs.findLast(({ message }) => message.campaignId === campaignId);
 
-    if (open === undefined || open.gradeIds.length === MAX_SIGNALS_PER_GRADE) {
+    if (open === undefined || open.gradeIds.length === SIGNALS_PER_CALL) {
       jobs.push({
         gradeIds: [id],
         message: { type: "signals.grade", productId, campaignId, signalIds: [signalId] },

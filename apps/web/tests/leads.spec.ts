@@ -191,7 +191,7 @@ test("finds a lead by source and search, steps through the list, changes its sta
   }
 });
 
-test("says on every page that the beta's leads are used up, and keeps the leads", async ({
+test("says on every page that the beta's limit is reached, and keeps the leads", async ({
   browser,
 }) => {
   test.skip(launchStage !== "beta", "Only the beta has a lead limit");
@@ -207,18 +207,18 @@ test("says on every page that the beta's leads are used up, and keeps the leads"
     context = opened.context;
     const { page } = opened;
     const note = page.getByText(
-      `The beta's ${String(limits.MAX_BETA_LEADS_PER_ACCOUNT)} leads are used up, so Huglead has stopped looking for new ones.`,
+      `This account has reached its limit of ${String(limits.MAX_BETA_LEADS_PER_ACCOUNT)} people checked, so Huglead has stopped looking for new ones.`,
       { exact: true },
     );
     const lead = page.getByRole("link", { exact: true, name: READY_LEAD });
 
-    await test.step("shows the leads without a note while some are left", async () => {
+    await test.step("shows the leads without a note below the limit", async () => {
       await page.goto(routes.organizationHome(withLeads.slug));
       await expect(lead).toBeVisible();
       await expect(note).toHaveCount(0);
     });
 
-    await test.step("shows the note beside the leads once they are used up", async () => {
+    await test.step("shows the note beside the leads at the limit", async () => {
       await reachLeadLimitViaApi(founder.apiRequest, withLeads.id);
       await page.reload();
 

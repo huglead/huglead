@@ -34,6 +34,7 @@ vi.mock("next/navigation", () => ({
 const PAYMENT_WORDS = /\$\d|refund|payment|pricing|paddle|per month/iu;
 const PAID_PATHS = [routes.pricing, routes.refunds];
 const FIRST_LOAD_MS = 60_000;
+const DOCS = "https://docs.huglead.com";
 const LICENSE_EMAIL = "mailto:hello@huglead.com?subject=Huglead%20license";
 
 function htmlOf(page: ReactElement): string {
@@ -50,6 +51,16 @@ function linksIn(html: string): string[] {
   return [...html.matchAll(/ href="([^"]+)"/gu)].map(([, href = ""]) => href);
 }
 
+function newTabLinksIn(html: string): Map<string, string> {
+  const links = [...html.matchAll(/<a [^>]*>/gu)].map(([tag]) => tag);
+
+  return new Map(
+    links
+      .filter((tag) => tag.includes(' target="_blank"'))
+      .map((tag) => [linksIn(tag)[0] ?? "", / rel="([^"]+)"/u.exec(tag)?.[1] ?? ""]),
+  );
+}
+
 async function homepageAt(stage: Stage): Promise<string> {
   restartInStage(stage);
   const { default: HomePage } = await import("../../src/app/(public)/page");
@@ -64,22 +75,27 @@ async function oldHomepageAt(stage: Stage): Promise<string> {
   return htmlOf(await HomeOldPage());
 }
 
-async function siteLinksAt(stage: Stage): Promise<string[]> {
+async function siteBarsAt(stage: Stage): Promise<Record<string, string>> {
   restartInStage(stage);
   const { LandingFooter } = await import("../../src/components/landing/LandingFooter");
   const { LandingHeader } = await import("../../src/components/landing/LandingHeader");
   const { SiteFooter } = await import("../../src/components/layouts/SiteFooter");
   const { SiteHeader } = await import("../../src/components/layouts/SiteHeader");
+
+  return {
+    landingFooter: htmlOf(createElement(LandingFooter)),
+    landingHeader: htmlOf(createElement(LandingHeader, { stars: null })),
+    siteFooter: htmlOf(createElement(SiteFooter)),
+    siteHeader: htmlOf(createElement(SiteHeader, { actions: null, menuActions: null })),
+  };
+}
+
+async function siteLinksAt(stage: Stage): Promise<string[]> {
+  const bars = await siteBarsAt(stage);
   const { default: sitemap } = await import("../../src/app/sitemap");
-  const parts = [
-    createElement(LandingFooter),
-    createElement(LandingHeader, { stars: null }),
-    createElement(SiteFooter),
-    createElement(SiteHeader, { actions: null, menuActions: null }),
-  ];
 
   return [
-    ...parts.flatMap((part) => linksIn(htmlOf(part))),
+    ...Object.values(bars).flatMap(linksIn),
     ...sitemap().map(({ url }) => new URL(url).pathname),
   ];
 }
@@ -109,9 +125,9 @@ describe("the homepage", () => {
     const html = await homepageAt("beta");
     const text = textOf(html);
 
-    expect(text).toContain(`first ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads`);
+    expect(text).toContain(`first ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked`);
     expect(text).toContain("public launch is coming soon");
-    expect(text).toContain(`after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`);
+    expect(text).toContain(`after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people are checked?`);
     expect(text).not.toMatch(PAYMENT_WORDS);
     expect(linksIn(html)).toContain("https://github.com/huglead/huglead");
     expect(linksIn(html)).not.toContain(LICENSE_EMAIL);
@@ -146,6 +162,21 @@ describe("the ways to the public pages", () => {
     expect(links).not.toContain(routes.homeOld);
   });
 
+  it.each(["beta", "paid"] as const)(
+    "lead from every header and footer to the docs in a new tab in the %s stage",
+    async (stage) => {
+      const bars = Object.entries(await siteBarsAt(stage));
+      const docsLinks = bars.map(([bar, html]) => [bar, newTabLinksIn(html).get(DOCS)]);
+
+      expect(Object.fromEntries(docsLinks)).toEqual({
+        landingFooter: "noopener",
+        landingHeader: "noopener",
+        siteFooter: "noopener",
+        siteHeader: "noopener",
+      });
+    },
+  );
+
   it("leave out the pricing and refund pages during the beta, which lead elsewhere", async () => {
     const links = await siteLinksAt("beta");
 
@@ -169,9 +200,9 @@ describe("the legal texts", () => {
   it("describe the free beta with its limit, and don't name Paddle", async () => {
     const { privacy, terms } = await legalTextsAt("beta");
 
-    expect(terms).toContain(`up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads`);
+    expect(terms).toContain(`up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked`);
     expect(terms).not.toMatch(/\$\d|paddle|cancel|\/refunds/iu);
-    expect(privacy).toContain("we count the leads your account has found");
+    expect(privacy).toContain("we count the people Huglead has checked for your account");
     expect(privacy).not.toMatch(/paddle|payment|billing|before you pay/iu);
   });
 

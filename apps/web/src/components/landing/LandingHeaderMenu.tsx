@@ -46,12 +46,14 @@ export function LandingHeaderMenu({ closed }: Readonly<LandingHeaderMenuProps>) 
         variant="marketing"
       >
         <ul>
-          {SITE_PRIMARY_LINKS.map(({ href, label }) => (
+          {SITE_PRIMARY_LINKS.map(({ href, label, rel, target }) => (
             <li key={href}>
               <MenuItem
                 className="sm:min-h-12 sm:text-base/6"
                 href={href}
                 onClick={close}
+                rel={rel}
+                target={target}
                 variant="marketing"
               >
                 {label}

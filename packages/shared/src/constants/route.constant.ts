@@ -53,15 +53,16 @@ export const routes = {
   organizationCampaigns: (organizationSlug: string) => `/${organizationSlug}/settings/campaigns`,
   organizationCompetitors: (organizationSlug: string) =>
     `/${organizationSlug}/settings/competitors`,
-  organizationConnect: (organizationSlug: string) => `/${organizationSlug}/connect`,
   organizationGoals: (organizationSlug: string) => `/${organizationSlug}/settings/goals`,
   organizationHome: (organizationSlug: string) => `/${organizationSlug}`,
   organizationKeywords: (organizationSlug: string) => `/${organizationSlug}/settings/keywords`,
+  organizationMcp: (organizationSlug: string) => `/${organizationSlug}/settings/mcp`,
   organizationMembers: (organizationSlug: string) => `/${organizationSlug}/settings/members`,
   organizationMessages: (organizationSlug: string) => `/${organizationSlug}/settings/messages`,
   organizationPath: (organizationSlug: string, segments: readonly string[]) =>
     segments.length === 0 ? `/${organizationSlug}` : `/${organizationSlug}/${segments.join("/")}`,
   organizationProfile: (organizationSlug: string) => `/${organizationSlug}/settings/profile`,
+  organizationSending: (organizationSlug: string) => `/${organizationSlug}/settings/sending`,
   organizationSettings: (organizationSlug: string) => `/${organizationSlug}/settings`,
   organizationSignals: (organizationSlug: string) => `/${organizationSlug}/settings/signals`,
   organizationTargeting: (organizationSlug: string) => `/${organizationSlug}/settings/targeting`,

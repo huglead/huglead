@@ -1,0 +1,65 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Huglead",
+  "description": "How to find people who need what you sell with Huglead, on huglead.com or in your AI assistant.",
+  "colors": {
+    "primary": "#1656f0",
+    "light": "#7fabff",
+    "dark": "#1656f0"
+  },
+  "fonts": {
+    "heading": {
+      "family": "Geist"
+    },
+    "body": {
+      "family": "Geist"
+    }
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "favicon": "/favicon.svg",
+  "seo": {
+    "metatags": {
+      "canonical": "https://docs.huglead.com"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Support",
+        "href": "mailto:support@huglead.com"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Huglead",
+      "href": "https://huglead.com/dashboard"
+    }
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": ["introduction", "quickstart"]
+      },
+      {
+        "group": "Your assistant",
+        "pages": ["connect", "assistant"]
+      },
+      {
+        "group": "Finding customers",
+        "pages": ["campaigns", "leads", "messages"]
+      },
+      {
+        "group": "Good to know",
+        "pages": ["limits", "privacy", "troubleshooting"]
+      }
+    ]
+  },
+  "contextual": {
+    "options": ["copy", "view"]
+  }
+}

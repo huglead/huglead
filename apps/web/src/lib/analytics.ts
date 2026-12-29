@@ -145,7 +145,10 @@ export function syncAnalyticsRoute(): void {
 }
 
 export function snapshotAnalyticsLanding(): void {
-  landing ??= { referrer: document.referrer, url: window.location.href };
+  const { href, pathname } = window.location;
+  const url = isAnalyticsFunnelPath(pathname) ? href : new URL(pathname, href).href;
+
+  landing ??= { referrer: document.referrer, url };
 }
 
 export function loadAnalytics(): void {

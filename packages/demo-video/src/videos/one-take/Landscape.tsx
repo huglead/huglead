@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { useDelayRender } from "remotion";
+import { use, useLayoutEffect, useRef } from "react";
 import { useSeconds } from "../../kit/useSeconds";
 import { sunAt, toneAt } from "./daylight";
 import { cameraPose, useFormat, type CameraPose, type Format, type RidgePlace } from "./format";
+import { loadedOnce, loadFile } from "./load-file";
 import { DURATION } from "./timeline";
 import { Valley, type Uniform, type ValleyPictures } from "./valley";
 
@@ -57,14 +57,13 @@ function uniformsAt(format: Format, seconds: number): Record<string, Uniform> {
 }
 
 async function loadPicture(source: string): Promise<ImageBitmap> {
-  const response = await fetch(source);
-  return createImageBitmap(await response.blob(), {
+  return createImageBitmap(await loadFile(source), {
     colorSpaceConversion: "none",
     premultiplyAlpha: "none",
   });
 }
 
-async function loadPictures(): Promise<ValleyPictures> {
+const valleyPictures = loadedOnce(async (): Promise<ValleyPictures> => {
   const [farTone, lines, middleTone, nearTone] = await Promise.all([
     loadPicture(PICTURES.farTone),
     loadPicture(PICTURES.lines),
@@ -72,36 +71,23 @@ async function loadPictures(): Promise<ValleyPictures> {
     loadPicture(PICTURES.nearTone),
   ]);
   return { farTone, lines, middleTone, nearTone };
-}
+});
 
 export function Landscape() {
   const seconds = useSeconds();
   const format = useFormat();
+  const pictures = use(valleyPictures());
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [valley, setValley] = useState<Valley | null>(null);
-  const { cancelRender, continueRender, delayRender } = useDelayRender();
+  const valley = useRef<Valley>(null);
 
   useLayoutEffect(() => {
-    const handle = delayRender("Loading the valley");
-    const target = canvas.current;
-
-    if (target === null) {
+    if (canvas.current === null) {
       return;
     }
 
-    loadPictures()
-      .then((pictures) => {
-        setValley(new Valley(target, pictures));
-        continueRender(handle);
-      })
-      .catch(cancelRender);
-
-    return () => continueRender(handle);
-  }, [cancelRender, continueRender, delayRender]);
-
-  useLayoutEffect(() => {
-    valley?.draw(uniformsAt(format, seconds));
-  }, [format, seconds, valley]);
+    valley.current ??= new Valley(canvas.current, pictures);
+    valley.current.draw(uniformsAt(format, seconds));
+  }, [format, pictures, seconds]);
 
   return (
     <canvas

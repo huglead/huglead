@@ -1,11 +1,14 @@
 import type { SignalQuery } from "@huglead/db";
+import { httpStatus } from "@huglead/shared/constants";
 import * as z from "zod";
 import { JsonTextSchema } from "../../lib/json-text.js";
 import { hasWords } from "../fingerprint.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import { isAccountConfirmed, type OwnQuery, ownTreg, unlessRefused } from "../own-read.js";
 import type { OwnSpec } from "../profile/own-searches.js";
+import { isXAccountNotFound, notFoundCursor } from "../profile/x-accounts-not-found.js";
 import { usageRecorder } from "../usage.js";
+import { VendorError } from "../vendor-error.js";
 import { type TregCaller, tregClient } from "../vendors/treg.js";
 import { usableItems } from "../vendors/vendor-answer.js";
 import type { NewSignal, PollResult } from "./adapter.js";
@@ -47,7 +50,13 @@ interface FollowersRead {
 
 type FollowersPoll = Pick<PollResult, "cursor" | "signals">;
 
-async function readNewestFollowers(treg: TregCaller, xHandle: string): Promise<Follower[]> {
+function isUnknownToX(error: unknown): boolean {
+  return (
+    error instanceof VendorError && error.status === httpStatus.NOT_FOUND && error.code === null
+  );
+}
+
+async function readNewestFollowers(treg: TregCaller, xHandle: string): Promise<Follower[] | null> {
   try {
     const followers = await treg.request({
       endpoint: ENDPOINT,
@@ -60,6 +69,10 @@ async function readNewestFollowers(treg: TregCaller, xHandle: string): Promise<F
 
     return followers ?? [];
   } catch (err) {
+    if (isUnknownToX(err)) {
+      return null;
+    }
+
     if (!isMissingKey(err)) {
       throw err;
     }
@@ -113,7 +126,17 @@ async function pollNewFollowers({
   treg,
   xHandle,
 }: FollowersRead): Promise<FollowersPoll> {
+  if (isXAccountNotFound({ cursor })) {
+    return { cursor, signals: [] };
+  }
+
   const followers = await readNewestFollowers(treg, xHandle);
+
+  if (followers === null) {
+    console.log(JSON.stringify({ message: "x_account_not_found", queryId }));
+    return { cursor: notFoundCursor(), signals: [] };
+  }
+
   const readAt = new Date();
   const remembered = RememberedIdsSchema.parse(cursor);
   const found = remembered === null ? [] : followedSince(followers, remembered);

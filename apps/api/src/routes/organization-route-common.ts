@@ -42,6 +42,11 @@ export const OrganizationLeadParamsSchema = z.object({
   leadId: z.uuid(),
 });
 
+export const OrganizationSendingConnectionParamsSchema = z.object({
+  organizationId: z.uuid(),
+  connectionId: z.uuid(),
+});
+
 export const OrganizationMemberParamsSchema = z.object({
   organizationId: z.uuid(),
   userId: z.string().min(1),
@@ -74,6 +79,25 @@ export const organizationRestrictedResponse = {
 export const organizationLeadNotFoundResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "Lead or organization not found, or caller is not a member",
+} as const;
+
+export const organizationLeadConversationNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the lead, the organization, one the caller is a member of, or the whole feature, " +
+    "which isn't on for every user",
+} as const;
+
+export const organizationSendingNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the caller's login or account, or " +
+    "the whole feature, which isn't on for every user",
+} as const;
+
+export const organizationSendingUnavailableResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "Huglead has no Unipile key, or Unipile doesn't answer",
 } as const;
 
 export const organizationUnpaidResponse = {

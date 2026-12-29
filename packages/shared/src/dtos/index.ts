@@ -42,10 +42,24 @@ export type {
   CreatedCampaignDto,
   CreatedCampaignResponse,
 } from "./campaign.dto.js";
+export {
+  ConnectedAppListResponseSchema,
+  ConnectedAppSchema,
+  toConnectedAppDto,
+} from "./connected-app.dto.js";
+export type { ConnectedAppDto, ConnectedAppListResponse } from "./connected-app.dto.js";
 export { ErrorResponseSchema, toErrorResponseDto } from "./error-response.dto.js";
 export type { ErrorResponse } from "./error-response.dto.js";
 export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto.js";
 export type { HealthResponse } from "./health-response.dto.js";
+export { LeadConversationResponseSchema } from "./lead-conversation.dto.js";
+export type {
+  LeadAnsweringDto,
+  LeadConnectionDto,
+  LeadConversationDto,
+  LeadConversationMessageDto,
+  LeadConversationResponse,
+} from "./lead-conversation.dto.js";
 export {
   AiScoreLevelSchema,
   BetaStartResponseSchema,
@@ -210,6 +224,7 @@ export {
   ProfileDraftResponseSchema,
   SetupRetryResponseSchema,
   TargetingDraftResponseSchema,
+  XAccountsNotFoundResponseSchema,
   isPlanningPreview,
   toProductDto,
 } from "./product.dto.js";
@@ -239,6 +254,22 @@ export type {
   SetupRetryResponse,
   TargetingDraftDto,
   TargetingDraftResponse,
+  XAccountsNotFoundDto,
+  XAccountsNotFoundResponse,
 } from "./product.dto.js";
+export {
+  SendingAccountStateSchema,
+  SendingLinkResponseSchema,
+  SendingResponseSchema,
+} from "./sending.dto.js";
+export type {
+  AcceptedLeadDto,
+  SendingAccountDto,
+  SendingAccountKind,
+  SendingAccountState,
+  SendingDto,
+  SendingLinkResponse,
+  SendingResponse,
+} from "./sending.dto.js";
 export { SuccessResponseSchema, toSuccessResponseDto } from "./success-response.dto.js";
 export type { SuccessResponse } from "./success-response.dto.js";

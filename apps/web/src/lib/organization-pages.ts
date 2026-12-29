@@ -1,26 +1,27 @@
 import { launchStage, routes } from "@huglead/shared/constants";
-import type { OrganizationDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 import { hasPathPrefix } from "./path-prefix";
 
-type OrganizationViewer = Pick<
-  OrganizationDto,
-  "accessState" | "onboardingRequired" | "viewerRole"
->;
+type OrganizationPlanFacts = Pick<OrganizationDto, "accessState" | "onboardingRequired">;
+
+type OrganizationViewer = OrganizationPlanFacts &
+  Pick<OrganizationDto, "viewerRole"> & { isSendingOffered?: boolean };
 
 export type OrganizationPageId =
   | "accounts"
   | "billing"
   | "campaigns"
   | "competitors"
-  | "connect"
   | "goals"
   | "keywords"
   | "leads"
+  | "mcp"
   | "members"
   | "messages"
   | "organization"
   | "profile"
+  | "sending"
   | "signals"
   | "targeting";
 
@@ -42,6 +43,21 @@ function canOpenWithAccess({ accessState, viewerRole }: OrganizationViewer): boo
 
 function canOpenAfterOnboarding(viewer: OrganizationViewer): boolean {
   return !viewer.onboardingRequired && canOpenWithAccess(viewer);
+}
+
+export function mayUseSending({ accessState, onboardingRequired }: OrganizationPlanFacts): boolean {
+  return accessState === "normal" && !onboardingRequired;
+}
+
+export function offersSending(
+  organization: OrganizationPlanFacts,
+  sending: SendingDto | undefined,
+): boolean {
+  if (mayUseSending(organization)) {
+    return sending !== undefined && sending.status !== "off";
+  }
+
+  return sending?.status === "on" && sending.accounts.some(({ id }) => id !== null);
 }
 
 function canOpenBilling(viewer: OrganizationViewer): boolean {
@@ -67,11 +83,6 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationHome,
         id: "leads",
         label: "Leads",
-      },
-      {
-        href: routes.organizationConnect,
-        id: "connect",
-        label: "Connect",
       },
     ],
   },
@@ -112,6 +123,17 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationMembers,
         id: "members",
         label: "Members",
+      },
+      {
+        href: routes.organizationMcp,
+        id: "mcp",
+        label: "MCP",
+      },
+      {
+        canOpen: ({ isSendingOffered = false }) => isSendingOffered,
+        href: routes.organizationSending,
+        id: "sending",
+        label: "Sending accounts",
       },
       {
         canOpen: canOpenBilling,

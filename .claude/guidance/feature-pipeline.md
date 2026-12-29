@@ -1,6 +1,6 @@
 # Feature pipeline
 
-The shared contract of `start-feature`, `plan-feature`, `ship-feature`, `release-feature`, `start-followups`, `quick-fix` and the two subagents, `implementer` and `reviewer`. `$S` is `./scripts`.
+The shared contract of `start-feature`, `plan-feature`, `ship-feature`, `update-docs`, `release-feature`, `start-followups`, `quick-fix` and the two subagents, `implementer` and `reviewer`. `$S` is `./scripts`.
 
 ## Stance
 
@@ -13,7 +13,7 @@ The shared contract of `start-feature`, `plan-feature`, `ship-feature`, `release
 - `{name}`: a slug from `$S/free-slug.sh`. Worktree `.worktrees/{name}`, branch `worktree-{name}`, created by `$S/worktree.sh create {name}`.
 - Spec: `docs/{name}.md` (gitignored, one per checkout), plus `docs/{name}/NN-<slug>.md` per part when split.
 - Ledger: `.factory/{name}/run.json`, read and written only through `$S/state.sh` (`summary` shows where a run stands). Everything else a run writes goes under `.factory/{name}/`: `diffs/`, `logs/`, `shots/`, `review-NN.md`, `pr-body.md`.
-- Phase ids, in order: `setup`, `plan`, `part-NN` per part, `strip`, `sync`, `pr`, `release`, `ready`, `ci`, `infra`, `merge`, `deploy`, `smoke`, `infra-post`, `cleanup`. Each step records `state.sh {name} phase <id> <ok|fail|skip> "<verdict line>"`; a resumed run starts at the first phase not `ok` or `skip`.
+- Phase ids, in order: `setup`, `plan`, `part-NN` per part, `strip`, `sync`, `pr`, `docs`, `release`, `ready`, `ci`, `infra`, `merge`, `deploy`, `smoke`, `infra-post`, `cleanup`. Each step records `state.sh {name} phase <id> <ok|fail|skip> "<verdict line>"`; a resumed run starts at the first phase not `ok` or `skip`.
 
 ## Subagent contract
 

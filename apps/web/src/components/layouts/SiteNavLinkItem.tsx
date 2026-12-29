@@ -1,3 +1,4 @@
+import { Link } from "@huglead/ui";
 import type { MouseEventHandler } from "react";
 import { HoverPrefetchLink } from "../HoverPrefetchLink";
 import type { SiteNavLink } from "./site-nav.constant";
@@ -15,16 +16,24 @@ export function SiteNavLinkItem({
   link,
   onClick,
 }: Readonly<SiteNavLinkItemProps>) {
+  const { href, label, rel, target } = link;
+
   return (
     <li>
-      <HoverPrefetchLink
-        aria-current={link.href === currentPath ? "page" : undefined}
-        className={className}
-        href={link.href}
-        onClick={onClick}
-      >
-        {link.label}
-      </HoverPrefetchLink>
+      {target === "_blank" ? (
+        <Link className={className} href={href} onClick={onClick} rel={rel} target={target}>
+          {label}
+        </Link>
+      ) : (
+        <HoverPrefetchLink
+          aria-current={href === currentPath ? "page" : undefined}
+          className={className}
+          href={href}
+          onClick={onClick}
+        >
+          {label}
+        </HoverPrefetchLink>
+      )}
     </li>
   );
 }

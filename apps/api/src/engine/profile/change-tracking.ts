@@ -9,7 +9,6 @@ import { productLimits } from "@huglead/shared/constants";
 import { campaignIdsOf, findCampaignProduct, updateCampaignProduct } from "../campaign-product.js";
 import { competitorDomain, isSameSearch, queryFingerprint } from "../fingerprint.js";
 import { settleEvents } from "../owed-events.js";
-import { reportFailure } from "../report-failure.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
 import {
@@ -118,21 +117,6 @@ async function dropSearches(
   );
 }
 
-async function settleStoppedEvents(
-  product: CampaignProduct,
-  stopped: Iterable<ProductQueryWithQuery>,
-): Promise<void> {
-  const events = Array.from(stopped).flatMap(({ query }) => coveredEvents(query));
-
-  if (events.length > 0) {
-    await reportFailure(
-      "engine_owed_events",
-      async () => settleEvents(product.campaignId, events),
-      { ...campaignIdsOf(product) },
-    );
-  }
-}
-
 async function removePhrases(
   product: CampaignProduct,
   items: readonly string[],
@@ -155,7 +139,10 @@ async function removePhrases(
   }
 
   await dropSearches(product, removed);
-  await settleStoppedEvents(product, removed);
+  await settleEvents(
+    campaignIdsOf(product),
+    Array.from(removed).flatMap(({ query }) => coveredEvents(query)),
+  );
   return skipped;
 }
 

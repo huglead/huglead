@@ -1,0 +1,77 @@
+---
+title: "Connect your assistant"
+description: "Use Huglead in Claude, ChatGPT, Gemini, Claude Code or another AI assistant."
+---
+
+A connected assistant can set up Huglead, show you your leads and record what happened with them. See [what to ask it](/assistant).
+
+## Claude, ChatGPT, Gemini, Antigravity and Grok
+
+Open the steps for your app:
+
+- [Claude](https://huglead.com/connect#claude)
+- [ChatGPT](https://huglead.com/connect#chatgpt)
+- [Gemini app](https://huglead.com/connect#gemini)
+- [Antigravity](https://huglead.com/connect#antigravity)
+- [Grok](https://huglead.com/connect#grok)
+- [Any other assistant](https://huglead.com/connect#other) that accepts a remote MCP server
+
+Some of them connect only on certain plans or in certain countries.
+
+All of them use this address:
+
+```text
+https://mcp.huglead.com/mcp
+```
+
+## Claude Code
+
+1. Add Huglead:
+
+   ```sh wrap
+   claude mcp add --transport http --scope user huglead https://mcp.huglead.com/mcp
+   ```
+
+2. Sign in:
+
+   ```sh wrap
+   claude mcp login huglead
+   ```
+
+## Codex
+
+1. Add Huglead:
+
+   ```sh wrap
+   codex mcp add huglead --url https://mcp.huglead.com/mcp
+   ```
+
+2. Sign in:
+
+   ```sh wrap
+   codex mcp login huglead
+   ```
+
+## Cursor
+
+1. Add this to `~/.cursor/mcp.json`, and keep what is already there:
+
+   ```json wrap
+   { "mcpServers": { "huglead": { "url": "https://mcp.huglead.com/mcp" } } }
+   ```
+
+2. Sign in to Huglead in Cursor's MCP settings.
+
+## Sign in
+
+A browser window opens. Sign in there with the Huglead account you already use, or create one. There is no API key.
+
+If your assistant doesn't show Huglead afterwards, open a new chat or restart it.
+
+## What your assistant can see and change
+
+It can read your leads, change your settings in Huglead, and see your name and email. It never has more rights in an organization than you do.
+
+## Disconnect an assistant
+
+On the **MCP** page in Huglead, select **Disconnect** next to the assistant. To disconnect all of them at once, change your password in your Huglead **Account settings**. If you have only signed in with Google, set a password there first and then change it, because setting it doesn't disconnect them.

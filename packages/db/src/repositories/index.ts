@@ -4,7 +4,9 @@ import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
+import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
+import { LeadMessageRepository } from "./lead-message.repository.js";
 import { LeadReportRepository } from "./lead-report.repository.js";
 import { LeadRepository } from "./lead.repository.js";
 import { MessageTemplateRepository } from "./message-template.repository.js";
@@ -21,6 +23,7 @@ import { ProductRepository } from "./product.repository.js";
 import { ProviderHealthRepository } from "./provider-health.repository.js";
 import { ProviderUsageRepository } from "./provider-usage.repository.js";
 import { RemovedPersonRepository } from "./removed-person.repository.js";
+import { SendingAccountRepository } from "./sending-account.repository.js";
 import { SignalGradeRepository } from "./signal-grade.repository.js";
 import { SignalQueryRepository } from "./signal-query.repository.js";
 import { SignalRepository } from "./signal.repository.js";
@@ -35,7 +38,9 @@ export function createRepositories(client: Prisma.TransactionClient) {
     company: new CompanyRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
+    leadConnection: new LeadConnectionRepository(client),
     leadEvent: new LeadEventRepository(client),
+    leadMessage: new LeadMessageRepository(client),
     leadReport: new LeadReportRepository(client),
     messageTemplate: new MessageTemplateRepository(client),
     oauthClient: new OauthClientRepository(client),
@@ -47,6 +52,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     providerHealth: new ProviderHealthRepository(client),
     providerUsage: new ProviderUsageRepository(client),
     removedPerson: new RemovedPersonRepository(client),
+    sendingAccount: new SendingAccountRepository(client),
     signal: new SignalRepository(client),
     signalGrade: new SignalGradeRepository(client),
     signalQuery: new SignalQueryRepository(client),
@@ -81,7 +87,27 @@ export {
   type CompanyKeys,
 } from "./company.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
+export {
+  LeadConnectionRepository,
+  type ConnectionRead,
+  type LeadConnection,
+} from "./lead-connection.repository.js";
 export { LeadEventRepository } from "./lead-event.repository.js";
+export {
+  LeadMessageRepository,
+  type AccountIdentity,
+  type AnswerableMessage,
+  type FoundPress,
+  type LeadMessage,
+  type LostPress,
+  type NewAnswer,
+  type NewPress,
+  type OutgoingMessage,
+  type PressedMessage,
+  type PressesBefore,
+  type ProviderIds,
+  type SentFacts,
+} from "./lead-message.repository.js";
 export {
   LeadReportRepository,
   type LeadOutcomeCounts,
@@ -108,7 +134,7 @@ export {
   type MessageTemplateCreate,
 } from "./message-template.repository.js";
 export { OauthClientRepository } from "./oauth-client.repository.js";
-export { OauthConsentRepository } from "./oauth-consent.repository.js";
+export { OauthConsentRepository, type AppConnection } from "./oauth-consent.repository.js";
 export type { CampaignIds } from "./of-campaign.js";
 export {
   OrganizationInviteRepository,
@@ -169,6 +195,15 @@ export {
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";
 export { RemovedPersonRepository } from "./removed-person.repository.js";
+export {
+  SendingAccountRepository,
+  type AccountAtUnipile,
+  type RemovedAccountFilter,
+  type SendingAccount,
+  type SendingAccountFacts,
+  type SendingAccountScope,
+  type SendingAttempt,
+} from "./sending-account.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,

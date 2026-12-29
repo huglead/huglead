@@ -1,34 +1,30 @@
 import { limits } from "@huglead/shared/constants";
 import type { LeadUsageDto } from "@huglead/shared/dtos";
-import { isSelfHosted } from "./self-hosted";
 
 interface LeadLimitCopy {
   note: string;
   stopped: string;
 }
 
-const BETA_LEADS = String(limits.MAX_BETA_LEADS_PER_ACCOUNT);
+export const PEOPLE_CHECKED_HINT = "Only the ones who fit become leads.";
 
-export const LEAD_LIMIT_REACHED = isSelfHosted
-  ? `This account has reached ${BETA_LEADS} leads, so Huglead can't look for more right now.`
-  : `You've used the beta's ${BETA_LEADS} leads, so Huglead can't look for more right now.`;
+function limitReached(limit: number): string {
+  return `reached its limit of ${String(limit)} people checked`;
+}
+
+export const LEAD_LIMIT_REACHED = `This account has ${limitReached(limits.MAX_BETA_LEADS_PER_ACCOUNT)}, so Huglead can't look for more right now.`;
 
 export function leadLimitCopy(limit: number): LeadLimitCopy {
-  return isSelfHosted
-    ? {
-        note: `This account has reached ${String(limit)} leads, so Huglead has stopped looking for new ones.`,
-        stopped: `The search has stopped, because this account has reached ${String(limit)} leads.`,
-      }
-    : {
-        note: `The beta's ${String(limit)} leads are used up, so Huglead has stopped looking for new ones.`,
-        stopped: `The search has stopped, because the beta's ${String(limit)} leads are used up.`,
-      };
+  return {
+    note: `This account has ${limitReached(limit)}, so Huglead has stopped looking for new ones.`,
+    stopped: `The search has stopped, because this account has ${limitReached(limit)}.`,
+  };
 }
 
 export function leadCountLabel(found: number, limit: number): string {
   return found > limit
-    ? `${found.toLocaleString("en-US")} leads, limit ${String(limit)}`
-    : `${String(found)} of ${String(limit)} leads`;
+    ? `${found.toLocaleString("en-US")} people checked`
+    : `${String(found)} of ${String(limit)} people checked`;
 }
 
 export function reachedLeadLimit(usage: LeadUsageDto | undefined): number | null {

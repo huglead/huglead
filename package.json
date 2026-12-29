@@ -1,6 +1,6 @@
 {
   "name": "huglead",
-  "version": "0.1.17",
+  "version": "0.1.19",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -61,7 +61,7 @@
     "check:duplication": "jscpd --config .jscpd.json --workers 1 .",
     "check:pre-commit": "bun run --cwd packages/db db:generate && bun run type-check && bun run lint && TEST_MAX_WORKERS=${TEST_MAX_WORKERS:-4} bun scripts/pre-commit-test.ts",
     "clean:cache": "find . -type d \\( -name node_modules -o -name .git \\) -prune -o -type d \\( -name .next -o -name .turbo \\) -prune -exec rm -rf {} +",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev --filter='!@huglead/docs'",
     "doctor": "react-doctor",
     "format": "bun fmt --no-script && bun run --cwd packages/iac format",
     "format:check": "bun fmt --check --no-script && bun run --cwd packages/iac format:check",

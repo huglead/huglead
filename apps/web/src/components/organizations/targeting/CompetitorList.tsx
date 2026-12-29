@@ -11,6 +11,7 @@ import {
   isUnwatched,
   type Competitor,
 } from "../../../lib/competitors";
+import { isNotFoundOnX } from "../../../lib/x-accounts-not-found";
 import { signalSourceIcons } from "../../leads/signal-source-icons";
 import { CompanyLogo } from "./CompanyLogo";
 
@@ -21,6 +22,17 @@ interface CompetitorListProps {
   onLastRemoved: () => void;
   onRemove: (index: number) => void;
   product: ProductDto | null;
+  xHandlesNotFound: readonly string[];
+}
+
+const NOT_FOUND = "We couldn't find its X account.";
+
+function missingText(isNotFound: boolean, isMissing: boolean): string | null {
+  if (isNotFound) {
+    return `${NOT_FOUND} Correct it`;
+  }
+
+  return isMissing ? "Add its LinkedIn or X so we can watch it" : null;
 }
 
 export function CompetitorList({
@@ -30,6 +42,7 @@ export function CompetitorList({
   onLastRemoved,
   onRemove,
   product,
+  xHandlesNotFound,
 }: Readonly<CompetitorListProps>) {
   const listId = useId();
   const keys = competitorKeys(competitors);
@@ -42,7 +55,9 @@ export function CompetitorList({
   return (
     <ul className="flex flex-col divide-y divide-border" ref={listRef}>
       {competitors.map((competitor, index) => {
-        const { logoUrl, name } = competitor;
+        const { logoUrl, name, xHandle } = competitor;
+        const isNotFound = isNotFoundOnX(xHandle, xHandlesNotFound);
+        const missing = missingText(isNotFound, isUnwatched(competitor, product));
         const links = competitorLinks(competitor);
         const nameId = `${listId}-${String(index)}`;
 
@@ -100,7 +115,10 @@ export function CompetitorList({
                   })}
                 </ul>
               )}
-              {isReadOnly || !isUnwatched(competitor, product) ? null : (
+              {isReadOnly && isNotFound ? (
+                <Text className="text-dense/4.5 text-fg-soft">{NOT_FOUND}</Text>
+              ) : null}
+              {isReadOnly || missing === null ? null : (
                 <Button
                   aria-describedby={nameId}
                   className="self-start text-left"
@@ -108,7 +126,7 @@ export function CompetitorList({
                   size="sm"
                   variant="link"
                 >
-                  Add its LinkedIn or X so we can watch it
+                  {missing}
                 </Button>
               )}
             </div>

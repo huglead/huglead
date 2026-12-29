@@ -22,6 +22,7 @@ export { GrokMark } from "./components/GrokMark.js";
 export { LinkedInLogo } from "./components/LinkedInLogo.js";
 export { Logo } from "./components/Logo.js";
 export type { LogoProps } from "./components/Logo.js";
+export { McpLogo } from "./components/McpLogo.js";
 export { Peaks } from "./components/Peaks.js";
 export type { PeaksProps, PeaksVariant } from "./components/Peaks.js";
 export { RedditLogo } from "./components/RedditLogo.js";

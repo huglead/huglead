@@ -7,6 +7,7 @@ import { CookieSettingsLink } from "../consent/CookieSettingsLink";
 import { CopyrightYear } from "../CopyrightYear";
 import { HoverPrefetchLink } from "../HoverPrefetchLink";
 import { SITE_LEGAL_LINKS, SITE_PRIMARY_LINKS, SPOKEN_BRAND } from "../layouts/site-nav.constant";
+import { SiteNavLinkItem } from "../layouts/SiteNavLinkItem";
 import { LandingReveal } from "./LandingReveal";
 
 interface FooterColumnProps {
@@ -87,12 +88,13 @@ export function LandingFooter() {
               )}
             >
               <FooterColumn id="footer-product" title="Product">
-                {SITE_PRIMARY_LINKS.map(({ href, label }) => (
-                  <li key={href}>
-                    <HoverPrefetchLink className={linkClassName} href={href}>
-                      {label}
-                    </HoverPrefetchLink>
-                  </li>
+                {SITE_PRIMARY_LINKS.map((link) => (
+                  <SiteNavLinkItem
+                    className={linkClassName}
+                    currentPath={undefined}
+                    key={link.href}
+                    link={link}
+                  />
                 ))}
                 <li>
                   <Link

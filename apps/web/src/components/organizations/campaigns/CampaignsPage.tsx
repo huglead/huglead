@@ -16,8 +16,11 @@ import { NewCampaignDialog } from "./NewCampaignDialog";
 
 const CAMPAIGNS_INFO = (
   <InfoHint about="Campaigns">
-    Each campaign looks for one kind of customer. The company profile, social accounts and
-    competitors are the same for all.
+    <p>
+      Each campaign looks for one kind of customer. The company profile, social accounts and
+      competitors are the same for all.
+    </p>
+    <p>Huglead checks more people than you see here: only the ones who fit become leads.</p>
   </InfoHint>
 );
 

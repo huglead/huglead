@@ -12,6 +12,9 @@ import {
   restartClocks,
 } from "./engine/replace-searches.js";
 import { resumeStoppedSearches } from "./engine/resume-searches.js";
+import { endOldAttempts } from "./engine/sending/attempts.js";
+import { askForMissedEvents } from "./engine/sending/missed-events.js";
+import { finishRemovedAccounts } from "./engine/sending/removed-accounts.js";
 import { releaseOverdueGrades } from "./engine/signals.js";
 import { sendStuckLeads } from "./engine/stuck-leads.js";
 import { sendLeadsWithUncheckedLinks } from "./engine/unchecked-links.js";
@@ -74,11 +77,23 @@ const cronJobs: Record<string, CronJob[]> = {
       name: "engine-stale-lead-keys",
       run: () => refreshStaleLeadKeys(),
     },
+    {
+      name: "sending-old-attempts",
+      run: () => endOldAttempts(),
+    },
+    {
+      name: "sending-missed-events",
+      run: () => askForMissedEvents(),
+    },
   ],
   [cronExpressions.everyMorning]: [
     {
       name: "organization-finish-deletions",
       run: () => deletedOrganizationService.finishAll(),
+    },
+    {
+      name: "sending-removed-accounts",
+      run: () => finishRemovedAccounts(),
     },
     {
       name: "engine-cleanup",

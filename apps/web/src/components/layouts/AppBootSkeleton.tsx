@@ -9,11 +9,11 @@ import { CAPPED_PAGE_CLASS } from "../shell/app-page.constant";
 
 const BAR = cn("skeleton rounded-chip");
 const NAV_GROUPS = [
-  { label: cn("w-10"), rows: [cn("w-18"), cn("w-10"), cn("w-15")] },
+  { label: cn("w-10"), rows: [cn("w-18"), cn("w-10")] },
   { label: cn("w-19"), rows: [cn("w-28"), cn("w-27"), cn("w-21")] },
   {
     label: cn("w-20"),
-    rows: [cn("w-13"), cn("w-16"), ...(launchStage === "paid" ? [cn("w-9")] : [])],
+    rows: [cn("w-13"), cn("w-16"), cn("w-8"), ...(launchStage === "paid" ? [cn("w-9")] : [])],
   },
 ];
 const CAMPAIGN_ROWS = [cn("w-11"), cn("w-17"), cn("w-16"), cn("w-12"), cn("w-18")];
@@ -85,7 +85,7 @@ export function AppBootSkeleton() {
         {launchStage === "beta" ? (
           <div className="mt-1 flex h-9 shrink-0 items-center gap-1.75 px-2.5">
             <span className={cn(BAR, "h-5.5 w-11")} />
-            <span className={cn(BAR, "h-3.5 w-26")} />
+            <span className={cn(BAR, "h-3 w-35")} />
           </div>
         ) : null}
 

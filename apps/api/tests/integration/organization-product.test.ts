@@ -1,7 +1,9 @@
+import type { CampaignProduct } from "@huglead/db";
 import { errors, httpStatus, productLimits, time } from "@huglead/shared/constants";
 import {
   KeywordsWithoutRoomResponseSchema,
   ProductResponseSchema,
+  XAccountsNotFoundResponseSchema,
   type ErrorResponse,
   type ProductDto,
 } from "@huglead/shared/dtos";
@@ -67,6 +69,8 @@ const { prisma, repositories } = await import("@huglead/db");
 const { setProductTool } = await import("../../src/engine/tools/set-product.tool.js");
 const { profileConstants } = await import("../../src/engine/profile/constants.js");
 const { competitorSearches } = await import("../../src/engine/profile/searches.js");
+const { ownSearches } = await import("../../src/engine/profile/own-searches.js");
+const { notFoundCursor } = await import("../../src/engine/profile/x-accounts-not-found.js");
 const { subscribeProduct } = await import("../../src/engine/subscriptions.js");
 
 const web = sessionClient(app, mockGetSession);
@@ -522,6 +526,107 @@ describe("GET /api/organizations/{organizationId}/product/keywords-without-room 
 
     await expectError(
       await readWithoutRoom(organization.owner),
+      httpStatus.PAYMENT_REQUIRED,
+      errors.ORGANIZATION_ACCESS_RESTRICTED,
+    );
+  });
+});
+
+describe("GET /api/organizations/{organizationId}/product/x-accounts-not-found (integration)", () => {
+  const NONE = { own: [], competitors: [] };
+  const accounts = {
+    companyLinkedinUrl: null,
+    companyXHandle: "Acme_HQ",
+    personalLinkedinUrl: null,
+    personalXHandle: "robin_example",
+    confirmed: ["companyXHandle", "personalXHandle"],
+  };
+
+  function competitor(name: string, xHandle: string | null) {
+    const domain = `${name.toLowerCase()}.example`;
+    return { name, domain, linkedinUrl: null, logoUrl: null, xHandle };
+  }
+
+  async function readNotFound(user: SessionTestUser): Promise<Response> {
+    return web(user, "GET", `${productPath(organization.organizationId)}/x-accounts-not-found`);
+  }
+
+  async function listed(user: SessionTestUser = organization.member) {
+    return XAccountsNotFoundResponseSchema.parse(await (await readNotFound(user)).json()).data;
+  }
+
+  async function watchAll(product: CampaignProduct): Promise<void> {
+    for (const search of [
+      ...ownSearches(product),
+      ...product.competitors.flatMap(competitorSearches),
+    ]) {
+      await subscribeProduct({ ...search, product }, new Date(), memorySource().sources);
+    }
+  }
+
+  async function markNotFound(...xHandles: string[]): Promise<void> {
+    const queries = await prisma.signalQuery.findMany();
+    const ids = queries
+      .filter(({ fingerprint }) => xHandles.some((xHandle) => fingerprint.includes(`@${xHandle}`)))
+      .map(({ id }) => id);
+
+    await prisma.signalQuery.updateMany({
+      where: { id: { in: ids } },
+      data: { cursor: notFoundCursor() },
+    });
+  }
+
+  it("tells a member which saved accounts X doesn't know, until they are corrected or removed", async () => {
+    const id = await seedProduct({
+      ownAccounts: accounts,
+      competitors: [competitor("Orbit", "Orbit_HQ"), competitor("Kept", "kept")],
+    });
+    await watchAll(await storedProduct(id));
+    await expect(listed()).resolves.toEqual(NONE);
+
+    await markNotFound("acme_hq", "orbit_hq");
+    await expect(listed()).resolves.toEqual({ own: ["acme_hq"], competitors: ["orbit_hq"] });
+
+    expect((await update({ ownAccounts: { companyXHandle: "acme" } })).status).toBe(httpStatus.OK);
+    await expect(listed()).resolves.toEqual({ own: [], competitors: ["orbit_hq"] });
+
+    expect((await update({ competitors: [competitor("Kept", "kept")] })).status).toBe(
+      httpStatus.OK,
+    );
+    await expect(listed()).resolves.toEqual(NONE);
+  });
+
+  it("lists what a later campaign's search found out, and no account that nobody searches", async () => {
+    const id = await seedProduct({ ownAccounts: accounts });
+    await watchAll(await addCampaign(await storedProduct(id)));
+    await markNotFound("robin_example");
+    await expect(listed()).resolves.toEqual({ own: ["robin_example"], competitors: [] });
+
+    await prisma.productQuery.updateMany({
+      where: { productId: id },
+      data: { droppedAt: new Date() },
+    });
+
+    await expect(listed()).resolves.toEqual(NONE);
+  });
+
+  it("lists nothing without a ready product", async () => {
+    await expect(listed()).resolves.toEqual(NONE);
+
+    const id = await seedProduct({ ownAccounts: accounts });
+    await watchAll(await storedProduct(id));
+    await markNotFound("acme_hq");
+    await changeProduct(id, { status: "building" });
+
+    await expect(listed()).resolves.toEqual(NONE);
+  });
+
+  it("answers no stranger, and nobody once the plan has ended", async () => {
+    await expectError(await readNotFound(stranger.owner), httpStatus.NOT_FOUND, errors.NOT_FOUND);
+    await endPlan(organization);
+
+    await expectError(
+      await readNotFound(organization.owner),
       httpStatus.PAYMENT_REQUIRED,
       errors.ORGANIZATION_ACCESS_RESTRICTED,
     );
@@ -1118,6 +1223,31 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
     await expectRefusedUpdate({ voice: "Warm" }, httpStatus.CONFLICT, errors.PRODUCT_BUILDING);
   });
 
+  it("changes the website of a stalled build and none of its texts, and builds only for a plan", async () => {
+    const stalledAt = new Date(Date.now() - profileConstants.buildStalledAfterMs);
+    const id = await seedProduct({ status: "building", updatedAt: stalledAt });
+    const before = await stored(id);
+    const changed = { ...before, version: expect.any(Number) };
+    const [first, second] = ["https://first.example", "https://second.example"];
+
+    expect((await update({ website: first })).status).toBe(httpStatus.OK);
+    await expect(stored(id)).resolves.toEqual({
+      ...changed,
+      updatedAt: expect.any(Date),
+      url: first,
+    });
+    expect(sentJobs.splice(0)).toEqual([
+      { type: "profile.build", productId: id, startedAt: expect.any(String) },
+    ]);
+    await expectRefusedUpdate({ website: second }, httpStatus.CONFLICT, errors.PRODUCT_BUILDING);
+
+    await changeProduct(id, { updatedAt: stalledAt });
+    await endPlan(organization);
+    expect((await update({ website: second })).status).toBe(httpStatus.OK);
+    await expect(stored(id)).resolves.toEqual({ ...changed, url: second });
+    expect(sentJobs).toEqual([]);
+  });
+
   it("clears only the offer when a stalled build of a company with two campaigns starts again", async () => {
     const id = await seedProduct({
       icp: "Typed customer",
@@ -1175,7 +1305,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
       return saveProgress(...input);
     });
 
-    await expectError(await update(RENAME), httpStatus.NOT_FOUND, errors.NOT_FOUND);
+    await expectError(await update({ name: "Renamed" }), httpStatus.NOT_FOUND, errors.NOT_FOUND);
   });
 
   it("refuses a change when the build starts just before it", async () => {

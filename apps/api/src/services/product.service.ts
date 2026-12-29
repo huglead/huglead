@@ -3,7 +3,6 @@ import {
   isOnboarding,
   isSetUp,
   type Product,
-  type ProductUpdate,
   repositories,
 } from "@huglead/db";
 import { errors, httpStatus, type OnboardingStep } from "@huglead/shared/constants";
@@ -18,7 +17,7 @@ import {
   updateCampaignProduct,
 } from "../engine/campaign-product.js";
 import { enqueue } from "../engine/enqueue.js";
-import { needsDescription } from "../engine/profile/build-stalled.js";
+import { isBuildStalled, needsDescription } from "../engine/profile/build-stalled.js";
 import { savedAccounts } from "../engine/profile/own-accounts.js";
 import { startBuild } from "../engine/profile/start-build.js";
 import {
@@ -48,9 +47,17 @@ interface UpdateOptions {
   isAsSeen?: (product: CampaignProduct) => boolean;
 }
 
+type WebsiteAndName = Partial<Pick<Product, "name" | "url">>;
+
+interface OwedBuild {
+  start: CampaignProductUpdate;
+  undo: CampaignProductUpdate;
+}
+
 interface UpdateMode {
+  build: OwedBuild | null;
   isSettingUp: boolean;
-  startsBuild: boolean;
+  site: WebsiteAndName;
 }
 
 export interface ProductServiceDeps {
@@ -113,17 +120,35 @@ function manualChanges(
   };
 }
 
-async function owesBuild(product: Product, { description }: UpdateProductBody): Promise<boolean> {
-  return (
-    typeof description === "string" &&
-    needsDescription(product) &&
-    (await repositories.engineAccess.ofProduct(product.id))?.isPaying === true
-  );
+async function buildFromDescription(product: CampaignProduct): Promise<OwedBuild> {
+  const { description, icp, offer, status } = product;
+  const isRewritten = status === "building" && !isOnboarding(product);
+
+  return {
+    start: { status: "building", ...(isRewritten ? await unwrittenCustomer(product) : {}) },
+    undo: { description, icp, offer, status: "needs_description" },
+  };
 }
 
-async function buildChanges(product: CampaignProduct): Promise<CampaignProductUpdate> {
-  const isRewritten = product.status === "building" && !isOnboarding(product);
-  return { status: "building", ...(isRewritten ? await unwrittenCustomer(product) : {}) };
+async function owedBuild(
+  product: CampaignProduct,
+  { description }: UpdateProductBody,
+  { url = product.url }: WebsiteAndName,
+): Promise<OwedBuild | null> {
+  const isDescribed = typeof description === "string" && needsDescription(product);
+  const isMoved = url !== product.url && isBuildStalled(product);
+
+  if (!isDescribed && !isMoved) {
+    return null;
+  }
+
+  if ((await repositories.engineAccess.ofProduct(product.id))?.isPaying !== true) {
+    return null;
+  }
+
+  return isDescribed
+    ? buildFromDescription(product)
+    : { start: { status: "building" }, undo: { status: "building" } };
 }
 
 export class ProductService {
@@ -215,15 +240,17 @@ export class ProductService {
 
       const changes = typeof wanted === "function" ? wanted(product) : wanted;
       const isSettingUp = await isBeingSetUp(product);
-      const startsBuild = await owesBuild(product, changes);
-      const updated = await this.updateIfUnchanged(product, changes, { isSettingUp, startsBuild });
+      assertNotBuilding(product, isSettingUp);
+
+      const site = await this.websiteAndName(product, changes);
+      const build = await owedBuild(product, changes, site);
+      const updated = await this.updateIfUnchanged(product, changes, { build, isSettingUp, site });
 
       if (updated !== null) {
         await sendCampaignChange(product, updated, changes);
 
-        if (startsBuild) {
-          const { description, icp, offer } = product;
-          await startBuild(updated, { description, icp, offer });
+        if (build !== null) {
+          await startBuild(updated, build.undo);
         }
 
         if (changes.ownAccounts !== undefined && !isOnboarding(updated)) {
@@ -246,15 +273,13 @@ export class ProductService {
   private async updateIfUnchanged(
     product: CampaignProduct,
     changes: UpdateProductBody,
-    { isSettingUp, startsBuild }: UpdateMode,
+    { build, isSettingUp, site }: UpdateMode,
   ): Promise<CampaignProduct | null> {
-    assertNotBuilding(product, isSettingUp);
-
     const { offer, voice } = changes;
     const update: CampaignProductUpdate = {
-      ...(await this.websiteAndName(product, changes)),
+      ...site,
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
-      ...(startsBuild ? await buildChanges(product) : {}),
+      ...build?.start,
       ...(offer === undefined ? {} : { offer }),
       ...toCampaignSettings(product, changes),
       ...(voice === undefined ? {} : { voice }),
@@ -269,13 +294,13 @@ export class ProductService {
           : savedAccounts(product.ownAccounts, changes.ownAccounts),
     };
 
-    return saveCampaignChange(product, { changes, startsBuild, update });
+    return saveCampaignChange(product, { changes, startsBuild: build !== null, update });
   }
 
   private async websiteAndName(
     product: Product,
     { description = product.description, name, website }: UpdateProductBody,
-  ): Promise<Pick<ProductUpdate, "name" | "url">> {
+  ): Promise<WebsiteAndName> {
     if (website === undefined) {
       return { name };
     }

@@ -170,8 +170,8 @@ async function startJob(
     return null;
   }
 
-  const keepWholePrice = async () =>
-    repositories.providerUsage.settleCost(reservation, { costMicros: maxCostMicros, units: 0 });
+  const settle = async (costMicros: number) =>
+    repositories.providerUsage.settleCost(reservation, { costMicros, units: 0 });
 
   try {
     const answer = await treg.request({
@@ -194,11 +194,15 @@ async function startJob(
       return null;
     }
 
-    await keepWholePrice();
+    await settle(maxCostMicros);
     return { id: answer.jobID, reservation, startedAt: new Date() };
   } catch (err) {
-    if (!(err instanceof VendorError && REFUSED_UNSENT.has(err.status))) {
-      await keepWholePrice();
+    if (err instanceof VendorError && (err.status ?? 0) >= httpStatus.INTERNAL_SERVER_ERROR) {
+      if (err.isFree) {
+        await settle(0);
+      }
+    } else if (!(err instanceof VendorError && REFUSED_UNSENT.has(err.status))) {
+      await settle(maxCostMicros);
     }
 
     throw err;

@@ -5,7 +5,7 @@ import { hostWithoutWww, isOnDomain } from "./host-name.util.js";
 import { parseUrl } from "./parse-url.util.js";
 import { isPrivateIpv4 } from "./private-ipv4.util.js";
 
-const LINKEDIN_HOST = "linkedin.com";
+export const LINKEDIN_HOST = "linkedin.com";
 const LINKEDIN_PATH = /^\/(company|in)\/([^/]+)/i;
 const LINKEDIN_MEMBER_ID = /^AC[ow]AA/;
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);

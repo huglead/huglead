@@ -11,7 +11,7 @@ Nothing here is part of the app, of `build` or of CI rendering. CI only type-che
 Run them in the dev container, from the repo root:
 
 ```sh
-./dx.sh bun run --cwd packages/demo-video studio             # preview at WEB_PORT + 5000
+./dx.sh bun run --cwd packages/demo-video studio             # preview at WEB_PORT - 1000
 ./dx.sh bun run --cwd packages/demo-video stills <id>        # contact sheet, phone sheet, loop check
 ./dx.sh bun run --cwd packages/demo-video stills <id> --at 1.5,3   # and full-size frames at those seconds
 ./dx.sh bun run --cwd packages/demo-video render <id>        # mp4, webm when it is smaller, posters

@@ -1,17 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { searchStartProblem } from "../../src/lib/search-start";
-
-const { clientEnv } = vi.hoisted(() => ({
-  clientEnv: { NEXT_PUBLIC_APP_URL: "https://huglead.com" },
-}));
-
-vi.mock("../../src/env/client", () => ({ clientEnv }));
 
 describe("searchStartProblem", () => {
   it.each([
     [
       "lead_limit_reached",
-      "You've used the beta's 500 leads, so Huglead can't look for more right now.",
+      "This account has reached its limit of 500 people checked, so Huglead can't look for more right now.",
     ],
     [
       "limit_reached",
@@ -25,15 +19,5 @@ describe("searchStartProblem", () => {
 
   it("has nothing to say about a search that started", () => {
     expect(searchStartProblem({ status: "started" })).toBeNull();
-  });
-
-  it("doesn't speak of the beta on a self-hosted installation", async () => {
-    vi.resetModules();
-    clientEnv.NEXT_PUBLIC_APP_URL = "https://leads.acme.example";
-    const selfHosted = await import("../../src/lib/search-start");
-
-    expect(selfHosted.searchStartProblem({ reason: "lead_limit_reached", status: "refused" })).toBe(
-      "This account has reached 500 leads, so Huglead can't look for more right now.",
-    );
   });
 });

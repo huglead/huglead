@@ -1,4 +1,5 @@
 import {
+  DOCS_URL,
   emails,
   GITHUB_REPOSITORY_URL,
   launchStage,
@@ -10,10 +11,10 @@ import type { JSHandle, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { webOrigin } from "./ports";
 import {
-  expectInAppConnectPage,
+  expectMcpPage,
   expectPublicConnectPage,
   openConnectFromSiteHeader,
-  sidebarConnectLink,
+  sidebarMcpLink,
 } from "./support/connect-page";
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
@@ -44,6 +45,15 @@ function filmsRequested(page: Page): Set<string> {
   });
 
   return films;
+}
+
+async function expectDocsLink(scope: Locator): Promise<void> {
+  const docs = scope.getByRole("link", { name: "Docs", exact: true });
+
+  await expect(docs).toBeVisible();
+  await expect(docs).toHaveAttribute("href", DOCS_URL);
+  await expect(docs).toHaveAttribute("target", "_blank");
+  await expect(docs).toHaveAttribute("rel", "noopener");
 }
 
 async function expectFilmPaused(page: Page, paused: boolean): Promise<void> {
@@ -98,7 +108,7 @@ test.describe("landing page", () => {
       ["Start with your website, see who to write to", "Find my leads"],
       IS_BETA
         ? [
-            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads on us`,
+            `Free while we're in beta, ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked for you`,
             "Find my leads",
           ]
         : [PRICE_REGION, "Get started"],
@@ -221,7 +231,7 @@ test.describe("landing page", () => {
       await expect(
         faq.getByRole("button", {
           name: IS_BETA
-            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} leads?`
+            ? `What happens after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people are checked?`
             : "Is Huglead open source?",
         }),
       ).toBeFocused();
@@ -271,6 +281,7 @@ test.describe("landing page", () => {
       "href",
       routes.connect,
     );
+    await expectDocsLink(header);
     await expect(header.getByRole("link", { name: "Changelog" })).toHaveAttribute(
       "href",
       routes.changelog,
@@ -365,6 +376,7 @@ test.describe("landing page", () => {
       await menuButton.click();
       await expect(changelog).toBeVisible();
       await expect(header.getByRole("link", { name: "Connect" })).toBeVisible();
+      await expectDocsLink(header);
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
 
@@ -464,6 +476,7 @@ test.describe("landing page", () => {
       "href",
       routes.connect,
     );
+    await expectDocsLink(footer);
     await expect(footer.getByRole("link", { name: "Changelog" })).toHaveAttribute(
       "href",
       routes.changelog,
@@ -691,22 +704,22 @@ test.describe("connect page, signed out", () => {
 });
 
 test.describe("public pages, signed in", () => {
-  test("Connect opens in the app from a link to one assistant, the sidebar and the site header", async ({
+  test("the MCP page opens from a link to one assistant, the sidebar and Connect in the site header", async ({
     page,
   }) => {
     await test.step("open a link to ChatGPT", async () => {
       await page.goto(`${routes.connect}#chatgpt`);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
       await expect(tabPanel(page, "ChatGPT")).toBeVisible();
       await expect(tabPanel(page, "Claude")).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
     });
 
-    await test.step("choose Connect in the sidebar of the account page", async () => {
+    await test.step("choose MCP in the sidebar of the account page", async () => {
       await page.goto(routes.account);
-      await expect(sidebarConnectLink(page)).not.toHaveAttribute("aria-current");
-      await sidebarConnectLink(page).click();
-      await expectInAppConnectPage(page);
+      await expect(sidebarMcpLink(page)).not.toHaveAttribute("aria-current");
+      await sidebarMcpLink(page).click();
+      await expectMcpPage(page);
       await expect(tabPanel(page, "Claude")).toBeVisible();
     });
 
@@ -714,7 +727,7 @@ test.describe("public pages, signed in", () => {
       await page.goto(routes.changelog);
       await page.waitForLoadState("networkidle");
       await openConnectFromSiteHeader(page);
-      await expectInAppConnectPage(page);
+      await expectMcpPage(page);
     });
   });
 

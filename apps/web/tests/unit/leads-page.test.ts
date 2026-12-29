@@ -4,6 +4,7 @@ import type {
   LeadListDto,
   LeadMessageDto,
   OrganizationDto,
+  SendingDto,
 } from "@huglead/shared/dtos";
 import { act, createElement, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -184,6 +185,47 @@ describe("clearing a search without results", () => {
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement?.contains(list)).toBe(true);
     });
+  });
+});
+
+describe("leads who accepted a connection request", () => {
+  const SENDING: SendingDto = {
+    accepted: [{ leadId: LEAD.id, name: "Odalys Renner" }],
+    accounts: [],
+    status: "on",
+  };
+
+  function acceptedLines(): (string | null)[] {
+    return [...document.querySelectorAll("ul[aria-label='Accepted connection requests'] li")].map(
+      ({ textContent }) => textContent,
+    );
+  }
+
+  it("are named above the list, with a way to write to them", async () => {
+    await openPage("", {
+      "GET leads": async () => EVERY_LEAD,
+      "GET sending": async () => SENDING,
+    });
+    await until(() =>
+      expect(acceptedLines()).toEqual(["Odalys Renner accepted your request.Write to them"]),
+    );
+
+    click(buttonNamed("Write to them: Odalys Renner"));
+
+    await until(() => expect(document.querySelector("[role=dialog]")).not.toBeNull());
+    expect(window.location.search).toContain(LEAD.id);
+  });
+
+  it("take no room when there is nobody, or without the feature", async () => {
+    for (const sending of [{ ...SENDING, accepted: [] }, { status: "off" } as const]) {
+      await openPage("", {
+        "GET leads": async () => EVERY_LEAD,
+        "GET sending": async () => sending,
+      });
+      await settle();
+      expect(acceptedLines()).toEqual([]);
+      unmountAll();
+    }
   });
 });
 
