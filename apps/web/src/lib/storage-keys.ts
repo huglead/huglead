@@ -1,4 +1,5 @@
 export const storageKeys = {
+  answerDraft: "huglead_answer_draft_v1",
   betaEndClosed: "huglead_beta_end_closed_v1",
   betaWelcomeClosed: "huglead_beta_welcome_closed_v1",
   changelogDismissed: "huglead_changelog_dismissed_v1",
@@ -12,6 +13,28 @@ export const storageKeys = {
 } as const;
 
 export type StorageKey = string;
+
+const ANSWER_DRAFT_PREFIX = `${storageKeys.answerDraft}_`;
+
+interface AnswerDraftPlace {
+  channel: string;
+  leadId: string;
+  organizationId: string;
+  userId: string;
+}
+
+export function answerDraftKey({
+  channel,
+  leadId,
+  organizationId,
+  userId,
+}: AnswerDraftPlace): StorageKey {
+  return `${ANSWER_DRAFT_PREFIX}${[userId, organizationId, leadId, channel].join("_")}`;
+}
+
+export function isAnswerDraftKey(key: StorageKey): boolean {
+  return key.startsWith(ANSWER_DRAFT_PREFIX);
+}
 
 export function organizationPlanActivationPendingKey(organizationId: string): StorageKey {
   return `huglead_organization_plan_activation_pending_v1_${organizationId}`;

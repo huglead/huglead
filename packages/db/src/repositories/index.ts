@@ -97,6 +97,7 @@ export {
   LeadMessageRepository,
   type AccountIdentity,
   type AnswerableMessage,
+  type AnswerSearch,
   type FoundPress,
   type LeadMessage,
   type LostPress,

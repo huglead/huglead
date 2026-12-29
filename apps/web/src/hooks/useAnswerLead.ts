@@ -2,7 +2,6 @@
 
 import type { AnswerLeadBody } from "@huglead/shared/validators";
 import type { ButtonStatus } from "@huglead/ui";
-import { useState } from "react";
 import { unwrapJson } from "../lib/api-response";
 import {
   type AnswerChannel,
@@ -11,6 +10,7 @@ import {
 } from "../lib/lead-conversation";
 import { sendNotice } from "../lib/lead-sending";
 import { useApiClient } from "../providers/ApiClientProvider";
+import { useAnswerDraft } from "./useAnswerDraft";
 import { useConversationPress } from "./useConversationPress";
 import type { LeadConversationRef } from "./useLeadConversation";
 import { useMarkAnswerSent } from "./useMarkAnswerSent";
@@ -32,7 +32,7 @@ function useAnswerOn(
   { leadId, organizationId }: LeadConversationRef,
 ): AnswerLead {
   const apiClient = useApiClient();
-  const [draft, setDraft] = useState<AnswerDraft | null>(null);
+  const { draft, write } = useAnswerDraft(channel, { leadId, organizationId });
   const marking = useMarkAnswerSent({ leadId, organizationId });
   const { error, isSending, reset, send } = useConversationPress<AnswerLeadBody>(
     { leadId, organizationId },
@@ -62,7 +62,7 @@ function useAnswerOn(
     send,
     write: (written) => {
       reset();
-      setDraft(written);
+      write(written);
     },
   };
 }

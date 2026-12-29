@@ -512,6 +512,18 @@ describe("people on Reddit who are left alone (integration)", () => {
     expect(requestedUrls()).toEqual([]);
   });
 
+  it.each([X_URL, REDDIT])(
+    "opens nothing and asks nobody once %s asked to be removed",
+    async (profileUrl) => {
+      const pages = answerHtml(SITE, `${LINKS_X} ${INBOX}`);
+      await repositories.removedPerson.add(profileHash(profileUrl));
+
+      await expect(checked({ post: OWN_SITE })).resolves.toMatchObject(NOBODY);
+      expect(pages).toEqual([]);
+      expect(requestedUrls()).toEqual([]);
+    },
+  );
+
   it.each([
     { post: "16 here, I built acmely.example", said: { mayBeMinor: "yes" } },
     { post: `I'm a kid. ${OWN_SITE}`, said: { mayBeMinor: "yes" } },

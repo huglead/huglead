@@ -26,6 +26,7 @@ import { reportFailure } from "../report-failure.js";
 import { isAccountGone } from "../vendors/unipile.js";
 import { enqueueLooks, isLostOneThere } from "./look-up.js";
 import { isToSamePlace, pressesBefore } from "./lost-presses.js";
+import { isSameAddress } from "./mail-identity.js";
 import { failureOf, NotSentError } from "./refusal.js";
 import { senderOf } from "./senders.js";
 import { settleSent } from "./settle-sent.js";
@@ -212,8 +213,16 @@ export async function pressFirst({
     userId,
   });
 
-  if (isClaimed) {
+  if (!isClaimed) {
+    return;
+  }
+
+  const bounce = previous?.bounces.findLast(({ sendTo }) => isSameAddress(sendTo, message.sendTo));
+
+  if (bounce === undefined) {
     await sendOnce(message, account, null, before.lostPresses);
+  } else {
+    await repositories.leadMessage.markBounced(message, bounce.failure);
   }
 }
 

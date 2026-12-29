@@ -158,6 +158,10 @@ function requestIn(
   return conversation?.messages.find(({ kind }) => kind === "request");
 }
 
+function isUnexplained({ failure, state }: LeadConversationMessageDto): boolean {
+  return state === "failed" && failure === null;
+}
+
 function hasWritten(
   { messages }: LeadConversationDto,
   on: LeadConversationMessageDto["channel"],
@@ -182,20 +186,22 @@ function connectingView(
   const { isSending, notice } = presses.request;
   const relation = connectionTo(address, conversation)?.relation ?? null;
   const last = requestIn(conversation);
-  const request = last?.sendTo === address ? last : undefined;
+  const isOnItsWay = last?.state === "sending" || last?.state === "unconfirmed";
+  const request = isOnItsWay || last?.sendTo === address ? last : undefined;
   const state = request?.state;
+  const isUnknown = relation === null && (request === undefined || isUnexplained(request));
   const opened = { ...COPY_ONLY, openAt: address };
 
   if (isReadingConnection) {
     return { ...COPY_ONLY, action: { channel, type: "waiting" } };
   }
 
-  if (relation === "connected" || (relation === null && request === undefined && !isSending)) {
+  if (relation === "connected" || (isUnknown && !isSending)) {
     return null;
   }
 
-  if (state === "unconfirmed") {
-    return { ...opened, line: lines.checking };
+  if (request?.state === "unconfirmed") {
+    return { ...opened, line: lines.checking, openAt: request.sendTo };
   }
 
   if (isSending || state === "sending") {

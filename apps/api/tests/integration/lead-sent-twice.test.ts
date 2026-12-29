@@ -107,7 +107,7 @@ describe("nobody gets the same message twice (integration)", () => {
     "whatever happens to one %s, unless the member was told and pressed again",
     async (kind) => {
       await fc.assert(
-        fc.asyncProperty(sendStepsArbitrary, providerArbitrary, async (steps, provider) => {
+        fc.asyncProperty(sendStepsArbitrary(kind), providerArbitrary, async (steps, provider) => {
           const { countsLists, hasOlderMail, offsets } = provider;
           Object.assign(unipile, { countsLists, offsets });
           const options = { accounts, hasOlderMail, kind, organization, unipile };

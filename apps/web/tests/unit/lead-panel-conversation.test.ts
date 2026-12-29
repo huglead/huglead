@@ -137,6 +137,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountAll();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
 
@@ -204,6 +205,68 @@ describe("an answer from the lead", () => {
     expect(shownText()).toContain("Noor Example is talking to this lead.");
     expect(document.querySelector("textarea")).toBeNull();
     expect(buttons()).toEqual(["Copy"]);
+  });
+});
+
+describe("an answer that isn't sent yet", () => {
+  async function comeBack(options: Parameters<typeof openLeadPanel>[1] = {}): Promise<string> {
+    unmountAll();
+    await openLeadPanel(answerCall, options);
+    return box().value;
+  }
+
+  it("is there again when the panel is, for that lead and that member alone", async () => {
+    await openPanel();
+    typeInto(box(), "Sure, Thursday at 10? ");
+
+    await expect(comeBack({ leadId: "another-lead" })).resolves.toBe("");
+    await expect(comeBack({ userId: "user-noor" })).resolves.toBe("");
+    await expect(comeBack()).resolves.toBe("Sure, Thursday at 10? ");
+
+    typeInto(box(), "");
+    await expect(comeBack()).resolves.toBe("");
+  });
+
+  it("outlives a mailbox that has to be connected again", async () => {
+    sending = sendingFrom("email", "signed_out");
+    await openPanel();
+    typeInto(box(), "Sure");
+    expect(buttons()).toContain("Reconnect");
+
+    sending = sendingFrom("email", "connected");
+    await expect(comeBack()).resolves.toBe("Sure");
+    click(buttonNamed("Send reply"));
+    await wait(ANSWERED_MS);
+    expect(presses).toEqual([{ lastMessageId: THEIRS.id, sentBefore: 0, text: "Sure" }]);
+  });
+
+  it("is gone once it was sent, and the same words can be typed anew", async () => {
+    await openPanel();
+    await reply("Sure");
+
+    expect(sessionStorage).toHaveLength(0);
+    await expect(comeBack()).resolves.toBe("");
+    typeInto(box(), "Sure");
+    await expect(comeBack()).resolves.toBe("Sure");
+  });
+
+  it("is gone when a lost one turns out to be sent while the panel is closed", async () => {
+    await openPanel();
+    answerPress = async () => {
+      says(attempt({ state: "unconfirmed" }));
+      throw new TypeError("Failed to fetch");
+    };
+    await reply("Sure");
+
+    await expect(comeBack()).resolves.toBe("Sure");
+    expect(box().readOnly).toBe(true);
+    expect(buttons()).toEqual(["Copy"]);
+
+    says(attempt({ state: "sent" }));
+    await expect(comeBack()).resolves.toBe("");
+    expect(buttonNamed("Send reply").disabled).toBe(true);
+    expect(sessionStorage).toHaveLength(0);
+    expect(presses).toHaveLength(1);
   });
 });
 

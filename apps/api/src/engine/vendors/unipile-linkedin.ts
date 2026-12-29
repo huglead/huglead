@@ -7,8 +7,10 @@ import {
   accountPath,
   asOneLine,
   findInList,
+  likenessOfText,
   ListedDateSchema,
   ProviderIdSchema,
+  type TextSearch,
   UNCACHED,
 } from "./unipile-list.js";
 import { askUnipile, callUnipile, UnipileError } from "./unipile.js";
@@ -34,10 +36,9 @@ const ListedCommentSchema = z.object({
 
 export type LinkedinPost = z.infer<typeof PostSchema>;
 
-interface OwnCommentSearch {
+interface OwnCommentSearch extends TextSearch {
   isTaken: (facts: SentFacts) => Promise<boolean>;
   since: Date;
-  text: string;
 }
 
 function commentsPath(accountId: string, postId: string): string {
@@ -84,28 +85,18 @@ export async function addComment(
   return factsOf(comment.data?.id);
 }
 
-function withoutLinks(text: string): string {
+export function withoutLinks(text: string): string {
   return asOneLine(text)
     .split(" ")
     .filter((word) => !containsLink(word))
     .join(" ");
 }
 
-export function hasSameWords(text: string, wanted: string): boolean {
-  const wantedWords = withoutLinks(wanted);
-
-  return (
-    asOneLine(text) === asOneLine(wanted) ||
-    (wantedWords !== "" && withoutLinks(text) === wantedWords)
-  );
-}
-
 export async function findOwnComment(
   accountId: string,
   postId: string,
-  { isTaken, since, text }: OwnCommentSearch,
+  { isTaken, since, ...wanted }: OwnCommentSearch,
 ): Promise<SentFacts | null> {
-  const wanted = asOneLine(text);
   const isTooOld = ({ created_at: createdAt }: z.infer<typeof ListedCommentSchema>) =>
     !!createdAt && createdAt <= since;
 
@@ -120,7 +111,7 @@ export async function findOwnComment(
     },
     async (listed) => {
       const listedText = listed.text ?? "";
-      const isSame = asOneLine(listedText) === wanted;
+      const isSame = asOneLine(listedText) === asOneLine(wanted.text);
 
       if (
         !listed.is_sender ||
@@ -130,7 +121,7 @@ export async function findOwnComment(
         return "other";
       }
 
-      return hasSameWords(listedText, text) ? "same" : "unclear";
+      return likenessOfText(listedText, wanted, withoutLinks);
     },
   );
 

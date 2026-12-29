@@ -2,6 +2,7 @@
 
 import { createContext, use, useCallback, useMemo } from "react";
 import { toast } from "sonner";
+import { clearAnswerDrafts } from "../lib/answer-draft";
 import { ApiError } from "../lib/api-response";
 import { signOut } from "../lib/auth-client";
 import { useClearClientSession } from "./useClearClientSession";
@@ -48,6 +49,7 @@ export function useAuthSessionViewer(
       throw err;
     }
 
+    clearAnswerDrafts();
     clearClientSession();
   }, [clearClientSession, setSignedOutHere]);
 

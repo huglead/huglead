@@ -26,7 +26,8 @@ export const organizationLeadsLinkedinRoute = createRoute({
       description:
         "The conversation, after reading how the caller's LinkedIn account knows the lead. The " +
         "profile is read at most once a day per lead, every six hours while a request waits, " +
-        "every two minutes while the lead's own request does, and forty times a day in all",
+        "every 15 seconds and five times a day while the lead's own request does, and forty " +
+        "times a day in all. With no read left, the lead's own request counts as unknown",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
