@@ -147,7 +147,9 @@ export async function resetEngine(): Promise<void> {
   outcomes.clear();
   serveDurableObjects();
   await prisma.organization.deleteMany({
-    where: { slug: { startsWith: ORGANIZATION_SLUG_PREFIX } },
+    where: {
+      OR: [{ slug: { startsWith: ORGANIZATION_SLUG_PREFIX } }, { deletedAt: { not: null } }],
+    },
   });
   await prisma.product.deleteMany();
   await prisma.lead.deleteMany();

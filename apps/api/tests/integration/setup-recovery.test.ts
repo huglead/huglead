@@ -1,4 +1,4 @@
-import type { CampaignProduct, Prisma } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import {
   LeadListResponseSchema,
@@ -6,9 +6,10 @@ import {
   SetupRetryResponseSchema,
   type SetupRetryDto,
 } from "@huglead/shared/dtos";
+import type { UpdateProductBody } from "@huglead/shared/validators";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
-import { changeProduct, createProduct } from "../helpers/campaign-product.js";
+import { changeProduct, createProduct, type ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import {
@@ -62,7 +63,7 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { prisma } = await import("@huglead/db");
+const { prisma, repositories } = await import("@huglead/db");
 const { buildProfileJob } = await import("../../src/engine/jobs/build-profile.job.js");
 const { previewConstants } = await import("../../src/engine/preview/constants.js");
 const { finishPaidOnboardings, resumePaidWork } =
@@ -81,11 +82,11 @@ const NO_BALANCE = Response.json(
 );
 const BAD_REQUEST = Response.json({}, { status: httpStatus.BAD_REQUEST });
 
+type Competitor = CampaignProduct["competitors"][number];
+
 let organization: OrganizationRoster;
 
-async function seedPaidSetup(
-  columns: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<CampaignProduct> {
+async function seedPaidSetup(columns: Partial<ProductData> = {}): Promise<CampaignProduct> {
   const { id } = await createProduct({
     organizationId: organization.organizationId,
     url: "https://acme.example",
@@ -530,7 +531,14 @@ describe("what the founder sees and can do while setup is delayed (integration)"
     });
     const ownText = "Hi {first_name}, do clients pay you late?";
     await prisma.messageTemplate.create({
-      data: { channel: "direct", fixedText: ownText, organizationId, productId: id, text: "Hi" },
+      data: {
+        campaignId: id,
+        channel: "direct",
+        fixedText: ownText,
+        organizationId,
+        productId: id,
+        text: "Hi",
+      },
     });
     answerScrape(acmePage);
     answerBrands({});
@@ -636,5 +644,232 @@ describe("what the founder sees and can do while setup is delayed (integration)"
     await seedPaidSetup({ onboardingStep: null });
     await expect(retry()).resolves.toBe("finished");
     expect(sentJobs).toEqual([]);
+  });
+});
+
+describe("a build that is still waiting when somebody may save again, on D1 (integration)", () => {
+  const RIVAL = competitor("Rival", { xHandle: "rival" });
+  const RIVAL_PAGE = "https://linkedin.com/company/rival";
+  const TYPED = competitor("Typed");
+  const CORRECTED = competitor("Wrong", { domain: "right.example" });
+  const SAME_AS_RIVAL = competitor("Group", { linkedinUrl: RIVAL_PAGE });
+  const FOUND_TYPED = competitor("Typed", { xHandle: "typed" });
+  const TYPED_TEXTS = { name: "Typed name", painPoints: ["Typed pain"], voice: "Typed voice" };
+  const TYPED_FACTS = {
+    industry: "Typed industry",
+    keyFeatures: ["Typed feature"],
+    socialProof: ["Typed proof"],
+  };
+  const FOUND_ACCOUNTS = {
+    companyLinkedinUrl: "https://linkedin.com/company/acme",
+    companyXHandle: "acme",
+    confirmed: [],
+    personalLinkedinUrl: null,
+    personalXHandle: null,
+  };
+  const WRITTEN = {
+    competitors: [RIVAL],
+    description: acmeProfile.description,
+    icp: acmeProfile.ideal_customer,
+    industry: acmeProfile.industry,
+    keyFeatures: acmeProfile.key_features,
+    name: acmeProfile.name,
+    offer: acmeProfile.offer,
+    ownAccounts: FOUND_ACCOUNTS,
+    painPoints: acmeProfile.pain_points,
+    socialProof: acmeProfile.social_proof,
+    voice: acmeProfile.voice,
+  };
+
+  function competitor(name: string, details: Partial<Competitor> = {}): Competitor {
+    const domain = `${name.toLowerCase()}.example`;
+    return { name, domain, linkedinUrl: null, logoUrl: null, xHandle: null, ...details };
+  }
+
+  async function saveOnceStalled(changes: UpdateProductBody): Promise<void> {
+    wait(profileConstants.buildStalledAfterMs);
+    const path = `/organizations/${organization.organizationId}/product`;
+    const { status } = await web(organization.owner, "PATCH", path, changes);
+    expect(status).toBe(httpStatus.OK);
+  }
+
+  async function startUnwritten(isTimed = true): Promise<string> {
+    const { id: productId, updatedAt } = await seedPaidSetup({
+      icp: "",
+      name: "acme.example",
+      offer: "",
+      status: "building",
+    });
+    answerScrape(acmePage);
+    answerBrands({
+      "acme.example": { linkedin: FOUND_ACCOUNTS.companyLinkedinUrl, x: "https://x.com/acme" },
+      "rival.example": { x: "https://x.com/rival" },
+      "typed.example": { x: "https://x.com/typed" },
+    });
+    sentJobs.push({
+      type: "profile.build",
+      productId,
+      ...(isTimed ? { startedAt: updatedAt.toISOString() } : {}),
+    });
+
+    return productId;
+  }
+
+  function saveAfterEveryRead(name: string): void {
+    const { product } = repositories;
+    const read = product.findById.bind(product);
+    vi.spyOn(product, "findById").mockImplementation(async (id) => {
+      const row = await read(id);
+      await (row && product.saveProgress(row, { name }));
+      return row;
+    });
+  }
+
+  it.each<{ isTimed?: boolean; kept: object; saved: UpdateProductBody; what: string }>([
+    {
+      what: "the ideal customer",
+      kept: { icp: "Typed customer" },
+      saved: { idealCustomer: "Typed customer" },
+    },
+    {
+      what: "one half of the profile",
+      kept: {
+        ...TYPED_TEXTS,
+        icp: "Typed customer",
+        ownAccounts: {
+          ...FOUND_ACCOUNTS,
+          companyXHandle: "typed",
+          confirmed: ["companyXHandle"],
+        },
+      },
+      saved: {
+        ...TYPED_TEXTS,
+        idealCustomer: "Typed customer",
+        ownAccounts: { companyXHandle: "typed" },
+      },
+    },
+    {
+      what: "the other half of the profile",
+      isTimed: false,
+      kept: { ...TYPED_FACTS, competitors: [FOUND_TYPED], offer: "Typed offer" },
+      saved: { ...TYPED_FACTS, competitors: [TYPED], offer: "Typed offer" },
+    },
+    {
+      what: "the personal account",
+      kept: {
+        ownAccounts: {
+          ...FOUND_ACCOUNTS,
+          confirmed: ["personalXHandle"],
+          personalXHandle: "founder",
+        },
+      },
+      saved: { ownAccounts: { personalXHandle: "founder" } },
+    },
+  ])("keeps $what somebody saved and writes the rest", async ({ isTimed, kept, saved }) => {
+    const id = await startUnwritten(isTimed);
+    answerModel(async () => {
+      await saveOnceStalled(saved);
+      return acmeProfile;
+    });
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      ...WRITTEN,
+      ...kept,
+      onboardingStep: null,
+      status: "ready",
+    });
+  });
+
+  it("still keeps what somebody saved when it fails and is started again", async () => {
+    const id = await startUnwritten();
+    answerModel(async () => {
+      await saveOnceStalled({
+        ...TYPED_FACTS,
+        ...TYPED_TEXTS,
+        competitors: [TYPED],
+        idealCustomer: "Typed customer",
+        ownAccounts: { companyXHandle: "typed" },
+      });
+      return BAD_REQUEST;
+    });
+    await deliverBuild();
+    await expect(stored(id)).resolves.toMatchObject({ offer: "", status: "building" });
+
+    answerModel(acmeProfile);
+    await expect(tick()).resolves.toBe(1);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      ...WRITTEN,
+      ...TYPED_FACTS,
+      ...TYPED_TEXTS,
+      competitors: [FOUND_TYPED],
+      icp: "Typed customer",
+      onboardingStep: null,
+      ownAccounts: {
+        ...FOUND_ACCOUNTS,
+        companyXHandle: "typed",
+        confirmed: ["companyXHandle"],
+      },
+      status: "ready",
+    });
+  });
+
+  it("fails and stores nothing when somebody saves again before each of its tries", async () => {
+    const id = await startUnwritten();
+    answerModel(async () => {
+      saveAfterEveryRead("Typed name");
+      return acmeProfile;
+    });
+
+    await expect(deliverBuild()).resolves.toEqual([{ retryAfterSeconds: expect.any(Number) }]);
+
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: expect.stringMatching(/kept changing/u) }),
+      { extra: expect.objectContaining({ type: "profile.build" }) },
+    );
+    await expect(stored(id)).resolves.toMatchObject({
+      icp: "",
+      name: "Typed name",
+      offer: "",
+      status: "building",
+    });
+  });
+
+  it.each([
+    {
+      change: "added, edited and removed",
+      competitors: [{ ...RIVAL, linkedinUrl: RIVAL_PAGE }, CORRECTED, TYPED],
+      saved: [competitor("Rival"), CORRECTED, TYPED],
+    },
+    {
+      change: "added under another name",
+      competitors: [competitor("Rival"), SAME_AS_RIVAL],
+      saved: [competitor("Rival"), SAME_AS_RIVAL],
+    },
+  ])("keeps the list when competitors were $change", async ({ competitors, saved }) => {
+    const { id, updatedAt } = await seedPaidSetup({
+      competitors: ["Gone", "Rival", "Wrong"].map((name) => competitor(name)),
+      status: "building",
+    });
+    answerBrands({
+      "gone.example": { x: "https://x.com/gone" },
+      "rival.example": async () => {
+        await saveOnceStalled({ competitors: saved });
+        return { socials: { linkedin: RIVAL_PAGE, x: "https://x.com/rival" } };
+      },
+      "wrong.example": { x: "https://x.com/wrong" },
+    });
+    answerModel(acmeProfile);
+    sentJobs.push({ type: "profile.build", productId: id, startedAt: updatedAt.toISOString() });
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    await expect(stored(id)).resolves.toMatchObject({
+      competitors,
+      onboardingStep: null,
+      status: "ready",
+    });
   });
 });

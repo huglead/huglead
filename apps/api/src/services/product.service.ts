@@ -6,7 +6,7 @@ import {
   type ProductUpdate,
   repositories,
 } from "@huglead/db";
-import { errors, httpStatus, type OnboardingStep, toneVoices } from "@huglead/shared/constants";
+import { errors, httpStatus, type OnboardingStep } from "@huglead/shared/constants";
 import { isPlanningPreview } from "@huglead/shared/dtos";
 import type { SaveOnboardingStepBody, UpdateProductBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
@@ -41,9 +41,11 @@ import { requirePublicWebsite } from "./require-public-website.js";
 const UPDATE_TRIES = 10;
 const MANUAL_STEP: OnboardingStep = "profile";
 
+type ProductChanges = UpdateProductBody | ((product: CampaignProduct) => UpdateProductBody);
+
 interface UpdateOptions {
   campaignId?: string;
-  seenVersion?: number;
+  isAsSeen?: (product: CampaignProduct) => boolean;
 }
 
 interface UpdateMode {
@@ -124,11 +126,6 @@ async function buildChanges(product: CampaignProduct): Promise<CampaignProductUp
   return { status: "building", ...(isRewritten ? await unwrittenCustomer(product) : {}) };
 }
 
-function voiceOfTone(product: Product, tone: UpdateProductBody["tone"]): string | undefined {
-  const isKept = tone === product.tone && product.voice !== "";
-  return tone === undefined || isKept ? undefined : toneVoices[tone];
-}
-
 export class ProductService {
   public constructor(private readonly deps: ProductServiceDeps) {}
 
@@ -200,8 +197,8 @@ export class ProductService {
 
   public async updateOfOrganization(
     organizationId: string,
-    changes: UpdateProductBody,
-    { campaignId, seenVersion }: UpdateOptions = {},
+    wanted: ProductChanges,
+    { campaignId, isAsSeen }: UpdateOptions = {},
   ): Promise<CampaignProduct> {
     let product = await findRequestedCampaign(organizationId, campaignId);
 
@@ -210,12 +207,13 @@ export class ProductService {
         throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
       }
 
-      if (seenVersion !== undefined && seenVersion !== product.version) {
+      if (isAsSeen?.(product) === false) {
         throw new HTTPException(httpStatus.PRECONDITION_FAILED, {
           message: errors.PRODUCT_CHANGED,
         });
       }
 
+      const changes = typeof wanted === "function" ? wanted(product) : wanted;
       const isSettingUp = await isBeingSetUp(product);
       const startsBuild = await owesBuild(product, changes);
       const updated = await this.updateIfUnchanged(product, changes, { isSettingUp, startsBuild });
@@ -252,21 +250,19 @@ export class ProductService {
   ): Promise<CampaignProduct | null> {
     assertNotBuilding(product, isSettingUp);
 
-    const { offer, tone, voice } = changes;
+    const { offer, voice } = changes;
     const update: CampaignProductUpdate = {
       ...(await this.websiteAndName(product, changes)),
       ...(product.onboardingStep === null ? {} : onboardingChanges(product, changes, isSettingUp)),
       ...(startsBuild ? await buildChanges(product) : {}),
       ...(offer === undefined ? {} : { offer }),
-      ...toCampaignSettings(changes),
+      ...toCampaignSettings(product, changes),
+      ...(voice === undefined ? {} : { voice }),
       description: changes.description,
-      voice: voice ?? voiceOfTone(product, tone),
-      painPoints: changes.painPoints,
       competitors: changes.competitors,
       industry: changes.industry,
       keyFeatures: changes.keyFeatures,
       socialProof: changes.socialProof,
-      tone,
       ownAccounts:
         changes.ownAccounts === undefined
           ? undefined

@@ -77,7 +77,7 @@ export function SidebarAccount({
         <SidebarNavItem
           href={routes.account}
           icon={<Cog6ToothIcon className="size-4.5 shrink-0" />}
-          label="Settings"
+          label="Account settings"
           onClick={onNavigate}
           variant="menu"
         />

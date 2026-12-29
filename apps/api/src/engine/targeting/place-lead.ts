@@ -7,12 +7,13 @@ import {
   type LeadWithContext,
   repositories,
 } from "@huglead/db";
-import { companiesOf, knownCompanyOf, namedEmployerOf } from "../enrichment/company.js";
+import { companiesOf } from "../enrichment/company.js";
 import { isCopiedPost } from "../grading/copied-posts.js";
 import { countLead } from "../grading/count-lead.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighGrades } from "../grading/weigh-grades.js";
 import { isFitting, isOwnEmployee } from "./mismatch.js";
+import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
 const PLACE_TRIES = 3;
@@ -21,6 +22,11 @@ interface Candidate {
   grades: readonly LeadGrade[];
   place: LeadPlace;
   product: CampaignProduct;
+}
+
+interface Ranking {
+  fitting?: Candidate;
+  ranked: readonly Candidate[];
 }
 
 export type Placement = LeadWithContext | "fitting" | "hidden" | null;
@@ -44,10 +50,12 @@ function gradesIn(
   lead: LeadWithContext,
   linked: readonly LeadGrade[],
 ): LeadGrade[] {
+  const shownId = campaignId === lead.campaignId ? lead.topSignalId : null;
+
   return linked.filter(
     (grade) =>
       grade.campaignId === campaignId &&
-      (campaignId === lead.campaignId || !isCopiedPost(grade, lead, linked)),
+      (grade.signalId === shownId || !isCopiedPost(grade, lead, linked)),
   );
 }
 
@@ -90,16 +98,22 @@ export async function candidatesOf(lead: LeadWithContext): Promise<Candidate[]> 
   return candidates.flat();
 }
 
+function bestPlace(place: LeadPlace, grades: readonly LeadGrade[]): LeadPlace {
+  const shown = grades.find(({ signalId }) => signalId === place.topSignalId);
+  const topScore = shown?.score ?? place.topScore;
+  const [best] = grades;
+
+  return best === undefined || best.score === null || best.score <= topScore
+    ? { ...place, topScore }
+    : { ...place, topScore: best.score, topSignalId: best.signalId };
+}
+
 async function weighed(lead: LeadWithContext, candidate: Candidate): Promise<Candidate> {
   const { grades, place, product } = candidate;
   const learned = await learnFrom(product, await decidedLeadsOf(place.campaignId));
-  const lighter = learned.lessons.length === 0 ? [] : await weighGrades(lead, grades, learned);
-  const topScore = lighter[0]?.score ?? place.topScore;
+  const lighter = learned.lessons.length === 0 ? grades : await weighGrades(lead, grades, learned);
 
-  return {
-    ...candidate,
-    place: { ...(placeIn(place.campaignId, lead, lighter) ?? place), topScore },
-  };
+  return { ...candidate, place: bestPlace(place, lighter) };
 }
 
 async function fittingOf(
@@ -122,28 +136,28 @@ async function fittingOf(
     : looked.find(({ candidate, facts }) => isFitting(facts, candidate.product))?.candidate;
 }
 
-function employerKeyOf(lead: LeadWithContext): string | null {
-  const { domain, id, linkedinUrl } = knownCompanyOf(lead);
-  return id ?? domain ?? linkedinUrl ?? namedEmployerOf(lead)?.id ?? null;
-}
-
-function hasNewEmployer(
+async function employerToLookUp(
   lead: LeadWithContext,
-  chosen: Candidate,
-  lookedUp: readonly Candidate[],
-): boolean {
-  const employer = employerKeyOf(placedIn(lead, chosen));
+  { fitting, ranked }: Ranking,
+  lookedUp: readonly LeadWithContext[] | undefined,
+): Promise<LeadWithContext | undefined> {
+  if (lookedUp === undefined) {
+    return undefined;
+  }
 
-  return (
-    employer !== null &&
-    lookedUp.every((candidate) => employerKeyOf(placedIn(lead, candidate)) !== employer)
-  );
+  const asked = lookedUp.map(({ topSignal }) => ({ ...lead, topSignal }));
+  const shown = (fitting === undefined ? ranked : [fitting]).map((candidate) => ({
+    lead: placedIn(lead, candidate),
+    product: candidate.product,
+  }));
+
+  return fitting === undefined ? findWorthLookingUp(shown, asked) : findNewEmployer(shown, asked);
 }
 
 export async function placeLead(
   leadId: string,
   whenFitting: LeadUpdate,
-  lookedUpIn?: ReadonlySet<string>,
+  lookedUp?: readonly LeadWithContext[],
 ): Promise<Placement> {
   let seen: LeadWithContext | null = null;
 
@@ -166,19 +180,21 @@ export async function placeLead(
       return null;
     }
 
-    const { place } = chosen;
     const placed = placedIn(lead, chosen);
-    const lookedUp = ranked.filter((candidate) => lookedUpIn?.has(candidate.place.campaignId));
+    const unasked = await employerToLookUp(lead, { fitting, ranked }, lookedUp);
 
-    if (lookedUpIn !== undefined && hasNewEmployer(lead, chosen, lookedUp)) {
-      return placed;
+    if (unasked !== undefined) {
+      return unasked;
     }
 
+    const { place } = chosen;
+    const isSamePost =
+      place.campaignId === lead.campaignId && place.topSignalId === lead.topSignalId;
     const isWritten = await repositories.lead.updateIfPlaceUnchanged(
       { ...lead, statuses: [waiting] },
       {
         ...place,
-        ...(place.campaignId === lead.campaignId ? {} : { keysAt: null }),
+        ...(isSamePost ? {} : { keysAt: null }),
         ...(fitting === undefined ? { status: hidden } : whenFitting),
       },
     );
@@ -195,7 +211,12 @@ export async function placeLead(
       return "fitting";
     }
 
-    if ((await fittingOf(placed, await candidatesOf(placed))) === undefined) {
+    const others = await candidatesOf(placed);
+
+    if (
+      (await fittingOf(placed, others)) === undefined &&
+      (await employerToLookUp(placed, { ranked: others }, lookedUp)) === undefined
+    ) {
       return "hidden";
     }
 

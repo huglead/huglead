@@ -7,22 +7,24 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
 
-interface UseMessageStyleOptions {
-  enabled?: boolean;
+export interface CampaignMessages {
+  campaignId: string;
+  organizationId: string;
 }
 
 export function messageStyleQuery(
   apiClient: RpcClient,
-  organizationId: string,
+  { campaignId, organizationId }: CampaignMessages,
   failedText = "Failed to load the message settings",
 ) {
   return queryOptions<MessageStyleDto>({
-    queryKey: queryKeys.messageStyle(organizationId),
+    queryKey: queryKeys.messageStyle(organizationId, campaignId),
     queryFn: async () => {
       const body = await unwrapJson(
         () =>
           apiClient.api.organizations[":organizationId"].messages.$get({
             param: { organizationId },
+            query: { campaign: campaignId },
           }),
         failedText,
       );
@@ -32,15 +34,11 @@ export function messageStyleQuery(
   });
 }
 
-export function useMessageStyle(
-  organizationId: string,
-  { enabled = true }: UseMessageStyleOptions = {},
-) {
+export function useMessageStyle(messages: CampaignMessages) {
   const apiClient = useApiClient();
 
   return useQuery({
-    ...messageStyleQuery(apiClient, organizationId),
-    enabled,
+    ...messageStyleQuery(apiClient, messages),
     refetchOnWindowFocus: "always",
     staleTime: 0,
   });

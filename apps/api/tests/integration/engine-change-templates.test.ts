@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import type { ToolResult } from "../../src/engine/tools/define-tool.js";
+import { addCampaign } from "../helpers/campaign-product.js";
 import { durableObjectCalls, failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import type { LeadSeed } from "../helpers/engine-leads.js";
 import type { Subscriber } from "../helpers/engine-source.js";
@@ -44,6 +46,11 @@ const NEW_TEXT = "{signal}? {offer}. A yes is enough.";
 const NEW_REPLY = "Chasing invoices again? We remind late payers. A yes is enough.";
 const OLD_MESSAGES = { reply: written("Old reply"), direct: written("Old direct") };
 const READY = { status: "ready", channel: "reply", messages: OLD_MESSAGES } as const;
+const ShownTemplateSchema = z.object({ version: z.string() });
+const ShownTemplatesSchema = z.object({
+  products: z.tuple([z.object({ templates: z.tuple([ShownTemplateSchema], z.unknown()) })]),
+});
+const SavedTemplateSchema = z.object({ template: ShownTemplateSchema });
 const NOT_FOUND = { code: "not_found", message: expect.stringContaining("get_product") };
 
 async function getTemplates(
@@ -75,16 +82,21 @@ async function seedReadyLead(product: Subscriber, topScore: number, seed: LeadSe
   return seedLead(product, { ...seed, lead: { ...READY, topScore, ...seed.lead } });
 }
 
-async function replyTemplateOf({ id }: Subscriber) {
-  const templates = await repositories.messageTemplate.listByProductId(id);
+async function shownTemplate(product: Subscriber) {
+  const { products } = ShownTemplatesSchema.parse(await getTemplates(product));
+  return products[0].templates[0];
+}
+
+async function replyTemplateOf({ campaignId }: Subscriber) {
+  const templates = await repositories.messageTemplate.listByCampaignId(campaignId);
   return templates.find(({ channel }) => channel === "reply");
 }
 
-async function changeReplyTemplate({ id: productId }: Subscriber, version: number): Promise<void> {
+async function changeReplyTemplate({ campaignId }: Subscriber, version: number): Promise<void> {
   await repositories.messageTemplate.updateIfVersion({
+    campaignId,
     channel: "reply",
     instructions: "Changed meanwhile.",
-    productId,
     text: TEMPLATES.reply.text,
     version,
   });
@@ -129,7 +141,7 @@ describe("get_templates on D1 (integration)", () => {
     const template = (channel: "direct" | "email") => ({
       channel,
       ...TEMPLATES[channel],
-      version: 1,
+      version: expect.any(String),
       in_use: false,
     });
 
@@ -145,7 +157,7 @@ describe("get_templates on D1 (integration)", () => {
               channel: "reply",
               text: TEMPLATES.reply.text,
               instructions: "Changed meanwhile.",
-              version: 2,
+              version: expect.any(String),
               in_use: true,
             },
             template("direct"),
@@ -210,7 +222,7 @@ describe("update_template on D1 (integration)", () => {
         channel: "reply",
         text: "",
         instructions: "Dry humor.",
-        version: 2,
+        version: expect.any(String),
         in_use: true,
       },
       preview: {
@@ -240,6 +252,59 @@ describe("update_template on D1 (integration)", () => {
     for (const lead of others) {
       await expect(storedLead(lead.id)).resolves.toEqual(lead);
     }
+  });
+
+  it("changes one campaign's template, previews it on one of its leads, and leaves the other campaign alone", async () => {
+    const first = await seedProduct();
+    const second = await addCampaign(first);
+    const ofFirst = await seedReadyLead(first, 95);
+    const [best, next] = [await seedReadyLead(second, 80), await seedReadyLead(second, 70)];
+    serveWriter(writesReply(NEW_REPLY));
+
+    await expect(
+      updateTemplate(first, { campaign_id: second.campaignId, text: NEW_TEXT }),
+    ).resolves.toMatchObject({
+      status: "updated",
+      product_id: first.id,
+      campaign: { campaign_id: second.campaignId, name: second.rows.campaign.name },
+      template: { text: NEW_TEXT },
+      preview: { lead_id: best.id, text: NEW_REPLY },
+      next_step: expect.stringContaining("Only the leads of this campaign"),
+    });
+
+    await expect(replyTemplateOf(first)).resolves.toMatchObject({ ...TEMPLATES.reply, version: 1 });
+    await requestDraft(ofFirst);
+    expect(sentJobs).toEqual([]);
+    await expect(storedLead(ofFirst.id)).resolves.toEqual(ofFirst);
+    await requestDraft(next);
+    expect(sentJobs).toEqual([{ type: "lead.draft", leadId: next.id }]);
+  });
+
+  it("changes a template next to a campaign that writes with the founder's own", async () => {
+    const first = await seedProduct();
+    const second = await addCampaign(first);
+    const own = "Do clients pay you late?";
+    await repositories.messageTemplate.saveFixedText(first.campaignId, { fixedText: own });
+    await repositories.campaign.saveMessageMode(first.campaignId, "template");
+
+    await expect(
+      updateTemplate(first, { campaign_id: first.campaignId, text: NEW_TEXT }),
+    ).resolves.toMatchObject({
+      status: "own_template_in_use",
+      campaign: { campaign_id: first.campaignId },
+    });
+    await expect(
+      updateTemplate(first, { campaign_id: second.campaignId, text: NEW_TEXT }),
+    ).resolves.toMatchObject({ status: "updated" });
+    await expect(getTemplates(first, { campaign_id: second.campaignId })).resolves.toMatchObject({
+      products: [
+        {
+          campaign: { campaign_id: second.campaignId },
+          own_template: null,
+          templates: [{ channel: "reply", text: NEW_TEXT }, TEMPLATES.direct, TEMPLATES.email],
+        },
+      ],
+    });
   });
 
   it("keeps both messages when two templates change at the same time", async () => {
@@ -272,7 +337,7 @@ describe("update_template on D1 (integration)", () => {
     const calls = serveWriter(writesReply(NEW_REPLY));
 
     await expect(updateTemplate(product, TEMPLATES.reply)).resolves.toMatchObject({
-      template: { ...TEMPLATES.reply, version: 2, in_use: true },
+      template: { ...TEMPLATES.reply, in_use: true },
       preview: { text: NEW_REPLY },
     });
     expect(calls[0]?.input.channels).toMatchObject([
@@ -285,13 +350,14 @@ describe("update_template on D1 (integration)", () => {
     await seedReadyLead(product, 90);
     const calls = serveWriter(writesReply(NEW_REPLY), writesReply(NEW_REPLY));
     await expect(updateTemplate(product, { instructions: "" })).resolves.toMatchObject({
-      template: { ...TEMPLATES.reply, version: 1, in_use: false },
+      template: { ...TEMPLATES.reply, in_use: false },
     });
+    await expect(replyTemplateOf(product)).resolves.toMatchObject({ version: 1 });
     expect(calls).toEqual([]);
 
     await updateTemplate(product, { instructions: "Dry humor." });
     await expect(updateTemplate(product, { instructions: "" })).resolves.toMatchObject({
-      template: { text: "", instructions: "", version: 3, in_use: false },
+      template: { text: "", instructions: "", in_use: false },
     });
 
     expect(calls[1]?.input.channels).toMatchObject([
@@ -311,7 +377,7 @@ describe("update_template on D1 (integration)", () => {
     await expect(
       updateTemplate(product, { channel: "email", text: NEW_TEXT, instructions: "" }),
     ).resolves.toMatchObject({
-      template: { channel: "email", text: NEW_TEXT, instructions: "", version: 2 },
+      template: { channel: "email", text: NEW_TEXT, instructions: "" },
       preview: {
         lead_id: reachable.id,
         channel: "email",
@@ -355,7 +421,13 @@ describe("update_template on D1 (integration)", () => {
     await expect(updateTemplate(product)).resolves.toEqual({
       status: "updated",
       product_id: product.id,
-      template: { channel: "reply", text: NEW_TEXT, instructions: "", version: 2, in_use: true },
+      template: {
+        channel: "reply",
+        text: NEW_TEXT,
+        instructions: "",
+        version: expect.any(String),
+        in_use: true,
+      },
       preview: null,
       next_step: expect.stringContaining("no preview for now"),
     });
@@ -391,7 +463,13 @@ describe("update_template on D1 (integration)", () => {
       status: "working",
       check_again_in_seconds: 15,
       product_id: product.id,
-      template: { channel: "reply", text: NEW_TEXT, instructions: "", version: 2, in_use: true },
+      template: {
+        channel: "reply",
+        text: NEW_TEXT,
+        instructions: "",
+        version: expect.any(String),
+        in_use: true,
+      },
       preview: null,
       preview_lead_id: lead.id,
       next_step: expect.stringMatching(/get_lead with the preview_lead_id.*opened next/),
@@ -406,16 +484,14 @@ describe("update_template on D1 (integration)", () => {
     await seedReadyLead(product, 90, { lead: { messages: {}, channel: null } });
     env.OPENROUTER_API_KEY = undefined;
 
-    for (const [text, version] of [
-      [NEW_TEXT, 2],
-      ["{offer}", 3],
-    ] as const) {
+    for (const text of [NEW_TEXT, "{offer}"]) {
       await expect(updateTemplate(product, { text })).resolves.toMatchObject({
         status: "updated",
         preview: null,
-        template: { version },
+        template: { text },
         next_step: expect.stringContaining("no preview for now"),
       });
+      await expect(replyTemplateOf(product)).resolves.toMatchObject({ text });
     }
 
     expect(mockReportError).not.toHaveBeenCalled();
@@ -452,7 +528,7 @@ describe("update_template on D1 (integration)", () => {
     }, writesReply("The newest reply"));
 
     await expect(updateTemplate(product)).resolves.toMatchObject({
-      template: { version: 2 },
+      template: { text: NEW_TEXT },
       preview: { text: "The newest reply" },
     });
 
@@ -472,11 +548,11 @@ describe("update_template on D1 (integration)", () => {
     for (let call = 0; call < 2; call += 1) {
       await expect(updateTemplate(product)).resolves.toMatchObject({
         status: "updated",
-        template: { version: 2 },
         preview: { lead_id: best.id, text: NEW_REPLY },
       });
     }
 
+    await expect(replyTemplateOf(product)).resolves.toMatchObject({ version: 2 });
     expect(calls).toHaveLength(1);
   });
 
@@ -491,7 +567,7 @@ describe("update_template on D1 (integration)", () => {
     });
 
     await expect(updateTemplate(product)).resolves.toMatchObject({
-      template: { text: NEW_TEXT, instructions: "Changed meanwhile.", version: 3 },
+      template: { text: NEW_TEXT, instructions: "Changed meanwhile." },
     });
     await expect(replyTemplateOf(product)).resolves.toMatchObject({
       text: NEW_TEXT,
@@ -503,6 +579,101 @@ describe("update_template on D1 (integration)", () => {
     write.mockResolvedValue(false);
     await expect(updateTemplate(product, { text: "{offer}" })).rejects.toThrow("kept changing");
     expect(write).toHaveBeenCalledTimes(3);
+  });
+
+  it("changes nothing and pays for no preview when someone changed the template since", async () => {
+    const product = await seedProduct();
+    await seedReadyLead(product, 90);
+    const calls = serveWriter(writesReply(NEW_REPLY));
+    const { version } = await shownTemplate(product);
+    await updateTemplate(product, { text: "{offer}", version });
+    const current = await replyTemplateOf(product);
+    const paid = calls.length;
+    const spent = durableObjectCalls.length;
+
+    for (const outdated of [version, "of-something-else", null, 2, "2"]) {
+      await expect(updateTemplate(product, { text: NEW_TEXT, version: outdated })).resolves.toEqual(
+        {
+          status: "changed_meanwhile",
+          product_id: product.id,
+          template: {
+            channel: "reply",
+            text: "{offer}",
+            instructions: "",
+            version: expect.any(String),
+            in_use: true,
+          },
+          next_step: expect.stringMatching(
+            /^Nothing was changed.*as it is now.*again on top.*`version`/u,
+          ),
+        },
+      );
+    }
+
+    await expect(replyTemplateOf(product)).resolves.toEqual(current);
+    expect(calls).toHaveLength(paid);
+    expect(durableObjectCalls).toHaveLength(spent);
+    expect(sentJobs).toEqual([]);
+  });
+
+  it("goes on from the version of every answer that shows a template", async () => {
+    const product = await seedProduct();
+    let { version } = await shownTemplate(product);
+
+    for (const instructions of ["Dry humor.", "Drier humor."]) {
+      const answer = await updateTemplate(product, { instructions, version });
+      expect(answer).toMatchObject({ status: "updated", template: { instructions } });
+      ({ version } = SavedTemplateSchema.parse(answer).template);
+      await expect(shownTemplate(product)).resolves.toEqual({ version });
+    }
+
+    const refused = await updateTemplate(product, { text: NEW_TEXT, version: "of-something-else" });
+    expect(refused).toMatchObject({ status: "changed_meanwhile", template: { version } });
+  });
+
+  it("refuses the version of another campaign's or channel's template that was changed as often", async () => {
+    const first = await seedProduct();
+    const second = await addCampaign(first);
+    const mine = { campaign_id: first.campaignId };
+    const others = [
+      { campaign_id: second.campaignId, channel: "reply" },
+      { ...mine, channel: "direct" },
+    ];
+
+    for (const other of others) {
+      await updateTemplate(first, { ...other, text: "{offer}" });
+    }
+
+    const saved = await updateTemplate(first, { ...mine, text: NEW_TEXT });
+    const { version } = SavedTemplateSchema.parse(saved).template;
+
+    for (const other of others) {
+      await expect(
+        updateTemplate(first, { ...other, text: NEW_TEXT, version }),
+      ).resolves.toMatchObject({
+        status: "changed_meanwhile",
+        template: { channel: other.channel, text: "{offer}" },
+      });
+    }
+
+    await expect(replyTemplateOf(second)).resolves.toMatchObject({ text: "{offer}", version: 2 });
+  });
+
+  it("keeps a change that lands while an assistant's own with a version is stored", async () => {
+    const product = await seedProduct();
+    const { version } = await shownTemplate(product);
+    const { messageTemplate } = repositories;
+    const update = messageTemplate.updateIfVersion.bind(messageTemplate);
+    vi.spyOn(messageTemplate, "updateIfVersion").mockImplementationOnce(async (input) => {
+      await update({ ...input, text: "{offer}" });
+      return update(input);
+    });
+
+    await expect(updateTemplate(product, { text: NEW_TEXT, version })).resolves.toMatchObject({
+      status: "changed_meanwhile",
+      template: { text: "{offer}" },
+    });
+    await expect(replyTemplateOf(product)).resolves.toMatchObject({ text: "{offer}", version: 2 });
   });
 
   it("changes nothing when the input is unusable", async () => {
@@ -526,7 +697,7 @@ describe("update_template on D1 (integration)", () => {
       });
     }
 
-    const templates = await repositories.messageTemplate.listByProductId(product.id);
+    const templates = await repositories.messageTemplate.listByCampaignId(product.campaignId);
     expect(templates.map(({ version }) => version)).toEqual([1, 1, 1]);
     expect(sentJobs).toEqual([]);
   });
@@ -538,7 +709,7 @@ describe("update_template on D1 (integration)", () => {
 
     await expect(
       updateTemplate(product, { channel: "email", text: `\u200B${text}\n`, instructions }),
-    ).resolves.toMatchObject({ template: { text, instructions, version: 2 } });
+    ).resolves.toMatchObject({ template: { text, instructions } });
   });
 
   it("sends the assistant to get_product when there is no template yet", async () => {
@@ -611,9 +782,10 @@ describe("the style previews of a day on D1 (integration)", () => {
     expect(calls).toHaveLength(5);
     await expect(change()).resolves.toMatchObject({
       status: "updated",
-      template: { instructions: `Style ${String(changes)}`, version: changes + 1 },
+      template: { instructions: `Style ${String(changes)}` },
       ...NO_PREVIEW,
     });
+    await expect(replyTemplateOf(product)).resolves.toMatchObject({ version: changes + 1 });
     expect(calls).toHaveLength(5);
     expect(sentJobs).toEqual([]);
 

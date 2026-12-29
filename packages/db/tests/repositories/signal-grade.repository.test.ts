@@ -515,6 +515,24 @@ describe("SignalGradeRepository on D1", () => {
     await expect(unlinked("p_1")).resolves.toEqual([]);
   });
 
+  it("leaves the grades of a paused campaign out of what to queue until it is resumed", async () => {
+    await subscribe("p_1", "t_1");
+    await subscribeSecondCampaign();
+    await seedLinkedSignals(["s_1", "s_2"]);
+    await grades().createPending(PENDING);
+    const queue = async (limit: number) =>
+      (await grades().listUnqueued({ limit, queryId: "q_1" })).map(({ campaignId }) => campaignId);
+    const setStatus = async (status: "active" | "paused") =>
+      d1.client.campaign.update({ where: { id: "c_2" }, data: { status } });
+
+    await setStatus("paused");
+    await expect(queue(2)).resolves.toEqual(["p_1", "p_1"]);
+    await expect(queue(10)).resolves.toEqual(["p_1", "p_1"]);
+
+    await setStatus("active");
+    await expect(queue(10)).resolves.toEqual(["c_2", "c_2", "p_1", "p_1"]);
+  });
+
   it("counts a grade that names no campaign as one of the first campaign", async () => {
     await subscribe("p_1", "t_1");
     await subscribeSecondCampaign();

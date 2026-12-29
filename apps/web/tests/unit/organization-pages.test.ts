@@ -20,31 +20,20 @@ const unpaid: Pick<Viewer, "accessState" | "onboardingRequired"> = {
   onboardingRequired: true,
 };
 
-const HOME: Group = ["Home", ["Leads", "Connect"]];
-const PROSPECTING: Group = [
-  "Prospecting",
-  [
-    "Company profile",
-    "Social accounts",
-    "Goals",
-    "Messages",
-    "Campaigns",
-    "Targeting",
-    "Signals",
-    "Keywords",
-    "Competitors",
-  ],
-];
+const HOME: Group = ["Home", ["Campaigns", "Leads", "Connect"]];
+const PROSPECTING: Group = ["Prospecting", ["Company profile", "Social accounts", "Competitors"]];
+const CAMPAIGN_PAGES = ["Goals", "Messages", "Targeting", "Signals", "Keywords"];
 const EVERYTHING: Group[] = [
   HOME,
   PROSPECTING,
-  ["Organization", ["Organization settings", "Members", "Billing"]],
+  ["Organization", ["Settings", "Members", "Billing"]],
 ];
-const WITHOUT_BILLING: Group[] = [
-  HOME,
-  PROSPECTING,
-  ["Organization", ["Organization settings", "Members"]],
-];
+const WITHOUT_BILLING: Group[] = [HOME, PROSPECTING, ["Organization", ["Settings", "Members"]]];
+
+async function pagesAt(launchStage: Stage) {
+  restartInStage(launchStage);
+  return import("../../src/lib/organization-pages");
+}
 
 function sendingAccount(id: string | null): SendingAccountDto {
   return {
@@ -57,9 +46,7 @@ function sendingAccount(id: string | null): SendingAccountDto {
 }
 
 async function groupsAt(launchStage: Stage, viewer: Viewer) {
-  restartInStage(launchStage);
-  const { openPageGroups } = await import("../../src/lib/organization-pages");
-
+  const { openPageGroups } = await pagesAt(launchStage);
   return openPageGroups(viewer);
 }
 
@@ -77,7 +64,10 @@ describe("openPageGroups", () => {
     [
       "the leads, Connect and the organization itself for the owner before the first payment",
       { ...paidOwner, ...unpaid },
-      [HOME, ["Organization", ["Organization settings"]]],
+      [
+        ["Home", ["Leads", "Connect"]],
+        ["Organization", ["Settings"]],
+      ],
     ],
     ["Connect for an admin after the plan ended", { ...admin, ...ended }, [["Home", ["Connect"]]]],
     ["Connect for a member after the plan ended", { ...member, ...ended }, [["Home", ["Connect"]]]],
@@ -91,7 +81,7 @@ describe("openPageGroups", () => {
     await expect(labelsAt("beta", { ...member, isSendingOffered: true })).resolves.toEqual([
       HOME,
       PROSPECTING,
-      ["Organization", ["Organization settings", "Members", "Sending accounts"]],
+      ["Organization", ["Settings", "Members", "Sending accounts"]],
     ]);
   });
 
@@ -113,15 +103,10 @@ describe("openPageGroups", () => {
       Competitors: "/acme/settings/competitors",
       "Company profile": "/acme/settings/profile",
       Connect: "/acme/connect",
-      Goals: "/acme/settings/goals",
-      Keywords: "/acme/settings/keywords",
       Leads: "/acme",
       Members: "/acme/settings/members",
-      Messages: "/acme/settings/messages",
-      "Organization settings": "/acme/settings",
-      Signals: "/acme/settings/signals",
+      Settings: "/acme/settings",
       "Social accounts": "/acme/settings/accounts",
-      Targeting: "/acme/settings/targeting",
     });
   });
 });
@@ -147,5 +132,40 @@ describe("offersSending", () => {
     const { offersSending } = await import("../../src/lib/organization-pages");
 
     expect(offersSending(viewer, sending)).toBe(expected);
+  });
+});
+
+describe("the pages of a campaign", () => {
+  it("are the same five for everybody who can use the organization", async () => {
+    const { openCampaignPages } = await pagesAt("paid");
+
+    for (const viewer of [paidOwner, admin, member, { ...paidOwner, ...ended }]) {
+      expect(openCampaignPages(viewer).map(({ label }) => label)).toEqual(CAMPAIGN_PAGES);
+    }
+  });
+
+  it.each<[string, Viewer]>([
+    ["a member after the plan ended", { ...member, ...ended }],
+    ["the owner before the first payment", { ...paidOwner, ...unpaid }],
+  ])("aren't open for %s", async (_viewer, viewer) => {
+    const { openCampaignPages } = await pagesAt("paid");
+
+    expect(openCampaignPages(viewer)).toEqual([]);
+  });
+
+  it("are told from all other pages by their address", async () => {
+    const { isCampaignPage, openCampaignPages, openPageGroups } = await pagesAt("paid");
+    const mainPages = openPageGroups(paidOwner).flatMap(({ pages }) => pages);
+    const addresses = (pages: ReturnType<typeof openCampaignPages>) =>
+      pages.map(({ href }) => href("acme"));
+
+    expect(addresses(openCampaignPages(paidOwner)).filter(isCampaignPage)).toEqual(
+      CAMPAIGN_PAGES.map((label) => `/acme/settings/${label.toLowerCase()}`),
+    );
+    expect(
+      [...addresses(mainPages), "/", "/account", "/goals", "/goals/settings"].filter(
+        isCampaignPage,
+      ),
+    ).toEqual([]);
   });
 });

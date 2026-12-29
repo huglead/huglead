@@ -7,6 +7,7 @@ import {
   type CreatedCampaignDto,
   CreatedCampaignResponseSchema,
   ErrorResponseSchema,
+  MessageStyleResponseSchema,
 } from "@huglead/shared/dtos";
 import type { CreateCampaignBody } from "@huglead/shared/validators";
 import fc from "fast-check";
@@ -137,6 +138,7 @@ async function seedOrganization(): Promise<SeededOrganization> {
     keywords: ["late invoices"],
     keywordSuggestions: ["unpaid bill"],
     targetTitles: ["Studio owner"],
+    tone: "direct",
     trackedEvents: ["funding", "job_change"],
     status: "ready",
   });
@@ -353,7 +355,7 @@ describe("who may create, pause and resume campaigns (integration)", () => {
 });
 
 describe("POST /api/organizations/{organizationId}/campaigns (integration)", () => {
-  it("creates the campaign with suggestions, and the goal and signals of the first one", async () => {
+  it("creates the campaign with suggestions, and what it copies from the first one", async () => {
     const model = answerModel({});
 
     const { campaign, suggested } = await createdBy(await create());
@@ -367,6 +369,8 @@ describe("POST /api/organizations/{organizationId}/campaigns (integration)", () 
       isPausedByLimit: false,
       idealCustomer: DENTAL.idealCustomer,
       campaignGoal: "meetings",
+      painPoints: ["calls go to voicemail"],
+      tone: "direct",
       trackedEvents: ["funding", "job_change"],
       leadCount: 0,
       version: 0,
@@ -387,6 +391,31 @@ describe("POST /api/organizations/{organizationId}/campaigns (integration)", () 
         pain_points: ["calls go to voicemail"],
       });
     }
+  });
+
+  it("starts with the messages of the first one, which later changes there don't reach", async () => {
+    answerModel({});
+    const styleOf = async (query: string) => {
+      const path = `/organizations/${organization.organizationId}/messages${query}`;
+      return MessageStyleResponseSchema.parse(
+        await (await web(organization.owner, "GET", path)).json(),
+      ).data;
+    };
+    const saveFirst = async (text: string) =>
+      web(organization.owner, "PUT", `/organizations/${organization.organizationId}/messages`, {
+        mode: "template",
+        text,
+      });
+    await saveFirst("Do clients pay you late?");
+
+    const { campaign } = await createdBy(await create());
+    await saveFirst("Who answers your phone?");
+
+    await expect(styleOf(`?campaign=${campaign.id}`)).resolves.toMatchObject({
+      mode: "template",
+      text: "Do clients pay you late?",
+    });
+    await expect(styleOf("")).resolves.toMatchObject({ text: "Who answers your phone?" });
   });
 
   it("starts the search after the quiet wait", async () => {

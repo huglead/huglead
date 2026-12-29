@@ -284,6 +284,40 @@ test.describe("landing page", () => {
     });
   });
 
+  test("on a phone the header stands still until the page scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(routes.home);
+
+    const home = page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: HOME_LINK });
+    await expectHydrated(home, "the header");
+    const slides = await home.evaluateHandle((link) => {
+      const started: string[] = [];
+      link.addEventListener("transitionrun", (event) => {
+        const isOnLink = event.target === link;
+
+        if (isOnLink && event instanceof TransitionEvent && event.pseudoElement === "") {
+          started.push(event.propertyName);
+        }
+      });
+
+      return started;
+    });
+
+    await test.step("change only the width, as a phone does at first paint", async () => {
+      await page.setViewportSize({ width: 430, height: 844 });
+      await page.waitForFunction(() => window.innerWidth === 430);
+      expect(await home.evaluate((link) => link.getAnimations().length)).toBe(0);
+      expect(await slides.jsonValue()).toEqual([]);
+    });
+
+    await test.step("scroll down", async () => {
+      await page.mouse.wheel(0, 600);
+      await expect.poll(() => slides.jsonValue()).toEqual(["translate"]);
+    });
+  });
+
   test(
     "a phone gets the header links in a menu that Escape, a tap outside or a choice closes",
     { tag: "@browsers" },

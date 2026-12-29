@@ -22,7 +22,7 @@ import {
 const { MAX_ITEMS } = productLimits.competitors;
 const KEYS = ["acme", "acme-uk", "globex", "hooli", "initech", "umbrella", "vandelay", "wonka"];
 
-type Move = "add" | "edit" | "remove" | "swap";
+type Move = "add" | "correct" | "edit" | "remove" | "swap";
 
 interface Step {
   by: "agent" | "person" | "save";
@@ -36,7 +36,7 @@ const step: fc.Arbitrary<Step> = fc.record({
   by: fc.constantFrom("agent", "person", "person", "save"),
   key: fc.constantFrom(...KEYS),
   link: fc.constantFrom("both", "domain", "linkedinUrl", "none"),
-  move: fc.constantFrom<Move>("add", "edit", "remove", "swap"),
+  move: fc.constantFrom<Move>("add", "correct", "edit", "remove", "swap"),
   row: fc.nat({ max: MAX_ITEMS - 1 }),
 });
 
@@ -78,6 +78,10 @@ function moved(rows: readonly Competitor[], change: Step, id: string): Competito
 
   if (change.move === "remove") {
     return rows.toSpliced(index, 1);
+  }
+
+  if (change.move === "correct") {
+    return rows.with(index, withLinks({ ...row, xHandle: `rival${id}` }, change));
   }
 
   if (change.move === "edit") {
@@ -145,6 +149,29 @@ const REPLACED_WHILE_SAVING: [number, Step[]] = [
     both("agent", "add", "initech"),
   ],
 ];
+
+const HIDDEN_BY_A_WRONG_LINK: [number, Step[]] = [
+  0,
+  [
+    both("person", "add", "globex"),
+    both("agent", "add", "globex"),
+    both("person", "correct", "acme"),
+  ],
+];
+
+const REPLACED_BEHIND_MINE: [number, Step[]] = [
+  1,
+  [
+    both("person", "correct", "acme"),
+    both("agent", "remove", "acme"),
+    both("agent", "add", "acme"),
+    both("person", "correct", "hooli"),
+  ],
+];
+
+function isListed(rows: readonly Competitor[], row: Competitor): boolean {
+  return rows.some(({ name }) => name === row.name) || competitorIndex(rows, row) !== -1;
+}
 
 describe("competitors that a person and an agent change at the same time", () => {
   it("are never repeated, lost, brought back or too many", () => {
@@ -241,6 +268,53 @@ describe("competitors that a person and an agent change at the same time", () =>
         examples: [ADDED_BY_BOTH, HIDDEN_BY_THE_LIMIT, HIDDEN_BEHIND_MINE, REPLACED_WHILE_SAVING],
         numRuns: 2000,
       },
+    );
+  });
+
+  it("lose none that is stored under another name when the person corrects a link or handle", () => {
+    fc.assert(
+      fc.property(
+        fc.nat({ max: MAX_ITEMS - 1 }),
+        fc.array(
+          step.filter(({ by }) => by !== "save"),
+          { maxLength: 24 },
+        ),
+        (count, steps) => {
+          let stored = storedTargeting({ competitors: START.slice(0, count) });
+          let draft: TargetingDraft = EMPTY_TARGETING_DRAFT;
+          const removed = new Set<string>();
+
+          steps.forEach((change, index) => {
+            const isAgent = change.by === "agent";
+            const before = draftedTargeting(stored, draft).competitors;
+            const rows = moved(isAgent ? stored.competitors : before, change, String(index));
+
+            if (!isAllowed(rows)) {
+              return;
+            }
+
+            if (isAgent) {
+              stored = { ...stored, competitors: rows };
+              return;
+            }
+
+            draft = withChanges(draft, { competitors: rows }, stored);
+            before
+              .filter(({ name }) => !rows.some((row) => row.name === name))
+              .forEach(({ name }) => removed.add(name));
+            const after = draftedTargeting(stored, draft).competitors;
+            const isCorrection = change.move === "correct" || change.move === "swap";
+
+            if (isCorrection && after.length < MAX_ITEMS) {
+              const lost = stored.competitors.filter(
+                (row) => isListed(before, row) && !isListed(after, row) && !removed.has(row.name),
+              );
+              expect(lost).toEqual([]);
+            }
+          });
+        },
+      ),
+      { examples: [HIDDEN_BY_A_WRONG_LINK, REPLACED_BEHIND_MINE], numRuns: 2000 },
     );
   });
 });

@@ -1,7 +1,11 @@
 import type { Product } from "@huglead/db";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { savedAccounts, withFoundAccounts } from "../../../../src/engine/profile/own-accounts.js";
+import {
+  savedAccounts,
+  withFoundAccounts,
+  withoutCompanyAccounts,
+} from "../../../../src/engine/profile/own-accounts.js";
 import { ownSearches } from "../../../../src/engine/profile/own-searches.js";
 
 type OwnAccounts = Product["ownAccounts"];
@@ -33,6 +37,7 @@ const step = fc.oneof(
     ),
     kind: fc.constant("saved" as const),
   }),
+  fc.record({ kind: fc.constant("started over" as const) }),
 );
 
 function searched(ownAccounts: OwnAccounts): string[] {
@@ -45,21 +50,23 @@ function searched(ownAccounts: OwnAccounts): string[] {
 }
 
 describe("the user's own accounts", () => {
-  it("are searched only while the last thing that set them was the user's save", () => {
+  it("are searched as the user saved them, whatever a build finds, until a new start", () => {
     fc.assert(
       fc.property(fc.array(step, { maxLength: 6 }), (steps) => {
         const byUser = new Map<AccountName, string | null>();
         let stored = NO_ACCOUNTS;
 
-        for (const { accounts, kind } of steps) {
-          if (kind === "found") {
-            stored = withFoundAccounts(stored, accounts);
+        for (const change of steps) {
+          if (change.kind === "found") {
+            stored = withFoundAccounts(stored, change.accounts);
+          } else if (change.kind === "started over") {
+            stored = withoutCompanyAccounts(stored);
             byUser.delete("companyLinkedinUrl");
             byUser.delete("companyXHandle");
           } else {
-            stored = savedAccounts(stored, accounts);
+            stored = savedAccounts(stored, change.accounts);
 
-            for (const [name, value] of Object.entries(accounts)) {
+            for (const [name, value] of Object.entries(change.accounts)) {
               byUser.set(name as AccountName, value);
             }
           }
@@ -71,5 +78,16 @@ describe("the user's own accounts", () => {
         expect(searched(stored)).toEqual([...new Set(allowed)].toSorted());
       }),
     );
+  });
+
+  it("stay removed when the user removed them while a build looked them up", () => {
+    const found = { companyLinkedinUrl: "acme", companyXHandle: "acme" };
+    const read = savedAccounts(NO_ACCOUNTS, { companyXHandle: "acme" });
+    const removed = savedAccounts(read, { companyXHandle: null });
+
+    expect(withFoundAccounts(removed, found, read)).toEqual({
+      ...NO_ACCOUNTS,
+      companyLinkedinUrl: "acme",
+    });
   });
 });

@@ -32,7 +32,8 @@ vi.mock("../../src/env/client", () => ({
   },
 }));
 
-const { push, toast } = vi.hoisted(() => ({
+const { address, push, toast } = vi.hoisted(() => ({
+  address: { search: "" },
   push: vi.fn<(href: string) => void>(),
   toast: { error: vi.fn<(text: string) => void>(), success: vi.fn<(text: string) => void>() },
 }));
@@ -42,7 +43,7 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/acme/settings/campaigns",
   useRouter: () => ({ push }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address.search),
 }));
 
 const SWAP_MS = 200;
@@ -175,6 +176,7 @@ afterEach(() => {
   unmountAll();
   vi.useRealTimers();
   vi.clearAllMocks();
+  address.search = "";
 });
 
 describe("the list of campaigns", () => {
@@ -193,7 +195,7 @@ describe("the list of campaigns", () => {
       ),
     ).toEqual(
       [FIRST, SECOND, THIRD].map(({ id }) => [
-        `/acme/settings/targeting?campaign=${id}`,
+        `/acme/settings/goals?campaign=${id}`,
         `/acme?campaign=${id}`,
       ]),
     );
@@ -531,11 +533,9 @@ describe("the other pages after a change in the list", () => {
     expect(pageText()).toContain("Dental");
     expect(pageText()).not.toContain("Clinics");
 
+    address.search = `?campaign=${SECOND.id}`;
     await openNamed("Targeting");
-    click(document.querySelector<HTMLElement>("[role=combobox]") ?? expect.fail("No picker"));
-    await wait(1);
-    expect(
-      [...document.querySelectorAll("[role=option]")].map(({ textContent }) => textContent),
-    ).toEqual(["Studios", "DentalPaused"]);
+    expect(document.querySelector("nav[aria-label=Breadcrumb]")?.textContent).toContain("Dental");
+    expect(pageText()).toContain("This campaign is paused.");
   });
 });

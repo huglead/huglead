@@ -2,7 +2,7 @@
 
 import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
 import { cn, Link } from "@huglead/ui";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 type SidebarNavItemTone = "default" | "active" | "danger";
 type SidebarNavItemVariant = "nav" | "menu";
@@ -18,12 +18,14 @@ type SidebarNavItemAsLink = SidebarNavItemBase & {
   external?: "sameTab" | "newTab";
   href: string;
   onClick?: () => void;
+  ref?: Ref<HTMLAnchorElement>;
 };
 
 type SidebarNavItemAsButton = SidebarNavItemBase & {
   external?: never;
   href?: never;
   onClick: () => void;
+  ref?: never;
 };
 
 export type SidebarNavItemProps = SidebarNavItemAsLink | SidebarNavItemAsButton;
@@ -82,6 +84,7 @@ export function SidebarNavItem(props: Readonly<SidebarNavItemProps>) {
         className={className}
         href={props.href}
         onClick={props.onClick}
+        ref={props.ref}
         rel="noopener noreferrer"
         target="_blank"
       >
@@ -92,7 +95,7 @@ export function SidebarNavItem(props: Readonly<SidebarNavItemProps>) {
 
   if (props.external === "sameTab") {
     return (
-      <a className={className} href={props.href} onClick={props.onClick}>
+      <a className={className} href={props.href} onClick={props.onClick} ref={props.ref}>
         {content}
       </a>
     );
@@ -104,6 +107,7 @@ export function SidebarNavItem(props: Readonly<SidebarNavItemProps>) {
       className={className}
       href={props.href}
       onClick={props.onClick}
+      ref={props.ref}
     >
       {content}
     </Link>

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { httpStatus, queryKeys, time } from "@huglead/shared/constants";
-import type { MessageStyleDto, OrganizationDto } from "@huglead/shared/dtos";
+import type { MessageStyleDto } from "@huglead/shared/dtos";
 import { delay } from "@huglead/shared/utils";
 import { SaveMessageStyleBodySchema } from "@huglead/shared/validators";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessageStyleForm } from "../../src/components/organizations/messages/MessageStyleForm";
 import { useMessageStyle } from "../../src/hooks/useMessageStyle";
 import { hasUnsavedChanges, unsavedChangesStore } from "../../src/lib/unsaved-changes";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import {
   buttonNamed,
@@ -28,6 +27,7 @@ import {
   wait,
 } from "../support/dom";
 import { ORGANIZATION_ID } from "../support/product-api";
+import { campaignOf, productFixture } from "../support/product-fixture";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
@@ -35,16 +35,8 @@ vi.mock("../../src/env/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
-const ORGANIZATION: OrganizationDto = {
-  accessState: "normal",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  id: ORGANIZATION_ID,
-  logoUrl: null,
-  name: "Acme",
-  onboardingRequired: false,
-  slug: "acme",
-  viewerRole: "owner",
-};
+const CAMPAIGN = campaignOf(productFixture({ name: "Acme", status: "ready" }));
+const STYLE_KEY = queryKeys.messageStyle(ORGANIZATION_ID, CAMPAIGN.id);
 
 const AI_STYLE: MessageStyleDto = {
   checkedLeads: 144,
@@ -66,14 +58,19 @@ const OWN = "My own template";
 const WAITING = "AI messages stay on until your template is ready.";
 
 function Page() {
-  const { data } = useMessageStyle(ORGANIZATION_ID);
+  const { data } = useMessageStyle({
+    campaignId: CAMPAIGN.id,
+    organizationId: ORGANIZATION_ID,
+  });
 
   return data === undefined
     ? null
     : createElement(MessageStyleForm, {
+        campaign: CAMPAIGN,
         canManage: true,
         isLapsed: true,
         organizationId: ORGANIZATION_ID,
+        page: { href: "/acme/settings/messages", name: "Messages" },
         style: data,
       });
 }
@@ -121,18 +118,12 @@ function openMessages(style: MessageStyleDto) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { networkMode: "always" } },
   });
-  queryClient.setQueryData(queryKeys.messageStyle(ORGANIZATION_ID), style);
+  queryClient.setQueryData(STYLE_KEY, style);
   mount(
     createElement(
       QueryClientProvider,
       { client: queryClient },
-      createElement(ApiClientProvider, {
-        children: createElement(ActiveOrganizationProvider, {
-          children: createElement(Page),
-          organization: ORGANIZATION,
-        }),
-        fetch: answer,
-      }),
+      createElement(ApiClientProvider, { children: createElement(Page), fetch: answer }),
     ),
   );
 
@@ -537,7 +528,6 @@ describe("a template that is being written", () => {
 
   it("fails again with Try again while offline, and later reads what is stored first", async () => {
     const { api, queryClient } = openMessages(TEMPLATE_STYLE);
-    const queryKey = queryKeys.messageStyle(ORGANIZATION_ID);
     api.losesAnswers = true;
     typeInto(template(), "Hey");
     await leaveEditor();
@@ -546,7 +536,7 @@ describe("a template that is being written", () => {
     api.isOffline = true;
     onlineManager.setOnline(false);
     await comeBack();
-    expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+    expect(queryClient.getQueryState(STYLE_KEY)?.fetchStatus).toBe("paused");
     click(buttonNamed("Try again"));
     await wait(0);
     expect(pageText()).toContain("Couldn't save this.");
@@ -557,7 +547,7 @@ describe("a template that is being written", () => {
     api.isOffline = false;
     api.losesAnswers = false;
     await comeBack();
-    expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+    expect(queryClient.getQueryState(STYLE_KEY)?.fetchStatus).toBe("paused");
     typeInto(template(), TEMPLATE.text);
     await leaveEditor();
     expect(api.stored.text).toBe(TEMPLATE.text);

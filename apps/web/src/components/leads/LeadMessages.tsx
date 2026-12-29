@@ -8,6 +8,7 @@ import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
 import type { LeadSender } from "../../hooks/useLeadSender";
 import type { OpenLead } from "../../hooks/useOpenLead";
+import { campaignHref } from "../../lib/campaigns";
 import { type AnswerChannel, preferredChannel } from "../../lib/lead-conversation";
 import { shownDraft } from "../../lib/lead-draft";
 import { messageChannelLabels } from "../../lib/lead-labels";
@@ -46,16 +47,19 @@ function noMessageNote(status: LeadStatus): string {
 }
 
 interface TemplateIssueNoteProps {
+  campaignId: string;
   issue: TemplateIssueDto;
 }
 
-function TemplateIssueNote({ issue }: Readonly<TemplateIssueNoteProps>) {
+function TemplateIssueNote({ campaignId, issue }: Readonly<TemplateIssueNoteProps>) {
   const { slug } = useActiveOrganization();
 
   return (
     <Text className="text-fg-muted">
       {templateIssueLines(issue).join(" ")}{" "}
-      <Link href={routes.organizationMessages(slug)}>Open the template</Link>
+      <Link href={campaignHref(routes.organizationMessages(slug), campaignId)}>
+        Open the template
+      </Link>
     </Text>
   );
 }
@@ -68,7 +72,7 @@ interface NoMessageProps {
 
 function NoMessage({
   changeLead,
-  lead: { status, templateIssue },
+  lead: { campaign, status, templateIssue },
   onSent,
 }: Readonly<NoMessageProps>) {
   return (
@@ -76,7 +80,7 @@ function NoMessage({
       {templateIssue === null ? (
         <Text className="text-fg-muted">{noMessageNote(status)}</Text>
       ) : (
-        <TemplateIssueNote issue={templateIssue} />
+        <TemplateIssueNote campaignId={campaign.id} issue={templateIssue} />
       )}
       {status === "ready" ? (
         <MarkSentButton

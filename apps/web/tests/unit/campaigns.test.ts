@@ -6,14 +6,15 @@ import {
   activeCampaignsText,
   campaignChip,
   campaignErrorText,
+  campaignGoalsHref,
   campaignHref,
   campaignLeadsHref,
   campaignLeadsText,
   campaignNote,
-  campaignTargetingHref,
   chosenCampaign,
   IdealCustomerSchema,
   isNameTaken,
+  keptCampaignId,
   NewCampaignFormSchema,
   pausedCampaignText,
   requestedCampaignId,
@@ -57,6 +58,18 @@ describe("the campaign in the address", () => {
   });
 });
 
+describe("keptCampaignId", () => {
+  it.each<[string, CampaignDto[] | undefined, string | null, string | null]>([
+    ["keeps the one of the address", CAMPAIGNS, SECOND.id, SECOND.id],
+    ["keeps it before the campaigns are known", undefined, SECOND.id, SECOND.id],
+    ["adds none to an address without one", CAMPAIGNS, null, null],
+    ["drops one that doesn't exist", CAMPAIGNS, "7a1c3a55-0000-4000-8000-000000000000", null],
+    ["drops it with a single campaign", [FIRST], FIRST.id, null],
+  ])("%s", (_case, campaigns, requested, kept) => {
+    expect(keptCampaignId(campaigns, requested)).toBe(kept);
+  });
+});
+
 describe("withCampaign", () => {
   it("changes the one campaign and leaves the others and the limit alone", () => {
     const list = { activeLimit: 2, campaigns: CAMPAIGNS };
@@ -85,8 +98,8 @@ describe("the links of a campaign", () => {
     const one: CampaignListDto = { activeLimit: 2, campaigns: [FIRST] };
     const two: CampaignListDto = { activeLimit: 2, campaigns: CAMPAIGNS };
 
-    expect(campaignTargetingHref("acme", one, FIRST)).toBe(TARGETING);
-    expect(campaignTargetingHref("acme", two, FIRST)).toBe(`${TARGETING}?campaign=${FIRST.id}`);
+    expect(campaignGoalsHref("acme", one, FIRST)).toBe("/acme/settings/goals");
+    expect(campaignGoalsHref("acme", two, FIRST)).toBe(`/acme/settings/goals?campaign=${FIRST.id}`);
     expect(campaignLeadsHref("acme", one, FIRST)).toBe("/acme");
     expect(campaignLeadsHref("acme", two, SECOND)).toBe(`/acme?campaign=${SECOND.id}`);
   });

@@ -33,7 +33,12 @@ import {
   seedReadySubscriber,
   type Subscriber,
 } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import {
+  answerFetch,
+  installFetchRoutes,
+  routeAddress,
+  routeFetch,
+} from "../helpers/fetch-routes.js";
 import { COMPANY_URL } from "../helpers/person-lookups.js";
 import { toolCaller } from "../helpers/tool-caller.js";
 
@@ -44,6 +49,10 @@ const PROPERTY_TIMEOUT_MS = 120_000;
 
 const RIVAL = { name: "Rival", domain: "rival.example", linkedinUrl: null, logoUrl: null };
 const WatchingSchema = z.object({ watching: z.object({ competitors: z.array(z.unknown()) }) });
+
+const COMPANY_SEARCH_ADDRESS = "https://treg.to/call/harvestapi.linkedin.company.search";
+const employerDomains = ["acme.example", "globex.example", "newco.example"] as const;
+const AskedSchema = z.object({ domain: z.enum(employerDomains) });
 
 const country = fc.constantFrom("France", "Germany");
 
@@ -66,6 +75,10 @@ let second: Subscriber;
 
 async function target(campaign: Subscriber, targetLocations: string[]): Promise<void> {
   await prisma.campaign.update({ where: { id: campaign.campaignId }, data: { targetLocations } });
+}
+
+async function exclude({ campaignId }: Subscriber, exclusion: string): Promise<void> {
+  await prisma.campaign.update({ where: { id: campaignId }, data: { exclusions: [exclusion] } });
 }
 
 async function seedPost({
@@ -173,8 +186,25 @@ async function joinedCompany(name: string, domain: string): Promise<PostSeed> {
   return joining(name, domain);
 }
 
+function companyIn(country: string, domain: string): Response {
+  const [name] = domain.split(".");
+  return Response.json({ output: { country, domain, name }, raw: {} });
+}
+
 function newcoIn(country: string): Response {
-  return Response.json({ output: { country, domain: "newco.example", name: "Newco" }, raw: {} });
+  return companyIn(country, "newco.example");
+}
+
+async function spendLookupBudget(): Promise<void> {
+  await prisma.providerUsage.create({
+    data: {
+      costMicros: engineConstants.companyLookup.monthlyMaxMicros,
+      operation: "treg.companies.enrich",
+      productId: first.id,
+      provider: "treg",
+      units: 1,
+    },
+  });
 }
 
 function leadClient({ read, write }: Record<"read" | "write", Step>): LeadClient {
@@ -488,25 +518,64 @@ describe("the campaign of a lead once its details are known on D1 (integration)"
     ]);
   });
 
-  it("takes the score of its best post once what the campaign learned is counted in", async () => {
-    await seedRobin({}, { role: "Consultant" });
-    const lead = { rejectionCode: RejectionCode.wrong_role, status: "rejected" } as const;
-    const rejected: LeadSeed = { lead, person: { role: "Consultant" } };
-    await seedLead(first, rejected);
-    await seedLead(first, rejected);
-    const topSignalId = await seedPost();
-    await grade(first, topSignalId, 88, { fit: 60 });
-    await makeLeads(first, [topSignalId]);
-    await find(first, 86);
-    const { id } = await prisma.lead.findFirstOrThrow({ where: { personKey: PROFILE_URL } });
-    await expect(storedLead(id)).resolves.toMatchObject({ topScore: 88, topSignalId });
+  describe("that has several posts in it", () => {
+    async function rejectConsultants(): Promise<void> {
+      const lead = { rejectionCode: RejectionCode.wrong_role, status: "rejected" } as const;
+      const rejected: LeadSeed = { lead, person: { role: "Consultant" } };
+      await seedLead(first, rejected);
+      await seedLead(first, rejected);
+    }
 
-    await runJobs();
+    async function findWithLessFit(score: number, post?: PostSeed): Promise<string> {
+      const topSignalId = await seedPost(post);
+      await grade(first, topSignalId, score, { fit: 60 });
+      await makeLeads(first, [topSignalId]);
 
-    await expect(storedLead(id)).resolves.toMatchObject({
-      status: "ready",
-      topScore: 78,
-      topSignalId,
+      return topSignalId;
+    }
+
+    async function robin(): Promise<LeadWithContext> {
+      const { id } = await prisma.lead.findFirstOrThrow({ where: { personKey: PROFILE_URL } });
+      return storedLead(id);
+    }
+
+    it("shows the best one once what the campaign learned is counted in, with its score", async () => {
+      await seedRobin({}, { role: "Consultant" });
+      await rejectConsultants();
+      const foundFirst = await findWithLessFit(88);
+      const topSignalId = await find(first, 86);
+      await expect(robin()).resolves.toMatchObject({ topScore: 88, topSignalId: foundFirst });
+
+      await runJobs();
+
+      await expect(robin()).resolves.toMatchObject({ status: "ready", topScore: 78, topSignalId });
+    });
+
+    it("never shows a copy that somebody else shared, however it scores", async () => {
+      await seedRobin({}, { role: "Consultant" });
+      await rejectConsultants();
+      const topSignalId = await findWithLessFit(88, { text: LONG_POST });
+      await find(first, 86, { author: "https://reddit.com/user/sam", text: LONG_POST });
+
+      await runJobs();
+
+      await expect(robin()).resolves.toMatchObject({ status: "ready", topScore: 70, topSignalId });
+    });
+
+    it("shows the one that is best again after a rejection is undone", async () => {
+      await seedRobin();
+      const foundFirst = await findWithLessFit(78);
+      const topSignalId = await seedPost();
+      await grade(first, topSignalId, 72, { filterReason: "like_rejected" });
+      await makeLeads(first, [topSignalId]);
+      const { id: leadId } = await robin();
+      const waiting = sentJobs.splice(0);
+
+      await deliverJobs([{ type: "rejection.changed", leadId }]);
+      await expect(robin()).resolves.toMatchObject({ topScore: 86, topSignalId: foundFirst });
+      await deliverJobs(waiting);
+
+      await expect(robin()).resolves.toMatchObject({ status: "ready", topScore: 86, topSignalId });
     });
   });
 
@@ -625,15 +694,7 @@ describe("a lead that may move to a campaign whose post shows another employer o
 
   it("moves there unchecked, and asks nothing, past the monthly ceiling", async () => {
     const lookups = answerFetch(COMPANY_URL, () => newcoIn("US"));
-    await prisma.providerUsage.create({
-      data: {
-        costMicros: engineConstants.companyLookup.monthlyMaxMicros,
-        operation: "treg.companies.enrich",
-        productId: second.id,
-        provider: "treg",
-        units: 1,
-      },
-    });
+    await spendLookupBudget();
 
     await lookUp(await onlyLead());
 
@@ -658,6 +719,208 @@ describe("a lead that may move to a campaign whose post shows another employer o
     await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "ready" });
     expect(lookups).toHaveLength(1);
   });
+});
+
+describe("a lead whose best post changes while its employer is looked up on D1 (integration)", () => {
+  it.each([
+    { country: "US", fits: "does not fit", status: "hidden" },
+    { country: "DE", fits: "fits", status: "ready" },
+  ] as const)(
+    "is $status once the employer that the new post shows is looked up too and $fits, each once",
+    async ({ country: place, status }) => {
+      env.TREG_TOKEN = "treg-test-token";
+      await seedRobin({ country: null, domain: "orbit.example", enrichedAt: null });
+      await find(first, 80);
+      const asked: unknown[] = [];
+      routeFetch(COMPANY_URL, async (request) => {
+        asked.push(await request.json());
+
+        if (asked.length > 1) {
+          return newcoIn(place);
+        }
+
+        await find(first, 95, joining("Newco", "newco.example"));
+        return companyIn("DE", "orbit.example");
+      });
+
+      await lookUp(await onlyLead());
+      await runJobs();
+
+      const { campaignId } = first;
+      await expect(onlyLead()).resolves.toMatchObject({ campaignId, status, topScore: 95 });
+      expect(asked).toEqual([{ domain: "orbit.example" }, { domain: "newco.example" }]);
+    },
+  );
+});
+
+describe("a lead that no campaign takes because of where the person is on D1 (integration)", () => {
+  beforeEach(async () => {
+    env.TREG_TOKEN = "treg-test-token";
+    await seedRobin({ country: "ES", domain: "orbit.example" }, { location: "Madrid, Spain" });
+    await find(first, 90);
+  });
+
+  it.each([
+    { country: "US", status: "hidden", where: "is not in a targeted country" },
+    { country: "FR", status: "ready", where: "is in a targeted country" },
+  ] as const)(
+    "is $status once the employer that a lower post names is looked up and $where, and pays for it once",
+    async ({ country: place, status }) => {
+      await find(second, 80, joining("Newco", "newco.example"));
+      const lookups = answerFetch(COMPANY_URL, () => newcoIn(place));
+      const lead = await onlyLead();
+
+      await lookUp(lead);
+
+      const { campaignId } = status === "ready" ? second : first;
+      await expect(onlyLead()).resolves.toMatchObject({ campaignId, status });
+      expect(lookups).toHaveLength(1);
+      await expect(lookups[0]?.json()).resolves.toEqual({ domain: "newco.example" });
+
+      await setStatus(lead.id, "new");
+      await lookUp(lead);
+
+      await expect(onlyLead()).resolves.toMatchObject({ campaignId, status });
+      expect(lookups).toHaveLength(1);
+    },
+  );
+
+  it.each<{ post?: PostSeed; prepare?: () => Promise<unknown>; what: string }>([
+    {
+      what: "that employer is the founder's own company",
+      post: joining("campaigns", "campaigns.example"),
+    },
+    {
+      what: "the post of yet another campaign names the founder's own company",
+      prepare: async () => {
+        const third = await addCampaign(first);
+        await target(third, ["France"]);
+        await find(third, 75, joining("campaigns", "campaigns.example"));
+      },
+    },
+    {
+      what: "the campaign excludes that employer by name",
+      prepare: async () => exclude(second, "Newco"),
+    },
+    {
+      what: "the campaign excludes that employer by website",
+      prepare: async () => exclude(second, "https://newco.example/"),
+    },
+    {
+      what: "that employer is already known",
+      prepare: async () => {
+        const known = { country: "US", domain: "newco.example", name: "Newco" };
+        await prisma.company.create({ data: { ...known, enrichedAt: new Date() } });
+      },
+    },
+    {
+      what: "only its name is known",
+      post: { signal: { companyName: "Newco" } },
+      prepare: async () => prisma.person.updateMany({ data: { company: null, companyId: null } }),
+    },
+    { what: "the monthly ceiling is reached", prepare: spendLookupBudget },
+  ])("stays hidden, and asks nothing, when $what", async ({ post, prepare }) => {
+    await find(second, 80, post ?? joining("Newco", "newco.example"));
+    await prepare?.();
+    const lookups = answerFetch(COMPANY_URL, () => newcoIn("FR"));
+    const searches: Request[] = [];
+    routeAddress(COMPANY_SEARCH_ADDRESS, async (request) => {
+      searches.push(request);
+      return Response.json({ elements: [] });
+    });
+
+    await lookUp(await onlyLead());
+
+    const { campaignId } = first;
+    await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "hidden" });
+    expect([...lookups, ...searches]).toEqual([]);
+  });
+
+  it("goes to a campaign that takes them, and asks nothing", async () => {
+    const third = await addCampaign(first);
+    await target(third, ["Spain"]);
+    await find(second, 80, joining("Newco", "newco.example"));
+    await find(third, 75);
+    const lookups = answerFetch(COMPANY_URL, () => newcoIn("FR"));
+
+    await lookUp(await onlyLead());
+
+    const { campaignId } = third;
+    await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "ready", topScore: 75 });
+    expect(lookups).toEqual([]);
+  });
+
+  it("asks once in a job about an employer that a post names and that they work for, and again in the next when that fails", async () => {
+    await prisma.company.updateMany({ data: { country: null, enrichedAt: null } });
+    await find(second, 80, joining("Orbit", "orbit.example"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failed = answerFetch(
+      COMPANY_URL,
+      () => new Response(null, { status: httpStatus.SERVICE_UNAVAILABLE }),
+    );
+    const lead = await onlyLead();
+
+    await lookUp(lead);
+
+    await expect(onlyLead()).resolves.toMatchObject({ status: "hidden" });
+    expect(failed).toHaveLength(1);
+
+    await setStatus(lead.id, "new");
+    const lookups = answerFetch(COMPANY_URL, () => companyIn("FR", "orbit.example"));
+    await lookUp(lead);
+
+    const { campaignId } = second;
+    await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "ready" });
+    expect(lookups).toHaveLength(1);
+  });
+
+  it(
+    "asks about the employers that the posts name from the best score down, each once, until one fits",
+    async () => {
+      const campaigns = [first, second, await addCampaign(first)];
+      await Promise.all(campaigns.map(async (campaign) => target(campaign, ["France"])));
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const place = fc.constantFrom("FR", "US", null);
+
+      await fc.assert(
+        fc.asyncProperty(
+          fc.tuple(...campaigns.map(() => fc.constantFrom(...employerDomains))),
+          fc.record({ "acme.example": place, "globex.example": place, "newco.example": place }),
+          async (named, places) => {
+            await prisma.lead.deleteMany();
+            await prisma.signal.deleteMany();
+            await prisma.company.deleteMany({ where: { domain: { in: [...employerDomains] } } });
+            const asked: string[] = [];
+            routeFetch(COMPANY_URL, async (request) => {
+              const { domain } = AskedSchema.parse(await request.json());
+              const answer = places[domain];
+              asked.push(domain);
+
+              return answer === null
+                ? new Response(null, { status: httpStatus.SERVICE_UNAVAILABLE })
+                : companyIn(answer, domain);
+            });
+
+            for (const [index, domain] of named.entries()) {
+              await find(campaigns[index] ?? first, 90 - index, joining(domain, domain));
+            }
+
+            await lookUp(await onlyLead());
+
+            const fitting = named.findIndex((domain) => places[domain] === "FR");
+            const isHidden = fitting === -1;
+            await expect(onlyLead()).resolves.toMatchObject({
+              campaignId: campaigns[isHidden ? 0 : fitting]?.campaignId,
+              status: isHidden ? "hidden" : "ready",
+            });
+            expect(asked).toEqual([...new Set(isHidden ? named : named.slice(0, fitting + 1))]);
+          },
+        ),
+        { numRuns: 15 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
 });
 
 describe("a lead that two jobs change at the same moment on D1 (integration)", () => {
@@ -694,6 +957,21 @@ describe("a lead that two jobs change at the same moment on D1 (integration)", (
 
     const { campaignId } = second;
     await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "ready", topScore: 75 });
+  });
+
+  it("has its employer looked up when a post graded just before it was hidden names one", async () => {
+    env.TREG_TOKEN = "treg-test-token";
+    await seedRobin({ country: "ES" }, { location: "Madrid, Spain" });
+    await find(first, 80);
+    const lead = await onlyLead();
+    beforeNextWrite(async () => find(second, 75, joining("Newco", "newco.example")));
+    const lookups = answerFetch(COMPANY_URL, () => newcoIn("FR"));
+
+    await lookUp(lead);
+
+    const { campaignId } = second;
+    await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "ready", topScore: 75 });
+    expect(lookups).toHaveLength(1);
   });
 
   it("is looked up again when it is hidden before the grade of another campaign is linked", async () => {

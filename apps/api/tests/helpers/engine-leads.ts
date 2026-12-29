@@ -46,11 +46,17 @@ export interface LeadSeed {
 }
 
 export async function seedTemplates(
-  { id: productId, organizationId }: Subscriber,
+  { campaignId, id: productId, organizationId }: Subscriber,
   channels: readonly MessageChannel[] = ALL_CHANNELS,
 ): Promise<void> {
   await repositories.messageTemplate.createMissing(
-    channels.map((channel) => ({ ...TEMPLATES[channel], channel, productId, organizationId })),
+    channels.map((channel) => ({
+      ...TEMPLATES[channel],
+      campaignId,
+      channel,
+      productId,
+      organizationId,
+    })),
   );
 }
 

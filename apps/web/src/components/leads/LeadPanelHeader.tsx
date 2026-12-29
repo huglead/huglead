@@ -1,7 +1,8 @@
 import type { LeadDetailsDto, LeadHeadDto } from "@huglead/shared/dtos";
 import { ActionHint, cn, Heading, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
-import { aiScoreLabel, aiScoreLevel } from "../../lib/ai-score";
+import { aiScoreLevel, aiScoreText } from "../../lib/ai-score";
+import { aiScoreLabels } from "../../lib/lead-labels";
 import { leadPosition, missingPositionAndCompany } from "../../lib/lead-position";
 import { HumanDate } from "../HumanDate";
 import { OrganizationTile } from "../OrganizationTile";
@@ -46,9 +47,9 @@ function AiScoreText({ score }: Readonly<{ score: number }>) {
   const level = aiScoreLevel(score);
 
   return (
-    <ActionHint className="items-center gap-1.5 tabular-nums" hint={aiScoreLabel(level)}>
+    <ActionHint className="items-center gap-1.5 tabular-nums" hint={aiScoreLabels[level]}>
       <LeadFlames level={level} />
-      AI score {score}
+      {aiScoreText(level)}
     </ActionHint>
   );
 }

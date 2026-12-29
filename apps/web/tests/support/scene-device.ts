@@ -27,6 +27,8 @@ interface WindowShape {
 export const DESKTOP: WindowShape = { height: 900, width: 1440 };
 export const PHONE: WindowShape = { height: 844, width: 390 };
 export const PHONE_ON_ITS_SIDE: WindowShape = { height: 390, width: 844 };
+export const TABLET: WindowShape = { height: 1024, width: 768 };
+export const TABLET_ON_ITS_SIDE: WindowShape = { height: 768, width: 1024 };
 
 type CanvasEvents = Pick<HTMLCanvasElement, "dispatchEvent">;
 type DeviceCall =
@@ -155,6 +157,7 @@ export class SceneDevice {
   };
   public readonly contexts: Context[] = [];
   public readonly missing = new Set<string>();
+  public tellsProgress = false;
   private blockedMs = 0;
   private readonly calls = new Map<DeviceCall, number>();
   private readonly events = new Map<string, () => void>();
@@ -409,6 +412,19 @@ export class SceneDevice {
     Element.prototype.animate = (_, options) => {
       const animation = new Animation();
       const duration = typeof options === "object" ? Number(options.duration) : 0;
+      const startedAt = performance.now();
+
+      if (this.tellsProgress) {
+        Object.defineProperty(animation, "effect", {
+          value: {
+            getComputedTiming: () => {
+              const progress = (performance.now() - startedAt) / duration;
+
+              return { progress: progress < 1 ? progress : null };
+            },
+          },
+        });
+      }
 
       setTimeout(() => {
         animation.dispatchEvent(new Event("finish"));

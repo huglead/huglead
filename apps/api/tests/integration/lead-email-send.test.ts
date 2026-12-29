@@ -2,9 +2,10 @@ import { LeadMessageFailure } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { failNextObjectCall, serveDurableObjects } from "../helpers/durable-objects.js";
-import { storedLead } from "../helpers/engine-leads.js";
+import { seedLead, seedTemplates, storedLead } from "../helpers/engine-leads.js";
 import type { FakeUnipile } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
@@ -268,6 +269,28 @@ describe("a message that changed since it was seen (integration)", () => {
     expect(ErrorResponseSchema.parse(await response.json()).message).toBe(errors.MESSAGE_CHANGED);
     expect(sendCalls()).toEqual([]);
     await expect(conversation(member, lead)).resolves.toMatchObject({ message: undefined });
+  });
+
+  it("is the template of the lead's own campaign, not of another one", async () => {
+    await mailbox();
+    const { productId } = await seedEmailLead(organization);
+    const studios = await changeProduct(productId, { messageMode: "template" });
+    await seedTemplates(studios);
+    const clinics = await addCampaign(studios, { messageMode: "template" });
+    const template = { fixedSubject: SUBJECT, fixedText: TEXT };
+    await repositories.messageTemplate.saveFixedText(clinics.campaignId, template);
+    const forStudios = { ...template, fixedText: "Hi, do you run a studio?" };
+    await repositories.messageTemplate.saveFixedText(studios.campaignId, forStudios);
+    const lead = await seedLead(clinics, { lead: { editedEmail: ADDRESS, status: "ready" } });
+
+    const seenInStudios = seenEmail(null, { text: forStudios.fixedText });
+    await expect(send(member, lead, seenInStudios)).resolves.toMatchObject({
+      status: httpStatus.CONFLICT,
+    });
+    expect(sendCalls()).toEqual([]);
+
+    await expect(send(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
   });
 
   it("isn't sent again after someone marked it as sent by hand", async () => {

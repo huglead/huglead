@@ -6,8 +6,10 @@ import {
   type SignalSource,
 } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
-import { findCampaignProduct, updateCampaignProduct } from "../campaign-product.js";
+import { campaignIdsOf, findCampaignProduct, updateCampaignProduct } from "../campaign-product.js";
 import { competitorDomain, isSameSearch, queryFingerprint } from "../fingerprint.js";
+import { settleEvents } from "../owed-events.js";
+import { reportFailure } from "../report-failure.js";
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
 import {
@@ -17,6 +19,7 @@ import {
 } from "../targeting/send-change.js";
 import { wasStarted } from "../targeting/was-started.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
+import { coveredEvents } from "./buying-events.js";
 import { lookUpCompetitorPages, publicCompetitorDomain } from "./competitors.js";
 import { profileConstants } from "./constants.js";
 import { findOrganizationProduct } from "./organization-product.js";
@@ -115,6 +118,21 @@ async function dropSearches(
   );
 }
 
+async function settleStoppedEvents(
+  product: CampaignProduct,
+  stopped: Iterable<ProductQueryWithQuery>,
+): Promise<void> {
+  const events = Array.from(stopped).flatMap(({ query }) => coveredEvents(query));
+
+  if (events.length > 0) {
+    await reportFailure(
+      "engine_owed_events",
+      async () => settleEvents(product.campaignId, events),
+      { ...campaignIdsOf(product) },
+    );
+  }
+}
+
 async function removePhrases(
   product: CampaignProduct,
   items: readonly string[],
@@ -137,6 +155,7 @@ async function removePhrases(
   }
 
   await dropSearches(product, removed);
+  await settleStoppedEvents(product, removed);
   return skipped;
 }
 

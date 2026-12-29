@@ -31,7 +31,7 @@ import type {
 } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { shownAddressOf } from "../engine/lead-links.js";
-import { messagesInUseOf } from "../engine/lead-messages.js";
+import { currentMessagesOf } from "../engine/lead-messages.js";
 import { reportFailure } from "../engine/report-failure.js";
 import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
 import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
@@ -180,8 +180,7 @@ async function assertUnchanged(
   lead: LeadWithContext,
   { address, channel, subject, text }: SeenMessage,
 ): Promise<void> {
-  const product = await repositories.product.findById(lead.productId);
-  const { messages } = (await messagesInUseOf([lead], product))(lead);
+  const { messages } = await currentMessagesOf(lead);
   const message = messages.find((inUse) => inUse.channel === channel);
 
   if (

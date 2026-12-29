@@ -4,7 +4,6 @@ import {
   type CampaignProduct,
   type LeadWithContext,
   type MessageTemplate,
-  type Product,
   type SignalGradeWithSignal,
 } from "@huglead/db";
 import { findCampaignProduct } from "../campaign-product.js";
@@ -51,7 +50,7 @@ export function isOutdated(
 
 export function messageTasks(
   lead: LeadWithContext,
-  product: Product,
+  product: CampaignProduct,
   templates: readonly MessageTemplate[],
 ): MessageTask[] {
   if (lead.status !== "ready" || usesOwnTemplate(product, templates)) {
@@ -78,7 +77,7 @@ async function hasEmailElsewhere(lead: LeadWithContext): Promise<boolean> {
 export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
     findCampaignProduct(lead.productId, lead.campaignId),
-    repositories.messageTemplate.listByProductId(lead.productId),
+    repositories.messageTemplate.listByCampaignId(lead.campaignId),
     repositories.signalGrade.listByLeadIds([lead.id]),
   ]);
   const tasks = product === null ? [] : messageTasks(lead, product, templates);
@@ -109,7 +108,7 @@ export async function saveDraft(
 
 export async function hasNewerTemplate({ product, templates }: LeadDraft): Promise<boolean> {
   const versions = new Map(templates.map(({ channel, version }) => [channel, version]));
-  const current = await repositories.messageTemplate.listByProductId(product.id);
+  const current = await repositories.messageTemplate.listByCampaignId(product.campaignId);
 
   return current.some(({ channel, version }) => versions.get(channel) !== version);
 }

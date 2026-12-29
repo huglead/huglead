@@ -54,6 +54,7 @@ const WAKING_UP_MS = time.ONE_SECOND;
 const SETTLED_SECONDS = 10;
 const HALO_STEPS = 100;
 const NO_HELP: SceneWay = { ground: 0, sky: 0, top: 0 };
+const SUNLIT_ROCK_HELP: SceneWay = { ...NO_HELP, ground: 0.06 };
 
 type Mode = "destroyed" | "idle" | "live" | "loading" | "still";
 
@@ -81,10 +82,16 @@ interface CanvasFade {
   readonly to: 0 | 1;
 }
 
+interface CopyFade {
+  readonly animation: Animation;
+  readonly light: SeenLight;
+}
+
 export class LivingRange {
   private readonly backing = new TextBacking();
   private canvas: HTMLCanvasElement | null = null;
   private canvasFade: CanvasFade | null = null;
+  private copyFade: CopyFade | null = null;
   private engine: SceneEngine | null = null;
   private frameRequest = 0;
   private guard = new SpeedGuard();
@@ -177,14 +184,16 @@ export class LivingRange {
       return;
     }
 
-    this.theme = theme;
-
     if (this.mode === "live") {
       this.leaveCopy();
-      this.motion?.changeTheme(theme);
+    }
+
+    this.theme = theme;
+    this.motion?.changeTheme(theme);
+
+    if (this.mode === "live") {
       this.draw();
     } else {
-      this.motion?.changeTheme(theme);
       this.fadeStill(THEME_FADE_MS);
     }
 
@@ -649,7 +658,7 @@ export class LivingRange {
     }
 
     this.size = { height, width };
-    this.stills.resize(this.size);
+    this.stills.resize(this.size, this.mode !== "live");
     this.watchText();
 
     if (this.mode !== "live") {
@@ -719,6 +728,7 @@ export class LivingRange {
       return;
     }
 
+    const light = this.lightBehind(this.textBox());
     const copy = document.createElement("canvas");
 
     copy.width = canvas.width;
@@ -728,10 +738,21 @@ export class LivingRange {
     copy.getContext("2d")?.drawImage(canvas, 0, 0);
     canvas.after(copy);
     copy.style.opacity = "0";
-    copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+
+    const animation = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: THEME_FADE_MS,
       easing: "ease-in-out",
-    }).onfinish = () => copy.remove();
+    });
+    const fade = { animation, light };
+
+    this.copyFade = fade;
+    animation.onfinish = () => {
+      copy.remove();
+
+      if (this.copyFade === fade) {
+        this.copyFade = null;
+      }
+    };
   }
 
   private fadeStill(duration: number): void {
@@ -823,20 +844,17 @@ export class LivingRange {
     }
 
     const zones = this.motion.wayAt(this.textHeights);
-    const way = { ...zones, ground: zones[this.zoneBelowCard(box)] };
+    const isOnSunlitRock = this.step === "review" && this.theme === "dark";
+    const drawn: SeenLight = {
+      help: isOnSunlitRock ? SUNLIT_ROCK_HELP : NO_HELP,
+      way: { ...zones, ground: zones[this.zoneBelowCard(box)] },
+    };
+    const live =
+      this.copyFade === null
+        ? drawn
+        : mixLight(this.copyFade.light, drawn, progressOf(this.copyFade.animation));
 
-    if (share === 1) {
-      return { help: NO_HELP, way };
-    }
-
-    const under = this.lightOnStills(box);
-    const both = (from: SceneWay, to: SceneWay): SceneWay => ({
-      ground: mix(from.ground, to.ground, share),
-      sky: mix(from.sky, to.sky, share),
-      top: mix(from.top, to.top, share),
-    });
-
-    return { help: both(under.help, NO_HELP), way: both(under.way, way) };
+    return share === 1 ? live : mixLight(this.lightOnStills(box), live, share);
   }
 
   private updateText(box: TextBox | null): void {
@@ -857,6 +875,16 @@ export class LivingRange {
       this.options.onText?.(text);
     }
   }
+}
+
+function mixLight(from: SeenLight, to: SeenLight, amount: number): SeenLight {
+  const mixZones = (one: SceneWay, other: SceneWay): SceneWay => ({
+    ground: mix(one.ground, other.ground, amount),
+    sky: mix(one.sky, other.sky, amount),
+    top: mix(one.top, other.top, amount),
+  });
+
+  return { help: mixZones(from.help, to.help), way: mixZones(from.way, to.way) };
 }
 
 function isTooLateForIntro(seenAt: number): boolean {

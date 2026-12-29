@@ -56,13 +56,11 @@ const PRODUCT_FIELDS: Record<string, (product: ProductDto, campaign: CampaignDto
   "Company name": (product) => createElement(CompanyProfileForm, { ...SECTION, product }),
   Website: (product) =>
     createElement(OrganizationWebsiteForm, { organizationId: ORGANIZATION_ID, product }),
-  [PAIN_POINTS]: (product, campaign) =>
+  [PAIN_POINTS]: (_product, campaign) =>
     createElement(GoalsForm, {
       ...SECTION,
       campaign,
-      hasSeveralCampaigns: false,
       page: { href: "/acme/settings/goals", name: "Goals" },
-      product,
     }),
 };
 
@@ -89,7 +87,10 @@ function openPageOf(label: string): () => number {
     return () => vi.mocked(updateUser).mock.calls.length;
   }
 
-  const api = createProductApi(PRODUCT, { "PATCH product": storeChanges });
+  const api = createProductApi(PRODUCT, {
+    "PATCH campaign": storeChanges,
+    "PATCH product": storeChanges,
+  });
   const page = createElement(ActiveOrganizationProvider, {
     children: createElement(Page, { label }),
     organization: ORGANIZATION,

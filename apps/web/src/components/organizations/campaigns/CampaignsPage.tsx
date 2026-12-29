@@ -16,8 +16,8 @@ import { NewCampaignDialog } from "./NewCampaignDialog";
 
 const CAMPAIGNS_INFO = (
   <InfoHint about="Campaigns">
-    Each campaign looks for one kind of customer. The company profile, competitors and messages are
-    the same for all.
+    Each campaign looks for one kind of customer. The company profile, social accounts and
+    competitors are the same for all.
   </InfoHint>
 );
 

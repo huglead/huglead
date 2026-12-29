@@ -8,13 +8,18 @@ import type { AnswerLead, LeadAnswers } from "../../src/hooks/useAnswerLead";
 import type { ChangeLead } from "../../src/hooks/useChangeLead";
 import type { LeadSender } from "../../src/hooks/useLeadSender";
 import type { OpenLead } from "../../src/hooks/useOpenLead";
+import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import { NO_PRESSES } from "../support/conversation-fixture";
 import { afterTimers, buttonNamed, click, mount, unmountAll } from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
+import { ORGANIZATION } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 const change = vi.fn<ChangeLead["change"]>();
@@ -57,7 +62,13 @@ function show(children: ReactNode): HTMLElement {
     createElement(
       QueryClientProvider,
       { client: new QueryClient() },
-      createElement(ApiClientProvider, { children, fetch: vi.fn() }),
+      createElement(ApiClientProvider, {
+        children: createElement(ActiveOrganizationProvider, {
+          children,
+          organization: ORGANIZATION,
+        }),
+        fetch: vi.fn(),
+      }),
     ),
   );
 }
@@ -154,6 +165,22 @@ describe("a lead with several messages", () => {
     expect(selected?.textContent).toBe("Public reply");
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe("a template that doesn't fit the lead", () => {
+  it("is opened in the lead's own campaign", () => {
+    const campaign = { id: "8c2f4f0a-6f4e-4f0f-9f55-3d2d0f5c9b10", name: "Clinics" };
+    const { textContent } = open({
+      campaign,
+      status: "ready",
+      templateIssue: { missing: ["company"], tooLong: [] },
+    });
+
+    expect(textContent).toContain("Open the template");
+    expect(document.querySelector("a")?.getAttribute("href")).toBe(
+      `/acme/settings/messages?campaign=${campaign.id}`,
+    );
   });
 });
 

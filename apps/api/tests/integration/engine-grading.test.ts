@@ -9,7 +9,7 @@ import { releaseOverdueGrades, storeSignals } from "../../src/engine/signals.js"
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { changeProduct, type ProductData } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { BRAND_URL, vendorFailure } from "../helpers/engine-profile.js";
@@ -56,7 +56,7 @@ const PROFILE = {
   competitors: [{ name: "Orbit", domain: "orbit.example", linkedinUrl: null }],
   painPoints: ["Lost notes"],
   exclusions: ["homework"],
-} satisfies Partial<Prisma.ProductUncheckedCreateInput>;
+} satisfies Partial<ProductData>;
 
 let product: Subscriber;
 let query: SignalQuery;

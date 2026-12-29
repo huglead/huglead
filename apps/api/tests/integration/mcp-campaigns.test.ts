@@ -11,7 +11,7 @@ import {
   storedProduct,
 } from "../helpers/campaign-product.js";
 import { jobDelays, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
-import { seedLead } from "../helpers/engine-leads.js";
+import { seedLead, seedTemplates } from "../helpers/engine-leads.js";
 import {
   acmeTargets,
   acmeWords,
@@ -86,6 +86,9 @@ const CAMPAIGN_FIELDS: Array<[string, unknown]> = [
   ["keywords", ["late payers"]],
   ["tracked_events", []],
   ["campaign_goal", "conversations"],
+  ["tone", "direct"],
+  ["voice", "Calm"],
+  ["pain_points", ["nobody pays"]],
 ];
 const WITHOUT_LICENSE: License[] = [
   { status: "missing" },
@@ -151,6 +154,7 @@ async function rows() {
     campaigns: await prisma.campaign.findMany({ where, orderBy: { id: "asc" } }),
     product: await prisma.product.findUniqueOrThrow({ where: { id: first.id } }),
     searches: await prisma.productQuery.findMany({ where, orderBy: { id: "asc" } }),
+    templates: await prisma.messageTemplate.findMany({ where, orderBy: { id: "asc" } }),
   };
 }
 
@@ -177,8 +181,15 @@ async function phrasesOf({ campaignId }: CampaignProduct): Promise<string[]> {
   return [...new Set(phrases.flatMap(({ phrase }) => phrase ?? []))].toSorted();
 }
 
-async function setStatus({ campaignId }: CampaignProduct, status: CampaignStatus): Promise<void> {
-  await prisma.campaign.update({ where: { id: campaignId }, data: { status } });
+async function changeCampaign(
+  { campaignId }: CampaignProduct,
+  data: Prisma.CampaignUncheckedUpdateInput,
+): Promise<void> {
+  await prisma.campaign.update({ where: { id: campaignId }, data });
+}
+
+async function setStatus(campaign: CampaignProduct, status: CampaignStatus): Promise<void> {
+  await changeCampaign(campaign, { status });
 }
 
 function notStarted(search = "the search"): string {
@@ -248,7 +259,10 @@ describe("an assistant of an organization with one campaign (integration)", () =
     expect(answer.status).not.toBe("which_campaign");
 
     if (name !== "update_tracking") {
-      await expect(ask(name, { ...input, campaign_id: first.campaignId })).resolves.toEqual(answer);
+      await expect(ask(name, { ...input, campaign_id: first.campaignId })).resolves.toEqual({
+        ...answer,
+        ...(name === "update_product" ? { version: expect.any(String) } : {}),
+      });
     }
   });
 
@@ -286,15 +300,13 @@ describe("an assistant that names no campaign when there are several (integratio
       status: "ready",
       product_id: first.id,
       website: "https://acme.example",
+      version: expect.any(String),
       profile: {
         name: "Acme",
         industry: null,
         description: "Reminds late payers",
         key_features: [],
         social_proof: [],
-        pain_points: ["clients pay late"],
-        tone: null,
-        voice: "Friendly",
         offer: "Chases late invoices",
         competitors: [
           { name: "Rival", domain: "rival.example", linkedin_url: null, x_handle: "rivalhq" },
@@ -308,7 +320,9 @@ describe("an assistant that names no campaign when there are several (integratio
         { ...listed(first), name: "Main campaign", leads_found: 1 },
         { ...listed(second), leads_found: 3 },
       ],
-      next_step: expect.stringMatching(/get_product with a campaign_id.*targets and phrases/u),
+      next_step: expect.stringMatching(
+        /get_product with a campaign_id.*pain points, tone and phrases/u,
+      ),
     });
     await expect(ask("set_product", { website: "acme.example" })).resolves.toEqual(answer);
   });
@@ -317,7 +331,7 @@ describe("an assistant that names no campaign when there are several (integratio
     "is asked which one is meant when it changes %s, and changes nothing",
     async (field, value) => {
       const answer = await expectNothingChanged(async () =>
-        ask("update_product", { [field]: value, voice: "Calm" }),
+        ask("update_product", { [field]: value, offer: "Collects money" }),
       );
 
       expect(answer).toEqual({
@@ -329,22 +343,95 @@ describe("an assistant that names no campaign when there are several (integratio
   );
 
   it("changes what all of them share, and no campaign", async () => {
-    const answer = await ask("update_product", { voice: "Calm", pain_points: ["nobody pays"] });
+    const answer = await ask("update_product", {
+      offer: "Collects money",
+      key_features: ["Reminders"],
+    });
 
     expect(answer).toMatchObject({
       status: "ready",
-      profile: { voice: "Calm", pain_points: ["nobody pays"] },
+      profile: { offer: "Collects money", key_features: ["Reminders"] },
       campaigns: [{ campaign_id: first.id }, { campaign_id: second.campaignId }],
       next_step: expect.stringMatching(/^Show the founder the changed profile.*every active/u),
     });
     expect(answer.profile).not.toHaveProperty("ideal_customer");
     await expect(storedProduct(first.id)).resolves.toMatchObject({
-      voice: "Calm",
-      icp: first.icp,
+      offer: "Collects money",
+      rows: { campaign: first.rows.campaign },
     });
     await expect(storedProduct(first.id, second.campaignId)).resolves.toMatchObject({
-      voice: "Calm",
+      offer: "Collects money",
       rows: { campaign: second.rows.campaign },
+    });
+  });
+
+  it("reads the templates of each of them, and which of them write with their own", async () => {
+    await seedTemplates(first);
+    await seedTemplates(second, ["reply"]);
+    await prisma.messageTemplate.updateMany({
+      data: { fixedText: "Do clients pay you late?" },
+      where: { campaignId: second.campaignId },
+    });
+
+    await expect(ask("get_templates")).resolves.toMatchObject({
+      next_step: expect.stringMatching(/^Show the founder the template.*campaign_id/u),
+    });
+
+    await changeCampaign(second, { messageMode: "template" });
+    const answer = await ask("get_templates");
+
+    expect(answer.products).toEqual([
+      {
+        product_id: first.id,
+        name: "Acme",
+        campaigns: [
+          {
+            campaign_id: first.id,
+            name: "Main campaign",
+            own_template: null,
+            templates: ["reply", "direct", "email"].map((channel) =>
+              expect.objectContaining({ channel }),
+            ),
+          },
+          {
+            campaign_id: second.campaignId,
+            name: "Dental clinics",
+            own_template: "Do clients pay you late?",
+            templates: [expect.objectContaining({ channel: "reply" })],
+          },
+        ],
+      },
+    ]);
+    expect(answer.next_step).toMatch(
+      /^In "Dental clinics", the founder writes with `own_template`.*In every other campaign: Show.*campaign_id/u,
+    );
+
+    await seedTemplates(second);
+    await changeCampaign(first, { messageMode: "template" });
+    await prisma.messageTemplate.updateMany({ data: { fixedText: "Who chases your invoices?" } });
+    const { next_step: allWrite } = await ask("get_templates");
+    expect(allWrite).toMatch(/^In "Main campaign" and "Dental clinics", the founder writes/u);
+    expect(allWrite).not.toContain("update_template");
+  });
+
+  it("hears that the templates of all of them are still missing", async () => {
+    await expect(ask("get_templates")).resolves.toMatchObject({
+      products: [{ campaigns: [{ templates: [] }, { templates: [] }] }],
+      next_step: expect.stringContaining("still being read"),
+    });
+  });
+
+  it("is asked whose template is meant, and changes none", async () => {
+    await seedTemplates(first);
+    await seedTemplates(second);
+
+    await expect(
+      expectNothingChanged(async () =>
+        ask("update_template", { product_id: first.id, channel: "reply", text: "{signal}?" }),
+      ),
+    ).resolves.toMatchObject({
+      status: "which_campaign",
+      campaigns: [listed(first), listed(second)],
     });
   });
 
@@ -497,19 +584,28 @@ describe("an assistant that names one of several campaigns (integration)", () =>
       ask("update_product", {
         campaign_id: second.campaignId,
         ideal_customer: "Vets",
+        offer: "Collects money",
+        pain_points: ["nobody pays"],
         voice: "Calm",
       }),
     ).resolves.toMatchObject({
       campaign: { campaign_id: second.campaignId },
-      profile: { ideal_customer: "Vets", voice: "Calm" },
+      profile: {
+        ideal_customer: "Vets",
+        offer: "Collects money",
+        pain_points: ["nobody pays"],
+        voice: "Calm",
+      },
     });
     await expect(storedProduct(first.id, second.campaignId)).resolves.toMatchObject({
       icp: "Vets",
+      offer: "Collects money",
+      painPoints: ["nobody pays"],
       voice: "Calm",
     });
     await expect(storedProduct(first.id)).resolves.toMatchObject({
-      icp: first.icp,
-      voice: "Calm",
+      offer: "Collects money",
+      rows: { campaign: first.rows.campaign },
     });
   });
 
@@ -765,7 +861,7 @@ describe("an assistant and a paused campaign (integration)", () => {
       ["get_started", {}],
       ["get_product", {}],
       ["list_leads", {}],
-      ["update_product", { voice: "Calm" }],
+      ["update_product", { offer: "Collects money" }],
     ] as const) {
       const { next_step: whileOneRuns } = await ask(name, input);
       expect([name, whileOneRuns]).toEqual([name, expect.not.stringContaining("resumed")]);
@@ -781,7 +877,7 @@ describe("an assistant and a paused campaign (integration)", () => {
       ["get_started", {}],
       ["get_product", {}],
       ["list_leads", {}],
-      ["update_product", { voice: "Calm" }],
+      ["update_product", { offer: "Collects money" }],
       ["update_tracking", { remove_competitors: ["rival.example"] }],
     ] as const) {
       const { next_step: whilePaused } = await ask(name, input);
@@ -814,6 +910,16 @@ describe("an assistant that creates a campaign (integration)", () => {
       status: "active",
       campaign_id: expect.any(String),
       name: "Dental clinics",
+      version: expect.any(String),
+      company: {
+        name: "Acme",
+        industry: null,
+        description: "Reminds late payers",
+        key_features: [],
+        social_proof: [],
+        offer: "Chases late invoices",
+        competitors: [expect.objectContaining({ name: "Rival" })],
+      },
       looks_for: {
         ideal_customer: DENTISTS,
         target_titles: acmeTargets.titles,
@@ -825,6 +931,9 @@ describe("an assistant that creates a campaign (integration)", () => {
         keywords: acmeWords.keywords,
         tracked_events: expect.any(Array),
         campaign_goal: "meetings",
+        pain_points: ["clients pay late"],
+        tone: null,
+        voice: "Friendly",
       },
       suggested: true,
       next_step: expect.stringMatching(

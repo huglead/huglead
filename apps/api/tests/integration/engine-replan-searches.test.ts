@@ -1,6 +1,5 @@
 import {
   type CampaignProduct,
-  type Prisma,
   prisma,
   type ProductQueryOrigin,
   repositories,
@@ -22,7 +21,12 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { sendTargetingChange } from "../../src/engine/targeting/send-change.js";
 import { rememberFollowed } from "../../src/engine/targeting/settle-targeting.js";
 import { env } from "../../src/env.js";
-import { addCampaign, changeProduct, storedProduct } from "../helpers/campaign-product.js";
+import {
+  addCampaign,
+  changeProduct,
+  type ProductData,
+  storedProduct,
+} from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedLeads } from "../helpers/engine-leads.js";
 import {
@@ -139,7 +143,7 @@ function planOf(phrases: Partial<Record<SignalSource, string[]>>) {
   };
 }
 
-async function save(data: Prisma.ProductUncheckedUpdateInput): Promise<CampaignProduct> {
+async function save(data: Partial<ProductData>): Promise<CampaignProduct> {
   vi.setSystemTime(Date.now() + time.ONE_SECOND);
   const before = await stored();
   await changeProduct(product.id, {
@@ -161,7 +165,7 @@ function takeReplans(): ReplanJob[] {
   return sentJobs.splice(0).filter((job) => job.type === "searches.replan");
 }
 
-async function saveAndTake(data: Prisma.ProductUncheckedUpdateInput): Promise<ReplanJob> {
+async function saveAndTake(data: Partial<ProductData>): Promise<ReplanJob> {
   sentJobs.length = 0;
   await save(data);
   const [message, ...more] = takeReplans();
@@ -342,7 +346,7 @@ describe("the planned searches after a changed targeting, on D1 (integration)", 
     await expect(watching()).resolves.toHaveLength(2);
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput[], string[]]>([
+  it.each<[string, Partial<ProductData>[], string[]]>([
     [
       "a description",
       [
@@ -528,7 +532,7 @@ describe("the wait of a replan, on D1 (integration)", () => {
     await expect(watching()).resolves.toEqual(["fresh one"]);
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput, Prisma.ProductUncheckedUpdateInput]>([
+  it.each<[string, Partial<ProductData>, Partial<ProductData>]>([
     ["a target", { targetTitles: ["Studio owner"] }, { targetTitles: [] }],
     ["the description", { description: "Books meetings" }, { description: "Reminds late payers" }],
   ])("asks no model when %s is changed and changed back", async (_case, change, undo) => {
@@ -548,7 +552,7 @@ describe("the wait of a replan, on D1 (integration)", () => {
     await expect(watching()).resolves.toEqual(["fresh one"]);
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput, string[]]>([
+  it.each<[string, Partial<ProductData>, string[]]>([
     ["the description", { description: "Books meetings" }, ["product_profile", "search_plan"]],
     ["the pain points", { painPoints: ["no show"] }, ["search_plan"]],
   ])(
@@ -639,7 +643,7 @@ describe("a replan that cannot replace anything, on D1 (integration)", () => {
     expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([sessionMs / time.ONE_SECOND]);
 
     const stalledAt = new Date(Date.now() - profileConstants.buildStalledAfterMs);
-    const others: Prisma.ProductUncheckedUpdateInput[] = [
+    const others: Partial<ProductData>[] = [
       { status: "building", updatedAt: stalledAt },
       { status: "needs_description" },
       { status: "paused" },
@@ -884,7 +888,7 @@ describe("a changed description of a customer, on D1 (integration)", () => {
     await expect(watching()).resolves.toEqual(["fresh one"]);
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
+  it.each<[string, Partial<ProductData>]>([
     ["sets the offer", { description: "Books meetings", offer: "Written by hand" }],
     ["clears the description", { description: null }],
     ["changes the pain points", { painPoints: ["clients pay late"] }],
@@ -897,7 +901,7 @@ describe("a changed description of a customer, on D1 (integration)", () => {
     await expect(stored()).resolves.toMatchObject(data);
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput[], string]>([
+  it.each<[string, Partial<ProductData>[], string]>([
     ["keeps", [{ description: "Books meetings" }, { icp: "Written by hand" }], "Written by hand"],
     ["keeps", [{ description: "Books meetings", icp: "Written by hand" }], "Written by hand"],
     [
@@ -957,7 +961,7 @@ describe("a change that cannot be queued, on D1 (integration)", () => {
     await expect(questionsIn(requests)).resolves.toEqual(["product_profile", "search_plan"]);
   });
 
-  it.each<[string, Prisma.ProductUncheckedUpdateInput]>([
+  it.each<[string, Partial<ProductData>]>([
     ["another description", { description: "Pays invoices early" }],
     ["an ideal customer written by hand", { icp: "Written by hand" }],
     ["an offer written by hand", { offer: "Written by hand" }],

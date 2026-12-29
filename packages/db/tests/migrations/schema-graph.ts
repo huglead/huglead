@@ -196,12 +196,7 @@ function seededValue(column: Column, label: string): SqlValue {
   }
 }
 
-export function seedGraph(
-  db: DatabaseSync,
-  schema: Schema,
-  graph: string,
-  overrides: Readonly<Record<string, SqlRow>> = {},
-): SeededGraph {
+export function seedGraph(db: DatabaseSync, schema: Schema, graph: string): SeededGraph {
   const rows = new Map<string, SqlRow>();
   const rowids = new Map<string, number>();
 
@@ -221,7 +216,6 @@ export function seedGraph(
       }
     }
 
-    Object.assign(values, overrides[table]);
     const names = Object.keys(values);
     const { lastInsertRowid } = db
       .prepare(

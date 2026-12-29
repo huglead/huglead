@@ -77,7 +77,7 @@ Wrap product components in `<ProductStage width scale>`. It gives them their pro
 - Any other component: import it from `@web/components/...` inside a `ProductStage`. `LeadWhy`, `LeadSignals` and `PreviewLeadRow` take plain props.
 - `presses={[{ at, label: "Reject" }]}` on `ProductStage` presses real buttons by their label.
 
-The score has no off switch in `LeadRow` and `LeadPanelHeader`, so `ProductStage` hides every element that reads "AI score" or "AI score 94", and leaves the list's column empty. `showScore` shows it. Check this after a redesign.
+The score has no off switch in `LeadRow` and `LeadPanelHeader`, so `ProductStage` hides every element that reads "AI score" or "AI score 3 of 3", and leaves the list's column empty. `showScore` shows it. Check this after a redesign.
 
 Breakpoints (`sm:`, `md:`) follow the 1920 px frame, not the box, so components always take their desktop layout.
 

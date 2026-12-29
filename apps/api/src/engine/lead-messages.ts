@@ -4,11 +4,11 @@ import {
   type LeadStatus,
   type LeadWithContext,
   MessageChannel,
-  type Product,
 } from "@huglead/db";
 import type { TemplateIssueDto } from "@huglead/shared/dtos";
+import { listCampaignsOfOrganization } from "./campaign-product.js";
 import { leadChannels } from "./drafting/channels.js";
-import { type OwnTemplate, ownTemplateOf } from "./drafting/own-template.js";
+import { type OwnTemplate, type OwnTemplates, ownTemplatesOf } from "./drafting/own-template.js";
 import { type TemplateMessage, templateMessagesOf } from "./drafting/template-messages.js";
 import { containsPhrase, textTerms } from "./fingerprint.js";
 import { authorOf, shownCompaniesOf, shownPersonOf } from "./lead-facts.js";
@@ -179,10 +179,15 @@ export function messagesInUse(
 
 export async function messagesInUseOf(
   leads: readonly LeadWithContext[],
-  product: Product | null,
+  templates: OwnTemplates,
 ): Promise<(lead: LeadWithContext) => MessagesInUse> {
-  const template = await ownTemplateOf(product);
-  const companies = template === null ? null : await shownCompaniesOf(leads);
+  const companies = templates.size === 0 ? null : await shownCompaniesOf(leads);
 
-  return (lead) => messagesInUse(lead, companies?.get(lead.id), template);
+  return (lead) =>
+    messagesInUse(lead, companies?.get(lead.id), templates.get(lead.campaignId) ?? null);
+}
+
+export async function currentMessagesOf(lead: LeadWithContext): Promise<MessagesInUse> {
+  const templates = await ownTemplatesOf(await listCampaignsOfOrganization(lead.organizationId));
+  return (await messagesInUseOf([lead], templates))(lead);
 }

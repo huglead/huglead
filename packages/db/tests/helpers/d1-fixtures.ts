@@ -6,11 +6,11 @@ import type {
   Person,
   Prisma,
   PrismaClient,
+  Product,
   Signal,
   SignalQuery,
   User,
 } from "@prisma/client";
-import { columnsOfCampaign } from "../../src/repositories/product.repository.js";
 
 type SeedRow<Input, Key extends keyof Input> = Partial<Input> & Required<Pick<Input, Key>>;
 
@@ -107,8 +107,6 @@ function productInput(id: string, organizationId: string) {
     url: `https://${id.replaceAll("_", "-")}.example`,
     name: id,
     competitors: [],
-    painPoints: [],
-    exclusions: [],
     ownAccounts: NO_ACCOUNTS,
   };
 }
@@ -118,11 +116,8 @@ export async function seedProduct(
   id: string,
   organizationId: string,
   data: Partial<Prisma.ProductUncheckedCreateInput> = {},
-): Promise<Prisma.ProductGetPayload<{ omit: typeof columnsOfCampaign }>> {
-  return client.product.create({
-    omit: columnsOfCampaign,
-    data: { ...productInput(id, organizationId), ...data },
-  });
+): Promise<Product> {
+  return client.product.create({ data: { ...productInput(id, organizationId), ...data } });
 }
 
 export async function seedProducts(

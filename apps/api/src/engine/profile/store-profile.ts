@@ -14,6 +14,7 @@ import { lookUpCompetitors, lookUpOwnPages } from "./competitors.js";
 import { createTemplates } from "./message-templates.js";
 import { withFoundAccounts } from "./own-accounts.js";
 import { readSite } from "./read-site.js";
+import { saveBuild } from "./save-build.js";
 import { isNamedAfterHost } from "./website.js";
 import { writeProfile, type WrittenProfile } from "./write-profile.js";
 
@@ -24,6 +25,11 @@ type CompanyProfile = Pick<
 
 export type ProfileChanges = Partial<CompanyProfile & Pick<Product, "name">> &
   Pick<CampaignProduct, "competitors" | "icp" | "offer" | "painPoints" | "voice">;
+
+export interface StoredProfile {
+  hasFoundCompetitors: boolean;
+  product: CampaignProduct;
+}
 
 export async function isStillCurrent({
   rows: {
@@ -49,7 +55,7 @@ async function companyProfile(
   product: CampaignProduct,
   profile: WrittenProfile,
 ): Promise<Partial<CompanyProfile>> {
-  const { description, id: productId, url } = product;
+  const { description, id: productId, industry, keyFeatures, socialProof, url } = product;
 
   if (!isOnboarding(product) || description !== null || url === null) {
     return {};
@@ -59,9 +65,9 @@ async function companyProfile(
 
   return {
     description: profile.description || null,
-    industry: profile.industry,
-    keyFeatures: profile.keyFeatures,
-    socialProof: profile.socialProof,
+    industry: industry ?? profile.industry,
+    keyFeatures: keyFeatures.length > 0 ? keyFeatures : profile.keyFeatures,
+    socialProof: socialProof.length > 0 ? socialProof : profile.socialProof,
     ownAccounts: withFoundAccounts(product.ownAccounts, {
       companyLinkedinUrl: pages?.linkedinUrl ?? null,
       companyXHandle: pages?.xHandle ?? null,
@@ -137,7 +143,7 @@ export async function describeProduct(
   const { icp, name, offer, painPoints, templates, voice } = profile;
 
   if (isOnboarding(product)) {
-    await repositories.messageTemplate.deleteWithoutFixedText(product.id);
+    await repositories.messageTemplate.deleteWithoutFixedText(product.campaignId);
   }
 
   await createTemplates(product, templates);
@@ -153,10 +159,30 @@ export async function describeProduct(
   };
 }
 
+function withoutSaved(
+  { ownAccounts, ...written }: ProfileChanges,
+  read: CampaignProduct,
+  current: CampaignProduct,
+): Partial<ProfileChanges> {
+  const before = new Map<string, unknown>(Object.entries(read));
+  const now = new Map<string, unknown>(Object.entries(current));
+
+  const unsaved = Object.entries(written).filter(
+    ([column]) => JSON.stringify(before.get(column)) === JSON.stringify(now.get(column)),
+  );
+
+  return {
+    ...Object.fromEntries(unsaved),
+    ...(ownAccounts && {
+      ownAccounts: withFoundAccounts(current.ownAccounts, ownAccounts, read.ownAccounts),
+    }),
+  };
+}
+
 export async function storeProfile(
   product: CampaignProduct,
   startedAt: string | undefined,
-): Promise<CampaignProduct | null> {
+): Promise<StoredProfile | null> {
   const changes = await describeProduct(product);
 
   if (changes === null) {
@@ -171,9 +197,16 @@ export async function storeProfile(
     return null;
   }
 
-  if (startedAt === undefined) {
-    return updateCampaignProduct(product, changes);
-  }
+  const saved = await saveBuild(
+    product,
+    (current) => withoutSaved(changes, product, current),
+    startedAt === undefined ? updateCampaignProduct : saveCampaignProgress,
+  );
 
-  return saveCampaignProgress(product, changes);
+  return saved === null
+    ? null
+    : {
+        hasFoundCompetitors: !keepsCompetitors(product) && saved.written.competitors !== undefined,
+        product: saved.product,
+      };
 }

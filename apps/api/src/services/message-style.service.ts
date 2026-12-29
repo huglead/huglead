@@ -1,8 +1,8 @@
 import {
+  type CampaignProduct,
   type Company,
   isOnboarding,
   MessageMode,
-  type Product,
   repositories,
   type UnsentLead,
 } from "@huglead/db";
@@ -29,6 +29,7 @@ import { leadTitleOf, shownCompaniesOf } from "../engine/lead-facts.js";
 import { messagesInUse } from "../engine/lead-messages.js";
 import { createTemplates } from "../engine/profile/message-templates.js";
 import { toLeadMessages } from "./lead.service.js";
+import { findRequestedCampaign } from "./requested-campaign.js";
 import { requestedLead } from "./requested-lead.js";
 
 type TemplateParts = Omit<Extract<SaveMessageStyleBody, { mode: "template" }>, "mode">;
@@ -43,8 +44,11 @@ interface WrittenLead {
 const { checkedLeads } = draftingConstants;
 const CHOICES_SHOWN = 50;
 
-async function productOf(organizationId: string): Promise<Product> {
-  const product = await repositories.product.findByOrganizationId(organizationId);
+async function campaignOf(
+  organizationId: string,
+  campaignId: string | undefined,
+): Promise<CampaignProduct> {
+  const product = await findRequestedCampaign(organizationId, campaignId);
 
   if (product === null) {
     throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
@@ -93,11 +97,16 @@ function shownChoices(
 }
 
 async function previewLead(
-  organizationId: string,
+  { campaignId, organizationId }: CampaignProduct,
   leadId: string,
   template: OwnTemplate,
 ): Promise<MessagePreview> {
   const lead = await requestedLead(organizationId, leadId);
+
+  if (lead.campaignId !== campaignId) {
+    throw new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
+  }
+
   const companies = await shownCompaniesOf([lead]);
   const inUse = messagesInUse(lead, companies.get(lead.id), template);
 
@@ -110,13 +119,20 @@ async function previewLead(
 }
 
 export class MessageStyleService {
-  public async find(organizationId: string): Promise<MessageStyleDto> {
-    const product = await productOf(organizationId);
+  public async find(organizationId: string, requestedId?: string): Promise<MessageStyleDto> {
+    const product = await campaignOf(organizationId, requestedId);
+    const { campaignId } = product;
     const [leads, templates, senderName, counts] = await Promise.all([
-      repositories.lead.listUnsent({ limit: checkedLeads, productId: product.id }),
-      repositories.messageTemplate.listByProductId(product.id),
+      repositories.lead.listUnsent({ campaignId, limit: checkedLeads }),
+      repositories.messageTemplate.listByCampaignId(campaignId),
       senderNameOf(organizationId),
-      repositories.lead.countByStatus(organizationId),
+      repositories.lead.countMatching({
+        campaignIds: [campaignId],
+        organizationId,
+        scores: [],
+        search: null,
+        sources: [],
+      }),
     ]);
     const companies = await shownCompaniesOf(leads);
     const values = leads.map((lead) => templateValuesOf(lead, companies.get(lead.id), senderName));
@@ -135,10 +151,11 @@ export class MessageStyleService {
   public async preview(
     organizationId: string,
     { leadId, subject, text }: PreviewMessageTemplateBody,
+    requestedId?: string,
   ): Promise<MessagePreviewDto> {
-    const product = await productOf(organizationId);
+    const product = await campaignOf(organizationId, requestedId);
     const [leads, senderName] = await Promise.all([
-      repositories.lead.listUnsent({ limit: checkedLeads, productId: product.id }),
+      repositories.lead.listUnsent({ campaignId: product.campaignId, limit: checkedLeads }),
       senderNameOf(organizationId),
     ]);
     const companies = await shownCompaniesOf(leads);
@@ -167,12 +184,17 @@ export class MessageStyleService {
       tooLongLeads: unreached.filter(({ issue }) => issue?.missing.length === 0).length,
       missing,
       choices,
-      lead: shownId === undefined ? null : await previewLead(organizationId, shownId, template),
+      lead: shownId === undefined ? null : await previewLead(product, shownId, template),
     };
   }
 
-  public async save(organizationId: string, style: SaveMessageStyleBody): Promise<MessageStyleDto> {
-    const product = await productOf(organizationId);
+  public async save(
+    organizationId: string,
+    style: SaveMessageStyleBody,
+    requestedId?: string,
+  ): Promise<MessageStyleDto> {
+    const product = await campaignOf(organizationId, requestedId);
+    const { campaignId } = product;
 
     if (product.status === "building" && isOnboarding(product)) {
       throw new HTTPException(httpStatus.CONFLICT, { message: errors.PRODUCT_BUILDING });
@@ -182,13 +204,18 @@ export class MessageStyleService {
       await this.saveTemplate(product, style);
     }
 
-    await repositories.product.saveMessageMode(product.id, style.mode);
-    return this.find(organizationId);
+    await repositories.campaign.saveMessageMode(campaignId, style.mode);
+    return this.find(organizationId, campaignId);
   }
 
-  private async saveTemplate(product: Product, { subject, text }: TemplateParts): Promise<void> {
+  private async saveTemplate(
+    product: CampaignProduct,
+    { subject, text }: TemplateParts,
+  ): Promise<void> {
+    const { campaignId } = product;
+
     if (text === undefined) {
-      const templates = await repositories.messageTemplate.listByProductId(product.id);
+      const templates = await repositories.messageTemplate.listByCampaignId(campaignId);
 
       if (savedTemplateText(templates) === null) {
         throw new HTTPException(httpStatus.BAD_REQUEST, { message: errors.INVALID_DATA });
@@ -201,9 +228,9 @@ export class MessageStyleService {
 
     const update = { fixedSubject: subject, fixedText: text };
 
-    if (!(await repositories.messageTemplate.saveFixedText(product.id, update))) {
+    if (!(await repositories.messageTemplate.saveFixedText(campaignId, update))) {
       await createTemplates(product);
-      await repositories.messageTemplate.saveFixedText(product.id, update);
+      await repositories.messageTemplate.saveFixedText(campaignId, update);
     }
   }
 }

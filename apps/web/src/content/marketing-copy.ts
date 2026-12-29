@@ -45,14 +45,19 @@ export const LANDING_DEMO = {
   playLabel: "Play the film",
 } as const;
 
-export const LANDING_EXAMPLE = {
+export const LANDING_SIGNAL_EXAMPLE = {
+  person: "Greg Sullivan",
+  portrait: "greg",
+  post: "I plan 12 deliveries a day by hand. Is there an easier way?",
+  source: "Found in a public LinkedIn post",
+  whyNow: "Wants an easier way and has not picked one yet.",
+} as const;
+
+export const LANDING_TOP_LEAD = {
   company: "Brindlewick Cargo",
   person: "Rachel Bennett",
   portrait: "rachel",
-  post: "Our delivery routes live in a spreadsheet and it breaks every Monday. What can replace it?",
   question: "What can replace our route spreadsheet?",
-  source: "Found in a public LinkedIn post",
-  whyNow: "Needs a replacement and has not picked one yet.",
 } as const;
 
 export interface LandingValueCopy {
@@ -68,7 +73,7 @@ export const LANDING_SIGNALS: LandingValueCopy = {
   detail:
     "Huglead finds people who need what you sell, tells you why now is a good time to write, and drafts a message for you.",
   pictureLabel:
-    "Example: Huglead finds a public LinkedIn post by Rachel Bennett, who asks what can replace her route spreadsheet",
+    "Example: Huglead finds a public LinkedIn post by Greg Sullivan, who asks for an easier way to plan 12 deliveries a day",
 };
 
 export const LANDING_FIRST_LEADS = {

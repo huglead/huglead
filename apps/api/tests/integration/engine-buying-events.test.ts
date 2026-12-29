@@ -9,6 +9,7 @@ import { dispatchDueQueries } from "../../src/engine/dispatcher.js";
 import { startEventRead } from "../../src/engine/event-read.js";
 import { statedDetails } from "../../src/engine/grading/stated-details.js";
 import { planMissingEvents } from "../../src/engine/missing-events.js";
+import { changeTracking } from "../../src/engine/profile/change-tracking.js";
 import { signalSources } from "../../src/engine/sources/registry.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { startWaiting } from "../../src/engine/targeting/settle-targeting.js";
@@ -1141,6 +1142,75 @@ describe("switching events on and off on D1 (integration)", () => {
 
     expect(messages).toHaveLength(1);
     await expect(liveSearches()).resolves.toMatchObject([{ spec: { event: "job_change" } }]);
+  });
+
+  async function changeTargetTitles(targetTitles: string[]): Promise<void> {
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    await changeProduct(product.id, { targetTitles });
+    await consumeEngineBatch(
+      batchOf(
+        delivery(randomUUID(), {
+          type: "targeting.apply",
+          productId: product.id,
+          campaignId: product.id,
+          changedAt: new Date().toISOString(),
+          addedCompetitors: [],
+          addedKeywords: [],
+          haveTargetsChanged: true,
+          removedCompetitors: [],
+          removedKeywords: [],
+        }),
+      ),
+    );
+  }
+
+  function failPlan(): void {
+    answerFetch(COMPLETIONS_URL, () => Response.json({}, { status: httpStatus.BAD_REQUEST }));
+  }
+
+  it("are planned again the next day when their plan failed after the targets changed, funding too", async () => {
+    answerPlan();
+    await track("funding");
+    await planEvents();
+    failPlan();
+    await changeTargetTitles(["Bookkeeper"]);
+    await planEvents();
+    await expect(liveSearches()).resolves.toEqual([]);
+    sentJobs.length = 0;
+
+    await planMissingEvents();
+
+    expect(sentJobs).toEqual([
+      { type: "events.plan", events: ["funding"], productId: product.id, campaignId: product.id },
+    ]);
+  });
+
+  it("are not planned again the next day for funding news that came back after a failed plan and was stopped then", async () => {
+    answerPlan();
+    await track("funding");
+    await planEvents();
+    await track();
+    await planEvents();
+    failPlan();
+    await changeTargetTitles(["Bookkeeper"]);
+    await track("funding");
+    await planEvents();
+    await changeTargetTitles([]);
+    await planEvents();
+    const phrase = "retail startup raises funding";
+    await expect(liveSearches()).resolves.toMatchObject([{ spec: { phrase } }]);
+
+    await changeTracking(await storedProduct(product.id), {
+      addCompetitors: [],
+      addPhrases: [],
+      removeCompetitors: [],
+      removePhrases: [phrase],
+    });
+    sentJobs.length = 0;
+    await planMissingEvents();
+
+    await expect(liveSearches()).resolves.toEqual([]);
+    expect(sentJobs).toEqual([]);
   });
 
   it("plans nothing for a product that is not ready", async () => {

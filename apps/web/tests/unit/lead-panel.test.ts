@@ -434,6 +434,16 @@ describe("the signals of a lead", () => {
   });
 });
 
+describe("the AI score of a lead", () => {
+  it("is the level out of 3 that the list shows, not the number behind it", async () => {
+    answers.GET = () => leadDetailsFixture({ score: 88, status: "hidden" });
+    await openPanel();
+
+    expect(shownText()).toContain("AI score 2 of 3");
+    expect(shownText()).not.toContain("88");
+  });
+});
+
 describe("the company of a lead", () => {
   it("shows its facts without a written label, and links to its pages by name", async () => {
     answers.GET = () =>

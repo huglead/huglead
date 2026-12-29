@@ -1,4 +1,4 @@
-import type { BuyingEvent } from "@huglead/storage-values";
+import type { BuyingEvent, MessageMode } from "@huglead/storage-values";
 import {
   BuyingEventSchema,
   CampaignStatus,
@@ -10,13 +10,14 @@ import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { decodeJsonColumn, decodeSentLists, decodeStringList } from "../d1-columns.js";
 import { payingSearchingOrganization } from "./live-subscriber.js";
-import { columnsOfCampaign, type Product, toProduct } from "./product.repository.js";
+import { type Product, toProduct } from "./product.repository.js";
 import { isNewVersion, nextUpdatedAt, type SeenRow } from "./row-lock.js";
 
 const stringListColumns = [
   "exclusions",
   "keywords",
   "keywordSuggestions",
+  "painPoints",
   "targetCompanySizes",
   "targetCompanyTypes",
   "targetIndustries",
@@ -28,8 +29,11 @@ const settingColumns = [
   ...stringListColumns,
   "campaignGoal",
   "icp",
+  "messageMode",
+  "tone",
   "trackedEvents",
-] as const satisfies readonly (keyof typeof columnsOfCampaign)[];
+  "voice",
+] as const;
 
 const writtenColumns = [...settingColumns, "name", "status"] as const;
 
@@ -41,7 +45,7 @@ interface CampaignJsonColumns extends Record<StringListColumn, string[]> {
 
 export type Campaign = Omit<CampaignRow, keyof CampaignJsonColumns> & CampaignJsonColumns;
 
-export type CampaignSettings = Pick<Campaign, keyof typeof columnsOfCampaign>;
+export type CampaignSettings = Pick<Campaign, (typeof settingColumns)[number]>;
 
 export type CampaignChanges = Partial<CampaignSettings & Pick<Campaign, "name">>;
 
@@ -55,6 +59,7 @@ export type CampaignProduct = CampaignSettings &
 
 const columnsOutsideVersion: ReadonlySet<string> = new Set<keyof CampaignUpdate>([
   "keywordSuggestions",
+  "messageMode",
   "status",
 ]);
 
@@ -70,6 +75,7 @@ function toCampaign(row: CampaignRow): Campaign {
     exclusions: decodeListColumn("exclusions", row.exclusions),
     keywords: decodeListColumn("keywords", row.keywords),
     keywordSuggestions: decodeListColumn("keywordSuggestions", row.keywordSuggestions),
+    painPoints: decodeListColumn("painPoints", row.painPoints),
     targetCompanySizes: decodeListColumn("targetCompanySizes", row.targetCompanySizes),
     targetCompanyTypes: decodeListColumn("targetCompanyTypes", row.targetCompanyTypes),
     targetIndustries: decodeListColumn("targetIndustries", row.targetIndustries),
@@ -114,9 +120,7 @@ export function productOfCampaign(product: Product, campaign: Campaign): Campaig
   };
 }
 
-const withProduct = {
-  product: { omit: columnsOfCampaign },
-} satisfies Prisma.CampaignInclude;
+const withProduct = { product: true } satisfies Prisma.CampaignInclude;
 
 interface CampaignConditions {
   product?: SeenRow;
@@ -139,8 +143,10 @@ interface NamedUpdate {
   updatedAt: Date;
 }
 
-export type NewCampaign = Omit<CampaignSettings, "campaignGoal" | "trackedEvents"> &
-  Pick<Campaign, "name">;
+type CopiedSetting =
+  "campaignGoal" | "messageMode" | "painPoints" | "tone" | "trackedEvents" | "voice";
+
+export type NewCampaign = Omit<CampaignSettings, CopiedSetting> & Pick<Campaign, "name">;
 
 export interface CampaignRoom {
   activeLimit: number | null;
@@ -281,13 +287,14 @@ export class CampaignRepository {
   ): Promise<Campaign | null> {
     const id = crypto.randomUUID();
     const now = new Date();
-    const listOf = (column: StringListColumn): string => JSON.stringify(settings[column]);
+    const listOf = (column: keyof typeof settings & StringListColumn): string =>
+      JSON.stringify(settings[column]);
     const created = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "campaign" (
         "id", "organizationId", "productId", "name", "status", "icp", "targetTitles",
         "targetIndustries", "targetLocations", "targetCompanyTypes", "targetCompanySizes",
         "exclusions", "keywords", "keywordSuggestions", "trackedEvents", "campaignGoal",
-        "createdAt", "updatedAt"
+        "messageMode", "tone", "voice", "painPoints", "createdAt", "updatedAt"
       )
       SELECT
         ${id}, p."organizationId", p."id", ${name},
@@ -295,7 +302,8 @@ export class CampaignRepository {
         ${settings.icp}, ${listOf("targetTitles")}, ${listOf("targetIndustries")},
         ${listOf("targetLocations")}, ${listOf("targetCompanyTypes")},
         ${listOf("targetCompanySizes")}, ${listOf("exclusions")}, ${listOf("keywords")},
-        ${listOf("keywordSuggestions")}, first."trackedEvents", first."campaignGoal", ${now}, ${now}
+        ${listOf("keywordSuggestions")}, first."trackedEvents", first."campaignGoal",
+        first."messageMode", first."tone", first."voice", first."painPoints", ${now}, ${now}
       FROM "product" p
       JOIN "campaign" first ON first."id" = p."id"
       WHERE p."id" = ${productId} AND p."status" = 'ready' AND p."onboardingStep" IS NULL
@@ -321,6 +329,16 @@ export class CampaignRepository {
     `);
 
     return resumed === 0 ? null : this.findById(id, tx);
+  }
+
+  public async saveMessageMode(
+    id: string,
+    messageMode: MessageMode,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "campaign" SET "messageMode" = ${messageMode} WHERE "id" = ${id}
+    `);
   }
 
   public async updateIfUnchanged(

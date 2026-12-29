@@ -199,8 +199,8 @@ interface LeadMove {
 }
 
 interface UnsentLeadsInput {
+  campaignId: string;
   limit: number;
-  productId: string;
 }
 
 interface StuckLeadsInput {
@@ -788,11 +788,11 @@ export class LeadRepository {
   }
 
   public async listUnsent(
-    { limit, productId }: UnsentLeadsInput,
+    { campaignId, limit }: UnsentLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<UnsentLead[]> {
     const rows = await tx.lead.findMany({
-      where: { productId, status: "ready" },
+      where: { ...ofCampaign(campaignId), status: "ready" },
       select: unsentLead,
       orderBy: [{ topScore: "desc" }, { createdAt: "desc" }, { id: "asc" }],
       take: limit,

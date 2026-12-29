@@ -39,7 +39,11 @@ export async function pollOwnPosts(
     noneIfOptedOut(async () => readOwnPosts(treg, { isPersonal, linkedinUrl })),
   );
 
-  return readDuePosts(query, posts ?? [], async (post) =>
+  if (posts === null) {
+    return { cursor, signals: [] };
+  }
+
+  return readDuePosts(query, posts, async (post) =>
     unlessRefused(async () => {
       const { comments: commentCount, likes } = post.engagement;
       const hasComments = commentCount !== 0;

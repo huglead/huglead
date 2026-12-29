@@ -1,4 +1,4 @@
-import type { Product } from "@huglead/db";
+import type { CampaignProduct } from "@huglead/db";
 import type { ProfileDraftDto } from "@huglead/shared/dtos";
 import { previewConstants } from "../preview/constants.js";
 import { rememberWebsite } from "../preview/setup-failure.js";
@@ -9,7 +9,7 @@ import { writeProfile } from "./write-profile.js";
 
 export type ProfileDraft = Extract<ProfileDraftDto, { status: "written" }>["draft"];
 
-export async function draftProfile(product: Product): Promise<ProfileDraft | null> {
+export async function draftProfile(product: CampaignProduct): Promise<ProfileDraft | null> {
   const pageText = await readSite(product, {
     reads: 1,
     scrapeMs: profileConstants.draftScrapeMs,

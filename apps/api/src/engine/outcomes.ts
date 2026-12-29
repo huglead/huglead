@@ -9,7 +9,7 @@ import {
 } from "@huglead/db";
 import type { RejectLeadBody } from "@huglead/shared/dtos";
 import { enqueue } from "./enqueue.js";
-import { isUsed, type MessagesInUse, messagesInUseOf } from "./lead-messages.js";
+import { currentMessagesOf, isUsed } from "./lead-messages.js";
 
 const UPDATE_TRIES = 3;
 const AFTER_UPDATE = { delaySeconds: 10 };
@@ -52,13 +52,6 @@ function givenSent(lead: Lead, { channel, sentText }: Outcome) {
   };
 }
 
-async function messagesOf(lead: Lead): Promise<MessagesInUse> {
-  const product = await repositories.product.findById(lead.productId);
-  const inUseOf = await messagesInUseOf([lead], product);
-
-  return inUseOf(lead);
-}
-
 async function contactedWith(lead: Lead, { channel, isSentUnknown, sentText }: Outcome) {
   const known = lead.sentText ?? sentText;
   const given = lead.sentChannel ?? channel ?? null;
@@ -67,7 +60,7 @@ async function contactedWith(lead: Lead, { channel, isSentUnknown, sentText }: O
     return { sentChannel: given, sentText: known };
   }
 
-  const inUse = await messagesOf(lead);
+  const inUse = await currentMessagesOf(lead);
   const sentChannel = given ?? inUse.bestChannel;
   const ourText = inUse.messages.find((message) => message.channel === sentChannel)?.text;
 

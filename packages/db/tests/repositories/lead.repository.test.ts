@@ -875,7 +875,7 @@ describe("LeadRepository and the links of Reddit leads on D1", () => {
 });
 
 describe("LeadRepository reads on D1", () => {
-  it("lists a product's ready leads with their messages, best first", async () => {
+  it("lists a campaign's ready leads with their messages, best first", async () => {
     await seedPerson(d1.client, "ada", { name: "Ada Invented" });
     await seedOwnLead("l_low", { status: "ready", topScore: 60 });
     await seedOwnLead("l_best", {
@@ -889,8 +889,10 @@ describe("LeadRepository reads on D1", () => {
     await seedOwnLead("l_sent", { status: "contacted", topScore: 99 });
     const other = { organizationId: "t_2", productId: "p_2" };
     await seedLead(d1.client, "l_other", other, { status: "ready", topScore: 99 });
+    await seedSecondCampaign();
+    await seedOwnLead("l_second", { campaignId: "c_2", status: "ready", topScore: 99 });
 
-    const unsent = await leads().listUnsent({ limit: 2, productId: "p_1" });
+    const unsent = await leads().listUnsent({ campaignId: "p_1", limit: 2 });
 
     expect(idsOf(unsent)).toEqual(["l_best", "l_low"]);
     expect(unsent[0]).toMatchObject({
@@ -898,6 +900,7 @@ describe("LeadRepository reads on D1", () => {
       person: { name: "Ada Invented" },
       topSignal: { source: expect.any(String) },
     });
+    expect(idsOf(await leads().listUnsent({ campaignId: "c_2", limit: 2 }))).toEqual(["l_second"]);
   });
 
   it("pages through a campaign's leads of one status in the order of their ids", async () => {

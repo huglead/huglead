@@ -1,4 +1,4 @@
-import type { SignalKind } from "@huglead/storage-values";
+import { CampaignStatus, type SignalKind } from "@huglead/storage-values";
 import type { SignalGrade } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
@@ -180,6 +180,7 @@ export class SignalGradeRepository {
         queryId,
         queuedAt: null,
         gradedAt: null,
+        NOT: { campaign: { status: CampaignStatus.paused } },
       },
       select: pendingGrade,
       orderBy: [{ productId: "asc" }, { campaignId: "asc" }, { createdAt: "asc" }, { id: "asc" }],

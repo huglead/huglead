@@ -8,6 +8,7 @@ import {
   targetingOf,
   wholeProfileOf,
 } from "../../engine/profile/organization-product.js";
+import { profileVersionOf } from "../../engine/profile/profile-version.js";
 import type { ToolResult } from "../../engine/tools/define-tool.js";
 import { env } from "../../env.js";
 import { confirmationOf } from "./confirmation.js";
@@ -104,19 +105,27 @@ export function describeStart(state: SetupState): ToolResult {
   };
 }
 
+function storedProfile(product: CampaignProduct) {
+  return {
+    version: profileVersionOf(product),
+    company: companyOf(product),
+    targeting: targetingOf(product),
+  };
+}
+
 function incompleteDetails(product: CampaignProduct): ToolResult {
   const missing = missingDetails(product);
   const isUnread = product.url !== null && product.description === null;
 
   return {
-    company: companyOf(product),
+    ...storedProfile(product),
     missing,
     next_step: `${isUnread ? "The website did not say enough. " : ""}Still missing: ${missing.join(", ")}. Show the founder the company profile so far, ask what is wrong, and suggest a value for each missing detail from what they told you. Let them decide, then call update_product with everything at once. ${HOW_TO_CHOOSE} Never add a fact the founder did not confirm.`,
   };
 }
 
 function detailsOf(organizationId: string, product: CampaignProduct): ToolResult {
-  const stored = { company: companyOf(product), targeting: targetingOf(product) };
+  const stored = storedProfile(product);
 
   switch (setupStageOf(product)) {
     case "no_product":
@@ -133,7 +142,7 @@ function detailsOf(organizationId: string, product: CampaignProduct): ToolResult
       return incompleteDetails(product);
     case "profile_to_confirm":
       return {
-        company: stored.company,
+        ...stored,
         confirmation: customerConfirmation(product),
         next_step:
           product.onboardingStep === "customer"
@@ -165,12 +174,6 @@ async function limitStepOf({ organization }: SetupState): Promise<string | null>
   return organization === null ? null : leadLimitStep(organization.id);
 }
 
-function storedDetails(product: CampaignProduct | null): Omit<ToolResult, "next_step"> {
-  return product === null || product.description === null
-    ? {}
-    : { company: companyOf(product), targeting: targetingOf(product) };
-}
-
 export async function describeSetup(state: SetupState, news?: string): Promise<ToolResult> {
   const { organization, product } = state;
   const limitStep = await limitStepOf(state);
@@ -179,7 +182,9 @@ export async function describeSetup(state: SetupState, news?: string): Promise<T
       ? { next_step: ASK_FOR_WEBSITE }
       : detailsOf(organization.id, product);
   const { next_step: nextStep, ...details } =
-    limitStep === null ? open : { ...storedDetails(product), next_step: limitStep };
+    limitStep === null
+      ? open
+      : { ...(product === null ? {} : storedProfile(product)), next_step: limitStep };
 
   return {
     ...setupHead(state),
