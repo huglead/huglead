@@ -83,10 +83,9 @@ describe("findFilterReason", () => {
     { kind: "engaging", authorName: "Ash  Example" },
     { kind: "engaging_own", authorName: "ASH EXAMPLE" },
     { kind: "engaging_own", companyName: "Nova Desk, Inc." },
-    { kind: "engaging_own", authorHeadline: "Building Nova Desk | Runner" },
     { kind: "engaging_own", authorHeadline: "Co-founder of Nova Desk" },
-    { kind: "engaging_own", authorHeadline: "Runner, Nova Desk" },
-    { kind: "engaging_own", authorHeadline: "making notes stick @nova_desk" },
+    { kind: "engaging_own", authorHeadline: "Support @nova_desk" },
+    { kind: "engaging_own", authorHeadline: "Head of Sales at NovaDesk" },
   ])("filters the founder, the members and the colleagues: %j", (data) => {
     expect(reasonFor(data)).toBe("own_company");
   });
@@ -98,6 +97,10 @@ describe("findFilterReason", () => {
     { kind: "engaging_own", authorHeadline: "Formerly at Nova Desk" },
     { kind: "engaging_own", authorHeadline: "Using Nova Desk every day" },
     { kind: "engaging", authorHeadline: "Building Nova Desk" },
+    { kind: "engaging_own", authorHeadline: "CEO at Tern | VP Sales at Nova Desk (2019-2022)" },
+    { kind: "engaging_own", authorHeadline: "VP Sales at Nova Desk | At Tern now" },
+    { kind: "engaging_own", authorHeadline: "making notes stick @nova_desk" },
+    { kind: "engaging_own", authorHeadline: "CTO at Nova Desk", companyName: "Tern" },
   ])("keeps someone who only shares a name or used to be there: %j", (data) => {
     expect(reasonFor(data)).toBeNull();
   });
@@ -238,6 +241,9 @@ describe("findFilterReason", () => {
     ["Acme Inc", { companyName: "Acme, Inc." }],
     ["acme inc", { companyName: "Acme" }],
     ["Acme Robotics Co., Ltd.", { authorHeadline: "Head of sales at Acme Robotics" }],
+    ["OpenAcme", { authorHeadline: "VP Sales at Open Acme" }],
+    ["Open Acme, Inc.", { authorHeadline: "Runner | VP Sales @OpenAcme" }],
+    ["Food at Work Ltd", { authorHeadline: "Designer at Food at Work" }],
     ["Acme GmbH & Co. KG", { companyName: "Acme" }],
     ["Acme Pty Ltd", { companyName: "Acme" }],
     ["Acme S.A.", { companyName: "Acme" }],
@@ -259,6 +265,8 @@ describe("findFilterReason", () => {
     ["Big corp", { companyName: "Big Data Labs" }],
     ["Target Corp", { text: "We missed our target again" }],
     ["—", { authorHeadline: "Look what I work at" }],
+    ["Engineer Inc", { authorHeadline: "Lead engineer" }],
+    ["OpenAcme", { authorHeadline: "VP Sales at Open Acme Dental" }],
     ["Acme, Inc.", { text: "Which tracker works for a company like Tern Inc" }],
     ["Acme Robotics Ltd", { companyName: "Acme Ltd" }],
     ["Acme Inc Germany", { companyName: "Acme" }],

@@ -2,7 +2,7 @@ import { type Product, repositories, type Signal, SignalKind } from "@huglead/db
 import { textTerms } from "../fingerprint.js";
 import { canonicalProfileUrl, decodedUrl, isLinkedInPerson, xProfileUrl } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
-import { isStaffOf } from "./headline-jobs.js";
+import { onlyEmployerIn } from "./headline-jobs.js";
 import { ENGAGING_KINDS } from "./lead-score.js";
 
 export interface OwnPeople {
@@ -78,10 +78,8 @@ export function isOwnPerson(
   return (
     isKnown ||
     (kind === SignalKind.engaging_own &&
-      companyNames.some(
-        (company) =>
-          isSameCompanyName(companyName ?? "", company) ||
-          isStaffOf(authorHeadline, textTerms(company)),
+      companyNames.some((company) =>
+        isSameCompanyName(companyName ?? onlyEmployerIn(authorHeadline) ?? "", company),
       ))
   );
 }

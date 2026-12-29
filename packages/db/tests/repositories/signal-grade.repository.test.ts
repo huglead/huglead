@@ -218,37 +218,81 @@ describe("SignalGradeRepository.createPending for people under employees' posts,
     await expect(d1.client.employeeGradeBatch.findMany()).resolves.toHaveLength(2);
   });
 
-  it("takes no second place for the people whose grades could not be stored", async () => {
-    await subscribe("p_1", "t_1");
-    await subscribe("p_2", "t_2");
-    const signalIds = await seedPeople(["a_1", "a_2", "a_3"], 0);
-    const pending = { ...pendingAt(1, 4), signalIds };
-    let isDown = true;
-    const failing: SignalGradeRepositoryParams = {
-      employeeGradeBatch: d1.client.employeeGradeBatch,
-      signalGrade: d1.client.signalGrade,
-      $queryRaw: async (sql) => d1.client.$queryRaw(sql),
-      $executeRaw: async (sql) => {
-        if (isDown && sql.sql.includes('JOIN "employee_grade_batch"')) {
-          isDown = false;
-          throw new Error("D1 is down");
-        }
+  const STORES_GRADES = "row_number()";
+  const STORES_BOOKING = 'INSERT INTO "employee_grade_batch"';
 
-        return d1.client.$executeRaw(sql);
-      },
+  /** Lets the first statement that holds the text fail, as when D1 is down for a moment. */
+  function failingOnce(text: string): SignalGradeRepositoryParams {
+    let isDown = true;
+    const run = async <T>(sql: Prisma.Sql, send: () => Promise<T>): Promise<T> => {
+      if (isDown && sql.sql.includes(text)) {
+        isDown = false;
+        throw new Error("D1 is down");
+      }
+
+      return send();
     };
 
-    await expect(grades().createPending(pending, failing)).rejects.toThrow("D1 is down");
+    return {
+      employeeGradeBatch: d1.client.employeeGradeBatch,
+      signalGrade: d1.client.signalGrade,
+      $executeRaw: async (sql) => run(sql, async () => d1.client.$executeRaw(sql)),
+      $queryRaw: async (sql) => run(sql, async () => d1.client.$queryRaw(sql)),
+    };
+  }
+
+  async function bookedSizes(): Promise<number[]> {
+    const batches = await d1.client.employeeGradeBatch.findMany();
+    return batches.map(({ size }) => size).toSorted((left, right) => left - right);
+  }
+
+  it.each([
+    { change: "somebody was added", people: ["a_1", "a_2", "a_3", "b_1"] },
+    { change: "somebody aged out", people: ["a_2", "a_3"] },
+    { change: "nothing changed", people: ["a_1", "a_2", "a_3"] },
+  ])("takes no place for grades that were not stored, also when $change since", async (retry) => {
+    await subscribe("p_1", "t_1");
+    await subscribe("p_2", "t_2");
+    await seedPeople(["a_1", "a_2", "a_3"], 0);
+    const failed = grades().createPending(pendingAt(1, 3), failingOnce(STORES_GRADES));
+    await expect(failed).rejects.toThrow("D1 is down");
     await expect(gradedPairs()).resolves.toEqual([]);
-    await expect(grades().createPending({ ...pending, now: dayAt(2) })).resolves.toBe(6);
+    const { people } = retry;
+    await d1.client.signal.deleteMany({ where: { id: { notIn: people } } });
+    await seedPeople(
+      people.filter((id) => id.startsWith("b_")),
+      1,
+    );
+
+    const each = Math.min(3, people.length);
+    await expect(grades().createPending(pendingAt(1, 3))).resolves.toBe(2 * each);
+    await expect(bookedSizes()).resolves.toEqual([each, each]);
+  });
+
+  it("counts grades whose booking was not stored, and books them the next time", async () => {
+    await subscribe("p_1", "t_1");
+    await seedPeople(["a_1", "a_2", "a_3"], 0);
+    const failed = grades().createPending(pendingAt(1, 4), failingOnce(STORES_BOOKING));
+    await expect(failed).rejects.toThrow("D1 is down");
+    await expect(bookedSizes()).resolves.toEqual([]);
+
+    await seedPeople(["b_1", "b_2"], 2);
+    await expect(grades().createPending(pendingAt(2, 4))).resolves.toBe(1);
 
     await expect(
-      d1.client.employeeGradeBatch.findMany({ select: { createdAt: true, size: true } }),
-    ).resolves.toEqual([1, 2].map(() => ({ createdAt: dayAt(2), size: 3 })));
+      d1.client.employeeGradeBatch.findMany({
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true, size: true },
+      }),
+    ).resolves.toEqual([
+      { createdAt: dayAt(1), size: 3 },
+      { createdAt: dayAt(2), size: 1 },
+    ]);
+    await expect(gradedPairs()).resolves.toHaveLength(4);
   });
 
   it(
-    "never takes more than the limit in 30 days, however joins, reads and cleanups race",
+    "fills the limit of 30 days and never passes it, however joins, reads, failures and cleanups race",
     async () => {
       let run = 0;
 
@@ -257,6 +301,7 @@ describe("SignalGradeRepository.createPending for people under employees' posts,
           fc.array(
             fc.record({
               calls: fc.integer({ min: 1, max: 3 }),
+              fails: fc.constantFrom(null, null, STORES_GRADES, STORES_BOOKING),
               isJoin: fc.boolean(),
               people: fc.integer({ min: 0, max: 20 }),
               waitDays: fc.integer({ min: 0, max: 20 }),
@@ -271,29 +316,39 @@ describe("SignalGradeRepository.createPending for people under employees' posts,
             await seedCustomer(`t_run_${String(run)}`);
             await subscribe(`p_run_${String(run)}`, `t_run_${String(run)}`);
             const graded: Array<{ count: number; day: number }> = [];
+            const usedAt = (day: number) =>
+              graded
+                .filter(({ day: at }) => at > day - 30)
+                .reduce((sum, { count }) => sum + count, 0);
             let day = 0;
 
-            for (const [index, { calls, isJoin, people, waitDays }] of steps.entries()) {
-              day += waitDays;
+            for (const [index, step] of steps.entries()) {
+              day += step.waitDays;
               await new SignalRepository(d1.client).deleteWithoutLead(dayAt(day - 30), 1000);
               const names = Array.from(
-                { length: people },
+                { length: step.people },
                 (_, person) => `s_${String(run)}_${String(index)}_${String(person)}`,
               );
               const signalIds = await seedPeople(names, day);
-              const pending = { ...pendingAt(day, max), ...(!isJoin && { signalIds }) };
-              const counts = await Promise.all(
-                Array.from({ length: calls }, async () => grades().createPending(pending)),
+              const pending = { ...pendingAt(day, max), ...(!step.isJoin && { signalIds }) };
+              const before = await d1.client.signalGrade.count();
+              const waiting = step.isJoin
+                ? (await d1.client.signal.count()) - before
+                : signalIds.length;
+
+              if (step.fails !== null) {
+                const failed = grades().createPending(pending, failingOnce(step.fails));
+                await expect(failed).rejects.toThrow("D1 is down");
+              }
+
+              await Promise.all(
+                Array.from({ length: step.calls }, async () => grades().createPending(pending)),
               );
-              graded.push({ count: counts.reduce((sum, count) => sum + count, 0), day });
+              const count = (await d1.client.signalGrade.count()) - before;
+              expect(count).toBe(Math.min(waiting, max - usedAt(day)));
+              graded.push({ count, day });
+              expect(usedAt(day)).toBeLessThanOrEqual(max);
             }
-
-            for (const { day: last } of graded) {
-              const inMonth = graded.filter(({ day: at }) => at > last - 30 && at <= last);
-              expect(inMonth.reduce((sum, { count }) => sum + count, 0)).toBeLessThanOrEqual(max);
-            }
-
-            expect(graded[0]?.count).toBe(Math.min(max, steps[0]?.people ?? 0));
           },
         ),
         { numRuns: 25 },

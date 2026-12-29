@@ -3,7 +3,7 @@ import { employerOf } from "../enrichment/company.js";
 import { containsPhrase, textTerms } from "../fingerprint.js";
 import { BUYER_KINDS, BUYER_SOURCES } from "../profile/searches.js";
 import { authorWords } from "../sources/engagement.js";
-import { companyTerms } from "../targeting/company-name.js";
+import { isSameCompanyName } from "../targeting/company-name.js";
 import { isCompetitorEmployee, isEmployedAt } from "../targeting/employer.js";
 import { isExcludedCompany, isExcludedWebsite } from "../targeting/exclusions.js";
 import { hasTargets, type Targets } from "../targeting/targets.js";
@@ -68,12 +68,10 @@ const JOB_AD_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(BUYER_KINDS);
 const JOB_AD_SOURCES: ReadonlySet<SignalSource> = new Set<SignalSource>(BUYER_SOURCES);
 
 function isEmployedBy(headline: string | null, company: string): boolean {
-  const name = companyTerms(company);
-  const employer = ["at", ...name].join(" ");
-
-  return (
-    name.length > 0 &&
-    jobsIn(headline, companyTerms).some((job) => job.slice(-name.length - 1).join(" ") === employer)
+  return jobsIn(headline).some((job) =>
+    job.some(
+      (term, index) => term === "at" && isSameCompanyName(job.slice(index + 1).join(" "), company),
+    ),
   );
 }
 

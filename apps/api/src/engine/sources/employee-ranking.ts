@@ -2,10 +2,9 @@ import type { CompetitorEmployeeData } from "@huglead/db";
 import { sharesName, tellingWords } from "../enrichment/company-identity.js";
 import { seatOf } from "../enrichment/current-job.js";
 import { competitorDomain, textTerms } from "../fingerprint.js";
-import { isStaffOf, statedEmployer } from "../grading/headline-jobs.js";
+import { statedEmployer } from "../grading/headline-jobs.js";
 import { searchable } from "../lead-keys.js";
 import { canonicalProfileUrl, isLinkedInPerson, linkedInMemberUrl } from "../person.js";
-import { companyTerms } from "../targeting/company-name.js";
 import { cleanUntrustedField, cleanUntrustedText, FIELD_MAX_LENGTH } from "../untrusted-text.js";
 import type { OwnPost } from "./linkedin-engager.js";
 import type { FoundEmployee } from "./linkedin-treg.js";
@@ -153,20 +152,14 @@ function toEmployee(
   return { employee, found, posts, recent };
 }
 
-/** Whether the headline above their newest post names another employer, and not this one as well. */
+/** Whether the headline above their newest post names another employer first. */
 export function worksElsewhere(
   { posts: [latest] }: ActiveEmployee,
   { domain, name }: EmployerPage,
 ): boolean {
-  const headline = latest?.author.info ?? null;
-  const stated = statedEmployer(headline);
+  const stated = statedEmployer(latest?.author.info ?? null);
 
-  return (
-    stated !== null &&
-    !sharesName(stated, name) &&
-    competitorDomain(stated) !== domain &&
-    !isStaffOf(headline, companyTerms(name))
-  );
+  return stated !== null && !sharesName(stated, name) && competitorDomain(stated) !== domain;
 }
 
 export function toActiveEmployee(

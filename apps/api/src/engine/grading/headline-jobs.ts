@@ -66,10 +66,6 @@ const DOUBTFUL_TERMS = termSet(
 );
 const YEAR = /\b(?:19|20)\d\d\b/;
 export const NO_EMPLOYER_NAMES = new Set(["all costs", "heart", "home", "large", "night", "scale"]);
-const COMPANY_END = /[()[\]/:;–—]|\s[-+]\s/;
-const STAFF_PHRASES = ["at", "building", "ceo of", "cto of", "founder of", "owner of"].map(
-  textTerms,
-);
 const NAME_WORD = String.raw`(?=[\p{N}&'’+-]*\p{L})[\p{Lu}\p{Lo}\p{N}][\p{L}\p{M}\p{N}&'’+-]*(?:\.[\p{L}\p{N}]+)*`;
 const EMPLOYER =
   String.raw`(?<employer>${NAME_WORD}(?:\s+(?:(?:&|and|of|the)\s+)?${NAME_WORD}){0,4})` +
@@ -95,30 +91,14 @@ function piecesOf(headline: string | null): string[] {
   return (headline ?? "").split(HEADLINE_SEPARATORS);
 }
 
-export function jobsIn(headline: string | null, termsOf: (piece: string) => string[]): string[][] {
+export function jobsIn(headline: string | null): string[][] {
   return piecesOf(headline)
-    .map((piece) => termsOf(piece.replaceAll("@", " at ")))
+    .map((piece) => textTerms(piece.replaceAll("@", " at ")))
     .filter((terms) => hasNoneOf(terms, NOT_STAFF_TERMS))
     .flatMap((terms) => {
       const job = terms.findIndex(isWorkTerm);
       return job === -1 ? [] : [terms.slice(job)];
     });
-}
-
-export function isStaffOf(headline: string | null, company: readonly string[]): boolean {
-  const name = company.join(" ");
-  const endings = STAFF_PHRASES.map((phrase) => ` ${[...phrase, name].join(" ")}`);
-
-  return piecesOf(headline)
-    .flatMap((piece) => piece.split(COMPANY_END))
-    .map((piece) => textTerms(piece.replaceAll("@", " at ")))
-    .filter((terms) => hasNoneOf(terms, NOT_STAFF_TERMS))
-    .map((terms) => terms.join(" "))
-    .some(
-      (text) =>
-        text === name ||
-        (!NO_EMPLOYER_NAMES.has(name) && endings.some((ending) => ` ${text}`.endsWith(ending))),
-    );
 }
 
 function isStatedJob(job: readonly string[]): boolean {

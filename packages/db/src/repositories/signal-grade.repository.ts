@@ -88,6 +88,12 @@ const pendingGrade = {
 
 const isUnderEmployeePostSql = Prisma.sql`s."externalId" LIKE ${`%${EMPLOYEE_SIGNAL_ENDING}`}`;
 
+/** The grade of somebody under an employee's post is named after its place and its batch. */
+const batchOfGradeSql = Prisma.sql`substr(g."id", instr(g."id", ':') + 1)`;
+const isUnbookedSql = Prisma.sql`instr(g."id", ':') > 0 AND NOT EXISTS (
+  SELECT 1 FROM "employee_grade_batch" b WHERE b."id" = ${batchOfGradeSql}
+)`;
+
 const GradeCountsSchema = z.object({
   found: z.number(),
   graded: z.number(),
@@ -198,10 +204,10 @@ export class SignalGradeRepository {
   }
 
   /**
-   * Books the places first, in one statement, and then grades the newest people in them. The people
-   * and their grades are deleted after 30 days, while the places they took still count. Asked again
-   * for the same people, because their grades could not be stored, it finds the places it booked. A
-   * grade is named after its place, so each place holds one, also when two jobs ask at once.
+   * Grades the newest people in the places that are left, in one statement, and then books the
+   * places it took, because the people and their grades are deleted after 30 days while the places
+   * still count. Grades count themselves until they are booked, so neither a failure in between nor
+   * another job at the same time can pass the limit or use it up for nobody.
    */
   private async createPendingOfEmployees(
     pendingSql: Prisma.Sql,
@@ -212,40 +218,12 @@ export class SignalGradeRepository {
     }: Pick<CreatePendingInput, "now" | "peopleLimit" | "queryId">,
     tx: SignalGradeRepositoryParams,
   ): Promise<number> {
-    const rows = await tx.$queryRaw(Prisma.sql`
-      INSERT INTO "employee_grade_batch" ("id", "campaignId", "queryId", "size", "createdAt")
-      SELECT w."id", w."campaignId", ${queryId}, min(w."size", ${max} - w."taken"), ${now}
-      FROM (
-        SELECT p.*, (
-          SELECT coalesce(sum(b."size"), 0) FROM "employee_grade_batch" b
-          WHERE b."campaignId" = p."campaignId" AND b."queryId" = ${queryId}
-            AND b."createdAt" > ${since} AND b."id" <> p."id"
-        ) AS "taken"
-        FROM (
-          SELECT pq."campaignId", count(*) AS "size",
-            pq."campaignId" || ':' || min(s."id") || ':' || max(s."id") || ':' || count(*) AS "id"
-          ${pendingSql} AND ${isUnderEmployeePostSql}
-          GROUP BY pq."campaignId"
-        ) p
-      ) w
-      WHERE w."taken" < ${max}
-      ON CONFLICT ("id") DO UPDATE SET
-        "size" = excluded."size",
-        "createdAt" = excluded."createdAt"
-      RETURNING "id"
-    `);
-    const booked = parseRawRows("createPendingOfEmployees", IdRowSchema, rows);
-
-    if (booked.length === 0) {
-      return 0;
-    }
-
-    return tx.$executeRaw(Prisma.sql`
+    const created = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "signal_grade" (
         "id", "organizationId", "productId", "campaignId", "signalId", "queryId", "createdAt"
       )
-      SELECT b."id" || ':' || w."place", w."organizationId", w."productId", w."campaignId",
-        w."signalId", ${queryId}, ${now}
+      SELECT w."place" || ':' || ${crypto.randomUUID()} || ':' || w."campaignId",
+        w."organizationId", w."productId", w."campaignId", w."signalId", ${queryId}, ${now}
       FROM (
         SELECT pq."organizationId", pq."productId", pq."campaignId", s."id" AS "signalId",
           row_number() OVER (
@@ -253,13 +231,30 @@ export class SignalGradeRepository {
           ) AS "place"
         ${pendingSql} AND ${isUnderEmployeePostSql}
       ) w
-      JOIN "employee_grade_batch" b ON b."campaignId" = w."campaignId"
-        AND b."id" IN (
-          SELECT "value" FROM json_each(${JSON.stringify(booked.map(({ id }) => id))})
+      LEFT JOIN (
+        SELECT "campaignId", sum("size") AS "size" FROM (
+          SELECT b."campaignId", b."size" FROM "employee_grade_batch" b
+          WHERE b."queryId" = ${queryId} AND b."createdAt" > ${since}
+          UNION ALL
+          SELECT g."campaignId", 1 FROM "signal_grade" g
+          WHERE g."queryId" = ${queryId} AND g."createdAt" > ${since} AND ${isUnbookedSql}
         )
-      WHERE w."place" <= b."size"
+        GROUP BY "campaignId"
+      ) taken ON taken."campaignId" = w."campaignId"
+      WHERE w."place" <= ${max} - coalesce(taken."size", 0)
       ON CONFLICT DO NOTHING
     `);
+
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "employee_grade_batch" ("id", "campaignId", "queryId", "size", "createdAt")
+      SELECT ${batchOfGradeSql} AS "batchId", g."campaignId", g."queryId", count(*), g."createdAt"
+      FROM "signal_grade" g
+      WHERE g."queryId" = ${queryId} AND ${isUnbookedSql}
+      GROUP BY "batchId"
+      ON CONFLICT DO NOTHING
+    `);
+
+    return created;
   }
 
   public async deleteEmployeeBatches(

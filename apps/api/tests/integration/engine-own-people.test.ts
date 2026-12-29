@@ -100,12 +100,15 @@ describe("people who are no new leads though they engaged, on D1 (integration)",
       reactionOf("R E", { authorHeadline: null }),
       reactionOf("Robin Example"),
       reactionOf("Robin Invented"),
-      reactionOf("Sam Colleague", { authorHeadline: "Building Nova Desk" }),
+      reactionOf("Sam Colleague", { authorHeadline: "COO at Nova Desk" }),
       reactionOf("Pat Colleague", { authorHeadline: "Support @novadeskhq" }),
       reactionOf("Kim Outsider"),
+      reactionOf("Lou Outsider", {
+        authorHeadline: "CEO at Tern Labs | VP Sales at Nova Desk (2019-2022)",
+      }),
     );
 
-    await expect(leadKeys()).resolves.toEqual([`${MEMBER_URL}Kim`]);
+    await expect(leadKeys()).resolves.toEqual([`${MEMBER_URL}Kim`, `${MEMBER_URL}Lou`]);
     await expect(
       prisma.signalGrade.count({ where: { filterReason: "own_company", productId: product.id } }),
     ).resolves.toBe(5);

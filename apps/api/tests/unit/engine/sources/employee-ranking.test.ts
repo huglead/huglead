@@ -249,6 +249,7 @@ describe("toActiveEmployee", () => {
     ["VP Sales at Otter Labs", false],
     ["Ex-Orbit Labs, now VP Sales at Globex", false],
     ["Founder of Globex", false],
+    ["CEO at Globex | VP Sales at Orbit Labs (2019-2022)", false],
     ["VP Sales at Orbit Labs", true],
     ["VP Sales at Orbit", true],
     ["VP Sales at orbit.example", true],
