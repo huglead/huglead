@@ -3,6 +3,7 @@ import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
+import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
 import { LeadReportRepository } from "./lead-report.repository.js";
@@ -33,6 +34,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     billingAddress: new BillingAddressRepository(client),
     campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
+    competitorEmployee: new CompetitorEmployeeRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
     leadEvent: new LeadEventRepository(client),
@@ -80,6 +82,11 @@ export {
   type CompanyIdentity,
   type CompanyKeys,
 } from "./company.repository.js";
+export {
+  CompetitorEmployeeRepository,
+  type CompetitorEmployeeData,
+  type StoredEmployee,
+} from "./competitor-employee.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export { LeadEventRepository } from "./lead-event.repository.js";
 export {
@@ -165,6 +172,7 @@ export {
   ProviderUsageRepository,
   type CostReservation,
   type OrganizationCostReservation,
+  type QueryCostReservation,
   type UnpaidRunCost,
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";

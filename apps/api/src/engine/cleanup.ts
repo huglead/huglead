@@ -46,6 +46,8 @@ export async function deleteOldSignals(now: Date = new Date()): Promise<void> {
   const peopleBefore = new Date(now.getTime() - personRefreshMs);
   let batchesLeft = cleanupBatchesPerRun;
 
+  await repositories.competitorEmployee.deleteNotRefreshedSince(peopleBefore);
+
   for (const { batchSize, cleanBatch } of [
     {
       batchSize: cleanupBatchSize,

@@ -233,9 +233,9 @@ It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_
 
 ## Removing a person
 
-The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, also where a member typed the link or a contact search found the person. It deletes their posts, their person record and their stored profile picture. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
+The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, also where a member typed the link or a contact search found the person. It deletes their posts, their person record, their stored profile picture and their place on the lists of people who work for a competitor. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
 
-LinkedIn gives one person two links: their public name and their member ID. When a stored post or a profile lookup shows both, the script removes them together, and it finds the person by either one. The same goes for the X profile stored with a person. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
+LinkedIn gives one person several links: their public name, their member ID and, in its people search, a second member ID. When a stored post, a profile lookup or the list of a competitor's employees shows more than one, the script removes them together, and it finds the person by any of them. The same goes for the X profile stored with a person. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
 
 Build the database package first, and again after pulling changes:
 

@@ -45,7 +45,7 @@ function isOutage({ status }: VendorError): boolean {
   );
 }
 
-function isOptOut(err: unknown): boolean {
+export function isOptOut(err: unknown): boolean {
   return err instanceof VendorError && err.status === httpStatus.UNAVAILABLE_FOR_LEGAL_REASONS;
 }
 

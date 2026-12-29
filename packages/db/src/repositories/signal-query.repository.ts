@@ -43,6 +43,7 @@ interface StatusSync {
 
 interface CompletedRun {
   cursor: string | null;
+  isAside?: boolean;
   isPartial?: boolean;
   newSignals: number;
   startedAt: Date;
@@ -311,22 +312,32 @@ export class SignalQueryRepository {
 
   public async completeRun(
     id: string,
-    { cursor, isPartial = false, newSignals, startedAt }: CompletedRun,
+    { cursor, isAside = false, isPartial = false, newSignals, startedAt }: CompletedRun,
     tx: SignalQueryRepositoryParams = this.prisma,
   ): Promise<SignalQuery> {
     const row = await tx.signalQuery.update({
       where: { id },
       data: {
-        cursor,
-        ...(isPartial ? {} : { lastRunAt: startedAt }),
-        runCount: { increment: 1 },
-        runsSinceLead: { increment: 1 },
         signalCount: { increment: newSignals },
-        failureCount: 0,
+        ...(!isAside && {
+          cursor,
+          ...(isPartial ? {} : { lastRunAt: startedAt }),
+          runCount: { increment: 1 },
+          runsSinceLead: { increment: 1 },
+          failureCount: 0,
+        }),
       },
     });
 
     return toSignalQuery(row);
+  }
+
+  public async setEmployeesListedAt(
+    id: string,
+    employeesListedAt: Date,
+    tx: SignalQueryRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalQuery.updateMany({ where: { id }, data: { employeesListedAt } });
   }
 
   public async moveInterval(

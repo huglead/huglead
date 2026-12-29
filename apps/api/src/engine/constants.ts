@@ -26,6 +26,14 @@ export const engineConstants = {
     },
     reads: { monthlyMaxMicros: 1_000_000, operation: "own_accounts.read" },
   },
+  competitorEmployees: {
+    activeWithinMs: time.THIRTY_DAYS,
+    askEveryMs: 20 * time.ONE_HOUR,
+    candidates: 25,
+    listEveryMs: time.THIRTY_DAYS,
+    monthlyMaxMicros: 1_250_000,
+    operation: "competitor_employees.read",
+  },
   companyLookup: { maxCostMicros: 5_000, monthlyMaxMicros: 500_000 },
   companyBrand: {
     claimMs: time.FIVE_MINUTES,

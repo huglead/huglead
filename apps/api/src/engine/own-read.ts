@@ -6,6 +6,7 @@ import { isSameSearch } from "./fingerprint.js";
 import { hasUsableKey, reportMissingKey } from "./missing-key.js";
 import { reserveMonthly, settledRead } from "./monthly-cap.js";
 import { ownSearches, type OwnSpec } from "./profile/own-searches.js";
+import { ReadRefusedError } from "./read-refused.js";
 import { reservedTreg } from "./reserved-treg.js";
 import type { RecordUsage } from "./usage.js";
 import { VendorError } from "./vendor-error.js";
@@ -20,12 +21,10 @@ interface OwnReadInput {
   provider: UsageProvider;
 }
 
-class OwnReadRefusedError extends Error {}
-
 const { monthlyMaxMicros, operation } = engineConstants.ownAccounts.reads;
 
-function ceilingError(): OwnReadRefusedError {
-  return new OwnReadRefusedError(`${operation} reached its monthly ceiling`);
+function ceilingError(): ReadRefusedError {
+  return new ReadRefusedError(`${operation} reached its monthly ceiling`);
 }
 
 export async function isAccountConfirmed(query: OwnQuery): Promise<boolean> {
@@ -46,7 +45,7 @@ export function ownTreg(query: OwnQuery): TregCaller {
 
       if (!hasUsableKey("TREG_TOKEN")) {
         await reportMissingKey("TREG_TOKEN");
-        throw new OwnReadRefusedError("TREG_TOKEN is not set");
+        throw new ReadRefusedError("TREG_TOKEN is not set");
       }
 
       const treg = await reservedTreg({
@@ -98,18 +97,6 @@ export async function noneIfOptedOut<T>(read: () => Promise<T[]>): Promise<T[]> 
   } catch (err) {
     if (err instanceof VendorError && err.status === httpStatus.UNAVAILABLE_FOR_LEGAL_REASONS) {
       return [];
-    }
-
-    throw err;
-  }
-}
-
-export async function unlessRefused<T>(read: () => Promise<T>): Promise<T | null> {
-  try {
-    return await read();
-  } catch (err) {
-    if (err instanceof OwnReadRefusedError) {
-      return null;
     }
 
     throw err;

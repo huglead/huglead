@@ -88,7 +88,14 @@ function answerActor(actor: string, maxCostUsd: string, items: object[]): Reques
 }
 
 async function subscribeCompetitor(linkedinUrl = PAGE_URL): Promise<SignalQuery> {
-  return subscribeTo("linkedin", { type: "competitor", domain: "orbit.example", linkedinUrl });
+  const spec = { type: "competitor", domain: "orbit.example", linkedinUrl } as const;
+  const query = await subscribeTo("linkedin", spec);
+  await prisma.signalQuery.update({
+    where: { id: query.id },
+    data: { employeesListedAt: NOW },
+  });
+
+  return query;
 }
 
 function keysOf(requests: readonly Request[]): (string | null)[] {

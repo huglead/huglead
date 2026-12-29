@@ -20,6 +20,8 @@ export function signalQuery(data: Partial<SignalQuery> & Pick<SignalQuery, "spec
     failureCount: 0,
     signalCount: 0,
     leadCount: 0,
+    employeesListedAt: null,
+    employeesReadAt: null,
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
     ...data,

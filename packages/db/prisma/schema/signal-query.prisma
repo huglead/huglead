@@ -16,13 +16,16 @@ model SignalQuery {
   failureCount      Int               @default(0)
   signalCount       Int               @default(0)
   leadCount         Int               @default(0)
+  employeesListedAt DateTime?
+  employeesReadAt   DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
-  grades   SignalGrade[]
-  products ProductQuery[]
-  signals  QuerySignal[]
-  usage    ProviderUsage[]
+  employees CompetitorEmployee[]
+  grades    SignalGrade[]
+  products  ProductQuery[]
+  signals   QuerySignal[]
+  usage     ProviderUsage[]
 
   @@index([status, nextRunAt])
   @@map("signal_query")

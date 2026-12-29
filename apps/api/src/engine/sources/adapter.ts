@@ -27,6 +27,8 @@ export interface PollResult {
   collectNext?: CollectTurn;
   signals: NewSignal[];
   cursor: string | null;
+  /** Read beside the search's own feed, so the search keeps its place and its pace. */
+  isAside?: boolean;
   isPartial?: boolean;
   usage: ProviderUsageInput;
 }

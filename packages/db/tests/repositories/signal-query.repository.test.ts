@@ -541,6 +541,35 @@ describe("SignalQueryRepository counters on D1", () => {
     await expect(stored("q_1")).resolves.toMatchObject({ lastRunAt: DUE_AT, runCount: 3 });
   });
 
+  it("counts the signals of a run aside, and leaves the search's place and pace alone", async () => {
+    await seedQuery(d1.client, "q_1", {
+      cursor: "c_0",
+      failureCount: 1,
+      lastRunAt: DUE_AT,
+      runCount: 4,
+      runsSinceLead: 2,
+    });
+
+    await queries().setEmployeesListedAt("q_1", LATER);
+    await queries().completeRun("q_1", {
+      cursor: "c_1",
+      isAside: true,
+      newSignals: 3,
+      startedAt: NOW,
+    });
+
+    await expect(stored("q_1")).resolves.toMatchObject({
+      cursor: "c_0",
+      employeesListedAt: LATER,
+      employeesReadAt: null,
+      failureCount: 1,
+      lastRunAt: DUE_AT,
+      runCount: 4,
+      runsSinceLead: 2,
+      signalCount: 3,
+    });
+  });
+
   it("counts failures in a row, finished runs and leads", async () => {
     await seedQuery(d1.client, "q_1", { cursor: "c_0" });
 

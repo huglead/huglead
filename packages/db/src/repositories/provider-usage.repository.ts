@@ -110,6 +110,13 @@ export interface OrganizationCostReservation {
   since: Date;
 }
 
+export interface QueryCostReservation extends Pick<
+  OrganizationCostReservation,
+  "capMicros" | "id" | "maxCostMicros" | "now" | "operation" | "provider" | "since"
+> {
+  queryId: string;
+}
+
 interface OrganizationCostInput {
   operation: string;
   organizationId: string;
@@ -275,6 +282,42 @@ export class ProviderUsageRepository {
           FROM "provider_usage" u
           JOIN "product" s ON s."id" = u."productId"
           WHERE s."organizationId" = p."organizationId"
+            AND u."operation" = ${operation}
+            AND u."createdAt" >= ${since}
+            AND u."id" <> ${id}
+        ) <= ${capMicros}
+      ON CONFLICT ("id") DO UPDATE SET
+        "costMicros" = excluded."costMicros",
+        "createdAt" = excluded."createdAt"
+    `);
+
+    return reserved > 0;
+  }
+
+  public async reserveQueryCost(
+    {
+      capMicros,
+      id,
+      maxCostMicros,
+      now,
+      operation,
+      provider,
+      queryId,
+      since,
+    }: QueryCostReservation,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const reserved = await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "provider_usage" (
+        "id", "provider", "operation", "units", "costMicros", "queryId", "createdAt"
+      )
+      SELECT ${id}, ${provider}, ${operation}, 0, ${maxCostMicros}, q."id", ${now}
+      FROM "signal_query" q
+      WHERE q."id" = ${queryId}
+        AND ${maxCostMicros} + (
+          SELECT coalesce(sum(u."costMicros"), 0)
+          FROM "provider_usage" u
+          WHERE u."queryId" = q."id"
             AND u."operation" = ${operation}
             AND u."createdAt" >= ${since}
             AND u."id" <> ${id}

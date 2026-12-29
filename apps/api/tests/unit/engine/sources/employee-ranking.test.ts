@@ -1,0 +1,183 @@
+import { time } from "@huglead/shared/constants";
+import { describe, expect, it } from "vitest";
+import {
+  companyNameIn,
+  hasMainJob,
+  mostActive,
+  toActiveEmployee,
+  toCandidate,
+} from "../../../../src/engine/sources/employee-ranking.js";
+import { type OwnPost, OwnPostSchema } from "../../../../src/engine/sources/linkedin-engager.js";
+
+const NOW = new Date("2026-12-24T12:00:00.000Z");
+const SINCE = new Date(NOW.getTime() - time.THIRTY_DAYS);
+const SEARCH_URL = "https://linkedin.com/in/ACwAAExampleJane";
+const PAGE = {
+  domain: "orbit.example",
+  linkedinUrl: "https://linkedin.com/company/orbit-example",
+  name: "Orbit Labs",
+};
+
+interface PostData {
+  author?: object;
+  content?: string;
+  daysAgo?: number;
+  msAgo?: number;
+  repostedBy?: object | null;
+}
+
+function post({ author, daysAgo = 1, msAgo = 0, ...data }: PostData = {}): OwnPost {
+  return OwnPostSchema.parse({
+    id: "71",
+    linkedinUrl: "https://www.linkedin.com/posts/jane-71",
+    content: "We ship on Fridays.",
+    author: {
+      type: "profile",
+      name: "Jane Doe",
+      linkedinUrl:
+        "https://www.linkedin.com/in/Jane-Doe?miniProfileUrn=urn%3Ali%3Afsd_profile%3AACoAAExampleJane",
+      profileId: "ACoAAExampleJane",
+      info: "VP Sales at Orbit",
+      ...author,
+    },
+    postedAt: { timestamp: NOW.getTime() - daysAgo * time.ONE_DAY - msAgo },
+    ...data,
+  });
+}
+
+function position(title: string | null, companyName: string | null, current = true) {
+  return { companyName, current, title };
+}
+
+function found(...currentPositions: ReturnType<typeof position>[]) {
+  return { currentPositions, linkedinUrl: SEARCH_URL };
+}
+
+function active(posts: readonly OwnPost[]) {
+  return toActiveEmployee({ role: "VP Sales", searchUrl: SEARCH_URL }, posts, PAGE, SINCE);
+}
+
+describe("companyNameIn", () => {
+  it("takes the name most of the people found share, however many jobs one person lists", () => {
+    const people = [
+      found(position("Host", "Side Show"), position("Guest", "Side Show")),
+      found(position("Engineer", "Orbit Labs"), position("Owner", "Side Show")),
+      found(position("VP Sales", "Orbit Labs")),
+      found(position("Designer", "Orbit Labs")),
+      found(position("Designer", null)),
+    ];
+
+    expect(companyNameIn(people)).toBe("Orbit Labs");
+    expect(companyNameIn([found()])).toBeNull();
+  });
+});
+
+describe("toCandidate", () => {
+  it.each([
+    [
+      "the job at the competitor",
+      [position("Coach", "Other"), position("CTO", "Orbit Labs")],
+      "CTO",
+    ],
+    [
+      "the first current job without one",
+      [position("Old", "Other", false), position("Coach", "Other")],
+      "Coach",
+    ],
+    [
+      "the main job of two there",
+      [position("Board Member", "Orbit Labs"), position("CEO", "Orbit Labs")],
+      "CEO",
+    ],
+    ["nothing without a title", [position(null, "Orbit Labs")], null],
+  ])("takes as the role %s", (_, positions, role) => {
+    expect(toCandidate(found(...positions), "Orbit Labs")).toEqual({ role, searchUrl: SEARCH_URL });
+  });
+
+  it("tells people who only advise, invest or sit on a board from those who work there", () => {
+    const titles = ["Advisor", "Angel Investor", "Member, Customer Advisory Council", "VP Sales"];
+    const working = titles.filter((title) =>
+      hasMainJob(toCandidate(found(position(title, "Orbit Labs")), "Orbit Labs")),
+    );
+
+    expect(working).toEqual(["VP Sales"]);
+    expect(hasMainJob({ role: null, searchUrl: SEARCH_URL })).toBe(true);
+  });
+});
+
+describe("toActiveEmployee", () => {
+  it("counts a person's own posts of the last 30 days and takes their addresses from them", () => {
+    const posts = [
+      post({ daysAgo: 30, msAgo: 1 }),
+      post({ daysAgo: 30 }),
+      post({ daysAgo: 2 }),
+      post({ daysAgo: 1, repostedBy: { name: "Jane Doe" }, author: { name: "Someone Else" } }),
+      post({ daysAgo: 1, author: { type: "company", name: "Orbit" } }),
+      post({ daysAgo: 1, author: { linkedinUrl: "https://www.linkedin.com/in/co-author" } }),
+      post({ daysAgo: 1, author: { linkedinUrl: null } }),
+      post({ daysAgo: 1, author: { linkedinUrl: "https://www.linkedin.com/company/orbit" } }),
+    ];
+
+    expect(active(posts)).toEqual({
+      employee: {
+        memberUrl: "https://linkedin.com/in/ACoAAExampleJane",
+        name: "Jane Doe",
+        profileUrl: "https://linkedin.com/in/jane-doe",
+        role: "VP Sales",
+        searchUrl: SEARCH_URL,
+      },
+      lastPostAt: new Date(NOW.getTime() - 2 * time.ONE_DAY),
+      posts: 2,
+    });
+  });
+
+  it("counts a post that quotes another one as the person's own", () => {
+    expect(active([post({ repostedBy: null })])).toMatchObject({ posts: 1 });
+  });
+
+  it("leaves out who only reposts, or posted nothing in the last 30 days", () => {
+    expect(active([])).toBeNull();
+    expect(active([post({ repostedBy: { name: "Jane Doe" } })])).toBeNull();
+    expect(active([post({ daysAgo: 31 })])).toBeNull();
+  });
+
+  it.each([
+    ["VP Sales at Globex", false],
+    ["Founder of Globex", false],
+    ["VP Sales at Orbit Labs", true],
+    ["VP Sales at Orbit", true],
+    ["VP Sales at orbit.example", true],
+    ["Advisor at Globex | VP Sales at Orbit Labs", true],
+    ["Helping teams plan their week", true],
+    [null, true],
+  ])("judges the headline %j", (info, isKept) => {
+    const person = active([post({ author: { info, profileId: null } })]);
+
+    expect(person !== null).toBe(isKept);
+    expect(person?.employee.memberUrl ?? null).toBeNull();
+  });
+});
+
+describe("mostActive", () => {
+  function person(name: string, posts: number, lastPostAt: Date) {
+    const employee = { memberUrl: null, name, profileUrl: name, role: null, searchUrl: name };
+    return { employee, lastPostAt, posts };
+  }
+
+  it("ranks by the number of posts, then by who posted last, and cuts at the limit", () => {
+    const earlier = new Date(NOW.getTime() - 1);
+    const people = [
+      person("two-earlier", 2, earlier),
+      person("one", 1, NOW),
+      person("three", 3, earlier),
+      person("two-latest", 2, NOW),
+    ];
+
+    expect(mostActive(people, 3).map(({ name }) => name)).toEqual([
+      "three",
+      "two-latest",
+      "two-earlier",
+    ]);
+    expect(mostActive(people, 10)).toHaveLength(4);
+  });
+});

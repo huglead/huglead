@@ -1,0 +1,20 @@
+model CompetitorEmployee {
+  id         String   @id @default(uuid())
+  queryId    String
+  profileUrl String
+  memberUrl  String?
+  searchUrl  String
+  name       String
+  role       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  query SignalQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+
+  @@unique([queryId, profileUrl])
+  @@index([profileUrl])
+  @@index([memberUrl])
+  @@index([searchUrl])
+  @@index([updatedAt])
+  @@map("competitor_employee")
+}

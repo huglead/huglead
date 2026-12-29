@@ -3,16 +3,20 @@ import { reportError } from "../lib/error-reporting.js";
 import { reserveMonthly } from "./monthly-cap.js";
 import { type TregClient, tregClient } from "./vendors/treg.js";
 
-interface ReservedTregInput {
+interface SettledTregInput {
   attempt: Pick<SignalQuery, "id" | "nextRunAt">;
   calls: number;
-  leadId?: string;
   maxCostMicros: number;
+  reservation: string;
+  reserve: () => Promise<boolean>;
+}
+
+interface ReservedTregInput extends Omit<SettledTregInput, "reserve"> {
+  leadId?: string;
   monthlyMaxMicros: number;
   operation: string;
   productId: string;
   queryId?: string;
-  reservation: string;
 }
 
 async function settle(
@@ -26,18 +30,17 @@ async function settle(
   }
 }
 
-export async function reservedTreg({
+export async function settledTreg({
   attempt,
   calls,
+  maxCostMicros,
   reservation,
-  ...call
-}: ReservedTregInput): Promise<TregClient | null> {
-  const { maxCostMicros } = call;
+  reserve,
+}: SettledTregInput): Promise<TregClient | null> {
   const earlier = await repositories.providerUsage.findById(reservation);
   const mayOweEarlierCall = earlier !== null && earlier.costMicros > 0;
-  const isReserved = await reserveMonthly({ ...call, id: reservation, provider: "treg" });
 
-  if (!isReserved) {
+  if (!(await reserve())) {
     return null;
   }
 
@@ -50,4 +53,19 @@ export async function reservedTreg({
   });
 
   return treg;
+}
+
+export async function reservedTreg({
+  attempt,
+  calls,
+  reservation,
+  ...call
+}: ReservedTregInput): Promise<TregClient | null> {
+  return settledTreg({
+    attempt,
+    calls,
+    maxCostMicros: call.maxCostMicros,
+    reservation,
+    reserve: async () => reserveMonthly({ ...call, id: reservation, provider: "treg" }),
+  });
 }

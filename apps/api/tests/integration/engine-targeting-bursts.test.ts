@@ -485,12 +485,14 @@ describe("a burst of targeting changes (integration)", () => {
     expect(paid.kinds()).toEqual([
       "competitor:linkedin",
       "competitor:x",
+      "employees:search",
       "search:linkedin",
       "search:reddit",
       "search:x",
     ]);
     expect(paid.inputs("competitor:linkedin")).toEqual([rival.linkedinUrl]);
     expect(paid.inputs("competitor:x")).toEqual(["rival"]);
+    expect(paid.count("employees:search")).toBe(1);
     expect(paid.count("search:linkedin")).toBe(1);
     expect(paid.count("search:x")).toBe(1);
     expect(new Set(paid.inputs("search:reddit"))).toEqual(new Set(["unpaid invoices"]));
