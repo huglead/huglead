@@ -209,21 +209,6 @@ describe("CampaignRepository on D1", () => {
     await expect(campaigns().findById("c_none")).resolves.toBeNull();
   });
 
-  it("pages through the campaigns of every product by their id", async () => {
-    await seedSecondCampaign("c_2");
-    await seedOrganization(d1.client, "t_2");
-    await seedProduct(d1.client, "p_2", "t_2");
-
-    await expect(campaigns().listIdsAfter("", 2)).resolves.toEqual([
-      { id: "c_2", productId: "p_1" },
-      { id: "p_1", productId: "p_1" },
-    ]);
-    await expect(campaigns().listIdsAfter("p_1", 2)).resolves.toEqual([
-      { id: "p_2", productId: "p_2" },
-    ]);
-    await expect(campaigns().listIdsAfter("p_2", 2)).resolves.toEqual([]);
-  });
-
   it("finds a campaign only together with its own organization", async () => {
     await seedSecondCampaign("c_2");
     await seedOrganization(d1.client, "t_2");

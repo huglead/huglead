@@ -17,7 +17,6 @@ import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
 import { profileHash } from "../../src/engine/person.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
-import { recheckOldLeads } from "../../src/engine/recheck-old-leads.js";
 import { endOldAttempts } from "../../src/engine/sending/attempts.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
@@ -631,10 +630,7 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     ["hidden", { connection: { relation: null } }],
   ];
 
-  it.each([
-    { check: async () => applyChange(), when: "once it is added" },
-    { check: recheckOldLeads, when: "when the leads from before are checked" },
-  ])("keeps the leads somebody already approached $when", async ({ check }) => {
+  it("keeps the leads somebody already approached once it is added", async () => {
     await change({ competitors: [RIVAL] });
     const ids: string[] = [];
 
@@ -647,7 +643,7 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
       ids.push(id);
     }
 
-    await check();
+    await applyChange();
 
     await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(
       approaches.map(([status]) => status),
@@ -715,48 +711,42 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
 
   const PAGE = "https://linkedin.com/company/orbit";
 
-  it.each([
-    { check: async () => applyChange(), when: "once a competitor is added" },
-    { check: recheckOldLeads, when: "when the leads from before are checked" },
-  ])(
-    "hides nobody for a company nothing proves they work for $when, and leaves it stored",
-    async ({ check }) => {
-      await change({ competitors: [{ ...RIVAL, domain: DOMAIN, linkedinUrl: PAGE }] });
-      const { id: named } = await prisma.company.create({
-        data: { domain: DOMAIN, enrichedAt: new Date(), name: "Orbit" },
-      });
-      const { id: nameless } = await prisma.company.create({ data: { linkedinUrl: PAGE } });
-      const seeds: LeadSeed[] = [named, nameless].flatMap((companyId) => [
-        { person: { companyId, foundCompanyId: null }, signal: { authorHeadline: "Dad. Coffee." } },
-        {
-          person: { companyId, foundCompanyId: null },
-          signal: { authorHeadline: "VP Sales at Tern" },
-        },
-        {
-          person: { companyId, foundCompanyId: null },
-          signal: { authorHeadline: "VP Sales at Orbit (2019-2022) | Dad" },
-        },
-        { person: { company: "Tern", companyId, foundCompanyId: null } },
-      ]);
-      const ids: string[] = [];
+  it("hides nobody for a company nothing proves they work for once a competitor is added, and leaves it stored", async () => {
+    await change({ competitors: [{ ...RIVAL, domain: DOMAIN, linkedinUrl: PAGE }] });
+    const { id: named } = await prisma.company.create({
+      data: { domain: DOMAIN, enrichedAt: new Date(), name: "Orbit" },
+    });
+    const { id: nameless } = await prisma.company.create({ data: { linkedinUrl: PAGE } });
+    const seeds: LeadSeed[] = [named, nameless].flatMap((companyId) => [
+      { person: { companyId, foundCompanyId: null }, signal: { authorHeadline: "Dad. Coffee." } },
+      {
+        person: { companyId, foundCompanyId: null },
+        signal: { authorHeadline: "VP Sales at Tern" },
+      },
+      {
+        person: { companyId, foundCompanyId: null },
+        signal: { authorHeadline: "VP Sales at Orbit (2019-2022) | Dad" },
+      },
+      { person: { company: "Tern", companyId, foundCompanyId: null } },
+    ]);
+    const ids: string[] = [];
 
-      for (const seed of seeds) {
-        ids.push((await seedLead(product, { ...seed, lead: { status: "ready" } })).id);
-      }
+    for (const seed of seeds) {
+      ids.push((await seedLead(product, { ...seed, lead: { status: "ready" } })).id);
+    }
 
-      const staff = await seedLead(product, {
-        lead: { status: "ready" },
-        person: { company: "Orbit", companyId: named },
-      });
-      const people = await prisma.person.findMany();
+    const staff = await seedLead(product, {
+      lead: { status: "ready" },
+      person: { company: "Orbit", companyId: named },
+    });
+    const people = await prisma.person.findMany();
 
-      await check();
+    await applyChange();
 
-      await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(ids.map(() => "ready"));
-      await expect(statusOf(staff.id)).resolves.toBe("hidden");
-      await expect(prisma.person.findMany()).resolves.toEqual(people);
-    },
-  );
+    await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(ids.map(() => "ready"));
+    await expect(statusOf(staff.id)).resolves.toBe("hidden");
+    await expect(prisma.person.findMany()).resolves.toEqual(people);
+  });
 
   it("hides who a lookup finds at a competitor's page, also when it names no company", async () => {
     await change({ ...NO_TARGETS, competitors: [{ ...RIVAL, linkedinUrl: PAGE }] });
@@ -775,7 +765,7 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     });
     assert(companyId);
 
-    await recheckOldLeads();
+    await applyChange();
 
     await expect(
       prisma.person.findUniqueOrThrow({ where: { profileUrl: LINKEDIN_URL } }),
@@ -847,7 +837,7 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     await enrich(id);
     await expect(statusOf(id)).resolves.toBe("ready");
 
-    await recheckOldLeads();
+    await applyChange();
     await expect(statusOf(id)).resolves.toBe("ready");
   });
 
@@ -970,50 +960,30 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     await expect(statusOf(id)).resolves.toBe("ready");
   });
 
-  it("checks the leads from before once in every campaign, without paying for anything", async () => {
-    const other = await addCampaign(product);
-    const seedEach = async (statuses: readonly LeadStatus[], person: LeadSeed["person"]) =>
-      Promise.all(
-        [product, { ...product, campaignId: other.campaignId }].flatMap((owner) =>
-          statuses.map(async (status) => seedLead(owner, { lead: { status }, person })),
-        ),
-      );
+  it("hides the staff of a competitor in one campaign at a time, without paying for anything", async () => {
+    const { campaignId } = await addCampaign(product);
+    const campaigns = [product, { ...product, campaignId }];
+    const seedEach = async (status: LeadStatus, person: LeadSeed["person"]) =>
+      Promise.all(campaigns.map(async (owner) => seedLead(owner, { lead: { status }, person })));
     const statuses = async (leads: ReadonlyArray<{ id: string }>) =>
-      new Set(await Promise.all(leads.map(async ({ id }) => statusOf(id))));
-    const old = await seedEach(["new", "ready"], { company: "Orbit" });
-    const decided = await seedEach(["contacted"], { company: "Orbit" });
-    const rejected = await seedEach(["rejected"], { company: "Orbit" });
-    const others = await seedEach(["ready"], { headline: "Founder at Nova, past CTO at Orbit" });
+      Promise.all(leads.map(async ({ id }) => statusOf(id)));
+    const waiting = await seedEach("new", { company: "Orbit" });
+    const shown = await seedEach("ready", { company: "Orbit" });
+    const contacted = await seedEach("contacted", { company: "Orbit" });
+    const rejected = await seedEach("rejected", { company: "Orbit" });
+    const others = await seedEach("ready", { headline: "Founder at Nova, past CTO at Orbit" });
 
-    await recheckOldLeads();
-    await recheckOldLeads();
+    await applyChange();
+    await expect(statuses(waiting)).resolves.toEqual(["hidden", "new"]);
+    await expect(statuses(shown)).resolves.toEqual(["hidden", "ready"]);
 
-    await expect(statuses(old)).resolves.toEqual(new Set(["hidden"]));
-    await expect(statuses(decided)).resolves.toEqual(new Set(["contacted"]));
-    await expect(statuses(rejected)).resolves.toEqual(new Set(["rejected"]));
-    await expect(statuses(others)).resolves.toEqual(new Set(["ready"]));
+    await deliver({ ...NOTHING_CHANGED, productId: product.id, campaignId });
+    await expect(statuses([...waiting, ...shown])).resolves.toEqual(Array(4).fill("hidden"));
+    await expect(statuses(contacted)).resolves.toEqual(["contacted", "contacted"]);
+    await expect(statuses(rejected)).resolves.toEqual(["rejected", "rejected"]);
+    await expect(statuses(others)).resolves.toEqual(["ready", "ready"]);
     expect(sentJobs).toEqual([]);
     await expect(prisma.providerUsage.count()).resolves.toBe(0);
-
-    const later = await seedEach(["ready"], { company: "Orbit" });
-    await recheckOldLeads();
-    await expect(statuses(later)).resolves.toEqual(new Set(["ready"]));
-  });
-
-  it("goes on with the campaign whose check failed", async () => {
-    await addCampaign(product);
-    const list = vi.spyOn(repositories.lead, "listNextByStatus");
-    list.mockRejectedValueOnce(new Error("D1 is down"));
-    const { id } = await seedLead(product, {
-      lead: { status: "ready" },
-      person: { company: "Orbit" },
-    });
-
-    await expect(recheckOldLeads()).rejects.toThrow("D1 is down");
-    await expect(statusOf(id)).resolves.toBe("ready");
-    await recheckOldLeads();
-
-    await expect(statusOf(id)).resolves.toBe("hidden");
   });
 
   it("checks every shown lead, and leaves one alone that is contacted meanwhile", async () => {
