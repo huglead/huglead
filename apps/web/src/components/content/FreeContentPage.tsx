@@ -2,16 +2,20 @@
 
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { contentNetworks, routes } from "@huglead/shared/constants";
-import type { NewsStoryDto } from "@huglead/shared/dtos";
+import type { ContentPostSummaryDto, NewsStoryDto } from "@huglead/shared/dtos";
 import { Button, Presence } from "@huglead/ui";
 import { useRef, useState } from "react";
+import { useStore } from "zustand";
 import { useContentReturn } from "../../hooks/useContentReturn";
 import { useNews } from "../../hooks/useNews";
 import { usePostDesk } from "../../hooks/usePostDesk";
+import { usePostReturn } from "../../hooks/usePostReturn";
 import { useReturnFocus } from "../../hooks/useReturnFocus";
 import type { ActiveContent } from "../../lib/content-accounts";
+import { calendarOf } from "../../lib/content-calendar";
 import { draftsOf } from "../../lib/content-posts";
 import { frontPageOf, storyWithId } from "../../lib/news";
+import { postLandingStore } from "../../lib/post-landing";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../account/AccountSection";
 import { SectionPanel } from "../account/SectionPanel";
@@ -25,7 +29,38 @@ import { ContentGate } from "./ContentGate";
 import { Drafts, DraftsSkeleton } from "./Drafts";
 import { FreeContentEmptyState } from "./FreeContentEmptyState";
 import { FreeContentSkeleton } from "./FreeContentSkeleton";
+import { PostCalendar, PostCalendarSkeleton } from "./PostCalendar";
 import { PostDialog } from "./PostDialog";
+
+interface PostsProps {
+  draftCount: number;
+  onOpen: (postId: string) => void;
+  posts: readonly ContentPostSummaryDto[] | undefined;
+  reload: (() => void) | null;
+  shownPostId: string | null;
+}
+
+function Posts({ draftCount, onOpen, posts, reload, shownPostId }: Readonly<PostsProps>) {
+  if (posts === undefined) {
+    return reload === null ? (
+      <div className="flex max-w-400 flex-col gap-7">
+        {draftCount > 0 ? <DraftsSkeleton count={draftCount} /> : null}
+        <PostCalendarSkeleton />
+      </div>
+    ) : (
+      <LoadErrorRetry message="We couldn't load your posts." onRetry={reload} />
+    );
+  }
+
+  const drafts = draftsOf(posts);
+
+  return (
+    <div className="flex max-w-400 flex-col gap-7">
+      {drafts.length > 0 ? <Drafts drafts={drafts} onOpen={onOpen} /> : null}
+      <PostCalendar onOpen={onOpen} posts={calendarOf(posts)} shownPostId={shownPostId} />
+    </div>
+  );
+}
 
 interface FreeContentProps {
   content: ActiveContent;
@@ -45,10 +80,12 @@ function FreeContent({
   const { opened, posts, reloadPosts } = desk;
   const pageRef = useRef<HTMLDivElement>(null);
   const hasAccount = content.accounts.length > 0;
-  const drafts = posts === undefined ? null : draftsOf(posts);
-  const draftCount = drafts?.length ?? content.draftCount;
-  const hasDrafts = draftCount > 0;
-  const [isAccountsOpen, setIsAccountsOpen] = useState(hasReturned && (hasAccount || hasDrafts));
+  const landing = useStore(postLandingStore, (state) => state.landing);
+  const landed = posts?.find(({ id, status }) => id === landing?.postId && status !== "draft");
+  const hasPosts = posts === undefined ? hasAccount || content.draftCount > 0 : posts.length > 0;
+  const [isAccountsOpen, setIsAccountsOpen] = useState(
+    hasReturned && (hasAccount || content.draftCount > 0),
+  );
   const [problem, setProblem] = useState(returnProblem);
   const [askedStoryId, setAskedStoryId] = useState(returnedStoryId);
   const isFirstPost = posts?.length === 0;
@@ -71,6 +108,11 @@ function FreeContent({
   };
 
   useReturnFocus(pageRef, opened !== null || isAccountsShown);
+  usePostReturn({
+    landing: landed === undefined ? null : landing,
+    openedId: opened?.id ?? null,
+    region: pageRef,
+  });
 
   const accountsButton = hasAccount ? (
     <ContentAccountsButton accounts={content.accounts} onClick={() => setIsAccountsOpen(true)} />
@@ -78,11 +120,11 @@ function FreeContent({
 
   return (
     <AppPage
-      action={hasDrafts ? null : accountsButton}
-      capped={!hasDrafts}
+      action={hasPosts ? null : accountsButton}
+      capped={!hasPosts}
       title="Free content"
       toolbar={
-        hasDrafts ? (
+        hasPosts ? (
           <div className="flex items-center justify-end gap-2">
             {accountsButton}
             <Button href={routes.organizationNews(slug)}>
@@ -94,7 +136,7 @@ function FreeContent({
       }
     >
       <div className="outline-none" ref={pageRef} tabIndex={-1}>
-        {hasDrafts && !hasAccount ? (
+        {hasPosts && !hasAccount ? (
           <Note
             action={
               <Button
@@ -113,18 +155,14 @@ function FreeContent({
           </Note>
         ) : null}
 
-        {hasDrafts ? (
-          <div className="max-w-400">
-            {drafts === null ? (
-              reloadPosts === null ? (
-                <DraftsSkeleton count={draftCount} />
-              ) : (
-                <LoadErrorRetry message="We couldn't load your drafts." onRetry={reloadPosts} />
-              )
-            ) : (
-              <Drafts drafts={drafts} onOpen={desk.open} />
-            )}
-          </div>
+        {hasPosts ? (
+          <Posts
+            draftCount={content.draftCount}
+            onOpen={desk.open}
+            posts={posts}
+            reload={reloadPosts}
+            shownPostId={landed?.id ?? opened?.id ?? null}
+          />
         ) : hasAccount ? (
           <FreeContentEmptyState organizationSlug={slug} />
         ) : (

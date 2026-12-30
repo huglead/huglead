@@ -2,6 +2,7 @@ import { sendOwedCampaignStarts } from "./engine/campaign-starts.js";
 import { deleteOldSignals, finishRemovals } from "./engine/cleanup.js";
 import { checkContentAccounts } from "./engine/content-accounts/check-accounts.js";
 import { finishRemovedContentAccounts } from "./engine/content-accounts/removed-accounts.js";
+import { checkUnconfirmedPosts } from "./engine/content-posts/unconfirmed-posts.js";
 import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
 import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
@@ -91,6 +92,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "content-removed-accounts",
       run: () => finishRemovedContentAccounts(),
+    },
+    {
+      name: "content-unconfirmed-posts",
+      run: () => checkUnconfirmedPosts(),
     },
   ],
   [cronExpressions.everyMorning]: [

@@ -33,7 +33,7 @@ export function Modal({
 }: Readonly<ModalProps>) {
   return (
     <DialogOverlay
-      className={cn("items-center justify-center p-4 sm:p-6", screenOnPhone ? "max-lg:p-0" : "")}
+      className={cn("items-center justify-center", screenOnPhone ? "lg:p-6" : "p-4 sm:p-6")}
       exit={MODAL_EXIT}
       labelledBy={labelledBy}
       onClose={onClose}

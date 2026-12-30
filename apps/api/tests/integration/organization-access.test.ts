@@ -144,6 +144,13 @@ async function seedStranger(): Promise<SessionTestUser> {
 
 type TargetIds = Awaited<ReturnType<typeof seedTarget>>["ids"];
 
+async function failSending({ postId }: TargetIds): Promise<void> {
+  await prisma.contentPost.update({
+    where: { id: postId },
+    data: { status: "out", versions: { updateMany: { data: { state: "failed" }, where: {} } } },
+  });
+}
+
 async function call(
   user: SessionTestUser,
   ids: TargetIds,
@@ -205,6 +212,9 @@ describe("who may call the routes of an organization (integration)", () => {
     "answers %s to the owner, who reaches the seeded record",
     async (_key, route) => {
       const { ids, owner } = await seedTarget();
+      if (route.path.endsWith("/send")) {
+        await failSending(ids);
+      }
 
       await expect(call(owner, ids, route)).resolves.toMatchObject({ status: httpStatus.OK });
     },

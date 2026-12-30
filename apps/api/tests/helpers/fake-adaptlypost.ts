@@ -3,6 +3,12 @@ import { type Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { createHmac, randomUUID } from "node:crypto";
 import * as z from "zod";
+import {
+  FakeAdaptlyPosts,
+  type FakeRefusals,
+  refusedByFake,
+  toAnsweredPost,
+} from "./fake-adaptlypost-posts.js";
 
 export const ADAPTLYPOST_PATH = "/post/api/v1";
 
@@ -43,7 +49,14 @@ export interface FakeAdaptlyAccount {
 export type FakeProfile = Partial<Pick<FakeAdaptlyAccount, "displayName" | "username">>;
 
 export type FakeOperation =
-  "DELETE connect-links" | "DELETE social-accounts" | "GET social-accounts" | "POST connect-links";
+  | "DELETE connect-links"
+  | "DELETE social-accounts"
+  | "DELETE social-posts"
+  | "GET social-accounts"
+  | "GET social-posts"
+  | "POST connect-links"
+  | "POST publish"
+  | "POST social-posts";
 
 export interface AdaptlyPostEvent {
   body: string;
@@ -62,8 +75,20 @@ interface FakeAdaptlyPostOptions {
   webhookSecret: string;
 }
 
+interface LateRequest {
+  arrivesAt: number;
+  request: Request;
+}
+
 type Next = () => Promise<void>;
-type Answer = (next: Next) => Promise<Response | undefined>;
+type Answer = (next: Next, request: Request) => Promise<Response | undefined>;
+
+function operationOf({ method, url }: Request): string {
+  const [resource = "", , action] = new URL(url).pathname
+    .slice(ADAPTLYPOST_PATH.length + 1)
+    .split("/");
+  return `${method} ${action === "publish" ? action : resource}`;
+}
 
 function tokenIn(startUrl: string): string {
   return startUrl.split("/").at(-3) ?? "";
@@ -85,30 +110,34 @@ export class FakeAdaptlyPost {
 
   public readonly links = new Map<string, FakeLink>();
 
+  public readonly posts = new FakeAdaptlyPosts(this.accounts);
+
   public readonly requests: Request[] = [];
 
   private readonly answers = new Map<FakeOperation, Answer[]>();
+
+  private late: LateRequest[] = [];
 
   public constructor(private readonly options: FakeAdaptlyPostOptions) {
     this.app.onError((err) => {
       throw err;
     });
     this.app.use(`${ADAPTLYPOST_PATH}/*`, async (c, next) => {
-      this.requests.push(c.req.raw.clone());
+      const request = c.req.raw.clone();
+      this.requests.push(request);
 
       if (c.req.header("authorization") !== `Bearer ${options.apiKey}`) {
-        return this.refuse(c, httpStatus.UNAUTHORIZED, "invalid_api_key");
+        return refusedByFake(c, httpStatus.UNAUTHORIZED, "invalid_api_key");
       }
 
-      const [resource = ""] = c.req.path.slice(ADAPTLYPOST_PATH.length + 1).split("/", 1);
-      const answer = [...this.answers].find(([key]) => key === `${c.req.method} ${resource}`);
-      return (answer?.[1].shift() ?? this.answerNormally)(next);
+      const answer = [...this.answers].find(([key]) => key === operationOf(c.req.raw));
+      return (answer?.[1].shift() ?? this.answerNormally)(next, request);
     });
     this.app.post(`${ADAPTLYPOST_PATH}/connect-links`, async (c) => this.createLink(c));
     this.app.delete(`${ADAPTLYPOST_PATH}/connect-links/:token`, (c) =>
       this.links.delete(c.req.param("token"))
         ? c.json({ success: true })
-        : this.refuse(c, httpStatus.NOT_FOUND, "not_found"),
+        : refusedByFake(c, httpStatus.NOT_FOUND, "not_found"),
     );
     this.app.get(`${ADAPTLYPOST_PATH}/social-accounts`, (c) =>
       c.json({ accounts: [...this.accounts.values()] }),
@@ -116,6 +145,7 @@ export class FakeAdaptlyPost {
     this.app.delete(`${ADAPTLYPOST_PATH}/social-accounts/:id`, (c) =>
       this.deleteAccount(c, c.req.param("id")),
     );
+    this.app.route(`${ADAPTLYPOST_PATH}/social-posts`, this.posts.app);
   }
 
   public answerNext(operation: FakeOperation, answer: Answer): void {
@@ -126,10 +156,27 @@ export class FakeAdaptlyPost {
     operation: FakeOperation,
     status: ContentfulStatusCode = httpStatus.INTERNAL_SERVER_ERROR,
     code = "internal_error",
+    headers: Record<string, string> = {},
   ): void {
     this.answerNext(operation, async () =>
-      Response.json({ code, error: code, message: code, statusCode: status }, { status }),
+      Response.json({ code, error: code, message: code, statusCode: status }, { headers, status }),
     );
+  }
+
+  public delayNext(operation: FakeOperation, ms: number): void {
+    this.answerNext(operation, async (_next, request) => {
+      this.late.push({ arrivesAt: Date.now() + ms, request: request.clone() });
+      throw new DOMException("The operation timed out", "TimeoutError");
+    });
+  }
+
+  public async letLateRequestsArrive(): Promise<void> {
+    const arriving = this.late.filter(({ arrivesAt }) => arrivesAt <= Date.now());
+    this.late = this.late.filter((one) => !arriving.includes(one));
+
+    for (const { request } of arriving) {
+      await this.posts.app.fetch(this.withoutPrefix(request));
+    }
   }
 
   public loseNextAnswer(operation: FakeOperation): void {
@@ -212,6 +259,13 @@ export class FakeAdaptlyPost {
     return this.event("account.unauthorized", { account });
   }
 
+  public finishPosts(refusals?: FakeRefusals): AdaptlyPostEvent[] {
+    return this.posts.finish(refusals).map((post) => {
+      const event = post.status === "FAILED" ? "post.failed" : "post.published";
+      return this.event(event, { post: toAnsweredPost(post) });
+    });
+  }
+
   public event(event: string, data: object): AdaptlyPostEvent {
     const body = JSON.stringify({
       id: `evt_${randomUUID()}`,
@@ -248,8 +302,10 @@ export class FakeAdaptlyPost {
     return url.href;
   }
 
-  private refuse(c: Context, status: ContentfulStatusCode, code: string): Response {
-    return c.json({ code, error: code, message: code, statusCode: status }, status);
+  private withoutPrefix(request: Request): Request {
+    const url = new URL(request.url);
+    url.pathname = url.pathname.slice(`${ADAPTLYPOST_PATH}/social-posts`.length) || "/";
+    return new Request(url, request);
   }
 
   private async createLink(c: Context): Promise<Response> {
@@ -257,7 +313,7 @@ export class FakeAdaptlyPost {
     const lifetime = body && new Date(body.expiresAt).getTime() - Date.now();
 
     if (body === undefined || lifetime === undefined || lifetime < time.ONE_HOUR) {
-      return this.refuse(c, httpStatus.BAD_REQUEST, "bad_request");
+      return refusedByFake(c, httpStatus.BAD_REQUEST, "bad_request");
     }
 
     const token = randomUUID();
@@ -282,7 +338,7 @@ export class FakeAdaptlyPost {
     const account = this.accounts.get(id);
 
     if (account === undefined) {
-      return this.refuse(c, httpStatus.NOT_FOUND, "not_found");
+      return refusedByFake(c, httpStatus.NOT_FOUND, "not_found");
     }
 
     this.accounts.delete(id);

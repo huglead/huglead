@@ -2,7 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { EllipsisHorizontalIcon } from "@heroicons/react/24/outline";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { cn } from "../utils.js";
 import { ButtonIcon } from "./ButtonIcon.js";
 import { listOptionStyles, listPopupStyles } from "./popup-styles.js";
@@ -19,18 +19,26 @@ export interface MenuOption {
 export interface OptionsMenuProps {
   "aria-label": string;
   options: readonly MenuOption[];
+  trigger?: ReactElement;
 }
 
-export function OptionsMenu({ "aria-label": ariaLabel, options }: Readonly<OptionsMenuProps>) {
+export function OptionsMenu({
+  "aria-label": ariaLabel,
+  options,
+  trigger,
+}: Readonly<OptionsMenuProps>) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <Menu.Root onOpenChange={setIsOpen} open={isOpen}>
       <Menu.Trigger
+        aria-label={ariaLabel}
         render={
-          <ButtonIcon active={isOpen} aria-label={ariaLabel} size="base">
-            <EllipsisHorizontalIcon />
-          </ButtonIcon>
+          trigger ?? (
+            <ButtonIcon active={isOpen} size="base">
+              <EllipsisHorizontalIcon />
+            </ButtonIcon>
+          )
         }
       />
       <Menu.Portal>

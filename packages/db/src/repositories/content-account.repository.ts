@@ -197,12 +197,14 @@ export class ContentAccountRepository {
   public async findConnected(
     { network, organizationId }: ContentAccountPlace,
     tx: ContentAccountRepositoryParams = this.prisma,
-  ): Promise<ContentAccount | null> {
-    return decodeOrNull(
+  ): Promise<HeldContentAccount | null> {
+    const account = decodeOrNull(
       await tx.contentAccount.findFirst({
         where: { connectedAt: { not: null }, network, organizationId },
       }),
     );
+
+    return account !== null && isHeld(account) ? account : null;
   }
 
   public async listConnected(

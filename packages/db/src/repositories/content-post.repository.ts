@@ -1,6 +1,7 @@
 import {
   ContentNetworkSchema,
   ContentPostStatusSchema,
+  ContentSendStateSchema,
   ContentWritingSchema,
 } from "@huglead/storage-values";
 import { type ContentPost as ContentPostRow, Prisma } from "@prisma/client";
@@ -49,6 +50,8 @@ export interface ContentPostRepositoryParams {
 
 const OutlineVersionSchema = z.object({
   network: ContentNetworkSchema,
+  postedAt: D1DateSchema.nullable(),
+  state: ContentSendStateSchema,
   text: z.string(),
   writing: ContentWritingSchema,
   writingStartedAt: D1DateSchema,
@@ -74,6 +77,18 @@ export type ContentPostOutline = z.infer<typeof ContentPostOutlineSchema>;
 
 const WITH_STORY = { story: true, versions: true } as const;
 const NOT_OUT = { status: { not: "out" } } satisfies Prisma.ContentPostWhereInput;
+
+// A worker can stop after a post left the drafts and before a version is on its way, or after the
+// last version was left out. `undecidedSince` marks such posts, so the cron job reads only those.
+const UNSENT = {
+  status: "out",
+  versions: { none: { state: { not: "idle" } } },
+} satisfies Prisma.ContentPostWhereInput;
+
+const BACK_IN_DRAFTS = {
+  status: "draft",
+  undecidedSince: null,
+} satisfies Prisma.ContentPostUncheckedUpdateManyInput;
 
 export class ContentPostRepository {
   public constructor(private readonly prisma: ContentPostRepositoryParams) {}
@@ -111,7 +126,8 @@ export class ContentPostRepository {
       SELECT p."id", p."storyId", p."status", p."scheduledAt", p."hasStoryLink", p."createdAt",
         s."title", s."publisher", s."photoKey", (
           SELECT json_group_array(json_object(
-            'network', v."network", 'text', substr(v."text", 1, ${textLength}),
+            'network', v."network", 'postedAt', v."postedAt", 'state', v."state",
+            'text', substr(v."text", 1, ${textLength}),
             'writing', v."writing", 'writingStartedAt', v."writingStartedAt"
           ))
           FROM "content_version" v WHERE v."postId" = p."id"
@@ -139,11 +155,60 @@ export class ContentPostRepository {
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentPost.updateMany({
-      where: { ...NOT_OUT, discardedAt: null, id, organizationId },
+      where: {
+        discardedAt: null,
+        id,
+        organizationId,
+        OR: [NOT_OUT, { versions: { some: { network: "linkedin", state: "failed" } } }],
+      },
       data: { hasStoryLink },
     });
 
     return count > 0;
+  }
+
+  public async publish(
+    { id, organizationId }: ContentPostPlace,
+    at: Date,
+    tx: ContentPostRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.contentPost.updateMany({
+      where: { ...NOT_OUT, discardedAt: null, id, organizationId },
+      data: { scheduledAt: at, status: "out", undecidedSince: at },
+    });
+
+    return count > 0;
+  }
+
+  public async markUndecided(
+    id: string,
+    at: Date,
+    tx: ContentPostRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.contentPost.updateMany({
+      where: { id, status: "out" },
+      data: { undecidedSince: at },
+    });
+  }
+
+  public async returnUnsentToDrafts(
+    id: string,
+    tx: ContentPostRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.contentPost.updateMany({ where: { ...UNSENT, id }, data: BACK_IN_DRAFTS });
+  }
+
+  public async decideUndecided(
+    undecidedUntil: Date,
+    tx: ContentPostRepositoryParams = this.prisma,
+  ): Promise<void> {
+    const undecidedSince = { lte: undecidedUntil };
+
+    await tx.contentPost.updateMany({
+      where: { ...UNSENT, undecidedSince },
+      data: BACK_IN_DRAFTS,
+    });
+    await tx.contentPost.updateMany({ where: { undecidedSince }, data: { undecidedSince: null } });
   }
 
   public async discard(
@@ -152,7 +217,12 @@ export class ContentPostRepository {
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentPost.updateMany({
-      where: { ...NOT_OUT, discardedAt: null, id, organizationId },
+      where: {
+        discardedAt: null,
+        id,
+        organizationId,
+        versions: { none: { state: { in: ["posted", "sending", "unsure"] } } },
+      },
       data: { discardedAt },
     });
 

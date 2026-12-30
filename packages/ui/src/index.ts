@@ -1,6 +1,6 @@
 export { cn, touchTarget } from "./utils.js";
 
-export { prefersReducedMotion } from "./motion.js";
+export { EASE_TRAVEL, prefersReducedMotion } from "./motion.js";
 
 export { Button } from "./components/Button.js";
 export type { ButtonProps, ButtonStatus } from "./components/Button.js";

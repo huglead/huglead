@@ -22,13 +22,15 @@ import { settlePreviewLead } from "./preview/settle-lead.js";
 import { BudgetRefusedError, reportBudgetRefusal } from "./preview/unpaid-run.js";
 import { reportFailure } from "./report-failure.js";
 import { VendorError } from "./vendor-error.js";
+import { AdaptlyPostError } from "./vendors/adaptlypost.js";
 
 const FIRST_RETRY_SECONDS = time.THIRTY_SECONDS / time.ONE_SECOND;
 const MAX_RETRY_SECONDS = time.ONE_HOUR / time.ONE_SECOND;
 
 function retryDelaySeconds(error: unknown, attempts: number): number {
   const backoff = FIRST_RETRY_SECONDS * 2 ** (attempts - 1);
-  const requested = error instanceof VendorError ? (error.retryAfterSeconds ?? 0) : 0;
+  const isRateLimited = error instanceof VendorError || error instanceof AdaptlyPostError;
+  const requested = isRateLimited ? (error.retryAfterSeconds ?? 0) : 0;
 
   return Math.min(Math.max(backoff, requested), MAX_RETRY_SECONDS);
 }

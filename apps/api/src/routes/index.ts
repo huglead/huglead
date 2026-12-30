@@ -99,6 +99,10 @@ export {
   organizationContentPostListRoute,
 } from "./organization-content-post-list.route.js";
 export {
+  organizationContentPostPublishHandler,
+  organizationContentPostPublishRoute,
+} from "./organization-content-post-publish.route.js";
+export {
   organizationContentPostRestoreHandler,
   organizationContentPostRestoreRoute,
 } from "./organization-content-post-restore.route.js";
@@ -106,6 +110,10 @@ export {
   organizationContentPostUpdateHandler,
   organizationContentPostUpdateRoute,
 } from "./organization-content-post-update.route.js";
+export {
+  organizationContentVersionSendHandler,
+  organizationContentVersionSendRoute,
+} from "./organization-content-version-send.route.js";
 export {
   organizationContentVersionUpdateHandler,
   organizationContentVersionUpdateRoute,

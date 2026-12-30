@@ -1,4 +1,9 @@
-import type { ContentAccountDto, ContentNetwork, NewsStoryDto } from "@huglead/shared/dtos";
+import type {
+  ContentAccountDto,
+  ContentNetwork,
+  ContentPostSummaryDto,
+  NewsStoryDto,
+} from "@huglead/shared/dtos";
 import { newsStory } from "./news-fixture";
 
 export const CLINIC_STORY: NewsStoryDto = newsStory("Clinics lose 14 days", {
@@ -16,4 +21,22 @@ export function contentAccount(
   changes?: Partial<ContentAccountDto>,
 ): ContentAccountDto {
   return { id: `id-${network}`, name: `Ada on ${network}`, network, status: "active", ...changes };
+}
+
+export function postSummary(
+  id: string,
+  changes?: Partial<ContentPostSummaryDto>,
+): ContentPostSummaryDto {
+  const { id: storyId, photoUrl, publisher, title } = CLINIC_STORY;
+
+  return {
+    id,
+    hasStoryLink: true,
+    scheduledAt: "2026-12-30T12:00:00.000Z",
+    status: "draft",
+    story: { id: storyId, photoUrl, publisher, title },
+    versions: [{ network: "linkedin", state: "ready" }],
+    words: null,
+    ...changes,
+  };
 }

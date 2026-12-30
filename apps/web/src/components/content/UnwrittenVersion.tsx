@@ -3,6 +3,7 @@ import { Button, Text } from "@huglead/ui";
 import { CONTENT_NETWORK_NAMES } from "../../lib/content-accounts";
 
 interface UnwrittenVersionProps {
+  goesOutWithout: boolean;
   hasFailed: boolean;
   isStarting: boolean;
   network: ContentNetwork;
@@ -10,27 +11,33 @@ interface UnwrittenVersionProps {
 }
 
 export function UnwrittenVersion({
+  goesOutWithout,
   hasFailed,
   isStarting,
   network,
   onWrite,
 }: Readonly<UnwrittenVersionProps>) {
-  const version = `the ${CONTENT_NETWORK_NAMES[network]} version`;
+  const name = CONTENT_NETWORK_NAMES[network];
+  const reason = hasFailed
+    ? `Huglead couldn't write the ${name} version.`
+    : `There is no ${name} version yet.`;
 
   return (
     <div className="flex min-h-60 flex-1 flex-col items-center justify-center gap-3.5 rounded-control p-5 text-center ring ring-border">
-      {hasFailed ? (
-        <Text className="text-row/5.25 text-balance text-fg-soft" role="alert">
-          Huglead couldn&apos;t write {version}.
-        </Text>
-      ) : null}
+      <Text
+        className="text-row/5.25 text-balance text-fg-soft"
+        role={hasFailed ? "alert" : undefined}
+      >
+        {reason}
+        {goesOutWithout ? " The post goes out without it." : null}
+      </Text>
       <Button
         color="neutral"
         onClick={onWrite}
         status={isStarting ? "pending" : "idle"}
         variant="outline"
       >
-        {hasFailed ? "Try again" : `Write ${version}`}
+        {hasFailed ? "Try again" : `Write the ${name} version`}
       </Button>
     </div>
   );

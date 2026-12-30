@@ -21,6 +21,13 @@ export function contentPlaces(accounts: readonly ContentAccountDto[]): ContentPl
   }));
 }
 
+export function isSignedOut(
+  accounts: readonly ContentAccountDto[],
+  network: ContentNetwork,
+): boolean {
+  return !accounts.some((account) => account.network === network && account.status === "active");
+}
+
 export function withoutContentAccount(
   content: ContentDto | undefined,
   accountId: string,

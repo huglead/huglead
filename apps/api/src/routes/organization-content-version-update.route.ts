@@ -11,6 +11,7 @@ import { contentPostService } from "../services/index.js";
 import {
   invalidRequestResponse,
   organizationContentPostNotFoundResponse,
+  organizationContentPostOutResponse,
   OrganizationContentVersionParamsSchema,
   organizationUnpaidResponse,
 } from "./organization-route-common.js";
@@ -34,6 +35,7 @@ export const organizationContentVersionUpdateRoute = createRoute({
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
     [httpStatus.NOT_FOUND]: organizationContentPostNotFoundResponse,
+    [httpStatus.CONFLICT]: organizationContentPostOutResponse,
   },
 });
 

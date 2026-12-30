@@ -32,7 +32,7 @@ interface PostSheetProps extends PostDialogProps {
 }
 
 function PostSheet({
-  content: { accounts, isOn },
+  content,
   desk,
   onPick,
   opened: { id, post },
@@ -46,7 +46,7 @@ function PostSheet({
   const [writtenHere, setWrittenHere] = useState<string | null>(null);
   const isWriting = post === null || (isBeingWritten(post) && !hasReadyVersion(post));
   const versions: readonly VersionState[] =
-    post?.versions ?? accounts.map(({ network }) => ({ network, state: "writing" }));
+    post?.versions ?? content.accounts.map(({ network }) => ({ network, state: "writing" }));
   const storyPosts = (desk.posts ?? post?.storyPosts ?? []).filter(
     (one) => one.story.id === story.id,
   );
@@ -71,7 +71,7 @@ function PostSheet({
       <div className={POST_STORY_SIDE_CLASS}>
         <PostStory story={story} titleId={titleId} url={post?.story.url ?? null} />
         <StoryPosts
-          mayGenerate={isOn}
+          mayGenerate={content.isOn}
           onGenerate={(from) => {
             onPick(null);
             desk.generate(from);
@@ -87,10 +87,12 @@ function PostSheet({
         <PostWriting onPick={onPick} picked={picked} stepper={stepper} versions={versions} />
       ) : (
         <PostEditor
+          content={content}
           isFresh={writtenHere === post.id}
           key={post.id}
           onDiscard={() => desk.discard(post.id)}
           onPick={onPick}
+          onPost={(from) => desk.publish(post.id, from)}
           picked={picked}
           post={post}
           stepper={stepper}
@@ -114,22 +116,24 @@ export function PostDialog({ content, desk, opened }: Readonly<PostDialogProps>)
       screenOnPhone
       width={DIALOG_WIDTH_POST}
     >
-      <Text aria-live="polite" className="sr-only">
-        {story === null || story.title === firstTitle ? null : story.title}
-      </Text>
-      {story === null ? (
-        <PostPlaceholder error={error} onClose={desk.close} onRetry={reload} titleId={titleId} />
-      ) : (
-        <PostSheet
-          content={content}
-          desk={desk}
-          onPick={setPicked}
-          opened={opened}
-          picked={picked}
-          story={story}
-          titleId={titleId}
-        />
-      )}
+      <div className="contents" data-post-dialog="">
+        <Text aria-live="polite" className="sr-only">
+          {story === null || story.title === firstTitle ? null : story.title}
+        </Text>
+        {story === null ? (
+          <PostPlaceholder error={error} onClose={desk.close} onRetry={reload} titleId={titleId} />
+        ) : (
+          <PostSheet
+            content={content}
+            desk={desk}
+            onPick={setPicked}
+            opened={opened}
+            picked={picked}
+            story={story}
+            titleId={titleId}
+          />
+        )}
+      </div>
     </Modal>
   );
 }

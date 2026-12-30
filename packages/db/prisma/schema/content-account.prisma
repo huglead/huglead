@@ -17,8 +17,9 @@ model ContentAccount {
   deletingAt        DateTime?
   updatedAt         DateTime             @updatedAt
 
-  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
-  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization Organization?    @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  versions     ContentVersion[]
 
   @@unique([organizationId, network], where: { connectedAt: { not: null } }, map: "content_account_connected_key")
 

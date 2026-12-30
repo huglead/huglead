@@ -6,6 +6,7 @@ import type {
   ContentPostDto,
   ContentPostSummaryDto,
   ContentVersionDto,
+  ContentVersionState,
   NewsStoryDto,
 } from "@huglead/shared/dtos";
 import {
@@ -16,13 +17,23 @@ import {
 import { CLINIC_STORY, contentAccount, DESK_STORY } from "./content-fixture";
 import { refusal, type Answer } from "./product-api";
 
+type StoredVersion = Omit<ContentVersionDto, "network">;
+
 interface FakePost extends Pick<ContentPostDto, "hasStoryLink" | "id" | "scheduledAt" | "status"> {
   isDiscarded: boolean;
   storyId: string;
-  versions: Map<ContentNetwork, Omit<ContentVersionDto, "network">>;
+  versions: Map<ContentNetwork, StoredVersion>;
 }
 
 type FakeTexts = Partial<Record<ContentNetwork, string | null>>;
+
+function versionOf(state: ContentVersionState, text: string | null = null): StoredVersion {
+  return { failure: null, failureDetail: null, postUrl: null, state, text: text ?? "" };
+}
+
+function writtenVersion(text: string | null): StoredVersion {
+  return versionOf(text === null ? "failed" : "ready", text);
+}
 
 const POST_IDS = Array.from({ length: 9 }, (_, index) => `post-${String(index + 1)}`);
 
@@ -72,18 +83,32 @@ export class FakeContent {
       "PATCH x": async (body, _search, _stored, path) => this.saveText(path, body),
       "POST accounts": async () => ({ link: "https://login.test/start" }),
       "POST posts": async (body) => this.refusals.shift() ?? this.create(body),
+      "POST publish": async (_body, _search, _stored, path) => {
+        const post = this.postAt(path);
+        return this.refusals.shift() ?? this.publish(post);
+      },
       "POST restore": async (_body, _search, _stored, path) => {
         const post = this.postAt(path);
         const refused = this.refusals.shift();
         post.isDiscarded = refused !== undefined;
         return refused ?? {};
       },
+      "POST send": async (_body, _search, _stored, path) => {
+        const post = this.postAt(path);
+        const refused = this.refusals.shift();
+
+        if (refused === undefined) {
+          this.settle(this.networkAt(path), { failure: null, state: "sending" }, post);
+        }
+
+        return refused ?? this.read(post);
+      },
       "POST write": async (_body, _search, _stored, path) => {
         const post = this.postAt(path);
         const refused = this.refusals.shift();
 
         if (refused === undefined) {
-          post.versions.set(this.networkAt(path), { state: "writing", text: "" });
+          post.versions.set(this.networkAt(path), versionOf("writing"));
         }
 
         return refused ?? this.read(post);
@@ -102,9 +127,7 @@ export class FakeContent {
       versions: new Map(
         contentNetworks.flatMap((network) => {
           const text = texts[network];
-          return text === undefined
-            ? []
-            : [[network, { state: text === null ? "failed" : "ready", text: text ?? "" }]];
+          return text === undefined ? [] : [[network, writtenVersion(text)]];
         }),
       ),
     };
@@ -112,8 +135,49 @@ export class FakeContent {
     return post;
   }
 
+  public addOut(
+    story: NewsStoryDto,
+    leftAt: string,
+    versions: Partial<Record<ContentNetwork, Partial<StoredVersion>>>,
+  ): FakePost {
+    const post = this.add(story);
+    post.scheduledAt = leftAt;
+    post.status = "out";
+    contentNetworks.forEach((network) => {
+      if (versions[network] !== undefined) {
+        post.versions.set(network, { ...versionOf("posted", "Sent."), ...versions[network] });
+      }
+    });
+
+    return post;
+  }
+
   public finish(network: ContentNetwork, text: string | null, post = this.posts[0]): void {
-    post?.versions.set(network, { state: text === null ? "failed" : "ready", text: text ?? "" });
+    post?.versions.set(network, writtenVersion(text));
+  }
+
+  public settle(
+    network: ContentNetwork,
+    changes: Partial<StoredVersion>,
+    post = this.posts[0],
+  ): void {
+    const version = post?.versions.get(network) ?? versionOf("missing");
+    post?.versions.set(network, { ...version, ...changes });
+  }
+
+  public publish(post: FakePost): ContentPostDto {
+    post.scheduledAt = new Date().toISOString();
+    post.status = "out";
+
+    for (const [network, version] of [...post.versions]) {
+      if (version.state === "ready") {
+        this.settle(network, { state: "sending" }, post);
+      } else {
+        post.versions.delete(network);
+      }
+    }
+
+    return this.read(post);
   }
 
   private get content(): ContentDto {
@@ -122,7 +186,7 @@ export class FakeContent {
       isOn: this.isOn,
       connecting: "available",
       accounts: this.accounts,
-      draftCount: this.list().length,
+      draftCount: this.list().filter(({ status }) => status === "draft").length,
     };
   }
 
@@ -147,7 +211,7 @@ export class FakeContent {
 
     const post = this.add(story);
     post.scheduledAt = scheduledAt;
-    networks.forEach((network) => post.versions.set(network, { state: "writing", text: "" }));
+    networks.forEach((network) => post.versions.set(network, versionOf("writing")));
 
     return this.read(post);
   }
@@ -156,16 +220,16 @@ export class FakeContent {
     return this.stories.find(({ id }) => id === storyId) ?? CLINIC_STORY;
   }
 
-  private versionsOf({ versions }: FakePost): ContentVersionDto[] {
-    const networks = contentNetworks.filter(
-      (network) =>
-        this.accounts.some((account) => account.network === network) ||
-        (this.accounts.length === 0 && versions.has(network)),
+  private versionsOf({ status, versions }: FakePost): ContentVersionDto[] {
+    const networks = contentNetworks.filter((network) =>
+      status === "out" || this.accounts.length === 0
+        ? versions.has(network)
+        : this.accounts.some((account) => account.network === network),
     );
 
     return networks.map((network) => ({
       network,
-      ...(versions.get(network) ?? { state: "missing", text: "" }),
+      ...(versions.get(network) ?? versionOf("missing")),
     }));
   }
 
@@ -181,7 +245,7 @@ export class FakeContent {
       status,
       story: { id: storyId, photoUrl, publisher, title },
       versions: versions.map(({ network, state }) => ({ network, state })),
-      words: versions.find(({ state }) => state === "ready")?.text ?? null,
+      words: versions.find(({ text }) => text !== "")?.text ?? null,
     };
   }
 
@@ -222,7 +286,7 @@ export class FakeContent {
     const { text } = UpdateContentVersionBodySchema.parse(body);
 
     if (refused === undefined) {
-      this.finish(this.networkAt(path), text, this.postAt(path));
+      this.settle(this.networkAt(path), { text }, this.postAt(path));
     }
 
     return refused ?? {};

@@ -2,7 +2,7 @@ import type { ContentPostSummaryDto } from "@huglead/shared/dtos";
 import { cn, Link } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { CONTENT_NETWORK_NAMES } from "../../lib/content-accounts";
-import { isBeingWritten } from "../../lib/content-posts";
+import { isBeingWritten, showsPhoto } from "../../lib/content-posts";
 import { postHref } from "../../lib/post-address";
 import { LoadingRing } from "../LoadingRing";
 import { ContentNetworkLogo } from "./ContentNetworkLogo";
@@ -47,9 +47,9 @@ function DraftFoot({ post }: Readonly<Pick<DraftCardProps, "post">>) {
 
 export function DraftCard({ onOpen, post }: Readonly<DraftCardProps>) {
   const pathname = usePathname();
-  const { hasStoryLink, id, story, words } = post;
+  const { id, story, words } = post;
   const isWriting = words === null && isBeingWritten(post);
-  const hasPhoto = hasStoryLink && story.photoUrl !== null;
+  const hasPhoto = showsPhoto(post);
 
   return (
     <li

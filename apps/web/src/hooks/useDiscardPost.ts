@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unwrapJson } from "../lib/api-response";
 import { withoutPost } from "../lib/content-posts";
+import { ALREADY_OUT, isAlreadyOut } from "../lib/content-sending";
 import { finishSaves } from "../lib/unsaved-changes";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useRestorePost } from "./useRestorePost";
@@ -40,8 +41,8 @@ export function useDiscardPost(organizationId: string) {
         duration: time.TEN_SECONDS,
       });
     },
-    onError: () => {
-      toast.error("The post wasn't discarded. Try again.");
+    onError: (err) => {
+      toast.error(isAlreadyOut(err) ? ALREADY_OUT : "The post wasn't discarded. Try again.");
     },
     onSettled: async () => {
       await Promise.all([

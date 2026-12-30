@@ -1,8 +1,11 @@
 import type { ContentPostSummaryDto, NewsStoryDto } from "@huglead/shared/dtos";
 import { Button, cn } from "@huglead/ui";
+import { useFormatNow } from "../../hooks/useNowTick";
+import { dayAndTime } from "../../lib/content-calendar";
 import { isBeingWritten, postStart, type StoryProgress } from "../../lib/content-posts";
+import { postOutcome } from "../../lib/content-sending";
 import { GeneratePostButton } from "./GeneratePostButton";
-import { NOT_WRITTEN, POST_STATUS_LABELS, WRITING } from "./post-labels.constant";
+import { NOT_WRITTEN, POST_OUTCOME_LABELS, WRITING } from "./post-labels.constant";
 
 interface StoryPostsProps {
   mayGenerate: boolean;
@@ -14,6 +17,14 @@ interface StoryPostsProps {
   story: NewsStoryDto;
 }
 
+function nameOf(post: ContentPostSummaryDto, now: number): string {
+  if (post.status !== "draft") {
+    return dayAndTime(new Date(post.scheduledAt), new Date(now));
+  }
+
+  return postStart(post) ?? (isBeingWritten(post) ? WRITING : NOT_WRITTEN);
+}
+
 export function StoryPosts({
   mayGenerate,
   onGenerate,
@@ -23,6 +34,7 @@ export function StoryPosts({
   progress,
   story,
 }: Readonly<StoryPostsProps>) {
+  const now = useFormatNow();
   const isListed = posts.some(({ id }) => id !== postId);
 
   return (
@@ -51,10 +63,10 @@ export function StoryPosts({
                   variant="row"
                 >
                   <span className={cn("min-w-0 flex-1 truncate", isOpen ? "" : "text-fg-soft")}>
-                    {postStart(post) ?? (isBeingWritten(post) ? WRITING : NOT_WRITTEN)}
+                    {nameOf(post, now)}
                   </span>
                   <span className="shrink-0 font-normal text-fg-muted">
-                    {POST_STATUS_LABELS[post.status].label}
+                    {POST_OUTCOME_LABELS[postOutcome(post)].label}
                   </span>
                 </Button>
               </li>

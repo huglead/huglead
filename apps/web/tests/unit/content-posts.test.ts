@@ -17,6 +17,7 @@ import {
   postProgress,
   postsPollMs,
   postStart,
+  showsPhoto,
   siteOf,
   storyProgress,
   withoutPost,
@@ -24,7 +25,7 @@ import {
   withVersionText,
   writingProblem,
 } from "../../src/lib/content-posts";
-import { CLINIC_STORY, DESK_STORY } from "../support/content-fixture";
+import { CLINIC_STORY, DESK_STORY, postSummary } from "../support/content-fixture";
 
 const NOON = new Date(2026, 11, 30, 12);
 
@@ -33,18 +34,11 @@ function post(
   states: readonly ContentVersionState[] = ["ready"],
   changes: Partial<ContentPostSummaryDto> = {},
 ): ContentPostSummaryDto {
-  const { id: storyId, photoUrl, publisher, title } = CLINIC_STORY;
-
-  return {
-    id,
-    hasStoryLink: true,
+  return postSummary(id, {
     scheduledAt: NOON.toISOString(),
-    status: "draft",
-    story: { id: storyId, photoUrl, publisher, title },
     versions: states.map((state, index) => ({ network: index === 0 ? "linkedin" : "x", state })),
-    words: null,
     ...changes,
-  };
+  });
 }
 
 function scheduledOn(day: number, status: ContentPostSummaryDto["status"] = "scheduled") {
@@ -65,8 +59,12 @@ describe("the progress of a post", () => {
     expect(postProgress(post("a", states))).toBe(progress);
   });
 
-  it("is asked for every two seconds, only while something is being written", () => {
+  it("is asked for every two seconds, only while something is being written or sent", () => {
     expect(postsPollMs([post("a"), post("b", ["writing"])])).toBe(2 * time.ONE_SECOND);
+    expect(postsPollMs([post("b", ["posted", "sending"], { status: "out" })])).toBe(
+      2 * time.ONE_SECOND,
+    );
+    expect(postsPollMs([post("b", ["posted", "not_sent"], { status: "out" })])).toBe(false);
     expect(postsPollMs([post("a"), post("b", ["failed"])])).toBe(false);
     expect(postsPollMs()).toBe(false);
   });
@@ -88,10 +86,10 @@ describe("firstToShow", () => {
     const version = (network: "linkedin" | "x", state: ContentVersionState) => ({
       network,
       state,
-      text: "",
     });
 
     expect(firstToShow([version("linkedin", "failed"), version("x", "ready")])).toBe("x");
+    expect(firstToShow([version("linkedin", "posted"), version("x", "not_sent")])).toBe("x");
     expect(firstToShow([version("linkedin", "failed"), version("x", "writing")])).toBe("linkedin");
     expect(firstToShow([])).toBeNull();
   });
@@ -113,10 +111,43 @@ describe("the drafts", () => {
     ["middle", { next: "old", previous: "new" }],
     ["old", { next: null, previous: "middle" }],
     ["day-31", { next: null, previous: null }],
+    ["gone", { next: null, previous: null }],
     [null, { next: null, previous: null }],
   ])("are stepped through from %s", (id, neighbours) => {
     expect(postNeighbours(id, DRAFTS)).toEqual(neighbours);
     expect(postNeighbours(id)).toEqual({ next: null, previous: null });
+  });
+});
+
+describe("the posts on the calendar", () => {
+  it.each([
+    ["day-1", { next: "day-2", previous: null }],
+    ["day-2", { next: "day-3", previous: "day-1" }],
+    ["day-3", { next: null, previous: "day-2" }],
+  ])("are stepped through by their day from %s", (id, neighbours) => {
+    const posts = [scheduledOn(2, "out"), post("draft"), scheduledOn(3), scheduledOn(1, "out")];
+
+    expect(postNeighbours(id, posts)).toEqual(neighbours);
+  });
+});
+
+describe("the photo of a post", () => {
+  const X_ONLY = [{ network: "x", state: "posted" }] as const;
+
+  it.each<[boolean, string, ContentPostSummaryDto]>([
+    [true, "LinkedIn carries the link", post("a", ["not_sent", "posted"])],
+    [true, "LinkedIn is being written", post("a", ["writing"])],
+    [false, "the link is off", post("a", ["ready"], { hasStoryLink: false })],
+    [false, "it goes only to X", post("a", [], { versions: [...X_ONLY] })],
+    [false, "LinkedIn couldn't be written", post("a", ["failed", "ready"])],
+    [false, "LinkedIn was never written", post("a", ["missing", "ready"])],
+    [
+      false,
+      "the story has none",
+      post("a", ["ready"], { story: { ...CLINIC_STORY, photoUrl: null } }),
+    ],
+  ])("is shown: %s, when %s", (isShown, _case, shown) => {
+    expect(showsPhoto(shown)).toBe(isShown);
   });
 });
 
@@ -182,13 +213,14 @@ describe("siteOf", () => {
 });
 
 describe("the stored posts", () => {
+  const UNSENT = { failure: null, failureDetail: null, postUrl: null };
   const FULL: ContentPostDto = {
     ...post("b"),
     story: { ...CLINIC_STORY, url: "https://clinictimes.example/a" },
     storyPosts: [post("b", ["writing"]), post("a")],
     versions: [
-      { network: "linkedin", state: "ready", text: "One" },
-      { network: "x", state: "ready", text: "Two" },
+      { ...UNSENT, network: "linkedin", state: "ready", text: "One" },
+      { ...UNSENT, network: "x", state: "ready", text: "Two" },
     ],
   };
 
@@ -226,6 +258,10 @@ describe("a refusal to write", () => {
     [
       new ApiError(errors.TOO_MANY_REQUESTS, httpStatus.TOO_MANY_REQUESTS),
       "Huglead couldn't start writing. Try again.",
+    ],
+    [
+      new ApiError(errors.CONTENT_ALREADY_OUT, httpStatus.CONFLICT),
+      "This post is already going out",
     ],
     [new TypeError("Failed to fetch"), "Huglead couldn't start writing. Try again."],
   ])("is told as it is: %s", (err, problem) => {

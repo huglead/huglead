@@ -37,7 +37,9 @@ const PAID: JobsRun = {
   "accounts.sync": "paid",
   "campaign.start": "paid",
   "company.brand": "paid",
+  "content.look": "paid",
   "content.news": "paid",
+  "content.send": "paid",
   "content.write": "paid",
   "customer.write": "paid",
   "digest.send": "paid",
@@ -56,7 +58,12 @@ const PAID: JobsRun = {
   "targeting.apply": "paid",
   "targeting.settle": "paid",
 };
-const NOTHING: JobsRun = { "digest.send": "paid", "targeting.settle": "paid" };
+const NOTHING: JobsRun = {
+  "content.look": "paid",
+  "content.send": "paid",
+  "digest.send": "paid",
+  "targeting.settle": "paid",
+};
 
 function paidSearch(product: CampaignProduct, type: SignalQuery["spec"]["type"]): SubscribeInput {
   const { id: productId } = product;

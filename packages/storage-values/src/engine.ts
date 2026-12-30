@@ -280,3 +280,11 @@ export const ContentPostStatus = ContentPostStatusSchema.enum;
 export const ContentWritingSchema = z.enum(["writing", "ready", "failed"]);
 export type ContentWriting = z.infer<typeof ContentWritingSchema>;
 export const ContentWriting = ContentWritingSchema.enum;
+
+export const ContentSendStateSchema = z.enum(["idle", "sending", "posted", "failed", "unsure"]);
+export type ContentSendState = z.infer<typeof ContentSendStateSchema>;
+export const ContentSendState = ContentSendStateSchema.enum;
+
+export const ContentFailureSchema = z.enum(["refused", "signed_out", "unavailable"]);
+export type ContentFailure = z.infer<typeof ContentFailureSchema>;
+export const ContentFailure = ContentFailureSchema.enum;

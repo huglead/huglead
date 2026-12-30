@@ -10,7 +10,10 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-const router = { push: (href: string) => window.history.pushState(null, "", href) };
+const router = {
+  push: (href: string) => window.history.pushState(null, "", href),
+  replace: (href: string) => window.history.replaceState(null, "", href),
+};
 
 export const navigation = {
   notFound: () => {

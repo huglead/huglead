@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import type { ContentNetwork } from "@huglead/shared/dtos";
-import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
-import type { NextRouter } from "next/router";
-import { act, createElement, Fragment, type ComponentType } from "react";
+import { act, createElement, Fragment } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FreeContentPage } from "../../src/components/content/FreeContentPage";
@@ -12,12 +10,26 @@ import { AppSidebar } from "../../src/components/shell/AppSidebar";
 import { FakeContent } from "../support/content-api";
 import { CLINIC_STORY, DESK_STORY } from "../support/content-fixture";
 import {
+  AUTOSAVE_MS,
+  changes,
+  closePost,
   CONTENT_ORGANIZATION,
+  dialogText,
+  discardPost,
+  drafts,
+  edit,
   mountContentPage,
+  NEXT_POLL_MS,
+  openContentPage as open,
+  openContent,
   openDialog,
+  openNews,
+  pickNetwork,
+  postBox,
+  postText,
   shownToasts,
 } from "../support/content-page";
-import { buttonNamed, click, press, typeInto, unmountAll, wait } from "../support/dom";
+import { buttonNamed, click, press, unmountAll, wait } from "../support/dom";
 import { followHistory, navigation } from "../support/navigation";
 import { refusal } from "../support/product-api";
 
@@ -33,69 +45,10 @@ vi.mock("next/navigation", async () => (await import("../support/navigation")).n
 const WRITING = "Writing your post";
 const LINKEDIN_POST = "Fourteen days is a lot of empty chairs.";
 const X_POST = "Fourteen empty days. Remind them twice.";
-const NEXT_POLL_MS = 3 * time.ONE_SECOND;
-const AUTOSAVE_MS = 5 * time.ONE_SECOND;
-
-type Api = ReturnType<typeof mountContentPage>;
-
-async function open(page: ComponentType, content: FakeContent, address: string): Promise<Api> {
-  window.history.replaceState(null, "", address);
-  const api = mountContentPage(page, content.answers);
-  await wait(time.ONE_SECOND);
-
-  return api;
-}
-
-const openNews = (content: FakeContent, query = "") =>
-  open(NewsPage, content, `/acme/news${query}`);
-
-const openContent = (content: FakeContent, query = "") =>
-  open(FreeContentPage, content, `/acme/free-content${query}`);
-
-function dialogText(): string {
-  return openDialog()?.textContent ?? "";
-}
-
-function postText(): string | undefined {
-  return postBox()?.value;
-}
-
-function postBox(): HTMLTextAreaElement | null {
-  return openDialog()?.querySelector("textarea") ?? null;
-}
-
-function edit(text: string): void {
-  const box = postBox();
-
-  if (box === null) {
-    throw new Error("No post is open");
-  }
-
-  typeInto(box, text);
-}
-
-function changes(api: Api): { body: unknown; name: string }[] {
-  return api.calls.filter(({ name }) => !name.startsWith("GET"));
-}
-
-function pickNetwork(name: string): void {
-  const network = openDialog()?.querySelector(`[role="group"] [aria-label^="${name}"]`);
-
-  if (!(network instanceof HTMLButtonElement)) {
-    throw new Error(`No version for ${name}`);
-  }
-
-  click(network);
-}
-
 function otherPosts(): (string | null)[] {
   return [...document.querySelectorAll('[aria-label="Posts from this story"] li')].map(
     ({ textContent }) => textContent,
   );
-}
-
-function drafts(): (string | null)[] {
-  return [...document.querySelectorAll("section > ul > li")].map(({ textContent }) => textContent);
 }
 
 async function generate(from = CLINIC_STORY): Promise<void> {
@@ -110,11 +63,6 @@ async function generate(from = CLINIC_STORY): Promise<void> {
 
   click(button);
   await wait(0);
-}
-
-async function closePost(): Promise<void> {
-  click(buttonNamed("Close", openDialog() ?? document));
-  await wait(time.ONE_SECOND);
 }
 
 function written(
@@ -465,8 +413,7 @@ describe("editing a post", () => {
     await wait(0);
     click(buttonNamed("Add story link"));
     await wait(0);
-    click(buttonNamed("Discard"));
-    await wait(0);
+    await discardPost();
     expect(changes(api)).toEqual([
       { body: { text: "Shorter." }, name: "PATCH linkedin" },
       { body: { text: "Shorter still." }, name: "PATCH linkedin" },
@@ -572,8 +519,7 @@ describe("discarding a post", () => {
     const api = await openContent(content, "?post=post-1");
     edit("One more word.");
 
-    click(buttonNamed("Discard"));
-    await wait(time.ONE_SECOND);
+    await discardPost();
     expect(openDialog()).toBeNull();
     expect(drafts()).toEqual([]);
     expect(shownToasts()).toEqual(["Post discarded"]);
@@ -593,39 +539,16 @@ describe("discarding a post", () => {
     await openContent(content, "?post=post-1");
     content.refusals.push(refusal("Down", httpStatus.BAD_GATEWAY));
 
-    click(buttonNamed("Discard"));
-    await wait(time.ONE_SECOND);
+    await discardPost();
     expect(shownToasts()).toEqual(["The post wasn't discarded. Try again."]);
     expect(drafts()).toHaveLength(1);
   });
 });
 
 describe("the open post in the address", () => {
-  const router: NextRouter = {
-    asPath: "",
-    back: vi.fn(),
-    basePath: "",
-    beforePopState: vi.fn(),
-    events: { emit: vi.fn(), off: vi.fn(), on: vi.fn() },
-    forward: vi.fn(),
-    isFallback: false,
-    isLocaleDomain: false,
-    isPreview: false,
-    isReady: true,
-    pathname: "",
-    prefetch: vi.fn(),
-    push: vi.fn(),
-    query: {},
-    reload: vi.fn(),
-    replace: vi.fn(),
-    route: "",
-  };
-  const Page = () =>
-    createElement(RouterContext, { value: router }, createElement(FreeContentPage));
-
   it("opens from its card and closes with Back", async () => {
     const [content] = written();
-    await open(Page, content, "/acme/free-content");
+    await openContent(content);
 
     click(document.querySelector<HTMLElement>("section > ul a") ?? document.body);
     await wait(time.ONE_SECOND);
@@ -735,7 +658,7 @@ describe("Free content with drafts", () => {
     expect(dialogText()).toContain(WRITING);
   });
 
-  it("can load the drafts again after a failure", async () => {
+  it("can load the posts again after a failure", async () => {
     const [content] = written();
     const { answers } = content;
     let isDown = true;
@@ -746,7 +669,7 @@ describe("Free content with drafts", () => {
         isDown ? refusal("Down", httpStatus.BAD_GATEWAY) : answers["GET posts"]?.(...input),
     });
     await wait(time.ONE_MINUTE);
-    expect(document.body.textContent).toContain("We couldn't load your drafts.");
+    expect(document.body.textContent).toContain("We couldn't load your posts.");
 
     isDown = false;
     click(buttonNamed("Try again"));

@@ -6,6 +6,7 @@ import {
   prisma,
 } from "@huglead/db";
 import { randomUUID } from "node:crypto";
+import type { FakeAdaptlyAccount, FakeAdaptlyPost } from "./fake-adaptlypost.js";
 import type { OrganizationRoster } from "./organization-roster.js";
 
 type VersionTexts = Partial<Record<ContentNetwork, string | null>>;
@@ -60,12 +61,13 @@ export async function seedPost(
 export async function connectNetwork(
   { member, organizationId }: Pick<OrganizationRoster, "member" | "organizationId">,
   network: ContentNetwork,
+  adaptlyAccountId: string = randomUUID(),
 ): Promise<void> {
   const now = new Date();
 
   await prisma.contentAccount.create({
     data: {
-      adaptlyAccountId: randomUUID(),
+      adaptlyAccountId,
       attemptedAt: now,
       connectedAt: now,
       knownAccountIds: [],
@@ -76,4 +78,15 @@ export async function connectNetwork(
       userId: member.id,
     },
   });
+}
+
+export async function connectAtFake(
+  adaptlyPost: FakeAdaptlyPost,
+  organization: Pick<OrganizationRoster, "member" | "organizationId">,
+  network: ContentNetwork,
+): Promise<FakeAdaptlyAccount> {
+  const account = adaptlyPost.addAccount(network === "x" ? "TWITTER" : "LINKEDIN");
+  await connectNetwork(organization, network, account.id);
+
+  return account;
 }

@@ -2,17 +2,11 @@ import {
   repositories,
   type ContentNetwork,
   type ContentOutlineInput,
-  type ContentPostOutline,
   type ContentPostPlace,
-  type ContentVersion,
   type ContentVersionPlace,
 } from "@huglead/db";
-import { contentLimits, contentNetworks, errors, httpStatus } from "@huglead/shared/constants";
-import type {
-  ContentPostDto,
-  ContentPostSummaryDto,
-  ContentVersionState,
-} from "@huglead/shared/dtos";
+import { contentLimits, errors, httpStatus } from "@huglead/shared/constants";
+import type { ContentPostDto, ContentPostSummaryDto } from "@huglead/shared/dtos";
 import type { CreateContentPostBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
@@ -24,7 +18,8 @@ import {
 } from "../engine/content/writing-request.js";
 import { enqueue } from "../engine/enqueue.js";
 import { reportFailure } from "../engine/report-failure.js";
-import { publicImageUrl } from "../lib/web/public-image-url.js";
+import { connectedNetworks, requireNetworksInUse } from "./content-networks.js";
+import { shownVersions, toSummaryDto, whenItLeft } from "./content-post-view.js";
 import { toNewsStoryDto } from "./content.service.js";
 
 interface CreatePostInput extends CreateContentPostBody {
@@ -50,14 +45,6 @@ interface SaveTextInput extends ContentVersionPlace {
   text: string;
 }
 
-type VersionFacts = Pick<ContentVersion, "network" | "text" | "writing" | "writingStartedAt">;
-
-interface ListedVersion {
-  network: ContentNetwork;
-  state: ContentVersionState;
-  text: string;
-}
-
 const { MAX_LISTED_POSTS, MAX_SAVED_TEXT_LENGTH } = contentLimits;
 const SHOWN_WORDS_LENGTH = 160;
 
@@ -69,99 +56,31 @@ function conflict(message: string): HTTPException {
   return new HTTPException(httpStatus.CONFLICT, { message });
 }
 
-function listedVersion(
-  network: ContentNetwork,
-  version: VersionFacts | undefined,
-  now: Date,
-): ListedVersion {
-  if (version === undefined) {
-    return { network, state: "missing", text: "" };
-  }
-
-  const { text, writing, writingStartedAt } = version;
-  const isStalled = writing === "writing" && writingStartedAt < stalledBefore(now);
-
-  return {
-    network,
-    state: isStalled ? "failed" : writing,
-    text: writing === "ready" ? text : "",
-  };
-}
-
-function shownVersions(
-  versions: readonly VersionFacts[],
-  connected: readonly ContentNetwork[],
-): ListedVersion[] {
-  const now = new Date();
-  const versionOn = (network: ContentNetwork) =>
-    versions.find((version) => version.network === network);
-  const shown =
-    connected.length > 0
-      ? connected
-      : contentNetworks.filter((network) => versionOn(network) !== undefined);
-
-  return shown.map((network) => listedVersion(network, versionOn(network), now));
-}
-
-function toSummaryDto(
-  {
-    hasStoryLink,
-    id,
-    photoKey,
-    publisher,
-    scheduledAt,
-    status,
-    storyId,
-    title,
-    versions,
-  }: ContentPostOutline,
-  connected: readonly ContentNetwork[],
-): ContentPostSummaryDto {
-  const shown = shownVersions(versions, connected);
-  const words = shown.map(({ text }) => text.replace(/\s+/g, " ").trim()).find(Boolean) ?? null;
-
-  return {
-    id,
-    hasStoryLink,
-    scheduledAt: scheduledAt.toISOString(),
-    status,
-    story: {
-      id: storyId,
-      photoUrl: photoKey === null ? null : publicImageUrl(photoKey),
-      publisher,
-      title,
-    },
-    versions: shown.map(({ network, state }) => ({ network, state })),
-    words,
-  };
-}
-
 export class ContentPostService {
   public async list(organizationId: string): Promise<ContentPostSummaryDto[]> {
-    const connected = await this.connectedNetworks(organizationId);
-    return this.listSummaries({ organizationId }, connected);
+    return this.listSummaries({ organizationId }, await connectedNetworks(organizationId));
   }
 
   public async read({ id, organizationId }: ContentPostPlace): Promise<ContentPostDto> {
     const [post, connected] = await Promise.all([
       repositories.contentPost.findOfOrganization({ id, organizationId }),
-      this.connectedNetworks(organizationId),
+      connectedNetworks(organizationId),
     ]);
 
     if (post === null) {
       throw notFound();
     }
 
-    const { hasStoryLink, scheduledAt, status, story, storyId, versions } = post;
+    const { hasStoryLink, status, story, storyId } = post;
 
     return {
       id,
       hasStoryLink,
-      scheduledAt: scheduledAt.toISOString(),
+      scheduledAt: whenItLeft(post).toISOString(),
       status,
       story: { ...toNewsStoryDto(story, new Date()), url: story.url },
       storyPosts: await this.listSummaries({ organizationId, storyId }, connected),
-      versions: shownVersions(versions, connected),
+      versions: shownVersions(post, connected),
     };
   }
 
@@ -177,7 +96,7 @@ export class ContentPostService {
       throw notFound();
     }
 
-    const networks = await this.writableNetworks(organizationId);
+    const networks = await requireNetworksInUse(organizationId);
     const id = randomUUID();
     const startedAt = new Date();
     const request = { networks, postId: id, startedAt };
@@ -213,7 +132,7 @@ export class ContentPostService {
     const place = { id, organizationId };
     const post = await this.read(place);
 
-    if (!(await this.writableNetworks(organizationId)).includes(network)) {
+    if (!(await requireNetworksInUse(organizationId)).includes(network)) {
       throw conflict(errors.CONTENT_ACCOUNT_REQUIRED);
     }
 
@@ -243,19 +162,19 @@ export class ContentPostService {
     }
 
     if (!(await repositories.contentVersion.saveText(place, text))) {
-      throw notFound();
+      throw await this.refusedChange({ ...place, id: place.postId });
     }
   }
 
   public async setStoryLink(place: ContentPostPlace, hasStoryLink: boolean): Promise<void> {
     if (!(await repositories.contentPost.setStoryLink(place, hasStoryLink))) {
-      throw notFound();
+      throw await this.refusedChange(place);
     }
   }
 
   public async discard(place: ContentPostPlace): Promise<void> {
     if (!(await repositories.contentPost.discard(place, new Date()))) {
-      throw notFound();
+      throw await this.refusedChange(place);
     }
   }
 
@@ -265,26 +184,9 @@ export class ContentPostService {
     }
   }
 
-  private async connectedNetworks(organizationId: string): Promise<ContentNetwork[]> {
-    const accounts = await repositories.contentAccount.listConnected(organizationId);
-    return accounts.map(({ network }) => network);
-  }
-
-  private async writableNetworks(organizationId: string): Promise<ContentNetwork[]> {
-    const [settings, networks] = await Promise.all([
-      repositories.contentSettings.findByOrganizationId(organizationId),
-      this.connectedNetworks(organizationId),
-    ]);
-
-    if (settings?.isOn === false) {
-      throw conflict(errors.CONTENT_OFF);
-    }
-
-    if (networks.length === 0) {
-      throw conflict(errors.CONTENT_ACCOUNT_REQUIRED);
-    }
-
-    return networks;
+  private async refusedChange({ id, organizationId }: ContentPostPlace): Promise<HTTPException> {
+    const post = await repositories.contentPost.findOfOrganization({ id, organizationId });
+    return post?.status === "out" ? conflict(errors.CONTENT_ALREADY_OUT) : notFound();
   }
 
   private async listSummaries(

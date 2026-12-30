@@ -3,9 +3,13 @@ import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AdaptlyPostError,
+  createDraft,
   createLoginLink,
   deleteAccount,
+  deletePost,
   listAccounts,
+  publishDraft,
+  readPost,
   revokeLoginLink,
 } from "../../../../src/engine/vendors/adaptlypost.js";
 import { env } from "../../../../src/env.js";
@@ -168,15 +172,152 @@ describe("what is deleted at AdaptlyPost", () => {
   it.each([
     { name: "an account", path: "social-accounts", run: async () => deleteAccount("a/b") },
     { name: "a login link", path: "connect-links", run: async () => revokeLoginLink("a/b") },
+    { name: "a post", path: "social-posts", run: async () => deletePost("a/b") },
   ])("takes $name that is gone for deleted, and nothing else", async ({ path, run }) => {
     let status: number = httpStatus.NOT_FOUND;
     answer(() => Response.json({}, { status }));
 
-    await expect(run()).resolves.toBeUndefined();
+    await expect(run()).resolves.not.toBe("publishing");
     expect(requests[0]?.method).toBe("DELETE");
     expect(requests[0]?.url).toBe(`https://post.adaptlypost.com/post/api/v1/${path}/a%2Fb`);
 
     status = httpStatus.FORBIDDEN;
     await expect(run()).rejects.toMatchObject({ status });
+  });
+});
+
+describe("a post at AdaptlyPost", () => {
+  const POSTS = "https://post.adaptlypost.com/post/api/v1/social-posts";
+  const ENTRY = { connectionId: "account-1", id: "entry-1", platform: "TWITTER" };
+
+  function answerPost(status: string, entry: object, platforms: object[] = []): void {
+    answer(() =>
+      Response.json({ id: "p", platforms: [...platforms, { ...ENTRY, ...entry }], status }),
+    );
+  }
+
+  it("is created as a draft, and published by its id", async () => {
+    answer(() => Response.json({ postId: "p/1" }, { status: httpStatus.CREATED }));
+    const draft = { accountId: "account-1", text: "Hello" };
+    await expect(createDraft({ ...draft, link: null })).resolves.toBe("p/1");
+    await createDraft({ ...draft, link: "https://ledger.example/a" });
+    answer(() => Response.json({ awaitingApproval: false, postId: "p/1" }));
+    await expect(publishDraft("p/1")).resolves.toEqual({ awaitingApproval: false });
+
+    expect(requests.map(({ method, url }) => [method, url])).toEqual([
+      ["POST", POSTS],
+      ["POST", POSTS],
+      ["POST", `${POSTS}/p%2F1/publish`],
+    ]);
+    const body = {
+      accountIds: ["account-1"],
+      contentType: "TEXT",
+      saveAsDraft: true,
+      text: "Hello",
+      timezone: "UTC",
+    };
+    await expect(Promise.all(requests.map(async (request) => request.json()))).resolves.toEqual([
+      body,
+      {
+        ...body,
+        linkedinConfigs: [{ connectionId: "account-1", link: "https://ledger.example/a" }],
+      },
+      { publishNow: true, timezone: "UTC" },
+    ]);
+  });
+
+  it.each([
+    ["DRAFT", "PENDING", { state: "draft" }],
+    ["SCHEDULED", "PENDING", { state: "waiting" }],
+    ["PENDING", "PENDING", { state: "waiting" }],
+    ["PUBLISHING", "PUBLISHING", { state: "waiting" }],
+    ["AWAITING_MANUAL", "AWAITING_MANUAL", { state: "waiting" }],
+    ["COMPLETED", "SOMETHING_NEW", { state: "waiting" }],
+    ["FAILED", "FAILED", { detail: null, state: "failed" }],
+  ])("that is %s, with its network %s, is read as %j", async (status, entry, expected) => {
+    answerPost(status, { status: entry });
+
+    await expect(readPost("p", "x")).resolves.toEqual(expected);
+  });
+
+  it("is out as soon as its own network took it, whatever the post says", async () => {
+    const publishedAt = "2026-12-28T12:00:00.000+01:00";
+    const failed = { ...ENTRY, errorMessage: "No.", platform: "LINKEDIN", status: "FAILED" };
+    answerPost(
+      "DRAFT",
+      { postUrl: "https://x.com/ada/status/1", publishedAt, status: "PUBLISHED" },
+      [failed],
+    );
+
+    await expect(readPost("p", "x")).resolves.toEqual({
+      postedAt: new Date(publishedAt),
+      postUrl: "https://x.com/ada/status/1",
+      state: "published",
+    });
+    await expect(readPost("p", "linkedin")).resolves.toEqual({ state: "draft" });
+  });
+
+  it.each(["javascript:alert(1)", "not an address", 7, null])(
+    "links nowhere when its address is %j",
+    async (postUrl) => {
+      answerPost("COMPLETED", { postUrl, publishedAt: "soon", status: "PUBLISHED" });
+
+      await expect(readPost("p", "x")).resolves.toEqual({
+        postedAt: expect.any(Date),
+        postUrl: null,
+        state: "published",
+      });
+    },
+  );
+
+  it("names why its network refused it, without control characters and cut", async () => {
+    answerPost("FAILED", { errorMessage: `No\u0000${"o".repeat(300)}`, status: "FAILED" });
+
+    await expect(readPost("p", "x")).resolves.toEqual({
+      detail: `No${"o".repeat(198)}`,
+      state: "failed",
+    });
+  });
+
+  it("is nothing when it is gone, and an answer that can't be read is a failure", async () => {
+    answer(() => Response.json({}, { status: httpStatus.NOT_FOUND }));
+    await expect(readPost("p", "x")).resolves.toBeNull();
+    answer(() => Response.json({ status: "COMPLETED" }));
+    await expect(readPost("p", "x")).rejects.toThrow("gave an answer that can't be read");
+  });
+
+  it("isn't deleted while it is published", async () => {
+    answer(() => Response.json({}, { status: httpStatus.CONFLICT }));
+
+    await expect(deletePost("p")).resolves.toBe("publishing");
+  });
+
+  it.each([
+    {
+      name: "the first issue that isn't a warning",
+      body: {
+        issues: [
+          { message: "Links are broken apart.", severity: "WARNING" },
+          { message: "Too long.", severity: "ERROR" },
+        ],
+        message: "Validation failed",
+      },
+      detail: "Too long.",
+    },
+    { name: "its first message", body: { message: ["Bad text", "Bad link"] }, detail: "Bad text" },
+    { name: "nothing", body: { issues: "none", message: 7 }, detail: null },
+  ])("is refused with $name, which no log shows", async ({ body, detail }) => {
+    answer(() =>
+      Response.json(body, { headers: { "Retry-After": "90" }, status: httpStatus.BAD_REQUEST }),
+    );
+    const err: unknown = await publishDraft("p").catch((reason: unknown) => reason);
+
+    expect(err).toMatchObject({
+      message: "AdaptlyPost post_publish answered HTTP 400",
+      retryAfterSeconds: 90,
+      status: httpStatus.BAD_REQUEST,
+    });
+    expect(err instanceof AdaptlyPostError && err.detail).toBe(detail);
+    expect(inspect(err)).not.toMatch(/Too long|Bad text/);
   });
 });

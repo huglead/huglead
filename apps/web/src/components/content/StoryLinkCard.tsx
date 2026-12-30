@@ -7,13 +7,13 @@ import { StoryPhoto } from "./StoryPhoto";
 
 interface StoryLinkCardProps {
   hasStoryLink: boolean;
-  onChange: (hasStoryLink: boolean) => void;
+  onChange?: (hasStoryLink: boolean) => void;
   story: ContentPostDto["story"];
 }
 
 export function StoryLinkCard({ hasStoryLink, onChange, story }: Readonly<StoryLinkCardProps>) {
   if (!hasStoryLink) {
-    return (
+    return onChange === undefined ? null : (
       <Button color="neutral" onClick={() => onChange(true)} size="sm" variant="plain">
         <LinkIcon />
         Add story link
@@ -35,9 +35,11 @@ export function StoryLinkCard({ hasStoryLink, onChange, story }: Readonly<StoryL
         <Text className="truncate font-medium">{story.title}</Text>
         <Text className="truncate text-dense/4.5 text-fg-muted">{siteOf(story.url)}</Text>
       </div>
-      <ButtonIcon aria-label="Remove the story link" onClick={() => onChange(false)}>
-        <XMarkIcon className="size-4" />
-      </ButtonIcon>
+      {onChange === undefined ? null : (
+        <ButtonIcon aria-label="Remove the story link" onClick={() => onChange(false)}>
+          <XMarkIcon className="size-4" />
+        </ButtonIcon>
+      )}
     </div>
   );
 }

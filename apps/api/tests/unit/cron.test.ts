@@ -10,6 +10,7 @@ const {
   mockCaptureException,
   mockCheckContentAccounts,
   mockCheckMonitors,
+  mockCheckUnconfirmedPosts,
   mockDeletedOrganizationService,
   mockDeleteDiscardedPosts,
   mockDeleteOldNews,
@@ -39,6 +40,7 @@ const {
   mockCaptureException: vi.fn(),
   mockCheckContentAccounts: vi.fn(async () => undefined),
   mockCheckMonitors: vi.fn(async () => undefined),
+  mockCheckUnconfirmedPosts: vi.fn(async () => undefined),
   mockDeletedOrganizationService: { finishAll: vi.fn(async () => undefined) },
   mockDeleteDiscardedPosts: vi.fn(async () => undefined),
   mockDeleteOldNews: vi.fn(async () => undefined),
@@ -77,6 +79,9 @@ vi.mock("../../src/engine/content-accounts/check-accounts.js", () => ({
 }));
 vi.mock("../../src/engine/content-accounts/removed-accounts.js", () => ({
   finishRemovedContentAccounts: mockFinishRemovedContentAccounts,
+}));
+vi.mock("../../src/engine/content-posts/unconfirmed-posts.js", () => ({
+  checkUnconfirmedPosts: mockCheckUnconfirmedPosts,
 }));
 vi.mock("../../src/engine/digest.js", () => ({ enqueueDigests: mockEnqueueDigests }));
 vi.mock("../../src/engine/dispatcher.js", () => ({
@@ -157,7 +162,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins, asks for missed Unipile events and removes disconnected accounts to post from every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins, asks for missed Unipile events, removes disconnected accounts to post from and looks at unconfirmed posts every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -174,6 +179,7 @@ describe("runCron", () => {
     expect(mockEndOldAttempts).toHaveBeenCalledExactlyOnceWith();
     expect(mockAskForMissedEvents).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishRemovedContentAccounts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockCheckUnconfirmedPosts).toHaveBeenCalledExactlyOnceWith();
     expect(mockCheckContentAccounts).not.toHaveBeenCalled();
     expect(mockFinishRemovedAccounts).not.toHaveBeenCalled();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();

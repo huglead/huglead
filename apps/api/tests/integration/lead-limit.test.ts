@@ -77,7 +77,9 @@ const TEST_TIMEOUT_MS = 60_000;
 const REFUSED = { reason: "lead_limit_reached", status: "refused" };
 const JOBS_THAT_FIND_NO_LEADS: JobsRun = {
   "company.brand": "paid",
+  "content.look": "paid",
   "content.news": "paid",
+  "content.send": "paid",
   "content.write": "paid",
   "digest.send": "paid",
   "lead.contact": "paid",

@@ -1,5 +1,6 @@
 import {
   ContentAccountStatusSchema,
+  ContentFailureSchema,
   ContentNetworkSchema,
   ContentPostStatusSchema,
 } from "@huglead/storage-values";
@@ -74,15 +75,28 @@ export const NewsResponseSchema = z.object({ success: z.literal(true), data: New
 export type NewsResponse = z.infer<typeof NewsResponseSchema>;
 
 const ContentVersionStateSchema = z
-  .enum(["missing", "writing", "ready", "failed"])
-  .describe("`missing` for a network connected after the post was written");
+  .enum(["missing", "writing", "ready", "failed", "sending", "posted", "not_sent", "unsure"])
+  .describe(
+    "`missing` for a network connected after the post was written, `failed` when it couldn't be " +
+      "written. The last four are for posts that are `out`: `not_sent` can be sent again, and " +
+      "`unsure` can't, because it may have gone out",
+  );
 
 export type ContentVersionState = z.infer<typeof ContentVersionStateSchema>;
 
 const ContentVersionSchema = z.object({
   network: ContentNetworkSchema,
   state: ContentVersionStateSchema,
-  text: z.string().describe("Empty unless `ready`"),
+  text: z.string().describe("Empty unless it is written"),
+  failure: ContentFailureSchema.nullable().describe("Why it was `not_sent`"),
+  failureDetail: z
+    .string()
+    .nullable()
+    .describe("What the network said about a refused post: plain text only"),
+  postUrl: z
+    .url({ protocol: /^https?$/ })
+    .nullable()
+    .describe("Where the network shows the post"),
 });
 
 export type ContentVersionDto = z.infer<typeof ContentVersionSchema>;
@@ -90,20 +104,27 @@ export type ContentVersionDto = z.infer<typeof ContentVersionSchema>;
 const ContentPostFieldsSchema = z.object({
   id: z.uuid(),
   status: ContentPostStatusSchema,
-  scheduledAt: z.iso.datetime().describe("For a draft, the time suggested for it"),
+  scheduledAt: z.iso
+    .datetime()
+    .describe("For a draft, the time suggested for it, and for a post that is `out`, when it left"),
   hasStoryLink: z.boolean().describe("Whether the LinkedIn version carries the story's link"),
 });
 
 const ContentPostSummarySchema = ContentPostFieldsSchema.extend({
   words: z.string().nullable().describe("How the post starts, null while nothing is written"),
-  versions: z.array(ContentVersionSchema.omit({ text: true })),
+  versions: z.array(ContentVersionSchema.pick({ network: true, state: true })),
   story: NewsStorySchema.pick({ id: true, photoUrl: true, publisher: true, title: true }),
 });
 
 export type ContentPostSummaryDto = z.infer<typeof ContentPostSummarySchema>;
 
 const ContentPostSchema = ContentPostFieldsSchema.extend({
-  versions: z.array(ContentVersionSchema).describe("For a draft, one for each connected network"),
+  versions: z
+    .array(ContentVersionSchema)
+    .describe(
+      "For a draft, one for each connected network, and for a post that is `out`, one for each " +
+        "network it was sent to",
+    ),
   story: NewsStorySchema.extend({
     url: z.url({ protocol: /^https?$/ }).describe("Where the publisher tells the story"),
   }),

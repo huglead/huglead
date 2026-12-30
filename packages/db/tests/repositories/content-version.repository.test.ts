@@ -7,6 +7,7 @@ const d1 = useScratchPrisma();
 
 const START = new Date("2026-06-01T07:00:00.000Z");
 const LATER = new Date("2026-06-01T07:03:01.000Z");
+const MONTHS_LATER = new Date("2026-09-01T07:00:00.000Z");
 const STALLED_BEFORE = new Date("2026-06-01T07:00:01.000Z");
 const PLACE = { network: "x", organizationId: "t_1", postId: "cp_1" } as const;
 
@@ -111,8 +112,19 @@ describe("ContentVersionRepository on D1", () => {
       where: { id: "cp_1" },
       data: { discardedAt: null, status: "out" },
     });
-    await expect(versions().saveText(PLACE, "Already out")).resolves.toBe(false);
+
+    for (const state of ["idle", "sending", "posted", "unsure"] as const) {
+      await d1.client.contentVersion.updateMany({ data: { state } });
+      await expect(versions().saveText(PLACE, "Already out")).resolves.toBe(false);
+    }
+
     await expect(stored()).resolves.toMatchObject([{ text: "Edited" }]);
+    await d1.client.contentVersion.updateMany({ data: { state: "failed" } });
+    await expect(
+      versions().saveText({ ...PLACE, organizationId: "t_2" }, "Not theirs"),
+    ).resolves.toBe(false);
+    await expect(versions().saveText(PLACE, "Changed")).resolves.toBe(true);
+    await expect(stored()).resolves.toMatchObject([{ text: "Changed" }]);
   });
 
   it("lists the newest texts of the same story and of other stories, without this post", async () => {
@@ -142,5 +154,167 @@ describe("ContentVersionRepository on D1", () => {
     await expect(versions().listTextsOfOtherStories({ ...input, limit: 1 })).resolves.toEqual([
       "Text of cp_d",
     ]);
+  });
+
+  describe("while it is sent", () => {
+    const VERSION = { postId: "cp_1", writingStartedAt: START };
+    const SENDING = { at: LATER, postId: "cp_1", versionIds: ["v_1", "v_2"] };
+
+    async function version(id = "v_1") {
+      return d1.client.contentVersion.findUniqueOrThrow({ where: { id } });
+    }
+
+    beforeEach(async () => {
+      await d1.client.contentVersion.createMany({
+        data: [
+          { ...VERSION, id: "v_1", network: "x", writing: "ready" },
+          { ...VERSION, id: "v_2", network: "linkedin", writing: "failed" },
+        ],
+      });
+    });
+
+    it("starts with the written versions of the post that just left", async () => {
+      await expect(versions().startSending(SENDING)).resolves.toBe(false);
+      await d1.client.contentPost.update({
+        where: { id: "cp_1" },
+        data: { scheduledAt: START, status: "out" },
+      });
+      await expect(versions().startSending(SENDING)).resolves.toBe(false);
+      await d1.client.contentPost.update({
+        where: { id: "cp_1" },
+        data: { discardedAt: LATER, scheduledAt: LATER },
+      });
+      await expect(versions().startSending(SENDING)).resolves.toBe(false);
+      await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { discardedAt: null } });
+
+      await expect(versions().startSending(SENDING)).resolves.toBe(true);
+      await expect(versions().startSending(SENDING)).resolves.toBe(false);
+      await expect(version()).resolves.toMatchObject({
+        isIncluded: true,
+        sendingSince: LATER,
+        state: "sending",
+      });
+      await expect(version("v_2")).resolves.toMatchObject({ isIncluded: false, state: "idle" });
+    });
+
+    it("is sent again only when it failed, and once", async () => {
+      await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { status: "out" } });
+
+      for (const state of ["idle", "sending", "posted", "unsure"] as const) {
+        await d1.client.contentVersion.update({ where: { id: "v_1" }, data: { state } });
+        await expect(versions().sendAgain("v_1", LATER)).resolves.toBe(false);
+      }
+
+      await d1.client.contentVersion.update({
+        where: { id: "v_1" },
+        data: { failure: "refused", failureDetail: "No.", state: "failed" },
+      });
+      await expect(
+        Promise.all([versions().sendAgain("v_1", LATER), versions().sendAgain("v_1", LATER)]),
+      ).resolves.toEqual(expect.arrayContaining([true, false]));
+      await expect(version()).resolves.toMatchObject({
+        failure: null,
+        failureDetail: null,
+        sendingSince: LATER,
+        state: "sending",
+      });
+    });
+
+    it("changes only from the step that was read", async () => {
+      await d1.client.contentVersion.update({
+        where: { id: "v_1" },
+        data: { sendingSince: START, state: "sending" },
+      });
+      const read = await version();
+
+      await expect(versions().changeSending(read, { adaptlyPostId: "ap_1" })).resolves.toBe(true);
+      await expect(versions().changeSending(read, { adaptlyPostId: "ap_2" })).resolves.toBe(false);
+
+      for (const other of [
+        { publishAskedAt: LATER },
+        { sendingSince: LATER },
+        { state: "failed" },
+      ] as const) {
+        const step = { ...read, adaptlyPostId: "ap_1", ...other };
+        await expect(versions().changeSending(step, { state: "unsure" })).resolves.toBe(false);
+      }
+
+      await expect(versions().findWithPost({ adaptlyPostId: "ap_1" })).resolves.toMatchObject({
+        id: "v_1",
+        post: { id: "cp_1", story: { id: "s_1" } },
+      });
+      await expect(versions().findWithPost({ adaptlyPostId: "ap_2" })).resolves.toBeNull();
+      await expect(versions().findWithPost({ id: "v_9" })).resolves.toBeNull();
+    });
+
+    it("may be published only from the step that was read, while its account is connected", async () => {
+      await d1.client.contentAccount.create({
+        data: {
+          id: "ca_1",
+          attemptedAt: START,
+          knownAccountIds: [],
+          linkToken: "token",
+          network: "x",
+          organizationId: "t_1",
+          state: "state",
+        },
+      });
+      const setAccount = async (connectedAt: Date | null) =>
+        d1.client.contentAccount.update({ where: { id: "ca_1" }, data: { connectedAt } });
+      const sending = { adaptlyPostId: "ap_1", sendingSince: START, state: "sending" } as const;
+      await d1.client.contentVersion.update({ where: { id: "v_1" }, data: sending });
+      const read = await version();
+      const claim = async (step = read) => versions().claimPublishing(step, LATER);
+
+      await expect(claim()).resolves.toBe(false);
+      await d1.client.contentVersion.update({
+        where: { id: "v_1" },
+        data: { accountId: "ca_1" },
+      });
+      await expect(claim()).resolves.toBe(false);
+      await setAccount(START);
+      await expect(claim({ ...read, adaptlyPostId: "ap_2" })).resolves.toBe(false);
+      await expect(claim()).resolves.toBe(true);
+      await expect(claim()).resolves.toBe(false);
+      await expect(version()).resolves.toMatchObject({ publishAskedAt: LATER });
+    });
+
+    it("ends as posted only with the post it holds, and once", async () => {
+      const posted = { postUrl: "https://x.com/i/status/1", postedAt: LATER };
+      const mark = async (adaptlyPostId: string) =>
+        versions().markPosted({ adaptlyPostId, id: "v_1" }, posted);
+      await d1.client.contentVersion.update({
+        where: { id: "v_1" },
+        data: { adaptlyPostId: "ap_1", failure: "refused", failureDetail: "No." },
+      });
+
+      await mark("ap_1");
+      await expect(version()).resolves.toMatchObject({ postedAt: null, state: "idle" });
+      await d1.client.contentVersion.update({ where: { id: "v_1" }, data: { state: "failed" } });
+      await mark("ap_2");
+      await expect(version()).resolves.toMatchObject({ postedAt: null, state: "failed" });
+      await mark("ap_1");
+      await expect(version()).resolves.toMatchObject({
+        ...posted,
+        failure: null,
+        failureDetail: null,
+        state: "posted",
+      });
+    });
+
+    it("is listed page by page while nobody knows how it ended", async () => {
+      await d1.client.contentVersion.updateMany({
+        data: { sendingSince: START, state: "sending" },
+      });
+      const list = async (after: string, sendingBefore: Date) =>
+        (await versions().listUnconfirmed({ after, limit: 1, sendingBefore })).map(({ id }) => id);
+
+      await expect(list("", START)).resolves.toEqual([]);
+      await expect(list("", LATER)).resolves.toEqual(["v_1"]);
+      await expect(list("v_1", LATER)).resolves.toEqual(["v_2"]);
+      await expect(list("", MONTHS_LATER)).resolves.toEqual(["v_1"]);
+      await d1.client.contentVersion.updateMany({ data: { state: "unsure" } });
+      await expect(list("", LATER)).resolves.toEqual([]);
+    });
   });
 });

@@ -122,9 +122,13 @@ export {
 } from "./content-settings.repository.js";
 export {
   ContentVersionRepository,
+  type ContentPosted,
+  type ContentSendChange,
   type ContentVersion,
   type ContentVersionPlace,
+  type ContentVersionWithPost,
   type ContentWritingRun,
+  type StartSendingInput,
 } from "./content-version.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export {

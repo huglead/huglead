@@ -4,8 +4,11 @@ import type {
   ContentPostDto,
   ContentPostSummaryDto,
   ContentVersionDto,
+  ContentVersionState,
 } from "@huglead/shared/dtos";
 import { ApiError } from "./api-response";
+import { calendarOf } from "./content-calendar";
+import { ALREADY_OUT, isAlreadyOut, postOutcome } from "./content-sending";
 
 const POLL_MS = 2 * time.ONE_SECOND;
 const SUGGESTED_HOUR = 10;
@@ -15,6 +18,8 @@ const WEB_ADDRESS =
   /https?:\/\/\S|www\.\S|[\p{L}\p{N}-]+\.(?:com|io|co|net|org|ai|app|dev|eu|uk|de|fr|es|it|nl|me|info|biz|shop|store|xyz|example)\b/iu;
 
 type PostVersions = Pick<ContentPostSummaryDto, "versions">;
+
+type PolledPost = Pick<ContentPostSummaryDto, "status" | "versions">;
 
 export type PostProgress = "failed" | "ready" | "writing";
 
@@ -41,12 +46,22 @@ export function postProgress(post: PostVersions): PostProgress {
   return hasReadyVersion(post) ? "ready" : "failed";
 }
 
-export function firstToShow(versions: readonly ContentVersionDto[]): ContentNetwork | null {
-  return (versions.find(({ state }) => state === "ready") ?? versions[0])?.network ?? null;
+const FIRST_TO_SHOW: readonly ContentVersionState[] = ["ready", "not_sent", "unsure"];
+
+export function firstToShow(
+  versions: readonly Pick<ContentVersionDto, "network" | "state">[],
+): ContentNetwork | null {
+  const first = versions.find(({ state }) => FIRST_TO_SHOW.includes(state)) ?? versions[0];
+
+  return first?.network ?? null;
 }
 
-export function postsPollMs(posts: readonly PostVersions[] = []): number | false {
-  return posts.some(isBeingWritten) ? POLL_MS : false;
+function isOnItsWay(post: PolledPost): boolean {
+  return isBeingWritten(post) || postOutcome(post) === "posting";
+}
+
+export function postsPollMs(posts: readonly PolledPost[] = []): number | false {
+  return posts.some(isOnItsWay) ? POLL_MS : false;
 }
 
 export function storyProgress(
@@ -70,12 +85,26 @@ export function postNeighbours(
   postId: string | null,
   posts: readonly ContentPostSummaryDto[] = [],
 ): PostNeighbours {
-  const drafts = draftsOf(posts);
-  const index = drafts.findIndex(({ id }) => id === postId);
+  const row = [draftsOf(posts), calendarOf(posts)].find((ids) =>
+    ids.some(({ id }) => id === postId),
+  );
+  const index = row?.findIndex(({ id }) => id === postId) ?? -1;
 
-  return index === -1
-    ? { next: null, previous: null }
-    : { next: drafts[index + 1]?.id ?? null, previous: drafts[index - 1]?.id ?? null };
+  return { next: row?.[index + 1]?.id ?? null, previous: row?.[index - 1]?.id ?? null };
+}
+
+const NOT_WRITTEN: ReadonlySet<ContentVersionState> = new Set(["failed", "missing"]);
+
+export function showsPhoto({
+  hasStoryLink,
+  story,
+  versions,
+}: Pick<ContentPostSummaryDto, "hasStoryLink" | "story" | "versions">): boolean {
+  return (
+    hasStoryLink &&
+    story.photoUrl !== null &&
+    versions.some(({ network, state }) => network === "linkedin" && !NOT_WRITTEN.has(state))
+  );
 }
 
 export function postStart({ words }: Pick<ContentPostSummaryDto, "words">): string | null {
@@ -147,6 +176,10 @@ export function writingProblem(err: Error): string {
 
   if (code === errors.CONTENT_OFF) {
     return "Free content is off, so no post was written.";
+  }
+
+  if (isAlreadyOut(err)) {
+    return ALREADY_OUT;
   }
 
   return err instanceof ApiError && err.status === httpStatus.NOT_FOUND

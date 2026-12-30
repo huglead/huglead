@@ -5,11 +5,18 @@ import type { ContentPostDto } from "@huglead/shared/dtos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unwrapJson } from "../lib/api-response";
+import { ALREADY_OUT, isAlreadyOut } from "../lib/content-sending";
+import { trackSave } from "../lib/unsaved-changes";
 import { useApiClient } from "../providers/ApiClientProvider";
+import { useReadPostAgain } from "./useReadPostAgain";
 
-export function useSetStoryLink(organizationId: string, postId: string) {
+export function useSetStoryLink(
+  organizationId: string,
+  postId: string,
+): (hasStoryLink: boolean) => void {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
+  const readAgain = useReadPostAgain(organizationId);
   const show = (hasStoryLink: boolean) => {
     queryClient.setQueryData<ContentPostDto>(
       queryKeys.organizationContentPost(organizationId, postId),
@@ -17,7 +24,7 @@ export function useSetStoryLink(organizationId: string, postId: string) {
     );
   };
 
-  return useMutation<void, Error, boolean>({
+  const { mutateAsync } = useMutation<void, Error, boolean>({
     mutationFn: async (hasStoryLink) => {
       await unwrapJson(
         () =>
@@ -36,7 +43,13 @@ export function useSetStoryLink(organizationId: string, postId: string) {
         queryKey: queryKeys.organizationContentPosts(organizationId),
       });
     },
-    onError: (_err, hasStoryLink) => {
+    onError: (err, hasStoryLink) => {
+      if (isAlreadyOut(err)) {
+        toast.error(ALREADY_OUT);
+        void readAgain(postId);
+        return;
+      }
+
       show(!hasStoryLink);
       toast.error(
         hasStoryLink
@@ -45,4 +58,12 @@ export function useSetStoryLink(organizationId: string, postId: string) {
       );
     },
   });
+
+  return (hasStoryLink) => {
+    const saving = Promise.allSettled([mutateAsync(hasStoryLink)]).then(
+      ([{ status }]) => status === "fulfilled",
+    );
+    const stopTracking = trackSave(async () => saving);
+    void saving.then(stopTracking);
+  };
 }

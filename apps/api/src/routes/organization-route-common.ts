@@ -141,6 +141,19 @@ export const organizationContentWritingOffResponse = {
     "(`CONTENT_ACCOUNT_REQUIRED`)",
 } as const;
 
+export const organizationContentPostOutResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "The post is already going out (`CONTENT_ALREADY_OUT`)",
+} as const;
+
+export const organizationContentPostNotSentResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Nothing was sent: the post is already going out (`CONTENT_ALREADY_OUT`), a version is still " +
+    "being written, empty or too long (`CONTENT_NOT_READY`), free content is switched off " +
+    "(`CONTENT_OFF`), or no account is connected to post from (`CONTENT_ACCOUNT_REQUIRED`)",
+} as const;
+
 export const organizationContentWritingLimitResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:

@@ -90,10 +90,14 @@ import {
   organizationContentPostGetRoute,
   organizationContentPostListHandler,
   organizationContentPostListRoute,
+  organizationContentPostPublishHandler,
+  organizationContentPostPublishRoute,
   organizationContentPostRestoreHandler,
   organizationContentPostRestoreRoute,
   organizationContentPostUpdateHandler,
   organizationContentPostUpdateRoute,
+  organizationContentVersionSendHandler,
+  organizationContentVersionSendRoute,
   organizationContentVersionUpdateHandler,
   organizationContentVersionUpdateRoute,
   organizationContentVersionWriteHandler,
@@ -452,8 +456,10 @@ export const app = baseApp
   .openapi(organizationContentPostUpdateRoute, organizationContentPostUpdateHandler)
   .openapi(organizationContentPostDiscardRoute, organizationContentPostDiscardHandler)
   .openapi(organizationContentPostRestoreRoute, organizationContentPostRestoreHandler)
+  .openapi(organizationContentPostPublishRoute, organizationContentPostPublishHandler)
   .openapi(organizationContentVersionUpdateRoute, organizationContentVersionUpdateHandler)
   .openapi(organizationContentVersionWriteRoute, organizationContentVersionWriteHandler)
+  .openapi(organizationContentVersionSendRoute, organizationContentVersionSendHandler)
   .openapi(organizationContentAccountStartRoute, organizationContentAccountStartHandler)
   .openapi(organizationContentAccountConfirmRoute, organizationContentAccountConfirmHandler)
   .openapi(organizationContentAccountDisconnectRoute, organizationContentAccountDisconnectHandler)

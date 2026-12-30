@@ -67,6 +67,12 @@ export const engineConstants = {
     storiesPerQuestion: 20,
     timeoutMs: time.THIRTY_SECONDS,
   },
+  contentPosting: {
+    confirmedWithinMs: time.TWO_MINUTES,
+    publishArrivesWithinMs: time.FIVE_MINUTES,
+    triedForMs: time.ONE_HOUR,
+    unsureAfterMs: time.ONE_DAY,
+  },
   contentWriting: {
     article: { maxLength: 12_000, readMs: 25 * time.ONE_SECOND, timeoutMs: time.THIRTY_SECONDS },
     dailyPlaces: { count: limits.MAX_CONTENT_WRITINGS_PER_DAY, lifetimeMs: time.ONE_DAY },
