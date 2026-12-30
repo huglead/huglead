@@ -1,5 +1,7 @@
 import {
   foundLeadStatuses,
+  LeadMessageStateSchema,
+  LeadRelationSchema,
   LeadStatusSchema,
   SignalSourceSchema,
   type LeadMessage,
@@ -659,6 +661,160 @@ describe("LeadRepository.moveStatus on D1", () => {
 
     expect(moved.toSorted()).toEqual(ids.toSorted());
     await expect(d1.client.lead.count({ where: { status: "new" } })).resolves.toBe(ids.length);
+  });
+});
+
+describe("LeadRepository and approached leads on D1", () => {
+  const RIVAL_PLACE = { topScore: 80, topSignalId: "s_1" };
+  const all: string[] = [];
+
+  beforeEach(async () => {
+    const lead = { ...RIVAL_PLACE, status: "ready", statusChangedAt: LONG_AGO } as const;
+    const sendTo = "https://linkedin.example/in/tobin";
+    all.length = 0;
+    all.push("none");
+    await seedOwnLead("none", lead);
+
+    for (const state of LeadMessageStateSchema.options) {
+      await seedOwnLead(state, lead);
+      await d1.client.leadMessage.create({
+        data: {
+          channel: "direct",
+          direction: "outgoing",
+          kind: "request",
+          leadId: state,
+          occurredAt: LONG_AGO,
+          organizationId: "t_1",
+          pressId: `press_${state}`,
+          sendTo,
+          state,
+          text: "Hi Tobin",
+        },
+      });
+      all.push(state);
+    }
+
+    await d1.client.sendingAccount.create({
+      data: {
+        attemptedAt: LONG_AGO,
+        id: "a_1",
+        kind: "linkedin",
+        organizationId: "t_1",
+        state: "a",
+      },
+    });
+
+    for (const relation of [...LeadRelationSchema.options, null]) {
+      for (const acceptedAt of [null, LONG_AGO]) {
+        const id = `${String(relation)}${acceptedAt === null ? "" : "_accepted"}`;
+        await seedOwnLead(id, lead);
+        await d1.client.leadConnection.create({
+          data: {
+            acceptedAt,
+            address: sendTo,
+            leadId: id,
+            organizationId: "t_1",
+            readAt: LONG_AGO,
+            relation,
+            sendingAccountId: "a_1",
+          },
+        });
+        all.push(id);
+      }
+    }
+
+    await seedOwnLead("without_connection", { ...lead, approachedAt: LONG_AGO });
+    all.push("without_connection");
+  });
+
+  const UNAPPROACHED = ["asked", "failed", "none", "not_found", "null", "stranger", "unreachable"];
+
+  async function hiddenIds(): Promise<string[]> {
+    return idsOf(
+      await d1.client.lead.findMany({ orderBy: { id: "asc" }, where: { status: "hidden" } }),
+    );
+  }
+
+  it("hides only the leads nobody wrote to, asked to connect or is connected with, in one statement", async () => {
+    await seedOwnLead("new", { status: "new" });
+    d1.resetStatements();
+
+    await leads().hideUnlessApproached([...all, "new"], "ready");
+
+    expect(d1.statements).toEqual([expect.stringMatching(/^UPDATE /)]);
+    await expect(hiddenIds()).resolves.toEqual(UNAPPROACHED);
+    const hidden = await d1.client.lead.findUniqueOrThrow({ where: { id: "none" } });
+    expect(hidden.statusChangedAt.getTime()).toBeGreaterThan(LONG_AGO.getTime());
+  });
+
+  it("tells which leads somebody approached", async () => {
+    const unapproached: string[] = [];
+
+    for (const id of all) {
+      if (!(await leads().isApproached(id))) {
+        unapproached.push(id);
+      }
+    }
+
+    expect(unapproached.toSorted()).toEqual(UNAPPROACHED);
+    await expect(leads().isApproached("deleted")).resolves.toBe(false);
+  });
+
+  it("writes a place that hides only over a lead nobody approached, in one statement", async () => {
+    const seen = { ...RIVAL_PLACE, campaignId: "p_1", statuses: ["ready"] as const };
+    d1.resetStatements();
+
+    for (const id of all) {
+      await leads().updateIfPlaceUnchanged({ ...seen, id }, { status: "hidden" });
+    }
+
+    expect(d1.statements).toHaveLength(all.length);
+    await expect(hiddenIds()).resolves.toEqual(UNAPPROACHED);
+    await expect(
+      leads().updateIfPlaceUnchanged({ ...seen, id: "requested" }, { topScore: 90 }),
+    ).resolves.toBe(true);
+  });
+
+  it("hides more leads than one statement can name, and nothing for no lead", async () => {
+    const ids = Array.from({ length: 150 }, (_, index) => `l_${String(index)}`);
+    await d1.client.lead.createMany({
+      data: ids.map((id) => ({
+        ...OWNER,
+        id,
+        messages: {},
+        personKey: id,
+        status: "new" as const,
+        topScore: 80,
+      })),
+    });
+
+    await leads().hideUnlessApproached([], "new");
+    await expect(hiddenIds()).resolves.toEqual([]);
+    await leads().hideUnlessApproached(ids, "new");
+
+    await expect(hiddenIds()).resolves.toEqual(ids.toSorted());
+  });
+});
+
+describe("LeadRepository.linkNamedCompany on D1", () => {
+  it("keeps the company a headline names to that lead, and forgets a deleted one", async () => {
+    await d1.client.company.create({ data: { id: "c_1" } });
+    await seedPerson(d1.client, "tobin");
+    await seedOwnLead("l_1", { personId: "tobin" });
+    await seedOwnLead("l_2", { personId: "tobin", personKey: "other" });
+    const named = async () =>
+      d1.client.lead.findMany({ orderBy: { id: "asc" }, select: { namedCompanyId: true } });
+
+    await leads().linkNamedCompany("l_1", "c_1");
+    await leads().linkNamedCompany("deleted", "c_1");
+
+    await expect(named()).resolves.toEqual([{ namedCompanyId: "c_1" }, { namedCompanyId: null }]);
+    await expect(
+      d1.client.person.findUniqueOrThrow({ where: { id: "tobin" } }),
+    ).resolves.toMatchObject({ companyId: null });
+
+    await d1.client.company.delete({ where: { id: "c_1" } });
+    await expect(named()).resolves.toEqual([{ namedCompanyId: null }, { namedCompanyId: null }]);
   });
 });
 
@@ -1478,6 +1634,7 @@ describe("LeadRepository keys on D1", () => {
     await d1.client.company.createMany({
       data: [
         { id: "c_employer", updatedAt: LATER },
+        { id: "c_named", updatedAt: LATER },
         { id: "c_of_contact", updatedAt: LATER },
         { domain: "nova.example", id: "c_new", updatedAt: LATER },
         { id: "c_page", linkedinUrl: "https://linkedin.com/company/orbit", updatedAt: LATER },
@@ -1506,8 +1663,9 @@ describe("LeadRepository keys on D1", () => {
     await seedOwnLead("l_9_older_rules", { ...KEYED, keysVersion: 1 });
     await seedOwnLead("m_1_before_versions", { keysAt: KEYS_AT, updatedAt: EARLIER });
     await seedOwnLead("m_2_renamed", { ...KEYS, updatedAt: LATER });
+    await seedOwnLead("m_3_named_employer", { ...KEYED, namedCompanyId: "c_named" });
 
-    const stale = await leads().listWithStaleKeys({ keysVersion: 2, limit: 10 });
+    const stale = await leads().listWithStaleKeys({ keysVersion: 2, limit: 20 });
 
     expect(idsOf(stale)).toEqual([
       "l_6_none",
@@ -1520,6 +1678,7 @@ describe("LeadRepository keys on D1", () => {
       "l_9_older_rules",
       "m_1_before_versions",
       "m_2_renamed",
+      "m_3_named_employer",
     ]);
     expect(idsOf(await leads().listWithStaleKeys({ keysVersion: 2, limit: 1 }))).toEqual([
       "l_6_none",

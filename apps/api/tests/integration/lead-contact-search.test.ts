@@ -1225,6 +1225,40 @@ describe("finding someone at a company (integration)", () => {
   );
 
   it.each([
+    { company: null, role: null, stored: "without a name" },
+    { company: "Orbit", role: null, stored: "beside the same name" },
+    { company: "Orbit", role: "Owner", stored: "beside the same name and a role" },
+  ])(
+    "replaces a company nothing proves, stored $stored, by the one somebody is found at",
+    async ({ company, role }) => {
+      const guess = await prisma.company.create({
+        data: { linkedinUrl: "https://linkedin.com/company/guess", name: company },
+      });
+      await prisma.person.create({
+        data: {
+          company,
+          companyId: guess.id,
+          name: "Robin Orbit",
+          profileUrl: LINKEDIN_URL,
+          role,
+        },
+      });
+      answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+      answerNoEmail();
+
+      await search(await seedCompanyLead());
+
+      const { id } = await prisma.company.findFirstOrThrow({ where: { domain: "orbit.example" } });
+      await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject({
+        company: "Orbit",
+        companyId: id,
+        foundCompanyId: id,
+        role: role ?? "Founder & CEO",
+      });
+    },
+  );
+
+  it.each([
     { known: "read long ago", dates: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } },
     { known: "stored long ago", dates: { createdAt: new Date(Date.now() - NINETY_DAYS) } },
   ])("takes the new job of somebody who was $known, and keeps their email", async ({ dates }) => {

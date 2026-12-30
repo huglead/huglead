@@ -19,6 +19,7 @@ const {
   mockFinishRemovals,
   mockFinishRemovedAccounts,
   mockPlanMissingEvents,
+  mockRecheckOldLeads,
   mockRefreshStaleLeadKeys,
   mockReleaseOverdueGrades,
   mockReplaceDeadSearches,
@@ -44,6 +45,7 @@ const {
   mockFinishRemovals: vi.fn(async () => undefined),
   mockFinishRemovedAccounts: vi.fn(async () => undefined),
   mockPlanMissingEvents: vi.fn(async () => undefined),
+  mockRecheckOldLeads: vi.fn(async () => undefined),
   mockRefreshStaleLeadKeys: vi.fn(async () => undefined),
   mockReleaseOverdueGrades: vi.fn(async () => undefined),
   mockReplaceDeadSearches: vi.fn(async () => undefined),
@@ -68,6 +70,9 @@ vi.mock("../../src/engine/digest.js", () => ({ enqueueDigests: mockEnqueueDigest
 vi.mock("../../src/engine/dispatcher.js", () => ({
   checkMonitors: mockCheckMonitors,
   dispatchDueQueries: mockDispatchDueQueries,
+}));
+vi.mock("../../src/engine/recheck-old-leads.js", () => ({
+  recheckOldLeads: mockRecheckOldLeads,
 }));
 vi.mock("../../src/engine/refresh-lead-keys.js", () => ({
   refreshStaleLeadKeys: mockRefreshStaleLeadKeys,
@@ -139,7 +144,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins and asks for missed Unipile events every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, checks old leads for competitors' employees, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins and asks for missed Unipile events every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -149,6 +154,7 @@ describe("runCron", () => {
     expect(mockFinishPaidOnboardings).toHaveBeenCalledExactlyOnceWith();
     expect(mockResumeStoppedSearches).toHaveBeenCalledExactlyOnceWith();
     expect(mockRefreshStaleLeadKeys).toHaveBeenCalledExactlyOnceWith();
+    expect(mockRecheckOldLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendLeadsWithoutFacts).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendLeadsWithUncheckedLinks).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendOwedCampaignStarts).toHaveBeenCalledExactlyOnceWith();

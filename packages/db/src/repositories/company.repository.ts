@@ -98,6 +98,14 @@ export class CompanyRepository {
     });
   }
 
+  public async setNameIfNone(
+    id: string,
+    name: string,
+    tx: CompanyRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.company.updateMany({ where: { id, name: null }, data: { name } });
+  }
+
   public async setLogoIfNone(
     id: string,
     logoUrl: string,

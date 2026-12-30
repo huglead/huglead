@@ -231,6 +231,130 @@ async function seedPreview(id: string): Promise<void> {
   await seedProduct(d1.client, id, id, { previewEndsAt: LATER });
 }
 
+describe("ProviderUsageRepository.reserveQueryCost on D1", () => {
+  const OPERATION = "competitor_employees.read";
+
+  async function reserve(
+    id: string,
+    maxCostMicros: number,
+    { capMicros = 10, queryId = "q_1" }: { capMicros?: number; queryId?: string } = {},
+  ): Promise<boolean> {
+    return usage().reserveQueryCost({
+      capMicros,
+      id,
+      maxCostMicros,
+      now: NOW,
+      operation: OPERATION,
+      provider: "treg",
+      queryId,
+      since: EARLIER,
+    });
+  }
+
+  it("counts what one search spent on one operation since a moment, whoever follows it", async () => {
+    await seedQuery(d1.client, "q_1");
+    await seedQuery(d1.client, "q_2");
+    const spend = async (costMicros: number, data: object = {}) =>
+      usage().create({
+        costMicros,
+        createdAt: EARLIER,
+        operation: OPERATION,
+        provider: "treg",
+        queryId: "q_1",
+        units: 1,
+        ...data,
+      });
+    await spend(3);
+    await spend(100, { queryId: "q_2" });
+    await spend(100, { operation: "harvestapi.linkedin.company.posts" });
+    await spend(100, { createdAt: new Date(EARLIER.getTime() - 1) });
+
+    await expect(reserve("r_1", 8)).resolves.toBe(false);
+    await expect(reserve("r_1", 7)).resolves.toBe(true);
+    await expect(reserve("r_2", 1)).resolves.toBe(false);
+    await expect(reserve("r_1", 7)).resolves.toBe(true);
+    await expect(reserve("r_3", 1, { queryId: "no-such-query" })).resolves.toBe(false);
+    await expect(usage().findById("r_1")).resolves.toEqual({
+      costMicros: 7,
+      createdAt: NOW,
+      id: "r_1",
+      leadId: null,
+      operation: OPERATION,
+      productId: null,
+      provider: "treg",
+      queryId: "q_1",
+      units: 0,
+    });
+
+    await usage().settleCost("r_1", { costMicros: 6, units: 1 });
+    await expect(reserve("r_2", 1)).resolves.toBe(true);
+  });
+
+  it("knows whether another run may have paid for the same kind of call", async () => {
+    await seedQuery(d1.client, "q_paid");
+    const isPaid = async (since: Date = EARLIER, queryId = "q_paid") =>
+      usage().hasOtherCost({
+        idPrefix: "find:q_paid:",
+        notIdPrefix: "find:q_paid:run-2:",
+        queryId,
+        since,
+      });
+
+    await reserve("find:q_paid:run-2:1", 5, { queryId: "q_paid" });
+    await reserve("read:q_paid:run-1:1", 5, { queryId: "q_paid" });
+    await expect(isPaid()).resolves.toBe(false);
+
+    await reserve("find:q_paid:run-1:1", 5, { capMicros: 20, queryId: "q_paid" });
+    await expect(isPaid()).resolves.toBe(true);
+    await expect(isPaid(NOW)).resolves.toBe(false);
+    await expect(isPaid(EARLIER, "q_1")).resolves.toBe(false);
+
+    await usage().settleCost("find:q_paid:run-1:1", { costMicros: 0, units: 1 });
+    await expect(isPaid()).resolves.toBe(false);
+  });
+
+  it(
+    "never passes the ceiling of a search, however many jobs race, settle and repeat",
+    async () => {
+      let run = 0;
+      const call = fc.record({
+        cost: fc.integer({ min: 1, max: 60 }),
+        item: fc.integer({ min: 0, max: 8 }),
+        settled: fc.option(fc.integer({ min: 0, max: 60 }), { nil: null }),
+      });
+
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(call, { minLength: 1, maxLength: 14 }),
+          fc.integer({ min: 0, max: 150 }),
+          async (calls, capMicros) => {
+            run += 1;
+            const queryId = `q_race_${String(run)}`;
+            await seedQuery(d1.client, queryId);
+
+            await Promise.all(
+              calls.map(async ({ cost, item, settled }) => {
+                const id = `${queryId}:${String(item)}:${String(cost)}`;
+                const isReserved = await reserve(id, cost, { capMicros, queryId });
+
+                if (isReserved && settled !== null) {
+                  await usage().settleCost(id, { costMicros: Math.min(settled, cost), units: 1 });
+                }
+              }),
+            );
+
+            const rows = await d1.client.providerUsage.findMany({ where: { queryId } });
+            const spent = rows.reduce((total, { costMicros }) => total + costMicros, 0);
+            expect(spent).toBeLessThanOrEqual(capMicros);
+          },
+        ),
+        { numRuns: 15 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
+});
+
 describe("ProviderUsageRepository.reserveCost on D1", () => {
   it("stores the highest cost first and replaces it with the real one", async () => {
     await seedPreview("t_1");

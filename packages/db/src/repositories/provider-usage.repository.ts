@@ -110,6 +110,20 @@ export interface OrganizationCostReservation {
   since: Date;
 }
 
+export interface QueryCostReservation extends Pick<
+  OrganizationCostReservation,
+  "capMicros" | "id" | "maxCostMicros" | "now" | "operation" | "provider" | "since"
+> {
+  queryId: string;
+}
+
+interface OtherCostInput {
+  idPrefix: string;
+  notIdPrefix: string;
+  queryId: string;
+  since: Date;
+}
+
 interface OrganizationCostInput {
   operation: string;
   organizationId: string;
@@ -285,6 +299,56 @@ export class ProviderUsageRepository {
     `);
 
     return reserved > 0;
+  }
+
+  public async reserveQueryCost(
+    {
+      capMicros,
+      id,
+      maxCostMicros,
+      now,
+      operation,
+      provider,
+      queryId,
+      since,
+    }: QueryCostReservation,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const reserved = await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "provider_usage" (
+        "id", "provider", "operation", "units", "costMicros", "queryId", "createdAt"
+      )
+      SELECT ${id}, ${provider}, ${operation}, 0, ${maxCostMicros}, q."id", ${now}
+      FROM "signal_query" q
+      WHERE q."id" = ${queryId}
+        AND ${maxCostMicros} + (
+          SELECT coalesce(sum(u."costMicros"), 0)
+          FROM "provider_usage" u
+          WHERE u."queryId" = q."id"
+            AND u."operation" = ${operation}
+            AND u."createdAt" >= ${since}
+            AND u."id" <> ${id}
+        ) <= ${capMicros}
+      ON CONFLICT ("id") DO UPDATE SET
+        "costMicros" = excluded."costMicros",
+        "createdAt" = excluded."createdAt"
+    `);
+
+    return reserved > 0;
+  }
+
+  public async hasOtherCost(
+    { idPrefix, notIdPrefix, queryId, since }: OtherCostInput,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "id" FROM "provider_usage"
+      WHERE "queryId" = ${queryId} AND "createdAt" > ${since} AND "costMicros" > 0
+        AND instr("id", ${idPrefix}) = 1 AND instr("id", ${notIdPrefix}) <> 1
+      LIMIT 1
+    `);
+
+    return parseRawRows("hasOtherCost", IdRowSchema, rows).length > 0;
   }
 
   public async costOfOrganization(

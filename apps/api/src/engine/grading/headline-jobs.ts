@@ -1,5 +1,5 @@
 import { textTerms } from "../fingerprint.js";
-import { companyTerms } from "../targeting/company-name.js";
+import { companyTerms, isOneName } from "../targeting/company-name.js";
 
 interface StatedJob {
   employer: string;
@@ -66,10 +66,6 @@ const DOUBTFUL_TERMS = termSet(
 );
 const YEAR = /\b(?:19|20)\d\d\b/;
 export const NO_EMPLOYER_NAMES = new Set(["all costs", "heart", "home", "large", "night", "scale"]);
-const COMPANY_END = /[()[\]/:;–—]|\s[-+]\s/;
-const STAFF_PHRASES = ["at", "building", "ceo of", "cto of", "founder of", "owner of"].map(
-  textTerms,
-);
 const NAME_WORD = String.raw`(?=[\p{N}&'’+-]*\p{L})[\p{Lu}\p{Lo}\p{N}][\p{L}\p{M}\p{N}&'’+-]*(?:\.[\p{L}\p{N}]+)*`;
 const EMPLOYER =
   String.raw`(?<employer>${NAME_WORD}(?:\s+(?:(?:&|and|of|the)\s+)?${NAME_WORD}){0,4})` +
@@ -79,6 +75,9 @@ const JOB_AT_EMPLOYER = new RegExp(
   "u",
 );
 const HEAD_OF_COMPANY = new RegExp(String.raw`^(?<job>[^@]*?)\s+[Oo][Ff]\s+${EMPLOYER}`, "u");
+const ONLY_JOB_AT = /^(?<title>[^@]+?)(?:\s+at\s+|\s*@\s*)(?<employer>.+)$/iu;
+const ONLY_HEAD_OF = /^(?<title>[^@]+?)\s+of\s+(?<employer>.+)$/iu;
+const MORE_THAN_A_TITLE = /[^\p{L}\p{N} &/+-]|\s-|-\s/u;
 
 export function isWorkTerm(term: string): boolean {
   return TITLE_TERMS.has(term) || FUNCTION_TERMS.has(term);
@@ -92,30 +91,14 @@ function piecesOf(headline: string | null): string[] {
   return (headline ?? "").split(HEADLINE_SEPARATORS);
 }
 
-export function jobsIn(headline: string | null, termsOf: (piece: string) => string[]): string[][] {
+export function jobsIn(headline: string | null): string[][] {
   return piecesOf(headline)
-    .map((piece) => termsOf(piece.replaceAll("@", " at ")))
+    .map((piece) => textTerms(piece.replaceAll("@", " at ")))
     .filter((terms) => hasNoneOf(terms, NOT_STAFF_TERMS))
     .flatMap((terms) => {
       const job = terms.findIndex(isWorkTerm);
       return job === -1 ? [] : [terms.slice(job)];
     });
-}
-
-export function isStaffOf(headline: string | null, company: readonly string[]): boolean {
-  const name = company.join(" ");
-  const endings = STAFF_PHRASES.map((phrase) => ` ${[...phrase, name].join(" ")}`);
-
-  return piecesOf(headline)
-    .flatMap((piece) => piece.split(COMPANY_END))
-    .map((piece) => textTerms(piece.replaceAll("@", " at ")))
-    .filter((terms) => hasNoneOf(terms, NOT_STAFF_TERMS))
-    .map((terms) => terms.join(" "))
-    .some(
-      (text) =>
-        text === name ||
-        (!NO_EMPLOYER_NAMES.has(name) && endings.some((ending) => ` ${text}`.endsWith(ending))),
-    );
 }
 
 function isStatedJob(job: readonly string[]): boolean {
@@ -177,6 +160,31 @@ export function statedEmployer(headline: string | null): string | null {
 
 export function isTitleTerm(term: string): boolean {
   return TITLE_TERMS.has(term) || JOB_TITLE_TERMS.has(term) || FUNCTION_NAMES.has(term);
+}
+
+function onlyJobIn(
+  headline: string,
+  pattern: RegExp,
+  isJob: (title: readonly string[]) => boolean,
+): string[] {
+  const { employer = "", title = "" } = pattern.exec(headline)?.groups ?? {};
+  const isOnlyJob =
+    !MORE_THAN_A_TITLE.test(title) &&
+    isJob(textTerms(title)) &&
+    isOneName(employer) &&
+    !NO_EMPLOYER_NAMES.has(companyTerms(employer).join(" "));
+
+  return isOnlyJob ? [employer] : [];
+}
+
+export function onlyEmployerIn(headline: string | null): string | null {
+  const text = (headline ?? "").trim();
+  const [employer = null] = [
+    ...onlyJobIn(text, ONLY_JOB_AT, (title) => isStatedJob(title) && title.every(isTitleTerm)),
+    ...onlyJobIn(text, ONLY_HEAD_OF, isCompanyHead),
+  ];
+
+  return employer;
 }
 
 export function statedJobTitle(headline: string | null): string | null {

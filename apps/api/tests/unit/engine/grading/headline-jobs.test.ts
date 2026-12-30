@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isStaffOf,
-  statedEmployer,
-  statedJobTitle,
-} from "../../../../src/engine/grading/headline-jobs.js";
+import { statedEmployer, statedJobTitle } from "../../../../src/engine/grading/headline-jobs.js";
 
 const stated = (headline: string) => [statedJobTitle(headline), statedEmployer(headline)];
 
@@ -125,31 +121,5 @@ describe("a title of a company", () => {
     "Founder of Orbit and CEO of Nova",
   ])("invents no company for %s", (headline) => {
     expect(stated(headline)).toEqual([null, null]);
-  });
-});
-
-describe("isStaffOf", () => {
-  it.each([
-    "Engineer at Nova",
-    "Coffee lover | Building @Nova",
-    "Nova",
-    "Founder of Nova - design for studios",
-    "CEO at Nova (hiring!)",
-  ])("knows a colleague by %s", (headline) => {
-    expect(isStaffOf(headline, ["nova"])).toBe(true);
-  });
-
-  it.each([
-    null,
-    "Founder of Nova Health",
-    "Ex engineer at Nova",
-    "Looking for a role at Nova",
-    "Watching every nova",
-  ])("does not take %s for one", (headline) => {
-    expect(isStaffOf(headline, ["nova"])).toBe(false);
-  });
-
-  it("does not take a common word for the company", () => {
-    expect(isStaffOf("Helping teams sell at scale", ["scale"])).toBe(false);
   });
 });

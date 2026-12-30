@@ -14,6 +14,7 @@ export type PersonData = Pick<Person, "company" | "enrichedAt" | "location" | "n
       | "contactClues"
       | "contactMatched"
       | "email"
+      | "foundCompanyId"
       | "headline"
       | "linkedinUrl"
       | "xUrl"
@@ -155,14 +156,6 @@ export class PersonRepository {
     return count > 0;
   }
 
-  public async linkCompanyIfNone(
-    profileUrl: string,
-    companyId: string,
-    tx: PersonRepositoryParams = this.prisma,
-  ): Promise<void> {
-    await tx.person.updateMany({ where: { profileUrl, companyId: null }, data: { companyId } });
-  }
-
   public async replaceAvatar(
     id: string,
     { avatarUrl, replaced }: ReplaceAvatarInput,
@@ -182,6 +175,9 @@ export class PersonRepository {
   ): Promise<string[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT "name", "profileUrl" FROM "person" WHERE "name" LIKE ${sameNamePattern(name)}
+      UNION
+      SELECT "name", "profileUrl" FROM "competitor_employee"
+      WHERE "name" LIKE ${sameNamePattern(name)}
     `);
 
     return parseRawRows("listProfileUrlsByName", NamedProfileRowSchema, rows)
@@ -215,6 +211,14 @@ export class PersonRepository {
       SELECT "authorProfileUrl" FROM "signal" WHERE "authorProfileUrl" > ${after}
       UNION
       SELECT "authorMemberUrl" FROM "signal" WHERE "authorMemberUrl" > ${after}
+      UNION
+      SELECT "profileUrl" FROM (
+        SELECT "profileUrl" FROM "competitor_employee" WHERE "profileUrl" > ${after}
+        UNION
+        SELECT "memberUrl" FROM "competitor_employee" WHERE "memberUrl" > ${after}
+        UNION
+        SELECT "searchUrl" FROM "competitor_employee" WHERE "searchUrl" > ${after}
+      )
       ORDER BY 1
       LIMIT ${limit}
     `);

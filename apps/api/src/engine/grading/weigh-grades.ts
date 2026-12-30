@@ -6,6 +6,7 @@ import {
   type Signal,
   type SignalGradeWithSignal,
 } from "@huglead/db";
+import { withoutGuessedPerson } from "../enrichment/company.js";
 import { factsOf, factsOfAuthors } from "./known-facts.js";
 import { type JudgedSignal, leadScore } from "./lead-score.js";
 import { fitLossFor, type RejectionLessons } from "./rejection-lessons.js";
@@ -73,7 +74,7 @@ export async function weighGrades(
   grades: readonly LeadGrade[],
   learned: RejectionLessons,
 ): Promise<ScoredLeadGrade[]> {
-  const facts = await factsOf([lead]);
+  const facts = await factsOf([withoutGuessedPerson(lead)]);
   const fitLoss = Math.max(0, ...Array.from(facts.values(), (known) => fitLossFor(known, learned)));
   const weighed = await Promise.all(
     grades.map(async (grade) => ({ ...grade, score: await weighAgain(grade, fitLoss) })),

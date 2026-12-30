@@ -104,7 +104,7 @@ describe("tregClient", () => {
     answer({}, {}, httpStatus.BAD_GATEWAY);
     await expect(client.request(search)).rejects.toMatchObject({ status: httpStatus.BAD_GATEWAY });
 
-    expect(usage).toEqual([usageOf(5000), usageOf(0)]);
+    expect(usage).toEqual([usageOf(5000), { ...usageOf(0), isCostUnknown: true }]);
   });
 
   it.each<AnswerCase & { charged: number; isCostUnknown: boolean; says: string; status: number }>([
@@ -154,7 +154,9 @@ describe("tregClient", () => {
       answer(body, headers, status);
 
       await expect(client.request(search)).rejects.toMatchObject({ isCostUnknown, status });
-      expect(usage).toEqual([usageOf(charged)]);
+      expect(usage).toEqual([
+        { ...usageOf(charged), ...(isCostUnknown && charged === 0 && { isCostUnknown }) },
+      ]);
     },
   );
 
@@ -231,7 +233,7 @@ describe("tregClient", () => {
     answer(found, { "X-Treg-Cost-Micro": "4000" });
     await client.request(search);
     expect(client.isReplay()).toBe(false);
-    expect(usage).toEqual([usageOf(0), usageOf(4000)]);
+    expect(usage).toEqual([{ ...usageOf(0), replayedCostMicros: 4000 }, usageOf(4000)]);
   });
 
   it.each([

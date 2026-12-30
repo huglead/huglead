@@ -1,4 +1,10 @@
-import { type PendingGrade, repositories, type SignalQuery, type SignalSource } from "@huglead/db";
+import {
+  type PendingGrade,
+  type PeopleLimit,
+  repositories,
+  type SignalQuery,
+  type SignalSource,
+} from "@huglead/db";
 import { chunksOf } from "./chunks.js";
 import { engineConstants } from "./constants.js";
 import { enqueueAll, MAX_MESSAGES_PER_BATCH } from "./enqueue.js";
@@ -29,6 +35,15 @@ const UNQUEUED_PAGE_SIZE = MAX_MESSAGES_PER_BATCH * SIGNALS_PER_CALL;
 
 export function oldestPostedAt(now: Date): Date {
   return new Date(now.getTime() - engineConstants.signalMaxAgeMs);
+}
+
+function peopleLimitAt(now: Date): PeopleLimit {
+  const { budgetWindowMs, competitorEmployees } = engineConstants;
+
+  return {
+    max: competitorEmployees.people.maxPerMonth,
+    since: new Date(now.getTime() - budgetWindowMs),
+  };
 }
 
 function webUrlOrNull(value: string | null): string | null {
@@ -131,6 +146,7 @@ export async function storeSignals(
   query: SignalQuery,
   signals: readonly NewSignal[],
   now: Date,
+  limits: readonly PeopleLimit[] = [],
 ): Promise<number> {
   const postedAfter = oldestPostedAt(now);
   const storable = signals
@@ -144,9 +160,10 @@ export async function storeSignals(
   );
 
   await repositories.signal.deleteByAuthorProfileUrls([...(await removedAuthorsOf(authors))]);
-  await repositories.signal.linkToQuery(query.id, ids, now);
+  await repositories.signal.linkToQuery(query.id, ids, now, limits);
   await repositories.signalGrade.createPending({
     now,
+    peopleLimit: peopleLimitAt(now),
     postedAfter,
     previewEndsAfter: searchingPreviewEndsAfter(new Date()),
     queryId: query.id,
@@ -165,6 +182,7 @@ export async function gradeStoredSignals({
   await repositories.signalGrade.createPending({
     campaignId,
     now,
+    peopleLimit: peopleLimitAt(now),
     postedAfter: oldestPostedAt(now),
     previewEndsAfter: searchingPreviewEndsAfter(new Date()),
     queryId,

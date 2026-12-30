@@ -1072,7 +1072,7 @@ describe("a paused campaign (integration)", () => {
     await save({ competitors: [twin] });
     await settle();
     await expectSearchesToMatch(campaignId);
-    expect(new Set(paid.kinds())).toEqual(new Set(["competitor:linkedin"]));
+    expect(new Set(paid.kinds())).toEqual(new Set(["competitor:linkedin", "employees:search"]));
 
     await resume(productId);
     await settle();

@@ -10,6 +10,8 @@ import { SEARCH_URL } from "./web-answers.js";
 export type PaidCallKind =
   | "competitor:linkedin"
   | "competitor:x"
+  | "employees:posts"
+  | "employees:search"
   | "jobs"
   | "model:event_plan"
   | "model:product_profile"
@@ -99,6 +101,13 @@ export class PaidCalls {
       "company",
     );
     this.answerList("competitor:x", "getxapi.x.user.followers", "followers", "userName");
+    this.answerList(
+      "employees:search",
+      "harvestapi.linkedin.leads.search",
+      "elements",
+      "currentCompanies",
+    );
+    this.answerList("employees:posts", "harvestapi.linkedin.user.posts", "elements", "profile");
   }
 
   public count(kind: PaidCallKind): number {

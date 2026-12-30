@@ -209,6 +209,21 @@ describe("CampaignRepository on D1", () => {
     await expect(campaigns().findById("c_none")).resolves.toBeNull();
   });
 
+  it("pages through the campaigns of every product by their id", async () => {
+    await seedSecondCampaign("c_2");
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_2", "t_2");
+
+    await expect(campaigns().listIdsAfter("", 2)).resolves.toEqual([
+      { id: "c_2", productId: "p_1" },
+      { id: "p_1", productId: "p_1" },
+    ]);
+    await expect(campaigns().listIdsAfter("p_1", 2)).resolves.toEqual([
+      { id: "p_2", productId: "p_2" },
+    ]);
+    await expect(campaigns().listIdsAfter("p_2", 2)).resolves.toEqual([]);
+  });
+
   it("finds a campaign only together with its own organization", async () => {
     await seedSecondCampaign("c_2");
     await seedOrganization(d1.client, "t_2");
@@ -257,6 +272,34 @@ describe("CampaignRepository on D1", () => {
       ["p_chose_none", "p_chose_none"],
       ["p_chosen", "p_chosen"],
     ]);
+  });
+});
+
+describe("campaigns that follow a search on D1", () => {
+  it("are the active ones of paying products that did not drop it, up to a limit", async () => {
+    await seedQuery(d1.client, "q_1");
+    await seedQuery(d1.client, "q_2");
+    const followers = [
+      ["f_1", { queryId: "q_1" }, "active"],
+      ["f_2", { queryId: "q_1" }, "active"],
+      ["f_dropped", { droppedAt: new Date(0), queryId: "q_1" }, "active"],
+      ["f_other", { queryId: "q_2" }, "active"],
+      ["f_unpaid", { queryId: "q_1" }, "canceled"],
+    ] as const;
+
+    for (const [id, query, status] of followers) {
+      await seedOrganization(d1.client, id);
+      await seedSubscription(d1.client, id, { status });
+      await seedProduct(d1.client, id, id, { status: "ready" });
+      await d1.client.productQuery.create({
+        data: { campaignId: id, organizationId: id, productId: id, ...query },
+      });
+    }
+
+    const list = async (limit: number) =>
+      (await campaigns().listPayingFollowers("q_1", limit)).map(({ campaignId }) => campaignId);
+    await expect(list(3)).resolves.toEqual(["f_1", "f_2"]);
+    await expect(list(1)).resolves.toEqual(["f_1"]);
   });
 });
 

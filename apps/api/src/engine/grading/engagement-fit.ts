@@ -16,6 +16,8 @@ export const PersonVerdictSchema = z.object({
 
 export type PersonVerdict = z.infer<typeof PersonVerdictSchema>;
 
+export const STAFF_MESSAGE = `Someone works for a company only when it is clearly their job now. A former job there does not count, in whatever language it is told, nor does one that the rest of the headline leaves in doubt, such as by a newer job, an end date or a search for work.`;
+
 export const PERSON_VERDICT_MESSAGE = `The customer is whom icp describes. Where product.targets is present, it decides instead of icp: titles for role and seniority, industries and company_types for companyKind, company_sizes for companySize, locations for place. One match in a list is enough. A list that is not there means no choice; then go by icp.
 
 Pick the first five by these definitions:
@@ -52,7 +54,7 @@ place, where they are:
 Unknown is a full answer: it counts neither for nor against anybody. Never guess a fact from a name, a language or the post, and never add what you know about a company from elsewhere: its facts are looked up later. A company's name tells its kind only when the name itself says it, as in "college".
 
 ruledOut, the first that applies:
-- competitor: works for the product's own company or one of its competitors, or sells a product that competes with it, even when icp describes them. Doing the work this product is for, as an agency or a freelancer does for clients, is no competition.
+- competitor: works now for the product's own company or one of its competitors, or sells a product that competes with it, even when icp describes them. Doing the work this product is for, as an agency or a freelancer does for clients, is no competition. ${STAFF_MESSAGE}
 - seller: their own words offer a product or a service to the account they wrote to.
 - excluded: exclusions names them, their work or their company.
 - turned_down: a note in rejected clearly applies to them as well.

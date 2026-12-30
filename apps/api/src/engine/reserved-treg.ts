@@ -1,18 +1,25 @@
 import { repositories, type SignalQuery } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
 import { reportError } from "../lib/error-reporting.js";
 import { reserveMonthly } from "./monthly-cap.js";
 import { type TregClient, tregClient } from "./vendors/treg.js";
 
-interface ReservedTregInput {
+const REPEATED_WITHIN_MS = time.ONE_DAY;
+
+interface SettledTregInput {
   attempt: Pick<SignalQuery, "id" | "nextRunAt">;
   calls: number;
-  leadId?: string;
   maxCostMicros: number;
+  reservation: string;
+  reserve: () => Promise<boolean>;
+}
+
+interface ReservedTregInput extends Omit<SettledTregInput, "reserve"> {
+  leadId?: string;
   monthlyMaxMicros: number;
   operation: string;
   productId: string;
   queryId?: string;
-  reservation: string;
 }
 
 async function settle(
@@ -26,28 +33,48 @@ async function settle(
   }
 }
 
+export async function settledTreg({
+  attempt,
+  calls,
+  maxCostMicros,
+  reservation,
+  reserve,
+}: SettledTregInput): Promise<TregClient | null> {
+  const earlier = await repositories.providerUsage.findById(reservation);
+  const mayOweEarlierCall = earlier !== null && earlier.costMicros > 0;
+  const isRepeated =
+    mayOweEarlierCall && Date.now() - earlier.createdAt.getTime() < REPEATED_WITHIN_MS;
+
+  if (!isRepeated && !(await reserve())) {
+    return null;
+  }
+
+  const mostMicros = isRepeated ? earlier.costMicros : Number.POSITIVE_INFINITY;
+  const cost = { costMicros: maxCostMicros, units: 0 };
+  const treg: TregClient = tregClient(attempt, async ({ units, ...answer }) => {
+    const { costMicros, isCostUnknown = false, replayedCostMicros } = answer;
+    const isCostKnown =
+      !isCostUnknown && !treg.isReplay() && (costMicros > 0 || !mayOweEarlierCall);
+    const knownMicros = isCostKnown ? costMicros : replayedCostMicros;
+    cost.costMicros -= knownMicros === undefined ? 0 : maxCostMicros / calls - knownMicros;
+    cost.units += units;
+    await settle(reservation, { ...cost, costMicros: Math.min(cost.costMicros, mostMicros) });
+  });
+
+  return treg;
+}
+
 export async function reservedTreg({
   attempt,
   calls,
   reservation,
   ...call
 }: ReservedTregInput): Promise<TregClient | null> {
-  const { maxCostMicros } = call;
-  const earlier = await repositories.providerUsage.findById(reservation);
-  const mayOweEarlierCall = earlier !== null && earlier.costMicros > 0;
-  const isReserved = await reserveMonthly({ ...call, id: reservation, provider: "treg" });
-
-  if (!isReserved) {
-    return null;
-  }
-
-  const cost = { costMicros: maxCostMicros, units: 0 };
-  const treg: TregClient = tregClient(attempt, async ({ costMicros, units }) => {
-    const isCostKnown = !treg.isReplay() && (costMicros > 0 || !mayOweEarlierCall);
-    cost.costMicros -= isCostKnown ? maxCostMicros / calls - costMicros : 0;
-    cost.units += units;
-    await settle(reservation, cost);
+  return settledTreg({
+    attempt,
+    calls,
+    maxCostMicros: call.maxCostMicros,
+    reservation,
+    reserve: async () => reserveMonthly({ ...call, id: reservation, provider: "treg" }),
   });
-
-  return treg;
 }

@@ -839,6 +839,34 @@ describe("opening a lead (integration)", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("still shows a stored company nothing proves, but none without a name", async () => {
+    const [named, nameless] = await Promise.all(
+      ["Orbit Labs", null].map(async (name) =>
+        prisma.company.create({
+          data: { domain: `${randomUUID()}.example`, enrichedAt: new Date(), name },
+        }),
+      ),
+    );
+    const shownWith = async (companyId: string | undefined, headline: string) => {
+      const { id } = await seedLead(product, {
+        lead: { status: "ready" },
+        person: { companyId, foundCompanyId: null },
+        signal: { authorHeadline: headline },
+      });
+      return readLead(id);
+    };
+
+    await expect(shownWith(named?.id, "Dad. Coffee.")).resolves.toMatchObject({
+      companyDetails: { name: "Orbit Labs", website: `https://${String(named?.domain)}/` },
+    });
+    await expect(shownWith(nameless?.id, "VP Sales at Tern")).resolves.toMatchObject({
+      companyDetails: { name: "Tern", website: null },
+    });
+    await prisma.company.deleteMany({
+      where: { id: { in: [named, nameless].flatMap((company) => company?.id ?? []) } },
+    });
+  });
+
   it("has its company looked up next to the draft, and reading starts neither", async () => {
     const { id: companyId } = await prisma.company.create({
       data: { domain: `${randomUUID()}.example` },

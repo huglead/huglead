@@ -180,6 +180,7 @@ describe("a live subscriber on D1", () => {
         await queries.syncStatuses({ now: NOW, previewEndsAfter: NOW });
         await grades.createPending({
           now: NOW,
+          peopleLimit: { max: 0, since: NOW },
           postedAfter: NOW,
           previewEndsAfter: NOW,
           queryId: "shared",

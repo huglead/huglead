@@ -11,6 +11,13 @@ export type SignalCreate = Omit<
   "createdAt" | "grades" | "id" | "queries" | "source" | "topLeads"
 >;
 
+export interface PeopleLimit {
+  max: number;
+  since: Date;
+}
+
+export const EMPLOYEE_SIGNAL_ENDING = ":employee";
+
 interface InsertedSignals {
   ids: string[];
   inserted: number;
@@ -34,6 +41,8 @@ const HandleAuthorRowSchema = AuthorRowSchema.extend({ id: z.string(), authorHan
 
 export type HandleAuthor = z.infer<typeof HandleAuthorRowSchema>;
 
+const CountRowSchema = z.object({ count: z.number() });
+
 const authorColumns = Prisma.sql`"authorHandle", "authorName", "authorProfileUrl", "source"`;
 
 export interface SignalDelegate {
@@ -48,6 +57,20 @@ export interface SignalRepositoryParams {
   signal: SignalDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
+}
+
+interface CountedPeriod {
+  before: Date;
+  since: Date;
+}
+
+function employeeSignalsSinceSql(queryId: string, since: Date): Prisma.Sql {
+  return Prisma.sql`
+    SELECT count(*) AS "count" FROM "query_signal" qs
+    JOIN "signal" e ON e."id" = qs."signalId"
+      AND e."externalId" LIKE ${`%${EMPLOYEE_SIGNAL_ENDING}`}
+    WHERE qs."queryId" = ${queryId} AND qs."createdAt" >= ${since}
+  `;
 }
 
 function toD1Date(date: Date): string {
@@ -98,16 +121,39 @@ export class SignalRepository {
     queryId: string,
     signalIds: readonly string[],
     now: Date,
+    limits: readonly PeopleLimit[] = [],
     tx: SignalRepositoryParams = this.prisma,
   ): Promise<void> {
+    const rooms = limits.map(
+      ({ max, since }) => Prisma.sql`max(0, ${max} - (${employeeSignalsSinceSql(queryId, since)}))`,
+    );
+
     await countChunked(signalIds, async (chunk) =>
       tx.$executeRaw(Prisma.sql`
         INSERT INTO "query_signal" ("id", "queryId", "signalId", "createdAt")
         SELECT lower(hex(randomblob(16))), ${queryId}, s."id", ${now}
         FROM "signal" s
-        WHERE s."id" IN (${Prisma.join(chunk)})
+        WHERE s."id" IN (${Prisma.join(chunk)}) AND NOT EXISTS (
+          SELECT 1 FROM "query_signal" l WHERE l."queryId" = ${queryId} AND l."signalId" = s."id"
+        )
+        LIMIT min(${Prisma.join([chunk.length, chunk.length, ...rooms])})
         ON CONFLICT DO NOTHING
       `),
+    );
+  }
+
+  public async countEmployeeSignals(
+    queryId: string,
+    { before, since }: CountedPeriod,
+    tx: SignalRepositoryParams = this.prisma,
+  ): Promise<number> {
+    const rows = await tx.$queryRaw(
+      Prisma.sql`${employeeSignalsSinceSql(queryId, since)} AND qs."createdAt" < ${before}`,
+    );
+
+    return parseRawRows("countEmployeeSignals", CountRowSchema, rows).reduce(
+      (total, { count }) => total + count,
+      0,
     );
   }
 

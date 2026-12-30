@@ -1,8 +1,8 @@
 import { type Product, repositories, type Signal, SignalKind } from "@huglead/db";
 import { textTerms } from "../fingerprint.js";
-import { canonicalProfileUrl, decodedUrl, isLinkedInPerson } from "../person.js";
+import { canonicalProfileUrl, decodedUrl, isLinkedInPerson, xProfileUrl } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
-import { isStaffOf } from "./headline-jobs.js";
+import { onlyEmployerIn } from "./headline-jobs.js";
 import { ENGAGING_KINDS } from "./lead-score.js";
 
 export interface OwnPeople {
@@ -21,10 +21,6 @@ const SLUG_ID = /-[\da-z]*\d[\da-z]*$/;
 
 function canonicalUrls(urls: readonly (string | null)[]): string[] {
   return urls.flatMap((url) => (url === null ? [] : (canonicalProfileUrl(url) ?? [])));
-}
-
-function xProfile(handle: string | null): string | null {
-  return handle === null ? null : `https://x.com/${handle}`;
 }
 
 function nameInProfile(profileUrl: string): string {
@@ -46,8 +42,8 @@ export async function ownPeopleOf({
   const profiles = canonicalUrls([
     companyLinkedinUrl,
     personalLinkedinUrl,
-    xProfile(companyXHandle),
-    xProfile(personalXHandle),
+    xProfileUrl(companyXHandle),
+    xProfileUrl(personalXHandle),
   ]);
   const people = profiles.filter(isLinkedInPerson);
   const [members, ...connected] = await Promise.all([
@@ -82,10 +78,8 @@ export function isOwnPerson(
   return (
     isKnown ||
     (kind === SignalKind.engaging_own &&
-      companyNames.some(
-        (company) =>
-          isSameCompanyName(companyName ?? "", company) ||
-          isStaffOf(authorHeadline, textTerms(company)),
+      companyNames.some((company) =>
+        isSameCompanyName(companyName ?? onlyEmployerIn(authorHeadline) ?? "", company),
       ))
   );
 }

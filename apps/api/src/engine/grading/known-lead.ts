@@ -12,7 +12,12 @@ function isUnderOneOf(
 
 function haveSameEmployer(lead: LeadWithContext, signal: Signal): boolean {
   const employer = knownCompanyOf(lead).name;
-  const stated = knownCompanyOf({ person: null, personKey: "", topSignal: signal }).name;
+  const stated = knownCompanyOf({
+    namedCompanyId: null,
+    person: null,
+    personKey: "",
+    topSignal: signal,
+  }).name;
 
   return employer !== null && stated !== null && isSameCompanyName(employer, stated);
 }

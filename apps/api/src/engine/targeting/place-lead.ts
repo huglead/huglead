@@ -7,12 +7,13 @@ import {
   type LeadWithContext,
   repositories,
 } from "@huglead/db";
-import { companiesOf } from "../enrichment/company.js";
+import { companiesOf, judgedFactsOf } from "../enrichment/company.js";
 import { isCopiedPost } from "../grading/copied-posts.js";
 import { countLead } from "../grading/count-lead.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighGrades } from "../grading/weigh-grades.js";
-import { isFitting, isOwnEmployee } from "./mismatch.js";
+import { isRuledOut, withLinkedInNames } from "./employer.js";
+import { isFitting } from "./mismatch.js";
 import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
@@ -90,7 +91,9 @@ export async function candidatesOf(lead: LeadWithContext): Promise<Candidate[]> 
         const place = placeIn(campaignId, lead, grades);
         const product = await findSettledProduct({ campaignId, productId });
 
-        return place === null || product === null ? [] : [{ grades, place, product }];
+        return place === null || product === null
+          ? []
+          : [{ grades, place, product: await withLinkedInNames(product) }];
       },
     ),
   );
@@ -120,18 +123,18 @@ async function fittingOf(
   lead: LeadWithContext,
   candidates: readonly Candidate[],
 ): Promise<Candidate | undefined> {
-  const companies = await companiesOf(
-    candidates.map((candidate) => ({
-      ...placedIn(lead, candidate),
-      id: candidate.place.campaignId,
-    })),
-  );
-  const looked = candidates.map((candidate) => ({
+  const placed = candidates.map((candidate) => ({
+    ...placedIn(lead, candidate),
     candidate,
-    facts: { company: companies.get(candidate.place.campaignId), person: lead.person },
+    id: candidate.place.campaignId,
+  }));
+  const companies = await companiesOf(placed);
+  const looked = placed.map(({ candidate, ...shown }) => ({
+    candidate,
+    facts: judgedFactsOf(shown, companies.get(shown.id)),
   }));
 
-  return looked.some(({ candidate, facts }) => isOwnEmployee(facts, candidate.product))
+  return looked.some(({ candidate, facts }) => isRuledOut(facts.employer, candidate.product))
     ? undefined
     : looked.find(({ candidate, facts }) => isFitting(facts, candidate.product))?.candidate;
 }
@@ -188,6 +191,7 @@ export async function placeLead(
     }
 
     const { place } = chosen;
+    const isShown = fitting !== undefined || (await repositories.lead.isApproached(leadId));
     const isSamePost =
       place.campaignId === lead.campaignId && place.topSignalId === lead.topSignalId;
     const isWritten = await repositories.lead.updateIfPlaceUnchanged(
@@ -195,7 +199,7 @@ export async function placeLead(
       {
         ...place,
         ...(isSamePost ? {} : { keysAt: null }),
-        ...(fitting === undefined ? { status: hidden } : whenFitting),
+        ...(isShown ? whenFitting : { status: hidden }),
       },
     );
     seen = isWritten ? null : lead;
@@ -207,7 +211,7 @@ export async function placeLead(
     const { campaignId, topSignalId: signalId } = place;
     await countLead({ campaignId, leadId, signalId }, new Date());
 
-    if (fitting !== undefined) {
+    if (isShown) {
       return "fitting";
     }
 

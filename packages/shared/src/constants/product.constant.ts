@@ -42,7 +42,7 @@ export const productLimits = {
   account: { MAX_LENGTH: 300 },
   campaignName: { MAX_LENGTH: 60 },
   companySearch: { MAX_LENGTH: 80, MIN_LENGTH: 3 },
-  competitors: { MAX_ITEMS: 6 },
+  competitors: { MAX_EMPLOYEES: 10, MAX_ITEMS: 6 },
   description: { MAX_LENGTH: 2000 },
   exclusions: { ITEM_MAX_LENGTH: 80, MAX_ITEMS: 50 },
   idealCustomer: { MAX_LENGTH: 500 },

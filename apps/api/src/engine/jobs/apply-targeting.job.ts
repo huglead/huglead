@@ -12,7 +12,7 @@ import {
 import { signalSources, type SignalSources } from "../sources/registry.js";
 import { subscribeProduct } from "../subscriptions.js";
 import { dropOutdated } from "../targeting/drop-outdated.js";
-import { bringBackLeads } from "../targeting/hidden-leads.js";
+import { bringBackLeads, hideRuledOutLeads } from "../targeting/hidden-leads.js";
 import { findSettledProduct } from "../targeting/settle-targeting.js";
 
 type TargetingMessage = EngineMessageOf<"targeting.apply">;
@@ -72,6 +72,7 @@ export async function applyTargetingJob(
     return;
   }
 
+  await hideRuledOutLeads(message);
   await dropOutdated(product, message);
   await subscribeAdded(product, message, sources);
   await dropTakenBack(product, message);

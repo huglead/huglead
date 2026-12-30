@@ -118,6 +118,10 @@ export function canonicalProfileUrl(url: string): string | null {
   return [`https://${host}`, ...segments].join("/");
 }
 
+export function xProfileUrl(handle: string | null): string | null {
+  return handle === null ? null : `https://x.com/${handle.toLowerCase()}`;
+}
+
 export function linkedInMemberUrl(identity: string): string | null {
   const memberId = LINKEDIN_MEMBER_ID.exec(identity)?.[1];
   return memberId === undefined ? null : `https://${LINKEDIN_HOST}/in/${memberId}`;
@@ -228,6 +232,20 @@ export async function storedByHandle(canonicalUrl: string): Promise<StoredByHand
   };
 }
 
+export async function connectedProfilesOf(canonicalUrl: string): Promise<string[]> {
+  const known = await repositories.signal.listConnectedProfileUrls(canonicalUrl);
+  const employees = await repositories.competitorEmployee.listByAddresses(known);
+  const listed = employees
+    .flatMap(({ memberUrl, profileUrl, searchUrl }) => [memberUrl, profileUrl, searchUrl])
+    .filter((url) => url !== null)
+    .filter((url) => !known.includes(url));
+  const further = await Promise.all(
+    [...new Set(listed)].map(async (url) => repositories.signal.listConnectedProfileUrls(url)),
+  );
+
+  return [...new Set([...known, ...further.flat()])];
+}
+
 async function deletePerson(profileUrl: string): Promise<number> {
   const stored = await repositories.person.listByProfileUrls([profileUrl]);
   await Promise.all(stored.map(deleteEveryPhoto));
@@ -249,7 +267,7 @@ export async function removePerson(profileUrl: string): Promise<PersonRecords> {
   }
 
   await addToRemovedList(canonicalUrl);
-  const links = await repositories.signal.listConnectedProfileUrls(canonicalUrl);
+  const links = await connectedProfilesOf(canonicalUrl);
   await Promise.all(links.filter((link) => link !== canonicalUrl).map(addToRemovedList));
   const deleted: PersonRecords = { leads: 0, people: 0, signals: 0 };
 
@@ -261,6 +279,7 @@ export async function removePerson(profileUrl: string): Promise<PersonRecords> {
   }
 
   deleted.signals += await repositories.signal.deleteByAuthorProfileUrls(links);
+  deleted.people += await repositories.competitorEmployee.deleteByAddresses(links);
   return deleted;
 }
 
@@ -274,12 +293,9 @@ export async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
   return isRemoved;
 }
 
-export async function removedAuthorsOf(signals: readonly LinkedAuthor[]): Promise<Set<string>> {
-  const authors = signals.map(authorLinksOf);
-  const removed = await removedProfilesOf(authors.flat());
-  const links = new Set(
-    authors.filter((author) => author.some((link) => removed.has(link))).flat(),
-  );
+export async function removedAddressesOf(people: readonly string[][]): Promise<Set<string>> {
+  const removed = await removedProfilesOf(people.flat());
+  const links = new Set(people.filter((person) => person.some((link) => removed.has(link))).flat());
 
   for (const link of links) {
     if (!removed.has(link)) {
@@ -288,4 +304,8 @@ export async function removedAuthorsOf(signals: readonly LinkedAuthor[]): Promis
   }
 
   return links;
+}
+
+export async function removedAuthorsOf(signals: readonly LinkedAuthor[]): Promise<Set<string>> {
+  return removedAddressesOf(signals.map(authorLinksOf));
 }

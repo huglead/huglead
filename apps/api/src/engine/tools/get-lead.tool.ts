@@ -27,7 +27,7 @@ const EMAIL_AT_NOTE =
 const SITE_NOTE =
   "`person.site` is the website the person shared, with an email address shown there. It is the site's address and not the person's, so never call it theirs, and tell the founder where it is from. It is null without such an address and while the person's own email is known.";
 const HIDDEN_LEAD =
-  "Tell the founder that this person works at their own company or does not match who they look for, so Huglead writes no message. The lead comes back when what the founder looks for or excludes changes and it fits.";
+  "Tell the founder that this person works at their own company or a competitor, or does not match who they look for, so Huglead writes no message. The lead comes back when what the founder looks for or excludes, or who competes, changes and it fits.";
 
 const WRITE_IT_YOURSELF =
   "Write the message yourself: short, about what this person said, and with no link. Follow the template of the lead's campaign from get_templates when it is in use, and say in a public reply that names the product that it is the founder's own. Show it to the founder before sending.";

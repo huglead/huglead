@@ -2,6 +2,7 @@ import { type Person, repositories, type SignalAuthor } from "@huglead/db";
 import {
   authorProfileUrlOf,
   canonicalProfileUrl,
+  connectedProfilesOf,
   decodedUrl,
   isLinkedInPerson,
   type PersonRecords,
@@ -74,14 +75,17 @@ export async function findStoredPerson(
   typedName: string,
 ): Promise<StoredPerson> {
   const [links, removed] = await Promise.all([
-    repositories.signal.listConnectedProfileUrls(profileUrl),
+    connectedProfilesOf(profileUrl),
     removedProfilesOf([profileUrl]),
   ]);
-  const stored = await Promise.all(links.map(storedUnder));
+  const [stored, employees] = await Promise.all([
+    Promise.all(links.map(storedUnder)),
+    repositories.competitorEmployee.listByAddresses(links),
+  ]);
   const authors = stored.flatMap((link) => link.authors);
   const people = stored.map(({ person }) => person).filter((person) => person !== null);
   const storedNames = [
-    ...people.map(({ name }) => name),
+    ...[...people, ...employees].map(({ name }) => name),
     ...authors.map(({ authorName }) => authorName),
   ].filter((name) => name !== null);
   const names = [...new Set(storedNames)];
@@ -95,7 +99,7 @@ export async function findStoredPerson(
     names,
     records: {
       leads: stored.reduce((total, { leads }) => total + leads, 0),
-      people: people.length,
+      people: people.length + employees.length,
       signals: authors.length,
     },
     sameNameProfiles: [...new Set(sameName.flat())]

@@ -50,7 +50,7 @@ function searchName(spec: SignalQuery["spec"]): string {
     case "phrase":
       return spec.phrase;
     case "competitor":
-      return `people engaging with ${spec.domain}`;
+      return `people engaging with ${spec.domain} or its people`;
     case "followers":
       return `new X followers of ${spec.domain}`;
     case "own_posts":

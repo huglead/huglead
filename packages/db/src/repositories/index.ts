@@ -3,6 +3,7 @@ import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
+import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
@@ -36,6 +37,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     billingAddress: new BillingAddressRepository(client),
     campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
+    competitorEmployee: new CompetitorEmployeeRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
     leadConnection: new LeadConnectionRepository(client),
@@ -86,6 +88,11 @@ export {
   type CompanyIdentity,
   type CompanyKeys,
 } from "./company.repository.js";
+export {
+  CompetitorEmployeeRepository,
+  type CompetitorEmployeeData,
+  type StoredEmployee,
+} from "./competitor-employee.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export {
   LeadConnectionRepository,
@@ -192,6 +199,7 @@ export {
   ProviderUsageRepository,
   type CostReservation,
   type OrganizationCostReservation,
+  type QueryCostReservation,
   type UnpaidRunCost,
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";
@@ -220,8 +228,10 @@ export {
   type SignalQueryCreate,
 } from "./signal-query.repository.js";
 export {
+  EMPLOYEE_SIGNAL_ENDING,
   SignalRepository,
   type HandleAuthor,
+  type PeopleLimit,
   type SignalAuthor,
   type SignalCreate,
 } from "./signal.repository.js";

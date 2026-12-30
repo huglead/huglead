@@ -1,10 +1,16 @@
 import type { CampaignProduct, Company, LeadWithContext } from "@huglead/db";
-import { companiesOf, knownCompanyOf, namedEmployerOf } from "../enrichment/company.js";
-import { isMismatch, isOwnEmployee } from "./mismatch.js";
+import {
+  companiesOf,
+  employerOf,
+  knownCompanyOf,
+  namedEmployerOf,
+  provenCompanyOf,
+} from "../enrichment/company.js";
+import { isRuledOut } from "./employer.js";
+import { isMismatch, UNKNOWN_FACTS } from "./mismatch.js";
 
-const UNKNOWN_FACTS = { country: null, industry: null, location: null, size: null, type: null };
-
-interface Employer {
+interface ShownEmployer {
+  company: Company | undefined;
   isUnknown: boolean;
   key: string | null;
   stated: Pick<Company, "domain" | "linkedinUrl" | "name"> & typeof UNKNOWN_FACTS;
@@ -15,28 +21,30 @@ interface ShownLead {
   product: CampaignProduct;
 }
 
-function employerOf(lead: LeadWithContext, company: Company | undefined): Employer {
+function shownEmployerOf(lead: LeadWithContext, found: Company | undefined): ShownEmployer {
   const known = knownCompanyOf(lead);
+  const company = provenCompanyOf(lead, found);
   const { domain, linkedinUrl } = company ?? known;
   const identity = company?.id ?? known.id ?? known.domain ?? known.linkedinUrl;
 
   return {
+    company: found,
     isUnknown: identity !== null && !company?.enrichedAt,
-    key: identity ?? namedEmployerOf(lead)?.id ?? null,
+    key: identity ?? found?.id ?? namedEmployerOf(lead)?.id ?? null,
     stated: { ...UNKNOWN_FACTS, domain, linkedinUrl, name: company?.name ?? known.name },
   };
 }
 
 async function withEmployers<T extends Pick<ShownLead, "lead">>(
   shown: readonly T[],
-): Promise<Array<T & { employer: Employer }>> {
+): Promise<Array<T & { employer: ShownEmployer }>> {
   const companies = await companiesOf(
     shown.map(({ lead }, index) => ({ ...lead, id: String(index) })),
   );
 
   return shown.map((each, index) => ({
     ...each,
-    employer: employerOf(each.lead, companies.get(String(index))),
+    employer: shownEmployerOf(each.lead, companies.get(String(index))),
   }));
 }
 
@@ -58,11 +66,11 @@ export async function findWorthLookingUp(
   lookedUp: readonly LeadWithContext[],
 ): Promise<LeadWithContext | undefined> {
   const [asked, shown] = await Promise.all([employerKeysOf(lookedUp), withEmployers(refused)]);
-  const isOwn = shown.some(({ employer: { stated: company }, lead: { person }, product }) =>
-    isOwnEmployee({ company, person }, product),
+  const isNobodysLead = shown.some(({ employer: { company }, lead, product }) =>
+    isRuledOut(employerOf(lead, company), product),
   );
 
-  return isOwn
+  return isNobodysLead
     ? undefined
     : shown.find(
         ({ employer: { isUnknown, key, stated: company }, product }) =>

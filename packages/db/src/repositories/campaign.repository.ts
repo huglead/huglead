@@ -255,6 +255,19 @@ export class CampaignRepository {
     return this.listOldestFirst({ product: { organizationId } }, tx);
   }
 
+  public async listIdsAfter(
+    afterId: string,
+    limit: number,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<Array<Pick<Campaign, "id" | "productId">>> {
+    return tx.campaign.findMany({
+      where: { id: { gt: afterId } },
+      orderBy: { id: "asc" },
+      select: { id: true, productId: true },
+      take: limit,
+    });
+  }
+
   public async listPayingWithChosenEvents(
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<CampaignProduct[]> {
@@ -441,13 +454,24 @@ export class CampaignRepository {
     return written === 0 ? null : { ...campaign, ...values, updatedAt, version: version + 1 };
   }
 
+  public async listPayingFollowers(
+    queryId: string,
+    limit: number,
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<CampaignProduct[]> {
+    return this.listPaying({ queries: { some: { droppedAt: null, queryId } } }, {}, tx, limit);
+  }
+
   private async listPaying(
     where: Prisma.CampaignWhereInput,
     ofProduct: Prisma.ProductWhereInput,
     tx: CampaignRepositoryParams,
+    limit?: number,
   ): Promise<CampaignProduct[]> {
     const rows = await tx.campaign.findMany({
       include: withProduct,
+      orderBy: { id: "asc" },
+      take: limit,
       where: {
         ...where,
         product: {

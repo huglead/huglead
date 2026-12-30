@@ -5,6 +5,7 @@ import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
 import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
 import { planMissingEvents } from "./engine/missing-events.js";
 import { finishPaidOnboardings } from "./engine/preview/resume-paid-work.js";
+import { recheckOldLeads } from "./engine/recheck-old-leads.js";
 import { refreshStaleLeadKeys } from "./engine/refresh-lead-keys.js";
 import {
   replaceDeadSearches,
@@ -76,6 +77,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "engine-stale-lead-keys",
       run: () => refreshStaleLeadKeys(),
+    },
+    {
+      name: "engine-recheck-old-leads",
+      run: () => recheckOldLeads(),
     },
     {
       name: "sending-old-attempts",

@@ -6,12 +6,14 @@ import {
   repositories,
 } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
-import { companiesOf } from "../enrichment/company.js";
+import { companiesOf, employerOf, judgedFactsOf } from "../enrichment/company.js";
+import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isFitting } from "./mismatch.js";
-import { leadIn } from "./place-lead.js";
+import { candidatesOf, leadIn } from "./place-lead.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
 const LEADS_PER_CHECK = 50;
+const NOT_CONTACTED: readonly LeadStatus[] = [LeadStatus.new, LeadStatus.ready];
 
 async function fittingOf(
   leads: readonly LeadWithContext[],
@@ -24,8 +26,8 @@ async function fittingOf(
   );
   const companies = await companiesOf(here);
   const fitting = new Set(
-    here.flatMap(({ id, person }) =>
-      isFitting({ company: companies.get(id), person }, product) ? [id] : [],
+    here.flatMap((lead) =>
+      isFitting(judgedFactsOf(lead, companies.get(lead.id)), product) ? [lead.id] : [],
     ),
   );
 
@@ -64,7 +66,11 @@ export async function releaseHiddenLeads(productId: string): Promise<void> {
   await repositories.lead.moveStatus(leadIds, { from: hidden, to: waiting });
 }
 
-export async function bringBackLeads(ids: CampaignIds): Promise<void> {
+async function checkLeads(
+  ids: CampaignIds,
+  status: LeadStatus,
+  check: (leads: readonly LeadWithContext[], product: CampaignProduct) => Promise<void>,
+): Promise<void> {
   let leads: LeadWithContext[];
   let afterId = "";
 
@@ -73,7 +79,7 @@ export async function bringBackLeads(ids: CampaignIds): Promise<void> {
       afterId,
       ...ids,
       limit: LEADS_PER_CHECK,
-      status: LeadStatus.hidden,
+      status,
     });
     const product = await findSettledProduct(ids);
 
@@ -81,7 +87,47 @@ export async function bringBackLeads(ids: CampaignIds): Promise<void> {
       return;
     }
 
-    await moveBack(await fittingOf(leads, product));
+    await check(leads, await withLinkedInNames(product));
     afterId = leads.at(-1)?.id ?? afterId;
   } while (leads.length === LEADS_PER_CHECK);
+}
+
+export async function bringBackLeads(ids: CampaignIds): Promise<void> {
+  await checkLeads(ids, LeadStatus.hidden, async (leads, product) =>
+    moveBack(await fittingOf(leads, product)),
+  );
+}
+
+async function hideRuledOut(
+  leads: readonly LeadWithContext[],
+  product: CampaignProduct,
+  from: LeadStatus,
+): Promise<void> {
+  const companies = await companiesOf(leads);
+  const ruledOut = leads.filter((lead) =>
+    isRuledOut(employerOf(lead, companies.get(lead.id)), product),
+  );
+
+  await repositories.lead.hideUnlessApproached(
+    ruledOut.map(({ id }) => id),
+    from,
+  );
+}
+
+export async function hideRuledOutLeads(ids: CampaignIds): Promise<void> {
+  for (const status of NOT_CONTACTED) {
+    await checkLeads(ids, status, async (leads, product) => hideRuledOut(leads, product, status));
+  }
+}
+
+export async function hideIfRuledOut(leadId: string): Promise<void> {
+  const lead = await repositories.lead.findById(leadId);
+
+  if (lead === null || !NOT_CONTACTED.includes(lead.status)) {
+    return;
+  }
+
+  for (const { product } of await candidatesOf(lead)) {
+    await hideRuledOut([lead], product, lead.status);
+  }
 }

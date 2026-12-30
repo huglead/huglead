@@ -8,6 +8,7 @@ model Person {
   role             String?
   company          String?
   companyId        String?
+  foundCompanyId   String?
   location         String?
   email            String?
   avatarUrl        String?

@@ -1,5 +1,6 @@
 import type { SendingAccountKind, SendingAccountStatus } from "@huglead/storage-values";
 import { Prisma, type SendingAccount as SendingAccountRow } from "@prisma/client";
+import { type ApproachedLeadDelegate, keepApproaches } from "./approached.js";
 
 export type SendingAccount = SendingAccountRow;
 
@@ -71,6 +72,7 @@ export interface SendingAccountDelegate {
 }
 
 export interface SendingAccountRepositoryParams {
+  lead: ApproachedLeadDelegate;
   sendingAccount: SendingAccountDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
 }
@@ -345,9 +347,14 @@ export class SendingAccountRepository {
     attemptedBefore: Date,
     tx: SendingAccountRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.sendingAccount.deleteMany({
-      where: { attemptedAt: { lt: attemptedBefore }, connectedAt: null, unipileAccountId: null },
-    });
+    const where = {
+      attemptedAt: { lt: attemptedBefore },
+      connectedAt: null,
+      unipileAccountId: null,
+    } satisfies Prisma.SendingAccountWhereInput;
+
+    await keepApproaches({ sendingAccount: where }, tx);
+    await tx.sendingAccount.deleteMany({ where });
   }
 
   public async forgetAccount(

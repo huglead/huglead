@@ -1,6 +1,7 @@
 import { engineConstants } from "../constants.js";
-import { isAccountConfirmed, ownRead, unlessRefused, type OwnQuery } from "../own-read.js";
+import { isAccountConfirmed, ownRead, type OwnQuery } from "../own-read.js";
 import type { OwnSpec } from "../profile/own-searches.js";
+import { unlessRefused } from "../read-refused.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import { describeEngagement, ownExternalId } from "./engagement.js";
 import {
