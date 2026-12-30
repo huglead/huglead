@@ -4,6 +4,7 @@ import { EnvelopeIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import { withReturnPath } from "@huglead/shared/utils";
 import { Button } from "@huglead/ui";
+import { Suspense } from "react";
 import { useLoginFlow } from "../../hooks/useLoginFlow";
 import { stashForgotPasswordEmail } from "../../lib/forgot-password-email";
 import { AuthEmailField } from "./AuthEmailField";
@@ -17,6 +18,14 @@ import { enterAdvances } from "./enter-advances";
 import { GoogleAuthButton } from "./GoogleAuthButton";
 
 export function LoginFlow() {
+  return (
+    <Suspense fallback={null}>
+      <LoginSteps />
+    </Suspense>
+  );
+}
+
+function LoginSteps() {
   const {
     editEmail,
     email,

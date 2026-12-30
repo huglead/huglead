@@ -24,13 +24,15 @@ const LOGIN_ERROR_FALLBACK = "Couldn't sign in, try again.";
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={null}>
-      <AuthErrorToast
-        fallback={LOGIN_ERROR_FALLBACK}
-        messages={LOGIN_ERROR_MESSAGES}
-        redirectTo={routes.login}
-      />
+    <>
+      <Suspense fallback={null}>
+        <AuthErrorToast
+          fallback={LOGIN_ERROR_FALLBACK}
+          messages={LOGIN_ERROR_MESSAGES}
+          redirectTo={routes.login}
+        />
+      </Suspense>
       <LoginFlow />
-    </Suspense>
+    </>
   );
 }

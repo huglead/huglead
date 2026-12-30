@@ -20,13 +20,15 @@ const GOOGLE_ERROR_FALLBACK = "Couldn't sign up with Google, try again.";
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={null}>
-      <AuthErrorToast
-        fallback={GOOGLE_ERROR_FALLBACK}
-        messages={GOOGLE_ERROR_MESSAGES}
-        redirectTo={routes.signup}
-      />
+    <>
+      <Suspense fallback={null}>
+        <AuthErrorToast
+          fallback={GOOGLE_ERROR_FALLBACK}
+          messages={GOOGLE_ERROR_MESSAGES}
+          redirectTo={routes.signup}
+        />
+      </Suspense>
       <SignupFlow />
-    </Suspense>
+    </>
   );
 }
