@@ -22,10 +22,6 @@ export async function recheckOldLeads(): Promise<void> {
     return;
   }
 
-  if (progress === null) {
-    await repositories.person.releaseNamedCompanies();
-  }
-
   const campaigns = await repositories.campaign.listIdsAfter(
     progress ?? "",
     engineConstants.campaignRechecksPerTick,

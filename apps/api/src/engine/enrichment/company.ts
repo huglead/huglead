@@ -58,7 +58,10 @@ export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | 
 interface LeadCompanyFields {
   /** The company found by the name in the lead's own post or headline, which may be of a past job. */
   namedCompanyId: string | null;
-  person: Pick<Person, "company" | "companyId" | "enrichedAt" | "headline"> | null;
+  person: Pick<
+    Person,
+    "company" | "companyFoundAt" | "companyId" | "enrichedAt" | "headline"
+  > | null;
   personKey: string;
   topSignal: Pick<
     Signal,
@@ -119,10 +122,17 @@ export function newJobOf({
     : { domain, id: null, linkedinUrl: null, name };
 }
 
-function hasLookedUpEmployer<T extends Pick<Person, "company" | "companyId">>(
-  person: T | null,
-): person is T {
-  return person !== null && (person.company !== null || person.companyId !== null);
+/**
+ * Whether the stored employer was looked up. A company used to be stored in the same way when it was
+ * only found by a name in a headline, so without a name `companyFoundAt` has to say so.
+ */
+export function hasLookedUpEmployer<
+  T extends Pick<Person, "company" | "companyFoundAt" | "companyId">,
+>(person: T | null): person is T {
+  return (
+    person !== null &&
+    (person.company !== null || (person.companyId !== null && person.companyFoundAt !== null))
+  );
 }
 
 function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
@@ -190,10 +200,27 @@ export function employerOf(
   };
 }
 
+/**
+ * The companies the leads work for. With `showsUnproven`, also those stored with a person that nothing
+ * proves they work for: good enough to show, never to judge a lead by.
+ */
 export async function companiesOf(
   leads: ReadonlyArray<LeadCompanyFields & Pick<LeadWithContext, "id">>,
+  { showsUnproven = false } = {},
 ): Promise<Map<string, Company>> {
-  const known = leads.map((lead) => ({ leadId: lead.id, ...knownCompanyOf(lead) }));
+  const known = leads.map((lead) => {
+    const { person } = lead;
+    const company = knownCompanyOf(lead);
+    const stored = showsUnproven && newJobOf(lead) === null ? (person?.companyId ?? null) : null;
+    const id = company.id ?? stored;
+
+    return {
+      ...company,
+      id,
+      isIdProven: id !== null && id === person?.companyId && person.companyFoundAt !== null,
+      leadId: lead.id,
+    };
+  });
   const companies = await repositories.company.listByKeys({
     domains: [...new Set(known.flatMap(({ domain }) => domain ?? []))],
     ids: [...new Set(known.flatMap(({ id }) => id ?? []))],
@@ -201,9 +228,11 @@ export async function companiesOf(
   });
 
   return new Map(
-    known.flatMap(({ domain, id, leadId, linkedinUrl, name }) => {
+    known.flatMap(({ domain, id, isIdProven, leadId, linkedinUrl, name }) => {
       const company =
-        companies.find((candidate) => candidate.id === id) ??
+        companies.find(
+          (candidate) => candidate.id === id && (isIdProven || candidate.name !== null),
+        ) ??
         companies.find((candidate) => domain !== null && candidate.domain === domain) ??
         companies.find(
           (candidate) => linkedinUrl !== null && candidate.linkedinUrl === linkedinUrl,
@@ -226,10 +255,9 @@ async function storedCompanyOf(lead: LeadWithContext): Promise<Company | null> {
   const known = knownCompanyOf(lead);
   const stored = known.id === null ? null : await repositories.company.findById(known.id);
   const identity = identityOf(known);
-  const isOfOldHeadline =
-    stored !== null && !hasLookedUpEmployer(lead.person) && !sharesName(stored.name, known.name);
+  const isStillNamed = stored?.name != null && sharesName(stored.name, known.name);
 
-  if (stored !== null && !isOfOldHeadline) {
+  if (stored !== null && (isStillNamed || hasLookedUpEmployer(lead.person))) {
     return stored;
   }
 
@@ -361,9 +389,10 @@ async function companyNamed(
 
   const pages = await companyPagesFor(name, treg);
   const sameName = pages.filter((found) => isSameCompanyName(found.name, name));
-  const linkedinUrl = companyPageUrl(sameName[0]?.linkedinUrl);
+  const [page] = sameName;
+  const linkedinUrl = companyPageUrl(page?.linkedinUrl);
 
-  if (linkedinUrl === null || sameName.length > 1) {
+  if (page === undefined || linkedinUrl === null || sameName.length > 1) {
     console.log(
       JSON.stringify({
         message: "company_name_unclear",
@@ -376,6 +405,7 @@ async function companyNamed(
   }
 
   const company = await repositories.company.findOrCreate({ linkedinUrl });
+  await repositories.company.setNameIfNone(company.id, page.name);
 
   await (person === null || person.company === null
     ? repositories.lead.linkNamedCompany(leadId, company.id)

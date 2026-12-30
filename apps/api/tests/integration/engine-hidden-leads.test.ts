@@ -12,13 +12,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
-import { companiesOf } from "../../src/engine/enrichment/company.js";
 import { applyTargetingJob } from "../../src/engine/jobs/apply-targeting.job.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
 import { profileHash } from "../../src/engine/person.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import { recheckOldLeads } from "../../src/engine/recheck-old-leads.js";
+import { endOldAttempts } from "../../src/engine/sending/attempts.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
@@ -532,9 +532,9 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     ["ready", { message: "sent" }],
     ["ready", { message: "unconfirmed" }],
     ["ready", { connection: { relation: "requested" } }],
-    ["ready", { connection: { acceptedAt: new Date(), relation: "connected" } }],
+    ["ready", { connection: { relation: "connected" } }],
+    ["ready", { connection: { acceptedAt: new Date(), relation: "stranger" } }],
     ["hidden", { message: "failed" }],
-    ["hidden", { connection: { relation: "connected" } }],
     ["hidden", { connection: { relation: "asked" } }],
     ["hidden", { connection: { relation: null } }],
   ];
@@ -580,36 +580,128 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     await expect(statusOf(other.id)).resolves.toBe("hidden");
   });
 
-  it("takes no company for an employer that was only guessed from an old headline", async () => {
-    await change({ competitors: [{ ...RIVAL, domain: DOMAIN }] });
+  it.each<{ how: string; lose: () => Promise<unknown> }>([
+    {
+      how: "deletes the disconnected account a week later",
+      lose: async () => endOldAttempts(new Date(Date.now() + 10 * time.ONE_DAY)),
+    },
+    {
+      how: "reads another profile of the lead",
+      lose: async () => {
+        for (const before of await prisma.leadConnection.findMany()) {
+          await repositories.leadConnection.claimRead(
+            { ...before, address: "https://linkedin.com/in/other", readAt: new Date() },
+            before,
+          );
+        }
+      },
+    },
+  ])("still knows who was asked to connect by hand once Huglead $how", async ({ lose }) => {
+    const seed: LeadSeed = { lead: { status: "ready" }, person: { company: "Orbit Inc" } };
+    const connections = [
+      { relation: "requested" },
+      { relation: "connected" },
+      { relation: "stranger" },
+    ] as const;
+    const ids: string[] = [];
+
+    for (const connection of connections) {
+      const { id } = await seedLead(product, seed);
+      await approach(id, { connection });
+      ids.push(id);
+    }
+
+    await lose();
+    await expect(prisma.leadConnection.count({ where: { relation: { not: null } } })).resolves.toBe(
+      0,
+    );
+    await change({ competitors: [RIVAL] });
+    await applyChange();
+
+    await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(["ready", "ready", "hidden"]);
+  });
+
+  const PAGE = "https://linkedin.com/company/orbit";
+
+  it.each([
+    { check: async () => applyChange(), when: "once a competitor is added" },
+    { check: recheckOldLeads, when: "when the leads from before are checked" },
+  ])(
+    "hides nobody for a company nothing proves they work for $when, and leaves it stored",
+    async ({ check }) => {
+      await change({ competitors: [{ ...RIVAL, domain: DOMAIN, linkedinUrl: PAGE }] });
+      const { id: named } = await prisma.company.create({
+        data: { domain: DOMAIN, enrichedAt: new Date(), name: "Orbit" },
+      });
+      const { id: nameless } = await prisma.company.create({ data: { linkedinUrl: PAGE } });
+      const seeds: LeadSeed[] = [named, nameless].flatMap((companyId) => [
+        { person: { companyFoundAt: null, companyId }, signal: { authorHeadline: "Dad. Coffee." } },
+        {
+          person: { companyFoundAt: null, companyId },
+          signal: { authorHeadline: "VP Sales at Tern" },
+        },
+        {
+          person: { companyFoundAt: null, companyId },
+          signal: { authorHeadline: "VP Sales at Orbit (2019-2022) | Dad" },
+        },
+        { person: { company: "Tern", companyFoundAt: null, companyId } },
+      ]);
+      const ids: string[] = [];
+
+      for (const seed of seeds) {
+        ids.push((await seedLead(product, { ...seed, lead: { status: "ready" } })).id);
+      }
+
+      const staff = await seedLead(product, {
+        lead: { status: "ready" },
+        person: { company: "Orbit", companyId: named },
+      });
+      const people = await prisma.person.findMany();
+
+      await check();
+
+      await expect(Promise.all(ids.map(statusOf))).resolves.toEqual(ids.map(() => "ready"));
+      await expect(statusOf(staff.id)).resolves.toBe("hidden");
+      await expect(prisma.person.findMany()).resolves.toEqual(people);
+    },
+  );
+
+  it("drops no new lead for the facts of a company nothing proves they work for", async () => {
     const { id: companyId } = await prisma.company.create({
-      data: { domain: DOMAIN, enrichedAt: new Date(), name: "Orbit" },
+      data: { enrichedAt: new Date(), industry: "Restaurants", linkedinUrl: PAGE, name: "Orbit" },
     });
-    const status = "ready";
-    const changed = await seedLead(product, {
-      lead: { status },
-      person: { companyId },
+    const { id } = await seedLead(product, {
+      person: { companyFoundAt: null, companyId, enrichedAt: new Date() },
       signal: { authorHeadline: "Dad. Coffee." },
     });
-    const former = await seedLead(product, {
-      lead: { status },
-      person: { companyId },
-      signal: { authorHeadline: "VP Sales at Orbit (2019-2022) | Dad" },
+
+    await expect(enrich(id)).resolves.toBe("acknowledged");
+
+    await expect(statusOf(id)).resolves.toBe("ready");
+  });
+
+  it("hides who a lookup finds at a competitor's page, also when it names no company", async () => {
+    await change({ ...NO_TARGETS, competitors: [{ ...RIVAL, linkedinUrl: PAGE }] });
+    answerLinkedIn({ currentPosition: [{ position: "VP Sales", companyLinkedinUrl: PAGE }] });
+    answerCompany({ domain: null, linkedin_url: null, name: null });
+    const seed: LeadSeed = {
+      lead: { personKey: LINKEDIN_URL },
+      signal: { authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
+    };
+    const { id } = await seedLead(product, seed);
+
+    await enrich(id);
+    await expect(statusOf(id)).resolves.toBe("hidden");
+    const { companyId } = await prisma.person.findUniqueOrThrow({
+      where: { profileUrl: LINKEDIN_URL },
     });
-    const staff = await seedLead(product, {
-      lead: { status },
-      person: { company: "Orbit", companyId },
-    });
+    assert(companyId);
 
     await recheckOldLeads();
 
-    await expect(statusOf(changed.id)).resolves.toBe("ready");
-    await expect(statusOf(former.id)).resolves.toBe("ready");
-    await expect(statusOf(staff.id)).resolves.toBe("hidden");
-    const lead = await storedLead(former.id);
-    expect(lead.person).toMatchObject({ companyId: null });
-    expect((await companiesOf([lead])).get(lead.id)).toMatchObject({ id: companyId });
-    await expect(storedLead(staff.id)).resolves.toMatchObject({ person: { companyId } });
+    await expect(
+      prisma.person.findUniqueOrThrow({ where: { profileUrl: LINKEDIN_URL } }),
+    ).resolves.toMatchObject({ companyId });
   });
 
   const movedTo = (companyName: string): NonNullable<LeadSeed["signal"]> => ({

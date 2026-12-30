@@ -255,6 +255,7 @@ const leadContext = {
 const personFacts = {
   avatarUrl: true,
   company: true,
+  companyFoundAt: true,
   companyId: true,
   email: true,
   enrichedAt: true,

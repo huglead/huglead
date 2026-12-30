@@ -95,7 +95,15 @@ export async function seedLead(
           },
         });
   const { id: personId = null } =
-    person === undefined ? {} : await prisma.person.create({ data: { profileUrl, ...person } });
+    person === undefined
+      ? {}
+      : await prisma.person.create({
+          data: {
+            companyFoundAt: person.companyId == null ? null : new Date(),
+            profileUrl,
+            ...person,
+          },
+        });
   const { id } = await prisma.lead.create({
     data: {
       personKey: profileUrl,

@@ -10,6 +10,7 @@ export function newPerson(data: Partial<Person> = {}): Person {
     id: "person-1",
     avatarUrl: null,
     company: null,
+    companyFoundAt: null,
     companyId: null,
     contactCheckedAt: null,
     contactClues: null,
@@ -56,6 +57,7 @@ export function newLead(data: Partial<LeadWithContext> = {}): LeadWithContext {
   return {
     ...NO_CONTACT,
     id: "lead-1",
+    approachedAt: null,
     campaignId: "product-1",
     channel: null,
     channelReason: null,

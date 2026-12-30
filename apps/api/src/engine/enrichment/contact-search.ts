@@ -1,6 +1,7 @@
 import { type Person, repositories } from "@huglead/db";
 import { deleteIfRemoved } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
+import { hasLookedUpEmployer } from "./company.js";
 import { askOnce, type Mark, markOnPerson, requestMark } from "./contact-ask.js";
 import {
   type CompanyTarget,
@@ -16,9 +17,9 @@ import { rankReachable, type Reachable } from "./find-employee.js";
 import {
   addressesOf,
   areDetailsCurrent,
-  employerIdOf,
   ensurePerson,
   linkTo,
+  lookedUpEmployerOf,
 } from "./lead-person.js";
 import { findPeopleAt, type PersonAtCompany } from "./people-at-company.js";
 import { type FoundPerson, NO_DETAILS } from "./people.js";
@@ -28,7 +29,7 @@ import type { AskedFor } from "./treg-finder.js";
 type EmailAnswer = FoundEmail & Pick<Person, "contactCheckedAt">;
 
 async function missingFactsOf(person: Person, found: FoundPerson) {
-  const { company, companyId, email, linkedinUrl, location, name, profileUrl, role, xUrl } = person;
+  const { company, email, linkedinUrl, location, name, profileUrl, role, xUrl } = person;
   const addresses = addressesOf(profileUrl, found);
   const isSameJob =
     role === null && (company === null || isSameCompanyName(company, found.company ?? ""));
@@ -40,8 +41,9 @@ async function missingFactsOf(person: Person, found: FoundPerson) {
     name: name ?? found.name,
     xUrl: xUrl ?? addresses.xUrl,
     ...(isSameJob && {
+      ...(!(hasLookedUpEmployer(person) && person.companyId !== null) &&
+        (await lookedUpEmployerOf(found, person))),
       company: company ?? found.company,
-      companyId: companyId ?? (await employerIdOf(found, person)),
       role: found.role,
     }),
   };
@@ -162,7 +164,7 @@ async function storePersonAt({
   });
   const known = areDetailsCurrent(person)
     ? person
-    : { ...person, company: null, companyId: null, role: null };
+    : { ...person, company: null, companyFoundAt: null, companyId: null, role: null };
   await repositories.person.update(person.id, await missingFactsOf(known, details));
 
   return (await deleteIfRemoved(profileUrl)) ? null : person;

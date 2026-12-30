@@ -357,6 +357,42 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     expect(searches).toHaveLength(1);
   });
 
+  it("keeps the name of the page it found when the lookup says nothing about it", async () => {
+    const searches = answerPages("Orbit");
+    const lookups = answerCompany(NO_COMPANY);
+    await storePerson("robin", {});
+    const lead = await seedLead({
+      authorHeadline: "Head of Ops at Orbit",
+      authorProfileUrl: ROBIN_URL,
+    });
+
+    await enrich(lead);
+    await enrichAgain(lead);
+
+    await expect(companyOf(lead)).resolves.toMatchObject({ linkedinUrl: PAGE, name: "Orbit" });
+    expect(searches).toHaveLength(1);
+    expect(lookups).toHaveLength(1);
+  });
+
+  it("takes a company without a name for nobody's employer, and looks up the one named now", async () => {
+    const { id: namedCompanyId } = await prisma.company.create({
+      data: { enrichedAt: new Date(), linkedinUrl: "https://linkedin.com/company/nameless" },
+    });
+    await storePerson("robin", {});
+    const lead = await seedLead({
+      authorHeadline: "Head of Ops at Orbit",
+      authorProfileUrl: ROBIN_URL,
+    });
+    await prisma.lead.update({ where: { id: lead.id }, data: { namedCompanyId } });
+    await expect(companyOf(lead)).resolves.toBeUndefined();
+    answerPages("Orbit");
+    answerCompany();
+
+    await enrich(lead);
+
+    await expect(companyOf(lead)).resolves.toMatchObject(ORBIT_FACTS);
+  });
+
   it.each([
     { pages: "two pages have its name", names: ["Orbit", "ORBIT Inc"], sameName: 2 },
     { pages: "no page has its name", names: ["Orbit Studio"], sameName: 0 },

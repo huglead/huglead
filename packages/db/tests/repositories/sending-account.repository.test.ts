@@ -7,7 +7,13 @@ import {
   type SendingAccountScope,
   type SendingAttempt,
 } from "../../src/repositories/sending-account.repository.js";
-import { seedMember, seedOrganization, seedUser } from "../helpers/d1-fixtures.js";
+import {
+  seedLead,
+  seedMember,
+  seedOrganization,
+  seedProduct,
+  seedUser,
+} from "../helpers/d1-fixtures.js";
 import { quietly } from "../helpers/quietly.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
@@ -429,6 +435,39 @@ describe("SendingAccountRepository on D1", () => {
 
     const left = await d1.client.sendingAccount.findMany();
     expect(sorted(...left)).toEqual(sorted(recent, held));
+  });
+
+  it("notes on the leads who was asked to connect before their connections go", async () => {
+    const owner = { organizationId: "o_1", productId: "p_1" };
+    await seedProduct(d1.client, "p_1", "o_1");
+    const old = await attempt("s_old", { attemptedAt: minutesAfter(-61) });
+    const recent = await attempt("s_recent", { attemptedAt: HOUR_AGO });
+    const seeds = [
+      { account: old, id: "l_asked", relation: "requested" },
+      { account: old, id: "l_stranger", relation: "stranger" },
+      { account: recent, id: "l_kept", relation: "requested" },
+    ] as const;
+
+    for (const { account, id, relation } of seeds) {
+      await seedLead(d1.client, id, owner);
+      await d1.client.leadConnection.create({
+        data: {
+          address: "https://linkedin.com/in/odalys",
+          leadId: id,
+          organizationId: "o_1",
+          readAt: NOW,
+          relation,
+          sendingAccountId: account.id,
+        },
+      });
+    }
+
+    await accounts().deleteAttemptsWithoutAccount(HOUR_AGO);
+
+    const left = await d1.client.leadConnection.findMany();
+    expect(left.map(({ leadId }) => leadId)).toEqual(["l_kept"]);
+    const approached = await d1.client.lead.findMany({ where: { approachedAt: { not: null } } });
+    expect(approached.map(({ id }) => id)).toEqual(["l_asked"]);
   });
 
   it("knows when there is no row at all", async () => {

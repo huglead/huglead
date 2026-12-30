@@ -385,14 +385,16 @@ describe("learning from rejected leads on D1 (integration)", () => {
     const { id: sameId } = await seedCompany("crane.example", {
       industry: "staffing & recruiting",
     });
-    const [other, same] = [linkedInProfile(), linkedInProfile()];
+    const [guessed, other, same] = [linkedInProfile(), linkedInProfile(), linkedInProfile()];
     await prisma.person.createMany({
       data: [
+        { profileUrl: guessed, companyId: sameId },
         { profileUrl: other, companyId },
-        { profileUrl: same, companyId: sameId },
+        { profileUrl: same, companyFoundAt: new Date(), companyId: sameId },
       ],
     });
 
+    await expect(gradeOne({ authorProfileUrl: guessed })).resolves.toMatchObject({ score: 86 });
     await expect(gradeOne({ authorProfileUrl: same })).resolves.toMatchObject({ score: 78 });
     await expect(gradeOne({ authorProfileUrl: other })).resolves.toMatchObject({ score: 86 });
   });
@@ -437,7 +439,7 @@ describe("learning from rejected leads on D1 (integration)", () => {
       { person: { location: "Kyoto, Japan" } },
     ]);
     const scoreOf = async (person: Prisma.PersonUncheckedCreateWithoutLeadsInput) => {
-      await prisma.person.create({ data: person });
+      await prisma.person.create({ data: { companyFoundAt: new Date(), ...person } });
       return (await gradeOne({ authorProfileUrl: person.profileUrl })).score;
     };
     const [hospital, , restaurant] = companies.map(({ id }) => id);

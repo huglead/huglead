@@ -123,6 +123,32 @@ describe("reading how an account knows a lead", () => {
     });
   });
 
+  it("notes on the lead who was asked or is connected, before it reads again", async () => {
+    const sayings = ["requested", "connected", "stranger", "asked"] as const;
+
+    for (const relation of sayings) {
+      const read = { ...READ, id: `c_${relation}`, leadId: relation };
+      await seedReadyLead(relation);
+      await connections().claimRead(read, null);
+      await connections().saveFound(read, { ...REQUESTED, relation });
+      await connections().claimRead({ ...read, readAt: minutesAfter(1) }, read);
+    }
+
+    const approached = await d1.client.lead.findMany({
+      orderBy: { id: "asc" },
+      where: { approachedAt: { not: null } },
+    });
+    expect(approached.map(({ id }) => id)).toEqual(["connected", "requested"]);
+    const [first] = approached;
+    await connections().claimRead(
+      { ...READ, leadId: "connected", readAt: minutesAfter(2) },
+      { readAt: minutesAfter(1) },
+    );
+    await expect(
+      d1.client.lead.findUniqueOrThrow({ where: { id: "connected" } }),
+    ).resolves.toMatchObject({ approachedAt: first?.approachedAt });
+  });
+
   it("saves only what the last reading found", async () => {
     await connections().claimRead(READ, null);
     await connections().claimRead({ ...READ, readAt: minutesAfter(1) }, READ);

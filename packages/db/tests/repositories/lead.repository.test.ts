@@ -722,18 +722,12 @@ describe("LeadRepository and approached leads on D1", () => {
         all.push(id);
       }
     }
+
+    await seedOwnLead("without_connection", { ...lead, approachedAt: LONG_AGO });
+    all.push("without_connection");
   });
 
-  const UNAPPROACHED = [
-    "asked",
-    "connected",
-    "failed",
-    "none",
-    "not_found",
-    "null",
-    "stranger",
-    "unreachable",
-  ];
+  const UNAPPROACHED = ["asked", "failed", "none", "not_found", "null", "stranger", "unreachable"];
 
   async function hiddenIds(): Promise<string[]> {
     return idsOf(
@@ -741,7 +735,7 @@ describe("LeadRepository and approached leads on D1", () => {
     );
   }
 
-  it("hides only the leads nobody wrote to or asked to connect, in one statement", async () => {
+  it("hides only the leads nobody wrote to, asked to connect or is connected with, in one statement", async () => {
     await seedOwnLead("new", { status: "new" });
     d1.resetStatements();
 

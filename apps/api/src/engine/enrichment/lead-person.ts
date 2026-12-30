@@ -47,6 +47,8 @@ interface PersonFacts extends ProfileLookup {
   headline: string | null;
 }
 
+type StoredEmployer = Pick<Person, "company" | "companyFoundAt" | "companyId">;
+
 interface SavedPerson {
   isNew: boolean;
   person: Person;
@@ -127,27 +129,31 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   };
 }
 
-export async function employerIdOf(
+/** The employer a lookup found, or undefined when it says nothing about one. */
+export async function lookedUpEmployerOf(
   {
     company,
     companyDomain,
     companyLinkedinUrl,
   }: Pick<FoundPerson, "company" | "companyDomain" | "companyLinkedinUrl">,
-  current: Pick<Person, "company" | "companyId"> | null,
-): Promise<string | null | undefined> {
+  current: StoredEmployer | null,
+): Promise<StoredEmployer | undefined> {
   if (companyDomain !== null) {
-    return (await repositories.company.findOrCreate({ domain: companyDomain })).id;
+    const { id } = await repositories.company.findOrCreate({ domain: companyDomain });
+    return { company, companyFoundAt: new Date(), companyId: id };
   }
 
   if (current?.companyId != null && isSameCompanyName(current.company ?? "", company ?? "")) {
-    return current.companyId;
+    const { companyFoundAt, companyId } = current;
+    return { company, companyFoundAt, companyId };
   }
 
   if (companyLinkedinUrl !== null) {
-    return (await repositories.company.findOrCreate({ linkedinUrl: companyLinkedinUrl })).id;
+    const { id } = await repositories.company.findOrCreate({ linkedinUrl: companyLinkedinUrl });
+    return { company, companyFoundAt: new Date(), companyId: id };
   }
 
-  return company === null ? undefined : null;
+  return company === null ? undefined : { company, companyFoundAt: null, companyId: null };
 }
 
 export function addressesOf(
@@ -172,12 +178,12 @@ function employerWithoutLookup(
   { topSignal }: LeadWithContext,
   current: Person | null,
   company: string | null,
-): Pick<PersonData, "company" | "companyId"> {
+): Pick<PersonData, "company"> & Partial<StoredEmployer> {
   const name = newJobOf({ person: current, topSignal })?.name ?? null;
 
   return name === null || isSameCompanyName(name, company ?? "")
     ? { company }
-    : { company: name, companyId: null };
+    : { company: name, companyFoundAt: null, companyId: null };
 }
 
 function enrichedAtAfter(
@@ -201,14 +207,12 @@ async function savePerson(
   const found = isFound ? answer : NOTHING_FOUND;
   const current = await repositories.person.findByProfileUrl(profileUrl);
   const known = current ?? (isFound ? NO_DETAILS : authorOf(lead));
-  const companyId = await employerIdOf(found, current);
+  const employer = await lookedUpEmployerOf(found, current);
 
   const person = await repositories.person.upsert(profileUrl, {
     ...addressesOf(profileUrl, found),
     ...check,
-    ...(companyId === undefined
-      ? employerWithoutLookup(lead, current, known.company)
-      : { company: found.company, companyId }),
+    ...(employer ?? employerWithoutLookup(lead, current, known.company)),
     ...(found.email !== null && { email: found.email }),
     enrichedAt: enrichedAtAfter(lookup, current),
     headline: headline ?? undefined,

@@ -1224,6 +1224,30 @@ describe("finding someone at a company (integration)", () => {
     },
   );
 
+  it("replaces a stored company nothing proves by the one somebody is found at", async () => {
+    const guess = await prisma.company.create({
+      data: { linkedinUrl: "https://linkedin.com/company/guess" },
+    });
+    await prisma.person.create({
+      data: { companyId: guess.id, name: "Robin Orbit", profileUrl: LINKEDIN_URL },
+    });
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    answerNoEmail();
+
+    await search(await seedCompanyLead());
+
+    await expect(
+      prisma.person.findUnique({
+        include: { employer: true },
+        where: { profileUrl: LINKEDIN_URL },
+      }),
+    ).resolves.toMatchObject({
+      company: "Orbit",
+      companyFoundAt: expect.any(Date),
+      employer: { domain: "orbit.example" },
+    });
+  });
+
   it.each([
     { known: "read long ago", dates: { enrichedAt: new Date(Date.now() - NINETY_DAYS) } },
     { known: "stored long ago", dates: { createdAt: new Date(Date.now() - NINETY_DAYS) } },

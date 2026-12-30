@@ -40,6 +40,7 @@ model Lead {
   siteUrl            String?
   siteEmail          String?
   linksCheckedAt     DateTime?
+  approachedAt       DateTime?
   contactFromSite    String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt

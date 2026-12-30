@@ -133,12 +133,13 @@ export function unlessCompany(
 
 function shownJobOf(
   lead: ContactLead,
-): Pick<PersonFacts, "company" | "companyId" | "enrichedAt" | "role"> {
+): Pick<PersonFacts, "company" | "companyFoundAt" | "companyId" | "enrichedAt" | "role"> {
   const { contactPerson, editedCompany, editedPosition } = lead;
   const isContactJobKnown = (contactPerson?.company ?? contactPerson?.role ?? null) !== null;
   const found = isContactJobKnown ? contactPerson : ownPersonOf(lead);
   const job = {
     company: found?.company ?? null,
+    companyFoundAt: found?.companyFoundAt ?? null,
     companyId: found?.companyId ?? null,
     enrichedAt: found?.enrichedAt ?? null,
     role: editedPosition ?? unlessCompany(found?.role, found?.company ?? editedCompany),
@@ -160,6 +161,7 @@ function shownJobOf(
   return {
     ...job,
     company: editedCompany,
+    companyFoundAt: null,
     companyId: null,
     role: job.company === null ? job.role : editedPosition,
   };
@@ -225,6 +227,7 @@ export async function shownCompaniesOf(
 ): Promise<Map<string, Company>> {
   return companiesOf(
     leads.map((lead) => ({ ...lead, person: shownPersonOf(lead), topSignal: authorOf(lead) })),
+    { showsUnproven: true },
   );
 }
 

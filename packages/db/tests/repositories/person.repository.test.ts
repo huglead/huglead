@@ -133,41 +133,6 @@ describe("PersonRepository on D1", () => {
     await expect(people().findByProfileUrl(ADA)).resolves.toMatchObject({ companyId: null });
   });
 
-  it("moves companies found by a name in a headline to the leads, and leaves looked-up ones", async () => {
-    const owner = { organizationId: "t_1", productId: "p_1" };
-    await seedOrganization(d1.client, "t_1");
-    await seedProduct(d1.client, "p_1", "t_1");
-    await d1.client.company.createMany({ data: [{ id: "acme" }, { id: "rival" }] });
-    await seedPerson(d1.client, "guessed", { companyId: "rival" });
-    await seedPerson(d1.client, "looked_up", { company: "Acme", companyId: "acme" });
-    await seedPerson(d1.client, "unknown");
-
-    for (const personId of ["guessed", "looked_up", "unknown"]) {
-      await seedLead(d1.client, `l_${personId}`, owner, { namedCompanyId: "acme", personId });
-    }
-
-    await people().releaseNamedCompanies();
-    await people().releaseNamedCompanies();
-
-    await expect(
-      d1.client.person.findMany({ orderBy: { id: "asc" }, select: { companyId: true, id: true } }),
-    ).resolves.toEqual([
-      { companyId: null, id: "guessed" },
-      { companyId: "acme", id: "looked_up" },
-      { companyId: null, id: "unknown" },
-    ]);
-    await expect(
-      d1.client.lead.findMany({
-        orderBy: { id: "asc" },
-        select: { id: true, namedCompanyId: true },
-      }),
-    ).resolves.toEqual([
-      { id: "l_guessed", namedCompanyId: "rival" },
-      { id: "l_looked_up", namedCompanyId: "acme" },
-      { id: "l_unknown", namedCompanyId: "acme" },
-    ]);
-  });
-
   it("replaces a picture only over the one it was meant for", async () => {
     const { id } = await people().upsert(ADA, MATCH);
     const first = "https://cdn.example/people/ada/1.jpg";
