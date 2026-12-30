@@ -48,6 +48,13 @@ export function tregPage(elements: object[]): Response {
   );
 }
 
+export function queueIsFull(): Response {
+  return Response.json(
+    { error: "Too many queued requests", status: httpStatus.TOO_MANY_REQUESTS, data: null },
+    { headers: { "X-Treg-Cost-Micro": "0", "X-Treg-Result-State": "empty" } },
+  );
+}
+
 export function answerPeople(list: PeopleList, id: string, answer: () => Response): Request[] {
   const params = new URLSearchParams({
     post: postUrl(id),

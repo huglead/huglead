@@ -4,7 +4,13 @@ import { reportError } from "../lib/error-reporting.js";
 import { reserveMonthly } from "./monthly-cap.js";
 import { type TregClient, tregClient } from "./vendors/treg.js";
 
-const REPEATED_WITHIN_MS = time.ONE_DAY;
+export const REPEATED_WITHIN_MS = time.ONE_DAY;
+
+export type Charge = "free" | "paid" | "unknown";
+
+export interface SettledTreg extends TregClient {
+  charge: () => Charge;
+}
 
 interface SettledTregInput {
   attempt: Pick<SignalQuery, "id" | "nextRunAt">;
@@ -39,7 +45,7 @@ export async function settledTreg({
   maxCostMicros,
   reservation,
   reserve,
-}: SettledTregInput): Promise<TregClient | null> {
+}: SettledTregInput): Promise<SettledTreg | null> {
   const earlier = await repositories.providerUsage.findById(reservation);
   const mayOweEarlierCall = earlier !== null && earlier.costMicros > 0;
   const isRepeated =
@@ -51,6 +57,7 @@ export async function settledTreg({
 
   const mostMicros = isRepeated ? earlier.costMicros : Number.POSITIVE_INFINITY;
   const cost = { costMicros: maxCostMicros, units: 0 };
+  let charge: Charge = "unknown";
   const treg: TregClient = tregClient(attempt, async ({ units, ...answer }) => {
     const { costMicros, isCostUnknown = false, replayedCostMicros } = answer;
     const isCostKnown =
@@ -58,10 +65,16 @@ export async function settledTreg({
     const knownMicros = isCostKnown ? costMicros : replayedCostMicros;
     cost.costMicros -= knownMicros === undefined ? 0 : maxCostMicros / calls - knownMicros;
     cost.units += units;
-    await settle(reservation, { ...cost, costMicros: Math.min(cost.costMicros, mostMicros) });
+    const settledMicros = Math.min(cost.costMicros, mostMicros);
+    await settle(reservation, { ...cost, costMicros: settledMicros });
+    charge = settledMicros === 0 ? "free" : "unknown";
+
+    if (!isCostUnknown && Math.max(costMicros, replayedCostMicros ?? 0) > 0) {
+      charge = "paid";
+    }
   });
 
-  return treg;
+  return { ...treg, charge: () => charge };
 }
 
 export async function reservedTreg({

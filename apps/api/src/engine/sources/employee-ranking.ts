@@ -31,6 +31,8 @@ export interface ActiveEmployee {
   recent: number;
 }
 
+type Verdict = "active" | "no_own_posts" | "no_recent_posts" | "works_elsewhere";
+
 const MIN_PART_LENGTH = 3;
 
 function currentCompaniesOf({ currentPositions }: FoundEmployee): string[] {
@@ -154,7 +156,6 @@ export function worksElsewhere(
 export function toActiveEmployee(
   { name, role, searchUrl }: Candidate,
   posts: readonly OwnPost[],
-  page: EmployerPage,
   since: Date,
 ): ActiveEmployee | null {
   const [profileUrl, own] = postsNamed(posts, name) ?? ["", []];
@@ -164,7 +165,7 @@ export function toActiveEmployee(
     return null;
   }
 
-  const person = toEmployee(
+  return toEmployee(
     {
       memberUrl: memberUrlOf(post),
       name: cleanUntrustedText(post.author.name, FIELD_MAX_LENGTH),
@@ -174,8 +175,18 @@ export function toActiveEmployee(
     },
     { found: posts.length, own, since },
   );
+}
 
-  return person.recent === 0 || worksElsewhere(person, page) ? null : person;
+export function verdictOn(person: ActiveEmployee | null, page: EmployerPage): Verdict {
+  if (person === null) {
+    return "no_own_posts";
+  }
+
+  if (person.recent === 0) {
+    return "no_recent_posts";
+  }
+
+  return worksElsewhere(person, page) ? "works_elsewhere" : "active";
 }
 
 export function toListedEmployee(

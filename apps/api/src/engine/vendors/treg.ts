@@ -32,6 +32,7 @@ export interface TregRequest<T> {
   params: Readonly<Record<string, boolean | number | string | readonly string[]>>;
   maxCostUsd: number;
   item: number | string;
+  failsWhenBusy?: boolean;
   route?: "flash";
   schema: z.ZodType<T>;
   startsJob?: boolean;
@@ -77,6 +78,11 @@ function failedStatus(answer: VendorAnswer): number | null {
   return answer.headers.has("X-Treg-Upstream-Failed") ? httpStatus.FAILED_DEPENDENCY : null;
 }
 
+function isBusy(answer: VendorAnswer): boolean {
+  const status = failedStatus(answer);
+  return status !== null && (status === httpStatus.TOO_MANY_REQUESTS || !isRejected(status));
+}
+
 function errorCode({ body, headers }: VendorAnswer): string | undefined {
   const isTregError = headers.get("X-Treg-Error") === "1";
 
@@ -89,7 +95,8 @@ function errorCode({ body, headers }: VendorAnswer): string | undefined {
 
 function mayStillCharge({ headers, ok, status }: VendorAnswer): boolean {
   const isSettled = headers.has("X-Treg-Cost-Micro") || headers.has("X-Treg-Error");
-  return !ok && !isRejected(status) && !isSettled;
+  const isStillRunning = status === httpStatus.CONFLICT;
+  return !ok && (isStillRunning || (!isRejected(status) && !isSettled));
 }
 
 function callError(call: VendorCall, answer: VendorAnswer, isFree: boolean): VendorError {
@@ -114,7 +121,8 @@ export function tregClient(
   return {
     isReplay: () => replayed,
     request: async (request) => {
-      const { endpoint, item, maxCostUsd, route, schema, startsJob = false } = request;
+      const { endpoint, item, maxCostUsd, route, schema } = request;
+      const { failsWhenBusy = false, startsJob = false } = request;
       const call = { provider: "treg", operation: endpoint } as const;
       const maxCostMicros = Math.round(maxCostUsd * COST_MICROS_PER_USD);
       const answer = await sendVendorRequest({
@@ -150,7 +158,7 @@ export function tregClient(
         throw statusError(call, answer, { code: "invalid_response", isCostUnknown: true });
       }
 
-      if (isEmpty(answer)) {
+      if (isEmpty(answer) && !(failsWhenBusy && isBusy(answer))) {
         return null;
       }
 

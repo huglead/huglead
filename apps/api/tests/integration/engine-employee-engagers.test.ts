@@ -163,15 +163,10 @@ async function seedTaken(count: number, daysAgo: number): Promise<void> {
   `);
 }
 
-async function seedSpent(costMicros: number): Promise<void> {
-  await repositories.providerUsage.create({
-    costMicros,
-    createdAt: daysFromNow(-1),
-    operation: OPERATION,
-    provider: "treg",
-    queryId: query.id,
-    units: 1,
-  });
+async function setSpent(costMicros: number): Promise<void> {
+  const search = { id: { contains: "leads.search" } };
+  await prisma.providerUsage.deleteMany({ where: { NOT: search } });
+  await prisma.providerUsage.updateMany({ where: search, data: { costMicros } });
 }
 
 beforeEach(async () => {
@@ -797,8 +792,7 @@ describe("a repeated job near its monthly ceilings, on D1 (integration)", () => 
 
   async function readAgain(employees: FakeEmployees, leftMicros: number): Promise<void> {
     await pollAndCollect();
-    await prisma.providerUsage.deleteMany();
-    await seedSpent(CEILING - leftMicros);
+    await setSpent(CEILING - leftMicros);
     await moveToDay(3);
     await expect(poll(query)).resolves.toBe("acknowledged");
     const jobs = sentJobs.splice(0);
@@ -864,7 +858,7 @@ describe("a repeated job near its monthly ceilings, on D1 (integration)", () => 
       return failed();
     };
 
-    await readAgain(employees, CEILING);
+    await readAgain(employees, CEILING - 100_000);
 
     await expect(taken()).resolves.toHaveLength(3);
     expect(topics).toHaveLength(1);
@@ -874,15 +868,14 @@ describe("a repeated job near its monthly ceilings, on D1 (integration)", () => 
     const employees = threeEmployees();
     answerTopics();
     await pollAndCollect();
-    await prisma.providerUsage.deleteMany();
-    await seedSpent(CEILING - 4999);
+    await setSpent(CEILING - 4999);
     employees.pages.length = 0;
 
     await expect(pollOnDay(3)).resolves.toEqual(["acknowledged"]);
     expect(employees.pages).toEqual([]);
     await expect(storedQuery(query)).resolves.toMatchObject({ employeesReadAt: NOW });
 
-    await prisma.providerUsage.deleteMany();
+    await setSpent(100_000);
     await expect(pollOnDay(4)).resolves.toEqual(["acknowledged"]);
     await expect(taken()).resolves.toHaveLength(3);
   });
@@ -1043,8 +1036,7 @@ describe("the monthly ceilings of the people under employees' posts, on D1 (inte
     );
     answerTopics();
     await pollAndCollect();
-    await prisma.providerUsage.deleteMany();
-    await seedSpent(costMicros);
+    await setSpent(costMicros);
     employees.pages.length = 0;
 
     const lines = await captureConsoleLines(async () => {

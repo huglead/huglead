@@ -7,9 +7,11 @@ import { removedAddressesOf, removePerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPageUrl } from "../profile/competitors.js";
 import { ReadRefusedError, unlessRefused } from "../read-refused.js";
+import { REPEATED_WITHIN_MS } from "../reserved-treg.js";
 import type { VendorError } from "../vendor-error.js";
 import type { TregCaller } from "../vendors/treg.js";
 import type { CollectTurn, PollResult } from "./adapter.js";
+import { countsOf } from "./due-posts.js";
 import {
   type CompetitorStaff,
   type EmployeesReading,
@@ -23,6 +25,7 @@ import {
   toActiveEmployee,
   toCandidate,
   toListedEmployee,
+  verdictOn,
   worksElsewhere,
 } from "./employee-ranking.js";
 import {
@@ -32,14 +35,12 @@ import {
   isTooFew,
   type NeededReads,
   reservationsOf,
+  reservationsOfRun,
   settleFailures,
 } from "./employee-reads.js";
+import { searchEmployees } from "./employee-search.js";
 import type { OwnPost } from "./linkedin-engager.js";
-import {
-  PEOPLE_SEARCH_ENDPOINT,
-  readEmployeePosts,
-  searchActiveEmployees,
-} from "./linkedin-treg.js";
+import { PEOPLE_SEARCH_ENDPOINT, readEmployeePosts } from "./linkedin-treg.js";
 import { isOptOut } from "./provider-switch.js";
 
 type EmployeesRead = Omit<PollResult, "usage">;
@@ -67,25 +68,31 @@ function isReadable({ spec }: CompetitorQuery): boolean {
   );
 }
 
-async function hasBoughtSearch({ id: queryId }: CompetitorQuery, runId: string): Promise<boolean> {
-  const idPrefix = reservationsOf(queryId, PEOPLE_SEARCH_ENDPOINT);
-
-  return repositories.providerUsage.hasOtherCost({
-    idPrefix,
-    notIdPrefix: `${idPrefix}${runId}:`,
-    queryId,
-    since: new Date(Date.now() - listAgainMs),
-  });
-}
-
 async function isListDue(query: CompetitorQuery, runId: string): Promise<boolean> {
-  const listedAt = query.employeesListedAt?.getTime() ?? 0;
+  const { employeesListedAt, id: queryId } = query;
+  const now = Date.now();
+  const listedAt = employeesListedAt?.getTime() ?? 0;
+  const age = now - listedAt;
 
-  return (
-    isReadable(query) &&
-    Date.now() - listedAt >= listEveryMs &&
-    !(await hasBoughtSearch(query, runId))
-  );
+  if (!isReadable(query) || age < readEveryMs) {
+    return false;
+  }
+
+  const ownSearches = reservationsOfRun({ queryId, runId }, PEOPLE_SEARCH_ENDPOINT);
+  const bought = await repositories.providerUsage.listPaid({
+    idPrefix: reservationsOf(queryId, PEOPLE_SEARCH_ENDPOINT),
+    queryId,
+    since: new Date(now - listEveryMs),
+  });
+
+  return !bought.some(({ createdAt, id }) => {
+    const boughtAt = createdAt.getTime();
+    const sinceListed = boughtAt - listedAt;
+    const isForThisList = sinceListed > -askEveryMs && sinceListed < readEveryMs;
+    const isRepeatable = id.startsWith(ownSearches) && now - boughtAt < REPEATED_WITHIN_MS;
+
+    return isForThisList ? age < listEveryMs : now - boughtAt < listAgainMs && !isRepeatable;
+  });
 }
 
 function isReadDue(query: CompetitorQuery): boolean {
@@ -182,23 +189,32 @@ async function withoutRemoved<T>(
 }
 
 async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorStaff> {
-  const { asOf, query, treg } = reading;
+  const { asOf, query } = reading;
   const { employerName, id: queryId, spec } = query;
   const { domain, linkedinUrl } = spec;
   const since = new Date(asOf.getTime() - activeWithinMs);
-  const found = (await searchActiveEmployees(treg, linkedinUrl)).slice(0, candidates);
+  const answer = await searchEmployees(reading);
+
+  if (answer === null) {
+    await repositories.signalQuery.setEmployeesListed(queryId, {
+      employeesListedAt: asOf,
+      employerName,
+    });
+    return readListed(reading);
+  }
+
+  const found = answer.slice(0, candidates);
   const companyName = companyNameIn(found, { domain, linkedinUrl });
   const page: EmployerPage = { domain, linkedinUrl, name: companyName ?? domain };
   const staff = found.map((person) => toCandidate(person, companyName)).filter(hasMainJob);
   const removed = await removedAddressesOf(staff.map(({ searchUrl }) => [searchUrl]));
-  const read = await readEveryone(
-    staff.filter(({ searchUrl }) => !removed.has(searchUrl)),
-    reading,
-    "half",
+  const readable = staff.filter(({ searchUrl }) => !removed.has(searchUrl));
+  const read = await readEveryone(readable, reading, "half");
+  const judged = read.map(({ person, posts }) => toActiveEmployee(person, posts, since));
+  const { active: working = [], ...inactive } = Object.fromEntries(
+    Map.groupBy(judged, (person) => verdictOn(person, page)),
   );
-  const active = read
-    .map(({ person, posts }) => toActiveEmployee(person, posts, page, since))
-    .filter((person) => person !== null);
+  const active = working.filter((person) => person !== null);
   const present = await withoutRemoved(active, ({ employee }) => employee);
   const kept = mostActiveFirst(present).slice(0, MAX_EMPLOYEES);
 
@@ -218,6 +234,16 @@ async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorSta
       read: read.length,
       active: active.length,
       kept: kept.length,
+      dropped: {
+        side_job: found.length - staff.length,
+        removed: staff.length - readable.length + active.length - present.length,
+        unread: readable.length - read.length,
+        no_own_posts: 0,
+        no_recent_posts: 0,
+        works_elsewhere: 0,
+        ...countsOf(inactive),
+        over_limit: present.length - kept.length,
+      },
     }),
   );
 

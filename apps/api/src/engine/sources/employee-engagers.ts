@@ -1,11 +1,15 @@
 import { type PeopleLimit, repositories } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { authorProfileUrlOf } from "../person.js";
-import type { TregCaller } from "../vendors/treg.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import { countsOf, POST_MIN_AGE_MS, turnsOf } from "./due-posts.js";
 import { type ActiveEmployee, memberUrlOf } from "./employee-ranking.js";
-import { type CompetitorQuery, type ListReads, listReads } from "./employee-reads.js";
+import {
+  type CompetitorQuery,
+  type EmployeesTreg,
+  type ListReads,
+  listReads,
+} from "./employee-reads.js";
 import {
   employeeWording,
   type EngagerReader,
@@ -20,7 +24,7 @@ export interface EmployeesReading {
   asOf: Date;
   query: CompetitorQuery;
   runId: string;
-  treg: TregCaller;
+  treg: EmployeesTreg;
 }
 
 export interface CompetitorStaff {
