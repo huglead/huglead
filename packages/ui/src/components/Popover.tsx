@@ -1,7 +1,8 @@
 "use client";
 
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useEffect } from "react";
+import { registerOverlay } from "../overlay-stack.js";
 import { cn } from "../utils.js";
 import { popupStyles } from "./popup-styles.js";
 
@@ -12,7 +13,15 @@ export interface PopoverProps {
   "aria-label": string;
   children: ReactNode;
   className?: string;
+  initialFocus?: RefObject<HTMLElement | null>;
+  onOpenChange?: (isOpen: boolean) => void;
   trigger: ReactElement;
+}
+
+function PopoverLayer() {
+  useEffect(() => registerOverlay(Symbol("popover"), "popover"), []);
+
+  return null;
 }
 
 export function Popover({
@@ -20,10 +29,12 @@ export function Popover({
   "aria-label": ariaLabel,
   children,
   className,
+  initialFocus,
+  onOpenChange,
   trigger,
 }: Readonly<PopoverProps>) {
   return (
-    <BasePopover.Root>
+    <BasePopover.Root onOpenChange={onOpenChange}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
         <BasePopover.Positioner
@@ -32,7 +43,12 @@ export function Popover({
           collisionPadding={SCREEN_EDGE_GAP}
           sideOffset={8}
         >
-          <BasePopover.Popup aria-label={ariaLabel} className={cn(popupStyles, "p-4", className)}>
+          <BasePopover.Popup
+            aria-label={ariaLabel}
+            className={cn(popupStyles, "p-4", className)}
+            initialFocus={initialFocus}
+          >
+            <PopoverLayer />
             {children}
           </BasePopover.Popup>
         </BasePopover.Positioner>

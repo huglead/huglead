@@ -1,6 +1,6 @@
 export { cn, touchTarget } from "./utils.js";
 
-export { prefersReducedMotion } from "./motion.js";
+export { EASE_TRAVEL, prefersReducedMotion } from "./motion.js";
 
 export { Button } from "./components/Button.js";
 export type { ButtonProps, ButtonStatus } from "./components/Button.js";
@@ -97,6 +97,9 @@ export type { ToggleChipProps } from "./components/ToggleChip.js";
 
 export { MenuItem, MenuPanel } from "./components/Menu.js";
 export type { MenuItemProps, MenuPanelProps, MenuPanelSide } from "./components/Menu.js";
+
+export { OptionsMenu } from "./components/OptionsMenu.js";
+export type { MenuOption, OptionsMenuProps } from "./components/OptionsMenu.js";
 
 export { Switch } from "./components/Switch.js";
 export type { SwitchProps } from "./components/Switch.js";

@@ -30,6 +30,11 @@ export const jobHandlers: JobHandlers = {
   "rejection.changed": async () =>
     (await import("./jobs/rejection-changed.job.js")).rejectionChangedJob,
   "digest.send": async () => (await import("./jobs/send-digest.job.js")).sendDigestJob,
+  "content.news": async () => (await import("./jobs/content-news.job.js")).contentNewsJob,
+  "content.write": async () => (await import("./jobs/content-write.job.js")).contentWriteJob,
+  "content.account": async () => (await import("./jobs/content-account.job.js")).contentAccountJob,
+  "content.send": async () => (await import("./jobs/content-version.job.js")).sendVersionJob,
+  "content.look": async () => (await import("./jobs/content-version.job.js")).lookAtVersionJob,
   "sending.added": async () => (await import("./jobs/sending-account.job.js")).accountAddedJob,
   "sending.look": async () => (await import("./jobs/sending-account.job.js")).lookAtAccountJob,
   "message.look": async () => (await import("./jobs/lead-message.job.js")).lookForMessageJob,

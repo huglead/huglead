@@ -1,5 +1,6 @@
 import { type ProductAccess, repositories } from "@huglead/db";
 import { listCampaignProducts } from "./campaign-product.js";
+import { giveUpWriting } from "./content/writing-request.js";
 import type { EngineMessage } from "./messages.js";
 import { previewConstants, searchingPreviewEndsAfter } from "./preview/constants.js";
 import { inUnpaidRun, type UnpaidRun } from "./preview/unpaid-run.js";
@@ -112,8 +113,15 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "events.plan":
     case "targeting.apply":
       return paidOnly(ifSearching(await engineAccess.ofActiveCampaign(message.campaignId)));
+    case "content.news":
+      return paidOnly(await engineAccess.ofOrganization(message.organizationId));
+    case "content.write":
+      return paidOnly(await engineAccess.ofContentPost(message.postId));
     case "accounts.sync":
       return paidOnly(ifSearching(await engineAccess.ofProduct(message.productId)));
+    case "content.account":
+    case "content.look":
+    case "content.send":
     case "digest.send":
     case "message.bounced":
     case "message.look":
@@ -133,6 +141,10 @@ export async function dropJob(message: EngineMessage, now: Date = new Date()): P
 
   if (message.type === "query.poll" || message.type === "query.collect") {
     await repositories.signalQuery.makeDueIfNeverRun(message.queryId, now);
+  }
+
+  if (message.type === "content.write") {
+    await giveUpWriting(message);
   }
 
   if (message.type === "accounts.sync") {

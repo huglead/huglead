@@ -1,0 +1,52 @@
+model ContentVersion {
+  id               String           @id @default(uuid())
+  postId           String
+  network          ContentNetwork
+  writing          ContentWriting   @default(writing)
+  writingStartedAt DateTime
+  text             String           @default("")
+  isIncluded       Boolean          @default(false)
+  state            ContentSendState @default(idle)
+  accountId        String?
+  adaptlyPostId    String?          @unique
+  publishAskedAt   DateTime?
+  sendingSince     DateTime?
+  postedAt         DateTime?
+  postUrl          String?
+  failure          ContentFailure?
+  failureDetail    String?
+
+  account ContentAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  post    ContentPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, network])
+  @@index([accountId])
+  @@index([state, sendingSince])
+  @@map("content_version")
+}
+
+enum ContentWriting {
+  writing
+  ready
+  failed
+
+  @@map("content_writing")
+}
+
+enum ContentSendState {
+  idle
+  sending
+  posted
+  failed
+  unsure
+
+  @@map("content_send_state")
+}
+
+enum ContentFailure {
+  refused
+  signed_out
+  unavailable
+
+  @@map("content_failure")
+}

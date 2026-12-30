@@ -453,6 +453,22 @@
   }
 }
 
+[data-sonner-toaster][data-sonner-theme] {
+  transition: left 340ms var(--ease-travel);
+}
+
+@media (width >= 64rem) {
+  body:has([data-post-dialog]) [data-sonner-toaster] {
+    left: calc(50% - min(68rem, 100% - 3rem) * 5 / 16);
+  }
+}
+
+@media (width < 64rem) {
+  body:has([data-post-dialog]) [data-sonner-toaster] {
+    top: max(4.25rem, var(--offset-top));
+  }
+}
+
 [data-sonner-toaster] [data-sonner-toast] {
   transition:
     transform 340ms var(--ease-travel),

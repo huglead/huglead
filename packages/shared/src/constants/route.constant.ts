@@ -53,12 +53,14 @@ export const routes = {
   organizationCampaigns: (organizationSlug: string) => `/${organizationSlug}/settings/campaigns`,
   organizationCompetitors: (organizationSlug: string) =>
     `/${organizationSlug}/settings/competitors`,
+  organizationFreeContent: (organizationSlug: string) => `/${organizationSlug}/free-content`,
   organizationGoals: (organizationSlug: string) => `/${organizationSlug}/settings/goals`,
   organizationHome: (organizationSlug: string) => `/${organizationSlug}`,
   organizationKeywords: (organizationSlug: string) => `/${organizationSlug}/settings/keywords`,
   organizationMcp: (organizationSlug: string) => `/${organizationSlug}/settings/mcp`,
   organizationMembers: (organizationSlug: string) => `/${organizationSlug}/settings/members`,
   organizationMessages: (organizationSlug: string) => `/${organizationSlug}/settings/messages`,
+  organizationNews: (organizationSlug: string) => `/${organizationSlug}/news`,
   organizationPath: (organizationSlug: string, segments: readonly string[]) =>
     segments.length === 0 ? `/${organizationSlug}` : `/${organizationSlug}/${segments.join("/")}`,
   organizationProfile: (organizationSlug: string) => `/${organizationSlug}/settings/profile`,

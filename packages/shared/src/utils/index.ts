@@ -58,6 +58,8 @@ export {
   xPersonUrl,
   type PersonProfile,
 } from "./person-profile.util.js";
+export { canPostAt } from "./post-schedule.util.js";
+export { postTextProblem, type PostTextProblem } from "./post-text.util.js";
 export { forwardToPosthog } from "./posthog-proxy.util.js";
 export { isPrivateIpv4, parseIpv4Octets } from "./private-ipv4.util.js";
 export { profileImageSrc } from "./profile-image.util.js";
@@ -65,3 +67,4 @@ export { postSignInPath, safeReturnPath, withReturnPath } from "./return-path.ut
 export { searchWordStarts } from "./search-words.util.js";
 export { slugFromName } from "./slug.util.js";
 export { cleanUntrustedText } from "./untrusted-text.util.js";
+export { xPostLength } from "./x-post-length.util.js";

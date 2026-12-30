@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
+import { seedPost } from "../helpers/content-posts.js";
 import {
   documentedRoutes,
   requestFor,
@@ -26,6 +27,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
+const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 const { seedLead } = await import("../helpers/engine-leads.js");
 const { removeSeededOrganizations, seedPaidOrganization } =
@@ -33,11 +35,15 @@ const { removeSeededOrganizations, seedPaidOrganization } =
 
 const web = sessionClient(app, mockGetSession);
 
+const tomorrow = { scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString() };
+
 const organizationRoutes = [...documentedRoutes(app)]
   .filter(([, { path }]) => path.includes("{organizationId}"))
   .map(([key, definition]) => {
     const { method, path } = definition;
-    const route = { method: method.toUpperCase(), path, request: requestFor(definition) };
+    const override = path.endsWith("/schedule") ? { body: tomorrow } : {};
+    const request = requestFor(definition, override);
+    const route = { method: method.toUpperCase(), path, request };
 
     return [key, route, leastWebRoles[key]] as const;
   });
@@ -60,41 +66,71 @@ async function seedTarget() {
     exclusions: [],
   });
   const now = new Date();
-  const [{ campaignId }, { id: leadId }, { id: inviteId }, { id: connectionId }] =
-    await Promise.all([
-      addCampaign(product),
-      seedLead(product, {
-        lead: { status: "ready" },
-        person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
-        signal: null,
-      }),
-      prisma.organizationInvite.create({
-        data: {
-          organizationId,
-          email: `${randomUUID()}@example.com`,
-          role: "member",
-          token: randomUUID(),
-          invitedById: owner.id,
-          lastSentAt: new Date(Date.now() - time.ONE_DAY),
-          expiresAt: new Date(Date.now() + time.ONE_DAY),
-        },
-      }),
-      prisma.sendingAccount.create({
-        data: {
-          attemptedAt: now,
-          connectedAt: now,
-          kind: "linkedin",
-          organizationId,
-          state: randomUUID(),
-          unipileAccountId: randomUUID(),
-          userId: owner.id,
-        },
-      }),
-    ]);
+  const [
+    { campaignId },
+    { id: leadId },
+    { id: inviteId },
+    { id: connectionId },
+    { id: accountId },
+    { id: postId },
+  ] = await Promise.all([
+    addCampaign(product),
+    seedLead(product, {
+      lead: { status: "ready" },
+      person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
+      signal: null,
+    }),
+    prisma.organizationInvite.create({
+      data: {
+        organizationId,
+        email: `${randomUUID()}@example.com`,
+        role: "member",
+        token: randomUUID(),
+        invitedById: owner.id,
+        lastSentAt: new Date(Date.now() - time.ONE_DAY),
+        expiresAt: new Date(Date.now() + time.ONE_DAY),
+      },
+    }),
+    prisma.sendingAccount.create({
+      data: {
+        attemptedAt: now,
+        connectedAt: now,
+        kind: "linkedin",
+        organizationId,
+        state: randomUUID(),
+        unipileAccountId: randomUUID(),
+        userId: owner.id,
+      },
+    }),
+    prisma.contentAccount.create({
+      data: {
+        adaptlyAccountId: randomUUID(),
+        attemptedAt: now,
+        connectedAt: now,
+        knownAccountIds: [],
+        linkToken: randomUUID(),
+        network: "linkedin",
+        organizationId,
+        state: randomUUID(),
+        userId: owner.id,
+      },
+    }),
+    seedPost(organizationId, { linkedin: "A village keeps its clock wrong." }),
+  ]);
 
   return {
     admin,
-    ids: { campaignId, connectionId, inviteId, leadId, organizationId, userId: admin.id },
+    ids: {
+      accountId,
+      campaignId,
+      connectionId,
+      inviteId,
+      leadId,
+      network: "linkedin",
+      organizationId,
+      postId,
+      userId: admin.id,
+    },
     member,
     owner,
   };
@@ -111,6 +147,13 @@ async function seedStranger(): Promise<SessionTestUser> {
 }
 
 type TargetIds = Awaited<ReturnType<typeof seedTarget>>["ids"];
+
+async function failSending({ postId }: TargetIds): Promise<void> {
+  await prisma.contentPost.update({
+    where: { id: postId },
+    data: { status: "out", versions: { updateMany: { data: { state: "failed" }, where: {} } } },
+  });
+}
 
 async function call(
   user: SessionTestUser,
@@ -130,6 +173,9 @@ async function stored({ organizationId }: TargetIds) {
     include: {
       billingAddress: true,
       campaigns: { orderBy: { id: "asc" } },
+      contentAccounts: true,
+      contentPosts: { include: { versions: true } },
+      contentSettings: true,
       invites: true,
       leadEvents: true,
       leadMessages: true,
@@ -147,6 +193,7 @@ const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
 beforeEach(() => {
   setUpSending();
+  env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "free-content"];
 });
 
 afterEach(async () => {
@@ -170,6 +217,9 @@ describe("who may call the routes of an organization (integration)", () => {
     "answers %s to the owner, who reaches the seeded record",
     async (_key, route) => {
       const { ids, owner } = await seedTarget();
+      if (route.path.endsWith("/send")) {
+        await failSending(ids);
+      }
 
       await expect(call(owner, ids, route)).resolves.toMatchObject({ status: httpStatus.OK });
     },

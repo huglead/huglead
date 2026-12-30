@@ -199,6 +199,41 @@ describe("PUT /api/e2e/organizations/:organizationId/leads (integration)", () =>
   });
 });
 
+describe("PUT /api/e2e/organizations/:organizationId/content (integration)", () => {
+  it("gives the organization today's stories, and a written draft from the first", async () => {
+    const organizationId = await createOrganization();
+
+    const res = await app.request(`/api/e2e/organizations/${organizationId}/content`, {
+      method: "PUT",
+      headers: FIXTURE_HEADERS,
+    });
+
+    expect(res.status).toBe(httpStatus.OK);
+    const settings = await prisma.contentSettings.findUniqueOrThrow({ where: { organizationId } });
+    const stories = await prisma.newsStory.findMany({
+      where: { fetchedAt: settings.newsFetchedAt ?? new Date(0), organizationId },
+      include: { contentPosts: { include: { versions: { orderBy: { network: "asc" } } } } },
+      orderBy: { rank: "asc" },
+    });
+    expect(settings).toMatchObject({ isOn: true, newsRequestedAt: null });
+    expect(stories).toMatchObject([
+      {
+        contentPosts: [
+          {
+            createdById: ownerId,
+            status: "draft",
+            versions: [
+              { network: "linkedin", writing: "ready" },
+              { network: "x", writing: "ready" },
+            ],
+          },
+        ],
+      },
+      { contentPosts: [] },
+    ]);
+  });
+});
+
 describe("PUT /api/e2e/organizations/:organizationId/campaigns (integration)", () => {
   it("adds a campaign to the product once, and moves it from status to status", async () => {
     const organizationId = await createOrganization();

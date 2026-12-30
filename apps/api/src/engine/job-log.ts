@@ -10,14 +10,17 @@ export interface JobRun {
 export type JobOutcome = UnfinishedJob | "done" | "dropped" | "failed" | "refused";
 
 const ID_FIELDS: ReadonlySet<string> = new Set([
+  "accountId",
   "campaignId",
   "companyId",
   "leadId",
   "leadMessageId",
   "organizationId",
+  "postId",
   "productId",
   "queryId",
   "sendingAccountId",
+  "versionId",
 ]);
 const MAX_ERROR_LENGTH = 300;
 

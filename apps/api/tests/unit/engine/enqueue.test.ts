@@ -30,7 +30,7 @@ describe("enqueue", () => {
       await enqueue(message);
     }
 
-    expect(allMessages).toHaveLength(24);
+    expect(allMessages).toHaveLength(29);
     expect(sentJobs).toEqual(allMessages);
   });
 

@@ -311,6 +311,7 @@ export class OrganizationRosterService {
     await this.repointLastOrganization(userId, organizationId, tx);
     await repositories.sendingAccount.release({ organizationId, userId }, new Date(), tx);
     await repositories.organizationMember.deleteByOrganizationAndUser(organizationId, userId, tx);
+    await repositories.contentAccount.release({ organizationId, userId }, new Date(), tx);
   }
 
   private async loadMutableMember(

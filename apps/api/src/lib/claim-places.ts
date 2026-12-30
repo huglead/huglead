@@ -81,6 +81,18 @@ export async function releasePlaces({ keys, value }: ClaimedPlaces): Promise<voi
   await Promise.all(keys.map((key) => releaseClaim(key, value)));
 }
 
+export async function releasePlacesOf(limit: PlaceLimit, id: string): Promise<void> {
+  const places = await readPlaces(limit);
+
+  await Promise.all(
+    places.map(async ({ claim, key }) => {
+      if (claim !== null && claimedAtBy(claim, id) !== null) {
+        await releaseClaim(key, claim);
+      }
+    }),
+  );
+}
+
 export async function claimPlaces(
   limits: readonly PlaceLimit[],
   holder: PlaceHolder,

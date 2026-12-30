@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   mockFindCampaignProduct: vi.fn<(productId: string) => Promise<{ id: string } | null>>(),
   mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
   mockUpsertCampaign: vi.fn<(args: unknown) => Promise<unknown>>(),
+  mockRequestNews: vi.fn<(request: unknown) => Promise<boolean>>(),
   mockRequireOrganizationOwner: vi.fn<(c: unknown, organizationId: string) => Promise<unknown>>(),
   userLimits: [] as Array<[number, number]>,
 }));
@@ -29,6 +30,7 @@ vi.mock("../../../src/env.js", () => ({ env: h.mockEnv }));
 vi.mock("@huglead/db", () => ({
   prisma: { campaign: { upsert: h.mockUpsertCampaign } },
   repositories: {
+    contentSettings: { requestNews: h.mockRequestNews },
     organizationSubscription: {
       deleteByOrganizationId: h.mockDeleteSubscription,
       create: h.mockCreateSubscription,
@@ -58,6 +60,8 @@ vi.mock("../../../src/middlewares/limiter.middleware.js", () => ({
 const { applyErrorHandler } = await import("../../../src/lib/error-handler.js");
 const { registerOrganizationAccessE2eRoute } =
   await import("../../../src/routes/organization-access-e2e.route.js");
+const { registerOrganizationContentE2eRoute } =
+  await import("../../../src/routes/organization-content-e2e.route.js");
 const { registerOrganizationLeadsE2eRoute } =
   await import("../../../src/routes/organization-leads-e2e.route.js");
 const { registerOrganizationProductE2eRoute } =
@@ -88,6 +92,7 @@ interface GuardedRouteCase {
 
 const SEED_ROUTE_CASES: ReadonlyArray<GuardedRouteCase> = [
   { segment: "campaigns", body: CAMPAIGN_SEED },
+  { segment: "content" },
   { segment: "lapsed" },
   { segment: "lead-limit" },
   { segment: "leads" },
@@ -104,6 +109,7 @@ function makeApp(user: AppEnv["Variables"]["user"] = owner) {
     await next();
   });
   registerOrganizationAccessE2eRoute(app);
+  registerOrganizationContentE2eRoute(app);
   registerOrganizationLeadsE2eRoute(app);
   registerOrganizationProductE2eRoute(app);
   return app;
@@ -132,6 +138,7 @@ function expectNothingWritten(): void {
   expect(h.mockCreateProduct).not.toHaveBeenCalled();
   expect(h.mockUpdateProduct).not.toHaveBeenCalled();
   expect(h.mockUpsertCampaign).not.toHaveBeenCalled();
+  expect(h.mockRequestNews).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {

@@ -1,28 +1,40 @@
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { assignRef } from "../src/ref.js";
+import { attachRef } from "../src/ref.js";
 
-describe("assignRef", () => {
-  it("calls a callback ref with the value", () => {
+describe("attachRef", () => {
+  it("calls a callback ref with the value, and with null afterwards", () => {
     const ref = vi.fn<(value: string | null) => void>();
+    const detach = attachRef(ref, "node");
 
-    assignRef(ref, "node");
-
-    expect(ref).toHaveBeenCalledWith("node");
+    expect(ref.mock.calls).toEqual([["node"]]);
+    detach();
+    expect(ref.mock.calls).toEqual([["node"], [null]]);
   });
 
-  it("sets the current value of an object ref", () => {
-    const ref = createRef<string>();
+  it("runs the clean-up a callback ref asked for instead", () => {
+    const cleanUp = vi.fn();
+    const ref = vi.fn(() => cleanUp);
 
-    assignRef(ref, "node");
+    attachRef(ref, "node")();
+
+    expect(ref).toHaveBeenCalledExactlyOnceWith("node");
+    expect(cleanUp).toHaveBeenCalledOnce();
+  });
+
+  it("sets the current value of an object ref until it is let go", () => {
+    const ref = createRef<string>();
+    const detach = attachRef(ref, "node");
 
     expect(ref.current).toBe("node");
+    detach();
+    expect(ref.current).toBeNull();
   });
 
   it("ignores a missing ref", () => {
     expect(() => {
-      assignRef<string>(undefined, "node");
-      assignRef<string>(null, "node");
+      attachRef<string>(undefined, "node")();
+      attachRef<string>(null, "node")();
     }).not.toThrow();
   });
 });

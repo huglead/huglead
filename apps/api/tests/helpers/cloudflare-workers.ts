@@ -193,22 +193,37 @@ export function stallNextShrink(): void {
   images.input.mockReturnValueOnce(transformer);
 }
 
+async function readImage(stream: AsyncIterable<Uint8Array>): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+
+  const image = Buffer.concat(chunks);
+
+  if (imageTypeOf(image) === null) {
+    throw new Error("IMAGES_TRANSFORM_ERROR 9412: Bad image");
+  }
+
+  return image;
+}
+
+export function sizeNextImage(width: number): void {
+  images.info.mockResolvedValueOnce({ fileSize: 16, format: "image/jpeg", height: 480, width });
+}
+
 function fakeImages(): ImagesBinding {
+  images.info.mockImplementation(async (stream) => {
+    const image = await readImage(stream);
+    return { fileSize: image.byteLength, format: "image/jpeg", height: 900, width: 1600 };
+  });
   images.input.mockImplementation((stream) => {
     const transformer = mockDeep<ImageTransformer>();
 
     transformer.transform.mockReturnValue(transformer);
     transformer.output.mockImplementation(async () => {
-      const chunks: Uint8Array[] = [];
-
-      for await (const chunk of stream) {
-        chunks.push(chunk);
-      }
-
-      if (imageTypeOf(Buffer.concat(chunks)) === null) {
-        throw new Error("IMAGES_TRANSFORM_ERROR 9412: Bad image");
-      }
-
+      await readImage(stream);
       const response = mockDeep<WorkerResponse>();
       const result = mockDeep<ImageTransformationResult>();
 

@@ -5,6 +5,7 @@ import type { PaddleProvider } from "../lib/payments/paddle-provider.js";
 import type { OrganizationLogoService } from "./organization-logo.service.js";
 
 export interface DeletedOrganizationServiceDeps {
+  deleteContent: (organizationId: string) => Promise<void>;
   organizationLogo: Pick<OrganizationLogoService, "deleteAllFiles">;
   paddle: Pick<PaddleProvider, "cancelSubscriptionImmediately" | "getSubscription">;
 }
@@ -40,6 +41,7 @@ export class DeletedOrganizationService {
   }
 
   private async finishSteps({
+    contentSettings,
     id: organizationId,
     logoKey,
     subscription,
@@ -58,6 +60,14 @@ export class DeletedOrganizationService {
       await reportFailure(
         "organization_delete_logo_files",
         () => this.deps.organizationLogo.deleteAllFiles(organizationId, logoKey),
+        { organizationId },
+      );
+    }
+
+    if (contentSettings !== null) {
+      await reportFailure(
+        "organization_delete_content",
+        () => this.deps.deleteContent(organizationId),
         { organizationId },
       );
     }

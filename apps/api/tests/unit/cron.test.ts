@@ -8,8 +8,12 @@ import { resetCloudflareFakes } from "../helpers/cloudflare-workers.js";
 const {
   mockAskForMissedEvents,
   mockCaptureException,
+  mockCheckContentAccounts,
   mockCheckMonitors,
+  mockCheckUnconfirmedPosts,
   mockDeletedOrganizationService,
+  mockDeleteDiscardedPosts,
+  mockDeleteOldNews,
   mockDeleteOldSignals,
   mockDeleteUnusedOauthClients,
   mockDispatchDueQueries,
@@ -18,6 +22,7 @@ const {
   mockFinishPaidOnboardings,
   mockFinishRemovals,
   mockFinishRemovedAccounts,
+  mockFinishRemovedContentAccounts,
   mockPlanMissingEvents,
   mockRefreshStaleLeadKeys,
   mockReleaseOverdueGrades,
@@ -25,6 +30,7 @@ const {
   mockReplaceRejectedSearches,
   mockRestartClocks,
   mockResumeStoppedSearches,
+  mockSendDuePosts,
   mockSendLeadsWithoutFacts,
   mockSendLeadsWithUncheckedLinks,
   mockSendOwedCampaignStarts,
@@ -33,8 +39,12 @@ const {
 } = vi.hoisted(() => ({
   mockAskForMissedEvents: vi.fn(async () => undefined),
   mockCaptureException: vi.fn(),
+  mockCheckContentAccounts: vi.fn(async () => undefined),
   mockCheckMonitors: vi.fn(async () => undefined),
+  mockCheckUnconfirmedPosts: vi.fn(async () => undefined),
   mockDeletedOrganizationService: { finishAll: vi.fn(async () => undefined) },
+  mockDeleteDiscardedPosts: vi.fn(async () => undefined),
+  mockDeleteOldNews: vi.fn(async () => undefined),
   mockDeleteOldSignals: vi.fn(async () => undefined),
   mockDeleteUnusedOauthClients: vi.fn(async () => undefined),
   mockDispatchDueQueries: vi.fn(async () => undefined),
@@ -43,6 +53,7 @@ const {
   mockFinishPaidOnboardings: vi.fn(async () => undefined),
   mockFinishRemovals: vi.fn(async () => undefined),
   mockFinishRemovedAccounts: vi.fn(async () => undefined),
+  mockFinishRemovedContentAccounts: vi.fn(async () => undefined),
   mockPlanMissingEvents: vi.fn(async () => undefined),
   mockRefreshStaleLeadKeys: vi.fn(async () => undefined),
   mockReleaseOverdueGrades: vi.fn(async () => undefined),
@@ -50,6 +61,7 @@ const {
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
   mockResumeStoppedSearches: vi.fn(async () => undefined),
+  mockSendDuePosts: vi.fn(async () => undefined),
   mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
   mockSendLeadsWithUncheckedLinks: vi.fn(async () => undefined),
   mockSendOwedCampaignStarts: vi.fn(async () => undefined),
@@ -64,6 +76,18 @@ vi.mock("../../src/engine/cleanup.js", () => ({
   deleteOldSignals: mockDeleteOldSignals,
   finishRemovals: mockFinishRemovals,
 }));
+vi.mock("../../src/engine/content-accounts/check-accounts.js", () => ({
+  checkContentAccounts: mockCheckContentAccounts,
+}));
+vi.mock("../../src/engine/content-accounts/removed-accounts.js", () => ({
+  finishRemovedContentAccounts: mockFinishRemovedContentAccounts,
+}));
+vi.mock("../../src/engine/content-posts/due-posts.js", () => ({
+  sendDuePosts: mockSendDuePosts,
+}));
+vi.mock("../../src/engine/content-posts/unconfirmed-posts.js", () => ({
+  checkUnconfirmedPosts: mockCheckUnconfirmedPosts,
+}));
 vi.mock("../../src/engine/digest.js", () => ({ enqueueDigests: mockEnqueueDigests }));
 vi.mock("../../src/engine/dispatcher.js", () => ({
   checkMonitors: mockCheckMonitors,
@@ -77,6 +101,10 @@ vi.mock("../../src/engine/leads-without-facts.js", () => ({
 }));
 vi.mock("../../src/engine/missing-events.js", () => ({
   planMissingEvents: mockPlanMissingEvents,
+}));
+vi.mock("../../src/engine/news/cleanup.js", () => ({
+  deleteDiscardedPosts: mockDeleteDiscardedPosts,
+  deleteOldNews: mockDeleteOldNews,
 }));
 vi.mock("../../src/engine/preview/resume-paid-work.js", () => ({
   finishPaidOnboardings: mockFinishPaidOnboardings,
@@ -139,7 +167,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins and asks for missed Unipile events every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins, asks for missed Unipile events, removes disconnected accounts to post from, sends due posts and looks at unconfirmed ones every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -155,6 +183,10 @@ describe("runCron", () => {
     expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockEndOldAttempts).toHaveBeenCalledExactlyOnceWith();
     expect(mockAskForMissedEvents).toHaveBeenCalledExactlyOnceWith();
+    expect(mockFinishRemovedContentAccounts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockSendDuePosts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockCheckUnconfirmedPosts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockCheckContentAccounts).not.toHaveBeenCalled();
     expect(mockFinishRemovedAccounts).not.toHaveBeenCalled();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
     expect(mockCheckMonitors).not.toHaveBeenCalled();
@@ -169,6 +201,9 @@ describe("runCron", () => {
     expect(mockCaptureException).toHaveBeenCalledExactlyOnceWith(err, {
       extra: { cron: "0 7 * * *", job: "engine-cleanup" },
     });
+    expect(mockDeleteDiscardedPosts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockDeleteOldNews).toHaveBeenCalledExactlyOnceWith();
+    expect(mockCheckContentAccounts).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishRemovals).toHaveBeenCalledExactlyOnceWith();
     expect(mockRestartClocks).toHaveBeenCalledExactlyOnceWith();
     expect(mockReleaseOverdueGrades).toHaveBeenCalledExactlyOnceWith();

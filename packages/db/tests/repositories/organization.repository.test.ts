@@ -774,6 +774,18 @@ describe("OrganizationRepository unfinished deletions on D1", () => {
     return (await organizations().listUnfinishedDeletions(limit)).map(({ id }) => id);
   }
 
+  it("finds a deleted organization that still has its content settings", async () => {
+    for (const [id, deletedAt] of Object.entries({ t_deleted: DELETED_AT, t_live: null })) {
+      await seedDeletion(id, { deletedAt });
+      await d1.client.contentSettings.create({ data: { organizationId: id } });
+    }
+
+    await expect(listedIds()).resolves.toEqual(["t_deleted"]);
+    await expect(organizations().findUnfinishedDeletion("t_deleted")).resolves.toMatchObject({
+      contentSettings: { organizationId: "t_deleted" },
+    });
+  });
+
   it("finds deleted organizations with a logo or a subscription that is not canceled, and no other", async () => {
     const unfinished: Record<string, DeletionSeed> = {
       t_trialing: { status: "trialing" },

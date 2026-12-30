@@ -70,6 +70,44 @@ import {
   organizationCompaniesSearchRoute,
   organizationCompanyDetailsHandler,
   organizationCompanyDetailsRoute,
+  organizationContentAccountConfirmHandler,
+  organizationContentAccountConfirmRoute,
+  organizationContentAccountDisconnectHandler,
+  organizationContentAccountDisconnectRoute,
+  organizationContentAccountRestoreHandler,
+  organizationContentAccountRestoreRoute,
+  organizationContentAccountStartHandler,
+  organizationContentAccountStartRoute,
+  organizationContentGetHandler,
+  organizationContentGetRoute,
+  organizationContentNewsHandler,
+  organizationContentNewsRoute,
+  organizationContentPostCreateHandler,
+  organizationContentPostCreateRoute,
+  organizationContentPostDiscardHandler,
+  organizationContentPostDiscardRoute,
+  organizationContentPostGetHandler,
+  organizationContentPostGetRoute,
+  organizationContentPostListHandler,
+  organizationContentPostListRoute,
+  organizationContentPostPublishHandler,
+  organizationContentPostPublishRoute,
+  organizationContentPostRestoreHandler,
+  organizationContentPostRestoreRoute,
+  organizationContentPostScheduleHandler,
+  organizationContentPostScheduleRoute,
+  organizationContentPostUnscheduleHandler,
+  organizationContentPostUnscheduleRoute,
+  organizationContentPostUpdateHandler,
+  organizationContentPostUpdateRoute,
+  organizationContentUpdateHandler,
+  organizationContentUpdateRoute,
+  organizationContentVersionSendHandler,
+  organizationContentVersionSendRoute,
+  organizationContentVersionUpdateHandler,
+  organizationContentVersionUpdateRoute,
+  organizationContentVersionWriteHandler,
+  organizationContentVersionWriteRoute,
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
   organizationInvitesResendHandler,
@@ -208,14 +246,17 @@ import {
 } from "./routes/index.js";
 import { registerInviteTokenE2eRoute } from "./routes/invite-token-e2e.route.js";
 import { registerOrganizationAccessE2eRoute } from "./routes/organization-access-e2e.route.js";
+import { registerOrganizationContentE2eRoute } from "./routes/organization-content-e2e.route.js";
 import { registerOrganizationLeadsE2eRoute } from "./routes/organization-leads-e2e.route.js";
 import { registerOrganizationProductE2eRoute } from "./routes/organization-product-e2e.route.js";
+import { registerAdaptlyPostWebhookRoute } from "./routes/webhooks-adaptlypost.route.js";
 import { registerContextDevWebhookRoute } from "./routes/webhooks-context-dev.route.js";
 import { registerPaddleWebhookRoute } from "./routes/webhooks-paddle.route.js";
 import { registerUnipileWebhookRoute } from "./routes/webhooks-unipile.route.js";
 import { accountService } from "./services/account.service.js";
 import { avatarService } from "./services/avatar.service.js";
 import {
+  adaptlyPostWebhookService,
   organizationBillingService,
   organizationPlanBillingService,
   organizationPlanService,
@@ -308,12 +349,14 @@ baseApp.use("/api/*", attachSession);
 
 registerPaddleWebhookRoute(baseApp, { paddleWebhookService });
 registerContextDevWebhookRoute(baseApp);
+registerAdaptlyPostWebhookRoute(baseApp, { adaptlyPostWebhookService });
 registerUnipileWebhookRoute(baseApp, { unipileWebhookService });
 registerEmailUnsubscribeRoutes(baseApp);
 registerInviteTokenE2eRoute(baseApp);
 registerEmailE2eRoutes(baseApp);
 registerAccountE2eRoutes(baseApp);
 registerOrganizationAccessE2eRoute(baseApp);
+registerOrganizationContentE2eRoute(baseApp);
 registerOrganizationLeadsE2eRoute(baseApp);
 registerOrganizationProductE2eRoute(baseApp);
 
@@ -413,6 +456,25 @@ export const app = baseApp
   .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
+  .openapi(organizationContentGetRoute, organizationContentGetHandler)
+  .openapi(organizationContentUpdateRoute, organizationContentUpdateHandler)
+  .openapi(organizationContentNewsRoute, organizationContentNewsHandler)
+  .openapi(organizationContentPostListRoute, organizationContentPostListHandler)
+  .openapi(organizationContentPostCreateRoute, organizationContentPostCreateHandler)
+  .openapi(organizationContentPostGetRoute, organizationContentPostGetHandler)
+  .openapi(organizationContentPostUpdateRoute, organizationContentPostUpdateHandler)
+  .openapi(organizationContentPostDiscardRoute, organizationContentPostDiscardHandler)
+  .openapi(organizationContentPostRestoreRoute, organizationContentPostRestoreHandler)
+  .openapi(organizationContentPostPublishRoute, organizationContentPostPublishHandler)
+  .openapi(organizationContentPostScheduleRoute, organizationContentPostScheduleHandler)
+  .openapi(organizationContentPostUnscheduleRoute, organizationContentPostUnscheduleHandler)
+  .openapi(organizationContentVersionUpdateRoute, organizationContentVersionUpdateHandler)
+  .openapi(organizationContentVersionWriteRoute, organizationContentVersionWriteHandler)
+  .openapi(organizationContentVersionSendRoute, organizationContentVersionSendHandler)
+  .openapi(organizationContentAccountStartRoute, organizationContentAccountStartHandler)
+  .openapi(organizationContentAccountConfirmRoute, organizationContentAccountConfirmHandler)
+  .openapi(organizationContentAccountDisconnectRoute, organizationContentAccountDisconnectHandler)
+  .openapi(organizationContentAccountRestoreRoute, organizationContentAccountRestoreHandler)
   .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
   .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
   .openapi(organizationLeadsPostCommentRoute, organizationLeadsPostCommentHandler)

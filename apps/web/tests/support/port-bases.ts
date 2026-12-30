@@ -5,4 +5,5 @@ export const basePorts = {
   apiInspector: 29440,
   stateWorkerInspector: 30440,
   fakeUnipile: 31440,
+  fakeAdaptlyPost: 33440,
 } as const;

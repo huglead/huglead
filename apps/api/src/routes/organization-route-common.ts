@@ -6,6 +6,7 @@ import {
   toOrganizationDto,
   toProductDto,
 } from "@huglead/shared/dtos";
+import { ContentNetworkSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { addRequestLineFields } from "../lib/request-timing.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
@@ -45,6 +46,20 @@ export const OrganizationLeadParamsSchema = z.object({
 export const OrganizationSendingConnectionParamsSchema = z.object({
   organizationId: z.uuid(),
   connectionId: z.uuid(),
+});
+
+export const OrganizationContentAccountParamsSchema = z.object({
+  organizationId: z.uuid(),
+  accountId: z.uuid(),
+});
+
+export const OrganizationContentPostParamsSchema = z.object({
+  organizationId: z.uuid(),
+  postId: z.uuid(),
+});
+
+export const OrganizationContentVersionParamsSchema = OrganizationContentPostParamsSchema.extend({
+  network: ContentNetworkSchema,
 });
 
 export const OrganizationMemberParamsSchema = z.object({
@@ -98,6 +113,52 @@ export const organizationSendingNotFoundResponse = {
 export const organizationSendingUnavailableResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "Huglead has no Unipile key, or Unipile doesn't answer",
+} as const;
+
+export const organizationContentNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the login or the account, or the " +
+    "whole feature, which isn't on for every user",
+} as const;
+
+export const organizationContentUnavailableResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "Huglead has no AdaptlyPost key, or AdaptlyPost doesn't answer",
+} as const;
+
+export const organizationContentPostNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the story, the post or its " +
+    "version, or the whole feature, which isn't on for every user",
+} as const;
+
+export const organizationContentWritingOffResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Free content is switched off (`CONTENT_OFF`), or no account is connected to write for " +
+    "(`CONTENT_ACCOUNT_REQUIRED`)",
+} as const;
+
+export const organizationContentPostOutResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "The post is already going out (`CONTENT_ALREADY_OUT`)",
+} as const;
+
+export const organizationContentPostNotSentResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Nothing was sent: the post is already going out (`CONTENT_ALREADY_OUT`), a version is still " +
+    "being written, empty or too long (`CONTENT_NOT_READY`), free content is switched off " +
+    "(`CONTENT_OFF`), or no account is connected to post from (`CONTENT_ACCOUNT_REQUIRED`)",
+} as const;
+
+export const organizationContentWritingLimitResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`), or the " +
+    "caller sent too many requests",
 } as const;
 
 export const organizationUnpaidResponse = {

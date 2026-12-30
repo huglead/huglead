@@ -38,6 +38,8 @@ const GUEST_ROUTES: Readonly<Record<string, string>> = {
     "the daily email links to it with the owner's token; the token is the key",
   "POST /api/email/unsubscribe/{userId}":
     "the page's button and a mail client's one-click request send it; the token is the key",
+  "POST /api/webhooks/adaptlypost":
+    "the provider signs the delivery, so the signature is checked, not a session",
   "POST /api/webhooks/context-dev/{queryId}":
     "the vendor calls it with the query's token, so the token is checked, not a session",
   "POST /api/webhooks/paddle":

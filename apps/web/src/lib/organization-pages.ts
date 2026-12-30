@@ -1,24 +1,29 @@
 import { launchStage, routes } from "@huglead/shared/constants";
-import type { OrganizationDto, SendingDto } from "@huglead/shared/dtos";
+import type { ContentDto, OrganizationDto, SendingDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 import { hasPathPrefix } from "./path-prefix";
 
 type OrganizationPlanFacts = Pick<OrganizationDto, "accessState" | "onboardingRequired">;
 
 type OrganizationViewer = OrganizationPlanFacts &
-  Pick<OrganizationDto, "viewerRole"> & { isSendingOffered?: boolean };
+  Pick<OrganizationDto, "viewerRole"> & {
+    isContentOffered?: boolean;
+    isSendingOffered?: boolean;
+  };
 
 export type OrganizationPageId =
   | "accounts"
   | "billing"
   | "campaigns"
   | "competitors"
+  | "freeContent"
   | "goals"
   | "keywords"
   | "leads"
   | "mcp"
   | "members"
   | "messages"
+  | "news"
   | "organization"
   | "profile"
   | "sending"
@@ -60,6 +65,17 @@ export function offersSending(
   return sending?.status === "on" && sending.accounts.some(({ id }) => id !== null);
 }
 
+export function offersContent(
+  organization: OrganizationPlanFacts,
+  content: ContentDto | undefined,
+): boolean {
+  return mayUseSending(organization) && content?.status === "on";
+}
+
+function canOpenContent({ isContentOffered = false }: OrganizationViewer): boolean {
+  return isContentOffered;
+}
+
 function canOpenBilling(viewer: OrganizationViewer): boolean {
   return (
     launchStage === "paid" &&
@@ -83,6 +99,18 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationHome,
         id: "leads",
         label: "Leads",
+      },
+      {
+        canOpen: canOpenContent,
+        href: routes.organizationNews,
+        id: "news",
+        label: "News",
+      },
+      {
+        canOpen: canOpenContent,
+        href: routes.organizationFreeContent,
+        id: "freeContent",
+        label: "Free content",
       },
     ],
   },

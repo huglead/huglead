@@ -165,6 +165,20 @@ variable "unipile_webhook_secret" {
   default     = ""
 }
 
+variable "adaptlypost_api_key" {
+  type        = string
+  description = "Optional AdaptlyPost API key with the Admin role, deployed as a Worker secret. Empty keeps free content from connecting accounts."
+  sensitive   = true
+  default     = ""
+}
+
+variable "adaptlypost_webhook_secret" {
+  type        = string
+  description = "Optional signing secret of the AdaptlyPost webhook, deployed as a Worker secret. Empty keeps free content from connecting accounts."
+  sensitive   = true
+  default     = ""
+}
+
 variable "openrouter_api_key" {
   type        = string
   description = "Optional OpenRouter API key deployed as a Worker secret. Empty turns that source off."

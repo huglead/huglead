@@ -19,12 +19,12 @@ const TONE_CLASS: Record<StatusTone, string> = {
 
 export function StatusDot({ display, isLabelHidden = false }: Readonly<StatusDotProps>) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.75 text-label/5 text-fg-soft">
+    <span className="inline-flex max-w-full shrink-0 items-center gap-1.75 text-label/5 text-fg-soft">
       <i
         aria-hidden="true"
         className={cn("size-1.75 shrink-0 rounded-full", TONE_CLASS[display.tone])}
       />
-      <span className={cn(isLabelHidden && "sr-only")}>{display.label}</span>
+      <span className={cn(isLabelHidden ? "sr-only" : "min-w-0 truncate")}>{display.label}</span>
     </span>
   );
 }

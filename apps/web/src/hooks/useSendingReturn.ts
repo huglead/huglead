@@ -4,10 +4,11 @@ import { httpStatus } from "@huglead/shared/constants";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, getErrorMessage, unwrapJson } from "../lib/api-response";
 import { readSendingReturn, SENDING_ERROR_MESSAGES, SENDING_FAILED } from "../lib/sending";
 import { useApiClient } from "../providers/ApiClientProvider";
+import { useLoginReturn } from "./useLoginReturn";
 import { sendingQuery } from "./useSending";
 
 const CONFIRM_RETRIES = 3;
@@ -47,17 +48,7 @@ export function useSendingReturn(organizationId: string): UseSendingReturnResult
       queryClient.prefetchQuery({ ...sendingQuery(apiClient, organizationId), staleTime: 0 }),
   });
 
-  useEffect(() => {
-    if (returned === null) {
-      return;
-    }
-
-    window.history.replaceState(null, "", window.location.pathname);
-
-    if (returned.confirmation !== null) {
-      mutate(returned.confirmation);
-    }
-  }, [mutate, returned]);
+  useLoginReturn(returned, mutate);
 
   return {
     isConfirming: returned?.confirmation != null && !isSuccess && !isError,

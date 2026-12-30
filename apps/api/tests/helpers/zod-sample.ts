@@ -19,7 +19,11 @@ const FORMATS: Record<string, fc.Arbitrary<string>> = {
   uri: fc.constant("https://example.com/"),
   url: fc.constant("https://example.com/"),
   "date-time": fc
-    .date({ min: new Date("2026-01-01T00:00:00.000Z"), max: new Date("2030-01-01T00:00:00.000Z") })
+    .date({
+      min: new Date("2026-01-01T00:00:00.000Z"),
+      max: new Date("2030-01-01T00:00:00.000Z"),
+      noInvalidDate: true,
+    })
     .map((date) => date.toISOString()),
   date: fc.constant("2026-11-18"),
 };

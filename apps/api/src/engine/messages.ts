@@ -1,6 +1,6 @@
 import { BuyingEvent, type CampaignIds } from "@huglead/db";
 import { ProductSchema } from "@huglead/shared/dtos";
-import { LeadMessageFailureSchema } from "@huglead/storage-values";
+import { ContentNetworkSchema, LeadMessageFailureSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
 
@@ -121,6 +121,22 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     waitedFor: WaitedForSchema,
   }),
   z.object({ type: z.literal("digest.send"), organizationId: IdSchema }),
+  z.object({
+    type: z.literal("content.news"),
+    organizationId: IdSchema,
+    userId: IdSchema,
+    requestedAt: z.iso.datetime(),
+  }),
+  z.object({
+    type: z.literal("content.write"),
+    postId: IdSchema,
+    networks: z.array(ContentNetworkSchema).min(1),
+    userId: IdSchema,
+    startedAt: z.iso.datetime(),
+  }),
+  z.object({ type: z.literal("content.account"), accountId: IdSchema }),
+  z.object({ type: z.literal("content.send"), versionId: IdSchema }),
+  z.object({ type: z.literal("content.look"), versionId: IdSchema }),
   z.object({
     type: z.literal("sending.added"),
     sendingAccountId: IdSchema,

@@ -331,6 +331,7 @@ export class OrganizationService {
 
       try {
         await repositories.organizationMember.deleteByOrganization(organizationId, tx);
+        await repositories.contentAccount.release({ organizationId }, new Date(), tx);
       } catch (err) {
         reportError(err, { extra: { op: "organization-membership-delete", organizationId } });
       }

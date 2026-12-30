@@ -22,6 +22,7 @@ import {
 } from "../overlay-stack.js";
 
 export interface DismissableOverlay<T extends HTMLElement> {
+  isInFront: () => boolean;
   isTopmost: boolean;
   panelRef: RefObject<T | null>;
   superseded: boolean;
@@ -136,5 +137,10 @@ export function useDismissableOverlay<T extends HTMLElement = HTMLDivElement>(
     };
   }, [active, portalContainer, previouslyFocused, token]);
 
-  return { isTopmost: active ? stackTopmost : lastTopmost, panelRef, superseded };
+  return {
+    isInFront: () => isTopmostOverlay(token),
+    isTopmost: active ? stackTopmost : lastTopmost,
+    panelRef,
+    superseded,
+  };
 }

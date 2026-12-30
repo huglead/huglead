@@ -16,6 +16,7 @@ type ButtonIconVariant =
   | "accent"
   | "bordered"
   | "danger-hover"
+  | "day"
   | "marketing"
   | "outline"
   | "overlay"
@@ -78,6 +79,11 @@ const variantStyles: Record<ButtonIconVariant, string> = {
     "hover:bg-danger-tint hover:text-danger-ink",
     "active:bg-danger-tint-hover active:text-danger-ink",
   ),
+  day: cn(
+    "rounded-control text-sm/none text-fg tabular-nums hover:bg-bg-popover-hover",
+    "focus-visible:-outline-offset-2 disabled:text-fg-faint disabled:opacity-60",
+    "pointer-coarse:before:size-9",
+  ),
   elevated: cn("bg-bg-control text-fg shadow-control hover:bg-bg-control-hover"),
   marketing: cn(
     "text-fg hover:bg-glass/40 focus-visible:outline-3 focus-visible:outline-offset-0",
@@ -98,6 +104,10 @@ const activeStyles: Record<ButtonIconVariant, string> = {
   bare: cn("text-fg"),
   bordered: cn("bg-bg-press text-fg"),
   "danger-hover": cn("bg-danger-tint text-danger-ink"),
+  day: cn(
+    "bg-accent-fill text-accent-fg hover:bg-accent-fill focus-visible:outline-accent-fg",
+    "disabled:text-accent-fg disabled:opacity-100",
+  ),
   elevated: cn("text-accent"),
   marketing: "",
   outline: cn("bg-bg-press text-fg"),

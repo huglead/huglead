@@ -50,9 +50,16 @@ export const queryKeys = {
   organizationsRoot: () => ["organizations"] as const,
   organizationCampaigns: (organizationId: string) =>
     ["organizations", organizationId, "campaigns"] as const,
+  organizationContent: (organizationId: string) =>
+    ["organizations", organizationId, "content"] as const,
+  organizationContentPost: (organizationId: string, postId: string) =>
+    ["organizations", organizationId, "content-posts", postId] as const,
+  organizationContentPosts: (organizationId: string) =>
+    ["organizations", organizationId, "content-posts"] as const,
   organizationLast: (userId: string) => ["organizations", userId, "last"] as const,
   organizationMembers: (organizationId: string) =>
     ["organizations", organizationId, "members"] as const,
+  organizationNews: (organizationId: string) => ["organizations", organizationId, "news"] as const,
   organizationPlan: (organizationId: string) =>
     ["organizations", organizationId, "subscription"] as const,
   organizationProduct: (organizationId: string) =>

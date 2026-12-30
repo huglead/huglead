@@ -1,0 +1,43 @@
+model ContentAccount {
+  id                String               @id @default(uuid())
+  organizationId    String?
+  userId            String?
+  network           ContentNetwork
+  state             String               @unique
+  linkToken         String
+  knownAccountIds   Json
+  attemptedAt       DateTime
+  returnedAccountId String?
+  confirmedAt       DateTime?
+  adaptlyAccountId  String?              @unique
+  name              String?
+  status            ContentAccountStatus @default(active)
+  connectedAt       DateTime?
+  removedAt         DateTime?
+  deletingAt        DateTime?
+  updatedAt         DateTime             @updatedAt
+
+  organization Organization?    @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  versions     ContentVersion[]
+
+  @@unique([organizationId, network], where: { connectedAt: { not: null } }, map: "content_account_connected_key")
+
+  @@index([organizationId, network])
+  @@index([userId])
+  @@map("content_account")
+}
+
+enum ContentNetwork {
+  linkedin
+  x
+
+  @@map("content_network")
+}
+
+enum ContentAccountStatus {
+  active
+  signed_out
+
+  @@map("content_account_status")
+}

@@ -4,6 +4,10 @@ import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
+import { ContentAccountRepository } from "./content-account.repository.js";
+import { ContentPostRepository } from "./content-post.repository.js";
+import { ContentSettingsRepository } from "./content-settings.repository.js";
+import { ContentVersionRepository } from "./content-version.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
@@ -11,6 +15,7 @@ import { LeadMessageRepository } from "./lead-message.repository.js";
 import { LeadReportRepository } from "./lead-report.repository.js";
 import { LeadRepository } from "./lead.repository.js";
 import { MessageTemplateRepository } from "./message-template.repository.js";
+import { NewsStoryRepository } from "./news-story.repository.js";
 import { OauthClientRepository } from "./oauth-client.repository.js";
 import { OauthConsentRepository } from "./oauth-consent.repository.js";
 import { OrganizationInviteRepository } from "./organization-invite.repository.js";
@@ -38,6 +43,10 @@ export function createRepositories(client: Prisma.TransactionClient) {
     campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
     competitorEmployee: new CompetitorEmployeeRepository(client),
+    contentAccount: new ContentAccountRepository(client),
+    contentPost: new ContentPostRepository(client),
+    contentSettings: new ContentSettingsRepository(client),
+    contentVersion: new ContentVersionRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
     leadConnection: new LeadConnectionRepository(client),
@@ -45,6 +54,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     leadMessage: new LeadMessageRepository(client),
     leadReport: new LeadReportRepository(client),
     messageTemplate: new MessageTemplateRepository(client),
+    newsStory: new NewsStoryRepository(client),
     oauthClient: new OauthClientRepository(client),
     oauthConsent: new OauthConsentRepository(client),
     paddleAddress: new PaddleAddressRepository(client),
@@ -93,6 +103,41 @@ export {
   type CompetitorEmployeeData,
   type StoredEmployee,
 } from "./competitor-employee.repository.js";
+export {
+  ContentAccountRepository,
+  type ContentAccount,
+  type ContentAccountFacts,
+  type ContentAccountOfOrganization,
+  type ContentAccountOwner,
+  type ContentAccountPlace,
+  type ContentClaim,
+  type HeldContentAccount,
+  type ReturnedContentAccount,
+} from "./content-account.repository.js";
+export {
+  ContentPostRepository,
+  type ContentOutlineInput,
+  type ContentPost,
+  type ContentPostOutline,
+  type ContentPostPlace,
+  type ContentPostWithStory,
+  type DueContentPost,
+} from "./content-post.repository.js";
+export {
+  ContentSettingsRepository,
+  type ContentSettings,
+  type NewsRequest,
+} from "./content-settings.repository.js";
+export {
+  ContentVersionRepository,
+  type ContentPosted,
+  type ContentSendChange,
+  type ContentVersion,
+  type ContentVersionPlace,
+  type ContentVersionWithPost,
+  type ContentWritingRun,
+  type StartSendingInput,
+} from "./content-version.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export {
   LeadConnectionRepository,
@@ -141,6 +186,12 @@ export {
   MessageTemplateRepository,
   type MessageTemplateCreate,
 } from "./message-template.repository.js";
+export {
+  NewsStoryRepository,
+  type NewsStory,
+  type NewsStoryCreate,
+  type NewsStoryPhoto,
+} from "./news-story.repository.js";
 export { OauthClientRepository } from "./oauth-client.repository.js";
 export { OauthConsentRepository, type AppConnection } from "./oauth-consent.repository.js";
 export type { CampaignIds } from "./of-campaign.js";

@@ -5,6 +5,7 @@ import { currentUnpaidRun, type UnpaidRun } from "../../src/engine/preview/unpai
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { targetingOf } from "../../src/engine/targeting/targeting-change.js";
 import { sentJobs } from "./cloudflare-workers.js";
+import { seedPost } from "./content-posts.js";
 import { batchOf, delivery } from "./engine-batch.js";
 import { seedLead } from "./engine-leads.js";
 import { phraseQuery } from "./engine-source.js";
@@ -21,6 +22,10 @@ export async function deliverEach(messages: readonly EngineMessage[]): Promise<J
     "accounts.sync": load,
     "campaign.start": load,
     "company.brand": load,
+    "content.look": load,
+    "content.news": load,
+    "content.send": load,
+    "content.write": load,
     "lead.contact": load,
     "customer.write": load,
     "digest.send": load,
@@ -85,5 +90,15 @@ export async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]>
     { type: "company.brand", companyId: "company-1", leadId },
     { type: "rejection.changed", leadId },
     { type: "digest.send", organizationId },
+    { type: "content.look", versionId: "version-1" },
+    { type: "content.send", versionId: "version-1" },
+    { type: "content.news", organizationId, requestedAt: changedAt, userId: "user-1" },
+    {
+      type: "content.write",
+      networks: ["x"],
+      postId: (await seedPost(organizationId, { x: null })).id,
+      startedAt: changedAt,
+      userId: "user-1",
+    },
   ];
 }

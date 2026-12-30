@@ -1,4 +1,4 @@
-import { targetingWait, time } from "@huglead/shared/constants";
+import { limits, targetingWait, time } from "@huglead/shared/constants";
 
 export const engineConstants = {
   triesPerJob: 4,
@@ -66,6 +66,38 @@ export const engineConstants = {
       people: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
       web: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
     },
+  },
+  contentNews: {
+    cost: { maxCostMicros: 4_000, monthlyMaxMicros: 1_500_000, operation: "content.news" },
+    dailyPlaces: { count: 3, lifetimeMs: time.ONE_DAY },
+    lookBackMs: time.ONE_WEEK,
+    maxStories: 12,
+    photos: { atOnce: 4, minWidthPx: 640, pendingMs: time.ONE_MINUTE, shrunkSidePx: 1200 },
+    refreshMs: 8 * time.ONE_HOUR,
+    requestLifetimeMs: time.TWO_MINUTES,
+    retentionMs: 2 * time.ONE_WEEK,
+    storiesPerQuestion: 20,
+    timeoutMs: time.THIRTY_SECONDS,
+  },
+  contentPosting: {
+    confirmedWithinMs: time.TWO_MINUTES,
+    heldForMs: time.ONE_HOUR,
+    publishArrivesWithinMs: time.FIVE_MINUTES,
+    triedForMs: time.ONE_HOUR,
+    unsureAfterMs: time.ONE_DAY,
+  },
+  contentWriting: {
+    article: { maxLength: 12_000, readMs: 25 * time.ONE_SECOND, timeoutMs: time.THIRTY_SECONDS },
+    dailyPlaces: { count: limits.MAX_CONTENT_WRITINGS_PER_DAY, lifetimeMs: time.ONE_DAY },
+    discardedForMs: time.ONE_DAY,
+    maxPostsShown: { fromSameStory: 10, recent: 5 },
+    maxTokens: 8000,
+    model: "mistralai/mistral-5-flash",
+    monthlyMaxMicros: 5_000_000,
+    operation: "content.write",
+    stalledAfterMs: time.THREE_MINUTES,
+    tries: 2,
+    versionMaxCostMicros: 50_000,
   },
   redditLinks: {
     check: { monthlyMaxMicros: 500_000, operation: "lead.reddit_links" },

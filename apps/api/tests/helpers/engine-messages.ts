@@ -77,6 +77,22 @@ export const messageOfType: MessageOfEachType = {
   "company.brand": { type: "company.brand", companyId: "company-1", leadId: "lead-1" },
   "rejection.changed": { type: "rejection.changed", leadId: "lead-1" },
   "digest.send": { type: "digest.send", organizationId: "organization-1" },
+  "content.news": {
+    type: "content.news",
+    organizationId: "organization-1",
+    requestedAt: "2026-12-24T00:00:00.000Z",
+    userId: "user-1",
+  },
+  "content.write": {
+    type: "content.write",
+    postId: "post-1",
+    networks: ["linkedin", "x"],
+    startedAt: "2026-12-24T00:00:00.000Z",
+    userId: "user-1",
+  },
+  "content.account": { type: "content.account", accountId: "content-account-1" },
+  "content.send": { type: "content.send", versionId: "content-version-1" },
+  "content.look": { type: "content.look", versionId: "content-version-1" },
   "sending.added": {
     type: "sending.added",
     sendingAccountId: "sending-account-1",

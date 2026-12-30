@@ -41,6 +41,7 @@ vi.mock("../../../src/engine/job-access.js", () => ({
 const { consumeEngineBatch } = await import("../../../src/engine/consumer.js");
 const { BudgetRefusedError } = await import("../../../src/engine/preview/unpaid-run.js");
 const { VendorError } = await import("../../../src/engine/vendor-error.js");
+const { AdaptlyPostError } = await import("../../../src/engine/vendors/adaptlypost.js");
 const { reportError, reportMessage, withErrorScope } =
   await import("../../../src/lib/error-reporting.js");
 
@@ -92,6 +93,11 @@ describe("consumeEngineBatch", () => {
         "targeting.apply": load,
         "targeting.settle": load,
         "digest.send": load,
+        "content.account": load,
+        "content.look": load,
+        "content.news": load,
+        "content.send": load,
+        "content.write": load,
         "message.bounced": load,
         "message.look": load,
         "message.received": load,
@@ -222,6 +228,20 @@ describe("consumeEngineBatch", () => {
     expect(reportError).toHaveBeenCalledExactlyOnceWith(failure, {
       extra: { type: "query.poll", attempt: 1, queryId: "query-1" },
     });
+  });
+
+  it("waits as long as AdaptlyPost asked for", async () => {
+    const limited = new AdaptlyPostError("AdaptlyPost is rate limiting", {
+      retryAfterSeconds: 300,
+      status: httpStatus.TOO_MANY_REQUESTS,
+    });
+    await consumeEngineBatch(batchOf(delivery("job", messageOfType["content.send"])), {
+      "content.send": async () => async () => {
+        throw limited;
+      },
+    });
+
+    expect(outcomes.get("job")).toEqual({ retryAfterSeconds: 300 });
   });
 
   it.each([
