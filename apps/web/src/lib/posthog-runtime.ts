@@ -122,7 +122,6 @@ export function startPosthogRuntime({
       return;
     }
 
-    // PostHog's reset also deletes its consent entry, and its next call without one goes cookieless.
     posthog.reset();
     writePosthogConsent(true);
   };
