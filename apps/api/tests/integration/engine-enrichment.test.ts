@@ -522,29 +522,25 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     });
   });
 
-  it("keeps the stored company while the employer has the same name, and follows a new one", async () => {
+  it("keeps the stored company, without a logo, while an answer only names it, and follows a new one", async () => {
     const { id: companyId } = await repositories.company.findOrCreate({ domain: "orbit.example" });
     await storePerson(LINKEDIN_URL, { company: "Orbit, Inc.", companyId });
-    answerLinkedIn(ROBIN);
     const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+    const answerJob = async (job: object) => {
+      await prisma.person.updateMany({ data: { enrichedAt: null } });
+      answerLinkedIn({ ...ROBIN, currentPosition: [{ position: "Founder", ...job }] });
+      await enrich(lead, { factsOnly: true });
+    };
 
-    await enrich(lead);
-
-    await expect(stored(lead)).resolves.toMatchObject({ person: { companyId } });
-
-    await prisma.person.updateMany({ data: { enrichedAt: null } });
-    answerLinkedIn({
-      ...ROBIN,
-      currentPosition: [
-        {
-          position: "Founder",
-          companyName: "Nova",
-          companyLinkedinUrl: "https://www.linkedin.com/company/Nova/about",
-        },
-      ],
+    await answerJob({ companyName: "Orbit", companyLogo: { url: LOGO } });
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { companyId, employer: { logoUrl: null } },
     });
-    await enrich(lead, { factsOnly: true });
 
+    await answerJob({
+      companyName: "Nova",
+      companyLinkedinUrl: "https://www.linkedin.com/company/Nova/about",
+    });
     await expect(stored(lead)).resolves.toMatchObject({
       person: { company: "Nova", employer: { linkedinUrl: "https://linkedin.com/company/nova" } },
     });

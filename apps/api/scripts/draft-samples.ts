@@ -89,6 +89,7 @@ function toSample(
         contactPerson: null,
         editedName: signal.source === "web" ? null : "Robin Example",
         messages: {},
+        namedCompanyId: null,
         person: null,
         personKey: `signal:${signal.id}`,
         topSignal: {

@@ -16,7 +16,9 @@ const signal: FilterableSignal = {
   authorProfileUrl: null,
   companyDomain: null,
   companyName: null,
+  externalId: "post:1",
   kind: "asking",
+  parentUrl: null,
   postedAt: POSTED_AFTER,
   source: "reddit",
   text: "Which tracker starts fast on an old laptop",
@@ -70,7 +72,7 @@ describe("findFilterReason", () => {
     { companyDomain: "novadesk.example" },
     { companyDomain: "https://careers.NovaDesk.example/jobs" },
     { companyName: "NOVA desk" },
-    { authorHeadline: "Engineer | Head of Sales at Nova Desk" },
+    { authorHeadline: "Head of Sales at Nova Desk" },
   ])("filters the product's own company: %j", (data) => {
     expect(reasonFor(data)).toBe("own_company");
   });
@@ -81,10 +83,9 @@ describe("findFilterReason", () => {
     { kind: "engaging", authorName: "Ash  Example" },
     { kind: "engaging_own", authorName: "ASH EXAMPLE" },
     { kind: "engaging_own", companyName: "Nova Desk, Inc." },
-    { kind: "engaging_own", authorHeadline: "Building Nova Desk | Runner" },
     { kind: "engaging_own", authorHeadline: "Co-founder of Nova Desk" },
-    { kind: "engaging_own", authorHeadline: "Runner, Nova Desk" },
-    { kind: "engaging_own", authorHeadline: "making notes stick @nova_desk" },
+    { kind: "engaging_own", authorHeadline: "Support @nova_desk" },
+    { kind: "engaging_own", authorHeadline: "Head of Sales at NovaDesk" },
   ])("filters the founder, the members and the colleagues: %j", (data) => {
     expect(reasonFor(data)).toBe("own_company");
   });
@@ -96,6 +97,10 @@ describe("findFilterReason", () => {
     { kind: "engaging_own", authorHeadline: "Formerly at Nova Desk" },
     { kind: "engaging_own", authorHeadline: "Using Nova Desk every day" },
     { kind: "engaging", authorHeadline: "Building Nova Desk" },
+    { kind: "engaging_own", authorHeadline: "CEO at Tern | VP Sales at Nova Desk (2019-2022)" },
+    { kind: "engaging_own", authorHeadline: "VP Sales at Nova Desk | At Tern now" },
+    { kind: "engaging_own", authorHeadline: "making notes stick @nova_desk" },
+    { kind: "engaging_own", authorHeadline: "CTO at Nova Desk", companyName: "Tern" },
   ])("keeps someone who only shares a name or used to be there: %j", (data) => {
     expect(reasonFor(data)).toBeNull();
   });
@@ -113,6 +118,21 @@ describe("findFilterReason", () => {
     expect(reasonFor(own("I sell art", "Hello"))).toBe("excluded_word");
   });
 
+  it("holds nothing in an employee's post against someone who engaged with it", () => {
+    const under = (externalId: string, said: string): Partial<FilterableSignal> => ({
+      externalId: `${externalId}:employee`,
+      kind: "engaging",
+      text: `${said}\n\nThe post: Use my code TERN at www.tern.example. We sell art.`,
+    });
+    const commented = "Commented on a post by Ada, VP Art at Orbit";
+
+    expect(
+      reasonFor(under("reaction:1:2", "Reacted to a post by Ada, VP Art at Orbit")),
+    ).toBeNull();
+    expect(reasonFor(under("comment:1", `${commented}\n\nWell said`))).toBeNull();
+    expect(reasonFor(under("comment:1", `${commented}\n\nI sell art`))).toBe("excluded_word");
+  });
+
   it("goes by the name alone for a product without a website", () => {
     expect(reasonFor({ companyName: "Nova Desk" }, { url: null })).toBe("own_company");
     expect(reasonFor({ companyDomain: "novadesk.example" }, { url: null })).toBeNull();
@@ -123,12 +143,30 @@ describe("findFilterReason", () => {
     { companyName: "orbit" },
     { companyName: "Rival" },
     { companyName: "Heron" },
-    { authorHeadline: "Building things · CTO @Orbit" },
-    { authorHeadline: "Former teacher, now at ORBIT" },
+    { authorHeadline: "CTO @Orbit" },
     { authorProfileUrl: "https://de.linkedin.com/company/orbit" },
     { authorProfileUrl: "https://x.com/Orbit_HQ" },
+    { companyName: "Orbit, Inc." },
+    { authorHeadline: "VP of Sales at Orbit Inc." },
+    { kind: "hiring", parentUrl: "https://www.linkedin.com/company/orbit/", companyName: "O" },
   ])("filters a competitor's employee: %j", (data) => {
     expect(reasonFor(data)).toBe("competitor_employee");
+  });
+
+  it("knows a competitor's employee by the name the company has on LinkedIn", () => {
+    const competitors = product.competitors.map((competitor) =>
+      competitor.name === "Orbit" ? { ...competitor, linkedinName: "Orbit Systems" } : competitor,
+    );
+    const data = { authorHeadline: "VP Sales at Orbit Systems" };
+
+    expect(reasonFor(data)).toBeNull();
+    expect(reasonFor(data, { competitors })).toBe("competitor_employee");
+    expect(
+      reasonFor(
+        { companyDomain: "systems.example", companyName: "Orbit Systems" },
+        { competitors },
+      ),
+    ).toBeNull();
   });
 
   it.each<Partial<FilterableSignal>>([
@@ -145,6 +183,25 @@ describe("findFilterReason", () => {
     { authorProfileUrl: "https://linkedin.com/company/orbital" },
     { authorProfileUrl: "https://x.com/orbit_hq_fans" },
     { authorProfileUrl: "orbit" },
+    { authorHeadline: "Head of Sales at Orbit Dental" },
+    { authorHeadline: "VP Sales at Orbit | At Nova now" },
+    { authorHeadline: "Engineer | Head of Sales at Nova Desk" },
+    { authorHeadline: "Founder at Nova | VP Sales at Orbit (2019-2022)" },
+    { authorHeadline: "Founder at Nova | Scaled sales at Orbit" },
+    { companyDomain: "orbit-dental.example", companyName: "Orbit" },
+    { companyDomain: "tern.example", authorHeadline: "CTO at Orbit" },
+    { companyName: "Tern", authorHeadline: "CTO at Orbit", kind: "job_change" },
+    {
+      kind: "hiring",
+      parentUrl: "https://linkedin.com/company/orbit-dental",
+      companyName: "Orbit",
+    },
+    {
+      companyDomain: "orbit.example",
+      companyName: "Orbit",
+      kind: "hiring",
+      parentUrl: "https://linkedin.com/company/orbit-dental",
+    },
   ])("keeps someone who only looks related: %j", (data) => {
     expect(reasonFor(data)).toBeNull();
   });
@@ -178,6 +235,10 @@ describe("findFilterReason", () => {
     expect(
       reasonFor({ companyDomain: "tern-labs.example" }, { exclusions, targetIndustries }),
     ).toBeNull();
+
+    const page = "https://linkedin.com/company/tern-dental";
+    const namesake = { ...data, companyName: "Tern", kind: "hiring", parentUrl: page } as const;
+    expect(reasonFor(namesake, { exclusions, targetIndustries })).toBeNull();
   });
 
   it.each<[string, Partial<FilterableSignal>]>([
@@ -190,6 +251,9 @@ describe("findFilterReason", () => {
     ["Acme Inc", { companyName: "Acme, Inc." }],
     ["acme inc", { companyName: "Acme" }],
     ["Acme Robotics Co., Ltd.", { authorHeadline: "Head of sales at Acme Robotics" }],
+    ["OpenAcme", { authorHeadline: "VP Sales at Open Acme" }],
+    ["Open Acme, Inc.", { authorHeadline: "Runner | VP Sales @OpenAcme" }],
+    ["Food at Work Ltd", { authorHeadline: "Designer at Food at Work" }],
     ["Acme GmbH & Co. KG", { companyName: "Acme" }],
     ["Acme Pty Ltd", { companyName: "Acme" }],
     ["Acme S.A.", { companyName: "Acme" }],
@@ -211,6 +275,8 @@ describe("findFilterReason", () => {
     ["Big corp", { companyName: "Big Data Labs" }],
     ["Target Corp", { text: "We missed our target again" }],
     ["—", { authorHeadline: "Look what I work at" }],
+    ["Engineer Inc", { authorHeadline: "Lead engineer" }],
+    ["OpenAcme", { authorHeadline: "VP Sales at Open Acme Dental" }],
     ["Acme, Inc.", { text: "Which tracker works for a company like Tern Inc" }],
     ["Acme Robotics Ltd", { companyName: "Acme Ltd" }],
     ["Acme Inc Germany", { companyName: "Acme" }],

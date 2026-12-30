@@ -2,7 +2,7 @@ import { posthogConfig } from "@huglead/shared/constants";
 import { isAnalyticsFunnelPath } from "@huglead/shared/utils";
 import posthog, { type CaptureResult } from "posthog-js";
 import type { AnalyticsLanding, AnalyticsRuntime, AnalyticsUser } from "./analytics";
-import { isAnalyticsConsentGranted, subscribeConsentUpdates } from "./consent";
+import { isAnalyticsConsentGranted, readStoredConsent, subscribeConsentUpdates } from "./consent";
 import { storageKeys } from "./storage-keys";
 
 const CONSENT_STORAGE_KEY = storageKeys.posthogConsent;
@@ -116,21 +116,34 @@ export function startPosthogRuntime({
     onIdentifiedChange(consentGranted && isIdentified());
   };
 
+  const forgetIdentity = (): void => {
+    if (!isAnalyticsConsentGranted(document.cookie)) {
+      setConsent(false);
+      return;
+    }
+
+    posthog.reset();
+    writePosthogConsent(true);
+    registerLanding(landing);
+  };
+
   const reset = (): void => {
     sessionUser = null;
 
     if (consentGranted) {
-      posthog.reset();
+      forgetIdentity();
       reportIdentified();
     }
   };
 
   const identifyUser = ({ email, id, name }: AnalyticsUser): void => {
     if (isIdentified() && posthog.get_distinct_id() !== id) {
-      posthog.reset();
+      forgetIdentity();
     }
 
-    posthog.identify(id, { email, name });
+    if (consentGranted) {
+      posthog.identify(id, { email, name });
+    }
   };
 
   const syncSessionUser = (userId: string | null): void => {
@@ -166,6 +179,12 @@ export function startPosthogRuntime({
 
     syncReplay();
     reportIdentified();
+  };
+
+  const applyStoredRefusal = (): void => {
+    if (readStoredConsent(document.cookie)?.analytics === false) {
+      setConsent(false);
+    }
   };
 
   writePosthogConsent(consentGranted);
@@ -208,6 +227,7 @@ export function startPosthogRuntime({
   });
 
   subscribeConsentUpdates((choices) => setConsent(choices.analytics));
+  document.addEventListener("visibilitychange", applyStoredRefusal);
 
   return {
     capture: (event, properties, { currentUrl, timestamp }) => {
@@ -219,6 +239,7 @@ export function startPosthogRuntime({
     },
     identify: (user) => {
       sessionUser = user;
+      applyStoredRefusal();
 
       if (consentGranted) {
         identifyUser(user);

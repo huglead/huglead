@@ -31,6 +31,7 @@ import type { EngineMessageOf } from "../messages.js";
 import { isMissingKey, reportMissingKey } from "../missing-key.js";
 import { oldestPostedAt } from "../signals.js";
 import { findProductAfterWait } from "../targeting/after-wait.js";
+import { withLinkedInNames } from "../targeting/employer.js";
 import { usageRecorder } from "../usage.js";
 import { runClaimed } from "./run-claimed.js";
 
@@ -173,7 +174,7 @@ async function countGrades(
 async function gradePosts(found: CampaignProduct, signalIds: readonly string[]): Promise<void> {
   const now = new Date();
   const { campaignId, id: productId } = found;
-  const product = { ...found, ownPeople: await ownPeopleOf(found) };
+  const product = { ...(await withLinkedInNames(found)), ownPeople: await ownPeopleOf(found) };
 
   const pending = await repositories.signalGrade.listUngraded({ campaignId, productId }, signalIds);
   const { filtered, passed } = await applyFreeFilters(product, pending, now);

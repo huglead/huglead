@@ -6,6 +6,8 @@ export interface ProviderUsageInput {
   operation: string;
   units: number;
   costMicros: number;
+  isCostUnknown?: boolean;
+  replayedCostMicros?: number;
   reservation?: string;
 }
 

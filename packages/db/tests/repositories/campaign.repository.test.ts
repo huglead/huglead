@@ -260,6 +260,34 @@ describe("CampaignRepository on D1", () => {
   });
 });
 
+describe("campaigns that follow a search on D1", () => {
+  it("are the active ones of paying products that did not drop it, up to a limit", async () => {
+    await seedQuery(d1.client, "q_1");
+    await seedQuery(d1.client, "q_2");
+    const followers = [
+      ["f_1", { queryId: "q_1" }, "active"],
+      ["f_2", { queryId: "q_1" }, "active"],
+      ["f_dropped", { droppedAt: new Date(0), queryId: "q_1" }, "active"],
+      ["f_other", { queryId: "q_2" }, "active"],
+      ["f_unpaid", { queryId: "q_1" }, "canceled"],
+    ] as const;
+
+    for (const [id, query, status] of followers) {
+      await seedOrganization(d1.client, id);
+      await seedSubscription(d1.client, id, { status });
+      await seedProduct(d1.client, id, id, { status: "ready" });
+      await d1.client.productQuery.create({
+        data: { campaignId: id, organizationId: id, productId: id, ...query },
+      });
+    }
+
+    const list = async (limit: number) =>
+      (await campaigns().listPayingFollowers("q_1", limit)).map(({ campaignId }) => campaignId);
+    await expect(list(3)).resolves.toEqual(["f_1", "f_2"]);
+    await expect(list(1)).resolves.toEqual(["f_1"]);
+  });
+});
+
 describe("campaigns without an old search plan on D1", () => {
   const SINCE = new Date("2026-06-02T00:00:00.000Z");
   const EARLIER = new Date(SINCE.getTime() - 1);

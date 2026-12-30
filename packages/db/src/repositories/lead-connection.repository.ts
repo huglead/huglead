@@ -1,12 +1,13 @@
 import {
   LeadMessageDirection,
   LeadMessageKind,
-  LeadMessageState,
   LeadRelation,
   LeadStatus,
   MessageChannel,
 } from "@huglead/storage-values";
 import { type LeadConnection as LeadConnectionRow, Prisma } from "@prisma/client";
+import { type ApproachedLeadDelegate, keepApproaches } from "./approached.js";
+import { NEVER_SENT } from "./never-sent.js";
 
 export type LeadConnection = LeadConnectionRow;
 
@@ -29,8 +30,6 @@ interface AcceptInput {
   unipileAccountId: string;
 }
 
-const NEVER_SENT = [LeadMessageState.failed, LeadMessageState.not_found];
-
 const MAY_BE_WRITTEN_TO = [
   LeadStatus.ready,
   LeadStatus.contacted,
@@ -52,6 +51,7 @@ export interface LeadConnectionDelegate {
 }
 
 export interface LeadConnectionRepositoryParams {
+  lead: ApproachedLeadDelegate;
   leadConnection: LeadConnectionDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
 }
@@ -84,6 +84,7 @@ export class LeadConnectionRepository {
     before: Pick<LeadConnection, "readAt"> | null,
     tx: LeadConnectionRepositoryParams = this.prisma,
   ): Promise<boolean> {
+    await keepApproaches({ leadId, sendingAccountId }, tx);
     const claimed = await tx.$executeRaw(Prisma.sql`
       INSERT INTO "lead_connection" (
         "id", "organizationId", "leadId", "sendingAccountId", "address", "readAt", "updatedAt"

@@ -62,7 +62,9 @@ describe("authorWords", () => {
   it("leaves out what was done and the founder's own post", () => {
     const text = describeEngagement({ did: DID, post: POST, words: "We need this.\n\nSoon." });
 
-    expect(authorWords({ kind: "engaging_own", text })).toBe("We need this.\n\nSoon.");
-    expect(authorWords({ kind: "engaging", text })).toBe(text);
+    const signal = { externalId: "comment:1", text };
+
+    expect(authorWords({ ...signal, kind: "engaging_own" })).toBe("We need this.\n\nSoon.");
+    expect(authorWords({ ...signal, kind: "engaging" })).toBe(text);
   });
 });

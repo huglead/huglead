@@ -3,7 +3,7 @@ import { NOTHING_TYPED } from "../../src/engine/lead-facts.js";
 
 const CREATED_AT = new Date("2026-12-24T00:00:00.000Z");
 
-export const NO_CONTACT = { ...NOTHING_TYPED, contactPerson: null };
+export const NO_CONTACT = { ...NOTHING_TYPED, contactPerson: null, namedCompanyId: null };
 
 export function newPerson(data: Partial<Person> = {}): Person {
   return {
@@ -17,6 +17,7 @@ export function newPerson(data: Partial<Person> = {}): Person {
     createdAt: CREATED_AT,
     email: null,
     enrichedAt: null,
+    foundCompanyId: null,
     headline: null,
     linkedinUrl: null,
     location: null,
@@ -56,6 +57,7 @@ export function newLead(data: Partial<LeadWithContext> = {}): LeadWithContext {
   return {
     ...NO_CONTACT,
     id: "lead-1",
+    approachedAt: null,
     campaignId: "product-1",
     channel: null,
     channelReason: null,

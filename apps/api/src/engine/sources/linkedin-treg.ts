@@ -1,7 +1,9 @@
+import { time } from "@huglead/shared/constants";
 import * as z from "zod";
+import { canonicalProfileUrl, profileHash } from "../person.js";
 import { BudgetRefusedError } from "../preview/unpaid-run.js";
 import type { TregCaller, TregClient, TregRequest } from "../vendors/treg.js";
-import { usableItems } from "../vendors/vendor-answer.js";
+import { OptionalTextSchema, usableItems } from "../vendors/vendor-answer.js";
 import {
   CompetitorPostSchema,
   type EngagerReader,
@@ -16,22 +18,45 @@ const MAX_COST_USD = 0.005;
 const FIRST_PAGE = 1;
 const FIRST_PAGE_AGAIN = `${String(FIRST_PAGE)}:again`;
 
+export const PEOPLE_SEARCH_ENDPOINT = "harvestapi.linkedin.leads.search";
 export const POST_SEARCH_ENDPOINT = "harvestapi.linkedin.post.search";
+const PEOPLE_SEARCH = {
+  endpoint: PEOPLE_SEARCH_ENDPOINT,
+  maxCostUsd: 0.1,
+  timeoutMs: time.THREE_MINUTES,
+} as const;
 
-interface FirstPage<T> extends Pick<TregRequest<T>, "endpoint" | "item" | "params"> {
+interface FirstPage<T>
+  extends
+    Pick<TregRequest<T>, "endpoint" | "failsWhenBusy" | "item" | "params" | "timeoutMs">,
+    Partial<Pick<TregRequest<T>, "maxCostUsd">> {
   itemSchema: z.ZodType<T>;
 }
 
+const PositionSchema = z.object({
+  companyName: OptionalTextSchema,
+  current: z.boolean().catch(false),
+  title: OptionalTextSchema,
+});
+
+const FoundEmployeeSchema = z.object({
+  currentPositions: z.array(PositionSchema).catch([]),
+  firstName: OptionalTextSchema,
+  lastName: OptionalTextSchema,
+  linkedinUrl: z.httpUrl().transform(canonicalProfileUrl).pipe(z.string()),
+});
+
+export type FoundEmployee = z.infer<typeof FoundEmployeeSchema>;
+
 async function readFirstPage<T>(
   treg: TregCaller,
-  { endpoint, item, itemSchema, params }: FirstPage<T>,
+  { itemSchema, maxCostUsd = MAX_COST_USD, params, ...request }: FirstPage<T>,
 ): Promise<T[]> {
   const items = await treg.request({
-    endpoint,
+    ...request,
     method: "GET",
     params: { ...params, page: FIRST_PAGE },
-    maxCostUsd: MAX_COST_USD,
-    item,
+    maxCostUsd,
     schema: z.object({ elements: usableItems(itemSchema) }).transform(({ elements }) => elements),
   });
 
@@ -126,5 +151,32 @@ export async function readOwnPosts(
     item: FIRST_PAGE,
     itemSchema: OwnPostSchema,
     params: isPersonal ? { profile: linkedinUrl } : { company: linkedinUrl },
+  });
+}
+
+function publicAddress(canonicalUrl: string): string {
+  return canonicalUrl.replace("https://linkedin.com/", "https://www.linkedin.com/");
+}
+
+export async function searchActiveEmployees(
+  treg: TregCaller,
+  companyUrl: string,
+): Promise<FoundEmployee[]> {
+  return readFirstPage(treg, {
+    ...PEOPLE_SEARCH,
+    failsWhenBusy: true,
+    item: FIRST_PAGE,
+    itemSchema: FoundEmployeeSchema,
+    params: { currentCompanies: publicAddress(companyUrl), postedOnLinkedin: true },
+  });
+}
+
+export async function readEmployeePosts(treg: TregCaller, profileUrl: string): Promise<OwnPost[]> {
+  return readFirstPage(treg, {
+    endpoint: "harvestapi.linkedin.user.posts",
+    failsWhenBusy: true,
+    item: profileHash(profileUrl),
+    itemSchema: OwnPostSchema,
+    params: { profile: publicAddress(profileUrl) },
   });
 }

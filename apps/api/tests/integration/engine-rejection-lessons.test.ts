@@ -384,15 +384,18 @@ describe("learning from rejected leads on D1 (integration)", () => {
     });
     const { id: sameId } = await seedCompany("crane.example", {
       industry: "staffing & recruiting",
+      name: "Crane",
     });
-    const [other, same] = [linkedInProfile(), linkedInProfile()];
+    const [guessed, other, same] = [linkedInProfile(), linkedInProfile(), linkedInProfile()];
     await prisma.person.createMany({
       data: [
+        { profileUrl: guessed, company: "Crane", companyId: sameId },
         { profileUrl: other, companyId },
-        { profileUrl: same, companyId: sameId },
+        { profileUrl: same, companyId: sameId, foundCompanyId: sameId },
       ],
     });
 
+    await expect(gradeOne({ authorProfileUrl: guessed })).resolves.toMatchObject({ score: 86 });
     await expect(gradeOne({ authorProfileUrl: same })).resolves.toMatchObject({ score: 78 });
     await expect(gradeOne({ authorProfileUrl: other })).resolves.toMatchObject({ score: 86 });
   });
@@ -437,7 +440,7 @@ describe("learning from rejected leads on D1 (integration)", () => {
       { person: { location: "Kyoto, Japan" } },
     ]);
     const scoreOf = async (person: Prisma.PersonUncheckedCreateWithoutLeadsInput) => {
-      await prisma.person.create({ data: person });
+      await prisma.person.create({ data: { ...person, foundCompanyId: person.companyId ?? null } });
       return (await gradeOne({ authorProfileUrl: person.profileUrl })).score;
     };
     const [hospital, , restaurant] = companies.map(({ id }) => id);
@@ -499,25 +502,37 @@ describe("learning from rejected leads on D1 (integration)", () => {
     }
   });
 
-  it("weighs a lead again once its details are known, before its message is written", async () => {
-    await rejectAll(wrong_location, [
-      { person: { location: "Porto, Portugal" } },
-      { person: { location: "Lisbon, Portugal" } },
-    ]);
-    const lead = await seedLead(product, {
-      grade: { intent: 90, score: 86 },
-      lead: { topScore: 86 },
-      person: { enrichedAt: NOW, location: "Braga, Portugal" },
-    });
-    await prisma.signalGrade.updateMany({
-      where: { leadId: lead.id },
-      data: { fit: 80, gradedAt: NOW },
-    });
+  it.each<{ lead?: LeadSeed["lead"]; topScore: number; whose: string }>([
+    { topScore: 78, whose: "its own details" },
+    {
+      lead: { personKey: "company:tern.example" },
+      topScore: 86,
+      whose: "those of a guessed employee",
+    },
+  ])(
+    "scores a lead $topScore once $whose are known, before its message is written",
+    async ({ lead: found, topScore }) => {
+      await rejectAll(wrong_location, [
+        { person: { location: "Porto, Portugal" } },
+        { person: { location: "Lisbon, Portugal" } },
+      ]);
+      const lead = await seedLead(product, {
+        grade: { intent: 90, score: 86 },
+        lead: { topScore: 86, ...found },
+        person: { enrichedAt: NOW, location: "Braga, Portugal" },
+      });
+      await prisma.signalGrade.updateMany({
+        where: { leadId: lead.id },
+        data: { fit: 80, gradedAt: NOW },
+      });
 
-    await consumeEngineBatch(batchOf(delivery("enrich", { type: "lead.enrich", leadId: lead.id })));
+      await consumeEngineBatch(
+        batchOf(delivery("enrich", { type: "lead.enrich", leadId: lead.id })),
+      );
 
-    await expect(storedLead(lead.id)).resolves.toMatchObject({ topScore: 78, status: "ready" });
-  });
+      await expect(storedLead(lead.id)).resolves.toMatchObject({ topScore, status: "ready" });
+    },
+  );
 });
 
 describe("what rejected leads tell the models on D1 (integration)", () => {

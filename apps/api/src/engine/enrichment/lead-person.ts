@@ -23,7 +23,14 @@ import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
-import { companiesOf, knownCompanyOf } from "./company.js";
+import {
+  companiesOf,
+  foundCompanyIdOf,
+  identityOf,
+  knownCompanyOf,
+  newJobOf,
+  provenCompanyOf,
+} from "./company.js";
 import { profileCluesOf, typedCluesOf } from "./contact-clues.js";
 import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
@@ -46,6 +53,8 @@ interface ProfileLookup {
 interface PersonFacts extends ProfileLookup {
   headline: string | null;
 }
+
+type StoredEmployer = Pick<Person, "company" | "companyId" | "foundCompanyId">;
 
 interface SavedPerson {
   isNew: boolean;
@@ -103,7 +112,8 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
     companiesOf([lead]),
     repositories.person.findByProfileUrl(profileUrl),
   ]);
-  const clues = profileCluesOf(lead, { person, profileUrl }, companies.get(leadId));
+  const company = provenCompanyOf(lead, companies.get(leadId));
+  const clues = profileCluesOf(lead, { person, profileUrl }, company);
 
   if (clues === null) {
     return { answer: "no_match" };
@@ -127,27 +137,28 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   };
 }
 
-export async function employerIdOf(
+export async function lookedUpEmployerOf(
   {
     company,
     companyDomain,
     companyLinkedinUrl,
   }: Pick<FoundPerson, "company" | "companyDomain" | "companyLinkedinUrl">,
-  current: Pick<Person, "company" | "companyId"> | null,
-): Promise<string | null | undefined> {
-  if (companyDomain !== null) {
-    return (await repositories.company.findOrCreate({ domain: companyDomain })).id;
+  current: StoredEmployer | null,
+): Promise<StoredEmployer | undefined> {
+  const identity = identityOf({ domain: companyDomain, linkedinUrl: companyLinkedinUrl });
+
+  if (identity !== null) {
+    const { id } = await repositories.company.findOrCreate(identity);
+    return { company, companyId: id, foundCompanyId: id };
   }
 
-  if (current?.companyId != null && isSameCompanyName(current.company ?? "", company ?? "")) {
-    return current.companyId;
+  if (company === null) {
+    return undefined;
   }
 
-  if (companyLinkedinUrl !== null) {
-    return (await repositories.company.findOrCreate({ linkedinUrl: companyLinkedinUrl })).id;
-  }
-
-  return company === null ? undefined : null;
+  return current !== null && isSameCompanyName(current.company ?? "", company)
+    ? { company, companyId: current.companyId, foundCompanyId: current.foundCompanyId }
+    : { company, companyId: null, foundCompanyId: null };
 }
 
 export function addressesOf(
@@ -166,6 +177,18 @@ function authorOf({ topSignal }: LeadWithContext): PersonDetails {
     company: topSignal?.companyName ?? null,
     name: topSignal?.authorName ?? null,
   };
+}
+
+function employerWithoutLookup(
+  { topSignal }: LeadWithContext,
+  current: Person | null,
+  company: string | null,
+): Pick<PersonData, "company"> & Partial<StoredEmployer> {
+  const name = newJobOf({ person: current, topSignal })?.name ?? null;
+
+  return name === null || isSameCompanyName(name, company ?? "")
+    ? { company }
+    : { company: name, companyId: null, foundCompanyId: null };
 }
 
 function enrichedAtAfter(
@@ -189,13 +212,12 @@ async function savePerson(
   const found = isFound ? answer : NOTHING_FOUND;
   const current = await repositories.person.findByProfileUrl(profileUrl);
   const known = current ?? (isFound ? NO_DETAILS : authorOf(lead));
-  const companyId = await employerIdOf(found, current);
+  const employer = await lookedUpEmployerOf(found, current);
 
   const person = await repositories.person.upsert(profileUrl, {
     ...addressesOf(profileUrl, found),
     ...check,
-    company: companyId === undefined ? known.company : found.company,
-    companyId,
+    ...(employer ?? employerWithoutLookup(lead, current, known.company)),
     ...(found.email !== null && { email: found.email }),
     enrichedAt: enrichedAtAfter(lookup, current),
     headline: headline ?? undefined,
@@ -231,7 +253,7 @@ export async function storePerson(
 
   await Promise.all([
     copyPhoto(person, photoUrls, timeoutMs),
-    copyLogo(person.companyId, [companyLogoUrl], timeoutMs),
+    copyLogo(foundCompanyIdOf(person), [companyLogoUrl], timeoutMs),
   ]);
   await linkTo(lead, person);
 

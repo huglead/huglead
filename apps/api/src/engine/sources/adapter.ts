@@ -1,4 +1,4 @@
-import type { SignalKind, SignalQuery, SignalSource } from "@huglead/db";
+import type { PeopleLimit, SignalKind, SignalQuery, SignalSource } from "@huglead/db";
 import type { ProviderUsageInput } from "../usage.js";
 
 export interface NewSignal {
@@ -25,9 +25,12 @@ export interface CollectTurn {
 
 export interface PollResult {
   collectNext?: CollectTurn;
+  employeesReadAt?: Date;
   signals: NewSignal[];
   cursor: string | null;
+  isAside?: boolean;
   isPartial?: boolean;
+  peopleLimits?: readonly PeopleLimit[];
   usage: ProviderUsageInput;
 }
 

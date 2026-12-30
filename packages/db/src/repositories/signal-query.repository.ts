@@ -2,6 +2,7 @@ import type { SignalQuerySpec } from "@huglead/storage-values";
 import { SignalQuerySpecSchema, SignalSource } from "@huglead/storage-values";
 import type { SignalQuery as SignalQueryRow } from "@prisma/client";
 import { Prisma } from "@prisma/client";
+import * as z from "zod";
 import { collectChunked, countChunked, decodeJsonColumn } from "../d1-columns.js";
 import { liveSubscriber, liveSubscriberSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
@@ -43,10 +44,19 @@ interface StatusSync {
 
 interface CompletedRun {
   cursor: string | null;
+  employeesReadAt?: Date;
+  isAside?: boolean;
   isPartial?: boolean;
   newSignals: number;
   startedAt: Date;
 }
+
+interface EmployeeListing {
+  employeesListedAt: Date;
+  employerName: string | null;
+}
+
+const EmployerNameRowSchema = z.object({ employerName: z.string(), linkedinUrl: z.string() });
 
 const isReadOnReturnSql = Prisma.sql`(
   (q."source" = 'web' AND q."kind" <> 'funding')
@@ -348,22 +358,61 @@ export class SignalQueryRepository {
 
   public async completeRun(
     id: string,
-    { cursor, isPartial = false, newSignals, startedAt }: CompletedRun,
+    {
+      cursor,
+      employeesReadAt,
+      isAside = false,
+      isPartial = false,
+      newSignals,
+      startedAt,
+    }: CompletedRun,
     tx: SignalQueryRepositoryParams = this.prisma,
   ): Promise<SignalQuery> {
     const row = await tx.signalQuery.update({
       where: { id },
       data: {
-        cursor,
-        ...(isPartial ? {} : { lastRunAt: startedAt }),
-        runCount: { increment: 1 },
-        runsSinceLead: { increment: 1 },
         signalCount: { increment: newSignals },
-        failureCount: 0,
+        employeesReadAt,
+        ...(!isAside && {
+          cursor,
+          ...(isPartial ? {} : { lastRunAt: startedAt }),
+          runCount: { increment: 1 },
+          runsSinceLead: { increment: 1 },
+          failureCount: 0,
+        }),
       },
     });
 
     return toSignalQuery(row);
+  }
+
+  public async setEmployeesListed(
+    id: string,
+    { employeesListedAt, employerName }: EmployeeListing,
+    tx: SignalQueryRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalQuery.updateMany({
+      where: { id },
+      data: { employeesListedAt, employerName: employerName ?? undefined },
+    });
+  }
+
+  public async listEmployerNames(
+    campaignId: string,
+    tx: SignalQueryRepositoryParams = this.prisma,
+  ): Promise<Map<string, string>> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT json_extract(q."spec", '$.linkedinUrl') AS "linkedinUrl", q."employerName"
+      FROM "product_query" pq
+      JOIN "signal_query" q ON q."id" = pq."queryId" AND q."employerName" IS NOT NULL
+      WHERE pq."campaignId" = ${campaignId}
+    `);
+
+    return new Map(
+      parseRawRows("listEmployerNames", EmployerNameRowSchema, rows).map(
+        ({ employerName, linkedinUrl }) => [linkedinUrl, employerName],
+      ),
+    );
   }
 
   public async moveInterval(

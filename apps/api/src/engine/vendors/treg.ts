@@ -32,6 +32,7 @@ export interface TregRequest<T> {
   params: Readonly<Record<string, boolean | number | string | readonly string[]>>;
   maxCostUsd: number;
   item: number | string;
+  failsWhenBusy?: boolean;
   route?: "flash";
   schema: z.ZodType<T>;
   startsJob?: boolean;
@@ -77,6 +78,11 @@ function failedStatus(answer: VendorAnswer): number | null {
   return answer.headers.has("X-Treg-Upstream-Failed") ? httpStatus.FAILED_DEPENDENCY : null;
 }
 
+function isBusy(answer: VendorAnswer): boolean {
+  const status = failedStatus(answer);
+  return status !== null && (status === httpStatus.TOO_MANY_REQUESTS || !isRejected(status));
+}
+
 function errorCode({ body, headers }: VendorAnswer): string | undefined {
   const isTregError = headers.get("X-Treg-Error") === "1";
 
@@ -89,7 +95,8 @@ function errorCode({ body, headers }: VendorAnswer): string | undefined {
 
 function mayStillCharge({ headers, ok, status }: VendorAnswer): boolean {
   const isSettled = headers.has("X-Treg-Cost-Micro") || headers.has("X-Treg-Error");
-  return !ok && !isRejected(status) && !isSettled;
+  const isStillRunning = status === httpStatus.CONFLICT;
+  return !ok && (isStillRunning || (!isRejected(status) && !isSettled));
 }
 
 function callError(call: VendorCall, answer: VendorAnswer, isFree: boolean): VendorError {
@@ -114,7 +121,8 @@ export function tregClient(
   return {
     isReplay: () => replayed,
     request: async (request) => {
-      const { endpoint, item, maxCostUsd, route, schema, startsJob = false } = request;
+      const { endpoint, item, maxCostUsd, route, schema } = request;
+      const { failsWhenBusy = false, startsJob = false } = request;
       const call = { provider: "treg", operation: endpoint } as const;
       const maxCostMicros = Math.round(maxCostUsd * COST_MICROS_PER_USD);
       const answer = await sendVendorRequest({
@@ -135,11 +143,14 @@ export function tregClient(
       replayed = answer.headers.get("X-Treg-Idempotent-Replay") === "true";
       const reportedMicros = numericHeader(answer.headers, "X-Treg-Cost-Micro");
       const costMicros = reportedMicros ?? (answer.ok ? maxCostMicros : 0);
+      const paidBefore = numericHeader(answer.headers, "X-Treg-Original-Cost-Micro");
 
       await recordUsage({
         ...call,
         units: 1,
         costMicros: reservation === undefined ? costMicros : (reportedMicros ?? maxCostMicros),
+        ...(mayStillCharge(answer) && { isCostUnknown: true }),
+        ...(replayed && paidBefore !== null && { replayedCostMicros: paidBefore }),
         reservation,
       });
 
@@ -147,12 +158,11 @@ export function tregClient(
         throw statusError(call, answer, { code: "invalid_response", isCostUnknown: true });
       }
 
-      if (isEmpty(answer)) {
+      if (isEmpty(answer) && !(failsWhenBusy && isBusy(answer))) {
         return null;
       }
 
-      const paidBefore = numericHeader(answer.headers, "X-Treg-Original-Cost-Micro") ?? 0;
-      const isFree = costMicros === 0 && paidBefore === 0;
+      const isFree = costMicros === 0 && (paidBefore ?? 0) === 0;
       const status = failedStatus(answer);
 
       if (status !== null) {

@@ -3,6 +3,8 @@ import { textTerms } from "../fingerprint.js";
 
 const LONGEST_LEGAL_FORM = ["GmbH", "&", "Co.", "KG"].length;
 const FORMS_THAT_ARE_WORDS: ReadonlySet<string> = new Set(["corporation", "limited"]);
+const NAME_WORD = String.raw`[\p{L}\p{M}\p{N}]+(?:[.'’_-][\p{L}\p{M}\p{N}]+)*`;
+const ONE_NAME = new RegExp(String.raw`^${NAME_WORD}(?: ${NAME_WORD})*\.?$`, "u");
 
 function isLegalForm(words: readonly string[]): boolean {
   return companyLegalForms.includes(words.join("").replaceAll(".", "").toLowerCase());
@@ -26,7 +28,11 @@ export function companyTerms(name: string): string[] {
   return terms.length === 0 || isLegalForm(terms) ? textTerms(name) : terms;
 }
 
+export function isOneName(text: string): boolean {
+  return ONE_NAME.test(withoutLegalForms(text.split(" ")).join(" ").replace(/,$/, ""));
+}
+
 export function isSameCompanyName(left: string, right: string): boolean {
-  const name = companyTerms(left).join(" ");
-  return name !== "" && name === companyTerms(right).join(" ");
+  const name = companyTerms(left).join("");
+  return name !== "" && name === companyTerms(right).join("");
 }

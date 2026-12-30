@@ -6,6 +6,15 @@ interface FoundLead {
   signalId: string | null;
 }
 
+async function countOrUndo(count: Promise<void>, undo: () => Promise<void>): Promise<void> {
+  try {
+    await count;
+  } catch (err) {
+    await undo();
+    throw err;
+  }
+}
+
 export async function countLead(
   { campaignId, leadId, signalId }: FoundLead,
   now: Date,
@@ -18,15 +27,18 @@ export async function countLead(
   const found = { campaignId, leadId, signalId };
   const queryId = await signalGrade.markCounted(found, now);
 
-  if (queryId === null) {
-    return;
+  if (queryId !== null) {
+    await countOrUndo(
+      productQuery.recordGrades({ campaignId, graded: 0, leads: 1, now, queryId }),
+      async () => signalGrade.unmarkCounted(found),
+    );
   }
 
-  try {
-    await signalQuery.recordLead(queryId, now);
-    await productQuery.recordGrades({ campaignId, graded: 0, leads: 1, now, queryId });
-  } catch (err) {
-    await signalGrade.unmarkCounted(found);
-    throw err;
+  const pacedQueryId = await signalGrade.markPaced(found, now);
+
+  if (pacedQueryId !== null) {
+    await countOrUndo(signalQuery.recordLead(pacedQueryId, now), async () =>
+      signalGrade.unmarkPaced(found),
+    );
   }
 }

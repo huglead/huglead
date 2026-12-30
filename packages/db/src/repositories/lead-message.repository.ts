@@ -10,6 +10,7 @@ import {
 import { type LeadMessage as LeadMessageRow, Prisma, type SendingAccount } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn } from "../d1-columns.js";
+import { NEVER_SENT } from "./never-sent.js";
 import { parseRawRows } from "./row-page.js";
 
 const WITH_ACCOUNT = {
@@ -245,6 +246,30 @@ function mayBeSent(press: NewPress) {
   `;
 }
 
+function mayOverwrite(press: NewPress, before: NonNullable<NewPress["after"]>) {
+  const { id, isElsewhere, leadId, sendTo } = press;
+  const mayLeaveComment = isElsewhere
+    ? Prisma.sql`OR ("kind" = 'first' AND "channel" = 'reply' AND "state" = ${unchecked})`
+    : Prisma.empty;
+
+  return Prisma.sql`
+    "id" = ${id}
+    AND "leadId" = ${leadId}
+    AND "pressId" = ${before.pressId}
+    AND "state" = ${before.state}
+    AND (
+      "state" IN (${failed}, ${notFound})
+      OR ("state" = ${bounced} AND lower("sendTo") <> lower(${sendTo}))
+      OR (
+        "kind" = 'request' AND "state" IN (${sent}, ${unchecked})
+        AND lower("sendTo") <> lower(${sendTo})
+      )
+      ${mayLeaveComment}
+    )
+    AND ${mayBeSent(press)}
+  `;
+}
+
 export class LeadMessageRepository {
   public constructor(private readonly prisma: LeadMessageRepositoryParams) {}
 
@@ -305,11 +330,17 @@ export class LeadMessageRepository {
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { after, channel, id, kind, leadId, occurredAt, organizationId, pressId, sendTo } = press;
-    const { isElsewhere, lostPresses, personId, providerUserId, sendingAccountId } = press;
-    const { subject, text } = press;
-    const mayLeaveComment = isElsewhere
-      ? Prisma.sql`OR ("kind" = 'first' AND "channel" = 'reply' AND "state" = ${unchecked})`
-      : Prisma.empty;
+    const { lostPresses, personId, providerUserId, sendingAccountId, subject, text } = press;
+
+    if (after !== null && !NEVER_SENT.includes(after.state)) {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE "lead" SET "approachedAt" = ${occurredAt}, "updatedAt" = ${occurredAt}
+        WHERE "id" = ${leadId}
+          AND "approachedAt" IS NULL
+          AND EXISTS (SELECT 1 FROM "lead_message" WHERE ${mayOverwrite(press, after)})
+      `);
+    }
+
     const claimed = await tx.$executeRaw(
       after === null
         ? Prisma.sql`
@@ -335,20 +366,7 @@ export class LeadMessageRepository {
               "occurredAt" = ${occurredAt}, "recordedAt" = NULL, "unipileMessageId" = NULL,
               "messageId" = NULL, "threadId" = NULL, "sentFrom" = NULL,
               "updatedAt" = ${occurredAt}
-            WHERE "id" = ${id}
-              AND "leadId" = ${leadId}
-              AND "pressId" = ${after.pressId}
-              AND "state" = ${after.state}
-              AND (
-                "state" IN (${failed}, ${notFound})
-                OR ("state" = ${bounced} AND lower("sendTo") <> lower(${sendTo}))
-                OR (
-                  "kind" = 'request' AND "state" IN (${sent}, ${unchecked})
-                  AND lower("sendTo") <> lower(${sendTo})
-                )
-                ${mayLeaveComment}
-              )
-              AND ${mayBeSent(press)}
+            WHERE ${mayOverwrite(press, after)}
           `,
     );
 

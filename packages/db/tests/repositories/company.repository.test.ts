@@ -67,6 +67,15 @@ describe("CompanyRepository on D1", () => {
     });
   });
 
+  it("keeps the name a company has", async () => {
+    const { id } = await companies().findOrCreate({ linkedinUrl: PAGE });
+
+    await companies().setNameIfNone(id, "Orbit");
+    await companies().setNameIfNone(id, "Tern");
+
+    await expect(companies().findById(id)).resolves.toMatchObject({ name: "Orbit" });
+  });
+
   it("keeps a lookup under both the website and the LinkedIn page", async () => {
     const { id } = await companies().findOrCreate({ linkedinUrl: PAGE });
 

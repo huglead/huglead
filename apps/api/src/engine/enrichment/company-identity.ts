@@ -3,41 +3,85 @@ import { isProfileHost } from "@huglead/shared/utils";
 import { competitorDomain, textTerms } from "../fingerprint.js";
 import { websiteKey } from "../preview/limit-keys.js";
 import { type Brand, companyPageUrl } from "../profile/competitors.js";
-import { companyTerms } from "../targeting/company-name.js";
+import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
 
 interface SiteOwner extends Pick<Company, "linkedinUrl" | "name"> {
   domain: string;
 }
 
 const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
+  "agency",
+  "ai",
   "and",
+  "app",
+  "apps",
+  "bank",
+  "capital",
+  "cloud",
   "co",
   "company",
+  "consulting",
   "corp",
   "corporation",
+  "data",
+  "digital",
+  "finance",
+  "financial",
+  "global",
   "gmbh",
   "group",
+  "health",
+  "healthcare",
+  "holding",
+  "holdings",
+  "hq",
   "inc",
+  "insurance",
+  "international",
+  "io",
+  "lab",
+  "labs",
   "limited",
   "llc",
   "ltd",
+  "marketing",
+  "media",
+  "medical",
+  "network",
+  "networks",
   "of",
+  "online",
+  "partners",
+  "platform",
+  "service",
+  "services",
+  "software",
+  "solutions",
+  "studio",
+  "studios",
+  "systems",
+  "tech",
+  "technologies",
+  "technology",
   "the",
+  "ventures",
 ]);
 
-function nameWords(name: string): string[] {
+export function tellingWords(name: string): string[] {
   return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
 }
 
 export function sharesName(left: string | null, right: string | null): boolean {
-  const words = nameWords(left ?? "");
-  const others = nameWords(right ?? "");
+  const [name, other] = [left ?? "", right ?? ""];
+  const [short = [], long = []] = [name, other]
+    .map(tellingWords)
+    .toSorted((first, second) => first.length - second.length);
 
   return (
-    words.length === 0 ||
-    others.length === 0 ||
-    words.some((word) => others.includes(word)) ||
-    words.join("") === others.join("")
+    [name, other].some((unknown) => textTerms(unknown).length === 0) ||
+    isSameCompanyName(name, other) ||
+    (short.length > 0 &&
+      (short.every((word) => long.includes(word)) || short.join("") === long.join("")))
   );
 }
 

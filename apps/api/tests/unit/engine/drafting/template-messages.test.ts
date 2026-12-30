@@ -39,6 +39,7 @@ function leadWith({ person = null, personKey = PROFILE, signal = {} }: LeadParts
             externalId: "post:1",
             kind: "asking",
             parentUrl: null,
+            postedAt: new Date(),
             source: "linkedin",
             url: POST,
             ...signal,

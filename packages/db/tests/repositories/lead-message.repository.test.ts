@@ -14,6 +14,7 @@ import {
   type ReceivedMessage,
   type SentFacts,
 } from "../../src/repositories/lead-message.repository.js";
+import { LeadRepository } from "../../src/repositories/lead.repository.js";
 import { seedLead, seedOrganization, seedProduct, seedUser } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
@@ -295,6 +296,55 @@ describe("claiming the first message of a lead", () => {
     await expect(messages().claimFirst(PRESS)).resolves.toBe(false);
     await sentBy("direct");
     await expect(messages().claimFirst(PRESS)).resolves.toBe(true);
+  });
+});
+
+describe("whether somebody approached a lead whose message is sent again", () => {
+  const isApproached = async () => new LeadRepository(d1.client).isApproached("l_1");
+
+  it.each<{
+    change?: Partial<NewPress>;
+    expected: boolean;
+    state: LeadMessageState;
+    what: string;
+  }>([
+    { expected: true, state: "bounced", what: "an email" },
+    { change: { channel: "reply" }, expected: true, state: "unchecked", what: "a comment" },
+    {
+      change: { channel: "direct", kind: "request" },
+      expected: true,
+      state: "unchecked",
+      what: "a connection request",
+    },
+    { expected: false, state: "failed", what: "an email" },
+    { expected: false, state: "not_found", what: "an email" },
+  ])("is $expected after $what that was $state, when the retry fails", async (row) => {
+    const { change, expected, state } = row;
+    const press: NewPress = { ...PRESS, ...change };
+    const retry: NewPress = {
+      ...press,
+      after: { pressId: press.pressId, state },
+      isElsewhere: true,
+      pressId: "press_2",
+      sendTo: "https://linkedin.com/in/robin",
+    };
+    await messages().claimFirst(press);
+    await d1.client.leadMessage.updateMany({ data: { state } });
+
+    await expect(messages().claimFirst(retry)).resolves.toBe(true);
+    await messages().markFailed(retry, "refused");
+
+    await expect(isApproached()).resolves.toBe(expected);
+  });
+
+  it("is false when a press was refused meanwhile and the message isn't found", async () => {
+    const press = await inState("unchecked");
+    await expect(messages().claimFirst(pressAfter("unchecked"))).resolves.toBe(false);
+    await expect(isApproached()).resolves.toBe(true);
+
+    await messages().markUnsure(press, "not_found");
+
+    await expect(isApproached()).resolves.toBe(false);
   });
 });
 

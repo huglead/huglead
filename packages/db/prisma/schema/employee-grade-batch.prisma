@@ -1,0 +1,15 @@
+model EmployeeGradeBatch {
+  id         String   @id
+  campaignId String
+  queryId    String
+  size       Int
+  createdAt  DateTime @default(now())
+
+  campaign Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  query    SignalQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, queryId, createdAt])
+  @@index([queryId])
+  @@index([createdAt])
+  @@map("employee_grade_batch")
+}

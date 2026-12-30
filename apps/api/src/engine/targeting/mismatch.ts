@@ -1,10 +1,7 @@
 import type { CampaignProduct, Company, Person } from "@huglead/db";
-import { isOnDomain } from "@huglead/shared/utils";
-import { competitorDomain } from "../fingerprint.js";
-import { canonicalProfileUrl } from "../person.js";
 import { ANY_COMPANY_TYPE, companyTypesMeant, sizeRange } from "./company-facts.js";
-import { isSameCompanyName } from "./company-name.js";
 import { countryOfField, countryOfPlace, isTargetedCountry } from "./countries.js";
+import { type Employer, isRuledOut } from "./employer.js";
 import { isExcludedCompany, isExcludedWebsite } from "./exclusions.js";
 import { ANY_INDUSTRY, industriesMeant } from "./industries.js";
 import { hasTargets, type Targets } from "./targets.js";
@@ -16,14 +13,17 @@ type CompanyFacts = Pick<
   "country" | "domain" | "industry" | "location" | "name" | "size" | "type"
 >;
 
+export const UNKNOWN_FACTS = {
+  country: null,
+  industry: null,
+  location: null,
+  size: null,
+  type: null,
+} satisfies Partial<CompanyFacts>;
+
 export interface LookedUpFacts {
   company: CompanyFacts | undefined;
   person: Pick<Person, "location"> | null;
-}
-
-interface EmployerFacts {
-  company: Pick<Company, "domain" | "linkedinUrl" | "name"> | undefined;
-  person: Pick<Person, "company"> | null;
 }
 
 function countryOfCompany({ country, location }: CompanyFacts): string | null {
@@ -78,26 +78,11 @@ function isExcluded({ domain, name }: CompanyFacts, { exclusions }: TargetedProd
   return isExcludedWebsite(domain, exclusions) || isExcludedCompany(name, exclusions);
 }
 
-export function isOwnEmployee(
-  { company, person }: EmployerFacts,
-  { name, ownAccounts, url }: Pick<CampaignProduct, "name" | "ownAccounts" | "url">,
+export function isFitting(
+  { employer, ...facts }: LookedUpFacts & { employer: Employer },
+  product: CampaignProduct,
 ): boolean {
-  const ownDomain = competitorDomain(url);
-  const domain = competitorDomain(company?.domain ?? null);
-  const page = canonicalProfileUrl(company?.linkedinUrl ?? "");
-  const employer = company?.name ?? person?.company ?? "";
-
-  if (page !== null && page === canonicalProfileUrl(ownAccounts.companyLinkedinUrl ?? "")) {
-    return true;
-  }
-
-  return ownDomain === null || domain === null
-    ? isSameCompanyName(employer, name)
-    : isOnDomain(domain, ownDomain) || isOnDomain(ownDomain, domain);
-}
-
-export function isFitting(facts: LookedUpFacts & EmployerFacts, product: CampaignProduct): boolean {
-  return !isOwnEmployee(facts, product) && !isMismatch(facts, product);
+  return !isRuledOut(employer, product) && !isMismatch(facts, product);
 }
 
 export function isMismatch(facts: LookedUpFacts, product: TargetedProduct): boolean {

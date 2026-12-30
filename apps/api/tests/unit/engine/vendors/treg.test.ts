@@ -104,7 +104,7 @@ describe("tregClient", () => {
     answer({}, {}, httpStatus.BAD_GATEWAY);
     await expect(client.request(search)).rejects.toMatchObject({ status: httpStatus.BAD_GATEWAY });
 
-    expect(usage).toEqual([usageOf(5000), usageOf(0)]);
+    expect(usage).toEqual([usageOf(5000), { ...usageOf(0), isCostUnknown: true }]);
   });
 
   it.each<AnswerCase & { charged: number; isCostUnknown: boolean; says: string; status: number }>([
@@ -141,6 +141,14 @@ describe("tregClient", () => {
       isCostUnknown: false,
     },
     {
+      says: "that the same call is still running",
+      body: { detail: { error: "idempotency_in_progress" } },
+      headers: { "X-Treg-Cost-Micro": "0", "X-Treg-Error": "1" },
+      status: httpStatus.CONFLICT,
+      charged: 0,
+      isCostUnknown: true,
+    },
+    {
       says: "no",
       body: {},
       headers: {},
@@ -154,7 +162,9 @@ describe("tregClient", () => {
       answer(body, headers, status);
 
       await expect(client.request(search)).rejects.toMatchObject({ isCostUnknown, status });
-      expect(usage).toEqual([usageOf(charged)]);
+      expect(usage).toEqual([
+        { ...usageOf(charged), ...(isCostUnknown && charged === 0 && { isCostUnknown }) },
+      ]);
     },
   );
 
@@ -215,6 +225,22 @@ describe("tregClient", () => {
     expect(usage).toEqual([usageOf(0), usageOf(4000)]);
   });
 
+  it.each([
+    ["a full queue", httpStatus.TOO_MANY_REQUESTS, true],
+    ["an outage", httpStatus.BAD_GATEWAY, true],
+    ["a missing page", httpStatus.NOT_FOUND, false],
+    ["a refused request", httpStatus.BAD_REQUEST, false],
+  ])("takes %s it calls empty for a failure only when asked to", async (_, status, isFailure) => {
+    const headers = { "X-Treg-Cost-Micro": "0", "X-Treg-Result-State": "empty" };
+    answer({ error: "Robin Example", status, data: null }, headers);
+
+    await expect(client.request(search)).resolves.toBeNull();
+    const strict = client.request({ ...search, failsWhenBusy: true });
+    await (isFailure
+      ? expect(strict).rejects.toMatchObject({ isFree: true, retryable: true, status })
+      : expect(strict).resolves.toBeNull());
+  });
+
   it("knows a replayed answer, and never retries one that was charged the first time", async () => {
     const replay = {
       "X-Treg-Cost-Micro": "0",
@@ -231,7 +257,7 @@ describe("tregClient", () => {
     answer(found, { "X-Treg-Cost-Micro": "4000" });
     await client.request(search);
     expect(client.isReplay()).toBe(false);
-    expect(usage).toEqual([usageOf(0), usageOf(4000)]);
+    expect(usage).toEqual([{ ...usageOf(0), replayedCostMicros: 4000 }, usageOf(4000)]);
   });
 
   it.each([

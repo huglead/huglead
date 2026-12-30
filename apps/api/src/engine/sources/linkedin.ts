@@ -4,7 +4,9 @@ import { reportMessage } from "../../lib/error-reporting.js";
 import { usageRecorder } from "../usage.js";
 import { type TregClient, tregClient } from "../vendors/treg.js";
 import type { NewSignal, PollResult, SignalSourceAdapter } from "./adapter.js";
+import { collectEmployees, employeesTurn } from "./competitor-employees.js";
 import { readDuePosts, type ReadPost } from "./due-posts.js";
+import type { CompetitorQuery } from "./employee-reads.js";
 import { apifyEngagerReader, searchLinkedInThroughApify } from "./linkedin-apify.js";
 import {
   type CompetitorPost,
@@ -44,7 +46,7 @@ interface ReadEngagers extends ReadPost {
   usedBackup: boolean;
 }
 
-type LinkedInPoll = Pick<PollResult, "collectNext" | "cursor" | "isPartial" | "signals">;
+type LinkedInPoll = Omit<PollResult, "usage">;
 
 const providers: SourceProviders = {
   source: "linkedin",
@@ -106,7 +108,8 @@ async function readEngagers(
   return { engagers, signals, usedBackup };
 }
 
-async function pollCompetitor(query: SignalQuery, linkedinUrl: string): Promise<LinkedInPoll> {
+async function readCompanyPage(query: CompetitorQuery): Promise<LinkedInPoll> {
+  const { linkedinUrl } = query.spec;
   const recordUsage = usageRecorder({ queryId: query.id });
   const treg = tregClient(query, recordUsage);
   const readers: EngagerReaders = {
@@ -131,12 +134,17 @@ async function pollCompetitor(query: SignalQuery, linkedinUrl: string): Promise<
   });
 }
 
+async function pollCompetitor(query: CompetitorQuery): Promise<LinkedInPoll> {
+  const read = await readCompanyPage(query);
+  return { ...read, collectNext: await employeesTurn(query) };
+}
+
 async function pollSpec(query: SignalQuery, since: Date): Promise<LinkedInPoll> {
   const { cursor, id, spec } = query;
 
   switch (spec.type) {
     case "competitor":
-      return pollCompetitor(query, spec.linkedinUrl);
+      return pollCompetitor({ ...query, spec });
     case "phrase":
       return { cursor, signals: await pollPhrase(query, spec.phrase, since) };
     case "people":
@@ -162,6 +170,10 @@ async function collectSpec(query: SignalQuery, runId: string): Promise<LinkedInP
 
   if (spec.type === "own_page_followers") {
     return collectOwnPageFollowers({ ...query, spec }, runId);
+  }
+
+  if (spec.type === "competitor") {
+    return collectEmployees({ ...query, spec }, runId);
   }
 
   reportMessage("LinkedIn collect skipped: its search runs no job", "warning", {

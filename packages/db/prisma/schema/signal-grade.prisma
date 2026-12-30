@@ -15,6 +15,7 @@ model SignalGrade {
   queuedAt       DateTime?
   gradedAt       DateTime?
   countedAt      DateTime?
+  pacedAt        DateTime?
   createdAt      DateTime    @default(now())
 
   lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)

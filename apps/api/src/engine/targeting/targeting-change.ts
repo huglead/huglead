@@ -47,6 +47,15 @@ function watchedOnlyIn(
   return [...new Set(watched)];
 }
 
+function competitorsKey({ competitors }: Targeting): string {
+  return competitors
+    .map(({ domain, linkedinUrl, name, xHandle }) =>
+      JSON.stringify([name, domain, linkedinUrl, xHandle]),
+    )
+    .toSorted()
+    .join("\n");
+}
+
 function searchChange(
   before: Targeting,
   after: Targeting,
@@ -64,6 +73,7 @@ function searchChange(
   };
   const isChanged =
     haveTargetsChanged ||
+    competitorsKey(before) !== competitorsKey(after) ||
     haveExclusionsChanged ||
     Object.values(lists).some((list) => list.length > 0);
 

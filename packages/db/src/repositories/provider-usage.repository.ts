@@ -1,6 +1,7 @@
 import type { UsageProvider } from "@huglead/storage-values";
 import type { ProviderUsage } from "@prisma/client";
 import { Prisma } from "@prisma/client";
+import * as z from "zod";
 import { hasOpenPreviewSql, neverPaidSql, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -109,6 +110,23 @@ export interface OrganizationCostReservation {
   queryId?: string;
   since: Date;
 }
+
+export interface QueryCostReservation extends Pick<
+  OrganizationCostReservation,
+  "capMicros" | "id" | "maxCostMicros" | "now" | "operation" | "provider" | "since"
+> {
+  queryId: string;
+}
+
+interface PaidCallsInput {
+  idPrefix: string;
+  queryId: string;
+  since: Date;
+}
+
+const PaidCallSchema = IdRowSchema.extend({ createdAt: z.coerce.date() });
+
+type PaidCall = z.infer<typeof PaidCallSchema>;
 
 interface OrganizationCostInput {
   operation: string;
@@ -285,6 +303,56 @@ export class ProviderUsageRepository {
     `);
 
     return reserved > 0;
+  }
+
+  public async reserveQueryCost(
+    {
+      capMicros,
+      id,
+      maxCostMicros,
+      now,
+      operation,
+      provider,
+      queryId,
+      since,
+    }: QueryCostReservation,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const reserved = await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "provider_usage" (
+        "id", "provider", "operation", "units", "costMicros", "queryId", "createdAt"
+      )
+      SELECT ${id}, ${provider}, ${operation}, 0, ${maxCostMicros}, q."id", ${now}
+      FROM "signal_query" q
+      WHERE q."id" = ${queryId}
+        AND ${maxCostMicros} + (
+          SELECT coalesce(sum(u."costMicros"), 0)
+          FROM "provider_usage" u
+          WHERE u."queryId" = q."id"
+            AND u."operation" = ${operation}
+            AND u."createdAt" >= ${since}
+            AND u."id" <> ${id}
+        ) <= ${capMicros}
+      ON CONFLICT ("id") DO UPDATE SET
+        "costMicros" = excluded."costMicros",
+        "createdAt" = excluded."createdAt"
+    `);
+
+    return reserved > 0;
+  }
+
+  public async listPaid(
+    { idPrefix, queryId, since }: PaidCallsInput,
+    tx: ProviderUsageRepositoryParams = this.prisma,
+  ): Promise<PaidCall[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "id", "createdAt" FROM "provider_usage"
+      WHERE "queryId" = ${queryId} AND "createdAt" > ${since} AND "costMicros" > 0
+        AND instr("id", ${idPrefix}) = 1
+      ORDER BY "createdAt", "id"
+    `);
+
+    return parseRawRows("listPaid", PaidCallSchema, rows);
   }
 
   public async costOfOrganization(

@@ -128,7 +128,7 @@ describe("get_report on D1 (integration)", () => {
         { ...reddit, kind: "asking" },
       ],
       by_search: [
-        { ...linkedin, search: "people engaging with rival.example" },
+        { ...linkedin, search: "people engaging with rival.example or its people" },
         { ...reddit, search: "alternative to rival" },
       ],
       by_channel: [

@@ -6,13 +6,16 @@ import {
   type Signal,
 } from "@huglead/db";
 import { engineConstants } from "../constants.js";
-import { companiesOf } from "../enrichment/company.js";
+import { companiesOf, provenCompanyOf } from "../enrichment/company.js";
 import { textTerms } from "../fingerprint.js";
 import { authorProfileUrlOf, personKey } from "../person.js";
 import { isStatedFact } from "./lead-score.js";
 import { statedDetails, type StatedDetails } from "./stated-details.js";
 
-type Subject = Pick<LeadWithContext, "id" | "person" | "personKey" | "topSignal">;
+type Subject = Pick<
+  LeadWithContext,
+  "id" | "namedCompanyId" | "person" | "personKey" | "topSignal"
+>;
 
 export type KnownFacts = Readonly<Record<RejectionCode, ReadonlySet<string>>>;
 
@@ -106,7 +109,10 @@ function knownFacts({ person, topSignal }: Subject, company: Company | undefined
 export async function factsOf(subjects: readonly Subject[]): Promise<Map<string, KnownFacts>> {
   const companies = await companiesOf(subjects);
   return new Map(
-    subjects.map((subject) => [subject.id, knownFacts(subject, companies.get(subject.id))]),
+    subjects.map((subject) => [
+      subject.id,
+      knownFacts(subject, provenCompanyOf(subject, companies.get(subject.id))),
+    ]),
   );
 }
 
@@ -119,6 +125,7 @@ export async function factsOfAuthors(signals: readonly Signal[]): Promise<Map<st
   return factsOf(
     signals.map((signal) => ({
       id: signal.id,
+      namedCompanyId: null,
       person: byUrl.get(authorProfileUrlOf(signal) ?? "") ?? null,
       personKey: personKey(signal),
       topSignal: signal,

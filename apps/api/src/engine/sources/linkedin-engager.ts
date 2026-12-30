@@ -1,13 +1,17 @@
-import type { SignalKind } from "@huglead/db";
+import type { CompetitorEmployeeData, SignalKind } from "@huglead/db";
 import * as z from "zod";
 import { linkedInMemberUrl } from "../person.js";
-import { cleanUntrustedText } from "../untrusted-text.js";
+import { cleanUntrustedText, shortened, withoutLinks } from "../untrusted-text.js";
 import { OptionalTextSchema } from "../vendors/vendor-answer.js";
 import type { NewSignal } from "./adapter.js";
-import { describeEngagement, ownExternalId } from "./engagement.js";
+import { describeEngagement, employeeExternalId, ownExternalId, postLabels } from "./engagement.js";
 import { LinkedInPostSchema, TimestampSchema } from "./linkedin-post.js";
 
 const POST_QUOTE_LENGTH = 500;
+const PERSON_NAME_LENGTH = 60;
+const COMPANY_NAME_LENGTH = 40;
+const WHAT_THEY_DID_LENGTH = 100;
+const BLANK_LINES = /\n\s*\n/g;
 
 const OptionalCountSchema = z.number().nullable().catch(null);
 
@@ -121,6 +125,41 @@ export function ownWording(
     externalId: (id) => ownExternalId(id, productId),
     kind: "engaging_own",
     reaction: describeEngagement({ did: `Reacted to ${name}`, post }),
+  };
+}
+
+function employeePostLine(
+  did: string,
+  { name, role }: Pick<CompetitorEmployeeData, "name" | "role">,
+  competitor: string,
+): string {
+  const author = shortened(withoutLinks(name), PERSON_NAME_LENGTH);
+  const company = shortened(withoutLinks(competitor), COMPANY_NAME_LENGTH);
+  const job = withoutLinks(role ?? "");
+  const line = `${did} a post by ${author}, ${job} at ${company}`;
+
+  return job === "" || line.length > WHAT_THEY_DID_LENGTH
+    ? `${did} a post by ${author} of ${company}`
+    : line;
+}
+
+export function employeeWording(
+  { content }: Pick<OwnPost, "content">,
+  employee: Pick<CompetitorEmployeeData, "name" | "role">,
+  competitor: string,
+): PostWording {
+  const post = cleanUntrustedText(content, POST_QUOTE_LENGTH).replace(BLANK_LINES, "\n");
+  const describe = (did: string, words?: string) =>
+    describeEngagement(
+      { did: employeePostLine(did, employee, competitor), post, words },
+      postLabels.employee,
+    );
+
+  return {
+    comment: (words) => describe("Commented on", words),
+    externalId: employeeExternalId,
+    kind: "engaging",
+    reaction: describe("Reacted to"),
   };
 }
 

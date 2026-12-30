@@ -590,6 +590,59 @@ describe("SignalQueryRepository counters on D1", () => {
     await expect(stored("q_1")).resolves.toMatchObject({ lastRunAt: DUE_AT, runCount: 3 });
   });
 
+  it("counts the signals of a run aside, and leaves the search's place and pace alone", async () => {
+    await seedQuery(d1.client, "q_1", {
+      cursor: "c_0",
+      failureCount: 1,
+      lastRunAt: DUE_AT,
+      runCount: 4,
+      runsSinceLead: 2,
+    });
+
+    await queries().setEmployeesListed("q_1", { employeesListedAt: NOW, employerName: "Orbit" });
+    await queries().setEmployeesListed("q_1", { employeesListedAt: LATER, employerName: null });
+    const aside = { cursor: "c_1", isAside: true, newSignals: 3, startedAt: NOW };
+    await queries().completeRun("q_1", { ...aside, employeesReadAt: DUE_AT });
+    await queries().completeRun("q_1", { ...aside, newSignals: 0 });
+
+    await expect(stored("q_1")).resolves.toMatchObject({
+      cursor: "c_0",
+      employeesListedAt: LATER,
+      employeesReadAt: DUE_AT,
+      employerName: "Orbit",
+      failureCount: 1,
+      lastRunAt: DUE_AT,
+      runCount: 4,
+      runsSinceLead: 2,
+      signalCount: 3,
+    });
+  });
+
+  it("knows what LinkedIn calls the competitors of one campaign, by their pages", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1");
+    const page = (name: string) => `https://linkedin.com/company/${name}`;
+
+    for (const [id, name, employerName] of [
+      ["q_1", "orbit", "Orbit Labs"],
+      ["q_2", "kestrel", null],
+      ["q_3", "nova", "Nova"],
+    ] as const) {
+      const spec = { type: "competitor", domain: `${name}.example`, linkedinUrl: page(name) };
+      await seedQuery(d1.client, id, { employerName, spec });
+    }
+
+    const owner = { campaignId: "p_1", organizationId: "t_1", productId: "p_1" };
+    await d1.client.productQuery.createMany({
+      data: ["q_1", "q_2"].map((queryId) => ({ ...owner, queryId })),
+    });
+
+    await expect(queries().listEmployerNames("p_1")).resolves.toEqual(
+      new Map([[page("orbit"), "Orbit Labs"]]),
+    );
+    await expect(queries().listEmployerNames("p_2")).resolves.toEqual(new Map());
+  });
+
   it("counts failures in a row, finished runs and leads", async () => {
     await seedQuery(d1.client, "q_1", { cursor: "c_0" });
 

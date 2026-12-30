@@ -6,6 +6,7 @@ import {
   seedOrganization,
   seedPerson,
   seedProduct,
+  seedQuery,
   seedSignal,
 } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
@@ -110,19 +111,6 @@ describe("PersonRepository on D1", () => {
     await expect(people().createIfMissing(ADA, NO_MATCH)).resolves.toMatchObject(MATCH);
   });
 
-  it("links a person to a company once, and keeps the company a person has", async () => {
-    await d1.client.company.createMany({ data: [{ id: "acme" }, { id: "rival" }] });
-    await people().upsert(ADA, MATCH);
-
-    await people().linkCompanyIfNone(ADA, "acme");
-    await people().linkCompanyIfNone(ADA, "rival");
-
-    await expect(people().findByProfileUrl(ADA)).resolves.toMatchObject({
-      ...MATCH,
-      companyId: "acme",
-    });
-  });
-
   it("replaces a picture only over the one it was meant for", async () => {
     const { id } = await people().upsert(ADA, MATCH);
     const first = "https://cdn.example/people/ada/1.jpg";
@@ -201,6 +189,28 @@ describe("PersonRepository on D1", () => {
       ],
       ["https://x.com/both", "https://x.com/lead", "https://x.com/other"],
       ["https://x.com/typed"],
+    ]);
+  });
+
+  it("finds a competitor's employee by name, and lists each of their links", async () => {
+    await seedQuery(d1.client, "q_1");
+    await d1.client.competitorEmployee.create({
+      data: {
+        memberUrl: "https://linkedin.com/in/ACoAACy",
+        name: "Cy Example",
+        profileUrl: "https://linkedin.com/in/cy",
+        queryId: "q_1",
+        searchUrl: "https://linkedin.com/in/ACwAACy",
+      },
+    });
+
+    await expect(people().listProfileUrlsByName("cy example")).resolves.toEqual([
+      "https://linkedin.com/in/cy",
+    ]);
+    await expect(people().listStoredProfileUrls("https://", 10)).resolves.toEqual([
+      "https://linkedin.com/in/ACoAACy",
+      "https://linkedin.com/in/ACwAACy",
+      "https://linkedin.com/in/cy",
     ]);
   });
 

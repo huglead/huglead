@@ -1,12 +1,7 @@
-import {
-  isAccountConfirmed,
-  noneIfOptedOut,
-  type OwnQuery,
-  ownTreg,
-  unlessRefused,
-} from "../own-read.js";
+import { isAccountConfirmed, noneIfOptedOut, type OwnQuery, ownTreg } from "../own-read.js";
 import { isLinkedInPerson, removedProfilesOf } from "../person.js";
 import type { OwnSpec } from "../profile/own-searches.js";
+import { unlessRefused } from "../read-refused.js";
 import type { PollResult } from "./adapter.js";
 import { readDuePosts } from "./due-posts.js";
 import {

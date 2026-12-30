@@ -84,6 +84,7 @@ describe("two jobs at once on D1", () => {
             for (const query of QUERIES) {
               await grades.createPending({
                 now: NOW,
+                peopleLimit: { max: 0, since: NOW },
                 postedAfter: NOW,
                 previewEndsAfter: NOW,
                 queryId: query,

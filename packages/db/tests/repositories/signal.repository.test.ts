@@ -1,5 +1,10 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { SignalRepository, type SignalCreate } from "../../src/repositories/signal.repository.js";
+import {
+  EMPLOYEE_SIGNAL_ENDING,
+  SignalRepository,
+  type SignalCreate,
+} from "../../src/repositories/signal.repository.js";
 import {
   seedLead,
   seedOrganization,
@@ -15,6 +20,7 @@ const d1 = useScratchPrisma();
 
 const NOW = new Date("2026-06-01T12:00:00.000Z");
 const POSTED_AT = new Date("2026-06-01T09:30:00.123Z");
+const PROPERTY_TIMEOUT_MS = 60_000;
 
 const FULL_SIGNAL = {
   externalId: "full",
@@ -139,6 +145,87 @@ describe("SignalRepository on D1", () => {
     expect(links.map(({ signalId }) => signalId).toSorted()).toEqual(ids.toSorted());
     expect(links[0]?.createdAt).toEqual(NOW);
   });
+
+  it("counts the people from posts by employees whom a search took in a period", async () => {
+    await seedQuery(d1.client, "q_1");
+    await seedQuery(d1.client, "q_2");
+    const before = new Date(NOW.getTime() - 1);
+    const store = async (externalIds: string[], queryId: string, at: Date) => {
+      const { ids } = await signals().insertMissing("linkedin", externalIds.map(signalInput));
+      await signals().linkToQuery(queryId, ids, at);
+    };
+
+    await store(["comment:1", "comment:2:own:p_1"], "q_1", NOW);
+    await store(["comment:1:employee", "reaction:7:8:employee"], "q_1", NOW);
+    await store(["comment:3:employee"], "q_1", before);
+    await store(["comment:4:employee"], "q_2", NOW);
+
+    const later = new Date(NOW.getTime() + 1);
+    const count = async (queryId: string, since: Date, until: Date) =>
+      signals().countEmployeeSignals(queryId, { before: until, since });
+    await expect(count("q_1", NOW, later)).resolves.toBe(2);
+    await expect(count("q_1", before, later)).resolves.toBe(3);
+    await expect(count("q_1", before, NOW)).resolves.toBe(1);
+    await expect(count("q_none", before, later)).resolves.toBe(0);
+  });
+
+  it(
+    "never links more people from posts by employees than any limit allows, however runs race and repeat",
+    async () => {
+      let run = 0;
+      const RUN_STARTED = new Date(NOW.getTime() - 60_000);
+      const MONTH_AGO = new Date("2026-05-02T12:00:00.000Z");
+
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(fc.array(fc.integer({ min: 0, max: 200 }), { maxLength: 130 }), {
+            minLength: 1,
+            maxLength: 4,
+          }),
+          fc.integer({ min: 0, max: 60 }),
+          fc.integer({ min: 0, max: 100 }),
+          fc.integer({ min: 0, max: 200 }),
+          async (runs, linkedBefore, perRun, perMonth) => {
+            run += 1;
+            const queryId = `q_people_${String(run)}`;
+            await seedQuery(d1.client, queryId);
+            const nameOf = (index: number) =>
+              `reaction:${String(run)}:${String(index)}${EMPLOYEE_SIGNAL_ENDING}`;
+            const store = async (indexes: number[]): Promise<string[]> => {
+              const { ids } = await signals().insertMissing(
+                "linkedin",
+                indexes.map((index) => signalInput(nameOf(index))),
+              );
+              return ids;
+            };
+            const earlier = await store(
+              Array.from({ length: linkedBefore }, (_, index) => 1000 + index),
+            );
+            await signals().linkToQuery(queryId, earlier, MONTH_AGO);
+            const limits = [
+              { max: perMonth, since: MONTH_AGO },
+              { max: perRun, since: RUN_STARTED },
+            ];
+
+            await Promise.all(
+              runs.map(async (indexes) =>
+                signals().linkToQuery(queryId, await store(indexes), NOW, limits),
+              ),
+            );
+
+            const asked = new Set(runs.flat()).size;
+            const room = Math.max(Math.min(perRun, perMonth - linkedBefore), 0);
+            const period = { before: new Date(NOW.getTime() + 1), since: RUN_STARTED };
+            await expect(signals().countEmployeeSignals(queryId, period)).resolves.toBe(
+              Math.min(asked, room),
+            );
+          },
+        ),
+        { numRuns: 15 },
+      );
+    },
+    PROPERTY_TIMEOUT_MS,
+  );
 
   it("deletes every signal under any link of one author and no other, and counts only the signals", async () => {
     const ada = "https://forum.example/user/ada";

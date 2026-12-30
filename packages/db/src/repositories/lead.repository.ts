@@ -20,10 +20,12 @@ import * as z from "zod";
 import {
   chunkBoundParameters,
   collectChunked,
+  countChunked,
   decodeJsonColumn,
   decodeStringList,
 } from "../d1-columns.js";
 import { accountLeadCountSql, accountOrganizationIdsSql } from "./account-leads.js";
+import { notApproached } from "./approached.js";
 import { payingOrganization, paysSql } from "./live-subscriber.js";
 import {
   type CampaignIds,
@@ -195,7 +197,7 @@ interface NextLeadsInput extends CampaignIds {
 
 interface LeadMove {
   from: LeadStatus;
-  to: LeadStatus;
+  to: Exclude<LeadStatus, "hidden">;
 }
 
 interface UnsentLeadsInput {
@@ -255,6 +257,8 @@ const personFacts = {
   company: true,
   companyId: true,
   email: true,
+  enrichedAt: true,
+  foundCompanyId: true,
   headline: true,
   linkedinUrl: true,
   location: true,
@@ -268,6 +272,7 @@ const unsentLead = {
   id: true,
   channel: true,
   messages: true,
+  namedCompanyId: true,
   personKey: true,
   editedCompany: true,
   editedEmail: true,
@@ -287,6 +292,7 @@ const unsentLead = {
       externalId: true,
       kind: true,
       parentUrl: true,
+      postedAt: true,
       source: true,
       url: true,
     },
@@ -689,8 +695,8 @@ export class LeadRepository {
         OR EXISTS (
           SELECT 1 FROM "company" c
           WHERE (
-            c."id" = p."companyId" OR c."id" = f."companyId" OR c."domain" = s."companyDomain"
-            OR c."linkedinUrl" = l."personKey"
+            c."id" = p."companyId" OR c."id" = f."companyId" OR c."id" = l."namedCompanyId"
+            OR c."domain" = s."companyDomain" OR c."linkedinUrl" = l."personKey"
           ) AND c."updatedAt" >= l."keysAt"
         )
       ORDER BY l."keysAt" ASC, l."id" ASC
@@ -956,6 +962,33 @@ export class LeadRepository {
     return moved.map(({ id }) => id);
   }
 
+  public async hideUnlessApproached(
+    ids: readonly string[],
+    from: LeadStatus,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await countChunked(ids, async (chunk) => {
+      const { count } = await tx.lead.updateMany({
+        where: { ...notApproached, id: { in: chunk }, status: from },
+        data: toUpdateData({ status: LeadStatusSchema.enum.hidden }),
+      });
+
+      return count;
+    });
+  }
+
+  public async isApproached(id: string, tx: LeadRepositoryParams = this.prisma): Promise<boolean> {
+    return (await tx.lead.count({ where: { id, NOT: notApproached } })) > 0;
+  }
+
+  public async linkNamedCompany(
+    id: string,
+    namedCompanyId: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.lead.updateMany({ where: { id }, data: { namedCompanyId } });
+  }
+
   public async takeStuck(
     { limit, now, untouchedSince }: StuckLeadsInput,
     tx: LeadRepositoryParams = this.prisma,
@@ -1051,6 +1084,7 @@ export class LeadRepository {
     const { count } = await tx.lead.updateMany({
       where: {
         ...ofCampaign(campaignId),
+        ...(data.status === LeadStatusSchema.enum.hidden && notApproached),
         id,
         status: { in: [...statuses] },
         topScore,
