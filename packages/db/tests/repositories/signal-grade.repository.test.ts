@@ -221,7 +221,6 @@ describe("SignalGradeRepository.createPending for people under employees' posts,
   const STORES_GRADES = "row_number()";
   const STORES_BOOKING = 'INSERT INTO "employee_grade_batch"';
 
-  /** Lets the first statement that holds the text fail, as when D1 is down for a moment. */
   function failingOnce(text: string): SignalGradeRepositoryParams {
     let isDown = true;
     const run = async <T>(sql: Prisma.Sql, send: () => Promise<T>): Promise<T> => {

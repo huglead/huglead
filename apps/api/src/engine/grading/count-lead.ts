@@ -15,10 +15,6 @@ async function countOrUndo(count: Promise<void>, undo: () => Promise<void>): Pro
   }
 }
 
-/**
- * Counts a lead once for the customer, and once for the pace of the search that found it: a search
- * is read more often while its own feed brings leads, not for those of a competitor's employees.
- */
 export async function countLead(
   { campaignId, leadId, signalId }: FoundLead,
   now: Date,

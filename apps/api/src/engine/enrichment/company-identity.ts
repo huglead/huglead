@@ -67,15 +67,10 @@ const GENERIC_NAME_WORDS: ReadonlySet<string> = new Set([
   "ventures",
 ]);
 
-/** The words that tell one company from another: "Orbit AI" is told by "orbit", not by "ai". */
 export function tellingWords(name: string): string[] {
   return textTerms(name).filter((word) => !GENERIC_NAME_WORDS.has(word));
 }
 
-/**
- * Whether two names can be one company's, as "Orbit Labs" and "Orbit GmbH" can. An unknown name can
- * be anybody's. Something else must confirm it: by its name alone, only the same name will do.
- */
 export function sharesName(left: string | null, right: string | null): boolean {
   const [name, other] = [left ?? "", right ?? ""];
   const [short = [], long = []] = [name, other]

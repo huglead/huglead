@@ -177,11 +177,6 @@ function onlyJobIn(
   return isOnlyJob ? [employer] : [];
 }
 
-/**
- * The company of a headline that says nothing but one job, such as "VP Sales at Orbit". Whatever
- * follows the name is part of it, so "VP Sales at Orbit helping brands" names no company anybody has,
- * and "VP Sales at Orbit | AI" names none at all.
- */
 export function onlyEmployerIn(headline: string | null): string | null {
   const text = (headline ?? "").trim();
   const [employer = null] = [

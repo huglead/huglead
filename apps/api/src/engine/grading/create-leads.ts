@@ -134,7 +134,6 @@ async function takeHiddenMeanwhile(
   return (await repositories.lead.moveToCampaign(leadId, place)) ? [best] : [];
 }
 
-/** The post that counts each lead, and the first of a page: posts by employees don't set the pace. */
 function postsToCount(graded: readonly GradedLead[]): GradedLead[] {
   const here = graded.filter(({ countsHere }) => countsHere);
   const ofPage = here.find(({ grade }) => !isUnderEmployeePost(grade.signal));

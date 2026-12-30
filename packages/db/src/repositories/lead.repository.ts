@@ -981,7 +981,6 @@ export class LeadRepository {
     return (await tx.lead.count({ where: { id, NOT: notApproached } })) > 0;
   }
 
-  /** Keeps a company that was only found by the employer's name to that lead alone. */
   public async linkNamedCompany(
     id: string,
     namedCompanyId: string,

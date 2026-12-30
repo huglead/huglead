@@ -11,13 +11,11 @@ export type SignalCreate = Omit<
   "createdAt" | "grades" | "id" | "queries" | "source" | "topLeads"
 >;
 
-/** How many people from posts by a competitor's employees may be taken since a moment. */
 export interface PeopleLimit {
   max: number;
   since: Date;
 }
 
-/** Ends the external id of a signal found under a post by somebody who works for a competitor. */
 export const EMPLOYEE_SIGNAL_ENDING = ":employee";
 
 interface InsertedSignals {

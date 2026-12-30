@@ -92,12 +92,6 @@ async function onTopicForAny(
   return [...new Set(onTopic.flat().map(({ id }) => id))];
 }
 
-/**
- * The posts whose readers are worth paying for. A post without a clear answer is not among them.
- * The products belong to different customers, so each gets a request of its own, and when nobody
- * follows the competitor any more, no post is worth it. A repeated job goes by the first answer: the
- * readers of those posts may be paid for.
- */
 export async function onTopicPosts(
   posts: readonly OwnPost[],
   question: TopicQuestion,

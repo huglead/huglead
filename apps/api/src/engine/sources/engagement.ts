@@ -33,7 +33,6 @@ export function employeeExternalId(id: string): string {
   return `${id}${EMPLOYEE_SIGNAL_ENDING}`;
 }
 
-/** Found under a post by somebody who works for a competitor. */
 export function isUnderEmployeePost({ externalId }: Pick<Signal, "externalId">): boolean {
   return externalId.endsWith(EMPLOYEE_SIGNAL_ENDING);
 }

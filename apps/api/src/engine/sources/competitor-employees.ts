@@ -67,7 +67,6 @@ function isReadable({ spec }: CompetitorQuery): boolean {
   );
 }
 
-/** A search that may have been paid for without giving a list is not bought again for a week. */
 async function hasBoughtSearch({ id: queryId }: CompetitorQuery, runId: string): Promise<boolean> {
   const idPrefix = reservationsOf(queryId, PEOPLE_SEARCH_ENDPOINT);
 
@@ -89,7 +88,6 @@ async function isListDue(query: CompetitorQuery, runId: string): Promise<boolean
   );
 }
 
-/** People chosen by this run are read in it as well, also when the job has to be repeated. */
 function isReadDue(query: CompetitorQuery): boolean {
   const { employeesListedAt: listedAt, employeesReadAt, lastRunAt } = query;
   const readAt = employeesReadAt?.getTime() ?? 0;
@@ -109,7 +107,6 @@ async function claimTurn(queryId: string, runId: string): Promise<boolean> {
   return (await claimOnce(key, askEveryMs, runId)) || (await readClaim(key)) === runId;
 }
 
-/** The job that reads a competitor's employees, when it is due. A repeated poll asks for it again. */
 export async function employeesTurn(query: CompetitorQuery): Promise<CollectTurn | undefined> {
   const externalRunId = query.nextRunAt.toISOString();
   const isDue = isReadDue(query) || (await isListDue(query, externalRunId));
@@ -184,7 +181,6 @@ async function withoutRemoved<T>(
   return people.filter((person) => !removed.has(employeeOf(person).profileUrl));
 }
 
-/** Keeps the most active of the people who work there now, and returns them with their posts. */
 async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorStaff> {
   const { asOf, query, treg } = reading;
   const { employerName, id: queryId, spec } = query;
@@ -228,7 +224,6 @@ async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorSta
   return { employer: companyName ?? employerName ?? domain, people: kept };
 }
 
-/** Reads the people chosen before, and takes those off the list who work elsewhere by now. */
 async function readListed(reading: EmployeesReading): Promise<CompetitorStaff> {
   const { asOf, query } = reading;
   const { employerName, id: queryId, spec } = query;

@@ -37,7 +37,6 @@ export const engineConstants = {
     operation: "competitor_employees.read",
     people: { maxPerMonth: 2500, maxPerRead: 500 },
     posts: { askedAbout: 5, products: 3, read: 3 },
-    // An hour less than three days: a daily poll never comes to the second.
     readEveryMs: 3 * time.ONE_DAY - time.ONE_HOUR,
   },
   companyLookup: { maxCostMicros: 5_000, monthlyMaxMicros: 500_000 },

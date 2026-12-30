@@ -337,7 +337,6 @@ export class ProviderUsageRepository {
     return reserved > 0;
   }
 
-  /** Whether one kind of call may have cost something for a search after a moment, in another run. */
   public async hasOtherCost(
     { idPrefix, notIdPrefix, queryId, since }: OtherCostInput,
     tx: ProviderUsageRepositoryParams = this.prisma,

@@ -25,11 +25,9 @@ export interface CollectTurn {
 
 export interface PollResult {
   collectNext?: CollectTurn;
-  /** When the posts of a competitor's employees were read, kept once their people are stored. */
   employeesReadAt?: Date;
   signals: NewSignal[];
   cursor: string | null;
-  /** Read beside the search's own feed, so the search keeps its place and its pace. */
   isAside?: boolean;
   isPartial?: boolean;
   peopleLimits?: readonly PeopleLimit[];

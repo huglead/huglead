@@ -13,17 +13,11 @@ type Address = Pick<Company, "domain" | "linkedinUrl" | "name">;
 type OwnCompany = Pick<CampaignProduct, "name" | "ownAccounts" | "url">;
 
 interface LinkedInNamed {
-  /** What people who work there name as their employer on LinkedIn, when it is known. */
   linkedinName?: string;
 }
 
-/**
- * Where a lead works now, and the profile it was found under. The headline counts only without a
- * name, and only when it says nothing but one job: anything more is for the grader and the lookup.
- */
 export interface Employer {
   domain: string | null;
-  /** A company with the employer's name, which only tells it from a competitor that has it too. */
   guess: Address | null;
   headline: string | null;
   linkedinUrl: string | null;
@@ -41,7 +35,6 @@ function haveSamePage(employer: Address, company: KnownCompany): boolean | null 
     return null;
   }
 
-  // LinkedIn serves one page under its number and its name, so those two cannot be compared.
   return page !== other && NUMBERED_PAGE.test(page) !== NUMBERED_PAGE.test(other)
     ? null
     : page === other;
@@ -59,7 +52,6 @@ function haveSameWebsite(employer: Address, company: KnownCompany): boolean | nu
     return null;
   }
 
-  // A website builder hosts its customers on its own domain, so a subdomain needs the name too.
   return (
     isOnDomain(other, website) ||
     (isOnDomain(website, other) && sharesName(employer.name, company.name))
@@ -75,7 +67,6 @@ function isNamed(stated: string, company: KnownCompany): boolean {
   );
 }
 
-/** Adds what LinkedIn calls each competitor, which its watched page has shown. */
 export async function withLinkedInNames<
   T extends Pick<CampaignProduct, "campaignId" | "competitors">,
 >(product: T): Promise<T> {
@@ -95,7 +86,6 @@ function haveSameAddress(employer: Address, company: KnownCompany): boolean | nu
   return isSame || answers.includes(false) ? isSame : null;
 }
 
-/** The employer's name, when it is certain and not of a past job. */
 export function statedNameOf({ headline, name }: Pick<Employer, "headline" | "name">) {
   return name ?? onlyEmployerIn(headline);
 }

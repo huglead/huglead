@@ -21,12 +21,10 @@ export interface EmployeesRun {
 }
 
 export interface ListReads {
-  /** An empty list stands for one that could not be read, and null for one that was not paid for. */
   read: <T>(list: () => Promise<T[]>) => Promise<T[] | null>;
   settle: () => Promise<void>;
 }
 
-/** What one step can go on with: any read, or no fewer than half of them. */
 export type NeededReads = "any" | "half";
 
 interface ReadCount {
@@ -46,10 +44,6 @@ export function reservationsOf(queryId: string, endpoint: string): string {
   return `employees:${queryId}:${endpoint}:`;
 }
 
-/**
- * Reads for one job. Once the money ends, it only repeats the calls that an earlier try of the job
- * has paid for, so that what they brought is not lost.
- */
 export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
   let isMoneyLeft = true;
 
@@ -98,7 +92,6 @@ export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
   };
 }
 
-/** The failure of one read, which the others can go on without. */
 export function failedRead(err: unknown): VendorError {
   if (!(err instanceof VendorError)) {
     throw err;
@@ -111,11 +104,6 @@ export function isTooFew({ needed, read, tried }: ReadCount): boolean {
   return needed === "half" ? read * 2 < tried : read === 0;
 }
 
-/**
- * Fails the job when too few reads passed to go on, and once for each step when one of them may
- * pass the next time: a repeated job pays nothing twice. After that it goes on without the reads
- * that failed, or what the others cost would be lost.
- */
 export async function settleFailures(reads: FailedReads): Promise<void> {
   const { failures, phase, queryId, runId, tried } = reads;
   const passing = failures.find(({ retryable }) => retryable);

@@ -137,7 +137,6 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
   };
 }
 
-/** The employer a lookup found, or undefined when it says nothing about one. */
 export async function lookedUpEmployerOf(
   {
     company,

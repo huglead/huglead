@@ -47,7 +47,6 @@ function hasAddressSql(profileUrls: readonly string[]): Prisma.Sql {
 export class CompetitorEmployeeRepository {
   public constructor(private readonly prisma: CompetitorEmployeeRepositoryParams) {}
 
-  /** Stores the new people before it deletes the others, so a retry after any step ends the same. */
   public async replaceList(
     queryId: string,
     employees: readonly CompetitorEmployeeData[],

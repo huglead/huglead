@@ -28,12 +28,10 @@ export function companyTerms(name: string): string[] {
   return terms.length === 0 || isLegalForm(terms) ? textTerms(name) : terms;
 }
 
-/** Whether a text is a single name, with nothing to part it but a comma before its legal form. */
 export function isOneName(text: string): boolean {
   return ONE_NAME.test(withoutLegalForms(text.split(" ")).join(" ").replace(/,$/, ""));
 }
 
-/** Whether two names are one name, however it is spaced: "OpenAI" and "Open AI, Inc.". */
 export function isSameCompanyName(left: string, right: string): boolean {
   const name = companyTerms(left).join("");
   return name !== "" && name === companyTerms(right).join("");

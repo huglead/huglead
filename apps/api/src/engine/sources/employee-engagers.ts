@@ -17,14 +17,12 @@ import { tregEngagerReader } from "./linkedin-treg.js";
 import { onTopicPosts } from "./post-topics.js";
 
 export interface EmployeesReading {
-  /** When the poll that asked for this job began. */
   asOf: Date;
   query: CompetitorQuery;
   runId: string;
   treg: TregCaller;
 }
 
-/** The people whose posts are read, and what LinkedIn or else the web calls their employer. */
 export interface CompetitorStaff {
   employer: string;
   people: ActiveEmployee[];
@@ -42,7 +40,6 @@ interface ReadCounts {
   reactions: number;
 }
 
-/** One employee's posts, from those that are due to those that were read. */
 interface PostsOfOne {
   counts: ReadCounts;
   due: OwnPost[];
@@ -59,7 +56,6 @@ interface EngagerReads {
   competitor: string;
   lists: ListReads;
   reader: EngagerReader;
-  /** The addresses of everybody on the list, who never become leads. */
   staff: ReadonlySet<string>;
 }
 
@@ -75,7 +71,6 @@ function limitsAt(asOf: Date): Record<PeopleRoom["limit"], PeopleLimit> {
   };
 }
 
-/** The room before this read. People that an earlier try of the job stored must find theirs again. */
 async function roomAt({ asOf: before, query }: EmployeesReading): Promise<PeopleRoom> {
   const { month, read } = limitsAt(before);
   const { since } = month;
@@ -98,7 +93,6 @@ function discussion({ engagement: { comments, likes } }: OwnPost): number {
   return [comments, likes].reduce<number>((total, count) => total + (count ?? 0), 0);
 }
 
-/** One post of each person, then a second of each, then a third, the most active person first. */
 function inTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): PostTurn[] {
   const chosen = people.map((of) =>
     of.due
@@ -197,7 +191,6 @@ function logRead(
   );
 }
 
-/** Turns the people who engaged with the employees' due posts into signals, within every limit. */
 export async function readEmployeeEngagers(
   { employer, people }: CompetitorStaff,
   reading: EmployeesReading,

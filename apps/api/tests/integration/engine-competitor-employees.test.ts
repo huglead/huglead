@@ -77,7 +77,6 @@ async function askForEmployees(query: SignalQuery): Promise<EngineMessage> {
   return job;
 }
 
-/** Delivers a job the way the queue does, which can be more than once. */
 async function deliver(...jobs: EngineMessage[]) {
   sentJobs.length = 0;
   sentJobs.push(...jobs);

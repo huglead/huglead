@@ -25,7 +25,6 @@ type PostTurn = "due" | "reposted" | "too_new" | "too_old" | "read_before";
 
 interface Read {
   at: number;
-  /** When the newest post read before was published. */
   readUpTo: Date | null;
 }
 

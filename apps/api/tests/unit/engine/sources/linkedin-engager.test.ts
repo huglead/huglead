@@ -15,7 +15,6 @@ interface Case {
   words?: string;
 }
 
-/** What is stored about somebody who commented, or without words who reacted. */
 function signalOf({ company = "Orbit", employee = JANE, post = POST, words }: Case) {
   const { comment, externalId, kind, reaction } = employeeWording(
     { content: post },

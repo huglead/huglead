@@ -232,7 +232,6 @@ export async function storedByHandle(canonicalUrl: string): Promise<StoredByHand
   };
 }
 
-/** Every address of one person: stored posts and lookups know some, a competitor's list others. */
 export async function connectedProfilesOf(canonicalUrl: string): Promise<string[]> {
   const known = await repositories.signal.listConnectedProfileUrls(canonicalUrl);
   const employees = await repositories.competitorEmployee.listByAddresses(known);
@@ -294,7 +293,6 @@ export async function deleteIfRemoved(profileUrl: string): Promise<boolean> {
   return isRemoved;
 }
 
-/** Every address of the people removed under one of theirs, which removes them under the others. */
 export async function removedAddressesOf(people: readonly string[][]): Promise<Set<string>> {
   const removed = await removedProfilesOf(people.flat());
   const links = new Set(people.filter((person) => person.some((link) => removed.has(link))).flat());

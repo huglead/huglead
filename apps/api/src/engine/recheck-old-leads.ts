@@ -11,10 +11,6 @@ async function saveProgress(progress: string): Promise<void> {
   await replaceClaim(PROGRESS_KEY, time.ONE_YEAR, progress);
 }
 
-/**
- * Hides the leads who already worked for a competitor before such people were kept out. Runs through
- * every campaign once, so it can go when production has done that.
- */
 export async function recheckOldLeads(): Promise<void> {
   const progress = await readClaim(PROGRESS_KEY);
 

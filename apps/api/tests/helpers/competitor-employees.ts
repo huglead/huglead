@@ -7,11 +7,9 @@ import { completion, CompletionRequestSchema, COMPLETIONS_URL } from "./openrout
 const API = "https://treg.to/call/harvestapi.linkedin";
 
 export interface FakePost {
-  /** Names of people, or their data. */
   commenters?: Array<object | string>;
   content?: string;
   id: string;
-  /** How many LinkedIn counts, when that differs from how many it lists. */
   likes?: number | null;
   postedAt: Date;
   reactors?: Array<object | string>;
@@ -20,12 +18,10 @@ export interface FakePost {
 export interface FakeEmployee {
   headline?: string | null;
   ownPosts?: number;
-  /** Posts whose readers are listed too, beside the others. */
   posts?: FakePost[];
   reposts?: number;
   slug: string;
   title?: string;
-  /** Hours since the newest post; each older one is an hour further back. */
   hoursAgo?: number;
 }
 
@@ -96,7 +92,6 @@ const TopicsRequestSchema = z.object({
 
 export type TopicsRequest = z.infer<typeof TopicsRequestSchema>;
 
-/** Answers which posts are on topic: all but those that begin with "Off topic". */
 export function answerTopics(
   answer: (posts: TopicsRequest["posts"], request: TopicsRequest) => object[] = (posts) =>
     posts.map(({ ref, untrusted_text: text }) => ({
@@ -117,13 +112,11 @@ export function answerTopics(
   return requests;
 }
 
-/** Answers LinkedIn's people search and each person's posts, and keeps every request. */
 export class FakeEmployees {
   public readonly searches: Request[] = [];
 
   public readonly pages: Request[] = [];
 
-  /** The lists of who engaged with a post, such as "comments:71". */
   public readonly lists: string[] = [];
 
   public readonly listRequests: Request[] = [];
@@ -170,7 +163,6 @@ export class FakeEmployees {
     );
   }
 
-  /** Like treg, charges nothing for a call it answered before under the same key. */
   private paidOnce({ headers }: Request, answer: Response): Response {
     const key = headers.get("idempotency-key") ?? "";
 

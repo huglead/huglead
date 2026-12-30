@@ -42,7 +42,6 @@ interface ListFilteredInput {
 interface CreatePendingInput {
   campaignId?: string;
   now: Date;
-  /** How many people from posts by a competitor's employees each campaign may have graded. */
   peopleLimit: PeopleLimit;
   postedAfter: Date;
   previewEndsAfter: Date;
@@ -88,7 +87,6 @@ const pendingGrade = {
 
 const isUnderEmployeePostSql = Prisma.sql`s."externalId" LIKE ${`%${EMPLOYEE_SIGNAL_ENDING}`}`;
 
-/** The grade of somebody under an employee's post is named after its place and its batch. */
 const batchOfGradeSql = Prisma.sql`substr(g."id", instr(g."id", ':') + 1)`;
 const isUnbookedSql = Prisma.sql`instr(g."id", ':') > 0 AND NOT EXISTS (
   SELECT 1 FROM "employee_grade_batch" b WHERE b."id" = ${batchOfGradeSql}
@@ -203,12 +201,6 @@ export class SignalGradeRepository {
     return created + ofEmployees;
   }
 
-  /**
-   * Grades the newest people in the places that are left, in one statement, and then books the
-   * places it took, because the people and their grades are deleted after 30 days while the places
-   * still count. Grades count themselves until they are booked, so neither a failure in between nor
-   * another job at the same time can pass the limit or use it up for nobody.
-   */
   private async createPendingOfEmployees(
     pendingSql: Prisma.Sql,
     {
@@ -431,7 +423,6 @@ export class SignalGradeRepository {
     await updateByIds(ids, { leadId: null }, { leadId }, tx);
   }
 
-  /** The search of the first post that counts a lead of a campaign for the customer. */
   public async markCounted(
     found: FoundLeadInput,
     now: Date,
@@ -450,10 +441,6 @@ export class SignalGradeRepository {
     });
   }
 
-  /**
-   * The search of the first post that counts a lead of a campaign for the pace. Posts by employees
-   * are not read at that pace, so whoever was found under one may still be the first of a page.
-   */
   public async markPaced(
     found: FoundLeadInput,
     now: Date,

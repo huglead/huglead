@@ -33,10 +33,6 @@ async function settle(
   }
 }
 
-/**
- * A call that a repeated job makes again needs no more money than its first try booked: treg answers
- * it from memory. Refusing it would lose what was paid for.
- */
 export async function settledTreg({
   attempt,
   calls,

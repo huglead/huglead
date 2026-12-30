@@ -397,7 +397,6 @@ export class SignalQueryRepository {
     });
   }
 
-  /** What LinkedIn calls the competitors of a campaign, by the page each is watched on. */
   public async listEmployerNames(
     campaignId: string,
     tx: SignalQueryRepositoryParams = this.prisma,

@@ -64,7 +64,6 @@ let companyReads: number;
 let product: CampaignProduct;
 let query: SignalQuery;
 
-/** A customer who watches the competitor under a name of their own. */
 async function follow(
   name: string,
   data: Pick<CampaignProduct, "description" | "painPoints">,
@@ -98,7 +97,6 @@ function post(id: string, daysAgo: number, data: Partial<FakePost> = {}): FakePo
   return { id, postedAt: daysFromNow(-daysAgo), ...data };
 }
 
-/** Somebody with one post that is too new to be read, beside those given. */
 function employee(slug: string, posts: FakePost[], data: Partial<FakeEmployee> = {}): FakeEmployee {
   return { slug, posts, hoursAgo: 1, ownPosts: 1, ...data };
 }
@@ -125,7 +123,6 @@ async function pollOnDay(days: number): Promise<unknown[]> {
   return pollAndCollect();
 }
 
-/** The people linked to the search, as "comment 71-0" or "reaction 71 Kim". */
 async function taken(): Promise<string[]> {
   const signals = await prisma.signal.findMany({
     where: { externalId: { endsWith: EMPLOYEE_SIGNAL_ENDING }, queries: { some: {} } },
@@ -151,7 +148,6 @@ async function gradeEveryone(): Promise<void> {
   await deliverGradeJobs();
 }
 
-/** Links that many people found under employees' posts before, without paying for them. */
 async function seedTaken(count: number, daysAgo: number): Promise<void> {
   const at = daysFromNow(-daysAgo).toISOString().replace("Z", "+00:00");
   const ids = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${String(count)})`;
@@ -799,7 +795,6 @@ describe("a repeated job near its monthly ceilings, on D1 (integration)", () => 
     return sum.costMicros ?? 0;
   }
 
-  /** Reads the employees chosen before on day 3 with that much money left, and again after a failure. */
   async function readAgain(employees: FakeEmployees, leftMicros: number): Promise<void> {
     await pollAndCollect();
     await prisma.providerUsage.deleteMany();

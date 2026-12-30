@@ -36,7 +36,6 @@ import { ownDomainOf, sharesName } from "./company-identity.js";
 
 interface KnownCompany {
   domain: string | null;
-  /** The company a lookup of the person found, never one that only has the employer's name. */
   id: string | null;
   linkedinUrl: string | null;
   name: string | null;
@@ -58,7 +57,6 @@ interface PaidLookup {
 export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | "settled";
 
 interface LeadCompanyFields {
-  /** The company that has the employer's name, or the one a headline names, which may be of a past job. */
   namedCompanyId: string | null;
   person: Pick<
     Person,
@@ -95,10 +93,6 @@ const CompanyAnswerSchema = z.object({
 
 type CompanyAnswer = z.infer<typeof CompanyAnswerSchema>["output"];
 
-/**
- * The lead without somebody found through its company's website: that website was only found by the
- * company's name, so whoever works there may work at another company.
- */
 export function withoutGuessedPerson<T extends Pick<LeadCompanyFields, "person" | "personKey">>(
   lead: T,
 ): T {
@@ -110,10 +104,6 @@ export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyField
   return stored ?? topSignal?.authorHeadline ?? null;
 }
 
-/**
- * The new employer a job change names. The change is dated when the profile was read, so it is newer
- * than the stored employer, unless the profile was read again since and names another one.
- */
 export function newJobOf({
   person,
   topSignal,
@@ -133,7 +123,6 @@ export function newJobOf({
     : { domain, id, linkedinUrl: null, name };
 }
 
-/** The stored company, if a lookup found that very one. Any other was only found by its name. */
 export function foundCompanyIdOf(
   person: Pick<Person, "companyId" | "foundCompanyId"> | null,
 ): string | null {
@@ -150,7 +139,6 @@ function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
 
   const hiringPage = topSignal?.kind === SignalKind.hiring ? topSignal.parentUrl : null;
   const linkedinUrl = companyPageUrl(hiringPage) ?? companyPageUrl(personKey);
-  // A company's own page is surer than the company of somebody found through its website.
   const isOwnPage =
     isCompanyKey(personKey) &&
     linkedinUrl !== null &&
@@ -172,7 +160,6 @@ export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
     : recorded;
 }
 
-/** The company, unless nothing but its name says that the lead works there. */
 export function provenCompanyOf(
   lead: LeadCompanyFields,
   company: Company | undefined,
@@ -189,16 +176,13 @@ export function provenCompanyOf(
   return isProven ? company : undefined;
 }
 
-/** Whom a lead works for now: what was looked up, else what its post and headline state. */
 export function employerOf(lead: LeadCompanyFields, found?: Company): Employer {
   const ownLead = withoutGuessedPerson(lead);
   const { person, personKey, topSignal } = ownLead;
   const company = provenCompanyOf(lead, found);
   const recorded = recordedCompanyOf(ownLead);
-  // A stored employer can be a copy of the one in the post, so the post's website still tells it apart.
   const isOfPost =
     person?.company == null || isSameCompanyName(person.company, topSignal?.companyName ?? "");
-  // Beside a page, that website was only found by the company's name.
   const postDomain = isOfPost && recorded.linkedinUrl === null ? topSignal?.companyDomain : null;
 
   return {
@@ -211,10 +195,6 @@ export function employerOf(lead: LeadCompanyFields, found?: Company): Employer {
   };
 }
 
-/**
- * What a lead may be judged by. A company nobody proved to be the employer has its name for certain
- * and nothing else, and only when that name is not of a past job.
- */
 export function judgedFactsOf(
   lead: LeadCompanyFields & Pick<LeadWithContext, "person">,
   found: Company | undefined,
@@ -236,10 +216,6 @@ function guessedIdsOf(lead: LeadCompanyFields, name: string | null): string[] {
   return newJobOf(lead) === null ? guesses.filter((id) => id !== null) : [];
 }
 
-/**
- * The companies the leads work for, also those that only have the employer's name: good enough to
- * show, never to judge a lead by (`provenCompanyOf`, `judgedFactsOf`).
- */
 export async function companiesOf(
   leads: ReadonlyArray<LeadCompanyFields & Pick<LeadWithContext, "id">>,
 ): Promise<Map<string, Company>> {

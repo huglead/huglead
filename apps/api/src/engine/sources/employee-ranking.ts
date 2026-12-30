@@ -26,11 +26,8 @@ export interface Candidate {
 
 export interface ActiveEmployee {
   employee: CompetitorEmployeeData;
-  /** Every post on their page, reposts and posts by others included. */
   found: number;
-  /** Their own posts, the newest first. */
   posts: OwnPost[];
-  /** How many of their own posts are recent. */
   recent: number;
 }
 
@@ -56,7 +53,6 @@ function isLikePage(name: string, page: CompanyPage): boolean {
   );
 }
 
-/** "Orbit" is often found at orbithq.com. That proves little, so it only settles a tie. */
 function isPartOfPage(name: string, page: CompanyPage): boolean {
   const word = tellingWords(name).join("");
   return word.length >= MIN_PART_LENGTH && labelsOf(page).some((label) => label.includes(word));
@@ -67,10 +63,6 @@ function namesLike(names: readonly string[], page: CompanyPage): string[] {
   return exact.length > 0 ? exact : names.filter((name) => isPartOfPage(name, page));
 }
 
-/**
- * What LinkedIn calls the company: every person found works there, so most of them name it. When
- * another company is named as often, only the website or the page can tell which one it is.
- */
 export function companyNameIn(people: readonly FoundEmployee[], page: CompanyPage): string | null {
   const counts = [...Map.groupBy(people.flatMap(currentCompaniesOf), (name) => name).entries()].map(
     ([name, { length }]) => ({ length, name }),
@@ -116,7 +108,6 @@ export function memberUrlOf({ author }: OwnPost): string | null {
   return linkedInMemberUrl(author.profileId ?? "");
 }
 
-/** One of the two names may hold a middle name or a suffix more: "Jane Doe" and "Jane Doe, MBA". */
 function isSamePersonName(left: string, right: string): boolean {
   const [short = [], long = []] = [left, right]
     .map((name) => textTerms(searchable(name)))
@@ -126,7 +117,6 @@ function isSamePersonName(left: string, right: string): boolean {
   return isWhole && short.every((word) => long.includes(word));
 }
 
-/** A page of posts also holds reposts and posts written with others, whose names differ. */
 function postsNamed(posts: readonly OwnPost[], name: string): [string, OwnPost[]] | undefined {
   const byAuthor = Map.groupBy(
     posts.filter(({ author }) => isSamePersonName(author.name, name)),
@@ -152,7 +142,6 @@ function toEmployee(
   return { employee, found, posts, recent };
 }
 
-/** Whether the headline above their newest post names another employer first. */
 export function worksElsewhere(
   { posts: [latest] }: ActiveEmployee,
   { domain, name }: EmployerPage,
@@ -189,7 +178,6 @@ export function toActiveEmployee(
   return person.recent === 0 || worksElsewhere(person, page) ? null : person;
 }
 
-/** Somebody chosen before, with the posts that are on their page now. */
 export function toListedEmployee(
   employee: CompetitorEmployeeData,
   posts: readonly OwnPost[],

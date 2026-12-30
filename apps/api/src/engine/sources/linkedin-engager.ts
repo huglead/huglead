@@ -10,7 +10,6 @@ import { LinkedInPostSchema, TimestampSchema } from "./linkedin-post.js";
 const POST_QUOTE_LENGTH = 500;
 const PERSON_NAME_LENGTH = 60;
 const COMPANY_NAME_LENGTH = 40;
-/** Leaves room for a quote in the reason, which holds this line too. */
 const WHAT_THEY_DID_LENGTH = 100;
 const BLANK_LINES = /\n\s*\n/g;
 
@@ -149,7 +148,6 @@ export function employeeWording(
   employee: Pick<CompetitorEmployeeData, "name" | "role">,
   competitor: string,
 ): PostWording {
-  // Its paragraphs could look like the ones that hold a person's own words.
   const post = cleanUntrustedText(content, POST_QUOTE_LENGTH).replace(BLANK_LINES, "\n");
   const describe = (did: string, words?: string) =>
     describeEngagement(
