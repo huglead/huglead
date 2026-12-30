@@ -1,6 +1,8 @@
 import {
   BillingIntervalSchema,
   CampaignStatusSchema,
+  ContentAccountStatusSchema,
+  ContentNetworkSchema,
   LeadEventTypeSchema,
   LeadMessageDirectionSchema,
   LeadMessageFailureSchema,
@@ -24,6 +26,8 @@ import {
 import {
   BillingInterval,
   CampaignStatus,
+  ContentAccountStatus,
+  ContentNetwork,
   LeadEventType,
   LeadMessageDirection,
   LeadMessageFailure,
@@ -50,6 +54,8 @@ import type { ZodEnum } from "zod";
 const compatibilities = [
   ["BillingInterval", BillingInterval, BillingIntervalSchema],
   ["CampaignStatus", CampaignStatus, CampaignStatusSchema],
+  ["ContentAccountStatus", ContentAccountStatus, ContentAccountStatusSchema],
+  ["ContentNetwork", ContentNetwork, ContentNetworkSchema],
   ["LeadEventType", LeadEventType, LeadEventTypeSchema],
   ["LeadMessageDirection", LeadMessageDirection, LeadMessageDirectionSchema],
   ["LeadMessageFailure", LeadMessageFailure, LeadMessageFailureSchema],

@@ -48,6 +48,9 @@ const { mockTx, mockRepositories, mockReportError, mockRunSequential } = await v
         organizationSubscription: {
           create: vi.fn<(data: unknown, tx?: unknown) => Promise<unknown>>(),
         },
+        contentAccount: {
+          release: vi.fn<(owner: unknown, removedAt: Date, tx?: unknown) => Promise<void>>(),
+        },
         sendingAccount: {
           release: vi.fn<(scope: unknown, removedAt: Date, tx?: unknown) => Promise<void>>(),
         },
@@ -375,6 +378,7 @@ describe("OrganizationService.softDelete", () => {
       message: errors.CONFLICT,
     });
     expect(mockRepositories.organization.softDelete).not.toHaveBeenCalled();
+    expect(mockRepositories.contentAccount.release).not.toHaveBeenCalled();
     expect(mockRepositories.sendingAccount.release).not.toHaveBeenCalled();
     expect(deleteSendingAccounts).not.toHaveBeenCalled();
     expect(finishDeletion).not.toHaveBeenCalled();

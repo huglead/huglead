@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({
     throw new Error("NOT_FOUND");
   },
   usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const FRAME: AppFrame = {

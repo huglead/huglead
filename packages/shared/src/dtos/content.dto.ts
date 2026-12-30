@@ -1,8 +1,18 @@
+import { ContentAccountStatusSchema, ContentNetworkSchema } from "@huglead/storage-values";
 import * as z from "zod";
 
-const ContentNetworkSchema = z.enum(["linkedin", "x", "instagram"]);
+export type { ContentNetwork } from "@huglead/storage-values";
 
-export type ContentNetwork = z.infer<typeof ContentNetworkSchema>;
+const ContentAccountSchema = z.object({
+  id: z.uuid(),
+  name: z.string().nullable().describe("What the network calls the account"),
+  network: ContentNetworkSchema,
+  status: ContentAccountStatusSchema.describe(
+    "`signed_out` when the network wants somebody to log in again",
+  ),
+});
+
+export type ContentAccountDto = z.infer<typeof ContentAccountSchema>;
 
 const ContentSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("off") }),
@@ -13,8 +23,8 @@ const ContentSchema = z.discriminatedUnion("status", [
       .enum(["available", "unavailable"])
       .describe("Whether Huglead can connect accounts to post from"),
     accounts: z
-      .array(z.object({ id: z.uuid(), network: ContentNetworkSchema }))
-      .describe("The organization's connected accounts"),
+      .array(ContentAccountSchema)
+      .describe("The organization's connected accounts, at most one on each network"),
     draftCount: z.int().nonnegative(),
   }),
 ]);
@@ -24,6 +34,13 @@ export type ContentDto = z.infer<typeof ContentSchema>;
 export const ContentResponseSchema = z.object({ success: z.literal(true), data: ContentSchema });
 
 export type ContentResponse = z.infer<typeof ContentResponseSchema>;
+
+export const ContentLinkResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({ link: z.url().describe("The page to log in on, good for an hour") }),
+});
+
+export type ContentLinkResponse = z.infer<typeof ContentLinkResponseSchema>;
 
 const NewsStorySchema = z.object({
   id: z.uuid(),

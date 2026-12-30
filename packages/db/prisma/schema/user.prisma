@@ -10,6 +10,7 @@ model User {
   updatedAt          DateTime @updatedAt
 
   accounts                Account[]
+  contentAccounts         ContentAccount[]
   lastOrganization        Organization?        @relation("UserLastOrganization", fields: [lastOrganizationId], references: [id], onDelete: SetNull)
   oauthAccessTokens       OauthAccessToken[]
   oauthClients            OauthClient[]

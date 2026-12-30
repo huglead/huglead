@@ -24,6 +24,9 @@ const optionalTrimmedString = () =>
 
 const schema = z
   .object({
+    ADAPTLYPOST_API_KEY: optionalTrimmedString(),
+    ADAPTLYPOST_BASE_URL: optionalTrimmedUrl(),
+    ADAPTLYPOST_WEBHOOK_SECRET: optionalTrimmedString(),
     APIFY_TOKEN: optionalTrimmedString(),
     APP_ENV: z.enum(ERROR_ENVIRONMENTS).default("development"),
     APP_URL: z.url(),
@@ -135,6 +138,10 @@ const schema = z
   .refine((env) => env.NODE_ENV !== "production" || env.FEATURE_FLAGS_ON.length === 0, {
     path: ["FEATURE_FLAGS_ON"],
     message: "FEATURE_FLAGS_ON is test-only and not allowed in production",
+  })
+  .refine((env) => env.NODE_ENV !== "production" || env.ADAPTLYPOST_BASE_URL === undefined, {
+    path: ["ADAPTLYPOST_BASE_URL"],
+    message: "ADAPTLYPOST_BASE_URL is test-only and not allowed in production",
   })
   .refine((env) => env.NODE_ENV !== "production" || env.UNIPILE_BASE_URL === undefined, {
     path: ["UNIPILE_BASE_URL"],

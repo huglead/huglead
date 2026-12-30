@@ -6,6 +6,7 @@ export type Role = "admin" | "member" | "owner";
 
 export const leastWebRoles: Readonly<Record<string, Role>> = {
   [`DELETE ${ORGANIZATION_PATH}`]: "owner",
+  [`DELETE ${ORGANIZATION_PATH}/content/accounts/{accountId}`]: "member",
   [`DELETE ${ORGANIZATION_PATH}/invites/{inviteId}`]: "admin",
   [`DELETE ${ORGANIZATION_PATH}/leads/{leadId}/contact-lookup`]: "member",
   [`DELETE ${ORGANIZATION_PATH}/leads/{leadId}/rejection`]: "member",
@@ -19,6 +20,8 @@ export const leastWebRoles: Readonly<Record<string, Role>> = {
   [`GET ${ORGANIZATION_PATH}/campaigns`]: "member",
   [`GET ${ORGANIZATION_PATH}/companies`]: "admin",
   [`GET ${ORGANIZATION_PATH}/companies/details`]: "admin",
+  [`GET ${ORGANIZATION_PATH}/content`]: "member",
+  [`GET ${ORGANIZATION_PATH}/content/news`]: "member",
   [`GET ${ORGANIZATION_PATH}/lead-usage`]: "member",
   [`GET ${ORGANIZATION_PATH}/leads`]: "member",
   [`GET ${ORGANIZATION_PATH}/leads/count`]: "member",
@@ -40,6 +43,9 @@ export const leastWebRoles: Readonly<Record<string, Role>> = {
   [`PATCH ${ORGANIZATION_PATH}/product`]: "admin",
   [`POST ${ORGANIZATION_PATH}/beta`]: "owner",
   [`POST ${ORGANIZATION_PATH}/campaigns`]: "admin",
+  [`POST ${ORGANIZATION_PATH}/content/accounts`]: "member",
+  [`POST ${ORGANIZATION_PATH}/content/accounts/confirm`]: "member",
+  [`POST ${ORGANIZATION_PATH}/content/accounts/{accountId}/restore`]: "member",
   [`POST ${ORGANIZATION_PATH}/invites`]: "admin",
   [`POST ${ORGANIZATION_PATH}/invites/{inviteId}/resend`]: "admin",
   [`POST ${ORGANIZATION_PATH}/leads/{leadId}/connection-request`]: "member",

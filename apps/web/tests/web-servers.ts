@@ -25,6 +25,9 @@ const unipileApiKey = "e2e-unipile-key";
 const unipileWebhookSecret = "e2e-unipile-webhook-secret";
 
 const apiVars: Readonly<Record<string, string>> = {
+  ADAPTLYPOST_API_KEY: "",
+  ADAPTLYPOST_BASE_URL: "",
+  ADAPTLYPOST_WEBHOOK_SECRET: "",
   APIFY_TOKEN: "",
   APP_URL: webOrigin,
   BASE_URL: apiBaseUrl,

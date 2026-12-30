@@ -1,8 +1,10 @@
 import { deleteContentOf } from "../engine/news/cleanup.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
+import { AdaptlyPostWebhookService } from "./adaptlypost-webhook.service.js";
 import { CampaignService } from "./campaign.service.js";
 import { CompanySearchService } from "./company-search.service.js";
+import { ContentAccountService } from "./content-account.service.js";
 import { ContentService } from "./content.service.js";
 import { DeletedOrganizationService } from "./deleted-organization.service.js";
 import { emailService } from "./email.service.js";
@@ -32,6 +34,7 @@ async function resumePaidWork(organizationId: string): Promise<void> {
   await resume(organizationId);
 }
 
+export const adaptlyPostWebhookService = new AdaptlyPostWebhookService();
 export const campaignService = new CampaignService({
   draftTargets: async (product) =>
     (await import("../engine/profile/write-customer.js")).draftTargets(product),
@@ -44,6 +47,7 @@ export const companySearchService = new CompanySearchService({
   searchCompanies: async (query, productId) =>
     (await import("../engine/profile/company-search.js")).searchCompanies(query, productId),
 });
+export const contentAccountService = new ContentAccountService();
 export const contentService = new ContentService();
 export const keywordIdeasService = new KeywordIdeasService({
   writeKeywordIdeas: async (product) =>

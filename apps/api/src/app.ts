@@ -70,6 +70,14 @@ import {
   organizationCompaniesSearchRoute,
   organizationCompanyDetailsHandler,
   organizationCompanyDetailsRoute,
+  organizationContentAccountConfirmHandler,
+  organizationContentAccountConfirmRoute,
+  organizationContentAccountDisconnectHandler,
+  organizationContentAccountDisconnectRoute,
+  organizationContentAccountRestoreHandler,
+  organizationContentAccountRestoreRoute,
+  organizationContentAccountStartHandler,
+  organizationContentAccountStartRoute,
   organizationContentGetHandler,
   organizationContentGetRoute,
   organizationContentNewsHandler,
@@ -214,12 +222,14 @@ import { registerInviteTokenE2eRoute } from "./routes/invite-token-e2e.route.js"
 import { registerOrganizationAccessE2eRoute } from "./routes/organization-access-e2e.route.js";
 import { registerOrganizationLeadsE2eRoute } from "./routes/organization-leads-e2e.route.js";
 import { registerOrganizationProductE2eRoute } from "./routes/organization-product-e2e.route.js";
+import { registerAdaptlyPostWebhookRoute } from "./routes/webhooks-adaptlypost.route.js";
 import { registerContextDevWebhookRoute } from "./routes/webhooks-context-dev.route.js";
 import { registerPaddleWebhookRoute } from "./routes/webhooks-paddle.route.js";
 import { registerUnipileWebhookRoute } from "./routes/webhooks-unipile.route.js";
 import { accountService } from "./services/account.service.js";
 import { avatarService } from "./services/avatar.service.js";
 import {
+  adaptlyPostWebhookService,
   organizationBillingService,
   organizationPlanBillingService,
   organizationPlanService,
@@ -312,6 +322,7 @@ baseApp.use("/api/*", attachSession);
 
 registerPaddleWebhookRoute(baseApp, { paddleWebhookService });
 registerContextDevWebhookRoute(baseApp);
+registerAdaptlyPostWebhookRoute(baseApp, { adaptlyPostWebhookService });
 registerUnipileWebhookRoute(baseApp, { unipileWebhookService });
 registerEmailUnsubscribeRoutes(baseApp);
 registerInviteTokenE2eRoute(baseApp);
@@ -419,6 +430,10 @@ export const app = baseApp
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
   .openapi(organizationContentGetRoute, organizationContentGetHandler)
   .openapi(organizationContentNewsRoute, organizationContentNewsHandler)
+  .openapi(organizationContentAccountStartRoute, organizationContentAccountStartHandler)
+  .openapi(organizationContentAccountConfirmRoute, organizationContentAccountConfirmHandler)
+  .openapi(organizationContentAccountDisconnectRoute, organizationContentAccountDisconnectHandler)
+  .openapi(organizationContentAccountRestoreRoute, organizationContentAccountRestoreHandler)
   .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
   .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
   .openapi(organizationLeadsPostCommentRoute, organizationLeadsPostCommentHandler)

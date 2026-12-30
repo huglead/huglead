@@ -264,3 +264,11 @@ export const LeadRelationSchema = z.enum([
 ]);
 export type LeadRelation = z.infer<typeof LeadRelationSchema>;
 export const LeadRelation = LeadRelationSchema.enum;
+
+export const ContentNetworkSchema = z.enum(["linkedin", "x", "instagram"]);
+export type ContentNetwork = z.infer<typeof ContentNetworkSchema>;
+export const ContentNetwork = ContentNetworkSchema.enum;
+
+export const ContentAccountStatusSchema = z.enum(["active", "signed_out"]);
+export type ContentAccountStatus = z.infer<typeof ContentAccountStatusSchema>;
+export const ContentAccountStatus = ContentAccountStatusSchema.enum;

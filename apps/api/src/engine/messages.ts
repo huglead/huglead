@@ -127,6 +127,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     userId: IdSchema,
     requestedAt: z.iso.datetime(),
   }),
+  z.object({ type: z.literal("content.account"), accountId: IdSchema }),
   z.object({
     type: z.literal("sending.added"),
     sendingAccountId: IdSchema,

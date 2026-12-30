@@ -1,5 +1,7 @@
 import { sendOwedCampaignStarts } from "./engine/campaign-starts.js";
 import { deleteOldSignals, finishRemovals } from "./engine/cleanup.js";
+import { checkContentAccounts } from "./engine/content-accounts/check-accounts.js";
+import { finishRemovedContentAccounts } from "./engine/content-accounts/removed-accounts.js";
 import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
 import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
@@ -86,6 +88,10 @@ const cronJobs: Record<string, CronJob[]> = {
       name: "sending-missed-events",
       run: () => askForMissedEvents(),
     },
+    {
+      name: "content-removed-accounts",
+      run: () => finishRemovedContentAccounts(),
+    },
   ],
   [cronExpressions.everyMorning]: [
     {
@@ -99,6 +105,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "engine-cleanup",
       run: () => deleteOldSignals(),
+    },
+    {
+      name: "content-accounts-check",
+      run: () => checkContentAccounts(),
     },
     {
       name: "content-cleanup",

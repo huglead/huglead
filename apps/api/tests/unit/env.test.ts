@@ -182,6 +182,8 @@ describe("env PADDLE_ORGANIZATION_PLAN_PRODUCT_ID", () => {
 });
 
 const LEAD_ENGINE_SECRETS = [
+  "ADAPTLYPOST_API_KEY",
+  "ADAPTLYPOST_WEBHOOK_SECRET",
   "APIFY_TOKEN",
   "CONTEXT_DEV_API_KEY",
   "OPENROUTER_API_KEY",
@@ -216,6 +218,7 @@ describe("env lead engine secrets", () => {
 
 describe("env settings for tests and local work", () => {
   it.each([
+    { name: "ADAPTLYPOST_BASE_URL", value: "http://localhost:33440/post/api/v1" },
     { name: "FEATURE_FLAGS_ON", value: "send-from-huglead" },
     { name: "UNIPILE_BASE_URL", value: "http://localhost:31440/v2" },
   ])("refuses $name in production, and boots there while it is blank", async ({ name, value }) => {

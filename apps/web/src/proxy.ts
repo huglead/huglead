@@ -4,6 +4,7 @@ import { isPossibleOrganizationSlug } from "@huglead/shared/validators";
 import { getSessionCookie } from "better-auth/cookies";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isContentReturn } from "./lib/content-return";
 import { hasPathPrefix } from "./lib/path-prefix";
 
 const NOT_FOUND_PATH = "/404/not-found";
@@ -109,9 +110,15 @@ export function proxy(request: NextRequest): NextResponse {
     return withoutOtherAccountId(request);
   }
 
-  return hasSession && isPossibleOrganizationSlug(organizationSlug)
-    ? NextResponse.next()
-    : notFound(request);
+  if (!isPossibleOrganizationSlug(organizationSlug)) {
+    return notFound(request);
+  }
+
+  if (hasSession) {
+    return NextResponse.next();
+  }
+
+  return isContentReturn(request.nextUrl) ? signInThenReturn(request, pathname) : notFound(request);
 }
 
 export const config = {

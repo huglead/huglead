@@ -3,6 +3,7 @@ import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
+import { ContentAccountRepository } from "./content-account.repository.js";
 import { ContentSettingsRepository } from "./content-settings.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadConnectionRepository } from "./lead-connection.repository.js";
@@ -38,6 +39,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     billingAddress: new BillingAddressRepository(client),
     campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
+    contentAccount: new ContentAccountRepository(client),
     contentSettings: new ContentSettingsRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
@@ -90,6 +92,17 @@ export {
   type CompanyIdentity,
   type CompanyKeys,
 } from "./company.repository.js";
+export {
+  ContentAccountRepository,
+  type ContentAccount,
+  type ContentAccountFacts,
+  type ContentAccountOfOrganization,
+  type ContentAccountOwner,
+  type ContentAccountPlace,
+  type ContentClaim,
+  type HeldContentAccount,
+  type ReturnedContentAccount,
+} from "./content-account.repository.js";
 export {
   ContentSettingsRepository,
   type ContentSettings,

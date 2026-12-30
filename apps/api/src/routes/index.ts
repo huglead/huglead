@@ -59,6 +59,22 @@ export {
   organizationCompanyDetailsRoute,
 } from "./organization-company-details.route.js";
 export {
+  organizationContentAccountConfirmHandler,
+  organizationContentAccountConfirmRoute,
+} from "./organization-content-account-confirm.route.js";
+export {
+  organizationContentAccountDisconnectHandler,
+  organizationContentAccountDisconnectRoute,
+} from "./organization-content-account-disconnect.route.js";
+export {
+  organizationContentAccountRestoreHandler,
+  organizationContentAccountRestoreRoute,
+} from "./organization-content-account-restore.route.js";
+export {
+  organizationContentAccountStartHandler,
+  organizationContentAccountStartRoute,
+} from "./organization-content-account-start.route.js";
+export {
   organizationContentGetHandler,
   organizationContentGetRoute,
 } from "./organization-content-get.route.js";

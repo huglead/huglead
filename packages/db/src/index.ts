@@ -27,6 +27,8 @@ export {
   BuyingEvent,
   CampaignGoal,
   CampaignStatus,
+  ContentAccountStatus,
+  ContentNetwork,
   foundLeadStatuses,
   LeadEventType,
   LeadMessageDirection,
@@ -59,6 +61,7 @@ export * from "./parse-env.js";
 export * from "./repositories/index.js";
 
 export type { Campaign } from "./repositories/campaign.repository.js";
+export type { ContentAccount } from "./repositories/content-account.repository.js";
 export type { ContentSettings } from "./repositories/content-settings.repository.js";
 export type { LeadConnection } from "./repositories/lead-connection.repository.js";
 export type { LeadMessage } from "./repositories/lead-message.repository.js";

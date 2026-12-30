@@ -67,6 +67,9 @@ const { mockPrisma, mockTx, mockRepositories, PrismaClientKnownRequestError } = 
         organizationSubscription: {
           findByOrganizationId: vi.fn<(organizationId: string, tx?: unknown) => Promise<unknown>>(),
         },
+        contentAccount: {
+          release: vi.fn<(owner: unknown, removedAt: Date, tx?: unknown) => Promise<void>>(),
+        },
         sendingAccount: {
           release: vi.fn<(scope: unknown, removedAt: Date, tx?: unknown) => Promise<void>>(),
         },
@@ -632,6 +635,7 @@ describe("OrganizationRosterService.leave", () => {
       message: errors.OWNER_IMMUTABLE,
     });
 
+    expect(mockRepositories.contentAccount.release).not.toHaveBeenCalled();
     expect(mockRepositories.sendingAccount.release).not.toHaveBeenCalled();
     expect(deleteSendingAccounts).not.toHaveBeenCalled();
     expect(mockRepositories.organizationMember.deleteByOrganizationAndUser).not.toHaveBeenCalled();

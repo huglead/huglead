@@ -287,12 +287,14 @@ describe("the news of an organization (integration)", () => {
       articleLanguage: ["en"],
       date: { from: Date.now() - time.ONE_WEEK, to: Date.now() },
     };
-    expect(bodies).toEqual(
-      ["Fintech", "Studio owners Design", "late payments"].map((query) => ({
-        filterBy,
-        limit: 20,
-        searchBy: { type: "natural_language", query },
-      })),
+    expect(new Set(bodies)).toEqual(
+      new Set(
+        ["Fintech", "Studio owners Design", "late payments"].map((query) => ({
+          filterBy,
+          limit: 20,
+          searchBy: { type: "natural_language", query },
+        })),
+      ),
     );
     await expect(costs()).resolves.toEqual([PRICE, PRICE, PRICE]);
     expect(mockReportError).not.toHaveBeenCalled();

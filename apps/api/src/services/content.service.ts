@@ -1,8 +1,9 @@
-import { type NewsStory, repositories } from "@huglead/db";
-import type { ContentDto, NewsDto, NewsStoryDto } from "@huglead/shared/dtos";
+import { type ContentAccount, type NewsStory, repositories } from "@huglead/db";
+import type { ContentAccountDto, ContentDto, NewsDto, NewsStoryDto } from "@huglead/shared/dtos";
 import { enqueue } from "../engine/enqueue.js";
 import { isNewsDue, type NewsSettings, newsStatusOf } from "../engine/news/news-request.js";
 import { readNewsSearch } from "../engine/news/questions.js";
+import { isAdaptlyPostSetUp } from "../engine/vendors/adaptlypost.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
 
 interface NewsReader {
@@ -21,6 +22,10 @@ const NEW_SETTINGS: NewsSettings = {
   newsRequestedAt: null,
 };
 
+function toContentAccountDto({ id, name, network, status }: ContentAccount): ContentAccountDto {
+  return { id, name, network, status };
+}
+
 function toNewsStoryDto(
   { id, photoKey, photoPendingUntil, publishedAt, publisher, summary, title }: NewsStory,
   now: Date,
@@ -38,8 +43,18 @@ function toNewsStoryDto(
 
 export class ContentService {
   public async readContent(organizationId: string): Promise<ContentDto> {
-    const { isOn } = await this.readSettings(organizationId);
-    return { status: "on", isOn, connecting: "unavailable", accounts: [], draftCount: 0 };
+    const [{ isOn }, accounts] = await Promise.all([
+      this.readSettings(organizationId),
+      repositories.contentAccount.listConnected(organizationId),
+    ]);
+
+    return {
+      status: "on",
+      isOn,
+      connecting: isAdaptlyPostSetUp() ? "available" : "unavailable",
+      accounts: accounts.map(toContentAccountDto),
+      draftCount: 0,
+    };
   }
 
   public async readNews({ isWaiting, organizationId, userId }: ReadNewsInput): Promise<NewsDto> {

@@ -46,6 +46,8 @@ locals {
   }, var.posthog_key == "" ? {} : { POSTHOG_KEY = var.posthog_key })
 
   api_worker_secrets = {
+    ADAPTLYPOST_API_KEY         = var.adaptlypost_api_key
+    ADAPTLYPOST_WEBHOOK_SECRET  = var.adaptlypost_webhook_secret
     APIFY_TOKEN                 = var.apify_token
     BETTER_AUTH_SECRET          = random_bytes.better_auth_secret.base64
     CONTEXT_DEV_API_KEY         = var.context_dev_api_key

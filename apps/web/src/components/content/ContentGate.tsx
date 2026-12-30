@@ -3,6 +3,7 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { useContent } from "../../hooks/useContent";
+import type { ActiveContent } from "../../lib/content-accounts";
 import { offersContent } from "../../lib/organization-pages";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../LoadErrorRetry";
@@ -10,15 +11,21 @@ import { AppPage } from "../shell/AppPage";
 
 interface ContentGateProps {
   capped?: boolean;
-  children: ReactNode;
+  children: (content: ActiveContent) => ReactNode;
+  isWaiting?: boolean;
   skeleton: ReactNode;
 }
 
-export function ContentGate({ capped, children, skeleton }: Readonly<ContentGateProps>) {
+export function ContentGate({
+  capped,
+  children,
+  isWaiting = false,
+  skeleton,
+}: Readonly<ContentGateProps>) {
   const organization = useActiveOrganization();
   const { data: content, isError, refetch } = useContent(organization.id, { enabled: true });
 
-  if (content === undefined) {
+  if (content === undefined || isWaiting) {
     return (
       <AppPage capped={capped} title={organization.name}>
         {isError ? (
@@ -30,9 +37,9 @@ export function ContentGate({ capped, children, skeleton }: Readonly<ContentGate
     );
   }
 
-  if (!offersContent(organization, content)) {
+  if (content.status === "off" || !offersContent(organization, content)) {
     notFound();
   }
 
-  return children;
+  return children(content);
 }

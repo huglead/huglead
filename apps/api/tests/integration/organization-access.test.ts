@@ -26,6 +26,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
+const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 const { seedLead } = await import("../helpers/engine-leads.js");
 const { removeSeededOrganizations, seedPaidOrganization } =
@@ -60,41 +61,67 @@ async function seedTarget() {
     exclusions: [],
   });
   const now = new Date();
-  const [{ campaignId }, { id: leadId }, { id: inviteId }, { id: connectionId }] =
-    await Promise.all([
-      addCampaign(product),
-      seedLead(product, {
-        lead: { status: "ready" },
-        person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
-        signal: null,
-      }),
-      prisma.organizationInvite.create({
-        data: {
-          organizationId,
-          email: `${randomUUID()}@example.com`,
-          role: "member",
-          token: randomUUID(),
-          invitedById: owner.id,
-          lastSentAt: new Date(Date.now() - time.ONE_DAY),
-          expiresAt: new Date(Date.now() + time.ONE_DAY),
-        },
-      }),
-      prisma.sendingAccount.create({
-        data: {
-          attemptedAt: now,
-          connectedAt: now,
-          kind: "linkedin",
-          organizationId,
-          state: randomUUID(),
-          unipileAccountId: randomUUID(),
-          userId: owner.id,
-        },
-      }),
-    ]);
+  const [
+    { campaignId },
+    { id: leadId },
+    { id: inviteId },
+    { id: connectionId },
+    { id: accountId },
+  ] = await Promise.all([
+    addCampaign(product),
+    seedLead(product, {
+      lead: { status: "ready" },
+      person: { profileUrl: `https://linkedin.com/in/${randomUUID()}` },
+      signal: null,
+    }),
+    prisma.organizationInvite.create({
+      data: {
+        organizationId,
+        email: `${randomUUID()}@example.com`,
+        role: "member",
+        token: randomUUID(),
+        invitedById: owner.id,
+        lastSentAt: new Date(Date.now() - time.ONE_DAY),
+        expiresAt: new Date(Date.now() + time.ONE_DAY),
+      },
+    }),
+    prisma.sendingAccount.create({
+      data: {
+        attemptedAt: now,
+        connectedAt: now,
+        kind: "linkedin",
+        organizationId,
+        state: randomUUID(),
+        unipileAccountId: randomUUID(),
+        userId: owner.id,
+      },
+    }),
+    prisma.contentAccount.create({
+      data: {
+        adaptlyAccountId: randomUUID(),
+        attemptedAt: now,
+        connectedAt: now,
+        knownAccountIds: [],
+        linkToken: randomUUID(),
+        network: "linkedin",
+        organizationId,
+        state: randomUUID(),
+        userId: owner.id,
+      },
+    }),
+  ]);
 
   return {
     admin,
-    ids: { campaignId, connectionId, inviteId, leadId, organizationId, userId: admin.id },
+    ids: {
+      accountId,
+      campaignId,
+      connectionId,
+      inviteId,
+      leadId,
+      organizationId,
+      userId: admin.id,
+    },
     member,
     owner,
   };
@@ -130,6 +157,7 @@ async function stored({ organizationId }: TargetIds) {
     include: {
       billingAddress: true,
       campaigns: { orderBy: { id: "asc" } },
+      contentAccounts: true,
       invites: true,
       leadEvents: true,
       leadMessages: true,
@@ -147,6 +175,7 @@ const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
 beforeEach(() => {
   setUpSending();
+  env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "free-content"];
 });
 
 afterEach(async () => {

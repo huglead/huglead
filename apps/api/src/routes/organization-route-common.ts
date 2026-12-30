@@ -47,6 +47,11 @@ export const OrganizationSendingConnectionParamsSchema = z.object({
   connectionId: z.uuid(),
 });
 
+export const OrganizationContentAccountParamsSchema = z.object({
+  organizationId: z.uuid(),
+  accountId: z.uuid(),
+});
+
 export const OrganizationMemberParamsSchema = z.object({
   organizationId: z.uuid(),
   userId: z.string().min(1),
@@ -98,6 +103,18 @@ export const organizationSendingNotFoundResponse = {
 export const organizationSendingUnavailableResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "Huglead has no Unipile key, or Unipile doesn't answer",
+} as const;
+
+export const organizationContentNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the login or the account, or the " +
+    "whole feature, which isn't on for every user",
+} as const;
+
+export const organizationContentUnavailableResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "Huglead has no AdaptlyPost key, or AdaptlyPost doesn't answer",
 } as const;
 
 export const organizationUnpaidResponse = {

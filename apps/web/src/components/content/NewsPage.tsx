@@ -62,9 +62,11 @@ function News() {
 export function NewsPage() {
   return (
     <ContentGate skeleton={<NewsSkeleton />}>
-      <AppPage title="News">
-        <News />
-      </AppPage>
+      {() => (
+        <AppPage title="News">
+          <News />
+        </AppPage>
+      )}
     </ContentGate>
   );
 }
