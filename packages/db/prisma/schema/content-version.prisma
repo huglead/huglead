@@ -1,0 +1,21 @@
+model ContentVersion {
+  id               String         @id @default(uuid())
+  postId           String
+  network          ContentNetwork
+  writing          ContentWriting @default(writing)
+  writingStartedAt DateTime
+  text             String         @default("")
+
+  post ContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, network])
+  @@map("content_version")
+}
+
+enum ContentWriting {
+  writing
+  ready
+  failed
+
+  @@map("content_writing")
+}

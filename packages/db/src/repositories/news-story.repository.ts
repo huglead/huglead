@@ -17,6 +17,7 @@ interface FetchedNews {
 
 export interface NewsStoryDelegate {
   deleteMany(args: { where: Prisma.NewsStoryWhereInput }): Promise<{ count: number }>;
+  findFirst(args: { where: Prisma.NewsStoryWhereInput }): Promise<NewsStory | null>;
   findMany(args: {
     where: Prisma.NewsStoryWhereInput;
     orderBy: Prisma.NewsStoryOrderByWithRelationInput;
@@ -32,6 +33,8 @@ export interface NewsStoryRepositoryParams {
   newsStory: NewsStoryDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
 }
+
+const WITHOUT_POSTS = { contentPosts: { none: {} } } satisfies Prisma.NewsStoryWhereInput;
 
 function toSavedRow(
   { photoPendingUntil, publishedAt, ...story }: NewsStoryCreate,
@@ -94,13 +97,28 @@ export class NewsStoryRepository {
     await tx.newsStory.updateMany({ where: { id }, data: { photoKey, photoPendingUntil: null } });
   }
 
-  public async listFetchedBefore(
+  public async findOfOrganization(
+    { id, organizationId }: Pick<NewsStory, "id" | "organizationId">,
+    tx: NewsStoryRepositoryParams = this.prisma,
+  ): Promise<NewsStory | null> {
+    return tx.newsStory.findFirst({ where: { id, organizationId } });
+  }
+
+  public async saveArticle(
+    id: string,
+    article: string,
+    tx: NewsStoryRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.newsStory.updateMany({ where: { id }, data: { article } });
+  }
+
+  public async listUnusedBefore(
     before: Date,
     limit: number,
     tx: NewsStoryRepositoryParams = this.prisma,
   ): Promise<NewsStoryPhoto[]> {
     return tx.newsStory.findMany({
-      where: { fetchedAt: { lt: before } },
+      where: { ...WITHOUT_POSTS, fetchedAt: { lt: before } },
       orderBy: { fetchedAt: "asc" },
       take: limit,
     });
@@ -111,7 +129,9 @@ export class NewsStoryRepository {
     tx: NewsStoryRepositoryParams = this.prisma,
   ): Promise<void> {
     await countChunked(ids, async (chunk) => {
-      const { count } = await tx.newsStory.deleteMany({ where: { id: { in: chunk } } });
+      const { count } = await tx.newsStory.deleteMany({
+        where: { ...WITHOUT_POSTS, id: { in: chunk } },
+      });
       return count;
     });
   }

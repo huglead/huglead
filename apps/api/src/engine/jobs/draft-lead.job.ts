@@ -7,11 +7,11 @@ import { isDrafting, requestLeftOut } from "../drafting/draft-request.js";
 import { hasNewerTemplate, prepareDraft, saveDraft } from "../drafting/draft.js";
 import { payForDraft } from "../drafting/paid-draft.js";
 import type { WrittenMessages } from "../drafting/write-messages.js";
-import { reportWriterFailure } from "../drafting/writer-failure.js";
 import { enqueue } from "../enqueue.js";
 import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { reportFailure } from "../report-failure.js";
+import { reportVendorFailure } from "../vendor-failure.js";
 
 const { placeWaitSeconds, writerPlaceMs, writerPlaces } = draftingConstants;
 
@@ -29,7 +29,7 @@ async function endRequest(lead: LeadWithContext, result: "done" | "failed"): Pro
 
 async function reportProblems({ failure, refused }: WrittenMessages, leadId: string) {
   if (failure !== null) {
-    await reportWriterFailure(failure, leadId);
+    await reportVendorFailure(failure, "OPENROUTER_API_KEY", { leadId });
   } else if (Object.keys(refused).length > 0) {
     reportMessage("Lead messages were refused twice", "warning", { extra: { leadId, refused } });
   }

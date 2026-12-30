@@ -16,6 +16,7 @@ const ID_FIELDS: ReadonlySet<string> = new Set([
   "leadId",
   "leadMessageId",
   "organizationId",
+  "postId",
   "productId",
   "queryId",
   "sendingAccountId",

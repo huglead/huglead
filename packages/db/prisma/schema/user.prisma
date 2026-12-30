@@ -11,6 +11,7 @@ model User {
 
   accounts                Account[]
   contentAccounts         ContentAccount[]
+  contentPosts            ContentPost[]
   lastOrganization        Organization?        @relation("UserLastOrganization", fields: [lastOrganizationId], references: [id], onDelete: SetNull)
   oauthAccessTokens       OauthAccessToken[]
   oauthClients            OauthClient[]

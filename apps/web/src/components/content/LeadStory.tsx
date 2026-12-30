@@ -1,15 +1,17 @@
 import type { NewsStoryDto } from "@huglead/shared/dtos";
 import { cn, Heading, Text } from "@huglead/ui";
+import type { ReactNode } from "react";
 import { mayShowPhoto } from "../../lib/news";
 import { LEAD_CLASS, LEAD_PHOTO_CLASS } from "./news-layout.constant";
 import { StoryByline } from "./StoryByline";
 import { StoryPhoto } from "./StoryPhoto";
 
 interface LeadStoryProps {
+  action: ReactNode;
   story: NewsStoryDto;
 }
 
-export function LeadStory({ story }: Readonly<LeadStoryProps>) {
+export function LeadStory({ action, story }: Readonly<LeadStoryProps>) {
   const { summary, title } = story;
   const hasPhoto = mayShowPhoto(story);
 
@@ -31,6 +33,7 @@ export function LeadStory({ story }: Readonly<LeadStoryProps>) {
             {summary}
           </Text>
         )}
+        <div className="mt-5 lg:mt-7">{action}</div>
       </div>
       {hasPhoto ? <StoryPhoto className={LEAD_PHOTO_CLASS} loading="eager" story={story} /> : null}
     </article>

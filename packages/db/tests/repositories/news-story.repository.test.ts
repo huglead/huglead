@@ -3,7 +3,7 @@ import {
   type NewsStoryCreate,
   NewsStoryRepository,
 } from "../../src/repositories/news-story.repository.js";
-import { seedOrganization } from "../helpers/d1-fixtures.js";
+import { seedOrganization, seedPost, seedStory } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
@@ -105,12 +105,45 @@ describe("NewsStoryRepository on D1", () => {
       story("b"),
     ]);
 
-    await expect(stories().listFetchedBefore(EVENING, 1)).resolves.toHaveLength(1);
-    const old = await stories().listFetchedBefore(EVENING, 10);
+    await expect(stories().listUnusedBefore(EVENING, 1)).resolves.toHaveLength(1);
+    const old = await stories().listUnusedBefore(EVENING, 10);
     expect(old).toHaveLength(2);
     await stories().deleteByIds(old.map(({ id }) => id));
 
     const left = await d1.client.newsStory.findMany();
     expect(left.map(({ title }) => title)).toEqual(["new"]);
+  });
+
+  it("keeps an old story while a post was written from it", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedStory(d1.client, "s_used", "t_1", { fetchedAt: MORNING });
+    await seedStory(d1.client, "s_unused", "t_1", { fetchedAt: MORNING });
+    await seedPost(d1.client, "cp_1", { organizationId: "t_1", storyId: "s_used" });
+
+    await expect(stories().listUnusedBefore(EVENING, 10)).resolves.toMatchObject([
+      { id: "s_unused" },
+    ]);
+    await stories().deleteByIds(["s_used", "s_unused"]);
+    await expect(d1.client.newsStory.findMany()).resolves.toMatchObject([{ id: "s_used" }]);
+
+    await d1.client.contentPost.deleteMany();
+    await expect(stories().listUnusedBefore(EVENING, 10)).resolves.toMatchObject([
+      { id: "s_used" },
+    ]);
+  });
+
+  it("finds a story only for its own organization and keeps the article read for it", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedOrganization(d1.client, "t_2");
+    await seedStory(d1.client, "s_1", "t_1");
+
+    await stories().saveArticle("s_1", "The whole article.");
+
+    await expect(
+      stories().findOfOrganization({ id: "s_1", organizationId: "t_1" }),
+    ).resolves.toMatchObject({ id: "s_1", article: "The whole article." });
+    await expect(
+      stories().findOfOrganization({ id: "s_1", organizationId: "t_2" }),
+    ).resolves.toBeNull();
   });
 });

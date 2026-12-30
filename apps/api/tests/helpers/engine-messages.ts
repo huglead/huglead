@@ -83,6 +83,13 @@ export const messageOfType: MessageOfEachType = {
     requestedAt: "2026-12-24T00:00:00.000Z",
     userId: "user-1",
   },
+  "content.write": {
+    type: "content.write",
+    postId: "post-1",
+    networks: ["linkedin", "x"],
+    startedAt: "2026-12-24T00:00:00.000Z",
+    userId: "user-1",
+  },
   "content.account": { type: "content.account", accountId: "content-account-1" },
   "sending.added": {
     type: "sending.added",

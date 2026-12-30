@@ -1,6 +1,6 @@
 import type { NewsStoryDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
-import { frontPageOf, newsPollMs } from "../../src/lib/news";
+import { frontPageOf, newsPollMs, storyWithId } from "../../src/lib/news";
 import { newsStory } from "../support/news-fixture";
 
 const PLAIN = newsStory("plain");
@@ -32,5 +32,14 @@ describe("frontPageOf", () => {
 
   it("is nothing without stories", () => {
     expect(frontPageOf([])).toBeNull();
+  });
+});
+
+describe("storyWithId", () => {
+  it("finds a story that is still in the news", () => {
+    expect(storyWithId(PENDING.id, [PLAIN, PENDING])).toBe(PENDING);
+    expect(storyWithId("story-old", [PLAIN, PENDING])).toBeNull();
+    expect(storyWithId(null, [PLAIN])).toBeNull();
+    expect(storyWithId(PLAIN.id)).toBeNull();
   });
 });

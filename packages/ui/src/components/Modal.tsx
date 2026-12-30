@@ -13,6 +13,7 @@ interface ModalProps {
   height?: string;
   labelledBy?: string;
   onClose: () => void;
+  screenOnPhone?: boolean;
   width?: string;
 }
 
@@ -27,15 +28,23 @@ export function Modal({
   height,
   labelledBy,
   onClose,
+  screenOnPhone = false,
   width = "max-w-3xl",
 }: Readonly<ModalProps>) {
   return (
     <DialogOverlay
-      className="items-center justify-center p-4 sm:p-6"
+      className={cn("items-center justify-center p-4 sm:p-6", screenOnPhone ? "max-lg:p-0" : "")}
       exit={MODAL_EXIT}
       labelledBy={labelledBy}
       onClose={onClose}
-      panelClassName={cn("max-h-[90dvh] animate-modal-in rounded-dialog", height, width)}
+      panelClassName={cn(
+        "max-h-[90dvh] animate-modal-in rounded-dialog",
+        height,
+        width,
+        screenOnPhone
+          ? "max-lg:size-full max-lg:max-h-none max-lg:max-w-none max-lg:rounded-none"
+          : "",
+      )}
     >
       {children}
     </DialogOverlay>

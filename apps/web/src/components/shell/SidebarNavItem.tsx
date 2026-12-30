@@ -8,6 +8,7 @@ type SidebarNavItemTone = "default" | "active" | "danger";
 type SidebarNavItemVariant = "nav" | "menu";
 
 interface SidebarNavItemBase {
+  badge?: ReactNode;
   icon: ReactNode;
   label: string;
   tone?: SidebarNavItemTone;
@@ -49,7 +50,7 @@ const toneStyles: Record<SidebarNavItemVariant, Record<SidebarNavItemTone, strin
 };
 
 export function SidebarNavItem(props: Readonly<SidebarNavItemProps>) {
-  const { icon, label, tone = "default", variant = "nav" } = props;
+  const { badge = null, icon, label, tone = "default", variant = "nav" } = props;
 
   const className = cn(
     "flex items-center gap-2.5 px-2.5 text-sm/5 hover:no-underline",
@@ -64,6 +65,7 @@ export function SidebarNavItem(props: Readonly<SidebarNavItemProps>) {
     <>
       {icon}
       <span>{label}</span>
+      {badge}
       {props.external === "newTab" ? (
         <ArrowUpRightIcon aria-hidden="true" className="ml-auto size-3 shrink-0 text-fg-subtle" />
       ) : null}

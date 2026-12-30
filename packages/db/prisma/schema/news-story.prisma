@@ -13,7 +13,8 @@ model NewsStory {
   rank              Int
   fetchedAt         DateTime
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contentPosts ContentPost[]
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, url])
   @@index([organizationId, fetchedAt, rank])

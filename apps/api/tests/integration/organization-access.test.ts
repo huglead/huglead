@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
+import { seedPost } from "../helpers/content-posts.js";
 import {
   documentedRoutes,
   requestFor,
@@ -67,6 +68,7 @@ async function seedTarget() {
     { id: inviteId },
     { id: connectionId },
     { id: accountId },
+    { id: postId },
   ] = await Promise.all([
     addCampaign(product),
     seedLead(product, {
@@ -109,6 +111,7 @@ async function seedTarget() {
         userId: owner.id,
       },
     }),
+    seedPost(organizationId, { linkedin: "A village keeps its clock wrong." }),
   ]);
 
   return {
@@ -119,7 +122,9 @@ async function seedTarget() {
       connectionId,
       inviteId,
       leadId,
+      network: "linkedin",
       organizationId,
+      postId,
       userId: admin.id,
     },
     member,
@@ -158,6 +163,7 @@ async function stored({ organizationId }: TargetIds) {
       billingAddress: true,
       campaigns: { orderBy: { id: "asc" } },
       contentAccounts: true,
+      contentPosts: { include: { versions: true } },
       invites: true,
       leadEvents: true,
       leadMessages: true,

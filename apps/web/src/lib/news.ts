@@ -23,6 +23,13 @@ export function newsPollMs(news: NewsDto | undefined): number | false {
   return isComplete ? false : POLL_MS;
 }
 
+export function storyWithId(
+  storyId: string | null,
+  stories: readonly NewsStoryDto[] = [],
+): NewsStoryDto | null {
+  return stories.find(({ id }) => id === storyId) ?? null;
+}
+
 export function frontPageOf(stories: readonly NewsStoryDto[]): FrontPage | null {
   const lead = stories.find(mayShowPhoto) ?? stories[0];
   return lead === undefined ? null : { lead, others: stories.filter(({ id }) => id !== lead.id) };

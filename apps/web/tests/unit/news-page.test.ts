@@ -1,16 +1,14 @@
 // @vitest-environment happy-dom
 import { time } from "@huglead/shared/constants";
-import type { ContentDto, NewsDto, OrganizationDto } from "@huglead/shared/dtos";
+import type { ContentDto, NewsDto } from "@huglead/shared/dtos";
 import { act, Component, createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FreeContentPage } from "../../src/components/content/FreeContentPage";
 import { NewsPage } from "../../src/components/content/NewsPage";
-import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, mount, unmountAll } from "../support/dom";
+import { mountContentPage } from "../support/content-page";
+import { buttonNamed, unmountAll } from "../support/dom";
 import { newsStory } from "../support/news-fixture";
-import { createProductApi, ORGANIZATION_ID, refusal } from "../support/product-api";
-import { productFixture } from "../support/product-fixture";
+import { refusal } from "../support/product-api";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: {
@@ -19,31 +17,8 @@ vi.mock("../../src/env/client", () => ({
   },
 }));
 
-vi.mock("next/navigation", () => ({
-  notFound: () => {
-    throw new Error("NOT_FOUND");
-  },
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigation")).navigation);
 
-const FRAME: AppFrame = {
-  attachTrigger: vi.fn(),
-  collapsed: false,
-  expanded: true,
-  toggle: vi.fn(),
-  toggleShortcut: undefined,
-};
-const ORGANIZATION: OrganizationDto = {
-  accessState: "normal",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  id: ORGANIZATION_ID,
-  logoUrl: null,
-  name: "Acme",
-  onboardingRequired: false,
-  slug: "acme",
-  viewerRole: "member",
-};
 const ON: ContentDto = {
   status: "on",
   isOn: true,
@@ -77,27 +52,14 @@ function renderPage(
   ...answers: AskedNews["answers"]
 ): AskedNews {
   const news: AskedNews = { answers, waiting: [] };
-  const api = createProductApi(productFixture(), {
+  mountContentPage(() => createElement(Caught, null, createElement(page)), {
     "GET content": async () => content,
     "GET news": async (_body, search) => {
       news.waiting.push(search.get("waiting"));
       return news.answers.length > 1 ? news.answers.shift() : news.answers[0];
     },
+    "GET posts": async () => [],
   });
-  mount(
-    createElement(
-      api.Provider,
-      null,
-      createElement(
-        AppFrameContext,
-        { value: FRAME },
-        createElement(ActiveOrganizationProvider, {
-          children: createElement(Caught, null, createElement(page)),
-          organization: ORGANIZATION,
-        }),
-      ),
-    ),
-  );
 
   return news;
 }

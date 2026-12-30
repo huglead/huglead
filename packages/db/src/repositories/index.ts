@@ -4,7 +4,9 @@ import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { ContentAccountRepository } from "./content-account.repository.js";
+import { ContentPostRepository } from "./content-post.repository.js";
 import { ContentSettingsRepository } from "./content-settings.repository.js";
+import { ContentVersionRepository } from "./content-version.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
@@ -40,7 +42,9 @@ export function createRepositories(client: Prisma.TransactionClient) {
     campaign: new CampaignRepository(client),
     company: new CompanyRepository(client),
     contentAccount: new ContentAccountRepository(client),
+    contentPost: new ContentPostRepository(client),
     contentSettings: new ContentSettingsRepository(client),
+    contentVersion: new ContentVersionRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
     leadConnection: new LeadConnectionRepository(client),
@@ -104,10 +108,24 @@ export {
   type ReturnedContentAccount,
 } from "./content-account.repository.js";
 export {
+  ContentPostRepository,
+  type ContentOutlineInput,
+  type ContentPost,
+  type ContentPostOutline,
+  type ContentPostPlace,
+  type ContentPostWithStory,
+} from "./content-post.repository.js";
+export {
   ContentSettingsRepository,
   type ContentSettings,
   type NewsRequest,
 } from "./content-settings.repository.js";
+export {
+  ContentVersionRepository,
+  type ContentVersion,
+  type ContentVersionPlace,
+  type ContentWritingRun,
+} from "./content-version.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export {
   LeadConnectionRepository,

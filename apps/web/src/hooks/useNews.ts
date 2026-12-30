@@ -7,7 +7,7 @@ import { unwrapJson } from "../lib/api-response";
 import { newsPollMs } from "../lib/news";
 import { useApiClient } from "../providers/ApiClientProvider";
 
-export function useNews(organizationId: string) {
+export function useNews(organizationId: string, { enabled }: { enabled: boolean }) {
   const apiClient = useApiClient();
   const queryKey = queryKeys.organizationNews(organizationId);
 
@@ -27,6 +27,7 @@ export function useNews(organizationId: string) {
 
       return body.data;
     },
+    enabled,
     refetchInterval: ({ state: { data, status } }) =>
       status === "error" ? false : newsPollMs(data),
   });

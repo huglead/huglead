@@ -75,6 +75,7 @@ const { deletedOrganizationService } = await import("../../src/services/index.js
 const { storageService } = await import("../../src/services/storage.service.js");
 const { deliverQueryJobs, gradeJobsOf, phraseQuery, resetEngine, seedSubscriber, storedQuery } =
   await import("../helpers/engine-source.js");
+const { seedPost } = await import("../helpers/content-posts.js");
 const { removeSeededOrganizations, seedPaidOrganization, seedUser } =
   await import("../helpers/organization-roster.js");
 
@@ -207,6 +208,9 @@ beforeEach(async () => {
     .mockImplementation(async (id) => paddleSubscription(id, "active"));
   await resetEngine();
   await prisma.organization.deleteMany({ where: { deletedAt: { not: null } } });
+  await prisma.contentAccount.deleteMany();
+  await prisma.sendingAccount.deleteMany();
+  await prisma.newsStory.deleteMany();
 });
 
 afterEach(async () => {
@@ -269,11 +273,16 @@ describe("what follows deleting an organization (integration)", () => {
     expect(mockReportError).toHaveBeenCalledTimes(4);
   });
 
-  it("deletes the photos of its news at once, and once more after every job that stores some has ended", async () => {
+  it("deletes its posts and the photos of its news at once, and once more after every job that stores some has ended", async () => {
     const { organizationId, owner } = await seedDeletable();
+    const { organizationId: otherId } = await seedPaidOrganization();
+    const kept = await seedPost(otherId, { x: "Kept" });
+    await seedPost(organizationId, { linkedin: "Mine" });
     const folder = `content/${organizationId}`;
     const contentDeletions = () => deleteFolder.mock.calls.filter(([path]) => path === folder);
     const settingsLeft = async () => prisma.contentSettings.count({ where: { organizationId } });
+    const postsLeft = async () =>
+      prisma.contentPost.findMany({ where: { organizationId: { in: [organizationId, otherId] } } });
     await prisma.contentSettings.create({ data: { organizationId } });
 
     deleteFolder.mockRejectedValue(STORAGE_DOWN);
@@ -282,10 +291,14 @@ describe("what follows deleting an organization (integration)", () => {
     deleteFolder.mockResolvedValue(undefined);
     await runMorningCron();
     expect(contentDeletions()).toHaveLength(2);
+    await expect(postsLeft()).resolves.toEqual([kept]);
     await expect(settingsLeft()).resolves.toBe(1);
+
+    await seedPost(organizationId, { linkedin: "Written by a late job" });
 
     await letPass(time.FIFTEEN_MINUTES, organizationId);
     await runMorningCron();
+    await expect(postsLeft()).resolves.toEqual([kept]);
     await expect(settingsLeft()).resolves.toBe(0);
     await runMorningCron();
     expect(contentDeletions()).toHaveLength(3);

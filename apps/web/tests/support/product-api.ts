@@ -27,10 +27,11 @@ interface ProductApiProviderProps {
   children: ReactNode;
 }
 
-type Answer = (
+export type Answer = (
   body: unknown,
   search: URLSearchParams,
   stored: ProductDto | null,
+  pathname?: string,
 ) => Promise<unknown>;
 
 const READ = "GET product";
@@ -154,7 +155,7 @@ export function createProductApi(
 
     const versionRead = version;
     const answer = answers[name] ?? (name === READ ? readStored : undefined);
-    const data = await answer?.(body, searchParams, productWith(campaignId));
+    const data = await answer?.(body, searchParams, productWith(campaignId), pathname);
 
     if (data instanceof Response) {
       return data;

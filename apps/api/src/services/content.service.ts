@@ -26,7 +26,7 @@ function toContentAccountDto({ id, name, network, status }: ContentAccount): Con
   return { id, name, network, status };
 }
 
-function toNewsStoryDto(
+export function toNewsStoryDto(
   { id, photoKey, photoPendingUntil, publishedAt, publisher, summary, title }: NewsStory,
   now: Date,
 ): NewsStoryDto {
@@ -43,9 +43,10 @@ function toNewsStoryDto(
 
 export class ContentService {
   public async readContent(organizationId: string): Promise<ContentDto> {
-    const [{ isOn }, accounts] = await Promise.all([
+    const [{ isOn }, accounts, draftCount] = await Promise.all([
       this.readSettings(organizationId),
       repositories.contentAccount.listConnected(organizationId),
+      repositories.contentPost.countDrafts(organizationId),
     ]);
 
     return {
@@ -53,7 +54,7 @@ export class ContentService {
       isOn,
       connecting: isAdaptlyPostSetUp() ? "available" : "unavailable",
       accounts: accounts.map(toContentAccountDto),
-      draftCount: 0,
+      draftCount,
     };
   }
 

@@ -83,6 +83,38 @@ export {
   organizationContentNewsRoute,
 } from "./organization-content-news.route.js";
 export {
+  organizationContentPostCreateHandler,
+  organizationContentPostCreateRoute,
+} from "./organization-content-post-create.route.js";
+export {
+  organizationContentPostDiscardHandler,
+  organizationContentPostDiscardRoute,
+} from "./organization-content-post-discard.route.js";
+export {
+  organizationContentPostGetHandler,
+  organizationContentPostGetRoute,
+} from "./organization-content-post-get.route.js";
+export {
+  organizationContentPostListHandler,
+  organizationContentPostListRoute,
+} from "./organization-content-post-list.route.js";
+export {
+  organizationContentPostRestoreHandler,
+  organizationContentPostRestoreRoute,
+} from "./organization-content-post-restore.route.js";
+export {
+  organizationContentPostUpdateHandler,
+  organizationContentPostUpdateRoute,
+} from "./organization-content-post-update.route.js";
+export {
+  organizationContentVersionUpdateHandler,
+  organizationContentVersionUpdateRoute,
+} from "./organization-content-version-update.route.js";
+export {
+  organizationContentVersionWriteHandler,
+  organizationContentVersionWriteRoute,
+} from "./organization-content-version-write.route.js";
+export {
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
 } from "./organization-invites-create.route.js";

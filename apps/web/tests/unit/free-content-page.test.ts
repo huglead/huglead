@@ -1,20 +1,18 @@
 // @vitest-environment happy-dom
 import { errors, httpStatus, time } from "@huglead/shared/constants";
-import type {
-  ContentAccountDto,
-  ContentDto,
-  ContentNetwork,
-  OrganizationDto,
-} from "@huglead/shared/dtos";
-import { createElement } from "react";
-import { toast, Toaster } from "sonner";
+import type { ContentAccountDto, ContentDto } from "@huglead/shared/dtos";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FreeContentPage } from "../../src/components/content/FreeContentPage";
-import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
-import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, mount, unmountAll, wait } from "../support/dom";
-import { createProductApi, ORGANIZATION_ID, refusal } from "../support/product-api";
-import { productFixture } from "../support/product-fixture";
+import { contentAccount as account } from "../support/content-fixture";
+import {
+  openDialog as dialog,
+  mountContentPage,
+  shownToasts as toasts,
+} from "../support/content-page";
+import { buttonNamed, click, unmountAll, wait } from "../support/dom";
+import { followHistory } from "../support/navigation";
+import { refusal } from "../support/product-api";
 
 vi.mock("../../src/env/client", () => ({
   clientEnv: {
@@ -23,39 +21,12 @@ vi.mock("../../src/env/client", () => ({
   },
 }));
 
-vi.mock("next/navigation", () => ({
-  notFound: () => {
-    throw new Error("NOT_FOUND");
-  },
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigation")).navigation);
 
 const PATH = "/acme/free-content";
 const RETURN = "status=connected&platform=LINKEDIN&accountId=acc_1&state=s_1";
 const CONFIRMATION = { accountId: "acc_1", state: "s_1" };
 const MISSING_KEY = "Connecting isn't available yet. Huglead's AdaptlyPost key is missing.";
-const FRAME: AppFrame = {
-  attachTrigger: vi.fn(),
-  collapsed: false,
-  expanded: true,
-  toggle: vi.fn(),
-  toggleShortcut: undefined,
-};
-const ORGANIZATION: OrganizationDto = {
-  accessState: "normal",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  id: ORGANIZATION_ID,
-  logoUrl: null,
-  name: "Acme",
-  onboardingRequired: false,
-  slug: "acme",
-  viewerRole: "member",
-};
-
-function account(network: ContentNetwork, changes?: Partial<ContentAccountDto>): ContentAccountDto {
-  return { id: `id-${network}`, name: `Ada on ${network}`, network, status: "active", ...changes };
-}
 
 interface Scene {
   accounts?: ContentAccountDto[];
@@ -86,47 +57,22 @@ async function open({
     draftCount: 0,
   });
   window.history.replaceState(null, "", `${PATH}?${query}`);
-  const api = createProductApi(productFixture(), {
+  const api = mountContentPage(FreeContentPage, {
     "DELETE id-linkedin": change(accounts.filter(({ id }) => id !== "id-linkedin")),
     "GET content": content,
     "POST accounts": async () => refusals.shift() ?? { link: "https://login.test/start" },
     "POST confirm": change(confirmed === undefined ? accounts : [...accounts, confirmed]),
     "POST restore": change(accounts),
+    "GET news": async () => ({ status: "ready", stories: [] }),
+    "GET posts": async () => [],
   });
-  mount(
-    createElement(
-      api.Provider,
-      null,
-      createElement(
-        AppFrameContext,
-        { value: FRAME },
-        createElement(ActiveOrganizationProvider, {
-          children: [
-            createElement(FreeContentPage, { key: "page" }),
-            createElement(Toaster, { key: "toasts" }),
-          ],
-          organization: ORGANIZATION,
-        }),
-      ),
-    ),
-  );
   await wait(0);
 
   return api;
 }
 
-function dialog(): Element | null {
-  return document.querySelector(':not([data-overlay-exiting]) > [role="dialog"]');
-}
-
 function rows(within: ParentNode | null = document): (string | null)[] {
   return [...(within?.querySelectorAll("ul > li") ?? [])].map(({ textContent }) => textContent);
-}
-
-function toasts(): (string | null)[] {
-  return [...document.querySelectorAll("[data-sonner-toast] [data-title]")].map(
-    ({ textContent }) => textContent,
-  );
 }
 
 function problem(within: ParentNode | null = document): string | null {
@@ -144,6 +90,7 @@ async function pickDisconnect(network: string): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  followHistory();
 });
 
 afterEach(() => {

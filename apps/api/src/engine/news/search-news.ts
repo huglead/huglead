@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import { reportError } from "../../lib/error-reporting.js";
-import { isBalanceRefusal, reportEmptyBalance } from "../balance-refusal.js";
 import { engineConstants } from "../constants.js";
-import { isMissingKey, reportMissingKey } from "../missing-key.js";
+import { isMissingKey } from "../missing-key.js";
 import { reserveMonthly, settledRead } from "../monthly-cap.js";
 import { VendorDateSchema } from "../sources/web-page.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
+import { reportVendorFailure } from "../vendor-failure.js";
 import { contextDevClient, maxCredits } from "../vendors/context-dev.js";
 import { OptionalTextSchema, usableItems } from "../vendors/vendor-answer.js";
 import type { FoundStory } from "./pick-stories.js";
@@ -63,16 +62,6 @@ async function searchNews(query: string, recordUsage: RecordUsage): Promise<Foun
   return data;
 }
 
-async function reportNewsFailure(failure: unknown, productId: string): Promise<void> {
-  if (isMissingKey(failure)) {
-    await reportMissingKey("CONTEXT_DEV_API_KEY");
-  } else if (isBalanceRefusal(failure)) {
-    await reportEmptyBalance(failure);
-  } else {
-    reportError(failure, { extra: { phase: "content_news_search", productId } });
-  }
-}
-
 export async function askForNews(question: string, productId: string): Promise<NewsAnswer> {
   const id = `content-news:${randomUUID()}`;
 
@@ -87,7 +76,10 @@ export async function askForNews(question: string, productId: string): Promise<N
 
     return { isFree: false, stories };
   } catch (err) {
-    await reportNewsFailure(err, productId);
+    await reportVendorFailure(err, "CONTEXT_DEV_API_KEY", {
+      phase: "content_news_search",
+      productId,
+    });
     const isFree = isMissingKey(err) || (err instanceof VendorError && err.isFree);
 
     return { isFree, stories: null };

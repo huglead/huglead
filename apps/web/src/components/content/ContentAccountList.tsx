@@ -11,14 +11,16 @@ interface ContentAccountListProps {
   content: ActiveContent;
   organizationId: string;
   problem: string | null;
+  storyId?: string;
 }
 
 export function ContentAccountList({
   content: { accounts, connecting },
   organizationId,
   problem,
+  storyId,
 }: Readonly<ContentAccountListProps>) {
-  const { connect, leavingFor } = useConnectContentAccount(organizationId);
+  const { connect, leavingFor } = useConnectContentAccount(organizationId, storyId);
   const { mutate: disconnect } = useDisconnectContentAccount(organizationId);
   const mayConnect = connecting === "available";
 

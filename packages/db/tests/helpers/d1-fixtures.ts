@@ -1,6 +1,8 @@
 import type { OwnAccounts } from "@huglead/storage-values";
 import type {
+  ContentPost,
   Lead,
+  NewsStory,
   Organization,
   OrganizationSubscription,
   Person,
@@ -198,5 +200,41 @@ export async function seedLead(
       ...owner,
       ...data,
     },
+  });
+}
+
+export async function seedStory(
+  client: PrismaClient,
+  id: string,
+  organizationId: string,
+  data: Partial<Prisma.NewsStoryUncheckedCreateInput> = {},
+): Promise<NewsStory> {
+  const day = new Date("2026-06-01T07:00:00.000Z");
+
+  return client.newsStory.create({
+    data: {
+      id,
+      organizationId,
+      url: `https://ledger.example/${id}`,
+      vendorStoryId: id,
+      title: `Title of ${id}`,
+      summary: `Summary of ${id}`,
+      publisher: "The Ledger",
+      publishedAt: day,
+      rank: 1,
+      fetchedAt: day,
+      ...data,
+    },
+  });
+}
+
+export async function seedPost(
+  client: PrismaClient,
+  id: string,
+  owner: Pick<Prisma.ContentPostUncheckedCreateInput, "organizationId" | "storyId">,
+  data: Partial<Prisma.ContentPostUncheckedCreateInput> = {},
+): Promise<ContentPost> {
+  return client.contentPost.create({
+    data: { id, scheduledAt: new Date("2026-06-02T08:00:00.000Z"), ...owner, ...data },
   });
 }

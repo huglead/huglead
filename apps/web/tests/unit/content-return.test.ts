@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isContentReturn, readContentReturn } from "../../src/lib/content-return";
 
+const STORY_ID = "5e0f1c1a-3f0e-4b7f-9a55-0a4c5f8d1b01";
+
 function returned(query: string) {
   return readContentReturn(new URLSearchParams(query));
 }
@@ -29,7 +31,20 @@ describe("readContentReturn", () => {
     expect(returned(query.toString())).toEqual({
       confirmation: { accountId: "acc_1", state: "s_1" },
       network,
+      storyId: null,
     });
+  });
+
+  it.each([
+    [STORY_ID, STORY_ID],
+    ["", null],
+    ["1", null],
+    [`${STORY_ID}&post=1`, STORY_ID],
+    ["javascript:alert(1)", null],
+  ])("reads the story to go on with from story=%s", (story, storyId) => {
+    expect(returned(`status=connected&accountId=acc_1&state=s_1&story=${story}`)?.storyId).toBe(
+      storyId,
+    );
   });
 
   it.each([
@@ -40,7 +55,7 @@ describe("readContentReturn", () => {
     "state=s_1&accountId=acc_1",
     "status=connected&state=&accountId=",
   ])("confirms nothing after a login that didn't work: %s", (query) => {
-    expect(returned(query)).toEqual({ confirmation: null, network: null });
+    expect(returned(query)).toEqual({ confirmation: null, network: null, storyId: null });
   });
 });
 

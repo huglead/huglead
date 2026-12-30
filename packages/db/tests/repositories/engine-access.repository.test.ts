@@ -3,8 +3,10 @@ import { EngineAccessRepository } from "../../src/repositories/engine-access.rep
 import {
   seedLead,
   seedOrganization,
+  seedPost,
   seedProduct,
   seedQuery,
+  seedStory,
   seedSubscription,
 } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
@@ -77,6 +79,17 @@ describe("EngineAccessRepository on D1", () => {
 
     await expect(access().ofOrganization("t_1")).resolves.toEqual(await access().ofProduct("p_1"));
     await expect(access().ofOrganization("t_empty")).resolves.toBeNull();
+  });
+
+  it("says the same for the organization of a content post", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedSubscription(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1");
+    await seedStory(d1.client, "s_1", "t_1");
+    await seedPost(d1.client, "cp_1", { organizationId: "t_1", storyId: "s_1" });
+
+    await expect(access().ofContentPost("cp_1")).resolves.toEqual(await access().ofProduct("p_1"));
+    await expect(access().ofContentPost("cp_none")).resolves.toBeNull();
   });
 
   it("says what a campaign may spend on, only while it is active", async () => {

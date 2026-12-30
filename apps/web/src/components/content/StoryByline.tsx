@@ -13,7 +13,10 @@ export function StoryByline({
 }: Readonly<StoryBylineProps>) {
   return (
     <Text className={className}>
-      {publisher}, <HumanDate format="past" value={publishedAt} />
+      {publisher},{" "}
+      <span className="whitespace-nowrap">
+        <HumanDate format="past" value={publishedAt} />
+      </span>
     </Text>
   );
 }

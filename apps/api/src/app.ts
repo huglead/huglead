@@ -82,6 +82,22 @@ import {
   organizationContentGetRoute,
   organizationContentNewsHandler,
   organizationContentNewsRoute,
+  organizationContentPostCreateHandler,
+  organizationContentPostCreateRoute,
+  organizationContentPostDiscardHandler,
+  organizationContentPostDiscardRoute,
+  organizationContentPostGetHandler,
+  organizationContentPostGetRoute,
+  organizationContentPostListHandler,
+  organizationContentPostListRoute,
+  organizationContentPostRestoreHandler,
+  organizationContentPostRestoreRoute,
+  organizationContentPostUpdateHandler,
+  organizationContentPostUpdateRoute,
+  organizationContentVersionUpdateHandler,
+  organizationContentVersionUpdateRoute,
+  organizationContentVersionWriteHandler,
+  organizationContentVersionWriteRoute,
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
   organizationInvitesResendHandler,
@@ -430,6 +446,14 @@ export const app = baseApp
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
   .openapi(organizationContentGetRoute, organizationContentGetHandler)
   .openapi(organizationContentNewsRoute, organizationContentNewsHandler)
+  .openapi(organizationContentPostListRoute, organizationContentPostListHandler)
+  .openapi(organizationContentPostCreateRoute, organizationContentPostCreateHandler)
+  .openapi(organizationContentPostGetRoute, organizationContentPostGetHandler)
+  .openapi(organizationContentPostUpdateRoute, organizationContentPostUpdateHandler)
+  .openapi(organizationContentPostDiscardRoute, organizationContentPostDiscardHandler)
+  .openapi(organizationContentPostRestoreRoute, organizationContentPostRestoreHandler)
+  .openapi(organizationContentVersionUpdateRoute, organizationContentVersionUpdateHandler)
+  .openapi(organizationContentVersionWriteRoute, organizationContentVersionWriteHandler)
   .openapi(organizationContentAccountStartRoute, organizationContentAccountStartHandler)
   .openapi(organizationContentAccountConfirmRoute, organizationContentAccountConfirmHandler)
   .openapi(organizationContentAccountDisconnectRoute, organizationContentAccountDisconnectHandler)

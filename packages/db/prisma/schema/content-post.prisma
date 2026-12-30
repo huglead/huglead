@@ -1,0 +1,30 @@
+model ContentPost {
+  id             String            @id @default(uuid())
+  organizationId String
+  storyId        String
+  createdById    String?
+  status         ContentPostStatus @default(draft)
+  scheduledAt    DateTime
+  hasStoryLink   Boolean           @default(true)
+  discardedAt    DateTime?
+  createdAt      DateTime          @default(now())
+
+  createdBy    User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  story        NewsStory        @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  versions     ContentVersion[]
+
+  @@index([organizationId, createdAt])
+  @@index([storyId])
+  @@index([createdById])
+  @@index([discardedAt])
+  @@map("content_post")
+}
+
+enum ContentPostStatus {
+  draft
+  scheduled
+  out
+
+  @@map("content_post_status")
+}

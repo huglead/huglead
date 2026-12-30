@@ -65,3 +65,4 @@ export { postSignInPath, safeReturnPath, withReturnPath } from "./return-path.ut
 export { searchWordStarts } from "./search-words.util.js";
 export { slugFromName } from "./slug.util.js";
 export { cleanUntrustedText } from "./untrusted-text.util.js";
+export { xPostLength } from "./x-post-length.util.js";

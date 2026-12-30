@@ -4,13 +4,14 @@ import type { OrganizationDto } from "@huglead/shared/dtos";
 import { Text } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { useId, type ReactNode, type Ref } from "react";
+import { useKeepElementFocus } from "../../hooks/useKeepElementFocus";
 import { isCampaignPage, openCampaignPages, openPageGroups } from "../../lib/organization-pages";
 import { SidebarCampaignMenu } from "./SidebarCampaignMenu";
 import { SidebarPageLink } from "./SidebarPageLink";
-import { useKeepLinkFocus } from "./useKeepLinkFocus";
 
 interface SidebarNavProps {
   activeOrganization: OrganizationDto;
+  draftCount: number;
   isContentOffered: boolean;
   isSendingOffered: boolean;
   onNavigate: () => void;
@@ -41,13 +42,14 @@ function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
 
 export function SidebarNav({
   activeOrganization,
+  draftCount,
   isContentOffered,
   isSendingOffered,
   onNavigate,
   ref,
 }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
-  const campaignsLinkRef = useKeepLinkFocus();
+  const campaignsLinkRef = useKeepElementFocus<HTMLAnchorElement>();
   const viewer = { ...activeOrganization, isContentOffered, isSendingOffered };
   const campaignPages = isCampaignPage(pathname) ? openCampaignPages(viewer) : [];
 
@@ -69,6 +71,7 @@ export function SidebarNav({
 
               return (
                 <SidebarPageLink
+                  draftCount={page.id === "freeContent" ? draftCount : 0}
                   href={path}
                   isOpen={path === pathname}
                   key={page.id}

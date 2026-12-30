@@ -2,11 +2,9 @@ import { Prisma } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema } from "../d1-columns.js";
 import { hasOpenPreviewSql, maySearchSql, neverPaidSql, paysSql } from "./live-subscriber.js";
-import { parseRawRows } from "./row-page.js";
+import { FlagSchema, parseRawRows } from "./row-page.js";
 
 const PAYING_OR_PREVIEWING_PER_QUERY = 20;
-
-const FlagSchema = z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1);
 
 const ProductAccessRowSchema = z.object({
   hasNeverPaid: FlagSchema,
@@ -101,6 +99,19 @@ export class EngineAccessRepository {
     `);
 
     return parseRawRows("ofLead", ProductAccessRowSchema, rows)[0] ?? null;
+  }
+
+  public async ofContentPost(
+    postId: string,
+    tx: EngineAccessRepositoryParams = this.prisma,
+  ): Promise<ProductAccess | null> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT ${accessColumns(Prisma.empty)} FROM "content_post" cp
+      JOIN "product" p ON p."organizationId" = cp."organizationId" ${ownerSql}
+      WHERE cp."id" = ${postId}
+    `);
+
+    return parseRawRows("ofContentPost", ProductAccessRowSchema, rows)[0] ?? null;
   }
 
   public async ofQuery(

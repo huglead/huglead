@@ -1,13 +1,16 @@
 import { routes } from "@huglead/shared/constants";
 import type { ContentNetwork } from "@huglead/shared/dtos";
 import type { ConfirmContentAccountBody } from "@huglead/shared/validators";
+import * as z from "zod";
 
 export interface ContentReturn {
   confirmation: ConfirmContentAccountBody | null;
   network: ContentNetwork | null;
+  storyId: string | null;
 }
 
 const RETURN_CONNECTED = "connected";
+const StoryIdSchema = z.uuid().nullable().catch(null);
 const RETURN_PLATFORMS: ReadonlyMap<string | null, ContentNetwork> = new Map([
   ["INSTAGRAM", "instagram"],
   ["LINKEDIN", "linkedin"],
@@ -26,6 +29,7 @@ export function readContentReturn(params: Pick<URLSearchParams, "get">): Content
   return {
     confirmation: accountId && state && status === RETURN_CONNECTED ? { accountId, state } : null,
     network: RETURN_PLATFORMS.get(params.get("platform")) ?? null,
+    storyId: StoryIdSchema.parse(params.get("story")),
   };
 }
 

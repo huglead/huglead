@@ -15,7 +15,10 @@ interface UseConnectContentAccountResult {
   leavingFor: ContentNetwork | null;
 }
 
-export function useConnectContentAccount(organizationId: string): UseConnectContentAccountResult {
+export function useConnectContentAccount(
+  organizationId: string,
+  storyId?: string,
+): UseConnectContentAccountResult {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const [leavingFor, setLeavingFor] = useState<ContentNetwork | null>(null);
@@ -28,7 +31,7 @@ export function useConnectContentAccount(organizationId: string): UseConnectCont
         () =>
           apiClient.api.organizations[":organizationId"].content.accounts.$post({
             param: { organizationId },
-            json: { network },
+            json: { network, storyId },
           }),
         "Failed to start connecting",
       );

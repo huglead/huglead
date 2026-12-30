@@ -272,3 +272,11 @@ export const ContentNetwork = ContentNetworkSchema.enum;
 export const ContentAccountStatusSchema = z.enum(["active", "signed_out"]);
 export type ContentAccountStatus = z.infer<typeof ContentAccountStatusSchema>;
 export const ContentAccountStatus = ContentAccountStatusSchema.enum;
+
+export const ContentPostStatusSchema = z.enum(["draft", "scheduled", "out"]);
+export type ContentPostStatus = z.infer<typeof ContentPostStatusSchema>;
+export const ContentPostStatus = ContentPostStatusSchema.enum;
+
+export const ContentWritingSchema = z.enum(["writing", "ready", "failed"]);
+export type ContentWriting = z.infer<typeof ContentWritingSchema>;
+export const ContentWriting = ContentWritingSchema.enum;

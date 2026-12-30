@@ -1,4 +1,5 @@
 import type { Organization, OrganizationRole, OrganizationWithViewerAccess } from "@huglead/db";
+import { writtenNetworks } from "@huglead/shared/constants";
 import {
   ErrorResponseSchema,
   type OrganizationDto,
@@ -50,6 +51,15 @@ export const OrganizationSendingConnectionParamsSchema = z.object({
 export const OrganizationContentAccountParamsSchema = z.object({
   organizationId: z.uuid(),
   accountId: z.uuid(),
+});
+
+export const OrganizationContentPostParamsSchema = z.object({
+  organizationId: z.uuid(),
+  postId: z.uuid(),
+});
+
+export const OrganizationContentVersionParamsSchema = OrganizationContentPostParamsSchema.extend({
+  network: z.enum(writtenNetworks),
 });
 
 export const OrganizationMemberParamsSchema = z.object({
@@ -115,6 +125,27 @@ export const organizationContentNotFoundResponse = {
 export const organizationContentUnavailableResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "Huglead has no AdaptlyPost key, or AdaptlyPost doesn't answer",
+} as const;
+
+export const organizationContentPostNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the story, the post or its " +
+    "version, or the whole feature, which isn't on for every user",
+} as const;
+
+export const organizationContentWritingOffResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Free content is switched off (`CONTENT_OFF`), or no account is connected to write for " +
+    "(`CONTENT_ACCOUNT_REQUIRED`)",
+} as const;
+
+export const organizationContentWritingLimitResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`), or the " +
+    "caller sent too many requests",
 } as const;
 
 export const organizationUnpaidResponse = {

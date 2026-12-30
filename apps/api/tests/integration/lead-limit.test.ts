@@ -75,8 +75,10 @@ const LIMIT = limits.MAX_BETA_LEADS_PER_ACCOUNT;
 const NOW = new Date();
 const TEST_TIMEOUT_MS = 60_000;
 const REFUSED = { reason: "lead_limit_reached", status: "refused" };
-const JOBS_FOR_FOUND_LEADS: JobsRun = {
+const JOBS_THAT_FIND_NO_LEADS: JobsRun = {
   "company.brand": "paid",
+  "content.news": "paid",
+  "content.write": "paid",
   "digest.send": "paid",
   "lead.contact": "paid",
   "lead.draft": "paid",
@@ -232,12 +234,12 @@ describe("the leads of an account during the beta, on D1 (integration)", () => {
     TEST_TIMEOUT_MS,
   );
 
-  it("run no job that finds more once they are used up, and every job for those found", async () => {
+  it("run no job that finds more once they are used up, and every other job", async () => {
     const product = await seedStarted();
     const jobs = await jobsOf(product);
     await reachLimit(product);
 
-    await expect(deliverEach(jobs)).resolves.toEqual(JOBS_FOR_FOUND_LEADS);
+    await expect(deliverEach(jobs)).resolves.toEqual(JOBS_THAT_FIND_NO_LEADS);
 
     const finding = jobs.filter(({ type }) =>
       /^(?:accounts|campaign|customer|events|profile|query|searches|signals)\.|^targeting\.apply$/u.test(
@@ -332,7 +334,7 @@ describe("another organization of an account at the limit, on D1 (integration)",
 
     const jobs = await jobsOf(await seedProductOf(id));
 
-    await expect(deliverEach(jobs)).resolves.toEqual(JOBS_FOR_FOUND_LEADS);
+    await expect(deliverEach(jobs)).resolves.toEqual(JOBS_THAT_FIND_NO_LEADS);
   });
 });
 

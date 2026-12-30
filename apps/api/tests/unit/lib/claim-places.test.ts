@@ -1,6 +1,6 @@
 import { time } from "@huglead/shared/constants";
 import { beforeEach, describe, expect, it } from "vitest";
-import { claimPlaces, releasePlaces } from "../../../src/lib/claim-places.js";
+import { claimPlaces, releasePlaces, releasePlacesOf } from "../../../src/lib/claim-places.js";
 import { durableObjectCalls, resetCloudflareFakes } from "../../helpers/cloudflare-workers.js";
 import { failNextObjectCall, serveDurableObjects } from "../../helpers/durable-objects.js";
 
@@ -73,5 +73,18 @@ describe("claimPlaces", () => {
     await expect(claimPlaces([LIMIT], { id: "next" })).resolves.toMatchObject({
       keys: [`${LIMIT.key}:20`],
     });
+  });
+
+  it("frees the place of one holder for somebody who only knows its id", async () => {
+    await take(LIMIT.count);
+
+    await releasePlacesOf(LIMIT, "earlier-7");
+    await releasePlacesOf(LIMIT, "nobody");
+
+    expect(calls("release")).toEqual([`${LIMIT.key}:8`]);
+    await expect(claimPlaces([LIMIT], { id: "next" })).resolves.toMatchObject({
+      keys: [`${LIMIT.key}:8`],
+    });
+    await expect(claimPlaces([LIMIT], { id: "too-many" })).resolves.toBeNull();
   });
 });

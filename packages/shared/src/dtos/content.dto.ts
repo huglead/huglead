@@ -1,4 +1,8 @@
-import { ContentAccountStatusSchema, ContentNetworkSchema } from "@huglead/storage-values";
+import {
+  ContentAccountStatusSchema,
+  ContentNetworkSchema,
+  ContentPostStatusSchema,
+} from "@huglead/storage-values";
 import * as z from "zod";
 
 export type { ContentNetwork } from "@huglead/storage-values";
@@ -68,3 +72,60 @@ export type NewsDto = z.infer<typeof NewsSchema>;
 export const NewsResponseSchema = z.object({ success: z.literal(true), data: NewsSchema });
 
 export type NewsResponse = z.infer<typeof NewsResponseSchema>;
+
+const ContentVersionStateSchema = z
+  .enum(["missing", "writing", "ready", "failed"])
+  .describe("`missing` for a network connected after the post was written");
+
+export type ContentVersionState = z.infer<typeof ContentVersionStateSchema>;
+
+const ContentVersionSchema = z.object({
+  network: ContentNetworkSchema,
+  state: ContentVersionStateSchema,
+  text: z.string().describe("Empty unless `ready`"),
+});
+
+export type ContentVersionDto = z.infer<typeof ContentVersionSchema>;
+
+const ContentPostFieldsSchema = z.object({
+  id: z.uuid(),
+  status: ContentPostStatusSchema,
+  scheduledAt: z.iso.datetime().describe("For a draft, the time suggested for it"),
+  hasStoryLink: z.boolean().describe("Whether the LinkedIn version carries the story's link"),
+});
+
+const ContentPostSummarySchema = ContentPostFieldsSchema.extend({
+  words: z.string().nullable().describe("How the post starts, null while nothing is written"),
+  versions: z.array(ContentVersionSchema.omit({ text: true })),
+  story: NewsStorySchema.pick({ id: true, photoUrl: true, publisher: true, title: true }),
+});
+
+export type ContentPostSummaryDto = z.infer<typeof ContentPostSummarySchema>;
+
+const ContentPostSchema = ContentPostFieldsSchema.extend({
+  versions: z
+    .array(ContentVersionSchema)
+    .describe("For a draft, one for each connected network Huglead writes for"),
+  story: NewsStorySchema.extend({
+    url: z.url({ protocol: /^https?$/ }).describe("Where the publisher tells the story"),
+  }),
+  storyPosts: z
+    .array(ContentPostSummarySchema)
+    .describe("Every post written from the same story, this one included"),
+});
+
+export type ContentPostDto = z.infer<typeof ContentPostSchema>;
+
+export const ContentPostResponseSchema = z.object({
+  success: z.literal(true),
+  data: ContentPostSchema,
+});
+
+export type ContentPostResponse = z.infer<typeof ContentPostResponseSchema>;
+
+export const ContentPostListResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.array(ContentPostSummarySchema).describe("Newest first"),
+});
+
+export type ContentPostListResponse = z.infer<typeof ContentPostListResponseSchema>;

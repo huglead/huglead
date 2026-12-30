@@ -17,6 +17,7 @@ interface UseContentReturnResult {
   hasReturned: boolean;
   isConfirming: boolean;
   problem: string | null;
+  storyId: string | null;
 }
 
 function isWorthRetrying(retries: number, err: Error): boolean {
@@ -49,12 +50,13 @@ export function useContentReturn(organizationId: string): UseContentReturnResult
   useLoginReturn(returned, mutate);
 
   if (returned === null) {
-    return { hasReturned: false, isConfirming: false, problem: null };
+    return { hasReturned: false, isConfirming: false, problem: null, storyId: null };
   }
 
   return {
     hasReturned: true,
     isConfirming: returned.confirmation !== null && !isSuccess && !isError,
     problem: isSuccess ? null : contentReturnProblem(error, returned.network),
+    storyId: returned.storyId,
   };
 }

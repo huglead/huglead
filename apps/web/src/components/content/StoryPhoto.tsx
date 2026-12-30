@@ -8,12 +8,14 @@ import { useState } from "react";
 interface StoryPhotoProps {
   className: string;
   loading: "eager" | "lazy";
-  story: NewsStoryDto;
+  small?: boolean;
+  story: Pick<NewsStoryDto, "isPhotoPending" | "photoUrl" | "publisher">;
 }
 
 export function StoryPhoto({
   className,
   loading,
+  small = false,
   story: { isPhotoPending, photoUrl, publisher },
 }: Readonly<StoryPhotoProps>) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -42,12 +44,13 @@ export function StoryPhoto({
     <span
       aria-hidden="true"
       className={cn(
-        "grid place-items-center bg-accent-tint p-5 text-center text-heading-20 font-semibold",
+        "grid place-items-center bg-accent-tint text-center text-heading-20 font-semibold",
         "text-balance wrap-anywhere text-accent-ink shadow-panel",
+        small ? "" : "p-5",
         className,
       )}
     >
-      {publisher}
+      {small ? null : publisher}
     </span>
   );
 }
