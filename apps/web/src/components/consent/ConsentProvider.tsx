@@ -24,11 +24,7 @@ import {
 } from "../../lib/consent";
 import { reportError } from "../../lib/error-reporting";
 import { OptionalChunkBoundary } from "../OptionalChunkBoundary";
-
-const CookieConsentPopup = dynamic(
-  () => import("./CookieConsentPopup").then((mod) => mod.CookieConsentPopup),
-  { ssr: false },
-);
+import { CookieConsentPopup } from "./CookieConsentPopup";
 
 const CookiePreferencesHost = dynamic(
   () => import("./CookiePreferencesHost").then((mod) => mod.CookiePreferencesHost),
@@ -122,15 +118,13 @@ export function ConsentProvider({ children }: Readonly<ConsentProviderProps>) {
     <ConsentContext.Provider value={contextValue}>
       {children}
 
-      <OptionalChunkBoundary name="cookie-consent-popup">
-        {popupVisible ? (
-          <CookieConsentPopup
-            onAcceptAll={acceptAll}
-            onCustomize={openPreferences}
-            onRejectAll={rejectAll}
-          />
-        ) : null}
-      </OptionalChunkBoundary>
+      {popupVisible ? (
+        <CookieConsentPopup
+          onAcceptAll={acceptAll}
+          onCustomize={openPreferences}
+          onRejectAll={rejectAll}
+        />
+      ) : null}
 
       <OptionalChunkBoundary name="cookie-preferences-host">
         {preferencesMounted ? (
