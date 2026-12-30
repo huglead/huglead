@@ -1,43 +1,59 @@
 // @vitest-environment happy-dom
-import { routes } from "@huglead/shared/constants";
+import { queryKeys, routes } from "@huglead/shared/constants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AnalyticsLoader } from "../../src/components/analytics/AnalyticsLoader";
-import { authClient } from "../../src/lib/auth-client";
-import { startPosthogRuntime } from "../../src/lib/posthog-runtime";
-import { mount, unmountAll } from "../support/dom";
+import { FULL_CONSENT, writeConsentCookie } from "../../src/lib/consent";
+import { mount, unmountAll, until } from "../support/dom";
+
+const posthog = vi.hoisted(() => ({
+  distinctId: "user-1",
+  finishLoading: null as (() => void) | null,
+  userState: "identified",
+}));
 
 vi.mock("next/navigation", () => ({ usePathname: () => routes.home }));
 vi.mock("../../src/env/client", () => ({ clientEnv: { NEXT_PUBLIC_POSTHOG_KEY: "phc_test" } }));
-vi.mock("../../src/lib/posthog-runtime", () => ({ startPosthogRuntime: vi.fn() }));
-vi.mock("../../src/lib/auth-client", () => ({
-  authClient: { getSession: vi.fn(() => Promise.resolve({ data: null, error: null })) },
+vi.mock("posthog-js", () => ({
+  default: {
+    get_distinct_id: () => posthog.distinctId,
+    get_property: () => posthog.userState,
+    getSessionProperty: () => undefined,
+    init: (_key: string, { loaded }: { loaded: () => void }) => {
+      posthog.finishLoading = loaded;
+    },
+    register_for_session: () => undefined,
+    reset: () => {
+      posthog.distinctId = "anon-1";
+      posthog.userState = "anonymous";
+    },
+    startSessionRecording: () => undefined,
+    stopSessionRecording: () => undefined,
+  },
 }));
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.stubGlobal("requestIdleCallback", (callback: () => void) => window.setTimeout(callback));
+  vi.stubGlobal("cancelIdleCallback", (id: number) => window.clearTimeout(id));
+});
 
 afterEach(() => {
   unmountAll();
-  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-it("checks a returning customer's session at once, with no code left to load", async () => {
-  const start = vi.mocked(startPosthogRuntime);
+it("forgets a customer whose session has ended as soon as analytics loads", async () => {
+  writeConsentCookie(FULL_CONSENT);
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(queryKeys.visitorSession(), null);
 
   mount(
-    createElement(
-      QueryClientProvider,
-      { client: new QueryClient() },
-      createElement(AnalyticsLoader),
-    ),
+    createElement(QueryClientProvider, { client: queryClient }, createElement(AnalyticsLoader)),
   );
-  await act(() => vi.runOnlyPendingTimersAsync());
-  await act(() => vi.runOnlyPendingTimersAsync());
-  await vi.dynamicImportSettled();
-  expect(start).toHaveBeenCalledOnce();
-  expect(authClient.getSession).not.toHaveBeenCalled();
+  await until(() => expect(posthog.finishLoading).not.toBeNull());
+  expect(posthog.distinctId).toBe("user-1");
 
-  act(() => start.mock.calls[0]?.[0].onIdentifiedChange(true));
-  expect(authClient.getSession).toHaveBeenCalledOnce();
+  act(() => posthog.finishLoading?.());
+  expect(posthog.distinctId).toBe("anon-1");
 });
