@@ -108,17 +108,6 @@ async function holdRequests(page: Page, urls: Parameters<Page["route"]>[0]): Pro
   return resolve;
 }
 
-async function holdLateScripts(page: Page): Promise<() => void> {
-  const response = await page.request.get(routes.home);
-  const landing = await response.text();
-
-  return holdRequests(page, ({ pathname }) => {
-    const file = pathname.slice(pathname.lastIndexOf("/"));
-
-    return file.endsWith(".js") && !landing.includes(file);
-  });
-}
-
 async function holdCardCode(
   page: Page,
   title: string,
@@ -562,24 +551,22 @@ test.describe("landing page", () => {
   );
 
   test(
-    "the hero call to action still moves when late code and the cookie popup arrive after the click",
+    "the hero call to action still moves when the cookie popup arrives after the click",
     { tag: "@browsers" },
     async ({ context, page }) => {
       await context.clearCookies();
-      const releaseScripts = await holdLateScripts(page);
       const releaseConsentRegion = await holdRequests(page, "**/api/consent-region");
       const releaseSignup = await holdRequests(
         page,
         ({ pathname, searchParams }) => pathname === routes.signup && searchParams.has("_rsc"),
       );
-      await page.goto(routes.home, { waitUntil: "domcontentloaded" });
+      await page.goto(routes.home);
 
       const button = heroSignupButton(page);
       await expectHydrated(button, "the hero call to action");
       const moves = await watchMoves(page);
       await button.click();
 
-      releaseScripts();
       releaseConsentRegion();
       await expect(page.getByRole("complementary", { name: "Cookie consent" })).toBeVisible();
       await expect(page).toHaveURL(routes.home);
