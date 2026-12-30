@@ -181,8 +181,6 @@ export function startPosthogRuntime({
     reportIdentified();
   };
 
-  // Another tab can store a refusal without telling this one. Only a refusal counts: the region
-  // cookie expires after a day, which withdraws nothing.
   const applyStoredRefusal = (): void => {
     if (readStoredConsent(document.cookie)?.analytics === false) {
       setConsent(false);
