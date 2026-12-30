@@ -49,6 +49,7 @@ export {
 } from "./connected-app.dto.js";
 export type { ConnectedAppDto, ConnectedAppListResponse } from "./connected-app.dto.js";
 export {
+  ContentAccountDisconnectedResponseSchema,
   ContentLinkResponseSchema,
   ContentPostListResponseSchema,
   ContentPostResponseSchema,
@@ -56,6 +57,7 @@ export {
   NewsResponseSchema,
 } from "./content.dto.js";
 export type {
+  ContentAccountDisconnectedResponse,
   ContentAccountDto,
   ContentDto,
   ContentLinkResponse,

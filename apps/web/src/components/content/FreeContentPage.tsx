@@ -14,37 +14,59 @@ import { useReturnFocus } from "../../hooks/useReturnFocus";
 import type { ActiveContent } from "../../lib/content-accounts";
 import { calendarOf } from "../../lib/content-calendar";
 import { draftsOf } from "../../lib/content-posts";
+import { isGoingNowhere } from "../../lib/content-sending";
 import { frontPageOf, storyWithId } from "../../lib/news";
 import { postLandingStore } from "../../lib/post-landing";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../account/AccountSection";
 import { SectionPanel } from "../account/SectionPanel";
 import { LoadErrorRetry } from "../LoadErrorRetry";
-import { Note } from "../Note";
 import { AppPage } from "../shell/AppPage";
 import { ContentAccountList } from "./ContentAccountList";
 import { ContentAccountsButton } from "./ContentAccountsButton";
 import { ContentAccountsDialog } from "./ContentAccountsDialog";
 import { ContentGate } from "./ContentGate";
+import { ContentNote } from "./ContentNote";
+import { ContentSwitch } from "./ContentSwitch";
 import { Drafts, DraftsSkeleton } from "./Drafts";
 import { FreeContentEmptyState } from "./FreeContentEmptyState";
 import { FreeContentSkeleton } from "./FreeContentSkeleton";
 import { PostCalendar, PostCalendarSkeleton } from "./PostCalendar";
 import { PostDialog } from "./PostDialog";
 
+interface NewPostButtonProps {
+  isOn: boolean;
+  organizationSlug: string;
+}
+
+function NewPostButton({ isOn, organizationSlug }: Readonly<NewPostButtonProps>) {
+  const label = (
+    <>
+      <PlusIcon />
+      New post
+    </>
+  );
+
+  return isOn ? (
+    <Button href={routes.organizationNews(organizationSlug)}>{label}</Button>
+  ) : (
+    <Button disabled>{label}</Button>
+  );
+}
+
 interface PostsProps {
-  draftCount: number;
+  content: ActiveContent;
   onOpen: (postId: string) => void;
   posts: readonly ContentPostSummaryDto[] | undefined;
   reload: (() => void) | null;
   shownPostId: string | null;
 }
 
-function Posts({ draftCount, onOpen, posts, reload, shownPostId }: Readonly<PostsProps>) {
+function Posts({ content, onOpen, posts, reload, shownPostId }: Readonly<PostsProps>) {
   if (posts === undefined) {
     return reload === null ? (
       <div className="flex max-w-400 flex-col gap-7">
-        {draftCount > 0 ? <DraftsSkeleton count={draftCount} /> : null}
+        {content.draftCount > 0 ? <DraftsSkeleton count={content.draftCount} /> : null}
         <PostCalendarSkeleton />
       </div>
     ) : (
@@ -57,7 +79,12 @@ function Posts({ draftCount, onOpen, posts, reload, shownPostId }: Readonly<Post
   return (
     <div className="flex max-w-400 flex-col gap-7">
       {drafts.length > 0 ? <Drafts drafts={drafts} onOpen={onOpen} /> : null}
-      <PostCalendar onOpen={onOpen} posts={calendarOf(posts)} shownPostId={shownPostId} />
+      <PostCalendar
+        isWaiting={(post) => isGoingNowhere(post, content)}
+        onOpen={onOpen}
+        posts={calendarOf(posts)}
+        shownPostId={shownPostId}
+      />
     </div>
   );
 }
@@ -114,50 +141,39 @@ function FreeContent({
     region: pageRef,
   });
 
-  const accountsButton = hasAccount ? (
-    <ContentAccountsButton accounts={content.accounts} onClick={() => setIsAccountsOpen(true)} />
-  ) : null;
+  const isInUse = hasPosts || hasAccount;
 
   return (
     <AppPage
-      action={hasPosts ? null : accountsButton}
       capped={!hasPosts}
       title="Free content"
       toolbar={
-        hasPosts ? (
-          <div className="flex items-center justify-end gap-2">
-            {accountsButton}
-            <Button href={routes.organizationNews(slug)}>
-              <PlusIcon />
-              New post
-            </Button>
+        isInUse ? (
+          <div className="flex items-center gap-2">
+            <ContentSwitch isOn={content.isOn} />
+            {hasAccount ? (
+              <ContentAccountsButton
+                accounts={content.accounts}
+                onClick={() => setIsAccountsOpen(true)}
+              />
+            ) : null}
+            {hasPosts ? <NewPostButton isOn={content.isOn} organizationSlug={slug} /> : null}
           </div>
         ) : null
       }
     >
       <div className="outline-none" ref={pageRef} tabIndex={-1}>
-        {hasPosts && !hasAccount ? (
-          <Note
-            action={
-              <Button
-                color="neutral"
-                onClick={() => setIsAccountsOpen(true)}
-                size="sm"
-                variant="outline"
-              >
-                Connect an account
-              </Button>
-            }
-            className="mb-3.5 max-w-400"
-            tone="warning"
-          >
-            No account is connected.
-          </Note>
+        {isInUse || !content.isOn ? (
+          <ContentNote
+            content={content}
+            hasTurnOn={!isInUse}
+            onConnect={() => setIsAccountsOpen(true)}
+          />
         ) : null}
 
         {hasPosts ? (
           <Posts
-            draftCount={content.draftCount}
+            content={content}
             onOpen={desk.open}
             posts={posts}
             reload={reloadPosts}

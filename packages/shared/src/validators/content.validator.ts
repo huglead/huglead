@@ -21,6 +21,18 @@ export const CreateContentPostBodySchema = z.object({
 
 export type CreateContentPostBody = z.infer<typeof CreateContentPostBodySchema>;
 
+export const UpdateContentBodySchema = z.object({
+  isOn: z.boolean().describe("Whether news comes in and posts can be written and go out"),
+});
+
+export type UpdateContentBody = z.infer<typeof UpdateContentBodySchema>;
+
+export const ScheduleContentPostBodySchema = z.object({
+  scheduledAt: z.iso.datetime().describe("When the post goes out: at most a year ahead"),
+});
+
+export type ScheduleContentPostBody = z.infer<typeof ScheduleContentPostBodySchema>;
+
 export const UpdateContentPostBodySchema = z.object({
   hasStoryLink: z.boolean().describe("Whether the LinkedIn version carries the story's link"),
 });

@@ -58,6 +58,10 @@ export class ContentService {
     };
   }
 
+  public async setOn(organizationId: string, isOn: boolean): Promise<void> {
+    await repositories.contentSettings.setOn({ isOn, organizationId });
+  }
+
   public async readNews({ isWaiting, organizationId, userId }: ReadNewsInput): Promise<NewsDto> {
     const now = new Date();
     const settings = await this.readSettings(organizationId);

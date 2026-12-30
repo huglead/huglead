@@ -107,9 +107,21 @@ export {
   organizationContentPostRestoreRoute,
 } from "./organization-content-post-restore.route.js";
 export {
+  organizationContentPostScheduleHandler,
+  organizationContentPostScheduleRoute,
+} from "./organization-content-post-schedule.route.js";
+export {
+  organizationContentPostUnscheduleHandler,
+  organizationContentPostUnscheduleRoute,
+} from "./organization-content-post-unschedule.route.js";
+export {
   organizationContentPostUpdateHandler,
   organizationContentPostUpdateRoute,
 } from "./organization-content-post-update.route.js";
+export {
+  organizationContentUpdateHandler,
+  organizationContentUpdateRoute,
+} from "./organization-content-update.route.js";
 export {
   organizationContentVersionSendHandler,
   organizationContentVersionSendRoute,

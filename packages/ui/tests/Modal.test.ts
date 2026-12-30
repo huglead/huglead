@@ -75,6 +75,10 @@ function backdropOf(labelId: string): HTMLElement {
   return backdrop;
 }
 
+function press(element: HTMLElement): void {
+  act(() => element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+}
+
 function click(element: HTMLElement): void {
   act(() => element.click());
 }
@@ -105,6 +109,20 @@ describe("Modal", () => {
     click(byId("elsewhere"));
     expect(onDismiss).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("stays open when a press that began in its panel ends on its backdrop", () => {
+    const onClose = vi.fn<() => void>();
+    const text = createElement("p", { id: "text" }, "Selected with the mouse");
+    render(createElement(Modal, { children: text, labelledBy: "text", onClose }));
+
+    press(byId("text"));
+    click(backdropOf("text"));
+    expect(onClose).not.toHaveBeenCalled();
+
+    press(backdropOf("text"));
+    click(backdropOf("text"));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("closes a nested modal on a click on its backdrop, never on one in its panel, and leaves the outer modal open", () => {

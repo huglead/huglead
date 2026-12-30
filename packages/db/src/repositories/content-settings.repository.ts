@@ -9,6 +9,11 @@ export interface NewsRequest {
   requestedAt: Date;
 }
 
+// An organization without a row has never touched the switch, so it is on.
+export const contentIsOn = {
+  contentSettings: { isNot: { isOn: false } },
+} satisfies Prisma.OrganizationWhereInput;
+
 export interface ContentSettingsDelegate {
   deleteMany(args: { where: Prisma.ContentSettingsWhereInput }): Promise<{ count: number }>;
   findUnique(args: {
@@ -33,6 +38,16 @@ export class ContentSettingsRepository {
     tx: ContentSettingsRepositoryParams = this.prisma,
   ): Promise<ContentSettings | null> {
     return tx.contentSettings.findUnique({ where: { organizationId } });
+  }
+
+  public async setOn(
+    { isOn, organizationId }: Pick<ContentSettings, "isOn" | "organizationId">,
+    tx: ContentSettingsRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "content_settings" ("organizationId", "isOn") VALUES (${organizationId}, ${isOn})
+      ON CONFLICT ("organizationId") DO UPDATE SET "isOn" = excluded."isOn"
+    `);
   }
 
   public async requestNews(

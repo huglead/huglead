@@ -189,6 +189,14 @@ describe("the News page", () => {
     expect(document.querySelector("main a, a")?.getAttribute("href") ?? null).toBe(href);
   });
 
+  it("promises no news while Free content is off", async () => {
+    renderPage(NewsPage, { ...ON, isOn: false }, { status: "ready", stories: [] });
+
+    await pass(time.ONE_SECOND);
+    expect(shown()).toContain("Free content is off. No news comes in, and scheduled posts wait.");
+    expect(shown()).toContain("Turn on Free content, and news about your market shows up here.");
+  });
+
   it("shows what strangers wrote as plain text, and the publisher in place of a missing photo", async () => {
     const markup = '<img src=x onerror="alert(1)"> [link](https://evil.example)';
     const photoUrl = "https://cdn.example/content/a.webp";

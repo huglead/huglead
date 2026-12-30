@@ -6,6 +6,7 @@ import { StoryPhoto } from "./StoryPhoto";
 
 interface StartWithStoryProps {
   isAskedFor: boolean;
+  mayGenerate: boolean;
   onGenerate: (story: NewsStoryDto) => void;
   organizationSlug: string;
   story: NewsStoryDto;
@@ -13,6 +14,7 @@ interface StartWithStoryProps {
 
 export function StartWithStory({
   isAskedFor,
+  mayGenerate,
   onGenerate,
   organizationSlug,
   story,
@@ -32,7 +34,7 @@ export function StartWithStory({
           {story.title}
         </Heading>
         <div className="flex flex-wrap gap-1">
-          <Button onClick={() => onGenerate(story)}>
+          <Button disabled={!mayGenerate} onClick={() => onGenerate(story)}>
             {isAskedFor ? "Generate post" : "Start with this story"}
           </Button>
           {isAskedFor ? null : (

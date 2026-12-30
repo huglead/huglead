@@ -1,13 +1,13 @@
 "use client";
 
 import type { ContentPostDto } from "@huglead/shared/dtos";
-import { useMutation, useMutationState } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import * as z from "zod";
 import { unwrapJson } from "../lib/api-response";
 import { isAlreadyOut, type PostPress, publishProblem } from "../lib/content-sending";
 import { forgetLanding } from "../lib/post-landing";
 import { useApiClient } from "../providers/ApiClientProvider";
+import { postPressOptions } from "./usePostPresses";
 import { useReadPostAgain } from "./useReadPostAgain";
 import { useStorePost } from "./useStorePost";
 
@@ -16,19 +16,13 @@ interface UsePublishPostInput {
   organizationId: string;
 }
 
-const PostPressSchema = z.object({ at: z.iso.datetime(), postId: z.string() });
-
-function publishKey(organizationId: string) {
-  return ["publish-post", organizationId] as const;
-}
-
 export function usePublishPost({ onOpen, organizationId }: UsePublishPostInput) {
   const apiClient = useApiClient();
   const readAgain = useReadPostAgain(organizationId);
   const storePost = useStorePost(organizationId);
 
   return useMutation<ContentPostDto, Error, PostPress>({
-    mutationKey: publishKey(organizationId),
+    ...postPressOptions(organizationId),
     mutationFn: async ({ postId }) => {
       const body = await unwrapJson(
         () =>
@@ -54,12 +48,5 @@ export function usePublishPost({ onOpen, organizationId }: UsePublishPostInput) 
         action: { label: "Open", onClick: () => onOpen(postId) },
       });
     },
-  });
-}
-
-export function usePostPresses(organizationId: string): PostPress[] {
-  return useMutationState({
-    filters: { mutationKey: publishKey(organizationId), status: "pending" },
-    select: ({ state: { variables } }) => PostPressSchema.parse(variables),
   });
 }

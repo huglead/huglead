@@ -44,6 +44,20 @@ describe("ContentSettingsRepository on D1", () => {
     await expect(settings().requestNews(REQUEST, NEVER)).resolves.toBe(false);
   });
 
+  it("switches free content off and on, also before there is a row", async () => {
+    await seedOrganization(d1.client, "t_1");
+
+    await settings().setOn({ isOn: false, organizationId: "t_1" });
+    await expect(settings().findByOrganizationId("t_1")).resolves.toMatchObject({ isOn: false });
+
+    await d1.client.contentSettings.updateMany({ data: { newsFetchedAt: NOW } });
+    await settings().setOn({ isOn: true, organizationId: "t_1" });
+    await expect(settings().findByOrganizationId("t_1")).resolves.toMatchObject({
+      isOn: true,
+      newsFetchedAt: NOW,
+    });
+  });
+
   it("ends only the request it was given, and a success clears an earlier failure", async () => {
     await seedOrganization(d1.client, "t_1");
     await settings().requestNews(REQUEST, NEVER);

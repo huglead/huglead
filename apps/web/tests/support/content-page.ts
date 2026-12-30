@@ -160,11 +160,36 @@ export async function closePost(): Promise<void> {
   await wait(time.ONE_SECOND);
 }
 
-export async function discardPost(): Promise<void> {
+export async function pickOption(name: string): Promise<void> {
   click(buttonNamed("More options"));
   await wait(time.ONE_SECOND);
-  act(() => document.querySelector<HTMLElement>('[role="menuitem"]')?.click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const option = options.find(({ textContent }) => textContent === name);
+
+  if (option === undefined) {
+    throw new Error(`No option "${name}"`);
+  }
+
+  act(() => option.click());
   await wait(time.ONE_SECOND);
+}
+
+export async function discardPost(): Promise<void> {
+  await pickOption("Discard");
+}
+
+export async function pressPost(): Promise<void> {
+  await pickOption("Post now");
+  click(buttonNamed("Post"));
+  await wait(0);
+}
+
+export function tiles(): HTMLAnchorElement[] {
+  return [...document.querySelectorAll<HTMLAnchorElement>('a[href*="?post="][aria-label]')];
+}
+
+export function tileLabels(): (string | null)[] {
+  return tiles().map((tile) => tile.getAttribute("aria-label"));
 }
 
 export function drafts(): (string | null)[] {

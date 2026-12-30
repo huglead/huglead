@@ -19,9 +19,13 @@ import {
   openDialog,
   openNews,
   pickNetwork,
+  pickOption,
   postBox,
   postText,
+  pressPost,
   shownToasts,
+  tileLabels,
+  tiles,
 } from "../support/content-page";
 import { buttonNamed, click, unmountAll, wait } from "../support/dom";
 import { followHistory } from "../support/navigation";
@@ -40,28 +44,12 @@ const LINKEDIN_POST = "Fourteen days is a lot of empty chairs.";
 const X_POST = "Fourteen empty days. Remind them twice.";
 const LIVE_POST = "https://www.linkedin.com/feed/update/1";
 const EARLIER = "2026-12-08T10:00:00.000Z";
-const NEXT_FRAME_MS = 50;
 
 type FakePost = FakeContent["posts"][number];
 
 function written(): [FakeContent, FakePost] {
   const content = new FakeContent();
   return [content, content.add(CLINIC_STORY, { linkedin: LINKEDIN_POST, x: X_POST })];
-}
-
-function tiles(): HTMLAnchorElement[] {
-  return [...document.querySelectorAll<HTMLAnchorElement>('a[href*="?post="][aria-label]')];
-}
-
-function tileLabels(): (string | null)[] {
-  return tiles().map((tile) => tile.getAttribute("aria-label"));
-}
-
-async function pressPost(): Promise<void> {
-  click(buttonNamed("Post now"));
-  await wait(time.ONE_SECOND);
-  click(buttonNamed("Post"));
-  await wait(0);
 }
 
 function sent(content: FakeContent): (string | null)[] {
@@ -108,10 +96,10 @@ describe("posting now", () => {
     });
     await wait(time.ONE_SECOND);
 
-    click(buttonNamed("Post now"));
-    click(buttonNamed("Post"));
-    await wait(time.ONE_SECOND);
+    await pickOption("Post now");
     expect(dialogText()).toContain("Goes out right away");
+    expect(document.activeElement).toBe(buttonNamed("Post"));
+    expect(openDialog()).not.toBeNull();
     expect(changes(api)).toEqual([]);
 
     click(buttonNamed("Post"));
@@ -140,8 +128,7 @@ describe("posting now", () => {
     const api = await openContent(content, "?post=post-1");
     click(buttonNamed("Remove the story link"));
     edit("Last words.");
-    click(buttonNamed("Post now"));
-    await wait(time.ONE_SECOND);
+    await pickOption("Post now");
 
     const post = buttonNamed("Post");
     click(post);
@@ -227,20 +214,21 @@ describe("posting now", () => {
     prepare(content);
     await openContent(content, "?post=post-1");
 
-    expect(buttonNamed("Post now").disabled).toBe(true);
-    expect(buttonNamed("More options").disabled).toBe(false);
+    expect(buttonNamed("Schedule").disabled).toBe(true);
+    await expect(pickOption("Post now")).resolves.toBeUndefined();
+    expect(dialogText()).not.toContain("Goes out right away");
   });
 
   it("starts over with every post that is opened", async () => {
     const [content] = written();
     content.add(DESK_STORY, { x: X_POST });
     await openContent(content, "?post=post-1");
-    click(buttonNamed("Post now"));
-    expect(document.activeElement).toBe(buttonNamed("Post"));
+    await pickOption("Post now");
+    expect(buttonNamed("Post")).toBeDefined();
 
     click(buttonNamed("Previous post"));
     await wait(0);
-    expect(buttonNamed("Post now")).toBeDefined();
+    expect(buttonNamed("Schedule")).toBeDefined();
   });
 
   it("flies to its day, unless less motion is asked for", async () => {
@@ -250,7 +238,6 @@ describe("posting now", () => {
     await openContent(content, "?post=post-1");
 
     await pressPost();
-    await wait(NEXT_FRAME_MS);
     const flyers = () => document.querySelectorAll('body > [aria-hidden="true"][inert] > a');
     expect(flyers()[0]?.textContent).toBe(tiles()[0]?.textContent);
     animate.mock.results.forEach(({ value }) => value.finish());
@@ -258,16 +245,32 @@ describe("posting now", () => {
     expect(flyers()).toHaveLength(0);
   });
 
-  it("shows its day after the browser went back, which restores the old scroll position", async () => {
+  it("shows its day, and the browser doesn't scroll back when it leaves the post", async () => {
     const [content] = written();
-    await openContent(content, "?post=post-1");
+    await openContent(content);
+    click(document.querySelector<HTMLElement>("section > ul a") ?? document.body);
+    await wait(time.ONE_SECOND);
     const comeIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
 
     await pressPost();
     expect(window.location.search).toBe("");
-    expect(comeIntoView).not.toHaveBeenCalled();
-    await wait(NEXT_FRAME_MS);
     expect(comeIntoView.mock.contexts).toEqual(tiles());
+    expect(window.history.scrollRestoration).toBe("manual");
+    await wait(time.ONE_SECOND);
+    expect(window.history.scrollRestoration).toBe("auto");
+  });
+
+  it("leaves the scrolling to the browser again when the page is left right after a post", async () => {
+    const [content] = written();
+    await openContent(content);
+    click(document.querySelector<HTMLElement>("section > ul a") ?? document.body);
+    await wait(time.ONE_SECOND);
+
+    click(buttonNamed("Close"));
+    await wait(200);
+    expect(window.history.scrollRestoration).toBe("manual");
+    unmountAll();
+    expect(window.history.scrollRestoration).toBe("auto");
   });
 
   it("goes from News to its day on the calendar", async () => {
@@ -301,7 +304,7 @@ describe("a refused press", () => {
     click(buttonNamed("Open"));
     await wait(0);
     expect(postText()).toBe(LINKEDIN_POST);
-    expect(buttonNamed("Post now")).toBeDefined();
+    expect(buttonNamed("Schedule")).toBeDefined();
   });
 
   it("names the version somebody changed meanwhile", async () => {
@@ -554,9 +557,7 @@ describe("a post that is out", () => {
     content.refusals.push(refusal(errors.CONTENT_ALREADY_OUT, httpStatus.CONFLICT));
 
     if (name === "Discard") {
-      click(buttonNamed("More options"));
-      await wait(time.ONE_SECOND);
-      document.querySelector<HTMLElement>('[role="menuitem"]')?.click();
+      await pickOption(name);
     } else {
       click(buttonNamed(name));
     }

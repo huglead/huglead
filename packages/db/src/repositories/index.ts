@@ -114,6 +114,7 @@ export {
   type ContentPostOutline,
   type ContentPostPlace,
   type ContentPostWithStory,
+  type DueContentPost,
 } from "./content-post.repository.js";
 export {
   ContentSettingsRepository,

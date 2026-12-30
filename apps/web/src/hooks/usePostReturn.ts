@@ -96,13 +96,10 @@ export function usePostReturn({ landing, openedId, region }: UsePostReturnInput)
       forgetLanding();
     }
 
-    // Leaving the post goes back in the history, and the browser then restores the old scroll position.
-    requestAnimationFrame(() => {
-      bringIntoView(post);
+    bringIntoView(post);
 
-      if (from !== null && !prefersReducedMotion()) {
-        flyTo(post, from);
-      }
-    });
+    if (from !== null && !prefersReducedMotion()) {
+      flyTo(post, from);
+    }
   }, [landing, openedId, region]);
 }

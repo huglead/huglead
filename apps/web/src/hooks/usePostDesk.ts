@@ -10,7 +10,6 @@ import { isMissing } from "../lib/api-response";
 import type { ActiveContent } from "../lib/content-accounts";
 import {
   needsContentAccount,
-  nextFreeTime,
   type PostNeighbours,
   postNeighbours,
   storyProgress,
@@ -20,6 +19,7 @@ import {
 import { withPress, withPresses } from "../lib/content-sending";
 import { postHref } from "../lib/post-address";
 import { landPost } from "../lib/post-landing";
+import { nextFreeTime, timeOfPost } from "../lib/post-times";
 import { leaveFreely, leaveOnceSure } from "../lib/unsaved-changes";
 import { useActiveOrganization } from "../providers/ActiveOrganizationProvider";
 import { useContentPost } from "./useContentPost";
@@ -27,8 +27,11 @@ import { useContentPosts } from "./useContentPosts";
 import { useCreatePost } from "./useCreatePost";
 import { useDiscardPost } from "./useDiscardPost";
 import { usePostAddress } from "./usePostAddress";
-import { usePostPresses, usePublishPost } from "./usePublishPost";
+import { usePostPresses } from "./usePostPresses";
+import { usePublishPost } from "./usePublishPost";
+import { useSchedulePost } from "./useSchedulePost";
 import { useSentPosts } from "./useSentPosts";
+import { useUnschedulePost } from "./useUnschedulePost";
 import { useWrittenPosts } from "./useWrittenPosts";
 
 interface Asking {
@@ -49,7 +52,10 @@ export interface OpenedPost {
   story: NewsStoryDto | null;
 }
 
+type ShownPost = Pick<ContentPostSummaryDto, "id" | "scheduledAt" | "status">;
+
 export interface PostDesk {
+  changeTime: (post: ShownPost, at: Date, onSettled?: () => void) => void;
   close: () => void;
   discard: (postId: string) => void;
   generate: (story: NewsStoryDto) => void;
@@ -60,7 +66,10 @@ export interface PostDesk {
   publish: (postId: string, from: DOMRect | null) => void;
   progressOf: (storyId: string) => StoryProgress;
   reloadPosts: (() => void) | null;
+  schedule: (post: ShownPost, from: DOMRect | null) => void;
   stopWaiting: () => void;
+  timeOf: (post: ShownPost, now: Date) => Date;
+  unschedule: (post: ShownPost) => void;
   waitingStory: NewsStoryDto | null;
 }
 
@@ -71,6 +80,7 @@ export function usePostDesk(content: ActiveContent, page: "freeContent" | "news"
   const address = usePostAddress();
   const [asked, setAsked] = useState<AskedPost | null>(null);
   const [waitingStory, setWaitingStory] = useState<NewsStoryDto | null>(null);
+  const [pickedTimes, setPickedTimes] = useState<ReadonlyMap<string, Date>>(new Map());
   const asking = useRef<Asking | null>(null);
   const postsQuery = useContentPosts(organizationId);
   const presses = usePostPresses(organizationId);
@@ -126,8 +136,16 @@ export function usePostDesk(content: ActiveContent, page: "freeContent" | "news"
     posts,
   });
 
+  const readContentAgain = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.organizationContent(organizationId) });
+
   useSentPosts(postsQuery.data, (sentId, { line, tone }) => {
     toast[tone](line, tone === "success" ? undefined : { action: openLink(sentId) });
+
+    // An account may have signed out since the page was opened.
+    if (tone !== "success") {
+      void readContentAgain();
+    }
   });
 
   const stopAsking = () => {
@@ -160,19 +178,53 @@ export function usePostDesk(content: ActiveContent, page: "freeContent" | "news"
         toast.error(writingProblem(err));
       }
 
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.organizationContent(organizationId),
-      });
+      void readContentAgain();
     },
     organizationId,
   });
   const { mutate: discard } = useDiscardPost(organizationId);
-  const { mutate: publish } = usePublishPost({
-    onOpen: (refusedId) => showOn(freeContentHref, refusedId),
-    organizationId,
-  });
+  const onOpen = (refusedId: string) => showOn(freeContentHref, refusedId);
+  const { mutate: publish } = usePublishPost({ onOpen, organizationId });
+  const { mutate: takeBack } = useUnschedulePost(organizationId);
+
+  const pickTime = (pickedId: string, at: Date) => {
+    setPickedTimes((times) => new Map(times).set(pickedId, at));
+  };
+
+  const unschedule = ({ id, scheduledAt }: ShownPost) => {
+    pickTime(id, new Date(scheduledAt));
+    takeBack({ at: scheduledAt, postId: id, status: "draft" });
+  };
+
+  const { mutate: schedule } = useSchedulePost({ onOpen, onUndo: unschedule, organizationId });
+
+  const timeOf = (one: ShownPost, now: Date) =>
+    timeOfPost(one, { now, picked: pickedTimes.get(one.id), posts });
+
+  const showOnCalendar = (sentId: string, from: DOMRect | null) => {
+    leaveFreely();
+    forget(sentId);
+    landPost({ from, postId: sentId });
+
+    if (page === "news") {
+      router.replace(freeContentHref);
+    } else {
+      stopAsking();
+      address.leave();
+    }
+  };
 
   return {
+    changeTime: ({ id, status }, at, onSettled) => {
+      if (status === "draft") {
+        pickTime(id, at);
+      } else {
+        schedule(
+          { at: at.toISOString(), isMove: true, postId: id, status: "scheduled" },
+          { onSettled },
+        );
+      }
+    },
     close: () => {
       leaveOnceSure(() => {
         stopAsking();
@@ -217,20 +269,18 @@ export function usePostDesk(content: ActiveContent, page: "freeContent" | "news"
     posts,
     progressOf: (storyId) => (isCreatingFrom(storyId) ? "writing" : storyProgress(storyId, posts)),
     publish: (sentId, from) => {
-      leaveFreely();
-      forget(sentId);
-      landPost({ from, postId: sentId });
-      publish({ at: new Date().toISOString(), postId: sentId });
-
-      if (page === "news") {
-        router.replace(freeContentHref);
-      } else {
-        stopAsking();
-        address.leave();
-      }
+      showOnCalendar(sentId, from);
+      publish({ at: new Date().toISOString(), postId: sentId, status: "out" });
     },
     reloadPosts: postsQuery.isError ? () => void postsQuery.refetch() : null,
+    schedule: (one, from) => {
+      const at = timeOf(one, new Date());
+      showOnCalendar(one.id, from);
+      schedule({ at: at.toISOString(), isMove: false, postId: one.id, status: "scheduled" });
+    },
     stopWaiting: () => setWaitingStory(null),
+    timeOf,
+    unschedule,
     waitingStory,
   };
 }

@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import { useSwap } from "../hooks/useSwap.js";
-import { assignRef } from "../ref.js";
+import { attachRef } from "../ref.js";
 import { cn } from "../utils.js";
 import { trimToCap } from "./cap-trim.js";
 
@@ -127,9 +127,14 @@ export function AsyncButton(props: Readonly<AsyncButtonProps>) {
   }, [face, holdDone]);
 
   const setRef = useCallback(
-    (node: HTMLButtonElement | null) => {
+    (node: HTMLButtonElement) => {
+      const detach = attachRef(buttonRef, node);
       nodeRef.current = node;
-      assignRef(buttonRef, node);
+
+      return () => {
+        nodeRef.current = null;
+        detach();
+      };
     },
     [buttonRef],
   );

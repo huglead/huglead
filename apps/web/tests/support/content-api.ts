@@ -9,8 +9,11 @@ import type {
   ContentVersionState,
   NewsStoryDto,
 } from "@huglead/shared/dtos";
+import { canPostAt } from "@huglead/shared/utils";
 import {
   CreateContentPostBodySchema,
+  ScheduleContentPostBodySchema,
+  UpdateContentBodySchema,
   UpdateContentPostBodySchema,
   UpdateContentVersionBodySchema,
 } from "@huglead/shared/validators";
@@ -21,6 +24,8 @@ type StoredVersion = Omit<ContentVersionDto, "network">;
 
 interface FakePost extends Pick<ContentPostDto, "hasStoryLink" | "id" | "scheduledAt" | "status"> {
   isDiscarded: boolean;
+  isMissed: boolean;
+  networks: readonly ContentNetwork[];
   storyId: string;
   versions: Map<ContentNetwork, StoredVersion>;
 }
@@ -79,6 +84,11 @@ export class FakeContent {
       "GET content": async () => this.content,
       "GET news": async () => ({ status: "ready", stories: this.stories }),
       "GET posts": async () => this.list(),
+      "PATCH content": async (body) => {
+        const refused = this.refusals.shift();
+        this.isOn = refused === undefined ? UpdateContentBodySchema.parse(body).isOn : this.isOn;
+        return refused ?? this.content;
+      },
       "PATCH linkedin": async (body, _search, _stored, path) => this.saveText(path, body),
       "PATCH x": async (body, _search, _stored, path) => this.saveText(path, body),
       "POST accounts": async () => ({ link: "https://login.test/start" }),
@@ -93,6 +103,15 @@ export class FakeContent {
         post.isDiscarded = refused !== undefined;
         return refused ?? {};
       },
+      "POST schedule": async (body, _search, _stored, path) => {
+        const post = this.postAt(path);
+        const { scheduledAt } = ScheduleContentPostBodySchema.parse(body);
+        const isPassed = !canPostAt(new Date(scheduledAt), new Date());
+        const refused = isPassed
+          ? refusal(errors.INVALID_DATA, httpStatus.BAD_REQUEST)
+          : this.refusals.shift();
+        return refused ?? this.schedule(post, scheduledAt);
+      },
       "POST send": async (_body, _search, _stored, path) => {
         const post = this.postAt(path);
         const refused = this.refusals.shift();
@@ -101,6 +120,12 @@ export class FakeContent {
           this.settle(this.networkAt(path), { failure: null, state: "sending" }, post);
         }
 
+        return refused ?? this.read(post);
+      },
+      "POST unschedule": async (_body, _search, _stored, path) => {
+        const post = this.postAt(path);
+        const refused = this.refusals.shift();
+        post.status = refused === undefined ? "draft" : post.status;
         return refused ?? this.read(post);
       },
       "POST write": async (_body, _search, _stored, path) => {
@@ -121,6 +146,8 @@ export class FakeContent {
       hasStoryLink: true,
       id: POST_IDS[this.posts.length] ?? "",
       isDiscarded: false,
+      isMissed: false,
+      networks: [],
       scheduledAt: "2026-12-31T09:00:00.000Z",
       status: "draft",
       storyId,
@@ -180,6 +207,16 @@ export class FakeContent {
     return this.read(post);
   }
 
+  public schedule(post: FakePost, scheduledAt: string): ContentPostDto {
+    post.networks =
+      post.status === "draft" ? this.accounts.map(({ network }) => network) : post.networks;
+    post.isMissed = false;
+    post.scheduledAt = scheduledAt;
+    post.status = "scheduled";
+
+    return this.read(post);
+  }
+
   private get content(): ContentDto {
     return {
       status: "on",
@@ -220,27 +257,30 @@ export class FakeContent {
     return this.stories.find(({ id }) => id === storyId) ?? CLINIC_STORY;
   }
 
-  private versionsOf({ status, versions }: FakePost): ContentVersionDto[] {
-    const networks = contentNetworks.filter((network) =>
-      status === "out" || this.accounts.length === 0
-        ? versions.has(network)
-        : this.accounts.some((account) => account.network === network),
+  private versionsOf({ networks, status, versions }: FakePost): ContentVersionDto[] {
+    const written = contentNetworks.filter((network) => versions.has(network));
+    const connected = contentNetworks.filter((network) =>
+      this.accounts.some((account) => account.network === network),
     );
+    const meantFor =
+      status === "scheduled" ? written.filter((network) => networks.includes(network)) : written;
+    const left = status === "draft" ? connected : meantFor.filter((one) => connected.includes(one));
 
-    return networks.map((network) => ({
+    return (status === "out" || left.length === 0 ? meantFor : left).map((network) => ({
       network,
       ...(versions.get(network) ?? versionOf("missing")),
     }));
   }
 
   private summary(post: FakePost): ContentPostSummaryDto {
-    const { hasStoryLink, id, scheduledAt, status } = post;
+    const { hasStoryLink, id, isMissed, scheduledAt, status } = post;
     const { id: storyId, photoUrl, publisher, title } = this.storyOf(post);
     const versions = this.versionsOf(post);
 
     return {
       id,
       hasStoryLink,
+      isMissed,
       scheduledAt,
       status,
       story: { id: storyId, photoUrl, publisher, title },

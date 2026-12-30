@@ -6,6 +6,7 @@ interface UnwrittenVersionProps {
   goesOutWithout: boolean;
   hasFailed: boolean;
   isStarting: boolean;
+  mayWrite: boolean;
   network: ContentNetwork;
   onWrite: () => void;
 }
@@ -14,6 +15,7 @@ export function UnwrittenVersion({
   goesOutWithout,
   hasFailed,
   isStarting,
+  mayWrite,
   network,
   onWrite,
 }: Readonly<UnwrittenVersionProps>) {
@@ -33,6 +35,7 @@ export function UnwrittenVersion({
       </Text>
       <Button
         color="neutral"
+        disabled={!mayWrite}
         onClick={onWrite}
         status={isStarting ? "pending" : "idle"}
         variant="outline"

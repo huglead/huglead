@@ -94,8 +94,14 @@ import {
   organizationContentPostPublishRoute,
   organizationContentPostRestoreHandler,
   organizationContentPostRestoreRoute,
+  organizationContentPostScheduleHandler,
+  organizationContentPostScheduleRoute,
+  organizationContentPostUnscheduleHandler,
+  organizationContentPostUnscheduleRoute,
   organizationContentPostUpdateHandler,
   organizationContentPostUpdateRoute,
+  organizationContentUpdateHandler,
+  organizationContentUpdateRoute,
   organizationContentVersionSendHandler,
   organizationContentVersionSendRoute,
   organizationContentVersionUpdateHandler,
@@ -240,6 +246,7 @@ import {
 } from "./routes/index.js";
 import { registerInviteTokenE2eRoute } from "./routes/invite-token-e2e.route.js";
 import { registerOrganizationAccessE2eRoute } from "./routes/organization-access-e2e.route.js";
+import { registerOrganizationContentE2eRoute } from "./routes/organization-content-e2e.route.js";
 import { registerOrganizationLeadsE2eRoute } from "./routes/organization-leads-e2e.route.js";
 import { registerOrganizationProductE2eRoute } from "./routes/organization-product-e2e.route.js";
 import { registerAdaptlyPostWebhookRoute } from "./routes/webhooks-adaptlypost.route.js";
@@ -349,6 +356,7 @@ registerInviteTokenE2eRoute(baseApp);
 registerEmailE2eRoutes(baseApp);
 registerAccountE2eRoutes(baseApp);
 registerOrganizationAccessE2eRoute(baseApp);
+registerOrganizationContentE2eRoute(baseApp);
 registerOrganizationLeadsE2eRoute(baseApp);
 registerOrganizationProductE2eRoute(baseApp);
 
@@ -449,6 +457,7 @@ export const app = baseApp
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
   .openapi(organizationContentGetRoute, organizationContentGetHandler)
+  .openapi(organizationContentUpdateRoute, organizationContentUpdateHandler)
   .openapi(organizationContentNewsRoute, organizationContentNewsHandler)
   .openapi(organizationContentPostListRoute, organizationContentPostListHandler)
   .openapi(organizationContentPostCreateRoute, organizationContentPostCreateHandler)
@@ -457,6 +466,8 @@ export const app = baseApp
   .openapi(organizationContentPostDiscardRoute, organizationContentPostDiscardHandler)
   .openapi(organizationContentPostRestoreRoute, organizationContentPostRestoreHandler)
   .openapi(organizationContentPostPublishRoute, organizationContentPostPublishHandler)
+  .openapi(organizationContentPostScheduleRoute, organizationContentPostScheduleHandler)
+  .openapi(organizationContentPostUnscheduleRoute, organizationContentPostUnscheduleHandler)
   .openapi(organizationContentVersionUpdateRoute, organizationContentVersionUpdateHandler)
   .openapi(organizationContentVersionWriteRoute, organizationContentVersionWriteHandler)
   .openapi(organizationContentVersionSendRoute, organizationContentVersionSendHandler)

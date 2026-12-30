@@ -24,14 +24,18 @@ export type { UpdateBillingAddressBody } from "./billing.validator.js";
 export {
   ConfirmContentAccountBodySchema,
   CreateContentPostBodySchema,
+  ScheduleContentPostBodySchema,
   StartContentAccountBodySchema,
+  UpdateContentBodySchema,
   UpdateContentPostBodySchema,
   UpdateContentVersionBodySchema,
 } from "./content.validator.js";
 export type {
   ConfirmContentAccountBody,
   CreateContentPostBody,
+  ScheduleContentPostBody,
   StartContentAccountBody,
+  UpdateContentBody,
   UpdateContentPostBody,
   UpdateContentVersionBody,
 } from "./content.validator.js";

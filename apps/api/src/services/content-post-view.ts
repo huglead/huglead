@@ -13,10 +13,11 @@ import type {
 } from "@huglead/shared/dtos";
 import { stalledBefore } from "../engine/content/writing-request.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
+import { networksLeft } from "./content-networks.js";
 
 type VersionFacts = Pick<
   ContentVersion,
-  "network" | "postedAt" | "state" | "text" | "writing" | "writingStartedAt"
+  "isIncluded" | "network" | "postedAt" | "state" | "text" | "writing" | "writingStartedAt"
 > &
   Partial<Pick<ContentVersion, "failure" | "failureDetail" | "postUrl">>;
 
@@ -55,20 +56,31 @@ function listedVersion(
   };
 }
 
+function isMeantFor(
+  { status }: PostFacts,
+  { isIncluded, state }: Pick<VersionFacts, "isIncluded" | "state">,
+): boolean {
+  switch (status) {
+    case "draft":
+      return true;
+    case "scheduled":
+      return isIncluded;
+    case "out":
+      return state !== "idle";
+  }
+}
+
 function shownNetworks(
-  { status, versions }: PostFacts,
+  post: PostFacts,
   connected: readonly ContentNetwork[],
 ): readonly ContentNetwork[] {
-  if (status !== "out" && connected.length > 0) {
-    return connected;
-  }
+  const left = post.status === "out" ? [] : networksLeft(post, connected);
 
-  return contentNetworks.filter((network) =>
-    versions.some((version) => {
-      const wasSent = status !== "out" || version.state !== "idle";
-      return version.network === network && wasSent;
-    }),
-  );
+  return left.length > 0
+    ? left
+    : contentNetworks.filter((network) =>
+        post.versions.some((version) => version.network === network && isMeantFor(post, version)),
+      );
 }
 
 export function shownVersions(
@@ -95,13 +107,14 @@ export function toSummaryDto(
   outline: ContentPostOutline,
   connected: readonly ContentNetwork[],
 ): ContentPostSummaryDto {
-  const { hasStoryLink, id, photoKey, publisher, status, storyId, title } = outline;
+  const { hasStoryLink, id, missedAt, photoKey, publisher, status, storyId, title } = outline;
   const shown = shownVersions(outline, connected);
   const words = shown.map(({ text }) => text.replace(/\s+/g, " ").trim()).find(Boolean) ?? null;
 
   return {
     id,
     hasStoryLink,
+    isMissed: status === "draft" && missedAt !== null,
     scheduledAt: whenItLeft(outline).toISOString(),
     status,
     story: {

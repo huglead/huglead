@@ -132,9 +132,11 @@ export class ContentAccountService {
     }
   }
 
-  public async disconnect(account: ContentAccountOfOrganization): Promise<void> {
-    await this.findOnceConnected(account);
+  public async disconnect(account: ContentAccountOfOrganization): Promise<number> {
+    const { network } = await this.findOnceConnected(account);
     await repositories.contentAccount.disconnect(account, new Date());
+
+    return repositories.contentPost.countScheduledFor(network, account.organizationId);
   }
 
   public async restore(account: ContentAccountOfOrganization): Promise<void> {

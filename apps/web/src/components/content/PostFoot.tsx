@@ -5,21 +5,26 @@ import {
   CheckCircleIcon,
   ChevronDownIcon,
   ClockIcon,
-  PaperAirplaneIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import type { ContentVersionDto } from "@huglead/shared/dtos";
-import { Button, Chip, cn, OptionsMenu, Text } from "@huglead/ui";
-import { type ReactNode, type Ref, useState } from "react";
-import { useKeepElementFocus } from "../../hooks/useKeepElementFocus";
-import { useMisclickGuard } from "../../hooks/useMisclickGuard";
+import {
+  Button,
+  Chip,
+  cn,
+  type MenuOption,
+  OptionsMenu,
+  type OptionsMenuProps,
+  Text,
+} from "@huglead/ui";
+import type { ReactNode } from "react";
 import { useFormatNow } from "../../hooks/useNowTick";
 import { CONTENT_NETWORK_NAMES } from "../../lib/content-accounts";
 import { dayAndTimeWithin } from "../../lib/content-calendar";
 import type { PostOutcome } from "../../lib/content-sending";
 import { LoadingRing } from "../LoadingRing";
 import { POST_OUTCOME_LABELS } from "./post-labels.constant";
-import { POST_FOOT_CLASS } from "./post-layout.constant";
+import { FOOT_BUTTONS_CLASS, FOOT_MAIN_CLASS, POST_FOOT_CLASS } from "./post-layout.constant";
 
 interface OutcomeChipProps {
   className: string;
@@ -29,25 +34,15 @@ interface OutcomeChipProps {
 interface FootProps {
   children?: ReactNode;
   outcome: PostOutcome;
-  status?: ReactNode;
+  status: ReactNode;
+  time?: ReactNode;
 }
 
-interface DraftFootProps {
-  isSaving: boolean;
-  mayPost: boolean;
-  onDiscard: () => void;
-  onPost: () => void;
-  outcome: PostOutcome;
-}
-
-interface PostButtonProps {
-  isSaving: boolean;
-  onPost: () => void;
-  ref: Ref<HTMLButtonElement>;
-}
-
-interface DiscardMenuProps {
-  onDiscard: () => void;
+interface MoreOptionsProps extends Pick<
+  OptionsMenuProps,
+  "focusAfterPick" | "onOpenChange" | "options"
+> {
+  isMainQuiet?: boolean;
 }
 
 interface SentFootProps {
@@ -60,9 +55,6 @@ interface SentFootProps {
   version: ContentVersionDto | undefined;
 }
 
-const BUTTONS_CLASS = cn("inline-flex shrink-0 max-sm:basis-full");
-const MAIN_CLASS = cn("max-sm:h-11 max-sm:flex-1");
-
 export function OutcomeChip({ className, outcome }: Readonly<OutcomeChipProps>) {
   const { color, label } = POST_OUTCOME_LABELS[outcome];
 
@@ -73,47 +65,42 @@ export function OutcomeChip({ className, outcome }: Readonly<OutcomeChipProps>) 
   );
 }
 
-function Foot({ children, outcome, status }: Readonly<FootProps>) {
+export function Foot({ children, outcome, status, time }: Readonly<FootProps>) {
   return (
     <footer className={cn(POST_FOOT_CLASS, "flex-wrap gap-y-2.5")}>
-      <Text
-        className="mr-auto inline-flex min-h-9 items-center gap-1.75 text-fg-muted"
-        role="status"
-      >
-        {status}
-      </Text>
+      <div className="mr-auto flex min-h-9 items-center">
+        <Text className="inline-flex items-center gap-1.75 text-fg-muted" role="status">
+          {status}
+        </Text>
+        {time}
+      </div>
       <OutcomeChip className="lg:hidden" outcome={outcome} />
       {children}
     </footer>
   );
 }
 
-function PostButton({ isSaving, onPost, ref }: Readonly<PostButtonProps>) {
-  const isGuarding = useMisclickGuard();
-
-  return (
-    <Button
-      className={cn(MAIN_CLASS, "rounded-r-none")}
-      onClick={() => {
-        if (!isGuarding) {
-          onPost();
-        }
-      }}
-      ref={ref}
-      status={isSaving ? "pending" : "idle"}
-    >
-      Post
-    </Button>
-  );
-}
-
-function DiscardMenu({ onDiscard }: Readonly<DiscardMenuProps>) {
+export function MoreOptions({
+  focusAfterPick,
+  isMainQuiet = false,
+  onOpenChange,
+  options,
+}: Readonly<MoreOptionsProps>) {
   return (
     <OptionsMenu
       aria-label="More options"
-      options={[{ icon: <TrashIcon />, isDanger: true, label: "Discard", onPick: onDiscard }]}
+      focusAfterPick={focusAfterPick}
+      onOpenChange={onOpenChange}
+      options={options}
       trigger={
-        <Button className="ml-px w-9 rounded-l-none px-0 max-sm:h-11 max-sm:w-12">
+        <Button
+          className={cn(
+            "w-9 rounded-l-none px-0 max-sm:h-11 max-sm:w-12",
+            isMainQuiet ? "" : "ml-px",
+          )}
+          color={isMainQuiet ? "neutral" : "primary"}
+          variant={isMainQuiet ? "outline" : "solid"}
+        >
           <ChevronDownIcon />
         </Button>
       }
@@ -121,46 +108,8 @@ function DiscardMenu({ onDiscard }: Readonly<DiscardMenuProps>) {
   );
 }
 
-export function DraftFoot({
-  isSaving,
-  mayPost,
-  onDiscard,
-  onPost,
-  outcome,
-}: Readonly<DraftFootProps>) {
-  const mainRef = useKeepElementFocus<HTMLButtonElement>();
-  const [isPostNow, setIsPostNow] = useState(false);
-  const isReady = isPostNow && mayPost;
-
-  return (
-    <Foot
-      outcome={outcome}
-      status={
-        isReady ? (
-          <>
-            <PaperAirplaneIcon aria-hidden="true" className="size-4.5" />
-            Goes out right away
-          </>
-        ) : null
-      }
-    >
-      <div className={BUTTONS_CLASS}>
-        {isReady ? (
-          <PostButton isSaving={isSaving} onPost={onPost} ref={mainRef} />
-        ) : (
-          <Button
-            className={cn(MAIN_CLASS, "rounded-r-none")}
-            disabled={!mayPost}
-            onClick={() => setIsPostNow(true)}
-            ref={mainRef}
-          >
-            Post now
-          </Button>
-        )}
-        <DiscardMenu onDiscard={onDiscard} />
-      </div>
-    </Foot>
-  );
+export function discardOption(onDiscard: () => void): MenuOption {
+  return { icon: <TrashIcon />, isDanger: true, label: "Discard", onPick: onDiscard };
 }
 
 function SentStatus({ postedAt, version }: Readonly<Pick<SentFootProps, "postedAt" | "version">>) {
@@ -221,16 +170,16 @@ export function SentFoot({
         </Button>
       ) : null}
       {version?.state === "not_sent" ? (
-        <div className={BUTTONS_CLASS}>
+        <div className={FOOT_BUTTONS_CLASS}>
           <Button
-            className={cn(MAIN_CLASS, onDiscard === null ? "" : "rounded-r-none")}
+            className={cn(FOOT_MAIN_CLASS, onDiscard === null ? "rounded-control" : "")}
             disabled={!mayTryAgain}
             onClick={onTryAgain}
             status={isStarting ? "pending" : "idle"}
           >
             Try again
           </Button>
-          {onDiscard === null ? null : <DiscardMenu onDiscard={onDiscard} />}
+          {onDiscard === null ? null : <MoreOptions options={[discardOption(onDiscard)]} />}
         </div>
       ) : null}
     </Foot>

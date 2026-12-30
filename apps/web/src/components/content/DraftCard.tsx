@@ -15,7 +15,7 @@ interface DraftCardProps {
 }
 
 function DraftFoot({ post }: Readonly<Pick<DraftCardProps, "post">>) {
-  const { story, versions, words } = post;
+  const { isMissed, story, versions, words } = post;
 
   if (words === null) {
     return isBeingWritten(post) ? (
@@ -40,7 +40,11 @@ function DraftFoot({ post }: Readonly<Pick<DraftCardProps, "post">>) {
             </span>
           ))}
       </span>
-      <span className="truncate">{story.publisher}</span>
+      {isMissed ? (
+        <span className="text-warning-ink">Missed its time</span>
+      ) : (
+        <span className="truncate">{story.publisher}</span>
+      )}
     </>
   );
 }

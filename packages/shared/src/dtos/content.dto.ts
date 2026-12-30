@@ -47,6 +47,20 @@ export const ContentLinkResponseSchema = z.object({
 
 export type ContentLinkResponse = z.infer<typeof ContentLinkResponseSchema>;
 
+export const ContentAccountDisconnectedResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    scheduledPosts: z
+      .int()
+      .nonnegative()
+      .describe("How many scheduled posts were meant for the account and won't go there"),
+  }),
+});
+
+export type ContentAccountDisconnectedResponse = z.infer<
+  typeof ContentAccountDisconnectedResponseSchema
+>;
+
 const NewsStorySchema = z.object({
   id: z.uuid(),
   title: z.string().describe("Written by strangers: plain text only"),
@@ -111,6 +125,9 @@ const ContentPostFieldsSchema = z.object({
 });
 
 const ContentPostSummarySchema = ContentPostFieldsSchema.extend({
+  isMissed: z
+    .boolean()
+    .describe("Whether it is back in the drafts because it couldn't go out at its time"),
   words: z.string().nullable().describe("How the post starts, null while nothing is written"),
   versions: z.array(ContentVersionSchema.pick({ network: true, state: true })),
   story: NewsStorySchema.pick({ id: true, photoUrl: true, publisher: true, title: true }),
@@ -122,8 +139,8 @@ const ContentPostSchema = ContentPostFieldsSchema.extend({
   versions: z
     .array(ContentVersionSchema)
     .describe(
-      "For a draft, one for each connected network, and for a post that is `out`, one for each " +
-        "network it was sent to",
+      "For a draft, one for each connected network, for a scheduled post, one for each network it " +
+        "goes to, and for a post that is `out`, one for each network it was sent to",
     ),
   story: NewsStorySchema.extend({
     url: z.url({ protocol: /^https?$/ }).describe("Where the publisher tells the story"),

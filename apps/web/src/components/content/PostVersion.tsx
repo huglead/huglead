@@ -84,6 +84,7 @@ export function PostVersion({
           goesOutWithout={goesOutWithout}
           hasFailed={state === "failed"}
           isStarting={isPending}
+          mayWrite={content.isOn}
           network={network}
           onWrite={() => write({ network, postId })}
         />

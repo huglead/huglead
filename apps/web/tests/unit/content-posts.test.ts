@@ -4,15 +4,13 @@ import type {
   ContentPostSummaryDto,
   ContentVersionState,
 } from "@huglead/shared/dtos";
-import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
   draftsOf,
   firstToShow,
   hasWebAddress,
   needsContentAccount,
-  nextFreeTime,
   postNeighbours,
   postProgress,
   postsPollMs,
@@ -57,6 +55,22 @@ describe("the progress of a post", () => {
     ["failed", []],
   ])("is %s with the versions %j", (progress, states) => {
     expect(postProgress(post("a", states))).toBe(progress);
+  });
+
+  it("is asked for when a scheduled post leaves, and again until it has left", () => {
+    vi.setSystemTime(NOON);
+    const at = (ms: number) =>
+      post("a", ["ready"], {
+        scheduledAt: new Date(NOON.getTime() + ms).toISOString(),
+        status: "scheduled",
+      });
+
+    expect(postsPollMs([at(time.ONE_DAY), at(5 * time.ONE_MINUTE)])).toBe(5 * time.ONE_MINUTE);
+    expect(postsPollMs([at(time.ONE_DAY)])).toBe(time.ONE_HOUR);
+    expect(postsPollMs([at(0)])).toBe(time.THIRTY_SECONDS);
+    expect(postsPollMs([at(-time.ONE_MINUTE)])).toBe(time.THIRTY_SECONDS);
+    expect(postsPollMs([at(-time.ONE_MINUTE), post("b", ["writing"])])).toBe(2 * time.ONE_SECOND);
+    vi.useRealTimers();
   });
 
   it("is asked for every two seconds, only while something is being written or sent", () => {
@@ -158,32 +172,6 @@ describe("postStart", () => {
     ["Small dental clinics lose 14 working days", "Small dental clinics lose…"],
   ])("cuts %j to %j", (words, start) => {
     expect(postStart({ words })).toBe(start);
-  });
-});
-
-describe("nextFreeTime", () => {
-  it.each<[string, number, ContentPostSummaryDto[] | undefined]>([
-    ["tomorrow", 31, undefined],
-    ["tomorrow, whatever the drafts say", 31, [scheduledOn(31, "draft")]],
-    ["the first day after the scheduled ones", 33, [scheduledOn(31), scheduledOn(32, "out")]],
-    ["a gap between two scheduled days", 32, [scheduledOn(31), scheduledOn(33)]],
-  ])("is 10:00 on %s", (_name, day, posts) => {
-    expect(nextFreeTime(NOON, posts)).toEqual(new Date(2026, 11, day, 10));
-  });
-
-  it("is always at 10:00 on a later day without a post", () => {
-    fc.assert(
-      fc.property(fc.array(fc.integer({ max: 60, min: 1 })), (days) => {
-        const posts = days.map((day) => scheduledOn(day));
-        const time = nextFreeTime(NOON, posts);
-
-        expect(time.getHours()).toBe(10);
-        expect(time > NOON && time.toDateString() !== NOON.toDateString()).toBe(true);
-        expect(posts.map(({ scheduledAt }) => new Date(scheduledAt).toDateString())).not.toContain(
-          time.toDateString(),
-        );
-      }),
-    );
   });
 });
 

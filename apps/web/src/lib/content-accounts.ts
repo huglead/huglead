@@ -37,6 +37,18 @@ export function withoutContentAccount(
     : content;
 }
 
+export function signedOutNetwork(accounts: readonly ContentAccountDto[]): ContentNetwork | null {
+  return accounts.find(({ status }) => status === "signed_out")?.network ?? null;
+}
+
+export function disconnectedLine(network: ContentNetwork, scheduledPosts: number): string {
+  const line = `${CONTENT_NETWORK_NAMES[network]} disconnected`;
+
+  return scheduledPosts === 0
+    ? line
+    : `${line}. ${String(scheduledPosts)} scheduled ${scheduledPosts === 1 ? "post" : "posts"} won't go there`;
+}
+
 export function contentStartProblem(err: Error, network: ContentNetwork): string {
   const name = CONTENT_NETWORK_NAMES[network];
 

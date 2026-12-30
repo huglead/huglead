@@ -58,6 +58,7 @@ export {
   xPersonUrl,
   type PersonProfile,
 } from "./person-profile.util.js";
+export { canPostAt } from "./post-schedule.util.js";
 export { postTextProblem, type PostTextProblem } from "./post-text.util.js";
 export { forwardToPosthog } from "./posthog-proxy.util.js";
 export { isPrivateIpv4, parseIpv4Octets } from "./private-ipv4.util.js";

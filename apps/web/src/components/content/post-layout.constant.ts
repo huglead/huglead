@@ -31,3 +31,7 @@ export const POST_FOOT_CLASS = cn(
   "pb-[calc(env(safe-area-inset-bottom)+0.875rem)]",
   "max-lg:sticky max-lg:bottom-0 max-lg:z-2 max-lg:order-5 max-lg:mt-auto lg:px-7",
 );
+
+export const FOOT_BUTTONS_CLASS = cn("inline-flex shrink-0 max-sm:basis-full");
+
+export const FOOT_MAIN_CLASS = cn("rounded-r-none max-sm:h-11 max-sm:flex-1");

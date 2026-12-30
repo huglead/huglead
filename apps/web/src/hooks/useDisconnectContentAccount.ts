@@ -1,11 +1,19 @@
 "use client";
 
 import { queryKeys, time } from "@huglead/shared/constants";
-import type { ContentAccountDto, ContentDto } from "@huglead/shared/dtos";
+import type {
+  ContentAccountDisconnectedResponse,
+  ContentAccountDto,
+  ContentDto,
+} from "@huglead/shared/dtos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unwrapJson } from "../lib/api-response";
-import { CONTENT_NETWORK_NAMES, withoutContentAccount } from "../lib/content-accounts";
+import {
+  CONTENT_NETWORK_NAMES,
+  disconnectedLine,
+  withoutContentAccount,
+} from "../lib/content-accounts";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useRestoreContentAccount } from "./useRestoreContentAccount";
 
@@ -15,15 +23,17 @@ export function useDisconnectContentAccount(organizationId: string) {
   const { mutate: restore } = useRestoreContentAccount(organizationId);
   const queryKey = queryKeys.organizationContent(organizationId);
 
-  return useMutation<void, Error, ContentAccountDto>({
+  return useMutation<ContentAccountDisconnectedResponse["data"], Error, ContentAccountDto>({
     mutationFn: async ({ id: accountId }) => {
-      await unwrapJson(
+      const body = await unwrapJson(
         () =>
           apiClient.api.organizations[":organizationId"].content.accounts[":accountId"].$delete({
             param: { accountId, organizationId },
           }),
         "Failed to disconnect the account",
       );
+
+      return body.data;
     },
     onMutate: async ({ id }) => {
       await queryClient.cancelQueries({ queryKey });
@@ -31,8 +41,8 @@ export function useDisconnectContentAccount(organizationId: string) {
         withoutContentAccount(content, id),
       );
     },
-    onSuccess: (_data, account) => {
-      toast.success(`${CONTENT_NETWORK_NAMES[account.network]} disconnected`, {
+    onSuccess: ({ scheduledPosts }, account) => {
+      toast.success(disconnectedLine(account.network, scheduledPosts), {
         action: { label: "Undo", onClick: () => restore(account) },
         duration: time.TEN_SECONDS,
       });
@@ -40,6 +50,13 @@ export function useDisconnectContentAccount(organizationId: string) {
     onError: (_err, { network }) => {
       toast.error(`${CONTENT_NETWORK_NAMES[network]} wasn't disconnected. Try again.`);
     },
-    onSettled: async () => queryClient.invalidateQueries({ queryKey }),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.organizationContentPosts(organizationId),
+        }),
+      ]);
+    },
   });
 }

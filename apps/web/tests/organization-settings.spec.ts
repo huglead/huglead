@@ -171,7 +171,12 @@ test.describe("Organization settings page (authenticated)", () => {
 
       await test.step("the owner finds every page in three groups", async () => {
         await page.goto(routes.organizationMcp(slug));
-        await expect(sidebarGroupLinks(page, "Home")).toHaveText(["Campaigns", "Leads"]);
+        await expect(sidebarGroupLinks(page, "Home")).toHaveText([
+          "Campaigns",
+          "Leads",
+          "News",
+          "Free content",
+        ]);
         await expect(sidebarGroupLinks(page, "Prospecting")).toHaveText([
           "Company profile",
           "Social accounts",

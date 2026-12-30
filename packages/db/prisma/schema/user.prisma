@@ -11,13 +11,14 @@ model User {
 
   accounts                Account[]
   contentAccounts         ContentAccount[]
-  contentPosts            ContentPost[]
+  contentPosts            ContentPost[]        @relation("ContentPostCreatedBy")
   lastOrganization        Organization?        @relation("UserLastOrganization", fields: [lastOrganizationId], references: [id], onDelete: SetNull)
   oauthAccessTokens       OauthAccessToken[]
   oauthClients            OauthClient[]
   oauthConsents           OauthConsent[]
   oauthRefreshTokens      OauthRefreshToken[]
   paddleAddresses         PaddleAddress[]
+  scheduledContentPosts   ContentPost[]        @relation("ContentPostScheduledBy")
   sendingAccounts         SendingAccount[]
   sentOrganizationInvites OrganizationInvite[] @relation("OrganizationInviteInvitedBy")
   sessions                Session[]

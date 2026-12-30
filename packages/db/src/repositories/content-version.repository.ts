@@ -2,6 +2,7 @@ import type { ContentNetwork } from "@huglead/storage-values";
 import { type ContentVersion as ContentVersionRow, Prisma } from "@prisma/client";
 import { toD1Date } from "../d1-columns.js";
 import type { ContentPost } from "./content-post.repository.js";
+import { contentIsOn } from "./content-settings.repository.js";
 import type { NewsStory } from "./news-story.repository.js";
 
 export type ContentVersion = ContentVersionRow;
@@ -177,6 +178,20 @@ export class ContentVersionRepository {
     return tx.contentVersion.findFirst({ where, include: { post: { include: { story: true } } } });
   }
 
+  public async includeNetworks(
+    postId: string,
+    networks: readonly ContentNetwork[],
+    tx: ContentVersionRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "content_version" SET "isIncluded" = "network" IN (${Prisma.join([...networks])})
+      WHERE "postId" = ${postId} AND EXISTS (
+        SELECT 1 FROM "content_post" p
+        WHERE p."id" = "content_version"."postId" AND p."status" = 'draft'
+      )
+    `);
+  }
+
   public async startSending(
     { at, postId, versionIds }: StartSendingInput,
     tx: ContentVersionRepositoryParams = this.prisma,
@@ -200,7 +215,11 @@ export class ContentVersionRepository {
     tx: ContentVersionRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentVersion.updateMany({
-      where: { id, post: { discardedAt: null, status: "out" }, state: "failed" },
+      where: {
+        id,
+        post: { discardedAt: null, organization: contentIsOn, status: "out" },
+        state: "failed",
+      },
       data: { ...START_OF_SENDING, sendingSince: at },
     });
 

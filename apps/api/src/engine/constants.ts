@@ -69,6 +69,7 @@ export const engineConstants = {
   },
   contentPosting: {
     confirmedWithinMs: time.TWO_MINUTES,
+    heldForMs: time.ONE_HOUR,
     publishArrivesWithinMs: time.FIVE_MINUTES,
     triedForMs: time.ONE_HOUR,
     unsureAfterMs: time.ONE_DAY,

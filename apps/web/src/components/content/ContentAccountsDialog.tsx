@@ -51,6 +51,7 @@ export function ContentAccountsDialog({
         {canGenerate && story !== null ? (
           <StartWithStory
             isAskedFor={waitingStory !== null}
+            mayGenerate={content.isOn}
             onGenerate={onGenerate}
             organizationSlug={slug}
             story={story}

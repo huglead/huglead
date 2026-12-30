@@ -6,6 +6,8 @@ import {
   contentPlaces,
   contentReturnProblem,
   contentStartProblem,
+  disconnectedLine,
+  signedOutNetwork,
   withoutContentAccount,
 } from "../../src/lib/content-accounts";
 
@@ -75,5 +77,24 @@ describe("contentReturnProblem", () => {
 
   it("names no network when the address didn't say which one it was", () => {
     expect(contentReturnProblem(null, null)).toBe("The account wasn't connected. Try again.");
+  });
+});
+
+describe("signedOutNetwork", () => {
+  it("is the first one that needs a new login", () => {
+    const signedOut = { ...account("x"), status: "signed_out" as const };
+
+    expect(signedOutNetwork([account("linkedin"), signedOut])).toBe("x");
+    expect(signedOutNetwork([account("linkedin")])).toBeNull();
+  });
+});
+
+describe("disconnectedLine", () => {
+  it.each([
+    [0, "X disconnected"],
+    [1, "X disconnected. 1 scheduled post won't go there"],
+    [7, "X disconnected. 7 scheduled posts won't go there"],
+  ])("with %i scheduled posts is %j", (scheduledPosts, line) => {
+    expect(disconnectedLine("x", scheduledPosts)).toBe(line);
   });
 });

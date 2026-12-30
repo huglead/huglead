@@ -4,7 +4,12 @@ import { cn, Link } from "@huglead/ui";
 import { usePathname } from "next/navigation";
 import { clockTime, dayAndTime } from "../../lib/content-calendar";
 import { showsPhoto } from "../../lib/content-posts";
-import { networkNames, type PostOutcome, postOutcome } from "../../lib/content-sending";
+import {
+  networkNames,
+  type PostOutcome,
+  postOutcome,
+  versionsOnTile,
+} from "../../lib/content-sending";
 import { postHref } from "../../lib/post-address";
 import { LoadingRing } from "../LoadingRing";
 import { ContentNetworkLogo } from "./ContentNetworkLogo";
@@ -14,6 +19,7 @@ import { StoryPhoto } from "./StoryPhoto";
 export type TilePlace = "first" | "later" | "only" | "row";
 
 interface PostTileProps {
+  isWaiting: boolean;
   now: Date;
   onOpen: (postId: string) => void;
   place: TilePlace;
@@ -102,12 +108,13 @@ const PLACE_CLASSES: Readonly<Record<TilePlace, string>> = {
   row: cn("min-h-9.5"),
 };
 
-export function PostTile({ now, onOpen, place, post }: Readonly<PostTileProps>) {
+export function PostTile({ isWaiting, now, onOpen, place, post }: Readonly<PostTileProps>) {
   const pathname = usePathname();
-  const { id, scheduledAt, story, versions } = post;
+  const { id, scheduledAt, story } = post;
   const at = new Date(scheduledAt);
   const words = post.words ?? story.title;
   const outcome = postOutcome(post);
+  const versions = versionsOnTile(post);
   const isPosted = outcome === "posted";
   const isInRow = place === "row";
   const hasPhoto = showsPhoto(post);
@@ -134,6 +141,7 @@ export function PostTile({ now, onOpen, place, post }: Readonly<PostTileProps>) 
                 : "bg-accent-tint text-accent-ink hover:bg-accent-tint-hover",
             ),
         isInRow ? "justify-center pt-0" : "",
+        isWaiting ? "opacity-45" : "",
       )}
       href={postHref(pathname, id)}
       onNavigate={(event) => {

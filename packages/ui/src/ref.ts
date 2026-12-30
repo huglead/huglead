@@ -1,12 +1,25 @@
 import type { Ref } from "react";
 
-export function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+export function attachRef<T>(ref: Ref<T> | undefined, value: T): () => void {
   if (typeof ref === "function") {
-    ref(value);
-    return;
+    const detach = ref(value);
+
+    return () => {
+      if (typeof detach === "function") {
+        detach();
+      } else {
+        ref(null);
+      }
+    };
   }
 
-  if (ref !== null && ref !== undefined) {
-    ref.current = value;
+  if (ref === null || ref === undefined) {
+    return () => undefined;
   }
+
+  ref.current = value;
+
+  return () => {
+    ref.current = null;
+  };
 }

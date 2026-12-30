@@ -5,11 +5,13 @@ import { EmptyState } from "../EmptyState";
 
 interface NewsEmptyStateProps {
   isMarketUnknown: boolean;
+  isOn: boolean;
   organizationSlug: string;
 }
 
 export function NewsEmptyState({
   isMarketUnknown,
+  isOn,
   organizationSlug,
 }: Readonly<NewsEmptyStateProps>) {
   return isMarketUnknown ? (
@@ -23,7 +25,11 @@ export function NewsEmptyState({
     />
   ) : (
     <EmptyState
-      body="Huglead found nothing new about your market this week. Come back later today and it looks again."
+      body={
+        isOn
+          ? "Huglead found nothing new about your market this week. Come back later today and it looks again."
+          : "Turn on Free content, and news about your market shows up here."
+      }
       icon={NewspaperIcon}
       title="No news yet"
     />

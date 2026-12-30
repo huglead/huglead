@@ -88,11 +88,10 @@ function PostSheet({
       ) : (
         <PostEditor
           content={content}
+          desk={desk}
           isFresh={writtenHere === post.id}
           key={post.id}
-          onDiscard={() => desk.discard(post.id)}
           onPick={onPick}
-          onPost={(from) => desk.publish(post.id, from)}
           picked={picked}
           post={post}
           stepper={stepper}

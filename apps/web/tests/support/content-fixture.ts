@@ -32,6 +32,7 @@ export function postSummary(
   return {
     id,
     hasStoryLink: true,
+    isMissed: false,
     scheduledAt: "2026-12-30T12:00:00.000Z",
     status: "draft",
     story: { id: storyId, photoUrl, publisher, title },

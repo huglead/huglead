@@ -11,7 +11,7 @@ import { calendarOf } from "./content-calendar";
 import { ALREADY_OUT, isAlreadyOut, postOutcome } from "./content-sending";
 
 const POLL_MS = 2 * time.ONE_SECOND;
-const SUGGESTED_HOUR = 10;
+const DUE_POLL_MS = time.THIRTY_SECONDS;
 const START_LENGTH = 26;
 
 const WEB_ADDRESS =
@@ -19,7 +19,7 @@ const WEB_ADDRESS =
 
 type PostVersions = Pick<ContentPostSummaryDto, "versions">;
 
-type PolledPost = Pick<ContentPostSummaryDto, "status" | "versions">;
+type PolledPost = Pick<ContentPostSummaryDto, "scheduledAt" | "status" | "versions">;
 
 export type PostProgress = "failed" | "ready" | "writing";
 
@@ -61,7 +61,18 @@ function isOnItsWay(post: PolledPost): boolean {
 }
 
 export function postsPollMs(posts: readonly PolledPost[] = []): number | false {
-  return posts.some(isOnItsWay) ? POLL_MS : false;
+  if (posts.some(isOnItsWay)) {
+    return POLL_MS;
+  }
+
+  const next = posts
+    .filter(({ status }) => status === "scheduled")
+    .map(({ scheduledAt }) => Date.parse(scheduledAt))
+    .toSorted((one, other) => one - other)[0];
+
+  return next === undefined
+    ? false
+    : Math.min(Math.max(next - Date.now(), DUE_POLL_MS), time.ONE_HOUR);
 }
 
 export function storyProgress(
@@ -111,21 +122,6 @@ export function postStart({ words }: Pick<ContentPostSummaryDto, "words">): stri
   return words === null || words.length <= START_LENGTH
     ? words
     : `${words.slice(0, START_LENGTH).trim()}…`;
-}
-
-export function nextFreeTime(now: Date, posts: readonly ContentPostSummaryDto[] = []): Date {
-  const taken = new Set(
-    posts
-      .filter(({ status }) => status !== "draft")
-      .map(({ scheduledAt }) => new Date(scheduledAt).toDateString()),
-  );
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, SUGGESTED_HOUR);
-
-  while (taken.has(day.toDateString())) {
-    day.setDate(day.getDate() + 1);
-  }
-
-  return day;
 }
 
 export function hasWebAddress(text: string): boolean {

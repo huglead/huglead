@@ -35,11 +35,15 @@ const { removeSeededOrganizations, seedPaidOrganization } =
 
 const web = sessionClient(app, mockGetSession);
 
+const tomorrow = { scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString() };
+
 const organizationRoutes = [...documentedRoutes(app)]
   .filter(([, { path }]) => path.includes("{organizationId}"))
   .map(([key, definition]) => {
     const { method, path } = definition;
-    const route = { method: method.toUpperCase(), path, request: requestFor(definition) };
+    const override = path.endsWith("/schedule") ? { body: tomorrow } : {};
+    const request = requestFor(definition, override);
+    const route = { method: method.toUpperCase(), path, request };
 
     return [key, route, leastWebRoles[key]] as const;
   });
@@ -171,6 +175,7 @@ async function stored({ organizationId }: TargetIds) {
       campaigns: { orderBy: { id: "asc" } },
       contentAccounts: true,
       contentPosts: { include: { versions: true } },
+      contentSettings: true,
       invites: true,
       leadEvents: true,
       leadMessages: true,

@@ -1,12 +1,13 @@
 import type { ContentPostSummaryDto } from "@huglead/shared/dtos";
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   calendarDays,
   calendarOf,
   clockTime,
   dayAndTime,
   dayAndTimeWithin,
+  longDayName,
   monthName,
   monthOf,
   monthTitle,
@@ -103,6 +104,34 @@ describe("the words for a time", () => {
     expect(monthTitle(monthOf(NOW, -1))).toBe("December 2026");
     expect(monthName(monthOf(NOW, 1))).toBe("February");
     expect(weekdayName(NOW)).toBe("Tue");
+    expect(longDayName(NOW)).toBe("Tuesday, January 12");
     expect(clockTime(NOW)).toBe("8:10 am");
+  });
+});
+
+describe("one post, seen from two places", () => {
+  const AT = new Date("2027-01-20T15:00:00.000Z");
+  const EARLIER = new Date("2027-01-12T09:00:00.000Z");
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each([
+    ["America/New_York", "Wed, Jan 20, 10:00 am", 20],
+    ["Asia/Kathmandu", "Wed, Jan 20, 8:45 pm", 20],
+    ["Asia/Tokyo", "Thu, Jan 21, 12:00 am", 21],
+  ])("is at its local time in %s", async (zone, words, date) => {
+    vi.stubEnv("TZ", zone);
+    vi.resetModules();
+    const calendar = await import("../../src/lib/content-calendar");
+    const post = postAt("a", AT, "scheduled");
+    const days = calendar.calendarDays(calendar.monthOf(AT), EARLIER, [post]);
+
+    expect(calendar.dayAndTime(new Date(post.scheduledAt), EARLIER)).toBe(words);
+    expect(days.filter(({ posts }) => posts.length > 0).map((day) => day.date.getDate())).toEqual([
+      date,
+    ]);
   });
 });

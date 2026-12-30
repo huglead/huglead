@@ -173,6 +173,22 @@ describe("ContentVersionRepository on D1", () => {
       });
     });
 
+    it("is included for the networks it is scheduled for, until the post is scheduled", async () => {
+      const included = async () =>
+        (await d1.client.contentVersion.findMany({ where: { isIncluded: true } })).map(
+          ({ id }) => id,
+        );
+
+      await versions().includeNetworks("cp_1", ["x"]);
+      await expect(included()).resolves.toEqual(["v_1"]);
+      await versions().includeNetworks("cp_1", ["linkedin"]);
+      await expect(included()).resolves.toEqual(["v_2"]);
+
+      await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { status: "scheduled" } });
+      await versions().includeNetworks("cp_1", ["linkedin", "x"]);
+      await expect(included()).resolves.toEqual(["v_2"]);
+    });
+
     it("starts with the written versions of the post that just left", async () => {
       await expect(versions().startSending(SENDING)).resolves.toBe(false);
       await d1.client.contentPost.update({
@@ -197,7 +213,7 @@ describe("ContentVersionRepository on D1", () => {
       await expect(version("v_2")).resolves.toMatchObject({ isIncluded: false, state: "idle" });
     });
 
-    it("is sent again only when it failed, and once", async () => {
+    it("is sent again only when it failed, while free content is on, and once", async () => {
       await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { status: "out" } });
 
       for (const state of ["idle", "sending", "posted", "unsure"] as const) {
@@ -208,6 +224,12 @@ describe("ContentVersionRepository on D1", () => {
       await d1.client.contentVersion.update({
         where: { id: "v_1" },
         data: { failure: "refused", failureDetail: "No.", state: "failed" },
+      });
+      await d1.client.contentSettings.create({ data: { isOn: false, organizationId: "t_1" } });
+      await expect(versions().sendAgain("v_1", LATER)).resolves.toBe(false);
+      await d1.client.contentSettings.update({
+        where: { organizationId: "t_1" },
+        data: { isOn: true },
       });
       await expect(
         Promise.all([versions().sendAgain("v_1", LATER), versions().sendAgain("v_1", LATER)]),

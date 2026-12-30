@@ -52,8 +52,9 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 | state Worker inspector | 30440         |
 | fake Unipile (e2e)     | 31440         |
 | docs preview           | 32440         |
+| fake AdaptlyPost (e2e) | 33440         |
 
-`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port. The demo video studio is at -1000, and the other services follow at +1000 to +6000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port. The demo video studio is at -1000, and the other services follow at +1000 to +7000. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
 
 `./dx.sh bun run dev` leaves the docs out. To preview them, run `./dx.sh bun run --cwd apps/docs dev`. The first start downloads Mintlify's client.
 

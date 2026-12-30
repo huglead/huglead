@@ -351,6 +351,32 @@ describe("posting a draft (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
+  it("sends nothing when the switch goes off at the moment of a press", async () => {
+    const { organizationId } = organization;
+    const { contentPost, contentSettings, contentVersion } = repositories;
+    const press = contentPost.publish.bind(contentPost);
+    const pressAgain = contentVersion.sendAgain.bind(contentVersion);
+    const { id } = await draft();
+    vi.spyOn(contentPost, "publish").mockImplementationOnce(async (...input) => {
+      await contentSettings.setOn({ isOn: false, organizationId });
+      return press(...input);
+    });
+    expect(await refusalOf(await publish(id))).toEqual(refused(errors.CONTENT_OFF));
+    await expect(read(id)).resolves.toMatchObject({ status: "draft" });
+
+    await contentSettings.setOn({ isOn: true, organizationId });
+    await dataOf(await publish(id));
+    await runJobs();
+    await networksAnswer({ LINKEDIN: "No.", TWITTER: "No." });
+    vi.spyOn(contentVersion, "sendAgain").mockImplementationOnce(async (...input) => {
+      await contentSettings.setOn({ isOn: false, organizationId });
+      return pressAgain(...input);
+    });
+    expect(await refusalOf(await sendAgain(id))).toEqual(refused(errors.CONTENT_OFF));
+    await expect(states(id)).resolves.toEqual({ linkedin: "not_sent", x: "not_sent" });
+    expect(sentJobs).toEqual([]);
+  });
+
   it("sends once when it is pressed twice at the same moment", async () => {
     const { id } = await draft();
     const answers = await Promise.all([publish(id), publish(id), publish(id)]);

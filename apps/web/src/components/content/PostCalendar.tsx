@@ -27,15 +27,15 @@ const WALL_CLASS = cn(
 );
 
 interface PostCalendarProps {
+  isWaiting: (post: ContentPostSummaryDto) => boolean;
   onOpen: (postId: string) => void;
   posts: readonly ContentPostSummaryDto[];
   shownPostId: string | null;
 }
 
-interface CalendarCellProps {
+interface CalendarCellProps extends Pick<PostCalendarProps, "isWaiting" | "onOpen"> {
   day: CalendarDay;
   now: Date;
-  onOpen: (postId: string) => void;
 }
 
 function placeOf(index: number, count: number): TilePlace {
@@ -72,7 +72,7 @@ function dayNameColor({ isPast, isToday, posts }: CalendarDay): string {
   return isPast ? cn("text-fg-soft") : cn("text-accent-ink");
 }
 
-function CalendarCell({ day, now, onOpen }: Readonly<CalendarCellProps>) {
+function CalendarCell({ day, isWaiting, now, onOpen }: Readonly<CalendarCellProps>) {
   const { date, isInMonth, isToday, posts } = day;
 
   if (!isInMonth) {
@@ -108,6 +108,7 @@ function CalendarCell({ day, now, onOpen }: Readonly<CalendarCellProps>) {
       </span>
       {posts.map((post, index) => (
         <PostTile
+          isWaiting={isWaiting(post)}
           key={post.id}
           now={now}
           onOpen={onOpen}
@@ -119,21 +120,27 @@ function CalendarCell({ day, now, onOpen }: Readonly<CalendarCellProps>) {
   );
 }
 
-export function PostCalendar({ onOpen, posts, shownPostId }: Readonly<PostCalendarProps>) {
+export function PostCalendar({
+  isWaiting,
+  onOpen,
+  posts,
+  shownPostId,
+}: Readonly<PostCalendarProps>) {
   const titleId = useId();
   const now = new Date(useFormatNow());
   const thisMonth = monthOf(now);
   const [month, setMonth] = useState(thisMonth);
-  const [followedId, setFollowedId] = useState<string | null>(null);
-  const shown = posts.find(({ id }) => id === shownPostId) ?? null;
+  const [followed, setFollowed] = useState<string | null>(null);
+  const shown = posts.find(({ id }) => id === shownPostId);
+  const shownPlace = shown === undefined ? null : `${shown.id} ${shown.scheduledAt}`;
   const days = calendarDays(month, now, posts);
   const isThisMonth = month.getTime() === thisMonth.getTime();
   const isEmpty = days.every((day) => !day.isInMonth || day.posts.length === 0);
 
-  if (followedId !== (shown?.id ?? null)) {
-    setFollowedId(shown?.id ?? null);
+  if (followed !== shownPlace) {
+    setFollowed(shownPlace);
 
-    if (shown !== null) {
+    if (shown !== undefined) {
       setMonth(monthOf(new Date(shown.scheduledAt)));
     }
   }
@@ -176,7 +183,13 @@ export function PostCalendar({ onOpen, posts, shownPostId }: Readonly<PostCalend
           </span>
         ))}
         {days.map((day) => (
-          <CalendarCell day={day} key={day.date.getTime()} now={now} onOpen={onOpen} />
+          <CalendarCell
+            day={day}
+            isWaiting={isWaiting}
+            key={day.date.getTime()}
+            now={now}
+            onOpen={onOpen}
+          />
         ))}
       </div>
       {isEmpty && !isThisMonth ? (

@@ -20,6 +20,6 @@ export const toastActionClassName = cn("col-start-2 row-start-2 justify-self-sta
 
 export const toastCloseClassName = cn("col-start-3 row-start-1");
 
-export const toastTitleClassName = cn("font-medium");
+export const toastTitleClassName = cn("font-medium text-pretty");
 
 export const toastDescriptionClassName = cn("text-label/5 text-fg-muted");

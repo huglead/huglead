@@ -25,7 +25,13 @@ export function useRestoreContentAccount(organizationId: string) {
     onError: (_err, { network }) => {
       toast.error(`${CONTENT_NETWORK_NAMES[network]} didn't come back. Connect it again.`);
     },
-    onSettled: async () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.organizationContent(organizationId) }),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.organizationContent(organizationId) }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.organizationContentPosts(organizationId),
+        }),
+      ]);
+    },
   });
 }

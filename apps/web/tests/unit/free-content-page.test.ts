@@ -34,6 +34,7 @@ interface Scene {
   connecting?: "available" | "unavailable";
   query?: string;
   refusals?: Response[];
+  scheduledPosts?: number;
 }
 
 async function open({
@@ -42,12 +43,13 @@ async function open({
   connecting = "available",
   query = "",
   refusals = [],
+  scheduledPosts = 0,
 }: Scene = {}) {
   let stored = accounts;
   const change = (next: ContentAccountDto[]) => async () => {
     const refused = refusals.shift();
     stored = refused === undefined ? next : stored;
-    return refused ?? null;
+    return refused ?? { scheduledPosts };
   };
   const content = async (): Promise<ContentDto> => ({
     status: "on",
@@ -238,8 +240,19 @@ describe("a connected account", () => {
 
     click(buttonNamed("Undo"));
     await wait(time.ONE_SECOND);
-    expect(api.names().at(-2)).toBe("POST restore");
+    expect(api.names()).toContain("POST restore");
     expect(rows(dialog())[0]).toBe("LinkedInAda on linkedin");
+  });
+
+  it.each([
+    [1, "LinkedIn disconnected. 1 scheduled post won't go there"],
+    [7, "LinkedIn disconnected. 7 scheduled posts won't go there"],
+  ])("says that %i scheduled posts were meant for it", async (scheduledPosts, line) => {
+    await open({ accounts: [account("linkedin"), account("x")], scheduledPosts });
+    click(buttonNamed("Accounts"));
+
+    await pickDisconnect("LinkedIn");
+    expect(toasts()).toEqual([line]);
   });
 
   it("stays when disconnecting fails, and the page says so", async () => {

@@ -1,7 +1,8 @@
 "use client";
 
+import { time } from "@huglead/shared/constants";
 import { useSearchParams } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { postHref, readPostId } from "../lib/post-address";
 
 export interface PostAddress {
@@ -17,6 +18,27 @@ function shownPostId(): string | null {
 export function usePostAddress(): PostAddress {
   const postId = readPostId(useSearchParams());
   const isPageBehind = useRef(false);
+
+  // The page doesn't move behind the dialog, so going back has nothing to restore. The browser would
+  // still do it, smoothly, and scroll away from the tile that was just brought into view.
+  useEffect(() => {
+    if (postId !== null) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      window.history.scrollRestoration = "auto";
+    }, time.ONE_SECOND);
+
+    return () => clearTimeout(timer);
+  }, [postId]);
+
+  useEffect(
+    () => () => {
+      window.history.scrollRestoration = "auto";
+    },
+    [],
+  );
 
   return {
     leave: () => {
@@ -37,6 +59,7 @@ export function usePostAddress(): PostAddress {
 
       if (shownPostId() === null) {
         isPageBehind.current = true;
+        window.history.scrollRestoration = "manual";
         window.history.pushState(null, "", href);
       } else {
         window.history.replaceState(null, "", href);

@@ -1,9 +1,11 @@
 "use client";
 
-import type { ContentNetwork, ContentPostDto } from "@huglead/shared/dtos";
+import type { ContentNetwork, ContentPostDto, ContentVersionDto } from "@huglead/shared/dtos";
 import { Text } from "@huglead/ui";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useFormatNow } from "../../hooks/useNowTick";
+import type { PostDesk } from "../../hooks/usePostDesk";
 import { NOT_SAVED, usePostText } from "../../hooks/usePostText";
 import { useSendVersionAgain } from "../../hooks/useSendVersionAgain";
 import { type ActiveContent, isSignedOut } from "../../lib/content-accounts";
@@ -13,16 +15,16 @@ import { finishSaves } from "../../lib/unsaved-changes";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { AutosaveStatus } from "../forms/AutosaveStatus";
 import { POST_BAR_CLASS, POST_BODY_CLASS, POST_SIDE_CLASS } from "./post-layout.constant";
-import { DraftFoot, OutcomeChip, SentFoot } from "./PostFoot";
+import { OutcomeChip, SentFoot } from "./PostFoot";
 import { PostNetworks } from "./PostNetworks";
 import { PostVersion } from "./PostVersion";
+import { UnsentFoot } from "./UnsentFoot";
 
 interface PostEditorProps {
   content: ActiveContent;
+  desk: PostDesk;
   isFresh: boolean;
-  onDiscard: () => void;
   onPick: (network: ContentNetwork) => void;
-  onPost: (from: DOMRect | null) => void;
   picked: ContentNetwork | null;
   post: ContentPostDto;
   stepper: ReactNode;
@@ -30,10 +32,9 @@ interface PostEditorProps {
 
 export function PostEditor({
   content,
+  desk,
   isFresh,
-  onDiscard,
   onPick,
-  onPost,
   picked,
   post,
   stepper,
@@ -44,17 +45,27 @@ export function PostEditor({
   const [isSaving, setIsSaving] = useState(false);
   const texts = { linkedin: usePostText(post, "linkedin"), x: usePostText(post, "x") };
   const { isPending: isStarting, mutate: sendAgain } = useSendVersionAgain(organizationId, post.id);
+  const now = new Date(useFormatNow());
   const outcome = postOutcome(post);
-  const isOut = post.status === "out";
   const shown =
     post.versions.find(({ network }) => network === (picked ?? first)) ?? post.versions[0];
   const isFailing = texts.linkedin.isFailing || texts.x.isFailing;
+  const mayPost =
+    content.isOn &&
+    post.versions.some(
+      ({ network, state }) =>
+        state === "ready" && content.accounts.some((account) => account.network === network),
+    );
+  const whereItIs = () => bodyRef.current?.getBoundingClientRect() ?? null;
+  const discard = () => desk.discard(post.id);
 
-  const sendSaved = async (networks: readonly ContentNetwork[], send: () => void) => {
+  const sendSaved = async (
+    versions: readonly ContentVersionDto[],
+    outcomeWithout: string,
+    send: () => void,
+  ) => {
     const problem = postingProblem(
-      post.versions
-        .filter(({ network }) => networks.includes(network))
-        .map((version) => ({ ...version, text: texts[version.network].value })),
+      versions.map((version) => ({ ...version, text: texts[version.network].value })),
     );
 
     if (problem !== null) {
@@ -70,7 +81,7 @@ export function PostEditor({
     if (isSaved) {
       send();
     } else {
-      toast.error("Your last change isn't saved yet, so the post didn't go out. Try again.");
+      toast.error(`Your last change isn't saved yet, so the post ${outcomeWithout}. Try again.`);
     }
   };
 
@@ -101,16 +112,17 @@ export function PostEditor({
           />
         )}
       </div>
-      {isOut ? (
+      {post.status === "out" ? (
         <SentFoot
           isStarting={isSaving || isStarting}
           mayTryAgain={
-            shown?.failure !== "signed_out" || !isSignedOut(content.accounts, shown.network)
+            content.isOn &&
+            (shown?.failure !== "signed_out" || !isSignedOut(content.accounts, shown.network))
           }
-          onDiscard={wasNotSent(post) ? onDiscard : null}
+          onDiscard={wasNotSent(post) ? discard : null}
           onTryAgain={() => {
             if (shown !== undefined) {
-              void sendSaved([shown.network], () => sendAgain(shown.network));
+              void sendSaved([shown], "didn't go out", () => sendAgain(shown.network));
             }
           }}
           outcome={outcome}
@@ -118,16 +130,25 @@ export function PostEditor({
           version={shown}
         />
       ) : (
-        <DraftFoot
+        <UnsentFoot
+          at={desk.timeOf(post, now)}
           isSaving={isSaving}
-          mayPost={content.isOn && content.accounts.length > 0 && hasReadyVersion(post)}
-          onDiscard={onDiscard}
+          mayPost={mayPost}
+          now={now}
+          onChangeTime={(at, onSettled) => desk.changeTime(post, at, onSettled)}
+          onDiscard={discard}
           onPost={() =>
-            void sendSaved(["linkedin", "x"], () =>
-              onPost(bodyRef.current?.getBoundingClientRect() ?? null),
+            void sendSaved(post.versions, "didn't go out", () => desk.publish(post.id, whereItIs()))
+          }
+          onSchedule={() =>
+            void sendSaved(post.versions, "wasn't scheduled", () =>
+              desk.schedule(post, whereItIs()),
             )
           }
-          outcome={outcome}
+          onUnschedule={() => desk.unschedule(post)}
+          postId={post.id}
+          posts={desk.posts ?? []}
+          status={post.status}
         />
       )}
     </div>

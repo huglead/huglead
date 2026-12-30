@@ -8,7 +8,7 @@ import type {
 } from "@huglead/shared/dtos";
 import { postTextProblem } from "@huglead/shared/utils";
 import { ApiError } from "./api-response";
-import { CONTENT_NETWORK_NAMES } from "./content-accounts";
+import { type ActiveContent, CONTENT_NETWORK_NAMES } from "./content-accounts";
 
 type SentVersion = Pick<ContentVersionDto, "network" | "state">;
 
@@ -20,6 +20,7 @@ export type PostOutcome =
 export interface PostPress {
   at: string;
   postId: string;
+  status: ContentPostSummaryDto["status"];
 }
 
 export interface PostingProblem {
@@ -57,6 +58,15 @@ export function postOutcome({
   }
 
   return states.has("not_sent") ? "failed" : "unsure";
+}
+
+export function versionsOnTile({
+  status,
+  versions,
+}: Pick<ContentPostSummaryDto, "status" | "versions">): readonly SentVersion[] {
+  const ready = versions.filter(({ state }) => state === "ready");
+
+  return status === "scheduled" && ready.length > 0 ? ready : versions;
 }
 
 export function wasNotSent({ versions }: Pick<ContentPostDto, "versions">): boolean {
@@ -98,18 +108,48 @@ export function isAlreadyOut(err: Error): boolean {
 
 export const ALREADY_OUT = "This post is already going out";
 
-const REFUSALS: ReadonlyMap<string | null, string> = new Map([
-  [errors.CONTENT_ACCOUNT_REQUIRED, "No account is connected, so the post didn't go out."],
+const REASONS: ReadonlyMap<string | null, string> = new Map([
+  [errors.CONTENT_ACCOUNT_REQUIRED, "No account is connected"],
+  [errors.CONTENT_OFF, "Free content is off"],
+]);
+
+const WITHOUT_POST: ReadonlyMap<string | null, string> = new Map([
   [errors.CONTENT_ALREADY_OUT, ALREADY_OUT],
-  [errors.CONTENT_OFF, "Free content is off, so the post didn't go out."],
   [errors.NOT_FOUND, "This post is no longer here."],
 ]);
 
-export function publishProblem(err: Error, versions: readonly DraftedVersion[]): string {
+function refusedLine(err: Error, versions: readonly DraftedVersion[], outcome: string): string {
   const code = codeOf(err);
+  const reason = REASONS.get(code);
   const unready = code === errors.CONTENT_NOT_READY ? postingProblem(versions) : null;
 
-  return REFUSALS.get(code) ?? unready?.line ?? "The post didn't go out. Try again.";
+  return (
+    WITHOUT_POST.get(code) ??
+    unready?.line ??
+    (reason === undefined ? `The ${outcome}. Try again.` : `${reason}, so the ${outcome}.`)
+  );
+}
+
+export function publishProblem(err: Error, versions: readonly DraftedVersion[]): string {
+  return refusedLine(err, versions, "post didn't go out");
+}
+
+export function scheduleProblem(
+  err: Error,
+  versions: readonly DraftedVersion[],
+  isMove: boolean,
+): string {
+  if (codeOf(err) === errors.INVALID_DATA) {
+    return isMove
+      ? "That time has passed, so the post wasn't moved."
+      : "That time has passed. Pick another one.";
+  }
+
+  return refusedLine(err, versions, isMove ? "time wasn't changed" : "post wasn't scheduled");
+}
+
+export function unscheduleProblem(err: Error): string {
+  return WITHOUT_POST.get(codeOf(err)) ?? "The post is still scheduled. Try again.";
 }
 
 export function sendAgainProblem(
@@ -177,18 +217,24 @@ function pressed<V extends SentVersion, T extends PressedPost & { versions: V[] 
   presses: readonly PostPress[],
 ): T {
   const press =
-    post.status === "out" ? undefined : presses.find(({ postId }) => postId === post.id);
+    post.status === "out" ? undefined : presses.findLast(({ postId }) => postId === post.id);
 
-  return press === undefined
-    ? post
-    : {
+  if (press === undefined) {
+    return post;
+  }
+
+  const { at: scheduledAt, status } = press;
+
+  return status === "out"
+    ? {
         ...post,
-        scheduledAt: press.at,
-        status: "out",
+        scheduledAt,
+        status,
         versions: post.versions
           .filter(({ state }) => state === "ready")
           .map((version) => ({ ...version, state: "sending" })),
-      };
+      }
+    : { ...post, scheduledAt, status };
 }
 
 export function withPresses(
@@ -200,4 +246,14 @@ export function withPresses(
 
 export function withPress(post: ContentPostDto, presses: readonly PostPress[]): ContentPostDto {
   return pressed(post, presses);
+}
+
+export function isGoingNowhere(
+  { status, versions }: Pick<ContentPostSummaryDto, "status" | "versions">,
+  { accounts, isOn }: Pick<ActiveContent, "accounts" | "isOn">,
+): boolean {
+  return (
+    status === "scheduled" &&
+    !(isOn && versions.some(({ network }) => accounts.some((one) => one.network === network)))
+  );
 }

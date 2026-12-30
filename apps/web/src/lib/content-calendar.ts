@@ -20,6 +20,11 @@ const dayOfYear = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
   year: "numeric",
 });
+const longDay = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  month: "long",
+  weekday: "long",
+});
 const month = new Intl.DateTimeFormat("en-US", { month: "long" });
 const monthOfYear = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" });
@@ -38,6 +43,10 @@ export function monthTitle(date: Date): string {
 
 export function weekdayName(date: Date): string {
   return weekday.format(date);
+}
+
+export function longDayName(date: Date): string {
+  return longDay.format(date);
 }
 
 export function clockTime(date: Date): string {

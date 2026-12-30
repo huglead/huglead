@@ -27,8 +27,10 @@ export function DialogOverlay({
   panelClassName,
 }: Readonly<DialogOverlayProps>) {
   const { exiting } = usePresence();
-  const { isTopmost, panelRef, superseded } = useDismissableOverlay<HTMLDivElement>(onClose);
+  const { isInFront, isTopmost, panelRef, superseded } =
+    useDismissableOverlay<HTMLDivElement>(onClose);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const isPressSpent = useRef(false);
   const { portalContainer } = useUiScope();
 
   useExitMotion(panelRef, backdropRef, exit);
@@ -50,9 +52,13 @@ export function DialogOverlay({
         data-overlay-exiting={exiting ? "" : undefined}
         inert={exiting}
         onClick={(event) => {
-          if (event.target === event.currentTarget) {
+          if (event.target === event.currentTarget && !isPressSpent.current) {
             onClose();
           }
+        }}
+        // A press that closes a popover, or selects text and ends outside, doesn't close the dialog.
+        onPointerDownCapture={(event) => {
+          isPressSpent.current = event.target !== event.currentTarget || !isInFront();
         }}
         role="presentation"
       >

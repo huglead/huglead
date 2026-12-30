@@ -13,6 +13,7 @@ import { LoadErrorRetry } from "../LoadErrorRetry";
 import { AppPage } from "../shell/AppPage";
 import { ContentAccountsDialog } from "./ContentAccountsDialog";
 import { ContentGate } from "./ContentGate";
+import { OffNote } from "./ContentNote";
 import { GeneratePostButton } from "./GeneratePostButton";
 import { LeadStory } from "./LeadStory";
 import { MORE_STORIES_CLASS, STORY_GRID_CLASS } from "./news-layout.constant";
@@ -44,7 +45,7 @@ function Stories({ content, desk }: Readonly<StoriesProps>) {
     const { lead, others } = frontPage;
 
     return (
-      <div className="max-w-400">
+      <div className="group/stories max-w-400" data-off={content.isOn ? undefined : ""}>
         <LeadStory
           action={<GeneratePostButton {...buttonFor(lead)} variant="solid" />}
           key={lead.id}
@@ -85,7 +86,11 @@ function Stories({ content, desk }: Readonly<StoriesProps>) {
   }
 
   return (
-    <NewsEmptyState isMarketUnknown={news.status === "unknown_market"} organizationSlug={slug} />
+    <NewsEmptyState
+      isMarketUnknown={news.status === "unknown_market"}
+      isOn={content.isOn}
+      organizationSlug={slug}
+    />
   );
 }
 
@@ -99,6 +104,7 @@ function News({ content }: Readonly<NewsProps>) {
   return (
     <AppPage title="News">
       <div className="outline-none" ref={storiesRef} tabIndex={-1}>
+        {content.isOn ? null : <OffNote hasTurnOn />}
         <Stories content={content} desk={desk} />
       </div>
 

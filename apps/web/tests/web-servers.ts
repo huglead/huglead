@@ -7,6 +7,8 @@ import {
   apiBaseUrl,
   apiInspectorPort,
   apiPort,
+  fakeAdaptlyPostOrigin,
+  fakeAdaptlyPostPort,
   fakeUnipileOrigin,
   fakeUnipilePort,
   stateWorkerInspectorPort,
@@ -21,13 +23,15 @@ export const e2eCdnUrl = "https://dev.cdn.huglead.com";
 
 const apiEnvFile = path.resolve(import.meta.dirname, "../../api/.env");
 
+const adaptlyPostApiKey = "e2e-adaptlypost-key";
+const adaptlyPostWebhookSecret = "e2e-adaptlypost-webhook-secret";
 const unipileApiKey = "e2e-unipile-key";
 const unipileWebhookSecret = "e2e-unipile-webhook-secret";
 
 const apiVars: Readonly<Record<string, string>> = {
-  ADAPTLYPOST_API_KEY: "",
-  ADAPTLYPOST_BASE_URL: "",
-  ADAPTLYPOST_WEBHOOK_SECRET: "",
+  ADAPTLYPOST_API_KEY: adaptlyPostApiKey,
+  ADAPTLYPOST_BASE_URL: `${fakeAdaptlyPostOrigin}/post/api/v1`,
+  ADAPTLYPOST_WEBHOOK_SECRET: adaptlyPostWebhookSecret,
   APIFY_TOKEN: "",
   APP_URL: webOrigin,
   BASE_URL: apiBaseUrl,
@@ -37,7 +41,7 @@ const apiVars: Readonly<Record<string, string>> = {
   COOKIE_DOMAIN: "localhost",
   CORS_ORIGIN: webOrigin,
   E2E: "true",
-  FEATURE_FLAGS_ON: "send-from-huglead",
+  FEATURE_FLAGS_ON: "free-content,send-from-huglead",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
   LICENSE_KEY: "",
@@ -110,6 +114,14 @@ const apiCommand = [
   ...varFlags(apiVars),
 ].join(" ");
 
+const fakeAdaptlyPostCommand = [
+  "cd ../api && node --import tsx tests/helpers/fake-adaptlypost-server.ts",
+  `--port ${fakeAdaptlyPostPort}`,
+  `--api-key ${adaptlyPostApiKey}`,
+  `--webhook-secret ${adaptlyPostWebhookSecret}`,
+  `--webhook-url ${apiBaseUrl}/api/webhooks/adaptlypost`,
+].join(" ");
+
 const fakeUnipileCommand = [
   "cd ../api && node --import tsx tests/helpers/fake-unipile-server.ts",
   `--port ${fakeUnipilePort}`,
@@ -134,6 +146,12 @@ export function webServers(): WebServers {
       reuseExistingServer: false,
       timeout: time.TWO_MINUTES,
       gracefulShutdown: { signal: "SIGINT", timeout: time.FIVE_SECONDS },
+    },
+    {
+      command: fakeAdaptlyPostCommand,
+      url: `${fakeAdaptlyPostOrigin}/ready`,
+      reuseExistingServer: false,
+      timeout: time.ONE_MINUTE,
     },
     {
       command: fakeUnipileCommand,
