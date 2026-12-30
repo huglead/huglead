@@ -4,7 +4,6 @@ import { EnvelopeIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
 import { withReturnPath } from "@huglead/shared/utils";
 import { Button, Link, Text } from "@huglead/ui";
-import { Suspense } from "react";
 import { useSignupFlow } from "../../hooks/useSignupFlow";
 import { AuthBadgeIcon } from "./AuthBadgeIcon";
 import { AuthEmailField } from "./AuthEmailField";
@@ -20,14 +19,6 @@ import { ResendVerificationCaption } from "./ResendVerificationCaption";
 import { TurnstileWidget } from "./TurnstileWidget";
 
 export function SignupFlow() {
-  return (
-    <Suspense fallback={null}>
-      <SignupSteps />
-    </Suspense>
-  );
-}
-
-function SignupSteps() {
   const {
     acceptedTerms,
     chooseEmail,

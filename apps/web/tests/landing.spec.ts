@@ -25,6 +25,13 @@ const PRICE_REGION = "One plan, no limit on leads";
 const IS_BETA = launchStage === "beta";
 const NEEDS_PAYMENTS = "Huglead takes no payments during the beta";
 const NEEDS_BETA = "Only the beta has no price";
+const SIGNUP_TITLE = "Create your Huglead account";
+const LOGIN_TITLE = "Log in to your Huglead account";
+
+interface Move {
+  animates: boolean;
+  title: string | undefined;
+}
 
 function heroConnectButton(page: Page): Locator {
   return page.getByRole("button", { name: "Connect Huglead" }).first();
@@ -64,31 +71,73 @@ async function expectFilmPaused(page: Page, paused: boolean): Promise<void> {
     .toBe(paused);
 }
 
-async function countMoveAnimations(page: Page): Promise<JSHandle<number[]>> {
+async function watchMoves(page: Page): Promise<JSHandle<Move[]>> {
   return page.evaluateHandle(() => {
-    const animationsPerMove: number[] = [];
+    const moves: Move[] = [];
     const start = document.startViewTransition.bind(document);
 
     document.startViewTransition = (options) => {
       const move = start(options);
 
       void move.ready.then(() => {
-        const animations = document
+        const animates = document
           .getAnimations()
-          .filter(
+          .some(
             ({ effect }) =>
               effect instanceof KeyframeEffect &&
               effect.pseudoElement?.startsWith("::view-transition") === true &&
               Number(effect.getTiming().duration) > 0,
           );
-        animationsPerMove.push(animations.length);
+        moves.push({ animates, title: document.querySelector("h1")?.textContent });
       });
 
       return move;
     };
 
-    return animationsPerMove;
+    return moves;
   });
+}
+
+async function holdRequests(page: Page, urls: Parameters<Page["route"]>[0]): Promise<() => void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(urls, async (route) => {
+    await promise;
+    await route.continue();
+  });
+
+  return resolve;
+}
+
+async function holdLateScripts(page: Page): Promise<() => void> {
+  const response = await page.request.get(routes.home);
+  const landing = await response.text();
+
+  return holdRequests(page, ({ pathname }) => {
+    const file = pathname.slice(pathname.lastIndexOf("/"));
+
+    return file.endsWith(".js") && !landing.includes(file);
+  });
+}
+
+async function holdCardCode(
+  page: Page,
+  title: string,
+): Promise<{ release: () => void; requested: Promise<void> }> {
+  const held = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    const response = await route.fetch();
+    const code = await response.text();
+
+    if (code.includes(title)) {
+      requested.resolve();
+      await held.promise;
+    }
+
+    await route.fulfill({ response });
+  });
+
+  return { release: held.resolve, requested: requested.promise };
 }
 
 test.describe("landing page", () => {
@@ -502,18 +551,70 @@ test.describe("landing page", () => {
 
       const button = heroSignupButton(page);
       await expectHydrated(button, "the hero call to action");
-      const moves = await countMoveAnimations(page);
+      const moves = await watchMoves(page);
       await button.click();
 
       await expect(page).toHaveURL(routes.signup);
-      await expect(
-        page.getByRole("heading", { name: "Create your Huglead account" }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: SIGNUP_TITLE })).toBeVisible();
 
-      await expect.poll(() => moves.jsonValue()).toEqual([expect.any(Number)]);
-      expect(await moves.jsonValue()).not.toEqual([0]);
+      await expect.poll(() => moves.jsonValue()).toEqual([{ animates: true, title: SIGNUP_TITLE }]);
     },
   );
+
+  test(
+    "the hero call to action still moves when late code and the cookie popup arrive after the click",
+    { tag: "@browsers" },
+    async ({ context, page }) => {
+      await context.clearCookies();
+      const releaseScripts = await holdLateScripts(page);
+      const releaseConsentRegion = await holdRequests(page, "**/api/consent-region");
+      const releaseSignup = await holdRequests(
+        page,
+        ({ pathname, searchParams }) => pathname === routes.signup && searchParams.has("_rsc"),
+      );
+      await page.goto(routes.home, { waitUntil: "domcontentloaded" });
+
+      const button = heroSignupButton(page);
+      await expectHydrated(button, "the hero call to action");
+      const moves = await watchMoves(page);
+      await button.click();
+
+      releaseScripts();
+      releaseConsentRegion();
+      await expect(page.getByRole("complementary", { name: "Cookie consent" })).toBeVisible();
+      await expect(page).toHaveURL(routes.home);
+
+      releaseSignup();
+      await expect(page).toHaveURL(routes.signup);
+      await expect.poll(() => moves.jsonValue()).toEqual([{ animates: true, title: SIGNUP_TITLE }]);
+    },
+  );
+
+  for (const { link, path, title } of [
+    { link: "Get started", path: routes.signup, title: SIGNUP_TITLE },
+    { link: "Sign in", path: routes.login, title: LOGIN_TITLE },
+  ]) {
+    test(`the landing page stays in use until ${path} has the code to fill its card`, async ({
+      page,
+    }) => {
+      const cardCode = await holdCardCode(page, title);
+      await page.goto(routes.home, { waitUntil: "domcontentloaded" });
+
+      const button = page.getByRole("banner").getByRole("link", { name: link });
+      await expectHydrated(button, `the ${link} link`);
+      await cardCode.requested;
+      const moves = await watchMoves(page);
+      await button.click();
+
+      await page.getByRole("button", { name: "Pause the film" }).click();
+      await expect(page.getByRole("button", { name: "Play the film" })).toBeVisible();
+      await expect(page).toHaveURL(routes.home);
+
+      cardCode.release();
+      await expect(page).toHaveURL(path);
+      await expect.poll(() => moves.jsonValue()).toEqual([{ animates: true, title }]);
+    });
+  }
 
   test("a visitor who asks for less motion gets the signup page at once", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -521,11 +622,11 @@ test.describe("landing page", () => {
 
     const button = heroSignupButton(page);
     await expectHydrated(button, "the hero call to action");
-    const moves = await countMoveAnimations(page);
+    const moves = await watchMoves(page);
     await button.click();
 
     await expect(page).toHaveURL(routes.signup);
-    await expect.poll(() => moves.jsonValue()).toEqual([0]);
+    await expect.poll(() => moves.jsonValue()).toEqual([{ animates: false, title: SIGNUP_TITLE }]);
   });
 
   test(
@@ -537,7 +638,7 @@ test.describe("landing page", () => {
       const section = page.getByRole("heading", { name: "See who is asking for what you sell" });
       const signIn = page.getByRole("banner").getByRole("link", { name: "Sign in" });
       await expectHydrated(signIn, "the sign in link");
-      const moves = await countMoveAnimations(page);
+      const moves = await watchMoves(page);
       await section.scrollIntoViewIfNeeded();
       await signIn.click();
       await expect(page).toHaveURL(routes.login);
@@ -559,7 +660,7 @@ test.describe("landing page", () => {
 
     const button = heroSignupButton(page);
     await expectHydrated(button, "the hero call to action");
-    const moves = await countMoveAnimations(page);
+    const moves = await watchMoves(page);
     const opened = context.waitForEvent("page");
     await button.click({ modifiers: ["ControlOrMeta"] });
 
