@@ -18,6 +18,7 @@ Repo-specific rules only. The generic React/JS performance checklist is the revi
 - Load only the font families and weights a route actually uses, declared in the deepest layout that uses them; keep metric-compatible fallbacks.
 - Serve static assets with `Cache-Control: public, max-age=31536000, immutable`, renaming or versioning a file whenever its contents change; encode each JPEG once, with mozjpeg, at final quality.
 - Isolate expensive libraries to the routes and interactions that need them; never import them statically into shared layouts or providers.
+- Never lazy-load (`next/dynamic`, `React.lazy`) a widget that the landing page shows by itself; import it normally. When its code arrives between a click and the login or signup page, React drops the view transition.
 - Batch geometry reads before writes inside `requestAnimationFrame`; defer a component's first layout measurement until after first paint.
 - Reserve explicit dimensions for late-mounting UI so it can't shift layout.
 - Don't preload resources the first paint doesn't need.
