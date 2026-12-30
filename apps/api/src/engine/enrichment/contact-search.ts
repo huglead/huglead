@@ -30,8 +30,7 @@ type EmailAnswer = FoundEmail & Pick<Person, "contactCheckedAt">;
 async function missingFactsOf(person: Person, found: FoundPerson) {
   const { company, email, linkedinUrl, location, name, profileUrl, role, xUrl } = person;
   const addresses = addressesOf(profileUrl, found);
-  const isSameJob =
-    role === null && (company === null || isSameCompanyName(company, found.company ?? ""));
+  const isSameEmployer = company === null || isSameCompanyName(company, found.company ?? "");
 
   return {
     email: email ?? found.email ?? undefined,
@@ -39,10 +38,10 @@ async function missingFactsOf(person: Person, found: FoundPerson) {
     location: location ?? found.location,
     name: name ?? found.name,
     xUrl: xUrl ?? addresses.xUrl,
-    ...(isSameJob && {
+    ...(isSameEmployer && {
       ...(await lookedUpEmployerOf(found, person)),
       company: company ?? found.company,
-      role: found.role,
+      role: role ?? found.role,
     }),
   };
 }

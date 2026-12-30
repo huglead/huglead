@@ -50,7 +50,13 @@ import {
   routeFetch,
 } from "../helpers/fetch-routes.js";
 import { answerGrades } from "../helpers/grader.js";
-import { answerLinkedIn, answerNoPersonSearch, LINKEDIN_URL } from "../helpers/person-lookups.js";
+import {
+  answerLinkedIn,
+  answerNoPersonSearch,
+  LINKEDIN_URL,
+  PEOPLE_ENRICH_URL,
+  PEOPLE_SEARCH_URL,
+} from "../helpers/person-lookups.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
 import { NO_TARGETS } from "../helpers/targets.js";
 
@@ -932,6 +938,38 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     await expect(statusOf(id)).resolves.toBe("hidden");
   });
 
+  it("hides who a lookup finds at a competitor's page after a new job without a website", async () => {
+    await change({ competitors: [{ ...RIVAL, linkedinUrl: PAGE, name: "Orbit HQ" }] });
+    const { id } = await seedLead(product, {
+      lead: { personKey: LINKEDIN_URL },
+      signal: { ...movedTo("Orbit"), authorProfileUrl: LINKEDIN_URL },
+    });
+    answerLinkedIn({
+      currentPosition: [{ companyLinkedinUrl: PAGE, companyName: "Orbit", position: "VP Sales" }],
+    });
+    answerCompany({ domain: null, linkedin_url: PAGE, name: "Orbit" });
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+  });
+
+  it("goes by no page that was found before the new job", async () => {
+    await change({ competitors: [{ ...RIVAL, linkedinUrl: PAGE, name: "Orbit HQ" }] });
+    const { id: companyId } = await prisma.company.create({
+      data: { enrichedAt: LONG_AGO, linkedinUrl: PAGE, name: "Orbit" },
+    });
+    const { id } = await seedLead(product, {
+      lead: { status: "ready" },
+      person: { company: "Orbit", companyId, enrichedAt: LONG_AGO },
+      signal: movedTo("Orbit"),
+    });
+
+    await applyChange();
+
+    await expect(statusOf(id)).resolves.toBe("ready");
+  });
+
   it("checks the leads from before once in every campaign, without paying for anything", async () => {
     const other = await addCampaign(product);
     const seedEach = async (statuses: readonly LeadStatus[], person: LeadSeed["person"]) =>
@@ -1236,6 +1274,68 @@ describe("hiding a lead during a preview on D1 (integration)", () => {
     await enrich(elsewhere);
 
     expect(enrichJobs().map(({ leadId }) => leadId)).toEqual([next]);
+  });
+
+  it.each<{ expected: LeadStatus; signal: LeadSeed["signal"]; what: string }>([
+    {
+      what: "only a guessed website says otherwise",
+      expected: "new",
+      signal: { kind: "launch", source: "web" },
+    },
+    {
+      what: "its LinkedIn page says so",
+      expected: "hidden",
+      signal: {
+        kind: "hiring",
+        parentUrl: "https://linkedin.com/company/orbit",
+        source: "linkedin",
+      },
+    },
+  ])("leaves a lead known by its company $expected when $what", async ({ expected, signal }) => {
+    env.CONTEXT_DEV_API_KEY = "context-test-key";
+    const domain = "orbit-grill.example";
+    const page = "https://linkedin.com/company/orbit-grill";
+    const rival = { domain: null, linkedinUrl: page, logoUrl: null, name: "Grill", xHandle: null };
+    const unpaid = await seedUnpaid({
+      ...TARGETS,
+      competitors: [rival],
+      previewEndsAt: previewTimes.searching(),
+    });
+    const { id } = await seedLead(unpaid, {
+      lead: { personKey: `company:${domain}` },
+      signal: { authorProfileUrl: null, companyDomain: domain, companyName: "Orbit", ...signal },
+    });
+    const job = { title: "Owner", company: { name: "Orbit" } };
+    const location = { city: "Lyon", country_code: "FR", region: null };
+    answerFetch(PEOPLE_SEARCH_URL, () =>
+      Response.json({
+        results: [{ location, name: "Robin Orbit", profiles: [LINKEDIN_URL], role: job }],
+      }),
+    );
+    const person = {
+      current_role: { title: "Owner", organization: { domain, name: "Orbit" } },
+      location: { display: "Lyon, France" },
+      name: { full: "Robin Orbit" },
+    };
+    answerFetch(PEOPLE_ENRICH_URL, () =>
+      Response.json({ match: { person, score: 80, status: "candidate" } }),
+    );
+    routeFetch(COMPANY_URL, async (request) => {
+      const isPage = (await request.text()).includes("linkedin_url");
+      const facts = { country: "FR", industry: "Restaurants", location: "Lyon, France" };
+      const found = isPage
+        ? { domain: null, linkedin_url: "https://linkedin.com/company/orbit" }
+        : { domain, linkedin_url: page };
+
+      return Response.json({ output: { ...ORBIT, ...facts, ...found, name: "Orbit" }, raw: {} });
+    });
+
+    await enrich(id);
+
+    await expect(storedLead(id)).resolves.toMatchObject({
+      person: { location: "Lyon, France", profileUrl: LINKEDIN_URL },
+      status: expected,
+    });
   });
 
   it("still hides who lives elsewhere when no money is left for the company", async () => {

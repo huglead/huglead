@@ -1225,16 +1225,23 @@ describe("finding someone at a company (integration)", () => {
   );
 
   it.each([
-    { company: null, stored: "without a name" },
-    { company: "Orbit", stored: "beside the same name" },
+    { company: null, role: null, stored: "without a name" },
+    { company: "Orbit", role: null, stored: "beside the same name" },
+    { company: "Orbit", role: "Owner", stored: "beside the same name and a role" },
   ])(
     "replaces a company nothing proves, stored $stored, by the one somebody is found at",
-    async ({ company }) => {
+    async ({ company, role }) => {
       const guess = await prisma.company.create({
         data: { linkedinUrl: "https://linkedin.com/company/guess", name: company },
       });
       await prisma.person.create({
-        data: { company, companyId: guess.id, name: "Robin Orbit", profileUrl: LINKEDIN_URL },
+        data: {
+          company,
+          companyId: guess.id,
+          name: "Robin Orbit",
+          profileUrl: LINKEDIN_URL,
+          role,
+        },
       });
       answerPeopleAtOrbit(ROBIN_AT_ORBIT);
       answerNoEmail();
@@ -1246,6 +1253,7 @@ describe("finding someone at a company (integration)", () => {
         company: "Orbit",
         companyId: id,
         foundCompanyId: id,
+        role: role ?? "Founder & CEO",
       });
     },
   );

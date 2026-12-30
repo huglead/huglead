@@ -19,7 +19,7 @@ import { engineConstants } from "../constants.js";
 import { competitorDomain, hashOf } from "../fingerprint.js";
 import { statedEmployer } from "../grading/headline-jobs.js";
 import { reportMissingKey } from "../missing-key.js";
-import { isLinkedInPerson } from "../person.js";
+import { isCompanyKey, isLinkedInPerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPagesFor, companySearchMaxMicros } from "../profile/company-search.js";
 import { companyPageUrl } from "../profile/competitors.js";
@@ -95,6 +95,16 @@ const CompanyAnswerSchema = z.object({
 
 type CompanyAnswer = z.infer<typeof CompanyAnswerSchema>["output"];
 
+/**
+ * The lead without somebody found through its company's website: that website was only found by the
+ * company's name, so whoever works there may work at another company.
+ */
+export function withoutGuessedPerson<T extends Pick<LeadCompanyFields, "person" | "personKey">>(
+  lead: T,
+): T {
+  return isCompanyKey(lead.personKey) ? { ...lead, person: null } : lead;
+}
+
 export function jobHeadlineOf({ person, personKey, topSignal }: LeadCompanyFields): string | null {
   const stored = isLinkedInPerson(personKey) ? person?.headline : null;
   return stored ?? topSignal?.authorHeadline ?? null;
@@ -114,14 +124,13 @@ export function newJobOf({
 
   const { companyDomain, companyName: name, postedAt } = topSignal;
   const domain = competitorDomain(companyDomain ?? "");
-  const isOver =
-    name !== null &&
-    (person?.enrichedAt ?? postedAt) > postedAt &&
-    !isSameCompanyName(person?.company ?? name, name);
+  const isReadSince = (person?.enrichedAt ?? postedAt) > postedAt;
+  const isOver = isReadSince && name !== null && !isSameCompanyName(person?.company ?? name, name);
+  const id = isReadSince && domain === null ? foundCompanyIdOf(person) : null;
 
   return isOver || (domain === null && name === null)
     ? null
-    : { domain, id: null, linkedinUrl: null, name };
+    : { domain, id, linkedinUrl: null, name };
 }
 
 /** The stored company, if a lookup found that very one. Any other was only found by its name. */
@@ -140,11 +149,17 @@ function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
   }
 
   const hiringPage = topSignal?.kind === SignalKind.hiring ? topSignal.parentUrl : null;
+  const linkedinUrl = companyPageUrl(hiringPage) ?? companyPageUrl(personKey);
+  // A company's own page is surer than the company of somebody found through its website.
+  const isOwnPage =
+    isCompanyKey(personKey) &&
+    linkedinUrl !== null &&
+    sharesName(person?.company ?? null, topSignal?.companyName ?? null);
 
   return {
     domain: null,
-    id: foundCompanyIdOf(person),
-    linkedinUrl: companyPageUrl(hiringPage) ?? companyPageUrl(personKey),
+    id: isOwnPage ? null : foundCompanyIdOf(person),
+    linkedinUrl,
     name: person?.company ?? topSignal?.companyName ?? null,
   };
 }
@@ -162,7 +177,7 @@ export function provenCompanyOf(
   lead: LeadCompanyFields,
   company: Company | undefined,
 ): Company | undefined {
-  const known = knownCompanyOf(lead);
+  const known = knownCompanyOf(withoutGuessedPerson(lead));
   const isProven =
     company !== undefined &&
     [
@@ -176,9 +191,10 @@ export function provenCompanyOf(
 
 /** Whom a lead works for now: what was looked up, else what its post and headline state. */
 export function employerOf(lead: LeadCompanyFields, found?: Company): Employer {
-  const { person, personKey, topSignal } = lead;
+  const ownLead = withoutGuessedPerson(lead);
+  const { person, personKey, topSignal } = ownLead;
   const company = provenCompanyOf(lead, found);
-  const recorded = recordedCompanyOf(lead);
+  const recorded = recordedCompanyOf(ownLead);
   // A stored employer can be a copy of the one in the post, so the post's website still tells it apart.
   const isOfPost =
     person?.company == null || isSameCompanyName(person.company, topSignal?.companyName ?? "");
@@ -209,7 +225,7 @@ export function judgedFactsOf(
   return {
     company: found && (provenCompanyOf(lead, found) ?? named),
     employer,
-    person: lead.person,
+    person: withoutGuessedPerson(lead).person,
   };
 }
 
