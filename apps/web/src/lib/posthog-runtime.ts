@@ -116,21 +116,34 @@ export function startPosthogRuntime({
     onIdentifiedChange(consentGranted && isIdentified());
   };
 
+  const forgetIdentity = (): void => {
+    if (!isAnalyticsConsentGranted(document.cookie)) {
+      setConsent(false);
+      return;
+    }
+
+    // PostHog's reset also deletes its consent entry, and its next call without one goes cookieless.
+    posthog.reset();
+    writePosthogConsent(true);
+  };
+
   const reset = (): void => {
     sessionUser = null;
 
     if (consentGranted) {
-      posthog.reset();
+      forgetIdentity();
       reportIdentified();
     }
   };
 
   const identifyUser = ({ email, id, name }: AnalyticsUser): void => {
     if (isIdentified() && posthog.get_distinct_id() !== id) {
-      posthog.reset();
+      forgetIdentity();
     }
 
-    posthog.identify(id, { email, name });
+    if (consentGranted) {
+      posthog.identify(id, { email, name });
+    }
   };
 
   const syncSessionUser = (userId: string | null): void => {
