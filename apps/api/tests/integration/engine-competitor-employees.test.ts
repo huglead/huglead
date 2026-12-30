@@ -21,7 +21,7 @@ import { outcomes } from "../helpers/engine-batch.js";
 import { poll, RETRIED, subscribeTo } from "../helpers/engine-poll.js";
 import { deliverQueryJobs, resetEngine, storedQuery } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeAddress } from "../helpers/fetch-routes.js";
-import { tregPage } from "../helpers/linkedin-answers.js";
+import { queueIsFull, tregPage } from "../helpers/linkedin-answers.js";
 import { previewTimes, seedUnpaid } from "../helpers/preview.js";
 
 const { mockReportError } = vi.hoisted(() => ({ mockReportError: vi.fn() }));
@@ -35,6 +35,9 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 const NOW = new Date("2026-12-24T12:00:00.000Z");
 const PAGE_URL = "https://linkedin.com/company/orbit-example";
 const OPERATION = "competitor_employees.read";
+const SEARCH = "harvestapi.linkedin.leads.search";
+const SEARCH_MICROS = 100_000;
+const PAGE_MICROS = 4_000;
 const COMPETITOR = {
   type: "competitor",
   domain: "orbit.example",
@@ -47,6 +50,13 @@ function outage(): Response {
   return Response.json(
     {},
     { status: httpStatus.BAD_GATEWAY, headers: { "X-Treg-Cost-Micro": "0" } },
+  );
+}
+
+function freeEmpty(): Response {
+  return Response.json(
+    {},
+    { headers: { "X-Treg-Cost-Micro": "0", "X-Treg-Result-State": "empty" } },
   );
 }
 
@@ -178,7 +188,23 @@ describe("choosing a competitor's most active employees on D1 (integration)", ()
       searchUrl: searchAddress("intern"),
     });
     expect(loggedLines(lines, "employees_listed")).toEqual([
-      { message: "employees_listed", queryId: query.id, found: 25, read: 24, active: 13, kept: 10 },
+      {
+        message: "employees_listed",
+        queryId: query.id,
+        found: 25,
+        read: 24,
+        active: 13,
+        kept: 10,
+        dropped: {
+          side_job: 1,
+          removed: 0,
+          unread: 0,
+          no_own_posts: 10,
+          no_recent_posts: 0,
+          works_elsewhere: 1,
+          over_limit: 3,
+        },
+      },
     ]);
 
     const [search] = employees.searches;
@@ -242,15 +268,226 @@ describe("choosing a competitor's most active employees on D1 (integration)", ()
     const employees = new FakeEmployees();
 
     await pollAndCollect(query);
-    await moveTo(query, 29);
-    await pollAndCollect(query);
+
+    for (const days of [3, 8, 29]) {
+      await moveTo(query, days);
+      await pollAndCollect(query);
+    }
+
     expect(employees.searches).toHaveLength(1);
+    await expect(spent(query)).resolves.toBe(SEARCH_MICROS);
 
     await moveTo(query, 30);
     await pollAndCollect(query);
     expect(employees.searches).toHaveLength(2);
     expect(employees.pages).toHaveLength(0);
     await expect(prisma.competitorEmployee.count()).resolves.toBe(0);
+  });
+});
+
+describe("searching again when a search was not answered on D1 (integration)", () => {
+  const message = "employee_search_empty";
+
+  it("asks under a new key while the queue is full, and pays for one list", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }, { slug: "bo" }]);
+    employees.onSearch = queueIsFull;
+    const job = await askForEmployees(query);
+
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesListedAt: null });
+    await expect(spent(query)).resolves.toBe(0);
+
+    employees.onSearch = null;
+    vi.spyOn(repositories.signalQuery, "setEmployeesListed").mockRejectedValueOnce(
+      new Error("D1 is down"),
+    );
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+
+    const keys = employees.searches.map(({ headers }) => headers.get("idempotency-key"));
+    expect(new Set(keys).size).toBe(3);
+    expect(keys[3]).toBe(keys[2]);
+    await expect(listed(query)).resolves.toEqual(["ada", "bo"]);
+    await expect(spent(query)).resolves.toBe(SEARCH_MICROS + 2 * PAGE_MICROS);
+  });
+
+  it("keeps its key when the last try may have been paid for", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    employees.onSearch = () => Response.json({}, { status: httpStatus.GATEWAY_TIMEOUT });
+    const job = await askForEmployees(query);
+
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    employees.onSearch = null;
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+
+    expect(employees.searches).toHaveLength(2);
+    expect(keysOf(employees.searches).size).toBe(1);
+  });
+
+  it("asks an empty answer that was free once more, in the same job", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    employees.onSearch = () => {
+      employees.onSearch = null;
+      return freeEmpty();
+    };
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    });
+
+    expect(keysOf(employees.searches).size).toBe(2);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+    expect(loggedLines(lines, message)).toEqual([
+      { message, queryId: query.id, isAskedAgain: true, outcome: "people" },
+    ]);
+  });
+
+  it("keeps the old list when it stays empty for free, and searches again every 3 days", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    await pollAndCollect(query);
+    employees.onSearch = freeEmpty;
+    const searchesOn = async (day: number) => {
+      const { length } = employees.searches;
+      await moveTo(query, day);
+      await pollAndCollect(query);
+      return employees.searches.length - length;
+    };
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(searchesOn(30)).resolves.toBe(2);
+    });
+    expect(loggedLines(lines, message)).toEqual([
+      { message, queryId: query.id, isAskedAgain: true, outcome: "unanswered" },
+    ]);
+    expect(loggedLines(lines, "employees_listed")).toEqual([]);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employerName: "Orbit" });
+    await expect(searchesOn(31)).resolves.toBe(0);
+    await expect(searchesOn(32)).resolves.toBe(0);
+    await expect(searchesOn(33)).resolves.toBe(2);
+
+    employees.onSearch = null;
+    employees.people = [{ slug: "eve" }];
+    await expect(searchesOn(36)).resolves.toBe(1);
+    await expect(listed(query)).resolves.toEqual(["eve"]);
+
+    for (const day of [39, 45, 65]) {
+      await expect(searchesOn(day)).resolves.toBe(0);
+    }
+
+    await expect(searchesOn(66)).resolves.toBe(1);
+  });
+
+  it("keeps the old list when an empty answer follows a try that may have been paid for", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    await pollAndCollect(query);
+    employees.searches.length = 0;
+    await moveTo(query, 30);
+    const job = await askForEmployees(query);
+    employees.onSearch = () => Response.json({}, { status: httpStatus.GATEWAY_TIMEOUT });
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    employees.onSearch = freeEmpty;
+
+    const lines = await captureConsoleLines(async () => {
+      await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    });
+
+    expect(loggedLines(lines, message)).toEqual([
+      { message, queryId: query.id, isAskedAgain: false, outcome: "unanswered" },
+    ]);
+    expect(keysOf(employees.searches).size).toBe(1);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+    employees.searches.length = 0;
+
+    for (const days of [33, 37, 59]) {
+      await moveTo(query, days);
+      await pollAndCollect(query);
+    }
+
+    expect(employees.searches).toHaveLength(0);
+    await moveTo(query, 60);
+    await pollAndCollect(query);
+    expect(employees.searches).not.toHaveLength(0);
+  });
+
+  it("keeps a search it paid for when the queue is full while people are read", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const slugs = ["ada", "bo", "cy", "dee"];
+    const employees = new FakeEmployees(slugs.map((slug) => ({ slug })));
+    employees.onPage = (slug) => (slug === "ada" ? null : queueIsFull());
+    const job = await askForEmployees(query);
+
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    await expect(deliver(job)).resolves.toEqual([RETRIED]);
+    employees.onPage = null;
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+
+    await expect(listed(query)).resolves.toEqual(slugs);
+    expect(keysOf(employees.searches).size).toBe(1);
+    await expect(spent(query)).resolves.toBe(SEARCH_MICROS + 4 * PAGE_MICROS);
+  });
+
+  it("waits a week, not a month, when a list bought after an unanswered one can't be read", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    employees.onSearch = freeEmpty;
+    await pollAndCollect(query);
+    employees.onSearch = null;
+    employees.onPage = tooMany;
+    await moveTo(query, 3);
+    await expect(pollAndCollect(query)).resolves.toEqual([RETRIED]);
+    await expect(spent(query)).resolves.toBe(SEARCH_MICROS);
+    employees.onPage = null;
+    employees.searches.length = 0;
+
+    for (const days of [4, 7, 9]) {
+      await moveTo(query, days);
+      await pollAndCollect(query);
+    }
+
+    expect(employees.searches).toHaveLength(0);
+    await moveTo(query, 10);
+    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    expect(employees.searches).toHaveLength(1);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+  });
+
+  it("searches again 3 days after a full queue was stored as an empty list", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    await prisma.providerUsage.create({
+      data: {
+        id: `employees:${query.id}:${SEARCH}:${NOW.toISOString()}:1`,
+        costMicros: 0,
+        createdAt: new Date(NOW.getTime() + time.ONE_MINUTE),
+        operation: OPERATION,
+        provider: "treg",
+        queryId: query.id,
+        units: 1,
+      },
+    });
+    await prisma.signalQuery.update({
+      where: { id: query.id },
+      data: { employeesListedAt: NOW, employeesReadAt: NOW, lastRunAt: NOW },
+    });
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    const secondsEarly = (5 * time.ONE_SECOND) / time.ONE_DAY;
+
+    for (const days of [1, 2]) {
+      await moveTo(query, days - secondsEarly);
+      await pollAndCollect(query);
+    }
+
+    expect(employees.searches).toHaveLength(0);
+    await moveTo(query, 3 - secondsEarly);
+    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    expect(employees.searches).toHaveLength(1);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
   });
 });
 
@@ -342,6 +579,81 @@ describe("asking for a competitor's employees on D1 (integration)", () => {
     const { length } = employees.searches;
     await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
     expect(employees.searches).toHaveLength(length);
+  });
+
+  it("keeps the price of a search on the books while a copy of the job still waits for it", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    const job = await askForEmployees(query);
+    const { providerUsage } = repositories;
+    const reserve = providerUsage.reserveQueryCost.bind(providerUsage);
+    const bothFoundNothing = Promise.withResolvers<null>();
+    let reserved = 0;
+    vi.spyOn(providerUsage, "reserveQueryCost").mockImplementation(async (cost) => {
+      reserved += 1;
+
+      if (reserved === 2) {
+        bothFoundNothing.resolve(null);
+      }
+
+      await bothFoundNothing.promise;
+      return reserve(cost);
+    });
+    const seen: number[] = [];
+    employees.onSearch = async () => {
+      await vi.waitFor(() => {
+        expect(outcomes.size).toBe(1);
+      });
+      seen.push(await spent(query));
+      return employees.searchAnswer();
+    };
+
+    await expect(deliver(job, job)).resolves.toEqual(expect.arrayContaining([RETRIED]));
+
+    expect(seen).toEqual([SEARCH_MICROS]);
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    expect(keysOf(employees.searches).size).toBe(1);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+  });
+
+  it("keeps a list for 30 days when its job ran almost a day after the poll", async () => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    const job = await askForEmployees(query);
+    vi.setSystemTime(NOW.getTime() + 22 * time.ONE_HOUR);
+    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ employeesListedAt: NOW });
+
+    for (const days of [3, 8, 29]) {
+      await moveTo(query, days);
+      await pollAndCollect(query);
+    }
+
+    expect(employees.searches).toHaveLength(1);
+    await moveTo(query, 30);
+    await pollAndCollect(query);
+    expect(employees.searches).toHaveLength(2);
+  });
+
+  it.each([
+    ["stored its list", null, 1],
+    ["never stored one", tooMany, 0],
+  ])("buys nothing when a job that %s is delivered again days later", async (_, onPage, count) => {
+    const query = await subscribeTo("linkedin", COMPETITOR);
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    employees.onPage = onPage;
+    const job = await askForEmployees(query);
+    await deliver(job);
+    employees.onPage = null;
+    employees.searches.length = 0;
+
+    for (const days of [2, 3, 6]) {
+      vi.setSystemTime(NOW.getTime() + days * time.ONE_DAY);
+      await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    }
+
+    expect(employees.searches).toHaveLength(0);
+    await expect(listed(query)).resolves.toHaveLength(count);
   });
 
   it("reads nothing for an unpaid run, and starts once the plan is paid", async () => {
@@ -450,8 +762,13 @@ describe("people who can't or mustn't be read, on D1 (integration)", () => {
     }
 
     expect(answers).toEqual(failedTries);
-    await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    const lines = await captureConsoleLines(async () => {
+      await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
+    });
     await expect(listed(query)).resolves.toEqual(["bo", "cy"]);
+    expect(loggedLines(lines, "employees_listed")).toMatchObject([
+      { found: 3, kept: 2, dropped: { unread: 1 } },
+    ]);
     expect(mockReportError).toHaveBeenLastCalledWith(expect.objectContaining({ status }), {
       extra: { phase: "competitor_employee_posts", queryId: query.id },
     });
@@ -472,12 +789,11 @@ describe("people who can't or mustn't be read, on D1 (integration)", () => {
     await expect(deliver(job)).resolves.toEqual([RETRIED]);
     await expect(listed(query)).resolves.toEqual(["ada", "bo"]);
 
-    const keys = keysOf([...employees.searches, ...employees.pages]);
     employees.onPage = null;
     await expect(deliver(job)).resolves.toEqual(["acknowledged"]);
     await expect(listed(query)).resolves.toHaveLength(10);
-    expect(keysOf([...employees.searches, ...employees.pages])).toEqual(keys);
-    expect(keys.size).toBe(26);
+    expect(keysOf(employees.searches).size).toBe(1);
+    await expect(spent(query)).resolves.toBe(2 * SEARCH_MICROS + 27 * PAGE_MICROS);
   });
 
   it.each([
@@ -517,9 +833,14 @@ describe("people who can't or mustn't be read, on D1 (integration)", () => {
     await removePerson(memberAddress("bo"));
     await removePerson(publicAddress("cy"));
 
-    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    const lines = await captureConsoleLines(async () => {
+      await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+    });
 
     await expect(listed(query)).resolves.toEqual(["dee"]);
+    expect(loggedLines(lines, "employees_listed")).toMatchObject([
+      { found: 4, kept: 1, dropped: { removed: 3 } },
+    ]);
     expect(employees.read()).toEqual(["bo", "cy", "dee"]);
 
     employees.pages.length = 0;

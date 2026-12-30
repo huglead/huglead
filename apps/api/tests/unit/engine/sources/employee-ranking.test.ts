@@ -7,6 +7,7 @@ import {
   toActiveEmployee,
   toCandidate,
   toListedEmployee,
+  verdictOn,
   worksElsewhere,
 } from "../../../../src/engine/sources/employee-ranking.js";
 import { type OwnPost, OwnPostSchema } from "../../../../src/engine/sources/linkedin-engager.js";
@@ -56,8 +57,15 @@ function found(...currentPositions: ReturnType<typeof position>[]) {
   return { currentPositions, firstName: "Jane", lastName: "Doe", linkedinUrl: SEARCH_URL };
 }
 
-function active(posts: readonly OwnPost[], name = "Jane Doe") {
-  return toActiveEmployee({ name, role: "VP Sales", searchUrl: SEARCH_URL }, posts, PAGE, SINCE);
+function judge(posts: readonly OwnPost[], name = "Jane Doe") {
+  const candidate = { name, role: "VP Sales", searchUrl: SEARCH_URL };
+  const person = toActiveEmployee(candidate, posts, SINCE);
+  return { person, verdict: verdictOn(person, PAGE) };
+}
+
+function active(posts: readonly OwnPost[], name?: string) {
+  const { person, verdict } = judge(posts, name);
+  return verdict === "active" ? person : null;
 }
 
 describe("companyNameIn", () => {
@@ -118,10 +126,9 @@ describe("a small company whose page has a longer name", () => {
     const [candidate] = people.map((person) => toCandidate(person, name));
 
     expect(candidate).toMatchObject({ role: "VP Sales" });
-    expect(
-      candidate &&
-        toActiveEmployee(candidate, [post()], { ...page, name: name ?? page.domain }, SINCE),
-    ).toMatchObject({ employee: { role: "VP Sales" }, recent: 1 });
+    const person = candidate ? toActiveEmployee(candidate, [post()], SINCE) : null;
+    expect(person).toMatchObject({ employee: { role: "VP Sales" }, recent: 1 });
+    expect(verdictOn(person, { ...page, name: name ?? page.domain })).toBe("active");
   });
 });
 
@@ -239,9 +246,9 @@ describe("toActiveEmployee", () => {
   });
 
   it("leaves out who only reposts, or posted nothing in the last 30 days", () => {
-    expect(active([])).toBeNull();
-    expect(active([post({ repostedBy: { name: "Jane Doe" } })])).toBeNull();
-    expect(active([post({ daysAgo: 31 })])).toBeNull();
+    expect(judge([]).verdict).toBe("no_own_posts");
+    expect(judge([post({ repostedBy: { name: "Jane Doe" } })]).verdict).toBe("no_own_posts");
+    expect(judge([post({ daysAgo: 31 })]).verdict).toBe("no_recent_posts");
   });
 
   it.each([

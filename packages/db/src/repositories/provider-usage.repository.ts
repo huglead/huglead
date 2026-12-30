@@ -1,6 +1,7 @@
 import type { UsageProvider } from "@huglead/storage-values";
 import type { ProviderUsage } from "@prisma/client";
 import { Prisma } from "@prisma/client";
+import * as z from "zod";
 import { hasOpenPreviewSql, neverPaidSql, paysSql } from "./live-subscriber.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -117,12 +118,15 @@ export interface QueryCostReservation extends Pick<
   queryId: string;
 }
 
-interface OtherCostInput {
+interface PaidCallsInput {
   idPrefix: string;
-  notIdPrefix: string;
   queryId: string;
   since: Date;
 }
+
+const PaidCallSchema = IdRowSchema.extend({ createdAt: z.coerce.date() });
+
+type PaidCall = z.infer<typeof PaidCallSchema>;
 
 interface OrganizationCostInput {
   operation: string;
@@ -337,18 +341,18 @@ export class ProviderUsageRepository {
     return reserved > 0;
   }
 
-  public async hasOtherCost(
-    { idPrefix, notIdPrefix, queryId, since }: OtherCostInput,
+  public async listPaid(
+    { idPrefix, queryId, since }: PaidCallsInput,
     tx: ProviderUsageRepositoryParams = this.prisma,
-  ): Promise<boolean> {
+  ): Promise<PaidCall[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT "id" FROM "provider_usage"
+      SELECT "id", "createdAt" FROM "provider_usage"
       WHERE "queryId" = ${queryId} AND "createdAt" > ${since} AND "costMicros" > 0
-        AND instr("id", ${idPrefix}) = 1 AND instr("id", ${notIdPrefix}) <> 1
-      LIMIT 1
+        AND instr("id", ${idPrefix}) = 1
+      ORDER BY "createdAt", "id"
     `);
 
-    return parseRawRows("hasOtherCost", IdRowSchema, rows).length > 0;
+    return parseRawRows("listPaid", PaidCallSchema, rows);
   }
 
   public async costOfOrganization(

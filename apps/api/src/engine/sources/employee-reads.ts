@@ -1,4 +1,4 @@
-import type { SignalQuery } from "@huglead/db";
+import { repositories, type SignalQuery } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
@@ -7,7 +7,7 @@ import { engineConstants } from "../constants.js";
 import { reserveMonthlyForQuery } from "../monthly-cap.js";
 import { noneIfOptedOut } from "../own-read.js";
 import { ReadRefusedError, unlessRefused } from "../read-refused.js";
-import { settledTreg } from "../reserved-treg.js";
+import { type Charge, settledTreg } from "../reserved-treg.js";
 import { VendorError } from "../vendor-error.js";
 import { COST_MICROS_PER_USD, type TregCaller } from "../vendors/treg.js";
 
@@ -18,6 +18,10 @@ export interface CompetitorQuery extends SignalQuery {
 export interface EmployeesRun {
   queryId: string;
   runId: string;
+}
+
+export interface EmployeesTreg extends TregCaller {
+  charge: () => Charge;
 }
 
 export interface ListReads {
@@ -44,8 +48,30 @@ export function reservationsOf(queryId: string, endpoint: string): string {
   return `employees:${queryId}:${endpoint}:`;
 }
 
-export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
+export function reservationsOfRun({ queryId, runId }: EmployeesRun, endpoint: string): string {
+  return `${reservationsOf(queryId, endpoint)}${runId}:`;
+}
+
+async function wasFree(reservation: string): Promise<boolean> {
+  const call = await repositories.providerUsage.findById(reservation);
+  return call?.costMicros === 0;
+}
+
+async function itemToAsk(reservations: string, item: string): Promise<string> {
+  let turn = 1;
+  let next = item;
+
+  while (await wasFree(`${reservations}${next}`)) {
+    turn += 1;
+    next = `${item}:${String(turn)}`;
+  }
+
+  return next;
+}
+
+export function employeesTreg({ queryId, runId }: EmployeesRun): EmployeesTreg {
   let isMoneyLeft = true;
+  let charge: Charge = "unknown";
 
   function refused(reason: string): ReadRefusedError {
     isMoneyLeft = false;
@@ -54,9 +80,11 @@ export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
 
   return {
     request: async (request) => {
-      const { endpoint, item, maxCostUsd } = request;
+      const { endpoint, maxCostUsd } = request;
       const maxCostMicros = Math.round(maxCostUsd * COST_MICROS_PER_USD);
-      const reservation = `${reservationsOf(queryId, endpoint)}${runId}:${String(item)}`;
+      const reservations = reservationsOfRun({ queryId, runId }, endpoint);
+      const item = await itemToAsk(reservations, String(request.item));
+      const reservation = `${reservations}${item}`;
       const treg = await settledTreg({
         attempt: { id: queryId, nextRunAt: new Date(runId) },
         calls: 1,
@@ -79,7 +107,7 @@ export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
       }
 
       try {
-        return await treg.request(request);
+        return await treg.request({ ...request, item });
       } catch (err) {
         if (!isBalanceRefusal(err)) {
           throw err;
@@ -87,8 +115,11 @@ export function employeesTreg({ queryId, runId }: EmployeesRun): TregCaller {
 
         await reportEmptyBalance(err);
         throw refused("found an empty balance");
+      } finally {
+        charge = treg.charge();
       }
     },
+    charge: () => charge,
   };
 }
 
