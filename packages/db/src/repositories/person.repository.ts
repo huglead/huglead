@@ -9,12 +9,12 @@ export type PersonData = Pick<Person, "company" | "enrichedAt" | "location" | "n
   Partial<
     Pick<
       Person,
-      | "companyFoundAt"
       | "companyId"
       | "contactCheckedAt"
       | "contactClues"
       | "contactMatched"
       | "email"
+      | "foundCompanyId"
       | "headline"
       | "linkedinUrl"
       | "xUrl"
@@ -154,18 +154,6 @@ export class PersonRepository {
     });
 
     return count > 0;
-  }
-
-  /** Only for an employer that was looked up: one a headline names may be of a past job. */
-  public async linkCompanyIfNone(
-    profileUrl: string,
-    companyId: string,
-    tx: PersonRepositoryParams = this.prisma,
-  ): Promise<void> {
-    await tx.person.updateMany({
-      where: { company: { not: null }, companyId: null, profileUrl },
-      data: { companyId },
-    });
   }
 
   public async replaceAvatar(

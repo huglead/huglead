@@ -23,7 +23,14 @@ import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
-import { companiesOf, knownCompanyOf, newJobOf } from "./company.js";
+import {
+  companiesOf,
+  foundCompanyIdOf,
+  identityOf,
+  knownCompanyOf,
+  newJobOf,
+  provenCompanyOf,
+} from "./company.js";
 import { profileCluesOf, typedCluesOf } from "./contact-clues.js";
 import type { ProfileAnswer } from "./lead-profile.js";
 import { lookUpPaidProfile } from "./paid-profile.js";
@@ -47,7 +54,7 @@ interface PersonFacts extends ProfileLookup {
   headline: string | null;
 }
 
-type StoredEmployer = Pick<Person, "company" | "companyFoundAt" | "companyId">;
+type StoredEmployer = Pick<Person, "company" | "companyId" | "foundCompanyId">;
 
 interface SavedPerson {
   isNew: boolean;
@@ -105,7 +112,8 @@ async function lookUpProfile(lead: LeadWithContext, profileUrl: string): Promise
     companiesOf([lead]),
     repositories.person.findByProfileUrl(profileUrl),
   ]);
-  const clues = profileCluesOf(lead, { person, profileUrl }, companies.get(leadId));
+  const company = provenCompanyOf(lead, companies.get(leadId));
+  const clues = profileCluesOf(lead, { person, profileUrl }, company);
 
   if (clues === null) {
     return { answer: "no_match" };
@@ -138,22 +146,20 @@ export async function lookedUpEmployerOf(
   }: Pick<FoundPerson, "company" | "companyDomain" | "companyLinkedinUrl">,
   current: StoredEmployer | null,
 ): Promise<StoredEmployer | undefined> {
-  if (companyDomain !== null) {
-    const { id } = await repositories.company.findOrCreate({ domain: companyDomain });
-    return { company, companyFoundAt: new Date(), companyId: id };
+  const identity = identityOf({ domain: companyDomain, linkedinUrl: companyLinkedinUrl });
+
+  if (identity !== null) {
+    const { id } = await repositories.company.findOrCreate(identity);
+    return { company, companyId: id, foundCompanyId: id };
   }
 
-  if (current?.companyId != null && isSameCompanyName(current.company ?? "", company ?? "")) {
-    const { companyFoundAt, companyId } = current;
-    return { company, companyFoundAt, companyId };
+  if (company === null) {
+    return undefined;
   }
 
-  if (companyLinkedinUrl !== null) {
-    const { id } = await repositories.company.findOrCreate({ linkedinUrl: companyLinkedinUrl });
-    return { company, companyFoundAt: new Date(), companyId: id };
-  }
-
-  return company === null ? undefined : { company, companyFoundAt: null, companyId: null };
+  return current !== null && isSameCompanyName(current.company ?? "", company)
+    ? { company, companyId: current.companyId, foundCompanyId: current.foundCompanyId }
+    : { company, companyId: null, foundCompanyId: null };
 }
 
 export function addressesOf(
@@ -183,7 +189,7 @@ function employerWithoutLookup(
 
   return name === null || isSameCompanyName(name, company ?? "")
     ? { company }
-    : { company: name, companyFoundAt: null, companyId: null };
+    : { company: name, companyId: null, foundCompanyId: null };
 }
 
 function enrichedAtAfter(
@@ -248,7 +254,7 @@ export async function storePerson(
 
   await Promise.all([
     copyPhoto(person, photoUrls, timeoutMs),
-    copyLogo(person.companyId, [companyLogoUrl], timeoutMs),
+    copyLogo(foundCompanyIdOf(person), [companyLogoUrl], timeoutMs),
   ]);
   await linkTo(lead, person);
 

@@ -133,15 +133,15 @@ export function unlessCompany(
 
 function shownJobOf(
   lead: ContactLead,
-): Pick<PersonFacts, "company" | "companyFoundAt" | "companyId" | "enrichedAt" | "role"> {
+): Pick<PersonFacts, "company" | "companyId" | "enrichedAt" | "foundCompanyId" | "role"> {
   const { contactPerson, editedCompany, editedPosition } = lead;
   const isContactJobKnown = (contactPerson?.company ?? contactPerson?.role ?? null) !== null;
   const found = isContactJobKnown ? contactPerson : ownPersonOf(lead);
   const job = {
     company: found?.company ?? null,
-    companyFoundAt: found?.companyFoundAt ?? null,
     companyId: found?.companyId ?? null,
     enrichedAt: found?.enrichedAt ?? null,
+    foundCompanyId: found?.foundCompanyId ?? null,
     role: editedPosition ?? unlessCompany(found?.role, found?.company ?? editedCompany),
   };
 
@@ -161,8 +161,8 @@ function shownJobOf(
   return {
     ...job,
     company: editedCompany,
-    companyFoundAt: null,
     companyId: null,
+    foundCompanyId: null,
     role: job.company === null ? job.role : editedPosition,
   };
 }
@@ -200,16 +200,28 @@ export function shownPersonOf(lead: ContactLead): ShownPerson {
 
 type EmployedLead = ContactLead & Omit<Parameters<typeof knownCompanyOf>[0], "person">;
 
+function shownFieldsOf<T extends EmployedLead>(lead: T) {
+  const person = shownPersonOf(lead);
+  const isOwnEmployer = person.company === (ownPersonOf(lead)?.company ?? null);
+
+  return {
+    ...lead,
+    namedCompanyId: isOwnEmployer ? lead.namedCompanyId : null,
+    person,
+    topSignal: authorOf(lead),
+  };
+}
+
 export function shownCompanyOf(lead: EmployedLead): ReturnType<typeof knownCompanyOf> {
-  return knownCompanyOf({ ...lead, person: shownPersonOf(lead), topSignal: authorOf(lead) });
+  return knownCompanyOf(shownFieldsOf(lead));
 }
 
 export function shownRoleOf(
   lead: EmployedLead,
   company: Pick<Company, "name"> | undefined,
 ): string | null {
-  const person = shownPersonOf(lead);
-  const headline = jobHeadlineOf({ ...lead, person, topSignal: authorOf(lead) });
+  const shown = shownFieldsOf(lead);
+  const headline = jobHeadlineOf(shown);
   const isAtCompany = isSameCompanyName(
     statedEmployer(headline) ?? "",
     shownCompanyOf(lead).name ?? "",
@@ -217,7 +229,7 @@ export function shownRoleOf(
 
   return (
     lead.editedPosition ??
-    unlessCompany(person.role, leadCompanyOf(lead, company)) ??
+    unlessCompany(shown.person.role, leadCompanyOf(lead, company)) ??
     (isAtCompany ? statedJobTitle(headline) : null)
   );
 }
@@ -225,10 +237,7 @@ export function shownRoleOf(
 export async function shownCompaniesOf(
   leads: ReadonlyArray<EmployedLead & Pick<Lead, "id">>,
 ): Promise<Map<string, Company>> {
-  return companiesOf(
-    leads.map((lead) => ({ ...lead, person: shownPersonOf(lead), topSignal: authorOf(lead) })),
-    { showsUnproven: true },
-  );
+  return companiesOf(leads.map(shownFieldsOf));
 }
 
 export function leadCompanyOf(

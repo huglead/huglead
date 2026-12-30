@@ -13,6 +13,14 @@ type CompanyFacts = Pick<
   "country" | "domain" | "industry" | "location" | "name" | "size" | "type"
 >;
 
+export const UNKNOWN_FACTS = {
+  country: null,
+  industry: null,
+  location: null,
+  size: null,
+  type: null,
+} satisfies Partial<CompanyFacts>;
+
 export interface LookedUpFacts {
   company: CompanyFacts | undefined;
   person: Pick<Person, "location"> | null;

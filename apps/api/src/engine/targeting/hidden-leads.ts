@@ -6,7 +6,7 @@ import {
   repositories,
 } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
-import { companiesOf, employerOf } from "../enrichment/company.js";
+import { companiesOf, employerOf, judgedFactsOf } from "../enrichment/company.js";
 import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isFitting } from "./mismatch.js";
 import { candidatesOf, leadIn } from "./place-lead.js";
@@ -26,13 +26,9 @@ async function fittingOf(
   );
   const companies = await companiesOf(here);
   const fitting = new Set(
-    here.flatMap((lead) => {
-      const { id, person } = lead;
-      const company = companies.get(id);
-      const facts = { company, employer: employerOf(lead, company), person };
-
-      return isFitting(facts, product) ? [id] : [];
-    }),
+    here.flatMap((lead) =>
+      isFitting(judgedFactsOf(lead, companies.get(lead.id)), product) ? [lead.id] : [],
+    ),
   );
 
   return leads.filter(({ id }) => fitting.has(id));

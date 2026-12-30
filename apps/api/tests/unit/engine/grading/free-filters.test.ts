@@ -196,6 +196,12 @@ describe("findFilterReason", () => {
       parentUrl: "https://linkedin.com/company/orbit-dental",
       companyName: "Orbit",
     },
+    {
+      companyDomain: "orbit.example",
+      companyName: "Orbit",
+      kind: "hiring",
+      parentUrl: "https://linkedin.com/company/orbit-dental",
+    },
   ])("keeps someone who only looks related: %j", (data) => {
     expect(reasonFor(data)).toBeNull();
   });
@@ -229,6 +235,10 @@ describe("findFilterReason", () => {
     expect(
       reasonFor({ companyDomain: "tern-labs.example" }, { exclusions, targetIndustries }),
     ).toBeNull();
+
+    const page = "https://linkedin.com/company/tern-dental";
+    const namesake = { ...data, companyName: "Tern", kind: "hiring", parentUrl: page } as const;
+    expect(reasonFor(namesake, { exclusions, targetIndustries })).toBeNull();
   });
 
   it.each<[string, Partial<FilterableSignal>]>([

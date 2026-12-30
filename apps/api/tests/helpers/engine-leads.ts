@@ -99,7 +99,7 @@ export async function seedLead(
       ? {}
       : await prisma.person.create({
           data: {
-            companyFoundAt: person.companyId == null ? null : new Date(),
+            foundCompanyId: person.companyId ?? null,
             profileUrl,
             ...person,
           },

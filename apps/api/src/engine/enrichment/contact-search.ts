@@ -1,7 +1,6 @@
 import { type Person, repositories } from "@huglead/db";
 import { deleteIfRemoved } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
-import { hasLookedUpEmployer } from "./company.js";
 import { askOnce, type Mark, markOnPerson, requestMark } from "./contact-ask.js";
 import {
   type CompanyTarget,
@@ -41,8 +40,7 @@ async function missingFactsOf(person: Person, found: FoundPerson) {
     name: name ?? found.name,
     xUrl: xUrl ?? addresses.xUrl,
     ...(isSameJob && {
-      ...(!(hasLookedUpEmployer(person) && person.companyId !== null) &&
-        (await lookedUpEmployerOf(found, person))),
+      ...(await lookedUpEmployerOf(found, person)),
       company: company ?? found.company,
       role: found.role,
     }),
@@ -164,7 +162,7 @@ async function storePersonAt({
   });
   const known = areDetailsCurrent(person)
     ? person
-    : { ...person, company: null, companyFoundAt: null, companyId: null, role: null };
+    : { ...person, company: null, companyId: null, foundCompanyId: null, role: null };
   await repositories.person.update(person.id, await missingFactsOf(known, details));
 
   return (await deleteIfRemoved(profileUrl)) ? null : person;

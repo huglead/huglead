@@ -130,6 +130,7 @@ async function storePerson(slug: string, { domain, name }: Employer): Promise<vo
     companyId: company?.id ?? null,
     email: null,
     enrichedAt: new Date(),
+    foundCompanyId: company?.id ?? null,
     location: null,
     name: "Robin Orbit",
     role: "Head of Ops",
@@ -214,7 +215,7 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     answerCompany({ ...ORBIT, domain: "facebook.com", website: "https://facebook.com/orbitlabs" });
     const page = await repositories.company.findOrCreate({ linkedinUrl: PAGE });
     await storePerson("robin", { name: "Orbit" });
-    await prisma.person.updateMany({ data: { companyId: page.id } });
+    await prisma.person.updateMany({ data: { companyId: page.id, foundCompanyId: page.id } });
     const lead = await seedPersonLead("robin");
 
     await enrich(lead);
@@ -516,6 +517,23 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
       ]),
     );
     expect(costs.every(({ operation }) => operation.startsWith("preview:"))).toBe(true);
+  });
+
+  it("asks who somebody is without the website of a company it only guessed", async () => {
+    const people = answerPerson({ name: "Orbit" });
+    await storePerson("robin", { domain: "orbit-grill.example", name: "Orbit" });
+    await prisma.company.updateMany({ data: { enrichedAt: new Date(), name: "Orbit" } });
+    await prisma.person.updateMany({ data: { foundCompanyId: null } });
+    await expirePeople();
+    const unpaid = await seedUnpaid({ previewEndsAt: previewTimes.searching() });
+
+    const lead = await seedPersonLead("robin", unpaid);
+    const { id: personId } = await prisma.person.findFirstOrThrow();
+    await prisma.lead.update({ where: { id: lead.id }, data: { personId } });
+
+    await enrich(lead);
+
+    await expect(people[0]?.json()).resolves.toHaveProperty("company", { name: "Orbit" });
   });
 
   it("waits seconds in a preview, not a minute, while another lead asks for the same name", async () => {

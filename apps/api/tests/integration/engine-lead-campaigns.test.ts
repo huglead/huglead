@@ -170,6 +170,7 @@ async function seedRobin(
       avatarUrl: "https://cdn.huglead.com/people/robin.jpg",
       company: "Orbit",
       companyId,
+      foundCompanyId: companyId,
       enrichedAt: new Date(),
       profileUrl: PROFILE_URL,
       ...person,

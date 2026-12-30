@@ -850,7 +850,7 @@ describe("opening a lead (integration)", () => {
     const shownWith = async (companyId: string | undefined, headline: string) => {
       const { id } = await seedLead(product, {
         lead: { status: "ready" },
-        person: { companyFoundAt: null, companyId },
+        person: { companyId, foundCompanyId: null },
         signal: { authorHeadline: headline },
       });
       return readLead(id);

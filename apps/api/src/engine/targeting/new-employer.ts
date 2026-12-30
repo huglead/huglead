@@ -1,9 +1,13 @@
 import type { CampaignProduct, Company, LeadWithContext } from "@huglead/db";
-import { companiesOf, employerOf, knownCompanyOf, namedEmployerOf } from "../enrichment/company.js";
+import {
+  companiesOf,
+  employerOf,
+  knownCompanyOf,
+  namedEmployerOf,
+  provenCompanyOf,
+} from "../enrichment/company.js";
 import { isRuledOut } from "./employer.js";
-import { isMismatch } from "./mismatch.js";
-
-const UNKNOWN_FACTS = { country: null, industry: null, location: null, size: null, type: null };
+import { isMismatch, UNKNOWN_FACTS } from "./mismatch.js";
 
 interface ShownEmployer {
   company: Company | undefined;
@@ -17,15 +21,16 @@ interface ShownLead {
   product: CampaignProduct;
 }
 
-function shownEmployerOf(lead: LeadWithContext, company: Company | undefined): ShownEmployer {
+function shownEmployerOf(lead: LeadWithContext, found: Company | undefined): ShownEmployer {
   const known = knownCompanyOf(lead);
+  const company = provenCompanyOf(lead, found);
   const { domain, linkedinUrl } = company ?? known;
   const identity = company?.id ?? known.id ?? known.domain ?? known.linkedinUrl;
 
   return {
-    company,
+    company: found,
     isUnknown: identity !== null && !company?.enrichedAt,
-    key: identity ?? namedEmployerOf(lead)?.id ?? null,
+    key: identity ?? found?.id ?? namedEmployerOf(lead)?.id ?? null,
     stated: { ...UNKNOWN_FACTS, domain, linkedinUrl, name: company?.name ?? known.name },
   };
 }

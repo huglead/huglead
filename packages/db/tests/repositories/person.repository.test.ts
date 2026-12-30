@@ -111,28 +111,6 @@ describe("PersonRepository on D1", () => {
     await expect(people().createIfMissing(ADA, NO_MATCH)).resolves.toMatchObject(MATCH);
   });
 
-  it("links a person to a company once, and keeps the company a person has", async () => {
-    await d1.client.company.createMany({ data: [{ id: "acme" }, { id: "rival" }] });
-    await people().upsert(ADA, MATCH);
-
-    await people().linkCompanyIfNone(ADA, "acme");
-    await people().linkCompanyIfNone(ADA, "rival");
-
-    await expect(people().findByProfileUrl(ADA)).resolves.toMatchObject({
-      ...MATCH,
-      companyId: "acme",
-    });
-  });
-
-  it("links no company to a person whose employer was not looked up", async () => {
-    await d1.client.company.create({ data: { id: "acme" } });
-    await people().upsert(ADA, NO_MATCH);
-
-    await people().linkCompanyIfNone(ADA, "acme");
-
-    await expect(people().findByProfileUrl(ADA)).resolves.toMatchObject({ companyId: null });
-  });
-
   it("replaces a picture only over the one it was meant for", async () => {
     const { id } = await people().upsert(ADA, MATCH);
     const first = "https://cdn.example/people/ada/1.jpg";

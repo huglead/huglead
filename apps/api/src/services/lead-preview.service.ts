@@ -13,7 +13,7 @@ import { findFirstCampaignProduct } from "../engine/campaign-product.js";
 import { engineConstants } from "../engine/constants.js";
 import {
   companiesOf,
-  employerOf,
+  judgedFactsOf,
   knownCompanyOf,
   namedEmployerOf,
 } from "../engine/enrichment/company.js";
@@ -76,8 +76,7 @@ function toPreviewLead(
   product: CampaignProduct,
 ): Omit<PreviewLead, "listedAt"> {
   const isNew = lead.status === LeadStatus.new;
-  const facts = { company, employer: employerOf(lead, company), person: lead.person };
-  const isMismatched = isNew && !isFitting(facts, product);
+  const isMismatched = isNew && !isFitting(judgedFactsOf(lead, company), product);
 
   return {
     company,

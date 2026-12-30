@@ -17,7 +17,7 @@ import { reportError } from "../../lib/error-reporting.js";
 import { organizationPlanService } from "../../services/organization-plan.service.js";
 import { engineConstants } from "../constants.js";
 import { competitorDomain, hashOf } from "../fingerprint.js";
-import { onlyEmployerIn, statedEmployer } from "../grading/headline-jobs.js";
+import { statedEmployer } from "../grading/headline-jobs.js";
 import { reportMissingKey } from "../missing-key.js";
 import { isLinkedInPerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
@@ -25,7 +25,8 @@ import { companyPagesFor, companySearchMaxMicros } from "../profile/company-sear
 import { companyPageUrl } from "../profile/competitors.js";
 import { reservedTreg } from "../reserved-treg.js";
 import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
-import type { Employer } from "../targeting/employer.js";
+import { type Employer, statedNameOf } from "../targeting/employer.js";
+import { type LookedUpFacts, UNKNOWN_FACTS } from "../targeting/mismatch.js";
 import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
@@ -35,6 +36,7 @@ import { ownDomainOf, sharesName } from "./company-identity.js";
 
 interface KnownCompany {
   domain: string | null;
+  /** The company a lookup of the person found, never one that only has the employer's name. */
   id: string | null;
   linkedinUrl: string | null;
   name: string | null;
@@ -56,11 +58,11 @@ interface PaidLookup {
 export type CompanyLookup = "asked_by_another_lead" | "named_by_another_lead" | "settled";
 
 interface LeadCompanyFields {
-  /** The company found by the name in the lead's own post or headline, which may be of a past job. */
+  /** The company that has the employer's name, or the one a headline names, which may be of a past job. */
   namedCompanyId: string | null;
   person: Pick<
     Person,
-    "company" | "companyFoundAt" | "companyId" | "enrichedAt" | "headline"
+    "company" | "companyId" | "enrichedAt" | "foundCompanyId" | "headline"
   > | null;
   personKey: string;
   topSignal: Pick<
@@ -122,21 +124,15 @@ export function newJobOf({
     : { domain, id: null, linkedinUrl: null, name };
 }
 
-/**
- * Whether the stored employer was looked up. A company used to be stored in the same way when it was
- * only found by a name in a headline, so without a name `companyFoundAt` has to say so.
- */
-export function hasLookedUpEmployer<
-  T extends Pick<Person, "company" | "companyFoundAt" | "companyId">,
->(person: T | null): person is T {
-  return (
-    person !== null &&
-    (person.company !== null || (person.companyId !== null && person.companyFoundAt !== null))
-  );
+/** The stored company, if a lookup found that very one. Any other was only found by its name. */
+export function foundCompanyIdOf(
+  person: Pick<Person, "companyId" | "foundCompanyId"> | null,
+): string | null {
+  return person !== null && person.companyId === person.foundCompanyId ? person.companyId : null;
 }
 
 function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
-  const { namedCompanyId, person, personKey, topSignal } = lead;
+  const { person, personKey, topSignal } = lead;
   const newJob = newJobOf(lead);
 
   if (newJob !== null) {
@@ -147,7 +143,7 @@ function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
 
   return {
     domain: null,
-    id: hasLookedUpEmployer(person) ? person.companyId : namedCompanyId,
+    id: foundCompanyIdOf(person),
     linkedinUrl: companyPageUrl(hiringPage) ?? companyPageUrl(personKey),
     name: person?.company ?? topSignal?.companyName ?? null,
   };
@@ -156,43 +152,42 @@ function recordedCompanyOf(lead: LeadCompanyFields): KnownCompany {
 export function knownCompanyOf(lead: LeadCompanyFields): KnownCompany {
   const recorded = recordedCompanyOf(lead);
 
-  if (recorded.domain !== null || recorded.name !== null) {
-    return recorded;
-  }
-
-  const name = statedEmployer(jobHeadlineOf(lead));
-  const isStillNamed = name !== null || hasLookedUpEmployer(lead.person);
-
-  return { ...recorded, id: isStillNamed ? recorded.id : null, name };
+  return recorded.domain === null && recorded.name === null
+    ? { ...recorded, name: statedEmployer(jobHeadlineOf(lead)) }
+    : recorded;
 }
 
-/** Whether a company is only known by a name in the headline, which may be of a past job. */
-function isGuessedCompany(lead: LeadCompanyFields): boolean {
-  const { domain, linkedinUrl, name } = recordedCompanyOf(lead);
-  const headline = jobHeadlineOf(lead);
+/** The company, unless nothing but its name says that the lead works there. */
+export function provenCompanyOf(
+  lead: LeadCompanyFields,
+  company: Company | undefined,
+): Company | undefined {
+  const known = knownCompanyOf(lead);
+  const isProven =
+    company !== undefined &&
+    [
+      [company.id, known.id],
+      [company.domain, known.domain],
+      [company.linkedinUrl, known.linkedinUrl],
+    ].some(([key, knownKey]) => key !== null && key === knownKey);
 
-  return (
-    !hasLookedUpEmployer(lead.person) &&
-    [domain, linkedinUrl, name].every((fact) => fact === null) &&
-    !isSameCompanyName(statedEmployer(headline) ?? "", onlyEmployerIn(headline) ?? "")
-  );
+  return isProven ? company : undefined;
 }
 
 /** Whom a lead works for now: what was looked up, else what its post and headline state. */
-export function employerOf(
-  lead: LeadCompanyFields,
-  found?: Pick<Company, "domain" | "linkedinUrl" | "name">,
-): Employer {
+export function employerOf(lead: LeadCompanyFields, found?: Company): Employer {
   const { person, personKey, topSignal } = lead;
-  const company = isGuessedCompany(lead) ? undefined : found;
+  const company = provenCompanyOf(lead, found);
   const recorded = recordedCompanyOf(lead);
   // A stored employer can be a copy of the one in the post, so the post's website still tells it apart.
   const isOfPost =
     person?.company == null || isSameCompanyName(person.company, topSignal?.companyName ?? "");
-  const postDomain = isOfPost ? topSignal?.companyDomain : null;
+  // Beside a page, that website was only found by the company's name.
+  const postDomain = isOfPost && recorded.linkedinUrl === null ? topSignal?.companyDomain : null;
 
   return {
     domain: company?.domain ?? recorded.domain ?? postDomain ?? null,
+    guess: company === undefined ? (found ?? null) : null,
     headline: jobHeadlineOf(lead),
     linkedinUrl: company?.linkedinUrl ?? recorded.linkedinUrl,
     name: company?.name ?? recorded.name,
@@ -201,49 +196,71 @@ export function employerOf(
 }
 
 /**
- * The companies the leads work for. With `showsUnproven`, also those stored with a person that nothing
- * proves they work for: good enough to show, never to judge a lead by.
+ * What a lead may be judged by. A company nobody proved to be the employer has its name for certain
+ * and nothing else, and only when that name is not of a past job.
+ */
+export function judgedFactsOf(
+  lead: LeadCompanyFields & Pick<LeadWithContext, "person">,
+  found: Company | undefined,
+): LookedUpFacts & { employer: Employer } {
+  const employer = employerOf(lead, found);
+  const named = { ...UNKNOWN_FACTS, domain: null, name: statedNameOf(employer) };
+
+  return {
+    company: found && (provenCompanyOf(lead, found) ?? named),
+    employer,
+    person: lead.person,
+  };
+}
+
+function guessedIdsOf(lead: LeadCompanyFields, name: string | null): string[] {
+  const { namedCompanyId, person } = lead;
+  const guesses = [name === null ? null : namedCompanyId, person?.companyId ?? null];
+
+  return newJobOf(lead) === null ? guesses.filter((id) => id !== null) : [];
+}
+
+/**
+ * The companies the leads work for, also those that only have the employer's name: good enough to
+ * show, never to judge a lead by (`provenCompanyOf`, `judgedFactsOf`).
  */
 export async function companiesOf(
   leads: ReadonlyArray<LeadCompanyFields & Pick<LeadWithContext, "id">>,
-  { showsUnproven = false } = {},
 ): Promise<Map<string, Company>> {
   const known = leads.map((lead) => {
-    const { person } = lead;
     const company = knownCompanyOf(lead);
-    const stored = showsUnproven && newJobOf(lead) === null ? (person?.companyId ?? null) : null;
-    const id = company.id ?? stored;
-
-    return {
-      ...company,
-      id,
-      isIdProven: id !== null && id === person?.companyId && person.companyFoundAt !== null,
-      leadId: lead.id,
-    };
+    return { ...company, guessedIds: guessedIdsOf(lead, company.name), leadId: lead.id };
   });
   const companies = await repositories.company.listByKeys({
     domains: [...new Set(known.flatMap(({ domain }) => domain ?? []))],
-    ids: [...new Set(known.flatMap(({ id }) => id ?? []))],
+    ids: [...new Set(known.flatMap(({ guessedIds, id }) => [id ?? [], guessedIds].flat()))],
     linkedinUrls: [...new Set(known.flatMap(({ linkedinUrl }) => linkedinUrl ?? []))],
   });
 
   return new Map(
-    known.flatMap(({ domain, id, isIdProven, leadId, linkedinUrl, name }) => {
-      const company =
-        companies.find(
-          (candidate) => candidate.id === id && (isIdProven || candidate.name !== null),
-        ) ??
+    known.flatMap(({ domain, guessedIds, id, leadId, linkedinUrl, name }) => {
+      const proven =
+        companies.find((candidate) => candidate.id === id) ??
         companies.find((candidate) => domain !== null && candidate.domain === domain) ??
         companies.find(
           (candidate) => linkedinUrl !== null && candidate.linkedinUrl === linkedinUrl,
         );
+      const guesses = guessedIds.map((guessedId) =>
+        companies.find((candidate) => candidate.id === guessedId && candidate.name !== null),
+      );
+      const company = [proven, ...guesses].find(
+        (candidate) => candidate !== undefined && sharesName(candidate.name, name),
+      );
 
-      return company !== undefined && sharesName(company.name, name) ? [[leadId, company]] : [];
+      return company === undefined ? [] : [[leadId, company]];
     }),
   );
 }
 
-function identityOf({ domain, linkedinUrl }: KnownCompany): CompanyIdentity | null {
+export function identityOf({
+  domain,
+  linkedinUrl,
+}: Pick<KnownCompany, "domain" | "linkedinUrl">): CompanyIdentity | null {
   if (domain !== null) {
     return { domain };
   }
@@ -253,15 +270,17 @@ function identityOf({ domain, linkedinUrl }: KnownCompany): CompanyIdentity | nu
 
 async function storedCompanyOf(lead: LeadWithContext): Promise<Company | null> {
   const known = knownCompanyOf(lead);
-  const stored = known.id === null ? null : await repositories.company.findById(known.id);
   const identity = identityOf(known);
-  const isStillNamed = stored?.name != null && sharesName(stored.name, known.name);
 
-  if (stored !== null && (isStillNamed || hasLookedUpEmployer(lead.person))) {
-    return stored;
+  if (known.id !== null) {
+    return repositories.company.findById(known.id);
   }
 
-  return identity === null ? null : repositories.company.findOrCreate(identity);
+  if (identity !== null) {
+    return repositories.company.findOrCreate(identity);
+  }
+
+  return known.name === null ? null : ((await companiesOf([lead])).get(lead.id) ?? null);
 }
 
 function answeredDomain({ domain, website }: CompanyAnswer): string | null {
@@ -371,7 +390,7 @@ export function namedEmployerOf(lead: LeadWithContext): NamedEmployer | null {
 }
 
 async function companyNamed(
-  { id: leadId, person, productId }: LeadWithContext,
+  { id: leadId, productId }: LeadWithContext,
   { id, name }: NamedEmployer,
 ): Promise<Company | null> {
   const day = Math.floor(Date.now() / time.ONE_DAY);
@@ -406,10 +425,7 @@ async function companyNamed(
 
   const company = await repositories.company.findOrCreate({ linkedinUrl });
   await repositories.company.setNameIfNone(company.id, page.name);
-
-  await (person === null || person.company === null
-    ? repositories.lead.linkNamedCompany(leadId, company.id)
-    : repositories.person.linkCompanyIfNone(person.profileUrl, company.id));
+  await repositories.lead.linkNamedCompany(leadId, company.id);
 
   return company;
 }

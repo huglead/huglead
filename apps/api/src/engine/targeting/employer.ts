@@ -1,4 +1,4 @@
-import { type CampaignProduct, repositories } from "@huglead/db";
+import { type CampaignProduct, type Company, repositories } from "@huglead/db";
 import { isOnDomain } from "@huglead/shared/utils";
 import { ownDomainOf, sharesName } from "../enrichment/company-identity.js";
 import { competitorDomain } from "../fingerprint.js";
@@ -9,6 +9,7 @@ import { isSameCompanyName } from "./company-name.js";
 
 type Competitor = CampaignProduct["competitors"][number] & LinkedInNamed;
 type KnownCompany = LinkedInNamed & Pick<Competitor, "domain" | "linkedinUrl" | "name">;
+type Address = Pick<Company, "domain" | "linkedinUrl" | "name">;
 type OwnCompany = Pick<CampaignProduct, "name" | "ownAccounts" | "url">;
 
 interface LinkedInNamed {
@@ -22,6 +23,8 @@ interface LinkedInNamed {
  */
 export interface Employer {
   domain: string | null;
+  /** A company with the employer's name, which only tells it from a competitor that has it too. */
+  guess: Address | null;
   headline: string | null;
   linkedinUrl: string | null;
   name: string | null;
@@ -30,7 +33,7 @@ export interface Employer {
 
 const NUMBERED_PAGE = /\/\d+$/;
 
-function haveSamePage(employer: Employer, company: KnownCompany): boolean | null {
+function haveSamePage(employer: Address, company: KnownCompany): boolean | null {
   const page = companyPageUrl(employer.linkedinUrl);
   const other = companyPageUrl(company.linkedinUrl);
 
@@ -48,7 +51,7 @@ function websiteOf({ domain, name }: Pick<Employer, "domain" | "name">): string 
   return ownDomainOf({ domain: competitorDomain(domain), name });
 }
 
-function haveSameWebsite(employer: Employer, company: KnownCompany): boolean | null {
+function haveSameWebsite(employer: Address, company: KnownCompany): boolean | null {
   const website = websiteOf(employer);
   const other = websiteOf(company);
 
@@ -85,16 +88,27 @@ export async function withLinkedInNames<
   return { ...product, competitors };
 }
 
-export function isEmployedAt(employer: Employer, company: KnownCompany): boolean {
+function haveSameAddress(employer: Address, company: KnownCompany): boolean | null {
   const answers = [haveSamePage(employer, company), haveSameWebsite(employer, company)];
   const isSame = answers.includes(true);
 
-  if (isSame || answers.includes(false)) {
-    return isSame;
-  }
+  return isSame || answers.includes(false) ? isSame : null;
+}
 
-  const stated = employer.name ?? onlyEmployerIn(employer.headline);
-  return stated !== null && isNamed(stated, company);
+/** The employer's name, when it is certain and not of a past job. */
+export function statedNameOf({ headline, name }: Pick<Employer, "headline" | "name">) {
+  return name ?? onlyEmployerIn(headline);
+}
+
+export function isEmployedAt(employer: Employer, company: KnownCompany): boolean {
+  const { guess } = employer;
+  const stated = statedNameOf(employer);
+  const isNamesake = guess !== null && haveSameAddress(guess, company) === false;
+
+  return (
+    haveSameAddress(employer, company) ??
+    (stated !== null && !isNamesake && isNamed(stated, company))
+  );
 }
 
 export function isCompetitorEmployee(

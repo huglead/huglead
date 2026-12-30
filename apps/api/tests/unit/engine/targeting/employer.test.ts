@@ -11,6 +11,7 @@ type Competitor = CampaignProduct["competitors"][number];
 
 const UNKNOWN: Employer = {
   domain: null,
+  guess: null,
   headline: null,
   linkedinUrl: null,
   name: null,
@@ -145,6 +146,23 @@ describe("isCompetitorEmployee", () => {
         expect(
           worksFor({ headline, linkedinUrl: `https://linkedin.com/company/${other}`, name }, known),
         ).toBe(false);
+      }),
+    );
+  });
+
+  it("lets a company known by its name alone speak for somebody, never against them", () => {
+    fc.assert(
+      fc.property(label, label, label, label, (name, rival, own, other) => {
+        fc.pre(own !== other && name !== rival);
+        const pageOf = (slug: string) => `https://linkedin.com/company/${slug}`;
+        const at = (slug: string) => ({
+          guess: { domain: null, linkedinUrl: pageOf(slug), name },
+          name,
+        });
+
+        expect(worksFor(at(own), named(rival, { linkedinUrl: pageOf(own) }))).toBe(false);
+        expect(worksFor(at(own), named(name, { linkedinUrl: pageOf(own) }))).toBe(true);
+        expect(worksFor(at(other), named(name, { linkedinUrl: pageOf(own) }))).toBe(false);
       }),
     );
   });

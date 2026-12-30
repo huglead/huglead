@@ -255,10 +255,10 @@ const leadContext = {
 const personFacts = {
   avatarUrl: true,
   company: true,
-  companyFoundAt: true,
   companyId: true,
   email: true,
   enrichedAt: true,
+  foundCompanyId: true,
   headline: true,
   linkedinUrl: true,
   location: true,
@@ -981,7 +981,7 @@ export class LeadRepository {
     return (await tx.lead.count({ where: { id, NOT: notApproached } })) > 0;
   }
 
-  /** Keeps the company found by the name in a lead's post or headline to that lead alone. */
+  /** Keeps a company that was only found by the employer's name to that lead alone. */
   public async linkNamedCompany(
     id: string,
     namedCompanyId: string,

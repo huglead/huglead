@@ -132,7 +132,7 @@ export function findFilterReason(
 
   if (
     hasExcludedWord(signal, product.exclusions) ||
-    (hasTargets(product) && isExcludedWebsite(signal.companyDomain, product.exclusions))
+    (hasTargets(product) && isExcludedWebsite(employer.domain, product.exclusions))
   ) {
     return "excluded_word";
   }
