@@ -1,4 +1,4 @@
-import type { WrittenNetwork } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/db";
 import { linkedinProblems } from "./linkedin-checks.js";
 import { linkedinPrompt } from "./linkedin-prompt.js";
 import {
@@ -18,7 +18,7 @@ interface PostGuide {
   prompt: string;
 }
 
-export const postGuides: Readonly<Record<WrittenNetwork, PostGuide>> = {
+export const postGuides: Readonly<Record<ContentNetwork, PostGuide>> = {
   linkedin: {
     problemsOf: (text, { previousPosts }) => linkedinProblems(text, previousPosts),
     prompt: linkedinPrompt,
@@ -30,7 +30,7 @@ export const postGuides: Readonly<Record<WrittenNetwork, PostGuide>> = {
 };
 
 export function postProblems(
-  network: WrittenNetwork,
+  network: ContentNetwork,
   { facts, post }: WrittenPost,
   source: StorySource,
 ): PostProblem[] {

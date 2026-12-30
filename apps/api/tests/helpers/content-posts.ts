@@ -5,11 +5,10 @@ import {
   type Prisma,
   prisma,
 } from "@huglead/db";
-import type { WrittenNetwork } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import type { OrganizationRoster } from "./organization-roster.js";
 
-type VersionTexts = Partial<Record<WrittenNetwork, string | null>>;
+type VersionTexts = Partial<Record<ContentNetwork, string | null>>;
 
 export async function seedStory(
   organizationId: string,

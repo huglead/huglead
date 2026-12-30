@@ -103,9 +103,7 @@ const ContentPostSummarySchema = ContentPostFieldsSchema.extend({
 export type ContentPostSummaryDto = z.infer<typeof ContentPostSummarySchema>;
 
 const ContentPostSchema = ContentPostFieldsSchema.extend({
-  versions: z
-    .array(ContentVersionSchema)
-    .describe("For a draft, one for each connected network Huglead writes for"),
+  versions: z.array(ContentVersionSchema).describe("For a draft, one for each connected network"),
   story: NewsStorySchema.extend({
     url: z.url({ protocol: /^https?$/ }).describe("Where the publisher tells the story"),
   }),

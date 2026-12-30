@@ -1,7 +1,7 @@
 "use client";
 
 import { PlusIcon } from "@heroicons/react/24/outline";
-import { routes } from "@huglead/shared/constants";
+import { contentNetworks, routes } from "@huglead/shared/constants";
 import type { NewsStoryDto } from "@huglead/shared/dtos";
 import { Button, Presence } from "@huglead/ui";
 import { useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { useContentReturn } from "../../hooks/useContentReturn";
 import { useNews } from "../../hooks/useNews";
 import { usePostDesk } from "../../hooks/usePostDesk";
 import { useReturnFocus } from "../../hooks/useReturnFocus";
-import { type ActiveContent, CONTENT_NETWORKS } from "../../lib/content-accounts";
+import type { ActiveContent } from "../../lib/content-accounts";
 import { draftsOf } from "../../lib/content-posts";
 import { frontPageOf, storyWithId } from "../../lib/news";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
@@ -171,7 +171,7 @@ export function FreeContentPage() {
     <ContentGate
       capped
       isWaiting={isConfirming}
-      skeleton={<FreeContentSkeleton rowCount={CONTENT_NETWORKS.length} />}
+      skeleton={<FreeContentSkeleton rowCount={contentNetworks.length} />}
     >
       {(content) => (
         <FreeContent

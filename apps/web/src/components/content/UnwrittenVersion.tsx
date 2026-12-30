@@ -1,11 +1,11 @@
-import type { WrittenNetwork } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/shared/dtos";
 import { Button, Text } from "@huglead/ui";
 import { CONTENT_NETWORK_NAMES } from "../../lib/content-accounts";
 
 interface UnwrittenVersionProps {
   hasFailed: boolean;
   isStarting: boolean;
-  network: WrittenNetwork;
+  network: ContentNetwork;
   onWrite: () => void;
 }
 

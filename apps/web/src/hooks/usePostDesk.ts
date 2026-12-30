@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import { isMissing } from "../lib/api-response";
 import type { ActiveContent } from "../lib/content-accounts";
 import {
-  connectedNetworks,
   needsContentAccount,
   nextFreeTime,
   type PostNeighbours,
@@ -169,7 +168,7 @@ export function usePostDesk(content: ActiveContent, page: "freeContent" | "news"
     },
     generate: (story) => {
       leaveOnceSure(() => {
-        if (connectedNetworks(content.accounts).length === 0) {
+        if (content.accounts.length === 0) {
           setWaitingStory(story);
           return;
         }

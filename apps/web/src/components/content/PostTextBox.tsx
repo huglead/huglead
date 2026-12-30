@@ -1,6 +1,7 @@
 "use client";
 
-import { contentLimits, type WrittenNetwork } from "@huglead/shared/constants";
+import { contentLimits } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/shared/dtos";
 import { xPostLength } from "@huglead/shared/utils";
 import { cn, Text, Textarea } from "@huglead/ui";
 import { type ReactNode, useId } from "react";
@@ -10,7 +11,7 @@ import { hasWebAddress } from "../../lib/content-posts";
 
 interface PostTextBoxProps {
   isFresh: boolean;
-  network: WrittenNetwork;
+  network: ContentNetwork;
   storyLink: ReactNode;
   text: PostText;
 }

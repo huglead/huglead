@@ -1,7 +1,7 @@
 "use client";
 
-import { routes, time, type WrittenNetwork } from "@huglead/shared/constants";
-import type { ContentPostDto } from "@huglead/shared/dtos";
+import { routes, time } from "@huglead/shared/constants";
+import type { ContentNetwork, ContentPostDto } from "@huglead/shared/dtos";
 import { useEffect, useEffectEvent, useState } from "react";
 import { autosaveWait } from "../lib/autosave";
 import { CONTENT_NETWORK_NAMES } from "../lib/content-accounts";
@@ -20,7 +20,7 @@ export interface PostText extends Pick<Autosave<string>, "area" | "change" | "st
 
 export function usePostText(
   { id: postId, versions }: Pick<ContentPostDto, "id" | "versions">,
-  network: WrittenNetwork,
+  network: ContentNetwork,
 ): PostText {
   const { id: organizationId, slug } = useActiveOrganization();
   const { mutateAsync: save } = useSavePostText(organizationId);

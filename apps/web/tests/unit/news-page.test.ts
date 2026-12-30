@@ -238,7 +238,6 @@ describe("both pages", () => {
     expect([...document.querySelectorAll("li")].map(({ textContent }) => textContent)).toEqual([
       "LinkedIn",
       "X",
-      "Instagram",
     ]);
     expect(shown()).toContain(
       "Connecting isn't available yet. Huglead's AdaptlyPost key is missing.",

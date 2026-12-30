@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { errors, httpStatus, time, type WrittenNetwork } from "@huglead/shared/constants";
+import { errors, httpStatus, time } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/shared/dtos";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { NextRouter } from "next/router";
 import { act, createElement, Fragment, type ComponentType } from "react";
@@ -117,7 +118,7 @@ async function closePost(): Promise<void> {
 }
 
 function written(
-  networks: readonly WrittenNetwork[] = ["linkedin", "x"],
+  networks: readonly ContentNetwork[] = ["linkedin", "x"],
 ): [FakeContent, FakeContent["posts"][number]] {
   const content = new FakeContent(networks);
   return [content, content.add(CLINIC_STORY, { linkedin: LINKEDIN_POST, x: X_POST })];

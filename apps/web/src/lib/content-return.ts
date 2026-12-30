@@ -12,7 +12,6 @@ export interface ContentReturn {
 const RETURN_CONNECTED = "connected";
 const StoryIdSchema = z.uuid().nullable().catch(null);
 const RETURN_PLATFORMS: ReadonlyMap<string | null, ContentNetwork> = new Map([
-  ["INSTAGRAM", "instagram"],
   ["LINKEDIN", "linkedin"],
   ["TWITTER", "x"],
 ]);

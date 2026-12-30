@@ -6,7 +6,7 @@ import * as z from "zod";
 
 export const ADAPTLYPOST_PATH = "/post/api/v1";
 
-const PlatformSchema = z.enum(["INSTAGRAM", "LINKEDIN", "TWITTER", "YOUTUBE"]);
+const PlatformSchema = z.enum(["LINKEDIN", "TWITTER", "YOUTUBE"]);
 
 export type FakePlatform = z.infer<typeof PlatformSchema>;
 

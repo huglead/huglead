@@ -1,10 +1,4 @@
-import {
-  errors,
-  httpStatus,
-  limits,
-  writtenNetworks,
-  type WrittenNetwork,
-} from "@huglead/shared/constants";
+import { contentNetworks, errors, httpStatus, limits } from "@huglead/shared/constants";
 import type {
   ContentAccountDto,
   ContentDto,
@@ -25,10 +19,10 @@ import { refusal, type Answer } from "./product-api";
 interface FakePost extends Pick<ContentPostDto, "hasStoryLink" | "id" | "scheduledAt" | "status"> {
   isDiscarded: boolean;
   storyId: string;
-  versions: Map<WrittenNetwork, Omit<ContentVersionDto, "network">>;
+  versions: Map<ContentNetwork, Omit<ContentVersionDto, "network">>;
 }
 
-type FakeTexts = Partial<Record<WrittenNetwork, string | null>>;
+type FakeTexts = Partial<Record<ContentNetwork, string | null>>;
 
 const POST_IDS = Array.from({ length: 9 }, (_, index) => `post-${String(index + 1)}`);
 
@@ -106,7 +100,7 @@ export class FakeContent {
       status: "draft",
       storyId,
       versions: new Map(
-        writtenNetworks.flatMap((network) => {
+        contentNetworks.flatMap((network) => {
           const text = texts[network];
           return text === undefined
             ? []
@@ -118,7 +112,7 @@ export class FakeContent {
     return post;
   }
 
-  public finish(network: WrittenNetwork, text: string | null, post = this.posts[0]): void {
+  public finish(network: ContentNetwork, text: string | null, post = this.posts[0]): void {
     post?.versions.set(network, { state: text === null ? "failed" : "ready", text: text ?? "" });
   }
 
@@ -135,7 +129,7 @@ export class FakeContent {
   private create(body: unknown): unknown {
     const { scheduledAt, storyId } = CreateContentPostBodySchema.parse(body);
     const story = this.stories.find(({ id }) => id === storyId);
-    const networks = writtenNetworks.filter((network) =>
+    const networks = contentNetworks.filter((network) =>
       this.accounts.some((account) => account.network === network),
     );
 
@@ -163,7 +157,7 @@ export class FakeContent {
   }
 
   private versionsOf({ versions }: FakePost): ContentVersionDto[] {
-    const networks = writtenNetworks.filter(
+    const networks = contentNetworks.filter(
       (network) =>
         this.accounts.some((account) => account.network === network) ||
         (this.accounts.length === 0 && versions.has(network)),
@@ -219,7 +213,7 @@ export class FakeContent {
     return post;
   }
 
-  private networkAt(path = ""): WrittenNetwork {
+  private networkAt(path = ""): ContentNetwork {
     return path.includes("/versions/x") ? "x" : "linkedin";
   }
 

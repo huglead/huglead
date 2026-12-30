@@ -14,7 +14,6 @@ const LINK_LIFETIME_MS = time.ONE_HOUR + time.FIVE_MINUTES;
 const PLATFORMS = {
   [ContentNetwork.linkedin]: "LINKEDIN",
   [ContentNetwork.x]: "TWITTER",
-  [ContentNetwork.instagram]: "INSTAGRAM",
 } as const satisfies Record<ContentNetwork, string>;
 
 const ErrorSchema = z

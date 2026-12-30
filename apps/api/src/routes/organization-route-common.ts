@@ -1,5 +1,4 @@
 import type { Organization, OrganizationRole, OrganizationWithViewerAccess } from "@huglead/db";
-import { writtenNetworks } from "@huglead/shared/constants";
 import {
   ErrorResponseSchema,
   type OrganizationDto,
@@ -7,6 +6,7 @@ import {
   toOrganizationDto,
   toProductDto,
 } from "@huglead/shared/dtos";
+import { ContentNetworkSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { addRequestLineFields } from "../lib/request-timing.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
@@ -59,7 +59,7 @@ export const OrganizationContentPostParamsSchema = z.object({
 });
 
 export const OrganizationContentVersionParamsSchema = OrganizationContentPostParamsSchema.extend({
-  network: z.enum(writtenNetworks),
+  network: ContentNetworkSchema,
 });
 
 export const OrganizationMemberParamsSchema = z.object({

@@ -139,7 +139,6 @@ describe("starting a connection (integration)", () => {
   it.each([
     { network: ContentNetwork.linkedin, platform: "LINKEDIN" },
     { network: ContentNetwork.x, platform: "TWITTER" },
-    { network: ContentNetwork.instagram, platform: "INSTAGRAM" },
   ])("asks for a private login on $platform for one account", async ({ network, platform }) => {
     const response = await start(member, organization, network);
 
@@ -158,6 +157,15 @@ describe("starting a connection (integration)", () => {
       returnUrl: `${env.APP_URL}/roster-${organization.organizationId}/free-content?state=${attempt.state}`,
       visibility: "PRIVATE",
     });
+  });
+
+  it("refuses a network Huglead doesn't post to", async () => {
+    const path = `/organizations/${organization.organizationId}/content/accounts`;
+
+    expect((await web(member, "POST", path, { network: "youtube" })).status).toBe(
+      httpStatus.BAD_REQUEST,
+    );
+    expect(adaptlyPost.requests).toEqual([]);
   });
 
   it("brings the story back with the member", async () => {
@@ -275,10 +283,10 @@ describe("coming back from the login (integration)", () => {
     expect(mockReportError).not.toHaveBeenCalled();
   });
 
-  it.each(["x", "instagram"] as const)("names an account on %s by its handle", async (network) => {
-    await connect(adaptlyPost, member, organization, network, { username: "ada.example" });
+  it("names an account on X by its handle", async () => {
+    await connect(adaptlyPost, member, organization, "x", { username: "ada_example" });
 
-    await expect(names()).resolves.toEqual(["@ada.example"]);
+    await expect(names()).resolves.toEqual(["@ada_example"]);
   });
 
   it("connects all the same when the link can't be revoked, and reports that", async () => {

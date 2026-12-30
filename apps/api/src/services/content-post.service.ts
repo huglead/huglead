@@ -1,18 +1,13 @@
 import {
   repositories,
+  type ContentNetwork,
   type ContentOutlineInput,
   type ContentPostOutline,
   type ContentPostPlace,
   type ContentVersion,
   type ContentVersionPlace,
 } from "@huglead/db";
-import {
-  contentLimits,
-  errors,
-  httpStatus,
-  writtenNetworks,
-  type WrittenNetwork,
-} from "@huglead/shared/constants";
+import { contentLimits, contentNetworks, errors, httpStatus } from "@huglead/shared/constants";
 import type {
   ContentPostDto,
   ContentPostSummaryDto,
@@ -38,7 +33,7 @@ interface CreatePostInput extends CreateContentPostBody {
 }
 
 interface WriteVersionInput extends ContentPostPlace {
-  network: WrittenNetwork;
+  network: ContentNetwork;
   userId: string;
 }
 
@@ -51,14 +46,14 @@ interface QueuedWriting {
 }
 
 interface SaveTextInput extends ContentVersionPlace {
-  network: WrittenNetwork;
+  network: ContentNetwork;
   text: string;
 }
 
 type VersionFacts = Pick<ContentVersion, "network" | "text" | "writing" | "writingStartedAt">;
 
 interface ListedVersion {
-  network: WrittenNetwork;
+  network: ContentNetwork;
   state: ContentVersionState;
   text: string;
 }
@@ -75,7 +70,7 @@ function conflict(message: string): HTTPException {
 }
 
 function listedVersion(
-  network: WrittenNetwork,
+  network: ContentNetwork,
   version: VersionFacts | undefined,
   now: Date,
 ): ListedVersion {
@@ -95,15 +90,15 @@ function listedVersion(
 
 function shownVersions(
   versions: readonly VersionFacts[],
-  connected: readonly WrittenNetwork[],
+  connected: readonly ContentNetwork[],
 ): ListedVersion[] {
   const now = new Date();
-  const versionOn = (network: WrittenNetwork) =>
+  const versionOn = (network: ContentNetwork) =>
     versions.find((version) => version.network === network);
   const shown =
     connected.length > 0
       ? connected
-      : writtenNetworks.filter((network) => versionOn(network) !== undefined);
+      : contentNetworks.filter((network) => versionOn(network) !== undefined);
 
   return shown.map((network) => listedVersion(network, versionOn(network), now));
 }
@@ -120,7 +115,7 @@ function toSummaryDto(
     title,
     versions,
   }: ContentPostOutline,
-  connected: readonly WrittenNetwork[],
+  connected: readonly ContentNetwork[],
 ): ContentPostSummaryDto {
   const shown = shownVersions(versions, connected);
   const words = shown.map(({ text }) => text.replace(/\s+/g, " ").trim()).find(Boolean) ?? null;
@@ -270,14 +265,12 @@ export class ContentPostService {
     }
   }
 
-  private async connectedNetworks(organizationId: string): Promise<WrittenNetwork[]> {
+  private async connectedNetworks(organizationId: string): Promise<ContentNetwork[]> {
     const accounts = await repositories.contentAccount.listConnected(organizationId);
-    const connected = new Set(accounts.map(({ network }) => network));
-
-    return writtenNetworks.filter((network) => connected.has(network));
+    return accounts.map(({ network }) => network);
   }
 
-  private async writableNetworks(organizationId: string): Promise<WrittenNetwork[]> {
+  private async writableNetworks(organizationId: string): Promise<ContentNetwork[]> {
     const [settings, networks] = await Promise.all([
       repositories.contentSettings.findByOrganizationId(organizationId),
       this.connectedNetworks(organizationId),
@@ -296,7 +289,7 @@ export class ContentPostService {
 
   private async listSummaries(
     posts: Pick<ContentOutlineInput, "organizationId" | "storyId">,
-    connected: readonly WrittenNetwork[],
+    connected: readonly ContentNetwork[],
   ): Promise<ContentPostSummaryDto[]> {
     const outlines = await repositories.contentPost.listOutlines({
       ...posts,

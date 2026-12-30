@@ -1,4 +1,5 @@
-import { httpStatus, type WrittenNetwork } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/db";
+import { httpStatus } from "@huglead/shared/constants";
 import { expect } from "vitest";
 import * as z from "zod";
 import { linkedinPrompt } from "../../src/engine/content/linkedin-prompt.js";
@@ -22,12 +23,12 @@ type WriterInput = z.infer<typeof WriterInputSchema>;
 export interface AskedWriter {
   body: unknown;
   input: WriterInput;
-  network: WrittenNetwork;
+  network: ContentNetwork;
 }
 
 type WriterAnswer = (input: WriterInput) => Promise<Response> | Response;
 
-export function written(network: WrittenNetwork, changes: { post?: string } = {}): Response {
+export function written(network: ContentNetwork, changes: { post?: string } = {}): Response {
   return completion({ ...answerWith(network, changes), angle: "A view" }, WRITE_COST);
 }
 
@@ -36,7 +37,7 @@ export function refusedForFree(): Response {
 }
 
 export function answerWriter(
-  answers: Partial<Record<WrittenNetwork, WriterAnswer>> = {},
+  answers: Partial<Record<ContentNetwork, WriterAnswer>> = {},
 ): AskedWriter[] {
   const asked: AskedWriter[] = [];
 

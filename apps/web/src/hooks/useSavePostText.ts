@@ -1,14 +1,14 @@
 "use client";
 
-import { queryKeys, type WrittenNetwork } from "@huglead/shared/constants";
-import type { ContentPostDto } from "@huglead/shared/dtos";
+import { queryKeys } from "@huglead/shared/constants";
+import type { ContentNetwork, ContentPostDto } from "@huglead/shared/dtos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isMissing, unwrapJson } from "../lib/api-response";
 import { withVersionText } from "../lib/content-posts";
 import { useApiClient } from "../providers/ApiClientProvider";
 
 interface PostText {
-  network: WrittenNetwork;
+  network: ContentNetwork;
   postId: string;
   text: string;
 }

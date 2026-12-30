@@ -1,9 +1,8 @@
 import type { ContentNetwork } from "@huglead/shared/dtos";
-import { InstagramLogo, LinkedInLogo, XLogo } from "@huglead/ui";
+import { LinkedInLogo, XLogo } from "@huglead/ui";
 import type { ComponentType } from "react";
 
 const LOGOS: Readonly<Record<ContentNetwork, ComponentType<{ className?: string }>>> = {
-  instagram: InstagramLogo,
   linkedin: LinkedInLogo,
   x: XLogo,
 };

@@ -190,6 +190,7 @@ beforeEach(async () => {
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.FEATURE_FLAGS_ON = [];
   await resetEngine();
+  await prisma.newsStory.deleteMany();
   organization = await seedPaidOrganization();
   flagsFor(organization.member.id);
 });

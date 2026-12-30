@@ -30,7 +30,6 @@ model ContentAccount {
 enum ContentNetwork {
   linkedin
   x
-  instagram
 
   @@map("content_network")
 }

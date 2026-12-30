@@ -8,7 +8,6 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
-  connectedNetworks,
   draftsOf,
   firstToShow,
   hasWebAddress,
@@ -25,7 +24,7 @@ import {
   withVersionText,
   writingProblem,
 } from "../../src/lib/content-posts";
-import { CLINIC_STORY, contentAccount, DESK_STORY } from "../support/content-fixture";
+import { CLINIC_STORY, DESK_STORY } from "../support/content-fixture";
 
 const NOON = new Date(2026, 11, 30, 12);
 
@@ -54,15 +53,6 @@ function scheduledOn(day: number, status: ContentPostSummaryDto["status"] = "sch
     status,
   });
 }
-
-describe("connectedNetworks", () => {
-  it("keeps the networks Huglead writes for, always in the same order", () => {
-    const accounts = (["instagram", "x", "linkedin"] as const).map((one) => contentAccount(one));
-
-    expect(connectedNetworks(accounts)).toEqual(["linkedin", "x"]);
-    expect(connectedNetworks([contentAccount("instagram")])).toEqual([]);
-  });
-});
 
 describe("the progress of a post", () => {
   it.each<[string, ContentVersionState[]]>([

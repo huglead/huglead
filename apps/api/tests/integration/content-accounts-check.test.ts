@@ -295,19 +295,22 @@ describe("the morning check of all accounts (integration)", () => {
   it("corrects every account from one list, for events that never came", async () => {
     const linkedin = await connect(adaptlyPost, organization.member, organization);
     const x = await connect(adaptlyPost, organization.member, organization, "x");
-    const instagram = await connect(adaptlyPost, organization.member, organization, "instagram");
+    const other = await seedPaidOrganization();
+    const renamed = await connect(adaptlyPost, other.member, other, "x", { username: "old_name" });
     later(time.ONE_DAY);
     adaptlyPost.signOut(linkedin.accountId);
     adaptlyPost.accounts.delete(x.accountId);
-    Object.assign(adaptlyPost.accounts.get(instagram.accountId) ?? {}, { username: "new.name" });
+    Object.assign(adaptlyPost.accounts.get(renamed.accountId) ?? {}, { username: "new_name" });
     const before = lists();
 
     await checkContentAccounts();
 
     expect(lists()).toBe(before + 1);
     await expect(listed()).resolves.toEqual([
-      { id: instagram.id, name: "@new.name", network: "instagram", status: "active" },
       { id: linkedin.id, name: "Ada Lovelace", network: "linkedin", status: "signed_out" },
+    ]);
+    await expect(accounts(other.member, other)).resolves.toEqual([
+      { id: renamed.id, name: "@new_name", network: "x", status: "active" },
     ]);
     await expect(restore(organization.member, organization, x.id)).resolves.toBe(
       httpStatus.CONFLICT,
@@ -339,11 +342,11 @@ describe("the morning check of all accounts (integration)", () => {
     const { id } = await connect(adaptlyPost, organization.member, organization);
     await link(organization.member, organization, "x");
     later(time.ONE_DAY + 1);
-    await link(organization.member, organization, "instagram");
+    await link(organization.member, organization, "x");
 
     await checkContentAccounts();
 
     const rows = await prisma.contentAccount.findMany({ orderBy: { attemptedAt: "asc" } });
-    expect(rows).toMatchObject([{ id }, { network: "instagram" }]);
+    expect(rows).toMatchObject([{ id }, { attemptedAt: new Date(), network: "x" }]);
   });
 });

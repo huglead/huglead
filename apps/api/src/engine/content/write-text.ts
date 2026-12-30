@@ -1,4 +1,4 @@
-import type { WrittenNetwork } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/db";
 import * as z from "zod";
 import { reportMessage } from "../../lib/error-reporting.js";
 import { engineConstants } from "../constants.js";
@@ -79,7 +79,7 @@ function writerInput(
 }
 
 async function askWriter(
-  network: WrittenNetwork,
+  network: ContentNetwork,
   input: string,
   recordUsage: RecordUsage,
 ): Promise<PostAnswer | null> {
@@ -109,7 +109,7 @@ async function askWriter(
 }
 
 export async function writeText(
-  network: WrittenNetwork,
+  network: ContentNetwork,
   input: WritingInput,
   recordUsage: RecordUsage,
 ): Promise<string | null> {

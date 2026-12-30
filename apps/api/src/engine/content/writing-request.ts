@@ -1,11 +1,10 @@
-import { repositories } from "@huglead/db";
-import type { WrittenNetwork } from "@huglead/shared/constants";
+import { type ContentNetwork, repositories } from "@huglead/db";
 import { claimPlaces, type PlaceLimit, releasePlacesOf } from "../../lib/claim-places.js";
 import { engineConstants } from "../constants.js";
 import type { EngineMessageOf } from "../messages.js";
 
 export interface WritingRequest {
-  networks: readonly WrittenNetwork[];
+  networks: readonly ContentNetwork[];
   postId: string;
   startedAt: Date;
 }

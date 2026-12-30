@@ -1,7 +1,6 @@
 "use client";
 
-import type { WrittenNetwork } from "@huglead/shared/constants";
-import type { ContentPostDto } from "@huglead/shared/dtos";
+import type { ContentNetwork, ContentPostDto } from "@huglead/shared/dtos";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unwrapJson } from "../lib/api-response";
@@ -11,7 +10,7 @@ import { useApiClient } from "../providers/ApiClientProvider";
 import { useStorePost } from "./useStorePost";
 
 interface PostVersion {
-  network: WrittenNetwork;
+  network: ContentNetwork;
   postId: string;
 }
 

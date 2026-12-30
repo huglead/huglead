@@ -1,4 +1,5 @@
-import { httpStatus, limits, time, type WrittenNetwork } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/db";
+import { httpStatus, limits, time } from "@huglead/shared/constants";
 import type { ContentDto, ContentPostDto, ContentPostSummaryDto } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -100,7 +101,7 @@ async function list(): Promise<ContentPostSummaryDto[]> {
   return Object(await dataOf(await call("GET")));
 }
 
-async function rewrite(id: string, network: WrittenNetwork = "x"): Promise<Response> {
+async function rewrite(id: string, network: ContentNetwork = "x"): Promise<Response> {
   return call("POST", `/${id}/versions/${network}/write`);
 }
 
@@ -131,7 +132,7 @@ function statesOf({ versions }: Pick<ContentPostDto, "versions">): Record<string
   return Object.fromEntries(versions.map(({ network, state }) => [network, state]));
 }
 
-function textOf({ versions }: ContentPostDto, wanted: WrittenNetwork): string | undefined {
+function textOf({ versions }: ContentPostDto, wanted: ContentNetwork): string | undefined {
   return versions.find(({ network }) => network === wanted)?.text;
 }
 
@@ -200,7 +201,6 @@ describe("a post written from a story (integration)", () => {
   it("is there at once, and has a version for each connected network after its job", async () => {
     const asked = answerWriter();
     const articles = answerArticle(CLOCK_ARTICLE);
-    await connectNetwork(organization, "instagram");
     const post = await createdPost();
 
     expect(post).toMatchObject({
@@ -390,12 +390,6 @@ describe("a post written from a story (integration)", () => {
   it("needs a connected account to write for, and the switch on", async () => {
     const { organizationId } = organization;
     await prisma.contentAccount.deleteMany({ where: { organizationId } });
-    await expect(create().then(refusalOf)).resolves.toEqual([
-      httpStatus.CONFLICT,
-      "CONTENT_ACCOUNT_REQUIRED",
-    ]);
-
-    await connectNetwork(organization, "instagram");
     await expect(create().then(refusalOf)).resolves.toEqual([
       httpStatus.CONFLICT,
       "CONTENT_ACCOUNT_REQUIRED",
@@ -693,6 +687,15 @@ describe("the networks of a post (integration)", () => {
     ]);
     await prisma.contentAccount.deleteMany({ where: { organizationId } });
     expect(statesOf(await read(id))).toEqual({ linkedin: "ready", x: "ready" });
+  });
+
+  it("are never one Huglead doesn't post to", async () => {
+    const { id } = await writtenPost();
+    const path = `/${id}/versions/youtube`;
+
+    expect((await call("POST", `${path}/write`)).status).toBe(httpStatus.BAD_REQUEST);
+    expect((await call("PATCH", path, { text: "Mine" })).status).toBe(httpStatus.BAD_REQUEST);
+    expect(sentJobs).toEqual([]);
   });
 
   it("aren't written again once they are written", async () => {

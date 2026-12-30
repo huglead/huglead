@@ -1,13 +1,5 @@
-import {
-  errors,
-  httpStatus,
-  limits,
-  time,
-  writtenNetworks,
-  type WrittenNetwork,
-} from "@huglead/shared/constants";
+import { errors, httpStatus, limits, time } from "@huglead/shared/constants";
 import type {
-  ContentAccountDto,
   ContentNetwork,
   ContentPostDto,
   ContentPostSummaryDto,
@@ -31,16 +23,6 @@ export type StoryProgress = "none" | "writing" | "written";
 export interface PostNeighbours {
   next: string | null;
   previous: string | null;
-}
-
-export function isWrittenNetwork(network: ContentNetwork): network is WrittenNetwork {
-  return writtenNetworks.some((written) => written === network);
-}
-
-export function connectedNetworks(accounts: readonly ContentAccountDto[]): WrittenNetwork[] {
-  return writtenNetworks.filter((network) =>
-    accounts.some((account) => account.network === network),
-  );
 }
 
 export function isBeingWritten({ versions }: PostVersions): boolean {

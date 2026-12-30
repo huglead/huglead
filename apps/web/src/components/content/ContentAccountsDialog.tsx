@@ -4,7 +4,6 @@ import type { NewsStoryDto } from "@huglead/shared/dtos";
 import { Modal } from "@huglead/ui";
 import { useId } from "react";
 import type { ActiveContent } from "../../lib/content-accounts";
-import { connectedNetworks } from "../../lib/content-posts";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { DIALOG_WIDTH_CHECKOUT } from "../dialog-width";
 import { DialogBody, DialogHeader } from "../DialogLayout";
@@ -30,7 +29,7 @@ export function ContentAccountsDialog({
 }: Readonly<ContentAccountsDialogProps>) {
   const titleId = useId();
   const { id: organizationId, slug } = useActiveOrganization();
-  const canGenerate = connectedNetworks(content.accounts).length > 0;
+  const canGenerate = content.accounts.length > 0;
   const story = waitingStory ?? firstStory;
   const isAccountNeeded = waitingStory !== null && !canGenerate;
 

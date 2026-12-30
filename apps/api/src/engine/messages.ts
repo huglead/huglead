@@ -1,7 +1,6 @@
 import { BuyingEvent, type CampaignIds } from "@huglead/db";
-import { writtenNetworks } from "@huglead/shared/constants";
 import { ProductSchema } from "@huglead/shared/dtos";
-import { LeadMessageFailureSchema } from "@huglead/storage-values";
+import { ContentNetworkSchema, LeadMessageFailureSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
 
@@ -131,7 +130,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("content.write"),
     postId: IdSchema,
-    networks: z.array(z.enum(writtenNetworks)).min(1),
+    networks: z.array(ContentNetworkSchema).min(1),
     userId: IdSchema,
     startedAt: z.iso.datetime(),
   }),

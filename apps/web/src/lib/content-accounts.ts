@@ -1,4 +1,4 @@
-import { errors, httpStatus } from "@huglead/shared/constants";
+import { contentNetworks, errors, httpStatus } from "@huglead/shared/constants";
 import type { ContentAccountDto, ContentDto, ContentNetwork } from "@huglead/shared/dtos";
 import { ApiError } from "./api-response";
 
@@ -10,15 +10,12 @@ export interface ContentPlace {
 }
 
 export const CONTENT_NETWORK_NAMES: Readonly<Record<ContentNetwork, string>> = {
-  instagram: "Instagram",
   linkedin: "LinkedIn",
   x: "X",
 };
 
-export const CONTENT_NETWORKS: readonly ContentNetwork[] = ["linkedin", "x", "instagram"];
-
 export function contentPlaces(accounts: readonly ContentAccountDto[]): ContentPlace[] {
-  return CONTENT_NETWORKS.map((network) => ({
+  return contentNetworks.map((network) => ({
     account: accounts.find((account) => account.network === network) ?? null,
     network,
   }));

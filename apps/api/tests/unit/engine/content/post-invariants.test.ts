@@ -1,4 +1,5 @@
-import { type WrittenNetwork, writtenNetworks } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/db";
+import { contentNetworks } from "@huglead/shared/constants";
 import { cleanUntrustedText, xPostLength } from "@huglead/shared/utils";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -64,7 +65,7 @@ function passageOf(text: string): fc.Arbitrary<string> {
     .map(([start, length]) => words.slice(start, start + length).join(" "));
 }
 
-function postFor(network: WrittenNetwork): fc.Arbitrary<string> {
+function postFor(network: ContentNetwork): fc.Arbitrary<string> {
   const paragraphs = CLOCK_POSTS[network]
     .replace(CLOCK_STORY.publisher, UNTOLD_PUBLISHER)
     .split("\n\n");
@@ -101,7 +102,7 @@ function publisherName(): fc.Arbitrary<string> {
     .filter((name) => /[\p{L}\p{N}]/u.test(name));
 }
 
-function creditingPosts(name: string): Readonly<Record<WrittenNetwork, string>> {
+function creditingPosts(name: string): Readonly<Record<ContentNetwork, string>> {
   return {
     linkedin:
       "Villagers in one place are 4 minutes early, and they voted to stay that way.\n\n" +
@@ -112,7 +113,7 @@ function creditingPosts(name: string): Readonly<Record<WrittenNetwork, string>> 
   };
 }
 
-describe.each(writtenNetworks)("the name of any publisher, for %s", (network) => {
+describe.each(contentNetworks)("the name of any publisher, for %s", (network) => {
   const codesOf = (publisher: string, addition = "") =>
     postProblems(
       network,
@@ -147,7 +148,7 @@ describe.each(writtenNetworks)("the name of any publisher, for %s", (network) =>
   });
 });
 
-describe.each(writtenNetworks)("any post the checks let through for %s", (network) => {
+describe.each(contentNetworks)("any post the checks let through for %s", (network) => {
   const story = { ...CLOCK_STORY, publisher: UNTOLD_PUBLISHER };
 
   it("fits the network, copies neither the story nor the prompt, and quotes only the story", () => {

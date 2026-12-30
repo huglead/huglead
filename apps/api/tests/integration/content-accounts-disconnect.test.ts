@@ -304,7 +304,9 @@ describe("an account whose person or organization goes (integration)", () => {
     });
     await connect(adaptlyPost, organization.member, organization);
     await connect(adaptlyPost, organization.owner, organization, "x");
-    const kept = await connect(adaptlyPost, organization.owner, other, "instagram");
+    const kept = await connect(adaptlyPost, organization.owner, other, "linkedin", {
+      username: "grace",
+    });
 
     expect((await web(organization.owner, "DELETE", path())).status).toBe(httpStatus.OK);
 

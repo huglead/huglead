@@ -1,7 +1,6 @@
 "use client";
 
-import type { WrittenNetwork } from "@huglead/shared/constants";
-import type { ContentPostDto, ContentVersionState } from "@huglead/shared/dtos";
+import type { ContentNetwork, ContentPostDto, ContentVersionState } from "@huglead/shared/dtos";
 import { Text } from "@huglead/ui";
 import type { PostText } from "../../hooks/usePostText";
 import { useSetStoryLink } from "../../hooks/useSetStoryLink";
@@ -15,7 +14,7 @@ import { WritingLines } from "./WritingLines";
 
 interface PostVersionProps {
   isFresh: boolean;
-  network: WrittenNetwork;
+  network: ContentNetwork;
   post: ContentPostDto;
   state: ContentVersionState;
   text: PostText;

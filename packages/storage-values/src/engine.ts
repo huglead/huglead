@@ -265,7 +265,7 @@ export const LeadRelationSchema = z.enum([
 export type LeadRelation = z.infer<typeof LeadRelationSchema>;
 export const LeadRelation = LeadRelationSchema.enum;
 
-export const ContentNetworkSchema = z.enum(["linkedin", "x", "instagram"]);
+export const ContentNetworkSchema = z.enum(["linkedin", "x"]);
 export type ContentNetwork = z.infer<typeof ContentNetworkSchema>;
 export const ContentNetwork = ContentNetworkSchema.enum;
 

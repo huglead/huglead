@@ -5,7 +5,7 @@ import type { ContentNetwork, ContentPostDto } from "@huglead/shared/dtos";
 import { Button, Chip, cn, Text } from "@huglead/ui";
 import { type ReactNode, useState } from "react";
 import { NOT_SAVED, usePostText } from "../../hooks/usePostText";
-import { firstToShow, isWrittenNetwork } from "../../lib/content-posts";
+import { firstToShow } from "../../lib/content-posts";
 import { AutosaveStatus } from "../forms/AutosaveStatus";
 import { POST_STATUS_LABELS } from "./post-labels.constant";
 import {
@@ -53,32 +53,31 @@ export function PostEditor({
   const [first] = useState(() => firstToShow(versions));
   const texts = { linkedin: usePostText(post, "linkedin"), x: usePostText(post, "x") };
   const shown = versions.find(({ network }) => network === (picked ?? first)) ?? versions[0];
-  const network = shown !== undefined && isWrittenNetwork(shown.network) ? shown.network : null;
   const isFailing = texts.linkedin.isFailing || texts.x.isFailing;
 
   return (
     <div className={POST_SIDE_CLASS}>
       <header className={POST_BAR_CLASS}>
-        <PostNetworks onPick={onPick} shown={network} versions={versions} />
+        <PostNetworks onPick={onPick} shown={shown?.network ?? null} versions={versions} />
         {isFailing ? (
           <Text className="text-dense/4.5 text-danger" role="alert">
             {NOT_SAVED}
           </Text>
         ) : (
-          <AutosaveStatus status={network === null ? "idle" : texts[network].status} />
+          <AutosaveStatus status={shown === undefined ? "idle" : texts[shown.network].status} />
         )}
         <StatusChip className="max-lg:hidden" status={status} />
         {stepper}
       </header>
       <div className={POST_BODY_CLASS}>
-        {network === null || shown === undefined ? null : (
+        {shown === undefined ? null : (
           <PostVersion
             isFresh={isFresh}
-            key={network}
-            network={network}
+            key={shown.network}
+            network={shown.network}
             post={post}
             state={shown.state}
-            text={texts[network]}
+            text={texts[shown.network]}
           />
         )}
       </div>

@@ -70,7 +70,7 @@ describe("listAccounts", () => {
     { name: "X by its handle", account: { platform: "TWITTER" }, expected: "@ada" },
     {
       name: "a handle with its own @ once",
-      account: { platform: "INSTAGRAM", username: "@ada" },
+      account: { platform: "TWITTER", username: "@ada" },
       expected: "@ada",
     },
     {

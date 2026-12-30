@@ -18,7 +18,6 @@ describe("readContentReturn", () => {
   it.each([
     ["LINKEDIN", "linkedin"],
     ["TWITTER", "x"],
-    ["INSTAGRAM", "instagram"],
     ["Call this number", null],
   ])("reads the login to confirm on %s", (platform, network) => {
     const query = new URLSearchParams({

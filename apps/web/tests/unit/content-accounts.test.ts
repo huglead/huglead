@@ -15,12 +15,11 @@ function account(network: ContentNetwork): ContentAccountDto {
 
 describe("contentPlaces", () => {
   it("lists every network in the same order, connected or not", () => {
-    const [instagram, x] = [account("instagram"), account("x")];
+    const x = account("x");
 
-    expect(contentPlaces([instagram, x])).toEqual([
+    expect(contentPlaces([x])).toEqual([
       { account: null, network: "linkedin" },
       { account: x, network: "x" },
-      { account: instagram, network: "instagram" },
     ]);
   });
 });

@@ -105,7 +105,7 @@ describe("connecting an account", () => {
     const assign = vi.spyOn(window.location, "assign").mockReturnValue();
     const api = await open();
 
-    expect(rows()).toEqual(["LinkedInConnect", "XConnect", "InstagramConnect"]);
+    expect(rows()).toEqual(["LinkedInConnect", "XConnect"]);
     expect(document.body.textContent).not.toContain("Accounts");
     click(buttonNamed("Connect X"));
     await wait(0);
@@ -136,7 +136,7 @@ describe("connecting an account", () => {
 
     click(buttonNamed("Accounts"));
     expect(dialog()?.textContent).toContain(MISSING_KEY);
-    expect(rows(dialog())).toEqual(["LinkedInSigned out", "X", "Instagram"]);
+    expect(rows(dialog())).toEqual(["LinkedInSigned out", "X"]);
     expect(buttonNamed("LinkedIn options")).toBeDefined();
   });
 });
@@ -150,7 +150,7 @@ describe("coming back from the login page", () => {
     expect(api.calls.filter(({ name }) => name === "POST confirm")).toEqual([
       { body: CONFIRMATION, name: "POST confirm" },
     ]);
-    expect(rows(dialog())).toEqual(["LinkedInAda on linkedin", "XConnect", "InstagramConnect"]);
+    expect(rows(dialog())).toEqual(["LinkedInAda on linkedin", "XConnect"]);
     expect(problem()).toBeNull();
 
     click(buttonNamed("Close"));
@@ -220,7 +220,7 @@ describe("coming back from the login page", () => {
     click(buttonNamed("Close"));
     await wait(time.ONE_SECOND);
     click(buttonNamed("Accounts"));
-    expect(rows(dialog())).toHaveLength(3);
+    expect(rows(dialog())).toHaveLength(2);
     expect(problem(dialog())).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import type { WrittenNetwork } from "@huglead/shared/constants";
+import type { ContentNetwork } from "@huglead/db";
 import type { WrittenPost } from "../../src/engine/content/post-checks.js";
 import type { StorySource } from "../../src/engine/content/post-guides.js";
 
@@ -16,7 +16,7 @@ export const CLOCK_STORY: StorySource = {
   title: "Village keeps its clock wrong",
 };
 
-export const CLOCK_POSTS: Readonly<Record<WrittenNetwork, string>> = {
+export const CLOCK_POSTS: Readonly<Record<ContentNetwork, string>> = {
   linkedin:
     "A parish looked at a free repair for its church clock and turned it down.\n\n" +
     "The hands have been 4 minutes ahead since 1957, The Fen Gazette says, and 112 people wanted " +
@@ -33,7 +33,7 @@ export const CLOCK_FACT = {
 };
 
 export function answerWith(
-  network: WrittenNetwork,
+  network: ContentNetwork,
   changes: Partial<WrittenPost> = {},
 ): WrittenPost {
   return { facts: [CLOCK_FACT], post: CLOCK_POSTS[network], ...changes };

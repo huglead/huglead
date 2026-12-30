@@ -7,7 +7,7 @@ import { useKeepElementFocus } from "../../hooks/useKeepElementFocus";
 import type { OpenedPost, PostDesk } from "../../hooks/usePostDesk";
 import { usePostKeys } from "../../hooks/usePostKeys";
 import type { ActiveContent } from "../../lib/content-accounts";
-import { connectedNetworks, hasReadyVersion, isBeingWritten } from "../../lib/content-posts";
+import { hasReadyVersion, isBeingWritten } from "../../lib/content-posts";
 import { DIALOG_WIDTH_POST } from "../dialog-width";
 import { POST_HEIGHT, POST_SHEET_CLASS, POST_STORY_SIDE_CLASS } from "./post-layout.constant";
 import { PostEditor } from "./PostEditor";
@@ -46,7 +46,7 @@ function PostSheet({
   const [writtenHere, setWrittenHere] = useState<string | null>(null);
   const isWriting = post === null || (isBeingWritten(post) && !hasReadyVersion(post));
   const versions: readonly VersionState[] =
-    post?.versions ?? connectedNetworks(accounts).map((network) => ({ network, state: "writing" }));
+    post?.versions ?? accounts.map(({ network }) => ({ network, state: "writing" }));
   const storyPosts = (desk.posts ?? post?.storyPosts ?? []).filter(
     (one) => one.story.id === story.id,
   );

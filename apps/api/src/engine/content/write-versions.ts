@@ -1,5 +1,5 @@
-import { type ContentPostWithStory, repositories } from "@huglead/db";
-import { time, type WrittenNetwork } from "@huglead/shared/constants";
+import { type ContentNetwork, type ContentPostWithStory, repositories } from "@huglead/db";
+import { time } from "@huglead/shared/constants";
 import { claimOnce } from "../../lib/claims.js";
 import { isFeatureOn } from "../../lib/feature-flags.js";
 import { engineConstants } from "../constants.js";
@@ -37,7 +37,7 @@ async function mayWrite(
 function waitingNetworks(
   { versions }: ContentPostWithStory,
   { networks, startedAt }: WritingRequest,
-): WrittenNetwork[] {
+): ContentNetwork[] {
   if (startedAt < stalledBefore(new Date())) {
     return [];
   }
@@ -53,7 +53,7 @@ function waitingNetworks(
 }
 
 async function writeVersion(
-  network: WrittenNetwork,
+  network: ContentNetwork,
   { company, post, productId, startedAt, story }: WritingJob,
 ): Promise<boolean> {
   const { id: postId, organizationId, storyId } = post;
@@ -102,7 +102,7 @@ async function writeVersion(
 
 async function writeAll(
   post: ContentPostWithStory,
-  networks: readonly WrittenNetwork[],
+  networks: readonly ContentNetwork[],
   startedAt: Date,
 ): Promise<boolean> {
   const { organizationId, story } = post;
