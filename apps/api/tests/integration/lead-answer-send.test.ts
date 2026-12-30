@@ -746,7 +746,7 @@ describe("an answer from a mailbox that may keep no copies (integration)", () =>
     await expect(sentAnswers()).resolves.toHaveLength(2);
   });
 
-  it("marks nothing but an answer", async () => {
+  it("marks nothing that isn't lost", async () => {
     const { lead } = await lostAnswer();
     const { messages } = await thread(member, lead);
     const states = messages.map(({ state }) => state);
