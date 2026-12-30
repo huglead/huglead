@@ -21,11 +21,6 @@ import {
   readPost,
 } from "../vendors/adaptlypost.js";
 
-// AdaptlyPost has no idempotency key, but it publishes one post there at most once. So a version
-// gets a new post there only after its last one was read as not published and is deleted. While
-// `publishAskedAt` is set, a call to publish the stored post may still arrive, and it is only read.
-// Every change counts only from the exact step that was read, so of two jobs one goes on.
-
 const { publishArrivesWithinMs, triedForMs, unsureAfterMs } = engineConstants.contentPosting;
 
 type AnsweredStatuses = ReadonlySet<number | null>;

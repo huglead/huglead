@@ -45,8 +45,6 @@ async function requirePost(place: ContentPostPlace): Promise<ContentPostWithStor
   return post;
 }
 
-// A press that passed every check and still changed nothing: somebody was faster, or the switch
-// went off in between.
 async function refusedPress(
   place: ContentPostPlace,
   isWaiting: (post: ContentPostWithStory) => boolean,

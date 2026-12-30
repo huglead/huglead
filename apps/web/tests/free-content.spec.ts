@@ -28,7 +28,6 @@ function button(scope: Locator | Page, name: string): Locator {
   return scope.getByRole("button", { exact: true, name });
 }
 
-// A new main button takes no press in its first half second, so a double click can't post.
 async function pressMainButton(page: Page, post: Locator, name: string): Promise<void> {
   await expect(button(post, name)).toBeVisible();
   await page.clock.fastForward(time.ONE_SECOND);

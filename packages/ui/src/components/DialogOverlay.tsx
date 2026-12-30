@@ -56,7 +56,6 @@ export function DialogOverlay({
             onClose();
           }
         }}
-        // A press that closes a popover, or selects text and ends outside, doesn't close the dialog.
         onPointerDownCapture={(event) => {
           isPressSpent.current = event.target !== event.currentTarget || !isInFront();
         }}

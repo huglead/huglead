@@ -142,7 +142,6 @@ export function usePostDesk(content: ActiveContent, page: "freeContent" | "news"
   useSentPosts(postsQuery.data, (sentId, { line, tone }) => {
     toast[tone](line, tone === "success" ? undefined : { action: openLink(sentId) });
 
-    // An account may have signed out since the page was opened.
     if (tone !== "success") {
       void readContentAgain();
     }

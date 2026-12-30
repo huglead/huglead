@@ -36,9 +36,6 @@ interface Return extends Pick<Start, "at" | "organization" | "state"> {
 
 interface World {
   returns: Return[];
-  // The one exception to "only an organization whose member logged in to it": somebody whose own
-  // login was already open sends the account's id before the person who logged in comes back.
-  // AdaptlyPost can't say which login it was, so that person's return takes it from both.
   sentFirst: Return[];
   starts: Start[];
   steps: number;

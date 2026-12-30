@@ -9,7 +9,6 @@ export interface NewsRequest {
   requestedAt: Date;
 }
 
-// An organization without a row has never touched the switch, so it is on.
 export const contentIsOn = {
   contentSettings: { isNot: { isOn: false } },
 } satisfies Prisma.OrganizationWhereInput;

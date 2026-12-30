@@ -46,7 +46,6 @@ interface Done {
 const NOW = new Date("2027-01-12T09:00:00.000Z");
 const HALF_HOUR = 30 * time.ONE_MINUTE;
 
-// Every statement of the steps that run at once waits here, and the test picks whose comes next.
 class Turns {
   public count = 0;
 
@@ -123,8 +122,6 @@ const round = fc.record({
   waitMs: fc.constantFrom(0, HALF_HOUR, HALF_HOUR, time.ONE_HOUR, 3 * time.ONE_HOUR),
 });
 
-// The cron job has found the post due when it gets a later time: it may not leave before that. Few
-// random rounds get there, so these are always run, one for each statement that can come first.
 const MOVED_WHILE_DUE = [0, 1, 2, 3, 4, 5].map((first): [Round[]] => [
   [
     { order: [], steps: ["schedule"], waitMs: 0 },

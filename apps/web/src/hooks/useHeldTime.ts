@@ -15,8 +15,6 @@ interface HeldTime {
   shownAt: Date;
 }
 
-// Keeps a picked time here until the founder is done choosing, and hands it over once. A scheduled
-// post would otherwise move with every click, and could go out at a time picked on the way.
 export function useHeldTime({ at, isChoosing, onChoose }: HeldTimeInput): HeldTime {
   const held = useRef<Date | null>(null);
   const [picked, setPicked] = useState<Date | null>(null);
@@ -38,7 +36,6 @@ export function useHeldTime({ at, isChoosing, onChoose }: HeldTimeInput): HeldTi
     }
   };
 
-  // The press that closes the picker may be on a button that drops the time.
   const handOverAfterPress = useAfterPress(() => {
     if (!isChoosing) {
       handOver();

@@ -8,8 +8,6 @@ import { reportFailure } from "../report-failure.js";
 const { heldForMs } = engineConstants.contentPosting;
 const PAGE_SIZE = 50;
 
-// Whoever turns free content on again in the last minutes of a post's hour still sees it leave: the
-// next run comes up to five minutes later.
 const leavesWithinMs = heldForMs + time.FIVE_MINUTES;
 
 async function leaveIfOn(posts: readonly DueContentPost[]): Promise<void> {

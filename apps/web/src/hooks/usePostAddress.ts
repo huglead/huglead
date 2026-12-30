@@ -19,8 +19,6 @@ export function usePostAddress(): PostAddress {
   const postId = readPostId(useSearchParams());
   const isPageBehind = useRef(false);
 
-  // The page doesn't move behind the dialog, so going back has nothing to restore. The browser would
-  // still do it, smoothly, and scroll away from the tile that was just brought into view.
   useEffect(() => {
     if (postId !== null) {
       return;

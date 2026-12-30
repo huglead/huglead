@@ -101,8 +101,6 @@ export type DueContentPost = z.infer<typeof DueContentPostSchema>;
 const WITH_STORY = { story: true, versions: true } as const;
 const NOT_OUT = { status: { not: "out" } } satisfies Prisma.ContentPostWhereInput;
 
-// A worker can stop after a post left the drafts and before a version is on its way, or after the
-// last version was left out. `undecidedSince` marks such posts, so the cron job reads only those.
 const UNSENT = {
   status: "out",
   versions: { none: { state: { not: "idle" } } },
@@ -238,8 +236,6 @@ export class ContentPostRepository {
     return count > 0;
   }
 
-  // Posts of organizations that may post now. Whether the feature is on for the person who
-  // scheduled one isn't known to the database.
   public async listDue(
     { after, dueAfter, dueUntil, limit }: ListDueInput,
     tx: ContentPostRepositoryParams = this.prisma,
@@ -266,7 +262,6 @@ export class ContentPostRepository {
     return parseRawRows("listDue", DueContentPostSchema, rows);
   }
 
-  // A post that leaves by itself and comes back unsent has missed its time: nobody pressed "Post".
   public async leave(
     { id, scheduledAt }: Pick<DueContentPost, "id" | "scheduledAt">,
     at: Date,

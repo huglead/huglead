@@ -79,7 +79,6 @@ const variantStyles: Record<ButtonIconVariant, string> = {
     "hover:bg-danger-tint hover:text-danger-ink",
     "active:bg-danger-tint-hover active:text-danger-ink",
   ),
-  // A calendar's days stand closer together than a touch target, so theirs is the button itself.
   day: cn(
     "rounded-control text-sm/none text-fg tabular-nums hover:bg-bg-popover-hover",
     "focus-visible:-outline-offset-2 disabled:text-fg-faint disabled:opacity-60",

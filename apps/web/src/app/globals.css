@@ -457,9 +457,6 @@
   transition: left 340ms var(--ease-travel);
 }
 
-/* The post dialog keeps its networks at the top and its buttons at the bottom, so toasts go over
-   the story: the dialog's left 3/8 (68rem wide, 1.5rem from the edges), or below the bar where it
-   fills the screen. */
 @media (width >= 64rem) {
   body:has([data-post-dialog]) [data-sonner-toaster] {
     left: calc(50% - min(68rem, 100% - 3rem) * 5 / 16);
