@@ -2,7 +2,7 @@ import { posthogConfig } from "@huglead/shared/constants";
 import { isAnalyticsFunnelPath } from "@huglead/shared/utils";
 import posthog, { type CaptureResult } from "posthog-js";
 import type { AnalyticsLanding, AnalyticsRuntime, AnalyticsUser } from "./analytics";
-import { isAnalyticsConsentGranted, subscribeConsentUpdates } from "./consent";
+import { isAnalyticsConsentGranted, readStoredConsent, subscribeConsentUpdates } from "./consent";
 import { storageKeys } from "./storage-keys";
 
 const CONSENT_STORAGE_KEY = storageKeys.posthogConsent;
@@ -124,6 +124,7 @@ export function startPosthogRuntime({
 
     posthog.reset();
     writePosthogConsent(true);
+    registerLanding(landing);
   };
 
   const reset = (): void => {
@@ -180,6 +181,14 @@ export function startPosthogRuntime({
     reportIdentified();
   };
 
+  // Another tab can store a refusal without telling this one. Only a refusal counts: the region
+  // cookie expires after a day, which withdraws nothing.
+  const applyStoredRefusal = (): void => {
+    if (readStoredConsent(document.cookie)?.analytics === false) {
+      setConsent(false);
+    }
+  };
+
   writePosthogConsent(consentGranted);
 
   posthog.init(key, {
@@ -220,6 +229,7 @@ export function startPosthogRuntime({
   });
 
   subscribeConsentUpdates((choices) => setConsent(choices.analytics));
+  document.addEventListener("visibilitychange", applyStoredRefusal);
 
   return {
     capture: (event, properties, { currentUrl, timestamp }) => {
@@ -231,6 +241,7 @@ export function startPosthogRuntime({
     },
     identify: (user) => {
       sessionUser = user;
+      applyStoredRefusal();
 
       if (consentGranted) {
         identifyUser(user);

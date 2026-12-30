@@ -28,6 +28,7 @@ interface CaptureCall {
 interface IdentifyCall {
   consentEntry: string | null;
   id: string;
+  landingUrl: string | undefined;
   properties: Record<string, string>;
 }
 
@@ -60,7 +61,12 @@ vi.mock("posthog-js", () => ({
     get_session_id: () => fake.sessionId,
     getSessionProperty: (name: string) => fake.sessionProperties[name],
     identify: (id: string, properties: Record<string, string>) => {
-      fake.identifyCalls.push({ consentEntry: posthogConsentEntry(), id, properties });
+      fake.identifyCalls.push({
+        consentEntry: posthogConsentEntry(),
+        id,
+        landingUrl: fake.sessionProperties["landing_url"],
+        properties,
+      });
 
       if (!syncCookielessIdentity()) {
         fake.distinctId = id;
@@ -86,6 +92,7 @@ vi.mock("posthog-js", () => ({
       fake.resets += 1;
       fake.distinctId = `anon-${String(fake.resets + 1)}`;
       fake.sessionId = `session-${String(fake.resets + 1)}`;
+      fake.sessionProperties = {};
       fake.userState = "anonymous";
       storages.local.removeItem(loadedConfig().consent_persistence_name);
     },
@@ -111,6 +118,7 @@ const { startPosthogRuntime } = await import("../../src/lib/posthog-runtime");
 const KEY = "phc_test";
 const USER = { email: "ada@example.com", id: "user-1", name: "Ada" };
 const OTHER_USER = { email: "bob@example.com", id: "user-2", name: "Bob" };
+const LANDING = { referrer: "", url: "https://huglead.com/pricing?utm_source=x" };
 
 class MemoryStorage {
   public getItem(name: string): string | null {
@@ -137,7 +145,7 @@ function stubBrowser(pathname: string, storages: Storages | "blocked"): void {
     throw new Error("SecurityError");
   };
 
-  vi.stubGlobal("document", { cookie: "" });
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { cookie: "" }));
   vi.stubGlobal(
     "window",
     storages === "blocked"
@@ -184,6 +192,10 @@ function allowAnalytics(): void {
 
 function withdrawAnalyticsInAnotherTab(): void {
   setConsentCookies({ analytics: false, region: null });
+}
+
+function returnToTab(): void {
+  document.dispatchEvent(new Event("visibilitychange"));
 }
 
 function emitConsent(analytics: boolean): void {
@@ -309,7 +321,12 @@ describe("startPosthogRuntime consent", () => {
       utm_source: "x",
     });
     expect(fake.identifyCalls).toEqual([
-      { consentEntry: "1", id: USER.id, properties: { email: USER.email, name: USER.name } },
+      {
+        consentEntry: "1",
+        id: USER.id,
+        landingUrl: "https://huglead.com/?utm_source=x&utm_medium=&gclid=g1",
+        properties: { email: USER.email, name: USER.name },
+      },
     ]);
     expect(fake.recording).toBe(true);
     expect(identified.at(-1)).toBe(true);
@@ -358,6 +375,60 @@ describe("startPosthogRuntime consent", () => {
     emitConsent(true);
 
     expect(fake.identifyCalls).toEqual([]);
+  });
+});
+
+describe("startPosthogRuntime consent withdrawn in another tab", () => {
+  it("sends no user once a refusal is stored, and holds them until analytics is allowed", () => {
+    allowAnalytics();
+    const { identified, runtime } = start();
+    withdrawAnalyticsInAnotherTab();
+
+    runtime.identify(USER);
+
+    expect(fake.identifyCalls).toEqual([]);
+    expect(storages.local.getItem(storageKeys.posthogConsent)).toBeNull();
+    expect(fake.recording).toBe(false);
+    expect(runtime.sessionId()).toBeUndefined();
+
+    emitConsent(true);
+
+    expect(fake.distinctId).toBe(USER.id);
+    expect(identified.at(-1)).toBe(true);
+  });
+
+  it("stops tracking when the visitor comes back to the tab", () => {
+    allowAnalytics();
+    storages.local.setItem(`ph_${KEY}_posthog`, "state");
+    const { identified, runtime } = start();
+    runtime.identify(USER);
+    withdrawAnalyticsInAnotherTab();
+
+    returnToTab();
+
+    expect(fake.recording).toBe(false);
+    expect(fake.distinctId).not.toBe(USER.id);
+    expect(runtime.sessionId()).toBeUndefined();
+    expect(storages.local.getItem(storageKeys.posthogConsent)).toBeNull();
+    expect(storages.local.getItem(`ph_${KEY}_posthog`)).toBeNull();
+    expect(identified.at(-1)).toBe(false);
+
+    emitConsent(true);
+
+    expect(fake.distinctId).toBe(USER.id);
+  });
+
+  it("withdraws nothing when the cookie of an opt-out region expires", () => {
+    setConsentCookies({ analytics: null, region: "opt-out" });
+    const { runtime } = start();
+    setConsentCookies({ analytics: null, region: null });
+
+    returnToTab();
+    runtime.identify(USER);
+
+    expect(fake.recording).toBe(true);
+    expect(fake.distinctId).toBe(USER.id);
+    expect(runtime.sessionId()).toBe("session-1");
   });
 });
 
@@ -439,11 +510,37 @@ describe("startPosthogRuntime identity", () => {
     expect(identified.at(-1)).toBe(false);
   });
 
-  it("holds a different user back until the cookies allow analytics again", () => {
+  it("registers the landing again for the session after a reset", () => {
+    allowAnalytics();
+    const { runtime } = start(LANDING);
+    runtime.identify(USER);
+
+    runtime.reset();
+
+    expect(runtime.sessionId()).toBe("session-2");
+    expect(fake.sessionProperties).toEqual({ landing_url: LANDING.url, utm_source: "x" });
+  });
+
+  it("registers the landing again before identifying a different user", () => {
+    allowAnalytics();
+    const { runtime } = start(LANDING);
+    runtime.identify(USER);
+
+    runtime.identify(OTHER_USER);
+
+    expect(fake.resets).toBe(1);
+    expect(fake.identifyCalls.at(-1)).toMatchObject({ id: OTHER_USER.id, landingUrl: LANDING.url });
+    expect(fake.sessionProperties).toEqual({ landing_url: LANDING.url, utm_source: "x" });
+  });
+
+  it.each<[string, ConsentCookies]>([
+    ["hold a refusal", { analytics: false, region: null }],
+    ["have expired", { analytics: null, region: null }],
+  ])("holds a different user back while the cookies %s", (_state, cookies) => {
     allowAnalytics();
     const { identified, runtime } = start();
     runtime.identify(USER);
-    withdrawAnalyticsInAnotherTab();
+    setConsentCookies(cookies);
 
     runtime.identify(OTHER_USER);
 
