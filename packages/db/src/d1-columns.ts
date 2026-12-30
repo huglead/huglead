@@ -11,6 +11,10 @@ export const D1DateSchema = z.union([z.string(), z.number(), z.date()]).transfor
   return date;
 });
 
+export function toD1Date(date: Date): string {
+  return date.toISOString().replace("Z", "+00:00");
+}
+
 export function decodeJsonColumn<T>(column: string, schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
 

@@ -10,6 +10,7 @@ const {
   mockCaptureException,
   mockCheckMonitors,
   mockDeletedOrganizationService,
+  mockDeleteOldNews,
   mockDeleteOldSignals,
   mockDeleteUnusedOauthClients,
   mockDispatchDueQueries,
@@ -35,6 +36,7 @@ const {
   mockCaptureException: vi.fn(),
   mockCheckMonitors: vi.fn(async () => undefined),
   mockDeletedOrganizationService: { finishAll: vi.fn(async () => undefined) },
+  mockDeleteOldNews: vi.fn(async () => undefined),
   mockDeleteOldSignals: vi.fn(async () => undefined),
   mockDeleteUnusedOauthClients: vi.fn(async () => undefined),
   mockDispatchDueQueries: vi.fn(async () => undefined),
@@ -78,6 +80,7 @@ vi.mock("../../src/engine/leads-without-facts.js", () => ({
 vi.mock("../../src/engine/missing-events.js", () => ({
   planMissingEvents: mockPlanMissingEvents,
 }));
+vi.mock("../../src/engine/news/cleanup.js", () => ({ deleteOldNews: mockDeleteOldNews }));
 vi.mock("../../src/engine/preview/resume-paid-work.js", () => ({
   finishPaidOnboardings: mockFinishPaidOnboardings,
 }));
@@ -169,6 +172,7 @@ describe("runCron", () => {
     expect(mockCaptureException).toHaveBeenCalledExactlyOnceWith(err, {
       extra: { cron: "0 7 * * *", job: "engine-cleanup" },
     });
+    expect(mockDeleteOldNews).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishRemovals).toHaveBeenCalledExactlyOnceWith();
     expect(mockRestartClocks).toHaveBeenCalledExactlyOnceWith();
     expect(mockReleaseOverdueGrades).toHaveBeenCalledExactlyOnceWith();

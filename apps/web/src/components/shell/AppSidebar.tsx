@@ -4,6 +4,7 @@ import type { ChangelogCard } from "@huglead/shared/changelog";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { cn } from "@huglead/ui";
 import type { Ref } from "react";
+import { useIsContentOffered } from "../../hooks/useIsContentOffered";
 import { useIsSendingOffered } from "../../hooks/useIsSendingOffered";
 import { SidebarAccount } from "./SidebarAccount";
 import { SidebarBetaRow } from "./SidebarBetaRow";
@@ -33,11 +34,12 @@ export function AppSidebar({
   updateCards,
 }: Readonly<AppSidebarProps>) {
   const popover = useSidebarPopover(mobileOpen, onNavigate);
+  const isContentOffered = useIsContentOffered(activeOrganization);
   const isSendingOffered = useIsSendingOffered(activeOrganization);
-  const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(
-    mobileOpen,
+  const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(mobileOpen, {
+    isContentOffered,
     isSendingOffered,
-  );
+  });
 
   return (
     <div
@@ -98,6 +100,7 @@ export function AppSidebar({
           >
             <SidebarNav
               activeOrganization={activeOrganization}
+              isContentOffered={isContentOffered}
               isSendingOffered={isSendingOffered}
               onNavigate={popover.handleNavigate}
               ref={listRef}

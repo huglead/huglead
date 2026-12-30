@@ -19,6 +19,7 @@ export { GitHubLogo } from "./components/GitHubLogo.js";
 export { GoogleLogo } from "./components/GoogleLogo.js";
 export { GrokLogo } from "./components/GrokLogo.js";
 export { GrokMark } from "./components/GrokMark.js";
+export { InstagramLogo } from "./components/InstagramLogo.js";
 export { LinkedInLogo } from "./components/LinkedInLogo.js";
 export { Logo } from "./components/Logo.js";
 export type { LogoProps } from "./components/Logo.js";

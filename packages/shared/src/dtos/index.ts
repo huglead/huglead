@@ -48,6 +48,15 @@ export {
   toConnectedAppDto,
 } from "./connected-app.dto.js";
 export type { ConnectedAppDto, ConnectedAppListResponse } from "./connected-app.dto.js";
+export { ContentResponseSchema, NewsResponseSchema } from "./content.dto.js";
+export type {
+  ContentDto,
+  ContentNetwork,
+  ContentResponse,
+  NewsDto,
+  NewsResponse,
+  NewsStoryDto,
+} from "./content.dto.js";
 export { ErrorResponseSchema, toErrorResponseDto } from "./error-response.dto.js";
 export type { ErrorResponse } from "./error-response.dto.js";
 export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto.js";

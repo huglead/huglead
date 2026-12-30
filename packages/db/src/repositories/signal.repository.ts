@@ -2,7 +2,7 @@ import { type SignalSource, SignalSourceSchema } from "@huglead/storage-values";
 import type { Signal } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
-import { collectChunked, countChunked } from "../d1-columns.js";
+import { collectChunked, countChunked, toD1Date } from "../d1-columns.js";
 import { isSameName, sameNamePattern } from "./name-match.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
@@ -48,10 +48,6 @@ export interface SignalRepositoryParams {
   signal: SignalDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
-}
-
-function toD1Date(date: Date): string {
-  return date.toISOString().replace("Z", "+00:00");
 }
 
 function toInsertedRow({ postedAt, ...signal }: SignalCreate) {

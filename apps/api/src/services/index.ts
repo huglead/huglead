@@ -1,7 +1,9 @@
+import { deleteContentOf } from "../engine/news/cleanup.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
 import { CampaignService } from "./campaign.service.js";
 import { CompanySearchService } from "./company-search.service.js";
+import { ContentService } from "./content.service.js";
 import { DeletedOrganizationService } from "./deleted-organization.service.js";
 import { emailService } from "./email.service.js";
 import { KeywordIdeasService } from "./keyword-ideas.service.js";
@@ -42,6 +44,7 @@ export const companySearchService = new CompanySearchService({
   searchCompanies: async (query, productId) =>
     (await import("../engine/profile/company-search.js")).searchCompanies(query, productId),
 });
+export const contentService = new ContentService();
 export const keywordIdeasService = new KeywordIdeasService({
   writeKeywordIdeas: async (product) =>
     (await import("../engine/profile/write-customer.js")).writeKeywordIdeas(product),
@@ -60,6 +63,7 @@ export const previewService = new PreviewService({ resumePaidWork });
 export const organizationBillingService = new OrganizationBillingService();
 export const organizationLogoService = new OrganizationLogoService(storageService);
 export const deletedOrganizationService = new DeletedOrganizationService({
+  deleteContent: deleteContentOf,
   organizationLogo: organizationLogoService,
   paddle: paddleProvider,
 });

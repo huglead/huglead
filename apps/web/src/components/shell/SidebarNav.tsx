@@ -11,6 +11,7 @@ import { useKeepLinkFocus } from "./useKeepLinkFocus";
 
 interface SidebarNavProps {
   activeOrganization: OrganizationDto;
+  isContentOffered: boolean;
   isSendingOffered: boolean;
   onNavigate: () => void;
   ref: Ref<HTMLElement>;
@@ -40,13 +41,14 @@ function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
 
 export function SidebarNav({
   activeOrganization,
+  isContentOffered,
   isSendingOffered,
   onNavigate,
   ref,
 }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
   const campaignsLinkRef = useKeepLinkFocus();
-  const viewer = { ...activeOrganization, isSendingOffered };
+  const viewer = { ...activeOrganization, isContentOffered, isSendingOffered };
   const campaignPages = isCampaignPage(pathname) ? openCampaignPages(viewer) : [];
 
   return (

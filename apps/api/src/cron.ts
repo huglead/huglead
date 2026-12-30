@@ -4,6 +4,7 @@ import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
 import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
 import { planMissingEvents } from "./engine/missing-events.js";
+import { deleteOldNews } from "./engine/news/cleanup.js";
 import { finishPaidOnboardings } from "./engine/preview/resume-paid-work.js";
 import { refreshStaleLeadKeys } from "./engine/refresh-lead-keys.js";
 import {
@@ -98,6 +99,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "engine-cleanup",
       run: () => deleteOldSignals(),
+    },
+    {
+      name: "content-cleanup",
+      run: () => deleteOldNews(),
     },
     {
       name: "engine-finish-removals",

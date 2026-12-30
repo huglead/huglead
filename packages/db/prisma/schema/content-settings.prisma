@@ -1,0 +1,11 @@
+model ContentSettings {
+  organizationId  String    @id
+  isOn            Boolean   @default(true)
+  newsRequestedAt DateTime?
+  newsFetchedAt   DateTime?
+  newsFailedAt    DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("content_settings")
+}

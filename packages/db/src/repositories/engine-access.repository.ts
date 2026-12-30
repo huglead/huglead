@@ -62,6 +62,18 @@ export class EngineAccessRepository {
     return parseRawRows("ofProduct", ProductAccessRowSchema, rows)[0] ?? null;
   }
 
+  public async ofOrganization(
+    organizationId: string,
+    tx: EngineAccessRepositoryParams = this.prisma,
+  ): Promise<ProductAccess | null> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT ${accessColumns(Prisma.empty)} FROM "product" p ${ownerSql}
+      WHERE p."organizationId" = ${organizationId}
+    `);
+
+    return parseRawRows("ofOrganization", ProductAccessRowSchema, rows)[0] ?? null;
+  }
+
   public async ofActiveCampaign(
     campaignId: string,
     tx: EngineAccessRepositoryParams = this.prisma,

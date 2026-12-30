@@ -59,6 +59,14 @@ export {
   organizationCompanyDetailsRoute,
 } from "./organization-company-details.route.js";
 export {
+  organizationContentGetHandler,
+  organizationContentGetRoute,
+} from "./organization-content-get.route.js";
+export {
+  organizationContentNewsHandler,
+  organizationContentNewsRoute,
+} from "./organization-content-news.route.js";
+export {
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
 } from "./organization-invites-create.route.js";

@@ -70,6 +70,10 @@ import {
   organizationCompaniesSearchRoute,
   organizationCompanyDetailsHandler,
   organizationCompanyDetailsRoute,
+  organizationContentGetHandler,
+  organizationContentGetRoute,
+  organizationContentNewsHandler,
+  organizationContentNewsRoute,
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
   organizationInvitesResendHandler,
@@ -413,6 +417,8 @@ export const app = baseApp
   .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
+  .openapi(organizationContentGetRoute, organizationContentGetHandler)
+  .openapi(organizationContentNewsRoute, organizationContentNewsHandler)
   .openapi(organizationLeadsConversationRoute, organizationLeadsConversationHandler)
   .openapi(organizationLeadsSendEmailRoute, organizationLeadsSendEmailHandler)
   .openapi(organizationLeadsPostCommentRoute, organizationLeadsPostCommentHandler)

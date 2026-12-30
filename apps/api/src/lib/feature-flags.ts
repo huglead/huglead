@@ -12,7 +12,7 @@ const KEPT_MS = time.ONE_MINUTE;
 const ON = "on";
 const OFF = "off";
 
-export type FeatureFlag = "send-from-huglead";
+export type FeatureFlag = "free-content" | "send-from-huglead";
 
 const FlagsAnswerSchema = z.object({
   errorsWhileComputingFlags: z.boolean().default(false),

@@ -4,6 +4,7 @@ const leastRoles = {
   changeMessages: "admin",
   changeProduct: "admin",
   decideLeads: "member",
+  publishContent: "member",
   readBilling: "admin",
   readLeads: "member",
   readMessages: "member",

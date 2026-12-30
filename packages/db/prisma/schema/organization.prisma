@@ -13,6 +13,7 @@ model Organization {
 
   billingAddress  BillingAddress?
   campaigns       Campaign[]
+  contentSettings ContentSettings?
   invites         OrganizationInvite[]
   lastForUsers    User[]                    @relation("UserLastOrganization")
   leadConnections LeadConnection[]
@@ -20,6 +21,7 @@ model Organization {
   leadMessages    LeadMessage[]
   leads           Lead[]
   members         OrganizationMember[]
+  newsStories     NewsStory[]
   paddleAddresses PaddleAddress[]
   product         Product?
   productQueries  ProductQuery[]

@@ -138,6 +138,7 @@ function toOrganizationWithViewerAccess(
 
 const unfinishedDeletionSelect = {
   id: true,
+  contentSettings: { select: { organizationId: true } },
   logoKey: true,
   subscription: { select: { id: true, paddleSubscriptionId: true, status: true } },
 } satisfies Prisma.OrganizationSelect;
@@ -148,7 +149,11 @@ export type UnfinishedDeletion = Prisma.OrganizationGetPayload<{
 
 const unfinishedDeletion = {
   deletedAt: { not: null },
-  OR: [{ logoKey: { not: null } }, { subscription: { is: { status: { not: "canceled" } } } }],
+  OR: [
+    { contentSettings: { isNot: null } },
+    { logoKey: { not: null } },
+    { subscription: { is: { status: { not: "canceled" } } } },
+  ],
 } satisfies Prisma.OrganizationWhereInput;
 
 interface OwnerLimits {

@@ -92,6 +92,7 @@ describe("consumeEngineBatch", () => {
         "targeting.apply": load,
         "targeting.settle": load,
         "digest.send": load,
+        "content.news": load,
         "message.bounced": load,
         "message.look": load,
         "message.received": load,

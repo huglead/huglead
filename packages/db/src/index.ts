@@ -59,9 +59,11 @@ export * from "./parse-env.js";
 export * from "./repositories/index.js";
 
 export type { Campaign } from "./repositories/campaign.repository.js";
+export type { ContentSettings } from "./repositories/content-settings.repository.js";
 export type { LeadConnection } from "./repositories/lead-connection.repository.js";
 export type { LeadMessage } from "./repositories/lead-message.repository.js";
 export type { Lead } from "./repositories/lead.repository.js";
+export type { NewsStory } from "./repositories/news-story.repository.js";
 export type { OrganizationInvite } from "./repositories/organization-invite.repository.js";
 export type { OrganizationMember } from "./repositories/organization-member.repository.js";
 export type {

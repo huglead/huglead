@@ -21,6 +21,7 @@ export async function deliverEach(messages: readonly EngineMessage[]): Promise<J
     "accounts.sync": load,
     "campaign.start": load,
     "company.brand": load,
+    "content.news": load,
     "lead.contact": load,
     "customer.write": load,
     "digest.send": load,
@@ -85,5 +86,6 @@ export async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]>
     { type: "company.brand", companyId: "company-1", leadId },
     { type: "rejection.changed", leadId },
     { type: "digest.send", organizationId },
+    { type: "content.news", organizationId, requestedAt: changedAt, userId: "user-1" },
   ];
 }

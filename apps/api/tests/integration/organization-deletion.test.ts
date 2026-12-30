@@ -187,8 +187,10 @@ function swept(organizationId: string) {
   return { ...FINISHED, logoKey: `logos/${organizationId}` };
 }
 
-async function outlastUploadLinks(organizationId: string): Promise<void> {
-  const deletedAt = new Date(Date.now() - avatarLimits.SIGNED_PUT_TTL_SECONDS * time.ONE_SECOND);
+const UPLOAD_LINK_MS = avatarLimits.SIGNED_PUT_TTL_SECONDS * time.ONE_SECOND;
+
+async function letPass(ms: number, organizationId: string): Promise<void> {
+  const deletedAt = new Date(Date.now() - ms);
   await prisma.organization.update({ where: { id: organizationId }, data: { deletedAt } });
 }
 
@@ -228,7 +230,7 @@ describe("what follows deleting an organization (integration)", () => {
     expect(paddleSdk.subscriptions.cancel.mock.calls).toEqual([[subscriptionId, CANCEL_NOW]]);
     expect(deleteFolder.mock.calls).toEqual([[folder]]);
 
-    await outlastUploadLinks(organizationId);
+    await letPass(UPLOAD_LINK_MS, organizationId);
     await runMorningCron();
     await expect(stored(organizationId)).resolves.toEqual(FINISHED);
     await runMorningCron();
@@ -258,13 +260,35 @@ describe("what follows deleting an organization (integration)", () => {
       paddleSubscription(subscriptionId, "canceled"),
     );
     deleteFolder.mockResolvedValue(undefined);
-    await outlastUploadLinks(organizationId);
+    await letPass(UPLOAD_LINK_MS, organizationId);
     await runMorningCron();
 
     expect(canceledIds()).toEqual([subscriptionId, subscriptionId, subscriptionId]);
     expect(deleteFolder).toHaveBeenCalledTimes(3);
     await expect(stored(organizationId)).resolves.toEqual(FINISHED);
     expect(mockReportError).toHaveBeenCalledTimes(4);
+  });
+
+  it("deletes the photos of its news at once, and once more after every job that stores some has ended", async () => {
+    const { organizationId, owner } = await seedDeletable();
+    const folder = `content/${organizationId}`;
+    const contentDeletions = () => deleteFolder.mock.calls.filter(([path]) => path === folder);
+    const settingsLeft = async () => prisma.contentSettings.count({ where: { organizationId } });
+    await prisma.contentSettings.create({ data: { organizationId } });
+
+    deleteFolder.mockRejectedValue(STORAGE_DOWN);
+    await deleteOrganization(owner, organizationId);
+    expect(reportedPhases()).toContain("organization_delete_content");
+    deleteFolder.mockResolvedValue(undefined);
+    await runMorningCron();
+    expect(contentDeletions()).toHaveLength(2);
+    await expect(settingsLeft()).resolves.toBe(1);
+
+    await letPass(time.FIFTEEN_MINUTES, organizationId);
+    await runMorningCron();
+    await expect(settingsLeft()).resolves.toBe(0);
+    await runMorningCron();
+    expect(contentDeletions()).toHaveLength(3);
   });
 
   it("counts a subscription that Paddle canceled before as done", async () => {
