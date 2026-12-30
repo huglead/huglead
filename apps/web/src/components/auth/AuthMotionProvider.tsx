@@ -2,6 +2,9 @@
 
 import { domAnimation, LazyMotion } from "motion/react";
 import type { ReactNode } from "react";
+import "./AuthErrorToast";
+import "./LoginFlow";
+import "./SignupFlow";
 
 interface AuthMotionProviderProps {
   children: ReactNode;

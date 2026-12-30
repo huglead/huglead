@@ -2,7 +2,6 @@
 
 import { analyticsEvents } from "@huglead/shared/constants";
 import { isAnalyticsFunnelPath } from "@huglead/shared/utils";
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { clientEnv } from "../../env/client";
@@ -17,12 +16,7 @@ import {
 } from "../../lib/analytics";
 import { ANALYTICS_CTA_SELECTOR, readAnalyticsCta } from "../../lib/analytics-cta";
 import { runWhenIdle } from "../../lib/run-when-idle";
-import { OptionalChunkBoundary } from "../OptionalChunkBoundary";
-
-const AnalyticsSessionSync = dynamic(
-  () => import("./AnalyticsSessionSync").then((mod) => mod.AnalyticsSessionSync),
-  { ssr: false },
-);
+import { AnalyticsSessionSync } from "./AnalyticsSessionSync";
 
 const analyticsEnabled = clientEnv.NEXT_PUBLIC_POSTHOG_KEY !== undefined;
 
@@ -69,13 +63,9 @@ function FunnelAnalytics() {
     return runWhenIdle(loadAnalytics);
   }, [isAfterPageData, pathname]);
 
-  return (
-    <OptionalChunkBoundary name="analytics-session-sync">
-      {isAfterPageData && isAnalyticsFunnelPath(pathname) && needsSessionSync ? (
-        <AnalyticsSessionSync />
-      ) : null}
-    </OptionalChunkBoundary>
-  );
+  return isAfterPageData && isAnalyticsFunnelPath(pathname) && needsSessionSync ? (
+    <AnalyticsSessionSync />
+  ) : null;
 }
 
 export function AnalyticsLoader() {
