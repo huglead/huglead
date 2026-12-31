@@ -1,14 +1,19 @@
 import type { ContentNetwork } from "@huglead/db";
+import { httpStatus, time } from "@huglead/shared/constants";
+import { setTimeout } from "node:timers/promises";
 import * as z from "zod";
 import { reportMessage } from "../../lib/error-reporting.js";
+import { isBalanceRefusal } from "../balance-refusal.js";
 import { engineConstants } from "../constants.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { completeStructured } from "../vendors/openrouter.js";
+import { isRejected } from "../vendors/vendor-request.js";
 import { type Speaker, withOpenFirstLine } from "./linkedin-checks.js";
 import type { PostProblem } from "./post-checks.js";
 import { postGuides, postProblems } from "./post-guides.js";
+import { writingTimeLeftMs } from "./writing-request.js";
 
 export interface WritingCompany {
   description: string;
@@ -31,6 +36,7 @@ export interface WritingInput {
   previousPosts: readonly string[];
   recentPosts: readonly string[];
   speaker: Speaker;
+  startedAt: Date;
   story: WritingStory;
 }
 
@@ -39,7 +45,22 @@ interface RefusedTry {
   problems: readonly PostProblem[];
 }
 
-const { maxTokens, model, operation, tries, tryTimeoutMs } = engineConstants.contentWriting;
+interface TryLimits {
+  reservedCostMicros: number;
+  timeoutMs: number;
+}
+
+const {
+  leastTryMs,
+  maxTokens,
+  model,
+  operation,
+  pauseMs,
+  tries,
+  tryTimeoutMs,
+  versionMaxCostMicros,
+} = engineConstants.contentWriting;
+const tryMaxCostMicros = Math.floor(versionMaxCostMicros / tries);
 
 const PostAnswerSchema = z.object({
   facts: z
@@ -83,32 +104,49 @@ function writerInput(
 async function askWriter(
   network: ContentNetwork,
   input: string,
+  limits: TryLimits,
   recordUsage: RecordUsage,
-): Promise<PostAnswer | null> {
-  try {
-    return await completeStructured(
-      {
-        operation,
-        model,
-        name: "answer",
-        schema: PostAnswerSchema,
-        messages: [
-          { role: "system", content: postGuides[network].prompt },
-          { role: "user", content: input },
-        ],
-        maxTokens,
-        reasoningEffort: "low",
-        timeoutMs: tryTimeoutMs,
-      },
-      recordUsage,
-    );
-  } catch (err) {
-    if (err instanceof VendorError && err.code === "invalid_response") {
-      return null;
-    }
+): Promise<PostAnswer> {
+  return completeStructured(
+    {
+      ...limits,
+      operation,
+      model,
+      name: "answer",
+      schema: PostAnswerSchema,
+      messages: [
+        { role: "system", content: postGuides[network].prompt },
+        { role: "user", content: input },
+      ],
+      maxTokens,
+      reasoningEffort: "low",
+    },
+    recordUsage,
+  );
+}
 
-    throw err;
+function isLostTry(err: unknown): err is VendorError {
+  if (!(err instanceof VendorError) || isBalanceRefusal(err)) {
+    return false;
   }
+
+  const { retryable, status } = err;
+  const isRefused =
+    status !== null && status !== httpStatus.TOO_MANY_REQUESTS && isRejected(status);
+
+  return retryable && !isRefused;
+}
+
+function pauseAfter({ retryAfterSeconds, status }: VendorError): number {
+  if (retryAfterSeconds !== null) {
+    return retryAfterSeconds * time.ONE_SECOND;
+  }
+
+  const isBusy =
+    status !== null &&
+    (status === httpStatus.TOO_MANY_REQUESTS || status >= httpStatus.INTERNAL_SERVER_ERROR);
+
+  return isBusy ? pauseMs : 0;
 }
 
 export async function writeText(
@@ -116,25 +154,62 @@ export async function writeText(
   input: WritingInput,
   recordUsage: RecordUsage,
 ): Promise<string | null> {
-  const { company, postId, previousPosts, speaker, story } = input;
+  const { company, postId, previousPosts, speaker, startedAt, story } = input;
   const source = { ...story, offer: company.offer, previousPosts, speaker };
+  const endings: string[] = [];
   let lastTry: RefusedTry | null = null;
+  let leftMicros: number = versionMaxCostMicros;
+  let waitMs = 0;
+  const recordTry: RecordUsage = async (usage) => {
+    leftMicros = Math.max(leftMicros - usage.costMicros, 0);
+    await recordUsage(usage);
+  };
 
-  for (let turn = 0; turn < tries; turn += 1) {
-    const answer = await askWriter(network, writerInput(network, input, lastTry), recordUsage);
-    const text = cleanUntrustedText(answer?.post ?? "", Number.POSITIVE_INFINITY);
-    const post = network === "linkedin" ? withOpenFirstLine(text) : text;
-    const problems = postProblems(network, { facts: answer?.facts ?? [], post }, source);
+  while (endings.length < tries) {
+    const timeLeftMs = writingTimeLeftMs(startedAt) - waitMs;
 
-    if (problems.length === 0) {
-      return post;
+    if (timeLeftMs < leastTryMs) {
+      endings.push("no time left");
+      break;
     }
 
-    lastTry = answer === null ? null : { post, problems };
+    if (waitMs > 0) {
+      await setTimeout(waitMs);
+      waitMs = 0;
+    }
+
+    try {
+      const { facts, post: answered } = await askWriter(
+        network,
+        writerInput(network, input, lastTry),
+        {
+          reservedCostMicros: Math.min(tryMaxCostMicros, leftMicros),
+          timeoutMs: Math.min(tryTimeoutMs, timeLeftMs),
+        },
+        recordTry,
+      );
+      const text = cleanUntrustedText(answered, Number.POSITIVE_INFINITY);
+      const post = network === "linkedin" ? withOpenFirstLine(text) : text;
+      const problems = postProblems(network, { facts, post }, source);
+
+      if (problems.length === 0) {
+        return post;
+      }
+
+      lastTry = { post, problems };
+      endings.push(`refused: ${problems.map(({ code }) => code).join(", ")}`);
+    } catch (err) {
+      if (!isLostTry(err)) {
+        throw err;
+      }
+
+      endings.push(err.message);
+      waitMs = pauseAfter(err);
+    }
   }
 
-  reportMessage("No try at a post passed the checks", "warning", {
-    extra: { network, postId, problems: lastTry?.problems.map(({ code }) => code) },
+  reportMessage("No try at a post could be used", "warning", {
+    extra: { network, postId, tries: endings },
   });
   return null;
 }

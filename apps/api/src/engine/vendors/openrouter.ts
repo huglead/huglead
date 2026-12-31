@@ -27,7 +27,6 @@ const COST_MICROS_PER_CREDIT = 1_000_000;
 const DEFAULT_TIMEOUT_MS = time.ONE_MINUTE;
 const PROMPT_OVERHEAD_TOKENS = 1000;
 const MAX_MICROS_PER_TOKEN: Readonly<Record<string, TokenPrice | undefined>> = {
-  [engineConstants.contentWriting.model]: { prompt: 0.21, completion: 0.6 },
   [engineConstants.graderModel]: { prompt: 0.3, completion: 1.2 },
   [profileConstants.model]: { prompt: 3, completion: 15 },
 };

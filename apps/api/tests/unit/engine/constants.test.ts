@@ -46,6 +46,13 @@ describe("engineConstants", () => {
     ).toBe(2_000);
   });
 
+  it("has time for the article and every try at a post before the post counts as failed", () => {
+    const { article, savingMs, stalledAfterMs, tries, tryTimeoutMs } =
+      engineConstants.contentWriting;
+
+    expect(article.timeoutMs + tries * tryTimeoutMs + savingMs).toBeLessThan(stalledAfterMs);
+  });
+
   it("gives up on every step before the search counts as lost", () => {
     const { photoTimeoutMs, requestLifetimeMs, steps } = engineConstants.contactSearch;
     const { account, email, web } = steps;

@@ -9,7 +9,7 @@ export interface WritingRequest {
   startedAt: Date;
 }
 
-const { dailyPlaces, stalledAfterMs } = engineConstants.contentWriting;
+const { dailyPlaces, savingMs, stalledAfterMs } = engineConstants.contentWriting;
 
 function placesOf(organizationId: string): PlaceLimit {
   return { ...dailyPlaces, key: `content:write:${organizationId}` };
@@ -29,6 +29,10 @@ export function writingIdOf({ networks, postId, startedAt }: WritingRequest): st
 
 export function stalledBefore(now: Date): Date {
   return new Date(now.getTime() - stalledAfterMs);
+}
+
+export function writingTimeLeftMs(startedAt: Date): number {
+  return startedAt.getTime() + stalledAfterMs - savingMs - Date.now();
 }
 
 export async function takeWritingPlace(
