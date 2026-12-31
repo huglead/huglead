@@ -207,7 +207,7 @@ export const listLeadsInput = z.object({
     .enum(LeadStatus)
     .default("ready")
     .describe(
-      "Leads in this status. ready: looked up and not contacted yet. new: still being looked up. hidden: set aside because their company or country clearly does not match who the founder looks for, or because they work at the founder's own company or a competitor.",
+      "Leads in this status. ready: looked up and not contacted yet. new: still being looked up. hidden: set aside because their company or country clearly does not match who the founder looks for, because their profile has a word or company the founder excludes, or because they work at the founder's own company or a competitor.",
     ),
   days: z
     .int()

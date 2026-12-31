@@ -411,13 +411,15 @@ describe("the competitors step", () => {
     await searchFor("initech");
     expect(api.paid()).toEqual([SEARCH]);
     await pick();
+    await until(() =>
+      expect(fields()).toEqual([
+        "Initech",
+        "initech.example",
+        "linkedin.com/company/initech",
+        "@initechhq",
+      ]),
+    );
     expect(api.paid()).toEqual([SEARCH, DETAILS]);
-    expect(fields()).toEqual([
-      "Initech",
-      "initech.example",
-      "linkedin.com/company/initech",
-      "@initechhq",
-    ]);
     expect(byRole("listbox")).toEqual([]);
     await leaveDialog("Add");
     await submit();

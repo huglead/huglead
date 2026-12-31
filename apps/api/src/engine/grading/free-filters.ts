@@ -3,11 +3,14 @@ import { employerOf } from "../enrichment/company.js";
 import { containsPhrase, textTerms } from "../fingerprint.js";
 import { BUYER_KINDS, BUYER_SOURCES } from "../profile/searches.js";
 import { authorWords } from "../sources/engagement.js";
-import { isSameCompanyName } from "../targeting/company-name.js";
 import { isCompetitorEmployee, isEmployedAt } from "../targeting/employer.js";
-import { isExcludedCompany, isExcludedWebsite } from "../targeting/exclusions.js";
+import {
+  isExcludedCompany,
+  isExcludedHeadline,
+  isExcludedText,
+  isExcludedWebsite,
+} from "../targeting/exclusions.js";
 import { hasTargets, type Targets } from "../targeting/targets.js";
-import { jobsIn } from "./headline-jobs.js";
 import { isOwnPerson, type OwnPeople } from "./own-people.js";
 
 export type FilterReason =
@@ -67,24 +70,13 @@ const PROMOTION_PHRASES = [
 const JOB_AD_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(BUYER_KINDS);
 const JOB_AD_SOURCES: ReadonlySet<SignalSource> = new Set<SignalSource>(BUYER_SOURCES);
 
-function isEmployedBy(headline: string | null, company: string): boolean {
-  return jobsIn(headline).some((job) =>
-    job.some(
-      (term, index) => term === "at" && isSameCompanyName(job.slice(index + 1).join(" "), company),
-    ),
-  );
-}
-
 function hasExcludedWord(signal: FilterableSignal, exclusions: readonly string[]): boolean {
   const { authorHeadline, companyName } = signal;
-  const fields = [authorWords(signal), authorHeadline ?? ""].map(textTerms);
 
   return (
-    exclusions.some(
-      (exclusion) =>
-        fields.some((terms) => containsPhrase(terms, textTerms(exclusion))) ||
-        isEmployedBy(authorHeadline, exclusion),
-    ) || isExcludedCompany(companyName, exclusions)
+    isExcludedText(authorWords(signal), exclusions) ||
+    isExcludedHeadline(authorHeadline, exclusions) ||
+    isExcludedCompany(companyName, exclusions)
   );
 }
 
