@@ -7,7 +7,11 @@ import type { EngineMessage } from "../../src/engine/messages.js";
 import { failNextSend, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { deliverAdaptlyPostEvent, setUpAdaptlyPost } from "../helpers/content-accounts.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
-import type { FakePost, FakeRefusals } from "../helpers/fake-adaptlypost-posts.js";
+import {
+  type FakePost,
+  type FakeRefusals,
+  toAnsweredPost,
+} from "../helpers/fake-adaptlypost-posts.js";
 import type {
   FakeAdaptlyAccount,
   FakeAdaptlyPost,
@@ -417,8 +421,10 @@ describe("posting a draft (integration)", () => {
 describe("a version whose answers get lost (integration)", () => {
   it.each<[string, () => void]>([
     ["creating", () => adaptlyPost.loseNextAnswer("POST social-posts")],
+    ["writing", () => adaptlyPost.loseNextAnswer("PATCH social-posts")],
     ["publishing", () => adaptlyPost.loseNextAnswer("POST publish")],
     ["creating, before it was read", () => adaptlyPost.refuseNext("POST social-posts")],
+    ["writing, before it was read", () => adaptlyPost.refuseNext("PATCH social-posts")],
     ["publishing, before it was read", () => adaptlyPost.refuseNext("POST publish")],
     [
       "reading",
@@ -454,6 +460,112 @@ describe("a version whose answers get lost (integration)", () => {
     expect(new Set(asked("POST", /publish$/).map(({ url }) => url)).size).toBe(2);
     expect(asked("POST", /publish$/)).toHaveLength(4);
     expect(atAdaptlyPost()).toHaveLength(2);
+  });
+
+  it.each<[string, () => void]>([
+    ["they weren't taken", () => adaptlyPost.refuseNext("PATCH social-posts")],
+    [
+      "they came too often",
+      () => adaptlyPost.refuseNext("PATCH social-posts", httpStatus.TOO_MANY_REQUESTS),
+    ],
+  ])("writes its words again before it is published when %s", async (_name, fail) => {
+    fail();
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    const again = await runJobs();
+    expect(again).toHaveLength(1);
+    expect(asked("POST", /publish$/)).toEqual([]);
+
+    await expect(run(again)).resolves.toEqual([]);
+    await networksAnswer();
+    expect(liveTexts()).toEqual([WORDS.x]);
+    expect(asked("POST", /social-posts$/)).toHaveLength(1);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it.each<[string, (draft: FakePost) => object]>([
+    ["nothing changed", (marked) => toAnsweredPost(marked)],
+    [
+      "nothing changed but a line's end",
+      (marked) => toAnsweredPost({ ...marked, text: `${marked.text}\n` }),
+    ],
+    [
+      "their network kept the old ones",
+      (marked) => toAnsweredPost({ ...marked, entry: { text: marked.text }, text: WORDS.x }),
+    ],
+    [
+      "the answer has no words",
+      (marked) => toAnsweredPost({ ...marked, entry: { text: "" }, text: "" }),
+    ],
+    ["the answer can't be read", () => ({ text: WORDS.x })],
+  ])("goes out from a new draft made with its words when %s", async (_name, answerOf) => {
+    adaptlyPost.answerNext("PATCH social-posts", async () =>
+      Response.json(atAdaptlyPost().map(answerOf)[0]),
+    );
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await expect(runJobs()).resolves.toEqual([]);
+    await networksAnswer();
+
+    expect(liveTexts()).toEqual([WORDS.x]);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
+      "AdaptlyPost didn't take a post's words into its draft",
+      "error",
+      { extra: { versionId: expect.any(String) } },
+    );
+
+    pass(time.ONE_HOUR + time.ONE_MINUTE);
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([
+      expect.objectContaining({ status: "COMPLETED", text: WORDS.x }),
+    ]);
+  });
+
+  it("makes the new draft in the next try when AdaptlyPost was asked too often", async () => {
+    adaptlyPost.answerNext("PATCH social-posts", async () => {
+      adaptlyPost.refuseNext("POST social-posts", httpStatus.TOO_MANY_REQUESTS);
+      return Response.json(atAdaptlyPost().map(toAnsweredPost)[0]);
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    const again = await runJobs();
+    expect(again).toHaveLength(1);
+
+    await expect(run(again)).resolves.toEqual([]);
+    await networksAnswer();
+    expect(liveTexts()).toEqual([WORDS.x]);
+    expect(asked("POST", /publish$/)).toHaveLength(1);
+  });
+
+  it("isn't published when neither its draft nor a new one takes its words", async () => {
+    adaptlyPost.answerNext("PATCH social-posts", async () => {
+      adaptlyPost.refuseNext("POST social-posts", httpStatus.BAD_REQUEST);
+      return Response.json(atAdaptlyPost().map(toAnsweredPost)[0]);
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+
+    await expect(states(id)).resolves.toEqual({ x: "not_sent" });
+    expect(asked("POST", /publish$/)).toEqual([]);
+  });
+
+  it("doesn't go out to an account that is disconnected while its words are written", async () => {
+    adaptlyPost.answerNext("PATCH social-posts", async (next) => {
+      await disconnect("x");
+      await next();
+      return undefined;
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+
+    expect(asked("POST", /publish$/)).toEqual([]);
+    await expect(states(id)).resolves.not.toHaveProperty("x");
+    await expect(prisma.contentVersion.findFirst({ where: { postId: id } })).resolves.toMatchObject(
+      { isIncluded: false, state: "idle" },
+    );
   });
 
   it("publishes once when two jobs of the same version cross", async () => {
@@ -668,7 +780,7 @@ describe("a version a network refuses (integration)", () => {
     await expect(read(id)).resolves.toMatchObject({ scheduledAt: leftAt });
   });
 
-  it.each(["POST social-posts", "POST publish"] as const)(
+  it.each(["POST social-posts", "PATCH social-posts", "POST publish"] as const)(
     "says what AdaptlyPost refuses at %s, and sends its words again once they are changed",
     async (operation) => {
       const { id } = await draft({ x: WORDS.x });
@@ -703,7 +815,7 @@ describe("a version a network refuses (integration)", () => {
     },
   );
 
-  it.each(["POST social-posts", "POST publish"] as const)(
+  it.each(["POST social-posts", "PATCH social-posts", "POST publish"] as const)(
     "reports a refusal of the key at %s, and can be sent again",
     async (operation) => {
       const { id } = await draft({ x: WORDS.x });
@@ -1255,6 +1367,174 @@ describe("what is left at AdaptlyPost (integration)", () => {
     await expect(rowsOf(lost)).resolves.toBe(0);
     await expect(rowsOf(leaving)).resolves.toBe(1);
     expect(atAdaptlyPost()).toEqual([expect.objectContaining({ text: "On its way." })]);
+  });
+});
+
+describe("a draft that was made while its answer was lost (integration)", () => {
+  async function lostDraft(): Promise<FakePost> {
+    adaptlyPost.loseNextAnswer("POST social-posts");
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+    await networksAnswer();
+    const left = atAdaptlyPost().find(({ status }) => status === "DRAFT");
+
+    if (left === undefined) {
+      throw new Error("No draft was lost");
+    }
+
+    expect(liveTexts()).toEqual([WORDS.x]);
+    mockReportError.mockClear();
+    return left;
+  }
+
+  function writtenByHand(text: string, more: Partial<FakePost> = {}): FakePost {
+    return adaptlyPost.posts.store({
+      accountId: accounts.x.id,
+      platform: "TWITTER",
+      text,
+      ...more,
+    });
+  }
+
+  function drafts(): FakePost[] {
+    return atAdaptlyPost().filter(({ status }) => status === "DRAFT");
+  }
+
+  async function cleanUpLater(): Promise<void> {
+    pass(time.ONE_HOUR + time.ONE_MINUTE);
+    await deleteDiscardedPosts();
+  }
+
+  it("is deleted, but not within its first hour", async () => {
+    const lost = await lostDraft();
+    pass(time.ONE_HOUR - time.ONE_MINUTE);
+    await deleteDiscardedPosts();
+    expect(drafts()).toEqual([lost]);
+
+    pass(time.TWO_MINUTES);
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([expect.objectContaining({ status: "COMPLETED" })]);
+    expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (lost: FakePost) => FakePost]>([
+    [
+      "has the post's own words, account and moment",
+      ({ createdAt, updatedAt }) => writtenByHand(WORDS.x, { createdAt, updatedAt }),
+    ],
+    ["has a sentence after the lost one's words", ({ text }) => writtenByHand(`${text} Mine.`)],
+    ["has a line before the lost one's words", ({ text }) => writtenByHand(`Mine.\n${text}`)],
+    [
+      "looks like the lost one, but isn't signed by Huglead",
+      ({ text }) => writtenByHand(text.replace(/.$/, (last) => (last === "0" ? "1" : "0"))),
+    ],
+    [
+      "has the lost one's words and a picture",
+      ({ text }) =>
+        writtenByHand(text, { more: { mediaUrls: ["https://media.example/mine.png"] } }),
+    ],
+    ["has no words", () => writtenByHand("")],
+  ])("goes alone when a draft written by hand %s", async (_name, write) => {
+    const lost = await lostDraft();
+    const mine = write(lost);
+    await cleanUpLater();
+
+    expect(drafts()).toEqual([mine]);
+  });
+
+  it.each<[string, Partial<FakePost>]>([
+    ["wrote in it", { text: "My own words." }],
+    ["wrote other words for its network", { entry: { text: "My own words." } }],
+    ["added a first comment", { entry: { firstComment: "My own words." } }],
+    ["added a reply", { entry: { threadReplies: ["My own words."] } }],
+    ["added a picture", { more: { mediaUrls: ["https://media.example/mine.png"] } }],
+    [
+      "added a picture for its network",
+      { entry: { mediaOverrideUrls: ["https://media.example/mine.png"] } },
+    ],
+    ["added a link", { entry: { linkedinLink: "https://news.example/mine" } }],
+    ["added a poll", { more: { poll: { options: ["Mine", "Yours"] } } }],
+    ["labeled it", { more: { labels: [{ color: "#3b82f6", id: "label-1", name: "Mine" }] } }],
+    ["added something new to AdaptlyPost", { more: { somethingNew: "Mine." } }],
+    ["changed it in a way nothing shows", { updatedAt: "2099-01-01T00:00:00.000Z" }],
+    [
+      "changed its network in a way nothing shows",
+      { entry: { updatedAt: "2099-01-01T00:00:00.000Z" } },
+    ],
+    ["scheduled it", { status: "PENDING" }],
+  ])("stays when a person %s", async (_name, changed) => {
+    const lost = await lostDraft();
+    Object.assign(lost, changed);
+    await cleanUpLater();
+
+    expect(adaptlyPost.posts.stored.get(lost.id)).toBe(lost);
+    expect(asked("DELETE", /social-posts/)).toEqual([]);
+  });
+
+  it("is deleted with the story's link that it was made with", async () => {
+    adaptlyPost.loseNextAnswer("POST social-posts");
+    const { id } = await draft({ linkedin: WORDS.linkedin });
+    await publish(id);
+    await runUntilTaken();
+    await networksAnswer();
+    expect(drafts()).toEqual([expect.objectContaining({ link: expect.any(String) })]);
+    await cleanUpLater();
+
+    expect(drafts()).toEqual([]);
+  });
+
+  it("stays when a person writes in it at the moment it is found", async () => {
+    const lost = await lostDraft();
+    adaptlyPost.answerNext("GET social-posts", async (next) => {
+      await next();
+      Object.assign(lost, { text: "My own words." });
+      return undefined;
+    });
+    await cleanUpLater();
+
+    expect(drafts()).toEqual([lost]);
+  });
+
+  it("is told from the draft of a version that still holds it", async () => {
+    const lost = await lostDraft();
+    adaptlyPost.refuseNext("PATCH social-posts");
+    const { id } = await draft({ linkedin: WORDS.linkedin });
+    await publish(id);
+    await runJobs();
+    const held = drafts().filter((one) => one !== lost);
+    expect(held).toHaveLength(1);
+    await cleanUpLater();
+
+    expect(drafts()).toEqual(held);
+  });
+
+  it("is found among more drafts than one answer lists, and none of those goes", async () => {
+    const lost = await lostDraft();
+    pass(time.ONE_SECOND);
+    const mine = Array.from({ length: 120 }, (_, index) => writtenByHand(`Mine ${String(index)}`));
+    await cleanUpLater();
+
+    expect(drafts()).toEqual(mine);
+    expect(adaptlyPost.posts.stored.has(lost.id)).toBe(false);
+  });
+
+  it("waits a day when the drafts can't be listed, and holds nothing else up", async () => {
+    const lost = await lostDraft();
+    const { id } = await draft({ x: WORDS.x });
+    await call("DELETE", `/${id}`);
+    pass(time.ONE_DAY + 1);
+    adaptlyPost.refuseNext("GET social-posts");
+    await deleteDiscardedPosts();
+
+    expect(drafts()).toEqual([lost]);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { phase: "content_lost_drafts" },
+    });
+    await expect(prisma.contentPost.count({ where: { id } })).resolves.toBe(0);
+
+    await deleteDiscardedPosts();
+    expect(drafts()).toEqual([]);
   });
 });
 

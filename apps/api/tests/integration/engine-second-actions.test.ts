@@ -448,7 +448,7 @@ describe("the leads that one person's actions make on D1 (integration)", () => {
 describe("a like once a rejection is undone on D1 (integration)", () => {
   const CONSULTANT = "Consultant at Example Works";
 
-  async function undoRejection(): Promise<void> {
+  async function likeHeldBack(): Promise<string> {
     const seed = {
       lead: { rejectionCode: RejectionCode.wrong_role, status: "rejected" },
       person: { role: "Consultant" },
@@ -466,8 +466,16 @@ describe("a like once a rejection is undone on D1 (integration)", () => {
       score: 62,
     });
 
-    await undoOutcome(product.organizationId, id, "rejected");
-    await deliverJobs(takeJobs("rejection.changed"));
+    return id;
+  }
+
+  async function jobsOfUndoing(leadId: string): Promise<EngineMessage[]> {
+    await undoOutcome(product.organizationId, leadId, "rejected");
+    return takeJobs("rejection.changed");
+  }
+
+  async function undoRejection(): Promise<void> {
+    await deliverJobs(await jobsOfUndoing(await likeHeldBack()));
   }
 
   it("makes a lead with its second action, which a lesson had held back", async () => {
@@ -475,6 +483,34 @@ describe("a like once a rejection is undone on D1 (integration)", () => {
 
     await expect(shownByLead("Kim")).resolves.toEqual([[idOf(LIKE), idOf(COMMENT)].toSorted()]);
     await expect(gradeOf(LIKE)).resolves.toMatchObject({ filterReason: null, score: 70 });
+  });
+
+  it.each([
+    ["making the lead", () => vi.spyOn(repositories.lead, "upsertForPerson")],
+    ["finding its second action", () => vi.spyOn(repositories.signalGrade, "linkSecondActions")],
+  ])("makes the same lead in the next try when %s fails once", async (_what, spyOnStep) => {
+    const jobs = await jobsOfUndoing(await likeHeldBack());
+    spyOnStep().mockRejectedValueOnce(new Error("D1 lost"));
+
+    await expect(deliverJobs(jobs)).resolves.toEqual([{ retryAfterSeconds: 30 }]);
+    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
+    await expect(shownByLead("Kim")).resolves.toEqual([[idOf(LIKE), idOf(COMMENT)].toSorted()]);
+    await expect(gradeOf(LIKE)).resolves.toMatchObject({ filterReason: null, score: 70 });
+  });
+
+  it("stays held back when the rejection that is undone wasn't one that taught it", async () => {
+    const { id } = await seedLead(product, {
+      lead: { rejectionCode: RejectionCode.wrong_location, status: "rejected" },
+    });
+    await likeHeldBack();
+    await deliverJobs(await jobsOfUndoing(id));
+
+    await expect(shownByLead("Kim")).resolves.toEqual([]);
+    await expect(gradeOf(LIKE)).resolves.toMatchObject({
+      filterReason: "like_rejected",
+      leadId: null,
+      score: 62,
+    });
   });
 
   it("keeps a lead at 70 that was lowered meanwhile, and makes none of an old like", async () => {

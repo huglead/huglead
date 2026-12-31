@@ -13,7 +13,7 @@ import { reportFailure } from "../report-failure.js";
 import { momentAfter } from "../sending/conversation.js";
 import { accountOf, lookFor, settleByLooking } from "../sending/look-up.js";
 import { bareMessageId, isSameAddress } from "../sending/mail-identity.js";
-import { recordSent, settleSent, takeBackSent } from "../sending/settle-sent.js";
+import { recordSent, settleAnswered, takeBackSent } from "../sending/settle-sent.js";
 import { isFolderOfOwnMail } from "../vendors/unipile-email.js";
 
 type ReceivedJob = EngineMessageOf<"message.received">;
@@ -144,12 +144,13 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   const { channel, leadId, organizationId } = answered;
 
   if (channel !== MessageChannel.direct) {
-    await settleSent(answered, answered);
+    await settleAnswered(answered);
   }
 
   if (!message.isAutomatic) {
+    const settled = await repositories.leadMessage.findById(leadMessageId);
     await recordOutcome(organizationId, {
-      ...sentBefore(answered),
+      ...sentBefore(settled ?? answered),
       leadId,
       outcome: "replied",
     });

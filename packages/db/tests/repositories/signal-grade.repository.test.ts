@@ -735,6 +735,12 @@ describe("SignalGradeRepository on D1", () => {
     await expect(d1.client.signalGrade.findUniqueOrThrow({ where: { id } })).resolves.toMatchObject(
       { filterReason: null, gradedAt: LATER, score: 80 },
     );
+
+    const other = await gradeId("p_1", "s_1");
+    await grades().clearFilterReason(other, 61);
+    await expect(list()).resolves.toEqual(["s_1"]);
+    await grades().clearFilterReason(other, 60);
+    await expect(list()).resolves.toEqual([]);
   });
 
   it("names the search that found a signal for a product", async () => {

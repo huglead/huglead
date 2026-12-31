@@ -381,6 +381,14 @@ export class SignalGradeRepository {
     await tx.signalGrade.updateMany({ where: { id }, data });
   }
 
+  public async clearFilterReason(
+    id: string,
+    score: number,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalGrade.updateMany({ where: { id, score }, data: { filterReason: null } });
+  }
+
   public async listWithSecondAction(
     { minFit, raisedIntent, ...input }: ListWithSecondActionInput,
     tx: SignalGradeRepositoryParams = this.prisma,

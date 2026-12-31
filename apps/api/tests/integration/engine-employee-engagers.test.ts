@@ -9,6 +9,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOldSignals } from "../../src/engine/cleanup.js";
+import { engineConstants } from "../../src/engine/constants.js";
 import { countLead } from "../../src/engine/grading/count-lead.js";
 import { removePerson } from "../../src/engine/person.js";
 import { storeSignals } from "../../src/engine/signals.js";
@@ -38,7 +39,14 @@ import {
 } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeAddress, routeFetch } from "../helpers/fetch-routes.js";
 import { answerGrades, gradeFor } from "../helpers/grader.js";
-import { answerPeople, person, postUrl, reaction, tregPage } from "../helpers/linkedin-answers.js";
+import {
+  answerPeople,
+  person,
+  postUrl,
+  queueIsFull,
+  reaction,
+  tregPage,
+} from "../helpers/linkedin-answers.js";
 import { COMPLETIONS_URL } from "../helpers/openrouter.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
@@ -763,6 +771,45 @@ describe("reads that fail or are refused, on D1 (integration)", () => {
     await expect(taken()).resolves.toEqual(
       ["ada", "bo", "cy"].map((slug) => `reaction ${slug} Sam`),
     );
+  });
+
+  it.each([
+    ["person's page of posts", { free: "bo", isPage: true, missing: [] }],
+    ["post's list", { free: "reactions:bo", isPage: false, missing: [] }],
+    [
+      "post's list, but give it up in the last try,",
+      { free: "nothing", isPage: false, missing: ["reaction bo Sam"] },
+    ],
+  ])("wait for a %s while its queue is full for free", async (_, { free, isPage, missing }) => {
+    const employees = new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) => employee(slug, [post(slug, 1, { reactors: ["Sam"] })])),
+    );
+    answerTopics();
+    await pollAndCollect();
+    let isBusy = true;
+    const busy = isPage ? "bo" : "reactions:bo";
+    employees[isPage ? "onPage" : "onList"] = (name) =>
+      name === busy && isBusy ? queueIsFull() : null;
+    vi.setSystemTime(daysFromNow(3));
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+
+    for (let turn = 1; turn < engineConstants.triesPerJob; turn += 1) {
+      sentJobs.push(...jobs);
+      await expect(collect()).resolves.toEqual([RETRIED]);
+      await expect(taken()).resolves.toEqual([]);
+    }
+
+    isBusy = free !== busy;
+    mockReportError.mockClear();
+    sentJobs.push(...jobs);
+    await expect(collect()).resolves.toEqual(["acknowledged"]);
+
+    const everyone = ["ada", "bo", "cy"].map((slug) => `reaction ${slug} Sam`);
+    await expect(taken()).resolves.toEqual(everyone.filter((one) => !missing.includes(one)));
+    expect(mockReportError).toHaveBeenCalledTimes(missing.length);
+    const paid = employees.listRequests.filter(({ url }) => !url.includes("bo"));
+    expect(new Set(keysOf(paid)).size).toBe(2);
   });
 
   it("keep what was read once the balance is empty, and skip who opted out", async () => {

@@ -19,7 +19,9 @@ import {
   createDraft,
   publishDraft,
   readPost,
+  writeDraft,
 } from "../vendors/adaptlypost.js";
+import { hasDraftMark, newDraftMark } from "./draft-mark.js";
 import { deleteUnkeptDraft, deleteUnlessLeaving } from "./leftover-drafts.js";
 
 const { publishArrivesWithinMs, triedForMs, unsureAfterMs } = engineConstants.contentPosting;
@@ -162,12 +164,17 @@ async function keepDraft(
 async function storeDraft(
   version: ContentVersionWithPost,
   { adaptlyAccountId, id: accountId }: HeldContentAccount,
+  words?: string,
 ): Promise<string | null> {
-  const { network, post, text } = version;
+  const { network, post } = version;
   const link = network === "linkedin" && post.hasStoryLink ? post.story.url : null;
 
   try {
-    const adaptlyPostId = await createDraft({ accountId: adaptlyAccountId, link, text });
+    const adaptlyPostId = await createDraft({
+      accountId: adaptlyAccountId,
+      link,
+      text: words ?? newDraftMark(link),
+    });
     return (await keepDraft(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
   } catch (err) {
     if (!isAnswer(err, REFUSALS)) {
@@ -200,11 +207,57 @@ async function draftFor(
     : null;
 }
 
+async function replaceDraft(
+  version: SentVersion,
+  account: HeldContentAccount,
+): Promise<SentVersion | null> {
+  reportMessage("AdaptlyPost didn't take a post's words into its draft", "error", {
+    extra: { versionId: version.id },
+  });
+  const adaptlyPostId = await storeDraft(version, account, version.text);
+
+  return adaptlyPostId === null ? null : { ...version, accountId: account.id, adaptlyPostId };
+}
+
+async function writeWords(
+  version: SentVersion,
+  account: HeldContentAccount,
+): Promise<SentVersion | null> {
+  const publishAskedAt = new Date();
+  const asked = { ...version, publishAskedAt };
+
+  if (!(await repositories.contentVersion.claimPublishing(version, publishAskedAt))) {
+    await sendVersion(version.id);
+    return null;
+  }
+
+  try {
+    const texts = await writeDraft(version.adaptlyPostId, version.text);
+    const isWritten = texts.length > 0 && !texts.some(hasDraftMark);
+
+    return isWritten ? asked : await replaceDraft(asked, account);
+  } catch (err) {
+    if (isAnswer(err, MAYBE_PUBLISHED)) {
+      await look(asked, err);
+      return null;
+    }
+
+    if (isAnswer(err, REFUSALS)) {
+      await failRefused(asked, err);
+      return null;
+    }
+
+    await change(asked, { publishAskedAt: null });
+    throw err;
+  }
+}
+
 async function publish(version: SentVersion): Promise<void> {
   const publishAskedAt = new Date();
   const asked = { ...version, publishAskedAt };
 
   if (!(await repositories.contentVersion.claimPublishing(version, publishAskedAt))) {
+    await change(version, { publishAskedAt: null });
     await sendVersion(version.id);
     return;
   }
@@ -326,8 +379,14 @@ export async function sendVersion(id: string): Promise<void> {
 
   const adaptlyPostId = await draftFor(version, account);
 
-  if (adaptlyPostId !== null) {
-    await publish({ ...version, adaptlyPostId });
+  if (adaptlyPostId === null) {
+    return;
+  }
+
+  const written = await writeWords({ ...version, adaptlyPostId }, account);
+
+  if (written !== null) {
+    await publish(written);
   }
 }
 

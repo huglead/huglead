@@ -8,9 +8,12 @@ import {
   deleteAccount,
   deletePost,
   listAccounts,
+  listNewestDrafts,
   publishDraft,
   readPost,
+  readStoredPost,
   revokeLoginLink,
+  writeDraft,
 } from "../../../../src/engine/vendors/adaptlypost.js";
 import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
@@ -224,6 +227,105 @@ describe("a post at AdaptlyPost", () => {
       },
       { publishNow: true, timezone: "UTC" },
     ]);
+  });
+
+  describe("as it is stored", () => {
+    const LINK = "https://news.example/0";
+    const STORED_ENTRY = {
+      ...ENTRY,
+      linkedinLink: LINK,
+      mediaUrls: [],
+      text: "Hello",
+      threadReplyMediaUrls: [[]],
+      updatedAt: "2026-12-28T12:00:04.000Z",
+      wordpressStatus: "publish",
+    };
+    const STORED = {
+      createdAt: "2026-12-28T12:00:00.000Z",
+      id: "p/1",
+      labels: [],
+      mediaUrls: [],
+      platforms: [STORED_ENTRY],
+      status: "DRAFT",
+      text: "Hello",
+      timezone: "UTC",
+      updatedAt: "2026-12-28T12:00:03.000Z",
+    };
+    const READ = {
+      changedAfterMs: 4000,
+      createdAt: new Date(STORED.createdAt),
+      hasMore: false,
+      id: "p/1",
+      isDraft: true,
+      link: LINK,
+      texts: ["Hello", "Hello"],
+    };
+
+    it("takes other words alone, and says which it has", async () => {
+      answer(() => Response.json(STORED));
+
+      await expect(writeDraft("p/1", "Hello")).resolves.toEqual(["Hello", "Hello"]);
+      expect(requests.map(({ method, url }) => [method, url])).toEqual([
+        ["PATCH", `${POSTS}/p%2F1`],
+      ]);
+      await expect(requests[0]?.json()).resolves.toEqual({ text: "Hello" });
+    });
+
+    it.each([
+      ["no words", { ...STORED, platforms: [{}], text: null }],
+      ["no networks", { ...STORED, platforms: undefined }],
+      ["nothing", null],
+    ])("says no words when the answer to other words has %s", async (_name, body) => {
+      answer(() => Response.json(body));
+
+      await expect(writeDraft("p/1", "Hello")).resolves.toEqual([]);
+    });
+
+    it("is read by its id, and is nothing when it is gone", async () => {
+      const entry = { ...STORED_ENTRY, linkedinLink: "", text: undefined };
+      answer(() => Response.json({ ...STORED, platforms: [entry], status: "PENDING", text: null }));
+      await expect(readStoredPost("p/1")).resolves.toEqual({
+        ...READ,
+        isDraft: false,
+        link: null,
+        texts: [],
+      });
+      expect(requests.map(({ method, url }) => [method, url])).toEqual([["GET", `${POSTS}/p%2F1`]]);
+
+      answer(() => Response.json({}, { status: httpStatus.NOT_FOUND }));
+      await expect(readStoredPost("p/1")).resolves.toBeNull();
+    });
+
+    it("is listed among the newest drafts", async () => {
+      answer(() => Response.json({ hasMore: true, posts: [STORED], total: 101 }));
+
+      await expect(listNewestDrafts(100)).resolves.toEqual({ hasMore: true, posts: [READ] });
+      expect(requests.map(({ method, url }) => [method, url])).toEqual([
+        ["GET", `${POSTS}?limit=100&offset=100&sortOrder=NEWEST&statuses=DRAFT`],
+      ]);
+    });
+
+    it.each([
+      ["a picture", { mediaUrls: ["https://media.example/a.png"] }],
+      ["no network", { platforms: [] }],
+      ["two networks", { platforms: [STORED_ENTRY, STORED_ENTRY] }],
+      ["a comment", { platforms: [{ ...STORED_ENTRY, firstComment: "Mine." }] }],
+      ["a reply's picture", { platforms: [{ ...STORED_ENTRY, threadReplyMediaUrls: [["a"]] }] }],
+      ["something new", { somethingNew: { any: "thing" } }],
+    ])("has more than words with %s", async (_name, more) => {
+      answer(() => Response.json({ ...STORED, ...more }));
+
+      await expect(readStoredPost("p/1")).resolves.toMatchObject({ hasMore: true });
+    });
+
+    it.each(["createdAt", "platforms", "updatedAt"])(
+      "can't be read without its %s",
+      async (missing) => {
+        answer(() => Response.json({ ...STORED, [missing]: undefined }));
+
+        await expect(readStoredPost("p/1")).rejects.toThrow("gave an answer that can't be read");
+      },
+    );
   });
 
   it.each([

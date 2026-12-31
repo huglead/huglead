@@ -48,20 +48,28 @@ export async function fitLossesOf(
   return new Map([...facts].map(([id, known]) => [id, fitLossFor(known, learned)]));
 }
 
-export async function weighAgain(
-  { fit, gradedAt, id, intent, score: earlier, signal }: SignalGradeWithSignal,
+export function weighedAgain(
+  { filterReason, fit, gradedAt, intent, score, signal }: SignalGradeWithSignal,
   fitLoss: number,
-): Promise<number | null> {
+): WeighedGrade | null {
   if (fit === null || gradedAt === null || intent === null) {
-    return earlier;
+    return null;
   }
 
   const weighed = weighedGrade({ company: null, fit, intent }, signal, { fitLoss, gradedAt });
+  const isSame = weighed.score === score && weighed.filterReason === filterReason;
 
-  if (weighed.score !== earlier) {
-    await repositories.signalGrade.reweigh(id, weighed);
+  return isSame ? null : weighed;
+}
+
+async function weighAgain(grade: SignalGradeWithSignal, fitLoss: number): Promise<number | null> {
+  const weighed = weighedAgain(grade, fitLoss);
+
+  if (weighed === null) {
+    return grade.score;
   }
 
+  await repositories.signalGrade.reweigh(grade.id, weighed);
   return weighed.score;
 }
 
