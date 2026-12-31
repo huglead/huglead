@@ -1417,20 +1417,27 @@ describe("a draft at AdaptlyPost that a person wrote in (integration)", () => {
     expect(drafts()).toEqual([expect.objectContaining({ id: fixed.id, text: OWN_WORDS })]);
   });
 
-  it("is the post when they published it before Try again, also one of an earlier try", async () => {
+  async function failedTwice(): Promise<[id: string, first: FakePost]> {
     const { id } = await draft({ x: WORDS.x });
     adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
     adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
     await publish(id);
     await runUntilTaken();
     const first = onlyDraft();
+    first.text = OWN_WORDS;
     await dataOf(await sendAgain(id, "x"));
     await runUntilTaken();
-    Object.assign(first, { status: "PENDING", text: OWN_WORDS });
-    adaptlyPost.finishPosts();
 
+    return [id, first];
+  }
+
+  it("is the post when they published it before Try again, also one of an earlier try", async () => {
+    const [id, first] = await failedTwice();
+    first.status = "PENDING";
+    adaptlyPost.finishPosts();
     await dataOf(await sendAgain(id, "x"));
     await runUntilTaken();
+
     expect(liveTexts()).toEqual([OWN_WORDS]);
     await expect(versionOf(id, "x")).resolves.toMatchObject({
       postUrl: first.postUrl,
@@ -1439,22 +1446,44 @@ describe("a draft at AdaptlyPost that a person wrote in (integration)", () => {
   });
 
   it("is waited for when Try again finds one of an earlier try on its way", async () => {
-    const { id } = await draft({ x: WORDS.x });
-    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
-    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
-    await publish(id);
-    await runUntilTaken();
-    const first = onlyDraft();
-    await dataOf(await sendAgain(id, "x"));
-    await runUntilTaken();
-    Object.assign(first, { status: "PENDING", text: OWN_WORDS });
-
+    const [id, first] = await failedTwice();
+    first.status = "PENDING";
     await dataOf(await sendAgain(id, "x"));
     await runUntilTaken();
     await expect(states(id)).resolves.toEqual({ x: "sending" });
+
     await networksAnswer();
     expect(liveTexts()).toEqual([OWN_WORDS]);
     await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it("isn't waited for when they published it on another network", async () => {
+    const [id, first] = await failedTwice();
+    Object.assign(first, { platform: "LINKEDIN", status: "COMPLETED" });
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    await networksAnswer();
+
+    expect(liveTexts()).toEqual([WORDS.x]);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it("stays when it was waited for and they turned it back into a draft", async () => {
+    const [id, first] = await failedTwice();
+    adaptlyPost.refuseNext("POST publish", httpStatus.TOO_MANY_REQUESTS);
+    await dataOf(await sendAgain(id, "x"));
+    const again = await runJobs();
+    adaptlyPost.posts.stored.clear();
+    adaptlyPost.posts.stored.set(first.id, first);
+    first.status = "PENDING";
+    await run(again);
+    first.status = "DRAFT";
+    pass(ASKED_AGAIN_AFTER_MS);
+    await runCron();
+    await networksAnswer();
+
+    expect(liveTexts()).toEqual([WORDS.x]);
+    expect(drafts()).toEqual([expect.objectContaining({ id: first.id, text: OWN_WORDS })]);
   });
 
   it("is made again when they deleted it before it is published again", async () => {

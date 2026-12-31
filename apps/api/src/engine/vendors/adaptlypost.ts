@@ -137,7 +137,7 @@ export type AdaptlyPostProgress =
   | { detail: string | null; state: "failed" }
   | { postedAt: Date; postUrl: string | null; state: "published" }
   | { state: "draft"; texts: string[] }
-  | { state: "waiting" };
+  | { isOnNetwork: boolean; state: "waiting" };
 
 export class AdaptlyPostError extends Error {
   readonly #detail: string | null;
@@ -366,9 +366,9 @@ export async function readPost(
     return { state: "draft", texts: [post.text, entry?.text].flatMap((text) => text || []) };
   }
 
-  return post.status === "FAILED" || entry?.status === "FAILED"
+  return (entry?.status ?? post.status) === "FAILED"
     ? { detail: entry?.errorMessage ?? null, state: "failed" }
-    : { state: "waiting" };
+    : { isOnNetwork: entry !== undefined, state: "waiting" };
 }
 
 export async function deletePost(postId: string): Promise<"deleted" | "publishing"> {

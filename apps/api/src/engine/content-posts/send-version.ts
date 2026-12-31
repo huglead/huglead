@@ -211,13 +211,17 @@ async function isLeavingFromEarlierTry(version: ContentVersionWithPost): Promise
       return true;
     }
 
-    if (old?.state === "waiting") {
+    if (old?.state === "waiting" && old.isOnNetwork) {
       waitingId = adaptlyPostId;
     }
   }
 
   if (waitingId !== null) {
-    await change(version, { adaptlyPostId: waitingId, publishAskedAt: new Date() });
+    await change(version, {
+      accountId: null,
+      adaptlyPostId: waitingId,
+      publishAskedAt: new Date(),
+    });
   }
 
   return waitingId !== null;
@@ -316,7 +320,7 @@ async function readProgress(version: SentVersion): Promise<AdaptlyPostProgress |
     return await readPost(version.adaptlyPostId, version.network);
   } catch (err) {
     if (isOver(unsureAfterMs, version.sendingSince)) {
-      return { state: "waiting" };
+      return { isOnNetwork: true, state: "waiting" };
     }
 
     throw err;

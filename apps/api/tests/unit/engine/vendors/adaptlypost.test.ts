@@ -228,13 +228,12 @@ describe("a post at AdaptlyPost", () => {
 
   it.each([
     ["DRAFT", "PENDING", { state: "draft", texts: [] }],
-    ["SCHEDULED", "PENDING", { state: "waiting" }],
-    ["PENDING", "PENDING", { state: "waiting" }],
-    ["PUBLISHING", "PUBLISHING", { state: "waiting" }],
-    ["AWAITING_MANUAL", "AWAITING_MANUAL", { state: "waiting" }],
-    ["COMPLETED", "SOMETHING_NEW", { state: "waiting" }],
+    ["SCHEDULED", "PENDING", { isOnNetwork: true, state: "waiting" }],
+    ["PENDING", "PENDING", { isOnNetwork: true, state: "waiting" }],
+    ["PUBLISHING", "PUBLISHING", { isOnNetwork: true, state: "waiting" }],
+    ["AWAITING_MANUAL", "AWAITING_MANUAL", { isOnNetwork: true, state: "waiting" }],
+    ["COMPLETED", "SOMETHING_NEW", { isOnNetwork: true, state: "waiting" }],
     ["FAILED", "FAILED", { detail: null, state: "failed" }],
-    ["FAILED", "PENDING", { detail: null, state: "failed" }],
   ])("that is %s, with its network %s, is read as %j", async (status, entry, expected) => {
     answerPost(status, { status: entry });
 
@@ -244,6 +243,8 @@ describe("a post at AdaptlyPost", () => {
   it("is read without its network when its account is gone, and with every text of a draft", async () => {
     answer(() => Response.json({ platforms: [], status: "FAILED" }));
     await expect(readPost("p", "x")).resolves.toEqual({ detail: null, state: "failed" });
+    answer(() => Response.json({ platforms: [], status: "COMPLETED" }));
+    await expect(readPost("p", "x")).resolves.toEqual({ isOnNetwork: false, state: "waiting" });
 
     answer(() =>
       Response.json({
