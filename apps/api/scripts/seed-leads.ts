@@ -19,6 +19,11 @@ import { storageService } from "../src/services/storage.service.js";
 
 type Portrait = "bakery" | "greg" | "megan" | "rachel";
 
+interface SeededMail {
+  subject: string;
+  text: string;
+}
+
 interface SeededPerson {
   bio?: string;
   company?: string;
@@ -26,6 +31,7 @@ interface SeededPerson {
   handle: string;
   linkedinUrl?: string;
   location?: string;
+  mail?: SeededMail;
   name: string;
   photo?: Portrait;
   role?: string;
@@ -150,6 +156,10 @@ const PEOPLE: readonly SeededPerson[] = [
     status: "ready",
     photo: "rachel",
     email: "tamsin@okoro-bakes.example",
+    mail: {
+      subject: "Finding your next wholesale customers",
+      text: "Hi Tamsin,\n\nYou wrote that you look for customers by hand. Most cafés say in public when they change their baker: a complaint about a late delivery, a new shop, a question in a local group.\n\nWe built something that reads those posts for you and tells you who to write to.\n\nWant to see a few for Bristol?",
+    },
     role: "Founder and CEO",
     company: "Okoro Bakes",
     location: "Bristol, United Kingdom",
@@ -557,6 +567,7 @@ async function seedSignals(person: SeededPerson, rank: number) {
 }
 
 function messageFields({
+  mail,
   name,
   source,
   status,
@@ -571,7 +582,10 @@ function messageFields({
 
   return {
     channel: "direct",
-    messages: { direct: { subject: null, templateVersion: 1, text } },
+    messages: {
+      direct: { subject: null, templateVersion: 1, text },
+      ...(mail !== undefined && { email: { ...mail, templateVersion: 1 } }),
+    },
     ...(isSent && { sentChannel: "direct", sentText: text }),
     ...(status === "rejected" && { rejectionCode: "wrong_role" }),
   };

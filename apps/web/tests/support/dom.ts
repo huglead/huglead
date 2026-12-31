@@ -48,6 +48,13 @@ export function buttonNamed(name: string, within: ParentNode = document): HTMLBu
   return found;
 }
 
+export function shownTab(): { name: string | undefined; panel: string | undefined } {
+  const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+  const panel = document.getElementById(tab?.getAttribute("aria-controls") ?? "");
+
+  return { name: tab?.textContent, panel: panel?.textContent };
+}
+
 export function inputNamed(name: string): HTMLInputElement {
   const found = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
 

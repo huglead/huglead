@@ -32,9 +32,7 @@ function ConversationMessage({
           <HumanDate format="past" value={occurredAt} />
         </span>
       </Heading>
-      {text === "" ? null : (
-        <MessageBubble message={{ subject: null, text }} tone={isFromLead ? "accent" : "neutral"} />
-      )}
+      {text === "" ? null : <MessageBubble text={text} tone={isFromLead ? "accent" : "neutral"} />}
       {note === null ? null : <Text className="mt-2 text-fg-muted">{note}</Text>}
     </div>
   );

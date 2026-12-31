@@ -10,7 +10,7 @@ import type {
 import { AnswerLeadBodySchema } from "@huglead/shared/validators";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
-import { buttonNamed, click, typeInto, unmountAll, wait } from "../support/dom";
+import { buttonNamed, click, shownTab, typeInto, unmountAll, wait } from "../support/dom";
 import {
   ANSWERED_MS,
   answerWith,
@@ -112,10 +112,6 @@ function buttons(): string[] {
   return buttonsAt("Hi Robin", "button");
 }
 
-function openTabName(): string | undefined {
-  return document.querySelector("[role=tab][aria-selected=true]")?.textContent;
-}
-
 async function openPanel(): Promise<void> {
   await openLeadPanel(answerCall);
 }
@@ -181,17 +177,17 @@ describe("an answer from the lead", () => {
     conversation = conversationFixture([FIRST]);
     lead = { ...lead, messages: [DIRECT, EMAIL] };
     await openPanel();
-    expect(openTabName()).toBe("Direct message");
+    expect(shownTab().name).toBe("Direct message");
 
     says();
     await wait(time.THIRTY_SECONDS + ANSWERED_MS);
-    expect(openTabName()).toBe("Email");
+    expect(shownTab().name).toBe("Email");
     expect(shownText()).toContain("Tell me more");
 
     click(buttonNamed("Direct message"));
     says({ ...THEIRS, id: "4d1f6a53-3a0c-4a55-8a5e-6f0a2f1f7b32", text: "Hello?" });
     await wait(time.THIRTY_SECONDS + ANSWERED_MS);
-    expect(openTabName()).toBe("Direct message");
+    expect(shownTab().name).toBe("Direct message");
   });
 
   it("can only be read by a teammate", async () => {

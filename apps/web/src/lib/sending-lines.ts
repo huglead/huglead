@@ -1,5 +1,9 @@
 import { limits } from "@huglead/shared/constants";
-import type { LeadConversationMessageDto, MessageChannel } from "@huglead/shared/dtos";
+import type {
+  LeadConversationMessageDto,
+  MessageChannel,
+  SendingAccountKind,
+} from "@huglead/shared/dtos";
 
 export type SendingPress = MessageChannel | "request";
 
@@ -27,7 +31,25 @@ const messageChanged = "The message changed. Check it and send again.";
 
 export const connectionLines = {
   asked: "They asked to connect. Accept it on LinkedIn first.",
-  stranger: "You aren't connected yet.",
+};
+
+interface ConnectPrompt {
+  action: string;
+  text: string;
+  title: string;
+}
+
+export const connectPrompts: Readonly<Record<SendingAccountKind, ConnectPrompt>> = {
+  email: {
+    action: "Connect email",
+    text: "Connect it to send emails from Huglead.",
+    title: "Your email isn't connected",
+  },
+  linkedin: {
+    action: "Connect LinkedIn",
+    text: "Connect it to send from Huglead.",
+    title: "Your LinkedIn isn't connected",
+  },
 };
 
 export const sendingLines: Readonly<Record<SendingPress, SendingLines>> = {
