@@ -38,7 +38,7 @@ import {
 } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeAddress, routeFetch } from "../helpers/fetch-routes.js";
 import { answerGrades, gradeFor } from "../helpers/grader.js";
-import { person, tregPage } from "../helpers/linkedin-answers.js";
+import { answerPeople, person, postUrl, reaction, tregPage } from "../helpers/linkedin-answers.js";
 import { COMPLETIONS_URL } from "../helpers/openrouter.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
@@ -420,6 +420,35 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
 
     expect(employees.lists.toSorted()).toEqual(["reactions:71", "reactions:73"]);
+  });
+
+  it("are asked about although the same run already asked about the company page's posts", async () => {
+    const employees = new FakeEmployees([employee("ada", [post("71", 3, { reactors: ["Kim"] })])]);
+    routeAddress("https://treg.to/call/harvestapi.linkedin.company.posts", async () =>
+      tregPage([
+        {
+          id: "81",
+          linkedinUrl: postUrl("81"),
+          content: "Orbit now writes summaries.",
+          author: { type: "company", name: "Orbit" },
+          postedAt: { timestamp: daysFromNow(-3).getTime() },
+          engagement: { likes: 1, comments: 0 },
+        },
+      ]),
+    );
+    const pageReactions = answerPeople("reactions", "81", () =>
+      tregPage([reaction(person("Sam"))]),
+    );
+    const topics = answerTopics();
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics.map(({ posts }) => posts.map(({ untrusted_text: text }) => text))).toEqual([
+      ["Orbit now writes summaries."],
+      ["Invented words on 71"],
+    ]);
+    expect(pageReactions).toHaveLength(1);
+    expect(employees.lists).toEqual(["reactions:71"]);
   });
 
   it("are not paid for once nobody follows the competitor any more", async () => {

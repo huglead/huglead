@@ -66,15 +66,30 @@ export async function readDuePosts<Post extends CompetitorPost>(
   query: Pick<SignalQuery, "cursor" | "id">,
   posts: readonly Post[],
   readEngagers: (post: Post) => Promise<ReadPost | null>,
+  chooseOnTopic?: (due: readonly Post[]) => Promise<ReadonlySet<Post>>,
 ): Promise<Pick<PollResult, "cursor" | "signals">> {
   const readUpTo = PublishedAtCursorSchema.parse(query.cursor);
-  const { due = [], ...skipped } = turnsOf(posts, { at: Date.now(), readUpTo });
+  const { due: unsorted = [], ...skipped } = turnsOf(posts, { at: Date.now(), readUpTo });
+  const due = unsorted.toSorted(oldestFirst);
+  const onTopic = await chooseOnTopic?.(due);
   const signals: NewSignal[] = [];
   const listed = { comments: 0, reactions: 0 };
   let { cursor } = query;
   let finishedPosts = 0;
+  let hasRoom = true;
+  let offTopic = 0;
 
-  for (const post of due.toSorted(oldestFirst).slice(0, MAX_POSTS_PER_POLL)) {
+  for (const post of due) {
+    if (onTopic?.has(post) === false) {
+      cursor = post.postedAt.timestamp.toISOString();
+      offTopic += 1;
+      continue;
+    }
+
+    if (!hasRoom) {
+      break;
+    }
+
     let read: ReadPost | null;
 
     try {
@@ -99,10 +114,7 @@ export async function readDuePosts<Post extends CompetitorPost>(
     listed.reactions += read.engagers.reactions.length;
     cursor = post.postedAt.timestamp.toISOString();
     finishedPosts += 1;
-
-    if (read.isLast === true) {
-      break;
-    }
+    hasRoom = read.isLast !== true && finishedPosts < MAX_POSTS_PER_POLL;
   }
 
   console.log(
@@ -113,7 +125,8 @@ export async function readDuePosts<Post extends CompetitorPost>(
       read: finishedPosts,
       skipped: {
         ...countsOf(skipped),
-        left_for_next_time: due.length - finishedPosts,
+        ...(onTopic !== undefined && { off_topic: offTopic }),
+        left_for_next_time: due.length - offTopic - finishedPosts,
       },
       ...listed,
       people: signals.length,

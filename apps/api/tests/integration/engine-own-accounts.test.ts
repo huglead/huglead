@@ -37,6 +37,7 @@ import {
   reaction,
   tregPage,
 } from "../helpers/linkedin-answers.js";
+import { COMPLETIONS_URL } from "../helpers/openrouter.js";
 import { seedUnpaid, subscribePaying } from "../helpers/preview.js";
 
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
@@ -305,8 +306,21 @@ describe("posts on own LinkedIn accounts on D1 (integration)", () => {
     answerPeople("reactions", "71", () =>
       tregPage([reaction(person("Sam")), reaction(author), reaction(person("Kim"))]),
     );
+    const questions = answerFetch(COMPLETIONS_URL, () => Response.json({}));
 
-    await expect(poll(query)).resolves.toBe("acknowledged");
+    await expect(loggedPoll(query, "posts_read")).resolves.toEqual([
+      {
+        message: "posts_read",
+        queryId: query.id,
+        found: 1,
+        read: 1,
+        skipped: { left_for_next_time: 0 },
+        comments: 2,
+        reactions: 2,
+        people: 2,
+      },
+    ]);
+    expect(questions).toHaveLength(0);
 
     const quote = "Your post: Our spring plan is out.";
     await expect(prisma.signal.findMany({ orderBy: { externalId: "asc" } })).resolves.toMatchObject(
