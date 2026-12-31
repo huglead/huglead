@@ -44,6 +44,7 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 
 | Service                | Main checkout |
 | ---------------------- | ------------- |
+| docs preview           | 23440         |
 | fake AdaptlyPost (e2e) | 24440         |
 | demo video studio      | 25440         |
 | web                    | 26440         |
@@ -52,9 +53,8 @@ The brand images show the logo drawn in `Logo.tsx` and `Wordmark.tsx` in `packag
 | api inspector          | 29440         |
 | state Worker inspector | 30440         |
 | fake Unipile (e2e)     | 31440         |
-| docs preview           | 32440         |
 
-`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port. The fake AdaptlyPost is at -2000, the demo video studio at -1000, and the other services follow at +1000 to +6000. Linux gives outgoing connections the ports from 32768 up, so an e2e server there sometimes fails to start with `EADDRINUSE`: `apps/web/tests/ports.ts` refuses one. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
+`DEV_PORT_BASE` in `scripts/port-offset.sh` sets the web port. The docs preview is at -3000, the fake AdaptlyPost at -2000, the demo video studio at -1000, and the other services follow at +1000 to +5000. Linux gives outgoing connections the ports from 32768 up, so an e2e server there sometimes fails to start with `EADDRINUSE`: `apps/web/tests/ports.ts` refuses one. Each worktree adds its own offset of 100 to 999 to every port (1 to 99 for one outside this repo's folder). `./dx.sh printenv WEB_PORT API_PORT STATE_PORT` prints the current checkout's ports.
 
 `./dx.sh bun run dev` leaves the docs out. To preview them, run `./dx.sh bun run --cwd apps/docs dev`. The first start downloads Mintlify's client.
 

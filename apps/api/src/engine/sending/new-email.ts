@@ -14,6 +14,8 @@ import {
 } from "./mail-identity.js";
 
 const MAX_FOLDERS = 10;
+const MAX_SUBJECT_LENGTH = 1000;
+const MAX_READ_SUBJECT_LENGTH = 2 * MAX_SUBJECT_LENGTH;
 
 const AUTOMATIC_SENDER = /^(?:mailer-daemon|postmaster)@/iu;
 const MESSAGE_ID = /[^\s<>,]+/gu;
@@ -227,7 +229,10 @@ export function receivedJobOf(
       messageId: email.message_id ?? null,
       sendTo: email.reply_to.find((address) => !isOwn(address)) ?? sentFrom,
       sentFrom,
-      subject: cleanUntrustedText(email.subject.slice(0, 1000), 1000),
+      subject: cleanUntrustedText(
+        email.subject.slice(0, MAX_READ_SUBJECT_LENGTH),
+        MAX_SUBJECT_LENGTH,
+      ),
       text: receivedText(email.body_plain),
       threadId: email.thread_id ?? null,
       unipileMessageId: email.id ?? null,

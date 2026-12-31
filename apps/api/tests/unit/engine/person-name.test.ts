@@ -7,6 +7,8 @@ describe("personNameOf", () => {
     ["Dr. Robin Vale, PhD, MBA", "Robin", "Vale"],
     ["Prof Dr Robin Vale Jr.", "Robin", "Vale"],
     ["🚀 Robin Vale (He/Him) | Growth", "Robin", "Vale"],
+    ["Robin Vale \u{1F469}\u200D\u{1F4BB}", "Robin", "Vale"],
+    ["Robin Vale \u{1F44B}\u{1F3FD}", "Robin", "Vale"],
     ['Robin "Rob" Vale - helping brands grow', "Robin", "Vale"],
     ["ROBIN VALE", "Robin", "Vale"],
     ["robin o'vale", "Robin", "O'Vale"],
