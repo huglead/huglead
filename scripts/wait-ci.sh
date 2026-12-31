@@ -9,6 +9,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(git rev-parse --show-toplevel)
 pr=${2:-$("$here/state.sh" "$name" get '.pr.number // empty' 2>/dev/null)}
 [ -n "$pr" ] || { echo "CI error: no PR number in run.json"; exit 2; }
+HEAD_POLL=5
+HEAD_LIMIT=300
 POLL=60
 SETTLE=60
 REGISTER_LIMIT=900
@@ -28,9 +30,17 @@ required=$(for f in "$root"/.github/workflows/*.y*ml; do
   ' "$f"
 done)
 
+want=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || { echo "CI error: no commit at HEAD"; exit 2; }
+head_start=$(date +%s)
+while :; do
+  info=$(gh pr view "$pr" --json headRefOid,isDraft 2>/dev/null) || { echo "CI error: cannot read PR #$pr"; exit 2; }
+  head=$(jq -r .headRefOid <<<"$info")
+  [ "$head" != "$want" ] || break
+  [ $(($(date +%s) - head_start)) -lt "$HEAD_LIMIT" ] \
+    || { echo "CI error: PR #$pr is at ${head:0:7}, not at local HEAD ${want:0:7}, after $((HEAD_LIMIT / 60)) min"; exit 2; }
+  sleep "$HEAD_POLL"
+done
 start=$(date +%s)
-info=$(gh pr view "$pr" --json headRefOid,isDraft 2>/dev/null) || { echo "CI error: cannot read PR #$pr"; exit 2; }
-head=$(jq -r .headRefOid <<<"$info")
 [ "$(jq -r .isDraft <<<"$info")" != true ] || { echo "CI error: PR #$pr is a draft"; exit 2; }
 since=$(gh api "repos/{owner}/{repo}/issues/$pr/events" --paginate \
   --jq '.[] | select(.event == "ready_for_review") | .created_at' 2>/dev/null | sort | tail -1) \
