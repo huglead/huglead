@@ -1,6 +1,6 @@
 import { httpStatus, launchStage, limits, routes } from "@huglead/shared/constants";
 import { OrganizationResponseSchema } from "@huglead/shared/dtos";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { expectLeadsPage, reachLeadLimitViaApi, seedLeadsViaApi } from "./support/leads-page";
 import { expectHydrated } from "./support/react-hydration";
@@ -14,12 +14,23 @@ import { uniqueSlug } from "./support/unique";
 
 const SCREEN = { height: 720, width: 1280 };
 const SHORT_SCREEN = { ...SCREEN, height: 480 };
+const PHONE = { height: 844, width: 390 };
+const FOCUS_RING_PX = 2;
 const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
 const READY_SIGNAL = "How do you all stop missing invoices?";
 const READY_EMAIL = "robin@vale.example";
 const READY_PROFILE = "linkedin.com/in/robin-vale";
 const READY_MESSAGE = "Hi Robin, saw you asked how to stop missing invoices. Worth a look?";
+
+function roomAround(control: Locator): Promise<number> {
+  return control.evaluate((element) => {
+    const area = element.parentElement?.getBoundingClientRect() ?? new DOMRect();
+    const { bottom, left, right, top } = element.getBoundingClientRect();
+
+    return Math.min(left - area.left, top - area.top, area.right - right, area.bottom - bottom);
+  });
+}
 
 test("finds a lead by source and search, steps through the list, changes its status, rejects it, takes it back, copies its message, adds who it is and marks it as sent", async ({
   apiRequest,
@@ -186,6 +197,37 @@ test("finds a lead by source and search, steps through the list, changes its sta
       await expect(page.getByRole("tab", { name: "Contacted" })).toBeVisible();
       await expect(readyLead).toHaveCount(0);
     });
+  } finally {
+    await apiRequest.delete(`/api/organizations/${id}`);
+  }
+});
+
+test("keeps the focus ring of Sort inside the area around it, on a desktop and a phone", async ({
+  apiRequest,
+  page,
+}) => {
+  const slug = uniqueSlug("leads-sort");
+  const created = await apiRequest.post("/api/organizations", {
+    data: { name: "Sorted Organization", slug },
+  });
+  expect(created.status(), "the organization should be created").toBe(httpStatus.CREATED);
+  const { id } = OrganizationResponseSchema.parse(await created.json()).data;
+
+  try {
+    await seedLeadsViaApi(apiRequest, id);
+    await page.goto(routes.organizationHome(slug));
+    const sort = page.getByRole("combobox", { exact: true, name: "Sort" });
+    await expect(sort).toBeVisible();
+
+    for (const screen of [SCREEN, PHONE]) {
+      await test.step(`at ${String(screen.width)} px`, async () => {
+        await page.setViewportSize(screen);
+        expect(
+          await roomAround(sort),
+          "every side of Sort should have room for its ring",
+        ).toBeGreaterThanOrEqual(FOCUS_RING_PX);
+      });
+    }
   } finally {
     await apiRequest.delete(`/api/organizations/${id}`);
   }

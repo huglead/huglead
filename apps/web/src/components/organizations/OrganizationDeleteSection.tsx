@@ -2,7 +2,7 @@
 
 import { TrashIcon } from "@heroicons/react/24/outline";
 import type { OrganizationDto } from "@huglead/shared/dtos";
-import { Button, Presence, Text } from "@huglead/ui";
+import { Button, Presence } from "@huglead/ui";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useAfterDone } from "../../hooks/useAfterDone";
@@ -14,8 +14,9 @@ import { getErrorMessage } from "../../lib/api-response";
 import { leaveFreely } from "../../lib/unsaved-changes";
 import { AccountSection } from "../account/AccountSection";
 import { DeleteOrganizationDialog } from "./DeleteOrganizationDialog";
+import { OnlyOrganizationDialog } from "./OnlyOrganizationDialog";
 
-const LAST_ORGANIZATION_BLOCK = "You can't delete your only organization.";
+type DeleteDialog = "confirm" | "only-organization";
 
 interface OrganizationDeleteSectionProps {
   organization: OrganizationDto;
@@ -29,22 +30,14 @@ export function OrganizationDeleteSection({
     pruneOnUnmount: deleteOrganization.isSuccess,
   });
   const { data: organizations } = useOrganizations();
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [openDialog, setOpenDialog] = useState<DeleteDialog | null>(null);
   const isAskingToLeave = useIsAskingToLeave();
 
-  const isLastOrganization = organizations !== undefined && organizations.length <= 1;
-  const block = isLastOrganization ? LAST_ORGANIZATION_BLOCK : null;
+  const isOnlyOrganization = organizations !== undefined && organizations.length <= 1;
 
-  const openConfirm = useCallback(() => {
-    if (block !== null) {
-      return;
-    }
-
-    setConfirmOpen(true);
-  }, [block]);
-  const closeConfirm = useCallback(() => setConfirmOpen(false), []);
+  const closeDialog = useCallback(() => setOpenDialog(null), []);
   const finishDelete = useCallback(() => {
-    setConfirmOpen(false);
+    setOpenDialog(null);
     exitOrganization();
   }, [exitOrganization]);
   const { afterDone } = useAfterDone(finishDelete);
@@ -68,13 +61,11 @@ export function OrganizationDeleteSection({
       description="Deleting an organization can't be undone."
       title="Delete organization"
     >
-      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3.5">
-        {block === null ? null : <Text className="mr-auto text-row/5 text-fg-soft">{block}</Text>}
-
+      <div className="flex justify-end">
         <Button
           color="danger"
-          disabled={organizations === undefined || block !== null}
-          onClick={openConfirm}
+          disabled={organizations === undefined}
+          onClick={() => setOpenDialog(isOnlyOrganization ? "only-organization" : "confirm")}
           type="button"
           variant="outline"
         >
@@ -84,13 +75,19 @@ export function OrganizationDeleteSection({
       </div>
 
       <Presence>
-        {confirmOpen && !isAskingToLeave ? (
+        {openDialog === "confirm" && !isAskingToLeave ? (
           <DeleteOrganizationDialog
-            onClose={closeConfirm}
+            onClose={closeDialog}
             onConfirm={handleConfirm}
             status={deleteOrganization.status}
             organizationName={organization.name}
           />
+        ) : null}
+      </Presence>
+
+      <Presence>
+        {openDialog === "only-organization" && !isAskingToLeave ? (
+          <OnlyOrganizationDialog onClose={closeDialog} />
         ) : null}
       </Presence>
     </AccountSection>

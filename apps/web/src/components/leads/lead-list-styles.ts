@@ -2,8 +2,16 @@ import { cn } from "@huglead/ui";
 
 export const LEAD_PANEL_CLASS = cn("@container overflow-clip rounded-panel bg-bg shadow-panel");
 
+export const LEAD_TABS_CLASS = cn("pr-8 pl-4 md:pl-5");
+
+export const LEAD_TAB_CLASS = cn(
+  "scroll-mr-8 scroll-ml-4 outline-none md:scroll-ml-5",
+  "before:pointer-events-none before:absolute before:-inset-x-1.5 before:inset-y-1.5",
+  "before:rounded-control-sm before:outline-accent focus-visible:before:outline-2",
+);
+
 export const LEAD_SORT_CLASS = cn(
-  "relative mb-px flex shrink-0 items-center border-b border-border bg-bg pr-2.5 md:pr-3.5",
+  "relative mb-px flex shrink-0 items-center border-b border-border bg-bg pr-2.5 pl-1 md:pr-3.5",
   "before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-6",
   "before:bg-linear-to-l before:from-bg before:to-transparent",
 );
