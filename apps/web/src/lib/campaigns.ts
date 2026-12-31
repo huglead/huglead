@@ -1,12 +1,16 @@
-import { errors, httpStatus, productLimits, routes } from "@huglead/shared/constants";
+import {
+  campaignQueryParams,
+  errors,
+  httpStatus,
+  productLimits,
+  routes,
+} from "@huglead/shared/constants";
 import type { CampaignDto, CampaignListDto, CampaignState } from "@huglead/shared/dtos";
 import * as z from "zod";
 import { ApiError, getErrorMessage, type StatusMessages } from "./api-response";
 import { requiredTextSchema } from "./company-profile-form";
 import { defaultLeadsView, leadsHref } from "./leads-view";
 import { hasTargets, storedTargeting } from "./targeting-draft";
-
-const CAMPAIGN_PARAM = "campaign";
 
 export const IdealCustomerSchema = requiredTextSchema(
   productLimits.idealCustomer.MAX_LENGTH,
@@ -65,13 +69,13 @@ const CAMPAIGN_STATUS_MESSAGES: StatusMessages = {
 };
 
 export function requestedCampaignId(params: Pick<URLSearchParams, "get">): string | null {
-  return params.get(CAMPAIGN_PARAM);
+  return params.get(campaignQueryParams.CAMPAIGN);
 }
 
 export function campaignHref(path: string, campaignId: string | null): string {
   return campaignId === null
     ? path
-    : `${path}?${new URLSearchParams({ [CAMPAIGN_PARAM]: campaignId }).toString()}`;
+    : `${path}?${new URLSearchParams({ [campaignQueryParams.CAMPAIGN]: campaignId }).toString()}`;
 }
 
 export function chosenCampaign(

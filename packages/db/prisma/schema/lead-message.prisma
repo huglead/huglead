@@ -2,6 +2,7 @@ model LeadMessage {
   id               String               @id @default(uuid())
   organizationId   String
   leadId           String
+  leadStepId       String?              @unique
   sendingAccountId String?
   providerUserId   String?
   direction        LeadMessageDirection
@@ -29,6 +30,7 @@ model LeadMessage {
   updatedAt        DateTime             @updatedAt
 
   lead           Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadStep       LeadStep?       @relation(fields: [leadStepId], references: [id], onDelete: SetNull)
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   sendingAccount SendingAccount? @relation(fields: [sendingAccountId], references: [id], onDelete: SetNull)
 

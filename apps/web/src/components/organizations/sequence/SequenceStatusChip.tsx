@@ -1,13 +1,14 @@
 import type { SequenceStatus } from "@huglead/shared/dtos";
 import { Chip } from "@huglead/ui";
-import { sequenceChip } from "../../../lib/sequences";
+import { type HeldChannels, sequenceChip } from "../../../lib/sequences";
 
 interface SequenceStatusChipProps {
+  held: HeldChannels;
   status: SequenceStatus | null;
 }
 
-export function SequenceStatusChip({ status }: Readonly<SequenceStatusChipProps>) {
-  const { color, isLive, label } = sequenceChip(status);
+export function SequenceStatusChip({ held, status }: Readonly<SequenceStatusChipProps>) {
+  const { color, isLive, label } = sequenceChip(status, held);
 
   return (
     <Chip color={color}>

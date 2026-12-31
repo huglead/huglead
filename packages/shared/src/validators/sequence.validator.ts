@@ -1,4 +1,4 @@
-import { SequenceTemplateSchema } from "@huglead/storage-values";
+import { SequenceStatusSchema, SequenceTemplateSchema } from "@huglead/storage-values";
 import * as z from "zod";
 import { SequenceStepsSchema } from "../sequence/schema.js";
 
@@ -23,3 +23,28 @@ export const ChangeSequenceBodySchema = SequenceVersionBodySchema.extend({
 });
 
 export type ChangeSequenceBody = z.infer<typeof ChangeSequenceBodySchema>;
+
+function isTimeZone(timeZone: string): boolean {
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const StartSequenceBodySchema = SequenceVersionBodySchema.extend({
+  timeZone: z
+    .string()
+    .max(100)
+    .refine(isTimeZone, "Unknown time zone")
+    .describe("The IANA time zone of the caller, where mornings start at 9:00"),
+});
+
+export type StartSequenceBody = z.infer<typeof StartSequenceBodySchema>;
+
+export const SequenceStatusBodySchema = z.object({
+  status: SequenceStatusSchema.exclude(["draft"]),
+});
+
+export type SequenceStatusBody = z.infer<typeof SequenceStatusBodySchema>;

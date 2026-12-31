@@ -53,6 +53,15 @@ export async function tookPlaceAfter(limit: PlaceLimit, id: string, after: Date)
   });
 }
 
+export async function placeFreesAt(limit: PlaceLimit): Promise<Date> {
+  const places = await readPlaces(limit);
+  const frees = places.map(({ claim }) =>
+    claim === null ? Date.now() : Number(claim.split(SEPARATOR)[1]) + limit.lifetimeMs,
+  );
+
+  return new Date(Math.min(...frees));
+}
+
 async function claimPlace(
   limit: PlaceLimit,
   holder: PlaceHolder,

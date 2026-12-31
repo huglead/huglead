@@ -1,6 +1,11 @@
 import { time } from "@huglead/shared/constants";
-import { beforeEach, describe, expect, it } from "vitest";
-import { claimPlaces, releasePlaces, releasePlacesOf } from "../../../src/lib/claim-places.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  claimPlaces,
+  placeFreesAt,
+  releasePlaces,
+  releasePlacesOf,
+} from "../../../src/lib/claim-places.js";
 import { durableObjectCalls, resetCloudflareFakes } from "../../helpers/cloudflare-workers.js";
 import { failNextObjectCall, serveDurableObjects } from "../../helpers/durable-objects.js";
 
@@ -86,5 +91,32 @@ describe("claimPlaces", () => {
       keys: [`${LIMIT.key}:8`],
     });
     await expect(claimPlaces([LIMIT], { id: "too-many" })).resolves.toBeNull();
+  });
+});
+
+describe("placeFreesAt", () => {
+  const NOW = new Date("2026-12-28T12:00:00.000Z");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is now while a place is free", async () => {
+    await take(LIMIT.count - 1);
+
+    await expect(placeFreesAt(LIMIT)).resolves.toEqual(NOW);
+  });
+
+  it("is a day after the oldest place was taken once all are", async () => {
+    await take(1);
+    vi.setSystemTime(NOW.getTime() + time.ONE_HOUR);
+    await take(LIMIT.count - 1);
+
+    await expect(placeFreesAt(LIMIT)).resolves.toEqual(new Date(NOW.getTime() + time.ONE_DAY));
   });
 });

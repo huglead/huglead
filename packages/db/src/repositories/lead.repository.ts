@@ -1265,6 +1265,7 @@ export class LeadRepository {
         "updatedAt" = ${now}
       WHERE ${ofLead} AND ${campaignOfLeadSql} <> ${campaignId}
         AND (l."status" = 'hidden' OR (l."status" = 'new' AND l."topScore" < ${topScore}))
+        AND NOT EXISTS (SELECT 1 FROM "sequence_lead" q WHERE q."leadId" = l."id")
     `);
 
     return moved > 0;

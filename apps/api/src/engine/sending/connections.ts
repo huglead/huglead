@@ -8,12 +8,13 @@ import {
   MessageChannel,
   repositories,
 } from "@huglead/db";
-import { limits, time } from "@huglead/shared/constants";
+import { time } from "@huglead/shared/constants";
 import { linkedinMember } from "@huglead/shared/utils";
 import { claimPlaces, type PlaceLimit, releasePlaces } from "../../lib/claim-places.js";
 import { leadChannels } from "../drafting/channels.js";
 import { shownAddressOf } from "../lead-links.js";
 import { type LinkedinPerson, readPerson } from "../vendors/unipile-linkedin-people.js";
+import { ownerOf, profileLimitOf } from "./daily-limit.js";
 import type { SendingFrom } from "./message-sender.js";
 
 const KEPT_MS = time.ONE_DAY;
@@ -26,9 +27,9 @@ const NEVER_SENT: ReadonlySet<LeadMessageState> = new Set([
   LeadMessageState.not_found,
 ]);
 
-type LeadProfile = Pick<ConnectionRead, "address" | "leadId" | "organizationId">;
+export type LeadProfile = Pick<ConnectionRead, "address" | "leadId" | "organizationId">;
 
-interface ReadPerson extends LinkedinPerson {
+export interface ReadPerson extends LinkedinPerson {
   read: ConnectionRead;
 }
 
@@ -128,21 +129,15 @@ export async function readConnection(
 }
 
 function readLimits(
-  { id, providerUserId }: AccountAtUnipile,
+  account: AccountAtUnipile,
   { leadId }: LeadProfile,
   isWaiting: boolean,
 ): PlaceLimit[] {
-  const owner = providerUserId ?? id;
-  const lifetimeMs = time.ONE_DAY;
-  const ofAccount = {
-    count: limits.MAX_LINKEDIN_PROFILES_PER_DAY,
-    key: `sending:profile:${owner}`,
-    lifetimeMs,
-  };
+  const ofAccount = profileLimitOf(account);
   const ofLead = {
     count: MAX_READS_WHILE_ASKED_PER_DAY,
-    key: `sending:profile-asked:${owner}:${leadId}`,
-    lifetimeMs,
+    key: `sending:profile-asked:${ownerOf(account)}:${leadId}`,
+    lifetimeMs: time.ONE_DAY,
   };
 
   return isWaiting ? [ofLead, ofAccount] : [ofAccount];

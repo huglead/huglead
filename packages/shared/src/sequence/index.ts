@@ -1,3 +1,4 @@
+export { sequenceDailyLimits } from "./daily-limits.js";
 export {
   choicesAt,
   deleteCost,
@@ -9,6 +10,8 @@ export {
 } from "./editing.js";
 export type { AddedStep, RemovedSteps, SequenceStepSettings } from "./editing.js";
 export { emailHtmlOf, fillHtml, htmlOfText } from "./email-html.js";
+export { firstStop, isBehindReply, openInvitationOf, stopBehind } from "./following.js";
+export type { SequenceStop } from "./following.js";
 export { isLocked, isShut } from "./locks.js";
 export type { LockedSteps } from "./locks.js";
 export { liftStep, placeStep, placesOf } from "./moving.js";
@@ -35,8 +38,15 @@ export type {
   SequenceViolation,
 } from "./reading.js";
 export { SequenceStepsSchema, sequenceLimits } from "./schema.js";
-export { hasSettings, isSplitStep, sequenceStepDefinitions, sidePathOf, splitOf } from "./steps.js";
+export {
+  hasSettings,
+  isSplitStep,
+  sequenceStepDefinitions,
+  sidePathOf,
+  splitOf,
+  typesOnChannel,
+} from "./steps.js";
 export type { SequencePath, SequenceStepKind, SequenceTextKind } from "./steps.js";
 export { recommendedTemplate, sequenceTemplates, templateSteps } from "./templates.js";
-export { amountText, longestWaits, waitInUnit, waitText } from "./waits.js";
+export { amountText, longestWaits, waitInUnit, waitMs, waitText } from "./waits.js";
 export type { SequenceWaitUnit } from "./waits.js";

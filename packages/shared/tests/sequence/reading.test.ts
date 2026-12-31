@@ -12,6 +12,7 @@ import {
   ROOT_LINE,
   type SequenceContext,
   stepsOfLine,
+  typesOnChannel,
   violationsOf,
   walkSequence,
 } from "../../src/sequence/index.js";
@@ -170,5 +171,6 @@ describe("the words of a sequence", () => {
     expect(channelsOf([newEmail(now)])).toEqual(["email"]);
     expect(channelsOf([])).toEqual([]);
     expect(channelsOfTypes(["followup", "email", "like"])).toEqual(["linkedin", "email"]);
+    expect(typesOnChannel("email")).toEqual(["email", "followup"]);
   });
 });

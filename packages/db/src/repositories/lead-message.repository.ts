@@ -91,7 +91,7 @@ export interface NewAnswer extends ClaimedMessage {
 
 export type PressesBefore = Pick<LeadMessage, "lostPresses" | "personId" | "unsureSince">;
 
-export interface NewPress extends ClaimedMessage, PressesBefore {
+export interface NewPress extends ClaimedMessage, PressesBefore, Pick<LeadMessage, "leadStepId"> {
   after: Pick<LeadMessage, "pressId" | "state"> | null;
   isElsewhere: boolean;
 }
@@ -347,12 +347,12 @@ export class LeadMessageRepository {
             INSERT INTO "lead_message" (
               "id", "organizationId", "leadId", "sendingAccountId", "providerUserId", "direction",
               "kind", "channel", "state", "text", "subject", "sendTo", "pressId", "occurredAt",
-              "updatedAt"
+              "leadStepId", "updatedAt"
             )
             SELECT
               ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, ${providerUserId},
               'outgoing', ${kind}, ${channel}, ${sending}, ${text}, ${subject}, ${sendTo},
-              ${pressId}, ${occurredAt}, ${occurredAt}
+              ${pressId}, ${occurredAt}, ${press.leadStepId}, ${occurredAt}
             WHERE ${mayBeSent(press)}
             ON CONFLICT DO NOTHING
           `
@@ -365,7 +365,7 @@ export class LeadMessageRepository {
               "lostPresses" = ${JSON.stringify(lostPresses)}, "pressId" = ${pressId},
               "occurredAt" = ${occurredAt}, "recordedAt" = NULL, "unipileMessageId" = NULL,
               "messageId" = NULL, "threadId" = NULL, "sentFrom" = NULL,
-              "updatedAt" = ${occurredAt}
+              "leadStepId" = ${press.leadStepId}, "updatedAt" = ${occurredAt}
             WHERE ${mayOverwrite(press, after)}
           `,
     );
@@ -570,6 +570,7 @@ export class LeadMessageRepository {
     await tx.$executeRaw(Prisma.sql`
       UPDATE "lead_message"
       SET "failure" = ${failure},
+        "leadStepId" = NULL,
         "state" = CASE
           WHEN "unsureSince" IS NULL AND "lostPresses" = '[]' THEN ${failed} ELSE ${notFound}
         END,

@@ -220,6 +220,7 @@
   --animate-backdrop-in: fade-in 200ms var(--ease-quick);
   --animate-panel-in: panel-in 200ms var(--ease-arrival);
   --animate-card-in: card-in 240ms var(--ease-arrival);
+  --animate-count-in: count-in 240ms var(--ease-arrival);
   --animate-swap-in: swap-in 180ms var(--ease-quick) 40ms both;
   --animate-swap-out: swap-out 120ms var(--ease-quick) forwards;
 
@@ -280,6 +281,13 @@
     from {
       opacity: 0;
       scale: 0.94;
+    }
+  }
+
+  @keyframes count-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
     }
   }
 
@@ -594,6 +602,7 @@
   .animate-backdrop-in,
   .animate-panel-in,
   .animate-card-in,
+  .animate-count-in,
   .animate-swap-in,
   .animate-ping,
   .animate-pulse,

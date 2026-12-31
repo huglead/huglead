@@ -70,6 +70,10 @@ import {
   organizationCampaignSequencePickRoute,
   organizationCampaignSequenceRedoHandler,
   organizationCampaignSequenceRedoRoute,
+  organizationCampaignSequenceStartHandler,
+  organizationCampaignSequenceStartRoute,
+  organizationCampaignSequenceStatusHandler,
+  organizationCampaignSequenceStatusRoute,
   organizationCampaignSequenceUndoHandler,
   organizationCampaignSequenceUndoRoute,
   organizationCampaignStatusHandler,
@@ -477,6 +481,8 @@ export const app = baseApp
   .openapi(organizationCampaignSequenceChangeRoute, organizationCampaignSequenceChangeHandler)
   .openapi(organizationCampaignSequenceUndoRoute, organizationCampaignSequenceUndoHandler)
   .openapi(organizationCampaignSequenceRedoRoute, organizationCampaignSequenceRedoHandler)
+  .openapi(organizationCampaignSequenceStartRoute, organizationCampaignSequenceStartHandler)
+  .openapi(organizationCampaignSequenceStatusRoute, organizationCampaignSequenceStatusHandler)
   .openapi(organizationContentGetRoute, organizationContentGetHandler)
   .openapi(organizationContentUpdateRoute, organizationContentUpdateHandler)
   .openapi(organizationContentNewsRoute, organizationContentNewsHandler)

@@ -61,13 +61,14 @@ function failIfAsked({ action, name }: DurableObjectCall): void {
   }
 }
 
-export function serveDurableObjects(): void {
+export function serveDurableObjects({ onCall }: { onCall?: () => void } = {}): void {
   failures.length = 0;
   served.clear();
   inputGates.clear();
 
   for (const [namespace, load] of Object.entries(NAMESPACE_LOADERS)) {
     respondWith(namespace, "*", async (call: DurableObjectCall, init: unknown) => {
+      onCall?.();
       failIfAsked(call);
       const key = `${namespace}:${call.name}`;
 

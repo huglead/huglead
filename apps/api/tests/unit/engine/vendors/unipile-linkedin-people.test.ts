@@ -2,9 +2,13 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   askToConnect,
-  hasRequestWaiting,
+  cancelRequest,
+  findRequestTo,
+  followPerson,
+  isLimitReached,
   readPerson,
   requestRefusalOf,
+  visitProfile,
 } from "../../../../src/engine/vendors/unipile-linkedin-people.js";
 import { UnipileError } from "../../../../src/engine/vendors/unipile.js";
 import { env } from "../../../../src/env.js";
@@ -67,10 +71,25 @@ describe("readPerson", () => {
     await expect(readPerson("acc/1", "odalys-müller")).resolves.toEqual({
       personId: "p/1",
       relation,
+      visitToken: null,
     });
     expect(requests[0]?.url).toBe(
       "https://api.unipile.com/v2/acc%2F1/users/odalys-m%C3%BCller?variant=linkedin_classic",
     );
+  });
+
+  it("keeps what a visit needs, and knows somebody who is gone", async () => {
+    answer(() => Response.json({ id: "p_1", specifics: { notify_visit_token: "token_1" } }));
+    await expect(readPerson("acc_1", "odalys")).resolves.toMatchObject({ visitToken: "token_1" });
+
+    answer(() =>
+      Response.json({ type: "provider/resource_not_found" }, { status: httpStatus.NOT_FOUND }),
+    );
+    await expect(readPerson("acc_1", "odalys")).resolves.toEqual({
+      personId: null,
+      relation: "unreachable",
+      visitToken: null,
+    });
   });
 
   it("guesses nothing from an answer it doesn't know", async () => {
@@ -92,6 +111,47 @@ describe("askToConnect", () => {
   it("takes no other success for an answer", async () => {
     answer(() => Response.json({ object: "RelationRequest" }));
     await expect(askToConnect("acc_1", "p_1")).rejects.toMatchObject({ type: null });
+  });
+});
+
+describe("visiting, following and withdrawing", () => {
+  const refuse = (type: string, detail = "") =>
+    answer(() => Response.json({ detail, type }, { status: httpStatus.CONFLICT }));
+
+  it("asks for each once, with thirty seconds to answer", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    answer(() => Response.json({}));
+
+    await visitProfile("acc/1", "a+b/c=");
+    await followPerson("acc_1", "p/1");
+    await cancelRequest("acc_1", "rr/1");
+
+    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      "POST https://api.unipile.com/v2/acc%2F1/users/visit-profile?token=a%2Bb%2Fc%3D",
+      "POST https://api.unipile.com/v2/acc_1/users/me/follow/p%2F1",
+      "POST https://api.unipile.com/v2/acc_1/users/me/relation-requests/rr%2F1/cancel",
+    ]);
+    expect(timeout.mock.calls).toEqual(Array.from({ length: 3 }, () => [time.THIRTY_SECONDS]));
+    timeout.mockRestore();
+  });
+
+  it("takes somebody who is followed already for followed", async () => {
+    refuse("provider/conflict");
+    await expect(followPerson("acc_1", "p_1")).resolves.toBeUndefined();
+    refuse("provider/unprocessable_entity", "You already follow this user");
+    await expect(followPerson("acc_1", "p_1")).resolves.toBeUndefined();
+    refuse("provider/forbidden");
+    await expect(followPerson("acc_1", "p_1")).rejects.toMatchObject({
+      type: "provider/forbidden",
+    });
+  });
+
+  it("says when LinkedIn allows no more", async () => {
+    refuse("provider/usage_limit_reached");
+    const refusal: unknown = await followPerson("acc_1", "p_1").catch((err: unknown) => err);
+
+    expect(isLimitReached(refusal)).toBe(true);
+    expect(isLimitReached(new Error("usage_limit_reached"))).toBe(false);
   });
 });
 
@@ -121,7 +181,7 @@ describe("requestRefusalOf", () => {
   });
 });
 
-describe("hasRequestWaiting", () => {
+describe("findRequestTo", () => {
   function pages(
     ...found: ReadonlyArray<{ ids: readonly string[]; next?: string; total?: number }>
   ) {
@@ -134,32 +194,32 @@ describe("hasRequestWaiting", () => {
   it("finds someone on a later page", async () => {
     pages({ ids: ["p_1", "p_2"] }, { ids: ["p_3"] });
 
-    await expect(hasRequestWaiting("acc_1", "p_3")).resolves.toBe(true);
+    await expect(findRequestTo("acc_1", "p_3")).resolves.toBe("rr_p_3");
     expect(requests.map(({ url }) => new URL(url).searchParams.get("offset"))).toEqual(["0", "2"]);
   });
 
   it("needs an empty page to say no, because a page may be short", async () => {
     pages({ ids: ["p_1"], total: 1 }, { ids: [] });
 
-    await expect(hasRequestWaiting("acc_1", "p_3")).resolves.toBe(false);
+    await expect(findRequestTo("acc_1", "p_3")).resolves.toBeNull();
     expect(requests).toHaveLength(2);
   });
 
   it("follows cursors where there are some, to the last one", async () => {
     pages({ ids: ["p_1"], next: "c_1" }, { ids: ["p_2"] });
 
-    await expect(hasRequestWaiting("acc_1", "p_3")).resolves.toBe(false);
+    await expect(findRequestTo("acc_1", "p_3")).resolves.toBeNull();
     const last = new URL(requests[1]?.url ?? "").searchParams;
     expect([last.get("cursor"), last.get("offset")]).toEqual(["c_1", null]);
   });
 
   it("doesn't say no when the list is shorter than it says, or never ends", async () => {
     pages({ ids: ["p_1"], total: 9 }, { ids: [], total: 9 });
-    await expect(hasRequestWaiting("acc_1", "p_3")).rejects.toThrow("too short");
+    await expect(findRequestTo("acc_1", "p_3")).rejects.toThrow("too short");
 
     requests = [];
     answer(() => Response.json({ data: waitingFor("p_1") }));
-    await expect(hasRequestWaiting("acc_1", "p_3")).rejects.toThrow("too short");
+    await expect(findRequestTo("acc_1", "p_3")).rejects.toThrow("too short");
     expect(requests).toHaveLength(10);
   });
 });

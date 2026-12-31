@@ -12,7 +12,6 @@ import {
   SendingAccountStatus,
   type SentFacts,
 } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
 import { runInBackground } from "../../lib/background.js";
 import {
   type ClaimedPlaces,
@@ -24,6 +23,7 @@ import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
 import { isAccountGone } from "../vendors/unipile.js";
+import { dailyLimitOf } from "./daily-limit.js";
 import { enqueueLooks, isLostOneThere } from "./look-up.js";
 import { isToSamePlace, pressesBefore } from "./lost-presses.js";
 import { isSameAddress } from "./mail-identity.js";
@@ -38,6 +38,7 @@ interface Press {
 }
 
 export interface FirstPress extends Press {
+  leadStepId: string | null;
   previous: LeadMessage | null;
 }
 
@@ -55,14 +56,10 @@ interface Refusal {
   startedAt: Date;
 }
 
-function dailyLimits(
-  message: OutgoingMessage,
-  { id, providerUserId }: AccountAtUnipile,
-): PlaceLimit[] {
-  const { count, name } = senderOf(message).dailyLimit;
-  const key = `sending:${name}:${providerUserId ?? id}`;
-
-  return message.kind === LeadMessageKind.answer ? [] : [{ count, key, lifetimeMs: time.ONE_DAY }];
+function dailyLimits(message: OutgoingMessage, account: AccountAtUnipile): PlaceLimit[] {
+  return message.kind === LeadMessageKind.answer
+    ? []
+    : [dailyLimitOf(account, senderOf(message).dailyLimit)];
 }
 
 async function prepare(
@@ -83,7 +80,7 @@ async function prepare(
   return places;
 }
 
-async function learnFromRefusal(
+export async function learnFromRefusal(
   failure: LeadMessageFailure,
   { account, err, startedAt }: Refusal,
 ): Promise<void> {
@@ -197,6 +194,7 @@ async function sendOnce(
 
 export async function pressFirst({
   account,
+  leadStepId,
   message,
   previous,
   userId,
@@ -207,6 +205,7 @@ export async function pressFirst({
     ...before,
     after: previous,
     isElsewhere: previous !== null && !isToSamePlace(previous, message.sendTo),
+    leadStepId,
     occurredAt: new Date(),
     providerUserId: account.providerUserId,
     sendingAccountId: account.id,

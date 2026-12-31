@@ -5,6 +5,7 @@ import { routes } from "@huglead/shared/constants";
 import type { CampaignDto, SequenceStatus } from "@huglead/shared/dtos";
 import { cn, Heading, Link } from "@huglead/ui";
 import type { ReactNode } from "react";
+import { type HeldChannels, NOTHING_HELD } from "../../../lib/sequences";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { CampaignName } from "../../CampaignName";
 import { AppCanvasPage } from "../../shell/AppCanvasPage";
@@ -14,7 +15,9 @@ interface SequenceFrameProps {
   actions?: ReactNode;
   campaign: CampaignDto | null;
   children: ReactNode;
+  held?: HeldChannels;
   isLoading?: boolean;
+  notes?: ReactNode;
   status?: SequenceStatus | null;
 }
 
@@ -22,7 +25,9 @@ export function SequenceFrame({
   actions = null,
   campaign,
   children,
+  held = NOTHING_HELD,
   isLoading = false,
+  notes = null,
   status,
 }: Readonly<SequenceFrameProps>) {
   const { slug } = useActiveOrganization();
@@ -58,7 +63,7 @@ export function SequenceFrame({
             </Heading>
             {status === undefined ? null : (
               <span className="ml-1 flex shrink-0">
-                <SequenceStatusChip status={status} />
+                <SequenceStatusChip held={held} status={status} />
               </span>
             )}
           </nav>
@@ -66,7 +71,14 @@ export function SequenceFrame({
         </>
       }
     >
-      {children}
+      {notes === null ? (
+        children
+      ) : (
+        <div className="flex h-full flex-col">
+          <div className="shrink-0">{notes}</div>
+          <div className="relative min-h-0 flex-1">{children}</div>
+        </div>
+      )}
     </AppCanvasPage>
   );
 }

@@ -17,6 +17,7 @@ interface CanvasStageProps {
   canvasRef: RefObject<HTMLDivElement | null>;
   children: ReactNode;
   isReadOnly?: boolean;
+  isStarted?: boolean;
   layout: SequenceLayout;
   onPress?: () => void;
   plane: CanvasPlane | null;
@@ -26,6 +27,7 @@ export function CanvasStage({
   canvasRef,
   children,
   isReadOnly = false,
+  isStarted = false,
   layout,
   onPress,
   plane,
@@ -60,7 +62,7 @@ export function CanvasStage({
             className="absolute top-0 left-0"
             style={{ translate: `${plane.axis}px ${plane.top}px` }}
           >
-            <SequenceWires wires={layout.wires} />
+            <SequenceWires hasArrows={isStarted} wires={layout.wires} />
             <SequenceCard height={CARD_BODY_HEIGHT} x={0}>
               <CardFace
                 name={FIRST_CARD}

@@ -388,6 +388,7 @@ export class LeadMessageService {
       if (last !== undefined) {
         await pressFirst({
           account,
+          leadStepId: null,
           message: {
             ...place,
             id: last?.id ?? crypto.randomUUID(),
@@ -543,7 +544,7 @@ export class LeadMessageService {
         const pressId = crypto.randomUUID();
         const place = { channel, id, kind, leadId, organizationId, pressId };
         const message = { ...place, sendTo, subject, text };
-        await pressFirst({ account, message, previous: last, userId });
+        await pressFirst({ account, leadStepId: null, message, previous: last, userId });
       }
     }
 

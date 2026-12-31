@@ -77,6 +77,10 @@ export const accountQueryParams = {
   EMAIL_CHANGED_VALUE: "1",
 } as const;
 
+export const campaignQueryParams = {
+  CAMPAIGN: "campaign",
+} as const;
+
 export const authQueryParams = {
   RETURN_PATH: "next",
 } as const;

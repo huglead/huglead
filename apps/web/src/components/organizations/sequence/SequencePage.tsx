@@ -1,8 +1,10 @@
 "use client";
 
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useChosenCampaign } from "../../../hooks/useChosenCampaign";
+import { useSendingReturn } from "../../../hooks/useSendingReturn";
 import { useSequences } from "../../../hooks/useSequences";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AppPage } from "../../shell/AppPage";
@@ -20,6 +22,7 @@ const frame = (content: ReactNode) => (
 
 export function SequencePage() {
   const { id } = useActiveOrganization();
+  const { isConfirming, isReturning, problem } = useSendingReturn(id);
   const {
     data: sequences,
     isError: isFlagUnknown,
@@ -28,6 +31,12 @@ export function SequencePage() {
     enabled: true,
   });
   const { campaign, isError, isLoading, refetch } = useChosenCampaign(id);
+
+  useEffect(() => {
+    if (problem !== null) {
+      toast.error(problem);
+    }
+  }, [problem]);
 
   if (sequences?.status === "off") {
     notFound();
@@ -50,6 +59,10 @@ export function SequencePage() {
           );
         }
 
+        if (isConfirming) {
+          return skeleton;
+        }
+
         if (campaign === null) {
           return isError ? (
             <SequenceLoadError campaign={campaign} onRetry={() => void refetch()} />
@@ -62,6 +75,7 @@ export function SequencePage() {
           <CampaignSequence
             campaign={campaign}
             canManage={canManage}
+            isBackFromLogin={isReturning}
             isLapsed={isLapsed}
             key={campaign.id}
             organizationId={organizationId}

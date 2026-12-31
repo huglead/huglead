@@ -132,11 +132,15 @@ export type {
 export {
   ChangeSequenceBodySchema,
   PickSequenceBodySchema,
+  SequenceStatusBodySchema,
   SequenceVersionBodySchema,
+  StartSequenceBodySchema,
 } from "./sequence.validator.js";
 export type {
   ChangeSequenceBody,
   PickSequenceBody,
+  SequenceStatusBody,
   SequenceVersionBody,
+  StartSequenceBody,
 } from "./sequence.validator.js";
 export { visibleTextListSchema, visibleTextSchema } from "./visible-text.validator.js";

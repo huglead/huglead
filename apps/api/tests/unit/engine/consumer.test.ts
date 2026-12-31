@@ -95,6 +95,7 @@ describe("consumeEngineBatch", () => {
         "digest.send": load,
         "content.account": load,
         "content.look": load,
+        "sequence.step": load,
         "content.news": load,
         "content.send": load,
         "content.write": load,

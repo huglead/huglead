@@ -40,6 +40,7 @@ const PRESS: NewPress = {
   id: "m_1",
   kind: "first",
   leadId: "l_1",
+  leadStepId: null,
   lostPresses: [],
   occurredAt: NOW,
   organizationId: "o_1",
@@ -1025,6 +1026,56 @@ describe("claiming a connection request", () => {
 
     await messages().claimFirst(again("not_found", { personId: "p_2", unsureSince: NOW }));
     await expect(storedRequest()).resolves.toMatchObject({ personId: "p_2", unsureSince: NOW });
+  });
+});
+
+describe("a request that a step of a sequence makes", () => {
+  const STEP = "ls_1";
+  const request = { ...PRESS, channel: "direct", kind: "request", leadStepId: STEP } as const;
+  const stepOf = async (id: string = request.id) => (await messages().findById(id))?.leadStepId;
+
+  beforeEach(async () => {
+    await d1.client.leadStep.create({
+      data: {
+        arrivedAt: NOW,
+        campaignId: "p_1",
+        dueAt: NOW,
+        id: STEP,
+        leadId: "l_1",
+        stepId: STEP,
+        type: "connect",
+        waitsUntil: NOW,
+      },
+    });
+  });
+
+  it("belongs to its step, until somebody asks again by hand", async () => {
+    const press = async (pressId: string, leadStepId: string | null) => {
+      const after = await messages().findById(request.id);
+      await messages().claimFirst({ ...request, after, leadStepId, pressId });
+    };
+
+    await press("press_1", STEP);
+    await expect(stepOf()).resolves.toBe(STEP);
+    await messages().markUnsure(request, "not_found");
+    await press("press_2", null);
+    await expect(stepOf()).resolves.toBeNull();
+  });
+
+  it("leaves its step to another account when it is refused", async () => {
+    await messages().claimFirst(request);
+    await messages().markFailed(request, "request_limit");
+    await expect(stepOf()).resolves.toBeNull();
+
+    await d1.client.sendingAccount.update({
+      where: { id: "a_1" },
+      data: { connectedAt: null, removedAt: NOW },
+    });
+    await seedAccount({ id: "a_new" });
+    const anew = { ...request, id: "m_new", pressId: "press_new", sendingAccountId: "a_new" };
+
+    await expect(messages().claimFirst(anew)).resolves.toBe(true);
+    await expect(stepOf("m_new")).resolves.toBe(STEP);
   });
 });
 

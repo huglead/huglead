@@ -12,9 +12,11 @@ import { SequenceEditor } from "./SequenceEditor";
 import { SequenceFrame } from "./SequenceFrame";
 import { SequenceLoadError } from "./SequenceLoadError";
 import { SequenceSkeleton } from "./SequenceSkeleton";
+import { StartedSequence } from "./StartedSequence";
 
 interface CampaignSequenceProps extends Omit<ProductSection, "product"> {
   campaign: CampaignDto;
+  isBackFromLogin: boolean;
   summaries: readonly SequenceSummaryDto[];
 }
 
@@ -23,19 +25,20 @@ const NO_STEPS: readonly SequenceStep[] = [];
 export function CampaignSequence({
   campaign,
   canManage,
+  isBackFromLogin,
   isLapsed,
   organizationId,
   summaries,
 }: Readonly<CampaignSequenceProps>) {
   const [isJustPicked, setIsJustPicked] = useState(false);
-  const { status: lastStatus } = sequenceSummaryOf(summaries, campaign.id);
+  const summary = sequenceSummaryOf(summaries, campaign.id);
   const {
     data: sequence,
     isError,
     refetch,
   } = useSequence({ campaignId: campaign.id, enabled: !isLapsed, organizationId });
-  const isPicked = sequence === undefined ? lastStatus !== null : sequence !== null;
-  const status = sequence?.status ?? lastStatus;
+  const isPicked = sequence === undefined ? summary.status !== null : sequence !== null;
+  const status = sequence?.status ?? summary.status;
 
   if (isError && sequence === undefined) {
     return <SequenceLoadError campaign={campaign} onRetry={() => void refetch()} />;
@@ -54,7 +57,7 @@ export function CampaignSequence({
 
   if (isPicked && isLapsed) {
     return (
-      <SequenceFrame campaign={campaign} status={status}>
+      <SequenceFrame campaign={campaign} held={summary} status={status}>
         <div className="p-3.5">
           <Note tone="neutral">
             The steps are kept, and show again when your plan is active again.
@@ -68,6 +71,7 @@ export function CampaignSequence({
     return (
       <SequenceEditor
         campaign={campaign}
+        isBackFromLogin={isBackFromLogin}
         isJustPicked={isJustPicked}
         organizationId={organizationId}
         sequence={sequence}
@@ -75,8 +79,19 @@ export function CampaignSequence({
     );
   }
 
+  if (sequence != null && sequence.status !== "draft") {
+    return (
+      <StartedSequence
+        campaign={campaign}
+        canManage={canManage}
+        organizationId={organizationId}
+        sequence={sequence}
+      />
+    );
+  }
+
   return (
-    <SequenceFrame campaign={campaign} status={status}>
+    <SequenceFrame campaign={campaign} held={summary} status={status}>
       {isPicked && sequence === undefined ? (
         <SequenceSkeleton />
       ) : (

@@ -303,6 +303,15 @@ describe("LeadRepository places on D1", () => {
     });
   });
 
+  it("leaves a lead where it is once a sequence has it", async () => {
+    await seedOwnLead("l_1", { status: "hidden" });
+    await d1.client.sequenceLead.create({
+      data: { campaignId: "p_1", enteredAt: LONG_AGO, leadId: "l_1", outcome: "stopped" },
+    });
+
+    await expect(leads().moveToCampaign("l_1", PLACE)).resolves.toBe(false);
+  });
+
   it("keeps every contact detail and search of a lead that it moves", async () => {
     const stored = async () => d1.client.lead.findUniqueOrThrow({ where: { id: "l_1" } });
     await seedPerson(d1.client, "author");

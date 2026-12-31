@@ -29,6 +29,38 @@ export const SequenceStepTypeSchema = z.enum([
   "followup",
 ]);
 export type SequenceStepType = z.infer<typeof SequenceStepTypeSchema>;
+export const SequenceStepType = SequenceStepTypeSchema.enum;
+
+export const SequenceOutcomeSchema = z.enum([
+  "replied",
+  "quiet",
+  "skipped",
+  "declined",
+  "done",
+  "stopped",
+]);
+export type SequenceOutcome = z.infer<typeof SequenceOutcomeSchema>;
+export const SequenceOutcome = SequenceOutcomeSchema.enum;
+
+export const LeadStepStateSchema = z.enum(["waiting", "doing", "done", "known", "skipped"]);
+export type LeadStepState = z.infer<typeof LeadStepStateSchema>;
+export const LeadStepState = LeadStepStateSchema.enum;
+
+export const LeadStepSkipSchema = z.enum([
+  "no_profile",
+  "no_post",
+  "no_invitation",
+  "connected",
+  "not_invitable",
+  "refused",
+  "unavailable",
+]);
+export type LeadStepSkip = z.infer<typeof LeadStepSkipSchema>;
+export const LeadStepSkip = LeadStepSkipSchema.enum;
+
+export const LeadStepAnswerSchema = z.enum(["accepted", "replied", "expired", "bounced"]);
+export type LeadStepAnswer = z.infer<typeof LeadStepAnswerSchema>;
+export const LeadStepAnswer = LeadStepAnswerSchema.enum;
 
 export const SequenceWaitSchema = z.strictObject({
   kind: z.enum(["now", "fixed", "random"]),

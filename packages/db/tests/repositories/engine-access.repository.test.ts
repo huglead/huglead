@@ -92,6 +92,21 @@ describe("EngineAccessRepository on D1", () => {
     await expect(access().ofContentPost("cp_none")).resolves.toBeNull();
   });
 
+  it("says what a step of a sequence may spend on, even when its campaign looks for nobody", async () => {
+    await seedOrganization(d1.client, "t_1");
+    await seedSubscription(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1");
+    await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
+    await d1.client.campaign.update({ where: { id: "p_1" }, data: { status: "paused" } });
+    const times = { arrivedAt: NOW, dueAt: NOW, waitsUntil: NOW };
+    await d1.client.leadStep.create({
+      data: { ...times, campaignId: "p_1", id: "s_1", leadId: "l_1", stepId: "1", type: "like" },
+    });
+
+    await expect(access().ofLeadStep("s_1")).resolves.toEqual(await access().ofProduct("p_1"));
+    await expect(access().ofLeadStep("s_none")).resolves.toBeNull();
+  });
+
   it("says what a campaign may spend on, only while it is active", async () => {
     await seedOrganization(d1.client, "t_1");
     await seedSubscription(d1.client, "t_1");

@@ -1,3 +1,4 @@
+import type { SendingAccountKind, SendingAccountStatus, SequenceStatus } from "@huglead/db";
 import { errors, httpStatus } from "@huglead/shared/constants";
 import {
   ChangedSequenceResponseSchema,
@@ -7,6 +8,7 @@ import {
   type SequencesDto,
   SequencesResponseSchema,
   type SequenceStep,
+  type SequenceSummaryDto,
 } from "@huglead/shared/dtos";
 import {
   insertStep,
@@ -17,13 +19,14 @@ import {
 } from "@huglead/shared/sequence";
 import type { ChangeSequenceBody, PickSequenceBody } from "@huglead/shared/validators";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
+import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import {
   endPlan,
   type OrganizationRoster,
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
+import { addStep, idAt, stepsRightAway } from "../helpers/sequence-steps.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
@@ -115,6 +118,70 @@ function withVisit(steps: readonly SequenceStep[]): SequenceStep[] {
   return insertStep(steps, { index: steps.length, line: ROOT_LINE }, "visit").steps;
 }
 
+async function start(
+  version: number,
+  user: SessionTestUser = organization.admin,
+  timeZone = "Europe/Berlin",
+): Promise<Response> {
+  return web(user, "POST", `${sequencePath()}/start`, { timeZone, version });
+}
+
+async function switchTo(
+  status: SequenceStatus,
+  user: SessionTestUser = organization.admin,
+): Promise<Response> {
+  return web(user, "PUT", `${sequencePath()}/status`, { status });
+}
+
+async function connect(
+  user: SessionTestUser,
+  kind: SendingAccountKind = "linkedin",
+  status: SendingAccountStatus = "running",
+): Promise<string> {
+  const { organizationId } = organization;
+  const { id } = await prisma.sendingAccount.create({
+    data: {
+      attemptedAt: new Date(),
+      connectedAt: new Date(),
+      kind,
+      name: "Roster User",
+      organizationId,
+      provider: kind,
+      providerUserId: `${kind} of ${user.id}`,
+      state: crypto.randomUUID(),
+      status,
+      unipileAccountId: `acc_${crypto.randomUUID()}`,
+      userId: user.id,
+    },
+  });
+
+  return id;
+}
+
+async function seedLinkedinLeads(count: number): Promise<void> {
+  const { campaignId, organizationId } = organization;
+  const { id } = await prisma.product.findUniqueOrThrow({ where: { organizationId } });
+
+  for (let seeded = 0; seeded < count; seeded += 1) {
+    await seedLead(
+      { campaignId, id, organizationId },
+      {
+        lead: {
+          personKey: `https://linkedin.com/in/${crypto.randomUUID()}`,
+          status: "ready",
+        },
+        signal: null,
+      },
+    );
+  }
+}
+
+/** A draft of the steps, which every one of them may be started with. */
+async function draftOf(steps: readonly SequenceStep[]): Promise<SequenceDto> {
+  const { version } = await picked({ template: "blank", version: 0 });
+  return saved(change({ steps: [...steps], version }));
+}
+
 async function startSequence(): Promise<void> {
   await prisma.campaignSequence.update({
     where: { campaignId: organization.campaignId },
@@ -156,6 +223,10 @@ async function storedChanges(): Promise<number> {
 const NOT_FOUND = { message: errors.NOT_FOUND, status: httpStatus.NOT_FOUND };
 const CHANGED = { message: errors.SEQUENCE_CHANGED, status: httpStatus.CONFLICT };
 const STARTED = { message: errors.SEQUENCE_STARTED, status: httpStatus.CONFLICT };
+const NEEDS_ACCOUNTS = {
+  message: errors.SEQUENCE_ACCOUNTS_NEEDED,
+  status: httpStatus.CONFLICT,
+};
 const UNPAID = {
   message: errors.ORGANIZATION_ACCESS_RESTRICTED,
   status: httpStatus.PAYMENT_REQUIRED,
@@ -188,6 +259,8 @@ describe("who has sequences (integration)", () => {
         NOT_FOUND,
       );
       await expect(refusalOf(pick({ template: "warm", version: 0 }))).resolves.toEqual(NOT_FOUND);
+      await expect(refusalOf(start(1))).resolves.toEqual(NOT_FOUND);
+      await expect(refusalOf(switchTo("paused"))).resolves.toEqual(NOT_FOUND);
       await expect(storedChanges()).resolves.toBe(0);
     },
   );
@@ -202,7 +275,9 @@ describe("who has sequences (integration)", () => {
           campaignId,
           channels: [],
           numbers: NOTHING,
+          signedOut: [],
           status: null,
+          unavailable: [],
         })),
       ),
     });
@@ -231,6 +306,8 @@ describe("who has sequences (integration)", () => {
     await expect(
       refusalOf(pick({ template: "warm", version: 0 }, organization.owner)),
     ).resolves.toEqual(UNPAID);
+    await expect(refusalOf(start(1, organization.owner))).resolves.toEqual(UNPAID);
+    await expect(refusalOf(switchTo("paused", organization.owner))).resolves.toEqual(UNPAID);
   });
 });
 
@@ -259,7 +336,9 @@ describe("picking a sequence (integration)", () => {
       campaignId: organization.campaignId,
       channels: ["linkedin", "email"],
       numbers: NOTHING,
+      signedOut: [],
       status: "draft",
+      unavailable: [],
     });
     await expect(
       prisma.sequenceChange.findMany({
@@ -503,6 +582,181 @@ describe("changing the steps (integration)", () => {
       steps: long,
     });
   });
+});
+
+describe("starting a sequence (integration)", () => {
+  it("runs it from the account of whoever starts it, with the leads there are", async () => {
+    await connect(organization.admin);
+    await seedLinkedinLeads(2);
+    const steps = stepsRightAway("visit", "follow");
+    const { version, ...draft } = await draftOf(steps);
+    expect(draft).toMatchObject({ newLeads: 2, people: { ends: {}, steps: {} }, signedOut: [] });
+    sentJobs.length = 0;
+
+    const running = await saved(start(version));
+
+    expect(running).toMatchObject({
+      newLeads: 0,
+      people: { ends: {}, steps: { [idAt(steps, 0)]: 2 } },
+      sender: { id: organization.admin.id },
+      signedOut: [],
+      status: "running",
+      steps,
+      unavailable: [],
+    });
+    await expect(read()).resolves.toEqual(running);
+    expect(sentJobs.map(({ type }) => type)).toContain("sequence.step");
+    const { campaignId } = organization;
+    await expect(
+      prisma.campaignSequence.findUnique({ where: { campaignId }, select: { timeZone: true } }),
+    ).resolves.toEqual({ timeZone: "Europe/Berlin" });
+  });
+
+  it("refuses steps that changed since, and a second start", async () => {
+    await connect(organization.admin);
+    const { version } = await draftOf(stepsRightAway("visit"));
+
+    await expect(refusalOf(start(version - 1))).resolves.toEqual(CHANGED);
+    const answers = await Promise.all([start(version), start(version)]);
+    expect(answers.map(({ status }) => status).toSorted()).toEqual([
+      httpStatus.OK,
+      httpStatus.CONFLICT,
+    ]);
+    await expect(refusalOf(start(version))).resolves.toEqual(STARTED);
+  });
+
+  it("refuses when somebody changes the steps between the check and the start", async () => {
+    await connect(organization.admin);
+    const { version } = await draftOf(stepsRightAway("visit"));
+    const { campaignSequence } = repositories;
+    const begin = campaignSequence.start.bind(campaignSequence);
+    vi.spyOn(campaignSequence, "start").mockImplementationOnce(async (sequence) => {
+      await saved(change({ steps: stepsRightAway("follow"), version }));
+      return begin(sequence);
+    });
+
+    await expect(refusalOf(start(version))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ sender: null, status: "draft" });
+  });
+
+  it("refuses without steps, with steps that have problems, and with words", async () => {
+    await connect(organization.admin);
+    await expect(refusalOf(start(1))).resolves.toEqual(NOT_FOUND);
+
+    const problems = { message: errors.SEQUENCE_HAS_PROBLEMS, status: httpStatus.CONFLICT };
+    const notReady = { message: errors.SEQUENCE_NOT_READY, status: httpStatus.CONFLICT };
+    await picked({ template: "blank", version: 0 });
+    await expect(refusalOf(start(1))).resolves.toEqual(problems);
+
+    await picked({ template: "emails", version: 1 });
+    await expect(refusalOf(start(2))).resolves.toEqual(notReady);
+
+    const { id, steps } = addStep([], "connect");
+    await saved(change({ steps: updateStep(steps, id, { note: true }), version: 2 }));
+    await expect(refusalOf(start(3))).resolves.toEqual(notReady);
+    await expect(read()).resolves.toMatchObject({ status: "draft" });
+  });
+
+  it("refuses until the caller's own account is signed in", async () => {
+    const { admin, owner } = organization;
+    const { version } = await draftOf(stepsRightAway("visit"));
+    await connect(owner);
+    await connect(admin, "email");
+    await expect(refusalOf(start(version))).resolves.toEqual(NEEDS_ACCOUNTS);
+
+    const id = await connect(admin, "linkedin", "disconnected");
+    await expect(refusalOf(start(version))).resolves.toEqual(NEEDS_ACCOUNTS);
+
+    await prisma.sendingAccount.update({ where: { id }, data: { status: "running" } });
+    await expect(saved(start(version))).resolves.toMatchObject({ status: "running" });
+  });
+
+  it("refuses a time zone nobody lives in", async () => {
+    const response = await start(1, organization.admin, "Mars/Olympus");
+    expect(response.status).toBe(httpStatus.BAD_REQUEST);
+  });
+
+  it("stays started when the engine can't take the first steps yet", async () => {
+    await connect(organization.admin);
+    await seedLinkedinLeads(1);
+    const { version } = await draftOf(stepsRightAway("visit"));
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.spyOn(repositories.sequenceLead, "enter").mockRejectedValueOnce(new Error("busy"));
+
+    await expect(saved(start(version))).resolves.toMatchObject({
+      newLeads: 1,
+      status: "running",
+    });
+  });
+});
+
+describe("pausing a sequence (integration)", () => {
+  async function started(): Promise<SequenceDto> {
+    await connect(organization.admin);
+    await seedLinkedinLeads(1);
+    const { version } = await draftOf(stepsRightAway("visit"));
+
+    return saved(start(version));
+  }
+
+  it("holds it for everyone, and Resume goes on where it was", async () => {
+    const running = await started();
+
+    const paused = await saved(switchTo("paused", organization.owner));
+    expect(paused).toEqual({ ...running, status: "paused" });
+    await expect(saved(switchTo("paused"))).resolves.toEqual(paused);
+    await expect(read()).resolves.toEqual(paused);
+
+    await expect(saved(switchTo("running"))).resolves.toEqual(running);
+  });
+
+  it("is nothing for a sequence that wasn't started or picked", async () => {
+    await expect(refusalOf(switchTo("paused"))).resolves.toEqual(CHANGED);
+    await draftOf(stepsRightAway("visit"));
+
+    await expect(refusalOf(switchTo("running"))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(switchTo("paused"))).resolves.toEqual(CHANGED);
+    expect((await switchTo("draft")).status).toBe(httpStatus.BAD_REQUEST);
+    await expect(read()).resolves.toMatchObject({ status: "draft" });
+  });
+
+  async function summary(): Promise<SequenceSummaryDto | undefined> {
+    const answer = await list();
+    const campaigns = answer.status === "on" ? answer.campaigns : [];
+
+    return campaigns.find(({ campaignId }) => campaignId === organization.campaignId);
+  }
+
+  it("tells the whole team when the sender is signed out, or has no account any more", async () => {
+    await started();
+    await connect(organization.member);
+    await expect(summary()).resolves.toMatchObject({ signedOut: [], status: "running" });
+    const ofAdmin = { userId: organization.admin.id };
+
+    await prisma.sendingAccount.updateMany({ where: ofAdmin, data: { status: "disconnected" } });
+    await expect(read()).resolves.toMatchObject({ signedOut: ["linkedin"], status: "running" });
+    await expect(summary()).resolves.toMatchObject({ signedOut: ["linkedin"] });
+
+    await prisma.sendingAccount.deleteMany({ where: ofAdmin });
+    await expect(read()).resolves.toMatchObject({ signedOut: ["linkedin"] });
+  });
+
+  it.each(["errored", "degraded", "locked"] as const)(
+    "tells the whole team that nothing goes out while the account is %s",
+    async (status) => {
+      await started();
+      await connect(organization.member);
+      const where = { userId: organization.admin.id };
+      await prisma.sendingAccount.updateMany({ where, data: { status } });
+      const held = { signedOut: [], status: "running", unavailable: ["linkedin"] };
+
+      await expect(read()).resolves.toMatchObject(held);
+      await expect(summary()).resolves.toMatchObject(held);
+
+      await prisma.sendingAccount.updateMany({ where, data: { status: "running" } });
+      await expect(read()).resolves.toMatchObject({ unavailable: [] });
+    },
+  );
 });
 
 describe("what texts are filled in with (integration)", () => {

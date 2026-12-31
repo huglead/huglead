@@ -58,6 +58,10 @@ export const sequenceStepTypes: readonly SequenceStepType[] = [
   "followup",
 ];
 
+export function typesOnChannel(channel: SendingAccountKind): SequenceStepType[] {
+  return sequenceStepTypes.filter((type) => sequenceStepDefinitions[type].channel === channel);
+}
+
 export function hasSettings(type: SequenceStepType): boolean {
   const { split, text } = sequenceStepDefinitions[type];
   return split !== null || text !== null;

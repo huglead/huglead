@@ -1,4 +1,4 @@
-import type { SequenceStep } from "@huglead/shared/dtos";
+import type { SequencePeopleDto, SequenceStep } from "@huglead/shared/dtos";
 import {
   isSplitStep,
   pathText,
@@ -17,27 +17,44 @@ export interface OutlineStep {
   text: string;
 }
 
-export function outlineSequence(steps: readonly SequenceStep[]): OutlineStep[] {
+function peopleText(count: number): string {
+  return count === 1 ? "1 person here" : `${count.toLocaleString("en-US")} people here`;
+}
+
+export function outlineSequence(
+  steps: readonly SequenceStep[],
+  people: SequencePeopleDto | null = null,
+): OutlineStep[] {
   const entries = walkSequence(steps);
 
   const outlineLine = (line: string, startPath: string | null): OutlineStep[] => {
     let path = startPath;
 
-    return entries
+    const outlined = entries
       .filter((entry) => entry.line === line)
       .map(({ hasWait, step }) => {
-        const { name } = sequenceStepDefinitions[step.type];
+        const { id, type, wait } = step;
         const isSplit = isSplitStep(step);
-        const outlined: OutlineStep = {
-          id: step.id,
+        const texts = [
+          sequenceStepDefinitions[type].name,
+          ...(hasWait ? [waitText(wait)] : []),
+          ...(people === null ? [] : [peopleText(people.steps[id] ?? 0)]),
+        ];
+        const one: OutlineStep = {
+          id,
           path,
-          side: isSplit ? outlineLine(step.id, pathText(step, sidePathOf(step))) : [],
-          text: hasWait ? `${name}, ${waitText(step.wait)}` : name,
+          side: isSplit ? outlineLine(id, pathText(step, sidePathOf(step))) : [],
+          text: texts.join(", "),
         };
         path = isSplit ? pathText(step, splitOf(step).main) : null;
 
-        return outlined;
+        return one;
       });
+    const finished = `${(people?.ends[line] ?? 0).toLocaleString("en-US")} finished`;
+
+    return people === null
+      ? outlined
+      : [...outlined, { id: `${line}/end`, path, side: [], text: finished }];
   };
 
   return outlineLine(ROOT_LINE, null);

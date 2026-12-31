@@ -1,9 +1,11 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
-import type { SequenceSummaryDto } from "@huglead/shared/dtos";
+import type { SequenceStatus, SequenceSummaryDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
+  type HeldChannels,
   isSequenceOutdated,
+  NOTHING_HELD,
   sequenceChip,
   sequenceNumbers,
   sequenceSummaryOf,
@@ -14,18 +16,26 @@ const SUMMARY: SequenceSummaryDto = {
   campaignId: "4d9f6a0e-7c1b-4b59-9a3f-2f6f0f1f7a11",
   channels: ["linkedin", "email"],
   numbers: { accepted: 50, contacted: 98, invited: 94, leads: 98, replied: 22 },
+  signedOut: [],
   status: "running",
+  unavailable: [],
 };
 
 describe("sequenceChip", () => {
   it.each([
-    [null, "Draft", "neutral", false],
-    ["draft", "Draft", "neutral", false],
-    ["running", "Running", "success", true],
-    ["paused", "Paused", "warning", false],
-  ] as const)("shows %s as %s", (status, label, color, isLive) => {
-    expect(sequenceChip(status)).toEqual({ color, isLive, label });
-  });
+    [null, NOTHING_HELD, "Draft", "neutral", false],
+    ["draft", { signedOut: ["linkedin"], unavailable: ["email"] }, "Draft", "neutral", false],
+    ["running", NOTHING_HELD, "Running", "success", true],
+    ["running", { signedOut: ["email"], unavailable: [] }, "Signed out", "danger", false],
+    ["running", { signedOut: [], unavailable: ["linkedin"] }, "Interrupted", "danger", false],
+    ["running", { signedOut: ["email"], unavailable: ["linkedin"] }, "Signed out", "danger", false],
+    ["paused", { signedOut: ["linkedin"], unavailable: ["email"] }, "Paused", "warning", false],
+  ] satisfies [SequenceStatus | null, HeldChannels, string, string, boolean][])(
+    "shows %s with %j as %s",
+    (status, held, label, color, isLive) => {
+      expect(sequenceChip(status, held)).toEqual({ color, isLive, label });
+    },
+  );
 });
 
 describe("sequenceSummaryOf", () => {
@@ -35,6 +45,7 @@ describe("sequenceSummaryOf", () => {
       channels: [],
       numbers: NOBODY,
       status: null,
+      ...NOTHING_HELD,
     });
   });
 });

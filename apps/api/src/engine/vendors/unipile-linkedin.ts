@@ -15,15 +15,31 @@ import {
 } from "./unipile-list.js";
 import { askUnipile, callUnipile, UnipileError } from "./unipile.js";
 
-const COMMENT_TIMEOUT_MS = time.THIRTY_SECONDS;
+const ACTION_TIMEOUT_MS = time.THIRTY_SECONDS;
 const COMMENTS_PER_PAGE = 20;
+const POSTS_READ = 10;
+const LIKE = "linkedin_like";
 
 const PostSchema = z
   .object({
     id: z.string().min(1).max(1000),
-    permissions: z.object({ can_post_comments: z.boolean() }),
+    author: z.object({ id: z.string().nullish() }).nullish(),
+    created_at: ListedDateSchema.nullish().catch(null),
+    is_repost: z.boolean().nullish(),
+    permissions: z.object({ can_post_comments: z.boolean(), can_react: z.boolean().nullish() }),
+    user_reacted: z.union([z.boolean(), z.string()]).nullish(),
   })
-  .transform(({ id, permissions }) => ({ id, takesComments: permissions.can_post_comments }));
+  .transform((post) => ({
+    authorId: post.author?.id ?? null,
+    createdAt: post.created_at ?? null,
+    id: post.id,
+    isLiked: Boolean(post.user_reacted),
+    isRepost: post.is_repost ?? false,
+    takesComments: post.permissions.can_post_comments,
+    takesReactions: post.permissions.can_react ?? false,
+  }));
+
+const PostsSchema = z.object({ data: z.array(PostSchema) });
 
 const CommentSchema = JsonTextSchema.pipe(z.object({ id: ProviderIdSchema }));
 
@@ -61,6 +77,34 @@ export async function readPost(accountId: string, postId: string): Promise<Linke
   );
 }
 
+export async function listPostsOf(accountId: string, personId: string): Promise<LinkedinPost[]> {
+  const params = new URLSearchParams({ limit: String(POSTS_READ) });
+  const { data } = await callUnipile(
+    {
+      headers: UNCACHED,
+      method: "GET",
+      operation: "linkedin_posts",
+      path: accountPath(
+        accountId,
+        `/users/${encodeURIComponent(personId)}/posts?${params.toString()}`,
+      ),
+    },
+    PostsSchema,
+  );
+
+  return data;
+}
+
+export async function likePost(accountId: string, postId: string): Promise<void> {
+  await askUnipile({
+    body: { reaction: LIKE },
+    method: "POST",
+    operation: "post_like",
+    path: accountPath(accountId, `/posts/${encodeURIComponent(postId)}/reactions`),
+    timeoutMs: ACTION_TIMEOUT_MS,
+  });
+}
+
 export async function addComment(
   accountId: string,
   postId: string,
@@ -72,7 +116,7 @@ export async function addComment(
     method: "POST",
     operation,
     path: commentsPath(accountId, postId),
-    timeoutMs: COMMENT_TIMEOUT_MS,
+    timeoutMs: ACTION_TIMEOUT_MS,
   });
 
   if (answer.status !== httpStatus.CREATED) {

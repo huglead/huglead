@@ -14,6 +14,7 @@ import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
 import { LeadMessageRepository } from "./lead-message.repository.js";
 import { LeadReportRepository } from "./lead-report.repository.js";
+import { LeadStepRepository } from "./lead-step.repository.js";
 import { LeadRepository } from "./lead.repository.js";
 import { MessageTemplateRepository } from "./message-template.repository.js";
 import { NewsStoryRepository } from "./news-story.repository.js";
@@ -32,6 +33,7 @@ import { ProviderUsageRepository } from "./provider-usage.repository.js";
 import { RemovedPersonRepository } from "./removed-person.repository.js";
 import { SendingAccountRepository } from "./sending-account.repository.js";
 import { SequenceChangeRepository } from "./sequence-change.repository.js";
+import { SequenceLeadRepository } from "./sequence-lead.repository.js";
 import { SignalGradeRepository } from "./signal-grade.repository.js";
 import { SignalQueryRepository } from "./signal-query.repository.js";
 import { SignalRepository } from "./signal.repository.js";
@@ -56,6 +58,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     leadEvent: new LeadEventRepository(client),
     leadMessage: new LeadMessageRepository(client),
     leadReport: new LeadReportRepository(client),
+    leadStep: new LeadStepRepository(client),
     messageTemplate: new MessageTemplateRepository(client),
     newsStory: new NewsStoryRepository(client),
     oauthClient: new OauthClientRepository(client),
@@ -69,6 +72,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     removedPerson: new RemovedPersonRepository(client),
     sendingAccount: new SendingAccountRepository(client),
     sequenceChange: new SequenceChangeRepository(client),
+    sequenceLead: new SequenceLeadRepository(client),
     signal: new SignalRepository(client),
     signalGrade: new SignalGradeRepository(client),
     signalQuery: new SignalQueryRepository(client),
@@ -86,6 +90,7 @@ export { BillingAddressRepository, type BillingAddress } from "./billing-address
 export {
   CampaignSequenceRepository,
   type CampaignSequence,
+  type RunningSequence,
   type SequenceOutline,
 } from "./campaign-sequence.repository.js";
 export {
@@ -176,6 +181,18 @@ export {
   type SentMessage,
 } from "./lead-report.repository.js";
 export {
+  LeadStepRepository,
+  type AcceptedInvitations,
+  type LeadArrival,
+  type LeadStep,
+  type LeadStepChanges,
+  type LeadStepOver,
+  type PlacesToPlan,
+  type PlannableStep,
+  type PlannedStep,
+  type TakenPlace,
+} from "./lead-step.repository.js";
+export {
   LeadRepository,
   type HiddenLead,
   type Lead,
@@ -264,6 +281,7 @@ export {
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";
 export { RemovedPersonRepository } from "./removed-person.repository.js";
+export type { AccountOwner, RunningSteps } from "./running-sequence.js";
 export {
   SendingAccountRepository,
   type AccountAtUnipile,
@@ -277,6 +295,12 @@ export {
   SequenceChangeRepository,
   type SequenceChangeCreate,
 } from "./sequence-change.repository.js";
+export {
+  SequenceLeadRepository,
+  type SequenceMove,
+  type SequencePeople,
+  type SequencePosition,
+} from "./sequence-lead.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,

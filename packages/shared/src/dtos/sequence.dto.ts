@@ -16,6 +16,14 @@ export type {
 
 const PeopleCountSchema = z.int().nonnegative();
 
+const SignedOutSchema = z
+  .array(SendingAccountKindSchema)
+  .describe("Channels of the steps whose sender has to sign in again");
+
+const UnavailableSchema = z
+  .array(SendingAccountKindSchema)
+  .describe("Channels of the steps that don't work right now, though the sender is signed in");
+
 const SequenceNumbersSchema = z.object({
   leads: PeopleCountSchema.describe("Everybody who came into the sequence"),
   contacted: PeopleCountSchema,
@@ -30,6 +38,8 @@ const SequenceSummarySchema = z.object({
   campaignId: z.uuid(),
   status: SequenceStatusSchema.nullable().describe("`null` before a sequence was picked"),
   channels: z.array(SendingAccountKindSchema).describe("What the steps go out on"),
+  signedOut: SignedOutSchema,
+  unavailable: UnavailableSchema,
   numbers: SequenceNumbersSchema,
 });
 
@@ -49,18 +59,26 @@ export const SequencesResponseSchema = z.object({
 
 export type SequencesResponse = z.infer<typeof SequencesResponseSchema>;
 
-const LeadCountSchema = z.int().nonnegative();
 const DetailsSchema = z.record(TemplateVariableSchema, z.string().nullable());
 
 const SequenceLeadsSchema = z.object({
-  checkedLeads: LeadCountSchema.describe("The ready leads that these numbers are from"),
-  knownFor: z.record(TemplateVariableSchema, LeadCountSchema),
+  checkedLeads: PeopleCountSchema.describe("The ready leads that these numbers are from"),
+  knownFor: z.record(TemplateVariableSchema, PeopleCountSchema),
   senderName: z.string().nullable(),
   longest: DetailsSchema.describe("The longest known value of each variable"),
   best: DetailsSchema.nullable().describe("The best ready lead, `null` when there is none"),
 });
 
 export type SequenceLeadsDto = z.infer<typeof SequenceLeadsSchema>;
+
+const SequencePeopleSchema = z.object({
+  steps: z.record(z.uuid(), PeopleCountSchema).describe("On each step, by its id"),
+  ends: z
+    .record(z.string(), PeopleCountSchema)
+    .describe("Finished on each path, by the step it belongs to, or `root`"),
+});
+
+export type SequencePeopleDto = z.infer<typeof SequencePeopleSchema>;
 
 const SequenceSchema = z.object({
   status: SequenceStatusSchema,
@@ -72,6 +90,10 @@ const SequenceSchema = z.object({
     .object({ id: z.string(), name: z.string() })
     .nullable()
     .describe("The member whose accounts send"),
+  signedOut: SignedOutSchema,
+  unavailable: UnavailableSchema,
+  newLeads: PeopleCountSchema.describe("Leads nobody wrote to, who come in next"),
+  people: SequencePeopleSchema.describe("Who is where. A step or path without anybody is left out"),
   leads: SequenceLeadsSchema.describe("What your own texts can be filled in with"),
 });
 

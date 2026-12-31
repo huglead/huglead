@@ -30,7 +30,8 @@ export function CampaignTableRow({
   ...menu
 }: Readonly<CampaignTableRowProps>) {
   const { campaign, list } = menu;
-  const { channels, numbers, status } = sequenceSummaryOf(summaries, campaign.id);
+  const summary = sequenceSummaryOf(summaries, campaign.id);
+  const { channels, status } = summary;
 
   return (
     <li
@@ -63,10 +64,10 @@ export function CampaignTableRow({
         )}
       </div>
       <span className={CAMPAIGN_STATUS_CLASS}>
-        <SequenceStatusChip status={status} />
+        <SequenceStatusChip held={summary} status={status} />
       </span>
       <div className={CAMPAIGN_CELLS_CLASS}>
-        {sequenceNumbers({ channels, numbers }).map((number) => (
+        {sequenceNumbers(summary).map((number) => (
           <CampaignNumber key={number.label} {...number} />
         ))}
       </div>

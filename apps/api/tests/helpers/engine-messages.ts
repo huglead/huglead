@@ -93,6 +93,7 @@ export const messageOfType: MessageOfEachType = {
   "content.account": { type: "content.account", accountId: "content-account-1" },
   "content.send": { type: "content.send", versionId: "content-version-1" },
   "content.look": { type: "content.look", versionId: "content-version-1" },
+  "sequence.step": { type: "sequence.step", leadStepId: "lead-step-1" },
   "sending.added": {
     type: "sending.added",
     sendingAccountId: "sending-account-1",

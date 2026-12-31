@@ -103,10 +103,12 @@ export function proxy(request: NextRequest): NextResponse {
 
   const [, organizationSlug = ""] = pathname.split("/");
 
-  if (
-    pathname === routes.organizationSending(organizationSlug) &&
-    searchParams.has(UNIPILE_ERROR_DETAIL)
-  ) {
+  const loginReturnPaths = [
+    routes.organizationSending(organizationSlug),
+    routes.organizationSequence(organizationSlug),
+  ];
+
+  if (loginReturnPaths.includes(pathname) && searchParams.has(UNIPILE_ERROR_DETAIL)) {
     return withoutOtherAccountId(request);
   }
 

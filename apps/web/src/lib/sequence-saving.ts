@@ -128,6 +128,12 @@ export class SequenceSaver {
     }
   }
 
+  /** The version with every change in it, or `null` when one of them got lost on the way. */
+  public async savedVersion(): Promise<number | null> {
+    this.flush();
+    return this.isIdle || (await this.finish()) ? this.saved.version : null;
+  }
+
   public redo(): void {
     this.travel("redo", this.future, this.past);
   }

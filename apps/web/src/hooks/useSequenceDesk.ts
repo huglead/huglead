@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { useStore } from "zustand";
 import { SequenceSaver, type SequenceDraft } from "../lib/sequence-saving";
 import { deletedText } from "../lib/sequence-words";
+import { OUTDATED_TEXT } from "../lib/sequences";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useSaveSequence } from "./useSaveSequence";
 import { sequenceQuery, type CampaignOfSequence } from "./useSequence";
@@ -41,6 +42,7 @@ export interface SequenceDesk {
   leaveField: () => void;
   move: (steps: readonly SequenceStep[]) => void;
   redo: () => void;
+  saved: () => Promise<number | null>;
   steps: () => readonly SequenceStep[];
   undo: () => void;
 }
@@ -85,7 +87,7 @@ export function useSequenceDesk({
         onNewer: () => dismissAll(notices),
         onOutdated: () => {
           dismissAll(notices);
-          toast.error("Somebody else changed the steps. This is the newest version.");
+          toast.error(OUTDATED_TEXT);
         },
         save,
       }),
@@ -161,6 +163,7 @@ export function useSequenceDesk({
         dismissAll(notices);
         saver.redo();
       },
+      saved: async () => saver.savedVersion(),
       steps,
       undo,
     };

@@ -277,9 +277,18 @@ describe("with a sequence for each campaign", () => {
       campaignId: FIRST.id,
       channels: ["linkedin", "email"],
       numbers: { accepted: 50, contacted: 98, invited: 94, leads: 1200, replied: 22 },
+      signedOut: [],
       status: "running",
+      unavailable: [],
     },
-    { campaignId: SECOND.id, channels: ["email"], numbers: NOBODY, status: "draft" },
+    {
+      campaignId: SECOND.id,
+      channels: ["email"],
+      numbers: NOBODY,
+      signedOut: [],
+      status: "draft",
+      unavailable: [],
+    },
   ];
   const sequencesOn = { "GET sequences": () => ({ campaigns: SUMMARIES, status: "on" }) };
 

@@ -35,6 +35,7 @@ export const jobHandlers: JobHandlers = {
   "content.account": async () => (await import("./jobs/content-account.job.js")).contentAccountJob,
   "content.send": async () => (await import("./jobs/content-version.job.js")).sendVersionJob,
   "content.look": async () => (await import("./jobs/content-version.job.js")).lookAtVersionJob,
+  "sequence.step": async () => (await import("./jobs/sequence-step.job.js")).sequenceStepJob,
   "sending.added": async () => (await import("./jobs/sending-account.job.js")).accountAddedJob,
   "sending.look": async () => (await import("./jobs/sending-account.job.js")).lookAtAccountJob,
   "message.look": async () => (await import("./jobs/lead-message.job.js")).lookForMessageJob,

@@ -258,6 +258,37 @@ describe("saving", () => {
   });
 });
 
+describe("the version to start with", () => {
+  it("has every change in it, the unfinished typing too", async () => {
+    const server = createServer();
+    const { saver } = openSaver(server);
+    await expect(saver.savedVersion()).resolves.toBe(1);
+
+    saver.change(stepsAt(2));
+    saver.change(stepsAt(3), FIELD);
+    const version = saver.savedVersion();
+    await settle();
+
+    await expect(version).resolves.toBe(3);
+    expect(server.history().minute).toBe(3);
+  });
+
+  it("is missing when a change got lost on the way, and there again afterwards", async () => {
+    const server = createServer();
+    server.refusals.push("down");
+    const { onFailed, saver, seen } = openSaver(server);
+
+    saver.change(stepsAt(2));
+    const version = saver.savedVersion();
+    await settle();
+    await expect(version).resolves.toBeNull();
+    expect(onFailed).toHaveBeenCalledOnce();
+    expect(seen().minute).toBe(1);
+
+    await expect(saver.savedVersion()).resolves.toBe(1);
+  });
+});
+
 describe("undo and redo", () => {
   it("show at once what this page knows, and ask for what is older", async () => {
     const server = createServer({ minute: 5, past: [3, 4] });

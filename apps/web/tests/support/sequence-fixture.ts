@@ -21,9 +21,13 @@ export function sequenceFixture(sequence: Partial<SequenceDto> = {}): SequenceDt
     canRedo: false,
     canUndo: false,
     leads: NO_LEADS,
+    newLeads: 0,
+    people: { ends: {}, steps: {} },
     sender: null,
+    signedOut: [],
     status: "draft",
     steps: [],
+    unavailable: [],
     version: 1,
     ...sequence,
   };

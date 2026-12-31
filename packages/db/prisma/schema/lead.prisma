@@ -57,6 +57,8 @@ model Lead {
   conversation  LeadMessage[]
   connections   LeadConnection[]
   usage         ProviderUsage[]
+  sequence      SequenceLead?
+  sequenceSteps LeadStep[]
 
   @@unique([productId, personKey])
   @@index([campaignId, status])

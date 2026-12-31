@@ -5,6 +5,7 @@ import {
   type SequenceChangeCreate,
 } from "../../src/repositories/sequence-change.repository.js";
 import { seedOrganization, seedProduct, seedUser } from "../helpers/d1-fixtures.js";
+import { NOW, seedRunning } from "../helpers/running-sequence.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 import { EMAIL_WITH_MESSAGE, VISIT } from "../helpers/sequence-fixtures.js";
 
@@ -118,10 +119,59 @@ describe("CampaignSequenceRepository on D1", () => {
         .map((outline) => ({ ...outline, stepTypes: outline.stepTypes.toSorted() }))
         .toSorted((one, other) => one.campaignId.localeCompare(other.campaignId)),
     ).toEqual([
-      { campaignId: "p_1", status: "draft", stepTypes: ["email", "message", "visit"] },
-      { campaignId: "p_3", status: "draft", stepTypes: [] },
-      { campaignId: "p_4", status: null, stepTypes: [] },
+      {
+        campaignId: "p_1",
+        senderId: null,
+        status: "draft",
+        stepTypes: ["email", "message", "visit"],
+      },
+      { campaignId: "p_3", senderId: null, status: "draft", stepTypes: [] },
+      { campaignId: "p_4", senderId: null, status: null, stepTypes: [] },
     ]);
+  });
+
+  it("starts a draft once, from the version that was seen", async () => {
+    const changeId = await writeChange();
+    await sequences().create({ campaignId: "p_1", changeId });
+    const started = { senderId: "u_1", startedAt: NOW, timeZone: "Europe/Berlin" };
+    const start = async (version: number) =>
+      sequences().start({ ...started, campaignId: "p_1", version });
+
+    await expect(sequences().setStatus("p_1", "running")).resolves.toBe(false);
+    await expect(start(2)).resolves.toBe(false);
+    const starts = await Promise.all([start(1), start(1)]);
+    expect(starts.toSorted()).toEqual([false, true]);
+    await expect(d1.client.campaignSequence.findFirst()).resolves.toMatchObject({
+      ...started,
+      status: "running",
+      version: 1,
+    });
+
+    await expect(sequences().setStatus("p_1", "paused")).resolves.toBe(true);
+    await expect(sequences().findRunning("p_1")).resolves.toBeNull();
+  });
+
+  it("lists the running ones of organizations that pay, page by page", async () => {
+    const { changeId } = await seedRunning(d1.client, "2");
+    await seedRunning(d1.client, "3");
+    await seedRunning(d1.client, "4", { editingSince: NOW });
+    await seedRunning(d1.client, "5", { status: "paused" });
+    await seedRunning(d1.client, "6", { senderId: null });
+    await seedRunning(d1.client, "7");
+    await d1.client.organization.update({ where: { id: "o_7" }, data: { deletedAt: NOW } });
+    const second = {
+      campaignId: "p_2",
+      changeId,
+      organizationId: "o_2",
+      senderId: "u_2",
+      steps: [VISIT, EMAIL_WITH_MESSAGE],
+    };
+
+    await expect(sequences().listRunning({ after: "", limit: 1 })).resolves.toEqual([second]);
+    const others = await sequences().listRunning({ after: "p_2", limit: 10 });
+    expect(others.map(({ campaignId }) => campaignId)).toEqual(["p_3"]);
+    await expect(sequences().findRunning("p_2")).resolves.toEqual(second);
+    await expect(sequences().findRunning("p_6")).resolves.toBeNull();
   });
 
   it("goes with its campaign, together with every change", async () => {

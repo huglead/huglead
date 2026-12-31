@@ -3,7 +3,7 @@ import type { SequenceStatus, SequenceSummaryDto } from "@huglead/shared/dtos";
 import { ApiError } from "./api-response";
 
 interface SequenceChip {
-  color: "neutral" | "success" | "warning";
+  color: "danger" | "neutral" | "success" | "warning";
   isLive: boolean;
   label: string;
 }
@@ -14,12 +14,19 @@ export interface SequenceNumber {
   share: number | null;
 }
 
+export const OUTDATED_TEXT = "Somebody else changed the steps. This is the newest version.";
+
+export type HeldChannels = Readonly<Pick<SequenceSummaryDto, "signedOut" | "unavailable">>;
+
+export const NOTHING_HELD: HeldChannels = { signedOut: [], unavailable: [] };
+
 type CampaignSummary = Omit<SequenceSummaryDto, "campaignId">;
 
 const NOT_PICKED: CampaignSummary = {
   channels: [],
   numbers: { accepted: 0, contacted: 0, invited: 0, leads: 0, replied: 0 },
   status: null,
+  ...NOTHING_HELD,
 };
 
 const CHIPS: Readonly<Record<SequenceStatus, SequenceChip>> = {
@@ -28,8 +35,18 @@ const CHIPS: Readonly<Record<SequenceStatus, SequenceChip>> = {
   running: { color: "success", isLive: true, label: "Running" },
 };
 
-export function sequenceChip(status: SequenceStatus | null): SequenceChip {
-  return CHIPS[status ?? "draft"];
+const INTERRUPTED: SequenceChip = { color: "danger", isLive: false, label: "Interrupted" };
+const SIGNED_OUT: SequenceChip = { ...INTERRUPTED, label: "Signed out" };
+
+export function sequenceChip(
+  status: SequenceStatus | null,
+  { signedOut, unavailable }: HeldChannels,
+): SequenceChip {
+  if (status === "running" && signedOut.length > 0) {
+    return SIGNED_OUT;
+  }
+
+  return status === "running" && unavailable.length > 0 ? INTERRUPTED : CHIPS[status ?? "draft"];
 }
 
 export function sequenceSummaryOf(
@@ -46,7 +63,7 @@ function shareOf(count: number, everybody: number): number | null {
 export function sequenceNumbers({
   channels,
   numbers: { accepted, contacted, invited, leads, replied },
-}: Omit<CampaignSummary, "status">): SequenceNumber[] {
+}: Pick<CampaignSummary, "channels" | "numbers">): SequenceNumber[] {
   return [
     { count: leads, label: "Leads", share: null },
     { count: contacted, label: "Contacted", share: null },

@@ -1,5 +1,5 @@
 import { repositories, type SendingAccount, type SendingAccountKind } from "@huglead/db";
-import { errors, httpStatus, routes } from "@huglead/shared/constants";
+import { campaignQueryParams, errors, httpStatus, routes } from "@huglead/shared/constants";
 import type { AcceptedLeadDto, SendingAccountDto } from "@huglead/shared/dtos";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
@@ -22,6 +22,7 @@ export interface SendingMember {
 }
 
 interface StartConnectionInput extends SendingMember {
+  campaignId: string | undefined;
   kind: SendingAccountKind;
   organizationSlug: string;
 }
@@ -34,6 +35,17 @@ type ConfirmConnectionInput = ConfirmSendingConnectionBody & SendingMember;
 
 function conflict(): HTTPException {
   return new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
+}
+
+function returnUrl(organizationSlug: string, campaignId: string | undefined): string {
+  if (campaignId === undefined) {
+    return new URL(routes.organizationSending(organizationSlug), env.APP_URL).href;
+  }
+
+  const url = new URL(routes.organizationSequence(organizationSlug), env.APP_URL);
+  url.searchParams.set(campaignQueryParams.CAMPAIGN, campaignId);
+
+  return url.href;
 }
 
 function notFound(): HTTPException {
@@ -67,6 +79,7 @@ export class SendingService {
   }
 
   public async startConnection({
+    campaignId,
     kind,
     organizationId,
     organizationSlug,
@@ -94,7 +107,7 @@ export class SendingService {
       return await createAuthLink({
         accountId,
         kind,
-        redirectUrl: new URL(routes.organizationSending(organizationSlug), env.APP_URL).href,
+        redirectUrl: returnUrl(organizationSlug, campaignId),
         state: attempt.state,
       });
     } catch (err) {

@@ -18,7 +18,7 @@ import {
 } from "../vendors/unipile-linkedin-chat.js";
 import {
   askToConnect,
-  hasRequestWaiting,
+  findRequestTo,
   type RequestRefusal,
   requestRefusalOf,
 } from "../vendors/unipile-linkedin-people.js";
@@ -91,7 +91,7 @@ export const requestSender: MessageSender = {
     const isAsked = relation === LeadRelation.requested || relation === LeadRelation.connected;
 
     return (isAsked && personId === message.personId) ||
-      (await hasRequestWaiting(account.unipileAccountId, message.personId))
+      (await findRequestTo(account.unipileAccountId, message.personId)) !== null
       ? REQUEST_FACTS
       : null;
   },

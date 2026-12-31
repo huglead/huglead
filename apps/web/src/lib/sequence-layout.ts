@@ -16,10 +16,10 @@ export const CARD_HEAD_HEIGHT = 28;
 export const CARD_BODY_HEIGHT = 46;
 export const PILL_HEIGHT = 26;
 export const GAP_HEIGHT = 52;
+export const END_WIDTH = 120;
+export const END_HEIGHT = 30;
 
 const END_GAP = 24;
-const END_WIDTH = 120;
-const END_HEIGHT = 30;
 const STEM = 24;
 const PILL_ROOM = 66;
 const COUNT_ROOM = 64;

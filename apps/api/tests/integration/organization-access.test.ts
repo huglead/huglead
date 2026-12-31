@@ -13,6 +13,7 @@ import {
   urlFor,
 } from "../helpers/openapi-requests.js";
 import { setUpSending } from "../helpers/sending.js";
+import { stepsRightAway } from "../helpers/sequence-steps.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 import { leastWebRoles, webCounterparts } from "../helpers/web-roles.js";
 
@@ -40,10 +41,11 @@ const SEQUENCE_PATH = "/api/organizations/{organizationId}/campaigns/{campaignId
 
 const possibleBodies: Readonly<Record<string, object>> = {
   [`POST ${SEQUENCE_PATH}/redo`]: { version: 1 },
+  [`POST ${SEQUENCE_PATH}/start`]: { timeZone: "Europe/Berlin", version: 1 },
   [`POST ${SEQUENCE_PATH}/undo`]: { version: 1 },
   [`PUT ${SEQUENCE_PATH}/steps`]: { steps: templateSteps("emails"), version: 1 },
   [`POST ${SEQUENCE_PATH}`]: {
-    template: "warm",
+    template: "blank",
     version: 0,
   },
   "POST /api/organizations/{organizationId}/content/posts/{postId}/schedule": {
@@ -136,8 +138,8 @@ async function seedTarget() {
       change: {
         create: {
           campaign: { connect: { id: campaignId } },
-          steps: templateSteps("warm"),
-          template: "warm",
+          steps: stepsRightAway("visit"),
+          template: "blank",
         },
       },
     },
@@ -178,6 +180,10 @@ async function failSending({ postId }: TargetIds): Promise<void> {
     where: { id: postId },
     data: { status: "out", versions: { updateMany: { data: { state: "failed" }, where: {} } } },
   });
+}
+
+async function startSequenceOf({ campaignId }: TargetIds): Promise<void> {
+  await prisma.campaignSequence.update({ where: { campaignId }, data: { status: "running" } });
 }
 
 async function call(
@@ -247,6 +253,8 @@ describe("who may call the routes of an organization (integration)", () => {
       const { ids, owner } = await seedTarget();
       if (route.path.endsWith("/send")) {
         await failSending(ids);
+      } else if (route.path === `${SEQUENCE_PATH}/status`) {
+        await startSequenceOf(ids);
       }
 
       await expect(call(owner, ids, route)).resolves.toMatchObject({ status: httpStatus.OK });

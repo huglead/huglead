@@ -114,6 +114,20 @@ export class EngineAccessRepository {
     return parseRawRows("ofContentPost", ProductAccessRowSchema, rows)[0] ?? null;
   }
 
+  public async ofLeadStep(
+    leadStepId: string,
+    tx: EngineAccessRepositoryParams = this.prisma,
+  ): Promise<ProductAccess | null> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT ${accessColumns(Prisma.empty)} FROM "lead_step" t
+      JOIN "campaign" c ON c."id" = t."campaignId"
+      JOIN "product" p ON p."id" = c."productId" ${ownerSql}
+      WHERE t."id" = ${leadStepId}
+    `);
+
+    return parseRawRows("ofLeadStep", ProductAccessRowSchema, rows)[0] ?? null;
+  }
+
   public async ofQuery(
     { previewEndsAfter, queryId }: SubscriberInput,
     tx: EngineAccessRepositoryParams = this.prisma,

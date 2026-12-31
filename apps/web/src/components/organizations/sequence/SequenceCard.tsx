@@ -79,7 +79,12 @@ export function CardFace({ isEditable = false, name, tile, timing }: Readonly<Ca
   return (
     <>
       {timing === null ? null : (
-        <CardHead className="gap-1.25 px-2.75 text-dense/4.5 font-medium whitespace-nowrap text-fg tabular-nums">
+        <CardHead
+          className={cn(
+            "gap-1.25 px-2.75 text-dense/4.5 font-medium whitespace-nowrap tabular-nums",
+            isEditable ? "text-fg" : "text-fg-muted",
+          )}
+        >
           <ClockIcon aria-hidden="true" className="size-3.5 shrink-0 text-fg-muted" />
           {timing}
           {isEditable ? (

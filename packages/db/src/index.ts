@@ -41,6 +41,9 @@ export {
   LeadMessageState,
   LeadRelation,
   LeadStatus,
+  LeadStepAnswer,
+  LeadStepSkip,
+  LeadStepState,
   MessageChannel,
   MessageMode,
   OrganizationPlan,
@@ -52,7 +55,9 @@ export {
   RejectionCode,
   SendingAccountKind,
   SendingAccountStatus,
+  SequenceOutcome,
   SequenceStatus,
+  SequenceStepType,
   SequenceTemplate,
   SignalKind,
   SignalQueryStatus,
@@ -74,6 +79,7 @@ export type { ContentSettings } from "./repositories/content-settings.repository
 export type { ContentVersion } from "./repositories/content-version.repository.js";
 export type { LeadConnection } from "./repositories/lead-connection.repository.js";
 export type { LeadMessage } from "./repositories/lead-message.repository.js";
+export type { LeadStep } from "./repositories/lead-step.repository.js";
 export type { Lead } from "./repositories/lead.repository.js";
 export type { NewsStory } from "./repositories/news-story.repository.js";
 export type { OrganizationInvite } from "./repositories/organization-invite.repository.js";

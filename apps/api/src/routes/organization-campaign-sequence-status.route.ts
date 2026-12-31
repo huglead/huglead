@@ -1,0 +1,56 @@
+import type { RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
+import { httpStatus, time } from "@huglead/shared/constants";
+import { ChangedSequenceResponseSchema } from "@huglead/shared/dtos";
+import { SequenceStatusBodySchema } from "@huglead/shared/validators";
+import { keepAlive } from "../lib/background.js";
+import { requireUser } from "../lib/context.js";
+import type { AppEnv } from "../lib/factory.js";
+import { userLimiter } from "../middlewares/limiter.middleware.js";
+import { requireSequenceOf } from "../middlewares/sequence.middleware.js";
+import { sequenceService } from "../services/index.js";
+import {
+  invalidRequestResponse,
+  organizationAdminOnlyResponse,
+  OrganizationCampaignParamsSchema,
+  organizationSequenceConflictResponse,
+  organizationSequenceNotFoundResponse,
+  organizationUnpaidResponse,
+} from "./organization-route-common.js";
+
+export const organizationCampaignSequenceStatusRoute = createRoute({
+  method: "put",
+  path: "/api/organizations/{organizationId}/campaigns/{campaignId}/sequence/status",
+  middleware: [userLimiter(time.ONE_MINUTE, 30)],
+  request: {
+    params: OrganizationCampaignParamsSchema,
+    body: {
+      content: { "application/json": { schema: SequenceStatusBodySchema } },
+      required: true,
+    },
+  },
+  responses: {
+    [httpStatus.OK]: {
+      content: { "application/json": { schema: ChangedSequenceResponseSchema } },
+      description: "The started sequence, paused or running again",
+    },
+    [httpStatus.BAD_REQUEST]: invalidRequestResponse,
+    [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
+    [httpStatus.FORBIDDEN]: organizationAdminOnlyResponse,
+    [httpStatus.NOT_FOUND]: organizationSequenceNotFoundResponse,
+    [httpStatus.CONFLICT]: organizationSequenceConflictResponse,
+  },
+});
+
+export const organizationCampaignSequenceStatusHandler: RouteHandler<
+  typeof organizationCampaignSequenceStatusRoute,
+  AppEnv
+> = async (c) => {
+  const { campaignId, organizationId } = c.req.valid("param");
+  await requireSequenceOf("changeSequence", organizationId, requireUser(c).id);
+  const data = await keepAlive(
+    sequenceService.switchTo({ ...c.req.valid("json"), campaignId, organizationId }),
+  );
+
+  return c.json({ success: true, data }, httpStatus.OK);
+};

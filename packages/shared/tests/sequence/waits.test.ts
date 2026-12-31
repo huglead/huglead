@@ -6,6 +6,7 @@ import {
   waitBetween,
   waitFixed,
   waitInUnit,
+  waitMs,
   waitNothing,
   waitText,
 } from "../../src/sequence/waits.js";
@@ -43,6 +44,29 @@ describe("waitInUnit", () => {
         expect(wait.max).toBeGreaterThan(wait.min);
         expect(wait.max).toBeLessThanOrEqual(longestWaits[to]);
         expect(wait.n).toBe(Math.min(min, longestWaits[to]));
+      }),
+    );
+  });
+});
+
+describe("waitMs", () => {
+  const hour = 3_600_000;
+
+  it.each([
+    [waitNothing(), 0],
+    [waitFixed(3, "hours"), 3 * hour],
+    [waitBetween(2, 5), 48 * hour],
+  ])("makes %o at least %d milliseconds long", (wait, ms) => {
+    expect(waitMs(wait, 0)).toBe(ms);
+  });
+
+  it("draws a random time from between its two ends", () => {
+    fc.assert(
+      fc.property(fc.double({ max: 1, min: 0, noNaN: true }), (draw) => {
+        const ms = waitMs(waitBetween(2, 5), draw);
+
+        expect(ms).toBeGreaterThanOrEqual(48 * hour);
+        expect(ms).toBeLessThanOrEqual(120 * hour);
       }),
     );
   });

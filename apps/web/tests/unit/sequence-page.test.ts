@@ -3,6 +3,8 @@ import { errors, httpStatus, time } from "@huglead/shared/constants";
 import type {
   CampaignDto,
   OrganizationDto,
+  SendingAccountDto,
+  SendingDto,
   SequenceDto,
   SequenceStep,
   SequenceStepType,
@@ -15,10 +17,11 @@ import {
   updateStep,
   type SequenceStepSettings,
 } from "@huglead/shared/sequence";
-import { ChangeSequenceBodySchema } from "@huglead/shared/validators";
-import { act } from "react";
+import { ChangeSequenceBodySchema, SequenceStatusBodySchema } from "@huglead/shared/validators";
+import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SequencePage } from "../../src/components/organizations/sequence/SequencePage";
+import { SessionViewerContext, type SessionViewer } from "../../src/hooks/useSessionUser";
 import {
   buttonNamed,
   chooseRadio,
@@ -86,18 +89,53 @@ interface OpenOptions {
   answers?: Readonly<Record<string, Answer>>;
   campaign?: CampaignDto;
   organization?: Partial<OrganizationDto>;
+  search?: string;
   sequence?: SequenceDto | null;
   summary?: Partial<SequenceSummaryDto>;
+  userId?: string;
+}
+
+const SENDER = { id: "f3c1f1f0-4b7e-4f6a-8f0a-0f8f3d3c2b11", name: "Ada Lovelace" };
+
+function sendingWith(account: Partial<SendingAccountDto> = {}): SendingDto {
+  return {
+    accepted: [],
+    accounts: [
+      {
+        id: "3b0b1b7e-0c0b-4a55-9d3b-7b1f5c2d9e10",
+        isSlow: false,
+        kind: "linkedin",
+        name: SENDER.name,
+        state: "connected",
+        ...account,
+      },
+    ],
+    status: "on",
+  };
 }
 
 async function open({
   answers = {},
   campaign = FIRST,
   organization,
+  search = `campaign=${campaign.id}`,
   sequence = null,
   summary,
+  userId = SENDER.id,
 }: OpenOptions = {}) {
-  address.search = `campaign=${campaign.id}`;
+  address.search = search;
+  const viewer: SessionViewer = {
+    signOut: () => Promise.resolve(),
+    user: {
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      email: "ada@example.com",
+      id: userId,
+      image: null,
+      name: SENDER.name,
+    },
+  };
+  const Page = () =>
+    createElement(SessionViewerContext, { value: viewer }, createElement(SequencePage));
   const asked: Record<string, Answer> = {
     "GET sequence": () => sequence,
     "GET sequences": () => ({
@@ -106,7 +144,9 @@ async function open({
           campaignId: campaign.id,
           channels: [],
           numbers: NOBODY,
+          signedOut: sequence?.signedOut ?? [],
           status: sequence?.status ?? null,
+          unavailable: sequence?.unavailable ?? [],
           ...summary,
         },
       ],
@@ -114,7 +154,7 @@ async function open({
     }),
     ...answers,
   };
-  const api = await openSettingsPage(SequencePage, PRODUCT, {
+  const api = await openSettingsPage(Page, PRODUCT, {
     answers: Object.fromEntries(
       Object.entries(asked).map(([name, answer]) => [
         name,
@@ -152,6 +192,28 @@ function cards(): string[] {
   return [...document.querySelectorAll("[data-step] [aria-describedby]")].map(
     ({ textContent }) => textContent,
   );
+}
+
+function dialogText(): string | null {
+  const open = document.querySelectorAll("[role=presentation]:not([inert]) [role=dialog]");
+  return [...open].at(-1)?.textContent ?? null;
+}
+
+function notes(): string[] {
+  return [...document.querySelectorAll("[role=note]")].map(({ textContent }) => textContent);
+}
+
+function checkboxNamed(name: string): HTMLElement {
+  const label = [...document.querySelectorAll("label")].find(
+    ({ textContent }) => textContent === name,
+  );
+  const box = label?.querySelector("input");
+
+  if (box == null) {
+    throw new Error(`No checkbox "${name}"`);
+  }
+
+  return box;
 }
 
 beforeEach(() => {
@@ -562,6 +624,16 @@ describe("editing the steps", () => {
     expect(cards()).toEqual([]);
   });
 
+  it("doesn't start steps that somebody else has just broken", async () => {
+    const changeElsewhere = await editWithTeammate(oneStep("visit"));
+    click(buttonNamed("Check and start"));
+    await wait(1);
+    expect(dialogText()).toContain("Ready to start?");
+
+    await changeElsewhere(oneStep("email", { mode: "own", subject: "" }));
+    expect(dialogText()).toBeNull();
+  });
+
   it("lists what is left to fix, and opens the right field", async () => {
     await edit(oneStep("email", { mode: "own", subject: "", text: "Hi {nobody}" }));
     const fix = async (index: number) => {
@@ -589,12 +661,373 @@ describe("editing the steps", () => {
 
     expect(document.activeElement).toBe(document.querySelector("aside[aria-label=Message]"));
   });
+});
 
-  it("says that there is nothing to fix", async () => {
-    await edit(templateSteps("emails"));
+describe("starting the sequence", () => {
+  const LINK = "https://auth.unipile.test/start";
+  const STEPS = (["visit", "connect"] as const).reduce<SequenceStep[]>(
+    (steps, type) => insertStep(steps, { index: steps.length, line: ROOT_LINE }, type).steps,
+    [],
+  );
+
+  interface StartOptions {
+    account?: Partial<SendingAccountDto>;
+    answers?: Readonly<Record<string, Answer>>;
+    sending?: Answer;
+  }
+
+  async function check({ account, answers = {}, sending }: StartOptions = {}) {
+    let stored = sequenceFixture({ newLeads: 26, steps: STEPS });
+    const api = await open({
+      answers: {
+        "GET sending": sending ?? (() => sendingWith(account)),
+        "GET sequence": () => stored,
+        "POST start": () => {
+          stored = { ...stored, newLeads: 0, sender: SENDER, status: "running" };
+          return stored;
+        },
+        "PUT steps": (body) => {
+          const { steps } = ChangeSequenceBodySchema.parse(body);
+          stored = { ...stored, canUndo: true, steps, version: stored.version + 1 };
+          return stored;
+        },
+        ...answers,
+      },
+      sequence: stored,
+    });
     click(buttonNamed("Check and start"));
+    await wait(1);
 
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Nothing to fix");
+    return api;
+  }
+
+  it("says what happens today and from where, and starts it", async () => {
+    const api = await check();
+    expect(dialogText()).toBe(
+      "Ready to start?Today26 leads, 26 profile visits" +
+        "LinkedInDaily limit10 invitationsSent fromAda LovelaceKeep editingStart",
+    );
+
+    click(buttonNamed("Start"));
+    await wait(1);
+    await wait(1);
+
+    expect(api.calls.filter(({ name }) => name === "POST start")).toEqual([
+      {
+        body: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, version: 1 },
+        name: "POST start",
+      },
+    ]);
+    expect(dialogText()).toBeNull();
+    expect(pageText()).toContain("Running");
+    expect(buttonNamed("Pause").disabled).toBe(false);
+  });
+
+  it("goes back to the steps with Keep editing", async () => {
+    const api = await check();
+    click(buttonNamed("Keep editing"));
+    await wait(time.ONE_SECOND);
+
+    expect(dialogText()).toBeNull();
+    expect(api.names()).not.toContain("POST start");
+  });
+
+  it("starts the newest steps, once the last change is saved", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    const api = await check({ answers: { "PUT steps": () => answer.promise } });
+    click(buttonNamed("Keep editing"));
+    await wait(time.ONE_SECOND);
+    act(() => document.querySelector<HTMLElement>("[data-step] [aria-describedby]")?.focus());
+    press("Delete");
+    click(buttonNamed("Check and start"));
+    await wait(1);
+
+    click(buttonNamed("Start"));
+    await wait(1);
+    expect(api.names()).not.toContain("POST start");
+    expect(buttonNamed("Keep editing").disabled).toBe(true);
+
+    answer.resolve(sequenceFixture({ canUndo: true, steps: STEPS.slice(1), version: 2 }));
+    await wait(1);
+    await wait(1);
+    expect(api.calls.find(({ name }) => name === "POST start")?.body).toMatchObject({ version: 2 });
+  });
+
+  it("closes when the last change can't be saved, since the steps are other ones now", async () => {
+    const api = await check({
+      answers: {
+        "PUT steps": async () => {
+          await new Promise((resolve) => setTimeout(resolve, time.FIVE_SECONDS));
+          return refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST);
+        },
+      },
+    });
+    click(buttonNamed("Keep editing"));
+    await wait(time.ONE_SECOND);
+    act(() => document.querySelector<HTMLElement>("[data-step] [aria-describedby]")?.focus());
+    press("Delete");
+    click(buttonNamed("Check and start"));
+    await wait(1);
+    click(buttonNamed("Start"));
+    await wait(time.TEN_SECONDS);
+
+    expect(dialogText()).toBeNull();
+    expect(cards()).toHaveLength(STEPS.length);
+    expect(api.names()).not.toContain("POST start");
+  });
+
+  it("can't start before LinkedIn is connected, which leads back to this sequence", async () => {
+    const assign = vi.spyOn(window.location, "assign").mockReturnValue();
+    const api = await check({
+      account: { name: null, state: "not_connected" },
+      answers: { "POST connections": () => ({ link: LINK }) },
+    });
+    expect(dialogText()).toContain("Sent fromNot connectedConnect");
+    expect(buttonNamed("Start").disabled).toBe(true);
+
+    click(buttonNamed("Connect", document.querySelector("[role=dialog] section") ?? document));
+    await wait(1);
+    expect(dialogText()).toContain("Before you connect LinkedIn");
+    click(checkboxNamed("I understand I could lose my account."));
+    click(buttonNamed("Go to Unipile"));
+    await wait(1);
+
+    expect(api.calls.filter(({ name }) => name === "POST connections")).toEqual([
+      { body: { campaignId: FIRST.id, kind: "linkedin" }, name: "POST connections" },
+    ]);
+    expect(assign).toHaveBeenCalledExactlyOnceWith(LINK);
+  });
+
+  it("offers to sign in again, without the warning they know", async () => {
+    const assign = vi.spyOn(window.location, "assign").mockReturnValue();
+    await check({
+      account: { name: null, state: "signed_out" },
+      answers: { "POST connections": () => ({ link: LINK }) },
+    });
+    click(buttonNamed("Sign in again"));
+    await wait(1);
+
+    expect(assign).toHaveBeenCalledExactlyOnceWith(LINK);
+    expect(buttonNamed("Signing in\u2026").disabled).toBe(true);
+  });
+
+  it("is ready again when they are back from the login", async () => {
+    const back = `campaign=${FIRST.id}&account_id=acc_1&state=s_1`;
+    window.history.replaceState(null, "", `/acme/settings/sequence?${back}`);
+    const api = await open({
+      answers: {
+        "GET sending": () => sendingWith({ name: null }),
+        "POST confirm": () => null,
+      },
+      search: back,
+      sequence: sequenceFixture({ newLeads: 1, steps: STEPS }),
+    });
+    await wait(1);
+
+    expect(window.location.search).toBe(`?campaign=${FIRST.id}`);
+    expect(api.calls.find(({ name }) => name === "POST confirm")?.body).toEqual({
+      accountId: "acc_1",
+      state: "s_1",
+    });
+    expect(dialogText()).toContain("Today1 lead, 1 profile visit");
+    expect(dialogText()).toContain("Sent fromConnected");
+    expect(buttonNamed("Start").disabled).toBe(false);
+  });
+
+  it("says that the login didn't work", async () => {
+    await open({
+      search: `campaign=${FIRST.id}&error_type=refused`,
+      sequence: sequenceFixture({ steps: STEPS }),
+    });
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("That didn't work. Try again.");
+  });
+
+  it("says when sending isn't set up", async () => {
+    await check({ sending: () => ({ status: "unavailable" }) });
+
+    expect(dialogText()).toContain(
+      "Sending isn't available yet. Huglead's Unipile key is missing.",
+    );
+    expect(buttonNamed("Start").disabled).toBe(true);
+  });
+
+  it("asks again for accounts that couldn't be loaded", async () => {
+    let isDown = true;
+    await check({
+      sending: () =>
+        isDown ? refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST) : sendingWith(),
+    });
+    await wait(time.ONE_MINUTE);
+    expect(dialogText()).toContain("We couldn't load your accounts.");
+    isDown = false;
+
+    click(buttonNamed("Try again"));
+    await wait(1);
+    expect(buttonNamed("Start").disabled).toBe(false);
+  });
+
+  it("stays open when it can't be started, and says why", async () => {
+    await check({
+      answers: {
+        "POST start": () => refusal(errors.SEQUENCE_ACCOUNTS_NEEDED, httpStatus.CONFLICT),
+      },
+    });
+    click(buttonNamed("Start"));
+    await wait(time.ONE_SECOND);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Sign in to your accounts first.");
+    expect(buttonNamed("Start").disabled).toBe(false);
+  });
+});
+
+describe("a sequence that was started", () => {
+  const { id: inviteId, steps } = insertStep([], { index: 0, line: ROOT_LINE }, "connect");
+  const running = sequenceFixture({
+    people: { ends: { [inviteId]: 24 }, steps: { [inviteId]: 3 } },
+    sender: SENDER,
+    status: "running",
+    steps,
+  });
+
+  it("counts who is where, and lets nobody change the steps", async () => {
+    await open({ sequence: running });
+
+    expect(spokenSteps()).toEqual([
+      "Connect, Right away, 3 people here",
+      "Not accepted after 7 days: 24 finished",
+      "Accepted: 0 finished",
+    ]);
+    expect([...document.querySelectorAll("b")].map(({ textContent }) => textContent)).toEqual([
+      "3",
+      "0",
+      "24",
+    ]);
+    expect(pageText()).not.toContain("Check and start");
+  });
+
+  it("is held with Pause, and goes on with Resume", async () => {
+    let stored = running;
+    const api = await open({
+      answers: {
+        "GET sequence": () => stored,
+        "PUT status": (body) => {
+          stored = { ...running, status: SequenceStatusBodySchema.parse(body).status };
+          return stored;
+        },
+      },
+      sequence: running,
+    });
+
+    click(buttonNamed("Pause"));
+    await wait(1);
+    await wait(1);
+    expect(notes()).toEqual(["Paused."]);
+    expect(pageText()).not.toContain("Running");
+
+    click(buttonNamed("Resume"));
+    await wait(1);
+    await wait(1);
+    expect(notes()).toEqual([]);
+    expect(pageText()).toContain("Running");
+    expect(api.calls.filter(({ name }) => name === "PUT status").map(({ body }) => body)).toEqual([
+      { status: "paused" },
+      { status: "running" },
+    ]);
+  });
+
+  it("goes on running when it can't be paused, and says so", async () => {
+    await open({
+      answers: {
+        "PUT status": () => refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST),
+      },
+      sequence: running,
+    });
+    click(buttonNamed("Pause"));
+    await wait(1);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("That didn't work. Try again.");
+    expect(buttonNamed("Pause").disabled).toBe(false);
+  });
+
+  const signedOut: SequenceDto = { ...running, signedOut: ["linkedin"] };
+
+  it("tells the sender that they are signed out, with the way back in", async () => {
+    const assign = vi.spyOn(window.location, "assign").mockReturnValue();
+    await open({
+      answers: {
+        "GET sending": () => sendingWith({ name: null, state: "signed_out" }),
+        "POST connections": () => ({ link: "https://auth.unipile.test/start" }),
+      },
+      sequence: { ...signedOut, status: "paused" },
+    });
+    await wait(1);
+
+    expect(notes()).toEqual(["Paused.", "LinkedIn signed you out.Sign in again"]);
+    click(buttonNamed("Sign in again"));
+    await wait(1);
+    expect(assign).toHaveBeenCalledOnce();
+  });
+
+  it("says nothing any more once the account is back", async () => {
+    await open({ answers: { "GET sending": () => sendingWith() }, sequence: signedOut });
+    await wait(1);
+
+    expect(notes()).toEqual([]);
+    expect(pageText()).toContain("Running");
+  });
+
+  it.each([
+    { user: "another-admin", viewerRole: "admin" },
+    { user: SENDER.id, viewerRole: "member" },
+  ] as const)("shows $viewerRole $user the signed out account without a button", async (viewer) => {
+    await open({
+      organization: { viewerRole: viewer.viewerRole },
+      sequence: signedOut,
+      userId: viewer.user,
+    });
+
+    expect(notes()).toEqual([
+      viewer.user === SENDER.id ? "LinkedIn signed you out." : "LinkedIn signed Ada out.",
+    ]);
+    expect(pageText()).toContain("Signed out");
+    expect(pageText()).not.toContain("Sign in again");
+    expect(pageText().includes("Pause")).toBe(viewer.viewerRole === "admin");
+  });
+
+  const unavailable: SequenceDto = { ...running, unavailable: ["linkedin"] };
+
+  it.each([
+    { user: SENDER.id, viewerRole: "admin" },
+    { user: "another-admin", viewerRole: "admin" },
+    { user: SENDER.id, viewerRole: "member" },
+  ] as const)("tells $viewerRole $user what doesn't work, and only that", async (viewer) => {
+    await open({
+      answers: { "GET sending": () => sendingWith({ state: "unreachable" }) },
+      organization: { viewerRole: viewer.viewerRole },
+      sequence: unavailable,
+      userId: viewer.user,
+    });
+    await wait(1);
+
+    expect(notes()).toEqual(["LinkedIn isn't available right now."]);
+    expect(pageText()).toContain("Interrupted");
+    expect(pageText()).not.toContain("Running");
+  });
+
+  it("runs again as soon as LinkedIn does", async () => {
+    let state: SendingAccountDto["state"] = "unavailable";
+    await open({
+      answers: { "GET sending": () => sendingWith({ state }) },
+      sequence: unavailable,
+    });
+    await wait(1);
+    expect(pageText()).toContain("Interrupted");
+
+    state = "connected";
+    await wait(time.THIRTY_SECONDS);
+    expect(notes()).toEqual([]);
+    expect(pageText()).toContain("Running");
   });
 });
 

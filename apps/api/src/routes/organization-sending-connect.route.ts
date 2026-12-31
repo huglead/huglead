@@ -49,10 +49,11 @@ export const organizationSendingConnectHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
-  const { kind } = c.req.valid("json");
+  const { campaignId, kind } = c.req.valid("json");
   const { id: userId } = requireUser(c);
   const { organization } = await requireSendingOf(organizationId, userId);
   const link = await sendingService.startConnection({
+    campaignId,
     kind,
     organizationId,
     organizationSlug: organization.slug,

@@ -306,6 +306,7 @@ export type {
   SequenceDto,
   SequenceLeadsDto,
   SequenceNumbersDto,
+  SequencePeopleDto,
   SequenceResponse,
   SequenceStatus,
   SequenceStep,

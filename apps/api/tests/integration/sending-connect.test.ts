@@ -1,5 +1,6 @@
 import { httpStatus, time } from "@huglead/shared/constants";
 import type { SendingAccountDto } from "@huglead/shared/dtos";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import type { FakeUnipile, Login } from "../helpers/fake-unipile.js";
@@ -35,6 +36,7 @@ const { app } = await import("../../src/app.js");
 const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 
+const web = sessionClient(app, mockGetSession);
 const {
   accounts,
   confirm,
@@ -44,7 +46,7 @@ const {
   receive,
   runJobs,
   start,
-} = sendingClient(app, sessionClient(app, mockGetSession));
+} = sendingClient(app, web);
 
 const NOT_CONNECTED = { state: "not_connected", name: null, isSlow: false };
 const CONNECTING = { state: "connecting", name: null, isSlow: false };
@@ -125,6 +127,24 @@ describe("connecting an account (integration)", () => {
       expires_on: "2026-12-28T12:10:00.000Z",
     });
     await expect(linkedin()).resolves.toEqual(NOT_CONNECTED);
+  });
+
+  it("ends on the campaign's sequence when the login starts there", async () => {
+    const campaignId = randomUUID();
+    const path = `/organizations/${organization.organizationId}/sending/connections`;
+
+    const answer = await web(member, "POST", path, { campaignId, kind: "linkedin" });
+    expect(answer.status).toBe(httpStatus.OK);
+    expect([...unipile.links.values()].map((asked) => asked.redirect_uri)).toEqual([
+      `${env.APP_URL}/roster-${organization.organizationId}/settings/sequence?campaign=${campaignId}`,
+    ]);
+
+    const other = await web(member, "POST", path, {
+      campaignId: "//evil.example",
+      kind: "linkedin",
+    });
+    expect(other.status).toBe(httpStatus.BAD_REQUEST);
+    expect(unipile.links.size).toBe(1);
   });
 
   it("connects LinkedIn once the member is back and Unipile named the account", async () => {

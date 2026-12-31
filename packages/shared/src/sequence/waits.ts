@@ -1,4 +1,5 @@
 import type { SequenceWait } from "@huglead/storage-values";
+import { time } from "../constants/time.constant.js";
 
 export type SequenceWaitUnit = SequenceWait["unit"];
 
@@ -6,6 +7,12 @@ export const longestWaits: Readonly<Record<SequenceWaitUnit, number>> = {
   days: 60,
   hours: 47,
   minutes: 59,
+};
+
+const UNIT_MS: Readonly<Record<SequenceWaitUnit, number>> = {
+  days: time.ONE_DAY,
+  hours: time.ONE_HOUR,
+  minutes: time.ONE_MINUTE,
 };
 
 const EN_DASH = "\u2013";
@@ -53,4 +60,15 @@ export function waitInUnit(wait: SequenceWait, unit: SequenceWaitUnit): Sequence
     n: Math.min(wait.n, longest),
     unit,
   };
+}
+
+export function waitMs({ kind, max, min, n, unit }: SequenceWait, draw: number): number {
+  switch (kind) {
+    case "now":
+      return 0;
+    case "fixed":
+      return n * UNIT_MS[unit];
+    case "random":
+      return Math.round((min + draw * (max - min)) * UNIT_MS[unit]);
+  }
 }

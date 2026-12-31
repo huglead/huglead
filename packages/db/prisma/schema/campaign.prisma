@@ -31,6 +31,8 @@ model Campaign {
   queries         ProductQuery[]
   sequence        CampaignSequence?
   sequenceChanges SequenceChange[]
+  sequenceLeads   SequenceLead[]
+  sequenceSteps   LeadStep[]
   templates       MessageTemplate[]
 
   @@unique([productId, name])

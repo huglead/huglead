@@ -8,6 +8,7 @@ import {
   receivedJobOf,
 } from "../engine/sending/new-email.js";
 import { NewMessagePayloadSchema, receivedMessageJobOf } from "../engine/sending/new-message.js";
+import { takeAcceptance } from "../engine/sequences/answers.js";
 import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
@@ -205,11 +206,10 @@ export class UnipileWebhookService {
         return unreadable(type);
       }
 
-      await repositories.leadConnection.accept({
-        acceptedAt: new Date(),
-        personId: added.data.payload.user.id,
-        unipileAccountId: added.data.account_id,
-      });
+      const personId = added.data.payload.user.id;
+      const invited = { personId, unipileAccountId: added.data.account_id };
+      await repositories.leadConnection.accept({ ...invited, acceptedAt: new Date() });
+      await takeAcceptance(invited);
     }
 
     return "taken";

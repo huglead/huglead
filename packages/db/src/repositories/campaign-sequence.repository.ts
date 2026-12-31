@@ -7,7 +7,9 @@ import {
 import type { CampaignSequence as CampaignSequenceRow, User } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import * as z from "zod";
+import { payingOrganization } from "./live-subscriber.js";
 import { parseRawRows } from "./row-page.js";
+import type { RunningSteps } from "./running-sequence.js";
 import { decodeSteps } from "./sequence-change.repository.js";
 
 export interface CampaignSequence extends Pick<
@@ -21,8 +23,15 @@ export interface CampaignSequence extends Pick<
   template: SequenceTemplate;
 }
 
+export interface RunningSequence extends RunningSteps {
+  organizationId: string;
+  senderId: string;
+  steps: SequenceStep[];
+}
+
 const SequenceOutlineSchema = z.object({
   campaignId: z.string(),
+  senderId: z.string().nullable(),
   status: SequenceStatusSchema.nullable(),
   stepTypes: z
     .string()
@@ -34,6 +43,17 @@ export type SequenceOutline = z.infer<typeof SequenceOutlineSchema>;
 
 type SequenceMove = Pick<CampaignSequenceRow, "campaignId" | "changeId" | "version">;
 
+interface SequenceStart extends Pick<CampaignSequenceRow, "campaignId" | "version"> {
+  senderId: string;
+  startedAt: Date;
+  timeZone: string;
+}
+
+interface SequencePage {
+  after: string;
+  limit: number;
+}
+
 const WITH_CHANGE = {
   change: {
     include: { next: { select: { id: true }, orderBy: [{ createdAt: "desc" }], take: 1 } },
@@ -43,7 +63,29 @@ const WITH_CHANGE = {
 
 type SequenceWithChange = Prisma.CampaignSequenceGetPayload<{ include: typeof WITH_CHANGE }>;
 
+const RUNNING_COLUMNS = {
+  campaign: { select: { organizationId: true } },
+  campaignId: true,
+  change: { select: { steps: true } },
+  changeId: true,
+  senderId: true,
+} as const satisfies Prisma.CampaignSequenceSelect;
+
+type RunningRow = Prisma.CampaignSequenceGetPayload<{ select: typeof RUNNING_COLUMNS }>;
+
+const IS_RUNNING = {
+  campaign: { organization: payingOrganization },
+  editingSince: null,
+  status: "running",
+} as const satisfies Prisma.CampaignSequenceWhereInput;
+
 export interface CampaignSequenceDelegate {
+  findMany(args: {
+    where: Prisma.CampaignSequenceWhereInput;
+    select: typeof RUNNING_COLUMNS;
+    orderBy: Prisma.CampaignSequenceOrderByWithRelationInput;
+    take: number;
+  }): Promise<RunningRow[]>;
   findUnique(args: {
     where: Prisma.CampaignSequenceWhereUniqueInput;
     include: typeof WITH_CHANGE;
@@ -58,6 +100,12 @@ export interface CampaignSequenceRepositoryParams {
   campaignSequence: CampaignSequenceDelegate;
   $executeRaw(query: Prisma.Sql): Promise<number>;
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
+}
+
+function toRunning({ campaign, change, senderId, ...row }: RunningRow): RunningSequence[] {
+  return senderId === null
+    ? []
+    : [{ ...row, ...campaign, senderId, steps: decodeSteps(change.steps) }];
 }
 
 export class CampaignSequenceRepository {
@@ -107,7 +155,7 @@ export class CampaignSequenceRepository {
     tx: CampaignSequenceRepositoryParams = this.prisma,
   ): Promise<SequenceOutline[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT c."id" AS "campaignId", s."status", (
+      SELECT c."id" AS "campaignId", s."senderId", s."status", (
         SELECT json_group_array(DISTINCT t."atom") FROM json_tree(h."steps") t
         WHERE t."key" = 'type'
       ) AS "stepTypes"
@@ -118,6 +166,59 @@ export class CampaignSequenceRepository {
     `);
 
     return parseRawRows("listOutlinesOfOrganization", SequenceOutlineSchema, rows);
+  }
+
+  public async findRunning(
+    campaignId: string,
+    tx: CampaignSequenceRepositoryParams = this.prisma,
+  ): Promise<RunningSequence | null> {
+    const rows = await tx.campaignSequence.findMany({
+      where: { ...IS_RUNNING, campaignId },
+      select: RUNNING_COLUMNS,
+      orderBy: { campaignId: "asc" },
+      take: 1,
+    });
+
+    return rows.flatMap(toRunning)[0] ?? null;
+  }
+
+  public async listRunning(
+    { after, limit }: SequencePage,
+    tx: CampaignSequenceRepositoryParams = this.prisma,
+  ): Promise<RunningSequence[]> {
+    const rows = await tx.campaignSequence.findMany({
+      where: { ...IS_RUNNING, campaignId: { gt: after }, senderId: { not: null } },
+      select: RUNNING_COLUMNS,
+      orderBy: { campaignId: "asc" },
+      take: limit,
+    });
+
+    return rows.flatMap(toRunning);
+  }
+
+  public async start(
+    { campaignId, version, ...started }: SequenceStart,
+    tx: CampaignSequenceRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.campaignSequence.updateMany({
+      where: { campaignId, status: "draft", version },
+      data: { ...started, status: "running" },
+    });
+
+    return count > 0;
+  }
+
+  public async setStatus(
+    campaignId: string,
+    status: "paused" | "running",
+    tx: CampaignSequenceRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.campaignSequence.updateMany({
+      where: { campaignId, status: { not: "draft" } },
+      data: { status },
+    });
+
+    return count > 0;
   }
 
   public async moveDraft(
