@@ -5,11 +5,13 @@ import { ApiError, getErrorMessage } from "./api-response";
 
 export type ContactField = keyof typeof leadContactSchemas;
 
-type EditableLead = Pick<LeadDetailsDto, "contact" | "hasPerson" | "name" | "profiles" | "role">;
+export type EditableLead = Pick<
+  LeadDetailsDto,
+  "contact" | "hasPerson" | "location" | "name" | "profiles" | "role"
+>;
 type SearchableLead = Pick<LeadDetailsDto, "contact" | "contactSearch">;
 
 interface FieldTexts {
-  edit: string;
   example?: string;
   label: string;
 }
@@ -32,18 +34,16 @@ export interface ContactLine {
 }
 
 const PROTOCOL = /^https?:\/\/(?:www\.)?/;
+const WHITESPACE = /\s+/g;
 
 export const contactFieldTexts: Record<ContactField, FieldTexts> = {
-  company: { edit: "Edit company", example: "Acme or acme.com", label: "Company" },
-  email: { edit: "Edit email", example: "name@company.com", label: "Email" },
-  linkedinUrl: {
-    edit: "Edit LinkedIn profile",
-    example: "linkedin.com/in/name",
-    label: "LinkedIn profile",
-  },
-  name: { edit: "Edit name", label: "Name" },
-  position: { edit: "Edit position", label: "Position" },
-  xUrl: { edit: "Edit X profile", example: "x.com/name", label: "X profile" },
+  company: { example: "Acme or acme.com", label: "Company" },
+  email: { example: "name@company.com", label: "Email" },
+  linkedinUrl: { example: "linkedin.com/in/name", label: "LinkedIn profile" },
+  location: { example: "City, country", label: "Location" },
+  name: { label: "Full name" },
+  position: { label: "Position" },
+  xUrl: { example: "x.com/name", label: "X profile" },
 };
 
 const searchLines: Record<ContactSearchState, Omit<ContactLine, "canAddEmail">> = {
@@ -73,7 +73,12 @@ export function findContactLabel({ isCompanyOnly }: Pick<LeadContactDto, "isComp
 }
 
 function isSomeoneKnown({ edited, foundFrom }: LeadContactDto): boolean {
-  return foundFrom !== null || Object.values(edited).some((typed) => typed !== null);
+  const { location: _location, ...clues } = edited;
+  return foundFrom !== null || Object.values(clues).some((typed) => typed !== null);
+}
+
+export function canEditDetails({ edited, isCompanyOnly }: LeadContactDto): boolean {
+  return !isCompanyOnly || Object.values(edited).some((typed) => typed !== null);
 }
 
 export function contactLineOf({ contact, contactSearch }: SearchableLead): ContactLine | null {
@@ -138,23 +143,29 @@ export function writtenAddress(url: string | null): string {
   }
 }
 
-export function contactTextOf(lead: EditableLead, field: ContactField): string {
-  const { contact, hasPerson, name, profiles, role } = lead;
+function knownTextOf(lead: EditableLead, field: ContactField): string | null {
+  const { contact, hasPerson, location, name, profiles, role } = lead;
 
   switch (field) {
     case "company":
-      return contact.edited.company ?? "";
+      return contact.edited.company;
     case "email":
-      return contact.email ?? "";
+      return contact.email;
     case "linkedinUrl":
       return writtenAddress(profiles.linkedin?.url ?? null);
+    case "location":
+      return location;
     case "name":
-      return hasPerson ? name : "";
+      return hasPerson ? name : null;
     case "position":
-      return role ?? "";
+      return role;
     case "xUrl":
       return writtenAddress(profiles.x?.url ?? null);
   }
+}
+
+export function contactTextOf(lead: EditableLead, field: ContactField): string {
+  return (knownTextOf(lead, field) ?? "").replace(WHITESPACE, " ").trim();
 }
 
 export function contactChangeOf(
@@ -181,10 +192,6 @@ export function contactChangeOf(
 
 function hasCode(err: unknown, code: string): boolean {
   return err instanceof ApiError && err.message === code;
-}
-
-export function isTooLittleToSearch(err: unknown): boolean {
-  return hasCode(err, errors.CONTACT_DETAILS_NEEDED);
 }
 
 export function isProfileUnavailable(err: unknown): boolean {

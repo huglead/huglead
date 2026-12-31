@@ -11,7 +11,6 @@ import {
   emailNoteOf,
   findContactLabel,
   foundNoteOf,
-  isTooLittleToSearch,
   siteNoteOf,
   writtenAddress,
 } from "../../src/lib/lead-contact";
@@ -55,6 +54,14 @@ describe("contactLineOf", () => {
       canAddEmail: true,
       text: null,
     });
+  });
+
+  it("still calls somebody unknown when only a location was typed", () => {
+    const contact = contactFixture({ edited: { ...NOTHING_TYPED, location: "Lisbon, Portugal" } });
+
+    expect(contactLineOf(searching("not_offered", { contact }))?.text).toBe(
+      "Reddit doesn't show who this is.",
+    );
   });
 
   it.each([
@@ -139,6 +146,7 @@ describe("contactTextOf", () => {
     ["company", "Quill"],
     ["email", "robin@orbit.example"],
     ["linkedinUrl", "linkedin.com/in/josé-orbit"],
+    ["location", "Lisbon, Portugal"],
     ["name", "Robin Orbit"],
     ["position", "Studio owner"],
     ["xUrl", "x.com/robin_orbit"],
@@ -147,11 +155,32 @@ describe("contactTextOf", () => {
   });
 
   it("starts empty where nothing is known", () => {
-    const unknown = leadDetailsFixture({ hasPerson: false, name: "Orbit", role: null });
+    const unknown = leadDetailsFixture({
+      hasPerson: false,
+      location: null,
+      name: "Orbit",
+      role: null,
+    });
 
-    for (const field of ["company", "email", "linkedinUrl", "name", "position", "xUrl"] as const) {
+    for (const field of [
+      "company",
+      "email",
+      "linkedinUrl",
+      "location",
+      "name",
+      "position",
+      "xUrl",
+    ] as const) {
       expect(contactTextOf(unknown, field)).toBe("");
     }
+  });
+
+  it("writes a bio in one line, and doesn't take it for a change", () => {
+    const bio = leadDetailsFixture({ role: "Builds things.\n\nWrites  about it." });
+    const text = contactTextOf(bio, "position");
+
+    expect(text).toBe("Builds things. Writes about it.");
+    expect(contactChangeOf(bio, "position", text)).toEqual({ changes: null, problem: null });
   });
 
   it("keeps an address that can't be decoded", () => {
@@ -199,12 +228,5 @@ describe("contactErrorOf", () => {
     [errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_GATEWAY, "Couldn't save this. Please try again."],
   ])("explains %s", (code, status, text) => {
     expect(contactErrorOf(new ApiError(code, status))).toBe(text);
-  });
-
-  it("knows when there was too little to search for", () => {
-    const refused = new ApiError(errors.CONTACT_DETAILS_NEEDED, httpStatus.BAD_REQUEST);
-
-    expect(isTooLittleToSearch(refused)).toBe(true);
-    expect(isTooLittleToSearch(new Error(errors.CONTACT_DETAILS_NEEDED))).toBe(false);
   });
 });

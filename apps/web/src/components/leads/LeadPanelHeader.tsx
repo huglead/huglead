@@ -2,11 +2,11 @@ import type { LeadDetailsDto, LeadHeadDto } from "@huglead/shared/dtos";
 import { ActionHint, cn, Heading, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { aiScoreLevel, aiScoreText } from "../../lib/ai-score";
+import type { ContactFormOpener } from "../../lib/contact-form";
 import { aiScoreLabels } from "../../lib/lead-labels";
 import { leadPosition, missingPositionAndCompany } from "../../lib/lead-position";
 import { HumanDate } from "../HumanDate";
 import { OrganizationTile } from "../OrganizationTile";
-import { EditableLine } from "./EditableLine";
 import { LeadContact } from "./LeadContact";
 import { LeadFlames } from "./LeadFlames";
 import { LeadPhoto } from "./LeadPhoto";
@@ -16,6 +16,7 @@ interface LeadPanelHeaderProps {
   changeLead: ChangeLead;
   details: LeadDetailsDto | undefined;
   lead: LeadHeadDto | undefined;
+  onEdit: (opener: ContactFormOpener) => void;
   onPickStatus: (leadId: string) => void;
   organizationId: string;
   showsCampaign: boolean;
@@ -58,6 +59,7 @@ export function LeadPanelHeader({
   changeLead,
   details,
   lead,
+  onEdit,
   onPickStatus,
   organizationId,
   showsCampaign,
@@ -82,41 +84,24 @@ export function LeadPanelHeader({
           <PanelPhoto lead={lead} />
         )}
         <div className="min-w-0 flex-1">
-          <EditableLine
-            className="pr-24 *:[button]:-mt-0.5"
-            field="name"
-            inputClassName="pr-24"
-            lead={details}
-            organizationId={organizationId}
-            whileEditing={
-              <Heading className="sr-only" id={titleId} level={2}>
-                {name}
-              </Heading>
-            }
-          >
-            <Heading className="min-w-0 text-lead/6 wrap-anywhere" id={titleId} level={2}>
-              {name}
-            </Heading>
-          </EditableLine>
+          <Heading className="pr-32 text-lead/6 wrap-anywhere" id={titleId} level={2}>
+            {name}
+          </Heading>
           {lead === undefined ? null : (
-            <div className="mt-0.5">
-              <EditableLine field="position" lead={details} organizationId={organizationId}>
-                <Text
-                  className={cn(
-                    "min-w-0 wrap-anywhere",
-                    position === null ? "text-fg-muted" : "text-fg-soft",
-                  )}
-                >
-                  {position ?? missingPositionAndCompany(lead)}
-                </Text>
-              </EditableLine>
-            </div>
+            <Text
+              className={cn(
+                "mt-0.5 wrap-anywhere",
+                position === null ? "text-fg-muted" : "text-fg-soft",
+              )}
+            >
+              {position ?? missingPositionAndCompany(lead)}
+            </Text>
           )}
         </div>
       </header>
 
       {details === undefined ? null : (
-        <LeadContact lead={details} organizationId={organizationId} />
+        <LeadContact lead={details} onEdit={onEdit} organizationId={organizationId} />
       )}
 
       <div

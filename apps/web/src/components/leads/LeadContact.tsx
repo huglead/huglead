@@ -2,12 +2,11 @@
 
 import type { LeadDetailsDto } from "@huglead/shared/dtos";
 import { Button, cn, Text } from "@huglead/ui";
-import type { ReactNode } from "react";
 import { useContactSearchEnd } from "../../hooks/useContactSearchEnd";
 import { useFindContact } from "../../hooks/useFindContact";
-import { useInlineEditor } from "../../hooks/useInlineEditor";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
 import { useRemoveContact } from "../../hooks/useRemoveContact";
+import type { ContactFormOpener } from "../../lib/contact-form";
 import {
   type ContactLine,
   contactLineOf,
@@ -16,39 +15,55 @@ import {
   foundNoteOf,
   siteNoteOf,
 } from "../../lib/lead-contact";
-import { ContactEditor } from "./ContactEditor";
 import { ContactEmail } from "./ContactEmail";
-import { ContactForm } from "./ContactForm";
 
 const SEARCHING = "Searching…";
 
-interface LeadContactProps {
+interface LeadRefProps {
   lead: LeadDetailsDto;
   organizationId: string;
 }
 
-interface ContactActionProps extends LeadContactProps {
+interface LeadContactProps extends LeadRefProps {
+  onEdit: (opener: ContactFormOpener) => void;
+}
+
+interface ContactActionProps extends LeadRefProps {
   action: ContactLine["action"];
-  addButton: ReactNode;
+  onAddDetails: () => void;
   onFind: () => void;
 }
 
-interface FoundNoteProps extends LeadContactProps {
+interface FoundNoteProps extends LeadRefProps {
   note: string;
   onRemoved: () => void;
 }
 
 function ContactAction({
   action,
-  addButton,
   lead: { contact, id: leadId },
+  onAddDetails,
   onFind,
   organizationId,
 }: Readonly<ContactActionProps>) {
   const { isPending, mutate, status } = useFindContact({ leadId, organizationId });
 
-  if (action === null || action === "add_details") {
-    return action === null ? null : addButton;
+  if (action === null) {
+    return null;
+  }
+
+  if (action === "add_details") {
+    return (
+      <Button
+        aria-haspopup="dialog"
+        color="neutral"
+        onClick={onAddDetails}
+        size="sm"
+        variant="outline"
+      >
+        Add what you know
+      </Button>
+    );
   }
 
   const isSearching = isPending || action === "searching";
@@ -90,12 +105,10 @@ function FoundNote({ lead, note, onRemoved, organizationId }: Readonly<FoundNote
   );
 }
 
-export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>) {
+export function LeadContact({ lead, onEdit, organizationId }: Readonly<LeadContactProps>) {
   const { contact, contactSearch } = lead;
-  const { email, isCompanyOnly, site } = contact;
+  const { email, site } = contact;
   const { keepFocus, ref } = useKeepFocus<HTMLDivElement>();
-  const emailEditor = useInlineEditor(ref);
-  const form = useInlineEditor(ref);
   const line = contactLineOf(lead);
   const text = line?.text ?? null;
   const foundNote = foundNoteOf(contact);
@@ -105,12 +118,6 @@ export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>
   if ([email, foundNote, line, site].every((shown) => shown === null)) {
     return null;
   }
-
-  const addDetails = (
-    <Button color="neutral" onClick={form.open} ref={form.triggerRef} size="sm" variant="outline">
-      Add what you know
-    </Button>
-  );
 
   return (
     <div
@@ -124,59 +131,37 @@ export function LeadContact({ lead, organizationId }: Readonly<LeadContactProps>
       <Text className={cn(text === null ? "sr-only" : "text-fg-soft")} role="status">
         {text ?? (line?.action === "searching" ? SEARCHING : null)}
       </Text>
-      {form.isOpen ? (
-        <ContactForm lead={lead} onClose={form.close} organizationId={organizationId} />
-      ) : emailEditor.isOpen ? (
-        <ContactEditor
-          field="email"
+      {email === null ? null : <ContactEmail email={email} note={emailNoteOf(lead)} />}
+      {site === null ? null : <ContactEmail email={site.email} note={siteNoteOf(site)} />}
+      {line === null ? null : (
+        <div className="flex items-center gap-2.5">
+          <ContactAction
+            action={line.action}
+            lead={lead}
+            onAddDetails={() => onEdit("add_details")}
+            onFind={keepFocus}
+            organizationId={organizationId}
+          />
+          {line.canAddEmail ? (
+            <Button
+              aria-haspopup="dialog"
+              color="neutral"
+              onClick={() => onEdit("add_email")}
+              size="sm"
+              variant={line.action === null ? "outline" : "plain"}
+            >
+              Add email
+            </Button>
+          ) : null}
+        </div>
+      )}
+      {foundNote === null ? null : (
+        <FoundNote
           lead={lead}
-          onClose={emailEditor.close}
+          note={foundNote}
+          onRemoved={keepFocus}
           organizationId={organizationId}
         />
-      ) : (
-        <>
-          {email === null ? null : (
-            <ContactEmail
-              editRef={emailEditor.triggerRef}
-              email={email}
-              note={emailNoteOf(lead)}
-              onEdit={isCompanyOnly ? null : emailEditor.open}
-            />
-          )}
-          {site === null ? null : (
-            <ContactEmail email={site.email} note={siteNoteOf(site)} onEdit={null} />
-          )}
-          {line === null ? null : (
-            <div className="flex items-center gap-2.5">
-              <ContactAction
-                action={line.action}
-                addButton={addDetails}
-                lead={lead}
-                onFind={keepFocus}
-                organizationId={organizationId}
-              />
-              {line.canAddEmail ? (
-                <Button
-                  color="neutral"
-                  onClick={emailEditor.open}
-                  ref={emailEditor.triggerRef}
-                  size="sm"
-                  variant={line.action === null ? "outline" : "plain"}
-                >
-                  Add email
-                </Button>
-              ) : null}
-            </div>
-          )}
-          {foundNote === null ? null : (
-            <FoundNote
-              lead={lead}
-              note={foundNote}
-              onRemoved={keepFocus}
-              organizationId={organizationId}
-            />
-          )}
-        </>
       )}
     </div>
   );

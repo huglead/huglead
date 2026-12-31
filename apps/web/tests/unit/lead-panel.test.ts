@@ -17,9 +17,9 @@ import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import {
   buttonNamed,
   click,
-  inputNamed,
   labelledInput,
   mount,
+  preferReducedMotion,
   press,
   typeInto,
   unmountAll,
@@ -33,6 +33,7 @@ vi.mock("../../src/env/client", () => ({
 }));
 
 const ANSWERED_MS = 20;
+const SWAPPED_MS = 150;
 const STAYED_MS = 600;
 const DRAFTING_REFRESH_MS = 2000;
 const LOOKUP_REFRESH_MS = 15_000;
@@ -162,6 +163,7 @@ async function openPanel(): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  preferReducedMotion();
   isListed = true;
   contactCalls = [];
   opened = [];
@@ -179,6 +181,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountAll();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -530,65 +533,116 @@ describe("the contact details of a lead", () => {
     });
   }
 
-  it("changes a name in its place, and gives the keyboard back to the pencil", async () => {
+  function editor(): HTMLElement | null {
+    return document.querySelector("form")?.closest<HTMLElement>("[role=dialog]") ?? null;
+  }
+
+  it("changes several details with one request, and gives the keyboard back to the pencil", async () => {
     serve({});
+    const typed = { location: "Porto, Portugal", name: "Robin Quill" };
     answers.contact = () =>
-      shownLead({
-        contact: contactFixture({ edited: { ...NOTHING_TYPED, name: "Robin Quill" } }),
-        name: "Robin Quill",
-      });
+      shownLead({ ...typed, contact: contactFixture({ edited: { ...NOTHING_TYPED, ...typed } }) });
     await openPanel();
 
-    click(buttonNamed("Edit name"));
-    const input = inputNamed("Name");
-    expect(document.activeElement).toBe(input);
-    expect(input.value).toBe("Robin Orbit");
-    typeInto(input, "Robin Quill");
-    await submit(input);
+    click(buttonNamed("Edit details"));
+    const name = labelledInput("Full name");
+    expect(document.activeElement).toBe(name);
+    expect(name.value).toBe("Robin Orbit");
+    expect(labelledInput("Location").value).toBe("Lisbon, Portugal");
+    typeInto(name, typed.name);
+    typeInto(labelledInput("Location"), typed.location);
+    await submit(name);
+    await pass(1);
 
-    expect(contactCalls).toEqual([{ body: { name: "Robin Quill" }, method: "PATCH" }]);
-    expect(document.querySelector("h2")?.textContent).toBe("Robin Quill");
-    expect(document.activeElement).toBe(buttonNamed("Edit name"));
+    expect(contactCalls).toEqual([{ body: typed, method: "PATCH" }]);
+    expect(editor()).toBeNull();
+    expect(document.querySelector("h2")?.textContent).toBe(typed.name);
+    expect(shownText()).toContain(typed.location);
+    expect(document.activeElement).toBe(buttonNamed("Edit details"));
 
-    click(buttonNamed("Edit name"));
-    click(buttonNamed("Reset"));
-    await pass(ANSWERED_MS);
-    expect(contactCalls.at(-1)).toEqual({ body: { name: null }, method: "PATCH" });
+    answers.contact = () => shownLead({});
+    click(buttonNamed("Edit details"));
+    typeInto(labelledInput("Location"), "");
+    await submit(labelledInput("Location"));
+    expect(contactCalls.at(-1)).toEqual({ body: { location: null }, method: "PATCH" });
   });
 
-  it("closes only the editor on Escape, and sends nothing for a value that stays the same", async () => {
+  it("closes only the dialog on Escape, and sends nothing when nothing changed", async () => {
     serve({});
     await openPanel();
 
-    click(buttonNamed("Edit position"));
-    typeInto(inputNamed("Position"), "Owner");
+    click(buttonNamed("Edit details"));
+    typeInto(labelledInput("Position"), "Owner");
     press("Escape");
-    expect(document.activeElement).toBe(buttonNamed("Edit position"));
+    await pass(1);
+    expect(editor()).toBeNull();
     expect(document.querySelector("[role=dialog]")).not.toBeNull();
+    expect(document.activeElement).toBe(buttonNamed("Edit details"));
 
-    click(buttonNamed("Edit position"));
-    await submit(inputNamed("Position"));
-    expect(document.activeElement).toBe(buttonNamed("Edit position"));
+    click(buttonNamed("Edit details"));
+    expect(labelledInput("Position").value).toBe("Studio owner");
+    await submit(labelledInput("Position"));
+    await pass(1);
+    expect(editor()).toBeNull();
     expect(contactCalls).toEqual([]);
   });
 
-  it("keeps a wrong profile in the field with an example, and says when one can't be added", async () => {
+  it("shows what is wrong under its field, and says when a profile can't be added", async () => {
     serve({});
     await openPanel();
 
-    click(buttonNamed("Add LinkedIn"));
-    const input = inputNamed("LinkedIn profile");
-    typeInto(input, "linkedin.com/company/orbit");
-    await submit(input);
-    expect(shownText()).toContain("Enter a LinkedIn profile, like linkedin.com/in/name");
+    click(buttonNamed("Edit details"));
+    const [email, profile] = [labelledInput("Email"), labelledInput("LinkedIn profile")];
+    typeInto(email, "abc");
+    typeInto(profile, "robin-orbit");
+    await submit(profile);
+    expect(shownText()).toContain("Enter a valid email");
+    expect(document.activeElement).toBe(email);
     expect(contactCalls).toEqual([]);
 
     refusal = { code: errors.PROFILE_UNAVAILABLE, status: httpStatus.BAD_REQUEST };
-    typeInto(input, "robin-orbit");
-    await submit(input);
+    typeInto(email, "");
+    await submit(email);
     expect(shownText()).toContain("This profile can't be added.");
-    expect(input.value).toBe("robin-orbit");
-    expect(document.activeElement).toBe(input);
+    expect(shownText()).not.toContain("Enter a valid email");
+    expect(profile.value).toBe("robin-orbit");
+    expect(document.activeElement).toBe(profile);
+  });
+
+  it("can't be closed or sent twice while it saves, and keeps everything when that fails", async () => {
+    const { promise, resolve } = Promise.withResolvers<LeadDetailsDto>();
+    serve({});
+    answers.contact = () => promise;
+    await openPanel();
+
+    click(buttonNamed("Edit details"));
+    const position = labelledInput("Position");
+    typeInto(position, "Owner");
+    await submit(position);
+    await submit(position);
+    press("Escape");
+    await pass(1);
+    expect(contactCalls).toHaveLength(1);
+    expect(editor()).not.toBeNull();
+    resolve(shownLead({ role: "Owner" }));
+    await pass(ANSWERED_MS);
+    expect(editor()).toBeNull();
+
+    refusal = { code: errors.INTERNAL_SERVER_ERROR, status: httpStatus.BAD_GATEWAY };
+    click(buttonNamed("Edit details"));
+    typeInto(labelledInput("Position"), "Director");
+    await submit(labelledInput("Position"));
+    expect(shownText()).toContain("Couldn't save this. Please try again.");
+    expect(labelledInput("Position").value).toBe("Director");
+    await pass(SWAPPED_MS);
+    expect(document.activeElement).toBe(buttonNamed("Try again"));
+
+    refusal = null;
+    answers.contact = () => shownLead({ role: "Director" });
+    click(buttonNamed("Try again"));
+    await pass(ANSWERED_MS);
+    expect(contactCalls.at(-1)).toEqual({ body: { position: "Director" }, method: "PATCH" });
+    expect(editor()).toBeNull();
   });
 
   it("asks for the Email message once an email is added", async () => {
@@ -603,11 +657,12 @@ describe("the contact details of a lead", () => {
         contact: contactFixture({ edited: { ...NOTHING_TYPED, email: EMAIL }, email: EMAIL }),
       });
     click(buttonNamed("Add email"));
-    typeInto(inputNamed("Email"), EMAIL);
-    await submit(inputNamed("Email"));
+    expect(document.activeElement).toBe(labelledInput("Email"));
+    typeInto(labelledInput("Email"), EMAIL);
+    await submit(labelledInput("Email"));
 
     expect(document.querySelector(`a[href="mailto:${EMAIL}"]`)?.textContent).toBe(EMAIL);
-    expect(document.activeElement).toBe(buttonNamed("Edit email"));
+    expect(document.activeElement).toBe(buttonNamed("Edit details"));
     await pass(STAYED_MS);
     expect(opened).toHaveLength(2);
   });
@@ -641,9 +696,8 @@ describe("the contact details of a lead", () => {
     expect(shownText()).not.toMatch(/Find contact details|Searching/u);
 
     click(buttonNamed("Add what you know"));
-    const profile = labelledInput("LinkedIn or X profile");
-    expect(shownText()).toContain("Only your team sees this.");
-    expect([...(profile.form?.querySelectorAll("button") ?? [])]).toEqual([buttonNamed("Save")]);
+    const profile = labelledInput("LinkedIn profile");
+    expect(document.activeElement).toBe(profile);
 
     const linkedinUrl = "https://linkedin.com/in/robin-orbit";
     answers.contact = () =>
@@ -654,9 +708,7 @@ describe("the contact details of a lead", () => {
     typeInto(profile, linkedinUrl);
     await submit(profile);
 
-    expect(contactCalls).toEqual([
-      { body: { company: null, linkedinUrl, name: null }, method: "PATCH" },
-    ]);
+    expect(contactCalls).toEqual([{ body: { linkedinUrl }, method: "PATCH" }]);
     expect(document.activeElement).toBe(buttonNamed("Add what you know"));
     expect(shownText()).not.toMatch(/Reddit doesn't show|Find contact details/u);
   });
@@ -683,71 +735,46 @@ describe("the contact details of a lead", () => {
     expect(buttonNamed("Copy email")).toBeDefined();
     expect(buttonNamed("Find contact details")).toBeDefined();
     expect(buttonNamed("Add email")).toBeDefined();
-    expect(document.querySelector("[aria-label='Edit email']")).toBeNull();
 
     serve({ contact: contactFixture({ site }) });
     await openPanel();
     expect(shownText()).toContain("hello@orbit.example");
   });
 
-  it("asks what the reader knows about an unknown author, and keeps it when it is too little", async () => {
+  it("takes a company for an unknown author, and sends no other detail", async () => {
     serve(UNKNOWN);
+    answers.contact = () => shownLead(UNKNOWN);
     await openPanel();
     expect(shownText()).toContain("We know too little to search.");
     expect(shownText()).not.toContain("Find contact details");
 
     click(buttonNamed("Add what you know"));
-    expect(document.activeElement).toBe(labelledInput("LinkedIn or X profile"));
-    typeInto(labelledInput("Full name"), "Robin");
-    refusal = { code: errors.CONTACT_DETAILS_NEEDED, status: httpStatus.BAD_REQUEST };
-    await submit(labelledInput("Full name"));
-
-    expect(contactCalls).toEqual([{ body: { company: null, name: "Robin" }, method: "POST" }]);
-    expect(shownText()).toContain("Add a LinkedIn profile, or a full name with a company.");
-    expect(labelledInput("Full name").value).toBe("Robin");
-
-    press("Escape");
-    expect(document.activeElement).toBe(buttonNamed("Add what you know"));
-  });
-
-  it("saves the details of an unknown author without a search, or searches with them", async () => {
-    serve(UNKNOWN);
-    answers.contact = () => shownLead(UNKNOWN);
-    await openPanel();
-
-    click(buttonNamed("Add what you know"));
     typeInto(labelledInput("Company"), "Orbit");
-    click(buttonNamed("Only save"));
-    await pass(ANSWERED_MS);
-    expect(contactCalls).toEqual([{ body: { company: "Orbit", name: null }, method: "PATCH" }]);
-    expect(document.activeElement).toBe(buttonNamed("Add what you know"));
-
-    click(buttonNamed("Add what you know"));
-    typeInto(labelledInput("LinkedIn or X profile"), "robin-orbit");
-    await submit(labelledInput("LinkedIn or X profile"));
-    expect(shownText()).toContain("Enter the whole address");
-    expect(contactCalls).toHaveLength(1);
-
-    typeInto(labelledInput("LinkedIn or X profile"), "linkedin.com/in/robin-orbit");
-    await submit(labelledInput("LinkedIn or X profile"));
-    expect(contactCalls.at(-1)).toEqual({
-      body: { company: null, linkedinUrl: "https://linkedin.com/in/robin-orbit", name: null },
-      method: "POST",
-    });
-    expect(buttonNamed("Searching…").disabled).toBe(true);
+    await submit(labelledInput("Company"));
+    expect(contactCalls).toEqual([{ body: { company: "Orbit" }, method: "PATCH" }]);
   });
 
-  it("fills in a profile from the person's bio for the reader to check", async () => {
-    serve({
+  it("fills in a profile from the person's bio for the reader to check, and saves it", async () => {
+    const linkedinUrl = "https://linkedin.com/in/robin-orbit";
+    const served = serve({
       ...FROM_REDDIT,
-      contact: contactFixture({ suggestedProfileUrl: "https://linkedin.com/in/robin-orbit" }),
+      contact: contactFixture({ suggestedProfileUrl: linkedinUrl }),
     });
+    answers.contact = () => served;
     await openPanel();
 
+    click(buttonNamed("Edit details"));
+    expect(labelledInput("LinkedIn profile").value).toBe("");
+    press("Escape");
+    await pass(1);
+
     click(buttonNamed("Add what you know"));
-    expect(labelledInput("LinkedIn or X profile").value).toBe("linkedin.com/in/robin-orbit");
+    const profile = labelledInput("LinkedIn profile");
+    expect(document.activeElement).toBe(profile);
+    expect(profile.value).toBe("linkedin.com/in/robin-orbit");
     expect(shownText()).toContain("From their bio. Check that it's them.");
-    expect(contactCalls).toEqual([]);
+    await submit(profile);
+    expect(contactCalls).toEqual([{ body: { linkedinUrl }, method: "PATCH" }]);
   });
 
   it("takes a wrong person off again", async () => {
@@ -794,7 +821,45 @@ describe("the contact details of a lead", () => {
 
     expect(buttonNamed("Find a person to contact")).toBeDefined();
     expect(document.querySelector("button[aria-label^=Edit]")).toBeNull();
-    expect(shownText()).not.toMatch(/Add email|Add LinkedIn/u);
+    expect(shownText()).not.toContain("Add email");
+  });
+
+  it("lets an email typed for a company be corrected and cleared again", async () => {
+    const nobody: Partial<LeadDetailsDto> = {
+      contact: contactFixture({ isCompanyOnly: true }),
+      contactSearch: "not_found",
+      hasPerson: false,
+      name: "Orbit",
+    };
+    serve(nobody);
+    await openPanel();
+
+    answers.contact = () =>
+      shownLead({
+        ...nobody,
+        contact: contactFixture({
+          edited: { ...NOTHING_TYPED, email: EMAIL },
+          email: EMAIL,
+          isCompanyOnly: true,
+        }),
+        contactSearch: null,
+      });
+    click(buttonNamed("Add what you know"));
+    typeInto(labelledInput("Email"), EMAIL);
+    await submit(labelledInput("Email"));
+    await pass(1);
+    expect(document.activeElement).toBe(buttonNamed("Edit details"));
+
+    answers.contact = () => shownLead(nobody);
+    click(buttonNamed("Edit details"));
+    expect(labelledInput("Email").value).toBe(EMAIL);
+    typeInto(labelledInput("Email"), "");
+    await submit(labelledInput("Email"));
+    await pass(1);
+    expect(contactCalls.at(-1)).toEqual({ body: { email: null }, method: "PATCH" });
+    expect(buttonNamed("Add what you know")).toBeDefined();
+    expect(document.querySelector("button[aria-label^=Edit]")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector("[role=dialog]"));
   });
 
   it("keeps an edit when the opening answers after it", async () => {
@@ -805,9 +870,9 @@ describe("the contact details of a lead", () => {
     await pass(STAYED_MS);
 
     answers.contact = () => serve({ role: "Owner" });
-    click(buttonNamed("Edit position"));
-    typeInto(inputNamed("Position"), "Owner");
-    await submit(inputNamed("Position"));
+    click(buttonNamed("Edit details"));
+    typeInto(labelledInput("Position"), "Owner");
+    await submit(labelledInput("Position"));
     resolve(shownLead({}));
     await pass(ANSWERED_MS);
 

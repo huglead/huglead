@@ -103,6 +103,7 @@ export type LeadContactState = Pick<Lead, "id"> &
       | "editedCompany"
       | "editedEmail"
       | "editedLinkedinUrl"
+      | "editedLocation"
       | "editedName"
       | "editedPosition"
       | "editedXUrl"
@@ -277,6 +278,7 @@ const unsentLead = {
   editedCompany: true,
   editedEmail: true,
   editedLinkedinUrl: true,
+  editedLocation: true,
   editedName: true,
   editedPosition: true,
   editedXUrl: true,
@@ -337,8 +339,8 @@ const hasUncheckedLinksSql = Prisma.sql`(
   l."linksCheckedAt" IS NULL AND l."personKey" GLOB 'https://reddit.com/user/*'
   AND l."status" IN (${Prisma.join(openStatuses)}) AND l."contactPersonId" IS NULL
   AND coalesce(
-    l."editedCompany", l."editedEmail", l."editedLinkedinUrl", l."editedName", l."editedPosition",
-    l."editedXUrl"
+    l."editedCompany", l."editedEmail", l."editedLinkedinUrl", l."editedLocation", l."editedName",
+    l."editedPosition", l."editedXUrl"
   ) IS NULL
 )`;
 

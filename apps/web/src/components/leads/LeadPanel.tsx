@@ -1,16 +1,19 @@
 "use client";
 
 import type { LeadDetailsDto, LeadHeadDto } from "@huglead/shared/dtos";
-import { Drawer, Text } from "@huglead/ui";
-import { useId, useRef, useState } from "react";
+import { Drawer, Presence, Text } from "@huglead/ui";
+import { useEffect, useId, useRef, useState } from "react";
 import { useAnswerLead } from "../../hooks/useAnswerLead";
 import { type LeadRef, useChangeLead } from "../../hooks/useChangeLead";
 import { useLead } from "../../hooks/useLead";
 import { useLeadSender } from "../../hooks/useLeadSender";
 import { useOpenLead } from "../../hooks/useOpenLead";
 import { isMissing } from "../../lib/api-response";
+import type { ContactFormOpener } from "../../lib/contact-form";
+import { canEditDetails } from "../../lib/lead-contact";
 import type { LeadNeighbours, LeadStep } from "../../lib/lead-neighbours";
 import { LoadErrorRetry } from "../LoadErrorRetry";
+import { EditDetailsDialog } from "./EditDetailsDialog";
 import { LeadCompany } from "./LeadCompany";
 import { LeadDecision } from "./LeadDecision";
 import { LeadFacts } from "./LeadFacts";
@@ -34,11 +37,17 @@ interface LeadPanelProps extends LeadRef {
 interface OpenLeadContentProps extends LeadRef {
   error: Error | null;
   lead: LeadDetailsDto | undefined;
+  onEdit: (opener: ContactFormOpener) => void;
   onPickStatus: (leadId: string) => void;
   onRetry: () => void;
   showsCampaign: boolean;
   summary: LeadHeadDto | undefined;
   titleId: string;
+}
+
+interface Editing {
+  leadId: string;
+  opener: ContactFormOpener;
 }
 
 interface LeadPanelPlaceholderProps {
@@ -59,9 +68,31 @@ export function LeadPanel({
 }: Readonly<LeadPanelProps>) {
   const titleId = useId();
   const topRef = useRef<HTMLDivElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
   const [hasStepped, setHasStepped] = useState(false);
-  const { data: lead, error, refetch } = useLead(organizationId, leadId);
-  const name = lead?.name ?? summary?.name;
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const { data, error, refetch } = useLead(organizationId, leadId);
+  const lead = isMissing(error) ? undefined : data;
+  const name = data?.name ?? summary?.name;
+  const isEditing = editing !== null;
+  const edit = (opener: ContactFormOpener) => setEditing({ leadId, opener });
+
+  if (isEditing && editing.leadId !== leadId) {
+    setEditing(null);
+  }
+
+  useEffect(() => {
+    if (!isEditing) {
+      return;
+    }
+
+    return () => {
+      if (topRef.current?.contains(document.activeElement) !== true) {
+        const panel = topRef.current?.closest<HTMLElement>("[role=dialog]");
+        (editRef.current ?? panel)?.focus({ preventScroll: true });
+      }
+    };
+  }, [isEditing]);
 
   return (
     <Drawer labelledBy={titleId} onClose={onClose}>
@@ -69,8 +100,10 @@ export function LeadPanel({
         <div className="sticky top-0 z-30 h-0">
           <LeadStepper
             className="absolute top-4 right-2.5 rounded-control bg-bg-dialog sm:right-3.5"
+            editRef={editRef}
             neighbours={neighbours}
             onClose={onClose}
+            onEdit={lead !== undefined && canEditDetails(lead.contact) ? () => edit("edit") : null}
             onStep={(step) => {
               setHasStepped(true);
               topRef.current?.scrollIntoView({ block: "start" });
@@ -84,9 +117,10 @@ export function LeadPanel({
         <OpenLeadContent
           error={error}
           key={leadId}
-          lead={lead}
+          lead={data}
           leadId={leadId}
           onChanged={onChanged}
+          onEdit={edit}
           onPickStatus={onPickStatus}
           onRetry={() => void refetch()}
           organizationId={organizationId}
@@ -95,6 +129,16 @@ export function LeadPanel({
           titleId={titleId}
         />
       </div>
+      <Presence>
+        {lead === undefined || editing === null ? null : (
+          <EditDetailsDialog
+            lead={lead}
+            onClose={() => setEditing(null)}
+            opener={editing.opener}
+            organizationId={organizationId}
+          />
+        )}
+      </Presence>
     </Drawer>
   );
 }
@@ -104,6 +148,7 @@ function OpenLeadContent({
   lead,
   leadId,
   onChanged,
+  onEdit,
   onPickStatus,
   onRetry,
   organizationId,
@@ -122,6 +167,7 @@ function OpenLeadContent({
         changeLead={changeLead}
         details={isMissing(error) ? undefined : lead}
         lead={lead ?? summary}
+        onEdit={onEdit}
         onPickStatus={onPickStatus}
         organizationId={organizationId}
         showsCampaign={showsCampaign}
@@ -141,8 +187,8 @@ function OpenLeadContent({
             sender={sender}
           />
           <LeadSignals lead={lead} />
-          <LeadCompany lead={lead} organizationId={organizationId} />
-          <LeadFacts lead={lead} organizationId={organizationId} />
+          <LeadCompany lead={lead} />
+          <LeadFacts lead={lead} />
           <LeadDecision changeLead={changeLead} lead={lead} />
         </>
       )}

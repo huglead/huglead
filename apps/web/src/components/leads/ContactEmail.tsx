@@ -3,15 +3,11 @@
 import { CheckIcon, DocumentDuplicateIcon, EnvelopeIcon } from "@heroicons/react/24/outline";
 import { time } from "@huglead/shared/constants";
 import { ButtonIcon, cn, Link, Text } from "@huglead/ui";
-import type { Ref } from "react";
 import { type CopyOutcome, useCopyText } from "../../hooks/useCopyText";
-import { EditButton } from "./EditButton";
 
 interface ContactEmailProps {
-  editRef?: Ref<HTMLButtonElement>;
   email: string;
   note: string | null;
-  onEdit: (() => void) | null;
 }
 
 const COPIED_FOR_MS = 1.5 * time.ONE_SECOND;
@@ -22,7 +18,7 @@ const copyNotes: Record<CopyOutcome, string> = {
   refused: "Your browser blocked copying. The email is selected, so copy it by hand.",
 };
 
-export function ContactEmail({ editRef = null, email, note, onEdit }: Readonly<ContactEmailProps>) {
+export function ContactEmail({ email, note }: Readonly<ContactEmailProps>) {
   const { copy, outcome, textRef } = useCopyText<HTMLAnchorElement>({ copiedForMs: COPIED_FOR_MS });
   const Icon = outcome === "copied" ? CheckIcon : DocumentDuplicateIcon;
 
@@ -44,7 +40,6 @@ export function ContactEmail({ editRef = null, email, note, onEdit }: Readonly<C
           >
             <Icon aria-hidden="true" className="size-4" />
           </ButtonIcon>
-          {onEdit === null ? null : <EditButton field="email" onClick={onEdit} ref={editRef} />}
         </div>
         {note === null ? null : (
           <Text className="mt-0.5 pl-6.5 text-dense/5 wrap-anywhere text-fg-muted">{note}</Text>

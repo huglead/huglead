@@ -24,6 +24,18 @@ export function unmountAll(): void {
   document.body.replaceChildren();
 }
 
+export function preferReducedMotion(): void {
+  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
+    Object.assign(new EventTarget(), {
+      addListener: vi.fn(),
+      matches: media.includes("reduce"),
+      media,
+      onchange: null,
+      removeListener: vi.fn(),
+    }),
+  );
+}
+
 export function buttonNamed(name: string, within: ParentNode = document): HTMLButtonElement {
   const found = [...within.querySelectorAll("button")].find(
     (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,

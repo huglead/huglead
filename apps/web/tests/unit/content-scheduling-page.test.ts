@@ -25,7 +25,15 @@ import {
   tileLabels,
   tiles,
 } from "../support/content-page";
-import { buttonNamed, click, clickWithMouse, press, unmountAll, wait } from "../support/dom";
+import {
+  buttonNamed,
+  click,
+  clickWithMouse,
+  preferReducedMotion,
+  press,
+  unmountAll,
+  wait,
+} from "../support/dom";
 import { followHistory } from "../support/navigation";
 import { refusal } from "../support/product-api";
 
@@ -119,15 +127,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   followHistory();
-  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
-    Object.assign(new EventTarget(), {
-      addListener: vi.fn(),
-      matches: media.includes("reduce"),
-      media,
-      onchange: null,
-      removeListener: vi.fn(),
-    }),
-  );
+  preferReducedMotion();
 });
 
 afterEach(() => {

@@ -16,6 +16,7 @@ describe("the contact details a member types", () => {
         company: "  Orbit \n Labs ",
         email: " robin@orbit.example ",
         linkedinUrl: "www.linkedin.com/in/Robin-Orbit/",
+        location: " Lisbon,\n Portugal ",
         name: "Robin   Orbit",
         position: "Head of\tmoney",
         xUrl: "@Robin_Orbit",
@@ -24,6 +25,7 @@ describe("the contact details a member types", () => {
       company: "Orbit Labs",
       email: "robin@orbit.example",
       linkedinUrl: "https://linkedin.com/in/robin-orbit",
+      location: "Lisbon, Portugal",
       name: "Robin Orbit",
       position: "Head of money",
       xUrl: "https://x.com/robin_orbit",
@@ -49,6 +51,7 @@ describe("the contact details a member types", () => {
   });
 
   it.each([
+    ["location", 200],
     ["name", 100],
     ["position", 200],
     ["company", 200],
