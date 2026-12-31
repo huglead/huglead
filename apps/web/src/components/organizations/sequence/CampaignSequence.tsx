@@ -1,12 +1,14 @@
 "use client";
 
 import type { CampaignDto, SequenceStep, SequenceSummaryDto } from "@huglead/shared/dtos";
+import { useState } from "react";
 import { useSequence } from "../../../hooks/useSequence";
 import { sequenceSummaryOf } from "../../../lib/sequences";
 import { Note } from "../../Note";
 import type { ProductSection } from "../product/ProductGate";
 import { PickSequencePage } from "./PickSequencePage";
 import { SequenceCanvas } from "./SequenceCanvas";
+import { SequenceEditor } from "./SequenceEditor";
 import { SequenceFrame } from "./SequenceFrame";
 import { SequenceLoadError } from "./SequenceLoadError";
 import { SequenceSkeleton } from "./SequenceSkeleton";
@@ -25,6 +27,7 @@ export function CampaignSequence({
   organizationId,
   summaries,
 }: Readonly<CampaignSequenceProps>) {
+  const [isJustPicked, setIsJustPicked] = useState(false);
   const { status: lastStatus } = sequenceSummaryOf(summaries, campaign.id);
   const {
     data: sequence,
@@ -44,6 +47,7 @@ export function CampaignSequence({
         campaignId={campaign.id}
         isLapsed={isLapsed}
         onOutdated={() => void refetch()}
+        onPicked={() => setIsJustPicked(true)}
       />
     );
   }
@@ -57,6 +61,17 @@ export function CampaignSequence({
           </Note>
         </div>
       </SequenceFrame>
+    );
+  }
+
+  if (canManage && !isLapsed && sequence?.status === "draft") {
+    return (
+      <SequenceEditor
+        campaign={campaign}
+        isJustPicked={isJustPicked}
+        organizationId={organizationId}
+        sequence={sequence}
+      />
     );
   }
 

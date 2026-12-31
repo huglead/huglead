@@ -7,7 +7,7 @@ import type {
   OrganizationDto,
   SequenceSummaryDto,
 } from "@huglead/shared/dtos";
-import { createElement, Fragment, useState } from "react";
+import { act, createElement, Fragment, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadsPage } from "../../src/components/leads/LeadsPage";
 import { CampaignsPage } from "../../src/components/organizations/campaigns/CampaignsPage";
@@ -345,6 +345,24 @@ describe("with a sequence for each campaign", () => {
 
     expect(rows()).toHaveLength(3);
     expect(pageText()).toContain("2 of 2 active");
+  });
+
+  it("keeps the page while the sequences are asked for again after a failure", async () => {
+    const again = Promise.withResolvers<unknown>();
+    const answer = vi.fn<Answer>(() => refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND));
+    await open({ answers: { "GET sequences": answer } });
+    expect(rows()).toHaveLength(3);
+    answer.mockReturnValue(again.promise);
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await wait(1);
+
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(rows()).toHaveLength(3);
+    again.resolve({ status: "off" });
   });
 });
 

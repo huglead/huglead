@@ -1,4 +1,4 @@
-import type { SequenceDto, SequenceNumbersDto } from "@huglead/shared/dtos";
+import type { SequenceDto, SequenceLeadsDto, SequenceNumbersDto } from "@huglead/shared/dtos";
 
 export const NOBODY: SequenceNumbersDto = {
   accepted: 0,
@@ -8,10 +8,19 @@ export const NOBODY: SequenceNumbersDto = {
   replied: 0,
 };
 
+export const NO_LEADS: SequenceLeadsDto = {
+  best: null,
+  checkedLeads: 0,
+  knownFor: { company: 0, first_name: 0, job_title: 0, last_name: 0, sender_name: 0 },
+  longest: { company: null, first_name: null, job_title: null, last_name: null, sender_name: null },
+  senderName: null,
+};
+
 export function sequenceFixture(sequence: Partial<SequenceDto> = {}): SequenceDto {
   return {
     canRedo: false,
     canUndo: false,
+    leads: NO_LEADS,
     sender: null,
     status: "draft",
     steps: [],

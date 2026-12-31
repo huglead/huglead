@@ -1,36 +1,51 @@
 "use client";
 
+import type { RpcClient } from "@huglead/rpc";
 import { queryKeys } from "@huglead/shared/constants";
 import type { SequenceDto } from "@huglead/shared/dtos";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
 import { useApiClient } from "../providers/ApiClientProvider";
 
-interface UseSequenceOptions {
-  campaignId: string | null;
-  enabled: boolean;
+export interface CampaignOfSequence {
+  campaignId: string;
   organizationId: string;
 }
 
-export function useSequence({ campaignId, enabled, organizationId }: UseSequenceOptions) {
-  const apiClient = useApiClient();
+interface UseSequenceOptions extends CampaignOfSequence {
+  enabled: boolean;
+}
 
-  return useQuery<SequenceDto | null>({
-    queryKey: queryKeys.organizationSequence(organizationId, campaignId ?? ""),
-    queryFn:
-      campaignId === null || !enabled
-        ? skipToken
-        : async () => {
-            const body = await unwrapJson(
-              () =>
-                apiClient.api.organizations[":organizationId"].campaigns[
-                  ":campaignId"
-                ].sequence.$get({ param: { campaignId, organizationId } }),
-              "Failed to load the sequence",
-            );
+async function loadSequence(
+  apiClient: RpcClient,
+  param: CampaignOfSequence,
+): Promise<SequenceDto | null> {
+  const body = await unwrapJson(
+    () =>
+      apiClient.api.organizations[":organizationId"].campaigns[":campaignId"].sequence.$get({
+        param,
+      }),
+    "Failed to load the sequence",
+  );
 
-            return body.data;
-          },
+  return body.data;
+}
+
+export function sequenceQuery(apiClient: RpcClient, campaign: CampaignOfSequence) {
+  return queryOptions<SequenceDto | null>({
+    queryFn: () => loadSequence(apiClient, campaign),
+    queryKey: queryKeys.organizationSequence(campaign.organizationId, campaign.campaignId),
     staleTime: 0,
+  });
+}
+
+export function useSequence({ enabled, ...campaign }: UseSequenceOptions) {
+  const apiClient = useApiClient();
+  const query = sequenceQuery(apiClient, campaign);
+
+  return useQuery({
+    ...query,
+    queryFn: enabled ? query.queryFn : skipToken,
+    refetchOnWindowFocus: "always",
   });
 }

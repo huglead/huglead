@@ -4,6 +4,7 @@ import {
   SequenceStepShapesSchema,
 } from "@huglead/storage-values";
 import * as z from "zod";
+import { TemplateVariableSchema } from "./lead.dto.js";
 
 export type {
   SequenceStatus,
@@ -48,6 +49,19 @@ export const SequencesResponseSchema = z.object({
 
 export type SequencesResponse = z.infer<typeof SequencesResponseSchema>;
 
+const LeadCountSchema = z.int().nonnegative();
+const DetailsSchema = z.record(TemplateVariableSchema, z.string().nullable());
+
+const SequenceLeadsSchema = z.object({
+  checkedLeads: LeadCountSchema.describe("The ready leads that these numbers are from"),
+  knownFor: z.record(TemplateVariableSchema, LeadCountSchema),
+  senderName: z.string().nullable(),
+  longest: DetailsSchema.describe("The longest known value of each variable"),
+  best: DetailsSchema.nullable().describe("The best ready lead, `null` when there is none"),
+});
+
+export type SequenceLeadsDto = z.infer<typeof SequenceLeadsSchema>;
+
 const SequenceSchema = z.object({
   status: SequenceStatusSchema,
   version: z.int().positive().describe("Goes up with every change"),
@@ -58,6 +72,7 @@ const SequenceSchema = z.object({
     .object({ id: z.string(), name: z.string() })
     .nullable()
     .describe("The member whose accounts send"),
+  leads: SequenceLeadsSchema.describe("What your own texts can be filled in with"),
 });
 
 export type SequenceDto = z.infer<typeof SequenceSchema>;
@@ -69,9 +84,9 @@ export const SequenceResponseSchema = z.object({
 
 export type SequenceResponse = z.infer<typeof SequenceResponseSchema>;
 
-export const PickedSequenceResponseSchema = z.object({
+export const ChangedSequenceResponseSchema = z.object({
   success: z.literal(true),
   data: SequenceSchema,
 });
 
-export type PickedSequenceResponse = z.infer<typeof PickedSequenceResponseSchema>;
+export type ChangedSequenceResponse = z.infer<typeof ChangedSequenceResponseSchema>;

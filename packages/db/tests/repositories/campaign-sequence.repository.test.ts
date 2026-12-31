@@ -41,9 +41,9 @@ describe("CampaignSequenceRepository on D1", () => {
     await expect(sequences().create({ campaignId: "p_1", changeId: second })).resolves.toBe(false);
 
     await expect(sequences().findByCampaignId("p_1")).resolves.toEqual({
-      canRedo: false,
-      canUndo: false,
       changeId,
+      nextId: null,
+      previousId: null,
       sender: null,
       status: "draft",
       steps: [EMAIL_WITH_MESSAGE, VISIT],
@@ -56,7 +56,7 @@ describe("CampaignSequenceRepository on D1", () => {
     const first = await writeChange();
     await sequences().create({ campaignId: "p_1", changeId: first });
     const next = await writeChange({ previousId: first, steps: [], template: "blank" });
-    await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({ canRedo: true });
+    await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({ nextId: next });
 
     const move = { campaignId: "p_1", changeId: next, version: 1 };
     await expect(sequences().moveDraft({ ...move, version: 2 })).resolves.toBe(false);
@@ -64,9 +64,9 @@ describe("CampaignSequenceRepository on D1", () => {
     await expect(sequences().moveDraft(move)).resolves.toBe(false);
 
     await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({
-      canRedo: false,
-      canUndo: true,
       changeId: next,
+      nextId: null,
+      previousId: first,
       steps: [],
       template: "blank",
       version: 2,

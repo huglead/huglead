@@ -58,7 +58,18 @@ describe("layoutSequence", () => {
       pills: [],
       right: 124,
       steps: [],
-      wires: [{ bottom: 70, fork: null, id: "root/0", isEnd: true, top: 46, x: 0 }],
+      wires: [
+        {
+          bottom: 70,
+          fork: null,
+          id: "root/0",
+          index: 0,
+          isEnd: true,
+          line: "root",
+          top: 46,
+          x: 0,
+        },
+      ],
     });
   });
 
@@ -109,25 +120,34 @@ describe("layoutSequence", () => {
 });
 
 describe("wirePath", () => {
-  const WIRE = { bottom: 100, fork: null, id: "root/0", isEnd: false, top: 48, x: 0 };
+  const WIRE = {
+    bottom: 100,
+    fork: null,
+    id: "root/0",
+    index: 0,
+    isEnd: false,
+    line: "root",
+    top: 48,
+    x: 0,
+  };
 
   it("goes straight down between two cards, and from the card where the main path goes on", () => {
-    expect(wirePath(WIRE)).toBe("M0 48V100");
-    expect(wirePath({ ...WIRE, fork: { x: 0, y: 0 } })).toBe("M0 0V100");
+    expect(wirePath(WIRE)).toBe("M0 48L0 100");
+    expect(wirePath({ ...WIRE, fork: { x: 0, y: 0 } })).toBe("M0 0L0 100");
   });
 
   it("turns with round corners to both sides", () => {
     expect(wirePath({ ...WIRE, fork: { x: 0, y: 0 }, x: 40 })).toBe(
-      "M0 0V2Q0 12 10 12H30Q40 12 40 22V100",
+      "M0 0L0 2Q0 12 10 12L30 12Q40 12 40 22L40 100",
     );
     expect(wirePath({ ...WIRE, fork: { x: 0, y: 0 }, x: -40 })).toBe(
-      "M0 0V2Q0 12 -10 12H-30Q-40 12 -40 22V100",
+      "M0 0L0 2Q0 12 -10 12L-30 12Q-40 12 -40 22L-40 100",
     );
   });
 
   it("makes the corners smaller when the lines are close", () => {
     expect(wirePath({ ...WIRE, fork: { x: 0, y: 0 }, x: 8 })).toBe(
-      "M0 0V8Q0 12 4 12H4Q8 12 8 16V100",
+      "M0 0L0 8Q0 12 4 12L4 12Q8 12 8 16L8 100",
     );
   });
 });

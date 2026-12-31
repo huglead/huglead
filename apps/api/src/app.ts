@@ -62,10 +62,16 @@ import {
   organizationCampaignCreateRoute,
   organizationCampaignListHandler,
   organizationCampaignListRoute,
+  organizationCampaignSequenceChangeHandler,
+  organizationCampaignSequenceChangeRoute,
   organizationCampaignSequenceGetHandler,
   organizationCampaignSequenceGetRoute,
   organizationCampaignSequencePickHandler,
   organizationCampaignSequencePickRoute,
+  organizationCampaignSequenceRedoHandler,
+  organizationCampaignSequenceRedoRoute,
+  organizationCampaignSequenceUndoHandler,
+  organizationCampaignSequenceUndoRoute,
   organizationCampaignStatusHandler,
   organizationCampaignStatusRoute,
   organizationCampaignUpdateHandler,
@@ -324,7 +330,10 @@ baseApp.on(
 );
 baseApp.use(
   "/api/*",
-  except(httpRequest.UNIPILE_WEBHOOK_PATH, bodyLimit({ maxSize: httpRequest.BODY_LIMIT_BYTES })),
+  except(
+    [httpRequest.SEQUENCE_STEPS_PATH, httpRequest.UNIPILE_WEBHOOK_PATH],
+    bodyLimit({ maxSize: httpRequest.BODY_LIMIT_BYTES }),
+  ),
 );
 
 baseApp.post(magicLink.SEND_PATH, (c) => c.notFound());
@@ -465,6 +474,9 @@ export const app = baseApp
   .openapi(organizationSequenceListRoute, organizationSequenceListHandler)
   .openapi(organizationCampaignSequenceGetRoute, organizationCampaignSequenceGetHandler)
   .openapi(organizationCampaignSequencePickRoute, organizationCampaignSequencePickHandler)
+  .openapi(organizationCampaignSequenceChangeRoute, organizationCampaignSequenceChangeHandler)
+  .openapi(organizationCampaignSequenceUndoRoute, organizationCampaignSequenceUndoHandler)
+  .openapi(organizationCampaignSequenceRedoRoute, organizationCampaignSequenceRedoHandler)
   .openapi(organizationContentGetRoute, organizationContentGetHandler)
   .openapi(organizationContentUpdateRoute, organizationContentUpdateHandler)
   .openapi(organizationContentNewsRoute, organizationContentNewsHandler)

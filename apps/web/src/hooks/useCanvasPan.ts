@@ -3,10 +3,19 @@
 import { useEffect, useRef, type PointerEvent, type RefObject } from "react";
 
 interface HeldPoint {
+  hasMoved: boolean;
   left: number;
   top: number;
+  x: number;
+  y: number;
 }
 
+interface UseCanvasPanOptions {
+  onPress?: () => void;
+  ref: RefObject<HTMLElement | null>;
+}
+
+const MOVE_AFTER_PX = 3;
 const ZOOM_GESTURES = ["gesturestart", "gesturechange"] as const;
 
 function stopZoom(event: Event): void {
@@ -19,7 +28,15 @@ function stopWheelZoom(event: WheelEvent): void {
   }
 }
 
-export function useCanvasPan(ref: RefObject<HTMLElement | null>) {
+function isOnCanvas(canvas: HTMLElement, target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    canvas.contains(target) &&
+    target.closest("button, [data-step]") === null
+  );
+}
+
+export function useCanvasPan({ onPress, ref }: Readonly<UseCanvasPanOptions>) {
   const heldRef = useRef<HeldPoint | null>(null);
 
   useEffect(() => {
@@ -38,30 +55,45 @@ export function useCanvasPan(ref: RefObject<HTMLElement | null>) {
     };
   }, [ref]);
 
-  const release = () => {
-    heldRef.current = null;
-  };
-
   return {
-    onPointerCancel: release,
+    onPointerCancel: () => {
+      heldRef.current = null;
+    },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      const { button, clientX, clientY, currentTarget, pointerId, pointerType } = event;
+      const { button, clientX: x, clientY: y, currentTarget, pointerId, target } = event;
 
-      if (pointerType === "touch" || button !== 0) {
+      if (button !== 0 || !isOnCanvas(currentTarget, target)) {
         return;
       }
 
-      currentTarget.setPointerCapture(pointerId);
-      heldRef.current = {
-        left: currentTarget.scrollLeft + clientX,
-        top: currentTarget.scrollTop + clientY,
-      };
+      if (event.pointerType !== "touch") {
+        currentTarget.setPointerCapture(pointerId);
+      }
+
+      const { scrollLeft, scrollTop } = currentTarget;
+      heldRef.current = { hasMoved: false, left: scrollLeft + x, top: scrollTop + y, x, y };
     },
-    onPointerMove: ({ clientX, clientY, currentTarget }: PointerEvent<HTMLElement>) => {
-      if (heldRef.current !== null) {
-        currentTarget.scrollTo(heldRef.current.left - clientX, heldRef.current.top - clientY);
+    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+      const { clientX, clientY, currentTarget, pointerType } = event;
+      const { current: held } = heldRef;
+
+      if (held === null) {
+        return;
+      }
+
+      held.hasMoved ||= Math.hypot(clientX - held.x, clientY - held.y) >= MOVE_AFTER_PX;
+
+      if (held.hasMoved && pointerType !== "touch") {
+        currentTarget.scrollTo(held.left - clientX, held.top - clientY);
       }
     },
-    onPointerUp: release,
+    onPointerUp: () => {
+      const isPress = heldRef.current?.hasMoved === false;
+      heldRef.current = null;
+
+      if (isPress) {
+        onPress?.();
+      }
+    },
   };
 }

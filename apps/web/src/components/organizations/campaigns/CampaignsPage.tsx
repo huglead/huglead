@@ -32,8 +32,8 @@ export function CampaignsPage() {
     isError,
     refetch,
   } = useOrganizationCampaigns(id, { enabled: product?.status !== "building" });
-  const { data: sequences, isPending: isUndecided } = useSequences(id, { enabled: true });
-  const list = isUndecided ? undefined : loadedList;
+  const { data: sequences, isFetched: isDecided } = useSequences(id, { enabled: true });
+  const list = isDecided ? loadedList : undefined;
   const failure = isError ? (
     <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
   ) : null;

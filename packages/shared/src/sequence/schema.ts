@@ -13,9 +13,8 @@ export const sequenceLimits = {
   MAX_HTML_LENGTH: 50_000,
   MAX_STEPS: 40,
   MAX_TEXT_LENGTH: { comment: 1000, email: 2000, message: 1000, note: 200, subject: 100 },
+  SAVED_TEXT_FACTOR: 5,
 } as const;
-
-const SAVED_TEXT_FACTOR = 5;
 
 interface SavedText {
   limit: number;
@@ -58,7 +57,7 @@ function problemsOf(step: SequenceStep): string[] {
     isSplitStep(step) && step.within > sequenceLimits.MAX_DAYS_FOR_AN_ANSWER
       ? "waits too long for an answer"
       : null,
-    textsOf(step).some(({ limit, text }) => text.length > limit * SAVED_TEXT_FACTOR)
+    textsOf(step).some(({ limit, text }) => text.length > limit * sequenceLimits.SAVED_TEXT_FACTOR)
       ? "has a text that is far too long"
       : null,
     htmlLengthOf(step) > sequenceLimits.MAX_HTML_LENGTH ? "has too much HTML" : null,

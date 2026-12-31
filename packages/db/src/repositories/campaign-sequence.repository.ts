@@ -14,8 +14,8 @@ export interface CampaignSequence extends Pick<
   CampaignSequenceRow,
   "changeId" | "status" | "version"
 > {
-  canRedo: boolean;
-  canUndo: boolean;
+  nextId: string | null;
+  previousId: string | null;
   sender: Pick<User, "id" | "name"> | null;
   steps: SequenceStep[];
   template: SequenceTemplate;
@@ -35,7 +35,9 @@ export type SequenceOutline = z.infer<typeof SequenceOutlineSchema>;
 type SequenceMove = Pick<CampaignSequenceRow, "campaignId" | "changeId" | "version">;
 
 const WITH_CHANGE = {
-  change: { include: { next: { select: { id: true }, take: 1 } } },
+  change: {
+    include: { next: { select: { id: true }, orderBy: [{ createdAt: "desc" }], take: 1 } },
+  },
   sender: { select: { id: true, name: true } },
 } as const satisfies Prisma.CampaignSequenceInclude;
 
@@ -89,9 +91,9 @@ export class CampaignSequenceRepository {
     const { change, changeId, sender, status, version } = row;
 
     return {
-      canRedo: change.next.length > 0,
-      canUndo: change.previousId !== null,
       changeId,
+      nextId: change.next[0]?.id ?? null,
+      previousId: change.previousId,
       sender,
       status,
       steps: decodeSteps(change.steps),

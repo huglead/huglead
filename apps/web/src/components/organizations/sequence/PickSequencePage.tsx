@@ -18,6 +18,7 @@ interface PickSequencePageProps {
   campaignId: string;
   isLapsed: boolean;
   onOutdated: () => void;
+  onPicked: () => void;
 }
 
 const TITLE = "Pick a sequence";
@@ -31,6 +32,7 @@ export function PickSequencePage({
   campaignId,
   isLapsed,
   onOutdated,
+  onPicked,
 }: Readonly<PickSequencePageProps>) {
   const { id: organizationId, slug } = useActiveOrganization();
   const [cards] = useState(createCards);
@@ -38,6 +40,7 @@ export function PickSequencePage({
   const { isPending, mutate: pick } = usePickSequence({ campaignId, organizationId });
 
   const continueWithIt = () => {
+    onPicked();
     pick(
       { template, version: NOT_PICKED_VERSION },
       {

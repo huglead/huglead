@@ -168,6 +168,13 @@ export const organizationSequenceNotFoundResponse = {
     "feature, which isn't on for every user",
 } as const;
 
+export const organizationSequenceConflictResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Somebody else changed the steps since that version (`SEQUENCE_CHANGED`), or the sequence " +
+    "was started (`SEQUENCE_STARTED`)",
+} as const;
+
 export const organizationUnpaidResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "The organization has no active subscription",

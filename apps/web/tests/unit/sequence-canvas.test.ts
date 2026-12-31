@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasPlane, firstView } from "../../src/lib/sequence-canvas";
+import { canvasPlane, firstView, roomBesidePanel, viewWith } from "../../src/lib/sequence-canvas";
 
 const SIZE = { height: 800, width: 1000 };
 
@@ -23,5 +23,40 @@ describe("canvasPlane", () => {
 describe("firstView", () => {
   it("has New lead in the middle of the top", () => {
     expect(firstView(SIZE)).toEqual({ left: -500, top: -28 });
+  });
+});
+
+describe("the room beside the panel", () => {
+  it("is what the panel leaves free at the side, or above a sheet", () => {
+    expect(roomBesidePanel(SIZE, false)).toEqual({ height: 800, width: 600 });
+    expect(roomBesidePanel({ height: 800, width: 700 }, false)).toEqual({
+      height: 800,
+      width: 350,
+    });
+    expect(roomBesidePanel(SIZE, true)).toEqual({ height: 304, width: 1000 });
+  });
+});
+
+describe("viewWith", () => {
+  const view = { left: -500, top: 200 };
+  const card = { height: 76, x: 0, y: 400 };
+
+  it("stays where it is while the whole card is in view", () => {
+    expect(viewWith(card, view, SIZE)).toEqual(view);
+  });
+
+  it("goes only as far as needed to show a card with some room around it", () => {
+    expect(viewWith({ ...card, y: 100 }, view, SIZE).top).toBe(64);
+    expect(viewWith({ ...card, y: 2000 }, view, SIZE).top).toBe(1312);
+    expect(viewWith({ ...card, x: -600 }, view, SIZE).left).toBe(-752);
+    expect(viewWith({ ...card, x: 600 }, view, SIZE).left).toBe(-248);
+  });
+
+  it("never goes above New lead", () => {
+    expect(viewWith({ ...card, y: 0 }, view, SIZE).top).toBe(-28);
+  });
+
+  it("has the card in the middle when there is no room to spare", () => {
+    expect(viewWith(card, view, { height: 100, width: 250 })).toEqual({ left: -125, top: 388 });
   });
 });

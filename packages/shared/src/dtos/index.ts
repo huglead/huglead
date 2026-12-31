@@ -297,13 +297,14 @@ export type {
   SendingResponse,
 } from "./sending.dto.js";
 export {
-  PickedSequenceResponseSchema,
+  ChangedSequenceResponseSchema,
   SequenceResponseSchema,
   SequencesResponseSchema,
 } from "./sequence.dto.js";
 export type {
-  PickedSequenceResponse,
+  ChangedSequenceResponse,
   SequenceDto,
+  SequenceLeadsDto,
   SequenceNumbersDto,
   SequenceResponse,
   SequenceStatus,

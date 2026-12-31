@@ -46,6 +46,23 @@ export const sequenceStepDefinitions = {
   followup: { channel: "email", kind: "send", name: "Follow-up", split: REPLY, text: "email" },
 } as const satisfies Record<SequenceStepType, SequenceStepDefinition>;
 
+export const sequenceStepTypes: readonly SequenceStepType[] = [
+  "connect",
+  "message",
+  "visit",
+  "like",
+  "comment",
+  "follow",
+  "withdraw",
+  "email",
+  "followup",
+];
+
+export function hasSettings(type: SequenceStepType): boolean {
+  const { split, text } = sequenceStepDefinitions[type];
+  return split !== null || text !== null;
+}
+
 export function isSplitStep(step: SequenceStep): step is SplitSequenceStep {
   return "side" in step;
 }

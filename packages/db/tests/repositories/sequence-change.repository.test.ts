@@ -38,6 +38,48 @@ describe("SequenceChangeRepository on D1", () => {
     ]);
   });
 
+  it("keeps what can be undone and redone, and drops the rest", async () => {
+    const changes = new SequenceChangeRepository(d1.client);
+    const sequences = new CampaignSequenceRepository(d1.client);
+    const write = (previousId: string | null) =>
+      changes.create({ ...CHANGE, previousId, steps: [] });
+    const first = await write(null);
+    await sequences.create({ campaignId: "p_1", changeId: first });
+    const second = await write(first);
+    const undone = await write(second);
+    const undoneBefore = await write(undone);
+    const third = await write(second);
+    await sequences.moveDraft({ campaignId: "p_1", changeId: third, version: 1 });
+    const kept = async () =>
+      (await d1.client.sequenceChange.findMany({ select: { id: true } })).map(({ id }) => id);
+
+    const fourth = await write(third);
+    await changes.deleteUnreachable({ campaignId: "p_1", undoLimit: 2 });
+    expect((await kept()).toSorted()).toEqual([first, second, third, fourth].toSorted());
+    expect(await kept()).not.toContain(undoneBefore);
+
+    await changes.deleteUnreachable({ campaignId: "p_1", undoLimit: 1 });
+    expect((await kept()).toSorted()).toEqual([second, third, fourth].toSorted());
+    await sequences.moveDraft({ campaignId: "p_1", changeId: second, version: 2 });
+    await expect(sequences.findByCampaignId("p_1")).resolves.toMatchObject({
+      nextId: third,
+      previousId: null,
+    });
+  });
+
+  it("leaves the changes of other campaigns", async () => {
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_2", "t_2", { status: "ready" });
+    const changes = new SequenceChangeRepository(d1.client);
+    const held = await changes.create({ ...CHANGE, steps: [VISIT] });
+    const other = await changes.create({ ...CHANGE, campaignId: "p_2", steps: [VISIT] });
+    await new CampaignSequenceRepository(d1.client).create({ campaignId: "p_1", changeId: held });
+
+    await changes.deleteUnreachable({ campaignId: "p_1", undoLimit: 0 });
+
+    await expect(d1.client.sequenceChange.count({ where: { id: other } })).resolves.toBe(1);
+  });
+
   it("refuses to read steps that are none", () => {
     expect(() => decodeSteps([{ ...VISIT, type: "call" }])).toThrow("sequence_change.steps");
   });

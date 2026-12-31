@@ -10,6 +10,7 @@ interface TemplateSlot {
 
 const BRACED = /\{([^{}]*)\}/g;
 const MARKED = /[{[]+[^{}[\]]*[}\]]+/g;
+const NAMED = /\{\w+(?:\|[^{}]*)?\}/g;
 const BRACE_OR_BRACKET = /[{}[\]]/;
 const FALLBACK_MARK = "|";
 
@@ -49,8 +50,20 @@ export function templateVariablesIn(text: string): TemplateVariable[] {
   return templateVariables.filter((variable) => used.has(variable));
 }
 
+function unknownAmong(tokens: readonly string[] | null): string[] {
+  return [...new Set(tokens?.filter((token) => slotOf(token) === null))];
+}
+
+export function unknownTokensIn(text: string): string[] {
+  return unknownAmong(text.match(MARKED));
+}
+
+export function unknownTokensInHtml(html: string): string[] {
+  return unknownAmong(html.match(NAMED));
+}
+
 export function templateProblem(text: string): string | null {
-  const unknown = text.match(MARKED)?.find((token) => slotOf(token) === null);
+  const [unknown] = unknownTokensIn(text);
 
   if (unknown !== undefined) {
     return unknown.includes(FALLBACK_MARK)

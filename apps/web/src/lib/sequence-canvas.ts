@@ -1,9 +1,14 @@
-import type { SequenceLayout } from "./sequence-layout";
+import { CARD_WIDTH, type PlacedStep, type SequenceLayout } from "./sequence-layout";
 
 const FREE_WIDTH = 0.6;
 const FREE_TOP = 0.5;
 const FREE_BOTTOM = 0.6;
 const FIRST_TOP = 28;
+const SIDE_MARGIN = 28;
+const TOP_MARGIN = 36;
+const PANEL_SHARE = 0.5;
+const PANEL_ROOM = 400;
+const SHEET_SHARE = 0.62;
 
 export interface CanvasSize {
   height: number;
@@ -38,4 +43,38 @@ export function canvasPlane(
 
 export function firstView({ width }: CanvasSize): CanvasView {
   return { left: -width / 2, top: -FIRST_TOP };
+}
+
+export function roomBesidePanel({ height, width }: CanvasSize, isSheet: boolean): CanvasSize {
+  return isSheet
+    ? { height: height - Math.round(height * SHEET_SHARE), width }
+    : { height, width: width - Math.min(PANEL_ROOM, width * PANEL_SHARE) };
+}
+
+interface Extent {
+  length: number;
+  margin: number;
+  start: number;
+}
+
+function scrolledTo({ length, margin, start }: Extent, at: number, room: number): number {
+  if (length > room - 2 * margin) {
+    return start + length / 2 - room / 2;
+  }
+
+  return Math.min(start - margin, Math.max(at, start + length + margin - room));
+}
+
+export function viewWith(
+  { height, x, y }: Pick<PlacedStep, "height" | "x" | "y">,
+  view: CanvasView,
+  room: CanvasSize,
+): CanvasView {
+  const across = { length: CARD_WIDTH, margin: SIDE_MARGIN, start: x - CARD_WIDTH / 2 };
+  const down = { length: height, margin: TOP_MARGIN, start: y };
+
+  return {
+    left: scrolledTo(across, view.left, room.width),
+    top: Math.max(-FIRST_TOP, scrolledTo(down, view.top, room.height)),
+  };
 }

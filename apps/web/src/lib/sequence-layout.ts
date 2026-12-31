@@ -8,14 +8,15 @@ import {
   walkSequence,
   type SequenceEntry,
   type SequencePath,
+  type SequencePlace,
 } from "@huglead/shared/sequence";
 
 export const CARD_WIDTH = 248;
 export const CARD_HEAD_HEIGHT = 28;
 export const CARD_BODY_HEIGHT = 46;
 export const PILL_HEIGHT = 26;
+export const GAP_HEIGHT = 52;
 
-const GAP = 52;
 const END_GAP = 24;
 const END_WIDTH = 120;
 const END_HEIGHT = 30;
@@ -49,7 +50,7 @@ export interface PlacedPill extends Point {
   text: string;
 }
 
-export interface PlacedWire {
+export interface PlacedWire extends SequencePlace {
   bottom: number;
   fork: Point | null;
   id: string;
@@ -124,12 +125,14 @@ export function layoutSequence(
 
   const lineFrom = (line: string, index: number, top: number): Block => {
     const entry = entries.find((other) => other.line === line && other.index === index);
-    const bottom = top + (entry === undefined ? END_GAP : GAP);
+    const bottom = top + (entry === undefined ? END_GAP : GAP_HEIGHT);
     const wire: PlacedWire = {
       bottom,
       fork: null,
       id: `${line}/${index}`,
+      index,
       isEnd: entry === undefined,
+      line,
       top,
       x: 0,
     };
@@ -205,7 +208,7 @@ export function layoutSequence(
 
 export function wirePath({ bottom, fork, top, x }: PlacedWire): string {
   if (fork === null || fork.x === x) {
-    return `M${x} ${fork?.y ?? top}V${bottom}`;
+    return `M${x} ${fork?.y ?? top}L${x} ${bottom}`;
   }
 
   const middle = fork.y + STEM / 2;
@@ -213,10 +216,10 @@ export function wirePath({ bottom, fork, top, x }: PlacedWire): string {
   const turn = radius * Math.sign(x - fork.x);
 
   return [
-    `M${fork.x} ${fork.y}V${middle - radius}`,
+    `M${fork.x} ${fork.y}L${fork.x} ${middle - radius}`,
     `Q${fork.x} ${middle} ${fork.x + turn} ${middle}`,
-    `H${x - turn}`,
+    `L${x - turn} ${middle}`,
     `Q${x} ${middle} ${x} ${middle + radius}`,
-    `V${bottom}`,
+    `L${x} ${bottom}`,
   ].join("");
 }

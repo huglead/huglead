@@ -843,11 +843,15 @@ test.describe("Organization settings page (authenticated)", () => {
         await expectInCampaign(page, "Dental clinics");
         await expect(main.getByText("Draft", { exact: true })).toBeVisible();
         await page.reload();
-        await expect(main.getByRole("group", { exact: true, name: "Sequence" })).toBeVisible();
-        await expect(main.getByRole("listitem")).toHaveText([
-          "Connect, Right away",
-          "Accepted: Message, 3 hours",
-          "Not replied after 4 days: Message",
+        const canvas = main.getByRole("group", { exact: true, name: "Sequence" });
+        await expect(canvas.getByRole("button", { name: /^(?:Connect|Message)$/u })).toHaveText([
+          "Connect",
+          "Message",
+          "Message",
+        ]);
+        await expect(canvas.getByRole("button", { name: /, change the timing$/u })).toHaveText([
+          "Right away",
+          "3 hours",
         ]);
       });
 

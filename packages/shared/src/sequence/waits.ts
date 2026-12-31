@@ -41,3 +41,16 @@ export function waitText({ kind, max, min, n, unit }: SequenceWait): string {
       return `${String(min)}${EN_DASH}${String(max)} ${unit}`;
   }
 }
+
+export function waitInUnit(wait: SequenceWait, unit: SequenceWaitUnit): SequenceWait {
+  const longest = longestWaits[unit];
+  const min = Math.min(wait.min, longest - 1);
+
+  return {
+    ...wait,
+    max: Math.max(min + 1, Math.min(wait.max, longest)),
+    min,
+    n: Math.min(wait.n, longest),
+    unit,
+  };
+}

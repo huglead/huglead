@@ -15,6 +15,7 @@ export interface PopoverProps {
   className?: string;
   initialFocus?: RefObject<HTMLElement | null>;
   onOpenChange?: (isOpen: boolean) => void;
+  sideOffset?: number;
   trigger: ReactElement;
 }
 
@@ -31,6 +32,7 @@ export function Popover({
   className,
   initialFocus,
   onOpenChange,
+  sideOffset = 8,
   trigger,
 }: Readonly<PopoverProps>) {
   return (
@@ -41,7 +43,7 @@ export function Popover({
           align={align}
           className="z-200 max-w-(--available-width)"
           collisionPadding={SCREEN_EDGE_GAP}
-          sideOffset={8}
+          sideOffset={sideOffset}
         >
           <BasePopover.Popup
             aria-label={ariaLabel}

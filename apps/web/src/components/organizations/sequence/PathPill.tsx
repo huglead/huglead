@@ -14,6 +14,7 @@ export function PathPill({ path, text, x, y }: Readonly<PlacedPill>) {
     <span
       className={cn(
         "absolute top-0 left-0 inline-flex h-6.5 items-center gap-1.25 rounded-full pr-2.5 pl-2",
+        "canvas-glide",
         "text-sm/4.5 font-medium whitespace-nowrap ring",
         color,
       )}

@@ -136,6 +136,13 @@ export function contextAt(steps: Steps, { index, line }: SequencePlace): Sequenc
         .reduce((context, step) => contextBehind(context, step, mainPathOf(step)), start.context);
 }
 
+export function contextBelow({
+  context,
+  step,
+}: Pick<SequenceEntry, "context" | "step">): SequenceContext {
+  return contextBehind(context, step, mainPathOf(step));
+}
+
 export function reasonAgainst(type: SequenceStepType, context: SequenceContext): string | null {
   switch (type) {
     case "connect":

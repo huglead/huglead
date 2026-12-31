@@ -6,7 +6,7 @@ import {
   repositories,
   type UnsentLead,
 } from "@huglead/db";
-import { errors, httpStatus, type TemplateVariable } from "@huglead/shared/constants";
+import { errors, httpStatus } from "@huglead/shared/constants";
 import type { MessagePreviewDto, MessageStyleDto, PreviewChoiceDto } from "@huglead/shared/dtos";
 import { templateVariablesIn } from "@huglead/shared/utils";
 import type { PreviewMessageTemplateBody, SaveMessageStyleBody } from "@huglead/shared/validators";
@@ -20,11 +20,7 @@ import {
   usesOwnTemplate,
 } from "../engine/drafting/own-template.js";
 import { templateMessagesOf } from "../engine/drafting/template-messages.js";
-import {
-  plainValue,
-  type TemplateValues,
-  templateValuesOf,
-} from "../engine/drafting/template-values.js";
+import { knownCounts, plainValue, templateValuesOf } from "../engine/drafting/template-values.js";
 import { leadTitleOf, shownCompaniesOf } from "../engine/lead-facts.js";
 import { messagesInUse } from "../engine/lead-messages.js";
 import { createTemplates } from "../engine/profile/message-templates.js";
@@ -55,19 +51,6 @@ async function campaignOf(
   }
 
   return product;
-}
-
-function knownCounts(leads: readonly TemplateValues[]): MessageStyleDto["knownFor"] {
-  const count = (variable: TemplateVariable): number =>
-    leads.filter((values) => values[variable] !== null).length;
-
-  return {
-    first_name: count("first_name"),
-    last_name: count("last_name"),
-    company: count("company"),
-    job_title: count("job_title"),
-    sender_name: count("sender_name"),
-  };
 }
 
 function toChoice(

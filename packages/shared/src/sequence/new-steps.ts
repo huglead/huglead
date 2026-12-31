@@ -4,6 +4,8 @@ import type {
   FollowUpSequenceStep,
   MessageSequenceStep,
   PlainSequenceStep,
+  SequenceStep,
+  SequenceStepType,
   SequenceWait,
 } from "@huglead/storage-values";
 import { startingTexts } from "./texts.js";
@@ -70,4 +72,19 @@ export function newEmail(wait: SequenceWait, within = DAYS_FOR_A_REPLY): EmailSe
 
 export function newFollowUp(wait: SequenceWait, within = DAYS_FOR_A_REPLY): FollowUpSequenceStep {
   return { ...commonFields(wait), ...emailFields(), ...splitFields(within), type: "followup" };
+}
+
+export function newStep(type: SequenceStepType, wait: SequenceWait): SequenceStep {
+  switch (type) {
+    case "connect":
+      return newConnect(wait);
+    case "message":
+      return newMessage(wait);
+    case "email":
+      return newEmail(wait);
+    case "followup":
+      return newFollowUp(wait);
+    default:
+      return newPlainStep(type, wait);
+  }
 }

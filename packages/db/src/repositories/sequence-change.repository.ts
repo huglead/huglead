@@ -1,5 +1,5 @@
 import { type SequenceStep, SequenceStepShapesSchema } from "@huglead/storage-values";
-import type { Prisma, SequenceChange as SequenceChangeRow } from "@prisma/client";
+import { Prisma, type SequenceChange as SequenceChangeRow } from "@prisma/client";
 import { decodeJsonColumn } from "../d1-columns.js";
 
 export type SequenceChangeCreate = Pick<
@@ -17,6 +17,12 @@ export interface SequenceChangeDelegate {
 
 export interface SequenceChangeRepositoryParams {
   sequenceChange: SequenceChangeDelegate;
+  $executeRaw(query: Prisma.Sql): Promise<number>;
+}
+
+interface UnreachableChanges {
+  campaignId: string;
+  undoLimit: number;
 }
 
 export function decodeSteps(steps: unknown): SequenceStep[] {
@@ -39,5 +45,32 @@ export class SequenceChangeRepository {
     tx: SequenceChangeRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.sequenceChange.deleteMany({ where: { id, sequence: null } });
+  }
+
+  public async deleteUnreachable(
+    { campaignId, undoLimit }: UnreachableChanges,
+    tx: SequenceChangeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      WITH RECURSIVE "held" ("id", "previousId") AS (
+        SELECT h."id", h."previousId" FROM "campaign_sequence" s
+        JOIN "sequence_change" h ON h."id" = s."changeId"
+        WHERE s."campaignId" = ${campaignId}
+      ), "before" ("id", "previousId", "distance") AS (
+        SELECT "id", "previousId", 0 FROM "held"
+        UNION ALL
+        SELECT h."id", h."previousId", b."distance" + 1 FROM "before" b
+        JOIN "sequence_change" h ON h."id" = b."previousId"
+        WHERE b."distance" < ${undoLimit}
+      ), "after" ("id") AS (
+        SELECT "id" FROM "held"
+        UNION ALL
+        SELECT h."id" FROM "after" a JOIN "sequence_change" h ON h."previousId" = a."id"
+      )
+      DELETE FROM "sequence_change"
+      WHERE "campaignId" = ${campaignId}
+        AND "id" NOT IN (SELECT "id" FROM "before")
+        AND "id" NOT IN (SELECT "id" FROM "after")
+    `);
   }
 }

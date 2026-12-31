@@ -1,5 +1,6 @@
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
+import { templateSteps } from "@huglead/shared/sequence";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, createProduct } from "../helpers/campaign-product.js";
@@ -35,8 +36,13 @@ const { removeSeededOrganizations, seedPaidOrganization } =
 
 const web = sessionClient(app, mockGetSession);
 
+const SEQUENCE_PATH = "/api/organizations/{organizationId}/campaigns/{campaignId}/sequence";
+
 const possibleBodies: Readonly<Record<string, object>> = {
-  "POST /api/organizations/{organizationId}/campaigns/{campaignId}/sequence": {
+  [`POST ${SEQUENCE_PATH}/redo`]: { version: 1 },
+  [`POST ${SEQUENCE_PATH}/undo`]: { version: 1 },
+  [`PUT ${SEQUENCE_PATH}/steps`]: { steps: templateSteps("emails"), version: 1 },
+  [`POST ${SEQUENCE_PATH}`]: {
     template: "warm",
     version: 0,
   },
@@ -124,6 +130,18 @@ async function seedTarget() {
     }),
     seedPost(organizationId, { linkedin: "A village keeps its clock wrong." }),
   ]);
+  await prisma.campaignSequence.create({
+    data: {
+      campaign: { connect: { id: campaignId } },
+      change: {
+        create: {
+          campaign: { connect: { id: campaignId } },
+          steps: templateSteps("warm"),
+          template: "warm",
+        },
+      },
+    },
+  });
 
   return {
     admin,

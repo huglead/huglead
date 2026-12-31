@@ -1,4 +1,21 @@
 export {
+  choicesAt,
+  deleteCost,
+  duplicateReason,
+  duplicateStep,
+  insertStep,
+  removeStep,
+  updateStep,
+} from "./editing.js";
+export type { AddedStep, RemovedSteps, SequenceStepSettings } from "./editing.js";
+export { emailHtmlOf, fillHtml, htmlOfText } from "./email-html.js";
+export { isLocked, isShut } from "./locks.js";
+export type { LockedSteps } from "./locks.js";
+export { liftStep, placeStep, placesOf } from "./moving.js";
+export type { LiftedStep, SequenceDrop } from "./moving.js";
+export { longestLengthOf, sequenceProblems } from "./problems.js";
+export type { LongestValues, SequenceField, SequenceProblem } from "./problems.js";
+export {
   ROOT_LINE,
   channelsOf,
   channelsOfTypes,
@@ -18,7 +35,8 @@ export type {
   SequenceViolation,
 } from "./reading.js";
 export { SequenceStepsSchema, sequenceLimits } from "./schema.js";
-export { isSplitStep, sequenceStepDefinitions, sidePathOf, splitOf } from "./steps.js";
+export { hasSettings, isSplitStep, sequenceStepDefinitions, sidePathOf, splitOf } from "./steps.js";
 export type { SequencePath, SequenceStepKind, SequenceTextKind } from "./steps.js";
 export { recommendedTemplate, sequenceTemplates, templateSteps } from "./templates.js";
-export { amountText, longestWaits, waitText } from "./waits.js";
+export { amountText, longestWaits, waitInUnit, waitText } from "./waits.js";
+export type { SequenceWaitUnit } from "./waits.js";

@@ -9,19 +9,28 @@ const END_RADIUS = 3;
 export function SequenceWires({ wires }: Readonly<SequenceWiresProps>) {
   return (
     <svg className="pointer-events-none absolute size-px overflow-visible">
-      {wires.map((wire) => (
-        <g key={wire.id}>
-          <path
-            className="fill-none stroke-canvas-line stroke-[1.5]"
-            d={wirePath(wire)}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {wire.isEnd ? (
-            <circle className="fill-canvas-line" cx={wire.x} cy={wire.bottom} r={END_RADIUS} />
-          ) : null}
-        </g>
-      ))}
+      {wires.map((wire) => {
+        const path = wirePath(wire);
+
+        return (
+          <g key={wire.id}>
+            <path
+              className="fill-none stroke-canvas-line stroke-[1.5] wire-glide"
+              d={path}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ d: `path("${path}")` }}
+            />
+            {wire.isEnd ? (
+              <circle
+                className="fill-canvas-line canvas-glide"
+                r={END_RADIUS}
+                style={{ translate: `${wire.x}px ${wire.bottom}px` }}
+              />
+            ) : null}
+          </g>
+        );
+      })}
     </svg>
   );
 }

@@ -1,36 +1,53 @@
 "use client";
 
+import { prefersReducedMotion } from "@huglead/ui";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   canvasPlane,
   firstView,
+  roomBesidePanel,
+  viewWith,
   type CanvasPlane,
   type CanvasSize,
   type CanvasView,
 } from "../lib/sequence-canvas";
-import type { SequenceLayout } from "../lib/sequence-layout";
+import type { PlacedStep, SequenceLayout } from "../lib/sequence-layout";
 
 const lastViews = new Map<string, CanvasView>();
+const SHEET_SCREEN = "(width < 40rem)";
 
-interface UseCanvasViewResult {
-  plane: CanvasPlane | null;
-  ref: RefObject<HTMLDivElement | null>;
+export interface CanvasFocus extends Pick<PlacedStep, "height" | "x" | "y"> {
+  key: string;
+}
+
+interface UseCanvasViewOptions {
+  campaignId: string;
+  canvasRef: RefObject<HTMLElement | null>;
+  focus?: CanvasFocus | null;
+  hasPanel?: boolean;
+  layout: SequenceLayout;
 }
 
 function sizeOf({ clientHeight, clientWidth }: HTMLElement): CanvasSize {
   return { height: clientHeight, width: clientWidth };
 }
 
-export function useCanvasView(campaignId: string, layout: SequenceLayout): UseCanvasViewResult {
-  const ref = useRef<HTMLDivElement>(null);
+export function useCanvasView({
+  campaignId,
+  canvasRef,
+  focus = null,
+  hasPanel = false,
+  layout,
+}: UseCanvasViewOptions): CanvasPlane | null {
   const [size, setSize] = useState<CanvasSize | null>(null);
   const plane = size === null ? null : canvasPlane(size, layout);
   const axis = plane?.axis ?? null;
   const top = plane?.top ?? null;
   const shownRef = useRef<CanvasView | null>(null);
+  const focusedRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    const canvas = ref.current;
+    const canvas = canvasRef.current;
 
     if (canvas === null) {
       return undefined;
@@ -53,10 +70,10 @@ export function useCanvasView(campaignId: string, layout: SequenceLayout): UseCa
         shownRef.current = null;
       }
     };
-  }, [campaignId]);
+  }, [campaignId, canvasRef]);
 
   useLayoutEffect(() => {
-    const canvas = ref.current;
+    const canvas = canvasRef.current;
 
     if (canvas === null || axis === null || top === null) {
       return;
@@ -70,7 +87,35 @@ export function useCanvasView(campaignId: string, layout: SequenceLayout): UseCa
 
     canvas.scrollTo(axis + view.left, top + view.top);
     shownRef.current = { left: axis, top };
-  }, [axis, campaignId, top]);
+  }, [axis, campaignId, canvasRef, top]);
 
-  return { plane, ref };
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+
+    if (canvas === null || axis === null || top === null) {
+      return;
+    }
+
+    const isShown = focusedRef.current === (focus?.key ?? null);
+    focusedRef.current = focus?.key ?? null;
+
+    if (focus === null || isShown) {
+      return;
+    }
+
+    const size = sizeOf(canvas);
+    const room = hasPanel ? roomBesidePanel(size, matchMedia(SHEET_SCREEN).matches) : size;
+    const view = viewWith(
+      focus,
+      { left: canvas.scrollLeft - axis, top: canvas.scrollTop - top },
+      room,
+    );
+    canvas.scrollTo({
+      behavior: prefersReducedMotion() ? "instant" : "smooth",
+      left: axis + view.left,
+      top: top + view.top,
+    });
+  }, [axis, canvasRef, focus, hasPanel, top]);
+
+  return plane;
 }

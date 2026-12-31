@@ -43,9 +43,19 @@ export {
   organizationCampaignListRoute,
 } from "./organization-campaign-list.route.js";
 export {
+  organizationCampaignSequenceChangeHandler,
+  organizationCampaignSequenceChangeRoute,
+} from "./organization-campaign-sequence-change.route.js";
+export {
   organizationCampaignSequenceGetHandler,
   organizationCampaignSequenceGetRoute,
 } from "./organization-campaign-sequence-get.route.js";
+export {
+  organizationCampaignSequenceRedoHandler,
+  organizationCampaignSequenceRedoRoute,
+  organizationCampaignSequenceUndoHandler,
+  organizationCampaignSequenceUndoRoute,
+} from "./organization-campaign-sequence-history.route.js";
 export {
   organizationCampaignSequencePickHandler,
   organizationCampaignSequencePickRoute,

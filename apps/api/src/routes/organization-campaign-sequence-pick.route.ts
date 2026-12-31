@@ -1,7 +1,7 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import { createRoute } from "@hono/zod-openapi";
 import { httpStatus, time } from "@huglead/shared/constants";
-import { ErrorResponseSchema, PickedSequenceResponseSchema } from "@huglead/shared/dtos";
+import { ChangedSequenceResponseSchema } from "@huglead/shared/dtos";
 import { PickSequenceBodySchema } from "@huglead/shared/validators";
 import { keepAlive } from "../lib/background.js";
 import { requireUser } from "../lib/context.js";
@@ -13,6 +13,7 @@ import {
   invalidRequestResponse,
   organizationAdminOnlyResponse,
   OrganizationCampaignParamsSchema,
+  organizationSequenceConflictResponse,
   organizationSequenceNotFoundResponse,
   organizationUnpaidResponse,
 } from "./organization-route-common.js";
@@ -30,7 +31,7 @@ export const organizationCampaignSequencePickRoute = createRoute({
   },
   responses: {
     [httpStatus.OK]: {
-      content: { "application/json": { schema: PickedSequenceResponseSchema } },
+      content: { "application/json": { schema: ChangedSequenceResponseSchema } },
       description:
         "The draft with the steps of the ready-made sequence, or unchanged when it was picked " +
         "already",
@@ -39,12 +40,7 @@ export const organizationCampaignSequencePickRoute = createRoute({
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
     [httpStatus.FORBIDDEN]: organizationAdminOnlyResponse,
     [httpStatus.NOT_FOUND]: organizationSequenceNotFoundResponse,
-    [httpStatus.CONFLICT]: {
-      content: { "application/json": { schema: ErrorResponseSchema } },
-      description:
-        "Somebody else changed the steps since that version (`SEQUENCE_CHANGED`), or the " +
-        "sequence was started (`SEQUENCE_STARTED`)",
-    },
+    [httpStatus.CONFLICT]: organizationSequenceConflictResponse,
   },
 });
 
