@@ -8,6 +8,7 @@ import { type ActiveEmployee, memberUrlOf } from "./employee-ranking.js";
 import {
   type CompetitorQuery,
   type EmployeesTreg,
+  type EmployeesTry,
   type ListReads,
   listReads,
 } from "./employee-reads.js";
@@ -21,10 +22,9 @@ import {
 import { tregEngagerReader } from "./linkedin-treg.js";
 import { onTopicPosts } from "./post-topics.js";
 
-export interface EmployeesReading {
+export interface EmployeesReading extends Omit<EmployeesTry, "queryId"> {
   asOf: Date;
   query: CompetitorQuery;
-  runId: string;
   treg: EmployeesTreg;
 }
 
@@ -198,7 +198,7 @@ export async function readEmployeeEngagers(
   { employer, people }: CompetitorStaff,
   reading: EmployeesReading,
 ): Promise<Pick<PollResult, "peopleLimits" | "signals">> {
-  const { asOf, query, runId, treg } = reading;
+  const { asOf, isLastTry, query, runId, treg } = reading;
   const { id: queryId, spec } = query;
   const room = await roomAt(reading);
   const posts = people.map((person) => withDuePosts(person, reading));
@@ -217,7 +217,7 @@ export async function readEmployeeEngagers(
     postTurns(posts, onTopic),
     {
       competitor: employer,
-      lists: listReads({ queryId, runId }, "competitor_employee_engagers"),
+      lists: listReads({ isLastTry, queryId, runId }, "competitor_employee_engagers"),
       reader: tregEngagerReader(treg),
       staff: new Set(people.flatMap(addressesOf)),
     },

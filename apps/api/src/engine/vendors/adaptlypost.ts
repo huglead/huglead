@@ -19,6 +19,7 @@ const PLATFORMS = {
 } as const satisfies Record<ContentNetwork, string>;
 
 const MAX_DETAIL_LENGTH = 200;
+const DRAFTS_PER_PAGE = 100;
 
 const DetailSchema = z
   .string()
@@ -95,9 +96,83 @@ const PostSchema = z.object({
   status: z.string(),
 });
 
+function isBlank(value: unknown): boolean {
+  return Array.isArray(value) ? value.every(isBlank) : !value;
+}
+
+function hasOtherFields(fields: object, known: ReadonlySet<string>): boolean {
+  return Object.entries(fields).some(([name, value]) => !known.has(name) && !isBlank(value));
+}
+
+const DateTimeSchema = z.iso.datetime({ offset: true }).transform((moment) => new Date(moment));
+
+const POST_FIELDS: ReadonlySet<string> = new Set([
+  "contentType",
+  "createdAt",
+  "id",
+  "mediaRetained",
+  "platforms",
+  "status",
+  "text",
+  "timezone",
+  "updatedAt",
+  "userId",
+]);
+
+const ENTRY_FIELDS: ReadonlySet<string> = new Set([
+  "accountName",
+  "connectionId",
+  "createdAt",
+  "id",
+  "linkedinLink",
+  "pageId",
+  "platform",
+  "redditTarget",
+  "status",
+  "text",
+  "updatedAt",
+  "wordpressStatus",
+]);
+
+const StoredPostSchema = z
+  .looseObject({
+    createdAt: DateTimeSchema,
+    id: z.string().min(1),
+    platforms: z.array(
+      z.looseObject({
+        linkedinLink: z.string().nullish(),
+        text: z.string().nullish(),
+        updatedAt: DateTimeSchema,
+      }),
+    ),
+    status: z.string(),
+    text: z.string().nullish(),
+    updatedAt: DateTimeSchema,
+  })
+  .transform((post): StoredAdaptlyPost => {
+    const { createdAt, id, platforms, status } = post;
+    const [entry] = platforms;
+    const changedAt = Math.max(...[post, ...platforms].map(({ updatedAt }) => Number(updatedAt)));
+
+    return {
+      changedAfterMs: changedAt - createdAt.getTime(),
+      createdAt,
+      hasMore:
+        platforms.length !== 1 ||
+        hasOtherFields(post, POST_FIELDS) ||
+        platforms.some((one) => hasOtherFields(one, ENTRY_FIELDS)),
+      id,
+      isDraft: status === "DRAFT",
+      link: entry?.linkedinLink || null,
+      texts: [post, ...platforms].flatMap(({ text }) => text || []),
+    };
+  });
+
+const StoredPostsSchema = z.object({ hasMore: z.boolean(), posts: z.array(StoredPostSchema) });
+
 interface AdaptlyPostRequest {
   body?: unknown;
-  method: "DELETE" | "GET" | "POST";
+  method: "DELETE" | "GET" | "PATCH" | "POST";
   operation: string;
   path: string;
 }
@@ -129,6 +204,16 @@ export interface AdaptlyPostDraft {
   accountId: string;
   link: string | null;
   text: string;
+}
+
+export interface StoredAdaptlyPost {
+  changedAfterMs: number;
+  createdAt: Date;
+  hasMore: boolean;
+  id: string;
+  isDraft: boolean;
+  link: string | null;
+  texts: string[];
 }
 
 export type AdaptlyPostProgress =
@@ -323,6 +408,38 @@ export async function createDraft({ accountId, link, text }: AdaptlyPostDraft): 
   );
 
   return postId;
+}
+
+export async function writeDraft(postId: string, text: string): Promise<StoredAdaptlyPost> {
+  return readAdaptlyPost(
+    { operation: "post_write", method: "PATCH", path: postPath(postId), body: { text } },
+    StoredPostSchema,
+  );
+}
+
+export async function readStoredPost(postId: string): Promise<StoredAdaptlyPost | null> {
+  return unlessMissing(() =>
+    readAdaptlyPost(
+      { operation: "post_read", method: "GET", path: postPath(postId) },
+      StoredPostSchema,
+    ),
+  );
+}
+
+export async function listNewestDrafts(
+  offset: number,
+): Promise<{ hasMore: boolean; posts: StoredAdaptlyPost[] }> {
+  const query = new URLSearchParams({
+    limit: String(DRAFTS_PER_PAGE),
+    offset: String(offset),
+    sortOrder: "NEWEST",
+    statuses: "DRAFT",
+  });
+
+  return readAdaptlyPost(
+    { operation: "post_list", method: "GET", path: `/social-posts?${query.toString()}` },
+    StoredPostsSchema,
+  );
 }
 
 export async function publishDraft(postId: string): Promise<{ awaitingApproval: boolean }> {

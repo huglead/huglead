@@ -1,6 +1,7 @@
 import {
   type LeadMessage,
   LeadMessageKind,
+  LeadMessageState,
   LeadStatus,
   type OutgoingMessage,
   repositories,
@@ -68,4 +69,11 @@ export async function settleUnclear(message: LeadMessage): Promise<void> {
   } else if (await repositories.leadMessage.bringBack(message, lost, stillLost)) {
     await settleSent({ ...message, ...lost }, NO_FACTS);
   }
+}
+
+export async function settleAnswered(message: LeadMessage): Promise<void> {
+  const { messageId, state, threadId } = message;
+  const isAnswerToLast = state === LeadMessageState.sent || messageId !== null || threadId !== null;
+
+  await (isAnswerToLast ? settleSent(message, message) : settleUnclear(message));
 }

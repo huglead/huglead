@@ -21,6 +21,17 @@ const PublishBodySchema = z.strictObject({
   timezone: z.string().min(1),
 });
 
+const EditBodySchema = z.strictObject({ text: z.string() });
+
+const StatusSchema = z.enum(["COMPLETED", "DRAFT", "FAILED", "PENDING"]);
+
+const ListQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+  sortOrder: z.enum(["NEWEST", "OLDEST"]).default("NEWEST"),
+  statuses: StatusSchema.optional(),
+});
+
 const SITES: Record<FakePlatform, string> = {
   LINKEDIN: "https://www.linkedin.com/feed/update",
   TWITTER: "https://x.com/i/status",
@@ -33,14 +44,18 @@ const DISCONNECTED: Refusal = ["ACCOUNT_DISCONNECTED", "This account needs to be
 
 export interface FakePost {
   accountId: string;
+  createdAt: string;
+  entry: Record<string, unknown>;
   errorMessage: string | null;
   id: string;
   link: string | null;
+  more: Record<string, unknown>;
   platform: FakePlatform;
   postUrl: string | null;
   publishedAt: string | null;
-  status: "COMPLETED" | "DRAFT" | "FAILED" | "PENDING";
+  status: z.infer<typeof StatusSchema>;
   text: string;
+  updatedAt: string;
 }
 
 export type FakeRefusals = Partial<Record<FakePlatform, string>>;
@@ -68,21 +83,42 @@ export function toAnsweredPost(post: FakePost): object {
 
   return {
     contentType: "TEXT",
+    createdAt: post.createdAt,
     id,
+    labels: [],
+    mediaRetained: false,
+    mediaUrls: [],
     platforms: [
       {
+        accountName: "Ada Lovelace",
         connectionId: accountId,
+        createdAt: post.createdAt,
+        editableFields: [],
         errorMessage: errorMessage ?? undefined,
         id: `${id}-${platform}`,
+        linkedinLink: post.link ?? undefined,
+        mediaOverrideUrls: [],
+        mediaUrls: [],
         platform,
         postUrl: postUrl ?? undefined,
         publishedAt: publishedAt ?? undefined,
+        redditTarget: "PROFILE",
         status: ENTRY_STATUS[status],
+        text,
+        threadReplies: [],
+        threadReplyMediaUrls: [],
+        twitterKeepLinks: false,
+        updatedAt: post.updatedAt,
+        wordpressStatus: "publish",
+        ...post.entry,
       },
     ],
     status,
     text,
     timezone: "UTC",
+    updatedAt: post.updatedAt,
+    userId: "user-1",
+    ...post.more,
   };
 }
 
@@ -102,6 +138,8 @@ export class FakeAdaptlyPosts {
       throw err;
     });
     this.app.post("/", async (c) => this.create(c));
+    this.app.get("/", (c) => this.list(c));
+    this.app.patch("/:id", async (c) => this.edit(c, c.req.param("id")));
     this.app.get("/:id", (c) => {
       const post = this.stored.get(c.req.param("id"));
 
@@ -115,6 +153,28 @@ export class FakeAdaptlyPosts {
     });
     this.app.post("/:id/publish", async (c) => this.publish(c, c.req.param("id")));
     this.app.delete("/:id", (c) => this.remove(c, c.req.param("id")));
+  }
+
+  public store(
+    post: Pick<FakePost, "accountId" | "platform" | "text"> & Partial<FakePost>,
+  ): FakePost {
+    const now = new Date().toISOString();
+    const stored: FakePost = {
+      createdAt: now,
+      entry: {},
+      errorMessage: null,
+      id: randomUUID(),
+      link: null,
+      more: {},
+      postUrl: null,
+      publishedAt: null,
+      status: "DRAFT",
+      updatedAt: now,
+      ...post,
+    };
+    this.stored.set(stored.id, stored);
+
+    return stored;
   }
 
   public finish(refusals: FakeRefusals = {}): FakePost[] {
@@ -158,23 +218,57 @@ export class FakeAdaptlyPosts {
       return refusedByFake(c, httpStatus.BAD_REQUEST, ...DISCONNECTED);
     }
 
-    const post: FakePost = {
+    const post = this.store({
       accountId: account.id,
-      errorMessage: null,
-      id: randomUUID(),
       link: config?.link ?? null,
       platform: account.platform,
-      postUrl: null,
-      publishedAt: null,
       status: body.saveAsDraft === true ? "DRAFT" : "PENDING",
       text: body.text,
-    };
-    this.stored.set(post.id, post);
+    });
 
     return c.json(
       { isScheduled: false, postId: post.id, queuedPlatforms: [], skippedPlatforms: [] },
       httpStatus.CREATED,
     );
+  }
+
+  private list(c: Context): Response {
+    const { data: query } = ListQuerySchema.safeParse(c.req.query());
+
+    if (query === undefined) {
+      return refusedByFake(c, httpStatus.BAD_REQUEST, "bad_request");
+    }
+
+    const { limit, offset, sortOrder, statuses = null } = query;
+    const oldestFirst = [...this.stored.values()]
+      .filter(({ status }) => statuses === null || status === statuses)
+      .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
+    const found = sortOrder === "OLDEST" ? oldestFirst : oldestFirst.toReversed();
+    const posts = found.slice(offset, offset + limit).map(toAnsweredPost);
+
+    return c.json({ hasMore: offset + limit < found.length, posts, total: found.length });
+  }
+
+  private async edit(c: Context, id: string): Promise<Response> {
+    const { data: body } = EditBodySchema.safeParse(await c.req.json());
+    const post = this.stored.get(id);
+
+    if (post === undefined) {
+      return this.missing(c);
+    }
+
+    if (body === undefined || (post.status !== "DRAFT" && post.status !== "FAILED")) {
+      return refusedByFake(c, httpStatus.BAD_REQUEST, "bad_request");
+    }
+
+    Object.assign(post, {
+      errorMessage: null,
+      status: "DRAFT",
+      text: body.text,
+      updatedAt: new Date().toISOString(),
+    });
+
+    return c.json(toAnsweredPost(post));
   }
 
   private async publish(c: Context, id: string): Promise<Response> {

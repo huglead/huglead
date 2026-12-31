@@ -19,7 +19,9 @@ import {
   createDraft,
   publishDraft,
   readPost,
+  writeDraft,
 } from "../vendors/adaptlypost.js";
+import { hasDraftMark, newDraftMark } from "./draft-mark.js";
 import { deleteUnkeptDraft, deleteUnlessLeaving } from "./leftover-drafts.js";
 
 const { publishArrivesWithinMs, triedForMs, unsureAfterMs } = engineConstants.contentPosting;
@@ -163,11 +165,15 @@ async function storeDraft(
   version: ContentVersionWithPost,
   { adaptlyAccountId, id: accountId }: HeldContentAccount,
 ): Promise<string | null> {
-  const { network, post, text } = version;
+  const { network, post } = version;
   const link = network === "linkedin" && post.hasStoryLink ? post.story.url : null;
 
   try {
-    const adaptlyPostId = await createDraft({ accountId: adaptlyAccountId, link, text });
+    const adaptlyPostId = await createDraft({
+      accountId: adaptlyAccountId,
+      link,
+      text: newDraftMark(link),
+    });
     return (await keepDraft(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
   } catch (err) {
     if (!isAnswer(err, REFUSALS)) {
@@ -200,9 +206,18 @@ async function draftFor(
     : null;
 }
 
+async function writeWords({ adaptlyPostId, text }: SentVersion): Promise<void> {
+  const { texts } = await writeDraft(adaptlyPostId, text);
+
+  if (texts.length === 0 || texts.some(hasDraftMark)) {
+    throw new AdaptlyPostError("AdaptlyPost post_write didn't take the post's words");
+  }
+}
+
 async function publish(version: SentVersion): Promise<void> {
   const publishAskedAt = new Date();
   const asked = { ...version, publishAskedAt };
+  let isWritten = false;
 
   if (!(await repositories.contentVersion.claimPublishing(version, publishAskedAt))) {
     await sendVersion(version.id);
@@ -210,6 +225,8 @@ async function publish(version: SentVersion): Promise<void> {
   }
 
   try {
+    await writeWords(version);
+    isWritten = true;
     const { awaitingApproval } = await publishDraft(version.adaptlyPostId);
 
     if (awaitingApproval) {
@@ -217,21 +234,21 @@ async function publish(version: SentVersion): Promise<void> {
       await fail(asked, ContentFailure.unavailable);
     }
   } catch (err) {
-    if (isAnswer(err, RATE_LIMITED)) {
-      await change(asked, { publishAskedAt: null });
-      throw err;
-    }
-
     if (isAnswer(err, MAYBE_PUBLISHED)) {
       await look(asked, err);
       return;
     }
 
-    if (!isAnswer(err, REFUSALS)) {
-      throw err;
+    if (isAnswer(err, REFUSALS)) {
+      await failRefused(asked, err);
+      return;
     }
 
-    await failRefused(asked, err);
+    if (!isWritten || isAnswer(err, RATE_LIMITED)) {
+      await change(asked, { publishAskedAt: null });
+    }
+
+    throw err;
   }
 }
 

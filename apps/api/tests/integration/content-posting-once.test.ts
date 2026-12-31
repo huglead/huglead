@@ -32,7 +32,8 @@ const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { engineConstants } = await import("../../src/engine/constants.js");
 const { checkUnconfirmedPosts } =
   await import("../../src/engine/content-posts/unconfirmed-posts.js");
-const { deleteLeftoverDrafts } = await import("../../src/engine/content-posts/leftover-drafts.js");
+const { deleteLeftoverDrafts, deleteLostDrafts } =
+  await import("../../src/engine/content-posts/leftover-drafts.js");
 const { connectAtFake, seedPost, seedStory } = await import("../helpers/content-posts.js");
 
 interface QueuedJob {
@@ -47,6 +48,7 @@ interface WorldAccount {
 
 interface World {
   accounts: Map<string, WorldAccount>;
+  byHand: FakePost[];
   done: EngineMessage[];
   edits: number;
   events: AdaptlyPostEvent[];
@@ -63,9 +65,11 @@ const OPERATIONS = [
   "POST publish",
   "GET social-posts",
   "DELETE social-posts",
+  "PATCH social-posts",
 ] as const satisfies readonly FakeOperation[];
 const BEFORE_PUBLISHING = [
   "POST social-posts",
+  "PATCH social-posts",
   "GET social-posts",
   "DELETE social-posts",
 ] as const satisfies readonly FakeOperation[];
@@ -232,7 +236,10 @@ const STEPS = {
   },
   letGo: async (world, index) => letGo(world, index),
   cron: async () => checkUnconfirmedPosts(),
-  cleanUp: async () => deleteLeftoverDrafts(),
+  cleanUp: async () => {
+    await deleteLeftoverDrafts();
+    await deleteLostDrafts();
+  },
   networksTake: async ({ events }) => void events.push(...adaptlyPost.finishPosts()),
   networksRefuse: async ({ events }) =>
     void events.push(...adaptlyPost.finishPosts({ LINKEDIN: "No.", TWITTER: "No." })),
@@ -369,6 +376,18 @@ async function expectAtMostOnce(world: World): Promise<void> {
   }
 
   expectConnectedAccounts(world);
+  expect(world.byHand.map(({ id }) => adaptlyPost.posts.stored.get(id))).toEqual(world.byHand);
+}
+
+async function expectNothingLost({ byHand }: World): Promise<void> {
+  await pass(time.ONE_HOUR + 1);
+  await deleteLeftoverDrafts();
+  await deleteLostDrafts();
+  const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) => status === "DRAFT");
+  const ids = drafts.map(({ id }) => id);
+  const held = await prisma.contentVersion.count({ where: { adaptlyPostId: { in: ids } } });
+
+  expect(drafts).toHaveLength(byHand.length + held);
 }
 
 async function expectEveryPressToEnd(world: World): Promise<void> {
@@ -408,6 +427,7 @@ async function newWorld(): Promise<World> {
   adaptlyPost = setUpAdaptlyPost();
   const world: World = {
     accounts: new Map(),
+    byHand: [],
     done: [],
     edits: 0,
     events: [],
@@ -428,6 +448,10 @@ async function newWorld(): Promise<World> {
     for (const network of NETWORKS) {
       const text = tagOf(id, network);
       await contentPostService.saveText({ network, organizationId, postId: id, text });
+
+      for (const { id: accountId, platform } of adaptlyPost.accounts.values()) {
+        world.byHand.push({ ...adaptlyPost.posts.store({ accountId, platform, text }) });
+      }
     }
   }
 
@@ -450,7 +474,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it("publishes a version at most once, whatever gets lost, repeated, late or pressed again", async () => {
+it("publishes a version at most once and leaves no draft behind, whatever gets lost, repeated, late or pressed again", async () => {
   await fc.assert(
     fc.asyncProperty(
       fc.array(fc.tuple(stepName, fc.nat(5), fc.nat(5)), { maxLength: 40, size: "max" }),
@@ -466,6 +490,7 @@ it("publishes a version at most once, whatever gets lost, repeated, late or pres
         }
 
         await expectEveryPressToEnd(world);
+        await expectNothingLost(world);
       },
     ),
     {

@@ -35,6 +35,7 @@ import {
   type CompetitorQuery,
   employeesTreg,
   failedRead,
+  isLastTryOf,
   isTooFew,
   type NeededReads,
   reservationsOf,
@@ -141,7 +142,7 @@ async function postsOf(treg: TregCaller, { searchUrl }: Searchable): Promise<Own
 
 async function readEveryone<T extends Searchable>(
   people: readonly T[],
-  { query, runId, treg }: EmployeesReading,
+  { isLastTry, query, runId, treg }: EmployeesReading,
   needed: NeededReads,
 ): Promise<Array<PostsOf<T>>> {
   const read: Array<PostsOf<T>> = [];
@@ -163,6 +164,7 @@ async function readEveryone<T extends Searchable>(
   const tried = people.length;
   await settleFailures({
     failures,
+    isLastTry,
     needed,
     phase: "competitor_employee_posts",
     queryId: query.id,
@@ -306,6 +308,7 @@ export async function collectEmployees(
 
   const reading: EmployeesReading = {
     asOf: query.lastRunAt ?? query.createdAt,
+    isLastTry: await isLastTryOf({ queryId: query.id, runId }),
     query,
     runId,
     treg: employeesTreg({ queryId: query.id, runId }),

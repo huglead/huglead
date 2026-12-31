@@ -448,7 +448,7 @@ describe("the leads that one person's actions make on D1 (integration)", () => {
 describe("a like once a rejection is undone on D1 (integration)", () => {
   const CONSULTANT = "Consultant at Example Works";
 
-  async function undoRejection(): Promise<void> {
+  async function jobsOfUndoneRejection(): Promise<EngineMessage[]> {
     const seed = {
       lead: { rejectionCode: RejectionCode.wrong_role, status: "rejected" },
       person: { role: "Consultant" },
@@ -467,12 +467,29 @@ describe("a like once a rejection is undone on D1 (integration)", () => {
     });
 
     await undoOutcome(product.organizationId, id, "rejected");
-    await deliverJobs(takeJobs("rejection.changed"));
+    return takeJobs("rejection.changed");
+  }
+
+  async function undoRejection(): Promise<void> {
+    await deliverJobs(await jobsOfUndoneRejection());
   }
 
   it("makes a lead with its second action, which a lesson had held back", async () => {
     await undoRejection();
 
+    await expect(shownByLead("Kim")).resolves.toEqual([[idOf(LIKE), idOf(COMMENT)].toSorted()]);
+    await expect(gradeOf(LIKE)).resolves.toMatchObject({ filterReason: null, score: 70 });
+  });
+
+  it.each([
+    ["making the lead", () => vi.spyOn(repositories.lead, "upsertForPerson")],
+    ["finding its second action", () => vi.spyOn(repositories.signalGrade, "linkSecondActions")],
+  ])("makes the same lead in the next try when %s fails once", async (_what, spyOnStep) => {
+    const jobs = await jobsOfUndoneRejection();
+    spyOnStep().mockRejectedValueOnce(new Error("D1 lost"));
+
+    await expect(deliverJobs(jobs)).resolves.toEqual([{ retryAfterSeconds: 30 }]);
+    await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
     await expect(shownByLead("Kim")).resolves.toEqual([[idOf(LIKE), idOf(COMMENT)].toSorted()]);
     await expect(gradeOf(LIKE)).resolves.toMatchObject({ filterReason: null, score: 70 });
   });
