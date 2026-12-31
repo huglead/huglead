@@ -14,6 +14,7 @@ import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { poll, pollTimes, RETRIED } from "../helpers/engine-poll.js";
 import { deliverQueryJobs, resetEngine, storedQuery } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
 import { seedUnpaid, subscribePaying } from "../helpers/preview.js";
 
 const { mockReportMessage } = vi.hoisted(() => ({ mockReportMessage: vi.fn() }));
@@ -409,6 +410,23 @@ describe("the followers of an own LinkedIn page on D1 (integration)", () => {
     await collect();
 
     await expect(prisma.signal.count()).resolves.toBe(1);
+  });
+
+  it("are read later when the queue is full once the job is finished", async () => {
+    answerSearch();
+    answerStatus("completed", 1);
+    routeFetch(`${API}.job.results?jobID=${JOB}&limit=50&offset=0`, async () => queueIsFull());
+    await poll(query);
+    await collect();
+    expect((await storedQuery(query)).cursor).toContain(JOB);
+
+    answerResults(follower("kim-example"));
+    vi.setSystemTime(NOW.getTime() + time.ONE_HOUR);
+    await poll(query);
+    await collect();
+
+    await expect(prisma.signal.count()).resolves.toBe(1);
+    await expect(bought()).resolves.toEqual([{ costMicros: 24_600, units: 1 }]);
   });
 
   it("are given up a day later when the finished job cannot be read, not earlier", async () => {

@@ -33,12 +33,14 @@ import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { newSignal, phraseQuery, resetEngine } from "../helpers/engine-source.js";
-import { installFetchRoutes } from "../helpers/fetch-routes.js";
+import { installFetchRoutes, routeAddress } from "../helpers/fetch-routes.js";
 import { answerGrades, askedTexts } from "../helpers/grader.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
 import { costRows, previewTimes, seedUnpaid } from "../helpers/preview.js";
 import { redditPost } from "../helpers/reddit-answers.js";
 import { signalQuery } from "../helpers/signal-query.js";
 import { NO_TARGETS } from "../helpers/targets.js";
+import { TregMemory } from "../helpers/treg-memory.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -266,6 +268,24 @@ describe("what an unpaid run spends, on D1 (integration)", () => {
     await expect(costRows(run.productId)).resolves.toEqual([
       { costMicros: 0, operation: "preview:twitter.search", units: 0 },
     ]);
+  });
+
+  it("is nothing for a full queue, also when it is replayed before the next key is asked", async () => {
+    const run = await openPreview();
+    const memory = new TregMemory();
+    let answer = queueIsFull;
+    routeAddress("https://treg.to/call/posts", async (request) =>
+      memory.answerOnce(request, answer),
+    );
+
+    await inUnpaidRun(run, async () => {
+      await expect(calls.treg()).rejects.toMatchObject({ status: httpStatus.TOO_MANY_REQUESTS });
+      answer = () => Response.json({}, { headers: { "X-Treg-Cost-Micro": "4000" } });
+      await expect(calls.treg()).resolves.toEqual({});
+    });
+
+    const rows = await costRows(run.productId);
+    expect(rows.map(({ costMicros }) => costMicros).toSorted()).toEqual([0, 0, 4000]);
   });
 
   it("asks a cut off answer no second time", async () => {

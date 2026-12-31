@@ -9,6 +9,7 @@ import { profileHash, removePerson } from "../../src/engine/person.js";
 import { signalSources } from "../../src/engine/sources/registry.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import {
   FakeEmployees,
@@ -18,8 +19,14 @@ import {
 } from "../helpers/competitor-employees.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { outcomes } from "../helpers/engine-batch.js";
+import { seedLead, storedLead } from "../helpers/engine-leads.js";
 import { poll, RETRIED, subscribeTo } from "../helpers/engine-poll.js";
-import { deliverQueryJobs, resetEngine, storedQuery } from "../helpers/engine-source.js";
+import {
+  deliverQueryJobs,
+  resetEngine,
+  seedReadySubscriber,
+  storedQuery,
+} from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeAddress } from "../helpers/fetch-routes.js";
 import { queueIsFull, tregPage } from "../helpers/linkedin-answers.js";
 import { previewTimes, seedUnpaid } from "../helpers/preview.js";
@@ -282,6 +289,60 @@ describe("choosing a competitor's most active employees on D1 (integration)", ()
     expect(employees.searches).toHaveLength(2);
     expect(employees.pages).toHaveLength(0);
     await expect(prisma.competitorEmployee.count()).resolves.toBe(0);
+  });
+});
+
+describe("leads who work for a competitor whose LinkedIn name is learned, on D1 (integration)", () => {
+  async function seedLeads() {
+    const product = await changeProduct((await seedReadySubscriber("tern")).id, {
+      competitors: [
+        { domain: null, linkedinUrl: PAGE_URL, logoUrl: null, name: "Globex", xHandle: null },
+      ],
+    });
+    const { query } = await subscribeProduct({
+      kind: "engaging",
+      product,
+      source: "linkedin",
+      spec: COMPETITOR,
+    });
+    sentJobs.length = 0;
+    const atOrbit = { signal: { companyName: "Orbit" } };
+    const leads = [
+      await seedLead(product, { ...atOrbit, lead: { status: "new" } }),
+      await seedLead(product, { ...atOrbit, lead: { status: "ready" } }),
+      await seedLead(product, { ...atOrbit, lead: { approachedAt: NOW, status: "ready" } }),
+      await seedLead(product, { ...atOrbit, lead: { status: "contacted" } }),
+      await seedLead(product, { signal: { companyName: "Fern" }, lead: { status: "ready" } }),
+    ];
+    const statuses = async () =>
+      (await Promise.all(leads.map(async ({ id }) => storedLead(id)))).map(({ status }) => status);
+
+    return { query, statuses };
+  }
+
+  it("are hidden, except those already contacted", async () => {
+    const { query, statuses } = await seedLeads();
+    new FakeEmployees([{ slug: "ada" }]);
+
+    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+
+    await expect(statuses()).resolves.toEqual(["hidden", "hidden", "ready", "contacted", "ready"]);
+  });
+
+  it("stay when they can't be checked, which is reported and keeps the paid list", async () => {
+    const { query, statuses } = await seedLeads();
+    const employees = new FakeEmployees([{ slug: "ada" }]);
+    const err = new Error("D1 is down");
+    vi.spyOn(repositories.lead, "listNextByStatus").mockRejectedValueOnce(err);
+
+    await expect(pollAndCollect(query)).resolves.toEqual(["acknowledged"]);
+
+    await expect(statuses()).resolves.toEqual(["new", "ready", "ready", "contacted", "ready"]);
+    await expect(listed(query)).resolves.toEqual(["ada"]);
+    expect(employees.searches).toHaveLength(1);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(err, {
+      extra: { phase: "competitor_employee_leads", queryId: query.id },
+    });
   });
 });
 

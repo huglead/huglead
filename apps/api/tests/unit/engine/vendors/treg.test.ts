@@ -1,10 +1,12 @@
 import { httpStatus } from "@huglead/shared/constants";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { ProviderUsageInput } from "../../../../src/engine/usage.js";
 import { tregClient, type TregRequest } from "../../../../src/engine/vendors/treg.js";
 import { usableItems } from "../../../../src/engine/vendors/vendor-answer.js";
-import { answerFetch, installFetchRoutes } from "../../../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes, routeFetch } from "../../../helpers/fetch-routes.js";
+import { TregMemory } from "../../../helpers/treg-memory.js";
 
 interface MockEnv {
   TREG_TOKEN: string | undefined;
@@ -50,6 +52,30 @@ function answer(
   status: number = httpStatus.OK,
 ): void {
   answerFetch(CALL_URL, () => Response.json(body, { status, headers }));
+}
+
+function answerInTurn(...answers: (() => Response)[]): (string | null)[] {
+  const keys: (string | null)[] = [];
+  const memory = new TregMemory();
+  const left = [...answers];
+
+  routeFetch(CALL_URL, async (request) => {
+    keys.push(request.headers.get("idempotency-key"));
+    return memory.answerOnce(request, () => (left.shift() ?? foundPost)());
+  });
+
+  return keys;
+}
+
+function foundPost(): Response {
+  return Response.json(found, { headers: { "X-Treg-Cost-Micro": "4000" } });
+}
+
+function fullQueue(costMicros = 0): Response {
+  return Response.json(
+    { error: "Robin Example", status: httpStatus.TOO_MANY_REQUESTS, data: null },
+    { headers: { "X-Treg-Cost-Micro": String(costMicros), "X-Treg-Result-State": "empty" } },
+  );
 }
 
 function usageOf(costMicros: number): ProviderUsageInput {
@@ -181,6 +207,12 @@ describe("tregClient", () => {
       headers: { "X-Treg-Result-State": "empty" },
       status: httpStatus.NOT_FOUND,
     },
+    {
+      sign: "a refused request it calls empty",
+      body: { data: null, status: httpStatus.BAD_REQUEST },
+      headers: { "X-Treg-Result-State": "empty" },
+      status: httpStatus.OK,
+    },
   ])("reads $sign as an empty result", async ({ body, headers, status }) => {
     answer(body, { "X-Treg-Cost-Micro": "4000", ...headers }, status);
 
@@ -226,19 +258,128 @@ describe("tregClient", () => {
   });
 
   it.each([
-    ["a full queue", httpStatus.TOO_MANY_REQUESTS, true],
-    ["an outage", httpStatus.BAD_GATEWAY, true],
-    ["a missing page", httpStatus.NOT_FOUND, false],
-    ["a refused request", httpStatus.BAD_REQUEST, false],
-  ])("takes %s it calls empty for a failure only when asked to", async (_, status, isFailure) => {
-    const headers = { "X-Treg-Cost-Micro": "0", "X-Treg-Result-State": "empty" };
-    answer({ error: "Robin Example", status, data: null }, headers);
+    ["a full queue", httpStatus.TOO_MANY_REQUESTS],
+    ["a timeout", httpStatus.REQUEST_TIMEOUT],
+    ["an outage", httpStatus.BAD_GATEWAY],
+  ])("takes %s that it calls empty for a failure", async (_, status) => {
+    answer(
+      { error: "Robin Example", status, data: null },
+      { "X-Treg-Cost-Micro": "0", "X-Treg-Result-State": "empty" },
+    );
 
-    await expect(client.request(search)).resolves.toBeNull();
-    const strict = client.request({ ...search, failsWhenBusy: true });
-    await (isFailure
-      ? expect(strict).rejects.toMatchObject({ isFree: true, retryable: true, status })
-      : expect(strict).resolves.toBeNull());
+    await expect(client.request(search)).rejects.toMatchObject({
+      isFree: true,
+      retryable: true,
+      status,
+    });
+    expect(usage).toEqual([usageOf(0)]);
+  });
+
+  it("asks under a new key once a full queue is replayed, and never again once it was answered", async () => {
+    const keys = answerInTurn(fullQueue, fullQueue, foundPost);
+    const isBusy = { status: httpStatus.TOO_MANY_REQUESTS };
+
+    await expect(client.request(search)).rejects.toMatchObject(isBusy);
+    await expect(client.request(search)).rejects.toMatchObject(isBusy);
+    await expect(client.request(search)).resolves.toEqual({ elements: [{ id: "post-1" }] });
+    expect(client.isReplay()).toBe(false);
+    await expect(client.request(search)).resolves.toEqual({ elements: [{ id: "post-1" }] });
+    expect(client.isReplay()).toBe(true);
+
+    const [first] = keys;
+    const [second, third] = [2, 3].map((turn) => `${String(first)}:${String(turn)}`);
+    expect(keys).toEqual([first, first, second, first, second, third, first, second, third]);
+    expect(usage).toEqual([
+      usageOf(0),
+      { ...usageOf(0), replayedCostMicros: 0 },
+      { ...usageOf(4000), replayedCostMicros: 0 },
+      { ...usageOf(0), replayedCostMicros: 4000 },
+    ]);
+  });
+
+  it("asks under ten keys at most, and still fails after that", async () => {
+    const keys = answerInTurn(...Array.from({ length: 12 }, () => fullQueue));
+
+    for (const _try of Array.from({ length: 12 })) {
+      await expect(client.request(search)).rejects.toMatchObject({ isFree: true, retryable: true });
+    }
+
+    expect(new Set(keys).size).toBe(10);
+    expect(usage).toHaveLength(12);
+  });
+
+  it.each([
+    ["was paid for", { "X-Treg-Original-Cost-Micro": "4000" }],
+    ["does not say what it cost", {}],
+  ])("asks nothing new when a replayed full queue %s", async (_, original) => {
+    const requests = answerFetch(CALL_URL, () =>
+      Response.json(
+        { status: httpStatus.TOO_MANY_REQUESTS },
+        {
+          headers: { "X-Treg-Cost-Micro": "0", "X-Treg-Idempotent-Replay": "true", ...original },
+        },
+      ),
+    );
+
+    await expect(client.request(search)).rejects.toMatchObject({
+      status: httpStatus.TOO_MANY_REQUESTS,
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("buys at most one answer and records each call at most once, whatever the provider does", async () => {
+    const bought = { costMicros: 4000, isLost: false, reply: "found" } as const;
+    const fresh = fc.record({
+      costMicros: fc.constantFrom(0, 4000),
+      isLost: fc.boolean(),
+      reply: fc.constantFrom("busy", "empty", "found", "unusable"),
+    });
+    const bodies = {
+      busy: { status: httpStatus.TOO_MANY_REQUESTS },
+      empty: { status: httpStatus.NOT_FOUND },
+      found,
+      unusable: { status: httpStatus.OK },
+    };
+
+    await fc.assert(
+      fc.asyncProperty(fc.array(fresh, { maxLength: 8 }), async (answers) => {
+        usage.length = 0;
+        const memory = new TregMemory();
+        const left = [...answers];
+        const paid: number[] = [];
+
+        routeFetch(CALL_URL, async (request) => {
+          let isLost = false;
+          const response = await memory.answerOnce(request, () => {
+            const next = left.shift() ?? bought;
+            const { costMicros, reply } = next;
+            ({ isLost } = next);
+            paid.push(...(costMicros > 0 ? [costMicros] : []));
+
+            return Response.json(bodies[reply], {
+              headers: { "X-Treg-Cost-Micro": String(costMicros) },
+            });
+          });
+
+          if (isLost) {
+            throw new TypeError("connection lost");
+          }
+
+          return response;
+        });
+
+        for (const index of [...answers.keys(), answers.length]) {
+          await Promise.allSettled([client.request(search)]);
+          expect(usage.length).toBeLessThanOrEqual(index + 1);
+        }
+
+        const recorded = usage.map(({ costMicros }) => costMicros);
+        expect(paid.length).toBeLessThanOrEqual(1);
+        expect(recorded.filter((costMicros) => costMicros !== 0)).toEqual(
+          paid.slice(0, recorded.some(Boolean) ? 1 : 0),
+        );
+      }),
+    );
   });
 
   it("knows a replayed answer, and never retries one that was charged the first time", async () => {

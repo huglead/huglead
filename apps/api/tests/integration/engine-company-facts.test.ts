@@ -18,6 +18,7 @@ import {
   type Subscriber,
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
 import { endPlan } from "../helpers/organization-roster.js";
 import {
   COMPANY_URL,
@@ -64,6 +65,10 @@ const ORBIT_POSITION = { companyName: "Orbit", companyUniversalName: "orbit" };
 const AT_ORBIT: Employer = { domain: "orbit.example", name: "Orbit" };
 
 let product: Subscriber;
+
+function failure(status: number): Response {
+  return new Response(null, { status, headers: { "Retry-After": "90" } });
+}
 
 function answerPerson(organization: Employer | null): Request[] {
   return answerFetch(PERSON_URL, () =>
@@ -703,15 +708,13 @@ describe("looking up the company behind a lead on D1 (integration)", () => {
     ]);
   });
 
-  it.each([
-    httpStatus.PAYMENT_REQUIRED,
-    httpStatus.TOO_MANY_REQUESTS,
-    httpStatus.SERVICE_UNAVAILABLE,
-  ])("does not hold a lead back after a %i, and asks again for a later lead", async (status) => {
-    answerFetch(
-      COMPANY_URL,
-      () => new Response(null, { status, headers: { "Retry-After": "90" } }),
-    );
+  it.each<[string, () => Response]>([
+    ["an empty balance", () => failure(httpStatus.PAYMENT_REQUIRED)],
+    ["too many requests", () => failure(httpStatus.TOO_MANY_REQUESTS)],
+    ["an outage", () => failure(httpStatus.SERVICE_UNAVAILABLE)],
+    ["a full queue", queueIsFull],
+  ])("does not hold a lead back after %s, and asks again for a later lead", async (_, respond) => {
+    answerFetch(COMPANY_URL, respond);
     const lead = await seedEmployee("robin");
 
     await expect(enrich(lead)).resolves.toBe("acknowledged");
