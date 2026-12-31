@@ -11,12 +11,11 @@ export function LandingStarButton({ starCount }: Readonly<LandingStarButtonProps
   return (
     <Button
       aria-label={starButtonLabel(starCount)}
-      color="neutral"
       href={GITHUB_REPOSITORY_URL}
       rel="noopener"
       size="marketing-sm"
       target="_blank"
-      variant="marketing-flat"
+      variant="marketing-scene"
     >
       <GitHubLogo className="size-4.5" />
       <StarIcon aria-hidden="true" className="size-4" />

@@ -10,11 +10,24 @@ import { mount, unmountAll } from "../support/dom";
 vi.mock("../../src/lib/analytics", () => ({ captureAnalyticsEvent: vi.fn() }));
 vi.mock("../../src/lib/error-reporting");
 vi.mock("../../src/components/living-range/scene-keeper", () => ({
-  sceneKeeper: { warm: vi.fn(() => Promise.resolve()) },
+  sceneKeeper: {
+    warm: vi.fn(() => Promise.resolve()),
+    warmFirstStill: vi.fn(() => Promise.resolve()),
+  },
 }));
 
 const warm = vi.mocked(sceneKeeper.warm);
+const warmFirst = vi.mocked(sceneKeeper.warmFirstStill);
 const loadFont = vi.fn((_: string) => Promise.resolve([]));
+
+function idleAtOnce(): void {
+  vi.stubGlobal("requestIdleCallback", (callback: () => void) => {
+    callback();
+
+    return 1;
+  });
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+}
 
 function pointAt(href: string, type: string): void {
   const link = document.createElement("a");
@@ -55,6 +68,7 @@ function unseenSections(): Element[] {
 
 beforeEach(() => {
   warm.mockClear();
+  warmFirst.mockClear();
   loadFont.mockClear();
   vi.mocked(reportError).mockClear();
   document.body.style.fontFamily = '"Geist", "Geist Fallback", sans-serif';
@@ -64,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   unmountAll();
   Reflect.deleteProperty(document, "fonts");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -165,12 +180,28 @@ describe("LandingAuthWarmup", () => {
     expect(unseenSections()).toEqual([]);
   });
 
+  it("fetches the picture sign-up opens with once the page has loaded, before anyone turns to it", async () => {
+    idleAtOnce();
+    vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    mount(createElement(LandingAuthWarmup));
+    await vi.dynamicImportSettled();
+    expect(warmFirst).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event("load"));
+    await vi.waitFor(() => expect(warmFirst).toHaveBeenCalled());
+
+    expect(warmFirst).toHaveBeenCalledExactlyOnceWith("light");
+    expect(warm).not.toHaveBeenCalled();
+  });
+
   it("downloads nothing early for a visitor who saves data", async () => {
+    idleAtOnce();
     vi.stubGlobal("navigator", { connection: { saveData: true } });
     mount(createElement(LandingAuthWarmup));
     pointAt(routes.signup, "pointerover");
     await vi.dynamicImportSettled();
 
+    expect(warmFirst).not.toHaveBeenCalled();
     expect(warm).not.toHaveBeenCalled();
     expect(loadFont).not.toHaveBeenCalled();
   });

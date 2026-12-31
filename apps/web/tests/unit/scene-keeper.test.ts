@@ -34,6 +34,10 @@ vi.mock("../../src/components/living-range/open-scene", () => ({
   warmStills: () => Promise.resolve(),
 }));
 
+vi.mock("../../src/components/living-range/warm-stills", () => ({
+  warmFirstStill: () => Promise.resolve(new Image()),
+}));
+
 class FakeScene implements Scene {
   public destroyed = false;
   public readonly hosts: Element[] = [];
@@ -492,6 +496,34 @@ describe("SceneKeeper with a scene that breaks", () => {
     expect(reported()).toEqual(["Error: setStep broke"]);
     expect(page.childElementCount).toBe(0);
     expect(onText).toHaveBeenLastCalledWith(null);
+  });
+
+  it("stands the picture fetched early on the page until the scene's code is here, or fails", async () => {
+    const page = document.createElement("div");
+    const arrival = Promise.withResolvers<SceneModule>();
+    const keeper = new SceneKeeper(() => arrival.promise);
+    await keeper.warmFirstStill("light");
+
+    keeper.enter(page);
+    keeper.show("login");
+    expect(page.querySelectorAll("img")).toHaveLength(1);
+
+    await becomeIdle();
+    arrival.reject(new Error("Loading chunk failed"));
+    await wait(0);
+    expect(page.childElementCount).toBe(0);
+  });
+
+  it("leaves out the picture fetched early for the other theme", async () => {
+    const page = document.createElement("div");
+    const keeper = keep();
+    await keeper.warmFirstStill("light");
+
+    keeper.setTheme("dark");
+    keeper.enter(page);
+    keeper.show("login");
+
+    expect(page.childElementCount).toBe(0);
   });
 
   it("opens no second scene from a request that was already on its way", async () => {

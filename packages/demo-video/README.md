@@ -92,6 +92,10 @@ The real UI takes about 0.06 s per frame at 1920 x 1080 with 4 tabs in the dev c
 
 Two renders of the same video show the same picture, but antialiased edges in tilted or blurred shots can differ by a hair, so don't compare files by hash.
 
+## The photo behind the hills
+
+`src/videos/one-take/bake/ridges.ts` cuts the hills of `one-take` out of `hero-desktop-2560.avif` beside it, a [photo by Timon Jenny](https://unsplash.com/photos/b7L37M6mDZg). The [Unsplash license](https://unsplash.com/license) allows commercial use and changes and asks for no credit; the repository's AGPL license does not cover the photo.
+
 ## Remotion's licence
 
 Remotion is **not** open source ([terms](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md), [who counts](https://www.remotion.dev/docs/license/faq)).
