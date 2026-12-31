@@ -9,11 +9,13 @@ import type {
 } from "@huglead/shared/dtos";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { conversationFixture, conversationMessageFixture } from "../support/conversation-fixture";
-import { buttonNamed, click, unmountAll, wait } from "../support/dom";
+import { buttonNamed, click, clickWithMouse, press, unmountAll, wait } from "../support/dom";
 import {
   ANSWERED_MS,
   answerWith,
   buttonsAt,
+  connectPopup,
+  emailRows,
   LEAD_ID,
   openLeadPanel,
   refuse,
@@ -129,6 +131,7 @@ describe("sending an email from the lead", () => {
     expect(buttons()).toEqual(["Copy"]);
     expect(shownText()).toContain("Sent");
     expect(shownText()).toContain("Contacted");
+    expect(document.querySelector("textarea, [role=log]")).toBeNull();
     expect(shownText()).not.toContain("Not sent after all?");
     expect(document.activeElement?.tagName).toBe("SECTION");
   });
@@ -279,24 +282,98 @@ describe("an email nobody knows the result of", () => {
   });
 });
 
-describe("a member who sends by hand", () => {
-  it("has the buttons of today and one link to connect a mailbox", async () => {
-    sending = { accepted: [], accounts: [], status: "on" };
+describe("an email in the panel", () => {
+  it("shows who it is from, who it goes to and its subject, above the text", async () => {
     await openPanel();
 
-    expect(buttons()).toEqual([
-      "Copy",
-      "Open email",
-      "Mark as sent",
-      "Connect email to send it from here",
+    expect(emailRows()).toEqual([
+      "New email",
+      "From: Ada Lovelace",
+      "To: Robin Orbit robin@orbit.example",
+      "Subject: Late payers",
     ]);
-    expect(
-      [...document.querySelectorAll("a")]
-        .find(({ textContent }) => textContent.startsWith("Connect email"))
-        ?.getAttribute("href"),
-    ).toBe("/acme/settings/sending");
   });
 
+  it("leaves out what isn't known", async () => {
+    sending = sendingFrom("email", "signed_out");
+    lead = { ...lead, messages: [{ ...EMAIL, sendTo: null, subject: null }] };
+    await openPanel();
+
+    expect(emailRows()).toEqual(["New email"]);
+    expect(shownText()).toContain("Hi Robin");
+  });
+
+  it("reads as sent once it was, with the address it went to", async () => {
+    shows("sent");
+    lead = {
+      ...lead,
+      messages: [{ ...EMAIL, sendTo: "new@orbit.example", sent: true }],
+      status: "contacted",
+    };
+    await openPanel();
+
+    expect(emailRows()).toEqual([
+      "Sent email",
+      "To: Robin Orbit robin@orbit.example",
+      "Subject: Late payers",
+    ]);
+  });
+});
+
+describe("a member without a connected mailbox", () => {
+  beforeEach(() => {
+    sending = { accepted: [], accounts: [], status: "on" };
+  });
+
+  it("is asked to connect one, however often they press, and sends nothing", async () => {
+    await openPanel();
+    expect(buttons()).toEqual(["Send email", "Copy", "Mark as sent"]);
+    expect(connectPopup("email")).toBeNull();
+    requests = [];
+
+    click(buttonNamed("Send email"));
+    await wait(ANSWERED_MS);
+    expect(connectPopup("email")?.textContent).toBe(
+      "Your email isn't connectedConnect it to send emails from Huglead.Connect email",
+    );
+    expect(document.activeElement?.textContent).toBe("Connect email");
+    expect(document.activeElement?.getAttribute("href")).toBe("/acme/settings/sending");
+
+    click(buttonNamed("Send email"));
+    click(buttonNamed("Send email"));
+    await wait(ANSWERED_MS);
+    expect(requests).toEqual([]);
+    expect(shownText()).toContain("Ready");
+  });
+
+  it.each<[string, () => Promise<void> | void]>([
+    ["Escape", () => press("Escape")],
+    ["its close button", () => click(buttonNamed("Close", connectPopup("email") ?? undefined))],
+    [
+      "a click on the message",
+      async () => {
+        const [text] = [...document.querySelectorAll<HTMLElement>("section div")].filter(
+          ({ textContent }) => textContent === EMAIL.text,
+        );
+        await clickWithMouse(text ?? document.body);
+      },
+    ],
+  ])("closes that with %s, and is back at the send button", async (_how, dismiss) => {
+    await openPanel();
+    click(buttonNamed("Send email"));
+    await wait(ANSWERED_MS);
+    expect(connectPopup("email")).not.toBeNull();
+
+    await dismiss();
+    await wait(ANSWERED_MS);
+
+    expect(connectPopup("email")).toBeNull();
+    expect(document.activeElement).toBe(buttonNamed("Send email"));
+    expect(presses).toEqual([]);
+  });
+});
+
+describe("a member who sends by hand", () => {
   it("sees nothing of it without the feature, and asks for no conversation", async () => {
     sending = { status: "off" };
     await openPanel();

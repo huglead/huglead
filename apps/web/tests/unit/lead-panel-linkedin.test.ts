@@ -15,6 +15,8 @@ import {
   ANSWERED_MS,
   answerWith,
   buttonsAt,
+  connectPopup,
+  emailRows,
   LEAD_ID,
   openLeadPanel,
   refuse,
@@ -175,7 +177,7 @@ describe("a stranger on LinkedIn, from the lead", () => {
   it("is asked once, accepts, and then gets the message", async () => {
     found = knownAs("stranger");
     await openPanel();
-    expect(shownText()).toContain("You aren't connected yet.");
+    expect(shownText()).not.toContain("You aren't connected yet.");
     expect(buttons()).toEqual(["Send connection request", "Copy"]);
 
     const { promise, resolve } = Promise.withResolvers<Response>();
@@ -210,6 +212,23 @@ describe("a stranger on LinkedIn, from the lead", () => {
     expect(shownText()).toContain("Contacted");
     expect(shownText()).not.toContain("accepted your request");
     expect(shownText()).not.toContain("Not sent after all?");
+    expect(document.querySelector("textarea, [role=log]")).toBeNull();
+  });
+
+  it("isn't asked before the member connected LinkedIn, only the member is", async () => {
+    sending = sendingFrom("linkedin", "not_connected");
+    await openPanel();
+    expect(buttons()).toEqual(["Send connection request", "Copy", "Mark as sent"]);
+    expect(emailRows()).toEqual([]);
+
+    await press("Send connection request");
+
+    expect(connectPopup("LinkedIn")?.textContent).toBe(
+      "Your LinkedIn isn't connectedConnect it to send from Huglead.Connect LinkedIn",
+    );
+    expect(document.activeElement?.getAttribute("href")).toBe("/acme/settings/sending");
+    expect(presses).toEqual([]);
+    expect(requests).not.toContain("/linkedin");
   });
 
   it("isn't asked again while the connection was cut", async () => {

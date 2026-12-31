@@ -27,6 +27,7 @@ export type TypedDetails = Pick<
   | "editedCompany"
   | "editedEmail"
   | "editedLinkedinUrl"
+  | "editedLocation"
   | "editedName"
   | "editedPosition"
   | "editedXUrl"
@@ -36,6 +37,7 @@ export const NOTHING_TYPED: TypedDetails = {
   editedCompany: null,
   editedEmail: null,
   editedLinkedinUrl: null,
+  editedLocation: null,
   editedName: null,
   editedPosition: null,
   editedXUrl: null,
@@ -177,7 +179,8 @@ function knownAddressesOf(lead: ContactLead) {
 }
 
 export function shownPersonOf(lead: ContactLead): ShownPerson {
-  const { contactPerson, editedEmail, editedLinkedinUrl, editedName, editedXUrl } = lead;
+  const { contactPerson, editedEmail, editedLinkedinUrl, editedLocation, editedName, editedXUrl } =
+    lead;
   const person = ownPersonOf(lead);
   const { contact, found } = knownAddressesOf(lead);
   const linkedinUrls = [...contact, ...found];
@@ -192,7 +195,7 @@ export function shownPersonOf(lead: ContactLead): ShownPerson {
       linkedinUrls.find(isReadableLinkedIn) ??
       linkedinUrls.find(isLinkedInPerson) ??
       null,
-    location: contactPerson?.location ?? person?.location ?? null,
+    location: editedLocation ?? contactPerson?.location ?? person?.location ?? null,
     name: editedName ?? contactPerson?.name ?? person?.name ?? null,
     xUrl: editedXUrl ?? [...found, ...contact].find(isXPerson) ?? null,
   };

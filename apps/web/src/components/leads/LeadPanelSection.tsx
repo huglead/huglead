@@ -3,16 +3,23 @@ import type { ReactNode, Ref } from "react";
 
 interface LeadPanelSectionProps {
   children: ReactNode;
+  className?: string;
   focusRef?: Ref<HTMLElement>;
   title?: string;
 }
 
-export function LeadPanelSection({ children, focusRef, title }: Readonly<LeadPanelSectionProps>) {
+export function LeadPanelSection({
+  children,
+  className,
+  focusRef,
+  title,
+}: Readonly<LeadPanelSectionProps>) {
   return (
     <section
       className={cn(
         "border-t border-border px-4 py-5 outline-none first-of-type:border-t-0 sm:px-5",
         "**:scroll-mt-24 **:scroll-mb-16",
+        className,
       )}
       ref={focusRef}
       tabIndex={focusRef === undefined ? undefined : -1}

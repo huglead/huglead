@@ -56,7 +56,6 @@ const SEND = {
   type: "send",
 };
 const REQUEST = { channel: "request", seen: { address: PROFILE, after: null }, type: "send" };
-const STRANGER = "You aren't connected yet.";
 const REQUEST_NOT_FOUND =
   "We couldn't find this request on LinkedIn. Check there before you send it again.";
 
@@ -167,7 +166,6 @@ describe("the direct message of a lead on LinkedIn", () => {
     expect(viewOf(knownAs("stranger"))).toEqual({
       ...COPY_ONLY,
       action: REQUEST,
-      line: STRANGER,
     });
   });
 
@@ -177,7 +175,7 @@ describe("the direct message of a lead on LinkedIn", () => {
     expect(viewOf(knownAs("stranger", [older]))).toEqual({
       ...COPY_ONLY,
       action: { ...REQUEST, seen: { address: PROFILE, after: REQUEST_ID } },
-      line: STRANGER,
+      line: null,
     });
   });
 
@@ -214,6 +212,7 @@ describe("the direct message of a lead on LinkedIn", () => {
     expect(viewOf(knownAs(null), { sending: sendingWith("not_connected") })).toEqual({
       ...TODAY,
       offersConnect: true,
+      openAt: null,
     });
     expect(viewOf(knownAs("stranger"), { sending: sendingWith("signed_out") })).toEqual({
       ...COPY_ONLY,
@@ -270,7 +269,7 @@ describe("a connection request", () => {
 
     expect(viewOf(knownAs("stranger", [older({ state: "unchecked" })]))).toMatchObject({
       action: { ...REQUEST, seen: { address: PROFILE, after: REQUEST_ID } },
-      line: STRANGER,
+      line: null,
     });
   });
 
@@ -321,7 +320,7 @@ describe("a connection request", () => {
 
     expect(viewOf(knownAs("stranger", [failed]))).toEqual(view);
     expect(viewOf(knownAs(null, [failed]))).toEqual(view);
-    expect(viewOf(knownAs("stranger", [{ ...failed, sendTo: OTHER_PROFILE }])).line).toBe(STRANGER);
+    expect(viewOf(knownAs("stranger", [{ ...failed, sendTo: OTHER_PROFILE }])).line).toBeNull();
   });
 
   it("is unconfirmed after its request was cut off", () => {
@@ -349,12 +348,13 @@ describe("a connection request", () => {
         fc.constantFrom(...SendingAccountStateSchema.options),
         fc.boolean(),
         (state, relation, account, isSending) => {
-          const { action } = viewOf(knownAs(relation, [request({ state })]), {
+          const { action, offersConnect } = viewOf(knownAs(relation, [request({ state })]), {
             presses: { ...NO_PRESSES, request: { ...IDLE, isSending } },
             sending: sendingWith(account),
           });
 
           expect(["check", "reconnect", "sending", undefined]).toContain(action?.type);
+          expect(offersConnect && action !== null).toBe(false);
         },
       ),
     );
@@ -403,7 +403,6 @@ describe("the direct message after a press", () => {
     expect(viewOf(knownAs("stranger", [first({ state: "failed" })]))).toEqual({
       ...COPY_ONLY,
       action: REQUEST,
-      line: STRANGER,
     });
   });
 

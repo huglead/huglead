@@ -1,7 +1,6 @@
 import type {
   AiScoreLevel,
   LeadMessageDto,
-  LeadSignalDto,
   LeadStatus,
   MessageChannel,
   SignalKind,
@@ -76,26 +75,6 @@ export function signalLabel({ kind, source }: SignalLabelInput): string {
   return WRITTEN_KINDS.has(kind) ? `${label} on ${sourceNames[source]}` : label;
 }
 
-const HINT_LENGTH = 120;
-
-export interface SignalHint {
-  isReason: boolean;
-  text: string;
-}
-
-export function signalHint(
-  { text, whyNow }: Pick<LeadSignalDto, "text" | "whyNow">,
-  leadReason: string | null,
-): SignalHint | null {
-  const start = [...(text ?? "").trim().replaceAll(/\s+/gu, " ")].slice(0, HINT_LENGTH).join("");
-
-  if (whyNow !== null && (whyNow !== leadReason || start === "")) {
-    return { isReason: true, text: whyNow };
-  }
-
-  return start === "" ? null : { isReason: false, text: start };
-}
-
 export function sourceLinkLabel(source: SignalSource): string {
   return source === "web" ? "Open page" : `Open on ${sourceNames[source]}`;
 }
@@ -117,6 +96,12 @@ export interface MessageLink {
   label: string;
 }
 
+export function mailtoHref(address: string, subject: string | null): string {
+  return subject === null
+    ? `mailto:${address}`
+    : `mailto:${address}?subject=${encodeURIComponent(subject)}`;
+}
+
 export function messageLink({
   channel,
   sendTo,
@@ -126,6 +111,8 @@ export function messageLink({
     return null;
   }
 
-  const email = `mailto:${sendTo}?subject=${encodeURIComponent(subject ?? "")}`;
-  return { href: channel === "email" ? email : sendTo, label: messageLinkLabels[channel] };
+  return {
+    href: channel === "email" ? mailtoHref(sendTo, subject ?? "") : sendTo,
+    label: messageLinkLabels[channel],
+  };
 }

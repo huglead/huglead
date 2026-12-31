@@ -11,13 +11,14 @@ import {
 } from "../lead-facts.js";
 import { draftsAfter } from "../lead-messages.js";
 import { canonicalProfileUrl, isCompanyKey, isReadableLinkedIn } from "../person.js";
+import { cleanUntrustedField } from "../untrusted-text.js";
 import { changeContact, type ContactChange, siteAfter } from "./contact-change.js";
 import { type ContactPerson, type FoundContact, foundContactOf } from "./contact-clues.js";
 import { hasOtherLastName } from "./contact-match.js";
 import { isJobAt } from "./current-job.js";
 
 const CLUES = ["editedCompany", "editedLinkedinUrl", "editedName", "editedXUrl"] as const;
-const FIELDS = [...CLUES, "editedEmail", "editedPosition"] as const;
+const FIELDS = [...CLUES, "editedEmail", "editedLocation", "editedPosition"] as const;
 
 export function canTypeCompany(lead: LeadWithContext, company: Company | undefined): boolean {
   const isTyped = lead.editedCompany !== null;
@@ -51,9 +52,16 @@ function typedDetailsOf(lead: LeadWithContext, body: EditLeadContactBody): Typed
   const untyped = { ...lead, ...NOTHING_TYPED };
   const own = { ...untyped, contactPerson: null };
   const { linkedinUrl, xUrl } = shownPersonOf(own);
-  const { email } = shownPersonOf(untyped);
-  const { editedCompany, editedEmail, editedLinkedinUrl, editedName, editedPosition, editedXUrl } =
-    lead;
+  const { email, location } = shownPersonOf(untyped);
+  const {
+    editedCompany,
+    editedEmail,
+    editedLinkedinUrl,
+    editedLocation,
+    editedName,
+    editedPosition,
+    editedXUrl,
+  } = lead;
 
   return {
     editedCompany: typedValue(body.company, { current: editedCompany, known: null }),
@@ -61,6 +69,10 @@ function typedDetailsOf(lead: LeadWithContext, body: EditLeadContactBody): Typed
     editedLinkedinUrl: typedValue(addressOf(body.linkedinUrl), {
       current: editedLinkedinUrl,
       known: linkedinUrl,
+    }),
+    editedLocation: typedValue(body.location, {
+      current: editedLocation,
+      known: cleanUntrustedField(location),
     }),
     editedName: typedValue(body.name, { current: editedName, known: shownNameOf(own) }),
     editedPosition: typedValue(body.position, {

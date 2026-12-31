@@ -95,6 +95,7 @@ const TYPED = {
   company: "Quill Studio",
   email: "robin@quill.example",
   linkedinUrl: "https://linkedin.com/in/robin-quill",
+  location: "Lisbon, Portugal",
   name: "Robin Quill",
   position: "Head of money",
   xUrl: "https://x.com/robin_quill",
@@ -103,6 +104,7 @@ const NOTHING_TYPED = {
   company: null,
   email: null,
   linkedinUrl: null,
+  location: null,
   name: null,
   position: null,
   xUrl: null,
@@ -201,6 +203,7 @@ describe("typing the contact details by hand (integration)", () => {
       company: "Quill Studio",
       contact: { edited: TYPED, email: "robin@quill.example", foundFrom: null },
       contactSearch: null,
+      location: "Lisbon, Portugal",
       name: "Robin Quill",
       profiles: {
         linkedin: { url: TYPED.linkedinUrl, username: "robin-quill" },
@@ -228,7 +231,7 @@ describe("typing the contact details by hand (integration)", () => {
     const described = {
       person: {
         profile_url: TYPED.linkedinUrl,
-        untrusted_text: "Robin Quill, Head of money, Quill Studio",
+        untrusted_text: "Robin Quill, Head of money, Quill Studio, Lisbon, Portugal",
       },
     };
     await expect(getLeadTool.call(access, { lead_id: lead.id })).resolves.toMatchObject({
@@ -258,10 +261,33 @@ describe("typing the contact details by hand (integration)", () => {
       role: "Head of money",
     });
     await expect(
-      edit(lead, { email: null, linkedinUrl: null, position: null, xUrl: null }),
+      edit(lead, { email: null, linkedinUrl: null, location: null, position: null, xUrl: null }),
     ).resolves.toEqual(found);
     await expect(namesFor("q=quill")).resolves.toEqual([]);
     await expect(namesFor("q=orbit")).resolves.toEqual(["Robin Orbit"]);
+  });
+
+  it("saves a location of up to 200 characters, and puts back the found one when it is cleared", async () => {
+    const lead = await seedLead(product, {
+      ...FROM_LINKEDIN,
+      person: { ...FROM_LINKEDIN.person, location: "Porto, Portugal" },
+    });
+    const longest = "l".repeat(200);
+
+    await expect(edit(lead, { location: longest })).resolves.toMatchObject({
+      contact: { edited: { ...NOTHING_TYPED, location: longest } },
+      location: longest,
+    });
+    const refused = await call("PATCH", lead, "/contact", { location: `${longest}l` });
+    expect(refused.status).toBe(httpStatus.BAD_REQUEST);
+    await expect(edit(lead, { position: "Owner" })).resolves.toMatchObject({ location: longest });
+
+    for (const location of [null, "Porto, Portugal"]) {
+      await expect(edit(lead, { location })).resolves.toMatchObject({
+        contact: { edited: { location: null } },
+        location: "Porto, Portugal",
+      });
+    }
   });
 
   it("does not count what Huglead already knows as typed", async () => {
@@ -468,6 +494,24 @@ describe("messages written for a person who turns out to be someone else (integr
     await expect(detailsIn(await call("POST", lead, "/opened", {}))).resolves.toMatchObject({
       draft: "drafting",
     });
+  });
+
+  it("stay, like the person who was found, when only the location is corrected", async () => {
+    const lead = await seedWrittenLead({ contactFailedAt: new Date() });
+    const [shown, stored] = [await read(lead), await storedLead(lead.id)];
+    const { contact } = shown;
+
+    await expect(edit(lead, { location: "Lisbon, Portugal" })).resolves.toEqual({
+      ...shown,
+      contact: { ...contact, edited: { ...contact.edited, location: "Lisbon, Portugal" } },
+      location: "Lisbon, Portugal",
+    });
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      contactFailedAt: stored.contactFailedAt,
+      contactPersonId: stored.contactPersonId,
+      messages: FOR_ROBIN,
+    });
+    expect(sentJobs).toEqual([]);
   });
 
   it("stay when they were sent", async () => {

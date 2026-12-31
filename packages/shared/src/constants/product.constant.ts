@@ -52,6 +52,7 @@ export const productLimits = {
   keywordSuggestions: { MAX_ITEMS: 40 },
   leadCompany: { MAX_LENGTH: 200 },
   leadEmail: { MAX_LENGTH: 254 },
+  leadLocation: { MAX_LENGTH: 200 },
   leadName: { MAX_LENGTH: 100 },
   leadPosition: { MAX_LENGTH: 200 },
   messageTemplate: { MAX_LENGTH: 1000, SUBJECT_MAX_LENGTH: 100 },

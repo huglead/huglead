@@ -18,6 +18,7 @@ interface LeadStatusMenuProps {
   changeLead: ChangeLead;
   lead: Pick<LeadHeadDto, "id" | "name" | "status">;
   onPick: (leadId: string) => void;
+  showsChevron?: boolean;
 }
 
 const OPTIONS = SettableLeadStatusSchema.options.map((value) => ({
@@ -30,6 +31,7 @@ export function LeadStatusMenu({
   changeLead: { change, statusOf },
   lead,
   onPick,
+  showsChevron,
 }: Readonly<LeadStatusMenuProps>) {
   const [picked, setPicked] = useState<SettableLeadStatus | null>(null);
   const current = SettableLeadStatusSchema.safeParse(lead.status);
@@ -60,6 +62,7 @@ export function LeadStatusMenu({
         );
       }}
       options={OPTIONS}
+      showsChevron={showsChevron}
       value={status}
     >
       <span className="sr-only">Status: </span>

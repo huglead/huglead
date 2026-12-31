@@ -47,22 +47,19 @@ export function hasTruncatedText(container: Element): boolean {
   return Array.from(container.querySelectorAll(TRUNCATES_SELECTOR)).some(isTruncated);
 }
 
-export function useTruncatedText<T extends HTMLElement>(
-  text: string,
-  frozen = false,
-): TruncatedText<T> {
+export function useTruncatedText<T extends HTMLElement>(text: string): TruncatedText<T> {
   const ref = useRef<T>(null);
   const [truncated, setTruncated] = useState(false);
 
   useEffect(() => {
     const container = ref.current;
 
-    if (container === null || frozen) {
+    if (container === null) {
       return undefined;
     }
 
     return observeResize(container, () => setTruncated(hasTruncatedText(container)));
-  }, [frozen, text]);
+  }, [text]);
 
   return { ref, truncated };
 }

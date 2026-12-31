@@ -6,6 +6,7 @@ const mounted = new Set<Root>();
 
 export function mount(node: ReactNode): HTMLElement {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  Reflect.set(document, "fonts", new EventTarget());
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -24,6 +25,32 @@ export function unmountAll(): void {
   document.body.replaceChildren();
 }
 
+const LINE_PX = 20;
+
+export function layOutText(charactersPerLine: number): void {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const lines = this.textContent
+      .split("\n")
+      .map((line) => Math.max(1, Math.ceil(line.length / charactersPerLine)));
+
+    return LINE_PX * lines.reduce((sum, count) => sum + count, 0);
+  });
+}
+
+export function preferReducedMotion(): void {
+  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
+    Object.assign(new EventTarget(), {
+      addListener: vi.fn(),
+      matches: media.includes("reduce"),
+      media,
+      onchange: null,
+      removeListener: vi.fn(),
+    }),
+  );
+}
+
 export function buttonNamed(name: string, within: ParentNode = document): HTMLButtonElement {
   const found = [...within.querySelectorAll("button")].find(
     (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,
@@ -34,6 +61,13 @@ export function buttonNamed(name: string, within: ParentNode = document): HTMLBu
   }
 
   return found;
+}
+
+export function shownTab(): { name: string | undefined; panel: string | undefined } {
+  const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+  const panel = document.getElementById(tab?.getAttribute("aria-controls") ?? "");
+
+  return { name: tab?.textContent, panel: panel?.textContent };
 }
 
 export function inputNamed(name: string): HTMLInputElement {

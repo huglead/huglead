@@ -43,6 +43,24 @@ export function buttonsAt(message: string, selector = "button, a"): string[] {
   return [...(section?.querySelectorAll(selector) ?? [])].map(({ textContent }) => textContent);
 }
 
+export function connectPopup(account: "email" | "LinkedIn"): HTMLElement | null {
+  return document.querySelector(`[role="dialog"][aria-label="Your ${account} isn't connected"]`);
+}
+
+export function emailRows(): string[] {
+  const bar = [...document.querySelectorAll("p")].find(({ textContent }) =>
+    ["New email", "Sent email"].includes(textContent),
+  );
+  const rows = bar?.parentElement?.querySelectorAll("dl > div") ?? [];
+
+  return [
+    ...(bar === undefined ? [] : [bar.textContent]),
+    ...[...rows].map(({ children }) =>
+      [...children].map(({ textContent }) => textContent).join(": "),
+    ),
+  ];
+}
+
 interface OpenPanelOptions {
   client?: QueryClient;
   leadId?: string;
@@ -72,7 +90,6 @@ export async function openLeadPanel(
     onPickStatus: vi.fn(),
     onStep: vi.fn(),
     organizationId: ORGANIZATION_ID,
-    showsCampaign: false,
     summary: undefined,
   });
   mount(

@@ -42,6 +42,7 @@ describe("contactEditOf", () => {
 
     expect(dataOf({ name: "Robin Orbit", position: "Owner" })).toEqual({});
     expect(dataOf({ position: "Director" })).toEqual({ editedPosition: "Director" });
+    expect(dataOf({ location: "Lisbon" })).toEqual({ editedLocation: "Lisbon" });
     expect(dataOf({ email: "robin@orbit.example" })).toEqual({
       editedEmail: "robin@orbit.example",
     });

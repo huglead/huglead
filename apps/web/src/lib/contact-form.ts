@@ -1,90 +1,81 @@
-import type { LeadContactDto, LeadDetailsDto } from "@huglead/shared/dtos";
-import { type PersonProfile, personProfileAt } from "@huglead/shared/utils";
-import { type EditLeadContactBody, leadContactSchemas } from "@huglead/shared/validators";
-import * as z from "zod";
-import { writtenAddress } from "./lead-contact";
-import { optionalSchema } from "./optional-schema";
+import type { LeadDetailsDto } from "@huglead/shared/dtos";
+import { personProfileAt } from "@huglead/shared/utils";
+import type { EditLeadContactBody } from "@huglead/shared/validators";
+import {
+  contactChangeOf,
+  contactErrorOf,
+  type ContactField,
+  contactTextOf,
+  type EditableLead,
+  isProfileUnavailable,
+  writtenAddress,
+} from "./lead-contact";
 
-export interface ContactFormValues {
-  company: string;
-  name: string;
-  profile: string;
+export type ContactFormOpener = "pencil" | "slot";
+
+export type ContactTexts = Partial<Record<ContactField, string>>;
+
+interface ContactEdits {
+  changes: EditLeadContactBody;
+  problems: ContactTexts;
 }
 
-type DescribedLead = Pick<LeadDetailsDto, "contact" | "contactSearch">;
+const FIELDS = [
+  "name",
+  "position",
+  "company",
+  "location",
+  "email",
+  "linkedinUrl",
+  "xUrl",
+] as const satisfies readonly ContactField[];
+const PROFILE_FIELDS = ["linkedinUrl", "xUrl"] as const satisfies readonly ContactField[];
 
-const NEEDS = "A LinkedIn profile is enough. Or a full name with a company.";
-const NEEDS_NAME = "A LinkedIn profile or a full name is enough.";
+export function contactFieldsOf({
+  contact: { canTypeCompany },
+}: Pick<LeadDetailsDto, "contact">): ContactField[] {
+  return FIELDS.filter((field) => field !== "company" || canTypeCompany);
+}
 
-export const TOO_LITTLE_TO_SEARCH = "Add a LinkedIn profile, or a full name with a company.";
+export function firstContactFieldOf(lead: EditableLead, opener: ContactFormOpener): ContactField {
+  if (opener === "pencil") {
+    return "name";
+  }
 
-const ProfileSchema = z
-  .string()
-  .trim()
-  .transform((text, context): PersonProfile | null => {
-    const profile = personProfileAt(text);
+  return contactTextOf(lead, "linkedinUrl") === "" ? "linkedinUrl" : "email";
+}
 
-    if (profile === null && text !== "") {
-      context.addIssue({
-        code: "custom",
-        message: "Enter the whole address, like linkedin.com/in/name or x.com/name",
-      });
-      return z.NEVER;
+export function suggestedTextsOf(lead: EditableLead, opener: ContactFormOpener): ContactTexts {
+  const profile = personProfileAt(lead.contact.suggestedProfileUrl ?? "");
+
+  if (profile === null || opener !== "slot") {
+    return {};
+  }
+
+  const field = `${profile.network}Url` as const;
+  return contactTextOf(lead, field) === "" ? { [field]: writtenAddress(profile.url) } : {};
+}
+
+export function contactEditsOf(lead: EditableLead, texts: ContactTexts): ContactEdits {
+  const edits: ContactEdits = { changes: {}, problems: {} };
+
+  for (const field of contactFieldsOf(lead)) {
+    const change = contactChangeOf(lead, field, texts[field] ?? contactTextOf(lead, field));
+
+    if (change.problem === null) {
+      Object.assign(edits.changes, change.changes);
+    } else {
+      edits.problems[field] = change.problem;
     }
+  }
 
-    return profile;
-  });
-
-function profileChangeOf(
-  profile: PersonProfile | null,
-  { linkedinUrl, xUrl }: LeadContactDto["edited"],
-): Pick<EditLeadContactBody, "linkedinUrl" | "xUrl"> {
-  return {
-    ...(linkedinUrl !== null && { linkedinUrl: null }),
-    ...(linkedinUrl === null && xUrl !== null && { xUrl: null }),
-    ...(profile !== null && { [`${profile.network}Url`]: profile.url }),
-  };
+  return edits;
 }
 
-export function contactFormSchema({
-  canTypeCompany,
-  edited,
-}: Pick<LeadContactDto, "canTypeCompany" | "edited">): z.ZodType<
-  EditLeadContactBody,
-  ContactFormValues
-> {
-  return z
-    .object({
-      company: optionalSchema(leadContactSchemas.company),
-      name: optionalSchema(leadContactSchemas.name),
-      profile: ProfileSchema,
-    })
-    .transform(({ company, name, profile }) => ({
-      ...(canTypeCompany && { company }),
-      ...profileChangeOf(profile, edited),
-      name,
-    }));
-}
+export function refusedProfilesOf(err: unknown, changes: EditLeadContactBody): ContactTexts {
+  const refused = isProfileUnavailable(err)
+    ? PROFILE_FIELDS.filter((field) => changes[field] != null)
+    : [];
 
-export function contactFormValuesOf({
-  edited: { company, linkedinUrl, name, xUrl },
-  suggestedProfileUrl,
-}: Pick<LeadContactDto, "edited" | "suggestedProfileUrl">): ContactFormValues {
-  return {
-    company: company ?? "",
-    name: name ?? "",
-    profile: writtenAddress(linkedinUrl ?? xUrl ?? suggestedProfileUrl),
-  };
-}
-
-export function hasSuggestedProfile({
-  edited: { linkedinUrl, xUrl },
-  suggestedProfileUrl,
-}: Pick<LeadContactDto, "edited" | "suggestedProfileUrl">): boolean {
-  return suggestedProfileUrl !== null && linkedinUrl === null && xUrl === null;
-}
-
-export function searchNeedsOf({ contact, contactSearch }: DescribedLead): string {
-  const isNameNew = contactSearch === "needs_details" || contact.isCompanyOnly;
-  return isNameNew && !contact.canTypeCompany ? NEEDS_NAME : NEEDS;
+  return Object.fromEntries(refused.map((field) => [field, contactErrorOf(err)]));
 }

@@ -28,6 +28,7 @@ model Lead {
   contactPersonId    String?
   editedName         String?
   editedPosition     String?
+  editedLocation     String?
   editedCompany      String?
   editedEmail        String?
   editedLinkedinUrl  String?

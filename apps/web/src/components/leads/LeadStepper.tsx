@@ -1,7 +1,5 @@
-"use client";
-
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
-import { ButtonIcon, CloseButton, cn } from "@huglead/ui";
+import { ButtonIcon } from "@huglead/ui";
 import type { ComponentType } from "react";
 import type { LeadNeighbours, LeadStep } from "../../lib/lead-neighbours";
 
@@ -13,9 +11,7 @@ interface StepButtonProps {
 }
 
 interface LeadStepperProps {
-  className?: string;
   neighbours: LeadNeighbours;
-  onClose: () => void;
   onStep: (step: LeadStep) => void;
 }
 
@@ -28,24 +24,22 @@ function StepButton({ icon: Icon, label, onStep, step }: Readonly<StepButtonProp
           onStep(step);
         }
       }}
+      size="md"
       softDisabled={step === null}
     >
-      <Icon className="size-4" />
+      <Icon />
     </ButtonIcon>
   );
 }
 
 export function LeadStepper({
-  className,
   neighbours: { next, previous },
-  onClose,
   onStep,
 }: Readonly<LeadStepperProps>) {
   return (
-    <div className={cn("flex items-center gap-0.5", className)}>
+    <div className="-ml-1.5 flex items-center gap-0.5">
       <StepButton icon={ChevronLeftIcon} label="Previous lead" onStep={onStep} step={previous} />
       <StepButton icon={ChevronRightIcon} label="Next lead" onStep={onStep} step={next} />
-      <CloseButton onClick={onClose} />
     </div>
   );
 }

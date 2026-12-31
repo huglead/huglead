@@ -11,7 +11,15 @@ import type { OpenLead } from "../../src/hooks/useOpenLead";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "../../src/providers/ApiClientProvider";
 import { NO_PRESSES } from "../support/conversation-fixture";
-import { afterTimers, buttonNamed, click, mount, unmountAll } from "../support/dom";
+import {
+  afterTimers,
+  buttonNamed,
+  click,
+  mount,
+  press,
+  shownTab,
+  unmountAll,
+} from "../support/dom";
 import { leadDetailsFixture } from "../support/lead-preview-fixture";
 import { ORGANIZATION } from "../support/settings-page";
 
@@ -55,7 +63,14 @@ const DIRECT: LeadMessageDto = {
   subject: null,
   text: "Hi Robin",
 };
-const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply" };
+const REPLY: LeadMessageDto = { ...DIRECT, channel: "reply", text: "Same here" };
+const EMAIL: LeadMessageDto = {
+  ...DIRECT,
+  channel: "email",
+  sendTo: "robin@orbit.example",
+  subject: "Late payers",
+  text: "Hello Robin",
+};
 
 function show(children: ReactNode): HTMLElement {
   return mount(
@@ -138,7 +153,45 @@ describe("a message that isn't written yet", () => {
   });
 });
 
+describe("a lead with one message", () => {
+  it("has no tabs, and names the message only for a screen reader", () => {
+    const { textContent } = open({ messages: [DIRECT] });
+
+    expect(document.querySelector("[role=tablist]")).toBeNull();
+    expect(document.querySelector("h3")?.textContent).toBe("Direct message");
+    expect(document.querySelector("h3")?.classList).toContain("sr-only");
+    expect(textContent).not.toContain("Suggested message");
+  });
+});
+
 describe("a lead with several messages", () => {
+  it("has tabs that follow the arrow keys", async () => {
+    open({ messages: [EMAIL, DIRECT, REPLY] });
+    expect(document.querySelector("[role=tablist]")?.getAttribute("aria-label")).toBe(
+      "Where to send it",
+    );
+    expect(shownTab()).toEqual({ name: "Email", panel: expect.stringContaining("New email") });
+
+    click(buttonNamed("Email"));
+    press("ArrowRight");
+    await afterTimers();
+    expect(shownTab()).toEqual({
+      name: "Direct message",
+      panel: expect.stringMatching(/^Hi Robin/u),
+    });
+
+    press("ArrowRight");
+    await afterTimers();
+    expect(shownTab()).toEqual({
+      name: "Public reply",
+      panel: expect.stringMatching(/^Same here/u),
+    });
+
+    press("ArrowLeft");
+    await afterTimers();
+    expect(shownTab().name).toBe("Direct message");
+  });
+
   it("stays on the message that was just sent, which then comes first", async () => {
     const warn = vi.spyOn(console, "error");
     let markSent: () => void;
@@ -161,8 +214,7 @@ describe("a lead with several messages", () => {
     act(() => markSent());
     await afterTimers();
 
-    const selected = document.querySelector("[role=tab][aria-selected=true]");
-    expect(selected?.textContent).toBe("Public reply");
+    expect(shownTab().name).toBe("Public reply");
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

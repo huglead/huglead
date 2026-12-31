@@ -304,6 +304,7 @@ const LeadContactSchema = z.object({
       company: z.string().nullable(),
       email: z.string().nullable(),
       linkedinUrl: z.url().nullable(),
+      location: z.string().nullable(),
       name: z.string().nullable(),
       position: z.string().nullable(),
       xUrl: z.url().nullable(),

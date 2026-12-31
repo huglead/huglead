@@ -4,6 +4,7 @@ import type { MessagePreviewDto, PreviewChoiceDto } from "@huglead/shared/dtos";
 import { cn, LabeledField, Select, type SelectOption, Text } from "@huglead/ui";
 import { messageChannelLabels, sourceNames } from "../../../lib/lead-labels";
 import { templateIssueLines } from "../../../lib/template-labels";
+import { EmailCard } from "../../leads/EmailCard";
 import { MessageBubble } from "../../leads/MessageBubble";
 import { MessageTabs } from "../../leads/MessageTabs";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
@@ -99,7 +100,7 @@ function LeadPreview({
 
   return (
     <div>
-      {messages.length === 1 && best !== undefined ? (
+      {messages.length === 1 && best !== undefined && best.channel !== "email" ? (
         <Text className="mb-2 text-dense/4.5 text-fg-muted">
           {messageChannelLabels[best.channel]}
         </Text>
@@ -108,7 +109,11 @@ function LeadPreview({
       <MessageTabs messages={messages}>
         {(message) => (
           <>
-            <MessageBubble message={message} />
+            {message.channel === "email" ? (
+              <EmailCard message={message} />
+            ) : (
+              <MessageBubble text={message.text} />
+            )}
             {message.channel === "reply" && isDisclosureAdded ? (
               <Text className="mt-2 text-dense/4.5 text-fg-muted">
                 Huglead adds the last line. A public reply that names your product or has a link has
