@@ -411,13 +411,15 @@ describe("the competitors step", () => {
     await searchFor("initech");
     expect(api.paid()).toEqual([SEARCH]);
     await pick();
+    await until(() =>
+      expect(fields()).toEqual([
+        "Initech",
+        "initech.example",
+        "linkedin.com/company/initech",
+        "@initechhq",
+      ]),
+    );
     expect(api.paid()).toEqual([SEARCH, DETAILS]);
-    expect(fields()).toEqual([
-      "Initech",
-      "initech.example",
-      "linkedin.com/company/initech",
-      "@initechhq",
-    ]);
     expect(byRole("listbox")).toEqual([]);
     await leaveDialog("Add");
     await submit();
@@ -583,13 +585,14 @@ describe("the competitors step", () => {
     expect(byRole("option")).toEqual(["Use https://www.linkedin.com/company/Initech/about"]);
 
     press("Enter");
-    await settle();
 
-    expect(fields().slice(0, 3)).toEqual([
-      "initech",
-      "initech.example",
-      "linkedin.com/company/initech",
-    ]);
+    await until(() =>
+      expect(fields().slice(0, 3)).toEqual([
+        "initech",
+        "initech.example",
+        "linkedin.com/company/initech",
+      ]),
+    );
     expect(api.paid()).toEqual([DETAILS]);
   });
 

@@ -53,10 +53,14 @@ import {
   answerLinkedIn,
   answerNoPersonSearch,
   LINKEDIN_URL,
+  linkedInAnswer,
+  linkedInProfileCall,
   PEOPLE_ENRICH_URL,
   PEOPLE_SEARCH_URL,
+  REDDIT_URL,
 } from "../helpers/person-lookups.js";
 import { previewTimes, seedUnpaid, subscribePaying } from "../helpers/preview.js";
+import { redditUser, SCRAPE_URL } from "../helpers/reddit-answers.js";
 import { NO_TARGETS } from "../helpers/targets.js";
 
 const COMPANY_URL = "https://treg.to/call/treg.companies.enrich";
@@ -90,6 +94,12 @@ const NOTHING_CHANGED: Omit<EngineMessageOf<"targeting.apply">, "campaignId" | "
   removedCompetitors: [],
   removedKeywords: [],
 };
+
+const onLinkedIn = {
+  lead: { personKey: LINKEDIN_URL },
+  signal: { authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
+} satisfies LeadSeed;
+const RECRUITER = "Recruiter for startups";
 
 type Competitor = CampaignProduct["competitors"][number];
 type ProductChange = Partial<ProductData>;
@@ -326,11 +336,6 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     return answerCompany(GRILL);
   }
 
-  const onLinkedIn = {
-    lead: { personKey: LINKEDIN_URL },
-    signal: { authorProfileUrl: LINKEDIN_URL, source: "linkedin" },
-  } satisfies LeadSeed;
-
   it("judges nobody by a company it found by name alone, and keeps it off the shared person", async () => {
     const lookups = answerNameOnly();
     const other = await seedReadySubscriber("orbit-guess");
@@ -487,6 +492,156 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     ]);
     expect(lookedUpAgain()).toEqual([]);
   });
+});
+
+describe("hiding a person whose profile has an excluded word on D1 (integration)", () => {
+  const TECH_RECRUITER = {
+    currentPosition: [{ companyName: "Nova", position: "Technical Recruiter" }],
+  };
+  const onReddit = {
+    lead: { personKey: REDDIT_URL },
+    signal: { authorProfileUrl: REDDIT_URL },
+  } satisfies LeadSeed;
+
+  function answerBio(bio: string): Request[] {
+    return answerFetch(SCRAPE_URL, () => redditUser({ avatar_url: null, bio }));
+  }
+
+  function refuse(): Response {
+    return new Response(null, { status: httpStatus.PAYMENT_REQUIRED });
+  }
+
+  beforeEach(() => {
+    env.CONTEXT_DEV_API_KEY = "context-test-key";
+  });
+
+  it.each([
+    { bio: RECRUITER, exclusion: "recruiter", targets: TARGETS, what: "with targets" },
+    { bio: "Runs a JOB-BOARD", exclusion: "job board", targets: NO_TARGETS, what: "without any" },
+  ])("hides a lead whose Reddit bio has one, $what", async ({ bio, exclusion, targets }) => {
+    await change({ ...targets, exclusions: [exclusion] });
+    const lookups = answerBio(bio);
+    const { id } = await seedLead(product, onReddit);
+
+    await expect(enrich(id)).resolves.toBe("acknowledged");
+
+    await expect(storedLead(id)).resolves.toMatchObject({
+      person: { headline: bio },
+      status: "hidden",
+    });
+    await expect(repositories.leadEvent.listByLeadId(id)).resolves.toEqual([]);
+    expect(lookups).toHaveLength(1);
+    expect(sentJobs).toEqual([]);
+  });
+
+  it.each([
+    { exclusion: "recruiter", place: "headline", profile: { headline: RECRUITER } },
+    { exclusion: "recruiter", place: "job title", profile: TECH_RECRUITER },
+    { exclusion: "Orbit GmbH", place: "employer", profile: { headline: "VP Sales at Orbit" } },
+  ])("hides a lead whose LinkedIn profile has one as its $place", async (row) => {
+    await change({ ...NO_TARGETS, exclusions: [row.exclusion] });
+    answerLinkedIn({ firstName: "Robin", ...row.profile });
+    routeAddress(COMPANY_SEARCH_URL, async () => Response.json({ elements: [] }));
+    const { id } = await seedLead(product, onLinkedIn);
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+  });
+
+  it("makes a lead ready whose bio has it only inside another word, or its words apart", async () => {
+    await change({ exclusions: ["art", "job board"] });
+    answerBio("Into startups, and my job is to board dogs");
+    const { id } = await seedLead(product, onReddit);
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe("ready");
+  });
+
+  it.each([
+    { targets: TARGETS, what: "with targets" },
+    { targets: NO_TARGETS, what: "without any" },
+  ])("brings a lead back at no cost only once the word is gone, $what", async ({ targets }) => {
+    const { id: shown } = await seedLead(product, {
+      lead: { status: "ready" },
+      person: { headline: RECRUITER },
+    });
+    await change({ ...targets, exclusions: ["recruiter"] });
+    const lookups = answerBio(RECRUITER);
+    const { id } = await seedLead(product, onReddit);
+    await enrich(id);
+
+    await applyChange();
+    await expect(statusOf(shown)).resolves.toBe("ready");
+    await expect(statusOf(id)).resolves.toBe("hidden");
+    expect(lookedUpAgain()).toEqual([]);
+
+    await change({ exclusions: [] });
+    await applyChange();
+    expect(lookedUpAgain()).toEqual([id]);
+    await enrich(id);
+    await expect(statusOf(id)).resolves.toBe("ready");
+    expect(lookups).toHaveLength(1);
+  });
+
+  it.each<{ expected: LeadStatus; profile: object; status: LeadStatus; what: string }>([
+    { status: "ready", expected: "hidden", profile: { headline: RECRUITER }, what: "headline" },
+    { status: "ready", expected: "hidden", profile: TECH_RECRUITER, what: "job title" },
+    {
+      status: "contacted",
+      expected: "contacted",
+      profile: { headline: RECRUITER },
+      what: "headline",
+    },
+    { status: "new", expected: "new", profile: { headline: RECRUITER }, what: "headline" },
+  ])("leaves a $status lead $expected when its $what is read only later", async (row) => {
+    await change({ exclusions: ["recruiter"] });
+    answerLinkedIn({ firstName: "Robin", ...row.profile });
+    const { id } = await seedLead(product, {
+      ...onLinkedIn,
+      lead: { ...onLinkedIn.lead, status: row.status },
+    });
+
+    await deliver({ type: "lead.enrich", leadId: id, factsOnly: true });
+
+    await expect(storedLead(id)).resolves.toMatchObject({
+      person: { name: "Robin" },
+      status: row.expected,
+    });
+  });
+
+  it.each<{ answer: () => Response; expected: LeadStatus; what: string }>([
+    { answer: refuse, expected: "ready", what: "is refused again" },
+    { answer: () => linkedInAnswer(null), expected: "ready", what: "finds no profile" },
+    {
+      answer: () => linkedInAnswer({ firstName: "Robin", headline: RECRUITER }),
+      expected: "hidden",
+      what: "finds the same headline",
+    },
+  ])(
+    "leaves a lead $expected whose known headline has a word added after it was ready, when its next lookup $what",
+    async (row) => {
+      answerFetch(linkedInProfileCall(), refuse);
+      const { id } = await seedLead(product, {
+        ...onLinkedIn,
+        signal: { ...onLinkedIn.signal, authorHeadline: RECRUITER },
+      });
+      await enrich(id);
+      await expect(storedLead(id)).resolves.toMatchObject({
+        person: { enrichedAt: null, headline: RECRUITER },
+        status: "ready",
+      });
+      await change({ exclusions: ["recruiter"] });
+      await applyChange();
+      const lookups = answerFetch(linkedInProfileCall(), row.answer);
+
+      await deliver({ type: "lead.enrich", leadId: id, factsOnly: true });
+
+      expect(lookups).toHaveLength(1);
+      await expect(statusOf(id)).resolves.toBe(row.expected);
+    },
+  );
 });
 
 describe("hiding who works for a competitor on D1 (integration)", () => {
@@ -650,13 +805,20 @@ describe("hiding who works for a competitor on D1 (integration)", () => {
     );
   });
 
-  it("shows a lead somebody already approached once it is looked up, and hides nobody else", async () => {
-    await change({ competitors: [RIVAL] });
+  it.each<{ data: ProductChange; headline?: string; what: string }>([
+    { data: { competitors: [RIVAL] }, what: "who works for a competitor" },
+    {
+      data: { competitors: [], exclusions: ["recruiter"] },
+      headline: RECRUITER,
+      what: "whose bio has an excluded word",
+    },
+  ])("shows a lead $what once looked up if already approached, and no other", async (row) => {
+    await change(row.data);
     const enrichedAt = new Date();
     const { id: companyId } = await prisma.company.create({
       data: { domain: DOMAIN, enrichedAt, name: "Orbit" },
     });
-    const person = { company: "Orbit", companyId, enrichedAt };
+    const person = { company: "Orbit", companyId, enrichedAt, headline: row.headline };
     const asked = await seedLead(product, { person });
     const other = await seedLead(product, { person });
     await approach(asked.id, { connection: { relation: "requested" } });

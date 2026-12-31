@@ -42,7 +42,7 @@ import {
   type PersonDetails,
 } from "./people.js";
 
-export type LookupOutcome = "linked" | "paid_by_another_lead" | "removed";
+export type LookupOutcome = "linked" | "nothing_found" | "paid_by_another_lead" | "removed";
 
 interface ProfileLookup {
   answer: ProfileAnswer;
@@ -305,7 +305,7 @@ async function refreshPerson(lead: LeadWithContext, profileUrl: string): Promise
   }
 
   await storePerson(lead, profileUrl, lookup);
-  return "linked";
+  return typeof answer === "string" ? "nothing_found" : "linked";
 }
 
 export async function linkPerson(

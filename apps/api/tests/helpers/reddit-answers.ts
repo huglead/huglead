@@ -24,3 +24,10 @@ export function redditPost(id: string, data: Partial<RedditPostAnswer> = {}): Re
     ...data,
   };
 }
+
+export function redditUser(user: object): Response {
+  return Response.json(
+    { parsed: { success: true, data: { user } } },
+    { headers: { "X-Credits-Used": "1" } },
+  );
+}
