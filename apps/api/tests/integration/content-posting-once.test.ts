@@ -7,7 +7,7 @@ import type { EngineMessage } from "../../src/engine/messages.js";
 import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { setUpAdaptlyPost } from "../helpers/content-accounts.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
-import type { FakePost } from "../helpers/fake-adaptlypost-posts.js";
+import { type FakePost, toAnsweredPost } from "../helpers/fake-adaptlypost-posts.js";
 import type {
   AdaptlyPostEvent,
   FakeAdaptlyPost,
@@ -32,6 +32,7 @@ const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { engineConstants } = await import("../../src/engine/constants.js");
 const { checkUnconfirmedPosts } =
   await import("../../src/engine/content-posts/unconfirmed-posts.js");
+const { hasDraftMark } = await import("../../src/engine/content-posts/draft-mark.js");
 const { deleteLeftoverDrafts, deleteLostDrafts } =
   await import("../../src/engine/content-posts/leftover-drafts.js");
 const { connectAtFake, seedPost, seedStory } = await import("../helpers/content-posts.js");
@@ -52,6 +53,7 @@ interface World {
   done: EngineMessage[];
   edits: number;
   events: AdaptlyPostEvent[];
+  hasIgnoredWords: boolean;
   held: Array<() => Promise<void>>;
   posts: Array<{ id: string; organizationId: string }>;
   queue: QueuedJob[];
@@ -249,6 +251,15 @@ const STEPS = {
   hearTwice: async (world, index) => {
     await Promise.all([hear(world, index), hear(world, index)]);
   },
+  ignoreWords: async (world) => {
+    world.hasIgnoredWords = true;
+    adaptlyPost.answerNext("PATCH social-posts", async (_next, { url }) => {
+      const marked = adaptlyPost.posts.stored.get(url.split("/").at(-1) ?? "");
+      return marked === undefined
+        ? new Response(null, { status: httpStatus.NOT_FOUND })
+        : Response.json(toAnsweredPost(marked));
+    });
+  },
   loseAnswer: async (_, operation) => adaptlyPost.loseNextAnswer(at(OPERATIONS, operation)),
   breakDown: async (_, operation) => adaptlyPost.refuseNext(at(OPERATIONS, operation)),
   limitRate: async (_, operation) =>
@@ -306,7 +317,7 @@ const stepName = fc.oneof(
     weight: 3,
   },
   {
-    arbitrary: fc.constantFrom("breakDown", "limitRate", "loseAnswer", "timeOut"),
+    arbitrary: fc.constantFrom("breakDown", "ignoreWords", "limitRate", "loseAnswer", "timeOut"),
     weight: 3,
   },
   {
@@ -379,15 +390,19 @@ async function expectAtMostOnce(world: World): Promise<void> {
   expect(world.byHand.map(({ id }) => adaptlyPost.posts.stored.get(id))).toEqual(world.byHand);
 }
 
-async function expectNothingLost({ byHand }: World): Promise<void> {
+async function expectNothingLost({ byHand, hasIgnoredWords }: World): Promise<void> {
   await pass(time.ONE_HOUR + 1);
   await deleteLeftoverDrafts();
   await deleteLostDrafts();
   const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) => status === "DRAFT");
-  const ids = drafts.map(({ id }) => id);
-  const held = await prisma.contentVersion.count({ where: { adaptlyPostId: { in: ids } } });
+  const versions = await prisma.contentVersion.findMany();
+  const known = new Set([
+    ...byHand.map(({ id }) => id),
+    ...versions.map(({ adaptlyPostId }) => adaptlyPostId),
+  ]);
+  const lost = drafts.filter(({ id }) => !known.has(id));
 
-  expect(drafts).toHaveLength(byHand.length + held);
+  expect(hasIgnoredWords ? lost.filter(({ text }) => hasDraftMark(text)) : lost).toEqual([]);
 }
 
 async function expectEveryPressToEnd(world: World): Promise<void> {
@@ -431,6 +446,7 @@ async function newWorld(): Promise<World> {
     done: [],
     edits: 0,
     events: [],
+    hasIgnoredWords: false,
     held: [],
     posts: [],
     queue: [],
@@ -529,6 +545,15 @@ it("publishes a version at most once and leaves no draft behind, whatever gets l
           [
             ["press", 0, 0],
             ["holdJob", 0, 0],
+            ["disconnect", 0, 0],
+            ["disconnect", 0, 1],
+            ["letGo", 0, 0],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["holdJob", 0, 1],
             ["disconnect", 0, 0],
             ["disconnect", 0, 1],
             ["letGo", 0, 0],

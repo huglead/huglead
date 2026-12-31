@@ -468,33 +468,6 @@ describe("a version whose answers get lost (integration)", () => {
       "they came too often",
       () => adaptlyPost.refuseNext("PATCH social-posts", httpStatus.TOO_MANY_REQUESTS),
     ],
-    [
-      "nothing changed",
-      () =>
-        adaptlyPost.answerNext("PATCH social-posts", async () =>
-          Response.json(atAdaptlyPost().map(toAnsweredPost)[0]),
-        ),
-    ],
-    [
-      "nothing changed but a line's end",
-      () =>
-        adaptlyPost.answerNext("PATCH social-posts", async () =>
-          Response.json(
-            atAdaptlyPost().map((post) => toAnsweredPost({ ...post, text: `${post.text}\n` }))[0],
-          ),
-        ),
-    ],
-    [
-      "their network kept the old ones",
-      () =>
-        adaptlyPost.answerNext("PATCH social-posts", async () =>
-          Response.json(
-            atAdaptlyPost().map((post) =>
-              toAnsweredPost({ ...post, entry: { text: post.text }, text: WORDS.x }),
-            )[0],
-          ),
-        ),
-    ],
   ])("writes its words again before it is published when %s", async (_name, fail) => {
     fail();
     const { id } = await draft({ x: WORDS.x });
@@ -508,6 +481,71 @@ describe("a version whose answers get lost (integration)", () => {
     expect(liveTexts()).toEqual([WORDS.x]);
     expect(asked("POST", /social-posts$/)).toHaveLength(1);
     await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it.each<[string, (draft: FakePost) => object]>([
+    ["nothing changed", (marked) => toAnsweredPost(marked)],
+    [
+      "nothing changed but a line's end",
+      (marked) => toAnsweredPost({ ...marked, text: `${marked.text}\n` }),
+    ],
+    [
+      "their network kept the old ones",
+      (marked) => toAnsweredPost({ ...marked, entry: { text: marked.text }, text: WORDS.x }),
+    ],
+    [
+      "the answer has no words",
+      (marked) => toAnsweredPost({ ...marked, entry: { text: "" }, text: "" }),
+    ],
+  ])("publishes a draft made with its words when %s", async (_name, answerOf) => {
+    adaptlyPost.answerNext("PATCH social-posts", async () =>
+      Response.json(atAdaptlyPost().map(answerOf)[0]),
+    );
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await expect(runJobs()).resolves.toEqual([]);
+    await networksAnswer();
+
+    expect(atAdaptlyPost()).toEqual([
+      expect.objectContaining({ status: "COMPLETED", text: WORDS.x }),
+    ]);
+    expect(liveTexts()).toEqual([WORDS.x]);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
+      "AdaptlyPost didn't take a post's words into its draft",
+      "error",
+      { extra: { versionId: expect.any(String) } },
+    );
+  });
+
+  it("isn't published when neither its draft nor a new one takes its words", async () => {
+    adaptlyPost.answerNext("PATCH social-posts", async () => {
+      adaptlyPost.refuseNext("POST social-posts", httpStatus.BAD_REQUEST);
+      return Response.json(atAdaptlyPost().map(toAnsweredPost)[0]);
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+
+    await expect(states(id)).resolves.toEqual({ x: "not_sent" });
+    expect(asked("POST", /publish$/)).toEqual([]);
+  });
+
+  it("doesn't go out to an account that is disconnected while its words are written", async () => {
+    adaptlyPost.answerNext("PATCH social-posts", async (next) => {
+      await disconnect("x");
+      await next();
+      return undefined;
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+
+    expect(asked("POST", /publish$/)).toEqual([]);
+    await expect(states(id)).resolves.not.toHaveProperty("x");
+    await expect(prisma.contentVersion.findFirst({ where: { postId: id } })).resolves.toMatchObject(
+      { isIncluded: false, state: "idle" },
+    );
   });
 
   it("publishes once when two jobs of the same version cross", async () => {

@@ -164,6 +164,7 @@ async function keepDraft(
 async function storeDraft(
   version: ContentVersionWithPost,
   { adaptlyAccountId, id: accountId }: HeldContentAccount,
+  words?: string,
 ): Promise<string | null> {
   const { network, post } = version;
   const link = network === "linkedin" && post.hasStoryLink ? post.story.url : null;
@@ -172,7 +173,7 @@ async function storeDraft(
     const adaptlyPostId = await createDraft({
       accountId: adaptlyAccountId,
       link,
-      text: newDraftMark(link),
+      text: words ?? newDraftMark(link),
     });
     return (await keepDraft(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
   } catch (err) {
@@ -206,27 +207,69 @@ async function draftFor(
     : null;
 }
 
-async function writeWords({ adaptlyPostId, text }: SentVersion): Promise<void> {
-  const { texts } = await writeDraft(adaptlyPostId, text);
+async function replaceDraft(
+  version: SentVersion,
+  account: HeldContentAccount,
+): Promise<SentVersion | null> {
+  const { adaptlyPostId: marked, id, text } = version;
+  reportMessage("AdaptlyPost didn't take a post's words into its draft", "error", {
+    extra: { versionId: id },
+  });
+  const adaptlyPostId = await storeDraft(version, account, text);
 
-  if (texts.length === 0 || texts.some(hasDraftMark)) {
-    throw new AdaptlyPostError("AdaptlyPost post_write didn't take the post's words");
+  if (adaptlyPostId === null) {
+    return null;
   }
+
+  await deleteUnkeptDraft(marked, id);
+  return { ...version, accountId: account.id, adaptlyPostId };
+}
+
+async function writeWords(
+  version: SentVersion,
+  account: HeldContentAccount,
+): Promise<SentVersion | null> {
+  const publishAskedAt = new Date();
+  const asked = { ...version, publishAskedAt };
+  let texts: string[];
+
+  if (!(await repositories.contentVersion.claimPublishing(version, publishAskedAt))) {
+    await sendVersion(version.id);
+    return null;
+  }
+
+  try {
+    ({ texts } = await writeDraft(version.adaptlyPostId, version.text));
+  } catch (err) {
+    if (isAnswer(err, MAYBE_PUBLISHED)) {
+      await look(asked, err);
+      return null;
+    }
+
+    if (isAnswer(err, REFUSALS)) {
+      await failRefused(asked, err);
+      return null;
+    }
+
+    await change(asked, { publishAskedAt: null });
+    throw err;
+  }
+
+  const isWritten = texts.length > 0 && !texts.some(hasDraftMark);
+  return isWritten ? asked : replaceDraft(asked, account);
 }
 
 async function publish(version: SentVersion): Promise<void> {
   const publishAskedAt = new Date();
   const asked = { ...version, publishAskedAt };
-  let isWritten = false;
 
   if (!(await repositories.contentVersion.claimPublishing(version, publishAskedAt))) {
+    await change(version, { publishAskedAt: null });
     await sendVersion(version.id);
     return;
   }
 
   try {
-    await writeWords(version);
-    isWritten = true;
     const { awaitingApproval } = await publishDraft(version.adaptlyPostId);
 
     if (awaitingApproval) {
@@ -234,21 +277,21 @@ async function publish(version: SentVersion): Promise<void> {
       await fail(asked, ContentFailure.unavailable);
     }
   } catch (err) {
+    if (isAnswer(err, RATE_LIMITED)) {
+      await change(asked, { publishAskedAt: null });
+      throw err;
+    }
+
     if (isAnswer(err, MAYBE_PUBLISHED)) {
       await look(asked, err);
       return;
     }
 
-    if (isAnswer(err, REFUSALS)) {
-      await failRefused(asked, err);
-      return;
+    if (!isAnswer(err, REFUSALS)) {
+      throw err;
     }
 
-    if (!isWritten || isAnswer(err, RATE_LIMITED)) {
-      await change(asked, { publishAskedAt: null });
-    }
-
-    throw err;
+    await failRefused(asked, err);
   }
 }
 
@@ -343,8 +386,14 @@ export async function sendVersion(id: string): Promise<void> {
 
   const adaptlyPostId = await draftFor(version, account);
 
-  if (adaptlyPostId !== null) {
-    await publish({ ...version, adaptlyPostId });
+  if (adaptlyPostId === null) {
+    return;
+  }
+
+  const written = await writeWords({ ...version, adaptlyPostId }, account);
+
+  if (written !== null) {
+    await publish(written);
   }
 }
 
