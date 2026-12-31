@@ -184,19 +184,20 @@ async function waitsForEmployer(
   return true;
 }
 
-async function addMissingFacts(lead: LeadWithContext): Promise<void> {
+async function addMissingFacts(lead: LeadWithContext): Promise<LookupOutcome | null> {
   const profileUrl = foundLeadStatuses.includes(lead.status) ? await findProfile(lead) : null;
 
-  if (profileUrl !== null && !(await deleteIfRemoved(profileUrl))) {
-    await addPerson(lead, profileUrl);
-  }
+  return profileUrl === null || (await deleteIfRemoved(profileUrl))
+    ? null
+    : addPerson(lead, profileUrl);
 }
 
-async function addPreviewPhoto(lead: LeadWithContext): Promise<void> {
-  const { personKey } = lead;
+async function addRedditProfile(lead: LeadWithContext): Promise<void> {
+  const { id: leadId, personKey, productId } = lead;
 
   if (isRedditPerson(personKey)) {
     await addPerson(lead, personKey);
+    await settlePreviewLead({ leadId, productId });
   }
 }
 
@@ -260,7 +261,7 @@ async function enrichNewLead(
     !(await waitsForEmployer(found, message)) &&
     (await settlePreviewLead({ leadId, productId: lead.productId }))
   ) {
-    await addPreviewPhoto(lead);
+    await addRedditProfile(lead);
   }
 }
 
@@ -271,8 +272,8 @@ async function enrichLead(
   const lead = await repositories.lead.findById(leadId);
 
   if (lead !== null && factsOnly) {
-    await addMissingFacts(lead);
-    await hideIfRuledOut(leadId);
+    const outcome = await addMissingFacts(lead);
+    await hideIfRuledOut(leadId, { isProfileRead: outcome === "linked" });
     return undefined;
   }
 

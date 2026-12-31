@@ -4,7 +4,7 @@ import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import type { EngineMessage, EngineMessageOf, Targeting } from "../messages.js";
 import { isEventOn } from "../profile/buying-events.js";
 import { wantedCompetitorSearches, watchedCompetitor } from "../profile/searches.js";
-import { hasTargets, haveSameTargets } from "./targets.js";
+import { haveSameTargets } from "./targets.js";
 
 type SearchChange = Omit<
   EngineMessageOf<"targeting.apply">,
@@ -63,8 +63,7 @@ function searchChange(
 ): SearchChange | null {
   const wanted = wantedCompetitorSearches(after.competitors);
   const haveTargetsChanged = !haveSameTargets(before, after);
-  const haveExclusionsChanged =
-    hasTargets(after) && before.exclusions.join("\n") !== after.exclusions.join("\n");
+  const haveExclusionsChanged = before.exclusions.join("\n") !== after.exclusions.join("\n");
   const lists = {
     addedCompetitors: watchedOnlyIn(wanted, running),
     addedKeywords: without(after.keywords, before.keywords),
