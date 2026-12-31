@@ -136,6 +136,7 @@ export {
   type ContentVersionPlace,
   type ContentVersionWithPost,
   type ContentWritingRun,
+  type HeldContentVersion,
   type StartSendingInput,
 } from "./content-version.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
@@ -280,6 +281,7 @@ export {
 } from "./signal-query.repository.js";
 export {
   EMPLOYEE_SIGNAL_ENDING,
+  REACTION_SIGNAL_START,
   SignalRepository,
   type HandleAuthor,
   type PeopleLimit,

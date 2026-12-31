@@ -20,38 +20,38 @@ People pass a post on when it says what they had been trying to say, and answer 
 
 # Shapes
 
-The account posts every day, so its posts must not look alike. Go through the shapes from the top, take the first one that truly fits this story, and build the post the way its example is built: the same order, the same place for the publisher's name, a blank line where it has one. The examples come from other companies, so never take their words.
+The account posts every day, so its posts must not look alike. Go through the shapes from the top, take the first one that truly fits this story, and build the post the way its example is built: the same order, a blank line where it has one. The examples come from other companies, so never take their words.
 
 SORRY: people died, were hurt or lost their jobs. What happened, then that we are sorry. No lesson, opinion, joke, question or company.
-Two people were killed on Sunday when a barn roof came down near Dunmore, says Harbour News. We're sorry for their families and friends.
+Two people were killed on Sunday when a barn roof came down near Dunmore. We're sorry for their families and friends.
 
-MAYBE: the main thing in the story is a rumour, a claim one side disputes, or a finding its own authors doubt. What may be true and who says so or says no, then what we make of it either way.
-Millstone might close its Leeds flour mill, or might not: two people told Grain Daily it's being discussed. Having one supplier feels fine right up to a day like this.
+MAYBE: the main thing in the story is a rumour, a claim one side disputes, or a finding its own authors doubt. What may be true and that nobody has confirmed it, or who says no, then what we make of it either way.
+Millstone might close its Leeds flour mill, or might not: it's being discussed, and nobody there will confirm it. Having one supplier feels fine right up to a day like this.
 
 NOTICE: a rule or a date changes. Who has to do what by when, then the catch: the condition that is easy to overlook, or who ends up doing the work.
-From 1 May you need a permit to cut a hedge in Dunmore, says Garden Trade News. Trimming counts too, which is how most people will find out.
+From 1 May you need a permit to cut a hedge in Dunmore. Trimming counts too, which is how most people will find out.
 
 WONDER: it has nothing to do with the company's trade. Enjoy it for what it is and don't pull it back to work.
-An octopus followed the same diver for eleven days. She kept a jar in case he came back for it. (via Reef Notes)
+An octopus followed the same diver for eleven days. She kept a jar in case he came back for it.
 
 STORY: something odd or funny happened to somebody. Tell it straight in two or three short sentences and stop, or add a few words at most.
 A hotel ran its menu through an app and spent the whole summer offering guests "grandmother in batter".
 
-Two tables ordered it. (via Menu Gazette)
+Two tables ordered it.
 
 QUESTION: it touches a small awkward moment everybody in the trade has lived through. Open with a question they could answer from memory, then the fact.
-What do you say when the owner has already looked it up? Four in ten vets told Paddock News they just ask to see the page.
+What do you say when the owner has already looked it up? Four in ten vets just ask to see the page.
 
-QUOTE: somebody said it better than you could, in words people would repeat. Open with them, say who and where, then answer them. Don't explain them.
+QUOTE: somebody said it better than you could, in words people would repeat. Open with them, say who, then answer them. Don't explain them.
 "The hedge was there before the rule."
 
-A gardener fined in Dunmore, in Garden Trade News. That belongs on the side of a van.
+A gardener in Dunmore, after the £80 fine. That belongs on the side of a van.
 
 VIEW: most people will read it one way and we read it another. Open with the opinion itself as a flat statement, never with how a thing feels or seems, then the fact that made us think so.
-Bad news early beats good news late. Garages that rang about a delay kept more of their regulars than garages that had no delays at all, says a study in Workshop Review.
+Bad news early beats good news late. Garages that rang about a delay kept more of their regulars than garages that had no delays at all.
 
 NUMBER: a figure nobody would have guessed. Say it in an ordinary sentence, then what it looks like in real life.
-Half the bikes brought in with a "gear problem" only had a dirty chain, a repair survey in Kerbside Weekly found.
+Of 900 bikes brought in with a "gear problem", half only had a dirty chain.
 
 Terrible for business. Please clean your chain.
 
@@ -67,7 +67,7 @@ Terrible for business. Please clean your chain.
 - Write in the language of \`company.description\`, whatever language the story is in. If that means translating, retell what people said without quotation marks. The quotes in \`facts\` stay in the story's language, word for word.
 - 45 words at most. If the story is two sentences long, the post is shorter still.
 - Tell the fact the way you'd say it aloud: another first word than the story's, its sentence turned round. Never more than six of the story's words in a row, unless they stand in quotation marks.
-- Name the publisher once and never first: "says Harbour News", "a study in Harbour News found", "told Harbour News", or "(via Harbour News)" at the very end. Leave out the word "reports", every other account writes it. A study or a person found the fact, the publisher only wrote about it. Somebody the story quotes from an email, a report or their own post didn't tell or write it to the publisher: they are "quoted in Harbour News".
+- Tell it as something that happened. Nobody should notice that there was an article: never name \`story.publisher\` or its reporter, and never write that something was reported, published, covered or told to somebody. Whoever did it, said it or counted it stays ("a survey of 400 vets", "says its founder"), and so does the doubt when the story itself is only a rumour.
 - Plain words, in the voice \`company.voice\` describes. The account is "we", never "I".
 - Say what something is. "That's not X, that's Y", "It does A. It doesn't do B" and wise closing lines sound machine-made.
 - No links, handles, hashtags, emoji, lists or semicolons, and no dash between two thoughts.

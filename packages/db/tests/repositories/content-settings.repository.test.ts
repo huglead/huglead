@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ContentSettingsRepository } from "../../src/repositories/content-settings.repository.js";
-import { seedOrganization } from "../helpers/d1-fixtures.js";
+import { seedOrganization, seedPost, seedStory } from "../helpers/d1-fixtures.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 
 const d1 = useScratchPrisma();
@@ -44,7 +44,7 @@ describe("ContentSettingsRepository on D1", () => {
     await expect(settings().requestNews(REQUEST, NEVER)).resolves.toBe(false);
   });
 
-  it("switches free content off and on, also before there is a row", async () => {
+  it("switches social posts off and on, also before there is a row", async () => {
     await seedOrganization(d1.client, "t_1");
 
     await settings().setOn({ isOn: false, organizationId: "t_1" });
@@ -96,5 +96,18 @@ describe("ContentSettingsRepository on D1", () => {
 
     const left = await d1.client.contentSettings.findMany({ orderBy: { organizationId: "asc" } });
     expect(left.map(({ organizationId }) => organizationId)).toEqual(["t_live", "t_recent"]);
+  });
+
+  it("keeps the row of a deleted organization that still has a post", async () => {
+    await seedOrganization(d1.client, "t_1", { deletedAt: NOW });
+    await seedStory(d1.client, "s_1", "t_1");
+    await seedPost(d1.client, "cp_1", { organizationId: "t_1", storyId: "s_1" });
+    await d1.client.contentSettings.create({ data: { organizationId: "t_1" } });
+
+    await settings().deleteOfDeletedOrganization("t_1", NOW);
+    await expect(d1.client.contentSettings.count()).resolves.toBe(1);
+    await d1.client.contentPost.deleteMany();
+    await settings().deleteOfDeletedOrganization("t_1", NOW);
+    await expect(d1.client.contentSettings.count()).resolves.toBe(0);
   });
 });

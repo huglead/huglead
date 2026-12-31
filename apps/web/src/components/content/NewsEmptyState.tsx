@@ -28,7 +28,7 @@ export function NewsEmptyState({
       body={
         isOn
           ? "Huglead found nothing new about your market this week. Come back later today and it looks again."
-          : "Turn on Free content, and news about your market shows up here."
+          : "Turn on Social posts, and news about your market shows up here."
       }
       icon={NewspaperIcon}
       title="No news yet"

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { errors, httpStatus, time } from "@huglead/shared/constants";
-import type { ContentNetwork } from "@huglead/shared/dtos";
+import type { ContentNetwork, NewsStoryDto } from "@huglead/shared/dtos";
 import { act, createElement, Fragment } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,17 +51,21 @@ function otherPosts(): (string | null)[] {
   );
 }
 
-async function generate(from = CLINIC_STORY): Promise<void> {
+function cardButton({ title }: NewsStoryDto): HTMLButtonElement {
   const story = [...document.querySelectorAll("article")].find(({ textContent }) =>
-    textContent.includes(from.title),
+    textContent.includes(title),
   );
   const button = [...(story?.querySelectorAll("button") ?? [])].at(-1);
 
   if (button === undefined) {
-    throw new Error(`No button for ${from.title}`);
+    throw new Error(`No button for ${title}`);
   }
 
-  click(button);
+  return button;
+}
+
+async function generate(from = CLINIC_STORY): Promise<void> {
+  click(cardButton(from));
   await wait(0);
 }
 
@@ -94,6 +98,7 @@ describe("generating a post on News", () => {
     await generate();
     expect(dialogText()).toContain(CLINIC_STORY.title);
     expect(dialogText()).toContain(WRITING);
+    expect(dialogText()).not.toContain("Generate");
     expect(changes(api)).toEqual([
       {
         body: {
@@ -109,6 +114,7 @@ describe("generating a post on News", () => {
     await wait(NEXT_POLL_MS);
     expect(postText()).toBe(LINKEDIN_POST);
     expect(dialogText()).not.toContain(WRITING);
+    expect(buttonNamed("Add story link").disabled).toBe(false);
     expect(buttonNamed("X").getAttribute("aria-busy")).toBe("true");
 
     content.finish("x", X_POST);
@@ -137,7 +143,9 @@ describe("generating a post on News", () => {
     expect(dialogText()).toContain(CLINIC_STORY.title);
     expect(dialogText()).toContain(WRITING);
     expect(window.location.search).toBe("");
-    expect(buttonNamed("Writing").disabled).toBe(true);
+    expect(dialogText()).not.toContain("Generate");
+    expect(cardButton(CLINIC_STORY).disabled).toBe(true);
+    expect(cardButton(CLINIC_STORY).textContent).toContain("Writing");
 
     answered.resolve(undefined);
     await wait(0);
@@ -295,6 +303,28 @@ describe("generating a post on News", () => {
     expect(window.location.search).toBe("?post=post-1");
   });
 
+  it("offers another post beside the story only once this one is written, and keeps the focus there", async () => {
+    const [content] = written();
+    await openContent(content, "?post=post-1");
+    const another = buttonNamed("Generate another");
+    const place = another.parentElement;
+    another.focus();
+
+    click(another);
+    await wait(0);
+    expect(dialogText()).toContain(WRITING);
+    expect(place?.isConnected).toBe(true);
+    expect(place?.childElementCount).toBe(0);
+    expect(document.activeElement).toBe(place);
+
+    content.finish("linkedin", "Another view of the same fourteen days.");
+    content.finish("x", X_POST);
+    await wait(NEXT_POLL_MS);
+    expect(dialogText()).not.toContain(WRITING);
+    expect(document.activeElement).toBe(buttonNamed("Generate another"));
+    expect(document.activeElement?.parentElement).toBe(place);
+  });
+
   it("offers no writing while the switch is off", async () => {
     const [content] = written();
     content.isOn = false;
@@ -327,7 +357,7 @@ describe("leaving a post on News", () => {
     const content = new FakeContent();
     content.add(DESK_STORY, { x: X_POST });
     await open(Page, content, "/acme/news");
-    expect(draftCount()).toBe("Free content1 draft");
+    expect(draftCount()).toBe("Social posts1 draft");
 
     await generate();
     content.finish("linkedin", LINKEDIN_POST);
@@ -337,7 +367,7 @@ describe("leaving a post on News", () => {
 
     expect(window.location.search).toBe("");
     expect(shownToasts()).toEqual(["Saved in drafts"]);
-    expect(draftCount()).toBe("Free content2 drafts");
+    expect(draftCount()).toBe("Social posts2 drafts");
     click(buttonNamed("See drafts"));
     expect(window.location.pathname).toBe("/acme/free-content");
   });
@@ -612,7 +642,7 @@ describe("the open post in the address", () => {
   });
 });
 
-describe("Free content with drafts", () => {
+describe("Social posts with drafts", () => {
   it("shows how each draft starts, and which ones aren't written", async () => {
     const [content] = written();
     content.add(DESK_STORY, { linkedin: null, x: null });

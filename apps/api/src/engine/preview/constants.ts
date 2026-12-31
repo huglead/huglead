@@ -24,6 +24,7 @@ export const previewConstants = {
   setupRetries: { count: 5, lifetimeMs: time.ONE_DAY },
   profileRequest: { maxTokens: 6000, reasoningEffort: "low" },
   dailyCounts: {
+    companyLogo: { perIpAddress: 120, perPerson: 40 },
     companySearch: { perIpAddress: 120, perPerson: 40 },
     keywordIdeas: { perIpAddress: 20, perPerson: 5 },
     profileDraft: { perIpAddress: 20, perPerson: 5 },

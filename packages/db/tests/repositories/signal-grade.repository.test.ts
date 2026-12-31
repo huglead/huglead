@@ -33,6 +33,16 @@ const PENDING = {
   queryId: "q_1",
 };
 const PROPERTY_TIMEOUT_MS = 120_000;
+const MEMBER_URL = "https://linkedin.com/in/ACoAAkim";
+const PUBLIC_URL = "https://linkedin.com/in/kim";
+const REACTION = {
+  authorMemberUrl: MEMBER_URL,
+  authorProfileUrl: MEMBER_URL,
+  kind: "engaging",
+  parentUrl: "https://linkedin.com/posts/1",
+  source: "linkedin",
+  text: "Reacted to a post by Ada of Orbit\n\nThe post: One",
+} as const;
 
 function grades(): SignalGradeRepository {
   return new SignalGradeRepository(d1.client);
@@ -826,6 +836,182 @@ describe("SignalGradeRepository on D1", () => {
     for (const step of steps) {
       expect(step).toMatch(/^SEARCH .+signalId=\?/);
     }
+  });
+
+  describe("of the people behind a like", () => {
+    const wanted = { campaignId: "p_1", minFit: 85, postedAfter: POSTED_AT, raisedIntent: 70 };
+    const like = "reaction:1:kim:employee";
+    const other = {
+      ...REACTION,
+      externalId: "comment:2",
+      parentUrl: "https://linkedin.com/posts/2",
+    };
+
+    async function seedGrade(
+      signalId: string,
+      signal: Partial<Prisma.SignalUncheckedCreateInput>,
+      grade: Partial<Prisma.SignalGradeUncheckedCreateInput> = {},
+    ): Promise<void> {
+      await seedSignal(d1.client, signalId, { postedAt: POSTED_AT, ...signal });
+      await d1.client.signalGrade.create({
+        data: {
+          campaignId: "p_1",
+          fit: 85,
+          gradedAt: NOW,
+          id: `g_${signalId}`,
+          intent: 20,
+          organizationId: "t_1",
+          productId: "p_1",
+          score: 34,
+          signalId,
+          ...grade,
+        },
+      });
+    }
+
+    async function found(signalIds: readonly string[]): Promise<string[]> {
+      const listed = await grades().listWithSecondAction({ ...wanted, signalIds });
+      return listed.map(({ signal }) => signal.id).toSorted();
+    }
+
+    async function leadOf(signalId: string): Promise<string | null> {
+      const where = { id: `g_${signalId}` };
+      return (await d1.client.signalGrade.findUniqueOrThrow({ where })).leadId;
+    }
+
+    beforeEach(async () => {
+      await subscribe("p_1", "t_1");
+      await subscribeSecondCampaign();
+    });
+
+    it.each([
+      ["a comment on another post", {}, {}],
+      ["a comment under their public address", { authorProfileUrl: PUBLIC_URL }, {}],
+      [
+        "a post of theirs, known by only one address",
+        { authorMemberUrl: null, externalId: "7", kind: "asking", parentUrl: null },
+        {},
+      ],
+      ["a like of the company page", { externalId: "reaction:2:kim" }, {}],
+      [
+        "a like under another employee's post",
+        {
+          externalId: "reaction:2:kim:employee",
+          text: "Reacted to a post by Bo of Orbit\n\nThe post: Two",
+        },
+        {},
+      ],
+      [
+        "a comment under another post of the same employee",
+        { externalId: "comment:2:employee", text: REACTION.text },
+        {},
+      ],
+      ["an action graded before grades named a campaign", {}, { campaignId: null }],
+    ] as const)("finds the like by either action when they also did: %s", async (...row) => {
+      const [, signal, grade] = row;
+      await seedGrade("s_like", { ...REACTION, externalId: like });
+      await seedGrade("s_other", { ...other, ...signal }, { fit: 40, ...grade });
+
+      await expect(found(["s_like"])).resolves.toEqual(["s_like"]);
+      await expect(found(["s_other"])).resolves.toEqual(["s_like"]);
+    });
+
+    it.each([
+      ["a comment on the same post", { parentUrl: REACTION.parentUrl }, {}],
+      [
+        "a like of another post of the same employee",
+        {
+          externalId: "reaction:2:kim:employee",
+          text: "Reacted to a post by Ada of Orbit\n\nThe post: Two",
+        },
+        {},
+      ],
+      ["something too old", { postedAt: new Date(POSTED_AT.getTime() - 1) }, {}],
+      ["something a free filter set aside", {}, { filterReason: "excluded_word", score: null }],
+      ["something graded for another campaign", {}, { campaignId: "c_2" }],
+      [
+        "nothing, and somebody else did",
+        { authorMemberUrl: `${MEMBER_URL}2`, authorProfileUrl: `${PUBLIC_URL}2` },
+        {},
+      ],
+    ] as const)("does not find the like when they also did: %s", async (_case, signal, grade) => {
+      await seedGrade("s_like", { ...REACTION, externalId: like });
+      await seedGrade("s_other", { ...other, ...signal }, { fit: 40, ...grade });
+
+      await expect(found(["s_like", "s_other"])).resolves.toEqual([]);
+    });
+
+    it("finds only likes of a competitor's posts with a strong fit that still wait for something", async () => {
+      await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
+      const likes = [
+        ["s_weak", "reaction:3:kim", {}, { fit: 84 }],
+        ["s_own", "reaction:4:kim:own:p_1", { kind: "engaging_own" }, {}],
+        ["s_old", "reaction:5:kim", { postedAt: new Date(POSTED_AT.getTime() - 1) }, {}],
+        ["s_lead", "reaction:6:kim", {}, { leadId: "l_1" }],
+        ["s_raised", "reaction:7:kim", {}, { intent: 70, leadId: "l_1" }],
+        ["s_waiting", "reaction:8:kim", {}, { intent: 70, score: 70 }],
+      ] as const;
+
+      for (const [id, externalId, signal, grade] of likes) {
+        const parentUrl = `https://linkedin.com/posts/${id}`;
+        await seedGrade(id, { ...REACTION, externalId, parentUrl, ...signal }, grade);
+      }
+
+      await expect(found(["s_weak"])).resolves.toEqual(["s_raised", "s_waiting"]);
+    });
+
+    it("raises a like only while it has no lead", async () => {
+      await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
+      await seedGrade("s_like", { ...REACTION, externalId: like });
+      const raised = { filterReason: null, intent: 70, score: 70 };
+      const stored = async () =>
+        d1.client.signalGrade.findUniqueOrThrow({ where: { id: "g_s_like" } });
+
+      await grades().raise("g_s_like", raised);
+      await expect(stored()).resolves.toMatchObject({ ...raised, fit: 85, gradedAt: NOW });
+
+      await grades().linkToLead(["g_s_like"], "l_1");
+      await grades().raise("g_s_like", { filterReason: "like_rejected", intent: 70, score: 62 });
+      await expect(stored()).resolves.toMatchObject(raised);
+    });
+
+    it("links what else the person did to the lead of the like, and nothing that has a lead", async () => {
+      const owner = { organizationId: "t_1", productId: "p_1" };
+      await seedLead(d1.client, "l_1", owner);
+      await seedLead(d1.client, "l_2", owner);
+      await seedGrade("s_like", { ...REACTION, externalId: like }, { intent: 70, leadId: "l_1" });
+      await seedGrade("s_comment", other);
+      await seedGrade("s_linked", { ...other, externalId: "comment:3" }, { leadId: "l_2" });
+      await seedGrade("s_same", { ...REACTION, externalId: "comment:4" });
+      const link = async (signalIds: string[]) =>
+        grades().linkSecondActions({ campaignId: "p_1", postedAfter: POSTED_AT, signalIds });
+
+      await link(["s_comment"]);
+      await expect(leadOf("s_comment")).resolves.toBeNull();
+
+      await link(["s_like"]);
+      await expect(Promise.all(["s_comment", "s_linked", "s_same"].map(leadOf))).resolves.toEqual([
+        "l_1",
+        "l_2",
+        null,
+      ]);
+    });
+
+    it("looks people up by their addresses and grades by the post", async () => {
+      const input = { ...wanted, signalIds: ["s_1", "s_2"] };
+      const plans = [
+        ...(await readPlans(d1, async () => grades().listWithSecondAction(input))),
+        ...(await readPlans(d1, async () => grades().linkSecondActions(input), "UPDATE")),
+      ];
+
+      const steps = plans.flat();
+      const ofGrades = steps.filter((step) => /^S\w+ [ro]g /.test(step));
+
+      expect(plans).toHaveLength(2);
+      expect(ofGrades).toHaveLength(4);
+      expect(ofGrades.filter((step) => !step.endsWith("(signalId=?)"))).toEqual([]);
+      expect(steps.filter((step) => /^SCAN (?!i |linked)/.test(step))).toEqual([]);
+    });
   });
 
   it("deletes old grades without a lead, but not the one behind a lead's best signal", async () => {

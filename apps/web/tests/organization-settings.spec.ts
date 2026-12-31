@@ -54,7 +54,6 @@ import {
 import { uniqueSlug } from "./support/unique";
 
 const MAIN_CAMPAIGN = "Main campaign";
-const ONLY_ORGANIZATION_BLOCK = "You can't delete your only organization.";
 const LAST_PAGE =
   launchStage === "beta"
     ? { href: routes.organizationSending, label: "Sending accounts" }
@@ -99,8 +98,8 @@ function deleteOrganizationButton(page: Page): Locator {
   return page.getByRole("button", { name: "Delete organization", exact: true });
 }
 
-function deleteConfirmHeading(page: Page): Locator {
-  return page.getByRole("heading", { level: 4, name: "Delete organization" });
+function deleteDialog(page: Page): Locator {
+  return page.getByRole("dialog", { name: "Delete organization", exact: true });
 }
 
 function organizationSaveButton(page: Page): Locator {
@@ -124,7 +123,7 @@ function leaveDialog(page: Page): Locator {
 }
 
 async function confirmDelete(page: Page, organizationName: string): Promise<void> {
-  const dialog = page.getByRole("dialog", { name: "Delete organization", exact: true });
+  const dialog = deleteDialog(page);
   const confirm = dialog.getByRole("button", { name: "Delete organization", exact: true });
   const confirmInput = dialog.getByLabel("Type the organization name to confirm");
 
@@ -134,15 +133,6 @@ async function confirmDelete(page: Page, organizationName: string): Promise<void
   await confirmInput.fill(organizationName);
   await confirm.click();
   await expect(page.getByText("Organization deleted", { exact: true })).toBeVisible();
-}
-
-async function expectDeleteBlocked(page: Page, reason: string): Promise<void> {
-  await expect(page.getByText(reason, { exact: true })).toBeVisible();
-  await expect(
-    deleteOrganizationButton(page),
-    "a blocked organization should not be deletable",
-  ).toBeDisabled();
-  await expect(deleteConfirmHeading(page)).toHaveCount(0);
 }
 
 async function typeInto(input: Locator, value: string): Promise<void> {
@@ -175,7 +165,7 @@ test.describe("Organization settings page (authenticated)", () => {
           "Campaigns",
           "Leads",
           "News",
-          "Free content",
+          "Social posts",
         ]);
         await expect(sidebarGroupLinks(page, "Prospecting")).toHaveText([
           "Company profile",
@@ -970,7 +960,7 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("an owner's only organization cannot be deleted, and the Delete organization row says so", async ({
+  test("an owner's only organization cannot be deleted, and Delete organization says so in a dialog", async ({
     browser,
   }) => {
     const soloRequest = await signUpThrowawayAccount();
@@ -978,7 +968,7 @@ test.describe("Organization settings page (authenticated)", () => {
     let soloContext: BrowserContext | undefined;
 
     try {
-      await createOrganization(soloRequest, "Only Organization", slug);
+      const organizationId = await createOrganization(soloRequest, "Only Organization", slug);
       soloContext = await browser.newContext({
         baseURL: webOrigin,
         storageState: await soloRequest.storageState(),
@@ -986,11 +976,33 @@ test.describe("Organization settings page (authenticated)", () => {
       await seedConsentCookie(soloContext);
       await closeBetaPopups(soloContext);
       const page = await soloContext.newPage();
+      const dialog = deleteDialog(page);
+      const reason = page.getByText("You can't delete your only organization.", { exact: true });
+      const waysBack = [
+        { name: "OK", take: () => dialog.getByRole("button", { exact: true, name: "OK" }).click() },
+        {
+          name: "the close button",
+          take: () => dialog.getByRole("button", { exact: true, name: "Close" }).click(),
+        },
+        { name: "Escape", take: () => page.keyboard.press("Escape") },
+      ];
 
       await test.step("the owner of a single empty organization opens its settings", async () => {
         await page.goto(routes.organizationSettings(slug));
-        await expectDeleteBlocked(page, ONLY_ORGANIZATION_BLOCK);
+        await expect(deleteOrganizationButton(page)).toBeEnabled();
+        await expect(reason).toHaveCount(0);
       });
+
+      for (const { name, take } of waysBack) {
+        await test.step(`the owner tries to delete it, reads why not, and goes back with ${name}`, async () => {
+          await deleteOrganizationButton(page).click();
+          await expect(dialog.filter({ has: reason })).toBeVisible();
+          await take();
+          await expect(dialog).toHaveCount(0);
+        });
+      }
+
+      expect((await listOrganizations(soloRequest)).map(({ id }) => id)).toEqual([organizationId]);
     } finally {
       try {
         await soloContext?.close();

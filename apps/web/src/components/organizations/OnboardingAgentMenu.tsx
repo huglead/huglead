@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, ClipboardDocumentIcon } from "@heroicons/react/24/outline";
-import { launchStage, routes } from "@huglead/shared/constants";
+import { routes } from "@huglead/shared/constants";
 import { Button, cn, MenuItem, MenuPanel, Text } from "@huglead/ui";
 import { useEffect, useId, useState } from "react";
 import { MENU_ASSISTANTS } from "../../content/connect-assistants";
@@ -13,10 +13,6 @@ import { AssistantLogo, AssistantLogoStack } from "../AssistantLogo";
 import { LoadingRing } from "../LoadingRing";
 
 const LABEL = "Let your AI agent do it";
-const HELP =
-  launchStage === "beta"
-    ? "Connect your app, then paste the prompt."
-    : "Connect your app, then paste the prompt. You pay here at the end.";
 
 interface OnboardingAgentMenuProps {
   organizationId: string | null;
@@ -54,7 +50,6 @@ export function OnboardingAgentMenu({ organizationId, start }: Readonly<Onboardi
     opensUpwards: false,
   });
   const menuId = useId();
-  const helpId = useId();
 
   useEffect(() => {
     if (isCreated || !open) {
@@ -99,7 +94,6 @@ export function OnboardingAgentMenu({ organizationId, start }: Readonly<Onboardi
         side={side}
       >
         <div
-          aria-describedby={helpId}
           aria-label={LABEL}
           className="flex flex-col gap-px"
           id={menuId}
@@ -140,14 +134,10 @@ export function OnboardingAgentMenu({ organizationId, start }: Readonly<Onboardi
           </MenuItem>
         </div>
 
-        <Text className="px-2.5 pt-2 pb-1.5 text-dense/4.5 text-pretty text-fg-muted" id={helpId}>
-          {HELP}
-        </Text>
-
         {isCreated ? (
           <div
             aria-hidden={outcome !== "refused"}
-            className={cn(outcome === "refused" ? "px-2.5 pb-2" : "sr-only")}
+            className={cn(outcome === "refused" ? "px-2.5 py-2" : "sr-only")}
           >
             <Text className="text-dense/4.5 text-fg-soft">{connectMenuMessages.refused}</Text>
             <div

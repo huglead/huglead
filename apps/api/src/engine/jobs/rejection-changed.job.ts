@@ -2,6 +2,7 @@ import { type CampaignProduct, type LeadWithContext, repositories } from "@hugle
 import { engineConstants } from "../constants.js";
 import { createLeads } from "../grading/create-leads.js";
 import { decidedLeadsOf, learnFrom, type RejectionLessons } from "../grading/rejection-lessons.js";
+import { linkSecondActions } from "../grading/second-actions.js";
 import { fitLossesOf, LIKE_REJECTED, weighAgain, weighLead } from "../grading/weigh-grades.js";
 import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -29,6 +30,7 @@ async function raiseScores(
   });
   const unlinked = lowered.filter(({ leadId }) => leadId === null);
   const signals = unlinked.map(({ signal }) => signal);
+  const signalIds = signals.map(({ id }) => id);
   const fitLosses = await fitLossesOf(signals, learned);
 
   for (const grade of unlinked) {
@@ -42,12 +44,8 @@ async function raiseScores(
     await weighLead(lead, campaignId, learned);
   }
 
-  await createLeads({
-    campaignId,
-    now,
-    productId,
-    signalIds: signals.map(({ id }) => id),
-  });
+  await createLeads({ campaignId, now, productId, signalIds });
+  await linkSecondActions({ campaignId, now, signalIds });
 }
 
 async function bringBackSearch(

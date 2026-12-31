@@ -1,4 +1,5 @@
 import { industries } from "@huglead/shared/constants";
+import { inTurns } from "../in-turns.js";
 import { countriesIn } from "./countries.js";
 
 export const VENDOR_INDUSTRIES = [
@@ -125,10 +126,6 @@ export function vendorCompanySizes(chosen: readonly string[]): string[] {
 
 export function vendorLocations(chosen: readonly string[]): string[] {
   const countries = chosen.map((location) => countriesIn(location).map(({ name }) => name));
-  const longest = Math.max(0, ...countries.map(({ length }) => length));
-  const inTurns = Array.from({ length: longest }, (_, turn) =>
-    countries.flatMap((names) => names[turn] ?? []),
-  );
 
-  return [...new Set(inTurns.flat())].slice(0, MAX_LOCATIONS);
+  return [...new Set(inTurns(countries))].slice(0, MAX_LOCATIONS);
 }

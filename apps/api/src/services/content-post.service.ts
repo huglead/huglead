@@ -108,6 +108,7 @@ export class ContentPostService {
         await repositories.contentPost.create({
           createdAt: startedAt,
           createdById: userId,
+          hasStoryLink: false,
           id,
           organizationId,
           scheduledAt: new Date(scheduledAt),

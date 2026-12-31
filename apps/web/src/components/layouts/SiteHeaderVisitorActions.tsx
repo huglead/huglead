@@ -4,16 +4,16 @@ import { SiteHeaderAuthButtons } from "./SiteHeaderAuthButtons";
 import { SiteHeaderMenuLogin } from "./SiteHeaderMenuLogin";
 import { VisitorSwitch } from "./VisitorSwitch";
 
-function AccountButton() {
+function DashboardButton() {
   return (
-    <Button color="neutral" href={routes.account} variant="outline">
-      Account
+    <Button color="neutral" href={routes.dashboard} variant="outline">
+      Dashboard
     </Button>
   );
 }
 
 export function SiteHeaderVisitorButtons() {
-  return <VisitorSwitch signedIn={<AccountButton />} signedOut={<SiteHeaderAuthButtons />} />;
+  return <VisitorSwitch signedIn={<DashboardButton />} signedOut={<SiteHeaderAuthButtons />} />;
 }
 
 export function SiteHeaderVisitorMenuLogin() {

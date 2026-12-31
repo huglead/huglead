@@ -5,6 +5,7 @@ import {
   ContentSendState,
   type ContentVersionWithPost,
   type HeldContentAccount,
+  type HeldContentVersion,
   repositories,
 } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
@@ -16,10 +17,10 @@ import {
   AdaptlyPostError,
   type AdaptlyPostProgress,
   createDraft,
-  deletePost,
   publishDraft,
   readPost,
 } from "../vendors/adaptlypost.js";
+import { deleteUnkeptDraft, deleteUnlessLeaving } from "./leftover-drafts.js";
 
 const { publishArrivesWithinMs, triedForMs, unsureAfterMs } = engineConstants.contentPosting;
 
@@ -35,7 +36,7 @@ const REFUSALS: AnsweredStatuses = new Set([
 
 const MAYBE_PUBLISHED: AnsweredStatuses = new Set([httpStatus.BAD_REQUEST, httpStatus.NOT_FOUND]);
 
-type SentVersion = ContentVersionWithPost & { adaptlyPostId: string };
+type SentVersion = ContentVersionWithPost & HeldContentVersion;
 
 function isOver(ms: number, since: Date | null): boolean {
   return Date.now() - Number(since) > ms;
@@ -126,23 +127,36 @@ async function leaveOut(version: ContentVersionWithPost): Promise<void> {
 }
 
 async function removeOldPost(version: SentVersion): Promise<boolean> {
-  const { adaptlyPostId, network } = version;
-  const old = await readPost(adaptlyPostId, network);
+  const leaving = await deleteUnlessLeaving(version);
 
-  if (old?.state === "published") {
-    await repositories.contentVersion.markPosted(version, old);
+  if (leaving?.state === "published") {
+    await repositories.contentVersion.markPosted(version, leaving);
     return false;
   }
 
-  if (
-    old?.state === "waiting" ||
-    (old !== null && (await deletePost(adaptlyPostId)) === "publishing")
-  ) {
+  if (leaving !== null) {
     await change(version, { publishAskedAt: new Date() });
     return false;
   }
 
   return change(version, { adaptlyPostId: null });
+}
+
+async function keepDraft(
+  version: ContentVersionWithPost,
+  draft: Pick<HeldContentVersion, "accountId" | "adaptlyPostId">,
+): Promise<boolean> {
+  let isKept = false;
+
+  try {
+    isKept = await change(version, draft);
+  } finally {
+    if (!isKept) {
+      await deleteUnkeptDraft(draft.adaptlyPostId, version.id);
+    }
+  }
+
+  return isKept;
 }
 
 async function storeDraft(
@@ -154,7 +168,7 @@ async function storeDraft(
 
   try {
     const adaptlyPostId = await createDraft({ accountId: adaptlyAccountId, link, text });
-    return (await change(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
+    return (await keepDraft(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
   } catch (err) {
     if (!isAnswer(err, REFUSALS)) {
       throw err;

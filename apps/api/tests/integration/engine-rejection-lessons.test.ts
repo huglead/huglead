@@ -11,7 +11,7 @@ import { time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { labelledBatches } from "../../scripts/labelled-posts.js";
+import { externalIdOf, labelledBatches } from "../../scripts/labelled-posts.js";
 import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { planSearches } from "../../src/engine/profile/plan-searches.js";
@@ -43,15 +43,14 @@ const labelledPosts = labelledBatches
   .filter(({ product: { name } }) => name === "Rotaplume")
   .flatMap(({ posts }) => posts);
 const labels = new Map(labelledPosts.map(({ label, signal }) => [signal.text, label]));
-const labelledSignals = labelledPosts.map(
-  ({ daysOld, signal: { authorHeadline, companyName, id, kind, text } }) =>
-    newSignal(id, {
-      authorHeadline,
-      companyName,
-      kind,
-      postedAt: new Date(NOW.getTime() - daysOld * time.ONE_DAY),
-      text,
-    }),
+const labelledSignals = labelledPosts.map(({ daysOld, signal }) =>
+  newSignal(externalIdOf(signal), {
+    authorHeadline: signal.authorHeadline,
+    companyName: signal.companyName,
+    kind: signal.kind,
+    postedAt: new Date(NOW.getTime() - daysOld * time.ONE_DAY),
+    text: signal.text,
+  }),
 );
 
 let product: Subscriber;
@@ -218,8 +217,8 @@ describe("learning from rejected leads on D1 (integration)", () => {
     );
     expect(lowered.toSorted()).toEqual(owners.map(({ externalId }) => externalId).toSorted());
     expect(lowered.map((id) => [before[id], scores[id]]).toSorted()).toEqual([
-      [74, 66],
-      [74, 66],
+      [20, 12],
+      [68, 60],
       [86, 78],
     ]);
   });

@@ -247,6 +247,7 @@ export class FakeContent {
     }
 
     const post = this.add(story);
+    post.hasStoryLink = false;
     post.scheduledAt = scheduledAt;
     networks.forEach((network) => post.versions.set(network, versionOf("writing")));
 

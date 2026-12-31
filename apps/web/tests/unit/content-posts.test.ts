@@ -237,7 +237,7 @@ describe("a refusal to write", () => {
     ],
     [
       new ApiError(errors.CONTENT_OFF, httpStatus.CONFLICT),
-      "Free content is off, so no post was written.",
+      "Social posts are off, so no post was written.",
     ],
     [
       new ApiError(errors.NOT_FOUND, httpStatus.NOT_FOUND),
