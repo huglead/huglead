@@ -38,7 +38,7 @@ import {
 } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeAddress, routeFetch } from "../helpers/fetch-routes.js";
 import { answerGrades, gradeFor } from "../helpers/grader.js";
-import { person, tregPage } from "../helpers/linkedin-answers.js";
+import { answerPeople, person, postUrl, reaction, tregPage } from "../helpers/linkedin-answers.js";
 import { COMPLETIONS_URL } from "../helpers/openrouter.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
@@ -144,7 +144,9 @@ function keysOf(requests: readonly Request[]): Array<string | null> {
 
 async function gradeEveryone(): Promise<void> {
   sentJobs.push(...sentJobs.splice(0).filter(({ type }) => type === "signals.grade"));
-  answerGrades((asked) => asked.map((signal) => gradeFor(signal, { fit: 90, kind: "engaging" })));
+  answerGrades((asked) =>
+    asked.map((signal) => gradeFor(signal, { kind: "engaging", place: "match" })),
+  );
   await deliverGradeJobs();
 }
 
@@ -295,13 +297,13 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
       { filterReason: "competitor_employee", leadId: null, whyNow: null },
       {
         filterReason: null,
-        leadId: expect.any(String),
+        leadId: null,
         whyNow: expect.stringMatching(
           /^Reacted to a post by ada Example, VP Sales at Orbit: \u201COur notes write/,
         ),
       },
     ]);
-    await expect(prisma.productQuery.findFirstOrThrow()).resolves.toMatchObject({ leadCount: 2 });
+    await expect(prisma.productQuery.findFirstOrThrow()).resolves.toMatchObject({ leadCount: 1 });
     await expect(storedQuery(query)).resolves.toMatchObject({
       intervalMinutes: before.intervalMinutes,
       lastLeadAt: null,
@@ -318,7 +320,7 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     await pollAndCollect();
     await gradeEveryone();
     const leads = async () => (await prisma.productQuery.findFirstOrThrow()).leadCount;
-    await expect(leads()).resolves.toBe(2);
+    await expect(leads()).resolves.toBe(1);
     await expect(storedQuery(query)).resolves.toMatchObject({ lastLeadAt: null, leadCount: 0 });
 
     const reacted = (name: string, id: string, daysAgo: number) =>
@@ -327,12 +329,14 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
         authorHeadline: "Operations lead at Example Works",
         authorProfileUrl: publicAddress(`${name.toLowerCase()}-example`),
         kind: "engaging",
+        parentUrl: `https://www.linkedin.com/posts/${String(id.split(":")[1])}`,
         postedAt: daysFromNow(-daysAgo),
       });
     await storeSignals(
       query,
       [
         reacted("Kim", "reaction:9:Kim", 1),
+        reacted("Pat", "reaction:8:Pat", 1),
         reacted("Pat", "reaction:9:Pat", 1),
         reacted("Zoe", "reaction:72:Zoe:employee", 2),
         reacted("Zoe", "reaction:9:Zoe", 1),
@@ -341,20 +345,20 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     );
     await gradeEveryone();
 
-    await expect(leads()).resolves.toBe(4);
+    await expect(leads()).resolves.toBe(3);
     await expect(storedQuery(query)).resolves.toMatchObject({ lastLeadAt: NOW, leadCount: 3 });
-    await expect(prisma.lead.count()).resolves.toBe(4);
+    await expect(prisma.lead.count()).resolves.toBe(3);
     expect(employees.lists).toHaveLength(2);
   });
 
   it("are counted for the pace by the next try when that failed", async () => {
-    const reacted = newSignal("reaction:9:Kim", {
+    const commented = newSignal("comment:9", {
       authorHeadline: "Operations lead at Example Works",
       authorName: "Kim",
       authorProfileUrl: publicAddress("kim-example"),
       kind: "engaging",
     });
-    await storeSignals(query, [reacted], NOW);
+    await storeSignals(query, [commented], NOW);
     vi.spyOn(repositories.signalQuery, "recordLead").mockRejectedValueOnce(new Error("D1 is down"));
 
     await gradeEveryone();
@@ -420,6 +424,35 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
 
     expect(employees.lists.toSorted()).toEqual(["reactions:71", "reactions:73"]);
+  });
+
+  it("are asked about although the same run already asked about the company page's posts", async () => {
+    const employees = new FakeEmployees([employee("ada", [post("71", 3, { reactors: ["Kim"] })])]);
+    routeAddress("https://treg.to/call/harvestapi.linkedin.company.posts", async () =>
+      tregPage([
+        {
+          id: "81",
+          linkedinUrl: postUrl("81"),
+          content: "Orbit now writes summaries.",
+          author: { type: "company", name: "Orbit" },
+          postedAt: { timestamp: daysFromNow(-3).getTime() },
+          engagement: { likes: 1, comments: 0 },
+        },
+      ]),
+    );
+    const pageReactions = answerPeople("reactions", "81", () =>
+      tregPage([reaction(person("Sam"))]),
+    );
+    const topics = answerTopics();
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics.map(({ posts }) => posts.map(({ untrusted_text: text }) => text))).toEqual([
+      ["Orbit now writes summaries."],
+      ["Invented words on 71"],
+    ]);
+    expect(pageReactions).toHaveLength(1);
+    expect(employees.lists).toEqual(["reactions:71"]);
   });
 
   it("are not paid for once nobody follows the competitor any more", async () => {

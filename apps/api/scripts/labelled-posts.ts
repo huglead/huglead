@@ -336,7 +336,7 @@ Drag, drop, done. Your team gets the rota on their phone and you get your Sunday
     },
     {
       daysOld: 2,
-      label: { kind: "engaging", lead: true },
+      label: { kind: "engaging", lead: false },
       leadWithoutNeed: true,
       signal: {
         id: "rota-21",
@@ -682,7 +682,7 @@ On a post by Dunmoth: Late payment is rarely about money. It is about the invoic
     },
     {
       daysOld: 4,
-      label: { kind: "engaging", lead: true },
+      label: { kind: "engaging", lead: false },
       leadWithoutNeed: true,
       signal: {
         id: "remit-22",
@@ -1139,5 +1139,9 @@ export const labelledBatches: readonly LabelledBatch[] = [
 ];
 
 export function externalIdOf({ id, text }: LabelledPost["signal"]): string {
+  if (text.startsWith("Reacted to ")) {
+    return `reaction:${id}`;
+  }
+
   return text.includes("On a post by ") ? `comment:${id}` : id;
 }

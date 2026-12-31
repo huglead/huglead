@@ -25,6 +25,11 @@ import {
   learnFrom,
   type RejectionLessons,
 } from "../grading/rejection-lessons.js";
+import {
+  canHaveSecondAction,
+  linkSecondActions,
+  raiseReactions,
+} from "../grading/second-actions.js";
 import { fitLossesOf, weighedGrade } from "../grading/weigh-grades.js";
 import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
@@ -193,7 +198,20 @@ async function gradePosts(found: CampaignProduct, signalIds: readonly string[]):
 
   await repositories.signalGrade.release(unanswered.map(({ id }) => id));
   await countGrades(campaignId, [...filtered, ...graded], now);
-  await createLeads({ campaignId, now, productId, signalIds });
+
+  const isRetry = pending.length < signalIds.length;
+  const isWorthLooking = isRetry || passed.some(({ signal }) => canHaveSecondAction(signal));
+  const raised = isWorthLooking
+    ? await raiseReactions({ campaignId, learned, now, signalIds })
+    : [];
+
+  await createLeads({
+    campaignId,
+    now,
+    productId,
+    signalIds: [...new Set([...signalIds, ...raised])],
+  });
+  await linkSecondActions({ campaignId, now, signalIds: raised });
 
   if (failure !== undefined) {
     if (!isMissingKey(failure)) {

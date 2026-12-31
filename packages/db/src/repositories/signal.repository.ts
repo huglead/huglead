@@ -17,6 +17,7 @@ export interface PeopleLimit {
 }
 
 export const EMPLOYEE_SIGNAL_ENDING = ":employee";
+export const REACTION_SIGNAL_START = "reaction:";
 
 interface InsertedSignals {
   ids: string[];

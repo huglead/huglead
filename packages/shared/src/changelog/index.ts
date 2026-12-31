@@ -20,6 +20,7 @@ import { campaignMenuEntry } from "./2026-12-29-campaign-menu.js";
 import { connectedAppsEntry } from "./2026-12-29-connected-apps.js";
 import { docsLinksEntry } from "./2026-12-29-docs-links.js";
 import { competitorEmployeesEntry } from "./2026-12-30-competitor-employees.js";
+import { competitorAudiencesEntry } from "./2026-12-31-competitor-audiences.js";
 import { competitorLogosEntry } from "./2026-12-31-competitor-logos.js";
 
 export interface ChangelogItem {
@@ -69,6 +70,7 @@ export const changelogItems: ChangelogItem[] = [
   connectedAppsEntry,
   docsLinksEntry,
   competitorEmployeesEntry,
+  competitorAudiencesEntry,
   competitorLogosEntry,
 ].sort(compareChangelogItemsDesc);
 

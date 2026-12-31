@@ -208,6 +208,7 @@ export async function readEmployeeEngagers(
   const followers = await repositories.campaign.listPayingFollowers(queryId, postLimits.products);
   const onTopic = await onTopicPosts(asked, {
     competitor: { domain: spec.domain, name: employer },
+    postsOf: "employees",
     products: followers,
     queryId,
     runId,
