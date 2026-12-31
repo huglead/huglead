@@ -53,7 +53,7 @@ export function OffNote({ hasTurnOn }: Readonly<OffNoteProps>) {
       className={NOTE_CLASS}
       tone="warning"
     >
-      Free content is off. No news comes in, and scheduled posts wait.
+      Social posts are off. No news comes in, and scheduled posts wait.
     </Note>
   );
 }

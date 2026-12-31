@@ -1,5 +1,6 @@
 import { type PeopleLimit, repositories } from "@huglead/db";
 import { engineConstants } from "../constants.js";
+import { inTurns } from "../in-turns.js";
 import { authorProfileUrlOf } from "../person.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import { countsOf, POST_MIN_AGE_MS, turnsOf } from "./due-posts.js";
@@ -97,7 +98,7 @@ function discussion({ engagement: { comments, likes } }: OwnPost): number {
   return [comments, likes].reduce<number>((total, count) => total + (count ?? 0), 0);
 }
 
-function inTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): PostTurn[] {
+function postTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): PostTurn[] {
   const chosen = people.map((of) =>
     of.due
       .filter((post) => onTopic.has(post))
@@ -106,9 +107,7 @@ function inTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): 
       .map((post) => ({ of, post })),
   );
 
-  return Array.from({ length: postLimits.read }, (_, turn) =>
-    chosen.flatMap((posts) => posts.slice(turn, turn + 1)),
-  ).flat();
+  return inTurns(chosen);
 }
 
 function addressesOf({ employee, posts }: ActiveEmployee): string[] {
@@ -214,7 +213,7 @@ export async function readEmployeeEngagers(
     runId,
   });
   const signals = await readTurns(
-    inTurns(posts, onTopic),
+    postTurns(posts, onTopic),
     {
       competitor: employer,
       lists: listReads({ queryId, runId }, "competitor_employee_engagers"),

@@ -28,7 +28,7 @@ export function useSetContentOn(organizationId: string): (isOn: boolean) => void
             param: { organizationId },
             json: { isOn },
           }),
-        "Failed to change Free content",
+        "Failed to change Social posts",
       );
     },
     scope: { id: `set-content-on:${organizationId}` },
@@ -38,7 +38,7 @@ export function useSetContentOn(organizationId: string): (isOn: boolean) => void
     },
     onError: (_err, isOn) => {
       show(!isOn);
-      toast.error(`Free content wasn't turned ${isOn ? "on" : "off"}. Try again.`);
+      toast.error(`Social posts weren't turned ${isOn ? "on" : "off"}. Try again.`);
     },
     onSettled: async () => {
       const isLast = queryClient.isMutating({ mutationKey }) === 1;

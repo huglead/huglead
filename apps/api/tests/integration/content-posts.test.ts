@@ -204,7 +204,7 @@ describe("a post written from a story (integration)", () => {
     const post = await createdPost();
 
     expect(post).toMatchObject({
-      hasStoryLink: true,
+      hasStoryLink: false,
       scheduledAt: SCHEDULED_AT,
       status: "draft",
       story: {
@@ -237,9 +237,11 @@ describe("a post written from a story (integration)", () => {
         { network: "x", state: "ready", text: CLOCK_POSTS.x },
       ],
     });
-    await expect(articles[0]?.json()).resolves.toMatchObject({
+    await expect(articles[0]?.json()).resolves.toEqual({
       formats: { markdown: true },
-      mainContentOnly: true,
+      markdownParams: { includeLinks: false },
+      sharedParams: { mainContentOnly: true },
+      timeoutOpts: { behavior: "return-partial", milliseconds: 25_000 },
       url: post.story.url,
     });
     await expect(costs()).resolves.toEqual([
@@ -261,7 +263,7 @@ describe("a post written from a story (integration)", () => {
 
     expect(asked.map(({ network }) => network).toSorted()).toEqual(["linkedin", "x"]);
 
-    for (const { body, input } of asked) {
+    for (const { body, input, network } of asked) {
       expect(body).toMatchObject({
         max_tokens: 8000,
         model: "mistralai/mistral-5-flash",
@@ -269,6 +271,7 @@ describe("a post written from a story (integration)", () => {
       });
       expect(body).not.toHaveProperty("temperature");
       expect(input).toEqual({
+        ...(network === "linkedin" ? { speaker: "person" } : {}),
         company: {
           name: "Orbit",
           description: "Repairs for old clocks",
@@ -287,6 +290,44 @@ describe("a post written from a story (integration)", () => {
         last_try: null,
       });
     }
+  });
+
+  it.each([
+    { isCompanyPage: true, line: "We'd have voted with them.", speaker: "company" },
+    { isCompanyPage: false, line: "I'd have voted with them.", speaker: "person" },
+    { isCompanyPage: null, line: "I'd have voted with them.", speaker: "person" },
+  ])("speaks for a $speaker when the page is one: $isCompanyPage", async (account) => {
+    const { isCompanyPage, line, speaker } = account;
+    const { organizationId } = organization;
+    await prisma.contentAccount.updateMany({
+      where: { network: "linkedin", organizationId },
+      data: { isCompanyPage },
+    });
+    const own = CLOCK_POSTS.linkedin.replace("I'd have voted with them.", line);
+    const asked = answerWriter({
+      linkedin: ({ last_try: lastTry }) =>
+        written("linkedin", lastTry === null ? {} : { post: own }),
+    });
+
+    expect(textOf(await writtenPost(), "linkedin")).toBe(own);
+    expect(asked.map(({ input, network }) => [network, input["speaker"]])).toEqual(
+      expect.arrayContaining([
+        ["linkedin", speaker],
+        ["x", undefined],
+      ]),
+    );
+  });
+
+  it("has an empty line after its first line on LinkedIn, and only there", async () => {
+    const crowded = (text: string) => text.replace(/(?<=\.)\s+/, "\n");
+    answerWriter({
+      linkedin: () => written("linkedin", { post: crowded(CLOCK_POSTS.linkedin) }),
+      x: () => written("x", { post: crowded(CLOCK_POSTS.x) }),
+    });
+    const post = await writtenPost();
+
+    expect(textOf(post, "linkedin")).toBe(CLOCK_POSTS.linkedin);
+    expect(textOf(post, "x")).toBe(crowded(CLOCK_POSTS.x));
   });
 
   it("is written without a voice and a description when the company has none", async () => {
@@ -349,23 +390,21 @@ describe("a post written from a story (integration)", () => {
     expect(storyPosts).toHaveLength(2);
   });
 
-  it("is written from the summary when the article can't be read", async () => {
+  it("is written from the summary while the article can't be read, and from the article after that", async () => {
     const { summary } = await prisma.newsStory.findUniqueOrThrow({ where: { id: storyId } });
     const asked = answerWriter();
+    const texts = () => new Set(asked.splice(0).map(({ input }) => input.story.untrusted_text));
     refuseArticle();
     await writtenPost();
-    const unreadable = answerArticle(null);
+    answerArticle(null);
     await writtenPost();
-    await writtenPost();
-    expect(unreadable).toHaveLength(1);
-
-    await prisma.newsStory.update({ where: { id: storyId }, data: { article: null } });
     answerArticle("This page needs a browser that is newer than yours", false);
     await writtenPost();
+    expect(texts()).toEqual(new Set([summary]));
 
-    expect(new Set(asked.map(({ input }) => input.story.untrusted_text))).toEqual(
-      new Set([summary]),
-    );
+    answerArticle(CLOCK_ARTICLE);
+    await writtenPost();
+    expect(texts()).toEqual(new Set([CLOCK_ARTICLE]));
   });
 
   it("cuts a long article to 12,000 characters", async () => {
@@ -430,32 +469,41 @@ describe("a version that couldn't be written (integration)", () => {
     expect(textOf(await read(post.id), "x")).toBe(CLOCK_POSTS.x);
   });
 
-  it("gets one second try with its problems named", async () => {
-    const refused = "Look at ledger.example/clock, says The Fen Gazette.";
+  it("gets two more tries, each with the problems of the last one named", async () => {
+    const refused = ["Look at ledger.example/clock today.", "The Fen Gazette has a clock."];
+    const answers = [...refused];
     const asked = answerWriter({
-      x: ({ last_try: lastTry }) => written("x", lastTry === null ? { post: refused } : {}),
+      x: () => written("x", { post: answers.shift() ?? CLOCK_POSTS.x }),
     });
     const post = await writtenPost();
+    const [link, source] = [
+      "The post had a link, a web address or an @handle.",
+      expect.stringMatching(
+        /^The post mentioned where the story was published\..*: The Fen Gazette$/,
+      ),
+    ];
 
     expect(
       asked.filter(({ network }) => network === "x").map(({ input }) => input.last_try),
     ).toEqual([
       null,
-      { post: refused, problems: ["The post had a link, a web address or an @handle."] },
+      { post: refused[0], problems: [link] },
+      { post: refused[1], problems: [source] },
     ]);
     expect(textOf(post, "x")).toBe(CLOCK_POSTS.x);
+    expect(mockReportMessage).not.toHaveBeenCalled();
   });
 
-  it("is never shown after a second refusal, and can be tried again", async () => {
-    const refused = "Look at ledger.example/clock, says The Fen Gazette.";
+  it("is never shown after a third refusal, and can be tried again", async () => {
+    const refused = "Look at ledger.example/clock today.";
     const asked = answerWriter({ x: () => written("x", { post: refused }) });
     const post = await writtenPost();
 
-    expect(asked.filter(({ network }) => network === "x")).toHaveLength(2);
+    expect(asked.filter(({ network }) => network === "x")).toHaveLength(3);
     expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
     expect(JSON.stringify([post, await list()])).not.toContain("ledger.example/clock");
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
-      "A post was refused twice",
+      "No try at a post passed the checks",
       "warning",
       {
         extra: { network: "x", postId: post.id, problems: ["link"] },
@@ -468,7 +516,7 @@ describe("a version that couldn't be written (integration)", () => {
     expect(statesOf(await read(post.id))).toEqual({ linkedin: "ready", x: "ready" });
   });
 
-  it("gets its second try after an answer that isn't one", async () => {
+  it("gets another try after an answer that isn't one", async () => {
     let answers = 0;
     const asked = answerWriter({
       x: () => {
@@ -602,7 +650,7 @@ describe("a version that couldn't be written (integration)", () => {
 describe("how much is written (integration)", () => {
   it("is thirty times a day, counting a post once and each new try once", async () => {
     await takePlaces(DAY - 2);
-    answerWriter({ x: () => written("x", { post: "No publisher here" }) });
+    answerWriter({ x: () => written("x", { post: "It was in an article." }) });
     const { id } = await writtenPost();
     expect((await rewrite(id)).status).toBe(httpStatus.OK);
     await runJobs();
@@ -752,14 +800,14 @@ describe("editing a draft (integration)", () => {
 
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "First" }));
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "  Then \n\nthis  " }));
-    await dataOf(await call("PATCH", `/${id}`, { hasStoryLink: false }));
+    await dataOf(await call("PATCH", `/${id}`, { hasStoryLink: true }));
 
     const post = await read(id);
     expect(textOf(post, "x")).toBe("  Then \n\nthis  ");
     expect(textOf(post, "linkedin")).toBe(CLOCK_POSTS.linkedin);
-    expect(post.hasStoryLink).toBe(false);
+    expect(post.hasStoryLink).toBe(true);
     await dataOf(await call("PATCH", `/${id}/versions/linkedin`, { text: " " }));
-    await expect(list()).resolves.toMatchObject([{ hasStoryLink: false, words: "Then this" }]);
+    await expect(list()).resolves.toMatchObject([{ hasStoryLink: true, words: "Then this" }]);
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "" }));
     await expect(list()).resolves.toMatchObject([{ words: null }]);
   });

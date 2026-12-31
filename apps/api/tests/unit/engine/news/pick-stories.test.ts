@@ -6,12 +6,12 @@ const OWN_URL = "https://www.orbit.example/";
 
 function found(name: string, changes: Partial<FoundStory> = {}): FoundStory {
   return {
+    description: `What ${name} means`,
     id: `story_${name}`,
     language: "en",
     photoUrl: `https://ledger.example/${name}.jpg`,
     publishedAt: PUBLISHED,
     publisher: "The Ledger",
-    summary: `What ${name} means`,
     title: name,
     type: "editorial",
     url: `https://ledger.example/${name}`,
@@ -37,6 +37,12 @@ describe("pickStories", () => {
 
   it.each<[string, Partial<FoundStory>]>([
     ["a press release", { type: "press_release" }],
+    [
+      "a press release that calls itself a story",
+      {
+        description: `${"The clocks run. ".repeat(60)}\nLONDON, Dec. 29, 2026 (GLOBE NEWSWIRE) --`,
+      },
+    ],
     ["a filing", { type: "regulatory_filing" }],
     ["a story of no known kind", { type: null }],
     ["a story in another language", { language: "de" }],
@@ -71,6 +77,11 @@ describe("pickStories", () => {
     ["the same story elsewhere", { id: "story_first" }],
     ["the same address", { url: "https://ledger.example/first#comments" }],
     ["four of five words in common", { title: "Invoices get paid LATER, everywhere" }],
+    [
+      "the same first four words",
+      { title: "Invoices get paid later than ever, and nobody in the city can say why" },
+    ],
+    ["the same photo", { photoUrl: "https://ledger.example/first.jpg" }],
   ])("drops a repeat: %s", (_name, changes) => {
     const first = found("first", { title: "Invoices get paid later" });
 
@@ -78,15 +89,49 @@ describe("pickStories", () => {
   });
 
   it("keeps two stories whose titles share fewer words", () => {
-    const titles = ["Invoices get paid later", "Invoices get lost later"];
+    const titles = [
+      "Invoices get paid later",
+      "Invoices get lost later",
+      "Here's what to know about rent",
+      "Here's what to do about tax",
+    ];
+    const stories = titles.map((title, index) => found(String(index), { photoUrl: null, title }));
 
-    expect(titlesOf(titles.map((title, index) => found(String(index), { title })))).toEqual(titles);
+    expect(titlesOf(stories)).toEqual(titles);
+  });
+
+  it.each([
+    ["Wool prices rise- Ledger.example", "Wool prices rise"],
+    ["Wool prices rise | the ledger", "Wool prices rise"],
+    ["Wool prices rise — The Ledger", "Wool prices rise"],
+    ["Wool prices rise By Ledger.example", "Wool prices rise"],
+    ["Wool prices rise By The Ledger", "Wool prices rise By The Ledger"],
+    ["Why nobody reads The Ledger", "Why nobody reads The Ledger"],
+    ["Wool prices rise - again", "Wool prices rise - again"],
+  ])("takes the publisher's own name off the end of %j", (title, shown) => {
+    expect(titlesOf([found("a", { title })])).toEqual([shown]);
+  });
+
+  it.each([
+    [
+      "Clocks run fast, a study says.\nClick to unsubscribe Follow 0 Save",
+      "Clocks run fast, a study says.",
+    ],
+    ["Village keeps its clock wrong\nAdvertisement Add to Favorites", ""],
+    ["Village keeps its clock wrong - The Ledger", ""],
+    ["\nAdvertisement Add to Favorites", ""],
+    ["", ""],
+    [null, ""],
+  ])("sums a story up with the publisher's own line of %j", (description, summary) => {
+    const title = "Village keeps its clock wrong";
+
+    expect(pickStories([[found("a", { description, title })]], null)).toMatchObject([{ summary }]);
   });
 
   it("keeps texts as plain text, cut to size, and names the site when nobody else is named", () => {
     const title = `<b>Now</b>\u202e ${"longer ".repeat(40)}`;
     const [story] = pickStories(
-      [[found("a", { publisher: null, summary: "so ".repeat(300), title })]],
+      [[found("a", { description: "so ".repeat(300), publisher: null, title })]],
       null,
     );
 
@@ -94,7 +139,6 @@ describe("pickStories", () => {
     expect(story?.title.length).toBeLessThanOrEqual(200);
     expect(story?.summary.length).toBeLessThanOrEqual(400);
     expect(story).toMatchObject({ publisher: "ledger.example", vendorStoryId: "story_a" });
-    expect(pickStories([[found("a", { summary: null })]], null)).toMatchObject([{ summary: "" }]);
   });
 
   it("takes photos only over https", () => {

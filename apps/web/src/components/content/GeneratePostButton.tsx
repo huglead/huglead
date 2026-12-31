@@ -1,5 +1,6 @@
 import type { NewsStoryDto } from "@huglead/shared/dtos";
 import { Button, type ButtonProps } from "@huglead/ui";
+import type { Ref } from "react";
 import type { StoryProgress } from "../../lib/content-posts";
 
 const LABELS: Readonly<Record<StoryProgress, string>> = {
@@ -13,6 +14,7 @@ interface GeneratePostButtonProps {
   disabled?: boolean;
   onGenerate: (story: NewsStoryDto) => void;
   progress: StoryProgress;
+  ref?: Ref<HTMLButtonElement>;
   size?: ButtonProps["size"];
   story: NewsStoryDto;
   variant?: "outline" | "solid";
@@ -23,6 +25,7 @@ export function GeneratePostButton({
   disabled = false,
   onGenerate,
   progress,
+  ref,
   size = "md",
   story,
   variant = "outline",
@@ -33,6 +36,7 @@ export function GeneratePostButton({
       color={variant === "solid" ? "primary" : "neutral"}
       disabled={disabled}
       onClick={() => onGenerate(story)}
+      ref={ref}
       size={size}
       status={progress === "writing" ? "pending" : "idle"}
       variant={variant}
