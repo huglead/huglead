@@ -8,7 +8,6 @@ interface LandingSignupButtonProps {
   className?: string;
   label?: string;
   location: AnalyticsCtaLocation;
-  transitionTypes?: string[];
   variant?: "marketing" | "marketing-night";
 }
 
@@ -16,7 +15,6 @@ export function LandingSignupButton({
   className,
   label = LANDING_COPY.signupLabel,
   location,
-  transitionTypes,
   variant = "marketing",
 }: Readonly<LandingSignupButtonProps>) {
   return (
@@ -24,7 +22,6 @@ export function LandingSignupButton({
       className={className}
       href={routes.signup}
       size="marketing"
-      transitionTypes={transitionTypes}
       variant={variant}
       {...analyticsCtaAttributes({ cta: "sign_up", location })}
     >

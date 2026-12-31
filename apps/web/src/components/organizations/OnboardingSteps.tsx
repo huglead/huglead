@@ -103,7 +103,7 @@ export function OnboardingSteps({
     }
   };
 
-  const { goTo, isLed, step } = useOnboardingStep({
+  const { goTo, isLed, step, website } = useOnboardingStep({
     facts,
     onFollowed: handleFollowed,
     organizationId,
@@ -211,6 +211,7 @@ export function OnboardingSteps({
     case "website":
       return (
         <OnboardingWebsiteStep
+          carriedWebsite={website}
           heading={start.isAdditional ? "Start a new organization" : "Start with your website"}
           onContinue={handleWebsiteRead}
           organizationId={organizationId}

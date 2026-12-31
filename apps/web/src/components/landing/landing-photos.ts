@@ -68,7 +68,7 @@ export const HERO_PHOTO: LandingPhotoSources = {
       { src: heroDesktop2560.src, width: 2560 },
     ],
     jpeg: heroDesktopJpeg,
-    sizes: "max(1440px, 100vw)",
+    sizes: "max(100vw, 150vh)",
   },
   phone: {
     avif: [
@@ -77,7 +77,7 @@ export const HERO_PHOTO: LandingPhotoSources = {
     ],
     jpeg: heroPhoneJpeg,
     media: UNDER_SM,
-    sizes: "640px",
+    sizes: "max(100vw, 84vh)",
   },
 };
 

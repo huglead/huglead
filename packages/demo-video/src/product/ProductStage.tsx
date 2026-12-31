@@ -51,6 +51,7 @@ interface ProductStageProps {
   children: ReactNode;
   className?: string;
   height?: number;
+  phone?: boolean;
   presses?: readonly ButtonPress[];
   scale?: number;
   showScore?: boolean;
@@ -61,6 +62,7 @@ export function ProductStage({
   children,
   className,
   height,
+  phone = false,
   presses = [],
   scale = 1,
   showScore = false,
@@ -101,6 +103,7 @@ export function ProductStage({
           <UiScopeProvider linkPrefetch={false} portalContainer={stage}>
             <div
               className={cn("relative origin-top-left font-sans text-fg", className)}
+              data-demo-phone={phone ? "" : undefined}
               ref={setStage}
               style={{ height, transform: `scale(${scale})`, width }}
             >

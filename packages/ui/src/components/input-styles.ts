@@ -19,6 +19,10 @@ export const fieldStyles = cn(
   "aria-invalid:ring-danger data-invalid:ring-danger",
 );
 
+export const unframedInputStyles = cn(
+  "block w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-fg-subtle",
+);
+
 export function inputStyles(size: InputSize): string {
   return cn(fieldStyles, sizeStyles[size]);
 }

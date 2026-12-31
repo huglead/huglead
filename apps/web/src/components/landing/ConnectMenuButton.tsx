@@ -13,14 +13,14 @@ interface ConnectMenuRow {
   name: string;
 }
 
-export type ConnectMenuSurface = "light" | "night";
+export type ConnectMenuSurface = "night" | "sky";
 
 interface ConnectMenuButtonProps {
   children: ReactNode;
   className?: string;
   prompt: string;
   rows: readonly ConnectMenuRow[];
-  surface?: ConnectMenuSurface;
+  surface: ConnectMenuSurface;
 }
 
 function opensNewTab(event: MouseEvent): boolean {
@@ -32,8 +32,9 @@ export function ConnectMenuButton({
   className,
   prompt,
   rows,
-  surface = "light",
+  surface,
 }: Readonly<ConnectMenuButtonProps>) {
+  const isOnSky = surface === "sky";
   const hydrated = useIsHydrated();
   const {
     buttonRef,
@@ -49,7 +50,7 @@ export function ConnectMenuButton({
     side,
     textRef,
     toggle,
-  } = useConnectMenu<HTMLAnchorElement>();
+  } = useConnectMenu<HTMLAnchorElement>({ opensUpwards: !isOnSky });
   const menuId = useId();
 
   const handleButtonClick = (event: MouseEvent) => {
@@ -64,14 +65,17 @@ export function ConnectMenuButton({
   return (
     <div className={cn("relative text-left", className)} ref={containerRef}>
       <Button
-        className="group w-full gap-3 max-[22.5rem]:gap-2 max-[22.5rem]:px-2 sm:pr-4 sm:pl-3.5"
-        color="neutral"
+        className={cn(
+          "group",
+          isOnSky ? "" : "w-full gap-3 max-[22.5rem]:gap-2 max-[22.5rem]:px-2 sm:pr-4 sm:pl-3.5",
+        )}
         href={routes.connect}
         onClick={handleButtonClick}
         onKeyDown={handleButtonKeyDown}
         ref={buttonRef}
-        size="marketing"
-        variant={surface === "night" ? "marketing-night" : "marketing"}
+        {...(isOnSky
+          ? { size: "marketing-line", variant: "marketing-plain" }
+          : { color: "neutral", size: "marketing", variant: "marketing-night" })}
         {...(hydrated
           ? {
               "aria-controls": menuId,
@@ -94,7 +98,8 @@ export function ConnectMenuButton({
 
       <MenuPanel
         className={cn(
-          "left-0 w-full sm:w-85",
+          "w-full sm:w-85",
+          isOnSky ? "right-0" : "left-0",
           side === "bottom" ? "top-full mt-2" : "bottom-full mb-2",
         )}
         open={open}

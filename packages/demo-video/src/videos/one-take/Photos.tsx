@@ -1,4 +1,4 @@
-import type { PreviewLeadDto } from "@huglead/shared/dtos";
+import type { LeadSummaryDto } from "@huglead/shared/dtos";
 import {
   createContext,
   use,
@@ -13,7 +13,7 @@ import { useSeconds } from "../../kit/useSeconds";
 import { found } from "./cast";
 import { loadedOnce, loadFile } from "./load-file";
 
-const FoundContext = createContext<readonly PreviewLeadDto[]>([]);
+const FoundContext = createContext<readonly LeadSummaryDto[]>([]);
 
 const portraits = loadedOnce(async () => {
   const files = new Map<string, Blob>();
@@ -29,14 +29,13 @@ const portraits = loadedOnce(async () => {
   return files;
 });
 
-export function useFound(): readonly PreviewLeadDto[] {
+export function useFound(): readonly LeadSummaryDto[] {
   return useContext(FoundContext);
 }
 
-/** The app shows a photo only from its own CDN or from a file on the page, so each becomes a file. */
 export function FoundProvider({ children }: Readonly<{ children: ReactNode }>) {
   const files = use(portraits());
-  const [leads, setLeads] = useState<readonly PreviewLeadDto[] | null>(null);
+  const [leads, setLeads] = useState<readonly LeadSummaryDto[] | null>(null);
 
   useLayoutEffect(() => {
     const urls = new Map<string, string>();
@@ -57,7 +56,6 @@ export function FoundProvider({ children }: Readonly<{ children: ReactNode }>) {
   return leads === null ? null : <FoundContext value={leads}>{children}</FoundContext>;
 }
 
-/** The app lets a photo arrive late. A frame of the film waits for it. */
 export function PhotosInFrame({ children }: Readonly<{ children: ReactNode }>) {
   const { cancelRender, continueRender, delayRender } = useDelayRender();
   const ref = useRef<HTMLDivElement>(null);

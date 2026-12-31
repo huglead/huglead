@@ -23,9 +23,25 @@
   }
 }
 
-@utility to-auth-button {
-  :root:active-view-transition-type(from-hero-button) & {
+@utility to-auth-field {
+  :root:active-view-transition-type(from-hero-field) & {
+    box-shadow: none;
+    transition: none;
     view-transition-name: card;
+  }
+}
+
+@utility to-auth-typed {
+  :root:active-view-transition-type(from-hero-field) & {
+    caret-color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+@utility to-auth-site {
+  :root:active-view-transition-type(from-hero-field) & {
+    visibility: visible;
+    view-transition-name: site;
   }
 }
 
@@ -137,14 +153,14 @@
   }
 }
 
-:root:active-view-transition-type(from-hero-button) {
+:root:active-view-transition-type(from-hero-field) {
   &::view-transition-group(card) {
     animation-duration: 400ms;
     animation-timing-function: var(--ease-travel);
   }
 
   &::view-transition-image-pair(card) {
-    --to-auth-button: var(--color-accent-fill);
+    --to-auth-field-radius: var(--radius-landing-panel);
 
     overflow: clip;
     border-radius: var(--radius-auth-phone);
@@ -152,11 +168,9 @@
     box-shadow: var(--shadow-panel);
     animation: to-auth-grow 400ms var(--ease-travel) both;
 
-    @media (hover: hover) {
-      --to-auth-button: var(--color-landing-accent-hover);
-    }
-
     @variant sm {
+      --to-auth-field-radius: var(--radius-landing-field);
+
       border-radius: var(--radius-auth);
       box-shadow: var(--shadow-popover);
     }
@@ -167,7 +181,7 @@
     width: auto;
     height: auto;
     margin: auto;
-    animation: to-auth-out 110ms linear 90ms both;
+    animation: to-auth-out 120ms linear 30ms both;
   }
 
   &::view-transition-new(card) {
@@ -175,7 +189,28 @@
     width: auto;
     height: auto;
     translate: -50%;
-    animation: to-auth-in 120ms linear 200ms both;
+    animation: to-auth-in 160ms linear 200ms both;
+  }
+
+  &::view-transition-group(site) {
+    z-index: 5;
+    animation-duration: 400ms;
+    animation-timing-function: var(--ease-travel);
+  }
+
+  &::view-transition-old(site),
+  &::view-transition-new(site) {
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+  }
+
+  &::view-transition-old(site) {
+    animation: to-auth-out 60ms linear 250ms both;
+  }
+
+  &::view-transition-new(site) {
+    animation: to-auth-in 60ms linear 230ms both;
   }
 }
 
@@ -249,15 +284,7 @@
 
 @keyframes to-auth-grow {
   from {
-    border-radius: var(--radius-landing-control);
-  }
-
-  from,
-  50% {
-    background-color: var(--to-auth-button);
-  }
-
-  80% {
-    background-color: var(--color-bg);
+    border-radius: var(--to-auth-field-radius);
+    background-color: var(--color-bg-control);
   }
 }
