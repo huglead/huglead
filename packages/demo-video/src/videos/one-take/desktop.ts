@@ -17,7 +17,6 @@ export const desktop: Format = {
     form: "p-7",
     heading: "text-heading-36 tracking-display",
     intro: "mb-8",
-    // Where the app puts its logo when its window is 1036 px wide and 700 px high.
     logo: { left: -486, top: -250 },
   },
   panel: {

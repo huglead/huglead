@@ -49,12 +49,10 @@ export const phone: Format = {
     from: { depth: zoom(2.5), x: 0, y: 0 },
     legs: [
       { at: 0.2, take: 1.6, to: { depth: zoom(2.72), y: 4 } },
-      // First the card takes the place of the heading, then the rows only grow down.
       { at: clicked.analyze, take: 1.1, to: { depth: zoom(2.82), y: 150 } },
       { at: 3.3, easing: swell, take: 1.5, to: { y: 196 } },
       { at: at.open - 0.1, take: 1.25, to: { depth: zoom(3), y: 222 } },
       { at: 6.2, easing: swell, take: 2.4, to: { depth: zoom(3.12) } },
-      // The page lays its pause button over the lower right corner, so the panel ends above it.
       { at: at.truck, take: TAKE.truck, to: { depth: zoom(2.5), y: 201.5 } },
       { at: 9.6, easing: swell, take: 1.6, to: { depth: zoom(2.53) } },
       { at: at.push, take: TAKE.push, to: { depth: zoom(2.86), y: 338 } },
