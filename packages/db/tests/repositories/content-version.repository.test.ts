@@ -340,7 +340,7 @@ describe("ContentVersionRepository on D1", () => {
       await expect(list("", LATER)).resolves.toEqual([]);
     });
 
-    it("is left over when it holds a post and isn't leaving any more, or its organization is gone", async () => {
+    it("is left over when it holds a post, isn't leaving and is discarded, or its organization is gone", async () => {
       const list = async (after = "", organizationId?: string) => {
         const page = { after, askedBefore: LATER, limit: 1, organizationId };
         return (await versions().listLeftover(page)).map(({ id }) => id);
@@ -348,10 +348,17 @@ describe("ContentVersionRepository on D1", () => {
       const hold = async (id: string, data: Prisma.ContentVersionUncheckedUpdateInput) =>
         d1.client.contentVersion.update({ where: { id }, data });
 
+      const setDiscarded = async (discardedAt: Date | null) =>
+        d1.client.contentPost.update({ where: { id: "cp_1" }, data: { discardedAt } });
+
+      await setDiscarded(LATER);
       await hold("v_1", { state: "failed" });
       await expect(list()).resolves.toEqual([]);
       await hold("v_1", { adaptlyPostId: "ap_1" });
       await hold("v_2", { adaptlyPostId: "ap_2", state: "idle" });
+      await setDiscarded(null);
+      await expect(list()).resolves.toEqual([]);
+      await setDiscarded(LATER);
       await expect(list()).resolves.toEqual(["v_1"]);
       await expect(list("v_1")).resolves.toEqual(["v_2"]);
       await expect(list("", "t_1")).resolves.toEqual(["v_1"]);
@@ -360,11 +367,14 @@ describe("ContentVersionRepository on D1", () => {
       await hold("v_1", { state: "posted" });
       await hold("v_2", { publishAskedAt: START, state: "sending" });
       await expect(list()).resolves.toEqual([]);
+      await setDiscarded(null);
       await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: LATER } });
       await expect(list()).resolves.toEqual(["v_2"]);
       await hold("v_2", { publishAskedAt: LATER });
       await expect(list()).resolves.toEqual([]);
       await hold("v_2", { publishAskedAt: null, state: "unsure" });
+      await expect(list()).resolves.toEqual(["v_2"]);
+      await hold("v_2", { state: "failed" });
       await expect(list()).resolves.toEqual(["v_2"]);
     });
   });

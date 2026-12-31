@@ -584,7 +584,15 @@ describe("ContentPostRepository on D1", () => {
     await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: NOON } });
     await posts().deleteOfDeletedOrganization("t_1");
     await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    const { id: versionId } = await d1.client.contentVersion.findFirstOrThrow({
+      where: { postId: "cp_draft" },
+    });
+    await d1.client.contentOldPost.create({ data: { id: "ap_3", versionId } });
     await d1.client.contentVersion.updateMany({ data: { adaptlyPostId: null } });
+    await posts().deleteOfDeletedOrganization("t_1");
+    await posts().deleteDiscarded(NOON);
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    await d1.client.contentOldPost.deleteMany();
     await posts().deleteOfDeletedOrganization("t_1");
     await expect(storedIds()).resolves.toEqual([]);
   });

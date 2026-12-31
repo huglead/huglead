@@ -293,11 +293,16 @@ export class ContentVersionRepository {
         id: { gt: after },
         post: { organizationId },
         OR: [
-          { state: { in: ["failed", "idle"] } },
+          { post: { discardedAt: { not: null } }, state: { in: ["failed", "idle"] } },
           {
-            OR: [{ publishAskedAt: null }, { publishAskedAt: { lt: askedBefore } }],
             post: { organization: { deletedAt: { not: null } } },
-            state: { in: ["sending", "unsure"] },
+            OR: [
+              { state: { in: ["failed", "idle"] } },
+              {
+                OR: [{ publishAskedAt: null }, { publishAskedAt: { lt: askedBefore } }],
+                state: { in: ["sending", "unsure"] },
+              },
+            ],
           },
         ],
       },

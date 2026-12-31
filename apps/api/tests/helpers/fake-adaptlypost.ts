@@ -57,7 +57,6 @@ export type FakeOperation =
   | "DELETE social-posts"
   | "GET social-accounts"
   | "GET social-posts"
-  | "PATCH social-posts"
   | "POST connect-links"
   | "POST publish"
   | "POST social-posts";
