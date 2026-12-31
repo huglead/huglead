@@ -16,6 +16,7 @@ import {
   openConnectFromSiteHeader,
   sidebarMcpLink,
 } from "./support/connect-page";
+import { stubDemoFilm } from "./support/demo-film";
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
 
@@ -135,6 +136,10 @@ async function holdCardCode(
 
   return { release: held.resolve, requested: requested.promise };
 }
+
+test.beforeEach(async ({ page }) => {
+  await stubDemoFilm(page);
+});
 
 test.describe("landing page", () => {
   test.use({ storageState: SIGNED_OUT });
