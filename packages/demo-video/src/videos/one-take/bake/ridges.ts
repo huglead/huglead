@@ -1,7 +1,3 @@
-/**
- * Splits a mountain photo into three ridges, so the camera can travel between them.
- * Run from packages/demo-video: tsx src/videos/one-take/bake/ridges.ts
- */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
