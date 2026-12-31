@@ -106,7 +106,11 @@ const UNSENT = {
 } satisfies Prisma.ContentPostWhereInput;
 
 const NOTHING_LEFT_BEHIND = {
-  versions: { none: { adaptlyPostId: { not: null }, state: { not: "posted" } } },
+  versions: {
+    none: {
+      OR: [{ adaptlyPostId: { not: null }, state: { not: "posted" } }, { oldPosts: { some: {} } }],
+    },
+  },
 } satisfies Prisma.ContentPostWhereInput;
 
 const SCHEDULED = {
@@ -350,10 +354,15 @@ export class ContentPostRepository {
 
   public async restore(
     { id, organizationId }: ContentPostPlace,
+    discardedAfter: Date,
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentPost.updateMany({
-      where: { id, organizationId },
+      where: {
+        id,
+        organizationId,
+        OR: [{ discardedAt: null }, { discardedAt: { gt: discardedAfter } }],
+      },
       data: { discardedAt: null },
     });
 

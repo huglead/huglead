@@ -5,6 +5,7 @@ import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
 import { ContentAccountRepository } from "./content-account.repository.js";
+import { ContentOldPostRepository } from "./content-old-post.repository.js";
 import { ContentPostRepository } from "./content-post.repository.js";
 import { ContentSettingsRepository } from "./content-settings.repository.js";
 import { ContentVersionRepository } from "./content-version.repository.js";
@@ -44,6 +45,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     company: new CompanyRepository(client),
     competitorEmployee: new CompetitorEmployeeRepository(client),
     contentAccount: new ContentAccountRepository(client),
+    contentOldPost: new ContentOldPostRepository(client),
     contentPost: new ContentPostRepository(client),
     contentSettings: new ContentSettingsRepository(client),
     contentVersion: new ContentVersionRepository(client),
@@ -114,6 +116,10 @@ export {
   type HeldContentAccount,
   type ReturnedContentAccount,
 } from "./content-account.repository.js";
+export {
+  ContentOldPostRepository,
+  type ContentOldPostWithNetwork,
+} from "./content-old-post.repository.js";
 export {
   ContentPostRepository,
   type ContentOutlineInput,
