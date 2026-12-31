@@ -95,9 +95,9 @@ describe("openPageGroups", () => {
     ]);
   });
 
-  it("lists the news and the free content after the leads once they are offered", async () => {
+  it("lists the news and the social posts after the leads once they are offered", async () => {
     await expect(labelsAt("beta", { ...member, isContentOffered: true })).resolves.toEqual([
-      ["Home", ["Campaigns", "Leads", "News", "Free content"]],
+      ["Home", ["Campaigns", "Leads", "News", "Social posts"]],
       ...WITHOUT_BILLING.slice(1),
     ]);
   });
@@ -119,7 +119,7 @@ describe("openPageGroups", () => {
       Campaigns: "/acme/settings/campaigns",
       Competitors: "/acme/settings/competitors",
       "Company profile": "/acme/settings/profile",
-      "Free content": "/acme/free-content",
+      "Social posts": "/acme/free-content",
       Leads: "/acme",
       MCP: "/acme/settings/mcp",
       Members: "/acme/settings/members",

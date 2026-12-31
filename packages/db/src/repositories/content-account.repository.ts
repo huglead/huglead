@@ -16,7 +16,9 @@ export type ContentAttempt = Pick<
   userId: string;
 };
 
-export type ContentAccountFacts = Pick<ContentAccount, "name"> & { status: ContentAccountStatus };
+export type ContentAccountProfile = Pick<ContentAccount, "isCompanyPage" | "name">;
+
+export type ContentAccountFacts = ContentAccountProfile & { status: ContentAccountStatus };
 
 export interface ContentAccountPlace {
   network: ContentNetwork;
@@ -40,10 +42,7 @@ export interface ContentClaim {
   listedSince: Date;
 }
 
-export interface ReturnedContentAccount {
-  adaptlyAccountId: string;
-  name: string | null;
-}
+export type ReturnedContentAccount = ContentAccountProfile & { adaptlyAccountId: string };
 
 interface ClaimRemovedInput extends Partial<ContentAccountPlace> {
   at: Date;
@@ -255,13 +254,14 @@ export class ContentAccountRepository {
   }
 
   public async connect(
-    { adaptlyAccountId, name }: ReturnedContentAccount,
+    { adaptlyAccountId, isCompanyPage, name }: ReturnedContentAccount,
     claim: ContentClaim,
     tx: ContentAccountRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const connected = await tx.$executeRaw(Prisma.sql`
       UPDATE "content_account"
-      SET "adaptlyAccountId" = ${adaptlyAccountId}, "name" = ${name}, "status" = 'active',
+      SET "adaptlyAccountId" = ${adaptlyAccountId}, "name" = ${name},
+        "isCompanyPage" = ${isCompanyPage}, "status" = 'active', "knownAccountIds" = '[]',
         "confirmedAt" = ${claim.at}, "connectedAt" = ${claim.at}, "updatedAt" = ${claim.at}
       WHERE "id" = ${claim.attemptId}
         AND ${isOpen(claim)}
@@ -287,13 +287,14 @@ export class ContentAccountRepository {
 
   public async signInAgain(
     id: string,
-    { name, userId }: Pick<ContentAccount, "name"> & { userId: string },
+    { isCompanyPage, name, userId }: ContentAccountProfile & { userId: string },
     claim: ContentClaim,
     tx: ContentAccountRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const signedIn = await tx.$executeRaw(Prisma.sql`
       UPDATE "content_account"
-      SET "status" = 'active', "name" = ${name}, "userId" = ${userId}, "updatedAt" = ${claim.at}
+      SET "status" = 'active', "name" = ${name}, "isCompanyPage" = ${isCompanyPage},
+        "userId" = ${userId}, "updatedAt" = ${claim.at}
       WHERE "id" = ${id} AND "connectedAt" IS NOT NULL AND ${isOpen(claim)}
     `);
 
@@ -307,8 +308,9 @@ export class ContentAccountRepository {
   ): Promise<boolean> {
     const reserved = await tx.$executeRaw(Prisma.sql`
       UPDATE "content_account"
-      SET "adaptlyAccountId" = ${adaptlyAccountId}, "confirmedAt" = ${claim.at},
-        "removedAt" = ${claim.at}, "deletingAt" = ${claim.at}, "updatedAt" = ${claim.at}
+      SET "adaptlyAccountId" = ${adaptlyAccountId}, "knownAccountIds" = '[]',
+        "confirmedAt" = ${claim.at}, "removedAt" = ${claim.at}, "deletingAt" = ${claim.at},
+        "updatedAt" = ${claim.at}
       WHERE "id" = ${claim.attemptId}
         AND ${isOpen(claim)}
         AND ${isHeldByNobody(adaptlyAccountId)}
@@ -453,6 +455,16 @@ export class ContentAccountRepository {
     });
   }
 
+  public async forgetKnown(
+    attemptedBefore: Date,
+    tx: ContentAccountRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "content_account" SET "knownAccountIds" = '[]'
+      WHERE "attemptedAt" < ${attemptedBefore} AND "knownAccountIds" <> '[]'
+    `);
+  }
+
   public async deleteWithoutAccount(
     attemptedBefore: Date,
     tx: ContentAccountRepositoryParams = this.prisma,
@@ -469,7 +481,8 @@ export class ContentAccountRepository {
   ): Promise<boolean> {
     const used = await tx.$executeRaw(Prisma.sql`
       UPDATE "content_account"
-      SET "confirmedAt" = ${claim.at}, "removedAt" = ${removedAt}, "updatedAt" = ${claim.at}
+      SET "confirmedAt" = ${claim.at}, "removedAt" = ${removedAt}, "knownAccountIds" = '[]',
+        "updatedAt" = ${claim.at}
       WHERE "id" = ${claim.attemptId} AND ${isOpen(claim)}
     `);
 

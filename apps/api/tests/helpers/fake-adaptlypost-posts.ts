@@ -89,6 +89,8 @@ export function toAnsweredPost(post: FakePost): object {
 export class FakeAdaptlyPosts {
   public readonly app = new Hono();
 
+  public readonly forgottenAccounts = new Set<string>();
+
   public readonly live: FakePost[] = [];
 
   public readonly stored = new Map<string, FakePost>();
@@ -102,7 +104,14 @@ export class FakeAdaptlyPosts {
     this.app.post("/", async (c) => this.create(c));
     this.app.get("/:id", (c) => {
       const post = this.stored.get(c.req.param("id"));
-      return post === undefined ? this.missing(c) : c.json(toAnsweredPost(post));
+
+      if (post === undefined) {
+        return this.missing(c);
+      }
+
+      const answer = toAnsweredPost(post);
+      const isForgotten = this.forgottenAccounts.has(post.accountId);
+      return c.json(isForgotten ? { ...answer, platforms: [] } : answer);
     });
     this.app.post("/:id/publish", async (c) => this.publish(c, c.req.param("id")));
     this.app.delete("/:id", (c) => this.remove(c, c.req.param("id")));
@@ -218,7 +227,7 @@ export class FakeAdaptlyPosts {
       return this.missing(c);
     }
 
-    if (post.status === "PENDING") {
+    if (post.status === "PENDING" && !this.forgottenAccounts.has(post.accountId)) {
       return refusedByFake(c, httpStatus.CONFLICT, "post_is_publishing");
     }
 

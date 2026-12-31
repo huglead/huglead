@@ -3,22 +3,22 @@ import { PLAN_MONTHLY_PRICE } from "../plan-price";
 
 const stageTexts = {
   beta: {
-    cost: `## 6. The beta
+    cost: `## 7. The beta
 
 Huglead is in beta and free to use. Each account can have up to ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked, counted over all its organizations. A person or company counts once Huglead stores them as a possible lead, so those who turn out not to fit, those you reject and those in a deleted organization count too. After that Huglead stops looking for new people. The leads you have stay in your account.
 
 We may change or end the beta. We never charge you for using it.
 
-## 7. Refunds
+## 8. Refunds
 
 There is nothing to refund, because the beta is free.`,
-    lastUpdated: "December 29, 2026",
+    lastUpdated: "December 31, 2026",
     pageDescription:
       "What Huglead does, what the free beta includes, and what you are responsible for.",
     role: "operated",
   },
   paid: {
-    cost: `## 6. Price and payment
+    cost: `## 7. Price and payment
 
 Huglead costs ${PLAN_MONTHLY_PRICE}, charged in advance every month until you cancel. Tax may be added at checkout.
 
@@ -28,10 +28,10 @@ You can cancel in billing at any time. Cancelling takes effect at the end of the
 
 We announce a price change by email at least 30 days ahead.
 
-## 7. Refunds
+## 8. Refunds
 
 The [refund policy](${routes.refunds}) says when you get your money back and how to ask.`,
-    lastUpdated: "December 24, 2026",
+    lastUpdated: "December 31, 2026",
     pageDescription:
       "What Huglead does, what it costs, how to cancel, and what you are responsible for.",
     role: "operated and sold",
@@ -44,21 +44,27 @@ export const TERMS_CONTENT = `Huglead is ${role} by Aaron Delasy, an individual 
 
 ## 1. What Huglead does
 
-Huglead finds public signs of buying interest, prepares leads and messages, and hands them to an AI assistant you connect.
+Huglead finds public signs of buying interest, prepares leads and messages, and hands them to an AI assistant you connect. It can also write posts from news about your market and publish them.
 
 ## 2. You send your own messages
 
 Huglead does not send messages for you. You decide whom to write to. You are responsible for what you send, yourself or through your assistant, and for following the laws and platform rules that apply, including those on marketing messages.
 
-## 3. Your assistant
+## 3. Your posts
+
+If you connect a social account, Huglead publishes a post there when you post or schedule it. It does that through AdaptlyPost, a separate service. AdaptlyPost's terms and the rules of the network apply too.
+
+An AI writes the drafts from news, and they can be wrong. Read each one before it goes out. You are responsible for what you publish.
+
+## 4. Your assistant
 
 Your assistant is a separate service with its own terms. What it does with leads is governed by your agreement with its provider.
 
-## 4. Leads
+## 5. Leads
 
 Leads come from public sources and may be wrong or out of date. We do not promise a number of leads or replies.
 
-## 5. Acceptable use
+## 6. Acceptable use
 
 You may not:
 
@@ -69,23 +75,23 @@ You may not:
 
 ${cost}
 
-## 8. Ending your account
+## 9. Ending your account
 
 To close your account, email ${emails.support}. We may suspend an account that breaks these terms.
 
-## 9. Your content
+## 10. Your content
 
 You keep your content. You let us store and process it to run the service for you.
 
-## 10. Liability
+## 11. Liability
 
 The service is provided "as is". Our liability is limited as far as the law allows.
 
-## 11. Changes to these terms
+## 12. Changes to these terms
 
 We announce changes by email and update the date at the top of this page.
 
-## 12. Contact
+## 13. Contact
 
 Write to Aaron Delasy at ${emails.legal}.
 `;

@@ -2,17 +2,19 @@ import type { NewsStoryCreate } from "@huglead/db";
 import { hostWithoutWww, isOnDomain } from "@huglead/shared/utils";
 import { engineConstants } from "../constants.js";
 import { siteOf } from "../enrichment/company-identity.js";
+import { inTurns } from "../in-turns.js";
 import { EXCLUDED_DOMAINS } from "../sources/web-page.js";
 import { cleanUntrustedText, shortened } from "../untrusted-text.js";
 import { parseWebUrl } from "../web-url.js";
+import { isPressRelease } from "./press-release.js";
 
 export interface FoundStory {
+  description: string | null;
   id: string;
   language: string | null;
   photoUrl: string | null;
   publishedAt: Date | null;
   publisher: string | null;
-  summary: string | null;
   title: string | null;
   type: string | null;
   url: string;
@@ -24,11 +26,13 @@ export interface PickedStory extends Omit<NewsStoryCreate, "photoPendingUntil"> 
 
 const EDITORIAL = "editorial";
 const ENGLISH = "en";
-const SAME_TITLE_SHARE = 0.8;
+const SAME_WORDS_SHARE = 0.8;
+const SAME_START_WORDS = 4;
 const MAX_PUBLISHER_LENGTH = 80;
 const MAX_SUMMARY_LENGTH = 400;
 const MAX_TITLE_LENGTH = 200;
-const WORD = /[\p{L}\p{N}]+/gu;
+const WORD = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
+const PUBLISHER_MARKS = ["- ", "– ", "— ", "| "];
 const SOCIAL_NETWORKS = [
   ...EXCLUDED_DOMAINS,
   "bsky.app",
@@ -42,8 +46,40 @@ const SOCIAL_NETWORKS = [
   "youtube.com",
 ];
 
-function plainText(text: string | null, maxLength: number): string {
+function plainText(text: string | null, maxLength = Number.POSITIVE_INFINITY): string {
   return shortened(cleanUntrustedText(text ?? "", Number.POSITIVE_INFINITY), maxLength);
+}
+
+function withoutPublisher(title: string, publisher: string, host: string): string {
+  const endings = [
+    ...PUBLISHER_MARKS.flatMap((mark) => [publisher, host].map((name) => ({ mark, name }))),
+    { mark: " By ", name: host },
+  ];
+  const ending = endings.find(
+    ({ mark, name }) =>
+      title.slice(-name.length).toLowerCase() === name.toLowerCase() &&
+      title.slice(0, -name.length).endsWith(mark),
+  );
+
+  return ending === undefined
+    ? title
+    : title.slice(0, -(ending.mark.length + ending.name.length)).trimEnd();
+}
+
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().replaceAll("’", "'").match(WORD) ?? [];
+}
+
+function shareWords(words: ReadonlySet<string>, others: ReadonlySet<string>, of: number): boolean {
+  return [...words].filter((word) => others.has(word)).length >= SAME_WORDS_SHARE * of;
+}
+
+function ownSummary(line: string, title: string): string {
+  const summary = shortened(line, MAX_SUMMARY_LENGTH);
+  const words = new Set(wordsOf(summary));
+  const isRepeat = shareWords(words, new Set(wordsOf(title)), words.size);
+
+  return isRepeat ? "" : summary;
 }
 
 function securePhotoUrl(photoUrl: string | null): string | null {
@@ -53,22 +89,24 @@ function securePhotoUrl(photoUrl: string | null): string | null {
 
 function toPickedStory(found: FoundStory, ownDomain: string | null): PickedStory | null {
   const page = parseWebUrl(found.url);
-  const title = plainText(found.title, MAX_TITLE_LENGTH);
 
   if (
     page === null ||
     found.publishedAt === null ||
     found.type !== EDITORIAL ||
     found.language !== ENGLISH ||
-    wordsOf(title).size === 0
+    isPressRelease(found.description ?? "")
   ) {
     return null;
   }
 
   const host = hostWithoutWww(page);
+  const publisher = plainText(found.publisher, MAX_PUBLISHER_LENGTH) || host;
+  const title = withoutPublisher(plainText(found.title), publisher, host);
+  const [firstLine = ""] = (found.description ?? "").split("\n", 1);
   const unwanted = ownDomain === null ? SOCIAL_NETWORKS : [...SOCIAL_NETWORKS, ownDomain];
 
-  if (unwanted.some((domain) => isOnDomain(host, domain))) {
+  if (wordsOf(title).length === 0 || unwanted.some((domain) => isOnDomain(host, domain))) {
     return null;
   }
 
@@ -77,40 +115,35 @@ function toPickedStory(found: FoundStory, ownDomain: string | null): PickedStory
   return {
     photoUrl: securePhotoUrl(found.photoUrl),
     publishedAt: found.publishedAt,
-    publisher: plainText(found.publisher, MAX_PUBLISHER_LENGTH) || host,
-    summary: plainText(found.summary, MAX_SUMMARY_LENGTH),
-    title,
+    publisher,
+    summary: ownSummary(withoutPublisher(plainText(firstLine), publisher, host), title),
+    title: shortened(title, MAX_TITLE_LENGTH),
     url: page.href,
     vendorStoryId: found.id,
   };
 }
 
-function wordsOf(title: string): Set<string> {
-  return new Set(title.toLowerCase().match(WORD));
+function startOf(words: readonly string[]): string {
+  return words.slice(0, SAME_START_WORDS).join(" ");
 }
 
-function hasSameTitle(title: string, other: string): boolean {
-  const words = wordsOf(title);
-  const otherWords = wordsOf(other);
-  const shared = [...words].filter((word) => otherWords.has(word)).length;
+function hasSameTitle(title: string, otherTitle: string): boolean {
+  const [words, otherWords] = [wordsOf(title), wordsOf(otherTitle)];
+  const [unique, otherUnique] = [new Set(words), new Set(otherWords)];
 
-  return shared >= SAME_TITLE_SHARE * Math.max(words.size, otherWords.size);
+  return (
+    startOf(words) === startOf(otherWords) ||
+    shareWords(unique, otherUnique, Math.max(unique.size, otherUnique.size))
+  );
 }
 
 function isSameStory(story: PickedStory, other: PickedStory): boolean {
   return (
     story.vendorStoryId === other.vendorStoryId ||
     story.url === other.url ||
+    (story.photoUrl !== null && story.photoUrl === other.photoUrl) ||
     hasSameTitle(story.title, other.title)
   );
-}
-
-function inTurns<T>(lists: ReadonlyArray<readonly T[]>): T[] {
-  const longest = Math.max(0, ...lists.map(({ length }) => length));
-
-  return Array.from({ length: longest }, (_, rank) =>
-    lists.flatMap((list) => list.slice(rank, rank + 1)),
-  ).flat();
 }
 
 export function pickStories(

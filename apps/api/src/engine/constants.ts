@@ -96,7 +96,8 @@ export const engineConstants = {
     monthlyMaxMicros: 5_000_000,
     operation: "content.write",
     stalledAfterMs: time.THREE_MINUTES,
-    tries: 2,
+    tries: 3,
+    tryTimeoutMs: 48 * time.ONE_SECOND,
     versionMaxCostMicros: 50_000,
   },
   redditLinks: {

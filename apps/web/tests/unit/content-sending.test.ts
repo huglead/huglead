@@ -113,7 +113,7 @@ describe("a refusal to schedule", () => {
       new ApiError(errors.INVALID_DATA, httpStatus.BAD_REQUEST),
       "That time has passed. Pick another one.",
     ],
-    [refused(errors.CONTENT_OFF), "Free content is off, so the post wasn't scheduled."],
+    [refused(errors.CONTENT_OFF), "Social posts are off, so the post wasn't scheduled."],
     [
       refused(errors.CONTENT_ACCOUNT_REQUIRED),
       "No account is connected, so the post wasn't scheduled.",
@@ -152,7 +152,7 @@ describe("a scheduled post", () => {
 
   it.each([
     [false, "one of its networks is connected", ON, toBoth],
-    [true, "Free content is off", { ...ON, isOn: false }, toBoth],
+    [true, "Social posts are off", { ...ON, isOn: false }, toBoth],
     [true, "no account is connected", { ...ON, accounts: [] }, toBoth],
     [true, "only another network is connected", ON, { ...toBoth, versions: versions("ready") }],
     [false, "it is a draft", { ...ON, isOn: false }, { ...toBoth, status: "draft" as const }],

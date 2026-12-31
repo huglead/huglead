@@ -43,7 +43,7 @@ const X_POST = "Fourteen empty days. Remind them twice.";
 const NOW = new Date(2026, 11, 30, 9);
 const TOMORROW = new Date(2026, 11, 31, 10).toISOString();
 const NEXT_WEEK = new Date(2027, 0, 6, 10).toISOString();
-const OFF = "Free content is off. No news comes in, and scheduled posts wait.";
+const OFF = "Social posts are off. No news comes in, and scheduled posts wait.";
 
 type FakePost = FakeContent["posts"][number];
 
@@ -106,7 +106,7 @@ function note(): string | null {
 }
 
 function freeContentSwitch(): HTMLElement {
-  const found = document.querySelector<HTMLElement>('[role="switch"][aria-label="Free content"]');
+  const found = document.querySelector<HTMLElement>('[role="switch"][aria-label="Social posts"]');
 
   if (found === null) {
     throw new Error("No switch");
@@ -239,7 +239,7 @@ describe("scheduling", () => {
   });
 
   it.each([
-    [errors.CONTENT_OFF, "Free content is off, so the post wasn't scheduled."],
+    [errors.CONTENT_OFF, "Social posts are off, so the post wasn't scheduled."],
     [errors.INVALID_DATA, "That time has passed. Pick another one."],
   ])("refused with %s takes the tile away again and says why", async (code, line) => {
     const [content] = written();
@@ -654,7 +654,7 @@ describe("the switch", () => {
 
     click(freeContentSwitch());
     await wait(time.ONE_SECOND);
-    expect(shownToasts()).toEqual(["Free content wasn't turned off. Try again."]);
+    expect(shownToasts()).toEqual(["Social posts weren't turned off. Try again."]);
     expect(freeContentSwitch().getAttribute("aria-checked")).toBe("true");
     expect(note()).toBeNull();
   });

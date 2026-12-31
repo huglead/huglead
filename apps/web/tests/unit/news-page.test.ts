@@ -189,12 +189,12 @@ describe("the News page", () => {
     expect(document.querySelector("main a, a")?.getAttribute("href") ?? null).toBe(href);
   });
 
-  it("promises no news while Free content is off", async () => {
+  it("promises no news while Social posts are off", async () => {
     renderPage(NewsPage, { ...ON, isOn: false }, { status: "ready", stories: [] });
 
     await pass(time.ONE_SECOND);
-    expect(shown()).toContain("Free content is off. No news comes in, and scheduled posts wait.");
-    expect(shown()).toContain("Turn on Free content, and news about your market shows up here.");
+    expect(shown()).toContain("Social posts are off. No news comes in, and scheduled posts wait.");
+    expect(shown()).toContain("Turn on Social posts, and news about your market shows up here.");
   });
 
   it("shows what strangers wrote as plain text, and the publisher in place of a missing photo", async () => {
@@ -228,7 +228,7 @@ describe("the News page", () => {
 describe("both pages", () => {
   it.each([
     ["News", NewsPage],
-    ["Free content", FreeContentPage],
+    ["Social posts", FreeContentPage],
   ])("%s isn't there without the feature, and asks for no news", async (_name, page) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const news = renderPage(page, { status: "off" }, { status: "ready", stories: [] });

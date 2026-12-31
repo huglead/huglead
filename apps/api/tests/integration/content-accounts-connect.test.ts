@@ -667,6 +667,28 @@ describe("an account two organizations want (integration)", () => {
   });
 });
 
+describe("whose account it is (integration)", () => {
+  it.each([
+    { kind: "a company page", stored: true, supportsLinkedInFollowerSearch: true },
+    { kind: "a profile", stored: false, supportsLinkedInFollowerSearch: false },
+    { kind: "not said", stored: null, supportsLinkedInFollowerSearch: undefined },
+  ])("is kept when it is $kind, and again after a new login", async ({ stored, ...profile }) => {
+    const { supportsLinkedInFollowerSearch } = profile;
+    const other = supportsLinkedInFollowerSearch !== true;
+    const account = { supportsLinkedInFollowerSearch: other };
+    const { accountId, id } = await connect(adaptlyPost, member, organization, "linkedin", account);
+    const kind = async () =>
+      (await prisma.contentAccount.findUniqueOrThrow({ where: { id } })).isCompanyPage;
+    await expect(kind()).resolves.toBe(other);
+
+    Object.assign(adaptlyPost.accounts.get(accountId) ?? {}, { supportsLinkedInFollowerSearch });
+    await prisma.contentAccount.updateMany({ where: { id }, data: { status: "signed_out" } });
+    await expect(answerTo(await logIn())).resolves.toMatchObject({ status: httpStatus.OK });
+
+    await expect(kind()).resolves.toBe(stored);
+  });
+});
+
 describe("signing in again (integration)", () => {
   async function signedOut() {
     const connected = await connect(adaptlyPost, member, organization);

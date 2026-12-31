@@ -26,6 +26,7 @@ export function FreeContentSkeleton({ rowCount }: Readonly<FreeContentSkeletonPr
                 <span className="skeleton h-3.5 w-20 rounded-chip" />
               </div>
             ))}
+            <span className="skeleton h-3.5 w-120 max-w-full rounded-chip" />
           </div>
         </div>
       </SectionPanel>
