@@ -89,7 +89,7 @@ async function writeVersion(
 
       return writeText(
         network,
-        { company, postId, previousPosts, recentPosts, speaker, story },
+        { company, postId, previousPosts, recentPosts, speaker, startedAt, story },
         recordUsage,
       );
     },
