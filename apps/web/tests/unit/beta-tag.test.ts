@@ -41,7 +41,6 @@ function htmlOf(part: ReactElement): string {
   );
 }
 
-// Loaded once here, since a busy machine can need longer the first time than a test may take.
 await loadBrandedParts("beta");
 
 describe("the beta tag", () => {

@@ -193,7 +193,6 @@ describe("the notice that the search starts after paying", () => {
 
   it("stays when a second search is refused", async () => {
     openPage(PREVIEWED, () => Promise.resolve({ status: "refused" }));
-    // The button comes one timer after the heading, so the heading alone doesn't mean it is there.
     await until(() => buttonNamed("Try again"));
     await choose("Try again");
 
