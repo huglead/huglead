@@ -8,10 +8,11 @@ import { firstLetterOf } from "../lib/initials";
 interface ImageTileProps {
   className?: string;
   name: string;
+  onError?: () => void;
   src: string | null;
 }
 
-export function ImageTile({ className, name, src }: Readonly<ImageTileProps>) {
+export function ImageTile({ className, name, onError, src }: Readonly<ImageTileProps>) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const tileClassName = cn(
     "size-7 shrink-0 rounded-[28%] outline -outline-offset-1 outline-border-sky",
@@ -24,7 +25,10 @@ export function ImageTile({ className, name, src }: Readonly<ImageTileProps>) {
         alt=""
         className={cn(tileClassName, "bg-white object-contain")}
         height={64}
-        onError={() => setFailedSrc(src)}
+        onError={() => {
+          setFailedSrc(src);
+          onError?.();
+        }}
         referrerPolicy="no-referrer"
         src={src}
         unoptimized

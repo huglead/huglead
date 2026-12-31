@@ -5,7 +5,7 @@ export const competitorAudiencesEntry: ChangelogItem = {
   title: "Better leads from competitors' audiences",
   description:
     "Get fewer, better-matched leads from the people who engage with your competitors on LinkedIn and X.",
-  version: "0.1.21",
+  version: "0.1.22",
   date: "2026-12-31",
   body: `On the leads page, you now get people from your competitors' audiences only when they show a need or closely match your targeting.
 

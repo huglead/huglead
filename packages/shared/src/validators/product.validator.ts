@@ -92,6 +92,15 @@ export const CompanyDetailsQuerySchema = z.object({
 
 export type CompanyDetailsQuery = z.infer<typeof CompanyDetailsQuerySchema>;
 
+export const CompanyLogoQuerySchema = CompanyDetailsQuerySchema.extend({
+  xHandle: ownAccountSchemas.companyXHandle.optional(),
+}).refine(
+  ({ domain, linkedinUrl, xHandle }) => (domain ?? linkedinUrl ?? xHandle) !== undefined,
+  "Name a website, a LinkedIn page or an X account",
+);
+
+export type CompanyLogoQuery = z.infer<typeof CompanyLogoQuerySchema>;
+
 const CompetitorSchema = z.object({
   name: visibleTextSchema(productLimits.name.MAX_LENGTH),
   domain: CompanyWebsiteSchema.nullable(),

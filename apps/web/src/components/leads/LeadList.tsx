@@ -19,7 +19,12 @@ import {
   type LeadsView,
 } from "../../lib/leads-view";
 import { SetupDelayed } from "../organizations/product/SetupDelayed";
-import { LEAD_PANEL_CLASS, LEAD_SORT_CLASS } from "./lead-list-styles";
+import {
+  LEAD_PANEL_CLASS,
+  LEAD_SORT_CLASS,
+  LEAD_TAB_CLASS,
+  LEAD_TABS_CLASS,
+} from "./lead-list-styles";
 import { LeadListPager } from "./LeadListPager";
 import { LeadListPanel } from "./LeadListPanel";
 import { LeadRow } from "./LeadRow";
@@ -62,11 +67,7 @@ function revealTab(tab: HTMLElement | null): void {
 
 function LeadStatusTab({ active, children, count, value }: Readonly<LeadStatusTabProps>) {
   return (
-    <TabsTab
-      className="scroll-mx-4 md:scroll-mx-5"
-      ref={active ? revealTab : undefined}
-      value={value}
-    >
+    <TabsTab className={LEAD_TAB_CLASS} ref={active ? revealTab : undefined} value={value}>
       {children} <span className="font-normal text-fg-muted tabular-nums">{count}</span>
     </TabsTab>
   );
@@ -125,7 +126,7 @@ export function LeadList({
       >
         <div className="flex">
           <div className="min-w-0 flex-1">
-            <TabsList aria-label="Status" className="px-4 md:px-5">
+            <TabsList aria-label="Status" className={LEAD_TABS_CLASS}>
               <LeadStatusTab
                 active={shownTab === ALL}
                 count={countFoundLeads(matching)}

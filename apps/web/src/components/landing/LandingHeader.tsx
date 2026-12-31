@@ -194,7 +194,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
               }
             />
             <VisitorSwitch
-              signedIn={<LandingHeaderButton href={routes.account} label="Account" />}
+              signedIn={<LandingHeaderButton href={routes.dashboard} label="Dashboard" />}
               signedOut={
                 <LandingHeaderButton
                   ctaAttributes={analyticsCtaAttributes({

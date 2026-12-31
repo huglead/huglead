@@ -21,6 +21,7 @@ import { connectedAppsEntry } from "./2026-12-29-connected-apps.js";
 import { docsLinksEntry } from "./2026-12-29-docs-links.js";
 import { competitorEmployeesEntry } from "./2026-12-30-competitor-employees.js";
 import { competitorAudiencesEntry } from "./2026-12-31-competitor-audiences.js";
+import { competitorLogosEntry } from "./2026-12-31-competitor-logos.js";
 
 export interface ChangelogItem {
   id: string;
@@ -70,6 +71,7 @@ export const changelogItems: ChangelogItem[] = [
   docsLinksEntry,
   competitorEmployeesEntry,
   competitorAudiencesEntry,
+  competitorLogosEntry,
 ].sort(compareChangelogItemsDesc);
 
 const [latestRelease = initialReleaseEntry] = changelogItems;

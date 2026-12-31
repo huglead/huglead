@@ -816,16 +816,15 @@ test.describe("public pages, signed in", () => {
   });
 
   for (const path of [routes.home, routes.changelog]) {
-    test(`the header of ${path} shows Account in place of the links to log in and sign up`, async ({
+    test(`the header of ${path} shows Dashboard in place of the links to log in and sign up`, async ({
       page,
     }) => {
       await page.goto(path);
 
       const header = page.getByRole("navigation", { name: "Primary" });
-      await expect(header.getByRole("link", { name: "Account" })).toHaveAttribute(
-        "href",
-        routes.account,
-      );
+      const dashboard = header.getByRole("link", { name: "Dashboard" });
+      await expect(dashboard).toHaveAttribute("href", routes.dashboard);
+      await expect(header.getByRole("link", { name: "Account" })).toHaveCount(0);
       await expect(
         header.getByRole("link", { name: /^(?:log in|sign in|sign up|get started)$/iu }),
       ).toHaveCount(0);
@@ -833,7 +832,7 @@ test.describe("public pages, signed in", () => {
       await test.step("reload without an answer about the session", async () => {
         await page.route("**/api/auth/get-session*", (route) => route.abort());
         await page.reload();
-        await expect(header.getByRole("link", { name: "Account" })).toBeVisible();
+        await expect(dashboard).toBeVisible();
       });
     });
   }

@@ -23,7 +23,7 @@ export {
   durableObjectUnknownAction,
 } from "./durable-object-rpc.util.js";
 export type { DurableObjectFetchStub } from "./durable-object-rpc.util.js";
-export { externalImageSrc } from "./external-image.util.js";
+export { externalImageSrc, isSvgImage } from "./external-image.util.js";
 export { isBrowserFetchFailure } from "./fetch-failure.util.js";
 export { hostWithoutWww, isOnDomain } from "./host-name.util.js";
 export { isOwnInstallation } from "./installation.util.js";

@@ -7,6 +7,7 @@ import {
   targetLocations,
 } from "../../src/constants/targeting.constant.js";
 import {
+  CompanyLogoQuerySchema,
   CompanySearchQuerySchema,
   UpdateProductBodySchema,
 } from "../../src/validators/product.validator.js";
@@ -92,6 +93,26 @@ describe("the name in a company search", () => {
   );
 });
 
+describe("the company whose logo is looked up", () => {
+  it("needs one address at least, and takes each in its clean form", () => {
+    const pages = {
+      domain: ["WWW.Rival.example", "rival.example"],
+      linkedinUrl: ["linkedin.com/company/Rival", "https://linkedin.com/company/rival"],
+      xHandle: ["https://x.com/rival", "rival"],
+    } as const;
+
+    fc.assert(
+      fc.property(fc.subarray(["domain", "linkedinUrl", "xHandle"] as const), (known) => {
+        const typed = Object.fromEntries(known.map((page) => [page, pages[page][0]]));
+        const clean = Object.fromEntries(known.map((page) => [page, pages[page][1]]));
+        const { data } = CompanyLogoQuerySchema.safeParse({ ...typed, name: "Rival" });
+
+        expect(data).toEqual(known.length === 0 ? undefined : { ...clean, name: "Rival" });
+      }),
+    );
+  });
+});
+
 describe("the competitors of a product", () => {
   it("keeps clean names and addresses", () => {
     const competitors = [
@@ -127,6 +148,7 @@ describe("the competitors of a product", () => {
       fc.webUrl(),
       fc.webPath().map((path) => `https://media.brand.dev${path}`),
       fc.webPath().map((path) => `https://media.licdn.com${path}`),
+      fc.webPath().map((path) => `https://pbs.twimg.com${path}`),
     );
 
     fc.assert(

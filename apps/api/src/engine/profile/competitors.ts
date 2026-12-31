@@ -1,7 +1,13 @@
 import type { Product } from "@huglead/db";
 import { productLimits, time } from "@huglead/shared/constants";
 import type { CompanyDetailsDto } from "@huglead/shared/dtos";
-import { externalImageSrc, hostWithoutWww, publicHostName, xOwnPages } from "@huglead/shared/utils";
+import {
+  externalImageSrc,
+  hostWithoutWww,
+  isSvgImage,
+  publicHostName,
+  xOwnPages,
+} from "@huglead/shared/utils";
 import * as z from "zod";
 import { reportError } from "../../lib/error-reporting.js";
 import { competitorDomain, textTerms } from "../fingerprint.js";
@@ -31,6 +37,11 @@ export interface CompanyLookup {
   isComplete: boolean;
 }
 
+export interface LogoLookup {
+  isComplete: boolean;
+  logoUrl: string | null;
+}
+
 export type CompanyIdentity = Pick<
   Product["competitors"][number],
   "domain" | "linkedinUrl" | "name"
@@ -51,6 +62,9 @@ const LINKEDIN_COMPANY_URL = /^https:\/\/linkedin\.com\/company\/[^/]+$/;
 const X_PROFILE_URL = /^https:\/\/x\.com\/(\w+)$/;
 const ONE_SEGMENT_PATH = /^\/[^/]+\/?$/;
 const ANSWER_MARGIN = 1.2;
+const MAX_WIDTH_PER_HEIGHT = 1.5;
+const MAX_SQUARE_RATIO = 1.2;
+const MIN_SIDE_PX = 32;
 const UNKNOWN_BRAND_CODES: ReadonlySet<string | null> = new Set(["NOT_FOUND", "WEBSITE_NOT_FOUND"]);
 const BRAND_NAME_MIN_LENGTH = 3;
 const BRAND_NAME_MAX_LENGTH = 30;
@@ -106,6 +120,7 @@ type BrandAnswer = z.infer<typeof BrandSchema>;
 type OptionalBrand = BrandAnswer["brand"];
 export type Brand = NonNullable<OptionalBrand>;
 export type BrandImage = z.infer<typeof ImageSchema>;
+export type BrandLogos = Pick<Brand, "favicon" | "icon" | "logo" | "logos">;
 
 export function companyPageUrl(url: string | null | undefined): string | null {
   const canonicalUrl = canonicalProfileUrl(url ?? "");
@@ -119,14 +134,52 @@ export function xHandleOf(url: string | null | undefined): string | null {
   return !isOnePage || handle === undefined || xOwnPages.has(handle) ? null : handle;
 }
 
-function pagesOf(brand: OptionalBrand): BrandPages {
-  const logos = [brand?.icon?.light, brand?.favicon];
+function isCompact({ height, width }: BrandImage): boolean {
+  return height !== null && width !== null && width <= height * MAX_WIDTH_PER_HEIGHT;
+}
 
+function isNearlySquare({ height, width }: BrandImage): boolean {
+  return (
+    height !== null &&
+    width !== null &&
+    Math.max(height, width) <= Math.min(height, width) * MAX_SQUARE_RATIO
+  );
+}
+
+function isUsableLogo({ height, url, width }: BrandImage): boolean {
+  const shortSide = Math.min(height ?? MIN_SIDE_PX, width ?? MIN_SIDE_PX);
+  return shortSide >= MIN_SIDE_PX && parseWebUrl(url) !== null && !isSvgImage(url);
+}
+
+export function lightLogosOf({ favicon, icon, logo, logos }: BrandLogos): BrandImage[] {
+  const { icon: icons = [], logo: wordmarks = [] } = Object.groupBy(
+    logos.filter(({ mode }) => mode !== "dark"),
+    ({ type }) => type,
+  );
+  const possiblePhotos = new Set(
+    wordmarks.filter(({ mode }) => mode === "has_opaque_background").map(({ url }) => url),
+  );
+  const compact = [logo?.light, ...wordmarks].filter(
+    (image) =>
+      image != null && (possiblePhotos.has(image.url) ? isNearlySquare(image) : isCompact(image)),
+  );
+
+  return [icon?.light, ...icons, favicon, ...compact]
+    .filter((image) => image != null)
+    .filter(isUsableLogo);
+}
+
+function logoUrlOf(brand: OptionalBrand): string | null {
+  const logos = brand == null ? [] : lightLogosOf(brand);
+  return (
+    logos.map(({ url }) => externalImageSrc(url, ["brand"])).find((url) => url !== null) ?? null
+  );
+}
+
+function pagesOf(brand: OptionalBrand): BrandPages {
   return {
     linkedinUrl: companyPageUrl(brand?.socials?.linkedin),
-    logoUrl:
-      logos.map((logo) => externalImageSrc(logo?.url, ["brand"])).find((url) => url !== null) ??
-      null,
+    logoUrl: logoUrlOf(brand),
     xHandle: xHandleOf(brand?.socials?.x),
   };
 }
@@ -280,6 +333,24 @@ export async function lookUpCompanyDetails(
   } catch (err) {
     if (isUnknownBrand(err)) {
       return { details: NO_DETAILS, isComplete: false };
+    }
+
+    throw err;
+  }
+}
+
+export async function lookUpWebsiteLogo(domain: string, productId: string): Promise<LogoLookup> {
+  try {
+    const { brand, partial } = await lookUpBrand({
+      lookup: { type: "by_domain", domain },
+      operation: "profile.company_logo",
+      recordUsage: usageRecorder({ productId }),
+    });
+
+    return { isComplete: partial !== true, logoUrl: logoUrlOf(brand) };
+  } catch (err) {
+    if (isUnknownBrand(err)) {
+      return { isComplete: true, logoUrl: null };
     }
 
     throw err;
