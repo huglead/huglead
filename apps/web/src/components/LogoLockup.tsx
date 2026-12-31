@@ -12,7 +12,10 @@ export function LogoLockup({ onScene = false }: Readonly<LogoLockupProps>) {
       className={cn("flex shrink-0 items-center gap-2", onScene ? null : "text-fg")}
     >
       <Wordmark />
-      <BetaTag color={onScene ? "scene" : "sky"} />
+      <BetaTag
+        className={cn(onScene ? null : "max-[22.5rem]:hidden")}
+        color={onScene ? "scene" : "sky"}
+      />
     </span>
   );
 }

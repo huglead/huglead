@@ -6,14 +6,16 @@ interface CompanyLogoProps {
   className?: string;
   logoUrl: string | null;
   name: string;
+  onError?: () => void;
 }
 
-export function CompanyLogo({ className, logoUrl, name }: Readonly<CompanyLogoProps>) {
+export function CompanyLogo({ className, logoUrl, name, onError }: Readonly<CompanyLogoProps>) {
   return (
     <ImageTile
       className={cn("size-9", className)}
       name={name}
-      src={externalImageSrc(logoUrl, ["brand", "linkedin"])}
+      onError={onError}
+      src={externalImageSrc(logoUrl, ["brand", "linkedin", "x"])}
     />
   );
 }

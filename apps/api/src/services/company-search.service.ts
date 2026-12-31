@@ -2,13 +2,17 @@ import { time } from "@huglead/shared/constants";
 import {
   type CompanyDetailsAnswerDto,
   CompanyDetailsSchema,
+  type CompanyLogoAnswerDto,
   type CompanyMatchDto,
   CompanyMatchSchema,
   type CompanySearchDto,
 } from "@huglead/shared/dtos";
 import * as z from "zod";
+import { hasUsableKey } from "../engine/missing-key.js";
+import type { DailyCount } from "../engine/preview/daily-counts.js";
 import { hashOf } from "../engine/preview/limit-keys.js";
-import type { CompanyIdentity, CompanyLookup } from "../engine/profile/competitors.js";
+import type { LogoOwner } from "../engine/profile/company-logo.js";
+import type { CompanyIdentity, CompanyLookup, LogoLookup } from "../engine/profile/competitors.js";
 import { reportFailure } from "../engine/report-failure.js";
 import type { VendorSecret } from "../engine/sources/registry.js";
 import { claimOnce, readClaim, releaseClaim } from "../lib/claims.js";
@@ -18,15 +22,17 @@ import { askVendor, findSetup, type SetupRefusal, type SetupRequest } from "./se
 
 export interface CompanySearchServiceDeps {
   lookUpCompanyDetails: (company: CompanyIdentity, productId: string) => Promise<CompanyLookup>;
+  lookUpCompanyLogo: (company: LogoOwner, productId: string) => Promise<LogoLookup | null>;
   searchCompanies: (query: string, productId: string) => Promise<CompanyMatchDto[]>;
 }
 
 interface Lookup<Answer> {
-  ask: (productId: string) => Promise<Answer>;
+  ask: (productId: string) => Promise<Answer | null>;
   cacheKey: string;
   isComplete: (answer: Answer) => boolean;
+  name: DailyCount;
   schema: z.ZodType<Answer>;
-  secret: VendorSecret;
+  secrets: readonly VendorSecret[];
 }
 
 type LookupOutcome<Answer> =
@@ -38,6 +44,13 @@ const MAX_COMPANIES = 8;
 
 const CompaniesSchema = z.array(CompanyMatchSchema).max(MAX_COMPANIES);
 const CompanyLookupSchema = z.object({ details: CompanyDetailsSchema, isComplete: z.boolean() });
+const LogoLookupSchema = z.object({ isComplete: z.boolean(), logoUrl: z.url().nullable() });
+
+const logoSecrets = [
+  ["xHandle", "SOCIALDATA_API_KEY"],
+  ["linkedinUrl", "TREG_TOKEN"],
+  ["domain", "CONTEXT_DEV_API_KEY"],
+] as const satisfies readonly (readonly [keyof LogoOwner, VendorSecret])[];
 
 async function readCache(key: string): Promise<string | null> {
   try {
@@ -63,7 +76,7 @@ async function writeCache(
 
 async function lookUp<Answer>(
   request: SetupRequest,
-  { ask, cacheKey, isComplete, schema, secret }: Lookup<Answer>,
+  { ask, cacheKey, isComplete, name, schema, secrets }: Lookup<Answer>,
 ): Promise<LookupOutcome<Answer>> {
   const setup = await findSetup(request);
 
@@ -80,17 +93,24 @@ async function lookUp<Answer>(
 
   const outcome = await askVendor(request, setup, {
     ask: () => ask(setup.product.id),
-    name: "companySearch",
-    secrets: [secret],
+    name,
+    secrets,
   });
 
-  if (outcome.status === "answered") {
-    const { answer } = outcome;
-    const lifetimeMs = isComplete(answer) ? time.ONE_WEEK : time.ONE_DAY;
-    await reportFailure(CACHE_PHASE, () => writeCache(cacheKey, stored, answer, lifetimeMs));
+  if (outcome.status === "refused") {
+    return outcome;
   }
 
-  return outcome;
+  const { answer } = outcome;
+
+  if (answer === null) {
+    return { reason: "unavailable", status: "refused" };
+  }
+
+  const lifetimeMs = isComplete(answer) ? time.ONE_WEEK : time.ONE_DAY;
+  await reportFailure(CACHE_PHASE, () => writeCache(cacheKey, stored, answer, lifetimeMs));
+
+  return { answer, status: "answered" };
 }
 
 export class CompanySearchService {
@@ -102,8 +122,9 @@ export class CompanySearchService {
         (await this.deps.searchCompanies(query, productId)).slice(0, MAX_COMPANIES),
       cacheKey: `onboarding:company-matches:${hashOf(query)}`,
       isComplete: (companies) => companies.length > 0,
+      name: "companySearch",
       schema: CompaniesSchema,
-      secret: "TREG_TOKEN",
+      secrets: ["TREG_TOKEN"],
     });
 
     return outcome.status === "refused" ? outcome : { companies: outcome.answer, status: "found" };
@@ -118,12 +139,35 @@ export class CompanySearchService {
       ask: async (productId) => this.deps.lookUpCompanyDetails(company, productId),
       cacheKey: `onboarding:company-details:${hashOf(JSON.stringify([name.toLowerCase(), domain, linkedinUrl]))}`,
       isComplete: ({ isComplete }) => isComplete,
+      name: "companySearch",
       schema: CompanyLookupSchema,
-      secret: "CONTEXT_DEV_API_KEY",
+      secrets: ["CONTEXT_DEV_API_KEY"],
     });
 
     return outcome.status === "refused"
       ? outcome
       : { details: outcome.answer.details, status: "found" };
+  }
+
+  public async findLogo(request: SetupRequest, company: LogoOwner): Promise<CompanyLogoAnswerDto> {
+    const { domain, linkedinUrl, name, xHandle } = company;
+    const sources = logoSecrets.filter(([source]) => company[source] !== null);
+    const unusable = sources.filter(([, secret]) => !hasUsableKey(secret));
+    const askable: LogoOwner = {
+      ...company,
+      ...Object.fromEntries(unusable.map(([source]) => [source, null])),
+    };
+    const outcome = await lookUp(request, {
+      ask: async (productId) => this.deps.lookUpCompanyLogo(askable, productId),
+      cacheKey: `onboarding:company-logo:${hashOf(JSON.stringify([name.toLowerCase(), domain, linkedinUrl, xHandle?.toLowerCase()]))}`,
+      isComplete: ({ isComplete }) => isComplete,
+      name: "companyLogo",
+      schema: LogoLookupSchema,
+      secrets: unusable.length === sources.length ? unusable.map(([, secret]) => secret) : [],
+    });
+
+    return outcome.status === "refused"
+      ? outcome
+      : { logoUrl: outcome.answer.logoUrl, status: "found" };
   }
 }

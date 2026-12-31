@@ -3,6 +3,7 @@ import {
   ProductSchema,
   type CampaignDto,
   type CampaignListDto,
+  type CompanyLogoAnswerDto,
   type LeadUsageDto,
   type ProductDto,
 } from "@huglead/shared/dtos";
@@ -39,6 +40,8 @@ const SAVE = "PATCH product";
 const READ_CAMPAIGNS = "GET campaigns";
 const SAVE_CAMPAIGN = "PATCH campaign";
 const READ_USAGE = "GET lead-usage";
+const READ_LOGO = "GET logo";
+const NO_LOGO: CompanyLogoAnswerDto = { logoUrl: null, status: "found" };
 const NO_LIMIT: LeadUsageDto = { found: 0, license: null, limit: null };
 
 function withSave(stored: ProductDto | null, body: unknown): ProductDto {
@@ -132,6 +135,10 @@ export function createProductApi(
 
     if (name === READ_USAGE && answers[name] === undefined) {
       return Response.json({ data: NO_LIMIT, success: true });
+    }
+
+    if (name === READ_LOGO && answers[name] === undefined) {
+      return Response.json({ data: NO_LOGO, success: true });
     }
 
     if (name === READ_CAMPAIGNS && answers[name] === undefined) {

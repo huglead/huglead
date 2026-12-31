@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { externalImageSrc } from "../../src/utils/external-image.util.js";
+import { externalImageSrc, isSvgImage } from "../../src/utils/external-image.util.js";
 
 describe("externalImageSrc", () => {
   it("takes any picture of a source that is allowed there, and of no other", () => {
@@ -15,16 +15,20 @@ describe("externalImageSrc", () => {
     );
   });
 
-  it("answers nothing, or an https address on that host, whatever it gets", () => {
-    fc.assert(
-      fc.property(
-        fc.oneof(fc.string(), fc.webUrl(), fc.webUrl({ validSchemes: ["http"] })),
-        (image) => {
-          const src = externalImageSrc(image, ["brand"]);
+  it("answers nothing, or an https address on a known host, whatever it gets", () => {
+    const hosts = ["media.brand.dev", "media.licdn.com", "pbs.twimg.com"];
+    const known = fc
+      .tuple(fc.constantFrom("http", "https"), fc.constantFrom(...hosts), fc.webPath())
+      .map(([scheme, host, path]) => `${scheme}://${host}${path}`);
 
-          expect(src === null || new URL(src).origin === "https://media.brand.dev").toBe(true);
-        },
-      ),
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.webUrl(), known), (image) => {
+        const src = externalImageSrc(image, ["brand", "linkedin", "x"]);
+        const url = src === null ? null : new URL(src);
+
+        expect(url === null || (url.protocol === "https:" && hosts.includes(url.host))).toBe(true);
+        expect(src === null).toBe(!hosts.some((host) => image.startsWith(`https://${host}`)));
+      }),
     );
   });
 
@@ -43,5 +47,17 @@ describe("externalImageSrc", () => {
     `https://media.brand.dev/${"a".repeat(2048)}`,
   ])("has no picture at %j", (image) => {
     expect(externalImageSrc(image, ["brand", "linkedin"])).toBeNull();
+  });
+});
+
+describe("isSvgImage", () => {
+  it.each([
+    ["https://media.brand.dev/logo.svg", true],
+    ["https://media.brand.dev/logo.SVG?v=2", true],
+    ["https://media.brand.dev/logo.png?from=logo.svg", false],
+    ["https://media.brand.dev/svg", false],
+    ["logo.svg", false],
+  ])("says of %j: %s", (image, isSvg) => {
+    expect(isSvgImage(image)).toBe(isSvg);
   });
 });
