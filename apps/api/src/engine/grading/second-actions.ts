@@ -28,7 +28,8 @@ export function canHaveSecondAction({
 }
 
 function isUnraised(grade: SignalGradeWithSignal): grade is UnraisedReaction {
-  return grade.leadId === null && grade.fit !== null && (grade.intent ?? 0) < describedNeedIntent;
+  const { fit, intent, leadId } = grade;
+  return leadId === null && fit !== null && intent !== null && intent < describedNeedIntent;
 }
 
 export async function raiseReactions({
