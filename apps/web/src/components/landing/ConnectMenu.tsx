@@ -6,7 +6,7 @@ import { ConnectMenuButton, type ConnectMenuSurface } from "./ConnectMenuButton"
 
 interface ConnectMenuProps {
   className?: string;
-  surface?: ConnectMenuSurface;
+  surface: ConnectMenuSurface;
 }
 
 export function ConnectMenu({ className, surface }: Readonly<ConnectMenuProps>) {

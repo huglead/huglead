@@ -35,12 +35,19 @@ export type LandingPortrait = "bakery" | "greg" | "megan" | "rachel";
 
 export const LANDING_HERO = {
   description:
-    "Huglead reads social media and the news to find them, then drafts a message for you to send. For any team that sells.",
+    "Enter your website. Huglead reads social media and the news to find them, then drafts a message for you to send.",
+  emptyWebsite: "Enter your website first",
+  freeNote: "Free during beta. No card needed.",
+  headline: { end: "sells", start: "Find people asking for", what: "what" },
+  invalidWebsite: "This isn't a public website. Check the address.",
+  websiteLabel: "Your website",
+  websitePlaceholder: "yourcompany.com",
 } as const;
 
 export const LANDING_DEMO = {
+  chaptersLabel: "Chapters of the film",
   label:
-    "Example, an 18-second film without sound: you enter your website, and Huglead lists people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. You read why she is a lead, copy the message Huglead drafted for her and mark it as sent.",
+    "Example, an 18-second film without sound: you enter your website, and Huglead lists people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. Her panel shows that she is ready to contact, why she is a lead and her post as the newest signal. You copy the message Huglead drafted for her and mark it as sent.",
   pauseLabel: "Pause the film",
   playLabel: "Play the film",
 } as const;

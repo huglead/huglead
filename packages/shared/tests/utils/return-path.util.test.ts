@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import { routes } from "../../src/constants/route.constant.js";
 import {
   postSignInPath,
+  returnPathFromQuery,
   safeReturnPath,
+  websiteInReturnPath,
   withReturnPath,
 } from "../../src/utils/return-path.util.js";
+import { websiteAddress } from "../../src/utils/website-address.util.js";
 
 const SITE_ORIGINS = ["https://huglead.com", "http://localhost:3000"] as const;
 
@@ -63,6 +66,15 @@ const LeavingSiteArb = fc.oneof(
   fc.domain().map((host) => `javascript://${host}/%0aalert(1)`),
   fc.domain().map((host) => host),
 );
+
+const AddressArb = fc
+  .tuple(fc.domain(), fc.webPath(), fc.constantFrom("", ":8080"))
+  .map(([host, path, port]) => websiteAddress(`${host}${port}${path}`))
+  .filter((address) => address !== null);
+
+function queryOf(params: Readonly<Record<string, string>>): URLSearchParams {
+  return new URLSearchParams(new URLSearchParams(params).toString());
+}
 
 describe("safeReturnPath", () => {
   it("only ever returns a path that stays on whichever site follows it, and returns it unchanged when given it again", () => {
@@ -150,6 +162,65 @@ describe("withReturnPath", () => {
       fc.property(LeavingSiteArb, (value) => {
         expect(withReturnPath(routes.login, value)).toBe(routes.login);
       }),
+    );
+  });
+});
+
+describe("returnPathFromQuery", () => {
+  it("carries a website to the setup, read back as the same address", () => {
+    fc.assert(
+      fc.property(AddressArb, (website) => {
+        const path = returnPathFromQuery(queryOf({ website }));
+
+        expect(new URL(path ?? "", SITE_ORIGINS[0]).pathname).toBe(routes.onboarding);
+        expect(websiteInReturnPath(path)).toBe(website);
+        expect(returnPathFromQuery(queryOf({ next: path ?? "" }))).toBe(path);
+      }),
+    );
+  });
+
+  it("goes to the page someone was sent back from, whatever website comes with it", () => {
+    fc.assert(
+      fc.property(SitePathArb, AddressArb, (next, website) => {
+        expect(returnPathFromQuery(queryOf({ next, website }))).toBe(safeReturnPath(next));
+      }),
+    );
+  });
+
+  it("never leaves the site for an unsafe page, and still carries the website", () => {
+    fc.assert(
+      fc.property(LeavingSiteArb, AddressArb, (next, website) => {
+        expect(returnPathFromQuery(queryOf({ next }))).toBeNull();
+        expect(websiteInReturnPath(returnPathFromQuery(queryOf({ next, website })))).toBe(website);
+      }),
+    );
+  });
+
+  it("ignores a website that can't be public or makes the path too long", () => {
+    const tooLongInPath = `acme.example/${"a".repeat(2030)}`;
+
+    expect(websiteAddress(tooLongInPath)).toBe(tooLongInPath);
+
+    for (const website of ["", "acme", "javascript:alert(1)", tooLongInPath]) {
+      expect(returnPathFromQuery(queryOf({ website })), website).toBeNull();
+    }
+  });
+});
+
+describe("websiteInReturnPath", () => {
+  it.each([
+    null,
+    "/onboarding",
+    "/onboarding?website=acme",
+    "/acme/leads?website=acme.example",
+    "//evil.example/onboarding?website=acme.example",
+  ])("finds none in %j", (path) => {
+    expect(websiteInReturnPath(path)).toBeNull();
+  });
+
+  it("cleans the address of a hand-written path", () => {
+    expect(websiteInReturnPath("/onboarding?website=https://Acme.example/%3Fref=x")).toBe(
+      "acme.example",
     );
   });
 });

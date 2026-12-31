@@ -20,6 +20,7 @@ const twMerge = extendTailwindMerge({
         "auth-phone",
         "landing-button-sm",
         "landing-control",
+        "landing-field",
         "landing-panel",
         "landing-tile",
         "landing-tail",

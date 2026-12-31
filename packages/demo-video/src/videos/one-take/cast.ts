@@ -1,49 +1,47 @@
-import type { LeadDetailsDto, PreviewLeadDto } from "@huglead/shared/dtos";
-import { leads, summaryOf, type DemoLead } from "../../fixtures";
+import type { LeadDetailsDto, LeadSummaryDto } from "@huglead/shared/dtos";
+import { hoursAgo, leads, summaryOf, type DemoLead } from "../../fixtures";
 
 export const WEBSITE = "easyvanroutes.example";
 
-const WHY = "Needs to replace a route spreadsheet.";
+const MESSAGE =
+  "Hi Rachel, our route planner can replace that spreadsheet. Want to see how it works?";
 
-function previewOf(lead: DemoLead, whyNow: string): PreviewLeadDto {
-  return {
-    ...summaryOf(lead),
-    industry: null,
-    location: null,
-    photoUrl: lead.post?.portrait ?? null,
-    whyNow,
-  };
+function justFound({ details, ...lead }: DemoLead, minutes: number, whyNow: string): DemoLead {
+  return { ...lead, details: { ...details, foundAt: hoursAgo(minutes / 60), whyNow } };
 }
+
+function rowOf(lead: DemoLead): LeadSummaryDto {
+  return { ...summaryOf(lead), photoUrl: lead.post?.portrait ?? null, signalCount: 1 };
+}
+
+const rachel = justFound(leads.rachel, 2, "Needs to replace a route spreadsheet.");
 
 export const RACHEL = 1;
 
-export const found: readonly PreviewLeadDto[] = [
-  previewOf(leads.greg, "Plans 12 deliveries a day by hand."),
-  previewOf(leads.rachel, WHY),
-  previewOf(leads.megan, "Their courier app doubled its price."),
-  previewOf(leads.laura, "Copies addresses into a map app."),
+export const found: readonly LeadSummaryDto[] = [
+  rowOf(justFound(leads.greg, 1, "Plans 12 deliveries a day by hand.")),
+  rowOf(rachel),
+  rowOf(justFound(leads.megan, 3, "Their courier app doubled its price.")),
+  rowOf(justFound(leads.laura, 5, "Copies addresses into a map app.")),
 ];
 
-const portrait = leads.rachel.post?.portrait;
+const { ask, portrait, text } = leads.rachel.post ?? {};
 
-if (portrait === undefined) {
-  throw new Error("Her post needs her portrait.");
+if (ask === undefined || portrait === undefined || text === undefined) {
+  throw new Error("Her post needs a question and her portrait.");
 }
 
 export const publicPost = {
-  ask: "What can replace it?",
+  ask,
   person: leads.rachel.details.name,
   portrait,
   source: "Found in a public LinkedIn post",
-  story: "Our delivery routes live in a spreadsheet and it breaks every Monday.",
+  story: text.replace(ask, "").trim(),
 } as const;
 
-const MESSAGE = "Hi Rachel, our route planner can replace that spreadsheet. Want to see it?";
-
 const ready: LeadDetailsDto = {
-  ...leads.rachel.details,
-  messages: leads.rachel.details.messages.map((message) => ({ ...message, text: MESSAGE })),
-  whyNow: WHY,
+  ...rachel.details,
+  messages: rachel.details.messages.map((message) => ({ ...message, text: MESSAGE })),
 };
 
 export const draft = {

@@ -5,8 +5,8 @@ import { OnboardingProgress } from "@web/components/organizations/OnboardingProg
 import { OnboardingWebsiteForm } from "@web/components/organizations/OnboardingWebsiteForm";
 import type { OnboardingStart } from "@web/hooks/useOnboardingStart";
 import { SessionViewerContext, type SessionViewer } from "@web/hooks/useSessionUser";
-import { useLayoutEffect } from "react";
-import { useDelayRender } from "remotion";
+import { onboardingProgress } from "@web/lib/onboarding-progress";
+import { onboardingStepsOf } from "@web/lib/onboarding-steps";
 import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
@@ -14,8 +14,9 @@ import { WEBSITE } from "./cast";
 import { useFormat } from "./format";
 import { TILT } from "./Sheet";
 import { at, clicked } from "./timeline";
+import { useSettled } from "./useSettled";
 
-const STEP = { count: 13, position: 1 } as const;
+const step = onboardingProgress("website", onboardingStepsOf(null));
 
 const start: OnboardingStart = {
   analyze: refuseInteraction,
@@ -34,18 +35,6 @@ const start: OnboardingStart = {
 
 const visitor: SessionViewer = { signOut: refuseInteraction, user: null };
 
-/** The progress bar takes its first width one frame late, so the picture has to wait for it. */
-function useSettled(): void {
-  const { continueRender, delayRender } = useDelayRender();
-
-  useLayoutEffect(() => {
-    const handle = delayRender("Settling the progress bar");
-    const settle = () => continueRender(handle);
-    requestAnimationFrame(() => requestAnimationFrame(settle));
-    return settle;
-  }, [continueRender, delayRender]);
-}
-
 interface StepHeadProps {
   opacity: number;
   x: number;
@@ -63,10 +52,10 @@ export function StepHead({ opacity, x, y }: Readonly<StepHeadProps>) {
     >
       <div
         className="absolute bottom-0 flex flex-col items-center"
-        style={{ left: card.left, width: card.formWidth }}
+        style={{ left: -card.formWidth / 2, width: card.formWidth }}
       >
         <div className={stepProgressClassName}>
-          <OnboardingProgress progress={STEP} />
+          {step === null ? null : <OnboardingProgress progress={step} />}
         </div>
         <Heading className={cn("text-center text-balance", head.heading)} level={2}>
           Start with your website

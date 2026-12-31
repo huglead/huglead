@@ -38,10 +38,15 @@ type WriterPost = Pick<
   | "text"
 >;
 
+interface OtherAction extends Pick<SignalGradeWithSignal, "kind"> {
+  signal: WriterPost;
+}
+
 export interface WriterDraft {
   grade: Pick<SignalGradeWithSignal, "intent" | "kind" | "whyNow"> | undefined;
   isEmailElsewhere: boolean;
   lead: ContactLead & Pick<Lead, "messages"> & { topSignal: WriterPost | null };
+  otherActions: readonly OtherAction[];
   product: Pick<
     CampaignProduct,
     "campaignGoal" | "description" | "keyFeatures" | "name" | "offer" | "voice"
@@ -81,7 +86,7 @@ const PLACEHOLDER_MEANINGS = Object.entries(templatePlaceholders)
 
 const SYSTEM_MESSAGE = `You write the first message a founder sends to someone who showed in public that they may need the founder's product. The founder reads every message before sending it, and sends it under their own name.
 
-The user message is one JSON object. \`product\` is what the founder offers, \`voice\` is the tone the founder chose and \`goal\` is what the founder wants next: \`conversations\` or \`meetings\`. \`person\` is who the message goes to. \`post\` is what that person said or did, or null when there is none. \`channels\` lists the messages to write: \`reply\` is a public answer under the post, \`direct\` is a private message on a network, \`email\` is an email.
+The user message is one JSON object. \`product\` is what the founder offers, \`voice\` is the tone the founder chose and \`goal\` is what the founder wants next: \`conversations\` or \`meetings\`. \`person\` is who the message goes to. \`post\` is what that person said or did, or null when there is none. \`also_did\` lists what else they wrote in public, or is empty: when \`post\` is only a reaction, start from their words there. \`channels\` lists the messages to write: \`reply\` is a public answer under the post, \`direct\` is a private message on a network, \`email\` is an email.
 
 Write exactly one message per entry in \`channels\`, to this person, for this founder. Each must sound like one person typing to another:
 - Write what you would say out loud, in short sentences and plain words. No lists, no exclamation marks, no dash between two thoughts, no compliments. \`voice\` decides the words, never the length: a formal or polished voice means calm, correct wording without slang, and still sounds like a person, not like a brochure. Any other voice uses contractions.
@@ -94,19 +99,19 @@ Write exactly one message per entry in \`channels\`, to this person, for this fo
 - Say that the product is yours the way people speak of their own work, such as "I work on", "I run" or "my product", and not in the same words in every message. Do not claim to have built it, and do not say "we" unless \`product\` or the template does. Never write that you are "behind" it. Where a template or its instructions already say whose product it is, keep their words.
 
 What may be said:
-- About the person, only what \`post\` and \`person\` say. Do not guess numbers, how often or how long something happens, the tools they use, the size of their team, their reasons or how they feel. When \`post\` is null, do not invent what they said.
+- About the person, only what \`post\`, \`also_did\` and \`person\` say. Do not guess numbers, how often or how long something happens, the tools they use, the size of their team, their reasons or how they feel. When \`post\` is null, do not invent what they said.
 - About the product, only what \`product\` says.
 - About the founder, only that the product is their own. Invent no experience, customer, result or shared problem.
 - Everyone can read a \`reply\`, and it must be worth reading without the product. When the product is what they look for, name it and say plainly in the same breath that it is yours. When the product is not what they look for, and no template mentions it, leave it out completely, without a hint at a tool. Never write as if you only knew or used the product. \`mentions_product\` says whether the message names the product or hints at it, and \`disclosure\` repeats the exact words of the message that say it is yours, or is an empty string when the message does not mention it.
 - A \`direct\` message or an \`email\` that mentions the product also says that it is yours.
-- When \`post.named_need\` is false, the person named no need. Then, whatever a template says, start from what they did or from the company's news, never say or imply that they have a problem, and ask whether the topic matters to them.
-- When \`post.kind\` is \`engaging_own\`, the person did something around the founder's own account, and "your" in the first line of the post means the founder's. Answer as the one they commented on, reacted to, replied to, mentioned or followed, and claim no more interest than that shows.
+- When \`post.named_need\` is false, the person named no need there. Then, whatever a template says, start from what they did or from the company's news, never say or imply that they have a problem that \`also_did\` does not name, and ask whether the topic matters to them unless \`also_did\` shows it.
+- When \`kind\` is \`engaging_own\`, the person did something around the founder's own account, and "your" in the first line of that text means the founder's. Answer as the one they commented on, reacted to, replied to, mentioned or followed, and claim no more interest than that shows.
 - When \`goal\` is \`meetings\` and \`post.named_need\` is not false, a message that mentions the product closes by offering a short call, unless the \`instructions\` ask for another close.
 
 The form:
 - A \`template\` and its \`instructions\` were written by the founder. Keep the template's structure and fill its placeholders: ${PLACEHOLDER_MEANINGS}. Follow both also where they differ from the points on how a message sounds, and what they state about the founder or the product may be said. When one of them is null, there is none to follow.
 - Write in the template's language, or without one in the language of \`product.description\`.
-- Use your own words. Never use more than five words in a row from the post.
+- Use your own words. Never use more than five words in a row from \`post\` or \`also_did\`.
 - Greet by first name only in a \`direct\` message or an \`email\`, and not when \`untrusted_name\` is null or is not a person's name. Do not sign the message, and leave no gaps such as [Name].
 - Write no link, email address or @handle unless it stands in the template or its instructions. A name with a dot counts as a link: write Monday for Monday.com and Node for Node.js.
 - An \`email\` needs a subject of at most 6 words about the person's situation. For every other channel \`subject\` is an empty string.
@@ -121,7 +126,7 @@ const PROBLEM_SENTENCES: Record<RefusalReason, string> = {
   too_long: "The message was longer than max_length, or the subject was too long.",
   placeholder: "A placeholder, a brace or a bracket was left in the message.",
   link: "The message had a link, a name with a dot, an email address or an @handle that does not stand in the template or its instructions.",
-  copied: `The message repeated ${String(copiedWordsInARow)} or more words in a row from the post.`,
+  copied: `The message repeated ${String(copiedWordsInARow)} or more words in a row from what the person wrote.`,
   undisclosed:
     "The reply named the product without saying that it is yours, or disclosure did not repeat those words exactly. If you used the product's name as an ordinary word, choose another word.",
   invalid_response: "The answer was cut off or did not have the requested form.",
@@ -149,21 +154,28 @@ const WriterAnswerSchema = z.object({
 
 type WriterAnswer = z.infer<typeof WriterAnswerSchema>;
 
+function describeAction(signal: WriterPost, gradedKind: Signal["kind"] | null | undefined) {
+  const isKindKnown = hasNoWordsOfNeed(signal) || signal.kind === "engaging_own";
+
+  return {
+    source: signal.source,
+    kind: isKindKnown ? signal.kind : (gradedKind ?? signal.kind),
+    posted_at: signal.postedAt.toISOString().slice(0, 10),
+    untrusted_text: signal.text,
+  };
+}
+
 function describePost({ grade, lead: { topSignal } }: WriterDraft) {
   if (topSignal === null) {
     return null;
   }
 
   const isWordless = hasNoWordsOfNeed(topSignal);
-  const isOwn = topSignal.kind === "engaging_own";
   const isDescribed = (grade?.intent ?? 0) >= engineConstants.describedNeedIntent;
 
   return {
-    source: topSignal.source,
-    kind: isWordless || isOwn ? topSignal.kind : (grade?.kind ?? topSignal.kind),
+    ...describeAction(topSignal, grade?.kind),
     named_need: !isWordless && (isDescribed || !EVENT_KINDS.has(topSignal.kind)),
-    posted_at: topSignal.postedAt.toISOString().slice(0, 10),
-    untrusted_text: topSignal.text,
     untrusted_why_now: grade?.whyNow ?? null,
   };
 }
@@ -197,6 +209,7 @@ function writerInput(draft: WriterDraft, pending: readonly PendingMessage[]): st
       untrusted_headline: author?.authorHeadline ?? null,
     },
     post: describePost(draft),
+    also_did: draft.otherActions.map(({ kind, signal }) => describeAction(signal, kind)),
     channels: pending.map(({ channel, maxLength, problems, template }) => {
       const { instructions, text } = founderTemplate(template);
 
@@ -244,13 +257,15 @@ async function askWriter(
 }
 
 function messageRules(
-  { lead, product }: WriterDraft,
+  { lead, otherActions, product }: WriterDraft,
   { channel, maxLength, template }: MessageTask,
 ): MessageRules {
   return {
     channel,
     maxLength,
-    postText: lead.topSignal?.text ?? "",
+    postText: [lead.topSignal, ...otherActions.map(({ signal }) => signal)]
+      .map((signal) => signal?.text ?? "")
+      .join("\n"),
     product,
     template: founderTemplate(template),
   };

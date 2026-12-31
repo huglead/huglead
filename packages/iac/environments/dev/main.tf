@@ -11,16 +11,16 @@ locals {
   queues = ["jobs", "jobs-dlq"]
 
   demo_files = {
-    "demo-desktop-poster.a73fbd8c.jpg"  = "image/jpeg"
-    "demo-desktop-poster.eac895f9.avif" = "image/avif"
-    "demo-desktop-still.60c89705.jpg"   = "image/jpeg"
-    "demo-desktop-still.88c477ff.avif"  = "image/avif"
-    "demo-desktop.c5c9d135.mp4"         = "video/mp4"
-    "demo-phone-poster.832c2329.avif"   = "image/avif"
-    "demo-phone-poster.bc4b923c.jpg"    = "image/jpeg"
-    "demo-phone-still.18ff6230.jpg"     = "image/jpeg"
-    "demo-phone-still.f175c7d0.avif"    = "image/avif"
-    "demo-phone.877a4924.mp4"           = "video/mp4"
+    "demo-desktop-poster.89253316.avif" = "image/avif"
+    "demo-desktop-poster.cdb706c2.jpg"  = "image/jpeg"
+    "demo-desktop-still.0ff18a08.jpg"   = "image/jpeg"
+    "demo-desktop-still.c0bf68e6.avif"  = "image/avif"
+    "demo-desktop.2ce913b0.mp4"         = "video/mp4"
+    "demo-phone-poster.266b3280.avif"   = "image/avif"
+    "demo-phone-poster.306a5690.jpg"    = "image/jpeg"
+    "demo-phone-still.818e8f25.jpg"     = "image/jpeg"
+    "demo-phone-still.97c63e0c.avif"    = "image/avif"
+    "demo-phone.f23e1730.mp4"           = "video/mp4"
   }
 }
 

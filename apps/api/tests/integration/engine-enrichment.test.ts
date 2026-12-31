@@ -19,6 +19,7 @@ import {
 } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
 import { imageBytes } from "../helpers/image-bytes.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
 import {
   answerLinkedIn,
   answerNoPersonSearch,
@@ -720,6 +721,19 @@ describe("a person lookup that fails on D1 (integration)", () => {
       expect((await stored(lead)).person?.enrichedAt).toEqual(expect.any(Date));
     },
   );
+
+  it("keeps a person open while the queue is full, and looks them up later", async () => {
+    answerFetch(linkedInProfileCall(), queueIsFull);
+    const lead = await seedLead("linkedin", { authorProfileUrl: LINKEDIN_URL });
+
+    await expect(enrich(lead)).resolves.toEqual({ retryAfterSeconds: expect.any(Number) });
+    await expect(enrich(lead, { attempt: 2 })).resolves.toBe("acknowledged");
+    expect((await stored(lead)).person).toMatchObject({ enrichedAt: null });
+
+    answerLinkedIn(ROBIN);
+    await enrich(lead, { factsOnly: true });
+    expect((await stored(lead)).person).toMatchObject(STORED_ROBIN);
+  });
 
   it("asks at most twice a week about a person whose lookup keeps failing at a cost", async () => {
     const requests = answerFetch(SCRAPE_URL, () =>

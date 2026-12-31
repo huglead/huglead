@@ -1,6 +1,8 @@
+import type { LeadWithContext, Signal } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, jobDelays, respondWith, sentJobs } from "../helpers/cloudflare-workers.js";
@@ -28,7 +30,7 @@ const { requestDraft } = await import("../../src/engine/drafting/draft-request.j
 const { writeMessages } = await import("../../src/engine/drafting/write-messages.js");
 const { usageRecorder } = await import("../../src/engine/usage.js");
 const { env } = await import("../../src/env.js");
-const { resetEngine, seedSubscriber } = await import("../helpers/engine-source.js");
+const { newSignal, resetEngine, seedSubscriber } = await import("../helpers/engine-source.js");
 const { deliverDraft, openAndDraft, seedLead, seedTemplates, storedLead, TEMPLATES, written } =
   await import("../helpers/engine-leads.js");
 
@@ -59,6 +61,19 @@ async function seedWritableLead(seed?: LeadSeed) {
   await seedTemplates(product);
 
   return seedReadyLead(product, seed);
+}
+
+async function seedOtherAction(
+  { campaignId, id: leadId, organizationId, productId }: LeadWithContext,
+  score: number,
+  action: Partial<Signal>,
+): Promise<void> {
+  const { id: signalId } = await prisma.signal.create({
+    data: { ...newSignal(randomUUID()), kind: "engaging", source: "linkedin", ...action },
+  });
+  await prisma.signalGrade.create({
+    data: { campaignId, kind: "describing", leadId, organizationId, productId, score, signalId },
+  });
 }
 
 async function costsOf(leadId: string): Promise<number[]> {
@@ -163,6 +178,7 @@ describe("writing a lead's messages on D1 (integration)", () => {
         untrusted_text: "Every month I chase the same three clients.",
         untrusted_why_now: "Lost an evening to reminders.",
       },
+      also_did: [],
       channels: (["reply", "direct", "email"] as const).map((channel) => ({
         channel,
         template: null,
@@ -239,6 +255,58 @@ describe("writing a lead's messages on D1 (integration)", () => {
     });
     await expect(storedLead(lead.id)).resolves.toMatchObject({
       campaignId: paused.campaignId,
+      messages: { direct: written(DIRECT) },
+    });
+  });
+
+  it("tells the writer what else the person said, and refuses a copy of it", async () => {
+    const comment = "We send reminders by hand every Friday and still forget half of them.";
+    const lead = await seedWritableLead({
+      signal: {
+        externalId: "reaction:1",
+        kind: "engaging",
+        source: "linkedin",
+        text: "Reacted to a post by Orbit: Late payers cost evenings.",
+      },
+    });
+    const elsewhere = await addCampaign({ ...lead, id: lead.productId });
+    await seedOtherAction(lead, 69, { externalId: "reaction:2", text: "Reacted to a post" });
+    await seedOtherAction(lead, 68, { externalId: "news:3", kind: "funding", source: "web" });
+    await seedOtherAction({ ...lead, campaignId: elsewhere.campaignId }, 67, {
+      externalId: "comment:4",
+      text: "Said in another campaign",
+    });
+    await seedOtherAction(lead, 40, { externalId: "comment:5", text: "Fridays again" });
+    await seedOtherAction(lead, 30, { externalId: "comment:6", text: "One too many" });
+    await seedOtherAction(lead, 50, {
+      externalId: "comment:7",
+      postedAt: new Date("2026-12-22T09:00:00.000Z"),
+      text: comment,
+    });
+    const copy = "You send reminders by hand every Friday and still forget half. Same here.";
+    const calls = serveWriter(
+      writes([{ channel: "direct", text: copy }]),
+      writes([{ channel: "direct", text: DIRECT }]),
+    );
+
+    await openAndDraft(lead.id);
+
+    expect(calls[0]?.input).toMatchObject({
+      post: { kind: "engaging", named_need: false },
+      also_did: [
+        {
+          source: "linkedin",
+          kind: "describing",
+          posted_at: "2026-12-22",
+          untrusted_text: comment,
+        },
+        { untrusted_text: "Fridays again" },
+      ],
+    });
+    expect(calls[1]?.input.channels).toMatchObject([
+      { channel: "direct", problems: [expect.stringContaining("in a row")] },
+    ]);
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
       messages: { direct: written(DIRECT) },
     });
   });

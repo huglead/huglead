@@ -8,7 +8,17 @@ import {
 import { cn, touchTarget } from "../utils.js";
 import { pressMotion } from "./button-styles.js";
 
-type ButtonIconSize = "inline" | "2xs" | "xs" | "sm" | "base" | "md" | "lg" | "marketing" | "menu";
+type ButtonIconSize =
+  | "inline"
+  | "2xs"
+  | "xs"
+  | "sm"
+  | "base"
+  | "md"
+  | "lg"
+  | "marketing"
+  | "marketing-headline"
+  | "menu";
 type ButtonIconVariant =
   | "plain"
   | "bare"
@@ -18,6 +28,7 @@ type ButtonIconVariant =
   | "danger-hover"
   | "day"
   | "marketing"
+  | "marketing-solid"
   | "outline"
   | "overlay"
   | "row"
@@ -67,6 +78,10 @@ const sizeStyles: Record<ButtonIconSize, string> = {
   md: cn("size-9 rounded-control-sm", iconStyles),
   lg: cn("size-11 rounded-control-lg", iconStyles),
   marketing: cn("size-11 rounded-landing-control [&_[data-slot=icon]]:size-6"),
+  "marketing-headline": cn(
+    "size-13 rounded-landing-control [&_[data-slot=icon]]:size-6",
+    "sm:size-[1.1em] sm:rounded-[0.24em] sm:[&_[data-slot=icon]]:size-[0.42em]",
+  ),
   menu: cn("h-8 gap-0.5 rounded-control-sm px-1.5"),
 };
 
@@ -90,6 +105,10 @@ const variantStyles: Record<ButtonIconVariant, string> = {
     "text-fg hover:bg-glass/40 focus-visible:outline-3 focus-visible:outline-offset-0",
     "focus-visible:outline-landing-focus",
   ),
+  "marketing-solid": cn(
+    "bg-accent-fill text-accent-fg shadow-landing-cta hover:bg-landing-accent-hover",
+    "focus-visible:outline-3 focus-visible:outline-landing-focus",
+  ),
   outline: cn(
     "bg-bg-control shadow-control",
     "hover:bg-bg-control-hover hover:text-fg active:bg-bg-control-hover active:text-fg",
@@ -111,6 +130,7 @@ const activeStyles: Record<ButtonIconVariant, string> = {
   ),
   elevated: cn("text-accent"),
   marketing: "",
+  "marketing-solid": "",
   outline: cn("bg-bg-press text-fg"),
   overlay: cn("bg-fg-soft"),
   plain: cn("bg-bg-press text-fg"),

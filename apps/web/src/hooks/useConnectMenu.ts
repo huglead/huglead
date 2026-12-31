@@ -70,7 +70,7 @@ export function useConnectMenu<TButton extends HTMLElement>({
       buttonTop: top,
       menuHeight: panel.offsetHeight,
       opensUpwards: opensUpwards && !isPhone,
-      viewportHeight: window.innerHeight - (isPhone ? cookieBannerHeight() : 0),
+      viewportHeight: window.innerHeight - (isPhone || !opensUpwards ? cookieBannerHeight() : 0),
     });
 
     setSide(placement.side);

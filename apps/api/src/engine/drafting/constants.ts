@@ -27,6 +27,7 @@ export const draftingConstants = {
   subjectMaxLength: 100,
   channelReasonMaxLength: 140,
   copiedWordsInARow: 8,
+  otherActionsMax: 2,
   templateMaxLength: { reply: 1000, direct: 1000, email: 2000 },
   instructionsMaxLength: 1000,
   templateWriteTries: 3,

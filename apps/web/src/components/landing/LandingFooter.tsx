@@ -1,7 +1,7 @@
 import { emails, GITHUB_REPOSITORY_URL } from "@huglead/shared/constants";
-import { cn, Link, Text, Wordmark } from "@huglead/ui";
+import { cn, ContextDevLogo, Link, Text, Wordmark } from "@huglead/ui";
 import type { ReactNode } from "react";
-import { LANDING_FOOTER } from "../../content/marketing-copy";
+import { LANDING_COPY, LANDING_FOOTER } from "../../content/marketing-copy";
 import { BetaTag } from "../beta/BetaTag";
 import { CookieSettingsLink } from "../consent/CookieSettingsLink";
 import { CopyrightYear } from "../CopyrightYear";
@@ -16,6 +16,8 @@ interface FooterColumnProps {
   id: string;
   title: string;
 }
+
+const CONTEXT_DEV_URL = "https://context.dev";
 
 const CONTACT_EMAILS = [emails.hello, emails.support] as const;
 
@@ -133,9 +135,29 @@ export function LandingFooter() {
             </nav>
           </div>
 
-          <Text className="border-t border-white/14 pt-6 text-label/5 text-landing-link-footer">
-            © <CopyrightYear /> Huglead · {LANDING_FOOTER.license}
-          </Text>
+          <div
+            className={cn(
+              "flex flex-col items-start gap-x-6 gap-y-2 border-t border-white/14 pt-6",
+              "sm:flex-row sm:items-center sm:justify-between",
+            )}
+          >
+            <Text className="text-label/5 text-landing-link-footer">
+              © <CopyrightYear /> Huglead · {LANDING_FOOTER.license}
+            </Text>
+            <Link
+              className={cn(
+                "flex items-center gap-1.5 rounded-sm text-label/5 text-landing-link-footer",
+                "transition-colors duration-150 ease-quick hover:text-white hover:no-underline",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+              )}
+              href={CONTEXT_DEV_URL}
+              rel="noopener"
+              target="_blank"
+            >
+              {LANDING_COPY.poweredByLabel} <ContextDevLogo className="h-3.5 w-auto shrink-0" />
+              {LANDING_COPY.poweredByName}
+            </Link>
+          </div>
         </div>
       </LandingReveal>
     </footer>

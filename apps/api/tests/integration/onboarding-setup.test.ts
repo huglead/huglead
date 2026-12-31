@@ -32,6 +32,7 @@ import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { answerModel, BRAND_URL, modelInput } from "../helpers/engine-profile.js";
 import { resetEngine } from "../helpers/engine-source.js";
 import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
 import { completion } from "../helpers/openrouter.js";
 import {
   endPlan,
@@ -669,6 +670,7 @@ describe("GET /api/organizations/{organizationId}/companies (integration)", () =
 
   it.each<[string, unknown]>([
     ["is down", vendorDown()],
+    ["has a full queue", queueIsFull()],
     ["answers something else", { message: RAW_VENDOR_TEXT }],
     ["answers with entries of another shape", { elements: [{ title: RAW_VENDOR_TEXT }] }],
   ])("is unavailable and reported when the vendor %s, and tries again", async (_case, answer) => {

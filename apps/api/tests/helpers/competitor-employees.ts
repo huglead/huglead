@@ -3,9 +3,9 @@ import * as z from "zod";
 import { routeAddress, routeFetch } from "./fetch-routes.js";
 import { comment, person, reaction, tregPage } from "./linkedin-answers.js";
 import { completion, CompletionRequestSchema, COMPLETIONS_URL } from "./openrouter.js";
+import { TregMemory } from "./treg-memory.js";
 
 const API = "https://treg.to/call/harvestapi.linkedin";
-const COST_HEADER = "X-Treg-Cost-Micro";
 
 export interface FakePost {
   commenters?: Array<object | string>;
@@ -130,15 +130,13 @@ export class FakeEmployees {
 
   public onSearch: (() => Promise<Response> | Response) | null = null;
 
-  private readonly running = new Set<string>();
-
-  private readonly stored = new Map<string, { answer: Response; at: number }>();
+  private readonly memory = new TregMemory();
 
   public constructor(people: FakeEmployee[] = []) {
     this.people = people;
     routeAddress(`${API}.leads.search`, async (request) => {
       this.searches.push(request);
-      return this.answerOnce(request, () => this.onSearch?.() ?? this.searchAnswer());
+      return this.memory.answerOnce(request, () => this.onSearch?.() ?? this.searchAnswer());
     });
     routeAddress(`${API}.user.posts`, async (request) => {
       this.pages.push(request);
@@ -146,7 +144,7 @@ export class FakeEmployees {
       const slug = profile.replace("https://www.linkedin.com/in/ACwAA", "");
       const employee = this.people.find((person) => person.slug === slug);
 
-      return this.answerOnce(
+      return this.memory.answerOnce(
         request,
         () => this.onPage?.(slug) ?? tregPage(employee === undefined ? [] : postsOf(employee)),
       );
@@ -169,43 +167,6 @@ export class FakeEmployees {
     );
   }
 
-  private async answerOnce(
-    { headers }: Request,
-    answer: () => Promise<Response> | Response,
-  ): Promise<Response> {
-    const key = headers.get("idempotency-key") ?? "";
-    const stored = this.stored.get(key);
-
-    if (stored !== undefined && Date.now() - stored.at < time.ONE_DAY) {
-      const replay = stored.answer.clone();
-      replay.headers.set("X-Treg-Original-Cost-Micro", replay.headers.get(COST_HEADER) ?? "0");
-      replay.headers.set(COST_HEADER, "0");
-      replay.headers.set("X-Treg-Idempotent-Replay", "true");
-      replay.headers.delete("X-Treg-Result-State");
-      return replay;
-    }
-
-    if (this.running.has(key)) {
-      return Response.json(
-        { detail: { error: "idempotency_in_progress" } },
-        {
-          status: httpStatus.CONFLICT,
-          headers: { [COST_HEADER]: "0", "Retry-After": "2", "X-Treg-Error": "1" },
-        },
-      );
-    }
-
-    this.running.add(key);
-    const first = await answer();
-    this.running.delete(key);
-
-    if (first.ok) {
-      this.stored.set(key, { answer: first.clone(), at: Date.now() });
-    }
-
-    return first;
-  }
-
   private answerList(
     list: "comments" | "reactions",
     elementsOf: (post: FakePost) => object[],
@@ -219,7 +180,7 @@ export class FakeEmployees {
       this.lists.push(name);
       this.listRequests.push(request);
 
-      return this.answerOnce(
+      return this.memory.answerOnce(
         request,
         () => this.onList?.(name) ?? tregPage(post === undefined ? [] : elementsOf(post)),
       );

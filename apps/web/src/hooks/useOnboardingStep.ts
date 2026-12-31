@@ -4,6 +4,7 @@ import type { OnboardingStep } from "@huglead/shared/constants";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import {
+  carriedWebsite,
   currentOnboardingStep,
   onboardingHref,
   onboardingQueryParams,
@@ -25,6 +26,7 @@ interface UseOnboardingStep {
   goTo: (step: OnboardingStep) => void;
   isLed: boolean;
   step: OnboardingStep;
+  website: string | null;
 }
 
 interface FollowedStep {
@@ -38,16 +40,21 @@ export function useOnboardingStep({
   organizationId,
   returnPath,
 }: UseOnboardingStepOptions): UseOnboardingStep {
-  const requested = readOnboardingStep(useSearchParams().get(onboardingQueryParams.STEP));
+  const searchParams = useSearchParams();
+  const stepInAddress = readOnboardingStep(searchParams.get(onboardingQueryParams.STEP));
+  const websiteInAddress = searchParams.get(onboardingQueryParams.WEBSITE);
+  const carried = carriedWebsite(searchParams, facts.product);
+  const requested = carried === null ? stepInAddress : "website";
   const stored = facts.product?.onboardingStep ?? null;
   const { isSaving, savedStep } = useOnboardingStepSaves();
   const [known, setKnown] = useState(stored);
   const [isLed, setIsLed] = useState(true);
   const [followed, setFollowed] = useState<FollowedStep | null>(() => {
-    const opened = storedStepToOpen(facts, requested);
+    const opened = carried === null ? storedStepToOpen(facts, requested) : null;
     return opened === null ? null : { left: null, step: opened };
   });
   const step = currentOnboardingStep(facts, followed?.step ?? requested);
+  const website = step === "website" ? carried : null;
 
   if (!isSaving && stored !== known) {
     setKnown(stored);
@@ -69,8 +76,8 @@ export function useOnboardingStep({
   }, [followed]);
 
   useEffect(() => {
-    if (requested !== step) {
-      const href = onboardingHref({ organizationId, returnPath, step });
+    if (stepInAddress !== step || websiteInAddress !== website) {
+      const href = onboardingHref({ organizationId, returnPath, step, website });
 
       if (followed === null || followed.left === null) {
         window.history.replaceState(null, "", href);
@@ -78,7 +85,7 @@ export function useOnboardingStep({
         pushHref(href);
       }
     }
-  }, [followed, organizationId, requested, returnPath, step]);
+  }, [followed, organizationId, returnPath, step, stepInAddress, website, websiteInAddress]);
 
   const goTo = useCallback(
     (next: OnboardingStep) => {
@@ -89,5 +96,5 @@ export function useOnboardingStep({
     [organizationId, returnPath],
   );
 
-  return { goTo, isLed, step };
+  return { goTo, isLed, step, website };
 }

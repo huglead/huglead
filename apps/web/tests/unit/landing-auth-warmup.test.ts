@@ -26,6 +26,17 @@ function pointAt(href: string, type: string): void {
   label.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
+function signupForm(): HTMLInputElement {
+  const form = document.createElement("form");
+  const input = document.createElement("input");
+
+  form.action = routes.signup;
+  form.append(input);
+  document.body.append(form);
+
+  return input;
+}
+
 function moveTo(section: HTMLElement, top: number): void {
   vi.spyOn(section, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 100, 400));
 }
@@ -75,6 +86,35 @@ describe("LandingAuthWarmup", () => {
       expect(reportError).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["focusin", "pointerover"])(
+    "warms up for a visitor who turns to a form that leads to sign-up (%s)",
+    async (type) => {
+      mount(createElement(LandingAuthWarmup));
+      signupForm().dispatchEvent(new Event(type, { bubbles: true }));
+      await vi.waitFor(() => expect(warm).toHaveBeenCalled());
+
+      expect(warm).toHaveBeenCalledOnce();
+      expect(loadFont).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("marks the sections far from the screen when a form leaves for sign-up, not on a click in it", () => {
+    const main = document.createElement("main");
+    const [far, seen] = [sectionAt(1000), sectionAt(300)];
+
+    vi.stubGlobal("innerHeight", 800);
+    main.append(far, seen);
+    document.body.append(main);
+    mount(createElement(LandingAuthWarmup));
+    const input = signupForm();
+
+    input.dispatchEvent(new Event("click", { bubbles: true }));
+    expect(unseenSections()).toEqual([]);
+
+    input.form?.dispatchEvent(new Event("submit", { bubbles: true }));
+    expect(unseenSections()).toEqual([far]);
+  });
 
   it("warms the scene up even when the heading font doesn't load", async () => {
     const missing = new DOMException("A network error occurred.", "NetworkError");

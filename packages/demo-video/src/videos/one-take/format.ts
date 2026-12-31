@@ -20,34 +20,25 @@ export interface RidgePlace {
 
 type Shot = Record<"depth" | "x" | "y", number>;
 
-/**
- * Where things stand and how the camera moves for one shape of frame. The times are shared, in
- * `timeline.ts`. Everything but `frame`, `pointer`, `skyline` and `sun` is measured in the app's own
- * pixels, and the camera does the enlarging.
- */
 export interface Format {
   card: {
     form: number;
     formWidth: number;
-    left: number;
     line: number;
     radius: number;
     width: number;
   };
-  /** From her post on, the camera and the sheets travel along the valley together. */
   carry: Path<Record<"x", number>>;
   frame: { height: number; width: number };
   head: { form: string; heading: string; intro: string; logo: { left: number; top: number } };
-  /**
-   * `entry` is how far to the right of its place the panel starts. `spare` is its last row, in view
-   * only between the push and "Sent".
-   */
+  isPhone: boolean;
   panel: {
     entry: number;
     message: number;
     radius: number;
+    signals: number;
     spare: number;
-    why: number;
+    top: number;
     width: number;
     x: number;
     y: number;
@@ -56,12 +47,10 @@ export interface Format {
   post: { height: number; radius: number; width: number };
   postPath: Path<Record<"scale" | "x" | "y", number>>;
   ridges: Record<"farPlace" | "middlePlace" | "nearPlace", RidgePlace>;
-  /** On the way home the camera rises: the sent message sinks out of the frame, the next website follows. */
   rise: number;
-  row: { height: number; pad: number; side: number; top: number };
+  row: { face: Record<"x" | "y", number>; height: number; top: number };
   shots: Path<Shot>;
   skyline: number;
-  /** Points move with the travelling frame, so a resting cursor stays put on the screen. */
   stops: CursorStops;
   sun: { horizon: number; noon: number };
 }

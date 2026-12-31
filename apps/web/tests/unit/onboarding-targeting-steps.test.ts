@@ -825,24 +825,25 @@ describe("the logo of a competitor", () => {
     expect(api.asks(LOGO)).toBe(1);
   });
 
-  it("replaces a stored SVG, which comes back when the other one is gone", async () => {
+  it("is looked up instead of a stored SVG, which never shows, even once the other one is gone", async () => {
     const api = openStep(
       OnboardingCompetitorsStep,
       withCompetitors({ ...WATCHED, logoUrl: STORED_SVG }),
       found,
     );
-    expect(pictures()).toEqual([STORED_SVG]);
+    expect(pictures()).toEqual([]);
 
     await lookUpSettles();
     expect(pictures()).toEqual([LOOKED_UP]);
 
     act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
     await lookUpSettles();
-    expect(pictures()).toEqual([STORED_SVG]);
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toContain("GGlobex");
     expect(api.asks(LOGO)).toBe(1);
   });
 
-  it("stays a stored SVG when nothing else is found", async () => {
+  it("is the letter instead of a stored SVG when nothing else is found", async () => {
     const api = openStep(
       OnboardingCompetitorsStep,
       withCompetitors({ ...WATCHED, logoUrl: STORED_SVG }),
@@ -850,7 +851,8 @@ describe("the logo of a competitor", () => {
     );
     await lookUpSettles();
 
-    expect(pictures()).toEqual([STORED_SVG]);
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toContain("GGlobex");
     expect(api.asks(LOGO)).toBe(1);
   });
 

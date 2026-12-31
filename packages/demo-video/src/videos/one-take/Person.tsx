@@ -1,21 +1,20 @@
 import { LinkedInLogo, Text } from "@huglead/ui";
-import { PreviewLeadRow } from "@web/components/leads/PreviewLeadRow";
 import { Img } from "remotion";
-import { organization } from "../../fixtures";
 import { ease, lerp, progress } from "../../kit/math/motion";
 import { useSeconds } from "../../kit/useSeconds";
 import { ProductStage } from "../../product/ProductStage";
-import { refuseInteraction } from "../../product/refuse-interaction";
 import { publicPost, RACHEL } from "./cast";
 import { carryAt, useFormat } from "./format";
 import { along, glide } from "./path";
 import { PhotosInFrame, useFound } from "./Photos";
+import { Row } from "./Row";
 import { mix, Sheet, type Rect } from "./Sheet";
 import { at, clicked, part, TAKE } from "./timeline";
 
 const FACE = { from: 36, to: 46 } as const;
 const HEAD = { inset: 24, top: 22 } as const;
 const GROW = 7;
+const NAME = { rise: 2.5, scale: 14 / 15 } as const;
 
 function lineMask(seconds: number): string {
   const edge = lerp(
@@ -31,7 +30,7 @@ export function Person() {
   const picked = progress(seconds, { at: clicked.pick - 0.05, duration: 0.45 });
   const lead = useFound()[RACHEL];
   const format = useFormat();
-  const { card, post, row } = format;
+  const { card, isPhone, post, row } = format;
 
   if (picked === 0 || seconds > at.sent || lead === undefined) {
     return null;
@@ -43,17 +42,17 @@ export function Person() {
     height: row.height + 2 * GROW * picked,
     radius: 16,
     width: card.width + 2 * GROW * picked,
-    x: card.left - GROW * picked,
+    x: -card.width / 2 - GROW * picked,
     y: row.top + RACHEL * row.height - GROW * picked,
   };
   const { height, radius, width, ...place } = mix(lifted, { ...post, x, y }, open);
   const asked = progress(seconds, { at: at.ask, duration: 1, easing: ease.travel });
   const face = {
     size: lerp(FACE.from, FACE.to, open),
-    x: lerp(row.side + GROW * picked, HEAD.inset, open),
-    y: lerp(row.pad + GROW * picked, HEAD.top, open),
+    x: lerp(row.face.x + GROW * picked, HEAD.inset, open),
+    y: lerp(row.face.y + GROW * picked, HEAD.top, open),
   };
-  const plain = progress(seconds, { at: at.open - 0.16, duration: 0.18, easing: ease.linear });
+  const plain = progress(seconds, { at: at.open, duration: 0.26, easing: ease.linear });
   const size = face.size / FACE.from;
 
   return (
@@ -70,23 +69,12 @@ export function Person() {
     >
       <div
         className="absolute"
-        style={{
-          left: row.side + GROW * picked,
-          opacity: 1 - plain,
-          top: GROW * picked,
-          width: card.width - 2 * row.side,
-        }}
+        style={{ left: GROW * picked, opacity: 1 - plain, top: GROW * picked, width: card.width }}
       >
         {plain < 1 ? (
-          <ProductStage width={card.width - 2 * row.side}>
+          <ProductStage phone={isPhone} showScore width={card.width}>
             <PhotosInFrame>
-              <ul>
-                <PreviewLeadRow
-                  lead={lead}
-                  onChanged={refuseInteraction}
-                  organizationId={organization.id}
-                />
-              </ul>
+              <Row lead={lead} />
             </PhotosInFrame>
           </ProductStage>
         ) : null}
@@ -103,7 +91,12 @@ export function Person() {
               className="absolute size-9 max-w-none rounded-full object-cover outline -outline-offset-1 outline-border-sky"
               src={publicPost.portrait}
             />
-            <Text className="absolute left-12 text-card/5.5 font-medium whitespace-nowrap">
+            <Text
+              className="absolute left-12 origin-left text-card/5.5 font-medium whitespace-nowrap"
+              style={{
+                transform: `translateY(${lerp(-NAME.rise, 0, open)}px) scale(${lerp(NAME.scale, 1, open)})`,
+              }}
+            >
               {publicPost.person}
             </Text>
           </div>

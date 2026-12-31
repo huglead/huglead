@@ -16,6 +16,7 @@ const DESCRIPTION =
 
 interface OnboardingWebsiteStepProps {
   back?: OnboardingStepBack;
+  carriedWebsite?: string | null;
   heading: string;
   onContinue?: () => void;
   organizationId: string | null;
@@ -26,6 +27,7 @@ interface OnboardingWebsiteStepProps {
 
 export function OnboardingWebsiteStep({
   back,
+  carriedWebsite = null,
   heading,
   onContinue,
   organizationId,
@@ -35,9 +37,9 @@ export function OnboardingWebsiteStep({
 }: Readonly<OnboardingWebsiteStepProps>) {
   const savedWebsite = product?.website ?? "";
   const requestedWebsite = start.website ?? "";
-  const [text, setText] = useState(
-    start.refusal === null ? savedWebsite || requestedWebsite : requestedWebsite || savedWebsite,
-  );
+  const knownWebsite =
+    start.refusal === null ? savedWebsite || requestedWebsite : requestedWebsite || savedWebsite;
+  const [text, setText] = useState(knownWebsite || (carriedWebsite ?? ""));
   const isBuilding = isReadingWebsite(product);
   const wasBuilding = useRef(isBuilding);
   const [filledInBefore] = useState(start.filledInAt);
