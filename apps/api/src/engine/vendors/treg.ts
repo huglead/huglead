@@ -179,6 +179,7 @@ export function tregClient(
         costMicros: reservation === undefined ? costMicros : (reportedMicros ?? maxCostMicros),
         ...(mayStillCharge(answer) && { isCostUnknown: true }),
         ...(replayed && paidBefore !== null && { replayedCostMicros: paidBefore }),
+        ...(turn > 1 && !replayed && !mayStillCharge(answer) && { replayedCostMicros: 0 }),
         reservation,
       });
 

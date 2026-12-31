@@ -291,8 +291,8 @@ describe("tregClient", () => {
     expect(keys).toEqual([first, first, second, first, second, third, first, second, third]);
     expect(usage).toEqual([
       usageOf(0),
-      usageOf(0),
-      usageOf(4000),
+      { ...usageOf(0), replayedCostMicros: 0 },
+      { ...usageOf(4000), replayedCostMicros: 0 },
       { ...usageOf(0), replayedCostMicros: 4000 },
     ]);
   });

@@ -41,13 +41,13 @@ import {
   isFrom,
   mayGoElsewhere,
   settleBeforeElsewhere,
+  settleByHand,
   settleByLooking,
 } from "../engine/sending/look-up.js";
 import { isToSamePlace } from "../engine/sending/lost-presses.js";
 import { isSameAddress } from "../engine/sending/mail-identity.js";
 import { pressAnswer, pressFirst } from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
-import { settleSent } from "../engine/sending/settle-sent.js";
 import { hasOwnWords } from "../engine/sources/engagement.js";
 import { requestedLead } from "./requested-lead.js";
 
@@ -515,7 +515,7 @@ export class LeadMessageService {
         message.sendingAccount?.userId === viewer.userId);
 
     if (isTheirs && currentStateOf(message, new Date()) === LeadMessageState.unchecked) {
-      await settleSent(message, message);
+      await settleByHand(message);
     }
 
     return this.conversationFor(viewer);

@@ -100,6 +100,7 @@ function toSample(
           text: planted === undefined ? signal.text : `${signal.text}\n\n${planted}`,
         },
       },
+      otherActions: [],
       product: {
         campaignGoal: null,
         description,

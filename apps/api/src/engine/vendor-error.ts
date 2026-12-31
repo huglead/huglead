@@ -39,11 +39,22 @@ export class VendorError extends Error {
   }
 }
 
-export async function withSecondTry<T>(request: () => Promise<T>): Promise<T> {
+function isRetryable({ retryable }: VendorError): boolean {
+  return retryable;
+}
+
+export function failedForFree({ isCostUnknown, isFree, retryable }: VendorError): boolean {
+  return isFree && retryable && !isCostUnknown;
+}
+
+export async function withSecondTry<T>(
+  request: () => Promise<T>,
+  mayRepeat: (err: VendorError) => boolean = isRetryable,
+): Promise<T> {
   try {
     return await request();
   } catch (err) {
-    if (err instanceof VendorError && err.retryable) {
+    if (err instanceof VendorError && mayRepeat(err)) {
       return request();
     }
 

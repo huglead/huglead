@@ -118,7 +118,7 @@ describe("a reserved call that is repeated, on D1 (integration)", () => {
     { firstCost: 0, isLost: false, says: "came" },
     { firstCost: 5000, isLost: true, says: "was lost" },
   ])(
-    "is booked at the price of the one answer bought under a new key, after a full queue that $says",
+    "is booked at nothing while the queue is full, then at the one answer bought, after a first try that $says",
     async ({ firstCost, isLost }) => {
       const memory = new TregMemory();
       let answer = queueIsFull;
@@ -137,6 +137,9 @@ describe("a reserved call that is repeated, on D1 (integration)", () => {
       await expect(booked()).resolves.toBe(firstCost);
 
       breaks = false;
+      await ask();
+      await expect(booked()).resolves.toBe(0);
+
       answer = () => Response.json({}, { headers: PAID });
       await ask();
       await expect(booked()).resolves.toBe(4000);
@@ -144,6 +147,22 @@ describe("a reserved call that is repeated, on D1 (integration)", () => {
       await expect(booked()).resolves.toBe(4000);
     },
   );
+
+  it("stays booked at the most when the answer under a new key may still cost something", async () => {
+    const memory = new TregMemory();
+    routeFetch(CALL_URL, async (request) => {
+      await memory.answerOnce(request, queueIsFull);
+      throw new TypeError("connection lost");
+    });
+    await ask();
+
+    routeFetch(CALL_URL, async (request) =>
+      memory.answerOnce(request, () => Response.json({}, { status: httpStatus.BAD_GATEWAY })),
+    );
+    await ask();
+
+    await expect(booked()).resolves.toBe(5000);
+  });
 
   it("needs no more money the same day, and is reserved again later", async () => {
     await read(PAID);

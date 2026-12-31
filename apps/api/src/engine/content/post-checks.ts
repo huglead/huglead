@@ -252,7 +252,11 @@ function unknownNumbers(post: string, story: string): string[] {
 }
 
 function sourceNamedIn(text: PostText, { publisher, title }: PostSource): string | undefined {
-  const isInStory = readPost(title, publisher).mentions.length > 0;
+  const isNamedIn = (told: string, { from, to }: TextSpan) =>
+    isSpeltAsName(told.slice(from, to), publisher);
+  const isInStory = readPost(title, publisher).mentions.some((mention) =>
+    isNamedIn(title, mention),
+  );
   const isPlainWord = !/\s/.test(publisher.replace(/^the\s+/i, ""));
   const mayBeWord = ({ from, to }: TextSpan) => {
     const rest = text.post.slice(to);
@@ -260,8 +264,7 @@ function sourceNamedIn(text: PostText, { publisher, title }: PostSource): string
     return isPlainWord && !isSource && SENTENCE_START.test(text.post.slice(0, from));
   };
   const named = text.mentions.find(
-    (mention) =>
-      isSpeltAsName(text.post.slice(mention.from, mention.to), publisher) && !mayBeWord(mention),
+    (mention) => isNamedIn(text.post, mention) && !mayBeWord(mention),
   );
 
   return isInStory || named === undefined

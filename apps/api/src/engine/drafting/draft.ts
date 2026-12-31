@@ -2,13 +2,16 @@ import {
   MessageChannel,
   repositories,
   type CampaignProduct,
+  type LeadGrade,
   type LeadWithContext,
   type MessageTemplate,
   type SignalGradeWithSignal,
 } from "@huglead/db";
 import { findCampaignProduct } from "../campaign-product.js";
 import { emailAtOf } from "../enrichment/email-company.js";
+import { isPost } from "../grading/lead-score.js";
 import { shownCompaniesOf, topGradeOf } from "../lead-facts.js";
+import { hasOwnWords } from "../sources/engagement.js";
 import { leadChannels, type LeadChannel } from "./channels.js";
 import { draftingConstants } from "./constants.js";
 import { isEditedTemplate } from "./edited-template.js";
@@ -23,12 +26,13 @@ export interface LeadDraft {
   grade: SignalGradeWithSignal | undefined;
   isEmailElsewhere: boolean;
   lead: LeadWithContext;
+  otherActions: SignalGradeWithSignal[];
   product: CampaignProduct;
   tasks: MessageTask[];
   templates: MessageTemplate[];
 }
 
-const { untemplatedMaxLength } = draftingConstants;
+const { otherActionsMax, untemplatedMaxLength } = draftingConstants;
 
 function messageTask(channel: LeadChannel, template: MessageTask["template"]): MessageTask {
   const maxLength = isEditedTemplate(template)
@@ -74,6 +78,20 @@ async function hasEmailElsewhere(lead: LeadWithContext): Promise<boolean> {
   return emailAt?.kind === "other_company";
 }
 
+function otherActionsOf(
+  { campaignId, topSignalId }: LeadWithContext,
+  grades: readonly LeadGrade[],
+): LeadGrade[] {
+  return grades
+    .filter(
+      (grade) =>
+        grade.campaignId === campaignId &&
+        grade.signalId !== topSignalId &&
+        (isPost(grade.signal) || hasOwnWords(grade.signal)),
+    )
+    .slice(0, otherActionsMax);
+}
+
 export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | null> {
   const [product, templates, grades] = await Promise.all([
     findCampaignProduct(lead.productId, lead.campaignId),
@@ -87,9 +105,10 @@ export async function prepareDraft(lead: LeadWithContext): Promise<LeadDraft | n
   }
 
   const grade = topGradeOf(lead, grades);
+  const otherActions = otherActionsOf(lead, grades);
   const isEmailElsewhere = await hasEmailElsewhere(lead);
 
-  return { grade, isEmailElsewhere, lead, product, tasks, templates };
+  return { grade, isEmailElsewhere, lead, otherActions, product, tasks, templates };
 }
 
 export async function saveDraft(

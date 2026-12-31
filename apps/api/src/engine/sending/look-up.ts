@@ -1,6 +1,7 @@
 import {
   type AccountAtUnipile,
   type AccountIdentity,
+  type FoundPress,
   type LeadMessage,
   LeadMessageState,
   type LostPress,
@@ -8,6 +9,7 @@ import {
   type OutgoingMessage,
   type PressedMessage,
   repositories,
+  type SentFacts,
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
@@ -17,7 +19,7 @@ import { messageIdForms } from "./mail-identity.js";
 import { otherAnswersWithoutCopy, searchFor } from "./message-search.js";
 import type { LostMessage, SendingFrom } from "./message-sender.js";
 import { senderOf } from "./senders.js";
-import { recordNewlySent } from "./settle-sent.js";
+import { recordNewlySent, settleSent } from "./settle-sent.js";
 
 const LOOKS_AFTER_MS = [time.ONE_MINUTE, time.FIVE_MINUTES, time.FIFTEEN_MINUTES];
 const STOPPED_AFTER_MS = time.TWO_MINUTES;
@@ -27,6 +29,13 @@ const OPEN_FOR_ANOTHER_POST: ReadonlySet<LeadMessageState> = new Set([
   LeadMessageState.not_found,
   LeadMessageState.unchecked,
 ]);
+
+const NOTHING_KNOWN: SentFacts = {
+  messageId: null,
+  sentFrom: null,
+  threadId: null,
+  unipileMessageId: null,
+};
 
 type LookResult = Extract<LeadMessageState, "not_found" | "sent" | "unchecked">;
 
@@ -93,6 +102,12 @@ export async function enqueueLooks({ id, pressId }: PressedMessage): Promise<voi
   );
 }
 
+async function settleFound(message: LookedForMessage, found: FoundPress): Promise<void> {
+  if (await repositories.leadMessage.markFound(message, found)) {
+    await recordNewlySent({ ...message, ...found.press });
+  }
+}
+
 async function isFoundAt(
   message: LookedForMessage,
   account: SendingFrom,
@@ -108,11 +123,7 @@ async function isFoundAt(
   }
 
   const messageIds = messageIdForms(facts.messageId);
-  const found = { account, facts, messageIds, press, stillLost };
-
-  if (await repositories.leadMessage.markFound(message, found)) {
-    await recordNewlySent(pressed);
-  }
+  await settleFound(message, { account, facts, messageIds, press, stillLost });
 
   return true;
 }
@@ -213,6 +224,24 @@ export async function settleByLooking(
   }
 
   return result;
+}
+
+export async function settleByHand(message: LeadMessage): Promise<void> {
+  const { lostPresses, providerUserId, sendingAccountId } = message;
+  const [press, ...stillLost] = lostPresses;
+
+  if (asUnsure(message).unsureSince !== null || press === undefined) {
+    await settleSent(message, message);
+    return;
+  }
+
+  await settleFound(message, {
+    account: { id: sendingAccountId, providerUserId },
+    facts: NOTHING_KNOWN,
+    messageIds: [],
+    press,
+    stillLost,
+  });
 }
 
 export async function settleBeforeElsewhere(

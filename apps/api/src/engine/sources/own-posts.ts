@@ -2,6 +2,7 @@ import { isAccountConfirmed, noneIfOptedOut, type OwnQuery, ownTreg } from "../o
 import { isLinkedInPerson, removedProfilesOf } from "../person.js";
 import type { OwnSpec } from "../profile/own-searches.js";
 import { unlessRefused } from "../read-refused.js";
+import { failedForFree, withSecondTry } from "../vendor-error.js";
 import type { PollResult } from "./adapter.js";
 import { readDuePosts } from "./due-posts.js";
 import {
@@ -11,6 +12,10 @@ import {
   toEngagingSignals,
 } from "./linkedin-engager.js";
 import { readOwnPosts, tregEngagerReader } from "./linkedin-treg.js";
+
+async function readList<T>(read: () => Promise<T[]>): Promise<T[]> {
+  return noneIfOptedOut(async () => withSecondTry(read, failedForFree));
+}
 
 function isByAuthor({ author }: OwnPost, { actor }: LinkedInReaction): boolean {
   return actor !== null && actor.id === author.profileId;
@@ -43,8 +48,8 @@ export async function pollOwnPosts(
       const { comments: commentCount, likes } = post.engagement;
       const hasComments = commentCount !== 0;
       const readReactions = async () =>
-        likes === 0 ? [] : noneIfOptedOut(async () => reader.reactions(post));
-      const comments = hasComments ? await noneIfOptedOut(async () => reader.comments(post)) : [];
+        likes === 0 ? [] : readList(async () => reader.reactions(post));
+      const comments = hasComments ? await readList(async () => reader.comments(post)) : [];
       const reactions = hasComments
         ? ((await unlessRefused(readReactions)) ?? [])
         : await readReactions();

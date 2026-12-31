@@ -136,8 +136,12 @@ type LookedUpMessage = PressedMessage & Pick<LeadMessage, "state">;
 
 export type AccountIdentity = Pick<SendingAccount, "id" | "providerUserId">;
 
+type RowAccount = Pick<AccountIdentity, "providerUserId"> & {
+  id: LeadMessage["sendingAccountId"];
+};
+
 export interface FoundPress {
-  account: AccountIdentity;
+  account: RowAccount;
   facts: SentFacts;
   messageIds: readonly string[];
   press: LostPress;

@@ -222,7 +222,10 @@ describe("where a story was published", () => {
     ["AP", "Apple stops a clock"],
     ["AP", "Japan stops a clock"],
     ["The Sun", "Clock stops on Sunday"],
-  ])("may not be named when %s is only part of a word in the title: %s", (publisher, title) => {
+    ["Time", "How small shops save time"],
+    ["People", "What 40 people learned about clocks"],
+    ["The Information", "Parish asks for the information"],
+  ])("may not be named when %s is only a common word or part of one in: %s", (publisher, title) => {
     const post = `The clock is fast, says ${publisher}.`;
 
     expect(codesOf("x", post, { publisher, title })).toEqual(["names_source"]);

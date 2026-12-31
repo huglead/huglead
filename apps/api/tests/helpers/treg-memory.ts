@@ -17,6 +17,16 @@ export function replayOf(answer: Response): Response {
   return replay;
 }
 
+export function stillRunning(): Response {
+  return Response.json(
+    { detail: { error: "idempotency_in_progress" } },
+    {
+      status: httpStatus.CONFLICT,
+      headers: { [COST_HEADER]: "0", "Retry-After": "2", "X-Treg-Error": "1" },
+    },
+  );
+}
+
 export class TregMemory {
   private readonly running = new Set<string>();
 
@@ -34,13 +44,7 @@ export class TregMemory {
     }
 
     if (this.running.has(key)) {
-      return Response.json(
-        { detail: { error: "idempotency_in_progress" } },
-        {
-          status: httpStatus.CONFLICT,
-          headers: { [COST_HEADER]: "0", "Retry-After": "2", "X-Treg-Error": "1" },
-        },
-      );
+      return stillRunning();
     }
 
     this.running.add(key);

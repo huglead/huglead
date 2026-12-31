@@ -24,6 +24,7 @@ import {
 } from "../helpers/fetch-routes.js";
 import {
   answerPeople,
+  answerPeopleAfterFullQueue,
   comment,
   commentUrl,
   daysAgo,
@@ -34,7 +35,7 @@ import {
   tregPage,
 } from "../helpers/linkedin-answers.js";
 import { COMPLETIONS_URL } from "../helpers/openrouter.js";
-import { TregMemory } from "../helpers/treg-memory.js";
+import { stillRunning, TregMemory } from "../helpers/treg-memory.js";
 
 const { mockReportError } = vi.hoisted(() => ({ mockReportError: vi.fn() }));
 
@@ -334,7 +335,35 @@ describe("polling a competitor's LinkedIn posts on D1 (integration)", () => {
       cursor: new Date(daysAgo(3)).toISOString(),
     });
     const [key] = keysOf(comments);
-    expect(keysOf(comments)).toEqual([key, key, `${String(key)}:2`]);
+    const [second, third] = [2, 3].map((turn) => `${String(key)}:${String(turn)}`);
+    expect(keysOf(comments)).toEqual([key, key, second, key, second, third]);
+  });
+
+  it("asks again at once for a later post whose people met a full queue, and buys each list once", async () => {
+    const query = await subscribeCompetitor();
+    answerPosts(() => tregPage([post("71", daysAgo(4)), post("72", daysAgo(3))]));
+    answerPost("71");
+    const comments = answerPeopleAfterFullQueue("comments", "72", () =>
+      tregPage([comment("c72", person("Kim"))]),
+    );
+    const reactions = answerPeopleAfterFullQueue("reactions", "72", () =>
+      tregPage([reaction(person("Sam"))]),
+    );
+
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    await expect(storedIds()).resolves.toEqual([
+      "comment:c71",
+      "comment:c72",
+      "reaction:71:ACoAAExampleSam",
+      "reaction:72:ACoAAExampleSam",
+    ]);
+    await expect(storedQuery(query)).resolves.toMatchObject({
+      cursor: new Date(daysAgo(3)).toISOString(),
+    });
+    expect([comments.length, reactions.length]).toEqual([3, 3]);
+    await expect(prisma.providerUsage.count({ where: { costMicros: 4000 } })).resolves.toBe(5);
+    expect(mockReportError).not.toHaveBeenCalled();
   });
 
   it("reads past a post whose people all hide who they are", async () => {
@@ -609,6 +638,31 @@ describe("a competitor's LinkedIn posts without treg on D1 (integration)", () =>
     await expect(repositories.providerHealth.find("treg")).resolves.toMatchObject({
       suspendedUntil: new Date(NOW.getTime() + time.ONE_HOUR),
     });
+  });
+
+  it("moves to Apify when the comments time out, asking for them once per try", async () => {
+    const query = await subscribeCompetitor();
+    const posts = [post("71", daysAgo(3))];
+    const pages = answerPosts(() => (pages.length === 1 ? tregPage(posts) : replayedPage(posts)));
+    let isRunning = false;
+    const comments = answerPeople("comments", "71", () => {
+      if (isRunning) {
+        return stillRunning();
+      }
+
+      isRunning = true;
+      throw new DOMException("timed out", "TimeoutError");
+    });
+    answerActor("linkedin-post-comments", "0.11", [comment("c1", person("Kim"))]);
+    answerActor("linkedin-post-reactions", "0.11", [reaction(person("Sam"))]);
+
+    for (const result of [RETRIED, RETRIED, "acknowledged"]) {
+      isRunning = false;
+      await expect(poll(query)).resolves.toEqual(result);
+    }
+
+    expect(comments).toHaveLength(3);
+    await expect(storedIds()).resolves.toEqual(["comment:c1", "reaction:71:ACoAAExampleSam"]);
   });
 
   it("opts a person out when treg refuses their profile, and asks nobody about them again", async () => {

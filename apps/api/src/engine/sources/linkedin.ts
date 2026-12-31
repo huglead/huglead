@@ -3,6 +3,7 @@ import { time } from "@huglead/shared/constants";
 import { reportMessage } from "../../lib/error-reporting.js";
 import { engineConstants } from "../constants.js";
 import { usageRecorder } from "../usage.js";
+import { failedForFree, withSecondTry } from "../vendor-error.js";
 import { type TregClient, tregClient } from "../vendors/treg.js";
 import type { NewSignal, PollResult, SignalSourceAdapter } from "./adapter.js";
 import { collectEmployees, employeesTurn } from "./competitor-employees.js";
@@ -92,7 +93,7 @@ async function readEngagers(
 
   const ask = async <T>(read: (reader: EngagerReader) => Promise<T[]>): Promise<T[]> =>
     switchProviders(providers, {
-      primary: async () => read(primary),
+      primary: async () => withSecondTry(async () => read(primary), failedForFree),
       backup: async () => {
         usedBackup = true;
         return read(backup);
