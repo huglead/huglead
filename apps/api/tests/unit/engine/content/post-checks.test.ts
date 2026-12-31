@@ -67,6 +67,18 @@ describe("the checks of every network", () => {
     expect(codesOf("x", `${sentence}, and nobody minds.`, { text })).toEqual([]);
   });
 
+  it.each([
+    ["We tried it in our own office", ["claimed_experience"]],
+    ["We tested this on ourselves", ["claimed_experience"]],
+    ["We lost a week to the same mistake", ["claimed_experience"]],
+    ["We’ve just built one", ["claimed_experience"]],
+    ["We’d have tried it", []],
+    ["It works better than we expected", []],
+  ])("tell what the company went through from what it thinks: %s", (sentence, codes) => {
+    expect(codesOf("x", `${sentence}, and nobody minds.`)).toEqual(codes);
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${sentence}.`)).toEqual(codes);
+  });
+
   it("name what was wrong in the words the writer reads", () => {
     const post = "Nothing beats 13 clocks: a game changer - says The Fen Gazette.";
 
@@ -185,6 +197,15 @@ describe("where a story was published", () => {
     ["Time", "Time ran out for the engineer.", []],
     ["Time", "The clock is right. Time says so.", ["names_source"]],
     ["Time", "The clock is fast, says Time.", ["names_source"]],
+    ["Time", "It takes time to fix a clock.", []],
+    ["People", "The engineer asked, and 112 people voted.", []],
+    ["The Verge", "The clock is on the verge of being right.", []],
+    ["The Verge", "It is on the verge of being right, says The Verge.", ["names_source"]],
+    ["The Information", "The parish asked for the information.", []],
+    ["Bloomberg", "The village voted. (Bloomberg)", ["names_source"]],
+    ["Reuters", "Reuters: the village voted.", ["names_source"]],
+    ["The Register", "The village voted. Source: The Register", ["names_source"]],
+    ["The Register", "The village voted. Source: The Register.", ["names_source"]],
     ["Clock Weekly", "Clock Weekly found a clock.", ["names_source"]],
   ])("is told apart from a word like %s: %s", (publisher, post, codes) => {
     expect(codesOf("x", post, { publisher })).toEqual(codes);
@@ -195,6 +216,16 @@ describe("where a story was published", () => {
 
     expect(codesOf("x", post, { title: "Fen Gazette leaves its office" })).toEqual([]);
     expect(codesOf("x", post)).toEqual(["names_source"]);
+  });
+
+  it.each([
+    ["AP", "Apple stops a clock"],
+    ["AP", "Japan stops a clock"],
+    ["The Sun", "Clock stops on Sunday"],
+  ])("may not be named when %s is only part of a word in the title: %s", (publisher, title) => {
+    const post = `The clock is fast, says ${publisher}.`;
+
+    expect(codesOf("x", post, { publisher, title })).toEqual(["names_source"]);
   });
 });
 
@@ -361,6 +392,7 @@ describe("the checks of LinkedIn", () => {
 
   it.each([
     ["emojis", "Late again 🕰️ and proud 😅"],
+    ["emojis", "Late again 🤷‍♂️ and proud 👨‍💻"],
     ["labelled", "My take: leave it"],
     ["labelled", "The part that gets me is the vote"],
     ["stock_question", "P.S. When did you last look up?"],
@@ -370,6 +402,10 @@ describe("the checks of LinkedIn", () => {
 
   it.each([
     "Late again 🕰️",
+    "Late again 🤷‍♂️",
+    "Late again 👨‍💻",
+    "Late again ❤️‍🔥",
+    "Late again, says the Clock™ by Bell® 🕰️",
     "My takeaway was cold by then",
     "The part of the clock with the hands is new",
     "P.S. What do you say when you are late?",

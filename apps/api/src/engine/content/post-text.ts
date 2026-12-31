@@ -44,6 +44,14 @@ function hasCapital(text: string): boolean {
   return text !== text.toLowerCase();
 }
 
+export function isSpeltAsName(words: string, publisher: string): boolean {
+  return (
+    LINK.test(publisher) ||
+    !hasCapital(withoutArticle(publisher)) ||
+    hasCapital(withoutArticle(words))
+  );
+}
+
 function escaped(word: string): string {
   return word.replace(PATTERN_SIGN, String.raw`\$&`);
 }

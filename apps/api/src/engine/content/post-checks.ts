@@ -1,5 +1,6 @@
 import {
   COVER,
+  isSpeltAsName,
   LINK,
   plainMarked,
   type PostText,
@@ -52,7 +53,7 @@ const DASH = /\s[–—-]\s|\w—\w/u;
 const BAIT =
   /\b(?:comment|type|reply)\s+(?:with\s+)?["“'][^"”']{1,20}["”']|\brepost (?:for|if|this)|\bfollow (?:me|us|for)|\blike (?:if|and)|\btag (?:a|someone)|\bDM (?:me|us)\b|link in (?:the )?(?:bio|comments|first)/i;
 const CLAIMED =
-  /\bI(?:'ve| have)? (?:just |once |also |recently |never |finally )?(?:tried|tested|used|built|made|spent|asked|saw|got|ran|launched|switched|noticed|lost|found|learned|learnt|started|stopped|hired|met|talked|spoke|remember|did|went|bought|sold|worked)\b|\b(?:my|our) (?:team|co-?founder|company|startup|friend|boss|old job|last job)\b|\b(?:our|my) (?:customers|clients|users|patients|data|numbers)\b|\bwe(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\bi(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\b(?:last|this) (?:week|month|year),? (?:we|i|a (?:client|customer))\b|\ba (?:client|customer|patient|friend) (?:of ours|of mine|told|asked|said)\b/i;
+  /\b(?:I|we)(?:'ve| have)? (?:just |once |also |recently |never |finally )?(?:tried|tested|used|built|made|spent|asked|saw|got|ran|launched|switched|noticed|lost|found|learned|learnt|started|stopped|hired|met|talked|spoke|remember|did|went|bought|sold|worked)\b|\b(?:my|our) (?:team|co-?founder|company|startup|friend|boss|old job|last job)\b|\b(?:our|my) (?:customers|clients|users|patients|data|numbers)\b|\bwe(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\bi(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\b(?:last|this) (?:week|month|year),? (?:we|i|a (?:client|customer))\b|\ba (?:client|customer|patient|friend) (?:of ours|of mine|told|asked|said)\b/i;
 const COVERAGE =
   /\b(?:the|this|an?|one|recent|new) (?:news )?(?:article|news story|write-up|news report|press release)\b|\b(?:told|tells|spoke (?:to|with)|in an interview with) (?:reporters|journalists|the (?:paper|magazine|site|outlet))\b|\breportedly\b|\breports? (?:say|says|suggest)\b|\bI (?:just )?(?:read|saw) (?:that|this|about|an?)\b|\bin the news\b/i;
 const NOT_THIS_BUT_THAT =
@@ -94,6 +95,7 @@ const SPELLED_NUMBERS: Readonly<Record<string, readonly string[] | undefined>> =
 
 const SENTENCE_START = /(?:^|[.!?:"“(\n])\s*$/;
 const SAYS = /^(?:'s|’s)?\s+(?:says?|said|reports?|reported|writes|wrote|found|asked|counted)\b/i;
+const STANDS_ALONE = /^\s*(?:[):]|\.?\s*$)/;
 const COUNTED =
   /\b(\d{1,2}) (?:\p{L}+ )?(?:things|steps|ways|rules|questions|checks|reasons|parts|moves)\b/gu;
 const LISTED = /^\s*(?:\d+[/.)]|→)\s/gm;
@@ -250,13 +252,16 @@ function unknownNumbers(post: string, story: string): string[] {
 }
 
 function sourceNamedIn(text: PostText, { publisher, title }: PostSource): string | undefined {
-  const isInStory = plain(title).includes(plain(publisher).replace(/^the /, ""));
+  const isInStory = readPost(title, publisher).mentions.length > 0;
   const isPlainWord = !/\s/.test(publisher.replace(/^the\s+/i, ""));
+  const mayBeWord = ({ from, to }: TextSpan) => {
+    const rest = text.post.slice(to);
+    const isSource = SAYS.test(rest) || STANDS_ALONE.test(rest);
+    return isPlainWord && !isSource && SENTENCE_START.test(text.post.slice(0, from));
+  };
   const named = text.mentions.find(
-    ({ from, to }) =>
-      !isPlainWord ||
-      !SENTENCE_START.test(text.post.slice(0, from)) ||
-      SAYS.test(text.post.slice(to)),
+    (mention) =>
+      isSpeltAsName(text.post.slice(mention.from, mention.to), publisher) && !mayBeWord(mention),
   );
 
   return isInStory || named === undefined

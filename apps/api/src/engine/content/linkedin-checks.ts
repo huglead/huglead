@@ -7,7 +7,7 @@ const MIN_LENGTH = 200;
 const MAX_PARAGRAPH_LENGTH = 260;
 const NAMED_PARAGRAPH_LENGTH = 40;
 
-const PICTOGRAPHS = /\p{Extended_Pictographic}/gu;
+const EMOJIS = /\p{RGI_Emoji}/gv;
 const LABELLED =
   /^(?:the (?:part|bit|detail|thing) (?:that|I)\b|what (?:gets|strikes|stays with) me\b|(?:my (?:own )?(?:read|take|view|bet|verdict|two cents)|the (?:lesson|takeaway|moral|point))\s*[:.])/im;
 const STOCK_QUESTION =
@@ -74,7 +74,7 @@ export function linkedinProblems(
     ...problems.at("one_person", [
       speaker === "company" ? ONE_PERSON.exec(ownWords)?.[0] : undefined,
     ]),
-    ...problems.when((unnamed.match(PICTOGRAPHS)?.length ?? 0) > 1, "emojis"),
+    ...problems.when((unnamed.match(EMOJIS)?.length ?? 0) > 1, "emojis"),
     ...problems.at("labelled", [LABELLED.exec(unnamed)?.[0]]),
     ...problems.at("stock_question", [STOCK_QUESTION.exec(unnamed)?.[0]]),
     ...problems.when(isOpeningUsed, "same_opening"),
