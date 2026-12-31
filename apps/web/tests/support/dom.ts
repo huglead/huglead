@@ -6,6 +6,7 @@ const mounted = new Set<Root>();
 
 export function mount(node: ReactNode): HTMLElement {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  Reflect.set(document, "fonts", new EventTarget());
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -22,6 +23,20 @@ export function unmountAll(): void {
 
   mounted.clear();
   document.body.replaceChildren();
+}
+
+const LINE_PX = 20;
+
+export function layOutText(charactersPerLine: number): void {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const lines = this.textContent
+      .split("\n")
+      .map((line) => Math.max(1, Math.ceil(line.length / charactersPerLine)));
+
+    return LINE_PX * lines.reduce((sum, count) => sum + count, 0);
+  });
 }
 
 export function preferReducedMotion(): void {

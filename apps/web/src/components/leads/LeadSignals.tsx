@@ -1,95 +1,101 @@
 "use client";
 
-import { ArrowTopRightOnSquareIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import type { LeadDetailsDto, LeadSignalDto } from "@huglead/shared/dtos";
-import { Button, cn, Link } from "@huglead/ui";
+import { Button, cn } from "@huglead/ui";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  shortSignalLabels,
-  type SignalHint,
-  signalHint,
-  signalKindLabels,
-  sourceLinkLabel,
-} from "../../lib/lead-labels";
+import { shortSignalLabels, signalKindLabels, sourceNames } from "../../lib/lead-labels";
+import { signalBodyOf } from "../../lib/signal-body";
 import { HumanDateText } from "../HumanDate";
 import { signalKindIcons } from "../signals/signal-icons";
-import { ExpandableText } from "./ExpandableText";
 import { LeadPanelSection } from "./LeadPanelSection";
-import { SourceIcon } from "./SourceIcon";
+import { SignalCard } from "./SignalCard";
+import { SourceLogo } from "./SourceLogo";
 
 interface LeadSignalsProps {
-  lead: Pick<LeadDetailsDto, "signals" | "whyNow">;
+  lead: Pick<LeadDetailsDto, "signals">;
 }
 
 interface SignalItemProps {
-  hint: SignalHint | null;
   signal: LeadSignalDto;
+  startsOpen: boolean;
+}
+
+interface SignalLineProps {
+  signal: Pick<LeadSignalDto, "kind" | "postedAt" | "source">;
 }
 
 const SHOWN_AT_ONCE = 5;
+const ROW = cn("min-h-10 w-full items-center gap-2.5 px-2 text-sm/5");
+const PLAIN_ROW = cn(
+  "flex rounded-control pr-8.5",
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+);
 
-function SignalItem({ hint, signal }: Readonly<SignalItemProps>) {
-  const { kind, postedAt, source, text, url } = signal;
+function SignalLine({ signal: { kind, postedAt, source } }: Readonly<SignalLineProps>) {
   const Icon = signalKindIcons[kind];
-  const detailsId = useId();
-  const [isOpen, setIsOpen] = useState(false);
-  const shownHint = isOpen && hint?.isReason !== true ? null : hint;
+
+  return (
+    <>
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+      <span className="min-w-0 flex-1 truncate text-left font-medium text-fg">
+        <span className="sm:hidden">{shortSignalLabels[kind]}</span>
+        <span className="max-sm:hidden">{signalKindLabels[kind]}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-dense/4.75 text-fg-muted">
+        <SourceLogo size="sm" source={source} />
+        <span className="sr-only">on {sourceNames[source]}</span>
+        <HumanDateText format="past" value={postedAt} />
+      </span>
+    </>
+  );
+}
+
+function SignalItem({ signal, startsOpen }: Readonly<SignalItemProps>) {
+  const cardId = useId();
+  const [isOpen, setIsOpen] = useState(startsOpen);
+  const body = signalBodyOf(signal);
+
+  if (body === null && signal.url === null) {
+    return (
+      <li>
+        <div className={cn(ROW, PLAIN_ROW)} tabIndex={-1}>
+          <SignalLine signal={signal} />
+        </div>
+      </li>
+    );
+  }
 
   return (
     <li>
       <Button
-        aria-controls={detailsId}
+        aria-controls={cardId}
         aria-expanded={isOpen}
-        className="min-h-10 w-full items-start gap-2.5 px-2 py-2.5 text-sm/5 font-normal"
+        className={ROW}
         color="neutral"
         insetFocus
         onClick={() => setIsOpen(!isOpen)}
         variant="row"
       >
-        <Icon className="my-0.5 size-4 shrink-0 text-fg-muted" />
-        <span
-          className={cn(
-            "min-w-0 flex-1 text-left text-fg-soft",
-            isOpen ? "wrap-anywhere" : "truncate",
-          )}
-        >
-          <span className="font-medium text-fg">
-            <span className="sm:hidden">{shortSignalLabels[kind]}</span>
-            <span className="max-sm:hidden">{signalKindLabels[kind]}</span>
-          </span>
-          {shownHint === null ? null : ` \u00b7 ${shownHint.text}`}
-        </span>
-        <span className="flex h-5 shrink-0 items-center gap-1.5 text-dense/4.75 text-fg-muted">
-          <SourceIcon source={source} />
-          <HumanDateText format="past" value={postedAt} />
-        </span>
+        <SignalLine signal={signal} />
         <ChevronDownIcon
+          aria-hidden="true"
           className={cn(
-            "my-0.5 size-4 shrink-0 text-fg-muted motion-safe:transition-transform",
+            "size-4 shrink-0 text-fg-muted motion-safe:transition-transform",
             isOpen ? "rotate-180" : "",
           )}
         />
       </Button>
-      <div className="pt-0.5 pr-2 pb-3 pl-8.5" hidden={!isOpen} id={detailsId}>
-        {text === null ? null : <ExpandableText lines={4} text={text} toggle="Show" />}
-        {url === null ? null : (
-          <Link
-            className="mt-1.5 inline-flex items-center gap-1 text-label/5 font-medium"
-            href={url}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {sourceLinkLabel(source)}
-            <ArrowTopRightOnSquareIcon className="size-3.5" />
-          </Link>
-        )}
+      <div className="px-2 pt-0.5 pb-3.5" hidden={!isOpen} id={cardId}>
+        {isOpen ? <SignalCard body={body} signal={signal} /> : null}
       </div>
     </li>
   );
 }
 
-export function LeadSignals({ lead: { signals, whyNow } }: Readonly<LeadSignalsProps>) {
+export function LeadSignals({ lead: { signals } }: Readonly<LeadSignalsProps>) {
+  const [newestId] = useState(signals[0]?.id);
   const [shownCount, setShownCount] = useState(SHOWN_AT_ONCE);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -99,7 +105,9 @@ export function LeadSignals({ lead: { signals, whyNow } }: Readonly<LeadSignalsP
 
   const loadMore = () => {
     flushSync(() => setShownCount(shownCount + SHOWN_AT_ONCE));
-    listRef.current?.children[shownCount]?.querySelector("button")?.focus();
+    listRef.current?.children[shownCount]
+      ?.querySelector<HTMLElement>("button, [tabindex]")
+      ?.focus();
   };
 
   return (
@@ -108,7 +116,7 @@ export function LeadSignals({ lead: { signals, whyNow } }: Readonly<LeadSignalsP
     >
       <ul className="-mx-2 -my-1 flex flex-col" ref={listRef}>
         {signals.slice(0, shownCount).map((signal) => (
-          <SignalItem hint={signalHint(signal, whyNow)} key={signal.id} signal={signal} />
+          <SignalItem key={signal.id} signal={signal} startsOpen={signal.id === newestId} />
         ))}
       </ul>
       {signals.length > shownCount ? (

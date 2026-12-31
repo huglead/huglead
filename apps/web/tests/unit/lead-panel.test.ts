@@ -19,13 +19,19 @@ import {
   buttonNamed,
   click,
   labelledInput,
+  layOutText,
   mount,
   preferReducedMotion,
   press,
   typeInto,
   unmountAll,
 } from "../support/dom";
-import { CAMPAIGN, contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
+import {
+  CAMPAIGN,
+  contactFixture,
+  leadDetailsFixture,
+  leadSignalFixture,
+} from "../support/lead-preview-fixture";
 import { ORGANIZATION_ID } from "../support/product-api";
 import { ORGANIZATION } from "../support/settings-page";
 
@@ -408,35 +414,94 @@ describe("stepping through the list", () => {
 });
 
 describe("the signals of a lead", () => {
-  const signals = Array.from({ length: 7 }, (_, index): LeadSignalDto => ({
-    id: `signal-${String(index)}`,
-    kind: "asking",
-    postedAt: "2026-06-01T08:00:00.000Z",
-    source: "linkedin",
-    text: `Question ${String(index)}\nin two lines`,
-    url: "https://www.linkedin.com/posts/robin",
-    whyNow: null,
-  }));
+  const signals = Array.from({ length: 7 }, (_, index) =>
+    leadSignalFixture({
+      id: `signal-${String(index)}`,
+      text: `Question ${String(index)}\nin two lines`,
+    }),
+  );
 
   function signalRows(): HTMLButtonElement[] {
     return [...document.querySelectorAll<HTMLButtonElement>("li > button[aria-expanded]")];
   }
 
-  it("are one line each until one is opened", async () => {
-    answers.GET = () => leadDetailsFixture({ signals: signals.slice(0, 1), status: "hidden" });
+  function openStates(): (string | null)[] {
+    return signalRows().map((row) => row.getAttribute("aria-expanded"));
+  }
+
+  function cardAt(index: number): HTMLElement | null {
+    return document.getElementById(signalRows()[index]?.getAttribute("aria-controls") ?? "");
+  }
+
+  function clickRow(index: number): void {
+    click(signalRows()[index] ?? expect.fail("No signal"));
+  }
+
+  it("start with only the newest open, and open and close on their own", async () => {
+    answers.GET = () => leadDetailsFixture({ signals: signals.slice(0, 3), status: "hidden" });
     await openPanel();
-    const [row] = signalRows();
-    const details = document.getElementById(row?.getAttribute("aria-controls") ?? "");
-    expect(shownText()).toContain("1 signal");
-    expect(row?.textContent).toContain("Asked \u00b7 Question 0 in two lines");
-    expect(details?.hidden).toBe(true);
+    expect(openStates()).toEqual(["true", "false", "false"]);
+    expect(cardAt(0)?.textContent).toBe("Question 0\nin two linesOpen on LinkedIn");
+    expect(shownText()).not.toContain("Question 1");
 
-    click(row ?? expect.fail("No signal"));
+    clickRow(1);
+    expect(openStates()).toEqual(["true", "true", "false"]);
+    expect(cardAt(1)?.textContent).toContain("Question 1");
 
-    expect(row?.getAttribute("aria-expanded")).toBe("true");
-    expect(row?.textContent).not.toContain("Question 0");
-    expect(details?.hidden).toBe(false);
-    expect(details?.textContent).toBe("Question 0\nin two linesOpen on LinkedIn");
+    clickRow(0);
+    expect(openStates()).toEqual(["false", "true", "false"]);
+    expect(shownText()).not.toContain("Question 0");
+  });
+
+  it("say why instead of an unknown post, and don't open without anything to show", async () => {
+    const given = [
+      { id: "reason", source: "web", url: "https://orbit.example/jobs", whyNow: "Hires for sales" },
+      { id: "link", source: "x", url: "https://x.com/robin/status/1" },
+      { id: "post", text: "Any tips?" },
+      { id: "nothing" },
+    ] satisfies Partial<LeadSignalDto>[];
+    answers.GET = () =>
+      leadDetailsFixture({
+        signals: given.map((signal) => leadSignalFixture({ text: null, url: null, ...signal })),
+        status: "hidden",
+      });
+    await openPanel();
+    clickRow(1);
+    clickRow(2);
+
+    expect(shownText()).toContain("4 signals");
+    expect([0, 1, 2, 3].map((index) => cardAt(index)?.textContent)).toEqual([
+      "Hires for salesOpen page",
+      "Open on X",
+      "Any tips?",
+      undefined,
+    ]);
+  });
+
+  it("fold a long post behind its last visible word, and unfold it in place", async () => {
+    const post = `${"First ten words of a post that goes on. ".repeat(4)}\n\n${"And on. ".repeat(20)}`;
+    layOutText(50);
+    answers.GET = () =>
+      leadDetailsFixture({
+        signals: [leadSignalFixture({ text: post, url: null })],
+        status: "hidden",
+      });
+    await openPanel();
+    const more = buttonNamed("Show more of the post");
+    const folded = cardAt(0)?.textContent;
+    expect(folded).toMatch(/^First ten words .*\w \u2026 more$/su);
+    expect(folded).not.toContain("\n\n");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+
+    click(more);
+    const less = buttonNamed("Show less of the post");
+    expect(cardAt(0)?.textContent).toBe(`${post.trim()} less`);
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(less);
+
+    click(less);
+    expect(cardAt(0)?.textContent).toBe(folded);
+    expect(document.activeElement).toBe(buttonNamed("Show more of the post"));
   });
 
   it("show five at first, and take the keyboard to the ones that follow", async () => {
@@ -492,12 +557,27 @@ describe("the company of a lead", () => {
     ).toEqual(["Orbit website", "Orbit on LinkedIn"]);
   });
 
-  it("says so when only the company was not found", async () => {
+  it("folds a long description the same way as a post", async () => {
+    const description = "Designs and builds brands. ".repeat(10).trim();
+    layOutText(50);
+    answers.GET = () =>
+      leadDetailsFixture({ companyDetails: { ...COMPANY, description }, status: "hidden" });
+    await openPanel();
+    expect(shownText()).not.toContain(description);
+
+    click(buttonNamed("Show more of the description"));
+    expect(shownText()).toContain(`${description} less`);
+
+    click(buttonNamed("Show less of the description"));
+    expect(shownText()).not.toContain(description);
+  });
+
+  it("takes no room when nothing is known about it", async () => {
     answers.GET = () => leadDetailsFixture({ company: null, status: "hidden" });
     await openPanel();
 
     expect(shownText()).toContain("Studio owner");
-    expect(shownText()).toContain("No company found");
+    expect(shownText()).not.toMatch(/company found/iu);
   });
 });
 

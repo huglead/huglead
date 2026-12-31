@@ -17,14 +17,15 @@ export function LeadPanelSkeleton() {
       </LeadPanelSection>
       <LeadPanelSection>
         <span className={cn(BAR, "block w-20")} />
-        <span className={cn(BAR, "mt-5 mb-3 block")} />
+        <span className={cn(BAR, "mt-6.5 mb-4 block")} />
+        <span className="skeleton block h-36 rounded-card" />
       </LeadPanelSection>
       <LeadPanelSection>
         <span className="flex items-center gap-2.5">
-          <span className="skeleton size-6 rounded-[28%]" />
+          <span className="skeleton size-7 rounded-[28%]" />
           <span className={cn(BAR, "w-32")} />
         </span>
-        <span className={cn(BAR, "mt-3 block w-3/4")} />
+        <span className={cn(BAR, "mt-3.5 block w-3/4")} />
       </LeadPanelSection>
     </div>
   );

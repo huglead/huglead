@@ -87,11 +87,13 @@ test("finds a lead by source and search, steps through the list, changes its sta
       await expect(next.getByRole("heading", { exact: true, name: REPLIED_LEAD })).toBeInViewport();
       await next.getByRole("button", { exact: true, name: "Previous lead" }).click();
 
-      const signal = panel.getByRole("button", { name: `Asked · ${READY_SIGNAL}` });
+      const signal = panel.getByRole("button", { name: "Asked on Reddit" });
       const post = panel.getByRole("link", { exact: true, name: "Open on Reddit" });
+      await expect(panel.getByText(READY_SIGNAL, { exact: true })).toBeVisible();
+      await expect(post).toHaveAttribute("target", "_blank");
+      await signal.click();
       await expect(post).toBeHidden();
       await signal.click();
-      await expect(panel.getByText(READY_SIGNAL, { exact: true })).toBeVisible();
       await expect(post).toBeVisible();
 
       await page.goBack();

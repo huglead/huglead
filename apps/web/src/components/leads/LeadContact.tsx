@@ -9,7 +9,7 @@ import { contactSlotOf, knownEmailsOf } from "../../lib/lead-contact";
 import { type ProfileLink, profileLinksOf } from "../../lib/profile-links";
 import { ContactSlot } from "./ContactSlot";
 import { LeadEmailMenu } from "./LeadEmailMenu";
-import { signalSourceIcons } from "./signal-source-icons";
+import { SourceLogo } from "./SourceLogo";
 
 interface LeadContactProps {
   isNarrow: boolean;
@@ -19,8 +19,6 @@ interface LeadContactProps {
 }
 
 function ProfileIcon({ label, network, url }: Readonly<ProfileLink>) {
-  const Icon = signalSourceIcons[network];
-
   return (
     <ActionHint hint={label}>
       <ButtonIcon
@@ -30,8 +28,8 @@ function ProfileIcon({ label, network, url }: Readonly<ProfileLink>) {
         size="base"
         target="_blank"
       >
-        <span className="grid size-4.5 place-items-center text-fg">
-          <Icon className={cn(network === "x" ? "size-3.5" : "size-4")} />
+        <span className="text-fg">
+          <SourceLogo size="md" source={network} />
         </span>
       </ButtonIcon>
     </ActionHint>

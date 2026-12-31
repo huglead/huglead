@@ -3,6 +3,7 @@ import type {
   LeadContactDto,
   LeadDetailsDto,
   LeadPreviewDto,
+  LeadSignalDto,
   PreviewLeadDto,
 } from "@huglead/shared/dtos";
 
@@ -56,6 +57,19 @@ export function contactFixture(contact: Partial<LeadContactDto> = {}): LeadConta
     site: null,
     suggestedProfileUrl: null,
     ...contact,
+  };
+}
+
+export function leadSignalFixture(signal: Partial<LeadSignalDto> = {}): LeadSignalDto {
+  return {
+    id: "signal-0",
+    kind: "asking",
+    postedAt: "2026-06-01T08:00:00.000Z",
+    source: "linkedin",
+    text: "Any tips?",
+    url: "https://www.linkedin.com/posts/robin",
+    whyNow: null,
+    ...signal,
   };
 }
 

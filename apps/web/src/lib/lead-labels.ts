@@ -1,14 +1,12 @@
 import type {
   AiScoreLevel,
   LeadMessageDto,
-  LeadSignalDto,
   LeadStatus,
   MessageChannel,
   SignalKind,
   SignalSource,
 } from "@huglead/shared/dtos";
 import type { ChipProps } from "@huglead/ui";
-import { oneLine } from "./one-line";
 
 interface SignalLabelInput {
   kind: SignalKind;
@@ -75,26 +73,6 @@ const WRITTEN_KINDS: ReadonlySet<SignalKind> = new Set(["asking", "complaining",
 export function signalLabel({ kind, source }: SignalLabelInput): string {
   const label = signalKindLabels[kind];
   return WRITTEN_KINDS.has(kind) ? `${label} on ${sourceNames[source]}` : label;
-}
-
-const HINT_LENGTH = 120;
-
-export interface SignalHint {
-  isReason: boolean;
-  text: string;
-}
-
-export function signalHint(
-  { text, whyNow }: Pick<LeadSignalDto, "text" | "whyNow">,
-  leadReason: string | null,
-): SignalHint | null {
-  const start = [...oneLine(text ?? "")].slice(0, HINT_LENGTH).join("");
-
-  if (whyNow !== null && (whyNow !== leadReason || start === "")) {
-    return { isReason: true, text: whyNow };
-  }
-
-  return start === "" ? null : { isReason: false, text: start };
 }
 
 export function sourceLinkLabel(source: SignalSource): string {
