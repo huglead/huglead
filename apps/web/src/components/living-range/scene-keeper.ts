@@ -28,6 +28,7 @@ export interface SceneModule {
 export class SceneKeeper {
   private answered = false;
   private cancelOpening: (() => void) | null = null;
+  private firstStill: HTMLImageElement | null = null;
   private hasCounted = false;
   private hasFailed = false;
   private host: Element | null = null;
@@ -74,6 +75,12 @@ export class SceneKeeper {
     }
   }
 
+  public async warmFirstStill(theme: SceneTheme): Promise<void> {
+    const { warmFirstStill } = await import("./warm-stills");
+
+    this.firstStill = await warmFirstStill(theme);
+  }
+
   public enter(host: Element): void {
     clearTimeout(this.leaving);
     this.host = host;
@@ -107,6 +114,7 @@ export class SceneKeeper {
 
     if (step === "login") {
       this.watchVisitor();
+      this.showFirstStill();
     }
 
     this.open();
@@ -155,6 +163,19 @@ export class SceneKeeper {
     reportSceneError(error);
     this.settle({ fps: "none", mode: "fallback", reason: "failed" });
     this.drop(this.host);
+    this.host?.replaceChildren();
+  }
+
+  private showFirstStill(): void {
+    if (this.scene !== null || this.firstStill === null || this.hasFailed) {
+      return;
+    }
+
+    const frame = document.createElement("div");
+
+    frame.className = "landing-scene";
+    frame.append(this.firstStill);
+    this.host?.replaceChildren(frame);
   }
 
   private open(): void {

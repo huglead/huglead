@@ -56,12 +56,14 @@ export function washFor(step: SceneStep, theme: SceneTheme): StillPicture {
 
 export type WashProperty = `--scene-wash-${SceneTheme}-${number}`;
 
-export function washProperties(step: SceneStep): Readonly<Record<WashProperty, string>> {
+export function washProperties(
+  pictures: readonly StillPicture[],
+): Readonly<Record<WashProperty, string>> {
   const properties: Record<WashProperty, string> = {};
 
-  for (const theme of ["light", "dark"] as const) {
-    coloursOf(washFor(step, theme)).forEach((colour, i) => {
-      properties[`--scene-wash-${theme}-${i + 1}`] = colour;
+  for (const picture of pictures) {
+    coloursOf(picture).forEach((colour, i) => {
+      properties[`--scene-wash-${picture.theme}-${i + 1}`] = colour;
     });
   }
 

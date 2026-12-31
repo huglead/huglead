@@ -2,7 +2,6 @@
 import { analyticsEvents, routes } from "@huglead/shared/constants";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UNDER_SM } from "../../src/components/landing/landing-media";
 import { LandingWebsiteForm } from "../../src/components/landing/LandingWebsiteForm";
 import { TO_AUTH_FROM_HERO_FIELD } from "../../src/components/layouts/to-auth.constant";
 import { captureAnalyticsEvent } from "../../src/lib/analytics";
@@ -18,9 +17,10 @@ vi.mock("../../src/env/client", () => ({
 }));
 
 const NOTE = "No card needed.";
+const CONNECT = "Connect Huglead";
 
 function openHero(): HTMLInputElement {
-  mount(createElement(LandingWebsiteForm, { children: null, note: NOTE }));
+  mount(createElement(LandingWebsiteForm, { children: CONNECT, note: NOTE }));
 
   return inputNamed("Your website");
 }
@@ -36,18 +36,6 @@ function send(): void {
 
 function problem(): string | undefined {
   return document.querySelector("[role=alert]")?.textContent;
-}
-
-function openOnPhone(): void {
-  vi.spyOn(window, "matchMedia").mockImplementation((media) =>
-    Object.assign(new EventTarget(), {
-      addListener: vi.fn(),
-      matches: media === UNDER_SM,
-      media,
-      onchange: null,
-      removeListener: vi.fn(),
-    }),
-  );
 }
 
 function blockStorage(): void {
@@ -86,47 +74,38 @@ describe("LandingWebsiteForm", () => {
   it.each([
     ["", "Enter your website first"],
     ["acme", "This isn't a public website. Check the address."],
-  ])("keeps %j on the page and says why until the next keystroke", (text, message) => {
-    const input = openHero();
-    typeInto(input, text);
-    send();
+  ])(
+    "keeps %j on the page and says why in the note's place until the next keystroke",
+    (text, message) => {
+      const input = openHero();
+      typeInto(input, text);
+      send();
 
-    expect(problem()).toBe(message);
-    expect(document.body.textContent).not.toContain(NOTE);
-    expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")).toHaveProperty(
-      "textContent",
-      message,
-    );
-    expect(document.activeElement).toBe(input);
-    expect(input.value).toBe(text);
-    expect(router.push).not.toHaveBeenCalled();
-    expect(captureAnalyticsEvent).not.toHaveBeenCalled();
+      expect(problem()).toBe(message);
+      expect(document.body.textContent).not.toContain(NOTE);
+      expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")).toHaveProperty(
+        "textContent",
+        message,
+      );
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe(text);
+      expect(router.push).not.toHaveBeenCalled();
+      expect(captureAnalyticsEvent).not.toHaveBeenCalled();
 
-    typeInto(input, `${text}a`);
-    expect(problem()).toBeUndefined();
-    expect(document.body.textContent).toContain(NOTE);
-  });
+      typeInto(input, `${text}a`);
+      expect(problem()).toBeUndefined();
+      expect(document.body.textContent).toContain(NOTE);
+    },
+  );
 
-  it("says why right under the field on a phone, once, and keeps the note", () => {
-    openOnPhone();
-    const input = openHero();
-    send();
-
-    const alerts = document.querySelectorAll("[role=alert]");
-    expect(alerts).toHaveLength(1);
-    expect(input.form?.nextElementSibling).toBe(alerts[0]);
-    expect(problem()).toBe("Enter your website first");
-    expect(input.getAttribute("aria-describedby")).toBe(alerts[0]?.id);
-    expect(document.body.textContent).toContain(NOTE);
-  });
-
-  it("leaves the headline out of the form, so pointing at it isn't headed to sign-up", () => {
+  it("leaves the row under the field out of the form, so pointing at it isn't headed to sign-up", () => {
     const form = openHero().form;
 
     expect(form?.getAttribute("action")).toBe(routes.signup);
     expect(form?.contains(buttonNamed("Find my leads"))).toBe(true);
-    expect(document.body.textContent).toContain("Find people asking for");
-    expect(form?.textContent).not.toContain("Find people asking for");
+    expect(document.body.textContent).toContain(`${NOTE}${CONNECT}`);
+    expect(form?.textContent).not.toContain(NOTE);
+    expect(form?.textContent).not.toContain(CONNECT);
   });
 
   it("shows the address again to a visitor who comes back, and focuses it for one who changes it", () => {

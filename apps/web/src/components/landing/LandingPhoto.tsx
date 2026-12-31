@@ -5,7 +5,6 @@ interface LandingPhotoProps {
   alt: string;
   className?: string;
   photo: LandingPhotoSources;
-  priority?: boolean;
 }
 
 function widthCandidates(files: LandingPhotoCrop["avif"]): string {
@@ -16,7 +15,6 @@ export function LandingPhoto({
   alt,
   className,
   photo: { desktop, phone },
-  priority = false,
 }: Readonly<LandingPhotoProps>) {
   return (
     <picture>
@@ -43,9 +41,8 @@ export function LandingPhoto({
         alt={alt}
         className={cn("absolute inset-0 size-full max-w-none object-cover", className)}
         decoding="async"
-        fetchPriority={priority ? "high" : undefined}
         height={desktop.jpeg.height}
-        loading={priority ? "eager" : "lazy"}
+        loading="lazy"
         src={desktop.jpeg.src}
         width={desktop.jpeg.width}
       />

@@ -1,13 +1,6 @@
 import type { StaticImageData } from "next/image";
 import type { LandingPortrait } from "../../content/marketing-copy";
 import { UNDER_SM } from "./landing-media";
-import heroDesktop1440 from "./photos/hero-desktop-1440.avif";
-import heroDesktop1920 from "./photos/hero-desktop-1920.avif";
-import heroDesktop2560 from "./photos/hero-desktop-2560.avif";
-import heroDesktopJpeg from "./photos/hero-desktop.jpg";
-import heroPhone1280 from "./photos/hero-phone-1280.avif";
-import heroPhone640 from "./photos/hero-phone-640.avif";
-import heroPhoneJpeg from "./photos/hero-phone.jpg";
 import houseDesktop1960 from "./photos/house-desktop-1960.avif";
 import houseDesktop3008 from "./photos/house-desktop-3008.avif";
 import houseDesktopJpeg from "./photos/house-desktop.jpg";
@@ -59,27 +52,6 @@ export interface LandingPhotoSources {
 }
 
 const UNDER_TILE = "(width < 46.875rem)";
-
-export const HERO_PHOTO: LandingPhotoSources = {
-  desktop: {
-    avif: [
-      { src: heroDesktop1440.src, width: 1440 },
-      { src: heroDesktop1920.src, width: 1920 },
-      { src: heroDesktop2560.src, width: 2560 },
-    ],
-    jpeg: heroDesktopJpeg,
-    sizes: "max(100vw, 150vh)",
-  },
-  phone: {
-    avif: [
-      { src: heroPhone640.src, width: 640 },
-      { src: heroPhone1280.src, width: 1280 },
-    ],
-    jpeg: heroPhoneJpeg,
-    media: UNDER_SM,
-    sizes: "max(100vw, 84vh)",
-  },
-};
 
 export const SIGNAL_PHOTO: LandingPhotoSources = {
   desktop: {

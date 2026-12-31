@@ -1,0 +1,117 @@
+.landing-scene {
+  --s: max(100vw / 1419, 100lvh / 886.9);
+  --lowered: 0px;
+  --top: -340;
+  --tallness: 1231.1;
+  --left: calc(50vw - 709.5 * var(--s));
+  --y: calc((var(--top) - 4.2) * var(--s) + var(--lowered));
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100lvh;
+  overflow: clip;
+}
+
+.landing-scene img {
+  position: absolute;
+  top: var(--y);
+  left: var(--left);
+  width: calc(1419 * var(--s));
+  max-width: none;
+  height: calc(var(--tallness) * var(--s));
+  object-fit: cover;
+  object-position: bottom;
+}
+
+@media (width < 1180px) {
+  .landing-scene {
+    --nt: clamp(0, tan(atan2(100vw - 1080px, 100px)), 1);
+    --n: calc(1 - var(--nt) * var(--nt) * (3 - 2 * var(--nt)));
+    --ct: clamp(0, tan(atan2(100lvh - 430px, 170px)), 1);
+    --clear: calc(306px - 44px * var(--ct) * var(--ct) * (3 - 2 * var(--ct)));
+    --lowered: calc(max(0px, var(--clear) - 281 * var(--s)) * var(--n));
+  }
+}
+
+@media (aspect-ratio < 5/4) or ((width < 694.5px) and (height < 434px)) {
+  .landing-scene {
+    --top: -1000;
+    --tallness: 1891;
+  }
+
+  .landing-scene img {
+    object-fit: contain;
+    mask-image: linear-gradient(transparent, black 10%);
+  }
+}
+
+@media (aspect-ratio < 5/4) and (width >= 640px) {
+  .landing-scene {
+    --r: tan(atan2(100vw, 100lvh));
+    --tt: clamp(0, (var(--r) - 0.85) / 0.4, 1);
+    --t: calc(1 - var(--tt) * var(--tt) * (3 - 2 * var(--tt)));
+    --wide: min(1419, 886.9 * var(--r));
+    --drop: calc(tan(atan2(var(--lowered), var(--s))));
+    --v0: calc((720 - var(--wide) / 2) * (1 - var(--t)) + 187.5 * var(--t));
+    --v1: calc(
+      (4.2 - var(--drop)) * (1 - var(--t)) + (152 - max(745.2 / var(--r), 1242 / var(--r) - 735)) *
+        var(--t)
+    );
+    --v2: calc(var(--wide) * (1 - var(--t)) + 1242 * var(--t));
+    --z: calc(100vw / var(--v2));
+    --left: calc((10.5 - var(--v0)) * var(--z));
+    --y: calc((-1000 - var(--v1)) * var(--z));
+  }
+
+  .landing-scene img {
+    width: calc(1419 * var(--z));
+    height: calc(1891 * var(--z));
+  }
+}
+
+@media (aspect-ratio < 5/4) and (width < 640px) {
+  .landing-scene {
+    --line: max(min(530px, max(424px, 61lvh)), 100lvh - 643 * (100vw / 629));
+    --s: min(100vw / 629, max(100vw / 780, (100lvh - var(--line)) / 540));
+    --left: calc(100vw - 1419 * var(--s));
+    --y: calc(var(--line) - 1152 * var(--s));
+  }
+}
+
+@utility landing-shade-copy {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -4.5rem -6rem;
+    background-image: radial-gradient(
+      closest-side,
+      --alpha(var(--color-scene-shade) / 40%) 30%,
+      --alpha(var(--color-scene-shade) / 36%) 44%,
+      --alpha(var(--color-scene-shade) / 26%) 58%,
+      --alpha(var(--color-scene-shade) / 14%) 72%,
+      --alpha(var(--color-scene-shade) / 4%) 86%,
+      transparent
+    );
+    pointer-events: none;
+  }
+}
+
+@utility landing-shade-row {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -2.5rem -1.25rem -1.5rem;
+    border-radius: 2rem;
+    background-color: --alpha(var(--color-scene-shade) / 66%);
+    filter: blur(20px);
+    pointer-events: none;
+  }
+}

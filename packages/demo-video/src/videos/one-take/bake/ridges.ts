@@ -1,5 +1,5 @@
 /**
- * Splits the landing hero photo into three ridges, so the camera can travel between them.
+ * Splits a mountain photo into three ridges, so the camera can travel between them.
  * Run from packages/demo-video: tsx src/videos/one-take/bake/ridges.ts
  */
 import { mkdir } from "node:fs/promises";
@@ -32,10 +32,7 @@ const REACH = 24;
 const TOP = 640;
 const DEPTH = 1000;
 const HEIGHT_STEPS = 16;
-const PHOTO = join(
-  PACKAGE_ROOT,
-  "../../apps/web/src/components/landing/photos/hero-desktop-2560.avif",
-);
+const PHOTO = join(import.meta.dirname, "hero-desktop-2560.avif");
 const ASSETS = join(PACKAGE_ROOT, "src/videos/one-take/assets");
 
 const near: Ridge = {

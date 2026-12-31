@@ -399,13 +399,16 @@ test.describe("landing page", () => {
     });
   });
 
-  test("on a phone the header stands still until the page scrolls", async ({ page }) => {
+  test("on a phone the header stands still, with its button in view, until the page scrolls", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(routes.home);
 
-    const home = page
-      .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { name: HOME_LINK });
+    const header = page.getByRole("navigation", { name: "Primary" });
+    const home = header.getByRole("link", { name: HOME_LINK });
+    const getStarted = header.getByRole("link", { name: "Get started" });
+    await expect(getStarted).toBeVisible();
     await expectHydrated(home, "the header");
     const slides = await home.evaluateHandle((link) => {
       const started: string[] = [];
@@ -430,6 +433,7 @@ test.describe("landing page", () => {
     await test.step("scroll down", async () => {
       await page.mouse.wheel(0, 600);
       await expect.poll(() => slides.jsonValue()).toEqual(["translate"]);
+      await expect(getStarted).toBeVisible();
     });
   });
 
@@ -451,7 +455,7 @@ test.describe("landing page", () => {
       await expect(header.getByRole("link", { name: "Connect" })).toBeVisible();
       await expectDocsLink(header);
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
-      await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
+      await expect(header.getByRole("link", { name: "Get started" })).toHaveCount(1);
 
       await page.keyboard.press("Escape");
       await expect(changelog).toHaveCount(0);

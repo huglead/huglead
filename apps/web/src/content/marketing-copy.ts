@@ -35,10 +35,9 @@ export type LandingPortrait = "bakery" | "greg" | "megan" | "rachel";
 
 export const LANDING_HERO = {
   description:
-    "Enter your website. Huglead reads social media and the news to find them, then drafts a message for you to send.",
+    "Huglead reads social media and the news to find them, then drafts a message for you to send.",
   emptyWebsite: "Enter your website first",
   freeNote: "Free during beta. No card needed.",
-  headline: { end: "sells", start: "Find people asking for", what: "what" },
   invalidWebsite: "This isn't a public website. Check the address.",
   websiteLabel: "Your website",
   websitePlaceholder: "yourcompany.com",
