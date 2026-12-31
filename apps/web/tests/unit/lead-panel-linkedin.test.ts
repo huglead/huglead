@@ -406,6 +406,27 @@ describe("a lead who asked the member to connect", () => {
     expect(shownText()).not.toContain(ASKED);
     expect(buttons()).toContain("Send message");
   });
+
+  it("is looked at once when the gap after such a press ends, for a member right back", async () => {
+    const failed: LeadConversationMessageDto = { ...MESSAGE, state: "failed" };
+    found = knownAs(null);
+    await openInApp();
+    await wait(time.THIRTY_SECONDS);
+    found = knownAs("asked", [failed]);
+    answerPress = async () => becomes(found);
+    await press("Send message");
+
+    await wait(time.FIVE_SECONDS);
+    await returnTo("visibilitychange", "focus");
+    expect(looks()).toBe(1);
+    expect(shownText()).toContain(ASKED);
+
+    found = knownAs("connected", [failed]);
+    await wait(time.TEN_SECONDS);
+    expect(looks()).toBe(2);
+    expect(shownText()).not.toContain(ASKED);
+    expect(buttons()).toContain("Send message");
+  });
 });
 
 describe("a conversation on LinkedIn, from the lead", () => {

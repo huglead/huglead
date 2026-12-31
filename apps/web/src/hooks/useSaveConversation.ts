@@ -10,7 +10,16 @@ export function useSaveConversation({ leadId, organizationId }: LeadConversation
   const queryKey = queryKeys.leadConversation(organizationId, leadId);
 
   return async (conversation: LeadConversationDto): Promise<void> => {
+    const { connection } = conversation;
     await queryClient.cancelQueries({ queryKey });
+    const before = queryClient.getQueryData<LeadConversationDto>(queryKey);
     queryClient.setQueryData<LeadConversationDto>(queryKey, conversation);
+
+    if (connection?.relation === "asked" && before?.connection?.relation !== "asked") {
+      queryClient.setQueryData<LeadConversationDto["connection"]>(
+        queryKeys.leadLinkedin(organizationId, leadId, connection.address),
+        connection,
+      );
+    }
   };
 }
