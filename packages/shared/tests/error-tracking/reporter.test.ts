@@ -573,9 +573,111 @@ describe("createErrorReporter never blocks or throws", () => {
 
 describe("createErrorReporter console logging", () => {
   let consoleError: MockInstance<Console["error"]>;
+  let consoleWarn: MockInstance<Console["warn"]>;
 
   beforeEach(() => {
     consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+
+  it.each([undefined, ""])(
+    "with logWithoutKey, prints what it would have sent when the key is %j",
+    async (key) => {
+      const sent = capture();
+      const scope = new ErrorScope();
+      scope.setTags({ request_id: "req_1" });
+      scope.setUser("user_1");
+      const settings = { logWithoutKey: true, scope: () => scope };
+      const error = errorWithStack(
+        Object.assign(new RangeError("a".repeat(2000), { cause: "socket closed" }), {
+          body: "somebody's own words",
+        }),
+        NODE_STACK,
+      );
+      const options = { extra: { phase: "content_write_x" }, tags: { cron: "news" } };
+
+      await createErrorReporter(reporterConfig(sent.send, settings)).reportError(error, options);
+      await createErrorReporter(reporterConfig(sent.send, { ...settings, key })).reportError(
+        error,
+        options,
+      );
+
+      const { $process_person_profile: _, ...report } = sent.only().properties;
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const [line] = consoleError.mock.calls[0] ?? [];
+      expect(JSON.parse(String(line))).toEqual({
+        message: `RangeError: ${firstExceptionValue(sent.only()) ?? ""}`,
+        report,
+      });
+      expect(line).not.toContain("somebody's own words");
+    },
+  );
+
+  it("with logWithoutKey, prints a warning with its reasons as one, and no mere note", async () => {
+    const reporter = createErrorReporter(
+      reporterConfig(vi.fn<Send>(), { key: undefined, logWithoutKey: true }),
+    );
+
+    await reporter.reportMessage("no try worked", "warning", { extra: { tries: ["refused"] } });
+    await reporter.reportMessage("all is well");
+    await reporter.captureEvent("signed_up", {});
+
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(consoleWarn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+      message: "no try worked",
+      report: { $exception_level: "warning", tries: ["refused"] },
+    });
+  });
+
+  it("with logWithoutKey, adds the reasons to what development prints", async () => {
+    const reporter = createErrorReporter(
+      reporterConfig(vi.fn<Send>(), {
+        environment: "development",
+        key: undefined,
+        logWithoutKey: true,
+      }),
+    );
+    const error = new Error("dev boom");
+
+    await reporter.reportError(error, { extra: { phase: "write", cause: new Error("why") } });
+    await reporter.reportMessage("dev note", "warning", { extra: { tries: ["refused"] } });
+
+    expect(consoleError.mock.calls).toEqual([
+      [error, { phase: "write", cause: "why" }],
+      ["dev note", { tries: ["refused"] }],
+    ]);
+    expect(consoleWarn).not.toHaveBeenCalled();
+  });
+
+  it("with logWithoutKey, never throws when a report can't be read", async () => {
+    const extra = Object.defineProperty({}, "explodes", {
+      enumerable: true,
+      get() {
+        throw new Error("getter failed");
+      },
+    });
+
+    for (const environment of ["development", "production"] as const) {
+      const reporter = createErrorReporter(
+        reporterConfig(vi.fn<Send>(), { environment, key: undefined, logWithoutKey: true }),
+      );
+      await expect(reporter.reportError(new Error("boom"), { extra })).resolves.toBeUndefined();
+    }
+  });
+
+  it("with logWithoutKey and a key, prints nothing more than before", async () => {
+    const error = new Error("boom");
+
+    for (const environment of ["production", "development"] as const) {
+      const reporter = createErrorReporter(
+        reporterConfig(capture().send, { environment, logWithoutKey: true }),
+      );
+      await reporter.reportError(error, { extra: { phase: "write" } });
+    }
+
+    expect(consoleError.mock.calls).toEqual([[error]]);
+    expect(consoleWarn).not.toHaveBeenCalled();
   });
 
   it("logs reports to the console in development by default, even without a key", async () => {

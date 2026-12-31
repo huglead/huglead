@@ -30,6 +30,12 @@ export interface WrittenPost {
   post: string;
 }
 
+interface ToldFigure {
+  isAbout: boolean;
+  reading: string;
+  scale: number;
+}
+
 interface PostWord {
   at: number;
   isName: boolean;
@@ -70,6 +76,14 @@ const WORD = /[\p{L}\p{N}][\p{L}\p{N}'.,%-]*/gu;
 const NOT_IN_A_WORD = /[^\p{L}\p{N}]/gu;
 
 const ROUNDED_BY = ["00", "000", "000000"];
+const ABOUT = /\b(?:about|around|roughly) [$£€]?$/i;
+const SCALES = [
+  { scale: 3, word: /^\s?(?:thousand|k)\b/i },
+  { scale: 6, word: /^\s?(?:million|m)\b/i },
+  { scale: 9, word: /^\s?(?:billion|bn)\b/i },
+];
+const YEAR = /^(?:19|20)\d{2}$/;
+const MOST_ROUNDED_OFF = 0.1;
 
 const SPELLED_NUMBERS: Readonly<Record<string, readonly string[] | undefined>> = {
   one: ["1"],
@@ -98,7 +112,7 @@ const SAYS = /^(?:'s|’s)?\s+(?:says?|said|reports?|reported|writes|wrote|found
 const STANDS_ALONE = /^\s*(?:[):]|\.?\s*$)/;
 const COUNTED =
   /\b(\d{1,2}) (?:\p{L}+ )?(?:things|steps|ways|rules|questions|checks|reasons|parts|moves)\b/gu;
-const LISTED = /^\s*(?:\d+[/.)]|→)\s/gm;
+const LISTED = /^\s*(?:\d+[/.)]|[→>•])\s/gm;
 
 const BANNED_PHRASES = [
   "game changer",
@@ -235,20 +249,56 @@ function readingsOf(raw: string): string[] {
   ].map((reading) => reading.replace(TRAILING_ZEROS, ""));
 }
 
+function timesTen(figure: string, power: number): number {
+  return Number(`${figure}e${String(power)}`);
+}
+
+function lastPlaceOf({ isAbout, reading, scale }: ToldFigure): number {
+  const [whole = "", decimals = ""] = reading.split(".");
+  const zeros = isAbout && decimals === "" ? whole.length - whole.replace(/0+$/, "").length : 0;
+
+  return scale + zeros - decimals.length;
+}
+
+function isRounded(told: ToldFigure, figure: string): boolean {
+  const { reading, scale } = told;
+  const place = lastPlaceOf(told);
+  const exact = Number(figure);
+
+  return (
+    Math.round(timesTen(figure, -place)) === timesTen(reading, scale - place) &&
+    Math.abs(timesTen(reading, scale) - exact) <= exact * MOST_ROUNDED_OFF
+  );
+}
+
 function unknownNumbers(post: string, story: string): string[] {
+  const figures: string[] = story.match(NUMBER) ?? [];
   const known = new Set([
-    ...numbersOf(story),
+    ...figures.flatMap(readingsOf),
     ...wordsOf(story).flatMap((word) => SPELLED_NUMBERS[word] ?? []),
   ]);
-  const isKnown = (number: string) =>
-    known.has(number) || ROUNDED_BY.some((zeros) => known.has(`${number}${zeros}`));
+  const roundable = figures.filter((figure) => !YEAR.test(figure)).flatMap(readingsOf);
+  const isKnown = (told: ToldFigure) =>
+    known.has(told.reading) ||
+    ROUNDED_BY.some((zeros) => known.has(`${told.reading}${zeros}`)) ||
+    roundable.some((figure) => isRounded(told, figure));
 
   const items = post.match(LISTED)?.length ?? 0;
   const told = post
     .replace(LIST_NUMBER, "")
     .replace(COUNTED, (counted, count: string) => (Number(count) <= items ? "" : counted));
 
-  return (told.match(NUMBER) ?? []).filter((raw) => !readingsOf(raw).some(isKnown));
+  return Array.from(told.matchAll(NUMBER))
+    .filter(({ 0: raw, index }) => {
+      const isAbout = ABOUT.test(told.slice(0, index));
+      const rest = told.slice(index + raw.length);
+      const scales = [0, ...SCALES.flatMap(({ scale, word }) => (word.test(rest) ? [scale] : []))];
+
+      return !readingsOf(raw).some((reading) =>
+        scales.some((scale) => isKnown({ isAbout, reading, scale })),
+      );
+    })
+    .map(([raw]) => raw);
 }
 
 function sourceNamedIn(text: PostText, { publisher, title }: PostSource): string | undefined {

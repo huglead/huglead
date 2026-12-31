@@ -62,7 +62,6 @@ const SCHEDULED_AT = "2027-01-06T09:00:00.000Z";
 const {
   leastTryMs,
   maxTokens,
-  model,
   monthlyMaxMicros,
   operation,
   pauseMs,
@@ -199,6 +198,20 @@ function lastTriesOf(asked: readonly AskedWriter[]): unknown[] {
   return asked.filter(({ network }) => network === "x").map(({ input }) => input.last_try);
 }
 
+function noEndpoint(failedStep: string): Response {
+  return Response.json(
+    { error: { code: 404, metadata: { failed_routing_step: failedStep } } },
+    { status: httpStatus.NOT_FOUND },
+  );
+}
+
+function requestsOf(asked: readonly AskedWriter[]): unknown[] {
+  return asked.map(({ body, network }) => {
+    const { model, provider, reasoning } = Object(body);
+    return { maxPrice: provider.max_price, model, network, reasoning };
+  });
+}
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   mockReportError.mockClear();
@@ -212,6 +225,7 @@ beforeEach(async () => {
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
   env.FEATURE_FLAGS_ON = [];
+  env.SOCIAL_POSTS_MODEL = undefined;
   await resetEngine();
   organization = await seedPaidOrganization();
   const { organizationId } = organization;
@@ -317,7 +331,8 @@ describe("a post written from a story (integration)", () => {
     for (const { body, input, network } of asked) {
       expect(body).toMatchObject({
         max_tokens: maxTokens,
-        model,
+        model: "anthropic/claude-sonnet-5.6",
+        provider: { max_price: { completion: 10, prompt: 2 }, require_parameters: true },
         reasoning: { effort: "low" },
       });
       expect(body).not.toHaveProperty("temperature");
@@ -683,21 +698,6 @@ describe("a version that couldn't be written (integration)", () => {
     expect(statesOf(await read(post.id))).toEqual({ linkedin: "ready", x: "ready" });
   });
 
-  it("books no lost try beyond the most a version may cost", async () => {
-    const billedMicros = versionMaxCostMicros - 100;
-    const refused = { ...answerWith("x", { post: "It was in an article." }), angle: "A view" };
-    answerWriter({
-      x: answersInTurn(
-        () => completion(refused, { cost: billedMicros / 1_000_000, total_tokens: 4000 }),
-        timeOut,
-        timeOut,
-      ),
-    });
-
-    expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "failed" });
-    expect((await writerCosts()).at(-1)).toBe(versionMaxCostMicros);
-  });
-
   it("reports how each try ended in one event", async () => {
     answerWriter({
       x: answersInTurn(timeOut, refusedForFree, () =>
@@ -861,6 +861,119 @@ describe("a version that couldn't be written (integration)", () => {
 
     await expect(runJobs()).resolves.toEqual(["acknowledged"]);
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the model that SOCIAL_POSTS_MODEL names (integration)", () => {
+  const model = "example/other-model";
+
+  beforeEach(() => {
+    env.SOCIAL_POSTS_MODEL = model;
+  });
+
+  it("writes the posts for every network, at any price", async () => {
+    const asked = answerWriter();
+    const post = await writtenPost();
+
+    expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
+    expect(requestsOf(asked)).toEqual(
+      expect.arrayContaining([
+        { maxPrice: undefined, model, network: "linkedin", reasoning: { effort: "low" } },
+        { maxPrice: undefined, model, network: "x", reasoning: { effort: "low" } },
+      ]),
+    );
+  });
+
+  it("has its bills counted in full when they pass what a version sets aside", async () => {
+    const billedMicros = 2 * versionMaxCostMicros;
+    const refused = { ...answerWith("x", { post: "It was in an article." }), angle: "A view" };
+    const lostMicros = Math.floor(versionMaxCostMicros / tries);
+    await prisma.providerUsage.create({
+      data: {
+        costMicros: monthlyMaxMicros - 3 * versionMaxCostMicros,
+        operation,
+        productId,
+        provider: "openrouter",
+        units: 1,
+      },
+    });
+    answerWriter({
+      x: answersInTurn(
+        () => completion(refused, { cost: billedMicros / 1_000_000, total_tokens: 4000 }),
+        timeOut,
+      ),
+    });
+
+    expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "ready" });
+    await expect(writerCosts()).resolves.toContain(billedMicros + lostMicros + 700);
+
+    const asked = answerWriter();
+    expect(statesOf(await writtenPost())).toEqual({ linkedin: "failed", x: "failed" });
+    expect(asked).toEqual([]);
+  });
+
+  it("is asked without an effort when it takes none", async () => {
+    const asked = answerWriter({
+      x: (_input, body) =>
+        Object(body).reasoning === undefined ? written("x") : noEndpoint("Filter by Parameters"),
+    });
+    const post = await writtenPost();
+
+    expect(textOf(post, "x")).toBe(CLOCK_POSTS.x);
+    expect(requestsOf(asked).filter((request) => Object(request).network === "x")).toEqual([
+      { maxPrice: undefined, model, network: "x", reasoning: { effort: "low" } },
+      { maxPrice: undefined, model, network: "x", reasoning: undefined },
+    ]);
+    expect(mockReportError).not.toHaveBeenCalled();
+    expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      answer: () =>
+        Response.json(
+          { error: { code: 400, message: `${model} is not a valid model ID` } },
+          { status: httpStatus.BAD_REQUEST },
+        ),
+      reason: "OpenRouter has no model with this ID",
+      requests: 1,
+    },
+    {
+      answer: () => noEndpoint("Filter by Parameters"),
+      reason: "it has no structured output",
+      requests: 2,
+    },
+    {
+      answer: () => noEndpoint("Filter by Data Policy"),
+      reason: "openrouter content.write failed: HTTP 404, code 404 Filter by Data Policy",
+      requests: 1,
+    },
+  ])("is reported by the variable's name when $reason", async ({ answer, reason, requests }) => {
+    const asked = answerWriter({ x: answer });
+    const post = await writtenPost();
+
+    expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
+    expect(lastTriesOf(asked)).toHaveLength(requests);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: `SOCIAL_POSTS_MODEL is "${model}", which can't write posts: ${reason}`,
+      }),
+      { extra: { phase: "content_write_x", postId: post.id, productId } },
+    );
+  });
+
+  it("isn't blamed for a wrong key", async () => {
+    answerWriter({
+      x: () => Response.json({ error: { code: 401 } }, { status: httpStatus.UNAUTHORIZED }),
+    });
+    await writtenPost();
+
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: "openrouter content.write failed: HTTP 401, code 401",
+      }),
+      expect.anything(),
+    );
   });
 });
 

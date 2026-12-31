@@ -121,7 +121,7 @@ Wrangler owns the Worker scripts and their bindings (`apps/*/wrangler.jsonc`). T
    - right after that deploy, before anyone has paid, run `DELETE FROM organization_subscription; DELETE FROM paddle_address;` once in the console of the `huglead` D1 database in the Cloudflare dashboard. Sandbox subscriptions would otherwise keep their access and block a real checkout.
 
 5. **Google OAuth.** Create a web client with the redirect URI `https://api.huglead.com/api/auth/callback/google`. For local sign-in, also add `http://localhost:27440/api/auth/callback/google`.
-6. **PostHog** (optional). Copy the project token. Leaving it empty keeps analytics and error tracking off. For readable stack traces, let the deploy upload source maps; it signs in with GitHub's OIDC token, so you store no key:
+6. **PostHog** (optional). Copy the project token. Leaving it empty keeps analytics and error tracking off. The api then prints its errors and warnings to its Worker's logs. For readable stack traces, let the deploy upload source maps; it signs in with GitHub's OIDC token, so you store no key:
    - put your PostHog host and project ID in `posthog.json`;
    - in the PostHog project settings, under **Trusted workloads**, add a GitHub Actions workload for this repository with the deployment environment `production` and the scope `error_tracking:write`.
 7. **Vendor keys** (optional). Create API keys for context.dev, SocialData, treg, OpenRouter and Apify. They go in `terraform.tfvars` as `context_dev_api_key`, `socialdata_api_key`, `treg_token`, `openrouter_api_key` and `apify_token`. A missing key only turns its source off. It never stops the Worker or a deploy. The contact search needs the treg key; without the context.dev or SocialData key, it skips the steps that use them. The check of Reddit leads needs the OpenRouter key. To add one later, apply and deploy again.
@@ -205,6 +205,12 @@ The checklist is written for huglead.com. To run Huglead under your own domain:
 When the key is accepted, the sidebar no longer counts the people checked. When it isn't valid or has expired, the app says so. After the key's last day the limits are back. All leads stay, and the campaigns that run go on.
 
 The code is under the AGPL-3.0, and that license doesn't ask you for a key. The key is something the software checks.
+
+**The model that writes Social posts.** The default is Claude Sonnet 5.6, through your OpenRouter key: $0.05 to $0.15 for a story, with its LinkedIn and its X post. To use another model, set `SOCIAL_POSTS_MODEL` to its ID on [OpenRouter](https://openrouter.ai/models), like `mistralai/mistral-5-flash`, the same way as the license key: with `wrangler secret put SOCIAL_POSTS_MODEL` on Cloudflare, or in `apps/api/.env` on your computer. The model needs structured output. When OpenRouter refuses it, no post is written, and the error names the variable and the reason: in PostHog, or in the api's log when PostHog is off.
+
+Your model can have any price. Every bill counts toward the limit for Social posts, $10 in 30 days per organization, so a dearer model reaches it sooner. No new post is written until older bills drop out of the 30 days. The bill of a post that has already started can go over the limit. To change it, edit `monthlyMaxMicros` under `contentWriting` in `apps/api/src/engine/constants.ts`.
+
+The prompts were tested with the default. In our comparison, cheaper models got a fact wrong more often, so check their posts against the story. The variable changes only who writes the posts, not the models that find and grade leads.
 
 ## Turn payments on
 
