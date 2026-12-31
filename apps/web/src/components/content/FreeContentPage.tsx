@@ -146,7 +146,7 @@ function FreeContent({
   return (
     <AppPage
       capped={!hasPosts}
-      title="Free content"
+      title="Social posts"
       toolbar={
         isInUse ? (
           <div className="flex items-center gap-2">

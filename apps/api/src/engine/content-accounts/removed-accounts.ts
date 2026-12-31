@@ -1,8 +1,8 @@
 import { type ContentAccountPlace, type HeldContentAccount, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { forEachRow } from "../each-row.js";
 import { reportFailure } from "../report-failure.js";
 import { deleteAccount } from "../vendors/adaptlypost.js";
-import { forEachAccount } from "./each-account.js";
 
 const UNDO_MS = time.TWO_MINUTES;
 const ROUNDS_PER_RUN = 2;
@@ -23,7 +23,7 @@ export async function tryToDeleteClaimedAccount(account: ClaimedAccount): Promis
 export async function deleteRemovedAccountsOf(place: ContentAccountPlace): Promise<void> {
   const now = new Date();
   await repositories.contentAccount.claimRemoved({ ...place, at: now, removedUntil: now });
-  await forEachAccount(
+  await forEachRow(
     async (page) => repositories.contentAccount.listClaimed({ ...place, ...page }),
     deleteClaimedAccount,
   );
@@ -37,7 +37,7 @@ export async function finishRemovedContentAccounts(now: Date = new Date()): Prom
   });
 
   for (let round = 0; round < ROUNDS_PER_RUN; round += 1) {
-    await forEachAccount(
+    await forEachRow(
       async (page) => repositories.contentAccount.listClaimed(page),
       tryToDeleteClaimedAccount,
     );

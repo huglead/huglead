@@ -61,6 +61,7 @@ async function seedDraft(organizationId: string, createdById: string, now: Date)
       id: postId,
       createdAt: now,
       createdById,
+      hasStoryLink: false,
       organizationId,
       scheduledAt: now,
       storyId,

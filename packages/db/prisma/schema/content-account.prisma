@@ -11,6 +11,7 @@ model ContentAccount {
   confirmedAt       DateTime?
   adaptlyAccountId  String?              @unique
   name              String?
+  isCompanyPage     Boolean?
   status            ContentAccountStatus @default(active)
   connectedAt       DateTime?
   removedAt         DateTime?

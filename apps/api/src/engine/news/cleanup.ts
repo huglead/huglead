@@ -3,6 +3,7 @@ import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
 import { storageService } from "../../services/storage.service.js";
 import { engineConstants } from "../constants.js";
+import { deleteLeftoverDrafts } from "../content-posts/leftover-drafts.js";
 
 const { cleanupBatchesPerRun, cleanupPeopleBatchSize: batchSize } = engineConstants;
 const { retentionMs } = engineConstants.contentNews;
@@ -41,6 +42,7 @@ export async function deleteOldNews(now: Date = new Date()): Promise<void> {
 }
 
 export async function deleteDiscardedPosts(now: Date = new Date()): Promise<void> {
+  await deleteLeftoverDrafts();
   await repositories.contentPost.deleteDiscarded(new Date(now.getTime() - discardedForMs));
 }
 
@@ -48,6 +50,7 @@ export async function deleteContentOf(organizationId: string): Promise<void> {
   const jobsEndedSince = new Date(Date.now() - LONGEST_JOB_MS);
 
   await storageService.deletePublicFolder(contentFolder(organizationId));
+  await deleteLeftoverDrafts(organizationId);
   await repositories.contentPost.deleteOfDeletedOrganization(organizationId);
   await repositories.contentSettings.deleteOfDeletedOrganization(organizationId, jobsEndedSince);
 }

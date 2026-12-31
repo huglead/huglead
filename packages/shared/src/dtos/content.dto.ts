@@ -23,7 +23,7 @@ const ContentSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("off") }),
   z.object({
     status: z.literal("on"),
-    isOn: z.boolean().describe("Whether the organization's switch for free content is on"),
+    isOn: z.boolean().describe("Whether the organization's switch for social posts is on"),
     connecting: z
       .enum(["available", "unavailable"])
       .describe("Whether Huglead can connect accounts to post from"),

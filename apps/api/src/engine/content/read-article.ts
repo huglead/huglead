@@ -25,7 +25,7 @@ async function scrapeArticle(url: string, recordUsage: RecordUsage): Promise<str
     body: {
       url,
       formats: { markdown: true },
-      mainContentOnly: true,
+      sharedParams: { mainContentOnly: true },
       markdownParams: { includeLinks: false },
       timeoutOpts: { milliseconds: limits.readMs, behavior: "return-partial" },
     },
@@ -51,7 +51,11 @@ export async function readStory(
     article === null
       ? await askWithinCap(call, async (recordUsage) => {
           const text = await scrapeArticle(url, recordUsage);
-          await repositories.newsStory.saveArticle(id, text);
+
+          if (text !== "") {
+            await repositories.newsStory.saveArticle(id, text);
+          }
+
           return text;
         })
       : { answer: article, isFree: true };

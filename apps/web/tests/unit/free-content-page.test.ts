@@ -26,6 +26,8 @@ vi.mock("next/navigation", async () => (await import("../support/navigation")).n
 const PATH = "/acme/free-content";
 const RETURN = "status=connected&platform=LINKEDIN&accountId=acc_1&state=s_1";
 const CONFIRMATION = { accountId: "acc_1", state: "s_1" };
+const DISCLOSURE =
+  "Huglead posts through AdaptlyPost, so LinkedIn and X will ask you to allow AdaptlyPost.";
 const MISSING_KEY = "Connecting isn't available yet. Huglead's AdaptlyPost key is missing.";
 
 interface Scene {
@@ -103,6 +105,27 @@ afterEach(() => {
 });
 
 describe("connecting an account", () => {
+  it.each([
+    ["before the first one", []],
+    ["in the dialog of the accounts", [account("linkedin")]],
+  ])("says once who asks for the permission, %s", async (_place, accounts) => {
+    await open({ accounts });
+    if (accounts.length > 0) {
+      click(buttonNamed("Accounts"));
+      await wait(time.ONE_SECOND);
+    }
+
+    const place = dialog() ?? document.body;
+    expect(place.textContent.split(DISCLOSURE)).toHaveLength(2);
+    expect(place.textContent.split("AdaptlyPost")).toHaveLength(3);
+    const link = [...place.querySelectorAll("a")].find(
+      ({ textContent }) => textContent === "AdaptlyPost",
+    );
+    expect(link?.href).toBe("https://adaptlypost.com/");
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toBe("noopener noreferrer");
+  });
+
   it("goes to the login page, and offers nothing else on the way", async () => {
     const assign = vi.spyOn(window.location, "assign").mockReturnValue();
     const api = await open();

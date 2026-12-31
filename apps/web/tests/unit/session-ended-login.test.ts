@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe("coming back from a login after the session ended", () => {
   it.each([
-    ["Free content without the login", CONTENT_RETURN, CONTENT],
+    ["Social posts without the login", CONTENT_RETURN, CONTENT],
     ["the sending accounts with the login", SENDING_RETURN, SENDING_RETURN],
   ])("asks to sign in, then opens %s", async (_name, address, next) => {
     window.history.replaceState(null, "", address);

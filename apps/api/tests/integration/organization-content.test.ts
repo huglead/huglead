@@ -206,7 +206,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("who has news and free content (integration)", () => {
+describe("who has news and social posts (integration)", () => {
   it("is one member with the flag, not the owner next to them", async () => {
     const requests = answerNews();
     const { member, owner } = organization;

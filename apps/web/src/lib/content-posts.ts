@@ -171,7 +171,7 @@ export function writingProblem(err: Error): string {
   }
 
   if (code === errors.CONTENT_OFF) {
-    return "Free content is off, so no post was written.";
+    return "Social posts are off, so no post was written.";
   }
 
   if (isAlreadyOut(err)) {

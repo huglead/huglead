@@ -18,7 +18,7 @@ function answerTo(address: string, isSignedIn: boolean) {
 }
 
 describe("coming back from a login without a session cookie", () => {
-  it("asks to sign in and drops the login, for Free content only", () => {
+  it("asks to sign in and drops the login, for Social posts only", () => {
     const missing = { goesTo: null, shows: `${ORIGIN}/404/not-found` };
 
     expect(answerTo(CONTENT_RETURN, false)).toEqual({

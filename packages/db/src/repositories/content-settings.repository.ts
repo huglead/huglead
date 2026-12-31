@@ -92,7 +92,10 @@ export class ContentSettingsRepository {
     tx: ContentSettingsRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.contentSettings.deleteMany({
-      where: { organization: { deletedAt: { lte: deletedBefore } }, organizationId },
+      where: {
+        organization: { contentPosts: { none: {} }, deletedAt: { lte: deletedBefore } },
+        organizationId,
+      },
     });
   }
 }

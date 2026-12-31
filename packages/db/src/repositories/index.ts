@@ -136,6 +136,7 @@ export {
   type ContentVersionPlace,
   type ContentVersionWithPost,
   type ContentWritingRun,
+  type HeldContentVersion,
   type StartSendingInput,
 } from "./content-version.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";

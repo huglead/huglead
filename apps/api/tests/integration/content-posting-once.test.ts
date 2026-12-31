@@ -32,6 +32,7 @@ const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { engineConstants } = await import("../../src/engine/constants.js");
 const { checkUnconfirmedPosts } =
   await import("../../src/engine/content-posts/unconfirmed-posts.js");
+const { deleteLeftoverDrafts } = await import("../../src/engine/content-posts/leftover-drafts.js");
 const { connectAtFake, seedPost, seedStory } = await import("../helpers/content-posts.js");
 
 interface QueuedJob {
@@ -231,6 +232,7 @@ const STEPS = {
   },
   letGo: async (world, index) => letGo(world, index),
   cron: async () => checkUnconfirmedPosts(),
+  cleanUp: async () => deleteLeftoverDrafts(),
   networksTake: async ({ events }) => void events.push(...adaptlyPost.finishPosts()),
   networksRefuse: async ({ events }) =>
     void events.push(...adaptlyPost.finishPosts({ LINKEDIN: "No.", TWITTER: "No." })),
@@ -302,6 +304,7 @@ const stepName = fc.oneof(
   },
   {
     arbitrary: fc.constantFrom(
+      "cleanUp",
       "discard",
       "discardAndTryAgain",
       "edit",

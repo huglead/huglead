@@ -215,4 +215,19 @@ describe("the legal texts", () => {
     expect(privacy).toMatch(/\*\*Paddle:\*\* payments/u);
     expect(privacy).not.toMatch(/beta/iu);
   });
+
+  it.each(["beta", "paid"] as const)(
+    "say who publishes the posts and who answers for them, and count their sections in the %s stage",
+    async (stage) => {
+      const { privacy, terms } = await legalTextsAt(stage);
+      const numbers = [...terms.matchAll(/^## (\d+)\./gmu)].map(([, number]) => Number(number));
+
+      expect(numbers).toEqual(numbers.map((_, index) => index + 1));
+      expect(terms).toMatch(/^## 3\. Your posts$/mu);
+      expect(terms).toContain("through AdaptlyPost");
+      expect(terms).toContain("You are responsible for what you publish.");
+      expect(privacy).toMatch(/\*\*AdaptlyPost:\*\* connecting your social accounts/u);
+      expect(privacy).toContain("we never see your password");
+    },
+  );
 });
