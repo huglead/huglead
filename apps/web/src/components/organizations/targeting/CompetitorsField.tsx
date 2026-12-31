@@ -84,11 +84,13 @@ export function CompetitorsField({
       ) : null}
       {competitors.length === 0 ? null : (
         <CompetitorList
+          canSearch={canSearch}
           competitors={competitors}
           isReadOnly={isReadOnly}
           onEdit={(index) => open(competitors[index] ?? null)}
           onLastRemoved={() => addRef.current?.focus()}
           onRemove={handleRemove}
+          organizationId={organizationId}
           product={product}
           xHandlesNotFound={xHandlesNotFound}
         />

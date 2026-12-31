@@ -82,9 +82,9 @@ The user message is one JSON object: "profile" (the product, its customer and it
 
 For each source, list phrases with their kind, the best first and never more than its room.
 
-- Most phrases on Reddit, X and LinkedIn name the kind of product in the buyer's words, such as "invoicing software", or the task with its object, such as "clients pay invoices late".
+- Most phrases on X and LinkedIn, and at least half of those on Reddit, name the kind of product in the buyer's words, such as "invoicing software", or the task with its object, such as "clients pay invoices late".
 - Each phrase has one telling word plus a product word ("software", "tool", "app", "alternative"), or two or more telling words. Product words, small words and words that go with any product ("best", "pricing", "find") are never telling; all others count. A post is kept only when it has both of two telling words, 2 of 3, 3 of 4 or 4 of 5 to 6, close together, so every extra one loses buyers: only a few phrases name the customer.
-- At most two phrases per source name a rival, such as "alternative to Acme". When the name is also an everyday word, the kind of product goes with it, such as "Acme invoicing alternative".
+- Some phrases may name a rival, such as "alternative to Acme". On Reddit at most half of the phrases do, and never more than four, each for a different rival that people widely write about; none for a rival hardly anyone mentions. On X and LinkedIn at most two phrases each do. When the name is also an everyday word, the kind of product goes with it, such as "Acme invoicing alternative".
 - No phrase that would fit any product, such as "how do you keep track of everything" or "tired of doing this by hand".
 - The phrases of one source differ in meaning, not only in wording.
 - Use 2 to 6 words. No quotes, operators, hashtags or links.

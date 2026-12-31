@@ -9,7 +9,7 @@ import { pressAt, pressStyle } from "../kit/math/motion";
 import { useSeconds } from "../kit/useSeconds";
 import { createDemoQueryClient } from "./demo-query-client";
 
-const SCORE_TEXT = /^AI score( \d of 3)?$/u;
+const SCORE_NAME = /^AI score(?: \d of 3, .+)?$/u;
 const OPENED_LEAD = /\/leads\/[^/]+\/opened$/u;
 
 async function answerRequest(input: RequestInfo | URL): Promise<Response> {
@@ -31,7 +31,8 @@ export interface ButtonPress {
 
 function hideScores(stage: HTMLElement): void {
   for (const element of stage.querySelectorAll("div, span")) {
-    element.toggleAttribute("data-demo-score", SCORE_TEXT.test(element.textContent.trim()));
+    const name = element.getAttribute("aria-label") ?? element.textContent.trim();
+    element.toggleAttribute("data-demo-score", SCORE_NAME.test(name));
   }
 }
 

@@ -7,21 +7,25 @@ export function LeadPanelSkeleton() {
   return (
     <div aria-hidden="true">
       <span className="skeleton mx-4 block h-20 rounded-card sm:mx-5" />
-      <LeadPanelSection>
-        <span className={cn(BAR, "block w-40")} />
-        <span className="skeleton mt-3 block h-36 rounded-card" />
+      <LeadPanelSection className="pt-2.5">
+        <span className="mb-4 flex h-10.25 items-center gap-6 border-b border-border">
+          <span className={cn(BAR, "w-24")} />
+          <span className={cn(BAR, "w-20")} />
+        </span>
+        <span className="skeleton block h-36 rounded-card" />
         <span className="skeleton mt-3 block h-9 w-24 rounded-control" />
       </LeadPanelSection>
       <LeadPanelSection>
         <span className={cn(BAR, "block w-20")} />
-        <span className={cn(BAR, "mt-5 mb-3 block")} />
+        <span className={cn(BAR, "mt-6.5 mb-4 block")} />
+        <span className="skeleton block h-36 rounded-card" />
       </LeadPanelSection>
       <LeadPanelSection>
         <span className="flex items-center gap-2.5">
-          <span className="skeleton size-6 rounded-[28%]" />
+          <span className="skeleton size-7 rounded-[28%]" />
           <span className={cn(BAR, "w-32")} />
         </span>
-        <span className={cn(BAR, "mt-3 block w-3/4")} />
+        <span className={cn(BAR, "mt-3.5 block w-3/4")} />
       </LeadPanelSection>
     </div>
   );

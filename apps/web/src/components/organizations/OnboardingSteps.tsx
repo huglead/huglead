@@ -42,8 +42,7 @@ import { OnboardingSignalsStep } from "./OnboardingSignalsStep";
 import { OnboardingTitlesStep } from "./OnboardingTitlesStep";
 import { OnboardingWebsiteStep } from "./OnboardingWebsiteStep";
 
-const NO_PREVIEW =
-  "We can't show you leads before you pay right now. Huglead starts looking once you subscribe.";
+const NO_PREVIEW = "Huglead starts looking for your leads after you subscribe.";
 const LEFT_UNSAVED =
   "The setup moved on, but what you changed isn't saved yet. Go back to save it.";
 

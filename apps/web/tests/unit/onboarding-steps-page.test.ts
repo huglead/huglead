@@ -56,7 +56,7 @@ vi.mock("next/navigation", () => ({
     ),
 }));
 
-const NO_PREVIEW = "We can't show you leads before you pay";
+const NO_PREVIEW = "Huglead starts looking for your leads after you subscribe.";
 const REVIEWED = productFixture({
   campaignGoal: "meetings",
   description: "Reminds late payers",
@@ -175,7 +175,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the notice that there are no leads before paying", () => {
+describe("the notice that the search starts after paying", () => {
   it("goes away once the start that seemed to fail turns out to have worked", async () => {
     const api = openPage(REVIEWED, () => Promise.resolve(undefined));
     await choose("Confirm and preview leads");

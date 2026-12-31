@@ -23,6 +23,7 @@ export interface ChipMenuProps<Value extends string> {
   color?: ChipColor;
   onPick: (value: Value) => void;
   options: ReadonlyArray<ChipMenuOption<Value>>;
+  showsChevron?: boolean;
   value: Value;
 }
 
@@ -34,6 +35,7 @@ export function ChipMenu<Value extends string>({
   color = "neutral",
   onPick,
   options,
+  showsChevron = false,
   value,
 }: Readonly<ChipMenuProps<Value>>) {
   return (
@@ -43,8 +45,13 @@ export function ChipMenu<Value extends string>({
         <ChevronDownIcon
           aria-hidden="true"
           className={cn(
-            "hidden stroke-2 group-hover/chip:block group-focus-visible/chip:block",
-            "group-data-popup-open/chip:block max-md:block pointer-coarse:block",
+            "stroke-2",
+            showsChevron
+              ? "size-3!"
+              : cn(
+                  "hidden group-hover/chip:block group-focus-visible/chip:block",
+                  "group-data-popup-open/chip:block max-md:block pointer-coarse:block",
+                ),
           )}
         />
       </Menu.Trigger>

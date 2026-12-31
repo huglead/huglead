@@ -552,16 +552,12 @@ describe("the campaigns of the leads", () => {
     expect(shownNames()).toEqual([LEAD.name]);
   });
 
-  it.each([
-    { campaigns: [CAMPAIGN, CLINICS], named: true, search: "" },
-    { campaigns: [CAMPAIGN, CLINICS], named: true, search: `campaign=${CLINICS.id}&` },
-    { campaigns: [CLINICS], named: false, search: "" },
-  ])("names it in the panel: $named, for $search$campaigns", async (shown) => {
-    await openPage(`${shown.search}lead=${CLINIC_LEAD.id}`, answersOf(shown.campaigns));
+  it("names it in the panel, also when there is only one", async () => {
+    await openPage(`lead=${CLINIC_LEAD.id}`, answersOf([CLINICS]));
 
     const panel = document.querySelector("[role=dialog]")?.textContent;
     expect(panel).toContain(CLINIC_LEAD.name);
-    expect(panel?.includes(CLINICS.name)).toBe(shown.named);
+    expect(panel).toContain(CLINICS.name);
   });
 
   it("says nothing about campaigns while there is only one", async () => {

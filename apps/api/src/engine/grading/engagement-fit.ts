@@ -3,6 +3,8 @@ import { engineConstants } from "../constants.js";
 
 const { engagementFit } = engineConstants;
 
+export const STRONG_FIT = engagementFit.role.match + 2 * engagementFit.perMatch;
+
 const FactSchema = z.enum(["match", "mismatch", "unknown"]);
 
 export const PersonVerdictSchema = z.object({

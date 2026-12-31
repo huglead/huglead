@@ -5,9 +5,8 @@ import {
   CheckIcon,
   DocumentDuplicateIcon,
 } from "@heroicons/react/24/outline";
-import { routes } from "@huglead/shared/constants";
-import type { LeadMessageDto, LeadStatus, MessageChannel } from "@huglead/shared/dtos";
-import { Button, Chip, cn, DoubleCheckIcon, Link, Text } from "@huglead/ui";
+import type { LeadMessageDto, LeadStatus } from "@huglead/shared/dtos";
+import { Button, Chip, cn, DoubleCheckIcon, Text } from "@huglead/ui";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useCopyText, type CopyOutcome } from "../../hooks/useCopyText";
 import { useLeadConnection } from "../../hooks/useLeadConnection";
@@ -15,8 +14,15 @@ import type { LeadSender } from "../../hooks/useLeadSender";
 import { useMarkAnswerSent } from "../../hooks/useMarkAnswerSent";
 import { firstNameOf, isAnswered, isBeingChecked } from "../../lib/lead-conversation";
 import { messageLink } from "../../lib/lead-labels";
-import { firstOn, leadSendingView, offersUndo, readsConnection } from "../../lib/lead-sending";
-import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
+import {
+  emailEndsOf,
+  firstOn,
+  leadSendingView,
+  offersUndo,
+  readsConnection,
+} from "../../lib/lead-sending";
+import { ConnectToSendButton } from "./ConnectToSendButton";
+import { EmailCard } from "./EmailCard";
 import { LeadSendButton } from "./LeadSendButton";
 import { MarkSentButton } from "./MarkSentButton";
 import { MessageBubble } from "./MessageBubble";
@@ -45,26 +51,6 @@ function copyNote(outcome: CopyOutcome): string {
   }
 }
 
-const CONNECT_LABELS: Record<MessageChannel, string> = {
-  direct: "Connect LinkedIn to send it from here",
-  email: "Connect email to send it from here",
-  reply: "Connect LinkedIn to post it from here",
-};
-
-interface ConnectLinkProps {
-  channel: MessageChannel;
-}
-
-function ConnectLink({ channel }: Readonly<ConnectLinkProps>) {
-  const { slug } = useActiveOrganization();
-
-  return (
-    <Text className="mt-3 text-dense/4.75 text-fg-muted">
-      <Link href={routes.organizationSending(slug)}>{CONNECT_LABELS[channel]}</Link>
-    </Text>
-  );
-}
-
 export function LeadMessage({
   changeLead,
   leadName,
@@ -87,6 +73,7 @@ export function LeadMessage({
   const line = isJustAccepted ? `${firstNameOf(leadName)} accepted your request` : view.line;
   const link = messageLink({ channel, sendTo: view.openAt, subject });
   const isSent = sent || view.isSent;
+  const emailEnds = channel === "email" ? emailEndsOf(sender.facts, message, isSent) : null;
   const { conversation } = sender.facts;
   const lost =
     status !== "ready" && view.offersMarkSent && action?.type === "check"
@@ -94,13 +81,24 @@ export function LeadMessage({
       : undefined;
   const isCopyMain =
     action === null &&
+    !view.offersConnect &&
     connection === null &&
     !isAnswered(conversation, channel) &&
     !isBeingChecked(conversation, channel);
 
   return (
     <>
-      <MessageBubble message={message} textRef={textRef} />
+      {emailEnds === null ? (
+        <MessageBubble text={text} textRef={textRef} />
+      ) : (
+        <EmailCard
+          from={emailEnds.from}
+          isSent={isSent}
+          message={message}
+          textRef={textRef}
+          to={emailEnds.to === null ? null : { address: emailEnds.to, name: leadName }}
+        />
+      )}
 
       {sendTo === null && !isSent ? (
         <Text className="mt-2 text-fg-muted">{noRecipientNote}</Text>
@@ -117,6 +115,7 @@ export function LeadMessage({
       </Text>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {view.offersConnect ? <ConnectToSendButton channel={channel} /> : null}
         {action === null ? null : (
           <LeadSendButton action={action} onDone={onMarked} sender={sender} />
         )}
@@ -170,8 +169,6 @@ export function LeadMessage({
           </Button>
         )}
       </div>
-
-      {view.offersConnect ? <ConnectLink channel={channel} /> : null}
 
       {sent && status === "contacted" && offersUndo(sender.facts, message) ? (
         <UndoSentRow changeLead={changeLead} onUndone={onMarked} />

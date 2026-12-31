@@ -2,7 +2,12 @@
 
 import { httpStatus, queryKeys } from "@huglead/shared/constants";
 import type { LeadDetailsDto } from "@huglead/shared/dtos";
-import { useMutation, type UseMutationResult, useQueryClient } from "@tanstack/react-query";
+import {
+  notifyManager,
+  useMutation,
+  type UseMutationResult,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ApiError } from "../lib/api-response";
 
 interface LeadMutationOptions<Change> {
@@ -10,6 +15,10 @@ interface LeadMutationOptions<Change> {
   mutationFn: (change: Change) => Promise<LeadDetailsDto>;
   onChanged?: (lead: LeadDetailsDto) => void;
   organizationId: string;
+}
+
+function untilShown(): Promise<void> {
+  return new Promise((resolve) => notifyManager.schedule(resolve));
 }
 
 export function useLeadMutation<Change>({
@@ -42,6 +51,8 @@ export function useLeadMutation<Change>({
     onSuccess: (changed) => {
       queryClient.setQueryData(leadKey, changed);
       onChanged?.(changed);
+
+      return untilShown();
     },
     scope: { id: `lead:${leadId}` },
   });

@@ -7,8 +7,8 @@ import { webPortFromEnv, wholeNumberSchema } from "./support/port-env";
 const repoRoot = fs.realpathSync(path.resolve(import.meta.dirname, "../../.."));
 const portOffsetScript = path.join(repoRoot, "scripts/port-offset.sh");
 
-const maxTcpPort = 65_535;
-const maxPortOffset = maxTcpPort - Math.max(...Object.values(basePorts));
+const lastPortBelowEphemeralRange = 32_767;
+const maxPortOffset = lastPortBelowEphemeralRange - Math.max(...Object.values(basePorts));
 const PortOffsetSchema = wholeNumberSchema({ min: 0, max: maxPortOffset });
 
 function portOffsetFromScript(): number {

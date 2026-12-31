@@ -88,7 +88,7 @@ function actorOf(who: object | string): object {
 const TopicsRequestSchema = z.object({
   competitor: z.object({ domain: z.string(), name: z.string() }),
   posts: z.array(z.object({ ref: z.int(), untrusted_text: z.string() })),
-  product: z.object({ description: z.string(), painPoints: z.array(z.string()) }),
+  product: z.object({ description: z.string().nullable(), painPoints: z.array(z.string()) }),
 });
 
 export type TopicsRequest = z.infer<typeof TopicsRequestSchema>;

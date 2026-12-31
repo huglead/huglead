@@ -150,6 +150,20 @@ export const CompanyDetailsResponseSchema = z.object({
 
 export type CompanyDetailsResponse = z.infer<typeof CompanyDetailsResponseSchema>;
 
+export const CompanyLogoAnswerSchema = z.discriminatedUnion("status", [
+  CompanyDetailsSchema.pick({ logoUrl: true }).extend({ status: z.literal("found") }),
+  CompanyRefusalSchema,
+]);
+
+export type CompanyLogoAnswerDto = z.infer<typeof CompanyLogoAnswerSchema>;
+
+export const CompanyLogoResponseSchema = z.object({
+  success: z.literal(true),
+  data: CompanyLogoAnswerSchema,
+});
+
+export type CompanyLogoResponse = z.infer<typeof CompanyLogoResponseSchema>;
+
 export const KeywordsWithoutRoomSchema = z.array(
   z.object({ keyword: z.string(), sources: z.array(z.enum(["reddit", "x", "linkedin"])) }),
 );

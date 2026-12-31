@@ -323,7 +323,9 @@ test.describe("Setting up a new account (throwaway founder)", () => {
       await test.step("continue to the address, with the organization named after the company", async () => {
         await continueFromTitles(page);
         await expect(addressHeading(page)).toBeVisible();
-        await expect(page.getByRole("note")).toContainText("starts looking once you subscribe");
+        await expect(page.getByRole("note")).toHaveText(
+          "Huglead starts looking for your leads after you subscribe.",
+        );
         const renamed = await onlyOrganization(founder.apiRequest);
         expect(renamed.name).toBe(TYPED_COMPANY.name);
         return renamed;

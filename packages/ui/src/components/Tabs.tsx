@@ -75,8 +75,8 @@ export function TabsList({
     return (
       <div
         className={cn(
-          "min-w-0 shrink-0 overflow-x-auto overscroll-x-contain pb-px",
-          "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "-mx-1 -mt-1 min-w-0 shrink-0 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-px",
+          "scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         )}
       >
         <BaseTabs.List

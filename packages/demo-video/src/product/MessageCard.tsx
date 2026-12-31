@@ -10,7 +10,6 @@ interface CopyButtonProps {
   press?: number;
 }
 
-/** `Button` shows "Copied" only when its status changes after it was drawn, so it starts as "Copy". */
 export function CopyButton({ copied = false, press = 0 }: Readonly<CopyButtonProps>) {
   const [box, setBox] = useState<HTMLElement | null>(null);
 
@@ -30,13 +29,13 @@ export function CopyButton({ copied = false, press = 0 }: Readonly<CopyButtonPro
 }
 
 interface MessageCardProps extends CopyButtonProps {
-  message: Pick<LeadMessageDto, "subject" | "text">;
+  message: Pick<LeadMessageDto, "text">;
 }
 
 export function MessageCard({ copied, message, press }: Readonly<MessageCardProps>) {
   return (
     <div className="flex flex-col gap-3">
-      <MessageBubble message={message} />
+      <MessageBubble text={message.text} />
       <CopyButton copied={copied} press={press} />
     </div>
   );

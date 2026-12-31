@@ -16,7 +16,7 @@ import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
 
 const KEY = "adaptly_secret_key";
-const FAKE = "http://localhost:33440";
+const FAKE = "http://localhost:24440";
 const ACCOUNT = {
   displayName: "Ada Lovelace",
   id: "account-1",
@@ -161,7 +161,7 @@ describe("createLoginLink", () => {
 
     await expect(createLoginLink(LINK_REQUEST)).resolves.toEqual({ token: "t", url });
 
-    url = "http://localhost:33441/auth";
+    url = "http://localhost:24441/auth";
     await expect(createLoginLink(LINK_REQUEST)).rejects.toThrow(
       "AdaptlyPost login_link didn't lead to its own login page",
     );

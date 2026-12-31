@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
 import { cn, Link } from "@huglead/ui";
 import type { ReactNode, Ref } from "react";
 
@@ -39,12 +38,12 @@ const variantStyles: Record<SidebarNavItemVariant, string> = {
 const toneStyles: Record<SidebarNavItemVariant, Record<SidebarNavItemTone, string>> = {
   menu: {
     active: cn("text-fg hover:bg-bg-popover-hover"),
-    danger: cn("text-danger hover:bg-danger-note [&>svg:first-child]:text-danger"),
+    danger: cn("text-danger hover:bg-danger-note [&>svg]:text-danger"),
     default: cn("text-fg hover:bg-bg-popover-hover"),
   },
   nav: {
-    active: cn("bg-bg-control text-fg shadow-nav [&>svg:first-child]:text-accent"),
-    danger: cn("text-danger hover:bg-danger-note [&>svg:first-child]:text-danger"),
+    active: cn("bg-bg-control text-fg shadow-nav [&>svg]:text-accent"),
+    danger: cn("text-danger hover:bg-danger-note [&>svg]:text-danger"),
     default: cn("text-sidebar-ink hover:bg-glass/45 hover:text-fg"),
   },
 };
@@ -54,23 +53,27 @@ export function SidebarNavItem(props: Readonly<SidebarNavItemProps>) {
 
   const className = cn(
     "flex items-center gap-2.5 px-2.5 text-sm/5 hover:no-underline",
-    "[&>svg:first-child]:text-sidebar-icon",
+    "[&>svg]:text-sidebar-icon",
     "transition-[background-color,color] duration-150 ease-quick",
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
     variantStyles[variant],
     toneStyles[variant][tone],
   );
 
-  const content = (
-    <>
-      {icon}
-      <span>{label}</span>
-      {badge}
-      {props.external === "newTab" ? (
-        <ArrowUpRightIcon aria-hidden="true" className="ml-auto size-3 shrink-0 text-fg-subtle" />
-      ) : null}
-    </>
-  );
+  const content =
+    variant === "menu" ? (
+      <>
+        <span className="flex-1">{label}</span>
+        {badge}
+        {icon}
+      </>
+    ) : (
+      <>
+        {icon}
+        <span>{label}</span>
+        {badge}
+      </>
+    );
 
   if (props.href === undefined) {
     return (

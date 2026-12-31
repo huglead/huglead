@@ -5,7 +5,7 @@ import { linkedinPersonUrl, xPersonUrl } from "../utils/person-profile.util.js";
 import { accountSchema } from "./account-address.validator.js";
 import { visibleTextSchema } from "./visible-text.validator.js";
 
-const { leadCompany, leadEmail, leadName, leadPosition } = productLimits;
+const { leadCompany, leadEmail, leadLocation, leadName, leadPosition } = productLimits;
 const WHITESPACE = /\s+/g;
 
 function lineSchema(maxLength: number): z.ZodString {
@@ -27,6 +27,7 @@ export const leadContactSchemas = {
     linkedinPersonUrl,
     "Enter a LinkedIn profile, like linkedin.com/in/name",
   ),
+  location: lineSchema(leadLocation.MAX_LENGTH),
   name: lineSchema(leadName.MAX_LENGTH),
   position: lineSchema(leadPosition.MAX_LENGTH),
   xUrl: accountSchema(xPersonUrl, "Enter an X profile, like x.com/name"),
@@ -37,6 +38,7 @@ export const EditLeadContactBodySchema = z
     company: leadContactSchemas.company.nullable(),
     email: leadContactSchemas.email.nullable(),
     linkedinUrl: leadContactSchemas.linkedinUrl.nullable(),
+    location: leadContactSchemas.location.nullable(),
     name: leadContactSchemas.name.nullable(),
     position: leadContactSchemas.position.nullable(),
     xUrl: leadContactSchemas.xUrl.nullable(),

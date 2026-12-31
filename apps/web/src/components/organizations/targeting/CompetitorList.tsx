@@ -4,6 +4,7 @@ import { PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { ProductDto } from "@huglead/shared/dtos";
 import { Button, ButtonIcon, Text } from "@huglead/ui";
 import { useId } from "react";
+import { useAfterPageData } from "../../../hooks/useAfterPageData";
 import { useRemovableItems } from "../../../hooks/useRemovableItems";
 import {
   competitorKeys,
@@ -13,14 +14,16 @@ import {
 } from "../../../lib/competitors";
 import { isNotFoundOnX } from "../../../lib/x-accounts-not-found";
 import { signalSourceIcons } from "../../leads/signal-source-icons";
-import { CompanyLogo } from "./CompanyLogo";
+import { CompetitorLogo } from "./CompetitorLogo";
 
 interface CompetitorListProps {
+  canSearch: boolean;
   competitors: readonly Competitor[];
   isReadOnly: boolean;
   onEdit: (index: number) => void;
   onLastRemoved: () => void;
   onRemove: (index: number) => void;
+  organizationId: string;
   product: ProductDto | null;
   xHandlesNotFound: readonly string[];
 }
@@ -36,15 +39,18 @@ function missingText(isNotFound: boolean, isMissing: boolean): string | null {
 }
 
 export function CompetitorList({
+  canSearch,
   competitors,
   isReadOnly,
   onEdit,
   onLastRemoved,
   onRemove,
+  organizationId,
   product,
   xHandlesNotFound,
 }: Readonly<CompetitorListProps>) {
   const listId = useId();
+  const isAfterPageData = useAfterPageData();
   const keys = competitorKeys(competitors);
   const { listRef, remove } = useRemovableItems({
     count: competitors.length,
@@ -55,7 +61,7 @@ export function CompetitorList({
   return (
     <ul className="flex flex-col divide-y divide-border" ref={listRef}>
       {competitors.map((competitor, index) => {
-        const { logoUrl, name, xHandle } = competitor;
+        const { name, xHandle } = competitor;
         const isNotFound = isNotFoundOnX(xHandle, xHandlesNotFound);
         const missing = missingText(isNotFound, isUnwatched(competitor, product));
         const links = competitorLinks(competitor);
@@ -66,7 +72,12 @@ export function CompetitorList({
             className="grid min-h-16 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5"
             key={keys[index]}
           >
-            <CompanyLogo className="row-span-2" logoUrl={logoUrl} name={name} />
+            <CompetitorLogo
+              canLookUp={canSearch && !isReadOnly && isAfterPageData}
+              className="row-span-2"
+              competitor={competitor}
+              organizationId={organizationId}
+            />
             <Text className="truncate font-medium" id={nameId} title={name}>
               {name}
             </Text>

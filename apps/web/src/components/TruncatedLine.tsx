@@ -6,6 +6,8 @@ import { ListHintTrigger, type ListHintHandle } from "./ListHint";
 
 interface TruncatedLineProps {
   className?: string;
+  hint?: string;
+  lines?: 1 | 2;
   text: string;
 }
 
@@ -18,12 +20,16 @@ interface TruncatedListLineProps {
   wrapperClassName?: string;
 }
 
-export function TruncatedLine({ className, text }: Readonly<TruncatedLineProps>) {
+export function TruncatedLine({ className, hint, lines = 1, text }: Readonly<TruncatedLineProps>) {
   const { ref, truncated } = useTruncatedText<HTMLSpanElement>(text);
 
   return (
-    <ActionHint className="flex min-w-0" hint={truncated ? text : null}>
-      <span className={cn("min-w-0 truncate", className)} data-truncates="" ref={ref}>
+    <ActionHint className="flex min-w-0" focusable hint={truncated ? (hint ?? text) : null}>
+      <span
+        className={cn("min-w-0", lines === 1 ? "truncate" : "line-clamp-2", className)}
+        data-truncates={lines === 1 ? "" : "lines"}
+        ref={ref}
+      >
         {text}
       </span>
     </ActionHint>

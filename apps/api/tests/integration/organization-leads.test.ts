@@ -561,6 +561,7 @@ describe("one lead (integration)", () => {
           company: null,
           email: null,
           linkedinUrl: null,
+          location: null,
           name: null,
           position: null,
           xUrl: null,

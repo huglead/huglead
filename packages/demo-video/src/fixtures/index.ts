@@ -139,6 +139,7 @@ function buildLead(input: LeadInput, index: number): DemoLead {
           company: null,
           email: null,
           linkedinUrl: null,
+          location: null,
           name: null,
           position: null,
           xUrl: null,

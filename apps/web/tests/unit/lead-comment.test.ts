@@ -138,6 +138,7 @@ describe("the public reply of a lead before any press", () => {
     expect(viewOf({ sending: sendingWith("not_connected") })).toEqual({
       ...TODAY,
       offersConnect: true,
+      openAt: null,
     });
     expect(viewOf({ sending: sendingWith("signed_out") })).toEqual({
       ...COPY_ONLY,
@@ -292,7 +293,7 @@ describe("the public reply of a lead after a press", () => {
           const view = viewOf(facts, { sendTo }, status);
 
           expect(["sending", undefined]).toContain(view.action?.type);
-          expect(view.offersMarkSent).toBe(false);
+          expect(view).toMatchObject({ offersConnect: false, offersMarkSent: false });
         },
       ),
     );

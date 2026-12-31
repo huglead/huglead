@@ -67,12 +67,12 @@ export function LandingHeaderMenu({ closed }: Readonly<LandingHeaderMenuProps>) 
             signedIn={
               <Button
                 className="flex-1"
-                href={routes.account}
+                href={routes.dashboard}
                 onClick={close}
                 size="marketing"
                 variant="marketing-tint"
               >
-                Account
+                Dashboard
               </Button>
             }
             signedOut={

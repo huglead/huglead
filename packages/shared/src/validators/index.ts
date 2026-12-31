@@ -93,6 +93,7 @@ export type {
 } from "./organization.validator.js";
 export {
   CompanyDetailsQuerySchema,
+  CompanyLogoQuerySchema,
   CompanySearchQuerySchema,
   CreateCampaignBodySchema,
   SaveOnboardingStepBodySchema,
@@ -108,6 +109,7 @@ export {
 } from "./product.validator.js";
 export type {
   CompanyDetailsQuery,
+  CompanyLogoQuery,
   CompanySearchQuery,
   CreateCampaignBody,
   SaveOnboardingStepBody,

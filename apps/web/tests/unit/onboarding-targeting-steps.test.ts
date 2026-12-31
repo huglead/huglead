@@ -759,6 +759,128 @@ describe("the competitors step", () => {
   });
 });
 
+describe("the logo of a competitor", () => {
+  const LOGO = "GET logo";
+  const STORED = "https://media.brand.dev/globex.png";
+  const STORED_SVG = "https://media.brand.dev/globex.svg";
+  const LOOKED_UP = "https://pbs.twimg.com/profile_images/7/globex_200x200.jpg";
+  const WATCHED = { ...GLOBEX, xHandle: "globex" };
+  const found = { [LOGO]: () => Promise.resolve({ logoUrl: LOOKED_UP, status: "found" }) };
+
+  function withCompetitors(...competitors: ProductDto["competitors"]): ProductDto {
+    return { ...WRITTEN, competitors };
+  }
+
+  function pictures(): string[] {
+    return [...document.querySelectorAll("img")].map(({ src }) => src);
+  }
+
+  async function lookUpSettles(): Promise<void> {
+    await settle(300);
+    await settle();
+  }
+
+  it("is looked up for a competitor without one, by every address it has", async () => {
+    const searches: string[] = [];
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors(WATCHED, { ...WATCHED, domain: null, name: "Nameless", xHandle: null }),
+      {
+        [LOGO]: (_body, search) => {
+          searches.push(search.toString());
+          return found[LOGO]();
+        },
+      },
+    );
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toContain("GGlobex");
+
+    await lookUpSettles();
+    expect(pictures()).toEqual([LOOKED_UP]);
+
+    expect(searches).toEqual(["name=Globex&domain=globex.example&xHandle=globex"]);
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("is not looked up while the stored one loads, and is once that one is gone", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors({ ...WATCHED, logoUrl: STORED }),
+      found,
+    );
+    await lookUpSettles();
+    expect(pictures()).toEqual([STORED]);
+    expect(api.asks(LOGO)).toBe(0);
+
+    act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
+    await lookUpSettles();
+    expect(pictures()).toEqual([LOOKED_UP]);
+
+    act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
+    await lookUpSettles();
+    expect(pictures()).toEqual([]);
+    expect(api.asks(LOGO)).toBe(1);
+  });
+
+  it("replaces a stored SVG, which comes back when the other one is gone", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors({ ...WATCHED, logoUrl: STORED_SVG }),
+      found,
+    );
+    expect(pictures()).toEqual([STORED_SVG]);
+
+    await lookUpSettles();
+    expect(pictures()).toEqual([LOOKED_UP]);
+
+    act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
+    await lookUpSettles();
+    expect(pictures()).toEqual([STORED_SVG]);
+    expect(api.asks(LOGO)).toBe(1);
+  });
+
+  it("stays a stored SVG when nothing else is found", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors({ ...WATCHED, logoUrl: STORED_SVG }),
+      { [LOGO]: () => Promise.resolve({ logoUrl: null, status: "found" }) },
+    );
+    await lookUpSettles();
+
+    expect(pictures()).toEqual([STORED_SVG]);
+    expect(api.asks(LOGO)).toBe(1);
+  });
+
+  it.each([
+    ["nothing is found", { logoUrl: null, status: "found" }],
+    ["it is refused", { reason: "limit_reached", status: "refused" }],
+    ["it fails", undefined],
+    ["it is on another host", { logoUrl: "https://evil.example/globex.png", status: "found" }],
+  ])("stays the letter without a word when %s", async (_case, answer) => {
+    const api = openStep(OnboardingCompetitorsStep, withCompetitors(WATCHED), {
+      [LOGO]: () => Promise.resolve(answer),
+    });
+    const shown = document.body.textContent;
+
+    await lookUpSettles();
+
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toBe(shown);
+    expect(api.asks(LOGO)).toBe(1);
+  });
+
+  it("is looked up in the review only once the row is opened", async () => {
+    const api = openStep(ReviewStep, withCompetitors(WATCHED), found);
+    await lookUpSettles();
+    expect(api.asks(LOGO)).toBe(0);
+
+    click(buttonNamed("CompetitorsGlobex"));
+
+    await lookUpSettles();
+    expect(pictures()).toEqual([LOOKED_UP]);
+  });
+});
+
 describe("the review step", () => {
   const CONFIRM = "Confirm and preview leads";
   const ROWS = "button[aria-expanded][aria-controls]";
