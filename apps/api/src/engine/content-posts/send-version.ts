@@ -199,7 +199,9 @@ function hasPost(version: ContentVersionWithPost): version is SentVersion {
   return version.adaptlyPostId !== null;
 }
 
-async function isOutFromEarlierTry(version: ContentVersionWithPost): Promise<boolean> {
+async function isLeavingFromEarlierTry(version: ContentVersionWithPost): Promise<boolean> {
+  let waitingId: string | null = null;
+
   for (const { id: adaptlyPostId } of await repositories.contentOldPost.listOfVersion(version.id)) {
     const old = await readPost(adaptlyPostId, version.network);
 
@@ -208,16 +210,24 @@ async function isOutFromEarlierTry(version: ContentVersionWithPost): Promise<boo
       await repositories.contentVersion.markPosted({ adaptlyPostId, id: version.id }, old);
       return true;
     }
+
+    if (old?.state === "waiting") {
+      waitingId = adaptlyPostId;
+    }
   }
 
-  return false;
+  if (waitingId !== null) {
+    await change(version, { adaptlyPostId: waitingId, publishAskedAt: new Date() });
+  }
+
+  return waitingId !== null;
 }
 
 async function newDraftFor(
   version: ContentVersionWithPost,
   account: HeldContentAccount,
 ): Promise<string | null> {
-  return (await isOutFromEarlierTry(version)) ? null : storeDraft(version, account);
+  return (await isLeavingFromEarlierTry(version)) ? null : storeDraft(version, account);
 }
 
 async function isReady(
@@ -229,7 +239,12 @@ async function isReady(
   }
 
   const held = await readPost(adaptlyPostId, network);
-  return held?.state !== "draft" || !held.text.startsWith(PLACEHOLDER);
+
+  if (held?.state === "draft") {
+    return !held.texts.some((text) => text.startsWith(PLACEHOLDER));
+  }
+
+  return held !== null;
 }
 
 async function draftFor(

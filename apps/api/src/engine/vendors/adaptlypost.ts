@@ -90,6 +90,7 @@ const PostSchema = z.object({
         .transform((url) => parseWebUrl(url ?? "")?.href ?? null),
       publishedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
       status: z.string(),
+      text: z.string().nullish().catch(null),
     }),
   ),
   status: z.string(),
@@ -135,7 +136,7 @@ export interface AdaptlyPostDraft {
 export type AdaptlyPostProgress =
   | { detail: string | null; state: "failed" }
   | { postedAt: Date; postUrl: string | null; state: "published" }
-  | { state: "draft"; text: string }
+  | { state: "draft"; texts: string[] }
   | { state: "waiting" };
 
 export class AdaptlyPostError extends Error {
@@ -362,11 +363,11 @@ export async function readPost(
   }
 
   if (post.status === "DRAFT") {
-    return { state: "draft", text: post.text ?? "" };
+    return { state: "draft", texts: [post.text, entry?.text].flatMap((text) => text || []) };
   }
 
-  return entry?.status === "FAILED"
-    ? { detail: entry.errorMessage, state: "failed" }
+  return post.status === "FAILED" || entry?.status === "FAILED"
+    ? { detail: entry?.errorMessage ?? null, state: "failed" }
     : { state: "waiting" };
 }
 

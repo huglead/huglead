@@ -1112,17 +1112,34 @@ describe("what is left at AdaptlyPost (integration)", () => {
     await expect(rowsOf(first, second)).resolves.toBe(0);
   });
 
+  it("goes with a discarded post when nothing says where it is", async () => {
+    const [id, first] = await unsent();
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    await dataOf(await call("DELETE", `/${id}`));
+    adaptlyPost.posts.forgottenAccounts.add(first.accountId);
+
+    for (const post of atAdaptlyPost()) {
+      post.status = "COMPLETED";
+    }
+
+    await cleanUp();
+    expect(atAdaptlyPost()).toEqual([]);
+    await expect(rowsOf(id)).resolves.toBe(0);
+  });
+
   it("stays when it was published or is on its way, and the post goes once that is known", async () => {
     const [id, left] = await unsent();
     await call("DELETE", `/${id}`);
     left.status = "PENDING";
     await cleanUp();
+    expect(atAdaptlyPost()).toEqual([left]);
     await expect(rowsOf(id)).resolves.toBe(1);
 
     adaptlyPost.finishPosts();
     await deleteDiscardedPosts();
     await expect(rowsOf(id)).resolves.toBe(0);
-    expect(asked("DELETE", /social-posts/)).toEqual([]);
     expect(atAdaptlyPost()).toEqual([expect.objectContaining({ status: "COMPLETED" })]);
   });
 
@@ -1419,6 +1436,38 @@ describe("a draft at AdaptlyPost that a person wrote in (integration)", () => {
       postUrl: first.postUrl,
       state: "posted",
     });
+  });
+
+  it("is waited for when Try again finds one of an earlier try on its way", async () => {
+    const { id } = await draft({ x: WORDS.x });
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    await publish(id);
+    await runUntilTaken();
+    const first = onlyDraft();
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    Object.assign(first, { status: "PENDING", text: OWN_WORDS });
+
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    await expect(states(id)).resolves.toEqual({ x: "sending" });
+    await networksAnswer();
+    expect(liveTexts()).toEqual([OWN_WORDS]);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it("is made again when they deleted it before it is published again", async () => {
+    adaptlyPost.refuseNext("POST publish", httpStatus.TOO_MANY_REQUESTS);
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    const again = await runJobs();
+    adaptlyPost.posts.stored.clear();
+    await run(again);
+    await networksAnswer();
+
+    expect(liveTexts()).toEqual([WORDS.x]);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
   });
 
   it("never goes out with the placeholder that Huglead used to make drafts with", async () => {
