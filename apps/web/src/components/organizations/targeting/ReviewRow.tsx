@@ -21,11 +21,16 @@ export function ReviewRow({
 }: Readonly<ReviewRowProps>) {
   const panelId = useId();
   const [isOpen, setIsOpen] = useState(false);
+  const [wasOpened, setWasOpened] = useState(false);
   const [shownProblem, setShownProblem] = useState(problem);
 
   if (problem !== shownProblem) {
     setShownProblem(problem);
     setIsOpen(isOpen || problem !== null);
+  }
+
+  if (isOpen && !wasOpened) {
+    setWasOpened(true);
   }
 
   return (
@@ -58,7 +63,7 @@ export function ReviewRow({
         hidden={!isOpen}
         id={panelId}
       >
-        {children}
+        {wasOpened ? children : null}
       </div>
     </li>
   );

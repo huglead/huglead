@@ -4,12 +4,16 @@ import {
   type CompanyDetailsAnswerDto,
   type CompanyDetailsDto,
   CompanyDetailsResponseSchema,
+  type CompanyLogoAnswerDto,
+  CompanyLogoResponseSchema,
   type CompanySearchDto,
   CompanySearchResponseSchema,
   ErrorResponseSchema,
   type KeywordSuggestionsDto,
   KeywordSuggestionsResponseSchema,
 } from "@huglead/shared/dtos";
+import { externalImageSrc } from "@huglead/shared/utils";
+import fc from "fast-check";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -20,6 +24,7 @@ import { changeProduct, createProduct, type ProductData } from "../helpers/campa
 import {
   durableObjectCalls,
   respondWith,
+  sentJobs,
   settleBackgroundWork,
 } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
@@ -41,6 +46,7 @@ import { sessionFor, type SessionTestUser } from "../helpers/session-client.js";
 const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-dev-test-key";
   process.env.OPENROUTER_API_KEY = "openrouter-test-key";
+  process.env.SOCIALDATA_API_KEY = "socialdata-test-key";
   process.env.TREG_TOKEN = "treg-test-key";
 
   return {
@@ -157,6 +163,19 @@ async function findDetails(
   const res = await sendFindDetails(company, asker);
   expect(res.status).toBe(httpStatus.OK);
   return CompanyDetailsResponseSchema.parse(await res.json()).data;
+}
+
+async function sendFindLogo(company: Record<string, string>, asker: Asker): Promise<Response> {
+  return request(asker, "GET", `companies/logo?${new URLSearchParams(company).toString()}`);
+}
+
+async function findLogo(
+  company: Record<string, string>,
+  asker = owner,
+): Promise<CompanyLogoAnswerDto> {
+  const res = await sendFindLogo(company, asker);
+  expect(res.status).toBe(httpStatus.OK);
+  return CompanyLogoResponseSchema.parse(await res.json()).data;
 }
 
 async function suggest(asker = owner): Promise<KeywordSuggestionsDto> {
@@ -803,7 +822,31 @@ describe("GET /api/organizations/{organizationId}/companies/details (integration
 
   it.each<[string, object, string | null]>([
     ["its favicon when it has no icon", { icon: null }, FAVICON],
-    ["its favicon when its icon needs a dark background", { icon: { light: null } }, FAVICON],
+    [
+      "its favicon when its icon needs a dark background",
+      { icon: { light: null }, logos: [{ mode: "dark", type: "icon", url: ICON }] },
+      FAVICON,
+    ],
+    [
+      "another icon for a light page before its favicon",
+      { icon: null, logos: [{ mode: "has_opaque_background", type: "icon", url: ICON }] },
+      ICON,
+    ],
+    [
+      "a compact wordmark when there is nothing else",
+      { favicon: null, icon: null, logo: { light: { height: 64, url: ICON, width: 96 } } },
+      ICON,
+    ],
+    [
+      "none when there is only a wide wordmark",
+      { favicon: null, icon: null, logo: { light: { height: 233, url: ICON, width: 916 } } },
+      null,
+    ],
+    [
+      "its favicon when its icon is an SVG",
+      { icon: { light: { url: "https://media.brand.dev/globex.svg" } } },
+      FAVICON,
+    ],
     [
       "its favicon when its icon is on another host",
       { icon: { light: { url: "https://evil.example/icon.png" } } },
@@ -913,6 +956,272 @@ describe("GET /api/organizations/{organizationId}/companies/details (integration
     { linkedinUrl: "https://linkedin.com/in/jane-doe", name: "Globex" },
   ])("refuses %j without counting anything", async (company) => {
     const res = await sendFindDetails(company, owner);
+
+    expect(res.status).toBe(httpStatus.BAD_REQUEST);
+    expect(durableObjectCalls).toEqual([]);
+  });
+});
+
+describe("GET /api/organizations/{organizationId}/companies/logo (integration)", () => {
+  const PAGE = "https://linkedin.com/company/globex";
+  const X_LOGO = "https://pbs.twimg.com/profile_images/7/globex_200x200.jpg";
+  const LINKEDIN_LOGO = "https://media.licdn.com/dms/image/v2/globex/logo.png?e=1&t=a";
+  const WEBSITE_LOGO = "https://media.brand.dev/globex.png";
+  const WEBSITE_SVG = "https://media.brand.dev/globex.svg";
+  const DEFAULT_X_PICTURE =
+    "https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png";
+  const DEFAULT_LINKEDIN_PICTURE = "https://static.licdn.com/aero-v1/sc/h/ghost";
+  const ALL = { domain: "globex.example", linkedinUrl: PAGE, name: "Globex", xHandle: "Globex" };
+  const FROM_X = { name: "Globex", xHandle: "Globex" };
+  const FROM_WEBSITE = { domain: "globex.example", name: "Globex" };
+  const NO_LOGO: CompanyLogoAnswerDto = { logoUrl: null, status: "found" };
+
+  function found(logoUrl: string): CompanyLogoAnswerDto {
+    return { logoUrl, status: "found" };
+  }
+
+  function answerX(picture: Response | string = X_LOGO, handle = "Globex"): Request[] {
+    return answerFetch(`https://api.socialdata.tools/twitter/user/${handle}`, () =>
+      typeof picture === "string"
+        ? Response.json({
+            profile_image_url_https: picture.replace("_200x200", "_normal"),
+            screen_name: handle.toLowerCase(),
+          })
+        : picture.clone(),
+    );
+  }
+
+  function answerLinkedin(logo: Response | string = LINKEDIN_LOGO, query = "Globex"): Request[] {
+    return answerSearch(
+      query,
+      typeof logo === "string"
+        ? { elements: [acme, { linkedinUrl: PAGE, logo, name: "Globex", universalName: "globex" }] }
+        : logo,
+    );
+  }
+
+  function answerWebsite(url: string | null = WEBSITE_LOGO, partial = false): Request[] {
+    return answerBrand({ favicon: url === null ? null : { url } }, partial);
+  }
+
+  it.each<[string, () => Request[][], CompanyLogoAnswerDto, number[]]>([
+    [
+      "X, and asks nobody else",
+      () => [answerX(), answerLinkedin(), answerWebsite()],
+      found(X_LOGO),
+      [1, 0, 0],
+    ],
+    [
+      "the same page on LinkedIn when X has only a default picture",
+      () => [answerX(DEFAULT_X_PICTURE), answerLinkedin(), answerWebsite()],
+      found(LINKEDIN_LOGO),
+      [1, 1, 0],
+    ],
+    [
+      "the website when LinkedIn has only a default picture too",
+      () => [answerX(DEFAULT_X_PICTURE), answerLinkedin(DEFAULT_LINKEDIN_PICTURE), answerWebsite()],
+      found(WEBSITE_LOGO),
+      [1, 1, 1],
+    ],
+    [
+      "nowhere when nobody has a picture",
+      () => [
+        answerX(new Response(null, { status: httpStatus.NOT_FOUND })),
+        answerSearch("Globex", { elements: [acme] }),
+        answerWebsite(null),
+      ],
+      NO_LOGO,
+      [1, 1, 1],
+    ],
+  ])("takes the logo from %s", async (_case, answer, logo, asked) => {
+    const vendors = answer();
+
+    await expect(findLogo(ALL)).resolves.toEqual(logo);
+
+    expect(vendors.map(({ length }) => length)).toEqual(asked);
+    expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Record<string, string>, string]>([
+    ["LinkedIn page", { linkedinUrl: PAGE, name: "Globex" }, LINKEDIN_LOGO],
+    ["website", FROM_WEBSITE, WEBSITE_LOGO],
+  ])("asks only the %s when nothing else is known", async (_case, company, logoUrl) => {
+    answerLinkedin();
+    answerWebsite();
+
+    await expect(findLogo(company)).resolves.toEqual(found(logoUrl));
+    await expect(costRows(productId)).resolves.toHaveLength(1);
+  });
+
+  it("pays once, and answers everyone after that from the cache without counting", async () => {
+    const vendor = answerX();
+    await expect(findLogo(FROM_X)).resolves.toEqual(found(X_LOGO));
+    const paid = [{ costMicros: 200, operation: "setup:twitter.user", units: 1 }];
+    await expect(costRows(productId)).resolves.toEqual(paid);
+    const counted = countCalls();
+
+    await expect(findLogo({ name: "GLOBEX", xHandle: "@globex" })).resolves.toEqual(found(X_LOGO));
+    await expect(findLogo(FROM_X, await seedAnotherOwner())).resolves.toEqual(found(X_LOGO));
+
+    expect(vendor).toHaveLength(1);
+    expect(countCalls()).toBe(counted);
+    await expect(costRows(productId)).resolves.toEqual(paid);
+  });
+
+  it("holds no money back for a request that X rejected", async () => {
+    answerX(new Response(null, { status: httpStatus.TOO_MANY_REQUESTS }));
+
+    await expect(findLogo(FROM_X)).resolves.toEqual(UNAVAILABLE);
+    await expect(costRows(productId)).resolves.toEqual([
+      { costMicros: 0, operation: "setup:twitter.user", units: 0 },
+    ]);
+  });
+
+  it("skips a source whose key is missing, and is unavailable when no key is left", async () => {
+    const vendor = answerX();
+    answerWebsite();
+    env.SOCIALDATA_API_KEY = undefined;
+
+    try {
+      await expect(findLogo(FROM_X)).resolves.toEqual(UNAVAILABLE);
+      expect(countCalls()).toBe(0);
+      await expect(findLogo({ ...FROM_X, ...FROM_WEBSITE })).resolves.toEqual(found(WEBSITE_LOGO));
+    } finally {
+      env.SOCIALDATA_API_KEY = "socialdata-test-key";
+    }
+
+    expect(vendor).toEqual([]);
+    expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it("goes on after a source that fails, reports it, and keeps nothing without a picture", async () => {
+    answerX(vendorDown());
+    answerWebsite(null);
+
+    await expect(findLogo({ ...FROM_X, ...FROM_WEBSITE })).resolves.toEqual(UNAVAILABLE);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { phase: "company_logo", productId },
+    });
+
+    answerWebsite();
+    await expect(findLogo({ ...FROM_X, ...FROM_WEBSITE })).resolves.toEqual(found(WEBSITE_LOGO));
+  });
+
+  it.each<[string, Record<string, string>, () => Request[], CompanyLogoAnswerDto, number]>([
+    ["a logo for a week", FROM_WEBSITE, () => answerWebsite(), found(WEBSITE_LOGO), time.ONE_WEEK],
+    [
+      "that a website is unknown for a week",
+      FROM_WEBSITE,
+      () =>
+        answerFetch(BRAND_URL, () =>
+          Response.json({ error_code: "NOT_FOUND" }, { status: httpStatus.NOT_FOUND }),
+        ),
+      NO_LOGO,
+      time.ONE_WEEK,
+    ],
+    [
+      "an answer that the website lookup did not finish for a day",
+      FROM_WEBSITE,
+      () => answerWebsite(null, true),
+      NO_LOGO,
+      time.ONE_DAY,
+    ],
+    [
+      "a logo found after another source failed for a day",
+      { ...FROM_X, ...FROM_WEBSITE },
+      () => {
+        answerX(vendorDown());
+        return answerWebsite();
+      },
+      found(WEBSITE_LOGO),
+      time.ONE_DAY,
+    ],
+  ])("remembers %s", async (_case, company, answer, logo, lifetimeMs) => {
+    const vendor = answer();
+    const start = Date.now();
+    vi.useFakeTimers({ now: start, toFake: ["Date"] });
+    await expect(findLogo(company)).resolves.toEqual(logo);
+
+    vi.setSystemTime(start + lifetimeMs - time.ONE_MINUTE);
+    await expect(findLogo(company)).resolves.toEqual(logo);
+    expect(vendor).toHaveLength(1);
+
+    vi.setSystemTime(start + lifetimeMs + time.ONE_MINUTE);
+    await expect(findLogo(company)).resolves.toEqual(logo);
+    expect(vendor).toHaveLength(2);
+  });
+
+  it("has a daily count of its own", async () => {
+    const vendor = answerX();
+    answerSearch("acme");
+    const counts = Array.from({ length: 40 }, async () =>
+      countForToday("companyLogo", { ipAddress, user: organization.owner }),
+    );
+    expect(await Promise.all(counts)).not.toContain(null);
+
+    await expect(findLogo(FROM_X)).resolves.toEqual(LIMIT_REACHED);
+    expect(vendor).toEqual([]);
+    await expect(search()).resolves.toMatchObject({ status: "found" });
+  });
+
+  it("stops at the spending limit of the setup, and keeps nothing", async () => {
+    answerX(DEFAULT_X_PICTURE);
+    const website = answerWebsite();
+    await spend("setup:posts", SETUP_CAP_MICROS - 1000);
+
+    await expect(findLogo({ ...FROM_X, ...FROM_WEBSITE })).resolves.toEqual(LIMIT_REACHED);
+    expect(website).toEqual([]);
+
+    await prisma.providerUsage.deleteMany();
+    await expect(findLogo({ ...FROM_X, ...FROM_WEBSITE })).resolves.toEqual(found(WEBSITE_LOGO));
+  });
+
+  it("only ever answers an https address of a known host, never an SVG, and never changes the profile", async () => {
+    await subscribe();
+    const before = await stored();
+    const picture = fc.constantFrom(
+      X_LOGO,
+      LINKEDIN_LOGO,
+      WEBSITE_LOGO,
+      WEBSITE_SVG,
+      DEFAULT_X_PICTURE,
+      "http://pbs.twimg.com/globex.png",
+      "https://evil.example/globex.png",
+      "javascript:alert(1)",
+      null,
+    );
+    const answer = fc.record({ linkedin: picture, website: picture, x: picture });
+    let run = 0;
+
+    await fc.assert(
+      fc.asyncProperty(answer, async ({ linkedin, website, x }) => {
+        run += 1;
+        const name = `globex ${String(run)}`;
+        const handle = `globex${String(run)}`;
+        answerX(x ?? vendorDown(), handle);
+        answerLinkedin(linkedin ?? vendorDown(), name);
+        answerWebsite(website);
+
+        const logo = await findLogo({ ...ALL, name, xHandle: handle });
+
+        const logoUrl = logo.status === "found" ? logo.logoUrl : null;
+        expect(externalImageSrc(logoUrl, ["brand", "linkedin", "x"])).toBe(logoUrl);
+        expect(logoUrl).not.toBe(WEBSITE_SVG);
+      }),
+      { numRuns: 20 },
+    );
+
+    await expect(stored()).resolves.toEqual(before);
+    expect(sentJobs).toEqual([]);
+  });
+
+  it.each<Record<string, string>>([
+    { name: "Globex" },
+    { xHandle: "globex" },
+    { domain: "localhost", name: "Globex" },
+    { name: "Globex", xHandle: "not a handle" },
+  ])("refuses %j without counting anything", async (company) => {
+    const res = await sendFindLogo(company, owner);
 
     expect(res.status).toBe(httpStatus.BAD_REQUEST);
     expect(durableObjectCalls).toEqual([]);

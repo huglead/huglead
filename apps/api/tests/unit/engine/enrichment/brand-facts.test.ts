@@ -68,9 +68,30 @@ describe("logoUrlsOf", () => {
     ["too low", { favicon: image("small.png", 64, 16) }],
     ["a wide wordmark", { logo: { light: image("wide.png", 97, 64) } }],
     ["a wordmark of unknown size", { logos: [logo("w.png", { height: null, type: "logo" })] }],
+    [
+      "a photo of the website",
+      {
+        logo: { light: image("photo.webp", 683, 512) },
+        logos: [
+          { ...image("photo.webp", 683, 512), mode: "has_opaque_background", type: "logo" },
+          { ...image("tall.webp", 512, 683), mode: "has_opaque_background", type: "logo" },
+        ],
+      },
+    ],
     ["no address", { favicon: { ...image(""), url: "not an address" } }],
   ])("leaves out a picture that is %s", (_case, logos) => {
     expect(namesOf(logos)).toEqual([]);
+  });
+
+  it.each([
+    [64, 64],
+    [600, 500],
+    [500, 600],
+  ])("takes a nearly square wordmark with a background of its own, %d by %d", (width, height) => {
+    const wordmark = { ...image("logo.png", width, height), type: "logo" as const };
+    expect(namesOf({ logos: [{ ...wordmark, mode: "has_opaque_background" }] })).toEqual([
+      "logo.png",
+    ]);
   });
 
   it("takes pictures at the limits, icons of unknown size, and each address once", () => {

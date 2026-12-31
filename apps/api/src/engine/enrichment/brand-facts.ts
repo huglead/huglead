@@ -1,40 +1,20 @@
 import type { CompanyBrand } from "@huglead/db";
-import { type Brand, type BrandImage, companyPageUrl, xHandleOf } from "../profile/competitors.js";
+import {
+  type Brand,
+  type BrandLogos,
+  companyPageUrl,
+  lightLogosOf,
+  xHandleOf,
+} from "../profile/competitors.js";
 import { countryOfField } from "../targeting/countries.js";
 import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
-import { parseWebUrl } from "../web-url.js";
 
-type BrandLogos = Pick<Brand, "favicon" | "icon" | "logo" | "logos">;
 type BrandDetails = Pick<Brand, "address" | "description" | "employees" | "industries" | "socials">;
 
 const LOGO_TRIES = 3;
-const MIN_SIDE_PX = 32;
-const MAX_WIDTH_PER_HEIGHT = 1.5;
 
-function isStorable({ height, url, width }: BrandImage): boolean {
-  const path = parseWebUrl(url)?.pathname.toLowerCase() ?? ".svg";
-  return (
-    Math.min(height ?? MIN_SIDE_PX, width ?? MIN_SIDE_PX) >= MIN_SIDE_PX && !path.endsWith(".svg")
-  );
-}
-
-function isCompact({ height, width }: BrandImage): boolean {
-  return height !== null && width !== null && width <= height * MAX_WIDTH_PER_HEIGHT;
-}
-
-export function logoUrlsOf({ favicon, icon, logo, logos }: BrandLogos): string[] {
-  const { icon: icons = [], logo: wordmarks = [] } = Object.groupBy(
-    logos.filter(({ mode }) => mode !== "dark"),
-    ({ type }) => type,
-  );
-  const candidates = [
-    icon?.light,
-    ...icons,
-    favicon,
-    ...[logo?.light, ...wordmarks].filter((image) => image != null && isCompact(image)),
-  ];
-  const urls = candidates.flatMap((image) => (image != null && isStorable(image) ? image.url : []));
-
+export function logoUrlsOf(brand: BrandLogos): string[] {
+  const urls = lightLogosOf(brand).map(({ url }) => url);
   return [...new Set(urls)].slice(0, LOGO_TRIES);
 }
 

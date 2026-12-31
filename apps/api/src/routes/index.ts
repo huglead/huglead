@@ -59,6 +59,10 @@ export {
   organizationCompanyDetailsRoute,
 } from "./organization-company-details.route.js";
 export {
+  organizationCompanyLogoHandler,
+  organizationCompanyLogoRoute,
+} from "./organization-company-logo.route.js";
+export {
   organizationContentAccountConfirmHandler,
   organizationContentAccountConfirmRoute,
 } from "./organization-content-account-confirm.route.js";

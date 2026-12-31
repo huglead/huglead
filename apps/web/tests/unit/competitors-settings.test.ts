@@ -251,6 +251,39 @@ describe("Competitors", () => {
   });
 });
 
+describe("a competitor without a logo", () => {
+  const READ_LOGO = "GET logo";
+  const LOGO = "https://media.licdn.com/globex.png";
+  const answers = { [READ_LOGO]: async () => ({ logoUrl: LOGO, status: "found" }) };
+
+  it.each([
+    ["is shown with the one that is looked up", {}, [LOGO]],
+    ["keeps its letter for a member", { organization: { viewerRole: "member" } } as const, []],
+    ["keeps its letter once the plan lapsed", LAPSED, []],
+  ])("%s", async (_case, options, logos) => {
+    const api = await openSettingsPage(CompetitorsPage, PRODUCT, { answers, ...options });
+    await wait(time.ONE_SECOND);
+    await wait(1);
+
+    expect([...document.querySelectorAll("img")].map(({ src }) => src)).toEqual(logos);
+    expect(api.names().filter((name) => name === READ_LOGO)).toHaveLength(logos.length);
+  });
+
+  it("keeps a stored SVG for a member, who asks for nothing", async () => {
+    const logoUrl = "https://media.brand.dev/globex.svg";
+    const product = { ...PRODUCT, competitors: [{ ...LINKED, logoUrl }] };
+    const api = await openSettingsPage(CompetitorsPage, product, {
+      answers,
+      organization: { viewerRole: "member" },
+    });
+    await wait(time.ONE_SECOND);
+    await wait(1);
+
+    expect([...document.querySelectorAll("img")].map(({ src }) => src)).toEqual([logoUrl]);
+    expect(api.names()).not.toContain(READ_LOGO);
+  });
+});
+
 describe("a competitor whose X account wasn't found", () => {
   const NOT_FOUND = "We couldn't find its X account.";
   const CORRECT = `${NOT_FOUND} Correct it`;
