@@ -33,8 +33,6 @@ export function ConnectToSendButton({ channel }: Readonly<ConnectToSendButtonPro
   function changeOpen(next: boolean) {
     setIsOpen(next);
 
-    // A click on plain text focuses the tab panel or drawer around it, and the
-    // popover only returns focus that is still inside it.
     if (!next && document.activeElement?.matches(CONTROLS) === false) {
       buttonRef.current?.focus({ preventScroll: true });
     }

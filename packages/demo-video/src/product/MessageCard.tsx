@@ -10,7 +10,6 @@ interface CopyButtonProps {
   press?: number;
 }
 
-/** `Button` shows "Copied" only when its status changes after it was drawn, so it starts as "Copy". */
 export function CopyButton({ copied = false, press = 0 }: Readonly<CopyButtonProps>) {
   const [box, setBox] = useState<HTMLElement | null>(null);
 
