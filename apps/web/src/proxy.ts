@@ -1,5 +1,5 @@
-import { authQueryParams, httpStatus, routes } from "@huglead/shared/constants";
-import { postSignInPath, withReturnPath } from "@huglead/shared/utils";
+import { httpStatus, routes } from "@huglead/shared/constants";
+import { postSignInPath, returnPathFromQuery, withReturnPath } from "@huglead/shared/utils";
 import { isPossibleOrganizationSlug } from "@huglead/shared/validators";
 import { getSessionCookie } from "better-auth/cookies";
 import type { NextRequest } from "next/server";
@@ -65,10 +65,7 @@ function signInThenReturn(request: NextRequest, target: string): NextResponse {
 }
 
 function signedInLanding(request: NextRequest): NextResponse {
-  return redirect(
-    request,
-    postSignInPath(request.nextUrl.searchParams.get(authQueryParams.RETURN_PATH)),
-  );
+  return redirect(request, postSignInPath(returnPathFromQuery(request.nextUrl.searchParams)));
 }
 
 function withoutOtherAccountId(request: NextRequest): NextResponse {

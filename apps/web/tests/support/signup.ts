@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "../fixtures";
 
 const SIGNUP_PASSWORD = "super-secret-12345";
@@ -6,6 +6,10 @@ const SIGNUP_PASSWORD = "super-secret-12345";
 export const EMAIL_FIELD_NAME = /^Work email\b/u;
 export const NAME_FIELD_NAME = /^Full name\b/u;
 export const TERMS_CHECKBOX_NAME = /^I agree to the Terms of Service and Privacy Policy\.?$/u;
+
+export function changeWebsiteLink(page: Page): Locator {
+  return page.getByRole("link", { name: "Change", exact: true });
+}
 
 export function uniqueEmail(parallelIndex: number): string {
   const suffix = Math.random().toString(36).slice(2, 8);

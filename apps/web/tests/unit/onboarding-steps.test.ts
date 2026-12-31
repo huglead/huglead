@@ -1,6 +1,7 @@
 import { onboardingSteps, type OnboardingStep } from "@huglead/shared/constants";
 import { describe, expect, it, vi } from "vitest";
 import {
+  carriedWebsite,
   currentOnboardingStep,
   hasWrittenCustomer,
   isReadingWebsite,
@@ -314,6 +315,30 @@ describe("moving between the steps", () => {
   });
 });
 
+describe("carriedWebsite", () => {
+  const read = (search: string, product: Product | null) =>
+    carriedWebsite(new URLSearchParams(search), product);
+
+  it("offers the cleaned address to a setup without a website", () => {
+    expect(read("website=https://Acme.example/%3Fref=x", null)).toBe("acme.example");
+    expect(read("step=website&website=acme.example", DESCRIBED)).toBe("acme.example");
+  });
+
+  it("offers nothing once a website is saved, was looked up or is being worked on", () => {
+    const saved: Product = { ...DESCRIBED, website: "https://saved.example" };
+
+    for (const product of [saved, PREVIEWED, WRITING_CUSTOMER]) {
+      expect(read("website=acme.example", product)).toBeNull();
+    }
+  });
+
+  it("offers nothing on another step or for an address that can't be public", () => {
+    expect(read("step=goals&website=acme.example", DESCRIBED)).toBeNull();
+    expect(read("website=localhost", null)).toBeNull();
+    expect(read("", null)).toBeNull();
+  });
+});
+
 describe("the step in the address", () => {
   it("reads back what it wrote, and keeps where the person was going", () => {
     const href = onboardingHref({
@@ -332,10 +357,23 @@ describe("the step in the address", () => {
     expect(readOnboardingStep(searchParams.get("step"))).toBe("goals");
   });
 
-  it("leaves out a missing return path, and ignores an unknown step", () => {
+  it("reads back the website it carries", () => {
+    const website = "www.acme.example/pricing";
+    const href = onboardingHref({
+      organizationId: "org",
+      returnPath: null,
+      step: "website",
+      website,
+    });
+
+    expect(carriedWebsite(new URL(href, "https://huglead.com").searchParams, null)).toBe(website);
+  });
+
+  it("leaves out a missing return path and website, and ignores an unknown step", () => {
     const href = onboardingHref({ organizationId: "org", returnPath: null, step: "website" });
 
     expect(href).not.toContain("next=");
+    expect(href).not.toContain("website=");
     expect(readOnboardingStep("language")).toBeNull();
     expect(readOnboardingStep(null)).toBeNull();
   });

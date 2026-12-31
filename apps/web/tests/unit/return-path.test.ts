@@ -11,6 +11,11 @@ describe("currentReturnPath", () => {
     expect(currentReturnPath()).toBe("/settings/p1");
   });
 
+  it("reads the website somebody signs up with", () => {
+    vi.stubGlobal("window", { location: { search: "?website=acme.example" } });
+    expect(currentReturnPath()).toBe("/onboarding?website=acme.example");
+  });
+
   it("drops an off-site or missing return path", () => {
     vi.stubGlobal("window", { location: { search: "?next=%2F%2Fevil.example" } });
     expect(currentReturnPath()).toBeNull();

@@ -63,8 +63,15 @@ export { postTextProblem, type PostTextProblem } from "./post-text.util.js";
 export { forwardToPosthog } from "./posthog-proxy.util.js";
 export { isPrivateIpv4, parseIpv4Octets } from "./private-ipv4.util.js";
 export { profileImageSrc } from "./profile-image.util.js";
-export { postSignInPath, safeReturnPath, withReturnPath } from "./return-path.util.js";
+export {
+  postSignInPath,
+  returnPathFromQuery,
+  safeReturnPath,
+  websiteInReturnPath,
+  withReturnPath,
+} from "./return-path.util.js";
 export { searchWordStarts } from "./search-words.util.js";
 export { slugFromName } from "./slug.util.js";
 export { cleanUntrustedText } from "./untrusted-text.util.js";
+export { addressWithoutWww, websiteAddress } from "./website-address.util.js";
 export { xPostLength } from "./x-post-length.util.js";

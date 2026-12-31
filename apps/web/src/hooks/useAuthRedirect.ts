@@ -1,7 +1,6 @@
 "use client";
 
-import { authQueryParams } from "@huglead/shared/constants";
-import { postSignInPath, safeReturnPath } from "@huglead/shared/utils";
+import { postSignInPath, returnPathFromQuery } from "@huglead/shared/utils";
 import { useSearchParams } from "next/navigation";
 
 interface AuthRedirect {
@@ -13,7 +12,7 @@ interface AuthRedirect {
 export function useAuthRedirect(): AuthRedirect {
   const searchParams = useSearchParams();
   const email = searchParams.get("email");
-  const returnPath = safeReturnPath(searchParams.get(authQueryParams.RETURN_PATH));
+  const returnPath = returnPathFromQuery(searchParams);
 
   return {
     prefillEmail: email !== null && email.length > 0 ? email : null,

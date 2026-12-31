@@ -15,6 +15,10 @@ export function websiteHeading(page: Page): Locator {
   return page.getByRole("heading", { name: "Start with your website", exact: true });
 }
 
+export function websiteField(page: Page): Locator {
+  return page.getByRole("textbox", { name: "Website", exact: true });
+}
+
 export function accountsHeading(page: Page): Locator {
   return page.getByRole("heading", { name: "Add your social accounts", exact: true });
 }
