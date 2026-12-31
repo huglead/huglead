@@ -4,6 +4,9 @@ import { getPlaybookTool } from "../../../../src/engine/tools/get-playbook.tool.
 import { loadTools } from "../../../../src/engine/tools/registry.js";
 import { toolCaller } from "../../../helpers/tool-caller.js";
 
+// Loaded here, since a busy machine can need longer for all tools than a test may take.
+const tools = await loadTools();
+
 const TextsSchema = z.array(z.string().min(1)).min(1);
 
 const SendingSchema = z.strictObject({
@@ -129,7 +132,7 @@ describe("get_playbook", () => {
   });
 
   it("names only reading tools in the daily prompt", async () => {
-    const [{ prompt }, tools] = await Promise.all([getDailyRun(), loadTools()]);
+    const { prompt } = await getDailyRun();
     const named = tools.filter(({ name }) => prompt.includes(name));
 
     expect(named.map(({ hints, name }) => [name, hints.readOnly])).toEqual([["list_leads", true]]);

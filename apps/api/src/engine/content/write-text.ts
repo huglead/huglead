@@ -8,11 +8,12 @@ import { engineConstants } from "../constants.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
-import { completeStructured } from "../vendors/openrouter.js";
+import { completeStructured, type StructuredCompletionRequest } from "../vendors/openrouter.js";
 import { isRejected } from "../vendors/vendor-request.js";
 import { type Speaker, withOpenFirstLine } from "./linkedin-checks.js";
 import type { PostProblem } from "./post-checks.js";
 import { postGuides, postProblems } from "./post-guides.js";
+import { isUnsupported, withModelNamed, writerModel } from "./writer-model.js";
 import { writingTimeLeftMs } from "./writing-request.js";
 
 export interface WritingCompany {
@@ -40,26 +41,18 @@ export interface WritingInput {
   story: WritingStory;
 }
 
-interface RefusedTry {
-  post: string;
-  problems: readonly PostProblem[];
-}
-
 interface TryLimits {
   reservedCostMicros: number;
   timeoutMs: number;
 }
 
-const {
-  leastTryMs,
-  maxTokens,
-  model,
-  operation,
-  pauseMs,
-  tries,
-  tryTimeoutMs,
-  versionMaxCostMicros,
-} = engineConstants.contentWriting;
+interface RefusedTry {
+  post: string;
+  problems: readonly PostProblem[];
+}
+
+const { leastTryMs, maxTokens, operation, pauseMs, tries, tryTimeoutMs, versionMaxCostMicros } =
+  engineConstants.contentWriting;
 const tryMaxCostMicros = Math.floor(versionMaxCostMicros / tries);
 
 const PostAnswerSchema = z.object({
@@ -107,22 +100,28 @@ async function askWriter(
   limits: TryLimits,
   recordUsage: RecordUsage,
 ): Promise<PostAnswer> {
-  return completeStructured(
-    {
-      ...limits,
-      operation,
-      model,
-      name: "answer",
-      schema: PostAnswerSchema,
-      messages: [
-        { role: "system", content: postGuides[network].prompt },
-        { role: "user", content: input },
-      ],
-      maxTokens,
-      reasoningEffort: "low",
-    },
-    recordUsage,
-  );
+  const request: StructuredCompletionRequest<PostAnswer> = {
+    ...writerModel(),
+    ...limits,
+    operation,
+    name: "answer",
+    schema: PostAnswerSchema,
+    messages: [
+      { role: "system", content: postGuides[network].prompt },
+      { role: "user", content: input },
+    ],
+    maxTokens,
+  };
+
+  try {
+    return await completeStructured({ ...request, reasoningEffort: "low" }, recordUsage);
+  } catch (err) {
+    if (!isUnsupported(err)) {
+      throw err;
+    }
+  }
+
+  return completeStructured(request, recordUsage);
 }
 
 function isLostTry(err: unknown): err is VendorError {
@@ -158,10 +157,10 @@ export async function writeText(
   const source = { ...story, offer: company.offer, previousPosts, speaker };
   const endings: string[] = [];
   let lastTry: RefusedTry | null = null;
-  let leftMicros: number = versionMaxCostMicros;
+  let highestCostMicros = tryMaxCostMicros;
   let waitMs = 0;
   const recordTry: RecordUsage = async (usage) => {
-    leftMicros = Math.max(leftMicros - usage.costMicros, 0);
+    highestCostMicros = Math.max(highestCostMicros, usage.costMicros);
     await recordUsage(usage);
   };
 
@@ -183,7 +182,7 @@ export async function writeText(
         network,
         writerInput(network, input, lastTry),
         {
-          reservedCostMicros: Math.min(tryMaxCostMicros, leftMicros),
+          reservedCostMicros: highestCostMicros,
           timeoutMs: Math.min(tryTimeoutMs, timeLeftMs),
         },
         recordTry,
@@ -200,7 +199,7 @@ export async function writeText(
       endings.push(`refused: ${problems.map(({ code }) => code).join(", ")}`);
     } catch (err) {
       if (!isLostTry(err)) {
-        throw err;
+        throw withModelNamed(err);
       }
 
       endings.push(err.message);

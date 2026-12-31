@@ -46,9 +46,15 @@ export const TERMS_CONTENT = `Huglead is ${role} by Aaron Delasy, an individual 
 
 Huglead finds public signs of buying interest, prepares leads and messages, and hands them to an AI assistant you connect. It can also write posts from news about your market and publish them.
 
-## 2. You send your own messages
+## 2. Messages to leads
 
-Huglead does not send messages for you. You decide whom to write to. You are responsible for what you send, yourself or through your assistant, and for following the laws and platform rules that apply, including those on marketing messages.
+You decide whom to write to and what the message says. Huglead never writes to a lead on its own.
+
+If you connect your mailbox or LinkedIn account, Huglead sends an email, connection request, comment or message from that account when you press the button for it. It does that through Unipile, a separate service. The rules of LinkedIn or your mail provider apply too. Every other message you send yourself or through your assistant.
+
+LinkedIn may restrict or close an account that uses tools like this, and a mail provider may block a mailbox. You connect an account at your own risk.
+
+You are responsible for every message you send, with Huglead, yourself or through your assistant. That includes having the right to write to a person, stopping when they don't want to hear from you, and following the laws and platform rules that apply, including those on marketing messages.
 
 ## 3. Your posts
 

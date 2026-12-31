@@ -31,6 +31,7 @@ const MAX_MICROS_PER_TOKEN: Readonly<Record<string, TokenPrice | undefined>> = {
   [profileConstants.model]: { prompt: 3, completion: 15 },
 };
 const CUT_OFF_REASON = "length";
+const UNKNOWN_MODEL_ENDING = " is not a valid model ID";
 const UNFINISHED_REASONS: ReadonlySet<string | null | undefined> = new Set([
   "error",
   CUT_OFF_REASON,
@@ -47,17 +48,29 @@ const UsageBodySchema = z.object({
   }),
 });
 
+const ErrorLabelSchema = z
+  .string()
+  .regex(/^[\w ]{1,60}$/)
+  .optional()
+  .catch(undefined);
+
 const ErrorBodySchema = z
   .object({
     error: z
       .object({
         code: z.union([z.number(), z.string()]).transform(String),
+        message: z.string().catch(""),
         metadata: z
-          .object({ reason: z.string().regex(/^\w{1,60}$/) })
+          .object({ failed_routing_step: ErrorLabelSchema, reason: ErrorLabelSchema })
           .nullish()
           .catch(null),
       })
-      .transform(({ code, metadata }) => [code, metadata?.reason].filter(Boolean).join(" "))
+      .transform(({ code, message, metadata }) => {
+        const problem = message.endsWith(UNKNOWN_MODEL_ENDING) ? "unknown_model" : undefined;
+        return [code, problem, metadata?.reason, metadata?.failed_routing_step]
+          .filter(Boolean)
+          .join(" ");
+      })
       .optional(),
   })
   .catch({});

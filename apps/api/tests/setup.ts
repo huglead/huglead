@@ -17,6 +17,7 @@ process.env.FEATURE_FLAGS_ON = "";
 process.env.LICENSE_KEY = "";
 process.env.OPENROUTER_API_KEY = "";
 process.env.SOCIALDATA_API_KEY = "";
+process.env.SOCIAL_POSTS_MODEL = "";
 process.env.TREG_TOKEN = "";
 process.env.UNIPILE_API_KEY = "";
 process.env.UNIPILE_BASE_URL = "";
