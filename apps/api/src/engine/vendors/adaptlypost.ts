@@ -93,6 +93,7 @@ const PostSchema = z.object({
     }),
   ),
   status: z.string(),
+  text: z.string().nullish().catch(null),
 });
 
 interface AdaptlyPostRequest {
@@ -134,7 +135,8 @@ export interface AdaptlyPostDraft {
 export type AdaptlyPostProgress =
   | { detail: string | null; state: "failed" }
   | { postedAt: Date; postUrl: string | null; state: "published" }
-  | { state: "draft" | "waiting" };
+  | { state: "draft"; text: string }
+  | { state: "waiting" };
 
 export class AdaptlyPostError extends Error {
   readonly #detail: string | null;
@@ -360,7 +362,7 @@ export async function readPost(
   }
 
   if (post.status === "DRAFT") {
-    return { state: "draft" };
+    return { state: "draft", text: post.text ?? "" };
   }
 
   return entry?.status === "FAILED"

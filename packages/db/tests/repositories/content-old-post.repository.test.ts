@@ -6,13 +6,15 @@ import { useScratchPrisma } from "../helpers/scratch-d1.js";
 const d1 = useScratchPrisma();
 
 const NOW = new Date("2026-06-01T07:00:00.000Z");
+const LATER = new Date("2026-06-01T07:00:01.000Z");
 
 function oldPosts(): ContentOldPostRepository {
   return new ContentOldPostRepository(d1.client);
 }
 
 async function unwanted(after = "", organizationId?: string): Promise<string[]> {
-  const listed = await oldPosts().listUnwanted({ after, limit: 1, organizationId });
+  const page = { after, discardedBefore: LATER, limit: 1, organizationId };
+  const listed = await oldPosts().listUnwanted(page);
   return listed.map(({ id, version: { network } }) => `${id} on ${network}`);
 }
 
@@ -39,10 +41,23 @@ describe("ContentOldPostRepository on D1", () => {
     ]);
   });
 
+  it("lists the posts of one version", async () => {
+    await oldPosts().add({ id: "ap_1", versionId: "v_1" });
+    await oldPosts().add({ id: "ap_2", versionId: "v_2" });
+
+    await expect(oldPosts().listOfVersion("v_1")).resolves.toEqual([
+      { id: "ap_1", version: { network: "x" }, versionId: "v_1" },
+    ]);
+  });
+
   it("lists posts page by page only when theirs is discarded or their organization is gone", async () => {
     await oldPosts().add({ id: "ap_1", versionId: "v_1" });
     await oldPosts().add({ id: "ap_2", versionId: "v_2" });
-    await expect(unwanted()).resolves.toEqual([]);
+
+    for (const discardedAt of [null, LATER]) {
+      await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { discardedAt } });
+      await expect(unwanted()).resolves.toEqual([]);
+    }
 
     await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { discardedAt: NOW } });
     await expect(unwanted()).resolves.toEqual(["ap_1 on x"]);

@@ -1126,18 +1126,34 @@ describe("what is left at AdaptlyPost (integration)", () => {
     expect(atAdaptlyPost()).toEqual([expect.objectContaining({ status: "COMPLETED" })]);
   });
 
-  it("isn't missed by an Undo, which sends the words as they are now", async () => {
+  it("is still there after an Undo, which sends the words as they are now", async () => {
     const [id, left] = await unsent();
+    left.text = "Written by hand.";
     await call("PATCH", `/${id}/versions/x`, { text: "Said differently." });
     await call("DELETE", `/${id}`);
+    pass(time.ONE_HOUR);
     await deleteDiscardedPosts();
-    expect(adaptlyPost.posts.stored.has(left.id)).toBe(false);
 
     await dataOf(await call("POST", `/${id}/restore`));
     await dataOf(await sendAgain(id, "x"));
     await runUntilTaken();
     await networksAnswer();
     expect(liveTexts()).toEqual(["Said differently."]);
+    await cleanUp();
+    expect(atAdaptlyPost()).toContainEqual({ ...left, text: "Written by hand." });
+  });
+
+  it("can't be brought back with its post anymore, long before it is deleted", async () => {
+    const [id, left] = await unsent();
+    await call("DELETE", `/${id}`);
+    pass(13 * time.ONE_HOUR);
+
+    expect((await call("POST", `/${id}/restore`)).status).toBe(httpStatus.NOT_FOUND);
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([left]);
+    pass(11 * time.ONE_HOUR + 1);
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([]);
   });
 
   it("is still the draft of a version that was left out of a post that went out", async () => {
@@ -1188,6 +1204,30 @@ describe("what is left at AdaptlyPost (integration)", () => {
 
     first.status = "FAILED";
     await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([]);
+    await expect(rowsOf(id)).resolves.toBe(0);
+  });
+
+  it("goes with its organization, also one of an earlier try that nothing says anything about", async () => {
+    const { organizationId } = organization;
+    vi.spyOn(storageService, "deletePublicFolder").mockResolvedValue();
+    const [id, first] = await unsent();
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    await prisma.organization.update({
+      where: { id: organizationId },
+      data: { deletedAt: new Date() },
+    });
+
+    first.status = "PENDING";
+    await deleteContentOf(organizationId);
+    expect(atAdaptlyPost()).toEqual([first]);
+    await expect(rowsOf(id)).resolves.toBe(1);
+
+    first.status = "FAILED";
+    adaptlyPost.posts.forgottenAccounts.add(first.accountId);
+    await deleteContentOf(organizationId);
     expect(atAdaptlyPost()).toEqual([]);
     await expect(rowsOf(id)).resolves.toBe(0);
   });
@@ -1315,13 +1355,14 @@ describe("a draft at AdaptlyPost that a person wrote in (integration)", () => {
     });
   }
 
-  it("stays when they write in a lost one just before a request to delete it arrives", async () => {
+  it("stays when it was lost: no request to delete it arrives, before which they could still write", async () => {
     const lost = await lostDraft();
     writeJustBefore("DELETE social-posts", () => lost);
     pass(time.ONE_DAY);
     await deleteDiscardedPosts();
 
     expect(adaptlyPost.posts.stored.get(lost.id)).toBe(lost);
+    expect(asked("DELETE", /social-posts/)).toEqual([]);
   });
 
   it("stays next to a lost one, which nothing deletes either", async () => {
@@ -1357,6 +1398,40 @@ describe("a draft at AdaptlyPost that a person wrote in (integration)", () => {
     pass(time.ONE_DAY);
     await deleteDiscardedPosts();
     expect(drafts()).toEqual([expect.objectContaining({ id: fixed.id, text: OWN_WORDS })]);
+  });
+
+  it("is the post when they published it before Try again, also one of an earlier try", async () => {
+    const { id } = await draft({ x: WORDS.x });
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    await publish(id);
+    await runUntilTaken();
+    const first = onlyDraft();
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    Object.assign(first, { status: "PENDING", text: OWN_WORDS });
+    adaptlyPost.finishPosts();
+
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    expect(liveTexts()).toEqual([OWN_WORDS]);
+    await expect(versionOf(id, "x")).resolves.toMatchObject({
+      postUrl: first.postUrl,
+      state: "posted",
+    });
+  });
+
+  it("never goes out with the placeholder that Huglead used to make drafts with", async () => {
+    adaptlyPost.refuseNext("POST publish", httpStatus.TOO_MANY_REQUESTS);
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    const again = await runJobs();
+    onlyDraft().text = "Huglead is writing this post: 1b4e28ba-2fa1-11d2-883f-0016d3cca427 5f";
+    await run(again);
+    await networksAnswer();
+
+    expect(liveTexts()).toEqual([WORDS.x]);
+    expect(drafts()).toHaveLength(1);
   });
 
   it.each<[string, () => void]>([

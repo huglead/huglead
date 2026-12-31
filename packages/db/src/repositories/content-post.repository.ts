@@ -354,10 +354,15 @@ export class ContentPostRepository {
 
   public async restore(
     { id, organizationId }: ContentPostPlace,
+    discardedAfter: Date,
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentPost.updateMany({
-      where: { id, organizationId },
+      where: {
+        id,
+        organizationId,
+        OR: [{ discardedAt: null }, { discardedAt: { gt: discardedAfter } }],
+      },
       data: { discardedAt: null },
     });
 

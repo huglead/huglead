@@ -12,6 +12,7 @@ import type { ContentPostDto, ContentPostSummaryDto } from "@huglead/shared/dtos
 import type { CreateContentPostBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
+import { engineConstants } from "../engine/constants.js";
 import {
   isWritingCapReached,
   returnWritingPlace,
@@ -181,7 +182,9 @@ export class ContentPostService {
   }
 
   public async restore(place: ContentPostPlace): Promise<void> {
-    if (!(await repositories.contentPost.restore(place))) {
+    const discardedAfter = new Date(Date.now() - engineConstants.contentWriting.restorableForMs);
+
+    if (!(await repositories.contentPost.restore(place, discardedAfter))) {
       throw notFound();
     }
   }

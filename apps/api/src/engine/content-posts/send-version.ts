@@ -24,6 +24,8 @@ import {
 
 const { publishArrivesWithinMs, triedForMs, unsureAfterMs } = engineConstants.contentPosting;
 
+const PLACEHOLDER = "Huglead is writing this post: ";
+
 type AnsweredStatuses = ReadonlySet<number | null>;
 
 const RATE_LIMITED: AnsweredStatuses = new Set([httpStatus.TOO_MANY_REQUESTS]);
@@ -197,20 +199,53 @@ function hasPost(version: ContentVersionWithPost): version is SentVersion {
   return version.adaptlyPostId !== null;
 }
 
+async function isOutFromEarlierTry(version: ContentVersionWithPost): Promise<boolean> {
+  for (const { id: adaptlyPostId } of await repositories.contentOldPost.listOfVersion(version.id)) {
+    const old = await readPost(adaptlyPostId, version.network);
+
+    if (old?.state === "published") {
+      await change(version, { adaptlyPostId });
+      await repositories.contentVersion.markPosted({ adaptlyPostId, id: version.id }, old);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function newDraftFor(
+  version: ContentVersionWithPost,
+  account: HeldContentAccount,
+): Promise<string | null> {
+  return (await isOutFromEarlierTry(version)) ? null : storeDraft(version, account);
+}
+
+async function isReady(
+  { accountId, adaptlyPostId, network }: SentVersion,
+  account: HeldContentAccount,
+): Promise<boolean> {
+  if (accountId !== account.id) {
+    return false;
+  }
+
+  const held = await readPost(adaptlyPostId, network);
+  return held?.state !== "draft" || !held.text.startsWith(PLACEHOLDER);
+}
+
 async function draftFor(
   version: ContentVersionWithPost,
   account: HeldContentAccount,
 ): Promise<string | null> {
   if (!hasPost(version)) {
-    return storeDraft(version, account);
+    return newDraftFor(version, account);
   }
 
-  if (version.accountId === account.id) {
+  if (await isReady(version, account)) {
     return version.adaptlyPostId;
   }
 
   return (await letOldPostGo(version))
-    ? storeDraft({ ...version, adaptlyPostId: null }, account)
+    ? newDraftFor({ ...version, adaptlyPostId: null }, account)
     : null;
 }
 

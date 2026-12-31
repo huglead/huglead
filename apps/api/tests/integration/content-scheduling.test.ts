@@ -348,6 +348,7 @@ describe("taking a scheduled post back (integration)", () => {
 
   it("holds a discarded post, and Undo brings it back scheduled", async () => {
     const id = await scheduled();
+    vi.setSystemTime(Date.parse(TOMORROW) - time.ONE_HOUR);
     await dataOf(await call("DELETE", `/${id}`));
     await runCronAt(TOMORROW);
     expect(liveTexts()).toEqual([]);

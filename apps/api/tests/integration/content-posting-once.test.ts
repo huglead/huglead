@@ -177,7 +177,8 @@ function sendAgain({ posts }: World, post: number, network: number): Promise<voi
 }
 
 async function cleanUp({ byHand }: World): Promise<void> {
-  const discarded = await prisma.contentPost.findMany({ where: { discardedAt: { not: null } } });
+  const discardedAt = { lt: new Date(Date.now() - time.ONE_DAY) };
+  const discarded = await prisma.contentPost.findMany({ where: { discardedAt } });
   await deleteLeftoverDrafts();
 
   for (const [id, text] of byHand) {
@@ -426,6 +427,27 @@ async function expectEveryPressToEnd(world: World): Promise<void> {
   }
 }
 
+async function expectNoDraftForgotten(world: World): Promise<void> {
+  const { answeredPosts, posts } = adaptlyPost;
+  const left = () =>
+    [...posts.stored.values()].filter(
+      ({ id, status }) => answeredPosts.has(id) && (status === "DRAFT" || status === "FAILED"),
+    );
+  const old = await prisma.contentOldPost.findMany();
+  const held = await prisma.contentVersion.findMany({ where: { adaptlyPostId: { not: null } } });
+  const known = [...old.map(({ id }) => id), ...held.map(({ adaptlyPostId }) => adaptlyPostId)];
+  expect(known).toEqual(expect.arrayContaining(left().map(({ id }) => id)));
+
+  for (const index of world.posts.keys()) {
+    await attemptTo(discard(world, index));
+  }
+
+  await pass(time.ONE_DAY + 1);
+  await deleteLeftoverDrafts();
+  const discarded = await prisma.contentPost.findMany({ where: { discardedAt: { not: null } } });
+  expect(left().filter(({ text }) => discarded.some(({ id }) => text.startsWith(id)))).toEqual([]);
+}
+
 async function newWorld(): Promise<World> {
   await prisma.contentPost.deleteMany();
   await prisma.contentAccount.deleteMany();
@@ -498,6 +520,7 @@ it("publishes a version at most once and loses no words a person wrote, whatever
         }
 
         await expectEveryPressToEnd(world);
+        await expectNoDraftForgotten(world);
       },
     ),
     {
@@ -529,6 +552,15 @@ it("publishes a version at most once and loses no words a person wrote, whatever
         [
           [
             ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobTwice", 0, 0],
+            ["runJobTwice", 0, 0],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
             ["loseAnswer", 1, 0],
             ["runJob", 0, 0],
             ["wait", 2, 0],
@@ -550,7 +582,7 @@ it("publishes a version at most once and loses no words a person wrote, whatever
             ["hear", 0, 0],
             ["runJob", 0, 0],
             ["tryAgainTwice", 0, 0],
-            ["loseAnswer", 3, 0],
+            ["loseAnswer", 2, 0],
             ["runJob", 0, 0],
             ["repeatJob", 0, 1],
           ],

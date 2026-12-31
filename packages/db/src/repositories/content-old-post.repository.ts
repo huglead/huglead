@@ -5,6 +5,7 @@ export type ContentOldPostWithNetwork = ContentOldPost & { version: { network: C
 
 export interface ListUnwantedInput {
   after: string;
+  discardedBefore: Date;
   limit: number;
   organizationId?: string;
 }
@@ -15,7 +16,7 @@ export interface ContentOldPostDelegate {
     where: Prisma.ContentOldPostWhereInput;
     include: { version: { select: { network: true } } };
     orderBy: Prisma.ContentOldPostOrderByWithRelationInput[];
-    take: number;
+    take?: number;
   }): Promise<ContentOldPostWithNetwork[]>;
 }
 
@@ -40,8 +41,19 @@ export class ContentOldPostRepository {
     return added > 0;
   }
 
+  public async listOfVersion(
+    versionId: string,
+    tx: ContentOldPostRepositoryParams = this.prisma,
+  ): Promise<ContentOldPostWithNetwork[]> {
+    return tx.contentOldPost.findMany({
+      where: { versionId },
+      include: { version: { select: { network: true } } },
+      orderBy: [{ id: "asc" }],
+    });
+  }
+
   public async listUnwanted(
-    { after, limit, organizationId }: ListUnwantedInput,
+    { after, discardedBefore, limit, organizationId }: ListUnwantedInput,
     tx: ContentOldPostRepositoryParams = this.prisma,
   ): Promise<ContentOldPostWithNetwork[]> {
     return tx.contentOldPost.findMany({
@@ -50,7 +62,10 @@ export class ContentOldPostRepository {
         version: {
           post: {
             organizationId,
-            OR: [{ discardedAt: { not: null } }, { organization: { deletedAt: { not: null } } }],
+            OR: [
+              { discardedAt: { lt: discardedBefore } },
+              { organization: { deletedAt: { not: null } } },
+            ],
           },
         },
       },

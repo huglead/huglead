@@ -6,7 +6,10 @@ import { type AdaptlyPostProgress, deletePost, readPost } from "../vendors/adapt
 
 type LeavingPost = Extract<AdaptlyPostProgress, { state: "published" }> | { state: "waiting" };
 
-const { publishArrivesWithinMs, unsureAfterMs } = engineConstants.contentPosting;
+const {
+  contentPosting: { publishArrivesWithinMs, unsureAfterMs },
+  contentWriting: { discardedForMs },
+} = engineConstants;
 
 async function deleteUnlessLeaving({
   adaptlyPostId,
@@ -45,19 +48,23 @@ async function deleteLeftover(
   }
 }
 
-async function deleteOldPost({
-  id,
-  version: { network },
-}: ContentOldPostWithNetwork): Promise<void> {
-  const isPublished = (await readPost(id, network))?.state === "published";
+async function deleteOldPost(
+  { id, version: { network } }: ContentOldPostWithNetwork,
+  isOfDeletedOrganization: boolean,
+): Promise<void> {
+  const leaving = await deleteUnlessLeaving({ adaptlyPostId: id, network });
 
-  if (isPublished || (await deletePost(id)) === "deleted") {
+  if (
+    leaving?.state !== "waiting" ||
+    (isOfDeletedOrganization && (await deletePost(id)) === "deleted")
+  ) {
     await repositories.contentOldPost.deleteById(id);
   }
 }
 
 export async function deleteLeftoverDrafts(deletedOrganizationId?: string): Promise<void> {
   const askedBefore = new Date(Date.now() - publishArrivesWithinMs);
+  const discardedBefore = new Date(Date.now() - discardedForMs);
   const isOfDeletedOrganization = deletedOrganizationId !== undefined;
 
   await forEachRow(
@@ -65,6 +72,7 @@ export async function deleteLeftoverDrafts(deletedOrganizationId?: string): Prom
       repositories.contentVersion.listLeftover({
         ...page,
         askedBefore,
+        discardedBefore,
         organizationId: deletedOrganizationId,
       }),
     async (version) =>
@@ -76,9 +84,13 @@ export async function deleteLeftoverDrafts(deletedOrganizationId?: string): Prom
   );
   await forEachRow(
     async (page) =>
-      repositories.contentOldPost.listUnwanted({ ...page, organizationId: deletedOrganizationId }),
+      repositories.contentOldPost.listUnwanted({
+        ...page,
+        discardedBefore,
+        organizationId: deletedOrganizationId,
+      }),
     async (post) =>
-      reportFailure("content_draft_delete", () => deleteOldPost(post), {
+      reportFailure("content_draft_delete", () => deleteOldPost(post, isOfDeletedOrganization), {
         versionId: post.versionId,
       }),
   );

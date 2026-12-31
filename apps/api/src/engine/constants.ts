@@ -103,6 +103,7 @@ export const engineConstants = {
     model: "anthropic/claude-sonnet-5.6",
     monthlyMaxMicros: 10_000_000,
     operation: "content.write",
+    restorableForMs: 12 * time.ONE_HOUR,
     pauseMs: 3 * time.ONE_SECOND,
     savingMs: 2 * time.ONE_SECOND,
     stalledAfterMs: time.THREE_MINUTES,

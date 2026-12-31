@@ -342,7 +342,13 @@ describe("ContentVersionRepository on D1", () => {
 
     it("is left over when it holds a post, isn't leaving and is discarded, or its organization is gone", async () => {
       const list = async (after = "", organizationId?: string) => {
-        const page = { after, askedBefore: LATER, limit: 1, organizationId };
+        const page = {
+          after,
+          askedBefore: LATER,
+          discardedBefore: LATER,
+          limit: 1,
+          organizationId,
+        };
         return (await versions().listLeftover(page)).map(({ id }) => id);
       };
       const hold = async (id: string, data: Prisma.ContentVersionUncheckedUpdateInput) =>
@@ -351,14 +357,18 @@ describe("ContentVersionRepository on D1", () => {
       const setDiscarded = async (discardedAt: Date | null) =>
         d1.client.contentPost.update({ where: { id: "cp_1" }, data: { discardedAt } });
 
-      await setDiscarded(LATER);
+      await setDiscarded(START);
       await hold("v_1", { state: "failed" });
       await expect(list()).resolves.toEqual([]);
       await hold("v_1", { adaptlyPostId: "ap_1" });
       await hold("v_2", { adaptlyPostId: "ap_2", state: "idle" });
-      await setDiscarded(null);
-      await expect(list()).resolves.toEqual([]);
-      await setDiscarded(LATER);
+
+      for (const discardedAt of [null, LATER]) {
+        await setDiscarded(discardedAt);
+        await expect(list()).resolves.toEqual([]);
+      }
+
+      await setDiscarded(START);
       await expect(list()).resolves.toEqual(["v_1"]);
       await expect(list("v_1")).resolves.toEqual(["v_2"]);
       await expect(list("", "t_1")).resolves.toEqual(["v_1"]);

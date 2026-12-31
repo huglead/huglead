@@ -227,7 +227,7 @@ describe("a post at AdaptlyPost", () => {
   });
 
   it.each([
-    ["DRAFT", "PENDING", { state: "draft" }],
+    ["DRAFT", "PENDING", { state: "draft", text: "" }],
     ["SCHEDULED", "PENDING", { state: "waiting" }],
     ["PENDING", "PENDING", { state: "waiting" }],
     ["PUBLISHING", "PUBLISHING", { state: "waiting" }],
@@ -254,7 +254,7 @@ describe("a post at AdaptlyPost", () => {
       postUrl: "https://x.com/ada/status/1",
       state: "published",
     });
-    await expect(readPost("p", "linkedin")).resolves.toEqual({ state: "draft" });
+    await expect(readPost("p", "linkedin")).resolves.toEqual({ state: "draft", text: "" });
   });
 
   it.each(["javascript:alert(1)", "not an address", 7, null])(
