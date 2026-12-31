@@ -38,32 +38,30 @@ describe("contactFieldsOf", () => {
 
 describe("firstContactFieldOf", () => {
   it.each<[ContactFormOpener, Partial<LeadDetailsDto>, string]>([
-    ["edit", {}, "name"],
-    ["add_email", {}, "email"],
-    ["add_details", {}, "linkedinUrl"],
-    ["add_details", ON_LINKEDIN, "name"],
-  ])("starts after %s on a lead with %j on %s", (opener, lead, field) => {
+    ["pencil", {}, "name"],
+    ["slot", {}, "linkedinUrl"],
+    ["slot", ON_LINKEDIN, "email"],
+  ])("starts from the %s on a lead with %j on %s", (opener, lead, field) => {
     expect(firstContactFieldOf(leadDetailsFixture(lead), opener)).toBe(field);
   });
 });
 
 describe("suggestedTextsOf", () => {
-  it("puts a profile from the bio in the field of its network, only for somebody who adds details", () => {
-    expect(suggestedTextsOf(suggesting(LINKEDIN), "add_details")).toEqual({
+  it("puts a profile from the bio in the field of its network, only from the contact slot", () => {
+    expect(suggestedTextsOf(suggesting(LINKEDIN), "slot")).toEqual({
       linkedinUrl: "linkedin.com/in/robin-orbit",
     });
-    expect(suggestedTextsOf(suggesting(X, ON_LINKEDIN), "add_details")).toEqual({
+    expect(suggestedTextsOf(suggesting(X, ON_LINKEDIN), "slot")).toEqual({
       xUrl: "x.com/robin_orbit",
     });
-    expect(suggestedTextsOf(suggesting(LINKEDIN), "edit")).toEqual({});
-    expect(suggestedTextsOf(suggesting(LINKEDIN), "add_email")).toEqual({});
+    expect(suggestedTextsOf(suggesting(LINKEDIN), "pencil")).toEqual({});
   });
 
   it("never replaces a profile that is known", () => {
     const kim = "https://linkedin.com/in/kim-comet";
 
-    expect(suggestedTextsOf(suggesting(kim, ON_LINKEDIN), "add_details")).toEqual({});
-    expect(suggestedTextsOf(leadDetailsFixture(), "add_details")).toEqual({});
+    expect(suggestedTextsOf(suggesting(kim, ON_LINKEDIN), "slot")).toEqual({});
+    expect(suggestedTextsOf(leadDetailsFixture(), "slot")).toEqual({});
   });
 });
 

@@ -1,168 +1,116 @@
 "use client";
 
 import type { LeadDetailsDto } from "@huglead/shared/dtos";
-import { Button, cn, Text } from "@huglead/ui";
+import { ActionHint, ButtonIcon, cn, Text } from "@huglead/ui";
+import { useRef, useState } from "react";
 import { useContactSearchEnd } from "../../hooks/useContactSearchEnd";
 import { useFindContact } from "../../hooks/useFindContact";
-import { useKeepFocus } from "../../hooks/useKeepFocus";
-import { useRemoveContact } from "../../hooks/useRemoveContact";
-import type { ContactFormOpener } from "../../lib/contact-form";
-import {
-  type ContactLine,
-  contactLineOf,
-  emailNoteOf,
-  findContactLabel,
-  foundNoteOf,
-  siteNoteOf,
-} from "../../lib/lead-contact";
-import { ContactEmail } from "./ContactEmail";
+import { contactSlotOf, knownEmailsOf } from "../../lib/lead-contact";
+import { type ProfileLink, profileLinksOf } from "../../lib/profile-links";
+import { ContactSlot } from "./ContactSlot";
+import { LeadEmailMenu } from "./LeadEmailMenu";
+import { signalSourceIcons } from "./signal-source-icons";
 
-const SEARCHING = "Searching…";
-
-interface LeadRefProps {
+interface LeadContactProps {
+  isNarrow: boolean;
   lead: LeadDetailsDto;
+  onEdit: () => void;
   organizationId: string;
 }
 
-interface LeadContactProps extends LeadRefProps {
-  onEdit: (opener: ContactFormOpener) => void;
+function ProfileIcon({ label, network, url }: Readonly<ProfileLink>) {
+  const Icon = signalSourceIcons[network];
+
+  return (
+    <ActionHint hint={label}>
+      <ButtonIcon
+        aria-label={label}
+        href={url}
+        rel="noopener noreferrer"
+        size="base"
+        target="_blank"
+      >
+        <span className="grid size-4.5 place-items-center text-fg">
+          <Icon className={cn(network === "x" ? "size-3.5" : "size-4")} />
+        </span>
+      </ButtonIcon>
+    </ActionHint>
+  );
 }
 
-interface ContactActionProps extends LeadRefProps {
-  action: ContactLine["action"];
-  onAddDetails: () => void;
-  onFind: () => void;
-}
-
-interface FoundNoteProps extends LeadRefProps {
-  note: string;
-  onRemoved: () => void;
-}
-
-function ContactAction({
-  action,
-  lead: { contact, id: leadId },
-  onAddDetails,
-  onFind,
+export function LeadContact({
+  isNarrow,
+  lead,
+  onEdit,
   organizationId,
-}: Readonly<ContactActionProps>) {
-  const { isPending, mutate, status } = useFindContact({ leadId, organizationId });
+}: Readonly<LeadContactProps>) {
+  const { contact, contactSearch, id: leadId, messages, name, profiles } = lead;
+  const { isError, isPending, mutate } = useFindContact({ leadId, organizationId });
+  const [refusedFor, setRefusedFor] = useState<typeof contact.edited | null>(null);
+  const [announced, setAnnounced] = useState<string | null>(null);
+  const emailRef = useRef<HTMLButtonElement>(null);
 
-  if (action === null) {
+  const isRefused = isError && refusedFor === contact.edited && contactSearch === "available";
+  const search = isPending ? "searching" : isRefused ? "failed" : contactSearch;
+  const slot = contactSlotOf({ ...lead, contactSearch: search });
+  const emails = knownEmailsOf(lead);
+  const links = profileLinksOf(profiles, name);
+
+  useContactSearchEnd({
+    contactSearch: search,
+    onEnded: () => {
+      setAnnounced(slot === null && contact.email !== null ? "Email found." : (slot?.text ?? null));
+
+      if (document.activeElement === document.body) {
+        emailRef.current?.focus({ preventScroll: true });
+      }
+    },
+    organizationId,
+  });
+
+  if (slot === null && emails.length === 0 && links.length === 0) {
     return null;
   }
 
-  if (action === "add_details") {
-    return (
-      <Button
-        aria-haspopup="dialog"
-        color="neutral"
-        onClick={onAddDetails}
-        size="sm"
-        variant="outline"
-      >
-        Add what you know
-      </Button>
-    );
-  }
-
-  const isSearching = isPending || action === "searching";
-  const label = action === "retry" ? "Try again" : findContactLabel(contact);
-
-  return (
-    <Button
-      color={action === "retry" ? "neutral" : "primary"}
-      failedLabel="Try again"
-      onClick={() => {
-        onFind();
-        mutate({});
-      }}
-      size="sm"
-      status={isSearching ? "pending" : status === "error" ? "error" : "idle"}
-      variant={action === "retry" ? "outline" : "secondary"}
-    >
-      {isSearching ? SEARCHING : label}
-    </Button>
-  );
-}
-
-function FoundNote({ lead, note, onRemoved, organizationId }: Readonly<FoundNoteProps>) {
-  const { isPending, mutate, status } = useRemoveContact({ leadId: lead.id, organizationId });
-
-  return (
-    <div className="flex w-full flex-wrap items-baseline gap-x-1.5 text-dense/5 text-fg-muted">
-      <span>{note}</span>
-      <Button
-        color="neutral"
-        onClick={() => mutate(undefined, { onSuccess: onRemoved })}
-        size="sm"
-        softDisabled={isPending}
-        variant="link"
-      >
-        {status === "error" ? "Try again" : "Not them?"}
-      </Button>
-    </div>
-  );
-}
-
-export function LeadContact({ lead, onEdit, organizationId }: Readonly<LeadContactProps>) {
-  const { contact, contactSearch } = lead;
-  const { email, site } = contact;
-  const { keepFocus, ref } = useKeepFocus<HTMLDivElement>();
-  const line = contactLineOf(lead);
-  const text = line?.text ?? null;
-  const foundNote = foundNoteOf(contact);
-
-  useContactSearchEnd({ contactSearch, onEnded: keepFocus, organizationId });
-
-  if ([email, foundNote, line, site].every((shown) => shown === null)) {
-    return null;
-  }
+  const hasIcons = emails.length > 0 || links.length > 0;
 
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-2.5 gap-y-2 px-4 pt-2 pb-1.5 outline-none",
-        "sm:pr-5 sm:pl-20.5",
+        "flex shrink-0 items-center gap-0.5",
+        isNarrow
+          ? cn("ml-auto", hasIcons ? "-mr-1.5" : "")
+          : "after:mx-1.5 after:h-4 after:w-px after:bg-border-strong",
       )}
-      ref={ref}
-      tabIndex={-1}
     >
-      <Text className={cn(text === null ? "sr-only" : "text-fg-soft")} role="status">
-        {text ?? (line?.action === "searching" ? SEARCHING : null)}
+      <Text className="sr-only" role="status">
+        {announced}
       </Text>
-      {email === null ? null : <ContactEmail email={email} note={emailNoteOf(lead)} />}
-      {site === null ? null : <ContactEmail email={site.email} note={siteNoteOf(site)} />}
-      {line === null ? null : (
-        <div className="flex items-center gap-2.5">
-          <ContactAction
-            action={line.action}
-            lead={lead}
-            onAddDetails={() => onEdit("add_details")}
-            onFind={keepFocus}
-            organizationId={organizationId}
+      {slot === null ? null : (
+        <span className={cn("flex", hasIcons ? "mr-1" : "")}>
+          <ContactSlot
+            isCrowded={isNarrow && emails.length + links.length > 1}
+            isNarrow={isNarrow}
+            isSearching={search === "searching"}
+            onEdit={onEdit}
+            onFind={() => {
+              setAnnounced("Searching…");
+              mutate({}, { onError: () => setRefusedFor(contact.edited) });
+            }}
+            slot={slot}
           />
-          {line.canAddEmail ? (
-            <Button
-              aria-haspopup="dialog"
-              color="neutral"
-              onClick={() => onEdit("add_email")}
-              size="sm"
-              variant={line.action === null ? "outline" : "plain"}
-            >
-              Add email
-            </Button>
-          ) : null}
-        </div>
+        </span>
       )}
-      {foundNote === null ? null : (
-        <FoundNote
-          lead={lead}
-          note={foundNote}
-          onRemoved={keepFocus}
-          organizationId={organizationId}
+      {emails.length === 0 ? null : (
+        <LeadEmailMenu
+          emails={emails}
+          ref={emailRef}
+          subject={messages.find(({ channel }) => channel === "email")?.subject ?? null}
         />
       )}
+      {links.map((link) => (
+        <ProfileIcon key={link.network} {...link} />
+      ))}
     </div>
   );
 }

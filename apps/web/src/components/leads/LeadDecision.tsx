@@ -2,24 +2,62 @@
 
 import type { LeadDetailsDto } from "@huglead/shared/dtos";
 import { cn } from "@huglead/ui";
-import type { ChangeLead } from "../../hooks/useChangeLead";
+import { type LeadRef, useChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
 import { canReject } from "../../lib/changed-leads";
+import type { LeadNeighbours, LeadStep } from "../../lib/lead-neighbours";
+import { LeadStepper } from "./LeadStepper";
 import { RejectButton } from "./RejectButton";
 import { RejectionAnswer } from "./RejectionAnswer";
+import { UndoRejectionButton } from "./UndoRejectionButton";
 
-interface LeadDecisionProps {
-  changeLead: ChangeLead;
+interface LeadDecisionProps extends LeadRef {
+  lead: LeadDetailsDto | undefined;
+  neighbours: LeadNeighbours;
+  onStep: (step: LeadStep) => void;
+}
+
+interface DecidedLeadProps extends LeadRef {
   lead: LeadDetailsDto;
 }
 
-export function LeadDecision({ changeLead, lead }: Readonly<LeadDecisionProps>) {
-  const { name, status } = lead;
-  const { keepFocus, ref } = useKeepFocus<HTMLElement>();
+interface DecisionButtonProps extends DecidedLeadProps {
+  onDecided: () => void;
+}
 
-  if (status !== "rejected" && !canReject(status)) {
-    return null;
+function RejectionReasons({ lead, ...leadRef }: Readonly<DecidedLeadProps>) {
+  const changeLead = useChangeLead(leadRef);
+
+  return (
+    <div className="mb-2">
+      <RejectionAnswer changeLead={changeLead} lead={lead} />
+    </div>
+  );
+}
+
+function DecisionButton({
+  lead: { name, status },
+  onDecided,
+  ...leadRef
+}: Readonly<DecisionButtonProps>) {
+  const changeLead = useChangeLead(leadRef);
+
+  if (status === "rejected") {
+    return <UndoRejectionButton changeLead={changeLead} onUndone={onDecided} size="md" />;
   }
+
+  return canReject(status) ? (
+    <RejectButton changeLead={changeLead} name={name} onRejected={onDecided} size="md" />
+  ) : null;
+}
+
+export function LeadDecision({
+  lead,
+  neighbours,
+  onStep,
+  ...leadRef
+}: Readonly<LeadDecisionProps>) {
+  const { keepFocus, ref } = useKeepFocus<HTMLElement>();
 
   return (
     <footer
@@ -30,13 +68,17 @@ export function LeadDecision({ changeLead, lead }: Readonly<LeadDecisionProps>) 
       ref={ref}
       tabIndex={-1}
     >
-      {status === "rejected" ? (
-        <RejectionAnswer changeLead={changeLead} lead={lead} onUndone={keepFocus} />
-      ) : (
-        <div className="-mr-3.5 flex justify-end">
-          <RejectButton changeLead={changeLead} name={name} onRejected={keepFocus} size="md" />
-        </div>
-      )}
+      {lead?.status === "rejected" ? (
+        <RejectionReasons key={lead.id} lead={lead} {...leadRef} />
+      ) : null}
+      <div className="flex items-center justify-between">
+        <LeadStepper neighbours={neighbours} onStep={onStep} />
+        {lead === undefined ? null : (
+          <div className="-mr-3.5 flex">
+            <DecisionButton key={lead.id} lead={lead} onDecided={keepFocus} {...leadRef} />
+          </div>
+        )}
+      </div>
     </footer>
   );
 }

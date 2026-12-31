@@ -8,6 +8,7 @@ import type {
   SignalSource,
 } from "@huglead/shared/dtos";
 import type { ChipProps } from "@huglead/ui";
+import { oneLine } from "./one-line";
 
 interface SignalLabelInput {
   kind: SignalKind;
@@ -87,7 +88,7 @@ export function signalHint(
   { text, whyNow }: Pick<LeadSignalDto, "text" | "whyNow">,
   leadReason: string | null,
 ): SignalHint | null {
-  const start = [...(text ?? "").trim().replaceAll(/\s+/gu, " ")].slice(0, HINT_LENGTH).join("");
+  const start = [...oneLine(text ?? "")].slice(0, HINT_LENGTH).join("");
 
   if (whyNow !== null && (whyNow !== leadReason || start === "")) {
     return { isReason: true, text: whyNow };
@@ -117,6 +118,12 @@ export interface MessageLink {
   label: string;
 }
 
+export function mailtoHref(address: string, subject: string | null): string {
+  return subject === null
+    ? `mailto:${address}`
+    : `mailto:${address}?subject=${encodeURIComponent(subject)}`;
+}
+
 export function messageLink({
   channel,
   sendTo,
@@ -126,6 +133,8 @@ export function messageLink({
     return null;
   }
 
-  const email = `mailto:${sendTo}?subject=${encodeURIComponent(subject ?? "")}`;
-  return { href: channel === "email" ? email : sendTo, label: messageLinkLabels[channel] };
+  return {
+    href: channel === "email" ? mailtoHref(sendTo, subject ?? "") : sendTo,
+    label: messageLinkLabels[channel],
+  };
 }

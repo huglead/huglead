@@ -11,7 +11,7 @@ import {
   writtenAddress,
 } from "./lead-contact";
 
-export type ContactFormOpener = "add_details" | "add_email" | "edit";
+export type ContactFormOpener = "pencil" | "slot";
 
 export type ContactTexts = Partial<Record<ContactField, string>>;
 
@@ -38,19 +38,17 @@ export function contactFieldsOf({
 }
 
 export function firstContactFieldOf(lead: EditableLead, opener: ContactFormOpener): ContactField {
-  if (opener === "add_email") {
-    return "email";
+  if (opener === "pencil") {
+    return "name";
   }
 
-  return opener === "add_details" && contactTextOf(lead, "linkedinUrl") === ""
-    ? "linkedinUrl"
-    : "name";
+  return contactTextOf(lead, "linkedinUrl") === "" ? "linkedinUrl" : "email";
 }
 
 export function suggestedTextsOf(lead: EditableLead, opener: ContactFormOpener): ContactTexts {
   const profile = personProfileAt(lead.contact.suggestedProfileUrl ?? "");
 
-  if (profile === null || opener !== "add_details") {
+  if (profile === null || opener !== "slot") {
     return {};
   }
 

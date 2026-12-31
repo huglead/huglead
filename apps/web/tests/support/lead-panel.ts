@@ -72,7 +72,6 @@ export async function openLeadPanel(
     onPickStatus: vi.fn(),
     onStep: vi.fn(),
     organizationId: ORGANIZATION_ID,
-    showsCampaign: false,
     summary: undefined,
   });
   mount(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mailtoHref,
   messageLink,
   shortSignalLabels,
   signalHint,
@@ -59,6 +60,15 @@ describe("sourceLinkLabel", () => {
   it("names the site a link opens, except for a page anywhere on the web", () => {
     expect(sourceLinkLabel("reddit")).toBe("Open on Reddit");
     expect(sourceLinkLabel("web")).toBe("Open page");
+  });
+});
+
+describe("mailtoHref", () => {
+  it("fills in a subject only when there is one", () => {
+    expect(mailtoHref("robin@orbit.example", "Two & more?")).toBe(
+      "mailto:robin@orbit.example?subject=Two%20%26%20more%3F",
+    );
+    expect(mailtoHref("robin@orbit.example", null)).toBe("mailto:robin@orbit.example");
   });
 });
 

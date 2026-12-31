@@ -13,7 +13,7 @@ import {
 import { uniqueSlug } from "./support/unique";
 
 const SCREEN = { height: 720, width: 1280 };
-const SHORT_SCREEN = { ...SCREEN, height: 480 };
+const SHORT_SCREEN = { ...SCREEN, height: 360 };
 const READY_LEAD = "Robin Vale";
 const REPLIED_LEAD = "Sam Hollis";
 const READY_SIGNAL = "How do you all stop missing invoices?";
@@ -38,6 +38,7 @@ test("finds a lead by source and search, steps through the list, changes its sta
   const repliedLead = page.getByRole("link", { exact: true, name: REPLIED_LEAD });
   const panel = page.getByRole("dialog", { exact: true, name: READY_LEAD });
   const details = page.getByRole("dialog", { exact: true, name: "Edit details" });
+  const emailMenu = panel.getByRole("button", { exact: true, name: "Email" });
 
   try {
     await seedLeadsViaApi(apiRequest, id);
@@ -83,6 +84,7 @@ test("finds a lead by source and search, steps through the list, changes its sta
       await expect(nextLead).toBeInViewport();
       await nextLead.click();
       const next = page.getByRole("dialog", { exact: true, name: REPLIED_LEAD });
+      await expect(next.getByRole("heading", { exact: true, name: REPLIED_LEAD })).toBeInViewport();
       await next.getByRole("button", { exact: true, name: "Previous lead" }).click();
 
       const signal = panel.getByRole("button", { name: `Asked · ${READY_SIGNAL}` });
@@ -154,26 +156,41 @@ test("finds a lead by source and search, steps through the list, changes its sta
     });
 
     await test.step("adds the profile and the email of somebody Reddit doesn't show", async () => {
-      await panel.getByRole("button", { name: "Add what you know" }).click();
+      await panel
+        .getByRole("button", { name: "Reddit doesn't show who this is. Add details." })
+        .click();
       await expect(details.getByRole("textbox", { name: "LinkedIn profile" })).toBeFocused();
       await details.getByRole("textbox", { name: "LinkedIn profile" }).fill(READY_PROFILE);
       await details.getByRole("textbox", { name: "Location" }).fill(READY_LOCATION);
       await details.getByRole("button", { exact: true, name: "Save" }).click();
       await expect(details).toHaveCount(0);
-      const profile = panel.getByRole("link", { name: "LinkedIn" });
+      const profile = panel.getByRole("link", { name: `${READY_LEAD} on LinkedIn` });
       await expect(profile).toHaveAttribute("href", `https://${READY_PROFILE}`);
 
-      await panel.getByRole("button", { name: "Add email" }).click();
+      await panel.getByRole("button", { name: "Add details." }).click();
       const email = details.getByRole("textbox", { name: "Email" });
       await expect(email).toBeFocused();
       await email.fill(READY_EMAIL);
       await email.press("Enter");
-      await expect(panel.getByRole("link", { name: READY_EMAIL })).toBeVisible();
+      await expect(emailMenu).toBeVisible();
       await page.reload();
 
-      await expect(panel.getByRole("link", { name: READY_EMAIL })).toBeVisible();
+      await expect(emailMenu).toBeVisible();
       await expect(panel.getByText(READY_LOCATION, { exact: true })).toBeVisible();
       await expect(profile).toBeVisible();
+    });
+
+    await test.step("copies the email address from its menu, which can also write to it", async () => {
+      await emailMenu.click();
+      await expect(page.getByRole("menuitem", { name: "Send an email" })).toHaveAttribute(
+        "href",
+        `mailto:${READY_EMAIL}`,
+      );
+      await page.getByRole("menuitem", { name: "Copy email address" }).click();
+
+      await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(READY_EMAIL);
+      await expect(emailMenu).toBeFocused();
     });
 
     await test.step("closes only the dialog with Escape, and puts back Huglead's own location", async () => {

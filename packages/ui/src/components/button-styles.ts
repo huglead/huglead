@@ -9,6 +9,7 @@ export type ButtonVariant =
   | "inline"
   | "row"
   | "secondary"
+  | "tint"
   | "elevated"
   | "inverse"
   | "scene"
@@ -20,6 +21,7 @@ export type ButtonVariant =
 export type ButtonColor = "primary" | "neutral" | "strong" | "danger";
 export type ButtonSize =
   | "xs"
+  | "compact"
   | "sm"
   | "md"
   | "lg"
@@ -35,6 +37,7 @@ const pillStyles = cn("rounded-full px-4");
 
 const sizeStyles: Record<ButtonSize, string> = {
   xs: cn("h-6 gap-1 rounded-chip px-2 text-xs/5 [&_[data-slot=icon]]:size-3.5"),
+  compact: cn("h-7 gap-1.5 rounded-control-sm px-2 text-chip/4.5 [&_[data-slot=icon]]:size-4"),
   sm: cn("h-8 rounded-control-sm px-3 text-label/5"),
   md: cn("h-9 rounded-control px-3.5 text-sm/5"),
   lg: cn("h-11 rounded-control-lg px-4.5 text-card/5 [&_[data-slot=icon]]:size-4.75"),
@@ -65,6 +68,7 @@ const sizeStyles: Record<ButtonSize, string> = {
 
 const linkSizeStyles: Record<ButtonSize, string> = {
   xs: cn("text-xs"),
+  compact: cn("text-xs"),
   sm: cn("text-label/5"),
   md: cn("text-sm"),
   lg: cn("text-sm"),
@@ -91,6 +95,9 @@ const sceneStyles = cn(
   "active:bg-current/4 active:inset-ring active:inset-ring-current/32",
   "focus-visible:outline-current",
 );
+const accentTintStyles = cn("bg-accent-tint text-accent-ink hover:bg-accent-tint-hover");
+const dangerTintStyles = cn("bg-danger-tint text-danger-ink hover:bg-danger-tint-hover");
+const quietTintStyles = cn("bg-bg-chip text-fg-soft hover:text-fg");
 const secondaryNeutralStyles = cn(
   "bg-bg-hover text-fg hover:bg-bg-press data-popup-open:bg-bg-press",
 );
@@ -139,10 +146,14 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   ),
   "plain-strong": cn("text-fg hover:bg-bg-hover data-popup-open:bg-bg-hover"),
   "plain-danger": cn("text-danger hover:bg-danger-note"),
-  "secondary-primary": cn("bg-accent-tint text-accent-ink hover:bg-accent-tint-hover"),
+  "secondary-primary": accentTintStyles,
   "secondary-neutral": secondaryNeutralStyles,
   "secondary-strong": secondaryNeutralStyles,
-  "secondary-danger": cn("bg-danger-tint text-danger-ink hover:bg-danger-tint-hover"),
+  "secondary-danger": dangerTintStyles,
+  "tint-primary": accentTintStyles,
+  "tint-neutral": quietTintStyles,
+  "tint-strong": quietTintStyles,
+  "tint-danger": dangerTintStyles,
   "link-primary": cn("font-medium text-accent"),
   "link-neutral": cn("text-fg-muted hover:text-fg"),
   "link-strong": cn("text-fg"),
@@ -209,6 +220,7 @@ const filledVariants: ReadonlySet<ButtonVariant> = new Set([
   "outline",
   "secondary",
   "solid",
+  "tint",
 ]);
 
 const textVariants: ReadonlySet<ButtonVariant> = new Set(["bare", "inline", "link", "row"]);
