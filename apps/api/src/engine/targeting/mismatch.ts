@@ -2,7 +2,7 @@ import type { CampaignProduct, Company, Person } from "@huglead/db";
 import { ANY_COMPANY_TYPE, companyTypesMeant, sizeRange } from "./company-facts.js";
 import { countryOfField, countryOfPlace, isTargetedCountry } from "./countries.js";
 import { type Employer, isRuledOut } from "./employer.js";
-import { isExcludedCompany, isExcludedWebsite } from "./exclusions.js";
+import { isExcludedCompany, isExcludedPerson, isExcludedWebsite } from "./exclusions.js";
 import { ANY_INDUSTRY, industriesMeant } from "./industries.js";
 import { hasTargets, type Targets } from "./targets.js";
 
@@ -24,6 +24,11 @@ export const UNKNOWN_FACTS = {
 export interface LookedUpFacts {
   company: CompanyFacts | undefined;
   person: Pick<Person, "location"> | null;
+}
+
+export interface JudgedFacts extends LookedUpFacts {
+  employer: Employer;
+  person: Pick<Person, "headline" | "location" | "role"> | null;
 }
 
 function countryOfCompany({ country, location }: CompanyFacts): string | null {
@@ -78,11 +83,12 @@ function isExcluded({ domain, name }: CompanyFacts, { exclusions }: TargetedProd
   return isExcludedWebsite(domain, exclusions) || isExcludedCompany(name, exclusions);
 }
 
-export function isFitting(
-  { employer, ...facts }: LookedUpFacts & { employer: Employer },
-  product: CampaignProduct,
-): boolean {
-  return !isRuledOut(employer, product) && !isMismatch(facts, product);
+export function isFitting(facts: JudgedFacts, product: CampaignProduct): boolean {
+  return (
+    !isRuledOut(facts.employer, product) &&
+    !isExcludedPerson(facts.person, product.exclusions) &&
+    !isMismatch(facts, product)
+  );
 }
 
 export function isMismatch(facts: LookedUpFacts, product: TargetedProduct): boolean {

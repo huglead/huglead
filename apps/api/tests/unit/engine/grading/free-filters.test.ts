@@ -1,10 +1,12 @@
 import type { SignalKind } from "@huglead/db";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type FilterableSignal,
   type FilterProfile,
   findFilterReason,
 } from "../../../../src/engine/grading/free-filters.js";
+import { isExcludedPerson } from "../../../../src/engine/targeting/exclusions.js";
 import { NO_TARGETS } from "../../../helpers/targets.js";
 
 const POSTED_AFTER = new Date("2026-12-10T12:00:00.000Z");
@@ -292,6 +294,27 @@ describe("findFilterReason", () => {
     ["time limited", { text: "No time to try them all" }],
   ])("keeps someone the exclusion %j does not name: %j", (exclusion, data) => {
     expect(reasonFor(data, { exclusions: [exclusion] })).toBeNull();
+  });
+
+  it("filters a headline exactly when it, or the same job title, rules a person out later", () => {
+    const words = ["Head", "of", "Sales", "at", "@", "|", "Former", "Orbit", "Labs", "GmbH", "Art"];
+    const text = fc.oneof(
+      fc.array(fc.constantFrom(...words), { maxLength: 8 }).map((parts) => parts.join(" ")),
+      fc.string({ unit: "binary" }),
+    );
+
+    fc.assert(
+      fc.property(text, fc.array(text, { maxLength: 3 }), (headline, exclusions) => {
+        const filtered = reasonFor(
+          { authorHeadline: headline, text: "" },
+          { competitors: [], exclusions },
+        );
+        const isFiltered = filtered === "excluded_word";
+
+        expect(isExcludedPerson({ headline, role: null }, exclusions)).toBe(isFiltered);
+        expect(isExcludedPerson({ headline: null, role: headline }, exclusions)).toBe(isFiltered);
+      }),
+    );
   });
 
   it("does not find an excluded phrase across two fields or with a word in between", () => {

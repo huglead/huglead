@@ -5,8 +5,10 @@ import {
   knownCompanyOf,
   namedEmployerOf,
   provenCompanyOf,
+  withoutGuessedPerson,
 } from "../enrichment/company.js";
 import { isRuledOut } from "./employer.js";
+import { isExcludedPerson } from "./exclusions.js";
 import { isMismatch, UNKNOWN_FACTS } from "./mismatch.js";
 
 interface ShownEmployer {
@@ -73,7 +75,10 @@ export async function findWorthLookingUp(
   return isNobodysLead
     ? undefined
     : shown.find(
-        ({ employer: { isUnknown, key, stated: company }, product }) =>
-          isUnknown && !asked.has(key) && !isMismatch({ company, person: null }, product),
+        ({ employer: { isUnknown, key, stated: company }, lead, product }) =>
+          isUnknown &&
+          !asked.has(key) &&
+          !isExcludedPerson(withoutGuessedPerson(lead).person, product.exclusions) &&
+          !isMismatch({ company, person: null }, product),
       )?.lead;
 }

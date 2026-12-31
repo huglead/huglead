@@ -1044,7 +1044,6 @@ describe("a changed targeting of a customer on D1 (integration)", () => {
 
   it.each<[string, Partial<ProductData>]>([
     ["nothing about whom to look for", { voice: "Another voice" }],
-    ["an exclusion without any targets", { exclusions: ["agencies"] }],
     [
       "the logo of a competitor",
       { competitors: [competitor("Rival", { logoUrl: "https://logo.example/rival.png" })] },

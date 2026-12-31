@@ -748,6 +748,7 @@ describe("PATCH /api/organizations/{organizationId}/product (integration)", () =
         campaignId: id,
         changedAt: expect.any(String),
       },
+      expect.objectContaining({ type: "targeting.settle" }),
     ]);
   });
 
