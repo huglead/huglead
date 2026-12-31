@@ -20,7 +20,9 @@ const ContentAccountSchema = z.object({
 export type ContentAccountDto = z.infer<typeof ContentAccountSchema>;
 
 const ContentSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("off") }),
+  z.object({
+    status: z.literal("off").describe("The organization has no plan and no beta"),
+  }),
   z.object({
     status: z.literal("on"),
     isOn: z.boolean().describe("Whether the organization's switch for social posts is on"),

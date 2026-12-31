@@ -6,13 +6,9 @@ import { readNewsSearch } from "../engine/news/questions.js";
 import { isAdaptlyPostSetUp } from "../engine/vendors/adaptlypost.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
 
-interface NewsReader {
-  organizationId: string;
-  userId: string;
-}
-
-interface ReadNewsInput extends NewsReader {
+interface ReadNewsInput {
   isWaiting: boolean;
+  organizationId: string;
 }
 
 const NEW_SETTINGS: NewsSettings = {
@@ -62,14 +58,14 @@ export class ContentService {
     await repositories.contentSettings.setOn({ isOn, organizationId });
   }
 
-  public async readNews({ isWaiting, organizationId, userId }: ReadNewsInput): Promise<NewsDto> {
+  public async readNews({ isWaiting, organizationId }: ReadNewsInput): Promise<NewsDto> {
     const now = new Date();
     const settings = await this.readSettings(organizationId);
     const stored = await this.readStories(organizationId, settings.newsFetchedAt);
     let status = newsStatusOf(settings, now);
 
     if (status !== "searching" && !isWaiting && isNewsDue(settings, now)) {
-      status = await this.requestNews({ organizationId, userId }, settings, now);
+      status = await this.requestNews(organizationId, settings, now);
     }
 
     return {
@@ -93,7 +89,7 @@ export class ContentService {
   }
 
   private async requestNews(
-    { organizationId, userId }: NewsReader,
+    organizationId: string,
     settings: NewsSettings,
     requestedAt: Date,
   ): Promise<"searching" | "unknown_market"> {
@@ -109,7 +105,6 @@ export class ContentService {
           type: "content.news",
           organizationId,
           requestedAt: requestedAt.toISOString(),
-          userId,
         });
       } catch (err) {
         await repositories.contentSettings.failNews(request, new Date());

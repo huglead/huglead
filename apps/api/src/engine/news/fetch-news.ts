@@ -1,6 +1,5 @@
 import { type NewsRequest, repositories } from "@huglead/db";
 import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
-import { isFeatureOn } from "../../lib/feature-flags.js";
 import { engineConstants } from "../constants.js";
 import { type PickedStory, pickStories } from "./pick-stories.js";
 import { readNewsSearch } from "./questions.js";
@@ -53,7 +52,7 @@ async function storeNews(request: NewsRequest, picked: readonly PickedStory[]): 
   await copyStoryPhotos(await repositories.newsStory.listFetched(fetched), picked);
 }
 
-export async function fetchNews(request: NewsRequest, userId: string): Promise<void> {
+export async function fetchNews(request: NewsRequest): Promise<void> {
   const settings = await repositories.contentSettings.findByOrganizationId(request.organizationId);
 
   if (settings?.newsRequestedAt?.getTime() !== request.requestedAt.getTime()) {
@@ -63,8 +62,7 @@ export async function fetchNews(request: NewsRequest, userId: string): Promise<v
   let isStored = false;
 
   try {
-    const mayAsk = settings.isOn && (await isFeatureOn("free-content", userId));
-    const picked = mayAsk ? await findNews(request) : null;
+    const picked = settings.isOn ? await findNews(request) : null;
 
     if (picked !== null) {
       await storeNews(request, picked);

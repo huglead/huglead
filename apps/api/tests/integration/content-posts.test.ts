@@ -57,7 +57,6 @@ const { answerArticle, answerWriter, refuseArticle, refusedForFree, written } =
 
 const web = sessionClient(app, mockGetSession);
 
-const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 const SCHEDULED_AT = "2027-01-06T09:00:00.000Z";
 const {
   leastTryMs,
@@ -76,11 +75,6 @@ const DAY = limits.MAX_CONTENT_WRITINGS_PER_DAY;
 let organization: OrganizationRoster;
 let productId: string;
 let storyId: string;
-
-function setFlag(enabled: boolean): void {
-  const flags = { "free-content": { key: "free-content", enabled } };
-  routeFetch(FLAGS_URL, async () => Response.json({ flags }));
-}
 
 async function call(method: string, path = "", body?: unknown): Promise<Response> {
   const { member, organizationId } = organization;
@@ -228,15 +222,12 @@ beforeEach(async () => {
     pass(ms);
   });
   installFetchRoutes();
-  env.POSTHOG_KEY = "phc_test";
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
-  env.FEATURE_FLAGS_ON = [];
   env.SOCIAL_POSTS_MODEL = undefined;
   await resetEngine();
   organization = await seedPaidOrganization();
   const { organizationId } = organization;
-  setFlag(true);
   ({ id: productId } = await createProduct({
     organizationId,
     competitors: [],
@@ -298,7 +289,6 @@ describe("a post written from a story (integration)", () => {
         networks: ["linkedin", "x"],
         postId: post.id,
         startedAt: new Date().toISOString(),
-        userId: organization.member.id,
       },
     ]);
 
@@ -812,14 +802,7 @@ describe("a version that couldn't be written (integration)", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it.each<[string, () => Promise<unknown> | void]>([
-    [
-      "the flag went off",
-      () => {
-        setFlag(false);
-        pass(time.ONE_MINUTE);
-      },
-    ],
+  it.each<[string, () => Promise<unknown>]>([
     [
       "the switch went off",
       async () =>
@@ -1225,12 +1208,5 @@ describe("another organization's posts (integration)", () => {
     await expect(stored()).resolves.toEqual(before);
     await expect(list()).resolves.toEqual([]);
     expect(sentJobs).toEqual([]);
-  });
-
-  it("are nobody's without the flag", async () => {
-    setFlag(false);
-
-    expect((await call("GET")).status).toBe(httpStatus.NOT_FOUND);
-    expect((await create()).status).toBe(httpStatus.NOT_FOUND);
   });
 });

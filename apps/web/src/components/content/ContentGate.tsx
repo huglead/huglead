@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { useContent } from "../../hooks/useContent";
 import type { ActiveContent } from "../../lib/content-accounts";
-import { offersContent } from "../../lib/organization-pages";
+import { hasFullAccess } from "../../lib/organization-pages";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 import { LoadErrorRetry } from "../LoadErrorRetry";
 import { AppPage } from "../shell/AppPage";
@@ -23,7 +23,12 @@ export function ContentGate({
   skeleton,
 }: Readonly<ContentGateProps>) {
   const organization = useActiveOrganization();
-  const { data: content, isError, refetch } = useContent(organization.id, { enabled: true });
+  const isOpen = hasFullAccess(organization);
+  const { data: content, isError, refetch } = useContent(organization.id, { enabled: isOpen });
+
+  if (!isOpen || content?.status === "off") {
+    notFound();
+  }
 
   if (content === undefined || isWaiting) {
     return (
@@ -35,10 +40,6 @@ export function ContentGate({
         )}
       </AppPage>
     );
-  }
-
-  if (content.status === "off" || !offersContent(organization, content)) {
-    notFound();
   }
 
   return children(content);

@@ -29,7 +29,6 @@ interface CreatePostInput extends CreateContentPostBody {
 
 interface WriteVersionInput extends ContentPostPlace {
   network: ContentNetwork;
-  userId: string;
 }
 
 interface QueuedWriting {
@@ -37,7 +36,6 @@ interface QueuedWriting {
   request: WritingRequest;
   start: () => Promise<boolean>;
   undo: () => Promise<void>;
-  userId: string;
 }
 
 interface SaveTextInput extends ContentVersionPlace {
@@ -118,7 +116,6 @@ export class ContentPostService {
         return repositories.contentVersion.startWriting(request, stalledBefore(startedAt));
       },
       undo: () => repositories.contentPost.deleteById(id),
-      userId,
     });
 
     return this.read({ id, organizationId });
@@ -128,7 +125,6 @@ export class ContentPostService {
     id,
     network,
     organizationId,
-    userId,
   }: WriteVersionInput): Promise<ContentPostDto> {
     const place = { id, organizationId };
     const post = await this.read(place);
@@ -151,7 +147,6 @@ export class ContentPostService {
       request,
       start: () => repositories.contentVersion.startWriting(request, stalledBefore(startedAt)),
       undo: () => repositories.contentVersion.failWriting(request),
-      userId,
     });
 
     return this.read(place);
@@ -208,7 +203,6 @@ export class ContentPostService {
     request,
     start,
     undo,
-    userId,
   }: QueuedWriting): Promise<void> {
     if (!(await takeWritingPlace(organizationId, request))) {
       throw new HTTPException(httpStatus.TOO_MANY_REQUESTS, {
@@ -230,7 +224,6 @@ export class ContentPostService {
         networks: [...networks],
         postId,
         startedAt: startedAt.toISOString(),
-        userId,
       });
     } catch (err) {
       await reportFailure("content_write_undo", async () => {
