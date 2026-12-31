@@ -198,6 +198,13 @@ function lastTriesOf(asked: readonly AskedWriter[]): unknown[] {
   return asked.filter(({ network }) => network === "x").map(({ input }) => input.last_try);
 }
 
+function reportedTriesOfX(): unknown[] {
+  return mockReportMessage.mock.calls
+    .map(([, , options]) => Object(options).extra)
+    .filter(({ network }) => network === "x")
+    .map(({ tries: endings }) => endings);
+}
+
 function noEndpoint(failedStep: string): Response {
   return Response.json(
     { error: { code: 404, metadata: { failed_routing_step: failedStep } } },
@@ -641,11 +648,9 @@ describe("a version that couldn't be written (integration)", () => {
     expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
     expect(lastTriesOf(askedOnce)).toHaveLength(1);
     expect(mockSleep).not.toHaveBeenCalled();
-    expect(mockReportMessage.mock.lastCall?.[2]).toMatchObject({
-      extra: {
-        tries: ["openrouter content.write failed: HTTP 429, code 429", "no time left"],
-      },
-    });
+    expect(reportedTriesOfX()).toEqual([
+      ["openrouter content.write failed: HTTP 429, code 429", "no time left"],
+    ]);
   });
 
   it.each([{}, { "Retry-After": "7" }])(
@@ -745,9 +750,7 @@ describe("a version that couldn't be written (integration)", () => {
       expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
       expect(lastTriesOf(asked)).toHaveLength(started);
       expect((await writerCosts()).at(-1)).toBe(started * Math.floor(versionMaxCostMicros / tries));
-      expect(mockReportMessage.mock.lastCall?.[2]).toMatchObject({
-        extra: { tries: [expect.any(String), expect.any(String), ending] },
-      });
+      expect(reportedTriesOfX()).toEqual([[expect.any(String), expect.any(String), ending]]);
     },
   );
 
@@ -884,10 +887,9 @@ describe("the model that SOCIAL_POSTS_MODEL names (integration)", () => {
     );
   });
 
-  it("has its bills counted in full when they pass what a version sets aside", async () => {
+  it("has its bills counted in full, and a try without an answer as the highest of them", async () => {
     const billedMicros = 2 * versionMaxCostMicros;
     const refused = { ...answerWith("x", { post: "It was in an article." }), angle: "A view" };
-    const lostMicros = Math.floor(versionMaxCostMicros / tries);
     await prisma.providerUsage.create({
       data: {
         costMicros: monthlyMaxMicros - 3 * versionMaxCostMicros,
@@ -905,7 +907,7 @@ describe("the model that SOCIAL_POSTS_MODEL names (integration)", () => {
     });
 
     expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "ready" });
-    await expect(writerCosts()).resolves.toContain(billedMicros + lostMicros + 700);
+    await expect(writerCosts()).resolves.toContain(billedMicros + billedMicros + 700);
 
     const asked = answerWriter();
     expect(statesOf(await writtenPost())).toEqual({ linkedin: "failed", x: "failed" });

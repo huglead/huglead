@@ -32,10 +32,10 @@ function at(time: string, day = "2026-06-02"): Date {
   return new Date(`${day}T${time}Z`);
 }
 
-async function spend(costMicros: number, createdAt: Date): Promise<void> {
+async function spend(costMicros: number, createdAt: Date, operation = "posts"): Promise<void> {
   await repositories.providerUsage.create({
     provider: "apify",
-    operation: "posts",
+    operation,
     units: 1,
     costMicros,
     createdAt,
@@ -97,6 +97,16 @@ describe("the daily spend alarm on D1 (integration)", () => {
     await expectNextRun(query, at("03:00:00.000", "2026-06-03"));
     expect(mockReportMessage).toHaveBeenCalledTimes(1);
     expect(sentJobs).toHaveLength(4);
+  });
+
+  it("leaves out what writing posts costs, which has its own monthly limit", async () => {
+    await spend(THRESHOLD_MICROS - 1, at("01:00:00.000"));
+    await spend(THRESHOLD_MICROS, at("02:00:00.000"), "content.write");
+    const query = await subscribedAt(at("06:00:00.000"));
+
+    await dispatchDueQueries(at("09:00:00.000"), sources);
+    await expectNextRun(query, at("12:00:00.000"));
+    expect(mockReportMessage).not.toHaveBeenCalled();
   });
 
   it("leaves the first run of a new search alone and gives back a claim that was not sent", async () => {

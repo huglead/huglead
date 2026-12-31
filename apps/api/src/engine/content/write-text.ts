@@ -41,6 +41,11 @@ export interface WritingInput {
   story: WritingStory;
 }
 
+interface TryLimits {
+  reservedCostMicros: number;
+  timeoutMs: number;
+}
+
 interface RefusedTry {
   post: string;
   problems: readonly PostProblem[];
@@ -92,11 +97,12 @@ function writerInput(
 async function askWriter(
   network: ContentNetwork,
   input: string,
-  timeoutMs: number,
+  limits: TryLimits,
   recordUsage: RecordUsage,
 ): Promise<PostAnswer> {
   const request: StructuredCompletionRequest<PostAnswer> = {
     ...writerModel(),
+    ...limits,
     operation,
     name: "answer",
     schema: PostAnswerSchema,
@@ -105,8 +111,6 @@ async function askWriter(
       { role: "user", content: input },
     ],
     maxTokens,
-    reservedCostMicros: tryMaxCostMicros,
-    timeoutMs,
   };
 
   try {
@@ -153,7 +157,12 @@ export async function writeText(
   const source = { ...story, offer: company.offer, previousPosts, speaker };
   const endings: string[] = [];
   let lastTry: RefusedTry | null = null;
+  let highestCostMicros = tryMaxCostMicros;
   let waitMs = 0;
+  const recordTry: RecordUsage = async (usage) => {
+    highestCostMicros = Math.max(highestCostMicros, usage.costMicros);
+    await recordUsage(usage);
+  };
 
   while (endings.length < tries) {
     const timeLeftMs = writingTimeLeftMs(startedAt) - waitMs;
@@ -172,8 +181,11 @@ export async function writeText(
       const { facts, post: answered } = await askWriter(
         network,
         writerInput(network, input, lastTry),
-        Math.min(tryTimeoutMs, timeLeftMs),
-        recordUsage,
+        {
+          reservedCostMicros: highestCostMicros,
+          timeoutMs: Math.min(tryTimeoutMs, timeLeftMs),
+        },
+        recordTry,
       );
       const text = cleanUntrustedText(answered, Number.POSITIVE_INFINITY);
       const post = network === "linkedin" ? withOpenFirstLine(text) : text;

@@ -139,6 +139,28 @@ describe("the checks of every network", () => {
     expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${sentence}.`, { text })).toEqual(codes);
   });
 
+  it.each([
+    ["The roof cost $1.28 million", "It cost $1.3 million", []],
+    ["The roof cost $1.28 million", "It cost $1.3m", []],
+    ["The roof cost $1.28 million", "It cost $1.3 billion", ["number"]],
+    ["The roof cost $1.28 million", "It cost $1.3 trillion", ["number"]],
+    ["The roof cost $1.28 million", "It took 1.3 hours", ["number"]],
+    ["The roof cost $1.28B", "It cost $1.3 billion", []],
+    ["A $1.28-billion roof", "It cost $1.3bn", []],
+    ["The roof is 12.8 m long", "It is 13 metres long", []],
+    ["The clock drew 1,283,000 people", "It drew 1.3 million people", []],
+    ["The clock drew 1,283,000 people", "It drew 1.3 billion people", ["number"]],
+    ["It holds 47.6% of the wool", "It holds 48 percent of the wool", []],
+    ["It holds 47.6 per cent of the wool", "It holds 48% of the wool", []],
+    ["It holds 47.6% of the wool", "It holds wool from 48 farms", ["number"]],
+    ["It holds wool from 47.6 farms", "It holds 48% of the wool", ["number"]],
+  ])("round a figure to the same amount and unit only: %s / %s", (told, post, codes) => {
+    const text = `${STORY.text} ${told}.`;
+
+    expect(codesOf("x", post, { text })).toEqual(codes);
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${post}.`, { text })).toEqual(codes);
+  });
+
   it("know the whole number nearest to a figure of the story, and neither of its neighbours", () => {
     fc.assert(
       fc.property(fc.integer({ min: 1000, max: 99_000 }), (hundredths) => {
@@ -158,6 +180,7 @@ describe("the checks of every network", () => {
 
     expect(codesOf("x", "It cost $79 to do.", { text })).toEqual(["offer"]);
     expect(codesOf("x", "It cost $80 to do.", { text })).toEqual([]);
+    expect(codesOf("x", "It cost $79 to do.", { offer: "Ask us for a price", text })).toEqual([]);
   });
 
   it("refuse ten words in a row from the story, but not nine, and not inside quotation marks", () => {
