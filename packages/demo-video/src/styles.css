@@ -2,6 +2,12 @@
 @source "../../../apps/web/src/**/*.{ts,tsx}";
 @source "./**/*.{ts,tsx}";
 
+/* The frame is always wide, so a stage says itself which of the app's two layouts it shows. */
+@custom-variant sm (&:where(:not([data-demo-phone] *)));
+@custom-variant md (&:where(:not([data-demo-phone] *)));
+@custom-variant max-sm (&:where([data-demo-phone] *));
+@custom-variant max-md (&:where([data-demo-phone] *));
+
 @layer base {
   html,
   body {

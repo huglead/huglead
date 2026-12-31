@@ -1,4 +1,7 @@
+import type { LeadDetailsDto } from "@huglead/shared/dtos";
 import { LeadMessages } from "@web/components/leads/LeadMessages";
+import { LeadPanelHeader } from "@web/components/leads/LeadPanelHeader";
+import { LeadSignals } from "@web/components/leads/LeadSignals";
 import { LeadWhy } from "@web/components/leads/LeadWhy";
 import type { AnswerLead } from "@web/hooks/useAnswerLead";
 import { useChangeLead } from "@web/hooks/useChangeLead";
@@ -12,14 +15,16 @@ import { useSeconds } from "../../kit/useSeconds";
 import { CopyButton } from "../../product/MessageCard";
 import { ProductStage } from "../../product/ProductStage";
 import { refuseInteraction } from "../../product/refuse-interaction";
-import { draft } from "./cast";
+import { draft, RACHEL } from "./cast";
 import { carryAt, riseAt, useFormat } from "./format";
 import { glide } from "./path";
+import { PhotosInFrame, useFound } from "./Photos";
 import { Sheet, type SheetLight } from "./Sheet";
 import { at, clicked, part, TAKE } from "./timeline";
+import { useSettled } from "./useSettled";
 
 const COPY = "Cop";
-const WHY_SPACE = "pt-5";
+/** Once sent, the app offers to undo it. The sheet ends above that row. */
 const UNDO_GAP = 8;
 const opened: OpenLead = {
   request: { isRetry: false, status: "success" },
@@ -60,7 +65,9 @@ function CopiedFace() {
   const [spot, setSpot] = useState<Spot | null>(null);
 
   useLayoutEffect(() => {
-    const button = ref.current?.parentElement?.querySelector("button");
+    const button = [...(ref.current?.parentElement?.querySelectorAll("button") ?? [])].find(
+      ({ textContent }) => textContent.trim().startsWith(COPY),
+    );
 
     if (!button) {
       return;
@@ -81,24 +88,43 @@ function CopiedFace() {
   );
 }
 
-function LeadSections({ why }: Readonly<{ why: number }>) {
+interface LeadSectionsProps {
+  lead: LeadDetailsDto;
+  /** How far the panel is cut down to its message, from 0 to 1. */
+  trimmed: number;
+}
+
+function LeadSections({ lead, trimmed }: Readonly<LeadSectionsProps>) {
   const { panel } = useFormat();
   const seconds = useSeconds();
-  const lead = seconds > clicked.sent ? draft.sent : draft.ready;
+  const spare = lead.status === draft.sent.status ? panel.spare : 0;
   const changeLead = useChangeLead({
     leadId: lead.id,
     onChanged: refuseInteraction,
     organizationId: organization.id,
   });
+  useSettled();
 
   return (
     <>
-      <div className={WHY_SPACE} style={{ opacity: why }}>
+      <div style={{ opacity: 1 - part(trimmed, 0.3, 0.9) }}>
+        <LeadPanelHeader
+          changeLead={changeLead}
+          details={lead}
+          editRef={null}
+          isLoading={false}
+          lead={lead}
+          onClose={refuseInteraction}
+          onEdit={refuseInteraction}
+          onPickStatus={refuseInteraction}
+          organizationId={organization.id}
+          titleId="lead-name"
+        />
         <LeadWhy lead={lead} />
       </div>
       <div
-        className="relative overflow-hidden"
-        style={{ height: panel.message - (lead === draft.sent ? panel.spare : 0) - UNDO_GAP }}
+        className="relative overflow-clip"
+        style={{ height: panel.message + (trimmed < 1 ? panel.signals : -UNDO_GAP - spare) }}
       >
         <LeadMessages
           answers={{ direct: noAnswer, email: noAnswer }}
@@ -107,6 +133,7 @@ function LeadSections({ why }: Readonly<{ why: number }>) {
           openLead={opened}
           sender={byHand}
         />
+        <LeadSignals lead={lead} />
         {seconds > clicked.copy ? <CopiedFace /> : null}
       </div>
     </>
@@ -133,7 +160,8 @@ function lightAt(seconds: number): SheetLight {
 export function Lead() {
   const seconds = useSeconds();
   const format = useFormat();
-  const { panel } = format;
+  const photoUrl = useFound()[RACHEL]?.photoUrl ?? null;
+  const { isPhone, panel } = format;
 
   if (seconds < at.panel || seconds > at.home + TAKE.home) {
     return null;
@@ -141,29 +169,34 @@ export function Lead() {
 
   const enter = progress(seconds, { at: at.panel, duration: 1.5, easing: glide });
   const trimmed = progress(seconds, { at: at.push, duration: 0.75, easing: glide });
-  const cut = panel.why * trimmed;
-  const pushed = progress(seconds, { at: at.push, duration: TAKE.push, easing: glide });
-  const spare =
-    panel.spare * (1 - pushed + progress(seconds, { at: clicked.sent, duration: 0.45 }));
+  const cut = panel.top * trimmed;
+  const spare = panel.spare * progress(seconds, { at: clicked.sent, duration: 0.45 });
 
   return (
     <Sheet
-      height={panel.why + panel.message - cut - spare}
+      height={panel.top - cut + panel.message - spare + panel.signals * (1 - trimmed)}
       light={lightAt(seconds)}
       radius={panel.radius}
       width={panel.width}
       x={panel.x + carryAt(format, seconds) + (1 - enter) * panel.entry}
-      y={panel.y - panel.why + cut + riseAt(format, seconds)}
+      y={panel.y - panel.top + cut + riseAt(format, seconds)}
     >
       <div style={{ transform: `translateY(${-cut}px)` }}>
         <ProductStage
+          phone={isPhone}
           presses={[
             { at: clicked.copy, label: COPY },
             { at: clicked.sent, label: "Mark as sent" },
           ]}
+          showScore
           width={panel.width}
         >
-          <LeadSections why={1 - part(trimmed, 0, 0.45)} />
+          <PhotosInFrame>
+            <LeadSections
+              lead={{ ...(seconds > clicked.sent ? draft.sent : draft.ready), photoUrl }}
+              trimmed={trimmed}
+            />
+          </PhotosInFrame>
         </ProductStage>
       </div>
     </Sheet>

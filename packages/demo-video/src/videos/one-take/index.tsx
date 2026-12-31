@@ -13,10 +13,10 @@ import { Stage } from "./Stage";
 import { DURATION } from "./timeline";
 
 const BLURRED: MotionBlur["ranges"] = [
-  [2.75, 3.5],
+  [2.3, 3.05],
   [5.1, 5.95],
-  [8.4, 9.45],
-  [11.05, 11.65],
+  [8.1, 9.15],
+  [11.25, 11.95],
 ];
 const SAMPLES = 16;
 
@@ -27,8 +27,8 @@ function OneTake({ format }: Readonly<{ format: Format }>) {
         <FoundProvider>
           <Found />
           <Person />
+          <Lead />
         </FoundProvider>
-        <Lead />
         <Pointer />
       </Stage>
     </FormatProvider>
@@ -50,7 +50,7 @@ export const oneTakePhone: DemoVideo = {
   component: globalReact.memo(() => <OneTake format={phone} />),
   fps: 30,
   id: "one-take-phone",
-  motionBlur: { ranges: [[2.3, 2.75], ...BLURRED, [15.6, 17.5]], samples: SAMPLES },
+  motionBlur: { ranges: [...BLURRED, [15.6, 17.5]], samples: SAMPLES },
 };
 
 export default video;

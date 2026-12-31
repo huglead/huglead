@@ -34,7 +34,7 @@ The first commands need the built packages (`./dx.sh bun run turbo run build --f
 3. `stills all`, and compare the sheets with the last videos. Stop here if nothing changed: a video that looks the same needs no new render.
 4. `render <id>` for each video that changed, one after the other. Keep the machine otherwise idle.
 
-To publish, copy the files into `packages/iac/assets/demo/` with the first 8 characters of their `sha256sum` in the name (`demo-phone.877a4924.mp4`), because the CDN caches each name for good. Put the names in `demo_files` in `packages/iac/environments/{dev,prod}/main.tf`. The upload is a Terraform apply. Don't open a new address before it: the CDN would remember that the file is missing.
+To publish, copy the files into `packages/iac/assets/demo/` with the first 8 characters of their `sha256sum` in the name (`demo-phone.f23e1730.mp4`), because the CDN caches each name for good. Put the names in `demo_files` in `packages/iac/environments/{dev,prod}/main.tf`. The upload is a Terraform apply. Don't open a new address before it: the CDN would remember that the file is missing.
 
 ## Add a video
 
@@ -76,10 +76,13 @@ Wrap product components in `<ProductStage width scale>`. It gives them their pro
 - `MessageCard`, `CopyButton`: the real `MessageBubble` and `Button` with `press` and `copied`. In `LeadPanel` the "Copied" state lives in a click handler, so a video can't reach it there.
 - Any other component: import it from `@web/components/...` inside a `ProductStage`. `LeadWhy`, `LeadSignals` and `PreviewLeadRow` take plain props.
 - `presses={[{ at, label: "Reject" }]}` on `ProductStage` presses real buttons by their label.
+- A component that measures itself, like the location in `LeadPanelHeader`, takes its final shape one frame late. `useSettled` in `videos/one-take/` makes the picture wait for it.
 
-The score has no off switch in `LeadRow` and `LeadPanelHeader`, so `ProductStage` hides every element that reads "AI score" or "AI score 3 of 3", and leaves the list's column empty. `showScore` shows it. Check this after a redesign.
+The score has no off switch in `LeadRow` and `LeadPanelHeader`, so `ProductStage` hides every element that reads "AI score" or "AI score 3 of 3", and leaves its place empty. `showScore` shows it, as `one-take` does. Check this after a redesign.
 
-Breakpoints (`sm:`, `md:`) follow the 1920 px frame, not the box, so components always take their desktop layout.
+Breakpoints such as `sm:` and `md:` don't follow the width of the box, because the frame is always wide. Components take their desktop layout, or their phone layout inside `<ProductStage phone>`. That switches `sm:`, `md:`, `max-sm:` and `max-md:` (`src/styles.css`) and the app's `UNDER_SM` query (`src/setup.ts`), but no other breakpoint.
+
+Container queries (`@4xl:`) do follow the box. `LeadRow` uses them: from 896 px on it adds a company column. So the list card in `one-take/desktop.ts` has to stay narrower than that.
 
 People, companies, posts and messages live only in `src/fixtures/index.ts`, typed with the product's DTOs. They are all invented, and the portraits are the generated ones from the landing page.
 

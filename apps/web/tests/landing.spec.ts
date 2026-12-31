@@ -21,7 +21,7 @@ import { openTab, tab, tabPanel } from "./support/tabs";
 
 const HOME_LINK = /^Huglead(?:, beta)? home$/u;
 const SIGNED_OUT = { cookies: [], origins: [] };
-const LAST_CHAPTER_START = 10.8;
+const LAST_CHAPTER_START = 11.1;
 const PRICE_REGION = "One plan, no limit on leads";
 const IS_BETA = launchStage === "beta";
 const NEEDS_PAYMENTS = "Huglead takes no payments during the beta";

@@ -29,7 +29,6 @@ export interface Format {
   card: {
     form: number;
     formWidth: number;
-    left: number;
     line: number;
     radius: number;
     width: number;
@@ -38,16 +37,20 @@ export interface Format {
   carry: Path<Record<"x", number>>;
   frame: { height: number; width: number };
   head: { form: string; heading: string; intro: string; logo: { left: number; top: number } };
+  /** Shows the app's own phone layout from the search on. */
+  isPhone: boolean;
   /**
-   * `entry` is how far to the right of its place the panel starts. `spare` is its last row, in view
-   * only between the push and "Sent".
+   * `entry` is how far to the right of its place the panel starts. `x` and `y` are where its message
+   * begins. `top` is what stands above that, and `signals` as much as it shows below. The push cuts
+   * both away. `spare` is the row that "Sent" leaves empty.
    */
   panel: {
     entry: number;
     message: number;
     radius: number;
+    signals: number;
     spare: number;
-    why: number;
+    top: number;
     width: number;
     x: number;
     y: number;
@@ -58,7 +61,8 @@ export interface Format {
   ridges: Record<"farPlace" | "middlePlace" | "nearPlace", RidgePlace>;
   /** On the way home the camera rises: the sent message sinks out of the frame, the next website follows. */
   rise: number;
-  row: { height: number; pad: number; side: number; top: number };
+  /** `face` is the corner of a photo inside its row. */
+  row: { face: Record<"x" | "y", number>; height: number; top: number };
   shots: Path<Shot>;
   skyline: number;
   /** Points move with the travelling frame, so a resting cursor stays put on the screen. */
