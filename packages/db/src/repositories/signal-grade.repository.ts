@@ -38,6 +38,7 @@ interface ReweighedGrade {
 }
 
 interface RaisedGrade extends ReweighedGrade {
+  gradedAt: Date;
   intent: number;
 }
 
@@ -50,6 +51,10 @@ interface SecondActionInput {
 interface ListWithSecondActionInput extends SecondActionInput {
   minFit: number;
   raisedIntent: number;
+}
+
+interface LinkSecondActionsInput extends SecondActionInput {
+  minScore: number;
 }
 
 interface ListFilteredInput {
@@ -405,7 +410,7 @@ export class SignalGradeRepository {
   }
 
   public async linkSecondActions(
-    input: SecondActionInput,
+    { minScore, ...input }: LinkSecondActionsInput,
     tx: SignalGradeRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
@@ -414,7 +419,8 @@ export class SignalGradeRepository {
         SELECT og."id", min(rg."leadId") AS "leadId"
         FROM json_each(${JSON.stringify(input.signalIds)}) i
         JOIN "signal" r ON r."id" = i."value"
-        ${secondActionSql(input)} AND +rg."leadId" IS NOT NULL AND +og."leadId" IS NULL
+        ${secondActionSql(input)} AND og."score" < ${minScore}
+          AND +rg."leadId" IS NOT NULL AND +og."leadId" IS NULL
         GROUP BY og."id"
       ) linked
       WHERE "signal_grade"."id" = linked."id"

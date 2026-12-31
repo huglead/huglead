@@ -19,10 +19,10 @@ export function CompetitorLogo({
   competitor,
   organizationId,
 }: Readonly<CompetitorLogoProps>) {
-  const { logoUrl: stored, name } = competitor;
+  const { logoUrl: saved, name } = competitor;
   const [failed, setFailed] = useState<readonly (string | null)[]>([]);
-  const canTurnWhite = stored !== null && isSvgImage(stored);
-  const isMissing = stored === null || canTurnWhite || failed.includes(stored);
+  const stored = saved !== null && isSvgImage(saved) ? null : saved;
+  const isMissing = stored === null || failed.includes(stored);
   const found = useCompanyLogo({
     company: competitor,
     enabled: canLookUp && isMissing,

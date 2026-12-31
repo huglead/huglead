@@ -1,13 +1,16 @@
 import { type CompetitorEmployeeData, repositories } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import { claimOnce, readClaim } from "../../lib/claims.js";
+import { campaignIdsOf } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { hasUsableKey } from "../missing-key.js";
 import { removedAddressesOf, removePerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPageUrl } from "../profile/competitors.js";
 import { ReadRefusedError, unlessRefused } from "../read-refused.js";
+import { reportFailure } from "../report-failure.js";
 import { REPEATED_WITHIN_MS } from "../reserved-treg.js";
+import { hideRuledOutLeads } from "../targeting/hidden-leads.js";
 import type { VendorError } from "../vendor-error.js";
 import type { TregCaller } from "../vendors/treg.js";
 import type { CollectTurn, PollResult } from "./adapter.js";
@@ -188,6 +191,18 @@ async function withoutRemoved<T>(
   return people.filter((person) => !removed.has(employeeOf(person).profileUrl));
 }
 
+async function hideLeadsOfCompetitor(queryId: string): Promise<void> {
+  await reportFailure(
+    "competitor_employee_leads",
+    async () => {
+      for (const campaign of await repositories.campaign.listPayingFollowers(queryId)) {
+        await hideRuledOutLeads(campaignIdsOf(campaign));
+      }
+    },
+    { queryId },
+  );
+}
+
 async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorStaff> {
   const { asOf, query } = reading;
   const { employerName, id: queryId, spec } = query;
@@ -226,6 +241,11 @@ async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorSta
     employeesListedAt: asOf,
     employerName: companyName,
   });
+
+  if (companyName !== null && companyName !== employerName) {
+    await hideLeadsOfCompetitor(queryId);
+  }
+
   console.log(
     JSON.stringify({
       message: "employees_listed",

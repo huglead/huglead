@@ -67,7 +67,16 @@ function revealTab(tab: HTMLElement | null): void {
 
 function LeadStatusTab({ active, children, count, value }: Readonly<LeadStatusTabProps>) {
   return (
-    <TabsTab className={LEAD_TAB_CLASS} ref={active ? revealTab : undefined} value={value}>
+    <TabsTab
+      className={LEAD_TAB_CLASS}
+      onFocus={({ currentTarget, relatedTarget }) => {
+        if (relatedTarget !== null && currentTarget.matches(":focus-visible")) {
+          revealTab(currentTarget);
+        }
+      }}
+      ref={active ? revealTab : undefined}
+      value={value}
+    >
       {children} <span className="font-normal text-fg-muted tabular-nums">{count}</span>
     </TabsTab>
   );
@@ -159,7 +168,8 @@ export function LeadList({
             <>
               {status === "hidden" ? (
                 <Text className="px-4 py-3 text-fg-soft md:px-5">
-                  These leads work at your company or don&apos;t match your targeting.
+                  These leads work at your company or a competitor, or don&apos;t match your
+                  targeting.
                 </Text>
               ) : null}
               <LeadListPanel dimmed={updating} sorting={{ onSort: onShow, order: view }}>

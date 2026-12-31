@@ -1,5 +1,6 @@
 import { httpStatus, time } from "@huglead/shared/constants";
-import { answerFetch } from "./fetch-routes.js";
+import { answerFetch, routeFetch } from "./fetch-routes.js";
+import { TregMemory } from "./treg-memory.js";
 
 type PeopleList = "comments" | "reactions";
 
@@ -55,14 +56,32 @@ export function queueIsFull(): Response {
   );
 }
 
-export function answerPeople(list: PeopleList, id: string, answer: () => Response): Request[] {
+function peopleUrl(list: PeopleList, id: string): string {
   const params = new URLSearchParams({
     post: postUrl(id),
     ...(list === "comments" && { sortBy: "date" }),
     page: "1",
   });
-  return answerFetch(
-    `https://treg.to/call/harvestapi.linkedin.post.${list}?${params.toString()}`,
-    answer,
-  );
+  return `https://treg.to/call/harvestapi.linkedin.post.${list}?${params.toString()}`;
+}
+
+export function answerPeople(list: PeopleList, id: string, answer: () => Response): Request[] {
+  return answerFetch(peopleUrl(list, id), answer);
+}
+
+export function answerPeopleAfterFullQueue(
+  list: PeopleList,
+  id: string,
+  answer: () => Response,
+): Request[] {
+  const memory = new TregMemory();
+  const requests: Request[] = [];
+  const answers = [queueIsFull];
+
+  routeFetch(peopleUrl(list, id), async (request) => {
+    requests.push(request);
+    return memory.answerOnce(request, () => (answers.shift() ?? answer)());
+  });
+
+  return requests;
 }

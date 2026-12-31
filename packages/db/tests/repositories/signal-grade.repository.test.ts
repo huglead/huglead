@@ -963,19 +963,24 @@ describe("SignalGradeRepository on D1", () => {
     it("raises a like only while it has no lead", async () => {
       await seedLead(d1.client, "l_1", { organizationId: "t_1", productId: "p_1" });
       await seedGrade("s_like", { ...REACTION, externalId: like });
-      const raised = { filterReason: null, intent: 70, score: 70 };
+      const raised = { filterReason: null, gradedAt: LATER, intent: 70, score: 70 };
       const stored = async () =>
         d1.client.signalGrade.findUniqueOrThrow({ where: { id: "g_s_like" } });
 
       await grades().raise("g_s_like", raised);
-      await expect(stored()).resolves.toMatchObject({ ...raised, fit: 85, gradedAt: NOW });
+      await expect(stored()).resolves.toMatchObject({ ...raised, fit: 85 });
 
       await grades().linkToLead(["g_s_like"], "l_1");
-      await grades().raise("g_s_like", { filterReason: "like_rejected", intent: 70, score: 62 });
+      await grades().raise("g_s_like", {
+        filterReason: "like_rejected",
+        gradedAt: NOW,
+        intent: 70,
+        score: 62,
+      });
       await expect(stored()).resolves.toMatchObject(raised);
     });
 
-    it("links what else the person did to the lead of the like, and nothing that has a lead", async () => {
+    it("links what else the person did to the lead of the like, and nothing that has or gets its own", async () => {
       const owner = { organizationId: "t_1", productId: "p_1" };
       await seedLead(d1.client, "l_1", owner);
       await seedLead(d1.client, "l_2", owner);
@@ -983,22 +988,27 @@ describe("SignalGradeRepository on D1", () => {
       await seedGrade("s_comment", other);
       await seedGrade("s_linked", { ...other, externalId: "comment:3" }, { leadId: "l_2" });
       await seedGrade("s_same", { ...REACTION, externalId: "comment:4" });
+      await seedGrade("s_below", { ...other, externalId: "comment:5" }, { score: 69 });
+      await seedGrade("s_passing", { ...other, externalId: "comment:6" }, { score: 70 });
       const link = async (signalIds: string[]) =>
-        grades().linkSecondActions({ campaignId: "p_1", postedAfter: POSTED_AT, signalIds });
+        grades().linkSecondActions({
+          campaignId: "p_1",
+          minScore: 70,
+          postedAfter: POSTED_AT,
+          signalIds,
+        });
 
       await link(["s_comment"]);
       await expect(leadOf("s_comment")).resolves.toBeNull();
 
       await link(["s_like"]);
-      await expect(Promise.all(["s_comment", "s_linked", "s_same"].map(leadOf))).resolves.toEqual([
-        "l_1",
-        "l_2",
-        null,
-      ]);
+      await expect(
+        Promise.all(["s_comment", "s_below", "s_linked", "s_same", "s_passing"].map(leadOf)),
+      ).resolves.toEqual(["l_1", "l_1", "l_2", null, null]);
     });
 
     it("looks people up by their addresses and grades by the post", async () => {
-      const input = { ...wanted, signalIds: ["s_1", "s_2"] };
+      const input = { ...wanted, minScore: 70, signalIds: ["s_1", "s_2"] };
       const plans = [
         ...(await readPlans(d1, async () => grades().listWithSecondAction(input))),
         ...(await readPlans(d1, async () => grades().linkSecondActions(input), "UPDATE")),

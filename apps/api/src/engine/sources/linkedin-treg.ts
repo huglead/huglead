@@ -28,7 +28,7 @@ const PEOPLE_SEARCH = {
 
 interface FirstPage<T>
   extends
-    Pick<TregRequest<T>, "endpoint" | "failsWhenBusy" | "item" | "params" | "timeoutMs">,
+    Pick<TregRequest<T>, "endpoint" | "item" | "params" | "timeoutMs">,
     Partial<Pick<TregRequest<T>, "maxCostUsd">> {
   itemSchema: z.ZodType<T>;
 }
@@ -164,7 +164,6 @@ export async function searchActiveEmployees(
 ): Promise<FoundEmployee[]> {
   return readFirstPage(treg, {
     ...PEOPLE_SEARCH,
-    failsWhenBusy: true,
     item: FIRST_PAGE,
     itemSchema: FoundEmployeeSchema,
     params: { currentCompanies: publicAddress(companyUrl), postedOnLinkedin: true },
@@ -174,7 +173,6 @@ export async function searchActiveEmployees(
 export async function readEmployeePosts(treg: TregCaller, profileUrl: string): Promise<OwnPost[]> {
   return readFirstPage(treg, {
     endpoint: "harvestapi.linkedin.user.posts",
-    failsWhenBusy: true,
     item: profileHash(profileUrl),
     itemSchema: OwnPostSchema,
     params: { profile: publicAddress(profileUrl) },

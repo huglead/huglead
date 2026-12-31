@@ -269,7 +269,7 @@ describe("a competitor without a logo", () => {
     expect(api.names().filter((name) => name === READ_LOGO)).toHaveLength(logos.length);
   });
 
-  it("keeps a stored SVG for a member, who asks for nothing", async () => {
+  it("is shown with its letter instead of a stored SVG to a member, who asks for nothing", async () => {
     const logoUrl = "https://media.brand.dev/globex.svg";
     const product = { ...PRODUCT, competitors: [{ ...LINKED, logoUrl }] };
     const api = await openSettingsPage(CompetitorsPage, product, {
@@ -279,7 +279,8 @@ describe("a competitor without a logo", () => {
     await wait(time.ONE_SECOND);
     await wait(1);
 
-    expect([...document.querySelectorAll("img")].map(({ src }) => src)).toEqual([logoUrl]);
+    expect(document.querySelector("img")).toBeNull();
+    expect(pageText()).toContain("GGlobex");
     expect(api.names()).not.toContain(READ_LOGO);
   });
 });

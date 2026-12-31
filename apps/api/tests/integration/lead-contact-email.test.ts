@@ -13,6 +13,7 @@ import {
   emailAnswer,
   seedReadyProduct,
 } from "../helpers/lead-contacts.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
 import {
   type OrganizationRoster,
   removeSeededOrganizations,
@@ -58,6 +59,10 @@ const web = sessionClient(app, mockGetSession);
 const EMAIL = "robin@orbit.example";
 const CEILING_MICROS = 8_000;
 const NINETY_DAYS = 3 * time.THIRTY_DAYS;
+
+function ownFailure(error: string, status: number): Response {
+  return Response.json({ detail: { error } }, { headers: { "X-Treg-Error": "1" }, status });
+}
 const FORUM_URL = "https://forum.example/members/late_payer_7";
 const TYPED = { linkedinUrl: LINKEDIN_URL };
 
@@ -459,13 +464,12 @@ describe("paying once for one LinkedIn address (integration)", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it.each([
-    { error: "rate_limited", status: httpStatus.TOO_MANY_REQUESTS },
-    { error: "unknown_endpoint", status: httpStatus.NOT_FOUND },
-  ])("offers another try after a free failure: $error", async ({ error, status }) => {
-    answerFetch(EMAIL_FINDER_URL, () =>
-      Response.json({ detail: { error } }, { headers: { "X-Treg-Error": "1" }, status }),
-    );
+  it.each<[string, () => Response]>([
+    ["rate_limited", () => ownFailure("rate_limited", httpStatus.TOO_MANY_REQUESTS)],
+    ["unknown_endpoint", () => ownFailure("unknown_endpoint", httpStatus.NOT_FOUND)],
+    ["a full queue", queueIsFull],
+  ])("offers another try after a free failure: %s", async (_, respond) => {
+    answerFetch(EMAIL_FINDER_URL, respond);
     const lead = await seedLead(product, FROM_FORUM);
     await expect(search(lead, TYPED)).resolves.toMatchObject({ contactSearch: "failed" });
 

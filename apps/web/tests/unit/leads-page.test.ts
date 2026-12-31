@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadsPage } from "../../src/components/leads/LeadsPage";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, mount, typeInto, unmountAll, until } from "../support/dom";
+import { buttonNamed, click, mount, press, typeInto, unmountAll, until } from "../support/dom";
 import { CAMPAIGN, leadDetailsFixture, previewLeadFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
@@ -185,6 +185,28 @@ describe("clearing a search without results", () => {
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement?.contains(list)).toBe(true);
     });
+  });
+});
+
+describe("the status tabs", () => {
+  it("show the tab an arrow key goes to in full, and open it only once it is pressed", async () => {
+    const counts = { ...NO_LEADS, ready: 1, contacted: 1 };
+    await openPage("", {
+      "GET leads": async () => ({ ...EVERY_LEAD, counts, matching: counts, total: 2 }),
+    });
+    const [all, ready] = document.querySelectorAll<HTMLElement>("[role=tab]");
+    act(() => all?.focus());
+    const comeIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    press("ArrowRight");
+    await settle();
+
+    expect(document.activeElement).toBe(ready);
+    expect(comeIntoView.mock.contexts).toEqual([ready]);
+    expect(all?.getAttribute("aria-selected")).toBe("true");
+
+    act(() => void ready?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+    expect(comeIntoView, "coming back to the window shouldn't scroll").toHaveBeenCalledOnce();
   });
 });
 
