@@ -218,7 +218,7 @@ describe("env lead engine secrets", () => {
 
 describe("env settings for tests and local work", () => {
   it.each([
-    { name: "ADAPTLYPOST_BASE_URL", value: "http://localhost:33440/post/api/v1" },
+    { name: "ADAPTLYPOST_BASE_URL", value: "http://localhost:24440/post/api/v1" },
     { name: "FEATURE_FLAGS_ON", value: "send-from-huglead" },
     { name: "UNIPILE_BASE_URL", value: "http://localhost:31440/v2" },
   ])("refuses $name in production, and boots there while it is blank", async ({ name, value }) => {
