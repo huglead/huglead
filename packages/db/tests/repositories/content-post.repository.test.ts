@@ -352,7 +352,7 @@ describe("ContentPostRepository on D1", () => {
       });
 
       await expect(posts().listDue({ ...DUE, limit: 1 })).resolves.toEqual([
-        { id: "cp_1", organizationId: "t_1", scheduledAt: NOON, scheduledById: "u_1" },
+        { id: "cp_1", organizationId: "t_1", scheduledAt: NOON },
       ]);
       await expect(dueIds()).resolves.toEqual(["cp_1", "cp_2"]);
       await expect(dueIds({ after: "cp_1" })).resolves.toEqual(["cp_2"]);

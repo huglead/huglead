@@ -40,7 +40,6 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { checkUnconfirmedPosts } =
@@ -236,7 +235,6 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  env.FEATURE_FLAGS_ON = [];
   await removeSeededOrganizations();
 });
 
@@ -528,7 +526,7 @@ describe("a version whose answers get lost (integration)", () => {
     expect(asked("POST", /social-posts$/)).toHaveLength(1);
   });
 
-  it("is sent by the cron job when its job never ran, also while everything is off", async () => {
+  it("is sent by the cron job when its job never ran, also while the switch is off", async () => {
     failNextSend(new Error("queue unavailable"));
     const { id } = await draft();
     await dataOf(await publish(id));
@@ -538,7 +536,6 @@ describe("a version whose answers get lost (integration)", () => {
     await runCron();
     expect(atAdaptlyPost()).toEqual([]);
 
-    env.FEATURE_FLAGS_ON = [];
     await prisma.contentSettings.create({
       data: { isOn: false, organizationId: organization.organizationId },
     });
@@ -547,7 +544,6 @@ describe("a version whose answers get lost (integration)", () => {
     adaptlyPost.finishPosts();
     await runCron();
     expect(liveTexts()).toEqual([WORDS.x, WORDS.linkedin]);
-    env.FEATURE_FLAGS_ON = ["free-content"];
     await expect(states(id)).resolves.toEqual({ linkedin: "posted", x: "posted" });
   });
 
@@ -1305,12 +1301,9 @@ describe("a post that is out (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
-  it("is nobody's without the flag, and a version that wasn't sent can't be sent again", async () => {
+  it("can't be sent again before it was sent", async () => {
     const { id } = await draft();
-    expect((await sendAgain(id)).status).toBe(httpStatus.NOT_FOUND);
-    env.FEATURE_FLAGS_ON = [];
 
-    expect((await publish(id)).status).toBe(httpStatus.NOT_FOUND);
     expect((await sendAgain(id)).status).toBe(httpStatus.NOT_FOUND);
     expect(sentJobs).toEqual([]);
   });

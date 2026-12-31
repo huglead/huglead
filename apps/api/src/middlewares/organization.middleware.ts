@@ -24,7 +24,7 @@ export interface OrganizationMembershipWithAccess extends OrganizationWithMember
 
 type OrganizationLead = Pick<DecidableLead, "leadId" | "organizationId">;
 
-async function resolveOrganizationMembership(
+export async function requireOrganizationMembershipForShellOf(
   organizationId: string,
   userId: string,
 ): Promise<OrganizationMembershipWithAccess> {
@@ -36,14 +36,6 @@ async function resolveOrganizationMembership(
   }
 
   return { organization: resolved.organization, viewerRole, access: resolved.access };
-}
-
-export async function requireOrganizationMembershipForShellOf(
-  organizationId: string,
-  userId: string,
-): Promise<OrganizationWithMembership> {
-  const { organization, viewerRole } = await resolveOrganizationMembership(organizationId, userId);
-  return { organization, viewerRole };
 }
 
 export async function requireOrganizationMembershipForShell(
@@ -58,7 +50,7 @@ export async function requireOrganizationMembershipOf(
   organizationId: string,
   userId: string,
 ): Promise<OrganizationMembershipWithAccess> {
-  const resolved = await resolveOrganizationMembership(organizationId, userId);
+  const resolved = await requireOrganizationMembershipForShellOf(organizationId, userId);
 
   if (!isOrganizationOwner(resolved.viewerRole)) {
     organizationPlanService.assertAccessible(resolved.access);

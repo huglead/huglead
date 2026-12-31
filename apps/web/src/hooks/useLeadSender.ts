@@ -7,7 +7,7 @@ import {
   sendingAccountKinds,
   sendNotice,
 } from "../lib/lead-sending";
-import { mayUseSending } from "../lib/organization-pages";
+import { hasFullAccess } from "../lib/organization-pages";
 import { useActiveOrganization } from "../providers/ActiveOrganizationProvider";
 import { useAfterPageData } from "./useAfterPageData";
 import { useCheckLeadMessage } from "./useCheckLeadMessage";
@@ -30,7 +30,7 @@ export function useLeadSender(leadId: string): LeadSender {
   const organization = useActiveOrganization();
   const isAfterPageData = useAfterPageData();
   const ref = { leadId, organizationId: organization.id };
-  const maySend = mayUseSending(organization);
+  const maySend = hasFullAccess(organization);
   const { data } = useSending(organization.id, { enabled: isAfterPageData && maySend });
   const sending = maySend ? data : undefined;
   const conversation = useLeadConversation({ ...ref, enabled: sending?.status === "on" });

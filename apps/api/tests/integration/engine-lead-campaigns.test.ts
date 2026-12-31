@@ -46,6 +46,7 @@ const PROFILE_URL = "https://reddit.com/user/robin";
 const LONG_POST =
   "Is there any tool that reminds late payers so nobody at a small studio has to chase them by hand each month?";
 const PROPERTY_TIMEOUT_MS = 120_000;
+const RECRUITER = "Recruiter for startups";
 
 const RIVAL = { name: "Rival", domain: "rival.example", linkedinUrl: null, logoUrl: null };
 const WatchingSchema = z.object({ watching: z.object({ competitors: z.array(z.unknown()) }) });
@@ -450,6 +451,45 @@ describe("the campaign of a lead once its details are known on D1 (integration)"
     );
   });
 
+  it.each([
+    { chosen: "first", excluded: ["agency", "recruiter"], status: "ready", who: "the best one" },
+    { chosen: "second", excluded: ["recruiter", "recruiter"], status: "hidden", who: "both" },
+  ] as const)(
+    "is the $chosen one, where the lead is $status, when $who excludes a word in the bio",
+    async ({ chosen, excluded, status }) => {
+      await seedRobin({}, { headline: RECRUITER });
+      await target(second, ["Germany"]);
+      await exclude(first, excluded[0]);
+      await exclude(second, excluded[1]);
+      await find(first, 80);
+      await find(second, 90);
+
+      await runJobs();
+
+      const { campaignId } = chosen === "first" ? first : second;
+      await expect(onlyLead()).resolves.toMatchObject({ campaignId, status });
+    },
+  );
+
+  it.each([
+    { excluding: "it", status: "hidden" },
+    { excluding: "only the other one", status: "ready" },
+  ] as const)(
+    "decides alone about a ready lead whose bio is read later: $status when $excluding excludes it",
+    async ({ excluding, status }) => {
+      await seedRobin({}, { headline: RECRUITER });
+      await exclude(excluding === "it" ? first : second, "recruiter");
+      await find(first, 90);
+      await find(second, 80);
+      const { id: leadId } = await onlyLead();
+      await setStatus(leadId, "ready");
+
+      await deliverJobs([{ type: "lead.enrich", leadId, factsOnly: true }]);
+
+      await expect(onlyLead()).resolves.toMatchObject({ campaignId: first.campaignId, status });
+    },
+  );
+
   it("is none for somebody who works at the company itself", async () => {
     await seedRobin({ domain: "campaigns.example" });
     await target(first, []);
@@ -807,6 +847,13 @@ describe("a lead that no campaign takes because of where the person is on D1 (in
     {
       what: "the campaign excludes that employer by website",
       prepare: async () => exclude(second, "https://newco.example/"),
+    },
+    {
+      what: "the campaign excludes a word in the person's bio",
+      prepare: async () => {
+        await prisma.person.updateMany({ data: { headline: RECRUITER } });
+        await exclude(second, "recruiter");
+      },
     },
     {
       what: "that employer is already known",
