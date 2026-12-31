@@ -243,6 +243,7 @@ describe("the sidebar", () => {
         draftCount: 0,
         isContentOffered: false,
         isSendingOffered: false,
+        isSequenceOffered: false,
         onNavigate: vi.fn(),
         ref: () => undefined,
       });

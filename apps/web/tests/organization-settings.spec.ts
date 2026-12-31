@@ -35,7 +35,7 @@ import {
 } from "./support/organization-product";
 import { isOrganizationSeenRequest, recordRequests } from "./support/page-data";
 import { expectHydrated } from "./support/react-hydration";
-import { chooseRowMenuItem } from "./support/row-menu";
+import { chooseRowMenuItem, expectRowMenuItems } from "./support/row-menu";
 import {
   organizationSettingsHeading,
   organizationSwitcherButton,
@@ -198,6 +198,7 @@ test.describe("Organization settings page (authenticated)", () => {
 
         await openCampaign(page, MAIN_CAMPAIGN);
         await expect(sidebarGroupLinks(page, MAIN_CAMPAIGN)).toHaveText([
+          "Sequence",
           "Goals",
           "Messages",
           "Targeting",
@@ -749,6 +750,7 @@ test.describe("Organization settings page (authenticated)", () => {
         ).toBeVisible();
         await expect(sidebarLinks(page)).toHaveText([
           "Campaigns",
+          "Sequence",
           "Goals",
           "Messages",
           "Targeting",
@@ -802,7 +804,7 @@ test.describe("Organization settings page (authenticated)", () => {
     }
   });
 
-  test("a campaign is created, paused and resumed, and a third active one is refused", async ({
+  test("a campaign is created with a sequence, paused and resumed, and a third active one is refused", async ({
     apiRequest,
     page,
   }) => {
@@ -816,25 +818,41 @@ test.describe("Organization settings page (authenticated)", () => {
         page.getByRole("heading", { exact: true, level: 1, name: "Campaigns" }),
       ).toBeVisible();
     };
-    const expectState = async (name: string, state: string) =>
-      expect(campaignRow(page, name).getByText(state, { exact: true })).toBeVisible();
 
     try {
       await seedProductViaApi(apiRequest, organizationId, "finished");
       await seedCampaignViaApi(apiRequest, organizationId, { name: "Vets", status: "paused" });
 
-      await test.step("the owner creates a campaign, and lands on its Targeting page", async () => {
+      await test.step("the owner creates a campaign, and is asked to pick a sequence", async () => {
         await page.goto(routes.organizationTargeting(slug));
         await openCampaigns();
-        await expect(main.getByText("1 of 2 active", { exact: true })).toBeVisible();
         await main.getByRole("button", { exact: true, name: "New campaign" }).click();
         const dialog = page.getByRole("dialog", { exact: true, name: "New campaign" });
         await dialog.getByLabel("Name", { exact: true }).fill("Dental clinics");
         await dialog.getByLabel("Who is it for?", { exact: true }).fill(idealCustomer);
         await dialog.getByRole("button", { exact: true, name: "Create campaign" }).click();
-        await expect(
-          page.getByRole("heading", { exact: true, level: 1, name: "Targeting" }),
-        ).toBeVisible();
+        const choices = main.getByRole("radiogroup", { exact: true, name: "Pick a sequence" });
+        await expect(choices.getByRole("radio")).toHaveCount(8);
+        await expect(choices.getByRole("radio", { name: "Warm intro" })).toBeChecked();
+      });
+
+      await test.step("the owner picks one with the arrow keys, and sees it on the canvas, also after a reload", async () => {
+        await main.getByRole("radio", { name: "Warm intro" }).press("ArrowRight");
+        await expect(main.getByRole("radio", { name: "Straight to connect" })).toBeChecked();
+        await main.getByRole("button", { exact: true, name: "Continue" }).click();
+        await expectInCampaign(page, "Dental clinics");
+        await expect(main.getByText("Draft", { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(main.getByRole("group", { exact: true, name: "Sequence" })).toBeVisible();
+        await expect(main.getByRole("listitem")).toHaveText([
+          "Connect, Right away",
+          "Accepted: Message, 3 hours",
+          "Not replied after 4 days: Message",
+        ]);
+      });
+
+      await test.step("the owner finds whom it is for on its Targeting page", async () => {
+        await sidebarLink(page, "Targeting").click();
         await expectInCampaign(page, "Dental clinics");
         await expect(main.getByLabel("Ideal customer", { exact: true })).toHaveValue(idealCustomer);
       });
@@ -847,14 +865,15 @@ test.describe("Organization settings page (authenticated)", () => {
 
       await test.step("the owner pauses it, and resumes it", async () => {
         await openCampaigns();
-        await expect(main.getByText("2 of 2 active", { exact: true })).toBeVisible();
-        await chooseRowMenuItem(main, "Dental clinics", "Pause");
+        await expect(
+          campaignRow(page, "Dental clinics").getByText("LinkedIn", { exact: true }),
+        ).toBeVisible();
+        await chooseRowMenuItem(main, "Dental clinics", "Pause search");
         await expect(
           page.getByText("Paused. Its leads stay in your list.", { exact: true }),
         ).toBeVisible();
-        await expectState("Dental clinics", "Paused");
-        await chooseRowMenuItem(main, "Dental clinics", "Resume");
-        await expectState("Dental clinics", "Starting");
+        await chooseRowMenuItem(main, "Dental clinics", "Resume search");
+        await expectRowMenuItems(main, "Dental clinics", ["Rename", "Pause search"]);
       });
 
       await test.step("a click on another row only closes an open menu", async () => {
@@ -866,11 +885,11 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner can't resume a third one", async () => {
-        await chooseRowMenuItem(main, "Vets", "Resume");
+        await chooseRowMenuItem(main, "Vets", "Resume search");
         await expect(
           page.getByText("2 campaigns can be active at a time. Pause one first.", { exact: true }),
         ).toBeVisible();
-        await expectState("Vets", "Paused");
+        await expectRowMenuItems(main, "Vets", ["Rename", "Resume search"]);
       });
 
       const stored = await campaignsOf(apiRequest, organizationId);

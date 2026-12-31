@@ -1,24 +1,9 @@
 "use client";
 
-import type { ProductDto } from "@huglead/shared/dtos";
 import { Fragment, type ReactNode } from "react";
-import { useOrganizationProduct } from "../../../hooks/useOrganizationProduct";
-import { useHasUnsavedEdits } from "../../../hooks/useUnsavedChanges";
-import { canManageOrganization } from "../../../lib/organization-permissions";
-import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
-import { LoadErrorRetry } from "../../LoadErrorRetry";
 import { Note } from "../../Note";
 import { AppPage } from "../../shell/AppPage";
-import { ProductBuildingState } from "./ProductBuildingState";
-import { ProductMissingEmptyState } from "./ProductMissingEmptyState";
-import { SetupDelayed } from "./SetupDelayed";
-
-export interface ProductSection {
-  canManage: boolean;
-  isLapsed: boolean;
-  organizationId: string;
-  product: ProductDto;
-}
+import { ProductGate, type ProductSection } from "./ProductGate";
 
 interface ProductSettingsPageProps {
   breadcrumb?: ReactNode;
@@ -37,63 +22,29 @@ export function ProductSettingsPage({
   titleInfo,
   toolbar,
 }: Readonly<ProductSettingsPageProps>) {
-  const { accessState, id, slug, viewerRole } = useActiveOrganization();
-  const {
-    data: product,
-    isPending,
-    refetch,
-  } = useOrganizationProduct(id, { followsChanges: true });
-  const hasUnsavedEdits = useHasUnsavedEdits();
-  const canManage = canManageOrganization(viewerRole);
-  const isLapsed = accessState !== "normal";
-
-  if (isPending) {
-    return (
-      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
-        {skeleton}
-      </AppPage>
-    );
-  }
-
-  if (product === undefined) {
-    return (
-      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
-        <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
-      </AppPage>
-    );
-  }
-
-  if (product === null) {
-    return (
-      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
-        <ProductMissingEmptyState organizationSlug={slug} />
-      </AppPage>
-    );
-  }
-
-  if (product.status === "building" && !hasUnsavedEdits) {
-    return (
-      <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
-        {product.isSetupDelayed ? <SetupDelayed as="page" /> : <ProductBuildingState />}
-      </AppPage>
-    );
-  }
+  const frame = (content: ReactNode) => (
+    <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb}>
+      {content}
+    </AppPage>
+  );
 
   return (
-    <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb ?? toolbar}>
-      <div className="flex flex-col gap-3.5">
-        {canManage ? null : (
-          <Note tone="neutral">Only owners and admins can change these settings.</Note>
-        )}
-        {isLapsed ? (
-          <Note tone="neutral">
-            Changes are kept here and start when your plan is active again.
-          </Note>
-        ) : null}
-        <Fragment key={id}>
-          {children({ canManage, isLapsed, organizationId: id, product })}
-        </Fragment>
-      </div>
-    </AppPage>
+    <ProductGate frame={frame} skeleton={frame(skeleton)}>
+      {(section) => (
+        <AppPage capped title={title} titleInfo={titleInfo} toolbar={breadcrumb ?? toolbar}>
+          <div className="flex flex-col gap-3.5">
+            {section.canManage ? null : (
+              <Note tone="neutral">Only owners and admins can change these settings.</Note>
+            )}
+            {section.isLapsed ? (
+              <Note tone="neutral">
+                Changes are kept here and start when your plan is active again.
+              </Note>
+            ) : null}
+            <Fragment key={section.organizationId}>{children(section)}</Fragment>
+          </div>
+        </AppPage>
+      )}
+    </ProductGate>
   );
 }

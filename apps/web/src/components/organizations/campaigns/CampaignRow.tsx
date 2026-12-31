@@ -1,35 +1,23 @@
 "use client";
 
-import { PauseIcon, PencilSquareIcon, PlayIcon } from "@heroicons/react/24/outline";
-import type { CampaignDto, CampaignListDto } from "@huglead/shared/dtos";
-import { Chip, cn, Link, MenuItem, Text } from "@huglead/ui";
-import { toast } from "sonner";
-import { useSetCampaignStatus } from "../../../hooks/useSetCampaignStatus";
+import { Chip, cn, Link, Text } from "@huglead/ui";
 import {
   campaignChip,
-  campaignErrorText,
   campaignGoalsHref,
   campaignLeadsHref,
   campaignLeadsText,
 } from "../../../lib/campaigns";
-import type { ListHintHandle } from "../../ListHint";
-import { RowActionsMenu } from "../../RowActionsMenu";
 import {
   CAMPAIGN_FACTS_CLASS,
   CAMPAIGN_MENU_CLASS,
   CAMPAIGN_ROW_CLASS,
   CAMPAIGN_TEXT_CLASS,
 } from "./campaign-row-styles";
+import { CampaignMenu, type CampaignMenuProps } from "./CampaignMenu";
 
-interface CampaignRowProps {
-  actionHint: ListHintHandle;
-  campaign: CampaignDto;
+interface CampaignRowProps extends CampaignMenuProps {
   canManage: boolean;
-  isLapsed: boolean;
   isSearchStopped: boolean;
-  list: CampaignListDto;
-  onRename: (campaign: CampaignDto) => void;
-  organizationId: string;
   organizationSlug: string;
 }
 
@@ -44,30 +32,8 @@ export function CampaignRow({
   organizationId,
   organizationSlug,
 }: Readonly<CampaignRowProps>) {
-  const { id: campaignId, idealCustomer, name, state } = campaign;
-  const setStatus = useSetCampaignStatus({ campaignId, organizationId });
+  const { idealCustomer, name, state } = campaign;
   const { color, label } = campaignChip(state, isSearchStopped);
-
-  const pause = () => {
-    setStatus.mutate("paused", {
-      onError: (err) => {
-        toast.error(campaignErrorText(err, "Couldn't pause the campaign. Try again."));
-      },
-      onSuccess: () => {
-        toast.success("Paused. Its leads stay in your list.");
-      },
-    });
-  };
-
-  const resume = () => {
-    setStatus.mutate("active", {
-      onError: (err) => {
-        toast.error(
-          campaignErrorText(err, "Couldn't resume the campaign. Try again.", list.activeLimit),
-        );
-      },
-    });
-  };
 
   return (
     <li
@@ -106,27 +72,16 @@ export function CampaignRow({
 
       {canManage ? (
         <div className={CAMPAIGN_MENU_CLASS}>
-          <RowActionsMenu actionHint={actionHint} busy={setStatus.isPending} name={name}>
-            {(choose) => (
-              <>
-                <MenuItem onClick={choose(() => onRename(campaign))}>
-                  <PencilSquareIcon />
-                  Rename
-                </MenuItem>
-                {isLapsed ? null : state === "paused" ? (
-                  <MenuItem onClick={choose(resume)}>
-                    <PlayIcon />
-                    Resume
-                  </MenuItem>
-                ) : (
-                  <MenuItem onClick={choose(pause)}>
-                    <PauseIcon />
-                    Pause
-                  </MenuItem>
-                )}
-              </>
-            )}
-          </RowActionsMenu>
+          <CampaignMenu
+            actionHint={actionHint}
+            campaign={campaign}
+            isLapsed={isLapsed}
+            list={list}
+            onRename={onRename}
+            organizationId={organizationId}
+            pauseLabel="Pause"
+            resumeLabel="Resume"
+          />
         </div>
       ) : null}
     </li>

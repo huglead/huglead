@@ -14,6 +14,7 @@ interface SidebarNavProps {
   draftCount: number;
   isContentOffered: boolean;
   isSendingOffered: boolean;
+  isSequenceOffered: boolean;
   onNavigate: () => void;
   ref: Ref<HTMLElement>;
 }
@@ -45,12 +46,13 @@ export function SidebarNav({
   draftCount,
   isContentOffered,
   isSendingOffered,
+  isSequenceOffered,
   onNavigate,
   ref,
 }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
   const campaignsLinkRef = useKeepElementFocus<HTMLAnchorElement>();
-  const viewer = { ...activeOrganization, isContentOffered, isSendingOffered };
+  const viewer = { ...activeOrganization, isContentOffered, isSendingOffered, isSequenceOffered };
   const campaignPages = isCampaignPage(pathname) ? openCampaignPages(viewer) : [];
 
   return (

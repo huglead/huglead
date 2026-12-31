@@ -35,14 +35,21 @@ const { removeSeededOrganizations, seedPaidOrganization } =
 
 const web = sessionClient(app, mockGetSession);
 
-const tomorrow = { scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString() };
+const possibleBodies: Readonly<Record<string, object>> = {
+  "POST /api/organizations/{organizationId}/campaigns/{campaignId}/sequence": {
+    template: "warm",
+    version: 0,
+  },
+  "POST /api/organizations/{organizationId}/content/posts/{postId}/schedule": {
+    scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString(),
+  },
+};
 
 const organizationRoutes = [...documentedRoutes(app)]
   .filter(([, { path }]) => path.includes("{organizationId}"))
   .map(([key, definition]) => {
     const { method, path } = definition;
-    const override = path.endsWith("/schedule") ? { body: tomorrow } : {};
-    const request = requestFor(definition, override);
+    const request = requestFor(definition, { body: possibleBodies[key] });
     const route = { method: method.toUpperCase(), path, request };
 
     return [key, route, leastWebRoles[key]] as const;
@@ -172,7 +179,10 @@ async function stored({ organizationId }: TargetIds) {
     where: { id: organizationId },
     include: {
       billingAddress: true,
-      campaigns: { orderBy: { id: "asc" } },
+      campaigns: {
+        include: { sequence: true, sequenceChanges: true },
+        orderBy: { id: "asc" },
+      },
       contentAccounts: true,
       contentPosts: { include: { versions: true } },
       contentSettings: true,
@@ -193,7 +203,7 @@ const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
 beforeEach(() => {
   setUpSending();
-  env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "free-content"];
+  env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "campaign-sequence", "free-content"];
 });
 
 afterEach(async () => {

@@ -55,7 +55,10 @@ async function dtoMaker(organizationId: string): Promise<(campaign: Campaign) =>
     });
 }
 
-async function findOwnCampaign(organizationId: string, campaignId: string): Promise<Campaign> {
+export async function findOwnCampaign(
+  organizationId: string,
+  campaignId: string,
+): Promise<Campaign> {
   const campaign = await repositories.campaign.findOfOrganization(organizationId, campaignId);
 
   if (campaign === null) {

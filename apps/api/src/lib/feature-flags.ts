@@ -12,7 +12,7 @@ const KEPT_MS = time.ONE_MINUTE;
 const ON = "on";
 const OFF = "off";
 
-export type FeatureFlag = "free-content" | "send-from-huglead";
+export type FeatureFlag = "campaign-sequence" | "free-content" | "send-from-huglead";
 
 const FlagsAnswerSchema = z.object({
   errorsWhileComputingFlags: z.boolean().default(false),
@@ -75,4 +75,13 @@ export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<bo
     reportError(err, { extra: { phase: "feature_flag", flag } });
     return false;
   }
+}
+
+export async function isSequenceOn(userId: string): Promise<boolean> {
+  const answers = await Promise.all([
+    isFeatureOn("campaign-sequence", userId),
+    isFeatureOn("send-from-huglead", userId),
+  ]);
+
+  return answers.every(Boolean);
 }

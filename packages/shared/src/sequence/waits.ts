@@ -1,0 +1,43 @@
+import type { SequenceWait } from "@huglead/storage-values";
+
+export type SequenceWaitUnit = SequenceWait["unit"];
+
+export const longestWaits: Readonly<Record<SequenceWaitUnit, number>> = {
+  days: 60,
+  hours: 47,
+  minutes: 59,
+};
+
+const EN_DASH = "\u2013";
+
+export function waitFixed(n: number, unit: SequenceWaitUnit = "days"): SequenceWait {
+  const min = Math.min(n, longestWaits[unit] - 1);
+  return { kind: "fixed", max: min + 1, min, n, unit };
+}
+
+export function waitNothing(): SequenceWait {
+  return { ...waitFixed(1), kind: "now" };
+}
+
+export function waitBetween(
+  min: number,
+  max: number,
+  unit: SequenceWaitUnit = "days",
+): SequenceWait {
+  return { kind: "random", max, min, n: min, unit };
+}
+
+export function amountText(amount: number, unit: SequenceWaitUnit): string {
+  return `${String(amount)} ${amount === 1 ? unit.slice(0, -1) : unit}`;
+}
+
+export function waitText({ kind, max, min, n, unit }: SequenceWait): string {
+  switch (kind) {
+    case "now":
+      return "Right away";
+    case "fixed":
+      return amountText(n, unit);
+    case "random":
+      return `${String(min)}${EN_DASH}${String(max)} ${unit}`;
+  }
+}

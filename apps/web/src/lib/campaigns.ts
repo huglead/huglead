@@ -124,6 +124,14 @@ export function campaignGoalsHref(
   return campaignHref(routes.organizationGoals(organizationSlug), pathId(list, campaign));
 }
 
+export function campaignSequenceHref(
+  organizationSlug: string,
+  list: CampaignListDto,
+  campaign: CampaignDto,
+): string {
+  return campaignHref(routes.organizationSequence(organizationSlug), pathId(list, campaign));
+}
+
 export function campaignLeadsHref(
   organizationSlug: string,
   list: CampaignListDto,

@@ -161,6 +161,13 @@ export const organizationContentWritingLimitResponse = {
     "caller sent too many requests",
 } as const;
 
+export const organizationSequenceNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the campaign, or the whole " +
+    "feature, which isn't on for every user",
+} as const;
+
 export const organizationUnpaidResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description: "The organization has no active subscription",

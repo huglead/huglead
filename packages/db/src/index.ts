@@ -52,6 +52,8 @@ export {
   RejectionCode,
   SendingAccountKind,
   SendingAccountStatus,
+  SequenceStatus,
+  SequenceTemplate,
   SignalKind,
   SignalQueryStatus,
   SignalSource,
@@ -64,6 +66,7 @@ export * from "./d1-columns.js";
 export * from "./parse-env.js";
 export * from "./repositories/index.js";
 
+export type { CampaignSequence } from "./repositories/campaign-sequence.repository.js";
 export type { Campaign } from "./repositories/campaign.repository.js";
 export type { ContentAccount } from "./repositories/content-account.repository.js";
 export type { ContentPost } from "./repositories/content-post.repository.js";

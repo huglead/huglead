@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
+import { CampaignSequenceRepository } from "./campaign-sequence.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
@@ -30,6 +31,7 @@ import { ProviderHealthRepository } from "./provider-health.repository.js";
 import { ProviderUsageRepository } from "./provider-usage.repository.js";
 import { RemovedPersonRepository } from "./removed-person.repository.js";
 import { SendingAccountRepository } from "./sending-account.repository.js";
+import { SequenceChangeRepository } from "./sequence-change.repository.js";
 import { SignalGradeRepository } from "./signal-grade.repository.js";
 import { SignalQueryRepository } from "./signal-query.repository.js";
 import { SignalRepository } from "./signal.repository.js";
@@ -41,6 +43,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     account: new AccountRepository(client),
     billingAddress: new BillingAddressRepository(client),
     campaign: new CampaignRepository(client),
+    campaignSequence: new CampaignSequenceRepository(client),
     company: new CompanyRepository(client),
     competitorEmployee: new CompetitorEmployeeRepository(client),
     contentAccount: new ContentAccountRepository(client),
@@ -65,6 +68,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     providerUsage: new ProviderUsageRepository(client),
     removedPerson: new RemovedPersonRepository(client),
     sendingAccount: new SendingAccountRepository(client),
+    sequenceChange: new SequenceChangeRepository(client),
     signal: new SignalRepository(client),
     signalGrade: new SignalGradeRepository(client),
     signalQuery: new SignalQueryRepository(client),
@@ -79,6 +83,11 @@ export function createRepositories(client: Prisma.TransactionClient) {
 
 export { AccountRepository } from "./account.repository.js";
 export { BillingAddressRepository, type BillingAddress } from "./billing-address.repository.js";
+export {
+  CampaignSequenceRepository,
+  type CampaignSequence,
+  type SequenceOutline,
+} from "./campaign-sequence.repository.js";
 export {
   CampaignRepository,
   productOfCampaign,
@@ -264,6 +273,10 @@ export {
   type SendingAccountScope,
   type SendingAttempt,
 } from "./sending-account.repository.js";
+export {
+  SequenceChangeRepository,
+  type SequenceChangeCreate,
+} from "./sequence-change.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,

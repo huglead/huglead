@@ -11,6 +11,7 @@ import {
   campaignLeadsHref,
   campaignLeadsText,
   campaignNote,
+  campaignSequenceHref,
   chosenCampaign,
   IdealCustomerSchema,
   isNameTaken,
@@ -100,6 +101,10 @@ describe("the links of a campaign", () => {
 
     expect(campaignGoalsHref("acme", one, FIRST)).toBe("/acme/settings/goals");
     expect(campaignGoalsHref("acme", two, FIRST)).toBe(`/acme/settings/goals?campaign=${FIRST.id}`);
+    expect(campaignSequenceHref("acme", one, FIRST)).toBe("/acme/settings/sequence");
+    expect(campaignSequenceHref("acme", two, FIRST)).toBe(
+      `/acme/settings/sequence?campaign=${FIRST.id}`,
+    );
     expect(campaignLeadsHref("acme", one, FIRST)).toBe("/acme");
     expect(campaignLeadsHref("acme", two, SECOND)).toBe(`/acme?campaign=${SECOND.id}`);
   });

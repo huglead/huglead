@@ -13,11 +13,12 @@ interface SidebarList {
 interface OfferedPages {
   isContentOffered: boolean;
   isSendingOffered: boolean;
+  isSequenceOffered: boolean;
 }
 
 export function useSidebarList(
   mobileOpen: boolean,
-  { isContentOffered, isSendingOffered }: OfferedPages,
+  { isContentOffered, isSendingOffered, isSequenceOffered }: OfferedPages,
 ): SidebarList {
   const pathname = usePathname();
   const areaRef = useRef<HTMLDivElement>(null);
@@ -29,7 +30,7 @@ export function useSidebarList(
     listRef.current
       ?.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [isContentOffered, isSendingOffered, mobileOpen, pathname]);
+  }, [isContentOffered, isSendingOffered, isSequenceOffered, mobileOpen, pathname]);
 
   useLayoutEffect(() => {
     const area = areaRef.current;

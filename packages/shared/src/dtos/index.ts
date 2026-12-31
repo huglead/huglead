@@ -296,5 +296,24 @@ export type {
   SendingLinkResponse,
   SendingResponse,
 } from "./sending.dto.js";
+export {
+  PickedSequenceResponseSchema,
+  SequenceResponseSchema,
+  SequencesResponseSchema,
+} from "./sequence.dto.js";
+export type {
+  PickedSequenceResponse,
+  SequenceDto,
+  SequenceNumbersDto,
+  SequenceResponse,
+  SequenceStatus,
+  SequenceStep,
+  SequenceStepType,
+  SequenceSummaryDto,
+  SequenceTemplate,
+  SequencesDto,
+  SequencesResponse,
+  SplitSequenceStep,
+} from "./sequence.dto.js";
 export { SuccessResponseSchema, toSuccessResponseDto } from "./success-response.dto.js";
 export type { SuccessResponse } from "./success-response.dto.js";

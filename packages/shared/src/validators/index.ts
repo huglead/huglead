@@ -129,4 +129,6 @@ export type {
   ConfirmSendingConnectionBody,
   StartSendingConnectionBody,
 } from "./sending.validator.js";
+export { PickSequenceBodySchema } from "./sequence.validator.js";
+export type { PickSequenceBody } from "./sequence.validator.js";
 export { visibleTextListSchema, visibleTextSchema } from "./visible-text.validator.js";

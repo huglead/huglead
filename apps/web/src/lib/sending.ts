@@ -1,5 +1,10 @@
 import { httpStatus, time } from "@huglead/shared/constants";
-import type { SendingAccountDto, SendingAccountState, SendingDto } from "@huglead/shared/dtos";
+import type {
+  SendingAccountDto,
+  SendingAccountKind,
+  SendingAccountState,
+  SendingDto,
+} from "@huglead/shared/dtos";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
 import type { StatusMessages } from "./api-response";
 
@@ -14,6 +19,11 @@ const RETURN_PROBLEMS: ReadonlyMap<string, string> = new Map([
   ],
   ["provider/account_mismatch", "Log in with the same account as before, or disconnect it first."],
 ]);
+
+export const sendingAccountNames: Readonly<Record<SendingAccountKind, string>> = {
+  email: "Email",
+  linkedin: "LinkedIn",
+};
 
 export const SENDING_FAILED = "That didn't work. Try again.";
 

@@ -10,6 +10,7 @@ import { restartInStage, type Stage } from "../support/launch-stage";
 type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole"> & {
   isContentOffered?: boolean;
   isSendingOffered?: boolean;
+  isSequenceOffered?: boolean;
 };
 type Group = [label: string, pages: string[]];
 
@@ -185,6 +186,19 @@ describe("the pages of a campaign", () => {
     }
   });
 
+  it("start with the sequence once it is offered", async () => {
+    const { offersSequence, openCampaignPages } = await pagesAt("beta");
+    const labels = (isSequenceOffered: boolean) =>
+      openCampaignPages({ ...member, isSequenceOffered }).map(({ label }) => label);
+
+    expect(labels(offersSequence({ campaigns: [], status: "on" }))).toEqual([
+      "Sequence",
+      ...CAMPAIGN_PAGES,
+    ]);
+    expect(labels(offersSequence({ status: "off" }))).toEqual(CAMPAIGN_PAGES);
+    expect(labels(offersSequence(undefined))).toEqual(CAMPAIGN_PAGES);
+  });
+
   it.each<[string, Viewer]>([
     ["a member after the plan ended", { ...member, ...ended }],
     ["the owner before the first payment", { ...paidOwner, ...unpaid }],
@@ -200,8 +214,12 @@ describe("the pages of a campaign", () => {
     const addresses = (pages: ReturnType<typeof openCampaignPages>) =>
       pages.map(({ href }) => href("acme"));
 
-    expect(addresses(openCampaignPages(paidOwner)).filter(isCampaignPage)).toEqual(
-      CAMPAIGN_PAGES.map((label) => `/acme/settings/${label.toLowerCase()}`),
+    expect(
+      addresses(openCampaignPages({ ...paidOwner, isSequenceOffered: true })).filter(
+        isCampaignPage,
+      ),
+    ).toEqual(
+      ["Sequence", ...CAMPAIGN_PAGES].map((label) => `/acme/settings/${label.toLowerCase()}`),
     );
     expect(
       [...addresses(mainPages), "/", "/account", "/goals", "/goals/settings"].filter(

@@ -66,6 +66,10 @@ export const queryKeys = {
     ["organizations", organizationId, "product"] as const,
   organizationSending: (organizationId: string) =>
     ["organizations", organizationId, "sending"] as const,
+  organizationSequence: (organizationId: string, campaignId: string) =>
+    ["organizations", organizationId, "sequence", campaignId] as const,
+  organizationSequences: (organizationId: string) =>
+    ["organizations", organizationId, "sequences"] as const,
   organizations: (userId: string) => ["organizations", userId] as const,
   organizationSlugAvailable: (slug: string, excludeOrganizationId: string | null) =>
     ["organizations", "slug-available", slug, excludeOrganizationId] as const,

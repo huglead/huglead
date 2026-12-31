@@ -1,0 +1,33 @@
+model SequenceChange {
+  id          String           @id @default(uuid())
+  campaignId  String
+  previousId  String?
+  template    SequenceTemplate
+  steps       Json
+  createdById String?
+  createdAt   DateTime         @default(now())
+
+  campaign  Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  createdBy User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  next      SequenceChange[]  @relation("SequenceChangePrevious")
+  previous  SequenceChange?   @relation("SequenceChangePrevious", fields: [previousId], references: [id], onDelete: SetNull)
+  sequence  CampaignSequence?
+
+  @@index([campaignId])
+  @@index([createdById])
+  @@index([previousId])
+  @@map("sequence_change")
+}
+
+enum SequenceTemplate {
+  warm
+  direct
+  talk
+  emails
+  email_first
+  both
+  slow
+  blank
+
+  @@map("sequence_template")
+}

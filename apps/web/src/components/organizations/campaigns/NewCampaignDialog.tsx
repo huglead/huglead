@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { productLimits, routes } from "@huglead/shared/constants";
+import { productLimits } from "@huglead/shared/constants";
 import { Fieldset, LabeledField, Text, Textarea } from "@huglead/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useId } from "react";
@@ -22,12 +22,14 @@ import { ModalFormShell } from "../../ModalFormShell";
 const FAILED_TEXT = "Couldn't create the campaign. Try again.";
 
 interface NewCampaignDialogProps {
+  nextPage: (organizationSlug: string) => string;
   onClose: () => void;
   organizationId: string;
   organizationSlug: string;
 }
 
 export function NewCampaignDialog({
+  nextPage,
   onClose,
   organizationId,
   organizationSlug,
@@ -62,7 +64,7 @@ export function NewCampaignDialog({
         }
       },
       onSuccess: ({ campaign: { id } }) => {
-        router.push(campaignHref(routes.organizationTargeting(organizationSlug), id));
+        router.push(campaignHref(nextPage(organizationSlug), id));
       },
     });
   });

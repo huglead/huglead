@@ -4,13 +4,12 @@ import { EnvelopeIcon } from "@heroicons/react/24/outline";
 import type { SendingAccountDto, SendingAccountKind } from "@huglead/shared/dtos";
 import { Button, cn, LinkedInLogo, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
-import { type SendingAccountAction, sendingAccountView } from "../../../lib/sending";
+import {
+  type SendingAccountAction,
+  sendingAccountNames,
+  sendingAccountView,
+} from "../../../lib/sending";
 import { StatusDot } from "../../StatusDot";
-
-const LABELS: Readonly<Record<SendingAccountKind, string>> = {
-  email: "Email",
-  linkedin: "LinkedIn",
-};
 
 const ICONS: Readonly<Record<SendingAccountKind, ReactNode>> = {
   email: <EnvelopeIcon className="size-4.75 text-fg-soft" />,
@@ -35,7 +34,7 @@ export function SendingAccountRow({
   onReconnect,
 }: Readonly<SendingAccountRowProps>) {
   const { actions, dot, note, status } = sendingAccountView(account, mayConnect);
-  const label = LABELS[account.kind];
+  const label = sendingAccountNames[account.kind];
   const handlers: Readonly<Record<SendingAccountAction, () => void>> = {
     Connect: onConnect,
     Disconnect: onDisconnect,

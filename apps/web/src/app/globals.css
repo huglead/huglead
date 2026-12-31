@@ -135,6 +135,10 @@
   --color-skeleton: light-dark(rgb(28 60 122 / 0.06), rgb(160 190 255 / 0.08));
   --color-skeleton-sheen: light-dark(rgb(255 255 255 / 0.7), rgb(200 218 255 / 0.07));
 
+  --color-canvas: light-dark(#f8fafe, #111a2c);
+  --color-canvas-dot: light-dark(#d5deed, #26334d);
+  --color-canvas-line: light-dark(#b4c2da, #47597a);
+
   --color-scene-glow: #e6efff;
   --color-scene-ink-dark: #0e1c33;
   --color-scene-ink-light: #ffffff;
@@ -158,6 +162,9 @@
   --shadow-control:
     0 0 0 1px light-dark(rgb(28 60 122 / 0.13), rgb(160 190 255 / 0.15)),
     0 1px 2px light-dark(rgb(28 60 122 / 0.08), rgb(0 0 0 / 0.3));
+  --shadow-step:
+    0 0 0 1px var(--color-border-strong),
+    0 6px 16px -12px light-dark(rgb(28 60 122 / 0.45), rgb(0 0 0));
   --shadow-nav: 0 1px 2px light-dark(rgb(28 60 122 / 0.14), rgb(0 0 0 / 0.4));
   --shadow-thumb: 0 1px 2px rgb(14 28 51 / 0.3);
 
@@ -437,6 +444,16 @@
     var(--scene-wash-6),
     var(--scene-wash-7)
   );
+}
+
+@utility canvas-dots {
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--color-canvas-dot) 1px,
+    transparent 1.5px
+  );
+  background-size: var(--canvas-dot-gap, 24px) var(--canvas-dot-gap, 24px);
 }
 
 @utility scrollbar-subtle {
