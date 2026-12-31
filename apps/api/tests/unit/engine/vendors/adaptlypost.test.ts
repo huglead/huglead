@@ -264,11 +264,21 @@ describe("a post at AdaptlyPost", () => {
     it("takes other words alone, and says which it has", async () => {
       answer(() => Response.json(STORED));
 
-      await expect(writeDraft("p/1", "Hello")).resolves.toEqual(READ);
+      await expect(writeDraft("p/1", "Hello")).resolves.toEqual(["Hello", "Hello"]);
       expect(requests.map(({ method, url }) => [method, url])).toEqual([
         ["PATCH", `${POSTS}/p%2F1`],
       ]);
       await expect(requests[0]?.json()).resolves.toEqual({ text: "Hello" });
+    });
+
+    it.each([
+      ["no words", { ...STORED, platforms: [{}], text: null }],
+      ["no networks", { ...STORED, platforms: undefined }],
+      ["nothing", null],
+    ])("says no words when the answer to other words has %s", async (_name, body) => {
+      answer(() => Response.json(body));
+
+      await expect(writeDraft("p/1", "Hello")).resolves.toEqual([]);
     });
 
     it("is read by its id, and is nothing when it is gone", async () => {

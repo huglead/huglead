@@ -211,18 +211,12 @@ async function replaceDraft(
   version: SentVersion,
   account: HeldContentAccount,
 ): Promise<SentVersion | null> {
-  const { adaptlyPostId: marked, id, text } = version;
   reportMessage("AdaptlyPost didn't take a post's words into its draft", "error", {
-    extra: { versionId: id },
+    extra: { versionId: version.id },
   });
-  const adaptlyPostId = await storeDraft(version, account, text);
+  const adaptlyPostId = await storeDraft(version, account, version.text);
 
-  if (adaptlyPostId === null) {
-    return null;
-  }
-
-  await deleteUnkeptDraft(marked, id);
-  return { ...version, accountId: account.id, adaptlyPostId };
+  return adaptlyPostId === null ? null : { ...version, accountId: account.id, adaptlyPostId };
 }
 
 async function writeWords(
@@ -231,7 +225,6 @@ async function writeWords(
 ): Promise<SentVersion | null> {
   const publishAskedAt = new Date();
   const asked = { ...version, publishAskedAt };
-  let texts: string[];
 
   if (!(await repositories.contentVersion.claimPublishing(version, publishAskedAt))) {
     await sendVersion(version.id);
@@ -239,7 +232,10 @@ async function writeWords(
   }
 
   try {
-    ({ texts } = await writeDraft(version.adaptlyPostId, version.text));
+    const texts = await writeDraft(version.adaptlyPostId, version.text);
+    const isWritten = texts.length > 0 && !texts.some(hasDraftMark);
+
+    return isWritten ? asked : await replaceDraft(asked, account);
   } catch (err) {
     if (isAnswer(err, MAYBE_PUBLISHED)) {
       await look(asked, err);
@@ -254,9 +250,6 @@ async function writeWords(
     await change(asked, { publishAskedAt: null });
     throw err;
   }
-
-  const isWritten = texts.length > 0 && !texts.some(hasDraftMark);
-  return isWritten ? asked : replaceDraft(asked, account);
 }
 
 async function publish(version: SentVersion): Promise<void> {

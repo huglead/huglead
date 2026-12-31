@@ -497,7 +497,8 @@ describe("a version whose answers get lost (integration)", () => {
       "the answer has no words",
       (marked) => toAnsweredPost({ ...marked, entry: { text: "" }, text: "" }),
     ],
-  ])("publishes a draft made with its words when %s", async (_name, answerOf) => {
+    ["the answer can't be read", () => ({ text: WORDS.x })],
+  ])("goes out from a new draft made with its words when %s", async (_name, answerOf) => {
     adaptlyPost.answerNext("PATCH social-posts", async () =>
       Response.json(atAdaptlyPost().map(answerOf)[0]),
     );
@@ -506,9 +507,6 @@ describe("a version whose answers get lost (integration)", () => {
     await expect(runJobs()).resolves.toEqual([]);
     await networksAnswer();
 
-    expect(atAdaptlyPost()).toEqual([
-      expect.objectContaining({ status: "COMPLETED", text: WORDS.x }),
-    ]);
     expect(liveTexts()).toEqual([WORDS.x]);
     await expect(states(id)).resolves.toEqual({ x: "posted" });
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
@@ -516,6 +514,28 @@ describe("a version whose answers get lost (integration)", () => {
       "error",
       { extra: { versionId: expect.any(String) } },
     );
+
+    pass(time.ONE_HOUR + time.ONE_MINUTE);
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([
+      expect.objectContaining({ status: "COMPLETED", text: WORDS.x }),
+    ]);
+  });
+
+  it("makes the new draft in the next try when AdaptlyPost was asked too often", async () => {
+    adaptlyPost.answerNext("PATCH social-posts", async () => {
+      adaptlyPost.refuseNext("POST social-posts", httpStatus.TOO_MANY_REQUESTS);
+      return Response.json(atAdaptlyPost().map(toAnsweredPost)[0]);
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    const again = await runJobs();
+    expect(again).toHaveLength(1);
+
+    await expect(run(again)).resolves.toEqual([]);
+    await networksAnswer();
+    expect(liveTexts()).toEqual([WORDS.x]);
+    expect(asked("POST", /publish$/)).toHaveLength(1);
   });
 
   it("isn't published when neither its draft nor a new one takes its words", async () => {

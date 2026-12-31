@@ -96,6 +96,15 @@ const PostSchema = z.object({
   status: z.string(),
 });
 
+interface PostTexts {
+  platforms: ReadonlyArray<{ text?: string | null }>;
+  text?: string | null;
+}
+
+function textsOf({ platforms, text: shared }: PostTexts): string[] {
+  return [shared, ...platforms.map(({ text }) => text)].flatMap((text) => text || []);
+}
+
 function isBlank(value: unknown): boolean {
   return Array.isArray(value) ? value.every(isBlank) : !value;
 }
@@ -164,9 +173,13 @@ const StoredPostSchema = z
       id,
       isDraft: status === "DRAFT",
       link: entry?.linkedinLink || null,
-      texts: [post, ...platforms].flatMap(({ text }) => text || []),
+      texts: textsOf(post),
     };
   });
+
+const TextSchema = z.object({ text: z.string().nullish() });
+
+const WrittenTextsSchema = TextSchema.extend({ platforms: z.array(TextSchema) }).transform(textsOf);
 
 const StoredPostsSchema = z.object({ hasMore: z.boolean(), posts: z.array(StoredPostSchema) });
 
@@ -410,11 +423,15 @@ export async function createDraft({ accountId, link, text }: AdaptlyPostDraft): 
   return postId;
 }
 
-export async function writeDraft(postId: string, text: string): Promise<StoredAdaptlyPost> {
-  return readAdaptlyPost(
-    { operation: "post_write", method: "PATCH", path: postPath(postId), body: { text } },
-    StoredPostSchema,
-  );
+export async function writeDraft(postId: string, text: string): Promise<string[]> {
+  const answer = await askAdaptlyPost({
+    operation: "post_write",
+    method: "PATCH",
+    path: postPath(postId),
+    body: { text },
+  });
+
+  return JsonTextSchema.pipe(WrittenTextsSchema).catch([]).parse(answer);
 }
 
 export async function readStoredPost(postId: string): Promise<StoredAdaptlyPost | null> {
