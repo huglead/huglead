@@ -20,7 +20,9 @@ const ContentAccountSchema = z.object({
 export type ContentAccountDto = z.infer<typeof ContentAccountSchema>;
 
 const ContentSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("off") }),
+  z.object({
+    status: z.literal("off").describe("The organization has no plan and no beta"),
+  }),
   z.object({
     status: z.literal("on"),
     isOn: z.boolean().describe("Whether the organization's switch for social posts is on"),
@@ -75,9 +77,10 @@ export type NewsStoryDto = z.infer<typeof NewsStorySchema>;
 
 const NewsSchema = z.object({
   status: z
-    .enum(["searching", "ready", "failed", "unknown_market"])
+    .enum(["searching", "ready", "failed", "unavailable", "unknown_market"])
     .describe(
-      "`failed` and `unknown_market`, which means an empty company profile, come without stories",
+      "`failed` and `unknown_market`, which means an empty company profile, come without " +
+        "stories. `unavailable` means that Huglead has no key to search with",
     ),
   stories: z.array(NewsStorySchema).describe("Best first, still the old ones while searching"),
 });

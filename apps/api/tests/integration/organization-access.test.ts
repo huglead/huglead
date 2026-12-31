@@ -27,10 +27,9 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 const { seedLead } = await import("../helpers/engine-leads.js");
-const { removeSeededOrganizations, seedPaidOrganization } =
+const { endPlan, removeSeededOrganizations, seedPaidOrganization } =
   await import("../helpers/organization-roster.js");
 
 const web = sessionClient(app, mockGetSession);
@@ -47,6 +46,8 @@ const organizationRoutes = [...documentedRoutes(app)]
 
     return [key, route, leastWebRoles[key]] as const;
   });
+
+const contentRoutes = organizationRoutes.filter(([, { path }]) => path.includes("/content"));
 
 const routesOfTools: ReadonlySet<string> = new Set(Object.values(webCounterparts).flat());
 
@@ -193,7 +194,6 @@ const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
 beforeEach(() => {
   setUpSending();
-  env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "free-content"];
 });
 
 afterEach(async () => {
@@ -269,6 +269,26 @@ describe("who may call the routes of an organization (integration)", () => {
       const before = await stored(ids);
 
       await expect(call(admin, ids, route)).resolves.toEqual(FORBIDDEN);
+      await expect(stored(ids)).resolves.toEqual(before);
+    },
+  );
+
+  it.each(["owner", "admin", "member"] as const)(
+    "answers the content routes with 402 to the %s of a closed organization, and changes nothing",
+    async (role) => {
+      const { ids, ...people } = await seedTarget();
+      await endPlan(ids);
+      const before = await stored(ids);
+      const statuses: Record<string, number> = {};
+
+      for (const [key, route] of contentRoutes) {
+        statuses[key] = (await call(people[role], ids, route)).status;
+      }
+
+      expect(statuses).toEqual({
+        ...Object.fromEntries(contentRoutes.map(([key]) => [key, httpStatus.PAYMENT_REQUIRED])),
+        "GET /api/organizations/{organizationId}/content": httpStatus.OK,
+      });
       await expect(stored(ids)).resolves.toEqual(before);
     },
   );

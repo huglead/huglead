@@ -10,15 +10,7 @@ interface SidebarList {
   listRef: RefObject<HTMLElement | null>;
 }
 
-interface OfferedPages {
-  isContentOffered: boolean;
-  isSendingOffered: boolean;
-}
-
-export function useSidebarList(
-  mobileOpen: boolean,
-  { isContentOffered, isSendingOffered }: OfferedPages,
-): SidebarList {
+export function useSidebarList(mobileOpen: boolean, isSendingOffered: boolean): SidebarList {
   const pathname = usePathname();
   const areaRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
@@ -29,7 +21,7 @@ export function useSidebarList(
     listRef.current
       ?.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [isContentOffered, isSendingOffered, mobileOpen, pathname]);
+  }, [isSendingOffered, mobileOpen, pathname]);
 
   useLayoutEffect(() => {
     const area = areaRef.current;

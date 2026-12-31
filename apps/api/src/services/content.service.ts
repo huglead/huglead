@@ -1,18 +1,16 @@
 import { type ContentAccount, type NewsStory, repositories } from "@huglead/db";
 import type { ContentAccountDto, ContentDto, NewsDto, NewsStoryDto } from "@huglead/shared/dtos";
 import { enqueue } from "../engine/enqueue.js";
+import { hasUsableKey, reportMissingKey } from "../engine/missing-key.js";
 import { isNewsDue, type NewsSettings, newsStatusOf } from "../engine/news/news-request.js";
 import { readNewsSearch } from "../engine/news/questions.js";
 import { isAdaptlyPostSetUp } from "../engine/vendors/adaptlypost.js";
+import { runInBackground } from "../lib/background.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
 
-interface NewsReader {
-  organizationId: string;
-  userId: string;
-}
-
-interface ReadNewsInput extends NewsReader {
+interface ReadNewsInput {
   isWaiting: boolean;
+  organizationId: string;
 }
 
 const NEW_SETTINGS: NewsSettings = {
@@ -62,19 +60,28 @@ export class ContentService {
     await repositories.contentSettings.setOn({ isOn, organizationId });
   }
 
-  public async readNews({ isWaiting, organizationId, userId }: ReadNewsInput): Promise<NewsDto> {
+  public async readNews({ isWaiting, organizationId }: ReadNewsInput): Promise<NewsDto> {
     const now = new Date();
     const settings = await this.readSettings(organizationId);
     const stored = await this.readStories(organizationId, settings.newsFetchedAt);
+    const stories = stored.map((story) => toNewsStoryDto(story, now));
+
+    if (!hasUsableKey("CONTEXT_DEV_API_KEY")) {
+      runInBackground(reportMissingKey("CONTEXT_DEV_API_KEY"), {
+        phase: "content_news_missing_key",
+      });
+      return { status: "unavailable", stories };
+    }
+
     let status = newsStatusOf(settings, now);
 
     if (status !== "searching" && !isWaiting && isNewsDue(settings, now)) {
-      status = await this.requestNews({ organizationId, userId }, settings, now);
+      status = await this.requestNews(organizationId, settings, now);
     }
 
     return {
-      status: status === "searching" || stored.length === 0 ? status : "ready",
-      stories: stored.map((story) => toNewsStoryDto(story, now)),
+      status: status === "searching" || stories.length === 0 ? status : "ready",
+      stories,
     };
   }
 
@@ -93,7 +100,7 @@ export class ContentService {
   }
 
   private async requestNews(
-    { organizationId, userId }: NewsReader,
+    organizationId: string,
     settings: NewsSettings,
     requestedAt: Date,
   ): Promise<"searching" | "unknown_market"> {
@@ -109,7 +116,6 @@ export class ContentService {
           type: "content.news",
           organizationId,
           requestedAt: requestedAt.toISOString(),
-          userId,
         });
       } catch (err) {
         await repositories.contentSettings.failNews(request, new Date());

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useConnectSending } from "../../../hooks/useConnectSending";
 import { useSending } from "../../../hooks/useSending";
 import { useSendingReturn } from "../../../hooks/useSendingReturn";
-import { mayUseSending } from "../../../lib/organization-pages";
+import { hasFullAccess } from "../../../lib/organization-pages";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AccountSection } from "../../account/AccountSection";
 import { SectionPanel } from "../../account/SectionPanel";
@@ -114,7 +114,7 @@ export function SendingAccountsPage() {
           {sending.status === "on" ? (
             <SendingAccountList
               accounts={sending.accounts}
-              mayConnect={mayUseSending(organization)}
+              mayConnect={hasFullAccess(organization)}
               organizationId={organizationId}
             />
           ) : (

@@ -5,7 +5,7 @@ import { act, Component, createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FreeContentPage } from "../../src/components/content/FreeContentPage";
 import { NewsPage } from "../../src/components/content/NewsPage";
-import { mountContentPage } from "../support/content-page";
+import { CONTENT_ORGANIZATION, mountContentPage } from "../support/content-page";
 import { buttonNamed, unmountAll } from "../support/dom";
 import { newsStory } from "../support/news-fixture";
 import { refusal } from "../support/product-api";
@@ -189,6 +189,25 @@ describe("the News page", () => {
     expect(document.querySelector("main a, a")?.getAttribute("href") ?? null).toBe(href);
   });
 
+  it("says why there is no news without a key, and offers nothing to press", async () => {
+    renderPage(NewsPage, ON, { status: "unavailable", stories: [] });
+
+    await pass(time.ONE_SECOND);
+    expect(shown()).toContain("News isn't available yet");
+    expect(shown()).toContain("Huglead's context.dev key is missing.");
+    expect(
+      [...document.querySelectorAll("a, button")].map((one) => one.getAttribute("aria-label")),
+    ).toEqual(["Toggle sidebar"]);
+  });
+
+  it("keeps the stories it has without a key", async () => {
+    renderPage(NewsPage, ON, { status: "unavailable", stories: [newsStory("old")] });
+
+    await pass(time.ONE_SECOND);
+    expect(titles()).toEqual(["old"]);
+    expect(shown()).not.toContain("News isn't available yet");
+  });
+
   it("promises no news while Social posts are off", async () => {
     renderPage(NewsPage, { ...ON, isOn: false }, { status: "ready", stories: [] });
 
@@ -229,13 +248,30 @@ describe("both pages", () => {
   it.each([
     ["News", NewsPage],
     ["Social posts", FreeContentPage],
-  ])("%s isn't there without the feature, and asks for no news", async (_name, page) => {
+  ])("%s isn't there once the api says it is off, and asks for no news", async (_name, page) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const news = renderPage(page, { status: "off" }, { status: "ready", stories: [] });
 
     await pass(time.ONE_SECOND);
     expect(shown()).toBe("NOT_FOUND");
     expect(news.waiting).toEqual([]);
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it.each([
+    ["News", NewsPage],
+    ["Social posts", FreeContentPage],
+  ])("%s isn't there after the plan ended, and asks for nothing", async (_name, page) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { calls } = mountContentPage(
+      () => createElement(Caught, null, createElement(page)),
+      {},
+      { ...CONTENT_ORGANIZATION, accessState: "restricted", viewerRole: "owner" },
+    );
+
+    expect(shown()).toBe("NOT_FOUND");
+    await pass(time.ONE_SECOND);
+    expect(calls).toEqual([]);
     vi.mocked(console.error).mockRestore();
   });
 

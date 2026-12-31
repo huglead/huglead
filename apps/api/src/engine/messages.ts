@@ -124,14 +124,12 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("content.news"),
     organizationId: IdSchema,
-    userId: IdSchema,
     requestedAt: z.iso.datetime(),
   }),
   z.object({
     type: z.literal("content.write"),
     postId: IdSchema,
     networks: z.array(ContentNetworkSchema).min(1),
-    userId: IdSchema,
     startedAt: z.iso.datetime(),
   }),
   z.object({ type: z.literal("content.account"), accountId: IdSchema }),
