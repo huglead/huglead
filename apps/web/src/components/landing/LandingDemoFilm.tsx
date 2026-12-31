@@ -4,24 +4,16 @@ import { cn } from "@huglead/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { playVideo } from "../../lib/play-video";
 
-export interface FilmJump {
-  seconds: number;
-}
-
 interface LandingDemoFilmProps {
-  jump: FilmJump | undefined;
   onFail: () => void;
   onRefuse: () => void;
-  onTime: (seconds: number) => void;
   playing: boolean;
   src: string;
 }
 
 export function LandingDemoFilm({
-  jump,
   onFail,
   onRefuse,
-  onTime,
   playing,
   src,
 }: Readonly<LandingDemoFilmProps>) {
@@ -33,12 +25,6 @@ export function LandingDemoFilm({
       onRefuse();
     }
   });
-
-  useEffect(() => {
-    if (ref.current !== null && jump !== undefined) {
-      ref.current.currentTime = jump.seconds;
-    }
-  }, [jump]);
 
   useEffect(() => {
     const video = ref.current;
@@ -62,7 +48,6 @@ export function LandingDemoFilm({
       muted
       onError={onFail}
       onPlaying={() => setHasPicture(true)}
-      onTimeUpdate={({ currentTarget }) => onTime(currentTarget.currentTime)}
       playsInline
       preload="auto"
       ref={ref}

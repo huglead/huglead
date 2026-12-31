@@ -44,11 +44,12 @@ export const LANDING_HERO = {
 } as const;
 
 export const LANDING_DEMO = {
-  chaptersLabel: "Chapters of the film",
+  first: "From your website",
   label:
     "Example, an 18-second film without sound: you enter your website, and Huglead lists people who need what you sell. One is Rachel Bennett, who asks what can replace her route spreadsheet. Her panel shows that she is ready to contact, why she is a lead and her post as the newest signal. You copy the message Huglead drafted for her and mark it as sent.",
   pauseLabel: "Pause the film",
   playLabel: "Play the film",
+  second: "to a message you can send",
 } as const;
 
 export const LANDING_SIGNAL_EXAMPLE = {

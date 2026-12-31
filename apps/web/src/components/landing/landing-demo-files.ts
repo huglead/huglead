@@ -15,11 +15,6 @@ export interface LandingDemoCut {
   width: number;
 }
 
-interface LandingDemoChapter {
-  name: string;
-  start: number;
-}
-
 interface LandingDemoCuts {
   desktop: LandingDemoCut;
   phone: LandingDemoCut;
@@ -28,15 +23,6 @@ interface LandingDemoCuts {
 function cdnFile(name: string): string {
   return new URL(`${CDN_FOLDER}${name}`, clientEnv.NEXT_PUBLIC_CDN_URL).href;
 }
-
-export const LANDING_DEMO_SECONDS = 18;
-
-export const LANDING_DEMO_CHAPTERS: readonly LandingDemoChapter[] = [
-  { name: "Enter your website", start: 0 },
-  { name: "See who is asking", start: 2.25 },
-  { name: "Read why they need you", start: 4.99 },
-  { name: "Send the message", start: 11.1 },
-];
 
 export const LANDING_DEMO_CUTS: LandingDemoCuts = {
   desktop: {

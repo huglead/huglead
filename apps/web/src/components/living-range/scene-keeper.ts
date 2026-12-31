@@ -17,6 +17,11 @@ const LINGER_MS = time.FIVE_SECONDS;
 
 type TextListener = (text: SceneText | null) => void;
 
+interface FirstStill {
+  image: HTMLImageElement;
+  theme: SceneTheme;
+}
+
 export type Scene = Pick<LivingRange, "destroy" | "mount" | "setStep" | "setTheme">;
 export type OpenScene = (options: SceneOptions) => Scene;
 
@@ -28,7 +33,7 @@ export interface SceneModule {
 export class SceneKeeper {
   private answered = false;
   private cancelOpening: (() => void) | null = null;
-  private firstStill: HTMLImageElement | null = null;
+  private firstStill: FirstStill | null = null;
   private hasCounted = false;
   private hasFailed = false;
   private host: Element | null = null;
@@ -78,7 +83,7 @@ export class SceneKeeper {
   public async warmFirstStill(theme: SceneTheme): Promise<void> {
     const { warmFirstStill } = await import("./warm-stills");
 
-    this.firstStill = await warmFirstStill(theme);
+    this.firstStill = { image: await warmFirstStill(theme), theme };
   }
 
   public enter(host: Element): void {
@@ -167,14 +172,14 @@ export class SceneKeeper {
   }
 
   private showFirstStill(): void {
-    if (this.scene !== null || this.firstStill === null || this.hasFailed) {
+    if (this.scene !== null || this.firstStill?.theme !== this.theme || this.hasFailed) {
       return;
     }
 
     const frame = document.createElement("div");
 
     frame.className = "landing-scene";
-    frame.append(this.firstStill);
+    frame.append(this.firstStill.image);
     this.host?.replaceChildren(frame);
   }
 

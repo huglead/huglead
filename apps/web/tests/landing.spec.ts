@@ -22,7 +22,6 @@ import { openTab, tab, tabPanel } from "./support/tabs";
 
 const HOME_LINK = /^Huglead(?:, beta)? home$/u;
 const SIGNED_OUT = { cookies: [], origins: [] };
-const LAST_CHAPTER_START = 11.1;
 const PRICE_REGION = "One plan, no limit on leads";
 const IS_BETA = launchStage === "beta";
 const NEEDS_PAYMENTS = "Huglead takes no payments during the beta";
@@ -206,32 +205,6 @@ test.describe("landing page", () => {
     await expect(page.getByRole("button", { name: "Pause the film" })).toBeVisible();
     await expectFilmPaused(page, false);
   });
-
-  test(
-    "a chapter plays the film from its scene, also for a visitor who prefers less motion",
-    { tag: "@browsers" },
-    async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.goto(routes.home);
-
-      const chapters = page.getByRole("list", { name: "Chapters of the film" });
-      const chapter = chapters.getByRole("button", { name: "Send the message" });
-      await expectHydrated(chapter, "the chapters");
-      await expect(chapters.locator("[aria-current=true]")).toHaveCount(0);
-
-      await chapter.click();
-      await expect(chapters.locator("[aria-current=true]")).toHaveText("Send the message");
-      await expectFilmPaused(page, false);
-      await expect
-        .poll(() =>
-          page
-            .getByRole("main")
-            .locator("video")
-            .evaluate((film) => film instanceof HTMLVideoElement && film.currentTime),
-        )
-        .toBeGreaterThan(LAST_CHAPTER_START);
-    },
-  );
 
   test("keeps the picture and offers the film again when it does not load", async ({ page }) => {
     await page.route("**/demo-*.mp4", (route) => route.abort());

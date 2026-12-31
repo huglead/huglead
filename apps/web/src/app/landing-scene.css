@@ -90,11 +90,11 @@
     inset: -4.5rem -6rem;
     background-image: radial-gradient(
       closest-side,
-      --alpha(var(--color-scene-shade) / 40%) 30%,
-      --alpha(var(--color-scene-shade) / 36%) 44%,
-      --alpha(var(--color-scene-shade) / 26%) 58%,
-      --alpha(var(--color-scene-shade) / 14%) 72%,
-      --alpha(var(--color-scene-shade) / 4%) 86%,
+      --alpha(var(--color-scene-shade) / 50%) 30%,
+      --alpha(var(--color-scene-shade) / 45%) 44%,
+      --alpha(var(--color-scene-shade) / 32%) 58%,
+      --alpha(var(--color-scene-shade) / 17%) 72%,
+      --alpha(var(--color-scene-shade) / 5%) 86%,
       transparent
     );
     pointer-events: none;

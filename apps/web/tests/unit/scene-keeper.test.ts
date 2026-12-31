@@ -514,6 +514,18 @@ describe("SceneKeeper with a scene that breaks", () => {
     expect(page.childElementCount).toBe(0);
   });
 
+  it("leaves out the picture fetched early for the other theme", async () => {
+    const page = document.createElement("div");
+    const keeper = keep();
+    await keeper.warmFirstStill("light");
+
+    keeper.setTheme("dark");
+    keeper.enter(page);
+    keeper.show("login");
+
+    expect(page.childElementCount).toBe(0);
+  });
+
   it("opens no second scene from a request that was already on its way", async () => {
     const arrival = Promise.withResolvers<SceneModule>();
     const keeper = new SceneKeeper(() => arrival.promise);
