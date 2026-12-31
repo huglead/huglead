@@ -95,6 +95,7 @@ export const engineConstants = {
     model: "mistralai/mistral-5-flash",
     monthlyMaxMicros: 5_000_000,
     operation: "content.write",
+    savingMs: 2 * time.ONE_SECOND,
     stalledAfterMs: time.THREE_MINUTES,
     tries: 3,
     tryTimeoutMs: 48 * time.ONE_SECOND,
