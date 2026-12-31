@@ -183,9 +183,11 @@ export class ProviderUsageRepository {
 
   public async costMicrosSince(
     since: Date,
+    exceptOperation?: string,
     tx: ProviderUsageRepositoryParams = this.prisma,
   ): Promise<number> {
-    return this.sumCost({ createdAt: { gte: since }, NOT: unpaidUsage }, tx);
+    const operation = { not: exceptOperation };
+    return this.sumCost({ createdAt: { gte: since }, operation, NOT: unpaidUsage }, tx);
   }
 
   public async reserveCost(

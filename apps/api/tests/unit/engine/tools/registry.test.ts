@@ -3,6 +3,9 @@ import * as z from "zod";
 import { defineTool, type Tool } from "../../../../src/engine/tools/define-tool.js";
 import { loadTools, toolLoaders } from "../../../../src/engine/tools/registry.js";
 
+// Loaded here, since a busy machine can need longer for all tools than a test may take.
+const registered = await loadTools();
+
 function toolNamed(name: string): Tool {
   return defineTool({
     action: null,
@@ -48,12 +51,12 @@ describe("loadTools", () => {
     ).rejects.toThrow('"first"');
   });
 
-  it("loads every registered tool", async () => {
-    await expect(loadTools()).resolves.toHaveLength(toolLoaders.length);
+  it("loads every registered tool", () => {
+    expect(registered).toHaveLength(toolLoaders.length);
   });
 
-  it("has the seven lead tools, each with a title, a description, honest hints and the paywall", async () => {
-    const tools = new Map((await loadTools()).map((tool) => [tool.name, tool]));
+  it("has the seven lead tools, each with a title, a description, honest hints and the paywall", () => {
+    const tools = new Map(registered.map((tool) => [tool.name, tool]));
 
     for (const [name, title, readOnly, destructive] of LEAD_TOOLS) {
       expect(tools.get(name)).toMatchObject({

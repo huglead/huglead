@@ -35,19 +35,25 @@ label_e2e_if_needed() {
   local scope out tip=${1:-HEAD}
   scope=$("$here/ci-scope.sh" --base origin/main --head "$tip" 2>&1) || { echo "FAIL: ci-scope.sh — $(last "$scope")"; exit 1; }
   grep -qx 'e2e=true' <<<"$scope" || return 1
-  gh pr view "$number" --json labels --jq '.labels[].name' 2>/dev/null | grep -qx e2e && return 1
+  gh pr view "$number" --json labels --jq '.labels[].name' 2>/dev/null | grep -qx e2e && return 0
   out=$(gh label create e2e --force --color 0E8A16 --description "Runs the E2E workflow" 2>&1) \
     || { echo "FAIL: gh label create e2e — $(last "$out")"; exit 1; }
   out=$(gh pr edit "$number" --add-label e2e 2>&1) || { echo "FAIL: gh pr edit #$number --add-label e2e — $(last "$out")"; exit 1; }
+  labeled=", labeled e2e"
 }
 
 wait_e2e_started() {
-  local runs id jobs attempt
+  local since runs id jobs attempt
   for ((attempt = 0; attempt < E2E_ATTEMPTS; attempt++)); do
     [ "$attempt" -eq 0 ] || sleep "$E2E_POLL"
+    since=$(gh api "repos/{owner}/{repo}/issues/$number/events" --paginate \
+      --jq '.[] | select(.event == "ready_for_review" or .label.name == "e2e") | "\(.created_at) \(.event)"' 2>/dev/null | sort -sk1,1 \
+      | awk '$2 != "ready_for_review" { label = $2 } $2 != "unlabeled" { at = $1 } END { if (label == "labeled") print at }') || continue
+    [ -n "$since" ] || continue
     runs=$(gh run list --workflow e2e.yml --commit "$head" --event pull_request --limit 50 \
-      --json databaseId,status,conclusion 2>/dev/null) || continue
-    jq -e 'any(.[]; .status == "completed" and .conclusion != "skipped" and .conclusion != "cancelled")' <<<"$runs" >/dev/null && return 0
+      --json databaseId,status,conclusion,createdAt 2>/dev/null) || continue
+    runs=$(jq --arg since "$since" 'map(select(.createdAt >= $since))' <<<"$runs")
+    jq -e 'any(.[]; .status == "completed" and .conclusion != "skipped")' <<<"$runs" >/dev/null && return 0
     while IFS= read -r id; do
       [ -n "$id" ] || continue
       jobs=$(gh run view "$id" --json jobs --jq '[.jobs[] | select(.conclusion != "skipped")] | length' 2>/dev/null) || continue
@@ -145,7 +151,7 @@ case "$cmd" in
     set_number "$@"
     labeled=""
     git fetch --quiet origin main 2>/dev/null || { echo "FAIL: git fetch origin main"; exit 1; }
-    if label_e2e_if_needed; then labeled=", labeled e2e"; fi
+    label_e2e_if_needed
     out=$(gh pr ready "$number" 2>&1) || { echo "FAIL: gh pr ready #$number — $(last "$out")"; exit 1; }
     echo "OK: #$number ready$labeled"
     ;;

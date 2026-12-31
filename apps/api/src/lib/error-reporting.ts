@@ -28,6 +28,7 @@ const reporter = createErrorReporter({
   platform: "node:javascript",
   scope: () => scopes.current(),
   hold: holdInvocation,
+  logWithoutKey: true,
 });
 
 export type { ErrorScope, ReportOptions };

@@ -52,6 +52,7 @@ const apiVars: Readonly<Record<string, string>> = {
   POSTHOG_KEY: "",
   RESEND_API_KEY: "re_e2e_test_key",
   SOCIALDATA_API_KEY: "",
+  SOCIAL_POSTS_MODEL: "",
   TREG_TOKEN: "",
   UNIPILE_API_KEY: unipileApiKey,
   UNIPILE_BASE_URL: `${fakeUnipileOrigin}/v2`,

@@ -50,6 +50,7 @@ export interface ErrorReporterConfig {
   hold?: (promise: Promise<void>) => void;
   send?: (url: string, body: string) => Promise<unknown>;
   logToConsole?: boolean;
+  logWithoutKey?: boolean;
 }
 
 export interface ErrorReporter {
@@ -67,6 +68,8 @@ const MAX_STRING_LENGTH = 1024;
 const TRUNCATION_MARK = "…";
 
 const LIB_NAME = "huglead-error-tracking";
+
+const LEVELS_LOGGED_WITHOUT_KEY: ReadonlySet<ErrorLevel> = new Set(["fatal", "error", "warning"]);
 
 function clampString(text: string): string {
   return text.length <= MAX_STRING_LENGTH
@@ -174,6 +177,7 @@ export function createErrorReporter(config: ErrorReporterConfig): ErrorReporter 
   const captureUrl = config.captureUrl ?? DEFAULT_CAPTURE_URL;
   const send = config.send ?? defaultSend;
   const logToConsole = config.logToConsole ?? config.environment === "development";
+  const logsUnsent = config.logWithoutKey === true && key === undefined;
 
   function baseProperties(): Record<string, unknown> {
     const scope = config.scope?.();
@@ -254,40 +258,74 @@ export function createErrorReporter(config: ErrorReporterConfig): ErrorReporter 
     };
   }
 
+  function logUnsent(
+    list: ExceptionEntry[],
+    level: ErrorLevel,
+    options: ReportOptions | undefined,
+  ): void {
+    const [first] = list;
+    const message =
+      first?.mechanism.synthetic === false ? `${first.type}: ${first.value}` : first?.value;
+    const line = JSON.stringify({ message, report: exceptionProperties(list, level, options) });
+
+    if (level === "warning") {
+      console.warn(line);
+    } else {
+      console.error(line);
+    }
+  }
+
+  function log(
+    subject: unknown,
+    list: () => ExceptionEntry[],
+    level: ErrorLevel,
+    options: ReportOptions | undefined,
+  ): void {
+    try {
+      if (logToConsole) {
+        const reasons = logsUnsent && options?.extra !== undefined;
+        console.error(subject, ...(reasons ? [jsonSafeRecord(options?.extra)] : []));
+      } else if (logsUnsent && LEVELS_LOGGED_WITHOUT_KEY.has(level)) {
+        logUnsent(list(), level, options);
+      }
+    } catch {
+      // Like a send, a log is best effort: it must never reach the reporting code.
+    }
+  }
+
+  function report(
+    subject: unknown,
+    list: () => ExceptionEntry[],
+    level: ErrorLevel,
+    options: ReportOptions | undefined,
+  ): Promise<void> {
+    log(subject, list, level, options);
+
+    return dispatch(key, "$exception", () => exceptionProperties(list(), level, options));
+  }
+
   return {
     reportError(error, options) {
-      const level = options?.level ?? "error";
-
-      if (logToConsole) {
-        console.error(error);
-      }
-
-      return dispatch(key, "$exception", () =>
-        exceptionProperties(
-          buildExceptionList(error, config.platform, options?.handled ?? true),
-          level,
-          options,
-        ),
+      return report(
+        error,
+        () => buildExceptionList(error, config.platform, options?.handled ?? true),
+        options?.level ?? "error",
+        options,
       );
     },
 
     reportMessage(message, level = "info", options) {
-      if (logToConsole) {
-        console.error(message);
-      }
-
-      return dispatch(key, "$exception", () =>
-        exceptionProperties(
-          [
-            {
-              type: "Message",
-              value: clampString(message),
-              mechanism: { handled: true, synthetic: true },
-            },
-          ],
-          level,
-          options,
-        ),
+      return report(
+        message,
+        () => [
+          {
+            type: "Message",
+            value: clampString(message),
+            mechanism: { handled: true, synthetic: true },
+          },
+        ],
+        level,
+        options,
       );
     },
 

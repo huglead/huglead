@@ -10,7 +10,7 @@ const FIGURE = /\d[\d.,:]*\d|\d/g;
 const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 const NEWS_LABEL = /^(?:breaking|just in|news|new|update|according to)\b\s*[:!]?\s/i;
 const PUSHES =
-  /\b(?:what do you think|what's your take|sound familiar|who else|am i wrong|how about you|let us know|tell us)\b|\bhere's (?:why|how|what)\b|you won't believe|\ba thread\b|\bread on\b/i;
+  /\b(?:what do you think|what's your take|sound familiar|what would you add|who else|am i wrong|how about you|let us know|tell us)\b|\bhere's (?:why|how|what)\b|you won't believe|\ba thread\b|\bread on\b/i;
 
 const problems = problemsNamed({
   crowded: "The post had too many figures. Keep the one that matters",
