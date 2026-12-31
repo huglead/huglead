@@ -583,13 +583,14 @@ describe("the competitors step", () => {
     expect(byRole("option")).toEqual(["Use https://www.linkedin.com/company/Initech/about"]);
 
     press("Enter");
-    await settle();
 
-    expect(fields().slice(0, 3)).toEqual([
-      "initech",
-      "initech.example",
-      "linkedin.com/company/initech",
-    ]);
+    await until(() =>
+      expect(fields().slice(0, 3)).toEqual([
+        "initech",
+        "initech.example",
+        "linkedin.com/company/initech",
+      ]),
+    );
     expect(api.paid()).toEqual([DETAILS]);
   });
 

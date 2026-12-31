@@ -5,11 +5,14 @@ import { reportError, reportMessage } from "../lib/error-reporting.js";
 import { engineConstants } from "./constants.js";
 import { reportFailure } from "./report-failure.js";
 
-const { dailySpendAlarmMicros } = engineConstants;
+const { contentWriting, dailySpendAlarmMicros } = engineConstants;
 
 async function readSpend(day: string): Promise<number | null> {
   try {
-    return await repositories.providerUsage.costMicrosSince(new Date(day));
+    return await repositories.providerUsage.costMicrosSince(
+      new Date(day),
+      contentWriting.operation,
+    );
   } catch (err) {
     reportError(err, { extra: { phase: "engine_spend_read" } });
     return null;

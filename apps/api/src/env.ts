@@ -109,6 +109,19 @@ const schema = z
       .optional(),
     SLOW_REQUEST_LOG_MS: z.coerce.number().int().nonnegative().default(1000),
     SOCIALDATA_API_KEY: optionalTrimmedString(),
+    SOCIAL_POSTS_MODEL: z
+      .string()
+      .transform((value) => (value.trim() === "" ? undefined : value.trim()))
+      .pipe(
+        z
+          .string()
+          .regex(/^~?[\w.-]+\/[\w.-]+(?::[\w.-]+)?$/, {
+            error:
+              "SOCIAL_POSTS_MODEL must be the ID of a model on OpenRouter, like mistralai/mistral-5-flash",
+          })
+          .optional(),
+      )
+      .optional(),
     TREG_TOKEN: optionalTrimmedString(),
     TURNSTILE_SECRET_KEY: z.string().min(1),
     UNIPILE_API_KEY: optionalTrimmedString(),

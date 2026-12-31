@@ -30,6 +30,14 @@ export interface WrittenPost {
   post: string;
 }
 
+interface Figure {
+  at: number;
+  isShare: boolean;
+  raw: string;
+  readings: readonly string[];
+  scale: number;
+}
+
 interface PostWord {
   at: number;
   isName: boolean;
@@ -70,6 +78,16 @@ const WORD = /[\p{L}\p{N}][\p{L}\p{N}'.,%-]*/gu;
 const NOT_IN_A_WORD = /[^\p{L}\p{N}]/gu;
 
 const ROUNDED_BY = ["00", "000", "000000"];
+const ABOUT = /\b(?:about|around|roughly) [$£€]?$/i;
+const SCALES = [
+  { scale: 3, word: /^(?:[\s-]?thousand|k)\b/i },
+  { scale: 6, word: /^(?:[\s-]?(?:million|mn)|m)\b/i },
+  { scale: 9, word: /^(?:[\s-]?(?:billion|bn)|b)\b/i },
+  { scale: 12, word: /^[\s-]?(?:trillion|tn)\b/i },
+];
+const SHARE = /^\s?(?:%|per ?cent\b)/i;
+const YEAR = /^(?:19|20)\d{2}$/;
+const MOST_ROUNDED_OFF = 0.1;
 
 const SPELLED_NUMBERS: Readonly<Record<string, readonly string[] | undefined>> = {
   one: ["1"],
@@ -98,7 +116,7 @@ const SAYS = /^(?:'s|’s)?\s+(?:says?|said|reports?|reported|writes|wrote|found
 const STANDS_ALONE = /^\s*(?:[):]|\.?\s*$)/;
 const COUNTED =
   /\b(\d{1,2}) (?:\p{L}+ )?(?:things|steps|ways|rules|questions|checks|reasons|parts|moves)\b/gu;
-const LISTED = /^\s*(?:\d+[/.)]|→)\s/gm;
+const LISTED = /^\s*(?:\d+[/.)]|[→>•])\s/gm;
 
 const BANNED_PHRASES = [
   "game changer",
@@ -235,11 +253,59 @@ function readingsOf(raw: string): string[] {
   ].map((reading) => reading.replace(TRAILING_ZEROS, ""));
 }
 
+function timesTen(figure: string, power: number): number {
+  return Number(`${figure}e${String(power)}`);
+}
+
+function figuresIn(text: string): Figure[] {
+  return Array.from(text.matchAll(NUMBER), ({ 0: raw, index: at }) => {
+    const rest = text.slice(at + raw.length);
+
+    return {
+      at,
+      isShare: SHARE.test(rest),
+      raw,
+      readings: readingsOf(raw),
+      scale: SCALES.find(({ word }) => word.test(rest))?.scale ?? 0,
+    };
+  });
+}
+
+function lastPlaceOf(reading: string, isAbout: boolean): number {
+  const [whole = "", decimals = ""] = reading.split(".");
+  const zeros = isAbout && decimals === "" ? whole.length - whole.replace(/0+$/, "").length : 0;
+
+  return zeros - decimals.length;
+}
+
+function isRounded(told: Figure, isAbout: boolean, figure: Figure): boolean {
+  const isRounding = (reading: string, original: string) => {
+    const place = told.scale + lastPlaceOf(reading, isAbout);
+    const amount = timesTen(reading, told.scale);
+    const exact = timesTen(original, figure.scale);
+
+    return (
+      Math.round(timesTen(original, figure.scale - place)) ===
+        timesTen(reading, told.scale - place) &&
+      Math.abs(amount - exact) <= exact * MOST_ROUNDED_OFF
+    );
+  };
+
+  return (
+    told.isShare === figure.isShare &&
+    told.readings.some((reading) =>
+      figure.readings.some((original) => isRounding(reading, original)),
+    )
+  );
+}
+
 function unknownNumbers(post: string, story: string): string[] {
+  const figures = figuresIn(story);
   const known = new Set([
-    ...numbersOf(story),
+    ...figures.flatMap(({ readings }) => readings),
     ...wordsOf(story).flatMap((word) => SPELLED_NUMBERS[word] ?? []),
   ]);
+  const roundable = figures.filter(({ raw }) => !YEAR.test(raw));
   const isKnown = (number: string) =>
     known.has(number) || ROUNDED_BY.some((zeros) => known.has(`${number}${zeros}`));
 
@@ -248,7 +314,16 @@ function unknownNumbers(post: string, story: string): string[] {
     .replace(LIST_NUMBER, "")
     .replace(COUNTED, (counted, count: string) => (Number(count) <= items ? "" : counted));
 
-  return (told.match(NUMBER) ?? []).filter((raw) => !readingsOf(raw).some(isKnown));
+  return figuresIn(told)
+    .filter((figure) => {
+      const isAbout = ABOUT.test(told.slice(0, figure.at));
+
+      return !(
+        figure.readings.some(isKnown) ||
+        roundable.some((original) => isRounded(figure, isAbout, original))
+      );
+    })
+    .map(({ raw }) => raw);
 }
 
 function sourceNamedIn(text: PostText, { publisher, title }: PostSource): string | undefined {

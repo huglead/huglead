@@ -1,10 +1,11 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { withOpenFirstLine } from "../../../../src/engine/content/linkedin-checks.js";
 import type { WrittenPost } from "../../../../src/engine/content/post-checks.js";
 import { postGuides, postProblems } from "../../../../src/engine/content/post-guides.js";
 import { answerWith, CLOCK_POSTS, CLOCK_STORY as STORY } from "../../../helpers/written-posts.js";
 
-const EXAMPLE = /^[A-Z]{3,}: .*\n([\s\S]*?)(?=\n\n(?:[A-Z]{3,}: |# ))/gm;
+const EXAMPLE = /^[A-Z][A-Z ]{2,}: .*\n([\s\S]*?)(?=\n\n(?:[A-Z][A-Z ]{2,}: |# ))/gm;
 
 function sentencesOf(
   network: "linkedin" | "x",
@@ -47,6 +48,7 @@ describe("the checks of every network", () => {
     ["not_this_but_that", "That’s not late, that’s a habit"],
     ["number", "It took 13 years"],
     ["number", "3 things to do:\n1/ Look up\n2/ Wait"],
+    ["number", "Two villages, 5 things:\n> Look up\n> Wait\n> Look again"],
     ["offer", "Try it, free for you"],
     ["invented_quote", "“Time is only a word,” they said"],
   ])("refuse a post for %s: %s", (code, sentence) => {
@@ -61,6 +63,8 @@ describe("the checks of every network", () => {
     ["a name in code", "Run clock_stop first"],
     ["as many steps as it lists", "3 things to do:\n1/ Look up\n2/ Wait\n3/ Look again"],
     ["as many arrows as it lists", "Two villages, 3 rules:\n→ Look up\n→ Wait\n→ Look again"],
+    ["as many > lines as it lists", "Two villages, 3 rules:\n> Look up\n> Wait\n> Look again"],
+    ["as many bullets as it lists", "Two villages, 3 rules:\n• Look up\n• Wait\n• Look again"],
   ])("let a post through with %s", (_label, sentence) => {
     const text = `${STORY.text} “I lost my job over it. It’s a game changer for the village.”`;
 
@@ -110,11 +114,73 @@ describe("the checks of every network", () => {
     expect(codesOf("x", "It lost 2,2 minutes.", { text })).toEqual(["number"]);
   });
 
+  it.each([
+    ["to whole millions", "105 million kilos came in", []],
+    ["to one decimal", "105.3 million kilos came in", []],
+    ["to a whole percent", "About 48% of it is dirty", []],
+    ["to millions the story writes out", "1.3 million people watched", []],
+    ["to hundreds, and says so", "About 1,300 people were hired", []],
+    ["from a decimal comma", "13 tonnes were lost", []],
+    ["up by too much", "106 million kilos came in", ["number"]],
+    ["down where it goes up", "About 47% of it is dirty", ["number"]],
+    ["to the wrong decimal", "105.2 million kilos came in", ["number"]],
+    ["to the wrong hundred", "About 1,200 people were hired", ["number"]],
+    ["to hundreds, but tells it as exact", "1,300 people were hired", ["number"]],
+    ["so far that a quarter is made up", "It cost 2 billion", ["number"]],
+    ["to nothing", "It fell by 0 points", ["number"]],
+    ["although it is a year", "It ends around 2030", ["number"]],
+  ])("weigh a figure of the story rounded %s: %s", (_label, sentence, codes) => {
+    const text =
+      `${STORY.text} It imported 105.27 million kilos in 2026, 47.6% of it dirty. ` +
+      "It hired 1,283 people, and 1,283,000 watched. It cost 1.6 billion, 12,8 tonnes were lost " +
+      "and it fell by 0.4 points.";
+
+    expect(codesOf("x", `${sentence}, and nobody minds.`, { text })).toEqual(codes);
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${sentence}.`, { text })).toEqual(codes);
+  });
+
+  it.each([
+    ["The roof cost $1.28 million", "It cost $1.3 million", []],
+    ["The roof cost $1.28 million", "It cost $1.3m", []],
+    ["The roof cost $1.28 million", "It cost $1.3 billion", ["number"]],
+    ["The roof cost $1.28 million", "It cost $1.3 trillion", ["number"]],
+    ["The roof cost $1.28 million", "It took 1.3 hours", ["number"]],
+    ["The roof cost $1.28B", "It cost $1.3 billion", []],
+    ["A $1.28-billion roof", "It cost $1.3bn", []],
+    ["The roof is 12.8 m long", "It is 13 metres long", []],
+    ["The clock drew 1,283,000 people", "It drew 1.3 million people", []],
+    ["The clock drew 1,283,000 people", "It drew 1.3 billion people", ["number"]],
+    ["It holds 47.6% of the wool", "It holds 48 percent of the wool", []],
+    ["It holds 47.6 per cent of the wool", "It holds 48% of the wool", []],
+    ["It holds 47.6% of the wool", "It holds wool from 48 farms", ["number"]],
+    ["It holds wool from 47.6 farms", "It holds 48% of the wool", ["number"]],
+  ])("round a figure to the same amount and unit only: %s / %s", (told, post, codes) => {
+    const text = `${STORY.text} ${told}.`;
+
+    expect(codesOf("x", post, { text })).toEqual(codes);
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${post}.`, { text })).toEqual(codes);
+  });
+
+  it("know the whole number nearest to a figure of the story, and neither of its neighbours", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1000, max: 99_000 }), (hundredths) => {
+        const nearest = Math.floor((hundredths + 50) / 100);
+        const text = `The village sold ${(hundredths / 100).toFixed(2)} tonnes.`;
+        const codesFor = (told: number) => codesOf("x", `It sold ${String(told)} tonnes`, { text });
+
+        expect(codesFor(nearest)).toEqual([]);
+        expect(codesFor(nearest - 1)).toEqual(["number"]);
+        expect(codesFor(nearest + 1)).toEqual(["number"]);
+      }),
+    );
+  });
+
   it("refuse the company's own price, and let another one from the story pass", () => {
     const text = "The repair cost $79 and the roof $80.";
 
     expect(codesOf("x", "It cost $79 to do.", { text })).toEqual(["offer"]);
     expect(codesOf("x", "It cost $80 to do.", { text })).toEqual([]);
+    expect(codesOf("x", "It cost $79 to do.", { offer: "Ask us for a price", text })).toEqual([]);
   });
 
   it("refuse ten words in a row from the story, but not nine, and not inside quotation marks", () => {
@@ -150,7 +216,7 @@ describe("the checks of every network", () => {
 describe("the words a writer learns from", () => {
   it.each([
     ["linkedin", "Open the payout page and read the account number out loud"],
-    ["x", "Having one supplier feels fine right up to a day like this"],
+    ["x", "Everybody plans for the rent going up. Nobody plans for their own knees"],
   ] as const)("can't come back in a %s post", (network, passage) => {
     expect(postGuides[network].prompt).toContain(passage);
     expect(codesOf(network, `${CLOCK_POSTS[network].slice(0, 180)}\n\n${passage}.`)).toEqual([
@@ -439,6 +505,10 @@ describe("the checks of X", () => {
     [
       "The post pushed for replies or clicks with a stock line, which X marks and ranks lower: Here's why",
       "Here's why it stays",
+    ],
+    [
+      "The post pushed for replies or clicks with a stock line, which X marks and ranks lower: What would you add",
+      "What would you add? Nothing",
     ],
     [
       "The post opened with a news label. Open with the fact, the quote or our view.",
