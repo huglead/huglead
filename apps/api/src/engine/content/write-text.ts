@@ -1,4 +1,6 @@
 import type { ContentNetwork } from "@huglead/db";
+import { httpStatus, time } from "@huglead/shared/constants";
+import { setTimeout } from "node:timers/promises";
 import * as z from "zod";
 import { reportMessage } from "../../lib/error-reporting.js";
 import { isBalanceRefusal } from "../balance-refusal.js";
@@ -7,6 +9,7 @@ import { cleanUntrustedText } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { completeStructured } from "../vendors/openrouter.js";
+import { isRejected } from "../vendors/vendor-request.js";
 import { type Speaker, withOpenFirstLine } from "./linkedin-checks.js";
 import type { PostProblem } from "./post-checks.js";
 import { postGuides, postProblems } from "./post-guides.js";
@@ -47,8 +50,16 @@ interface TryLimits {
   timeoutMs: number;
 }
 
-const { maxTokens, model, operation, tries, tryTimeoutMs, versionMaxCostMicros } =
-  engineConstants.contentWriting;
+const {
+  leastTryMs,
+  maxTokens,
+  model,
+  operation,
+  pauseMs,
+  tries,
+  tryTimeoutMs,
+  versionMaxCostMicros,
+} = engineConstants.contentWriting;
 const tryMaxCostMicros = Math.floor(versionMaxCostMicros / tries);
 
 const PostAnswerSchema = z.object({
@@ -115,7 +126,27 @@ async function askWriter(
 }
 
 function isLostTry(err: unknown): err is VendorError {
-  return err instanceof VendorError && err.retryable && !isBalanceRefusal(err);
+  if (!(err instanceof VendorError) || isBalanceRefusal(err)) {
+    return false;
+  }
+
+  const { retryable, status } = err;
+  const isRefused =
+    status !== null && status !== httpStatus.TOO_MANY_REQUESTS && isRejected(status);
+
+  return retryable && !isRefused;
+}
+
+function pauseAfter({ retryAfterSeconds, status }: VendorError): number {
+  if (retryAfterSeconds !== null) {
+    return retryAfterSeconds * time.ONE_SECOND;
+  }
+
+  const isBusy =
+    status !== null &&
+    (status === httpStatus.TOO_MANY_REQUESTS || status >= httpStatus.INTERNAL_SERVER_ERROR);
+
+  return isBusy ? pauseMs : 0;
 }
 
 export async function writeText(
@@ -128,24 +159,33 @@ export async function writeText(
   const endings: string[] = [];
   let lastTry: RefusedTry | null = null;
   let leftMicros: number = versionMaxCostMicros;
+  let waitMs = 0;
   const recordTry: RecordUsage = async (usage) => {
     leftMicros = Math.max(leftMicros - usage.costMicros, 0);
     await recordUsage(usage);
   };
 
   while (endings.length < tries) {
-    const timeoutMs = Math.min(tryTimeoutMs, writingTimeLeftMs(startedAt));
+    const timeLeftMs = writingTimeLeftMs(startedAt) - waitMs;
 
-    if (timeoutMs <= 0) {
+    if (timeLeftMs < leastTryMs) {
       endings.push("no time left");
       break;
+    }
+
+    if (waitMs > 0) {
+      await setTimeout(waitMs);
+      waitMs = 0;
     }
 
     try {
       const { facts, post: answered } = await askWriter(
         network,
         writerInput(network, input, lastTry),
-        { reservedCostMicros: Math.min(tryMaxCostMicros, leftMicros), timeoutMs },
+        {
+          reservedCostMicros: Math.min(tryMaxCostMicros, leftMicros),
+          timeoutMs: Math.min(tryTimeoutMs, timeLeftMs),
+        },
         recordTry,
       );
       const text = cleanUntrustedText(answered, Number.POSITIVE_INFINITY);
@@ -164,6 +204,7 @@ export async function writeText(
       }
 
       endings.push(err.message);
+      waitMs = pauseAfter(err);
     }
   }
 

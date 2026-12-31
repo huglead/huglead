@@ -17,10 +17,16 @@ import type { AskedWriter } from "../helpers/post-writer.js";
 import { sessionClient } from "../helpers/session-client.js";
 import { answerWith, CLOCK_ARTICLE, CLOCK_POSTS } from "../helpers/written-posts.js";
 
-const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => ({
+const { mockGetSession, mockReportError, mockReportMessage, mockSleep } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
   mockReportError: vi.fn(),
   mockReportMessage: vi.fn(),
+  mockSleep: vi.fn<(ms: number) => Promise<void>>(),
+}));
+
+vi.mock("node:timers/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:timers/promises")>()),
+  setTimeout: mockSleep,
 }));
 
 vi.mock("../../src/lib/auth.js", () => ({
@@ -54,10 +60,12 @@ const web = sessionClient(app, mockGetSession);
 const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 const SCHEDULED_AT = "2027-01-06T09:00:00.000Z";
 const {
+  leastTryMs,
   maxTokens,
   model,
   monthlyMaxMicros,
   operation,
+  pauseMs,
   savingMs,
   stalledAfterMs,
   tries,
@@ -175,6 +183,14 @@ function timeOut(): never {
   throw new DOMException("Timed out", "TimeoutError");
 }
 
+function busy(headers: Record<string, string> = {}): Response {
+  return Response.json({ error: { code: 429 } }, { headers, status: httpStatus.TOO_MANY_REQUESTS });
+}
+
+function busyFor(ms: number): Response {
+  return busy({ "Retry-After": String(ms / time.ONE_SECOND) });
+}
+
 function answersInTurn(...answers: Array<() => Response>): () => Response {
   return () => (answers.shift() ?? (() => written("x")))();
 }
@@ -187,6 +203,10 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   mockReportError.mockClear();
   mockReportMessage.mockClear();
+  mockSleep.mockReset();
+  mockSleep.mockImplementation(async (ms) => {
+    pass(ms);
+  });
   installFetchRoutes();
   env.POSTHOG_KEY = "phc_test";
   env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -566,28 +586,71 @@ describe("a version that couldn't be written (integration)", () => {
     expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
   });
 
-  it.each<[string, () => Response]>([
-    ["is not answered in time", timeOut],
+  it.each<[string, () => Response, number[]]>([
+    ["is not answered in time", timeOut, []],
     [
       "finds the connection dropped",
       () => {
         throw new TypeError("fetch failed");
       },
+      [],
     ],
-    [
-      "comes too soon after others",
-      () => Response.json({ error: { code: 429 } }, { status: httpStatus.TOO_MANY_REQUESTS }),
-    ],
-    ["meets a vendor that is down", refusedForFree],
-  ])("gets another try after one that %s, and nobody sees a failure", async (_label, lose) => {
-    const asked = answerWriter({ x: answersInTurn(lose) });
-    const post = await writtenPost();
+    ["comes too soon after others", () => busy(), [pauseMs]],
+    ["is told how long to wait", () => busy({ "Retry-After": "7" }), [7 * time.ONE_SECOND]],
+    ["meets a vendor that is down", refusedForFree, [pauseMs]],
+  ])(
+    "gets another try after one that %s, and nobody sees a failure",
+    async (_label, lose, waits) => {
+      const asked = answerWriter({ x: answersInTurn(lose) });
+      const post = await writtenPost();
 
-    expect(lastTriesOf(asked)).toEqual([null, null]);
-    expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
-    expect(mockReportError).not.toHaveBeenCalled();
-    expect(mockReportMessage).not.toHaveBeenCalled();
+      expect(lastTriesOf(asked)).toEqual([null, null]);
+      expect(mockSleep.mock.calls).toEqual(waits.map((ms) => [ms]));
+      expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
+      expect(mockReportError).not.toHaveBeenCalled();
+      expect(mockReportMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("waits no longer than leaves time for a useful try, and fails at once otherwise", async () => {
+    const longestMs = stalledAfterMs - savingMs - leastTryMs;
+    const asked = answerWriter({ x: answersInTurn(() => busyFor(longestMs)) });
+    expect(statesOf(await writtenPost())).toMatchObject({ x: "ready" });
+    expect(lastTriesOf(asked)).toHaveLength(2);
+    expect(mockSleep.mock.calls).toEqual([[longestMs]]);
+
+    mockSleep.mockClear();
+    const askedOnce = answerWriter({
+      x: answersInTurn(() => busyFor(longestMs + time.ONE_SECOND)),
+    });
+    expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
+    expect(lastTriesOf(askedOnce)).toHaveLength(1);
+    expect(mockSleep).not.toHaveBeenCalled();
+    expect(mockReportMessage.mock.lastCall?.[2]).toMatchObject({
+      extra: {
+        tries: ["openrouter content.write failed: HTTP 429, code 429", "no time left"],
+      },
+    });
   });
+
+  it.each([{}, { "Retry-After": "7" }])(
+    "fails at once when its request is refused as wrong, with headers %j",
+    async (headers) => {
+      const asked = answerWriter({
+        x: () =>
+          Response.json({ error: { code: 400 } }, { headers, status: httpStatus.BAD_REQUEST }),
+      });
+      const post = await writtenPost();
+
+      expect(lastTriesOf(asked)).toHaveLength(1);
+      expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
+      expect(mockSleep).not.toHaveBeenCalled();
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ status: httpStatus.BAD_REQUEST }),
+        { extra: { phase: "content_write_x", postId: post.id, productId } },
+      );
+    },
+  );
 
   it("still names the problems of a refused post after a try without an answer", async () => {
     const refused = "Look at ledger.example/clock today.";
@@ -662,42 +725,31 @@ describe("a version that couldn't be written (integration)", () => {
     );
   });
 
-  it("gives its last try only the time that is left of the three minutes", async () => {
-    const leftMs = 10 * time.ONE_SECOND;
-    const asked = answerWriter({
-      x: () => {
-        pass((stalledAfterMs - savingMs - leftMs) / 2);
-        return timeOut();
-      },
-    });
-    await writtenPost();
+  it.each([
+    {
+      ending: `openrouter content.write did not answer within ${String(leastTryMs / time.ONE_SECOND)} seconds`,
+      leftMs: leastTryMs,
+      started: 3,
+    },
+    { ending: "no time left", leftMs: leastTryMs - time.ONE_SECOND, started: 2 },
+  ])(
+    "starts $started tries when $leftMs ms are left for the last one, and pays for no other",
+    async ({ ending, leftMs, started }) => {
+      const asked = answerWriter({
+        x: () => {
+          pass((stalledAfterMs - savingMs - leftMs) / 2);
+          return timeOut();
+        },
+      });
 
-    expect(lastTriesOf(asked)).toHaveLength(3);
-    expect(mockReportMessage.mock.lastCall?.[2]).toMatchObject({
-      extra: {
-        tries: [
-          expect.any(String),
-          expect.any(String),
-          "openrouter content.write did not answer within 10 seconds",
-        ],
-      },
-    });
-  });
-
-  it("starts no try once the three minutes are over", async () => {
-    const asked = answerWriter({
-      x: () => {
-        pass(stalledAfterMs);
-        return timeOut();
-      },
-    });
-
-    expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
-    expect(lastTriesOf(asked)).toHaveLength(1);
-    expect(mockReportMessage.mock.lastCall?.[2]).toMatchObject({
-      extra: { tries: [expect.stringContaining("did not answer"), "no time left"] },
-    });
-  });
+      expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
+      expect(lastTriesOf(asked)).toHaveLength(started);
+      expect((await writerCosts()).at(-1)).toBe(started * Math.floor(versionMaxCostMicros / tries));
+      expect(mockReportMessage.mock.lastCall?.[2]).toMatchObject({
+        extra: { tries: [expect.any(String), expect.any(String), ending] },
+      });
+    },
+  );
 
   it("does nothing more than fail when the story gives orders the model follows", async () => {
     const order =
