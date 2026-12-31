@@ -319,6 +319,36 @@ describe("the morning check of all accounts (integration)", () => {
     expect(mockReportError).not.toHaveBeenCalled();
   });
 
+  it.each([true, false, undefined])(
+    "learns whether an account from before is a company page: %s",
+    async (supportsLinkedInFollowerSearch) => {
+      const { accountId, id } = await connect(adaptlyPost, organization.member, organization);
+      const isCompanyPage = supportsLinkedInFollowerSearch ?? null;
+      await prisma.contentAccount.updateMany({ data: { isCompanyPage: null } });
+      Object.assign(adaptlyPost.accounts.get(accountId) ?? {}, { supportsLinkedInFollowerSearch });
+      later(time.ONE_DAY);
+
+      await checkContentAccounts();
+
+      await expect(
+        prisma.contentAccount.findUniqueOrThrow({ where: { id } }),
+      ).resolves.toMatchObject({ isCompanyPage, name: "Ada Lovelace", status: "active" });
+    },
+  );
+
+  it("forgets which accounts there were when a login from before began", async () => {
+    adaptlyPost.addAccount("LINKEDIN", { username: "grace" });
+    const known = async () =>
+      (await prisma.contentAccount.findMany()).map(({ knownAccountIds }) => knownAccountIds);
+    await link(organization.member, organization, "linkedin");
+    await checkContentAccounts();
+    await expect(known()).resolves.toEqual([[expect.any(String)]]);
+
+    later(3 * time.ONE_HOUR);
+    await checkContentAccounts();
+    await expect(known()).resolves.toEqual([[]]);
+  });
+
   it("keeps an account that was signed in again after the list was read", async () => {
     await connect(adaptlyPost, organization.member, organization);
     later(time.ONE_DAY);

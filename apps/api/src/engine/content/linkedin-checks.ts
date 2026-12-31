@@ -1,18 +1,28 @@
 import { type PostProblem, problemsNamed } from "./post-checks.js";
 import { type PostText, withPlainApostrophes } from "./post-text.js";
 
-const MAX_FIRST_LINE_LENGTH = 140;
-const MAX_LENGTH = 1300;
+const MAX_FIRST_LINE_LENGTH = 100;
+const MAX_LENGTH = 1500;
 const MIN_LENGTH = 200;
-const MAX_PARAGRAPH_LENGTH = 320;
+const MAX_PARAGRAPH_LENGTH = 260;
 const NAMED_PARAGRAPH_LENGTH = 40;
 
+const PICTOGRAPHS = /\p{Extended_Pictographic}/gu;
+const LABELLED =
+  /^(?:the (?:part|bit|detail|thing) (?:that|I)\b|what (?:gets|strikes|stays with) me\b|(?:my (?:own )?(?:read|take|view|bet|verdict|two cents)|the (?:lesson|takeaway|moral|point))\s*[:.])/im;
+const STOCK_QUESTION =
+  /^P\.?S\.?:? (?:When did (?:you|your team|someone|somebody) last|When was the last time|What do you think)\b/im;
 const QUOTED = /[“"][^”"]+[”"]/g;
 const MARKDOWN = /\*\*|^#{1,3}\s|`/m;
 const ONE_PERSON =
   /(?<![\p{L}\p{N}]|\b(?:Act|Article|Class|Part|Phase|Stage|Tier|Title|Type|War) )(?:I(?:'(?:d|m|ve|ll))?|[Mm]y|[Ii]ch|[Mm]ein(?:e[rnms]?)?)(?![\p{L}\p{N}'/&.])/u;
 
+export type Speaker = "company" | "person";
+
 const problems = problemsNamed({
+  emojis: "The post had more than one emoji",
+  labelled: "The post announced an opinion or a detail instead of just saying it. It said",
+  stock_question: "The question at the end was the one every post asks. It said",
   long_first_line: `The first line must stand alone and be under ${String(MAX_FIRST_LINE_LENGTH)} characters, followed by an empty line; its length was`,
   long_paragraph: `A paragraph was longer than ${String(MAX_PARAGRAPH_LENGTH)} characters; split it with an empty line. It starts with`,
   markdown: "LinkedIn shows markdown as raw signs, so write without ** or # or backticks",
@@ -40,6 +50,7 @@ function lengthWhen(isWrong: boolean, text: string): string[] {
 export function linkedinProblems(
   { post, unnamed }: PostText,
   previousPosts: readonly string[],
+  speaker: Speaker,
 ): PostProblem[] {
   const firstLine = firstLineOf(post);
   const longParagraphs = post
@@ -60,7 +71,16 @@ export function linkedinProblems(
       longParagraphs.map((text) => `${text.slice(0, NAMED_PARAGRAPH_LENGTH)}…`),
     ),
     ...problems.when(MARKDOWN.test(unnamed), "markdown"),
-    ...problems.at("one_person", [ONE_PERSON.exec(ownWords)?.[0]]),
+    ...problems.at("one_person", [
+      speaker === "company" ? ONE_PERSON.exec(ownWords)?.[0] : undefined,
+    ]),
+    ...problems.when((unnamed.match(PICTOGRAPHS)?.length ?? 0) > 1, "emojis"),
+    ...problems.at("labelled", [LABELLED.exec(unnamed)?.[0]]),
+    ...problems.at("stock_question", [STOCK_QUESTION.exec(unnamed)?.[0]]),
     ...problems.when(isOpeningUsed, "same_opening"),
   ];
+}
+
+export function withOpenFirstLine(post: string): string {
+  return post.replace(/^([^\n]+)\n(?!\s*\n)/, "$1\n\n");
 }

@@ -175,7 +175,7 @@ test.describe("Organization settings page (authenticated)", () => {
           "Campaigns",
           "Leads",
           "News",
-          "Free content",
+          "Social posts",
         ]);
         await expect(sidebarGroupLinks(page, "Prospecting")).toHaveText([
           "Company profile",

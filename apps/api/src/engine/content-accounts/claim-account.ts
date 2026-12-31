@@ -50,7 +50,8 @@ async function connectNew({ account, attempt, claim }: Returned): Promise<ClaimO
     await contentAccount.makeRoom(connected.id, claim);
   }
 
-  const returned = { adaptlyAccountId: account.id, name: account.name };
+  const { id: adaptlyAccountId, isCompanyPage, name } = account;
+  const returned = { adaptlyAccountId, isCompanyPage, name };
   return (await contentAccount.connect(returned, claim)) ? "connected" : null;
 }
 
@@ -108,9 +109,9 @@ async function claimReturned(returned: Returned): Promise<ClaimOutcome | null> {
     return "again";
   }
 
-  const { name } = account;
-  const { userId } = attempt;
-  return (await repositories.contentAccount.signInAgain(holder.id, { name, userId }, claim))
+  const { isCompanyPage, name } = account;
+  const facts = { isCompanyPage, name, userId: attempt.userId };
+  return (await repositories.contentAccount.signInAgain(holder.id, facts, claim))
     ? "connected"
     : null;
 }

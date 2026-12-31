@@ -36,7 +36,7 @@ Everything after part 2 is for both.
 
 - **Account details:** your name, email address, password and profile image.
 ${billing}- **Your business:** details of your product, your website and the social accounts you add. We read a social account only after you save it: its posts, and who reacts to, comments on, mentions or follows it. Remove it in settings and we stop.
-- **Accounts you post from:** if you connect your LinkedIn or X account, we keep its name, an id for it and whether it is still signed in. You log in through AdaptlyPost. It holds the access to your account, and we never see your password.
+- **Accounts you post from:** if you connect your LinkedIn or X account, we keep its name, an id for it, whether it is a company page and whether it is still signed in. You log in through AdaptlyPost. It holds the access to your account, and we never see your password.
 - **Your posts:** the drafts, your changes, when a post should go out, and whether and where it did.
 - **Your leads:** the messages and outcomes you record through your assistant.
 - **Sign-ins and request logs:** such as your IP address and browser.
@@ -81,8 +81,8 @@ We delete the data. We keep only a one-way fingerprint of each profile address w
 - **Findings that led nowhere** are deleted after 30 days.
 - **Profile details** older than 90 days are refreshed before use. Profile details of people who are no longer a lead are deleted after 90 days.
 - **Leads and other customer data** are kept while the customer's account exists, and then as the law requires.
-- **Accounts you post from:** a few minutes after you disconnect one, we remove it at AdaptlyPost and delete its name and id here.
-- **Posts you discard** are deleted after a day or two, together with a draft that is still at AdaptlyPost. A post that is out stays on LinkedIn or X until you delete it there.
+- **Accounts you post from:** a few minutes after you disconnect one, we remove it at AdaptlyPost and delete its name here. Its id is gone within two days.
+- **Posts you discard** are deleted after a day or two, together with a draft that is still at AdaptlyPost. A post that is out stays on LinkedIn or X until you delete it there. AdaptlyPost keeps a record of it, also after your account here is deleted.
 ${freeUse}
 
 ## Service providers
@@ -95,7 +95,7 @@ ${processor}- **Resend:** email.
 - **PostHog**, in the EU: analytics and error reports.
 - **Mintlify**, in the US: hosting the documentation.
 - **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources. To find work email addresses, treg asks further data providers. For your posts, context.dev finds and reads news about your market, and OpenRouter writes drafts from the news, your business details and your recent posts.
-- **AdaptlyPost:** connecting your social accounts and publishing your posts. It gets the text of a post and the story link, if you add one.
+- **AdaptlyPost:** connecting your social accounts and publishing your posts. It gets the text of a post and the story link, if you add one. When you connect an account, AdaptlyPost also reads its posts from the last 180 days, and it collects their statistics while the account stays connected.
 
 ## Cookies
 

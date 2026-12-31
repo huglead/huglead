@@ -23,7 +23,7 @@ export const organizationContentGetRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: ContentResponseSchema } },
       description:
-        "Whether the caller has news and free content, and what they can post from: `off` when " +
+        "Whether the caller has news and social posts, and what they can post from: `off` when " +
         "the feature isn't on for them",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,

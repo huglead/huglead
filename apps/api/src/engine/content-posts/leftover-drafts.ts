@@ -6,7 +6,7 @@ import { type AdaptlyPostProgress, deletePost, readPost } from "../vendors/adapt
 
 type LeavingPost = Extract<AdaptlyPostProgress, { state: "published" }> | { state: "waiting" };
 
-const { publishArrivesWithinMs } = engineConstants.contentPosting;
+const { publishArrivesWithinMs, unsureAfterMs } = engineConstants.contentPosting;
 
 export async function deleteUnlessLeaving({
   adaptlyPostId,
@@ -37,26 +37,42 @@ export async function deleteUnkeptDraft(adaptlyPostId: string, versionId: string
   );
 }
 
-async function deleteLeftover(version: HeldContentVersion): Promise<void> {
+async function deleteLeftover(
+  version: HeldContentVersion,
+  isOfDeletedOrganization: boolean,
+): Promise<void> {
   const { contentVersion } = repositories;
+  const { adaptlyPostId, sendingSince } = version;
   const leaving = await deleteUnlessLeaving(version);
 
-  if (leaving === null) {
-    await contentVersion.changeSending(version, { adaptlyPostId: null });
-  } else if (leaving.state === "published") {
+  if (leaving?.state === "published") {
     await contentVersion.markPosted(version, leaving);
+    return;
+  }
+
+  const isStuck = isOfDeletedOrganization && Date.now() - Number(sendingSince) > unsureAfterMs;
+
+  if (leaving === null || (isStuck && (await deletePost(adaptlyPostId)) === "deleted")) {
+    await contentVersion.changeSending(version, { adaptlyPostId: null });
   }
 }
 
-export async function deleteLeftoverDrafts(organizationId?: string): Promise<void> {
+export async function deleteLeftoverDrafts(deletedOrganizationId?: string): Promise<void> {
   const askedBefore = new Date(Date.now() - publishArrivesWithinMs);
+  const isOfDeletedOrganization = deletedOrganizationId !== undefined;
 
   await forEachRow(
     async (page) =>
-      repositories.contentVersion.listLeftover({ ...page, askedBefore, organizationId }),
-    async (version) =>
-      reportFailure("content_draft_delete", () => deleteLeftover(version), {
-        versionId: version.id,
+      repositories.contentVersion.listLeftover({
+        ...page,
+        askedBefore,
+        organizationId: deletedOrganizationId,
       }),
+    async (version) =>
+      reportFailure(
+        "content_draft_delete",
+        () => deleteLeftover(version, isOfDeletedOrganization),
+        { versionId: version.id },
+      ),
   );
 }

@@ -48,12 +48,15 @@ const COPIED_WORDS = 10;
 const LONGEST_QUOTED_TERM = 3;
 
 const HASHTAG = /(?:^|\s)#\p{L}/u;
-const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 const DASH = /\s[–—-]\s|\w—\w/u;
 const BAIT =
   /\b(?:comment|type|reply)\s+(?:with\s+)?["“'][^"”']{1,20}["”']|\brepost (?:for|if|this)|\bfollow (?:me|us|for)|\blike (?:if|and)|\btag (?:a|someone)|\bDM (?:me|us)\b|link in (?:the )?(?:bio|comments|first)/i;
 const CLAIMED =
-  /\b(?:our|my) (?:customers|clients|users|patients|data|numbers)\b|\bwe(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\bi(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\b(?:last|this) (?:week|month|year),? (?:we|i|a (?:client|customer))\b|\ba (?:client|customer|patient|friend) (?:of ours|of mine|told|asked|said)\b/i;
+  /\bI(?:'ve| have)? (?:just |once |also |recently |never |finally )?(?:tried|tested|used|built|made|spent|asked|saw|got|ran|launched|switched|noticed|lost|found|learned|learnt|started|stopped|hired|met|talked|spoke|remember|did|went|bought|sold|worked)\b|\b(?:my|our) (?:team|co-?founder|company|startup|friend|boss|old job|last job)\b|\b(?:our|my) (?:customers|clients|users|patients|data|numbers)\b|\bwe(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\bi(?:'ve| have) (?:seen|helped|worked|found|been|had)\b|\b(?:last|this) (?:week|month|year),? (?:we|i|a (?:client|customer))\b|\ba (?:client|customer|patient|friend) (?:of ours|of mine|told|asked|said)\b/i;
+const COVERAGE =
+  /\b(?:the|this|an?|one|recent|new) (?:news )?(?:article|news story|write-up|news report|press release)\b|\b(?:told|tells|spoke (?:to|with)|in an interview with) (?:reporters|journalists|the (?:paper|magazine|site|outlet))\b|\breportedly\b|\breports? (?:say|says|suggest)\b|\bI (?:just )?(?:read|saw) (?:that|this|about|an?)\b|\bin the news\b/i;
+const NOT_THIS_BUT_THAT =
+  /\b(?:that|this|it)(?:'s| is| was) (?:not|never)\b[^.!?\n]{1,50}[.,]\s+(?:that|this|it)(?:'s| is| was)\b|\b(?:isn't|wasn't|is not|was not|was never)\b[^.!?\n]{1,50}[.,]\s+(?:(?:that|this|it)(?:'s| is| was)\b|[^.!?\n]{1,50}\b(?:is|was)\.)/i;
 const OFFER = /\bfree (?:trial|for|days|weeks)|\bfirst two weeks free/i;
 const PRICE = /[$£€]\s?\d/;
 const QUOTE = /[“"]([^”"]+)[”"]/g;
@@ -88,6 +91,12 @@ const SPELLED_NUMBERS: Readonly<Record<string, readonly string[] | undefined>> =
   half: ["50"],
   million: ["1000000"],
 };
+
+const SENTENCE_START = /(?:^|[.!?:"“(\n])\s*$/;
+const SAYS = /^(?:'s|’s)?\s+(?:says?|said|reports?|reported|writes|wrote|found|asked|counted)\b/i;
+const COUNTED =
+  /\b(\d{1,2}) (?:\p{L}+ )?(?:things|steps|ways|rules|questions|checks|reasons|parts|moves)\b/gu;
+const LISTED = /^\s*(?:\d+[/.)]|→)\s/gm;
 
 const BANNED_PHRASES = [
   "game changer",
@@ -155,12 +164,13 @@ const problems = problemsNamed({
   copied: "The post repeated 10 or more words in a row from the story outside quotation marks",
   copied_prompt: "The post repeated 10 or more words in a row from your instructions",
   dash: "The post joined two thoughts with a dash",
-  emoji: "The post had an emoji",
   empty: "The post was missing",
   hashtag: "The post had a hashtag",
   invented_quote: "The post put words in quotation marks that the story does not have",
   link: "The post had a link, a web address or an @handle",
-  no_credit: "The post did not name the publisher",
+  names_source:
+    "The post mentioned where the story was published. Tell it as something that happened, without the publisher, an article, a report about it or an interview. It said",
+  not_this_but_that: "The post said what something is not before saying what it is",
   number: "The post had a number that is not in the story",
   offer: "The post named the price, the offer or a free trial",
 });
@@ -188,6 +198,10 @@ function quotesOf({ unnamed }: PostText): TextSpan[] {
     from: index + 1,
     to: index + length - 1,
   }));
+}
+
+function withoutQuotes(text: PostText): PostText {
+  return { ...text, unnamed: text.unnamed.replace(QUOTE, (quote) => COVER.repeat(quote.length)) };
 }
 
 function quoteProblems(
@@ -227,9 +241,27 @@ function unknownNumbers(post: string, story: string): string[] {
   const isKnown = (number: string) =>
     known.has(number) || ROUNDED_BY.some((zeros) => known.has(`${number}${zeros}`));
 
-  return (post.replace(LIST_NUMBER, "").match(NUMBER) ?? []).filter(
-    (raw) => !readingsOf(raw).some(isKnown),
+  const items = post.match(LISTED)?.length ?? 0;
+  const told = post
+    .replace(LIST_NUMBER, "")
+    .replace(COUNTED, (counted, count: string) => (Number(count) <= items ? "" : counted));
+
+  return (told.match(NUMBER) ?? []).filter((raw) => !readingsOf(raw).some(isKnown));
+}
+
+function sourceNamedIn(text: PostText, { publisher, title }: PostSource): string | undefined {
+  const isInStory = plain(title).includes(plain(publisher).replace(/^the /, ""));
+  const isPlainWord = !/\s/.test(publisher.replace(/^the\s+/i, ""));
+  const named = text.mentions.find(
+    ({ from, to }) =>
+      !isPlainWord ||
+      !SENTENCE_START.test(text.post.slice(0, from)) ||
+      SAYS.test(text.post.slice(to)),
   );
+
+  return isInStory || named === undefined
+    ? wordsAt(COVERAGE, text)
+    : text.post.slice(named.from, named.to);
 }
 
 function namesOffer(post: string, offer: string): boolean {
@@ -303,18 +335,15 @@ export function commonProblems(
   return [
     ...problems.when(LINK.test(unnamed), "link"),
     ...problems.when(HASHTAG.test(unnamed), "hashtag"),
-    ...problems.when(PICTOGRAPH.test(unnamed), "emoji"),
     ...problems.when(DASH.test(unnamed), "dash"),
     ...problems.at("begs", [wordsAt(BAIT, text)]),
-    ...problems.at("claimed_experience", [wordsAt(CLAIMED, plainMarked(text))]),
+    ...problems.at("claimed_experience", [wordsAt(CLAIMED, plainMarked(withoutQuotes(text)))]),
+    ...problems.at("not_this_but_that", [wordsAt(NOT_THIS_BUT_THAT, plainMarked(text))]),
     ...problems.at(
       "banned_phrase",
-      BANNED_PHRASES.filter((phrase) => plain(unnamed).includes(phrase)),
+      BANNED_PHRASES.filter((phrase) => plain(withoutQuotes(text).unnamed).includes(phrase)),
     ),
-    ...problems.when(
-      !plain(post).includes(plain(source.publisher).replace(/^the /, "")),
-      "no_credit",
-    ),
+    ...problems.at("names_source", [sourceNamedIn(text, source)]),
     ...quoteProblems(text, facts, source),
     ...problems.at("number", unknownNumbers(unnamed, story)),
     ...problems.when(namesOffer(unnamed, source.offer), "offer"),

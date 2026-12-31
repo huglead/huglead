@@ -1232,6 +1232,34 @@ describe("what is left at AdaptlyPost (integration)", () => {
     await expect(settingsLeft()).resolves.toBe(0);
     expect(atAdaptlyPost().map(({ status }) => status)).toEqual(Array(3).fill("COMPLETED"));
   });
+
+  it("goes a day after its organization, when its account is gone and nothing says where it is", async () => {
+    const { organizationId } = organization;
+    vi.spyOn(storageService, "deletePublicFolder").mockResolvedValue();
+    await prisma.contentSettings.create({ data: { organizationId } });
+    const { id: lost } = await draft({ x: WORDS.x });
+    await publish(lost);
+    await runUntilTaken();
+    const { id: leaving } = await draft({ linkedin: "On its way." });
+    await publish(leaving);
+    await runUntilTaken();
+    await prisma.organization.update({
+      where: { id: organizationId },
+      data: { deletedAt: new Date() },
+    });
+    const [post] = atAdaptlyPost();
+    adaptlyPost.posts.forgottenAccounts.add(post?.accountId ?? "");
+
+    pass(time.ONE_HOUR);
+    await deleteContentOf(organizationId);
+    await expect(rowsOf(lost, leaving)).resolves.toBe(2);
+
+    pass(time.ONE_DAY);
+    await deleteContentOf(organizationId);
+    await expect(rowsOf(lost)).resolves.toBe(0);
+    await expect(rowsOf(leaving)).resolves.toBe(1);
+    expect(atAdaptlyPost()).toEqual([expect.objectContaining({ text: "On its way." })]);
+  });
 });
 
 describe("a post that is out (integration)", () => {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { withOpenFirstLine } from "../../../../src/engine/content/linkedin-checks.js";
 import type { WrittenPost } from "../../../../src/engine/content/post-checks.js";
 import { postGuides, postProblems } from "../../../../src/engine/content/post-guides.js";
 import { answerWith, CLOCK_POSTS, CLOCK_STORY as STORY } from "../../../helpers/written-posts.js";
 
-const CREDIT = "says The Fen Gazette.";
+const EXAMPLE = /^[A-Z]{3,}: .*\n([\s\S]*?)(?=\n\n(?:[A-Z]{3,}: |# ))/gm;
 
 function sentencesOf(
   network: "linkedin" | "x",
@@ -35,32 +36,46 @@ describe("the checks of every network", () => {
     ["link", "See ledger.example/clock"],
     ["link", "Thanks @parish"],
     ["hashtag", "Late again #clocks"],
-    ["emoji", "Late again 🕰️"],
     ["dash", "Late again – and proud"],
     ["dash", "Late again—and proud"],
     ["begs", 'Comment "clock" below'],
     ["claimed_experience", "We’ve seen this before"],
+    ["claimed_experience", "I tried a wrong clock"],
+    ["claimed_experience", "I’ve never met a verger"],
+    ["claimed_experience", "My team would be late"],
     ["banned_phrase", "A real game changer"],
+    ["not_this_but_that", "That’s not late, that’s a habit"],
     ["number", "It took 13 years"],
+    ["number", "3 things to do:\n1/ Look up\n2/ Wait"],
     ["offer", "Try it, free for you"],
     ["invented_quote", "“Time is only a word,” they said"],
   ])("refuse a post for %s: %s", (code, sentence) => {
-    expect(codesOf("x", `${sentence}, ${CREDIT}`)).toEqual([code]);
+    expect(codesOf("x", `${sentence}, and nobody minds.`)).toEqual([code]);
   });
 
-  it("refuse a post that doesn't name the publisher, with or without its article", () => {
-    expect(codesOf("x", "A parish turned down a free repair for its clock.")).toEqual([
-      "no_credit",
-    ]);
-    expect(codesOf("x", "A parish turned down a free repair. (via Fen Gazette)")).toEqual([]);
+  it.each([
+    ["an opinion", "I’d try a wrong clock"],
+    ["an experience somebody else tells", "“I lost my job over it,” he said"],
+    ["a worn-out phrase somebody else says", "“It’s a game changer for the village,” he said"],
+    ["something that is not so", "That’s not late. Nobody runs for a bus"],
+    ["a name in code", "Run clock_stop first"],
+    ["as many steps as it lists", "3 things to do:\n1/ Look up\n2/ Wait\n3/ Look again"],
+    ["as many arrows as it lists", "Two villages, 3 rules:\n→ Look up\n→ Wait\n→ Look again"],
+  ])("let a post through with %s", (_label, sentence) => {
+    const text = `${STORY.text} “I lost my job over it. It’s a game changer for the village.”`;
+
+    expect(codesOf("x", `${sentence}, and nobody minds.`, { text })).toEqual([]);
   });
 
   it("name what was wrong in the words the writer reads", () => {
-    const post = `Nothing beats 13 clocks: a game changer - ${CREDIT}`;
+    const post = "Nothing beats 13 clocks: a game changer - says The Fen Gazette.";
 
     expect(sentencesOf("x", { facts: [{ quote: "It ran slow" }], post })).toEqual([
       "The post joined two thoughts with a dash.",
       "The post used a worn-out phrase: game changer",
+      "The post mentioned where the story was published. Tell it as something that happened, " +
+        "without the publisher, an article, a report about it or an interview. It said: " +
+        "The Fen Gazette",
       "A quote in facts is not word for word from the story: It ran slow",
       "The post had a number that is not in the story: 13",
     ]);
@@ -73,31 +88,31 @@ describe("the checks of every network", () => {
     ["as a round decimal", "The hands run 4.0 minutes fast"],
     ["in front of a list", "1. The clock\n2. The vote"],
   ])("know a number %s", (_label, sentence) => {
-    expect(codesOf("x", `${sentence}, ${CREDIT}`)).toEqual([]);
+    expect(codesOf("x", `${sentence}, and nobody minds.`)).toEqual([]);
   });
 
   it("know a decimal comma and a rounded amount", () => {
     const text = "It lost 2.1 minutes and 9 million euros. Repairs took 6000 hours.";
 
-    expect(codesOf("x", `It lost 2,1 minutes in 6 repairs, ${CREDIT}`, { text })).toEqual([]);
-    expect(codesOf("x", `It lost 2,2 minutes, ${CREDIT}`, { text })).toEqual(["number"]);
+    expect(codesOf("x", "It lost 2,1 minutes in 6 repairs.", { text })).toEqual([]);
+    expect(codesOf("x", "It lost 2,2 minutes.", { text })).toEqual(["number"]);
   });
 
   it("refuse the company's own price, and let another one from the story pass", () => {
     const text = "The repair cost $79 and the roof $80.";
 
-    expect(codesOf("x", `It cost $79, ${CREDIT}`, { text })).toEqual(["offer"]);
-    expect(codesOf("x", `It cost $80, ${CREDIT}`, { text })).toEqual([]);
+    expect(codesOf("x", "It cost $79 to do.", { text })).toEqual(["offer"]);
+    expect(codesOf("x", "It cost $80 to do.", { text })).toEqual([]);
   });
 
   it("refuse ten words in a row from the story, but not nine, and not inside quotation marks", () => {
     const nine = "last week an engineer offered to put it right";
     const passage = `${nine} for`;
-    const said = `“${nine} for nothing” is how it went, ${CREDIT}`;
+    const said = `“${nine} for nothing” is how it went.`;
 
-    expect(sentencesOf("x", { post: `So ${nine} today, ${CREDIT}` })).toEqual([]);
+    expect(sentencesOf("x", { post: `So ${nine} today.` })).toEqual([]);
     expect(sentencesOf("x", { post: said })).toEqual([]);
-    expect(sentencesOf("x", { post: `So ${passage} them, ${CREDIT}` })).toEqual([
+    expect(sentencesOf("x", { post: `So ${passage} them.` })).toEqual([
       `The post repeated 10 or more words in a row from the story outside quotation marks: "${passage}"`,
     ]);
   });
@@ -105,45 +120,86 @@ describe("the checks of every network", () => {
   it("refuse a copied passage that has a word the post quotes further on", () => {
     const passage = "the repair would have cost 3,500 euros, half of what";
 
-    expect(codesOf("x", `So ${passage} “half” buys, ${CREDIT}`)).toEqual(["copied"]);
+    expect(codesOf("x", `So ${passage} “half” buys.`)).toEqual(["copied"]);
   });
 
   it("name every copied passage once, however long it is", () => {
     const first = "A village has voted to keep its church clock 4 minutes wrong";
     const second = "The repair would have cost 3,500 euros, half of what the roof took";
 
-    expect(sentencesOf("x", { post: `${first}. We nodded. ${second}, ${CREDIT}` })).toEqual([
+    expect(sentencesOf("x", { post: `${first}. We nodded. ${second}.` })).toEqual([
       "The post repeated 10 or more words in a row from the story outside quotation marks: " +
         '"a village has voted to keep its church clock 4 minutes wrong" and ' +
         '"the repair would have cost 3500 euros half of what the roof took"',
     ]);
   });
+});
+
+describe("the words a writer learns from", () => {
+  it.each([
+    ["linkedin", "Open the payout page and read the account number out loud"],
+    ["x", "Having one supplier feels fine right up to a day like this"],
+  ] as const)("can't come back in a %s post", (network, passage) => {
+    expect(postGuides[network].prompt).toContain(passage);
+    expect(codesOf(network, `${CLOCK_POSTS[network].slice(0, 180)}\n\n${passage}.`)).toEqual([
+      "copied_prompt",
+    ]);
+  });
 
   it.each([
-    [
-      "linkedin",
-      "walk the racks with the list in your hand before you order anything new",
-      "Walk the racks with the list in your hand before you order anything new",
-    ],
-    [
-      "x",
-      "terrible for business please clean your chain",
-      "Half the bikes brought in with a “gear problem” only had a dirty chain",
-    ],
-  ] as const)("refuse ten words in a row from the %s prompt", (network, _shown, passage) => {
-    const post = `${CLOCK_POSTS[network].slice(0, 180)} (via The Fen Gazette)\n\n${passage}.`;
+    ["linkedin", 4],
+    ["x", 9],
+  ] as const)("have %s examples that break no rule and name no publisher", (network, count) => {
+    const { prompt } = postGuides[network];
+    const examples = Array.from(prompt.matchAll(EXAMPLE), ([, example = ""]) => example.trim());
+    const problems = examples.flatMap((text) => codesOf(network, text, { text, title: "" }));
 
-    expect(codesOf(network, post)).toEqual(["copied_prompt"]);
-    expect(postGuides[network].prompt.toLowerCase()).toContain(
-      passage.toLowerCase().replace(/[“”]/g, '"'),
-    );
+    expect(examples).toHaveLength(count);
+    expect(problems.filter((code) => !code.startsWith("copied"))).toEqual([]);
+    expect(examples.join("\n")).not.toMatch(/\b(?:Courier|Daily|Gazette|Herald|News|Times)\b/);
+  });
+});
+
+describe("where a story was published", () => {
+  it.each([
+    "The clock is fast, says The Fen Gazette",
+    "The clock is fast (via Fen Gazette)",
+    "There is an article about a clock",
+    "The clock is reportedly fast",
+    "“It’s the rest of the country that’s late,” the verger told reporters",
+    "I just read about a clock",
+  ])("is refused in: %s", (sentence) => {
+    expect(codesOf("x", `${sentence}, and nobody minds.`)).toEqual(["names_source"]);
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${sentence}.`)).toEqual([
+      "names_source",
+    ]);
+  });
+
+  it("isn't told by people who say or count something", () => {
+    const post = "The verger says so. An engineer told the parish, and 112 people voted.";
+
+    expect(codesOf("x", post)).toEqual([]);
+  });
+
+  it.each([
+    ["Time", "Time ran out for the engineer.", []],
+    ["Time", "The clock is right. Time says so.", ["names_source"]],
+    ["Time", "The clock is fast, says Time.", ["names_source"]],
+    ["Clock Weekly", "Clock Weekly found a clock.", ["names_source"]],
+  ])("is told apart from a word like %s: %s", (publisher, post, codes) => {
+    expect(codesOf("x", post, { publisher })).toEqual(codes);
+  });
+
+  it("may be named when the story is about the publisher itself", () => {
+    const post = "The Fen Gazette moves into the church tower.";
+
+    expect(codesOf("x", post, { title: "Fen Gazette leaves its office" })).toEqual([]);
+    expect(codesOf("x", post)).toEqual(["names_source"]);
   });
 });
 
 describe("the publisher's own name", () => {
-  const FROM = "The Fen Gazette";
-  const creditedTo = (network: "linkedin" | "x", publisher: string) =>
-    CLOCK_POSTS[network].replace(FROM, publisher);
+  const about = (publisher: string) => ({ publisher, title: `${publisher} moves` });
 
   it.each([
     "techcrunch.com",
@@ -158,9 +214,12 @@ describe("the publisher's own name", () => {
     "The Journal — “Unlock”",
     '12" Vinyl #1 👍',
     "Free Trial at $79",
-  ])("lets a post on either network name %s", (publisher) => {
-    expect(codesOf("linkedin", creditedTo("linkedin", publisher), { publisher })).toEqual([]);
-    expect(codesOf("x", creditedTo("x", publisher), { publisher })).toEqual([]);
+  ])("lets a post on either network name %s in a story about it", (publisher) => {
+    const sentence = `That is what ${publisher} is about.`;
+    const linkedinPost = `${CLOCK_POSTS.linkedin}\n\n${sentence}`;
+
+    expect(codesOf("linkedin", linkedinPost, about(publisher))).toEqual([]);
+    expect(codesOf("x", sentence, about(publisher))).toEqual([]);
   });
 
   it.each([
@@ -172,8 +231,9 @@ describe("the publisher's own name", () => {
     ["FOX 5", "In 1957, 112 of 4 paid 3,500, says FOX 5."],
     ["AP", "Apples are late, says AP."],
     ["The Royal Journal of Church Clocks", "So says “The Royal Journal of Church Clocks”."],
-  ])("knows %s in: %s", (publisher, post) => {
-    expect(codesOf("x", post, { publisher })).toEqual([]);
+  ])("is all that is wrong when a post names %s in: %s", (publisher, post) => {
+    expect(codesOf("x", post, about(publisher))).toEqual([]);
+    expect(codesOf("x", post, { publisher })).toEqual(["names_source"]);
   });
 
   it.each([
@@ -192,15 +252,13 @@ describe("the publisher's own name", () => {
     ["link", "Law", "Read law.com"],
     ["link", "App", "Read cash.app"],
     ["hashtag", "Clocks", "Late again #Clocks"],
-    ["number", "FOX 5", "5 people minded"],
+    ["number", "FOX 5", "55 people minded"],
     ["number", "FOX 5", "It cost FOX 5,000 of them"],
     ["banned_phrase", "Total Landscape Care", "This is a new landscape"],
     ["banned_phrase", "Landscape", "This is a new landscape"],
     ["banned_phrase", "The Thing", "Here's the thing"],
-    ["opener", "AP", "AP has a story"],
-    ["opener", "Fen Gazette", "The Fen Gazette has a story"],
   ])("still refuses a post for %s beside the name %s: %s", (code, publisher, sentence) => {
-    expect(codesOf("x", `${sentence}, says ${publisher}.`, { publisher })).toEqual([code]);
+    expect(codesOf("x", `${sentence}, says ${publisher}.`, about(publisher))).toEqual([code]);
   });
 
   it("is no word of a copied passage, which is named whole", () => {
@@ -211,7 +269,8 @@ describe("the publisher's own name", () => {
       "Sunday Clock counted.";
     const copied = (passage: string) =>
       `The post repeated 10 or more words in a row from the story outside quotation marks: "${passage}"`;
-    const problemsIn = (post: string) => sentencesOf("x", { facts: [], post }, { publisher, text });
+    const problemsIn = (post: string) =>
+      sentencesOf("x", { facts: [], post }, { ...about(publisher), text });
 
     expect(
       problemsIn("We know that hands ran fast for years and nobody ever, The Sunday Clock says."),
@@ -239,7 +298,7 @@ describe("the publisher's own name", () => {
     const facts = [{ quote: "TechCrunch.com" }, { quote: "techcrunch.com told us" }];
     const post = "Comment “TechCrunch.com” below.";
 
-    expect(sentencesOf("x", { facts, post }, { publisher })).toEqual([
+    expect(sentencesOf("x", { facts, post }, about(publisher))).toEqual([
       "The post asked for comments, follows, reposts, likes or messages: Comment “TechCrunch.com”",
       "A quote in facts is not word for word from the story: techcrunch.com told us",
     ]);
@@ -250,31 +309,33 @@ describe("the checks of LinkedIn", () => {
   const rest = `\n\n${CLOCK_POSTS.linkedin.split("\n\n").slice(1).join("\n\n")}`;
 
   it("measure the post, its first line and its paragraphs", () => {
-    const long = `${"The clock is fast and nobody minds it at all, says The Fen Gazette. ".repeat(5)}`;
+    const long = "The clock is fast and nobody minds it at all. ".repeat(6).trim();
 
-    expect(sentencesOf("linkedin", { post: `The clock is fast, ${CREDIT}` })).toEqual([
-      "The post was shorter than 200 characters. Its length was: 40",
+    expect(sentencesOf("linkedin", { post: "The clock is fast, and nobody minds." })).toEqual([
+      "The post was shorter than 200 characters. Its length was: 36",
     ]);
-    expect(sentencesOf("linkedin", { post: `${"a".repeat(141)}${rest}` })).toEqual([
-      "The first line must stand alone and be under 140 characters, followed by an empty line; its length was: 141",
+    expect(sentencesOf("linkedin", { post: `${"a".repeat(100)}${rest}` })).toEqual([]);
+    expect(sentencesOf("linkedin", { post: `${"a".repeat(101)}${rest}` })).toEqual([
+      "The first line must stand alone and be under 100 characters, followed by an empty line; its length was: 101",
     ]);
-    expect(sentencesOf("linkedin", { post: `A clock.\n\n${long.trim()}` })).toEqual([
-      "A paragraph was longer than 320 characters; split it with an empty line. It starts with: The clock is fast and nobody minds it at…",
+    expect(sentencesOf("linkedin", { post: `A clock.\n\n${long.slice(0, 260)}` })).toEqual([]);
+    expect(sentencesOf("linkedin", { post: `A clock.\n\n${long.slice(0, 261)}` })).toEqual([
+      "A paragraph was longer than 260 characters; split it with an empty line. It starts with: The clock is fast and nobody minds it at…",
     ]);
   });
 
-  it("allow 1300 characters and no more", () => {
-    const rest = "\n\nThe clock is fast, says The Fen Gazette.".repeat(30);
+  it("allow 1500 characters and no more", () => {
+    const rest = "\n\nThe clock is fast, and nobody minds.".repeat(38);
 
-    expect(sentencesOf("linkedin", { post: `${"a".repeat(1300 - rest.length)}${rest}` })).toEqual(
+    expect(sentencesOf("linkedin", { post: `${"a".repeat(1500 - rest.length)}${rest}` })).toEqual(
       [],
     );
-    expect(sentencesOf("linkedin", { post: `${"a".repeat(1301 - rest.length)}${rest}` })).toEqual([
-      "The post was longer than 1300 characters. Its length was: 1301",
+    expect(sentencesOf("linkedin", { post: `${"a".repeat(1501 - rest.length)}${rest}` })).toEqual([
+      "The post was longer than 1500 characters. Its length was: 1501",
     ]);
   });
 
-  it("refuse markdown, a single person and an opening used before", () => {
+  it("refuse markdown and an opening used before", () => {
     const previousPosts = [
       "A parish looked at a free repair for its church clock and turned it DOWN\n\nMore",
     ];
@@ -282,14 +343,49 @@ describe("the checks of LinkedIn", () => {
     expect(sentencesOf("linkedin", { post: `**A clock.**${rest}` })).toEqual([
       "LinkedIn shows markdown as raw signs, so write without ** or # or backticks.",
     ]);
-    expect(sentencesOf("linkedin", { post: `Today I’m late.${rest}` })).toEqual([
-      'The post speaks for a company, so write "we" and "our". It said: I\'m',
-    ]);
-    expect(codesOf("linkedin", `“I know,” he said. Part I is over.${rest}`)).toEqual([]);
     expect(sentencesOf("linkedin", {}, { previousPosts })).toEqual([
       "The first line repeats the first line of a previous post.",
     ]);
     expect(sentencesOf("linkedin", {}, { previousPosts: ["Another clock"] })).toEqual([]);
+  });
+
+  it("let a person say I, and a company page only say we", () => {
+    const mine = `Today I’m late.\n\n${"The village doesn't mind at all, and says so. ".repeat(5)}`;
+    const sentence = 'The post speaks for a company, so write "we" and "our". It said: I\'m';
+    const ours = `“I know,” he said. Part I is over.${mine.slice(mine.indexOf("\n"))}`;
+
+    expect(sentencesOf("linkedin", { post: mine }, { speaker: "person" })).toEqual([]);
+    expect(sentencesOf("linkedin", { post: mine }, { speaker: "company" })).toEqual([sentence]);
+    expect(codesOf("linkedin", ours, { speaker: "company" })).toEqual([]);
+  });
+
+  it.each([
+    ["emojis", "Late again 🕰️ and proud 😅"],
+    ["labelled", "My take: leave it"],
+    ["labelled", "The part that gets me is the vote"],
+    ["stock_question", "P.S. When did you last look up?"],
+  ])("refuse a post for %s: %s", (code, sentence) => {
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${sentence}`)).toEqual([code]);
+  });
+
+  it.each([
+    "Late again 🕰️",
+    "My takeaway was cold by then",
+    "The part of the clock with the hands is new",
+    "P.S. What do you say when you are late?",
+  ])("let a post through with: %s", (sentence) => {
+    expect(codesOf("linkedin", `${CLOCK_POSTS.linkedin}\n\n${sentence}`)).toEqual([]);
+  });
+});
+
+describe("withOpenFirstLine", () => {
+  it.each([
+    ["A clock.\nIt is fast.\nNobody minds.", "A clock.\n\nIt is fast.\nNobody minds."],
+    ["A clock.\n\nIt is fast.", "A clock.\n\nIt is fast."],
+    ["A clock.\n \nIt is fast.", "A clock.\n \nIt is fast."],
+    ["A clock.", "A clock."],
+  ])("makes %j into %j", (post, open) => {
+    expect(withOpenFirstLine(post)).toBe(open);
   });
 });
 
@@ -299,31 +395,22 @@ describe("the checks of X", () => {
       "The post had too many figures. Keep the one that matters.",
       "In 1957, 112 of 4 and 9 paid 3,500",
     ],
-    [
-      "The post said what something is not before saying what it is: That's not late, that's",
-      "That's not late, that's a habit",
-    ],
+    ["The post had an emoji.", "Late again 🕰️"],
     ["The post had a semicolon.", "It is fast; nobody minds"],
     [
       "The post pushed for replies or clicks with a stock line, which X marks and ranks lower: Here's why",
       "Here's why it stays",
     ],
+    [
+      "The post opened with a news label. Open with the fact, the quote or our view.",
+      "Breaking: the clock is fast",
+    ],
   ])("say %s", (sentence, text) => {
-    expect(sentencesOf("x", { post: `${text}, ${CREDIT}` })).toEqual([sentence]);
-  });
-
-  it.each([
-    "The Fen Gazette says the clock is fast.",
-    "Breaking: the clock is fast, The Fen Gazette says.",
-  ])("refuse the news opening of %s", (post) => {
-    expect(sentencesOf("x", { post })).toEqual([
-      "The post opened with the publisher or a news label. Open with the fact, the quote or our view.",
-    ]);
+    expect(sentencesOf("x", { post: `${text}, and nobody minds.` })).toEqual([sentence]);
   });
 
   it("allow 280 by X's own count and no more", () => {
-    const credit = ` ${CREDIT}`;
-    const fits = `${"€".repeat((280 - credit.length) / 2)}${credit}`;
+    const fits = "€".repeat(140);
 
     expect(sentencesOf("x", { post: fits })).toEqual([]);
     expect(sentencesOf("x", { post: `a${fits}` })).toEqual([

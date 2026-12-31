@@ -51,13 +51,16 @@ const AccountSchema = z
     id: z.string().min(1),
     platform: z.string(),
     status: z.string(),
+    supportsLinkedInFollowerSearch: z.boolean().nullish().catch(null),
     username: NameSchema,
   })
-  .transform(({ displayName, id, platform, status, username }): AdaptlyPostAccount => {
+  .transform((account): AdaptlyPostAccount => {
+    const { displayName, id, platform, status, username } = account;
     const handle = username && platform !== PLATFORMS.linkedin ? `@${username}` : null;
 
     return {
       id,
+      isCompanyPage: account.supportsLinkedInFollowerSearch ?? null,
       name: handle?.replace(/^@+/, "@") ?? displayName ?? username,
       platform,
       status: status === "active" ? ContentAccountStatus.active : ContentAccountStatus.signed_out,

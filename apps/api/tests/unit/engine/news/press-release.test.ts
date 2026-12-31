@@ -16,6 +16,10 @@ describe("isPressRelease", () => {
     "They plan, test and ship clocks. Media Contact Ada Example Orbit",
     "They plan, test and ship clocks.\nMEDIA CONTACTS: Ada Example",
     "They plan, test and ship clocks. Orbit SOURCE: Orbit",
+    "They plan, test and ship clocks.\nSOURCE: Orbit via EZ Newswire\nView the original on it",
+    "They plan, test and ship clocks. Orbit via ACCESSWIRE",
+    "SPRINGFIELD, TX / ACCESSWIRE / December 29, 2026 / By the end of 2027",
+    "LONDON, Dec. 29, 2026 (GlobeNewswire) -- Orbit has launched a clock",
   ])("knows %j", (description) => {
     expect(isPressRelease(description)).toBe(true);
   });
@@ -28,6 +32,10 @@ describe("isPressRelease", () => {
     "The media contact didn't answer. A source: the company is for sale.",
     "Source: The Ledger. Photo: Orbit",
     "OPEN SOURCE: how a hobby became an industry",
+    "Rents rose 4% in May.\nSOURCE: Bureau of Labor Statistics\nEconomists had expected 3%.",
+    "The deal was announced on ACCESSWIRE late on Monday, two people familiar with it said.",
+    "It opens in March, according to a statement (Business Wire) – and investors cheered",
+    `Media Contacts, a tool for newsrooms, was sold on Monday. ${"Its owner said little. ".repeat(20)}`,
   ])("keeps %j", (description) => {
     expect(isPressRelease(description)).toBe(false);
   });

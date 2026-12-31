@@ -214,7 +214,7 @@ describe("ContentVersionRepository on D1", () => {
       await expect(version("v_2")).resolves.toMatchObject({ isIncluded: false, state: "idle" });
     });
 
-    it("is sent again only when it failed, while free content is on, and once", async () => {
+    it("is sent again only when it failed, while social posts are on, and once", async () => {
       await d1.client.contentPost.update({ where: { id: "cp_1" }, data: { status: "out" } });
 
       for (const state of ["idle", "sending", "posted", "unsure"] as const) {

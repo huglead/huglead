@@ -357,7 +357,7 @@ describe("leaving a post on News", () => {
     const content = new FakeContent();
     content.add(DESK_STORY, { x: X_POST });
     await open(Page, content, "/acme/news");
-    expect(draftCount()).toBe("Free content1 draft");
+    expect(draftCount()).toBe("Social posts1 draft");
 
     await generate();
     content.finish("linkedin", LINKEDIN_POST);
@@ -367,7 +367,7 @@ describe("leaving a post on News", () => {
 
     expect(window.location.search).toBe("");
     expect(shownToasts()).toEqual(["Saved in drafts"]);
-    expect(draftCount()).toBe("Free content2 drafts");
+    expect(draftCount()).toBe("Social posts2 drafts");
     click(buttonNamed("See drafts"));
     expect(window.location.pathname).toBe("/acme/free-content");
   });
@@ -642,7 +642,7 @@ describe("the open post in the address", () => {
   });
 });
 
-describe("Free content with drafts", () => {
+describe("Social posts with drafts", () => {
   it("shows how each draft starts, and which ones aren't written", async () => {
     const [content] = written();
     content.add(DESK_STORY, { linkedin: null, x: null });

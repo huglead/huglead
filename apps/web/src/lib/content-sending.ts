@@ -110,7 +110,7 @@ export const ALREADY_OUT = "This post is already going out";
 
 const REASONS: ReadonlyMap<string | null, string> = new Map([
   [errors.CONTENT_ACCOUNT_REQUIRED, "No account is connected"],
-  [errors.CONTENT_OFF, "Free content is off"],
+  [errors.CONTENT_OFF, "Social posts are off"],
 ]);
 
 const WITHOUT_POST: ReadonlyMap<string | null, string> = new Map([

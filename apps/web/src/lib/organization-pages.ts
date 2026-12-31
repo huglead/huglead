@@ -110,7 +110,7 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         canOpen: canOpenContent,
         href: routes.organizationFreeContent,
         id: "freeContent",
-        label: "Free content",
+        label: "Social posts",
       },
     ],
   },

@@ -61,7 +61,7 @@ test("a member connects LinkedIn and X, edits a draft, schedules it, takes it ba
 
     await test.step("connects LinkedIn and X on AdaptlyPost's page", async () => {
       await page.goto(routes.organizationHome(slug));
-      await sidebarLink(page, "Free content 1 draft").click();
+      await sidebarLink(page, "Social posts 1 draft").click();
       const connect = button(page, "Connect an account");
       await expectHydrated(connect, "the note about the accounts");
       await connect.click();

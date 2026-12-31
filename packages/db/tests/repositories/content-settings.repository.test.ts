@@ -44,7 +44,7 @@ describe("ContentSettingsRepository on D1", () => {
     await expect(settings().requestNews(REQUEST, NEVER)).resolves.toBe(false);
   });
 
-  it("switches free content off and on, also before there is a row", async () => {
+  it("switches social posts off and on, also before there is a row", async () => {
     await seedOrganization(d1.client, "t_1");
 
     await settings().setOn({ isOn: false, organizationId: "t_1" });

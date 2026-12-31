@@ -44,7 +44,8 @@ async function attempt(
 }
 
 async function connect(id: string, adaptlyAccountId = `a_${id}`): Promise<boolean> {
-  return repository().connect({ adaptlyAccountId, name: adaptlyAccountId }, claimOf(id));
+  const account = { adaptlyAccountId, isCompanyPage: null, name: adaptlyAccountId };
+  return repository().connect(account, claimOf(id));
 }
 
 async function connected(id: string, data?: Parameters<typeof attempt>[1]): Promise<string> {
@@ -55,6 +56,11 @@ async function connected(id: string, data?: Parameters<typeof attempt>[1]): Prom
 
 async function read(id: string): Promise<ContentAccount | null> {
   return repository().findByState(`state_${id}`);
+}
+
+async function knownTo(...ids: string[]): Promise<Array<string[] | undefined>> {
+  const accounts = await Promise.all(ids.map(read));
+  return accounts.map((account) => account?.knownAccountIds);
 }
 
 async function claimedIds(place: Partial<typeof LINKEDIN> = {}): Promise<string[]> {
@@ -83,7 +89,7 @@ describe("ContentAccountRepository on D1", () => {
       confirmedAt: NOW,
       connectedAt: NOW,
       id: "t_1",
-      knownAccountIds: ["known"],
+      knownAccountIds: [],
       status: "active",
     };
     await expect(read("t_1")).resolves.toMatchObject(account);
@@ -167,7 +173,7 @@ describe("ContentAccountRepository on D1", () => {
     await repository().forget({ adaptlyAccountId: "a_left", id: "t_left" });
     await attempt("t_1");
     await attempt("t_2", { network: "x" });
-    const account = { adaptlyAccountId: "a_1", name: null };
+    const account = { adaptlyAccountId: "a_1", isCompanyPage: null, name: null };
     const old = { listedSince: new Date(0) };
 
     await expect(repository().connect(account, claimOf("t_1", old))).resolves.toBe(false);
@@ -182,7 +188,7 @@ describe("ContentAccountRepository on D1", () => {
   it("makes room and signs in again only for an attempt that is open", async () => {
     await connected("t_1");
     const used = claimOf("t_1");
-    const facts = { name: "New name", userId: "u_2" };
+    const facts = { isCompanyPage: true, name: "New name", userId: "u_2" };
 
     await repository().makeRoom("t_1", used);
     await expect(repository().signInAgain("t_1", facts, used)).resolves.toBe(false);
@@ -285,7 +291,7 @@ describe("ContentAccountRepository on D1", () => {
 
   it("saves what was read only while the row is older than the reading", async () => {
     await connected("t_1");
-    const facts = { name: "New name", status: "signed_out" } as const;
+    const facts = { isCompanyPage: true, name: "New name", status: "signed_out" } as const;
 
     await repository().saveFacts("t_1", facts, NOW);
     await repository().forgetGone("t_1", NOW);
@@ -302,6 +308,47 @@ describe("ContentAccountRepository on D1", () => {
       name: null,
       removedAt: readSince,
     });
+  });
+
+  it.each([true, false, null])("says what kind of account it is: %s", async (isCompanyPage) => {
+    await attempt("t_1");
+    const account = { adaptlyAccountId: "a_1", isCompanyPage, name: null };
+
+    await expect(repository().connect(account, claimOf("t_1"))).resolves.toBe(true);
+    await expect(repository().findConnected(LINKEDIN)).resolves.toMatchObject({ isCompanyPage });
+  });
+
+  it("forgets the accounts it knew once an attempt has its answer", async () => {
+    await connected("t_connected");
+    await attempt("t_refused");
+    await repository().refuse(claimOf("t_refused"), { mayTryAgain: true });
+    await attempt("t_left", { network: "x" });
+    await repository().reserveLeftBehind("a_left", claimOf("t_left"));
+    await attempt("t_open");
+
+    await expect(knownTo("t_connected", "t_refused", "t_left", "t_open")).resolves.toEqual([
+      [],
+      [],
+      [],
+      ["known"],
+    ]);
+  });
+
+  it("forgets the accounts an old attempt knew, whatever came of it", async () => {
+    await attempt("t_over", { attemptedAt: minutesAfter(-30) });
+    await attempt("t_open");
+    await connected("t_kept", { attemptedAt: minutesAfter(-30), network: "x" });
+    const updatedAt = (await read("t_kept"))?.updatedAt;
+    const knownAccountIds = ["known"];
+    await d1.client.contentAccount.updateMany({
+      where: { id: "t_kept" },
+      data: { knownAccountIds, updatedAt },
+    });
+
+    await repository().forgetKnown(minutesAfter(-10));
+
+    await expect(knownTo("t_over", "t_open", "t_kept")).resolves.toEqual([[], ["known"], []]);
+    await expect(read("t_kept")).resolves.toMatchObject({ connectedAt: NOW, updatedAt });
   });
 
   it("deletes old rows that hold no account", async () => {

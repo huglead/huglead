@@ -43,10 +43,13 @@ export interface FakeAdaptlyAccount {
   id: string;
   platform: FakePlatform;
   status: "active" | "unauthorized";
+  supportsLinkedInFollowerSearch?: boolean;
   username: string | null;
 }
 
-export type FakeProfile = Partial<Pick<FakeAdaptlyAccount, "displayName" | "username">>;
+export type FakeProfile = Partial<
+  Pick<FakeAdaptlyAccount, "displayName" | "supportsLinkedInFollowerSearch" | "username">
+>;
 
 export type FakeOperation =
   | "DELETE connect-links"

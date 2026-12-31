@@ -290,7 +290,7 @@ describe("a refused press", () => {
   it.each([
     [errors.CONTENT_ACCOUNT_REQUIRED, "No account is connected, so the post didn't go out."],
     [errors.CONTENT_NOT_READY, "The post didn't go out. Try again."],
-    [errors.CONTENT_OFF, "Free content is off, so the post didn't go out."],
+    [errors.CONTENT_OFF, "Social posts are off, so the post didn't go out."],
   ])("with %s takes the tile away again and says why", async (code, line) => {
     const [content] = written();
     await openContent(content, "?post=post-1");

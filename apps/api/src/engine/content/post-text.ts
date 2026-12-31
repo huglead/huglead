@@ -4,7 +4,7 @@ export interface TextSpan {
 }
 
 export interface PostText {
-  opensWithName: boolean;
+  mentions: readonly TextSpan[];
   post: string;
   unnamed: string;
 }
@@ -14,7 +14,6 @@ export const LINK =
 export const COVER = "_";
 
 const ARTICLE = /^the\s+/i;
-const ONLY_AN_ARTICLE = /^(?:the )?$/i;
 const PATTERN_SIGN = /[\\^$.*+?()[\]{}|/]/g;
 const JOINED_ON = String.raw`[\p{sc=Han}\p{sc=Hangul}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]`;
 const IN_WORD = String.raw`[[\p{L}\p{N}_]--${JOINED_ON}]`;
@@ -77,7 +76,7 @@ export function readPost(post: string, publisher: string): PostText {
   const mentions = mentionsOf(post, publisher);
 
   return {
-    opensWithName: mentions.some(({ from }) => ONLY_AN_ARTICLE.test(post.slice(0, from))),
+    mentions,
     post,
     unnamed: mentions.reduce(
       (text, { from, to }) => text.slice(0, from) + COVER.repeat(to - from) + text.slice(to),

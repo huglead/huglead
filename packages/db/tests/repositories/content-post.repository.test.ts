@@ -277,7 +277,7 @@ describe("ContentPostRepository on D1", () => {
     });
   });
 
-  it("sends nothing out while free content is off, whichever way a post leaves", async () => {
+  it("sends nothing out while social posts are off, whichever way a post leaves", async () => {
     const scheduled = { scheduledAt: NOON, status: "scheduled" } as const;
     const turn = async (isOn: boolean) =>
       d1.client.contentSettings.upsert({
