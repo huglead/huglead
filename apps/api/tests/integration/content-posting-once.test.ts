@@ -249,7 +249,7 @@ const STEPS = {
     const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) =>
       ["DRAFT", "FAILED"].includes(status),
     );
-    const post = at(drafts, index);
+    const post = at(drafts.toReversed(), index);
     Object.assign(post, { errorMessage: null, status: "DRAFT", text: `${post.text} by hand` });
     byHand.set(post.id, post.text);
   },
@@ -503,6 +503,29 @@ it("publishes a version at most once and loses no words a person wrote, whatever
     {
       numRuns: 60,
       examples: [
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["writeByHand", 0, 0],
+            ["cleanUp", 0, 0],
+            ["writeByHand", 1, 0],
+            ["tryAgain", 0, 0],
+            ["tryAgain", 0, 1],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["limitRate", 1, 0],
+            ["limitRate", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["writeByHand", 0, 0],
+            ["writeByHand", 1, 0],
+          ],
+        ],
         [
           [
             ["press", 0, 0],
