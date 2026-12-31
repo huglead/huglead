@@ -36,7 +36,6 @@ export function ContentAccountsDialog({
   return (
     <Modal labelledBy={titleId} onClose={onClose} width={DIALOG_WIDTH_CHECKOUT}>
       <DialogHeader
-        description="Posts go out to these accounts through AdaptlyPost."
         onClose={onClose}
         title={isAccountNeeded ? "Connect an account first" : "Accounts"}
         titleId={titleId}

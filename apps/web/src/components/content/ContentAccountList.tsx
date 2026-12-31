@@ -1,11 +1,13 @@
 "use client";
 
-import { Text } from "@huglead/ui";
+import { Link, Text } from "@huglead/ui";
 import { useConnectContentAccount } from "../../hooks/useConnectContentAccount";
 import { useDisconnectContentAccount } from "../../hooks/useDisconnectContentAccount";
 import { type ActiveContent, contentPlaces } from "../../lib/content-accounts";
 import { Note } from "../Note";
 import { ContentAccountRow } from "./ContentAccountRow";
+
+const ADAPTLYPOST_URL = "https://adaptlypost.com";
 
 interface ContentAccountListProps {
   content: ActiveContent;
@@ -46,7 +48,15 @@ export function ContentAccountList({
         ))}
       </ul>
 
-      {mayConnect ? null : (
+      {mayConnect ? (
+        <Text className="text-pretty text-fg-muted">
+          Huglead posts through{" "}
+          <Link href={ADAPTLYPOST_URL} rel="noopener noreferrer" target="_blank">
+            AdaptlyPost
+          </Link>
+          , so LinkedIn and X will ask you to allow AdaptlyPost.
+        </Text>
+      ) : (
         <Text className="text-fg-soft">
           Connecting isn&apos;t available yet. Huglead&apos;s AdaptlyPost key is missing.
         </Text>

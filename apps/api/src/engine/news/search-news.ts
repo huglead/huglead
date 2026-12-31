@@ -30,16 +30,13 @@ const FoundStorySchema = z
     type: OptionalTextSchema,
     source: z.object({ name: OptionalTextSchema }).catch({ name: null }),
   })
-  .transform(
-    ({ description, image_url, published_at, source, story_id, ...story }): FoundStory => ({
-      ...story,
-      id: story_id,
-      photoUrl: image_url,
-      publishedAt: published_at,
-      publisher: source.name,
-      summary: description,
-    }),
-  );
+  .transform(({ image_url, published_at, source, story_id, ...story }): FoundStory => ({
+    ...story,
+    id: story_id,
+    photoUrl: image_url,
+    publishedAt: published_at,
+    publisher: source.name,
+  }));
 
 const NewsSearchAnswerSchema = z.object({ data: usableItems(FoundStorySchema) });
 

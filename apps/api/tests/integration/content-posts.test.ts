@@ -204,7 +204,7 @@ describe("a post written from a story (integration)", () => {
     const post = await createdPost();
 
     expect(post).toMatchObject({
-      hasStoryLink: true,
+      hasStoryLink: false,
       scheduledAt: SCHEDULED_AT,
       status: "draft",
       story: {
@@ -237,9 +237,11 @@ describe("a post written from a story (integration)", () => {
         { network: "x", state: "ready", text: CLOCK_POSTS.x },
       ],
     });
-    await expect(articles[0]?.json()).resolves.toMatchObject({
+    await expect(articles[0]?.json()).resolves.toEqual({
       formats: { markdown: true },
-      mainContentOnly: true,
+      markdownParams: { includeLinks: false },
+      sharedParams: { mainContentOnly: true },
+      timeoutOpts: { behavior: "return-partial", milliseconds: 25_000 },
       url: post.story.url,
     });
     await expect(costs()).resolves.toEqual([
@@ -349,23 +351,21 @@ describe("a post written from a story (integration)", () => {
     expect(storyPosts).toHaveLength(2);
   });
 
-  it("is written from the summary when the article can't be read", async () => {
+  it("is written from the summary while the article can't be read, and from the article after that", async () => {
     const { summary } = await prisma.newsStory.findUniqueOrThrow({ where: { id: storyId } });
     const asked = answerWriter();
+    const texts = () => new Set(asked.splice(0).map(({ input }) => input.story.untrusted_text));
     refuseArticle();
     await writtenPost();
-    const unreadable = answerArticle(null);
+    answerArticle(null);
     await writtenPost();
-    await writtenPost();
-    expect(unreadable).toHaveLength(1);
-
-    await prisma.newsStory.update({ where: { id: storyId }, data: { article: null } });
     answerArticle("This page needs a browser that is newer than yours", false);
     await writtenPost();
+    expect(texts()).toEqual(new Set([summary]));
 
-    expect(new Set(asked.map(({ input }) => input.story.untrusted_text))).toEqual(
-      new Set([summary]),
-    );
+    answerArticle(CLOCK_ARTICLE);
+    await writtenPost();
+    expect(texts()).toEqual(new Set([CLOCK_ARTICLE]));
   });
 
   it("cuts a long article to 12,000 characters", async () => {
@@ -752,14 +752,14 @@ describe("editing a draft (integration)", () => {
 
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "First" }));
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "  Then \n\nthis  " }));
-    await dataOf(await call("PATCH", `/${id}`, { hasStoryLink: false }));
+    await dataOf(await call("PATCH", `/${id}`, { hasStoryLink: true }));
 
     const post = await read(id);
     expect(textOf(post, "x")).toBe("  Then \n\nthis  ");
     expect(textOf(post, "linkedin")).toBe(CLOCK_POSTS.linkedin);
-    expect(post.hasStoryLink).toBe(false);
+    expect(post.hasStoryLink).toBe(true);
     await dataOf(await call("PATCH", `/${id}/versions/linkedin`, { text: " " }));
-    await expect(list()).resolves.toMatchObject([{ hasStoryLink: false, words: "Then this" }]);
+    await expect(list()).resolves.toMatchObject([{ hasStoryLink: true, words: "Then this" }]);
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "" }));
     await expect(list()).resolves.toMatchObject([{ words: null }]);
   });

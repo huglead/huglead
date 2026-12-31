@@ -5,7 +5,7 @@ const stageTexts = {
     billing: "",
     freeUse:
       "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the people Huglead has checked for your account. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 29, 2026",
+    lastUpdated: "December 31, 2026",
     processor: "",
     purpose: "",
   },
@@ -13,7 +13,7 @@ const stageTexts = {
     billing: "- **Billing:** your billing address and transaction ids. Paddle holds your card.\n",
     freeUse:
       "- **What limits free use:** what you can do before you pay is limited, so that nobody can use it without end. For that we keep a one-way fingerprint of your email address for up to a year, also after your account is deleted. We also keep the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 29, 2026",
+    lastUpdated: "December 31, 2026",
     processor: "- **Paddle:** payments.\n",
     purpose: "take payments, ",
   },
@@ -36,13 +36,15 @@ Everything after part 2 is for both.
 
 - **Account details:** your name, email address, password and profile image.
 ${billing}- **Your business:** details of your product, your website and the social accounts you add. We read a social account only after you save it: its posts, and who reacts to, comments on, mentions or follows it. Remove it in settings and we stop.
+- **Accounts you post from:** if you connect your LinkedIn or X account, we keep its name, an id for it and whether it is still signed in. You log in through AdaptlyPost. It holds the access to your account, and we never see your password.
+- **Your posts:** the drafts, your changes, when a post should go out, and whether and where it did.
 - **Your leads:** the messages and outcomes you record through your assistant.
 - **Sign-ins and request logs:** such as your IP address and browser.
 - **Analytics:** how you use the site. We use analytics cookies with your consent where the law requires it. Without that consent, before you choose or after you reject, we still measure visits without cookies.
 
 ### Why
 
-We use this to run and secure Huglead, ${purpose}answer you and understand how the site is used.
+We use this to run and secure Huglead, ${purpose}publish the posts you ask for, answer you and understand how the site is used.
 
 We send account emails, and one short email on days with new leads. You can turn that one off.
 
@@ -79,6 +81,8 @@ We delete the data. We keep only a one-way fingerprint of each profile address w
 - **Findings that led nowhere** are deleted after 30 days.
 - **Profile details** older than 90 days are refreshed before use. Profile details of people who are no longer a lead are deleted after 90 days.
 - **Leads and other customer data** are kept while the customer's account exists, and then as the law requires.
+- **Accounts you post from:** a few minutes after you disconnect one, we remove it at AdaptlyPost and delete its name and id here.
+- **Posts you discard** are deleted after a day or two, together with a draft that is still at AdaptlyPost. A post that is out stays on LinkedIn or X until you delete it there.
 ${freeUse}
 
 ## Service providers
@@ -90,7 +94,8 @@ ${processor}- **Resend:** email.
 - **Google:** sign-in, when you choose it.
 - **PostHog**, in the EU: analytics and error reports.
 - **Mintlify**, in the US: hosting the documentation.
-- **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources. To find work email addresses, treg asks further data providers.
+- **context.dev, SocialData, treg, Apify and OpenRouter:** finding, reading and grading public sources. To find work email addresses, treg asks further data providers. For your posts, context.dev finds and reads news about your market, and OpenRouter writes drafts from the news, your business details and your recent posts.
+- **AdaptlyPost:** connecting your social accounts and publishing your posts. It gets the text of a post and the story link, if you add one.
 
 ## Cookies
 

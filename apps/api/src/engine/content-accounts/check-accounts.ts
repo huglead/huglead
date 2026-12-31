@@ -1,8 +1,8 @@
 import { type HeldContentAccount, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { once } from "../../lib/once.js";
+import { forEachRow } from "../each-row.js";
 import { listAccounts } from "../vendors/adaptlypost.js";
-import { forEachAccount } from "./each-account.js";
 
 const ATTEMPT_KEPT_MS = time.ONE_DAY;
 
@@ -33,7 +33,7 @@ export async function checkContentAccount(id: string): Promise<void> {
 
 export async function checkContentAccounts(now: Date = new Date()): Promise<void> {
   await repositories.contentAccount.deleteWithoutAccount(new Date(now.getTime() - ATTEMPT_KEPT_MS));
-  await forEachAccount(
+  await forEachRow(
     async (page) => repositories.contentAccount.listAllConnected(page),
     accountCorrector(),
   );

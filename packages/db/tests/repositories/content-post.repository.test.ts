@@ -49,6 +49,7 @@ describe("ContentPostRepository on D1", () => {
       id: "cp_1",
       createdAt: MORNING,
       createdById: "u_1",
+      hasStoryLink: false,
       scheduledAt: TOMORROW,
     });
     await d1.client.contentVersion.create({
@@ -61,7 +62,7 @@ describe("ContentPostRepository on D1", () => {
       createdAt: MORNING,
       createdById: "u_1",
       discardedAt: null,
-      hasStoryLink: true,
+      hasStoryLink: false,
       scheduledAt: TOMORROW,
       status: "draft",
       story: { id: "s_1" },
@@ -559,5 +560,32 @@ describe("ContentPostRepository on D1", () => {
     await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: NOON } });
     await posts().deleteOfDeletedOrganization("t_1");
     await expect(storedIds()).resolves.toEqual(["cp_theirs"]);
+  });
+
+  it("keeps the posts that still hold something at AdaptlyPost, unless it was published", async () => {
+    const versions = {
+      cp_draft: { adaptlyPostId: "ap_1", state: "failed" },
+      cp_empty: { adaptlyPostId: null, state: "failed" },
+      cp_out: { adaptlyPostId: "ap_2", state: "posted" },
+    } as const;
+
+    for (const [postId, version] of Object.entries(versions)) {
+      await seedPost(d1.client, postId, OURS, { discardedAt: MORNING });
+      await d1.client.contentVersion.createMany({
+        data: [
+          { ...version, network: "x", postId, writingStartedAt: MORNING },
+          { network: "linkedin", postId, writingStartedAt: MORNING },
+        ],
+      });
+    }
+
+    await posts().deleteDiscarded(NOON);
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: NOON } });
+    await posts().deleteOfDeletedOrganization("t_1");
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    await d1.client.contentVersion.updateMany({ data: { adaptlyPostId: null } });
+    await posts().deleteOfDeletedOrganization("t_1");
+    await expect(storedIds()).resolves.toEqual([]);
   });
 });

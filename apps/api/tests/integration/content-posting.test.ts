@@ -45,6 +45,8 @@ const { prisma, repositories } = await import("@huglead/db");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { checkUnconfirmedPosts } =
   await import("../../src/engine/content-posts/unconfirmed-posts.js");
+const { deleteContentOf, deleteDiscardedPosts } = await import("../../src/engine/news/cleanup.js");
+const { storageService } = await import("../../src/services/storage.service.js");
 const { connectAtFake, seedPost, seedStory } = await import("../helpers/content-posts.js");
 
 const web = sessionClient(app, mockGetSession);
@@ -1070,6 +1072,165 @@ describe("a post that didn't go out (integration)", () => {
     expect(sentJobs).toEqual([]);
     await dataOf(await call("POST", `/${id}/restore`));
     await expect(states(id)).resolves.toEqual({ linkedin: "ready", x: "ready" });
+  });
+});
+
+describe("what is left at AdaptlyPost (integration)", () => {
+  const rowsOf = async (...ids: string[]) =>
+    prisma.contentPost.count({ where: { id: { in: ids } } });
+  const cleanUp = async () => {
+    pass(time.ONE_DAY + 1);
+    await deleteDiscardedPosts();
+  };
+
+  async function unsent(): Promise<[id: string, atAdaptlyPost: FakePost]> {
+    const { id } = await draft({ x: WORDS.x });
+    adaptlyPost.refuseNext("POST publish", httpStatus.FORBIDDEN);
+    await publish(id);
+    await runUntilTaken();
+    const left = atAdaptlyPost().at(-1);
+
+    if (left?.status !== "DRAFT") {
+      throw new Error("No draft was left behind");
+    }
+
+    mockReportError.mockClear();
+    return [id, left];
+  }
+
+  it("goes with a discarded post, and what couldn't be deleted is tried again alone", async () => {
+    const [first] = await unsent();
+    const [second] = await unsent();
+    const [failing] = await prisma.contentVersion.findMany({ orderBy: { id: "asc" } });
+    await call("DELETE", `/${first}`);
+    await call("DELETE", `/${second}`);
+    adaptlyPost.answerNext("DELETE social-posts", async (next, { url }) => {
+      if (!url.endsWith(failing?.adaptlyPostId ?? "")) {
+        adaptlyPost.refuseNext("DELETE social-posts");
+        await next();
+        return undefined;
+      }
+
+      return new Response(null, { status: httpStatus.BAD_GATEWAY });
+    });
+
+    await cleanUp();
+    expect(atAdaptlyPost().map(({ id }) => id)).toEqual([failing?.adaptlyPostId]);
+    await expect(rowsOf(first, second)).resolves.toBe(1);
+    await expect(rowsOf(failing?.postId ?? "")).resolves.toBe(1);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { phase: "content_draft_delete", versionId: failing?.id },
+    });
+
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([]);
+    await expect(rowsOf(first, second)).resolves.toBe(0);
+  });
+
+  it("stays when it was published or is on its way, and the post goes once that is known", async () => {
+    const [id, left] = await unsent();
+    await call("DELETE", `/${id}`);
+    left.status = "PENDING";
+    await cleanUp();
+    await expect(rowsOf(id)).resolves.toBe(1);
+
+    adaptlyPost.finishPosts();
+    await deleteDiscardedPosts();
+    await expect(rowsOf(id)).resolves.toBe(0);
+    expect(asked("DELETE", /social-posts/)).toEqual([]);
+    expect(atAdaptlyPost()).toEqual([expect.objectContaining({ status: "COMPLETED" })]);
+  });
+
+  it("isn't missed by an Undo, which sends the words as they are now", async () => {
+    const [id, left] = await unsent();
+    await call("PATCH", `/${id}/versions/x`, { text: "Said differently." });
+    await call("DELETE", `/${id}`);
+    await deleteDiscardedPosts();
+    expect(adaptlyPost.posts.stored.has(left.id)).toBe(false);
+
+    await dataOf(await call("POST", `/${id}/restore`));
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    await networksAnswer();
+    expect(liveTexts()).toEqual(["Said differently."]);
+  });
+
+  it("is nothing of a version that was left out of a post that went out", async () => {
+    adaptlyPost.refuseNext("POST publish", httpStatus.TOO_MANY_REQUESTS);
+    const { id } = await draft();
+    await publish(id);
+    const waiting = await runJobs();
+    const held = await prisma.contentVersion.findFirstOrThrow({
+      where: { postId: id, publishAskedAt: null },
+    });
+    await disconnect(held.network);
+    await run(waiting);
+    await networksAnswer();
+    expect(atAdaptlyPost()).toHaveLength(2);
+
+    await deleteDiscardedPosts();
+    expect(atAdaptlyPost()).toEqual([expect.objectContaining({ status: "COMPLETED" })]);
+    await expect(rowsOf(id)).resolves.toBe(1);
+  });
+
+  it("is nothing when the post is deleted while its draft is made", async () => {
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    adaptlyPost.answerNext("POST social-posts", async (next) => {
+      await next();
+      await prisma.contentPost.delete({ where: { id } });
+      return undefined;
+    });
+    await runUntilTaken();
+
+    expect(atAdaptlyPost()).toEqual([]);
+    expect(asked("POST", /publish$/)).toEqual([]);
+  });
+
+  it("is kept when only the answer to storing it was lost, and goes out once", async () => {
+    const { contentVersion } = repositories;
+    const { changeSending } = contentVersion;
+    vi.spyOn(contentVersion, "changeSending").mockImplementationOnce(async (...change) => {
+      await changeSending.apply(contentVersion, change);
+      throw new Error("The database didn't answer");
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+    await networksAnswer();
+
+    expect(asked("DELETE", /social-posts/)).toEqual([]);
+    expect(asked("POST", /social-posts$/)).toHaveLength(1);
+    expect(liveTexts()).toEqual([WORDS.x]);
+  });
+
+  it("goes with its organization, whose posts stay until nothing is on its way", async () => {
+    const { organizationId } = organization;
+    vi.spyOn(storageService, "deletePublicFolder").mockResolvedValue();
+    await prisma.contentSettings.create({ data: { organizationId } });
+    const settingsLeft = async () => prisma.contentSettings.count({ where: { organizationId } });
+    const posted = await published();
+    await networksAnswer();
+    const [failed, left] = await unsent();
+    const { id: leaving } = await draft({ x: "On its way." });
+    await publish(leaving);
+    await runUntilTaken();
+    const deletedAt = new Date(Date.now() - time.ONE_DAY);
+    await prisma.organization.update({ where: { id: organizationId }, data: { deletedAt } });
+
+    await deleteContentOf(organizationId);
+    pass(time.FIVE_MINUTES + 1);
+    await deleteContentOf(organizationId);
+    expect(adaptlyPost.posts.stored.has(left.id)).toBe(false);
+    await expect(rowsOf(posted, failed)).resolves.toBe(0);
+    await expect(rowsOf(leaving)).resolves.toBe(1);
+    await expect(settingsLeft()).resolves.toBe(1);
+
+    adaptlyPost.finishPosts();
+    await deleteContentOf(organizationId);
+    await expect(rowsOf(leaving)).resolves.toBe(0);
+    await expect(settingsLeft()).resolves.toBe(0);
+    expect(atAdaptlyPost().map(({ status }) => status)).toEqual(Array(3).fill("COMPLETED"));
   });
 });
 

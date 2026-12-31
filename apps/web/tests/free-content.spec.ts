@@ -80,9 +80,11 @@ test("a member connects LinkedIn and X, edits a draft, schedules it, takes it ba
       await expect(accounts).toHaveCount(0);
     });
 
-    await test.step("edits the draft and schedules it", async () => {
+    await test.step("edits the draft, adds the story's link and schedules it", async () => {
       await drafts.getByRole("link").click();
       await expect(post.getByRole("textbox")).toHaveValue(/^Fourteen working days a year\./);
+      await button(post, "Add story link").click();
+      await expect(button(post, "Remove the story link")).toBeVisible();
       await post.getByRole("textbox").fill(words);
       await expect(post.getByText("Saved", { exact: true })).toBeVisible();
       await pressMainButton(page, post, "Schedule");
