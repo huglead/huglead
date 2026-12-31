@@ -37,7 +37,7 @@
   --color-landing-accent-hover: #0f47cf;
   --color-landing-focus: light-dark(#1656f047, #7fabff66);
   --color-landing-field-line: light-dark(#ffffff00, #a0beff47);
-  --color-landing-tint: light-dark(#eaf3fc, #1a2640);
+  --color-landing-tint: light-dark(#eaf3fc, #476ebe1a);
   --color-landing-soon: light-dark(#dcebfa, #1f3459);
   --color-landing-soon-ink: light-dark(#1d3f70, #b3d3fb);
   --color-landing-why: light-dark(#fff1e6, #35261e);
@@ -47,7 +47,6 @@
   --color-landing-warm: light-dark(#f2a477, #b8683a);
   --color-landing-bolt: light-dark(#b5602e, #ffc7a4);
   --color-landing-cable: light-dark(#141e2c, #c5d3ea);
-  --color-landing-fg-night: #e6eefb;
   --color-landing-night-blue: #0f47cf;
   --color-landing-fg-footer: #dce8f8;
   --color-landing-link-footer: #c3d5ee;
