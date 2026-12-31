@@ -37,6 +37,8 @@
   --color-landing-fg-row: light-dark(#2f435f, #b7c5dc);
   --color-landing-accent-hover: #0f47cf;
   --color-landing-focus: light-dark(#1656f047, #7fabff66);
+  --color-landing-danger: light-dark(#9c1f33, #ffc4cc);
+  --color-landing-field-line: light-dark(#ffffff00, #a0beff47);
   --color-landing-tint: light-dark(#eaf3fc, #1a2640);
   --color-landing-soon: light-dark(#dcebfa, #1f3459);
   --color-landing-soon-ink: light-dark(#1d3f70, #b3d3fb);
@@ -74,6 +76,7 @@
 
   --radius-landing-button-sm: 10px;
   --radius-landing-control: 12px;
+  --radius-landing-field: calc(var(--text-landing-hero) * 0.36);
   --radius-landing-panel: 20px;
   --radius-landing-tile: 24px;
   --radius-landing-tail: 6px;

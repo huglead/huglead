@@ -22,8 +22,7 @@ export function SignupWebsiteRow({ website }: Readonly<SignupWebsiteRowProps>) {
       <GlobeAltIcon className="size-5 shrink-0 text-fg-faint" />
       <Text
         as="span"
-        className="mr-auto min-w-0 truncate text-card/5 font-medium"
-        data-signup-website=""
+        className="to-auth-site mr-auto min-w-0 truncate text-card/5 font-medium"
         title={shown}
       >
         {shown}
