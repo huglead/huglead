@@ -36,8 +36,8 @@ function isLead(verdict: PersonVerdict): boolean {
   const reaction = {
     authorHeadline: "Operations lead",
     companyName: null,
-    externalId: "reaction:post:person",
-    kind: "engaging",
+    externalId: "reaction:post:person:own:p",
+    kind: "engaging_own",
     postedAt: NOW,
   } as const;
   const judged = { company: null, fit: fitOf(verdict), intent: 20 };

@@ -280,6 +280,7 @@ export {
 } from "./signal-query.repository.js";
 export {
   EMPLOYEE_SIGNAL_ENDING,
+  REACTION_SIGNAL_START,
   SignalRepository,
   type HandleAuthor,
   type PeopleLimit,

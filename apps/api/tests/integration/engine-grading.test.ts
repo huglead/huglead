@@ -62,7 +62,7 @@ const PROFILE = {
 
 const POST_AND_PERSON = [
   newSignal("asks", { text: "asks" }),
-  newSignal("reacts", { authorHeadline: "Runs a studio", kind: "engaging", text: "reacts" }),
+  newSignal("comment:1", { authorHeadline: "Runs a studio", kind: "engaging", text: "comment:1" }),
 ];
 
 let product: Subscriber;
@@ -311,8 +311,8 @@ describe("grading signals on D1 (integration)", () => {
   });
 
   it.each([
-    { answered: "asks", failed: "people_grades", lost: "reacts" },
-    { answered: "reacts", failed: "signal_grades", lost: "asks" },
+    { answered: "asks", failed: "people_grades", lost: "comment:1" },
+    { answered: "comment:1", failed: "signal_grades", lost: "asks" },
   ])(
     "keeps the grades it paid for when only $failed gets no answer, and asks only that again",
     async ({ answered, failed, lost }) => {

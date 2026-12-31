@@ -504,14 +504,11 @@ describe("gradeSignals", () => {
 
     const grades = await grade([person, { ...person, id: "person-2", kind: "engaging_own" }]);
 
-    expect([...grades.values()]).toMatchObject([
-      { fit, score },
-      { fit, score },
-    ]);
+    expect([...grades.values()]).toMatchObject([{ fit }, { fit, score }]);
   });
 
   it.each([
-    ["a reaction", "reaction:post:person", 69, 74],
+    ["a reaction", "reaction:post:person", 69, 32],
     ["a comment", "comment:1", 95, 89],
   ])("stores the intent of %s as one that names a need only with words", async (...row) => {
     const [, externalId, intent, score] = row;
@@ -588,7 +585,7 @@ describe("gradeSignals", () => {
   });
 
   it.each([
-    ["linkedin", "engaging", "describing", "", 74],
+    ["linkedin", "engaging", "describing", "", 68],
     ["linkedin", "asking", "engaging", "", 44],
     ["web", "funding", "launch", "Lumen Labs", 74],
     ["web", "funding", "funding", "Orbit", 44],

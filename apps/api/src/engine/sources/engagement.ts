@@ -1,4 +1,4 @@
-import { EMPLOYEE_SIGNAL_ENDING, type Signal } from "@huglead/db";
+import { EMPLOYEE_SIGNAL_ENDING, REACTION_SIGNAL_START, type Signal } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { cleanUntrustedText, shortened, withoutLinks } from "../untrusted-text.js";
 
@@ -19,6 +19,10 @@ const QUOTE_MARKS_LENGTH = ": \u201C\u201D".length;
 
 export function hasOwnWords({ externalId }: Pick<Signal, "externalId">): boolean {
   return OWN_WORDS.test(externalId);
+}
+
+export function isReaction({ externalId }: Pick<Signal, "externalId">): boolean {
+  return externalId.startsWith(REACTION_SIGNAL_START);
 }
 
 export function ownExternalId(id: string, productId: string): string {
