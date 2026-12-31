@@ -6,10 +6,13 @@ import { reservedTreg } from "../../src/engine/reserved-treg.js";
 import { VendorError } from "../../src/engine/vendor-error.js";
 import { env } from "../../src/env.js";
 import { resetEngine, seedReadySubscriber, type Subscriber } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
+import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { queueIsFull } from "../helpers/linkedin-answers.js";
+import { TregMemory } from "../helpers/treg-memory.js";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
 const ENDPOINT = "example.read";
+const CALL_URL = `https://treg.to/call/${ENDPOINT}?`;
 const PAID = { "X-Treg-Cost-Micro": "4000" };
 const REPLAYED = { "X-Treg-Cost-Micro": "0", "X-Treg-Idempotent-Replay": "true" };
 const REPLAYED_WITH_COST = { ...REPLAYED, "X-Treg-Original-Cost-Micro": "4000" };
@@ -20,11 +23,7 @@ function ignoreVendorError(err: unknown): void {
   expect(err).toBeInstanceOf(VendorError);
 }
 
-async function read(
-  headers: Record<string, string>,
-  { calls = 1, status = httpStatus.OK }: { calls?: number; status?: number } = {},
-): Promise<boolean> {
-  answerFetch(`https://treg.to/call/${ENDPOINT}?`, () => Response.json({}, { headers, status }));
+async function ask(calls = 1): Promise<boolean> {
   const treg = await reservedTreg({
     attempt: { id: "run", nextRunAt: NOW },
     calls,
@@ -49,6 +48,14 @@ async function read(
   }
 
   return treg !== null;
+}
+
+async function read(
+  headers: Record<string, string>,
+  { calls, status = httpStatus.OK }: { calls?: number; status?: number } = {},
+): Promise<boolean> {
+  answerFetch(CALL_URL, () => Response.json({}, { headers, status }));
+  return ask(calls);
 }
 
 async function booked(calls = 1): Promise<number | undefined> {
@@ -106,6 +113,37 @@ describe("a reserved call that is repeated, on D1 (integration)", () => {
     await read(REPLAYED_WITH_COST);
     await expect(booked()).resolves.toBe(4000);
   });
+
+  it.each([
+    { firstCost: 0, isLost: false, says: "came" },
+    { firstCost: 5000, isLost: true, says: "was lost" },
+  ])(
+    "is booked at the price of the one answer bought under a new key, after a full queue that $says",
+    async ({ firstCost, isLost }) => {
+      const memory = new TregMemory();
+      let answer = queueIsFull;
+      let breaks = isLost;
+      routeFetch(CALL_URL, async (request) => {
+        const response = await memory.answerOnce(request, answer);
+
+        if (breaks) {
+          throw new TypeError("connection lost");
+        }
+
+        return response;
+      });
+
+      await ask();
+      await expect(booked()).resolves.toBe(firstCost);
+
+      breaks = false;
+      answer = () => Response.json({}, { headers: PAID });
+      await ask();
+      await expect(booked()).resolves.toBe(4000);
+      await ask();
+      await expect(booked()).resolves.toBe(4000);
+    },
+  );
 
   it("needs no more money the same day, and is reserved again later", async () => {
     await read(PAID);

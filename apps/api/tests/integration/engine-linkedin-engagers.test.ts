@@ -16,7 +16,12 @@ import {
   subscribeTo,
 } from "../helpers/engine-poll.js";
 import { resetEngine, seedReadySubscriber, storedQuery } from "../helpers/engine-source.js";
-import { answerFetch, installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import {
+  answerFetch,
+  installFetchRoutes,
+  routeAddress,
+  routeFetch,
+} from "../helpers/fetch-routes.js";
 import {
   answerPeople,
   comment,
@@ -24,10 +29,12 @@ import {
   daysAgo,
   person,
   postUrl,
+  queueIsFull,
   reaction,
   tregPage,
 } from "../helpers/linkedin-answers.js";
 import { COMPLETIONS_URL } from "../helpers/openrouter.js";
+import { TregMemory } from "../helpers/treg-memory.js";
 
 const { mockReportError } = vi.hoisted(() => ({ mockReportError: vi.fn() }));
 
@@ -303,6 +310,33 @@ describe("polling a competitor's LinkedIn posts on D1 (integration)", () => {
     ]);
   });
 
+  it("tries a post again while the queue is full, and asks under a new key", async () => {
+    const query = await subscribeCompetitor();
+    answerPosts(() => tregPage([post("71", daysAgo(3))]));
+    answerPeople("reactions", "71", () => tregPage([reaction(person("Sam"))]));
+    const memory = new TregMemory();
+    const comments: Request[] = [];
+    let answer = queueIsFull;
+    routeAddress("https://treg.to/call/harvestapi.linkedin.post.comments", async (request) => {
+      comments.push(request);
+      return memory.answerOnce(request, answer);
+    });
+
+    await expect(poll(query)).resolves.toEqual(RETRIED);
+    await expect(storedIds()).resolves.toEqual([]);
+    await expect(storedQuery(query)).resolves.toMatchObject({ cursor: null, lastRunAt: null });
+
+    answer = () => tregPage([comment("c71", person("Kim"))]);
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    await expect(storedIds()).resolves.toEqual(["comment:c71", "reaction:71:ACoAAExampleSam"]);
+    await expect(storedQuery(query)).resolves.toMatchObject({
+      cursor: new Date(daysAgo(3)).toISOString(),
+    });
+    const [key] = keysOf(comments);
+    expect(keysOf(comments)).toEqual([key, key, `${String(key)}:2`]);
+  });
+
   it("reads past a post whose people all hide who they are", async () => {
     const query = await subscribeCompetitor();
     answerPosts(() => tregPage([post("71", daysAgo(4)), post("72", daysAgo(3))]));
@@ -393,6 +427,25 @@ describe("a competitor's LinkedIn posts that are not about its product on D1 (in
       [0, 0],
       [1, 1],
     ]);
+  });
+
+  it("are off topic without any text, which asks nobody and costs nothing more", async () => {
+    const query = await subscribeCompetitor();
+    answerPosts(() => tregPage([post("71", daysAgo(3), { content: null })]));
+    const people = answerPost("71");
+
+    await expect(loggedPoll(query, "posts_read")).resolves.toMatchObject([
+      { found: 1, read: 0, skipped: { off_topic: 1, left_for_next_time: 0 } },
+    ]);
+
+    expect(topics).toEqual([]);
+    expect(people.flat()).toEqual([]);
+    await expect(prisma.providerUsage.findMany()).resolves.toMatchObject([
+      { operation: "harvestapi.linkedin.company.posts" },
+    ]);
+    await expect(storedQuery(query)).resolves.toMatchObject({
+      cursor: new Date(daysAgo(3)).toISOString(),
+    });
   });
 
   it("are not told apart until the model answers, and nothing is read before that", async () => {

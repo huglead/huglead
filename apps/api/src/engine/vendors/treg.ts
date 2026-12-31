@@ -18,6 +18,7 @@ import {
 export const COST_MICROS_PER_USD = 1_000_000;
 const BASE_URL = "https://treg.to/call";
 const TIMEOUT_MS = time.ONE_MINUTE;
+const MAX_KEYS_PER_CALL = 10;
 const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([
   httpStatus.CONFLICT,
   httpStatus.FAILED_DEPENDENCY,
@@ -32,7 +33,6 @@ export interface TregRequest<T> {
   params: Readonly<Record<string, boolean | number | string | readonly string[]>>;
   maxCostUsd: number;
   item: number | string;
-  failsWhenBusy?: boolean;
   route?: "flash";
   schema: z.ZodType<T>;
   startsJob?: boolean;
@@ -83,6 +83,18 @@ function isBusy(answer: VendorAnswer): boolean {
   return status !== null && (status === httpStatus.TOO_MANY_REQUESTS || !isRejected(status));
 }
 
+function isReplay({ headers }: VendorAnswer): boolean {
+  return headers.get("X-Treg-Idempotent-Replay") === "true";
+}
+
+function repeatsFreeFailure(answer: VendorAnswer): boolean {
+  const isFree = ["X-Treg-Cost-Micro", "X-Treg-Original-Cost-Micro"].every(
+    (name) => numericHeader(answer.headers, name) === 0,
+  );
+
+  return isFree && isReplay(answer) && isBusy(answer);
+}
+
 function errorCode({ body, headers }: VendorAnswer): string | undefined {
   const isTregError = headers.get("X-Treg-Error") === "1";
 
@@ -122,25 +134,41 @@ export function tregClient(
     isReplay: () => replayed,
     request: async (request) => {
       const { endpoint, item, maxCostUsd, route, schema } = request;
-      const { failsWhenBusy = false, startsJob = false } = request;
+      const { startsJob = false } = request;
       const call = { provider: "treg", operation: endpoint } as const;
       const maxCostMicros = Math.round(maxCostUsd * COST_MICROS_PER_USD);
-      const answer = await sendVendorRequest({
-        ...call,
-        ...callTarget(request),
-        apiKey: env.TREG_TOKEN,
-        keyHeader: "X-Treg-Token",
-        headers: {
-          "Cache-Control": "no-cache",
-          "Idempotency-Key": `${id}:${String(nextRunAt.getTime())}:${endpoint}:${String(item)}`,
-          "X-Treg-Route-Max-Cost": String(maxCostUsd),
-          ...(route !== undefined && { "X-Treg-Route": route }),
-        },
-        maxCostMicros,
-        timeoutMs: request.timeoutMs ?? TIMEOUT_MS,
-      });
+      const firstKey = `${id}:${String(nextRunAt.getTime())}:${endpoint}:${String(item)}`;
+      const ask = async (key: string) =>
+        sendVendorRequest({
+          ...call,
+          ...callTarget(request),
+          apiKey: env.TREG_TOKEN,
+          keyHeader: "X-Treg-Token",
+          headers: {
+            "Cache-Control": "no-cache",
+            "Idempotency-Key": key,
+            "X-Treg-Route-Max-Cost": String(maxCostUsd),
+            ...(route !== undefined && { "X-Treg-Route": route }),
+          },
+          maxCostMicros,
+          timeoutMs: request.timeoutMs ?? TIMEOUT_MS,
+        });
+      let turn = 1;
+      let answer = await ask(firstKey);
+
+      while (turn < MAX_KEYS_PER_CALL && repeatsFreeFailure(answer)) {
+        const { reservation: skipped } = answer;
+
+        if (skipped !== undefined) {
+          await recordUsage({ ...call, units: 1, costMicros: 0, reservation: skipped });
+        }
+
+        turn += 1;
+        answer = await ask(`${firstKey}:${String(turn)}`);
+      }
+
       const { reservation } = answer;
-      replayed = answer.headers.get("X-Treg-Idempotent-Replay") === "true";
+      replayed = isReplay(answer);
       const reportedMicros = numericHeader(answer.headers, "X-Treg-Cost-Micro");
       const costMicros = reportedMicros ?? (answer.ok ? maxCostMicros : 0);
       const paidBefore = numericHeader(answer.headers, "X-Treg-Original-Cost-Micro");
@@ -158,7 +186,7 @@ export function tregClient(
         throw statusError(call, answer, { code: "invalid_response", isCostUnknown: true });
       }
 
-      if (isEmpty(answer) && !(failsWhenBusy && isBusy(answer))) {
+      if (isEmpty(answer) && !isBusy(answer)) {
         return null;
       }
 

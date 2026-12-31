@@ -18,7 +18,7 @@ interface RaiseReactionsInput extends GradedSignals {
 
 type UnraisedReaction = SignalGradeWithSignal & { fit: number };
 
-const { describedNeedIntent } = engineConstants;
+const { describedNeedIntent, leadScoreThreshold } = engineConstants;
 
 export function canHaveSecondAction({
   authorMemberUrl,
@@ -57,7 +57,7 @@ export async function raiseReactions({
       const weighing = { fitLoss: fitLosses.get(signal.id) ?? 0, gradedAt: now };
       const weighed = weighedGrade({ company: null, fit, intent }, signal, weighing);
 
-      await repositories.signalGrade.raise(id, { ...weighed, intent });
+      await repositories.signalGrade.raise(id, { ...weighed, gradedAt: now, intent });
     }),
   );
 
@@ -72,6 +72,7 @@ export async function linkSecondActions({
   if (signalIds.length > 0) {
     await repositories.signalGrade.linkSecondActions({
       campaignId,
+      minScore: leadScoreThreshold,
       postedAfter: oldestPostedAt(now),
       signalIds,
     });

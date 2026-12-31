@@ -443,7 +443,7 @@ export class CampaignRepository {
 
   public async listPayingFollowers(
     queryId: string,
-    limit: number,
+    limit?: number,
     tx: CampaignRepositoryParams = this.prisma,
   ): Promise<CampaignProduct[]> {
     return this.listPaying({ queries: { some: { droppedAt: null, queryId } } }, {}, tx, limit);

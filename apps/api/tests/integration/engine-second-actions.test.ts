@@ -1,10 +1,11 @@
 import { prisma, RejectionCode, repositories, type SignalQuery } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import fc from "fast-check";
+import { setTimeout } from "node:timers/promises";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineMessage } from "../../src/engine/messages.js";
 import { undoOutcome } from "../../src/engine/outcomes.js";
-import { storeSignals } from "../../src/engine/signals.js";
+import { releaseOverdueGrades, storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
 import {
   competitorWording,
@@ -18,6 +19,7 @@ import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { env } from "../../src/env.js";
 import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
+import { outcomes } from "../helpers/engine-batch.js";
 import { seedLead } from "../helpers/engine-leads.js";
 import { deliverJobs, takeJobs } from "../helpers/engine-profile.js";
 import {
@@ -267,6 +269,33 @@ describe("a second action by someone who liked a competitor's post on D1 (integr
     ]);
   });
 
+  it("makes one lead when a comment that passes alone is graded while the like gets its lead", async () => {
+    const secondLike = { post: "73" };
+    const wanting = { ...COMMENT, daysOld: 2, intent: 90 };
+    await grade([LIKE]);
+    await store([secondLike]);
+    const likeJobs = takeJobs("signals.grade");
+    await store([wanting]);
+    const commentJobs = takeJobs("signals.grade");
+    const { lead } = repositories;
+    const upsertForPerson = lead.upsertForPerson.bind(lead);
+    let commentDelivery: Promise<unknown[]> | undefined;
+    vi.spyOn(lead, "upsertForPerson").mockImplementationOnce(async (input) => {
+      commentDelivery = deliverJobs(commentJobs);
+      await Promise.race([commentDelivery, setTimeout(time.ONE_SECOND)]);
+      return upsertForPerson(input);
+    });
+
+    await deliverJobs(likeJobs);
+    await commentDelivery;
+
+    expect([...outcomes.values()]).toEqual(["acknowledged", "acknowledged"]);
+    await expect(prisma.lead.count()).resolves.toBe(1);
+    await expect(shownByLead()).resolves.toEqual([
+      [LIKE, secondLike, wanting].map(idOf).toSorted(),
+    ]);
+  });
+
   it("makes no lead when it is over 30 days old, whichever of the two is older", async () => {
     await grade([LIKE, { ...COMMENT, by: "Pat" }]);
 
@@ -312,6 +341,20 @@ describe("a second action by someone who liked a competitor's post on D1 (integr
     await expect(deliverJobs(jobs)).resolves.toEqual(["acknowledged"]);
 
     expect(requests).toHaveLength(asked);
+    await expect(shownByLead()).resolves.toEqual([[idOf(LIKE), idOf(COMMENT)].toSorted()]);
+  });
+
+  it("is finished by the daily resend when every try failed, though the like is over a week old", async () => {
+    await grade([LIKE]);
+    moveToDay(10);
+    await store([COMMENT]);
+    vi.spyOn(repositories.lead, "upsertForPerson").mockRejectedValueOnce(new Error("D1 is down"));
+    await expect(gradeJobs()).resolves.toEqual([{ retryAfterSeconds: expect.any(Number) }]);
+
+    moveToDay(11);
+    await releaseOverdueGrades();
+    await gradeJobs();
+
     await expect(shownByLead()).resolves.toEqual([[idOf(LIKE), idOf(COMMENT)].toSorted()]);
   });
 

@@ -13,7 +13,7 @@ import { authorProfileUrlOf, personKey, removedAuthorsOf, removePerson } from ".
 import { isUnderEmployeePost } from "../sources/engagement.js";
 import { inTurnOf, leadsByPost, postKeyOf } from "./copied-posts.js";
 import { countLead } from "./count-lead.js";
-import { knownPersonKey } from "./known-lead.js";
+import { canHaveOtherKey, knownPersonKey } from "./known-lead.js";
 
 interface CreateLeadsInput {
   campaignId: string;
@@ -200,6 +200,7 @@ export async function createLeads({
   const removedBefore = await removedAuthorsOf(signals);
   const wanted = grades.filter((grade) => !isBy(grade, removedBefore));
   const make = async () => makeLeads(wanted, signals, { campaignId, now, productId });
+  const needsTurn = hasPost(wanted) || wanted.some(({ signal }) => canHaveOtherKey(signal));
 
-  await (hasPost(wanted) ? inTurnOf(productId, make) : make());
+  await (needsTurn ? inTurnOf(productId, make) : make());
 }
