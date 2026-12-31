@@ -1,4 +1,5 @@
 import {
+  type LeadMessage,
   LeadMessageKind,
   LeadStatus,
   type OutgoingMessage,
@@ -7,6 +8,14 @@ import {
 } from "@huglead/db";
 import { recordOutcome, undoOutcome } from "../outcomes.js";
 import { reportFailure } from "../report-failure.js";
+import { asUnsure } from "./lost-presses.js";
+
+const NO_FACTS: SentFacts = {
+  messageId: null,
+  sentFrom: null,
+  threadId: null,
+  unipileMessageId: null,
+};
 
 export async function takeBackSent({
   channel,
@@ -48,5 +57,15 @@ export async function recordNewlySent(message: OutgoingMessage): Promise<void> {
 export async function settleSent(message: OutgoingMessage, facts: SentFacts): Promise<void> {
   if (await repositories.leadMessage.markSent(message, facts)) {
     await recordNewlySent(message);
+  }
+}
+
+export async function settleUnclear(message: LeadMessage): Promise<void> {
+  const [lost, ...stillLost] = message.lostPresses;
+
+  if (lost === undefined || asUnsure(message).unsureSince !== null) {
+    await settleSent(message, message);
+  } else if (await repositories.leadMessage.bringBack(message, lost, stillLost)) {
+    await settleSent({ ...message, ...lost }, NO_FACTS);
   }
 }

@@ -748,12 +748,27 @@ describe("a third address after a lost email and a bounced one (integration)", (
     return send(user, lead, seenEmail(pressId, { address }));
   }
 
-  async function lostAndBounced() {
+  async function lostFirst() {
     const lead = await pressWithoutAnswer();
+    const first = sentLast();
     const kept = unipile.mailboxes.sent.splice(0);
     await lookAfter(lead.id, 15);
     vi.setSystemTime(Date.now() + time.ONE_MINUTE);
-    await sendTo(member, lead, SECOND);
+
+    return { first, lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+  }
+
+  async function lostAndRefused() {
+    const lost = await lostFirst();
+    refuseNextSend();
+    await sendTo(member, lost.lead, SECOND);
+
+    return lost;
+  }
+
+  async function lostAndBounced() {
+    const lost = await lostFirst();
+    await sendTo(member, lost.lead, SECOND);
     const [second] = unipile.mailboxes.sentTo(SECOND);
 
     if (second === undefined) {
@@ -763,7 +778,7 @@ describe("a third address after a lost email and a bounced one (integration)", (
     const bounce = async () => accounts.receive({ event: unipile.bounce(second) });
     await bounce();
 
-    return { bounce, lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+    return { ...lost, bounce };
   }
 
   async function failLook(user: SessionTestUser, lead: Lead) {
@@ -817,6 +832,63 @@ describe("a third address after a lost email and a bounced one (integration)", (
     await expect(conversation(member, lead)).resolves.toMatchObject({
       message: { failure: "wrong_address", state: "bounced" },
     });
+  });
+
+  it.each([
+    ["came back", lostAndBounced],
+    ["was refused", lostAndRefused],
+  ])("marks the first one as sent, not the second that %s", async (_what, pressBoth) => {
+    const { first, lead } = await pressBoth();
+    await failLook(member, lead);
+    const { pressId } = await storedMessage(lead.id);
+    const calls = sendCalls();
+
+    await expect(markAnswerSent(member, lead, { pressId })).resolves.toMatchObject({
+      messages: [{ failure: null, sendTo: ADDRESS, state: "sent" }],
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+    expect(sendCalls()).toBe(calls);
+
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    await accounts.receive({ event: unipile.answer(first) });
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+  });
+
+  it("keeps what a look found while the first one was being marked as sent", async () => {
+    const { first, lead, showUp } = await lostAndRefused();
+    await failLook(member, lead);
+    const { pressId } = await storedMessage(lead.id);
+    const { bringBack } = repositories.leadMessage;
+    vi.spyOn(repositories.leadMessage, "bringBack").mockImplementationOnce(async (...press) => {
+      showUp();
+      await check(member, lead);
+      return bringBack.apply(repositories.leadMessage, press);
+    });
+
+    await expect(markAnswerSent(member, lead, { pressId })).resolves.toMatchObject({
+      messages: [{ sendTo: ADDRESS, state: "sent" }],
+    });
+    await expect(storedMessage(lead.id)).resolves.toMatchObject({ messageId: first.message_id });
+    await expect(timesContacted(lead.id)).resolves.toBe(1);
+  });
+
+  it("knows which one came back after the first one was marked as sent", async () => {
+    const { bounce, first, lead } = await lostAndBounced();
+    await failLook(member, lead);
+    const { pressId } = await storedMessage(lead.id);
+    await markAnswerSent(member, lead, { pressId });
+
+    await bounce();
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { sendTo: ADDRESS, state: "sent" },
+    });
+
+    await accounts.receive({ event: unipile.bounce(first) });
+    const calls = sendCalls();
+    await expect(sendTo(member, lead, SECOND)).resolves.toMatchObject({
+      message: { failure: "wrong_address", sendTo: SECOND, state: "bounced" },
+    });
+    expect(sendCalls()).toBe(calls);
   });
 
   it("gets the third from the same mailbox after it was connected again", async () => {
