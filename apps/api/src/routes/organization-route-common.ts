@@ -157,8 +157,8 @@ export const organizationContentPostNotSentResponse = {
 export const organizationContentWritingLimitResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
-    "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`), or the " +
-    "caller sent too many requests",
+    "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`) or has " +
+    "used up its 30 days (`CONTENT_MONTHLY_LIMIT_REACHED`), or the caller sent too many requests",
 } as const;
 
 export const organizationUnpaidResponse = {

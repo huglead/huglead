@@ -3,7 +3,7 @@ import * as z from "zod";
 import { engineConstants } from "../constants.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
-import { contextDevClient, COST_MICROS_PER_CREDIT, maxCredits } from "../vendors/context-dev.js";
+import { contextDevClient, COST_MICROS_PER_CREDIT } from "../vendors/context-dev.js";
 import { askWithinCap, type CappedCall } from "./capped-call.js";
 
 export interface ReadStory {
@@ -29,7 +29,7 @@ async function scrapeArticle(url: string, recordUsage: RecordUsage): Promise<str
       markdownParams: { includeLinks: false },
       timeoutOpts: { milliseconds: limits.readMs, behavior: "return-partial" },
     },
-    highestCredits: maxCredits.scrape,
+    highestCredits: limits.maxCostMicros / COST_MICROS_PER_CREDIT,
     schema: ArticleSchema,
     timeoutMs: limits.timeoutMs,
   });
@@ -43,7 +43,7 @@ export async function readStory(
 ): Promise<ReadStory> {
   const call = {
     ...owner,
-    maxCostMicros: maxCredits.scrape * COST_MICROS_PER_CREDIT,
+    maxCostMicros: limits.maxCostMicros,
     phase: "content_article",
     provider: "context_dev",
   } as const;

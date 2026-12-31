@@ -189,6 +189,25 @@ describe("the News page", () => {
     expect(document.querySelector("main a, a")?.getAttribute("href") ?? null).toBe(href);
   });
 
+  it("says why there is no news without a key, and offers nothing to press", async () => {
+    renderPage(NewsPage, ON, { status: "unavailable", stories: [] });
+
+    await pass(time.ONE_SECOND);
+    expect(shown()).toContain("News isn't available yet");
+    expect(shown()).toContain("Huglead's context.dev key is missing.");
+    expect(
+      [...document.querySelectorAll("a, button")].map((one) => one.getAttribute("aria-label")),
+    ).toEqual(["Toggle sidebar"]);
+  });
+
+  it("keeps the stories it has without a key", async () => {
+    renderPage(NewsPage, ON, { status: "unavailable", stories: [newsStory("old")] });
+
+    await pass(time.ONE_SECOND);
+    expect(titles()).toEqual(["old"]);
+    expect(shown()).not.toContain("News isn't available yet");
+  });
+
   it("promises no news while Social posts are off", async () => {
     renderPage(NewsPage, { ...ON, isOn: false }, { status: "ready", stories: [] });
 

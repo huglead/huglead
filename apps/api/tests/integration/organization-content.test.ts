@@ -363,12 +363,36 @@ describe("the news of an organization (integration)", () => {
     await seedProduct({ industry: "Fintech" });
     refuseNews(httpStatus.PAYMENT_REQUIRED);
     await visitAndFetch();
-    env.CONTEXT_DEV_API_KEY = undefined;
-    await visitAndFetch();
     await expect(visitAndFetch()).resolves.toEqual({ status: "failed", stories: [] });
+    expect(mockReportMessage).toHaveBeenCalledOnce();
 
+    await visit();
+    env.CONTEXT_DEV_API_KEY = undefined;
+    await runJobs();
+    await visit();
     expect(mockReportError).not.toHaveBeenCalled();
     expect(mockReportMessage).toHaveBeenCalledTimes(2);
+    expect(mockReportMessage).toHaveBeenLastCalledWith(expect.any(String), "warning", {
+      extra: { missing: ["CONTEXT_DEV_API_KEY"] },
+    });
+  });
+
+  it("isn't searched without a key, and keeps the stories it has", async () => {
+    await seedProduct({ industry: "Fintech" });
+    env.CONTEXT_DEV_API_KEY = undefined;
+    await expect(visit()).resolves.toEqual({ status: "unavailable", stories: [] });
+    expect(sentJobs).toEqual([]);
+
+    env.CONTEXT_DEV_API_KEY = "context-test-key";
+    answerNews(found("old"));
+    await visitAndFetch();
+    env.CONTEXT_DEV_API_KEY = undefined;
+    pass(refreshMs);
+    await expect(visit()).resolves.toMatchObject({
+      status: "unavailable",
+      stories: [{ title: "old" }],
+    });
+    expect(sentJobs).toEqual([]);
   });
 
   it("says when nothing was found, and when there is nothing to search with", async () => {

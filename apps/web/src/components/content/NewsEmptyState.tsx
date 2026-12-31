@@ -1,20 +1,27 @@
 import { BuildingOffice2Icon, NewspaperIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
+import type { NewsDto } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
 import { EmptyState } from "../EmptyState";
 
 interface NewsEmptyStateProps {
-  isMarketUnknown: boolean;
   isOn: boolean;
   organizationSlug: string;
+  status: NewsDto["status"];
 }
 
-export function NewsEmptyState({
-  isMarketUnknown,
-  isOn,
-  organizationSlug,
-}: Readonly<NewsEmptyStateProps>) {
-  return isMarketUnknown ? (
+export function NewsEmptyState({ isOn, organizationSlug, status }: Readonly<NewsEmptyStateProps>) {
+  if (status === "unavailable") {
+    return (
+      <EmptyState
+        body="Huglead's context.dev key is missing."
+        icon={NewspaperIcon}
+        title="News isn't available yet"
+      />
+    );
+  }
+
+  return status === "unknown_market" ? (
     <EmptyState
       action={
         <Button href={routes.organizationProfile(organizationSlug)}>Open company profile</Button>

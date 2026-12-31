@@ -3,7 +3,9 @@ import {
   type ContentNetwork,
   type ContentOutlineInput,
   type ContentPostPlace,
+  type ContentPostWithStory,
   type ContentVersionPlace,
+  type NewsStory,
 } from "@huglead/db";
 import { contentLimits, errors, httpStatus } from "@huglead/shared/constants";
 import type { ContentPostDto, ContentPostSummaryDto } from "@huglead/shared/dtos";
@@ -11,6 +13,7 @@ import type { CreateContentPostBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
 import {
+  isWritingCapReached,
   returnWritingPlace,
   stalledBefore,
   takeWritingPlace,
@@ -35,6 +38,7 @@ interface QueuedWriting {
   organizationId: string;
   request: WritingRequest;
   start: () => Promise<boolean>;
+  story: Pick<NewsStory, "article">;
   undo: () => Promise<void>;
 }
 
@@ -54,6 +58,10 @@ function conflict(message: string): HTTPException {
   return new HTTPException(httpStatus.CONFLICT, { message });
 }
 
+function limitReached(message: string): HTTPException {
+  return new HTTPException(httpStatus.TOO_MANY_REQUESTS, { message });
+}
+
 export class ContentPostService {
   public async list(organizationId: string): Promise<ContentPostSummaryDto[]> {
     return this.listSummaries({ organizationId }, await connectedNetworks(organizationId));
@@ -61,14 +69,9 @@ export class ContentPostService {
 
   public async read({ id, organizationId }: ContentPostPlace): Promise<ContentPostDto> {
     const [post, connected] = await Promise.all([
-      repositories.contentPost.findOfOrganization({ id, organizationId }),
+      this.findPost({ id, organizationId }),
       connectedNetworks(organizationId),
     ]);
-
-    if (post === null) {
-      throw notFound();
-    }
-
     const { hasStoryLink, status, story, storyId } = post;
 
     return {
@@ -115,6 +118,7 @@ export class ContentPostService {
 
         return repositories.contentVersion.startWriting(request, stalledBefore(startedAt));
       },
+      story,
       undo: () => repositories.contentPost.deleteById(id),
     });
 
@@ -139,6 +143,7 @@ export class ContentPostService {
       return post;
     }
 
+    const { story } = await this.findPost(place);
     const startedAt = new Date();
     const request = { networks: [network], postId: id, startedAt };
 
@@ -146,6 +151,7 @@ export class ContentPostService {
       organizationId,
       request,
       start: () => repositories.contentVersion.startWriting(request, stalledBefore(startedAt)),
+      story,
       undo: () => repositories.contentVersion.failWriting(request),
     });
 
@@ -180,6 +186,16 @@ export class ContentPostService {
     }
   }
 
+  private async findPost(place: ContentPostPlace): Promise<ContentPostWithStory> {
+    const post = await repositories.contentPost.findOfOrganization(place);
+
+    if (post === null) {
+      throw notFound();
+    }
+
+    return post;
+  }
+
   private async refusedChange({ id, organizationId }: ContentPostPlace): Promise<HTTPException> {
     const post = await repositories.contentPost.findOfOrganization({ id, organizationId });
     return post?.status === "out" ? conflict(errors.CONTENT_ALREADY_OUT) : notFound();
@@ -202,12 +218,15 @@ export class ContentPostService {
     organizationId,
     request,
     start,
+    story,
     undo,
   }: QueuedWriting): Promise<void> {
+    if (await isWritingCapReached(organizationId, request, story)) {
+      throw limitReached(errors.CONTENT_MONTHLY_LIMIT_REACHED);
+    }
+
     if (!(await takeWritingPlace(organizationId, request))) {
-      throw new HTTPException(httpStatus.TOO_MANY_REQUESTS, {
-        message: errors.CONTENT_WRITING_LIMIT_REACHED,
-      });
+      throw limitReached(errors.CONTENT_WRITING_LIMIT_REACHED);
     }
 
     const giveBack = async () => returnWritingPlace(organizationId, request);

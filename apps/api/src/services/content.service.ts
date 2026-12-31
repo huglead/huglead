@@ -1,9 +1,11 @@
 import { type ContentAccount, type NewsStory, repositories } from "@huglead/db";
 import type { ContentAccountDto, ContentDto, NewsDto, NewsStoryDto } from "@huglead/shared/dtos";
 import { enqueue } from "../engine/enqueue.js";
+import { hasUsableKey, reportMissingKey } from "../engine/missing-key.js";
 import { isNewsDue, type NewsSettings, newsStatusOf } from "../engine/news/news-request.js";
 import { readNewsSearch } from "../engine/news/questions.js";
 import { isAdaptlyPostSetUp } from "../engine/vendors/adaptlypost.js";
+import { runInBackground } from "../lib/background.js";
 import { publicImageUrl } from "../lib/web/public-image-url.js";
 
 interface ReadNewsInput {
@@ -62,6 +64,15 @@ export class ContentService {
     const now = new Date();
     const settings = await this.readSettings(organizationId);
     const stored = await this.readStories(organizationId, settings.newsFetchedAt);
+    const stories = stored.map((story) => toNewsStoryDto(story, now));
+
+    if (!hasUsableKey("CONTEXT_DEV_API_KEY")) {
+      runInBackground(reportMissingKey("CONTEXT_DEV_API_KEY"), {
+        phase: "content_news_missing_key",
+      });
+      return { status: "unavailable", stories };
+    }
+
     let status = newsStatusOf(settings, now);
 
     if (status !== "searching" && !isWaiting && isNewsDue(settings, now)) {
@@ -69,8 +80,8 @@ export class ContentService {
     }
 
     return {
-      status: status === "searching" || stored.length === 0 ? status : "ready",
-      stories: stored.map((story) => toNewsStoryDto(story, now)),
+      status: status === "searching" || stories.length === 0 ? status : "ready",
+      stories,
     };
   }
 

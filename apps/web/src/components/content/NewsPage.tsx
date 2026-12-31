@@ -85,13 +85,7 @@ function Stories({ content, desk }: Readonly<StoriesProps>) {
     );
   }
 
-  return (
-    <NewsEmptyState
-      isMarketUnknown={news.status === "unknown_market"}
-      isOn={content.isOn}
-      organizationSlug={slug}
-    />
-  );
+  return <NewsEmptyState isOn={content.isOn} organizationSlug={slug} status={news.status} />;
 }
 
 function News({ content }: Readonly<NewsProps>) {
