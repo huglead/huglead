@@ -350,6 +350,34 @@ describe("completeStructured", () => {
     },
   );
 
+  it.each([
+    {
+      code: "400 unknown_model",
+      error: { code: 400, message: "example/small-model is not a valid model ID" },
+    },
+    { code: "400", error: { code: 400, message: "Provider returned error" } },
+    {
+      code: "404 Filter by Max Price",
+      error: {
+        code: 404,
+        message: "No endpoints found that satisfy the max price for this request",
+        metadata: {
+          routing_funnel: [{ step: "Initial Endpoints", endpoint_count: 2 }],
+          failed_routing_step: "Filter by Max Price",
+        },
+      },
+    },
+  ])("says why no model takes the request: $code", async ({ code, error }) => {
+    answerFetch(COMPLETIONS_URL, () => Response.json({ error }, { status: error.code }));
+
+    await expect(completeStructured(grade, recordUsage)).rejects.toMatchObject({
+      code,
+      retryable: false,
+      status: error.code,
+    });
+    expect(usage).toEqual([]);
+  });
+
   it("fails for good without a key, before any request", async () => {
     mockEnv.OPENROUTER_API_KEY = undefined;
     const requests = answerFetch(COMPLETIONS_URL, () => Response.json({}));

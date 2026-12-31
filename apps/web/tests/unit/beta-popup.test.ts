@@ -9,7 +9,10 @@ import { restartInStage, type Stage } from "../support/launch-stage";
 import { refusal } from "../support/product-api";
 
 const { clientEnv } = vi.hoisted(() => ({
-  clientEnv: { NEXT_PUBLIC_API_URL: "https://api.huglead.test", NEXT_PUBLIC_APP_URL: "" },
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: "https://api.huglead.test",
+    NEXT_PUBLIC_APP_URL: "https://huglead.com",
+  },
 }));
 
 vi.mock("../../src/env/client", () => ({ clientEnv }));
@@ -40,8 +43,7 @@ async function settle(): Promise<void> {
   }
 }
 
-async function loadPage(usage: Usage, stage: Stage = "beta"): Promise<void> {
-  unmountAll();
+async function loadParts(stage: Stage) {
   restartInStage(stage);
   const { BetaPopup } = await import("../../src/components/beta/BetaPopup");
   const { OrganizationAccessBanner } =
@@ -50,6 +52,30 @@ async function loadPage(usage: Usage, stage: Stage = "beta"): Promise<void> {
   const { ActiveOrganizationProvider } =
     await import("../../src/providers/ActiveOrganizationProvider");
   const { createProductApi, ORGANIZATION_ID } = await import("../support/product-api");
+
+  return {
+    ActiveOrganizationProvider,
+    BetaPopup,
+    createProductApi,
+    ORGANIZATION_ID,
+    OrganizationAccessBanner,
+    SidebarBetaRow,
+  };
+}
+
+// Loaded once here, since a busy machine can need longer the first time than a test may take.
+await loadParts("beta");
+
+async function loadPage(usage: Usage, stage: Stage = "beta"): Promise<void> {
+  unmountAll();
+  const {
+    ActiveOrganizationProvider,
+    BetaPopup,
+    createProductApi,
+    ORGANIZATION_ID,
+    OrganizationAccessBanner,
+    SidebarBetaRow,
+  } = await loadParts(stage);
   const organization: OrganizationDto = {
     accessState: "normal",
     createdAt: "2026-01-01T00:00:00.000Z",

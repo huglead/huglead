@@ -26,7 +26,7 @@ export interface AskedWriter {
   network: ContentNetwork;
 }
 
-type WriterAnswer = (input: WriterInput) => Promise<Response> | Response;
+type WriterAnswer = (input: WriterInput, body: unknown) => Promise<Response> | Response;
 
 export function written(network: ContentNetwork, changes: { post?: string } = {}): Response {
   return completion({ ...answerWith(network, changes), angle: "A view" }, WRITE_COST);
@@ -50,7 +50,7 @@ export function answerWriter(
     expect([linkedinPrompt, xPrompt]).toContain(system.content);
     asked.push({ body, input, network });
 
-    return (await answers[network]?.(input)) ?? written(network);
+    return (await answers[network]?.(input, body)) ?? written(network);
   });
 
   return asked;
