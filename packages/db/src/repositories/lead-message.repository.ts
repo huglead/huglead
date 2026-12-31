@@ -136,12 +136,8 @@ type LookedUpMessage = PressedMessage & Pick<LeadMessage, "state">;
 
 export type AccountIdentity = Pick<SendingAccount, "id" | "providerUserId">;
 
-type RowAccount = Pick<AccountIdentity, "providerUserId"> & {
-  id: LeadMessage["sendingAccountId"];
-};
-
 export interface FoundPress {
-  account: RowAccount;
+  account: AccountIdentity;
   facts: SentFacts;
   messageIds: readonly string[];
   press: LostPress;
@@ -534,6 +530,7 @@ export class LeadMessageRepository {
       UPDATE "lead_message"
       SET "state" = ${unchecked}, "failure" = NULL, "text" = ${text}, "subject" = ${subject},
         "sendTo" = ${sendTo}, "personId" = ${personId}, "unsureSince" = ${since},
+        "bounces" = ${BOUNCES_SO_FAR},
         "lostPresses" = ${JSON.stringify(stillLost)}, "updatedAt" = ${new Date()}
       WHERE "id" = ${id} AND "pressId" = ${pressId} AND "state" = ${state}
     `);

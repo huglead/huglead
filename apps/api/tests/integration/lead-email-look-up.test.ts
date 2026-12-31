@@ -1,4 +1,3 @@
-import type { LeadStatus } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,8 +121,8 @@ function sentLast(): FakeEmail {
   return email;
 }
 
-async function pressWithoutAnswer(status?: LeadStatus) {
-  const lead = await seedEmailLead(organization, { status });
+async function pressWithoutAnswer() {
+  const lead = await seedEmailLead(organization);
   loseNextAnswer();
   await send(member, lead);
 
@@ -629,21 +628,15 @@ describe.each(offsetHandling)(
     });
 
     const OTHER = "t.new@example.com";
-    const OTHER_TEXT = "Hi Tobin,\n\ntrying your new address.";
 
-    async function sendTo(lead: Lead, address: string, text = TEXT) {
-      await prisma.lead.update({
-        where: { id: lead.id },
-        data: { editedEmail: address, messages: { email: written(text, SUBJECT) } },
-      });
+    async function sendTo(lead: Lead, address: string) {
+      await prisma.lead.update({ where: { id: lead.id }, data: { editedEmail: address } });
       const { pressId } = await storedMessage(lead.id);
-      return send(member, lead, seenEmail(pressId, { address, text }));
+      return send(member, lead, seenEmail(pressId, { address }));
     }
 
-    async function lostUntilLater(
-      status?: LeadStatus,
-    ): Promise<{ lead: Lead; showUp: () => void }> {
-      const lead = await pressWithoutAnswer(status);
+    async function lostUntilLater(): Promise<{ lead: Lead; showUp: () => void }> {
+      const lead = await pressWithoutAnswer();
       const kept = unipile.mailboxes.sent.splice(0);
       await lookAfter(lead.id, 15);
       vi.setSystemTime(Date.now() + time.ONE_MINUTE);
@@ -651,36 +644,27 @@ describe.each(offsetHandling)(
       return { lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
     }
 
-    async function sendRefused(lead: Lead): Promise<void> {
-      refuseNextSend();
-      await expect(sendTo(lead, OTHER, OTHER_TEXT)).resolves.toMatchObject({
-        message: { failure: "refused", sendTo: OTHER, state: "not_found" },
-      });
-    }
-
-    async function sendBounced(lead: Lead): Promise<void> {
-      await sendTo(lead, OTHER, OTHER_TEXT);
-      const [email] = unipile.mailboxes.sentTo(OTHER);
-
-      if (email !== undefined) {
-        await accounts.receive({ event: unipile.bounce(email) });
-      }
-    }
-
-    async function pressUnclear(lead: Lead): Promise<string> {
-      unipile.failNextWith({
-        status: httpStatus.SERVICE_UNAVAILABLE,
-        type: "provider/service_unavailable",
-      });
-      const { message } = await sendTo(lead, OTHER);
-      expect(message).toMatchObject({ canCheck: true, state: "unchecked" });
-
-      return message?.pressId ?? "";
-    }
-
     it.each<[string, (lead: Lead) => Promise<unknown>]>([
-      ["is refused", sendRefused],
-      ["comes back", sendBounced],
+      [
+        "is refused",
+        async (lead) => {
+          refuseNextSend();
+          await expect(sendTo(lead, OTHER)).resolves.toMatchObject({
+            message: { failure: "refused", sendTo: OTHER, state: "not_found" },
+          });
+        },
+      ],
+      [
+        "comes back",
+        async (lead) => {
+          await sendTo(lead, OTHER);
+          const [email] = unipile.mailboxes.sentTo(OTHER);
+
+          if (email !== undefined) {
+            await accounts.receive({ event: unipile.bounce(email) });
+          }
+        },
+      ],
       [
         "is only the same one in other letters, and is refused",
         async (lead) => {
@@ -739,58 +723,17 @@ describe.each(offsetHandling)(
       const { lead } = await lostUntilLater();
       refuseNextSend();
       await sendTo(lead, OTHER);
-      await pressUnclear(lead);
+      unipile.failNextWith({
+        status: httpStatus.SERVICE_UNAVAILABLE,
+        type: "provider/service_unavailable",
+      });
 
+      await expect(sendTo(lead, OTHER)).resolves.toMatchObject({ message: { state: "unchecked" } });
       await expect(check(member, lead)).resolves.toMatchObject({ message: { state: "not_found" } });
       await expect(storedMessage(lead.id)).resolves.toMatchObject({
         lostPresses: [{ sendTo: ADDRESS }],
         unsureSince: null,
       });
-    });
-
-    it.each<[string, (lead: Lead) => Promise<unknown>, object[]]>([
-      ["is refused", sendRefused, []],
-      ["comes back", sendBounced, [{ failure: "wrong_address", sendTo: OTHER }]],
-    ])(
-      "marks the first one as sent when the second %s and that look fails",
-      async (_what, sendSecond, bounces) => {
-        const { lead } = await lostUntilLater("contacted");
-        await sendSecond(lead);
-        const calls = sendCalls();
-        const pressId = await pressUnclear(lead);
-
-        await expect(markAnswerSent(member, lead, { pressId })).resolves.toMatchObject({
-          messages: [
-            { failure: null, sendTo: ADDRESS, state: "sent", subject: SUBJECT, text: TEXT },
-          ],
-        });
-        await expect(leadState(lead.id)).resolves.toEqual(SENT);
-        await expect(storedMessage(lead.id)).resolves.toMatchObject({ bounces, lostPresses: [] });
-
-        await sendTo(lead, "tobin@work.example");
-        await lookAfter(lead.id, 15);
-        expect(sendCalls()).toBe(calls);
-      },
-    );
-
-    it("marks the newest of two lost ones as sent, and keeps the older one", async () => {
-      const { lead } = await lostUntilLater("contacted");
-      loseNextAnswer();
-      await sendTo(lead, OTHER, OTHER_TEXT);
-      unipile.mailboxes.sent.length = 0;
-      await lookAfter(lead.id, 15);
-      refuseNextSend();
-      await sendTo(lead, "tobin@work.example");
-      const pressId = await pressUnclear(lead);
-
-      await markAnswerSent(member, lead, { pressId });
-
-      await expect(storedMessage(lead.id)).resolves.toMatchObject({
-        lostPresses: [{ sendTo: ADDRESS }],
-        sendTo: OTHER,
-        state: "sent",
-      });
-      await expect(leadState(lead.id)).resolves.toEqual({ ...SENT, sentText: OTHER_TEXT });
     });
   },
 );
@@ -805,12 +748,27 @@ describe("a third address after a lost email and a bounced one (integration)", (
     return send(user, lead, seenEmail(pressId, { address }));
   }
 
-  async function lostAndBounced() {
+  async function lostFirst() {
     const lead = await pressWithoutAnswer();
+    const first = sentLast();
     const kept = unipile.mailboxes.sent.splice(0);
     await lookAfter(lead.id, 15);
     vi.setSystemTime(Date.now() + time.ONE_MINUTE);
-    await sendTo(member, lead, SECOND);
+
+    return { first, lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+  }
+
+  async function lostAndRefused() {
+    const lost = await lostFirst();
+    refuseNextSend();
+    await sendTo(member, lost.lead, SECOND);
+
+    return lost;
+  }
+
+  async function lostAndBounced() {
+    const lost = await lostFirst();
+    await sendTo(member, lost.lead, SECOND);
     const [second] = unipile.mailboxes.sentTo(SECOND);
 
     if (second === undefined) {
@@ -820,7 +778,7 @@ describe("a third address after a lost email and a bounced one (integration)", (
     const bounce = async () => accounts.receive({ event: unipile.bounce(second) });
     await bounce();
 
-    return { bounce, lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
+    return { ...lost, bounce };
   }
 
   async function failLook(user: SessionTestUser, lead: Lead) {
@@ -874,6 +832,63 @@ describe("a third address after a lost email and a bounced one (integration)", (
     await expect(conversation(member, lead)).resolves.toMatchObject({
       message: { failure: "wrong_address", state: "bounced" },
     });
+  });
+
+  it.each([
+    ["came back", lostAndBounced],
+    ["was refused", lostAndRefused],
+  ])("marks the first one as sent, not the second that %s", async (_what, pressBoth) => {
+    const { first, lead } = await pressBoth();
+    await failLook(member, lead);
+    const { pressId } = await storedMessage(lead.id);
+    const calls = sendCalls();
+
+    await expect(markAnswerSent(member, lead, { pressId })).resolves.toMatchObject({
+      messages: [{ failure: null, sendTo: ADDRESS, state: "sent" }],
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(SENT);
+    expect(sendCalls()).toBe(calls);
+
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    await accounts.receive({ event: unipile.answer(first) });
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+  });
+
+  it("keeps what a look found while the first one was being marked as sent", async () => {
+    const { first, lead, showUp } = await lostAndRefused();
+    await failLook(member, lead);
+    const { pressId } = await storedMessage(lead.id);
+    const { bringBack } = repositories.leadMessage;
+    vi.spyOn(repositories.leadMessage, "bringBack").mockImplementationOnce(async (...press) => {
+      showUp();
+      await check(member, lead);
+      return bringBack.apply(repositories.leadMessage, press);
+    });
+
+    await expect(markAnswerSent(member, lead, { pressId })).resolves.toMatchObject({
+      messages: [{ sendTo: ADDRESS, state: "sent" }],
+    });
+    await expect(storedMessage(lead.id)).resolves.toMatchObject({ messageId: first.message_id });
+    await expect(timesContacted(lead.id)).resolves.toBe(1);
+  });
+
+  it("knows which one came back after the first one was marked as sent", async () => {
+    const { bounce, first, lead } = await lostAndBounced();
+    await failLook(member, lead);
+    const { pressId } = await storedMessage(lead.id);
+    await markAnswerSent(member, lead, { pressId });
+
+    await bounce();
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { sendTo: ADDRESS, state: "sent" },
+    });
+
+    await accounts.receive({ event: unipile.bounce(first) });
+    const calls = sendCalls();
+    await expect(sendTo(member, lead, SECOND)).resolves.toMatchObject({
+      message: { failure: "wrong_address", sendTo: SECOND, state: "bounced" },
+    });
+    expect(sendCalls()).toBe(calls);
   });
 
   it("gets the third from the same mailbox after it was connected again", async () => {

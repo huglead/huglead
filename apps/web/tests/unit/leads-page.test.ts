@@ -568,10 +568,12 @@ describe("the campaigns of the leads", () => {
     expect(emptyTitle()).toBe("No leads match");
 
     click(buttonNamed(CLEAR));
-    await settle();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(shownNames()).toEqual([LEAD.name]);
+    });
 
     expect(window.location.search).toBe("");
-    expect(shownNames()).toEqual([LEAD.name]);
   });
 
   it("names it in the panel, also when there is only one", async () => {
