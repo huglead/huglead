@@ -1033,6 +1033,16 @@ describe("GET /api/organizations/{organizationId}/companies/logo (integration)",
       NO_LOGO,
       [1, 1, 1],
     ],
+    [
+      "nowhere when the website answer names no company",
+      () => [
+        answerX(DEFAULT_X_PICTURE),
+        answerSearch("Globex", { elements: [acme] }),
+        answerFetch(BRAND_URL, () => Response.json({ brand: null })),
+      ],
+      NO_LOGO,
+      [1, 1, 1],
+    ],
   ])("takes the logo from %s", async (_case, answer, logo, asked) => {
     const vendors = answer();
 
