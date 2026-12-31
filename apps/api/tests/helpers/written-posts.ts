@@ -25,7 +25,7 @@ export const CLOCK_POSTS: Readonly<Record<ContentNetwork, string>> = {
     "I'd have voted with them. Everyone agreeing on a time matters more than the time being right.",
   x:
     "A parish turned down a free repair for a clock that is 4 minutes fast. " +
-    "Everybody being wrong together works better than we expected.",
+    "Everybody being wrong together works better than I expected",
 };
 
 export const CLOCK_FACT = {

@@ -17,6 +17,7 @@ import {
   mount,
   typeInto,
   unmountAll,
+  until,
 } from "../support/dom";
 import { leadPreviewFixture } from "../support/lead-preview-fixture";
 import {
@@ -183,8 +184,7 @@ describe("the notice that the search starts after paying", () => {
     expect(document.body.textContent).toContain(NO_PREVIEW);
 
     await api.store(PREVIEWED);
-    await settle();
-    expect(heading()).toBe("We couldn't search for leads");
+    await until(() => expect(heading()).toBe("We couldn't search for leads"));
     await choose("Continue to payment");
 
     expect(heading()).toBe("Your billing address");
@@ -193,7 +193,7 @@ describe("the notice that the search starts after paying", () => {
 
   it("stays when a second search is refused", async () => {
     openPage(PREVIEWED, () => Promise.resolve({ status: "refused" }));
-    await settle();
+    await until(() => expect(heading()).toBe("We couldn't search for leads"));
     await choose("Try again");
 
     expect(heading()).toBe("Your billing address");
