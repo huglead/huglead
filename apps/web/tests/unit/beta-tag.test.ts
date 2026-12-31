@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
 vi.mock("../../src/env/client", () => ({
@@ -41,9 +41,8 @@ function htmlOf(part: ReactElement): string {
   );
 }
 
-beforeAll(async () => {
-  await loadBrandedParts("beta");
-});
+// Loaded once here, since a busy machine can need longer the first time than a test may take.
+await loadBrandedParts("beta");
 
 describe("the beta tag", () => {
   it("stands beside the brand mark and is read once with it", async () => {
