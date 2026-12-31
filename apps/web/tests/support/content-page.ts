@@ -62,6 +62,7 @@ export const CONTENT_ORGANIZATION: OrganizationDto = {
 export function mountContentPage(
   page: ComponentType,
   answers: Readonly<Record<string, Answer>>,
+  organization: OrganizationDto = CONTENT_ORGANIZATION,
 ): Api {
   const api = createProductApi(productFixture(), answers);
   mount(
@@ -79,7 +80,7 @@ export function mountContentPage(
               createElement(page, { key: "page" }),
               createElement(Toaster, { key: "toasts" }),
             ],
-            organization: CONTENT_ORGANIZATION,
+            organization,
           }),
         ),
       ),

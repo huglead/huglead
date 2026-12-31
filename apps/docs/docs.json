@@ -51,7 +51,7 @@
       },
       {
         "group": "Finding customers",
-        "pages": ["campaigns", "leads", "messages"]
+        "pages": ["campaigns", "leads", "messages", "social-posts"]
       },
       {
         "group": "Good to know",

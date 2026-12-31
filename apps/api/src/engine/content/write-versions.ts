@@ -1,7 +1,6 @@
 import { ContentNetwork, type ContentPostWithStory, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce } from "../../lib/claims.js";
-import { isFeatureOn } from "../../lib/feature-flags.js";
 import { engineConstants } from "../constants.js";
 import { reportFailure } from "../report-failure.js";
 import { askWithinCap } from "./capped-call.js";
@@ -26,14 +25,9 @@ interface WritingJob {
 
 const { maxPostsShown, versionMaxCostMicros } = engineConstants.contentWriting;
 
-async function mayWrite(
-  { discardedAt, organizationId }: ContentPostWithStory,
-  userId: string,
-): Promise<boolean> {
+async function mayWrite({ discardedAt, organizationId }: ContentPostWithStory): Promise<boolean> {
   const settings = await repositories.contentSettings.findByOrganizationId(organizationId);
-  const isOn = settings?.isOn ?? true;
-
-  return discardedAt === null && isOn && (await isFeatureOn("free-content", userId));
+  return discardedAt === null && (settings?.isOn ?? true);
 }
 
 function waitingNetworks(
@@ -141,7 +135,7 @@ async function writeAll(
   return isArticleFree && versions.every(Boolean);
 }
 
-export async function writeVersions(request: WritingRequest, userId: string): Promise<void> {
+export async function writeVersions(request: WritingRequest): Promise<void> {
   const post = await repositories.contentPost.findById(request.postId);
 
   if (
@@ -156,7 +150,7 @@ export async function writeVersions(request: WritingRequest, userId: string): Pr
   try {
     const networks = waitingNetworks(post, request);
 
-    if (networks.length > 0 && (await mayWrite(post, userId))) {
+    if (networks.length > 0 && (await mayWrite(post))) {
       isFree = await writeAll(post, networks, request.startedAt);
     }
   } finally {

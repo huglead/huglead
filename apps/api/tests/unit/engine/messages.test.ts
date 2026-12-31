@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EngineMessageSchema, MAX_SIGNALS_PER_GRADE } from "../../../src/engine/messages.js";
+import { messageOfType } from "../../helpers/engine-messages.js";
 
 function gradeOf(signalCount: number): unknown {
   return {
@@ -32,6 +33,15 @@ describe("EngineMessageSchema", () => {
 
     expect(EngineMessageSchema.parse(change)).toEqual({ ...change, campaignId: id });
   });
+
+  it.each(["content.news", "content.write"] as const)(
+    "still reads %s that was queued with the id of the person who asked",
+    (type) => {
+      const message = messageOfType[type];
+
+      expect(EngineMessageSchema.parse({ ...message, userId: "user-1" })).toEqual(message);
+    },
+  );
 
   it("refuses an empty id", () => {
     expect(EngineMessageSchema.safeParse({ type: "query.poll", queryId: "" }).success).toBe(false);

@@ -57,7 +57,6 @@ const { answerArticle, answerWriter, refuseArticle, refusedForFree, written } =
 
 const web = sessionClient(app, mockGetSession);
 
-const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 const SCHEDULED_AT = "2027-01-06T09:00:00.000Z";
 const {
   leastTryMs,
@@ -72,15 +71,12 @@ const {
   versionMaxCostMicros,
 } = engineConstants.contentWriting;
 const DAY = limits.MAX_CONTENT_WRITINGS_PER_DAY;
+const ARTICLE_MAX_MICROS = 8_000;
+const MONTH_IS_FULL = [httpStatus.TOO_MANY_REQUESTS, "CONTENT_MONTHLY_LIMIT_REACHED"];
 
 let organization: OrganizationRoster;
 let productId: string;
 let storyId: string;
-
-function setFlag(enabled: boolean): void {
-  const flags = { "free-content": { key: "free-content", enabled } };
-  routeFetch(FLAGS_URL, async () => Response.json({ flags }));
-}
 
 async function call(method: string, path = "", body?: unknown): Promise<Response> {
   const { member, organizationId } = organization;
@@ -162,6 +158,16 @@ async function takePlaces(count: number): Promise<void> {
   }
 }
 
+async function storeArticle(): Promise<void> {
+  await prisma.newsStory.update({ where: { id: storyId }, data: { article: CLOCK_ARTICLE } });
+}
+
+async function spend(costMicros: number): Promise<void> {
+  await prisma.providerUsage.create({
+    data: { costMicros, operation, productId, provider: "openrouter", units: 1 },
+  });
+}
+
 async function costs(): Promise<unknown[]> {
   const rows = await prisma.providerUsage.findMany({ where: { operation } });
   return rows.map(({ costMicros, provider }) => [provider, costMicros]).toSorted();
@@ -228,15 +234,12 @@ beforeEach(async () => {
     pass(ms);
   });
   installFetchRoutes();
-  env.POSTHOG_KEY = "phc_test";
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
-  env.FEATURE_FLAGS_ON = [];
   env.SOCIAL_POSTS_MODEL = undefined;
   await resetEngine();
   organization = await seedPaidOrganization();
   const { organizationId } = organization;
-  setFlag(true);
   ({ id: productId } = await createProduct({
     organizationId,
     competitors: [],
@@ -298,7 +301,6 @@ describe("a post written from a story (integration)", () => {
         networks: ["linkedin", "x"],
         postId: post.id,
         startedAt: new Date().toISOString(),
-        userId: organization.member.id,
       },
     ]);
 
@@ -812,14 +814,7 @@ describe("a version that couldn't be written (integration)", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it.each<[string, () => Promise<unknown> | void]>([
-    [
-      "the flag went off",
-      () => {
-        setFlag(false);
-        pass(time.ONE_MINUTE);
-      },
-    ],
+  it.each<[string, () => Promise<unknown>]>([
     [
       "the switch went off",
       async () =>
@@ -890,15 +885,7 @@ describe("the model that SOCIAL_POSTS_MODEL names (integration)", () => {
   it("has its bills counted in full, and a try without an answer as the highest of them", async () => {
     const billedMicros = 2 * versionMaxCostMicros;
     const refused = { ...answerWith("x", { post: "It was in an article." }), angle: "A view" };
-    await prisma.providerUsage.create({
-      data: {
-        costMicros: monthlyMaxMicros - 3 * versionMaxCostMicros,
-        operation,
-        productId,
-        provider: "openrouter",
-        units: 1,
-      },
-    });
+    await spend(monthlyMaxMicros - 3 * versionMaxCostMicros);
     answerWriter({
       x: answersInTurn(
         () => completion(refused, { cost: billedMicros / 1_000_000, total_tokens: 4000 }),
@@ -909,9 +896,7 @@ describe("the model that SOCIAL_POSTS_MODEL names (integration)", () => {
     expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "ready" });
     await expect(writerCosts()).resolves.toContain(billedMicros + billedMicros + 700);
 
-    const asked = answerWriter();
-    expect(statesOf(await writtenPost())).toEqual({ linkedin: "failed", x: "failed" });
-    expect(asked).toEqual([]);
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
   });
 
   it("is asked without an effort when it takes none", async () => {
@@ -1001,7 +986,7 @@ describe("how much is written (integration)", () => {
 
   it("gives the place of a try that paid nothing back, but not of one that did", async () => {
     await takePlaces(DAY - 1);
-    await prisma.newsStory.update({ where: { id: storyId }, data: { article: CLOCK_ARTICLE } });
+    await storeArticle();
     answerWriter({ linkedin: () => refusedForFree(), x: () => refusedForFree() });
     const { id } = await writtenPost();
 
@@ -1013,20 +998,63 @@ describe("how much is written (integration)", () => {
     expect((await rewrite(id)).status).toBe(httpStatus.TOO_MANY_REQUESTS);
   });
 
-  it("stops at the monthly amount, the article included", async () => {
-    await prisma.providerUsage.create({
-      data: {
-        costMicros: monthlyMaxMicros,
-        operation,
-        productId,
-        provider: "openrouter",
-        units: 1,
-      },
-    });
+  it("refuses a new post when the month has no room for each network, and takes no place", async () => {
+    await storeArticle();
+    await spend(monthlyMaxMicros - 2 * versionMaxCostMicros + 1);
+
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+    expect(sentJobs).toEqual([]);
+    await expect(list()).resolves.toEqual([]);
+    await takePlaces(DAY);
+  });
+
+  it("refuses one version when the month has no room for it, and takes no place", async () => {
+    await storeArticle();
+    const { id } = await seedPost(
+      organization.organizationId,
+      { linkedin: "Written" },
+      { storyId },
+    );
+    await spend(monthlyMaxMicros - versionMaxCostMicros + 1);
+
+    await expect(rewrite(id).then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+    expect(sentJobs).toEqual([]);
+    expect(statesOf(await read(id))).toEqual({ linkedin: "ready", x: "missing" });
+    await takePlaces(DAY);
+  });
+
+  it("starts two versions while the month has room for two, and one while it has room for one", async () => {
+    await storeArticle();
+    const { id } = await seedPost(
+      organization.organizationId,
+      { linkedin: "Written" },
+      { storyId },
+    );
+    await spend(monthlyMaxMicros - 2 * versionMaxCostMicros);
+    expect(statesOf(await createdPost())).toEqual({ linkedin: "writing", x: "writing" });
+
+    await spend(versionMaxCostMicros);
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+    expect((await rewrite(id)).status).toBe(httpStatus.OK);
+    expect(sentJobs).toHaveLength(2);
+  });
+
+  it("starts only with room for an article that isn't stored yet, and then loses no version", async () => {
+    await spend(monthlyMaxMicros - 2 * versionMaxCostMicros - ARTICLE_MAX_MICROS + 1);
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+
+    await prisma.providerUsage.updateMany({ data: { costMicros: { decrement: 1 } } });
+    expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "ready" });
+  });
+
+  it("stops at the monthly amount when it is reached after the click, the article included", async () => {
     const asked = answerWriter();
     const articles = answerArticle(CLOCK_ARTICLE);
+    const { id } = await createdPost();
+    await spend(monthlyMaxMicros);
+    await runJobs();
 
-    expect(statesOf(await writtenPost())).toEqual({ linkedin: "failed", x: "failed" });
+    expect(statesOf(await read(id))).toEqual({ linkedin: "failed", x: "failed" });
     expect([...asked, ...articles]).toEqual([]);
     expect(mockReportError).not.toHaveBeenCalled();
   });
@@ -1225,12 +1253,5 @@ describe("another organization's posts (integration)", () => {
     await expect(stored()).resolves.toEqual(before);
     await expect(list()).resolves.toEqual([]);
     expect(sentJobs).toEqual([]);
-  });
-
-  it("are nobody's without the flag", async () => {
-    setFlag(false);
-
-    expect((await call("GET")).status).toBe(httpStatus.NOT_FOUND);
-    expect((await create()).status).toBe(httpStatus.NOT_FOUND);
   });
 });

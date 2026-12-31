@@ -236,6 +236,10 @@ describe("a refusal to write", () => {
       "That's 30 posts written today. Huglead can write more tomorrow.",
     ],
     [
+      new ApiError(errors.CONTENT_MONTHLY_LIMIT_REACHED, httpStatus.TOO_MANY_REQUESTS),
+      "You've reached this month's limit for new posts.",
+    ],
+    [
       new ApiError(errors.CONTENT_OFF, httpStatus.CONFLICT),
       "Social posts are off, so no post was written.",
     ],

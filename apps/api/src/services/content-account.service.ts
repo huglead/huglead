@@ -5,6 +5,7 @@ import type {
   StartContentAccountBody,
 } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
+import { warnOfManyAccounts } from "../engine/content-accounts/account-count.js";
 import { claimAccount, type ClaimOutcome } from "../engine/content-accounts/claim-account.js";
 import { deleteRemovedAccountsOf } from "../engine/content-accounts/removed-accounts.js";
 import { enqueue } from "../engine/enqueue.js";
@@ -92,7 +93,10 @@ export class ContentAccountService {
       await deleteRemovedAccountsOf(place);
 
       const attemptedAt = new Date();
-      const known = (await listAccounts()).filter((account) => isOnNetwork(account, network));
+      const accounts = await listAccounts();
+      runInBackground(warnOfManyAccounts(accounts.length), { phase: "content_many_accounts" });
+
+      const known = accounts.filter((account) => isOnNetwork(account, network));
       const id = crypto.randomUUID();
       const state = crypto.randomUUID();
       const { token, url } = await createLoginLink({
