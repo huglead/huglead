@@ -33,7 +33,6 @@ export function useFound(): readonly LeadSummaryDto[] {
   return useContext(FoundContext);
 }
 
-/** The app shows a photo only from its own CDN or from a file on the page, so each becomes a file. */
 export function FoundProvider({ children }: Readonly<{ children: ReactNode }>) {
   const files = use(portraits());
   const [leads, setLeads] = useState<readonly LeadSummaryDto[] | null>(null);
@@ -57,7 +56,6 @@ export function FoundProvider({ children }: Readonly<{ children: ReactNode }>) {
   return leads === null ? null : <FoundContext value={leads}>{children}</FoundContext>;
 }
 
-/** The app lets a photo arrive late. A frame of the film waits for it. */
 export function PhotosInFrame({ children }: Readonly<{ children: ReactNode }>) {
   const { cancelRender, continueRender, delayRender } = useDelayRender();
   const ref = useRef<HTMLDivElement>(null);

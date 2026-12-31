@@ -13,7 +13,6 @@ import { Sheet } from "./Sheet";
 import { at, clicked, part, TAKE } from "./timeline";
 import { StepHead, WebsiteForm } from "./Website";
 
-/** First light already touches the near end of the card. */
 const DAWN = 0.7;
 
 interface SpinnerStyle extends CSSProperties {

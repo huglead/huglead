@@ -43,7 +43,6 @@ const video: DemoVideo = {
   posterAt: 0,
 };
 
-/** The same film for a phone, where the picture is about 350 px wide: closer, upright, half the frames. */
 export const oneTakePhone: DemoVideo = {
   ...video,
   ...phone.frame,

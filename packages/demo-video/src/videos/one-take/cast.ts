@@ -6,7 +6,6 @@ export const WEBSITE = "easyvanroutes.example";
 const MESSAGE =
   "Hi Rachel, our route planner can replace that spreadsheet. Want to see how it works?";
 
-/** The search has only just found them, and at first with one signal each. */
 function justFound({ details, ...lead }: DemoLead, minutes: number, whyNow: string): DemoLead {
   return { ...lead, details: { ...details, foundAt: hoursAgo(minutes / 60), whyNow } };
 }

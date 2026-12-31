@@ -24,7 +24,6 @@ import { at, clicked, part, TAKE } from "./timeline";
 import { useSettled } from "./useSettled";
 
 const COPY = "Cop";
-/** Once sent, the app offers to undo it. The sheet ends above that row. */
 const UNDO_GAP = 8;
 const opened: OpenLead = {
   request: { isRetry: false, status: "success" },
@@ -90,7 +89,6 @@ function CopiedFace() {
 
 interface LeadSectionsProps {
   lead: LeadDetailsDto;
-  /** How far the panel is cut down to its message, from 0 to 1. */
   trimmed: number;
 }
 

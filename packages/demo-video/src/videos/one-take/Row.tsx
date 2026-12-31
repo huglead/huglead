@@ -9,7 +9,6 @@ interface RowProps {
   lead: LeadSummaryDto;
 }
 
-/** One row of the Leads page. Its columns come from the list around it, so each row brings its own. */
 export function Row({ lead }: Readonly<RowProps>) {
   return (
     <div className="@container">

@@ -14,7 +14,6 @@ import { at, clicked, part, TAKE } from "./timeline";
 const FACE = { from: 36, to: 46 } as const;
 const HEAD = { inset: 24, top: 22 } as const;
 const GROW = 7;
-/** Her name in the row is a little smaller and higher than beside the post. */
 const NAME = { rise: 2.5, scale: 14 / 15 } as const;
 
 function lineMask(seconds: number): string {
