@@ -5,8 +5,10 @@ import {
   type LivingRangeOptions,
   type SceneAssets,
 } from "../../src/components/living-range/living-range";
+import { openScene } from "../../src/components/living-range/open-scene";
 import type { StillName, StillPicture } from "../../src/components/living-range/steps";
 import { type StillFile, StillLayer } from "../../src/components/living-range/stills";
+import { warmFirstStill, warmStills } from "../../src/components/living-range/warm-stills";
 import { mapStills } from "../support/living-range";
 
 vi.mock("../../src/lib/error-reporting");
@@ -160,11 +162,17 @@ describe("StillLayer", () => {
 });
 
 describe("LivingRange", () => {
-  function firstStill(options: Partial<LivingRangeOptions>): string | undefined {
+  function desktopHost(): HTMLElement {
     const host = document.createElement("div");
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(DESKTOP.width);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(DESKTOP.height);
     document.body.append(host);
+
+    return host;
+  }
+
+  function firstStill(options: Partial<LivingRangeOptions>): string | undefined {
+    const host = desktopHost();
     const scene = new LivingRange({ assets, step: "login", theme: "light", ...options });
     scene.mount(host);
     const [first] = asked;
@@ -185,5 +193,20 @@ describe("LivingRange", () => {
     expect(firstStill({ seenAt: now - PATIENCE_MS - 1 })).toBe(sunrise);
     asked = [];
     expect(firstStill({ seenAt: now, step: "auth" })).toBe(sunrise);
+  });
+
+  it("opens on the picture the landing page fetched early, without asking for it again", async () => {
+    vi.stubGlobal("innerWidth", DESKTOP.width);
+    vi.stubGlobal("innerHeight", DESKTOP.height);
+    const early = warmFirstStill("light");
+    asked[0]?.arrive();
+    await early;
+
+    const scene = openScene({ seenAt: performance.now(), step: "login", theme: "light" });
+    scene.mount(desktopHost());
+    scene.destroy();
+    await settle(() => void warmStills("light"));
+
+    expect(asked.map(({ priority }) => priority)).toEqual(["low", "low"]);
   });
 });

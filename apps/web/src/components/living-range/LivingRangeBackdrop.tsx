@@ -120,7 +120,7 @@ export function LivingRangeBackdrop({ children, step }: Readonly<LivingRangeBack
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-lvh scene-wash to-auth-night"
         ref={hostRef}
-        style={washProperties(shown)}
+        style={washProperties([washFor(shown, "light"), washFor(shown, "dark")])}
       />
       <SceneStepContext value={setPageStep}>{children}</SceneStepContext>
     </div>

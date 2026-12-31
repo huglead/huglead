@@ -6,7 +6,6 @@ import { Button, ButtonIcon, MenuItem, MenuPanel } from "@huglead/ui";
 import { useId } from "react";
 import { LANDING_COPY } from "../../content/marketing-copy";
 import { useMenu } from "../../hooks/useMenu";
-import { analyticsCtaAttributes } from "../../lib/analytics-cta";
 import { SITE_PRIMARY_LINKS } from "../layouts/site-nav.constant";
 import { TO_AUTH } from "../layouts/to-auth.constant";
 import { VisitorSwitch } from "../layouts/VisitorSwitch";
@@ -62,46 +61,23 @@ export function LandingHeaderMenu({ closed }: Readonly<LandingHeaderMenuProps>) 
           ))}
         </ul>
 
-        <div className="mt-2 flex gap-2 border-t border-landing-line px-2 pt-4 pb-2">
-          <VisitorSwitch
-            signedIn={
+        <VisitorSwitch
+          signedIn={null}
+          signedOut={
+            <div className="mt-2 flex border-t border-landing-line px-2 pt-4 pb-2">
               <Button
                 className="flex-1"
-                href={routes.dashboard}
+                href={routes.login}
                 onClick={close}
                 size="marketing"
+                transitionTypes={TO_AUTH}
                 variant="marketing-tint"
               >
-                Dashboard
+                {LANDING_COPY.loginLabel}
               </Button>
-            }
-            signedOut={
-              <>
-                <Button
-                  className="flex-1"
-                  href={routes.login}
-                  onClick={close}
-                  size="marketing"
-                  transitionTypes={TO_AUTH}
-                  variant="marketing-tint"
-                >
-                  {LANDING_COPY.loginLabel}
-                </Button>
-                <Button
-                  className="flex-1"
-                  href={routes.signup}
-                  onClick={close}
-                  size="marketing"
-                  transitionTypes={TO_AUTH}
-                  variant="marketing-flat"
-                  {...analyticsCtaAttributes({ cta: "sign_up", location: "landing_header" })}
-                >
-                  {LANDING_COPY.signupLabel}
-                </Button>
-              </>
-            }
-          />
-        </div>
+            </div>
+          }
+        />
       </MenuPanel>
     </div>
   );
