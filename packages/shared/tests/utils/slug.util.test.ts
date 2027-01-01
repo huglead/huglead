@@ -5,6 +5,8 @@ import { isPossibleOrganizationSlug } from "../../src/validators/organization.va
 
 const RANDOM_SLUG = /^org-[0-9a-f]{8}$/;
 
+const names = fc.string({ unit: "binary", maxLength: 100 });
+
 describe("slugFromName", () => {
   it.each([
     ["a host name", "acme.example", "acme-example"],
@@ -29,7 +31,7 @@ describe("slugFromName", () => {
 
   it("makes a slug an address can have from any name", () => {
     fc.assert(
-      fc.property(fc.string({ unit: "binary", maxLength: 100 }), (name) => {
+      fc.property(names, (name) => {
         const slug = slugFromName(name);
 
         expect(isPossibleOrganizationSlug(slug), slug).toBe(true);
