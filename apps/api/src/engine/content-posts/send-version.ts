@@ -365,6 +365,18 @@ async function readProgress(version: SentVersion): Promise<AdaptlyPostProgress |
   }
 }
 
+async function isTakenAway(
+  version: SentVersion,
+  progress: AdaptlyPostProgress | null,
+): Promise<boolean> {
+  if (!isMovedAway(progress)) {
+    return false;
+  }
+
+  const account = await findAccount(version);
+  return account !== null && !mayGoOut(progress, version, account);
+}
+
 async function look(version: SentVersion, refusal?: AdaptlyPostError): Promise<void> {
   const { publishAskedAt, sendingSince } = version;
   const progress = await readProgress(version);
@@ -383,14 +395,14 @@ async function look(version: SentVersion, refusal?: AdaptlyPostError): Promise<v
     return;
   }
 
-  if (progress?.state !== "draft") {
+  if (progress?.state !== "draft" && !(await isTakenAway(version, progress))) {
     if (progress === null || isOver(unsureAfterMs, sendingSince)) {
       await giveUpFinding(version);
     }
     return;
   }
 
-  if (refusal !== undefined) {
+  if (refusal !== undefined && progress?.state === "draft") {
     await failRefused(version, refusal);
     return;
   }
