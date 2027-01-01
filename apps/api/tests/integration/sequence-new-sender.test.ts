@@ -1,4 +1,4 @@
-import { prisma, type SendingAccountKind } from "@huglead/db";
+import { prisma, type SendingAccountKind, type SequenceStepType } from "@huglead/db";
 import { errors, limits, time } from "@huglead/shared/constants";
 import type { SequenceDto, SequenceStep } from "@huglead/shared/dtos";
 import { updateStep } from "@huglead/shared/sequence";
@@ -7,21 +7,36 @@ import { lookAtAccount } from "../../src/engine/sending/look-at-account.js";
 import { finishRemovedAccounts } from "../../src/engine/sending/removed-accounts.js";
 import { runSequences } from "../../src/engine/sequences/run-sequences.js";
 import {
+  leadService,
   organizationRosterService,
   organizationService,
   sendingService,
   sequenceService,
   unipileWebhookService,
 } from "../../src/services/index.js";
+import type { ArrivedEmail } from "../helpers/fake-mailboxes.js";
+import type { UnipileEvent } from "../helpers/fake-unipile.js";
+import { leadState } from "../helpers/lead-email.js";
 import { endPlan, seedPaidOrganization } from "../helpers/organization-roster.js";
 import { connectAccount } from "../helpers/send-world.js";
 import { changeSteps, endEdit, sequenceNow, startEdit } from "../helpers/sequence-editing.js";
-import { expectPrivate, heardFrom, SECRET, withDayToAnswer } from "../helpers/sequence-incoming.js";
-import { addStep, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
+import {
+  expectPrivate,
+  heardFrom,
+  passDays,
+  reconnect,
+  SECRET,
+  viewerOf,
+  withDayToAnswer,
+} from "../helpers/sequence-incoming.js";
+import { addStep, idAt, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
 import {
   bringTextLead,
+  deliverEvent,
   emailsTo,
+  lastEmailTo,
   openTextWorld,
+  replyByEmail,
   replyInChat,
   runSteps,
   type TextLead,
@@ -431,5 +446,115 @@ describe("a sequence with a new sender (integration)", () => {
       outcome: "replied",
       stepId: null,
     });
+  });
+}, 90_000);
+
+describe("an answer that the old sender gets where they signed in again (integration)", () => {
+  const byEmail = (to: TextLead, change: Partial<ArrivedEmail> = {}): UnipileEvent =>
+    world.unipile.answer(lastEmailTo(world, to), { body_plain: SECRET, ...change });
+  const inChat = ({ person }: TextLead): UnipileEvent =>
+    world.unipile.write(world.accountId, person, SECRET);
+
+  /** The sender connects an account again, and somebody else sends from then on. */
+  async function handOver(): Promise<void> {
+    await switchSequence(world, "paused");
+    await (await bringNewSender()).start();
+  }
+
+  async function bringEmailed(): Promise<TextLead> {
+    const to = await bringTextLead(world);
+    await runSteps(world, withDayToAnswer("email", "email"));
+    expect(emailsTo(world, to)).toHaveLength(1);
+    world = await reconnect(world, "email");
+
+    return to;
+  }
+
+  it.each<{
+    answer: (to: TextLead) => UnipileEvent;
+    kind: SendingAccountKind;
+    sent: number;
+    types: SequenceStepType[];
+    what: string;
+  }>([
+    { answer: byEmail, kind: "email", sent: 1, types: ["email"], what: "an email" },
+    { answer: inChat, kind: "linkedin", sent: 0, types: ["connect", "message"], what: "a message" },
+    { answer: inChat, kind: "linkedin", sent: 0, types: ["connect"], what: "an invitation" },
+  ])(
+    "to $what ends the sequence, and stays private",
+    async ({ answer, kind, sent, types, what }) => {
+      const distance = what === "an invitation" ? "SECOND_DEGREE" : "FIRST_DEGREE";
+      const to = await bringTextLead(world, { distance });
+      await runSteps(world, withDayToAnswer(...types, "email"), 10 * time.ONE_MINUTE);
+      expect(emailsTo(world, to)).toHaveLength(sent);
+      world = await reconnect(world, kind);
+      await handOver();
+
+      const { body } = answer(to);
+      await unipileWebhookService.take(new TextEncoder().encode(body));
+      expect(JSON.stringify(world.clock.jobs)).not.toContain(SECRET);
+      await world.clock.deliverDue();
+      await passDays(world, 3);
+
+      expect(emailsTo(world, to)).toHaveLength(sent);
+      await expectPrivate(to, "replied");
+      await expect(heardFrom(world, to)).resolves.toEqual([]);
+      await expect(placeOf(to)).resolves.toMatchObject({ outcome: "replied", stepId: null });
+    },
+  );
+
+  it("counts while somebody edits the steps, and takes the lead on behind the reply", async () => {
+    const to = await bringEmailed();
+    await handOver();
+    await startEdit(world);
+    await deliverEvent(world, byEmail(to));
+    const { steps } = await sequenceNow(world);
+    await changeSteps(world, addStep(steps, "visit", { line: idAt(steps, 0) }).steps);
+    await endEdit(world);
+    await world.clock.pass(time.THIRTY_MINUTES);
+
+    expect(actsOn(world, to.person)).toEqual(["visit"]);
+    await passDays(world, 3);
+    expect(emailsTo(world, to)).toHaveLength(1);
+  });
+
+  it("is none when a machine wrote it, or the old sender themselves", async () => {
+    const to = await bringEmailed();
+    await handOver();
+    await deliverEvent(
+      world,
+      byEmail(to, { headers: [{ name: "Auto-Submitted", value: "auto-replied" }] }),
+    );
+    await deliverEvent(world, byEmail(to, { folders: ["folder_sent"] }));
+    await expectPrivate(to, "contacted");
+
+    await passDays(world, 2);
+    expect(emailsTo(world, to)).toHaveLength(2);
+  });
+
+  it("counts once, also when they file it in another folder later", async () => {
+    const to = await bringEmailed();
+    await handOver();
+    const theirs = { message_id: "<theirs@mail.example>" };
+    await deliverEvent(world, byEmail(to, theirs));
+    await leadService.setStatus(viewerOf(world, to), "contacted");
+    await deliverEvent(world, byEmail(to, { ...theirs, id: "email_filed" }));
+
+    await expectPrivate(to, "contacted");
+  });
+
+  it("is still found in another folder when Huglead kept it before", async () => {
+    const to = await bringEmailed();
+    const theirs = { message_id: "<theirs@mail.example>" };
+    await replyByEmail(world, to, theirs);
+    await handOver();
+    await deliverEvent(world, byEmail(to, { ...theirs, id: "email_filed" }));
+
+    await expect(
+      prisma.leadMessage.findFirstOrThrow({
+        where: { direction: "incoming", leadId: to.lead.id },
+      }),
+    ).resolves.toMatchObject({ unipileMessageId: "email_filed" });
+    await expect(leadState(to.lead.id)).resolves.toMatchObject({ status: "replied" });
   });
 }, 90_000);

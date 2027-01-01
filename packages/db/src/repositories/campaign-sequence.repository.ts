@@ -14,7 +14,7 @@ import { decodeSteps } from "./sequence-change.repository.js";
 
 export interface CampaignSequence extends Pick<
   CampaignSequenceRow,
-  "changeId" | "status" | "version"
+  "changeId" | "editingSince" | "status" | "version"
 > {
   isEditing: boolean;
   nextId: string | null;
@@ -44,6 +44,11 @@ const SequenceOutlineSchema = z.object({
 export type SequenceOutline = z.infer<typeof SequenceOutlineSchema>;
 
 type SequenceVersion = Pick<CampaignSequenceRow, "campaignId" | "changeId" | "version">;
+
+/** One edit of the steps, from the press that began it to the one that ends it. */
+interface SequenceEdit extends SequenceVersion {
+  editingSince: Date;
+}
 
 interface SequenceMove extends SequenceVersion {
   /** The steps that don't keep their place, which no lead may have come to. */
@@ -152,6 +157,7 @@ export class CampaignSequenceRepository {
 
     return {
       changeId,
+      editingSince,
       isEditing: editingSince !== null,
       nextId: change.next[0]?.id ?? null,
       previousId: change.previousId,
@@ -296,13 +302,13 @@ export class CampaignSequenceRepository {
     });
   }
 
-  /** Ends an edit, unless the steps changed since they were looked at. */
+  /** Ends this very edit and no later one, unless the steps changed since they were looked at. */
   public async finishEditing(
-    sequence: SequenceVersion,
+    edit: SequenceEdit,
     tx: CampaignSequenceRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.campaignSequence.updateMany({
-      where: sequence,
+      where: edit,
       data: { editingSince: null },
     });
 

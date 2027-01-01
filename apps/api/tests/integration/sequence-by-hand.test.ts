@@ -10,6 +10,8 @@ import { readClaim } from "../../src/lib/claims.js";
 import { leadMessageService, leadService } from "../../src/services/index.js";
 import { answerSeen, SUBJECT, TEXT } from "../helpers/lead-email.js";
 import { seenMessage, seenProfile, type LinkedinLead } from "../helpers/lead-linkedin.js";
+import { editTo } from "../helpers/sequence-editing.js";
+import { expectEverybodyCountedOnce } from "../helpers/sequence-people.js";
 import { addStep, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
 import {
   bringTextLead,
@@ -242,15 +244,22 @@ describe("whoever writes to a lead or decides on them by hand (integration)", ()
     return to;
   }
 
-  const decisions: Record<string, (to: TextLead) => Promise<unknown>> = {
+  type Decisions = Record<string, (to: TextLead) => Promise<unknown>>;
+
+  /** Whoever wrote to a lead elsewhere says so in one of these ways, without any message here. */
+  const sayings: Decisions = {
     "marks the message as sent": async (to) =>
       leadService.markSent(viewerOf(to), { channel: "direct", text: "Hi" }),
     "records over MCP what happened": async (to) => record(to, "contacted"),
+    "sets another status": async (to) => leadService.setStatus(viewerOf(to), "contacted"),
+  };
+
+  const decisions: Decisions = {
+    ...sayings,
     "rejects them": async (to) =>
       leadService.reject({ ...viewerOf(to), isPreview: false }, { reason: null }),
     "sends an email": byHand.email,
     "sends a message": byHand.message,
-    "sets another status": async (to) => leadService.setStatus(viewerOf(to), "contacted"),
   };
 
   it.each(Object.entries(decisions))("%s, and has them from then on", async (_, decide) => {
@@ -273,6 +282,29 @@ describe("whoever writes to a lead or decides on them by hand (integration)", ()
       await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped" });
       await world.clock.pass(time.ONE_DAY + time.ONE_HOUR, time.ONE_HOUR);
       expect(actsOn(world, to.person)).toEqual([]);
+    },
+  );
+
+  it.each(Object.entries(sayings))(
+    "%s after the last step, and a new step is for everybody else",
+    async (_, decide) => {
+      const [to, other] = [await bringDraftedLead(), await bringDraftedLead()];
+      const steps = stepsRightAway("visit");
+      await runSteps(world, steps);
+      await expect(placeOf(to)).resolves.toMatchObject({ outcome: "done", stepId: null });
+      await decide(to);
+
+      await editTo(world, addStep(steps, "email").steps);
+      await world.clock.pass(time.ONE_HOUR);
+
+      expect(emailsTo(world, other)).toHaveLength(1);
+      expect(textsTo(world, to)).toEqual([]);
+      await expect(placeOf(to)).resolves.toEqual({
+        endLine: null,
+        outcome: "stopped",
+        stepId: null,
+      });
+      await expectEverybodyCountedOnce(world);
     },
   );
 

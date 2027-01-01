@@ -2,6 +2,7 @@ import {
   type LeadMessage,
   LeadMessageKind,
   LeadMessageState,
+  LeadStepAnswer,
   MessageChannel,
   repositories,
 } from "@huglead/db";
@@ -89,7 +90,7 @@ function providerIdOf({
 
 async function isOwnMail(
   unipileAccountId: string,
-  { folderIds }: ReceivedJob,
+  { folderIds }: Pick<ReceivedJob, "folderIds">,
   isFromLead: boolean,
 ): Promise<boolean> {
   try {
@@ -257,4 +258,35 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   }
 
   await leadMessage.markRecorded(received, new Date());
+}
+
+/**
+ * Ends the sequence as any reply does, without a word of it: only the member who got it may read
+ * it. The step has its answer last, which says that a second try has nothing left to do.
+ */
+export async function messageAnsweredJob({
+  folderIds,
+  isFromLead,
+  leadMessageId,
+  unipileAccountId,
+  writtenAt,
+}: EngineMessageOf<"message.answered">): Promise<void> {
+  const answered = await repositories.leadMessage.findById(leadMessageId);
+
+  if (answered?.leadStepId == null) {
+    return;
+  }
+
+  const { leadId, leadStepId, organizationId } = answered;
+  const step = await repositories.leadStep.findById(leadStepId);
+
+  if (
+    step?.answer === LeadStepAnswer.replied ||
+    (await isOwnMail(unipileAccountId, { folderIds }, isFromLead))
+  ) {
+    return;
+  }
+
+  await recordOutcome(organizationId, { ...sentBefore(answered), leadId, outcome: "replied" });
+  await takeReply(answered, writtenAt === null ? new Date() : new Date(writtenAt));
 }

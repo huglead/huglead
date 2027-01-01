@@ -13,7 +13,7 @@ import { type LeadMessage as LeadMessageRow, Prisma, type SendingAccount } from 
 import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
-import { IdRowSchema, parseRawRows } from "./row-page.js";
+import { FlagSchema, IdRowSchema, parseRawRows } from "./row-page.js";
 import { hasOpenReply, TEXT_TYPES } from "./running-sequence.js";
 
 const WITH_ACCOUNT = {
@@ -130,6 +130,8 @@ const AnswerableRowSchema = z.object({
   accountName: z.string().nullable(),
   accountUserId: z.string().nullable(),
   id: z.string(),
+  /** Whether it is a text of a sequence that somebody else sends by now. */
+  isHandedOver: FlagSchema,
   kind: LeadMessageKindSchema,
   leadId: z.string(),
   messageId: z.string().nullable(),
@@ -359,6 +361,32 @@ export class LeadMessageRepository {
       (await this.findOne({ ...ours, threadId: chatId }, tx)) ??
       this.findOne({ ...ours, personId }, tx)
     );
+  }
+
+  /**
+   * The last message or invitation on LinkedIn that a member sent somebody for a sequence that
+   * somebody else sends by now, from whichever account they had.
+   */
+  public async findHandedOver(
+    { personId, unipileAccountId, writtenBefore }: Omit<ChatWriter, "chatId">,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<LeadMessage | null> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT m."id" FROM "sending_account" a
+      JOIN "lead_step" t ON t."personId" = ${personId} AND t."senderId" = a."userId"
+      JOIN "campaign_sequence" s ON s."campaignId" = t."campaignId"
+        AND s."senderId" IS NOT a."userId"
+      JOIN "lead_message" m ON m."leadStepId" = t."id" AND m."organizationId" = a."organizationId"
+      WHERE a."unipileAccountId" = ${unipileAccountId}
+        AND a."connectedAt" IS NOT NULL AND a."removedAt" IS NULL
+        AND m."channel" = ${MessageChannel.direct} AND m."state" NOT IN (${failed}, ${notFound})
+        AND m."occurredAt" < ${writtenBefore}
+      ORDER BY m."occurredAt" DESC, m."id" DESC
+      LIMIT 1
+    `);
+    const [last] = parseRawRows("findHandedOver", IdRowSchema, rows);
+
+    return last === undefined ? null : this.findById(last.id, tx);
   }
 
   public async findOfStep(
@@ -821,16 +849,17 @@ export class LeadMessageRepository {
     `;
     const rows = await tx.$queryRaw(Prisma.sql`
       WITH "ours" AS NOT MATERIALIZED (
-        SELECT ${message}, NULL AS "takenOverBy"
+        SELECT ${message}, NULL AS "takenOverBy", 0 AS "isHandedOver"
         FROM "sending_account" a
         JOIN "lead_message" m ON m."sendingAccountId" = a."id"
         WHERE ${isSentFromHere}
         UNION ALL
-        SELECT ${message}, a."id"
+        SELECT ${message}, a."id", s."senderId" IS NOT a."userId"
         FROM "sending_account" a
         JOIN "lead_message" m
           ON m."organizationId" = a."organizationId" AND m."sendingAccountId" IS NOT a."id"
         JOIN "lead_step" t ON t."id" = m."leadStepId" AND t."senderId" = a."userId"
+        LEFT JOIN "campaign_sequence" s ON s."campaignId" = t."campaignId"
         WHERE ${isSentFromHere} AND m."channel" = ${MessageChannel.email}
       )
       SELECT * FROM "ours"

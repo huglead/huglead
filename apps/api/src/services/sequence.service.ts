@@ -99,6 +99,9 @@ const unlessHalted: Obstacle = ({ isEditing, status }) => {
 const unlessStarted: Obstacle = ({ status }) =>
   status === "draft" ? errors.SEQUENCE_NOT_STARTED : null;
 
+/** When an edit is over, somebody else was done with it, unless the steps are edited again. */
+const unlessEditedAgain: Obstacle = ({ isEditing }) => (isEditing ? errors.SEQUENCE_CHANGED : null);
+
 async function findSequence(
   { campaignId, organizationId }: SequenceOwner,
   obstacle: Obstacle,
@@ -380,17 +383,18 @@ export class SequenceService {
   /** Takes everybody over to the new steps before the sequence goes on, if it isn't paused. */
   public async done(seen: SequenceStepBack): Promise<SequenceDto> {
     const { campaignId, version } = seen;
-    const { changeId, isEditing, steps } = await requireSeen(seen, unlessStarted);
+    const { changeId, editingSince, steps } = await requireSeen(seen, unlessStarted);
 
-    if (!isEditing) {
+    if (editingSince === null) {
       return describeSaved(seen);
     }
 
     await requireNoProblems(seen, steps);
     await takeSteps({ campaignId, changeId, steps });
+    const edit = { campaignId, changeId, editingSince, version };
 
-    if (!(await repositories.campaignSequence.finishEditing({ campaignId, changeId, version }))) {
-      throw conflict(errors.SEQUENCE_CHANGED);
+    if (!(await repositories.campaignSequence.finishEditing(edit))) {
+      await requireSeen(seen, unlessEditedAgain);
     }
 
     return this.runAndDescribe(seen);

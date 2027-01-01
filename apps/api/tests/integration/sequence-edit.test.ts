@@ -210,6 +210,28 @@ describe("while somebody edits the steps (integration)", () => {
     await expect(placeOf(to)).resolves.toMatchObject({ endLine: askedId, outcome: "replied" });
   });
 
+  it("a run that still has the old steps takes nobody off a new one behind a reply", async () => {
+    const to = await bringTextLead(world);
+    const { askedId, steps } = asking("message");
+    await runSteps(world, steps);
+    const answering = { line: askedId, wait: waitOf(1, "hours") };
+    const { id: visitId, steps: longer } = addStep(steps, "visit", answering);
+    const stop = sequenceLead.stop.bind(sequenceLead);
+    vi.spyOn(sequenceLead, "stop").mockImplementationOnce(async (...args) => {
+      await startEdit(world);
+      await replyInChat(world, to);
+      await changeSteps(world, longer);
+      await endEdit(world);
+      await expect(placeOf(to)).resolves.toMatchObject({ stepId: visitId });
+      return stop(...args);
+    });
+    await world.clock.runCron();
+
+    await expect(placeOf(to)).resolves.toMatchObject({ stepId: visitId });
+    await world.clock.pass(2 * time.ONE_HOUR, time.THIRTY_MINUTES);
+    expect(actsOn(world, to.person)).toEqual(["visit"]);
+  });
+
   it("an email that comes back counts, and takes the lead on with the new steps", async () => {
     const to = await bringTextLead(world);
     const { id, steps } = addStep([], "email");

@@ -95,6 +95,7 @@ interface NewEmail extends NewEmailPayload {
 
 type Email = NewEmailPayload["email"];
 
+type AnsweredJob = EngineMessageOf<"message.answered">;
 type ReceivedJob = EngineMessageOf<"message.received">;
 
 function headerValues({ headers }: Email, name: string): string[] {
@@ -213,14 +214,20 @@ function isFromTheirSide(
   );
 }
 
+function folderIdsOf({ email, folder_id: folderId }: NewEmail): string[] {
+  return [...new Set([folderId ?? [], email.folders].flat())].slice(0, MAX_FOLDERS);
+}
+
 function jobOf(
-  { email, folder_id: folderId }: NewEmail,
+  arrived: NewEmail,
   sentFrom: string,
   ownAddresses: ReadonlySet<string>,
 ): Omit<ReceivedJob, "leadMessageId"> {
+  const { email } = arrived;
+
   return {
     type: "message.received",
-    folderIds: [...new Set([folderId ?? [], email.folders].flat())].slice(0, MAX_FOLDERS),
+    folderIds: folderIdsOf(arrived),
     message: {
       attachmentCount: email.attachments,
       date: email.date ?? null,
@@ -239,11 +246,16 @@ function jobOf(
   };
 }
 
-export function receivedJobOf(
-  arrived: NewEmail,
+interface AnswerFromLead {
+  answered: AnswerableMessage;
+  ownAddresses: ReadonlySet<string>;
+  sentFrom: string;
+}
+
+function answerFromLead(
+  { accountName, email }: NewEmail,
   ours: readonly AnswerableMessage[],
-): ReceivedJob | null {
-  const { accountName, email } = arrived;
+): AnswerFromLead | null {
   const [sentFrom] = email.from;
   const ownAddresses = ownAddressesOf(accountName, ours);
 
@@ -254,10 +266,22 @@ export function receivedJobOf(
   const answered = answeredMessageOf(email, sentFrom, ours);
   const sentToLead = ours.filter(({ leadId }) => leadId === answered?.leadId);
 
-  if (answered === null || !isFromTheirSide(email, sentFrom, sentToLead, ownAddresses)) {
+  return answered !== null && isFromTheirSide(email, sentFrom, sentToLead, ownAddresses)
+    ? { answered, ownAddresses, sentFrom }
+    : null;
+}
+
+export function receivedJobOf(
+  arrived: NewEmail,
+  ours: readonly AnswerableMessage[],
+): ReceivedJob | null {
+  const answer = answerFromLead(arrived, ours);
+
+  if (answer === null) {
     return null;
   }
 
+  const { answered, ownAddresses, sentFrom } = answer;
   const { id: leadMessageId, leadId, takenOverBy: sendingAccountId } = answered;
 
   return {
@@ -266,6 +290,31 @@ export function receivedJobOf(
     ...(sendingAccountId !== null && {
       reached: { channel: MessageChannel.email, from: { leadId }, sendingAccountId },
     }),
+  };
+}
+
+/** For an answer to what the member sent for a sequence that somebody else sends by now. */
+function answeredJobOf(
+  unipileAccountId: string,
+  arrived: NewEmail,
+  ours: readonly AnswerableMessage[],
+): AnsweredJob | null {
+  const handedOver = ours.filter(({ isHandedOver }) => isHandedOver);
+  const answer = answerFromLead(arrived, handedOver);
+
+  if (answer === null || isAutomatic(arrived.email, answer.sentFrom)) {
+    return null;
+  }
+
+  const { answered, sentFrom } = answer;
+
+  return {
+    type: "message.answered",
+    folderIds: folderIdsOf(arrived),
+    isFromLead: isSameAddress(sentFrom, answered.sendTo),
+    leadMessageId: answered.id,
+    unipileAccountId,
+    writtenAt: arrived.email.date ?? null,
   };
 }
 
@@ -328,19 +377,15 @@ async function freshJobOf(
 }
 
 /**
- * What an email may answer: everything this mailbox sent, and what the member sent from an earlier
- * one, as far as `reachedLeadOf` lets a lead's answer to that in.
+ * What an email may answer so that it is kept: everything this mailbox sent, and what the member
+ * sent from an earlier one, as far as `reachedLeadOf` lets a lead's answer to that in.
  */
 async function answerableIn(
   unipileAccountId: string,
-  payload: NewEmailPayload,
+  { email: { date } }: NewEmailPayload,
+  ours: readonly AnswerableMessage[],
 ): Promise<AnswerableMessage[]> {
-  const { date } = payload.email;
   const writtenAt = date == null ? new Date() : new Date(date);
-  const ours = await repositories.leadMessage.listAnswerable({
-    ...answerSearchOf(payload),
-    unipileAccountId,
-  });
   const elsewhere = ours.flatMap(({ leadId, takenOverBy }) => (takenOverBy === null ? [] : leadId));
   const reached = new Set<string>();
 
@@ -375,12 +420,17 @@ async function saveMoved(
 export async function receivedEmailJobOf(
   unipileAccountId: string,
   arrived: NewEmail,
-): Promise<ReceivedJob | null> {
+): Promise<AnsweredJob | ReceivedJob | null> {
+  const ours = await repositories.leadMessage.listAnswerable({
+    ...answerSearchOf(arrived),
+    unipileAccountId,
+  });
   const job =
-    receivedJobOf(arrived, await answerableIn(unipileAccountId, arrived)) ??
+    receivedJobOf(arrived, await answerableIn(unipileAccountId, arrived, ours)) ??
+    answeredJobOf(unipileAccountId, arrived, ours) ??
     (await freshJobOf(unipileAccountId, arrived));
 
-  if (job === null) {
+  if (job?.type !== "message.received") {
     await saveMoved(unipileAccountId, arrived.email);
   }
 

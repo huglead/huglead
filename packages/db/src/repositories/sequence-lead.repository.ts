@@ -87,7 +87,6 @@ export type ReachedLead = z.infer<typeof ReachedLeadSchema>;
 
 interface LeavingLeads extends SequenceEnding {
   behindReply: readonly string[];
-  campaignId: string;
 }
 
 interface OwnLead {
@@ -208,9 +207,13 @@ export class SequenceLeadRepository {
     return count;
   }
 
-  /** Ends it for who is hidden, rejected or won, who replied, and who a member writes to. */
+  /**
+   * Ends it for who is hidden, rejected or won, who replied, and who a member writes to. Only the
+   * steps that the sequence has by now say who is behind a reply.
+   */
   public async stop(
-    { behindReply, campaignId, endLine, endedAt }: LeavingLeads,
+    sequence: RunningSteps,
+    { behindReply, endLine, endedAt }: LeavingLeads,
     tx: SequenceLeadRepositoryParams = this.prisma,
   ): Promise<void> {
     const { hidden, meeting, rejected, replied, won } = LeadStatus;
@@ -226,8 +229,9 @@ export class SequenceLeadRepository {
         "endedAt" = ${endedAt}
       FROM "lead" l
       WHERE l."id" = "sequence_lead"."leadId"
-        AND "sequence_lead"."campaignId" = ${campaignId}
+        AND "sequence_lead"."campaignId" = ${sequence.campaignId}
         AND "sequence_lead"."stepId" IS NOT NULL
+        AND ${runsWith(sequence)}
         AND (
           l."status" IN (${hidden}, ${rejected}, ${won})
           OR ${isTakenOver(movedLead)}
@@ -243,7 +247,8 @@ export class SequenceLeadRepository {
 
   /**
    * Ends it for a lead whom a member writes to or decides on by hand. Nobody takes that back, and
-   * nobody goes on any more for whom it was stopped just before.
+   * nobody goes on any more for whom it was stopped just before, or who had finished: new steps
+   * would take them on again. Those count as stopped at the last step they came to.
    */
   public async takeOver(
     { leadId, organizationId }: OwnLead,
@@ -253,11 +258,18 @@ export class SequenceLeadRepository {
     await tx.$executeRaw(Prisma.sql`
       UPDATE "sequence_lead" SET
         "stepId" = NULL,
-        "stoppedStepId" = coalesce("stepId", "stoppedStepId"),
+        "stoppedStepId" = coalesce("stepId", "stoppedStepId", (
+          SELECT t."stepId" FROM "lead_step" t
+          WHERE t."leadId" = "sequence_lead"."leadId"
+          ORDER BY t."arrivedAt" DESC, t."rowid" DESC
+          LIMIT 1
+        )),
+        "endLine" = NULL,
         "outcome" = ${SequenceOutcome.stopped},
         "endedAt" = iif("stepId" IS NULL, "endedAt", ${takenOverAt}),
         "canUndoUntil" = NULL
-      WHERE "leadId" = ${leadId} AND ("stepId" IS NOT NULL OR "canUndoUntil" IS NOT NULL)
+      WHERE "leadId" = ${leadId}
+        AND ("stepId" IS NOT NULL OR "canUndoUntil" IS NOT NULL OR ${hasFinished(movedLead)})
         AND EXISTS (
           SELECT 1 FROM "lead" l WHERE l."id" = ${leadId} AND l."organizationId" = ${organizationId}
         )

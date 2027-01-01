@@ -159,7 +159,7 @@ describe("moving on", () => {
 
     await seedAtStep(d1.client, "thanked", { stepId: EMAIL_WITH_MESSAGE.id, type: "email" });
     await d1.client.lead.update({ where: { id: "thanked" }, data: { status: "replied" } });
-    await leads().stop({ behindReply: [EMAIL_WITH_MESSAGE.id], campaignId: "p_1", ...LAST });
+    await leads().stop(sequence, { behindReply: [EMAIL_WITH_MESSAGE.id], ...LAST });
 
     const rows = await d1.client.sequenceLead.findMany({ orderBy: { leadId: "asc" } });
     const on = { endedAt: null, endLine: null, outcome: null, stoppedStepId: null };
@@ -181,6 +181,24 @@ describe("moving on", () => {
       { leadId: "thanked", ...on, stepId: EMAIL_WITH_MESSAGE.id },
       { leadId: "won", ...stopped },
     ]);
+  });
+
+  it("stops nobody with the steps it had before, or while it is paused or edited", async () => {
+    await seedAtStep(d1.client, "l_1", { stepId: EMAIL_WITH_MESSAGE.id, type: "email" });
+    await d1.client.lead.update({ where: { id: "l_1" }, data: { status: "replied" } });
+    const leaving = { behindReply: [], ...LAST };
+
+    await leads().stop({ ...sequence, changeId: "older" }, leaving);
+
+    for (const data of [{ status: "paused" }, { editingSince: NOW, status: "running" }] as const) {
+      await changeSequence(data);
+      await leads().stop(sequence, leaving);
+    }
+
+    await expect(places()).resolves.toEqual({ l_1: EMAIL_WITH_MESSAGE.id });
+    await changeSequence({ editingSince: null });
+    await leads().stop(sequence, leaving);
+    await expect(places()).resolves.toEqual({ l_1: null });
   });
 
   it("moves a lead who replied from wherever they are, unless they were stopped", async () => {
@@ -264,7 +282,7 @@ describe("moving on", () => {
     await d1.client.lead.update({ where: { id: "replied" }, data: { status: "replied" } });
     await seedAtStep(d1.client, "earlier");
     await seedMessageTo(d1.client, "earlier", { occurredAt: minutesFromNow(-1) });
-    await leads().stop({ behindReply: [], campaignId: "p_1", ...LAST });
+    await leads().stop(sequence, { behindReply: [], ...LAST });
 
     await expect(places()).resolves.toEqual({
       earlier: VISIT.id,
@@ -288,7 +306,7 @@ describe("moving on", () => {
     });
     await seedAtStep(d1.client, "failed");
     await seedMessageTo(d1.client, "failed", { kind: "request", state: "failed" });
-    await leads().stop({ behindReply: [], campaignId: "p_1", ...LAST });
+    await leads().stop(sequence, { behindReply: [], ...LAST });
 
     await expect(places()).resolves.toEqual({
       by_hand: null,
@@ -524,11 +542,30 @@ describe("ending it for one lead", () => {
     await expect(leads().undoPress("l_1", SOON)).resolves.toBe(false);
   });
 
-  it("changes nothing for who is through, or never came in", async () => {
+  it.each(["declined", "done", "quiet", "skipped"] as const)(
+    "is over for good once a member took over who had finished: %s",
+    async (outcome) => {
+      const end = { ...END, endedAt: NOW, outcome };
+      await d1.client.sequenceLead.updateMany({ data: end });
+      await leads().takeOver({ leadId: "l_1", organizationId: "o_2" }, SOON);
+      await expect(read()).resolves.toMatchObject(end);
+
+      await leads().takeOver(own("l_1"), SOON);
+      await expect(read()).resolves.toMatchObject({
+        ...STOPPED,
+        canUndoUntil: null,
+        endedAt: NOW,
+      });
+    },
+  );
+
+  it("changes nothing for who replied, is through before a press, or never came in", async () => {
     await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_1" }], NOW);
-    await leads().takeOver(own("l_1"), SOON);
     await leads().stopByPress("l_1", PRESS);
     await expect(read()).resolves.toMatchObject({ ...END, endedAt: NOW });
+    await d1.client.sequenceLead.updateMany({ data: { outcome: "replied" } });
+    await leads().takeOver(own("l_1"), SOON);
+    await expect(read()).resolves.toMatchObject({ ...END, endedAt: NOW, outcome: "replied" });
     await expect(leads().undoPress("l_2", SOON)).resolves.toBe(false);
   });
 

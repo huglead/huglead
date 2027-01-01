@@ -34,6 +34,18 @@ async function isStillTheirProfile({
   return lead !== null && profileAddressOf(lead) === sendTo;
 }
 
+async function isAnswerTo(
+  written: LeadMessage,
+  unipileAccountId: string,
+  chatId: string,
+): Promise<boolean> {
+  return (
+    written.threadId === chatId ||
+    ((written.kind !== LeadMessageKind.request || (await isStillTheirProfile(written))) &&
+      (await isWithOnePerson(unipileAccountId, chatId)))
+  );
+}
+
 type AnsweredBy = Pick<EngineMessageOf<"message.received">, "leadMessageId" | "reached">;
 
 interface FromLead extends AnsweredBy {
@@ -51,13 +63,8 @@ async function writtenByLead(
     unipileAccountId,
     writtenBefore: writtenAt,
   });
-  const isTheirs =
-    written !== null &&
-    (written.threadId === chatId ||
-      ((written.kind !== LeadMessageKind.request || (await isStillTheirProfile(written))) &&
-        (await isWithOnePerson(unipileAccountId, chatId))));
 
-  if (isTheirs) {
+  if (written !== null && (await isAnswerTo(written, unipileAccountId, chatId))) {
     return { leadMessageId: written.id, profile: written.sendTo };
   }
 
@@ -78,10 +85,33 @@ async function writtenByLead(
   };
 }
 
+/** For an answer to what the member sent for a sequence that somebody else sends by now. */
+async function answeredJobOf(
+  unipileAccountId: string,
+  { chat_id: chatId, sender_id: personId, timestamp: writtenAt }: NewMessage,
+): Promise<EngineMessageOf<"message.answered"> | null> {
+  const written = await repositories.leadMessage.findHandedOver({
+    personId,
+    unipileAccountId,
+    writtenBefore: new Date(writtenAt),
+  });
+
+  return written !== null && (await isAnswerTo(written, unipileAccountId, chatId))
+    ? {
+        type: "message.answered",
+        folderIds: [],
+        isFromLead: true,
+        leadMessageId: written.id,
+        unipileAccountId,
+        writtenAt,
+      }
+    : null;
+}
+
 export async function receivedMessageJobOf(
   unipileAccountId: string,
   message: NewMessage,
-): Promise<EngineMessageOf<"message.received"> | null> {
+): Promise<EngineMessageOf<"message.answered" | "message.received"> | null> {
   const { is_deleted: isDeleted, is_event: isEvent, is_hidden: isHidden } = message;
 
   if (message.is_sender || isDeleted || isEvent || isHidden) {
@@ -91,7 +121,7 @@ export async function receivedMessageJobOf(
   const fromLead = await writtenByLead(unipileAccountId, message);
 
   if (fromLead === null) {
-    return null;
+    return answeredJobOf(unipileAccountId, message);
   }
 
   const { profile, ...answered } = fromLead;

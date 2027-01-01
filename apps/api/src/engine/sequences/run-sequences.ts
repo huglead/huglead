@@ -35,12 +35,12 @@ async function runningAccountsOf({
   return accounts.filter(({ status }) => status === SendingAccountStatus.running);
 }
 
-async function stopLeaving({ campaignId, steps }: RunningSequence): Promise<void> {
+async function stopLeaving(sequence: RunningSequence): Promise<void> {
+  const { steps } = sequence;
   const ids = walkSequence(steps).map(({ step }) => step.id);
 
-  await repositories.sequenceLead.stop({
+  await repositories.sequenceLead.stop(sequence, {
     behindReply: ids.filter((id) => isBehindReply(steps, id)),
-    campaignId,
     endLine: ROOT_LINE,
     endedAt: new Date(),
   });

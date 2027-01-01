@@ -822,6 +822,27 @@ describe("changing a started sequence (integration)", () => {
     await expect(read()).resolves.toMatchObject({ isEditing: true, version: version + 1 });
   });
 
+  it("is over for two who are done at once, but stays open for who edits again", async () => {
+    const { campaignSequence } = repositories;
+    const { version } = await startedWithLead();
+    const finish = campaignSequence.finishEditing.bind(campaignSequence);
+    const doneFirst = (then?: () => Promise<unknown>) =>
+      vi.spyOn(campaignSequence, "finishEditing").mockImplementationOnce(async (edited) => {
+        await saved(done(version, organization.owner));
+        await then?.();
+        return finish(edited);
+      });
+
+    await saved(edit());
+    doneFirst();
+    await expect(saved(done(version))).resolves.toMatchObject({ isEditing: false, version });
+
+    await saved(edit());
+    doneFirst(async () => saved(edit(organization.owner)));
+    await expect(refusalOf(done(version))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ isEditing: true, version });
+  });
+
   it("says that somebody else is done when a change comes too late", async () => {
     const { campaignSequence } = repositories;
     const { steps, version } = await startedWithLead();

@@ -225,7 +225,6 @@ describe("whatever happens to the leads of a sequence", () => {
   const LEADS = ["l_1", "l_2", "l_3", "l_4"];
   const PLACES = [VISIT.id, EMAIL, INVITE];
   const LINES = ["root", EMAIL];
-  const everyone = { campaignId: "p_1", endLine: "root", endedAt: NOW };
 
   const event = fc.record({
     kind: fc.constantFrom(
@@ -294,7 +293,7 @@ describe("whatever happens to the leads of a sequence", () => {
         await leads().undoPress(leadId, at);
         break;
       case "is_cleaned_up":
-        await leads().stop({ ...everyone, behindReply: [] });
+        await leads().stop(sequence, { behindReply: [], endLine: "root", endedAt: NOW });
         break;
     }
   }

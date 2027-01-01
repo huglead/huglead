@@ -158,6 +158,15 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     pressId: IdSchema,
     failure: LeadMessageFailureSchema.extract(["came_back", "wrong_address"]),
   }),
+  /** An answer to a text of a sequence that somebody else sends by now, so nobody may keep it. */
+  z.object({
+    type: z.literal("message.answered"),
+    leadMessageId: IdSchema,
+    unipileAccountId: IdSchema,
+    folderIds: z.array(z.string()),
+    isFromLead: z.boolean(),
+    writtenAt: z.iso.datetime({ offset: true }).nullable(),
+  }),
   z.object({
     type: z.literal("message.received"),
     /** What it answers, or `null` when it only comes from somebody whom a sequence reached. */

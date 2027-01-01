@@ -99,6 +99,7 @@ describe("consumeEngineBatch", () => {
         "content.news": load,
         "content.send": load,
         "content.write": load,
+        "message.answered": load,
         "message.bounced": load,
         "message.look": load,
         "message.received": load,

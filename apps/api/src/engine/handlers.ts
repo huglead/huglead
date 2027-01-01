@@ -40,5 +40,6 @@ export const jobHandlers: JobHandlers = {
   "sending.look": async () => (await import("./jobs/sending-account.job.js")).lookAtAccountJob,
   "message.look": async () => (await import("./jobs/lead-message.job.js")).lookForMessageJob,
   "message.bounced": async () => (await import("./jobs/lead-message.job.js")).messageBouncedJob,
+  "message.answered": async () => (await import("./jobs/lead-message.job.js")).messageAnsweredJob,
   "message.received": async () => (await import("./jobs/lead-message.job.js")).messageReceivedJob,
 };

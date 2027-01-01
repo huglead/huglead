@@ -12,6 +12,7 @@ const OURS: AnswerableMessage = {
   accountName: "ada@example.com",
   accountUserId: null,
   id: "m_1",
+  isHandedOver: false,
   kind: "first",
   leadId: "l_1",
   messageId: "<1@mail.example>",

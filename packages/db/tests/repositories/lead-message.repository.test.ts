@@ -133,6 +133,15 @@ async function inState(
   return stored();
 }
 
+async function seedSequence(senderId: string): Promise<void> {
+  const { id: changeId } = await d1.client.sequenceChange.create({
+    data: { campaignId: "p_1", steps: [], template: "blank" },
+  });
+  await d1.client.campaignSequence.create({
+    data: { campaignId: "p_1", changeId, senderId, status: "running" },
+  });
+}
+
 function pressAfter(state: LeadMessageState, change: Partial<NewPress> = {}): NewPress {
   return { ...PRESS, after: { pressId: "press_1", state }, pressId: "press_2", ...change };
 }
@@ -760,6 +769,7 @@ describe("the messages an email may answer", () => {
         accountName: null,
         accountUserId: null,
         id: "m_1",
+        isHandedOver: false,
         kind: "first",
         leadId: "l_1",
         messageId: IDS.messageId,
@@ -832,6 +842,13 @@ describe("the messages an email may answer", () => {
     ]);
     const ofBen = await messages().listAnswerable({ ...SEARCH, unipileAccountId: "acc_a_of_ben" });
     expect(ofBen.map(({ id, takenOverBy }) => [id, takenOverBy])).toEqual([["m_of_ben", null]]);
+
+    const handedOver = async (): Promise<string[]> =>
+      (await messages().listAnswerable(SEARCH)).flatMap((one) => (one.isHandedOver ? one.id : []));
+    await seedSequence("u_1");
+    await expect(handedOver()).resolves.toEqual([]);
+    await d1.client.campaignSequence.updateMany({ data: { senderId: "u_2" } });
+    await expect(handedOver()).resolves.toEqual(["m_old", "m_deleted"]);
   });
 
   it("are all those to the leads that a full search would match, and no others", async () => {
@@ -1345,6 +1362,91 @@ describe("the message someone on LinkedIn answers", () => {
     await expect(find()).resolves.toBe("m_1");
     await d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } });
     await expect(find()).resolves.toBeNull();
+  });
+
+  describe("for a sequence that somebody else sends by now", () => {
+    const ARRIVED = {
+      personId: "p_1",
+      unipileAccountId: "acc_a_1",
+      writtenBefore: minutesAfter(10),
+    };
+    const findHandedOver = async (change: Partial<typeof ARRIVED> = {}) =>
+      (await messages().findHandedOver({ ...ARRIVED, ...change }))?.id ?? null;
+
+    /** What a step sent from an account that is gone. */
+    async function seedSent(
+      id: string,
+      minutes: number,
+      message: Partial<Prisma.LeadMessageUncheckedCreateInput> = {},
+    ): Promise<void> {
+      const at = { arrivedAt: NOW, dueAt: NOW, waitsUntil: NOW };
+      const { id: leadStepId } = await d1.client.leadStep.create({
+        data: {
+          ...at,
+          campaignId: "p_1",
+          leadId: "l_1",
+          personId: "p_1",
+          senderId: "u_1",
+          stepId: id,
+          type: "message",
+        },
+      });
+      await d1.client.leadMessage.create({
+        data: {
+          ...WRITTEN,
+          id,
+          kind: "step",
+          leadStepId,
+          occurredAt: minutesAfter(minutes),
+          pressId: id,
+          sendingAccountId: null,
+          ...message,
+        },
+      });
+    }
+
+    beforeEach(async () => {
+      await seedUser(d1.client, "u_2");
+      await seedSequence("u_2");
+    });
+
+    it("is the last one that the member behind the account sent them", async () => {
+      await seedSent("m_asked", 1, { kind: "request" });
+      await seedSent("m_text", 2);
+      await seedSent("m_lost", 3, { state: "not_found" });
+      await seedSent("m_email", 4, { channel: "email" });
+
+      await expect(findHandedOver()).resolves.toBe("m_text");
+      await expect(findHandedOver({ writtenBefore: minutesAfter(2) })).resolves.toBe("m_asked");
+      await expect(findHandedOver({ writtenBefore: minutesAfter(1) })).resolves.toBeNull();
+      await expect(findHandedOver({ personId: "p_2" })).resolves.toBeNull();
+      await expect(findHandedOver({ unipileAccountId: "acc_other" })).resolves.toBeNull();
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      [
+        "the member sends it still",
+        async () => d1.client.campaignSequence.updateMany({ data: { senderId: "u_1" } }),
+      ],
+      [
+        "somebody else sent the message",
+        async () => d1.client.leadStep.updateMany({ data: { senderId: "u_2" } }),
+      ],
+      [
+        "the account is gone",
+        async () =>
+          d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } }),
+      ],
+      [
+        "the account belongs to another organization",
+        async () => d1.client.sendingAccount.updateMany({ data: { organizationId: null } }),
+      ],
+    ])("is none when %s", async (_why, change) => {
+      await seedSent("m_text", 1);
+      await expect(findHandedOver()).resolves.toBe("m_text");
+      await change();
+      await expect(findHandedOver()).resolves.toBeNull();
+    });
   });
 });
 

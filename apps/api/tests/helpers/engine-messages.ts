@@ -109,6 +109,14 @@ export const messageOfType: MessageOfEachType = {
     pressId: "press-1",
     failure: "came_back",
   },
+  "message.answered": {
+    type: "message.answered",
+    leadMessageId: "message-1",
+    unipileAccountId: "acc_1",
+    folderIds: ["folder_1"],
+    isFromLead: true,
+    writtenAt: "2026-12-28T12:00:00.000Z",
+  },
   "message.received": {
     type: "message.received",
     leadMessageId: "message-1",

@@ -49,6 +49,7 @@ describe("CampaignSequenceRepository on D1", () => {
 
     await expect(sequences().findByCampaignId("p_1")).resolves.toEqual({
       changeId,
+      editingSince: null,
       isEditing: false,
       nextId: null,
       previousId: null,
@@ -104,7 +105,7 @@ describe("CampaignSequenceRepository on D1", () => {
     await sequences().create({ campaignId: "p_1", changeId });
     const editingSince = async () =>
       (await d1.client.campaignSequence.findFirstOrThrow()).editingSince;
-    const seen = { campaignId: "p_1", changeId, version: 1 };
+    const seen = { campaignId: "p_1", changeId, editingSince: NOW, version: 1 };
     await sequences().startEditing("p_1", NOW);
     await expect(editingSince()).resolves.toBeNull();
 
@@ -112,12 +113,20 @@ describe("CampaignSequenceRepository on D1", () => {
     await sequences().startEditing("p_1", NOW);
     await sequences().startEditing("p_1", minutesFromNow(5));
     await expect(editingSince()).resolves.toEqual(NOW);
+    await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({
+      editingSince: NOW,
+      isEditing: true,
+    });
     await expect(sequences().finishEditing({ ...seen, version: 2 })).resolves.toBe(false);
     await expect(sequences().finishEditing({ ...seen, changeId: "other" })).resolves.toBe(false);
     await expect(editingSince()).resolves.toEqual(NOW);
 
     await expect(sequences().finishEditing(seen)).resolves.toBe(true);
     await expect(editingSince()).resolves.toBeNull();
+
+    await sequences().startEditing("p_1", minutesFromNow(5));
+    await expect(sequences().finishEditing(seen)).resolves.toBe(false);
+    await expect(editingSince()).resolves.toEqual(minutesFromNow(5));
   });
 
   it("lists which steps each campaign of the organization has", async () => {
