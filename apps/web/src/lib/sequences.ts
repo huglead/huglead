@@ -17,6 +17,7 @@ export interface SequenceNumber {
 
 export const OUTDATED_TEXT = "Somebody else changed the steps. This is the newest version.";
 export const STARTED_TEXT = "Somebody else started it already.";
+export const EDITING_TEXT = "Sending waits while you edit.";
 const DONE_TEXT = "Somebody else is done editing.";
 
 export type HeldChannels = Readonly<Pick<SequenceSummaryDto, "signedOut" | "unavailable">>;

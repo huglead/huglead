@@ -131,7 +131,9 @@ function createServer(start: Partial<History> = {}) {
   };
 }
 
-function openSaver(server: ReturnType<typeof createServer>, sequence: Partial<SequenceDto> = {}) {
+type Server = ReturnType<typeof createServer>;
+
+function openSaver(server: Server, sequence: Partial<SequenceDto> = {}) {
   const onFailed = vi.fn<(retry: () => void) => void>();
   const onNewer = vi.fn<() => void>();
   const onOutdated = vi.fn<(text: string) => void>();
@@ -276,7 +278,7 @@ describe("the version to start with", () => {
     expect(server.history().minute).toBe(3);
   });
 
-  it("is missing when a change got lost on the way, and there again afterwards", async () => {
+  it("is missing when a change got lost on the way, and has it in it the next time", async () => {
     const server = createServer();
     server.refusals.push("down");
     const { onFailed, saver, seen } = openSaver(server);
@@ -288,7 +290,44 @@ describe("the version to start with", () => {
     expect(onFailed).toHaveBeenCalledOnce();
     expect(seen().minute).toBe(1);
 
-    await expect(saver.savedVersion()).resolves.toBe(1);
+    const next = saver.savedVersion();
+    await settle();
+    await expect(next).resolves.toBe(2);
+    expect(server.history().minute).toBe(2);
+    expect(seen().minute).toBe(2);
+  });
+
+  it.each<[string, number, (saver: SequenceSaver, server: Server) => void]>([
+    ["a new change", 4, (saver) => saver.change(stepsAt(4))],
+    [
+      "typing that was taken back",
+      1,
+      (saver) => {
+        saver.change(stepsAt(4), FIELD);
+        saver.change(stepsAt(1), FIELD);
+      },
+    ],
+    [
+      "a newer version",
+      7,
+      (saver, server) => {
+        server.changeElsewhere(7);
+        saver.receive(server.stored());
+      },
+    ],
+  ])("leaves a lost change out after %s", async (_replacement, minute, replace) => {
+    const server = createServer();
+    server.refusals.push("down");
+    const { saver } = openSaver(server);
+    saver.change(stepsAt(2));
+    await settle();
+
+    replace(saver, server);
+    const version = saver.savedVersion();
+    await settle();
+
+    await expect(version).resolves.toBe(server.stored().version);
+    expect(server.history().minute).toBe(minute);
   });
 });
 

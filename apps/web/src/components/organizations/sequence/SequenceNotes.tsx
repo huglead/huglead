@@ -39,6 +39,7 @@ export function SequenceNotes({
             canSignIn ? (
               <SignInButton
                 {...campaign}
+                isStarting={false}
                 kind={channel}
                 state={accounts.find(({ kind }) => kind === channel)?.state}
               >

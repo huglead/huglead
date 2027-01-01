@@ -100,6 +100,18 @@ export function useSequenceDesk({
 
   useEffect(() => saver.receive(sequence), [saver, sequence]);
 
+  useEffect(() => {
+    const { queryKey } = sequenceQuery(apiClient, { campaignId, organizationId });
+
+    return () => {
+      const newest = queryClient.getQueryData(queryKey);
+
+      if (newest != null && newest.status !== "draft" && !newest.isEditing) {
+        dismissAll(notices);
+      }
+    };
+  }, [apiClient, campaignId, notices, organizationId, queryClient]);
+
   const desk = useMemo<SequenceDesk>(() => {
     const locked = () => saver.store.getState().locked;
     const steps = () => saver.store.getState().steps;
@@ -167,7 +179,10 @@ export function useSequenceDesk({
         dismissAll(notices);
         saver.redo();
       },
-      saved: async () => saver.savedVersion(),
+      saved: async () => {
+        dismissAll(notices);
+        return saver.savedVersion();
+      },
       steps,
       undo,
     };

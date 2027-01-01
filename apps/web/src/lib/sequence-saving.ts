@@ -52,6 +52,8 @@ export class SequenceSaver {
   private isLost = false;
   private readonly past: Steps[] = [];
   private queue: SequenceAction[] = [];
+  /** Brings back what a failed save took away, until something newer is there. */
+  private retry: (() => void) | null = null;
   private saved: SequenceDto;
   private stopTracking: (() => void) | null = null;
   private turn = Promise.resolve();
@@ -108,6 +110,7 @@ export class SequenceSaver {
       this.flush();
     }
 
+    this.retry = null;
     const before = this.typing?.before ?? this.state.steps;
     this.store.setState({ canRedo: false, canUndo: true, steps });
 
@@ -132,9 +135,10 @@ export class SequenceSaver {
     }
   }
 
-  /** The version with every change in it, or `null` when one of them got lost on the way. */
+  /** The version with every change in it, those of a failed save too, or `null` when one is lost. */
   public async savedVersion(): Promise<number | null> {
     this.flush();
+    this.retry?.();
     return this.isIdle || (await this.finish()) ? this.saved.version : null;
   }
 
@@ -192,6 +196,7 @@ export class SequenceSaver {
 
   private enqueue(action: SequenceAction): void {
     this.isLost = false;
+    this.retry = null;
     this.queue.push(action);
     this.track();
     this.turn = this.turn.then(() => this.sendFirst());
@@ -261,6 +266,7 @@ export class SequenceSaver {
     this.show(newest ?? this.saved);
 
     if (reason === null || newest === null) {
+      this.retry = retry;
       this.input.onFailed(retry);
     } else {
       this.input.onOutdated(reason);
@@ -281,6 +287,7 @@ export class SequenceSaver {
     this.hasOlder = sequence.canUndo;
     this.past.splice(0);
     this.future.splice(0);
+    this.retry = null;
     this.store.setState(draftOf(sequence));
   }
 

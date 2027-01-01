@@ -9,8 +9,9 @@ import {
   type SequenceProblem,
 } from "@huglead/shared/sequence";
 import { Presence } from "@huglead/ui";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { useFinishEditing } from "../../../hooks/useFinishEditing";
+import { useHandedFocus } from "../../../hooks/useHandedFocus";
 import { useSequenceDesk } from "../../../hooks/useSequenceDesk";
 import { useSequenceKeys } from "../../../hooks/useSequenceKeys";
 import { cardButton } from "../../../lib/sequence-focus";
@@ -32,6 +33,7 @@ interface SequenceEditorProps {
   isBackFromLogin: boolean;
   isJustPicked: boolean;
   organizationId: string;
+  pressedRef: RefObject<boolean>;
   sequence: SequenceDto;
 }
 
@@ -40,12 +42,14 @@ export function SequenceEditor({
   isBackFromLogin,
   isJustPicked,
   organizationId,
+  pressedRef,
   sequence,
 }: Readonly<SequenceEditorProps>) {
   const campaignOfSequence = { campaignId: campaign.id, organizationId };
   const { isEditing, newLeads, status, version } = sequence;
   const { addedId, chosenId, desk, draft } = useSequenceDesk({ ...campaignOfSequence, sequence });
   const { finish, isFinishing } = useFinishEditing(campaignOfSequence, desk);
+  const doneRef = useHandedFocus(pressedRef, isFinishing);
   const { canRedo, canUndo, leads, locked, steps } = draft;
   const rootRef = useRef<HTMLDivElement>(null);
   const [dialog, setDialog] = useState<OpenDialog>(isBackFromLogin && !isEditing ? "start" : null);
@@ -79,6 +83,7 @@ export function SequenceEditor({
     if (problems.length > 0) {
       setDialog("fix");
     } else if (isEditing) {
+      pressedRef.current = true;
       void finish();
     } else {
       setDialog("start");
@@ -106,6 +111,7 @@ export function SequenceEditor({
         <SequenceActions
           canRedo={canRedo}
           canUndo={canUndo}
+          doneRef={doneRef}
           isEditing={isEditing}
           isFinishing={isFinishing}
           onCheck={check}

@@ -3,6 +3,7 @@
 import type { CampaignDto, SequenceDto } from "@huglead/shared/dtos";
 import { channelsOf } from "@huglead/shared/sequence";
 import { Presence } from "@huglead/ui";
+import type { RefObject } from "react";
 import { useFreshPeople } from "../../../hooks/useFreshPeople";
 import { useLeadInSequence } from "../../../hooks/useLeadInSequence";
 import { useSending } from "../../../hooks/useSending";
@@ -29,6 +30,7 @@ interface StartedSequenceProps {
   onRecount: () => void;
   onStartAgain: (isStartingAgain: boolean) => void;
   organizationId: string;
+  pressedRef: RefObject<boolean>;
   sequence: SequenceDto;
 }
 
@@ -40,6 +42,7 @@ export function StartedSequence({
   onRecount,
   onStartAgain,
   organizationId,
+  pressedRef,
   sequence,
 }: Readonly<StartedSequenceProps>) {
   const { id: campaignId } = campaign;
@@ -84,6 +87,7 @@ export function StartedSequence({
             onEdit={close}
             onStartAgain={() => onStartAgain(true)}
             organizationId={organizationId}
+            pressedRef={pressedRef}
             status={status}
           />
         ) : null

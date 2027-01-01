@@ -46,6 +46,7 @@ export function StartChannel({
                 <SignInButton
                   {...campaign}
                   color="neutral"
+                  isStarting
                   kind={channel}
                   state={account.state}
                   variant="outline"

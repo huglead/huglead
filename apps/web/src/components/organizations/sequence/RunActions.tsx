@@ -3,6 +3,8 @@
 import { PauseIcon, PencilSquareIcon, PlayIcon } from "@heroicons/react/24/outline";
 import type { SequenceStatus } from "@huglead/shared/dtos";
 import { Button } from "@huglead/ui";
+import type { RefObject } from "react";
+import { useHandedFocus } from "../../../hooks/useHandedFocus";
 import { useRunSequence } from "../../../hooks/useRunSequence";
 import type { CampaignOfSequence } from "../../../hooks/useSequence";
 import { needsNewStart } from "../../../lib/sequence-start";
@@ -11,6 +13,7 @@ interface RunActionsProps extends CampaignOfSequence {
   isOwn: boolean;
   onEdit: () => void;
   onStartAgain: () => void;
+  pressedRef: RefObject<boolean>;
   status: SequenceStatus;
 }
 
@@ -20,13 +23,16 @@ export function RunActions({
   isOwn,
   onEdit,
   onStartAgain,
+  pressedRef,
   status,
   ...campaign
 }: Readonly<RunActionsProps>) {
   const { isPending, mutate: run } = useRunSequence(campaign);
+  const editRef = useHandedFocus(pressedRef, isPending);
 
   const edit = () => {
     if (!isPending) {
+      pressedRef.current = true;
       onEdit();
       run({ kind: "edit" });
     }
@@ -64,6 +70,7 @@ export function RunActions({
         className={SHORT}
         color="neutral"
         onClick={edit}
+        ref={editRef}
         softDisabled={isPending}
         variant="outline"
       >

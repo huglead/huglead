@@ -256,6 +256,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountAll();
+  sessionStorage.clear();
   Reflect.deleteProperty(document, "fonts");
   vi.useRealTimers();
   vi.clearAllMocks();
@@ -1122,6 +1123,67 @@ describe("editing a started sequence", () => {
     expect(document.querySelectorAll("[data-people]")).not.toHaveLength(0);
   });
 
+  function announced(): string | undefined {
+    return document.querySelector("[role=status]")?.textContent;
+  }
+
+  it("hands the focus from Edit steps to Done and back, and says that editing began", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    const { store } = await edit(running, { answers: { "POST done": () => answer.promise } });
+    const announcer = document.querySelector("[role=status]");
+    expect(announced()).toBe("");
+
+    click(buttonNamed("Edit steps"));
+    await wait(1);
+    await wait(1);
+    expect(document.activeElement).toBe(buttonNamed("Done"));
+    expect(announced()).toBe(WAITS);
+    expect(document.querySelector("[role=status]")).toBe(announcer);
+
+    click(buttonNamed("Done"));
+    await wait(1);
+    answer.resolve(store({ isEditing: false, passed: [] }));
+    await wait(1);
+    await wait(1);
+    expect(document.activeElement).toBe(buttonNamed("Edit steps"));
+    expect(announced()).toBe("");
+  });
+
+  it("leaves the focus alone when somebody else begins to edit, and is done", async () => {
+    const { store } = await edit(running);
+    act(() => buttonNamed("Edit steps").focus());
+    store({ isEditing: true, passed: editing.passed });
+    await wait(time.THIRTY_SECONDS);
+    expect(announced()).toBe(WAITS);
+    expect(document.activeElement).toBe(document.body);
+
+    act(() => buttonNamed("Done").focus());
+    store({ isEditing: false, passed: [] });
+    await wait(time.THIRTY_SECONDS);
+    expect(pageText()).toContain("Running");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gives Done the focus back when it didn't work, and not later", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    const { store } = await edit(editing, { answers: { "POST done": () => answer.promise } });
+    const done = buttonNamed("Done");
+    act(() => done.click());
+    await wait(1);
+    // A browser takes the focus from a disabled button, and happy-dom doesn't.
+    expect(done.disabled).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+
+    answer.resolve(refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST));
+    await wait(1);
+    await wait(1);
+    expect(document.activeElement).toBe(done);
+
+    store({ isEditing: false, passed: [] });
+    await wait(time.THIRTY_SECONDS);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("stays paused after Done", async () => {
     await edit({ ...editing, status: "paused" });
     expect(notes()).toEqual([WAITS]);
@@ -1228,6 +1290,76 @@ describe("editing a started sequence", () => {
     expect(notes()).toEqual([WAITS]);
   });
 
+  it("saves the change that got lost first when Done is pressed again", async () => {
+    let isDown = true;
+    const { api } = await edit(editing, {
+      answers: {
+        "PUT steps": (body) =>
+          isDown
+            ? refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST)
+            : { ...editing, ...ChangeSequenceBodySchema.parse(body), version: 2 },
+      },
+    });
+    const done = buttonNamed("Done");
+    const pressDone = async () => {
+      click(done);
+      await wait(1);
+      await wait(1);
+      await wait(1);
+    };
+    click(card("Connect"));
+    click(buttonNamed("More"));
+    await pressDone();
+    expect(api.names()).not.toContain("POST done");
+
+    isDown = false;
+    await pressDone();
+
+    const [lost, saved] = bodiesOf(api, "PUT steps");
+    expect(saved).toEqual(lost);
+    expect(bodiesOf(api, "POST done")).toEqual([{ version: 2 }]);
+  });
+
+  const NOTICE = 7;
+
+  async function deleteEmail() {
+    const page = await edit();
+    toast.success.mockReturnValueOnce(NOTICE);
+    act(() => card("Email").focus());
+    press("Delete");
+    await wait(time.ONE_SECOND);
+    expect(toast.success.mock.lastCall?.[1]?.action).toBeDefined();
+    expect(toast.dismiss).not.toHaveBeenCalledWith(NOTICE);
+
+    return page;
+  }
+
+  it("takes Undo away with Done", async () => {
+    await deleteEmail();
+    click(buttonNamed("Done"));
+    await wait(1);
+    await wait(1);
+
+    expect(pageText()).toContain("Running");
+    expect(toast.dismiss).toHaveBeenCalledWith(NOTICE);
+  });
+
+  it("takes Undo away once somebody else is done", async () => {
+    const { store } = await deleteEmail();
+    store({ isEditing: false, passed: [] });
+    await wait(time.THIRTY_SECONDS);
+
+    expect(pageText()).toContain("Running");
+    expect(toast.dismiss).toHaveBeenCalledWith(NOTICE);
+  });
+
+  it("leaves Undo there for whoever goes to another page", async () => {
+    await deleteEmail();
+    unmountAll();
+
+    expect(toast.dismiss).not.toHaveBeenCalledWith(NOTICE);
+  });
+
   it("lists what is left to fix instead of going on", async () => {
     const broken = updateStep(STEPS, idOf("email"), { mode: "own", subject: "" });
     const { api } = await edit({ ...editing, steps: broken });
@@ -1241,7 +1373,7 @@ describe("editing a started sequence", () => {
   it("lets nobody change a step while it is finishing", async () => {
     const answer = Promise.withResolvers<unknown>();
     const { api } = await edit(
-      { ...editing, canUndo: true },
+      { ...editing, canRedo: true, canUndo: true },
       {
         answers: { "POST done": () => answer.promise },
       },
@@ -1252,8 +1384,10 @@ describe("editing a started sequence", () => {
     expect(card("Message").closest("[inert]")).not.toBeNull();
     expect(buttonNamed("Undo").getAttribute("aria-disabled")).toBe("true");
     press("z", { ctrlKey: true });
+    click(buttonNamed("Undo"));
+    click(buttonNamed("Redo"));
     await wait(1);
-    expect(api.names()).not.toContain("POST undo");
+    expect(api.names().filter((name) => !name.startsWith("GET"))).toEqual(["POST done"]);
 
     answer.resolve(running);
     await wait(1);
@@ -1408,10 +1542,20 @@ describe("going on from other accounts", () => {
     expect(pageText()).toContain("Running");
   });
 
-  it.each([
-    { isAsked: true, status: "paused" },
-    { isAsked: false, status: "running" },
-  ] as const)("asks after the login when it is $status: $isAsked", async ({ isAsked, status }) => {
+  const signedOut: OpenOptions = {
+    answers: {
+      "GET sending": () => sendingWith({ name: null, state: "signed_out" }),
+      "POST connections": () => ({ link: "https://auth.unipile.test/start" }),
+    },
+  };
+
+  async function leaveToSignIn(): Promise<void> {
+    click(buttonNamed("Sign in again"));
+    await wait(1);
+    unmountAll();
+  }
+
+  async function comeBack(status: SequenceDto["status"]): Promise<void> {
     const back = `campaign=${FIRST.id}&account_id=acc_1&state=s_1`;
     window.history.replaceState(null, "", `/acme/settings/sequence?${back}`);
     await open({
@@ -1420,8 +1564,37 @@ describe("going on from other accounts", () => {
       sequence: { ...paused, status },
     });
     await wait(1);
+  }
 
-    expect(dialogText()?.startsWith("Ready to start?") ?? false).toBe(isAsked);
+  it.each([
+    { isAsked: true, status: "paused" },
+    { isAsked: false, status: "running" },
+  ] as const)(
+    "asks after a login that began there when it is $status: $isAsked",
+    async ({ isAsked, status }) => {
+      const assign = vi.spyOn(window.location, "assign").mockReturnValue();
+      await resume({ ...signedOut, userId: ANOTHER });
+      await leaveToSignIn();
+      expect(assign).toHaveBeenCalledOnce();
+
+      await comeBack(status);
+
+      expect(dialogText()?.startsWith("Ready to start?") ?? false).toBe(isAsked);
+    },
+  );
+
+  it("stays paused after a login from the note, whatever was asked before", async () => {
+    vi.spyOn(window.location, "assign").mockReturnValue();
+    await resume({ ...signedOut, userId: ANOTHER });
+    await leaveToSignIn();
+    await open({ ...signedOut, sequence: { ...paused, signedOut: ["linkedin"] } });
+    await wait(1);
+    await leaveToSignIn();
+
+    await comeBack("paused");
+
+    expect(notes()).toEqual(["Paused."]);
+    expect(dialogText()).toBeNull();
   });
 });
 
