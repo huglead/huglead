@@ -90,16 +90,20 @@ describe("CompetitorEmployeeRepository on D1", () => {
       await employees().replaceList("q_2", [employee("ada")]);
 
       const stored = { memberUrl, name: "ada", profileUrl, searchUrl };
-      await expect(employees().listByAddresses([unknown, address])).resolves.toEqual([
-        stored,
-        stored,
+      const listed = await employees().listByAddresses([unknown, address]);
+      expect(listed).toEqual([
+        { ...stored, id: expect.any(String) },
+        { ...stored, id: expect.any(String) },
       ]);
-      await expect(employees().deleteByAddresses([unknown, address])).resolves.toBe(2);
+      await expect(employees().deleteByIds(listed.slice(1).map(({ id }) => id))).resolves.toBe(1);
+      await expect(employees().listByAddresses([address])).resolves.toEqual(listed.slice(0, 1));
+      await expect(employees().deleteByAddresses([unknown, address])).resolves.toBe(1);
       await expect(employees().listByAddresses([address])).resolves.toEqual([]);
       await expect(namesOf("q_1")).resolves.toEqual(["bo"]);
     }
 
     await expect(employees().deleteByAddresses([])).resolves.toBe(0);
+    await expect(employees().deleteByIds([])).resolves.toBe(0);
   });
 
   it("deletes who was not refreshed since a moment, that moment excluded", async () => {

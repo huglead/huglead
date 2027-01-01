@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import {
   CompanyRepository,
@@ -107,13 +108,56 @@ describe("CompanyRepository on D1", () => {
       linkedinUrl: null,
     });
 
-    await expect(companies().findById(id)).resolves.toMatchObject({ ...FACTS, domain: null });
+    await expect(companies().findById(id)).resolves.toMatchObject({
+      ...FACTS,
+      domain: "orbit.example",
+    });
     await expect(companies().findById(waiting.id)).resolves.toMatchObject({
       ...FACTS,
       domain: "orbit.example",
       enrichedAt: NOW,
     });
     await expect(companies().findById(known.id)).resolves.toMatchObject({ name: "Nova" });
+  });
+
+  it("gives a website it found also to a row of the same page that waits for these facts", async () => {
+    const { id } = await companies().findOrCreate({ domain: "orbit.example" });
+    const waiting = await companies().findOrCreate({ linkedinUrl: PAGE });
+
+    await companies().saveLookup(id, LOOKUP);
+
+    await expect(companies().findById(waiting.id)).resolves.toMatchObject({
+      ...FACTS,
+      domain: "orbit.example",
+      linkedinUrl: PAGE,
+    });
+  });
+
+  it("gives a website or page it found to no other company that was looked up", async () => {
+    await d1.client.company.createMany({
+      data: [
+        { enrichedAt: LONG_AGO, id: "by_page", linkedinUrl: PAGE, name: "Atlas" },
+        { domain: "atlas.example", enrichedAt: LONG_AGO, id: "by_site", name: "Atlas" },
+      ],
+    });
+    const loop = await companies().findOrCreate({ domain: "loop.example" });
+    const loopPage = await companies().findOrCreate({ linkedinUrl: `${PAGE}-loop` });
+
+    await companies().saveLookup(loop.id, { ...LOOKUP, domain: "loop.example" });
+    await companies().saveLookup(loopPage.id, {
+      ...LOOKUP,
+      domain: "atlas.example",
+      linkedinUrl: `${PAGE}-loop`,
+    });
+
+    await expect(companies().findById("by_page")).resolves.toMatchObject({
+      domain: null,
+      name: "Atlas",
+    });
+    await expect(companies().findById("by_site")).resolves.toMatchObject({
+      linkedinUrl: null,
+      name: "Atlas",
+    });
   });
 
   it("remembers a lookup that found nothing, and changes nothing else", async () => {
@@ -186,6 +230,58 @@ describe("CompanyRepository on D1", () => {
     );
   });
 
+  it("lets one of several rows of one company check its brand, until that is too long ago", async () => {
+    await d1.client.company.createMany({
+      data: ["a", "b", "other"].map((id) => ({ domain: "orbit.example", id })),
+    });
+    const sameIds = ["a", "b"];
+    const start = async (id: string, now: Date, checkedBefore = LONG_AGO) =>
+      companies().startBrandCheck(id, { checkedBefore, now, sameIds });
+
+    const started = await Promise.all([start("a", NOW), start("b", NOW)]);
+    expect(started.filter(Boolean)).toHaveLength(1);
+    await expect(
+      companies().startBrandCheck("other", { checkedBefore: LONG_AGO, now: NOW }),
+    ).resolves.toBe(true);
+    await expect(start("b", LATER, LATER)).resolves.toBe(true);
+  });
+
+  it("takes the brand and logo of another row over where none is known, but not its page", async () => {
+    const source = await d1.client.company.create({
+      data: {
+        ...BRAND,
+        brandCheckedAt: NOW,
+        domain: "orbit.example",
+        logoUrl: "https://cdn.example/1.png",
+      },
+    });
+    await d1.client.company.createMany({
+      data: [
+        { id: "empty" },
+        { country: "ES", id: "filled", linkedinUrl: PAGE, logoUrl: "https://cdn.example/2.png" },
+      ],
+    });
+
+    await companies().takeOverBrand("empty", source);
+    await companies().takeOverBrand("filled", source);
+
+    const { linkedinUrl, ...brand } = BRAND;
+    expect(linkedinUrl).not.toBeNull();
+    await expect(companies().findById("empty")).resolves.toMatchObject({
+      ...brand,
+      brandCheckedAt: NOW,
+      linkedinUrl: null,
+      logoUrl: "https://cdn.example/1.png",
+    });
+    await expect(companies().findById("filled")).resolves.toMatchObject({
+      ...brand,
+      brandCheckedAt: NOW,
+      country: "ES",
+      linkedinUrl: PAGE,
+      logoUrl: "https://cdn.example/2.png",
+    });
+  });
+
   it("fills the facts of a brand in where none is known, with its own words and X page", async () => {
     const { id } = await companies().findOrCreate({ linkedinUrl: PAGE });
     await companies().saveBrand(id, BRAND);
@@ -213,5 +309,67 @@ describe("CompanyRepository on D1", () => {
     });
 
     expect(listed.map(({ domain }) => domain).toSorted()).toEqual(domains.toSorted());
+  });
+
+  it.each<{ expected: string; rows: Array<Prisma.CompanyCreateManyInput>; what: string }>([
+    {
+      expected: "first",
+      rows: [
+        { createdAt: LATER, enrichedAt: LONG_AGO, id: "first", name: "Orbit" },
+        { createdAt: LONG_AGO, enrichedAt: NOW, id: "later", name: "Orbit Germany" },
+      ],
+      what: "looked up first",
+    },
+    {
+      expected: "found",
+      rows: [
+        { createdAt: LONG_AGO, enrichedAt: LONG_AGO, id: "nothing" },
+        { createdAt: LONG_AGO, enrichedAt: NOW, id: "found", name: "Orbit" },
+      ],
+      what: "whose lookup found something",
+    },
+    {
+      expected: "nothing",
+      rows: [
+        { createdAt: LONG_AGO, id: "named", name: "Orbit" },
+        { createdAt: LATER, enrichedAt: NOW, id: "nothing" },
+      ],
+      what: "that was looked up at all",
+    },
+    {
+      expected: "older",
+      rows: [
+        { createdAt: NOW, id: "newer" },
+        { createdAt: LONG_AGO, id: "older" },
+      ],
+      what: "stored first, before any lookup",
+    },
+    {
+      expected: "with_brand",
+      rows: [
+        { createdAt: LONG_AGO, enrichedAt: NOW, id: "older", name: "Orbit" },
+        {
+          brandCheckedAt: LONG_AGO,
+          createdAt: NOW,
+          enrichedAt: NOW,
+          id: "with_brand",
+          name: "Orbit",
+        },
+      ],
+      what: "with a brand, after one lookup for both",
+    },
+  ])("goes by the one $what of several with one website or page", async ({ expected, rows }) => {
+    for (const identity of [{ domain: "orbit.example" }, { linkedinUrl: PAGE }]) {
+      const keys = { domains: ["orbit.example"], ids: [], linkedinUrls: [PAGE] };
+
+      for (const order of [rows, rows.toReversed()]) {
+        await d1.client.company.deleteMany();
+        await d1.client.company.createMany({ data: order.map((row) => ({ ...row, ...identity })) });
+
+        await expect(companies().findOrCreate(identity)).resolves.toMatchObject({ id: expected });
+        const [listed] = await companies().listByKeys(keys);
+        expect(listed?.id).toBe(expected);
+      }
+    }
   });
 });

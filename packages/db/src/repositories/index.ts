@@ -24,6 +24,7 @@ import { OrganizationMemberRepository } from "./organization-member.repository.j
 import { OrganizationSubscriptionRepository } from "./organization-subscription.repository.js";
 import { OrganizationRepository } from "./organization.repository.js";
 import { PaddleAddressRepository } from "./paddle-address.repository.js";
+import { PersonRemovalRepository } from "./person-removal.repository.js";
 import { PersonRepository } from "./person.repository.js";
 import { ProductQueryRepository } from "./product-query.repository.js";
 import { ProductRepository } from "./product.repository.js";
@@ -61,6 +62,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     oauthConsent: new OauthConsentRepository(client),
     paddleAddress: new PaddleAddressRepository(client),
     person: new PersonRepository(client),
+    personRemoval: new PersonRemovalRepository(client),
     product: new ProductRepository(client),
     productQuery: new ProductQueryRepository(client),
     providerHealth: new ProviderHealthRepository(client),
@@ -183,10 +185,12 @@ export {
   type LeadPageInput,
   type LeadPlace,
   type LeadText,
+  type LeadToRecheck,
   type LeadUpdate,
   type LeadUpsert,
   type LeadWindow,
   type LeadWithContext,
+  type RecheckScope,
   type UnsentLead,
 } from "./lead.repository.js";
 export {
@@ -232,6 +236,11 @@ export {
   type UnfinishedDeletion,
 } from "./organization.repository.js";
 export { PaddleAddressRepository, type PaddleAddress } from "./paddle-address.repository.js";
+export {
+  PersonRemovalRepository,
+  type PersonAddresses,
+  type PersonRow,
+} from "./person-removal.repository.js";
 export {
   PersonRepository,
   type ContactCheck,
@@ -293,6 +302,7 @@ export {
   type PeopleLimit,
   type SignalAuthor,
   type SignalCreate,
+  type StoredAuthor,
 } from "./signal.repository.js";
 export { SystemRepository } from "./system.repository.js";
 export { UserRepository } from "./user.repository.js";

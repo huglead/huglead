@@ -55,7 +55,13 @@ export {
 } from "./organization.constant.js";
 export { accessibleSubscriptionStatuses, hugleadPlan, launchStage } from "./plan.constant.js";
 export type { BillingInterval, HugleadPlanKey } from "./plan.constant.js";
-export { defaultTrackedEvents, industries, productLimits, toneVoices } from "./product.constant.js";
+export {
+  defaultTrackedEvents,
+  industries,
+  productLimits,
+  toneVoices,
+  unchosenTrackedEvents,
+} from "./product.constant.js";
 export { queryKeys } from "./query-keys.constant.js";
 export { accountQueryParams, authQueryParams, onboardingSteps, routes } from "./route.constant.js";
 export type { OnboardingStep, SignupStep } from "./route.constant.js";

@@ -1,4 +1,4 @@
-import { type CampaignProduct, isOnboarding, type Product, repositories } from "@huglead/db";
+import { type CampaignProduct, isOnboarding, type Product } from "@huglead/db";
 import { launchStage, productLimits, routes } from "@huglead/shared/constants";
 import * as z from "zod";
 import { env } from "../../env.js";
@@ -10,6 +10,7 @@ import {
   listCampaignProducts,
   updateCampaignProduct,
 } from "../campaign-product.js";
+import { createProductIfNone } from "../create-product.js";
 import { needsDescription } from "../profile/build-stalled.js";
 import { describeProduct } from "../profile/organization-product.js";
 import { publicWebsite, type WebsiteRefusal } from "../profile/public-website.js";
@@ -67,7 +68,7 @@ async function createProduct(
   { description, organizationId }: WantedProduct,
   { name, productId: id, url }: OrganizationWebsite,
 ): Promise<CampaignProduct | null> {
-  const isCreated = await repositories.product.createIfOrganizationHasNone({
+  const isCreated = await createProductIfNone({
     id,
     organizationId,
     url,

@@ -292,7 +292,7 @@ function answerOf(
   text: string,
 ): OutgoingMessage {
   const { channel, leadId, organizationId, sendTo } = answered;
-  const subject = conversation.find(({ kind }) => kind === LeadMessageKind.first)?.subject ?? null;
+  const { subject } = conversation.find(({ kind }) => kind === LeadMessageKind.first) ?? answered;
 
   return {
     channel,

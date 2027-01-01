@@ -9,7 +9,7 @@ import {
 } from "@huglead/storage-values";
 import * as z from "zod";
 import { leadPreview } from "../constants/lead-preview.constant.js";
-import { defaultTrackedEvents } from "../constants/product.constant.js";
+import { unchosenTrackedEvents } from "../constants/product.constant.js";
 import { onboardingSteps } from "../constants/route.constant.js";
 import type { SetupIssue } from "./lead.dto.js";
 
@@ -314,7 +314,7 @@ export function toProductDto(
     ownAccounts: product.ownAccounts,
     onboardingStep: StoredOnboardingStepSchema.catch(null).parse(product.onboardingStep),
     preview: previewOf(product),
-    trackedEvents: product.trackedEvents ?? [...defaultTrackedEvents],
+    trackedEvents: product.trackedEvents ?? [...unchosenTrackedEvents],
     targetTitles: product.targetTitles,
     targetIndustries: product.targetIndustries,
     targetLocations: product.targetLocations,

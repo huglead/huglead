@@ -38,9 +38,11 @@ const AuthorRowSchema = z.object({
 
 const ProfileUrlRowSchema = z.object({ profileUrl: z.string() });
 
-const HandleAuthorRowSchema = AuthorRowSchema.extend({ id: z.string(), authorHandle: z.string() });
+const StoredAuthorRowSchema = AuthorRowSchema.extend({ id: z.string() });
+const HandleAuthorRowSchema = StoredAuthorRowSchema.extend({ authorHandle: z.string() });
 
 export type HandleAuthor = z.infer<typeof HandleAuthorRowSchema>;
+export type StoredAuthor = z.infer<typeof StoredAuthorRowSchema>;
 
 const CountRowSchema = z.object({ count: z.number() });
 
@@ -205,12 +207,13 @@ export class SignalRepository {
   public async listAuthorsByProfileUrl(
     profileUrl: string,
     tx: SignalRepositoryParams = this.prisma,
-  ): Promise<SignalAuthor[]> {
+  ): Promise<StoredAuthor[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT ${authorColumns} FROM "signal" WHERE "authorProfileUrl" = ${profileUrl}
+      SELECT "id", ${authorColumns} FROM "signal"
+      WHERE "authorProfileUrl" = ${profileUrl} OR "authorMemberUrl" = ${profileUrl}
     `);
 
-    return parseRawRows("listAuthorsByProfileUrl", AuthorRowSchema, rows);
+    return parseRawRows("listAuthorsByProfileUrl", StoredAuthorRowSchema, rows);
   }
 
   public async listConnectedProfileUrls(

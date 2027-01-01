@@ -7,9 +7,14 @@ import {
 } from "@huglead/db";
 import { type SettableLeadStatus, SettableLeadStatusSchema } from "@huglead/shared/dtos";
 import { enqueue } from "./enqueue.js";
-import { recordOutcome } from "./outcomes.js";
+import { continueWork, recordOutcome } from "./outcomes.js";
 
 type Step = Exclude<SettableLeadStatus, "rejected">;
+
+interface StepsUpTo {
+  events: readonly LeadEvent[];
+  leftAt: Date;
+}
 
 const UPDATE_TRIES = 3;
 const AFTER_UPDATE = { delaySeconds: 10 };
@@ -25,23 +30,32 @@ function isRecorded(events: readonly LeadEvent[], step: LeadEventType): boolean 
   return events.some(({ type }) => type === step);
 }
 
-async function eventsUpTo(leadId: string, step: Step): Promise<LeadEvent[]> {
+async function stepsUpTo(
+  { id: leadId, statusChangedAt }: LeadWithContext,
+  step: Step,
+): Promise<StepsUpTo> {
   const events = await repositories.leadEvent.listByLeadId(leadId);
-  const later = events
-    .map(({ type }) => type)
-    .filter((type) => type === "rejected" || STEPS.indexOf(type) > STEPS.indexOf(step));
+  const later = events.filter(
+    ({ type }) => type === "rejected" || STEPS.indexOf(type) > STEPS.indexOf(step),
+  );
 
   if (later.length > 0) {
-    await repositories.leadEvent.deleteByTypes(leadId, later);
+    await repositories.leadEvent.deleteByTypes(
+      leadId,
+      later.map(({ type }) => type),
+    );
   }
 
-  return events.filter(({ type }) => !later.includes(type));
+  return {
+    events: events.filter((event) => !later.includes(event)),
+    leftAt: later[0]?.createdAt ?? statusChangedAt,
+  };
 }
 
 async function moveBack(
   lead: LeadWithContext,
   step: Step,
-  events: readonly LeadEvent[],
+  { events, leftAt }: StepsUpTo,
 ): Promise<boolean> {
   const { id: leadId, messages, organizationId } = lead;
   const wasReady = isRecorded(events, "ready") || Object.keys(messages).length > 0;
@@ -51,9 +65,7 @@ async function moveBack(
     await enqueue({ type: "rejection.changed", leadId }, AFTER_UPDATE);
   }
 
-  if (status === "new") {
-    await enqueue({ type: "lead.enrich", leadId }, AFTER_UPDATE);
-  }
+  await continueWork(leadId, status, leftAt);
 
   const moved = await repositories.lead.updateIfOutcomeUnchanged(lead, {
     status,
@@ -71,12 +83,14 @@ async function moveBack(
 
 async function moveTo(lead: LeadWithContext, step: Step): Promise<boolean> {
   const { id: leadId, organizationId, status } = lead;
-  const events = await eventsUpTo(leadId, step);
+  const steps = await stepsUpTo(lead, step);
   const isReached =
-    status === "rejected" ? isRecorded(events, step) : STEPS.indexOf(status) >= STEPS.indexOf(step);
+    status === "rejected"
+      ? isRecorded(steps.events, step)
+      : STEPS.indexOf(status) >= STEPS.indexOf(step);
 
   if (step === "ready" || isReached) {
-    return moveBack(lead, step, events);
+    return moveBack(lead, step, steps);
   }
 
   const recorded = await recordOutcome(organizationId, { leadId, outcome: step });

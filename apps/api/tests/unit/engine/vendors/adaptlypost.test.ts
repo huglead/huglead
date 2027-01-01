@@ -227,35 +227,33 @@ describe("a post at AdaptlyPost", () => {
   });
 
   it.each([
-    ["DRAFT", "PENDING", { state: "draft", texts: [] }],
-    ["SCHEDULED", "PENDING", { isOnNetwork: true, state: "waiting" }],
-    ["PENDING", "PENDING", { isOnNetwork: true, state: "waiting" }],
-    ["PUBLISHING", "PUBLISHING", { isOnNetwork: true, state: "waiting" }],
-    ["AWAITING_MANUAL", "AWAITING_MANUAL", { isOnNetwork: true, state: "waiting" }],
-    ["COMPLETED", "SOMETHING_NEW", { isOnNetwork: true, state: "waiting" }],
+    ["DRAFT", "PENDING", { state: "draft" }],
+    ["SCHEDULED", "PENDING", { place: "ours", state: "waiting" }],
+    ["PENDING", "PENDING", { place: "ours", state: "waiting" }],
+    ["PUBLISHING", "PUBLISHING", { place: "ours", state: "waiting" }],
+    ["AWAITING_MANUAL", "AWAITING_MANUAL", { place: "ours", state: "waiting" }],
+    ["COMPLETED", "SOMETHING_NEW", { place: "ours", state: "waiting" }],
     ["FAILED", "FAILED", { detail: null, state: "failed" }],
+    ["FAILED", "PENDING", { place: "ours", state: "waiting" }],
   ])("that is %s, with its network %s, is read as %j", async (status, entry, expected) => {
     answerPost(status, { status: entry });
 
     await expect(readPost("p", "x")).resolves.toEqual(expected);
   });
 
-  it("is read without its network when its account is gone, and with every text of a draft", async () => {
+  it("is read without its network when its account is gone", async () => {
     answer(() => Response.json({ platforms: [], status: "FAILED" }));
     await expect(readPost("p", "x")).resolves.toEqual({ detail: null, state: "failed" });
     answer(() => Response.json({ platforms: [], status: "COMPLETED" }));
-    await expect(readPost("p", "x")).resolves.toEqual({ isOnNetwork: false, state: "waiting" });
+    await expect(readPost("p", "x")).resolves.toEqual({ place: "unknown", state: "waiting" });
+  });
 
-    answer(() =>
-      Response.json({
-        platforms: [{ ...ENTRY, status: "PENDING", text: "Hello, X" }],
-        status: "DRAFT",
-        text: "Hello",
-      }),
-    );
-    await expect(readPost("p", "x")).resolves.toEqual({
-      state: "draft",
-      texts: ["Hello", "Hello, X"],
+  it("is somebody else's when it has another network only", async () => {
+    answerPost("COMPLETED", { status: "PUBLISHED" });
+
+    await expect(readPost("p", "linkedin")).resolves.toEqual({
+      place: "another",
+      state: "waiting",
     });
   });
 
@@ -273,7 +271,7 @@ describe("a post at AdaptlyPost", () => {
       postUrl: "https://x.com/ada/status/1",
       state: "published",
     });
-    await expect(readPost("p", "linkedin")).resolves.toEqual({ state: "draft", texts: [] });
+    await expect(readPost("p", "linkedin")).resolves.toEqual({ state: "draft" });
   });
 
   it.each(["javascript:alert(1)", "not an address", 7, null])(

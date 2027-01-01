@@ -9,7 +9,7 @@ export interface ApproachedLeadDelegate {
   }): Promise<{ count: number }>;
 }
 
-const approachedConnection = {
+export const approachedConnection = {
   OR: [
     { acceptedAt: { not: null } },
     { relation: { in: [LeadRelation.connected, LeadRelation.requested] } },

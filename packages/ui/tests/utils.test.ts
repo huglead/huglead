@@ -49,7 +49,6 @@ const THEME_SHADOWS = [
   "landing-button",
   "landing-button-night",
   "landing-menu",
-  "landing-strip",
   "landing-lead",
   "landing-note",
   "landing-rank-1",

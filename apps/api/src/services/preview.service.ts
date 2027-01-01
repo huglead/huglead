@@ -11,6 +11,7 @@ import {
   findFirstCampaignProduct,
   updateCampaignProduct,
 } from "../engine/campaign-product.js";
+import { createProductIfNone } from "../engine/create-product.js";
 import { enqueue } from "../engine/enqueue.js";
 import { isAtLeadLimit, limitedLeadUsageOf } from "../engine/lead-limit.js";
 import type { EngineMessage } from "../engine/messages.js";
@@ -279,7 +280,7 @@ export class PreviewService {
 
     return this.startOrRelease(places, async () => {
       const { name, productId: id, url } = organizationWebsite(organizationId, checked.url);
-      const isCreated = await repositories.product.createIfOrganizationHasNone({
+      const isCreated = await createProductIfNone({
         id,
         organizationId,
         url,

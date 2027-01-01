@@ -4,13 +4,7 @@ import { containsPhrase, textTerms } from "../fingerprint.js";
 import { BUYER_KINDS, BUYER_SOURCES } from "../profile/searches.js";
 import { authorWords } from "../sources/engagement.js";
 import { isCompetitorEmployee, isEmployedAt } from "../targeting/employer.js";
-import {
-  isExcludedCompany,
-  isExcludedHeadline,
-  isExcludedText,
-  isExcludedWebsite,
-} from "../targeting/exclusions.js";
-import { hasTargets, type Targets } from "../targeting/targets.js";
+import { isExcludedEmployer, isExcludedHeadline, isExcludedText } from "../targeting/exclusions.js";
 import { isOwnPerson, type OwnPeople } from "./own-people.js";
 
 export type FilterReason =
@@ -37,8 +31,10 @@ export type FilterableSignal = Pick<
   | "text"
 >;
 
-export interface FilterProfile
-  extends Pick<CampaignProduct, "competitors" | "exclusions" | "name" | "url">, Targets {
+export interface FilterProfile extends Pick<
+  CampaignProduct,
+  "competitors" | "exclusions" | "name" | "url"
+> {
   ownPeople: OwnPeople;
 }
 
@@ -71,12 +67,9 @@ const JOB_AD_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(BUYER_KINDS);
 const JOB_AD_SOURCES: ReadonlySet<SignalSource> = new Set<SignalSource>(BUYER_SOURCES);
 
 function hasExcludedWord(signal: FilterableSignal, exclusions: readonly string[]): boolean {
-  const { authorHeadline, companyName } = signal;
-
   return (
     isExcludedText(authorWords(signal), exclusions) ||
-    isExcludedHeadline(authorHeadline, exclusions) ||
-    isExcludedCompany(companyName, exclusions)
+    isExcludedHeadline(signal.authorHeadline, exclusions)
   );
 }
 
@@ -107,7 +100,7 @@ export function findFilterReason(
     return "too_old";
   }
 
-  const { competitors, name, ownPeople, url } = product;
+  const { competitors, exclusions, name, ownPeople, url } = product;
   const personKey = signal.authorProfileUrl ?? "";
   const employer = employerOf({ namedCompanyId: null, person: null, personKey, topSignal: signal });
 
@@ -122,10 +115,7 @@ export function findFilterReason(
     return "competitor_employee";
   }
 
-  if (
-    hasExcludedWord(signal, product.exclusions) ||
-    (hasTargets(product) && isExcludedWebsite(employer.domain, product.exclusions))
-  ) {
+  if (hasExcludedWord(signal, exclusions) || isExcludedEmployer(employer, exclusions)) {
     return "excluded_word";
   }
 

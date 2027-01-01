@@ -90,11 +90,9 @@ const PostSchema = z.object({
         .transform((url) => parseWebUrl(url ?? "")?.href ?? null),
       publishedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
       status: z.string(),
-      text: z.string().nullish().catch(null),
     }),
   ),
   status: z.string(),
-  text: z.string().nullish().catch(null),
 });
 
 interface AdaptlyPostRequest {
@@ -136,8 +134,8 @@ export interface AdaptlyPostDraft {
 export type AdaptlyPostProgress =
   | { detail: string | null; state: "failed" }
   | { postedAt: Date; postUrl: string | null; state: "published" }
-  | { state: "draft"; texts: string[] }
-  | { isOnNetwork: boolean; state: "waiting" };
+  | { state: "draft" }
+  | { place: "another" | "ours" | "unknown"; state: "waiting" };
 
 export class AdaptlyPostError extends Error {
   readonly #detail: string | null;
@@ -363,12 +361,22 @@ export async function readPost(
   }
 
   if (post.status === "DRAFT") {
-    return { state: "draft", texts: [post.text, entry?.text].flatMap((text) => text || []) };
+    return { state: "draft" };
   }
 
-  return (entry?.status ?? post.status) === "FAILED"
-    ? { detail: entry?.errorMessage ?? null, state: "failed" }
-    : { isOnNetwork: entry !== undefined, state: "waiting" };
+  if ((entry?.status ?? post.status) === "FAILED") {
+    return { detail: entry?.errorMessage ?? null, state: "failed" };
+  }
+
+  if (entry !== undefined) {
+    return { place: "ours", state: "waiting" };
+  }
+
+  return { place: post.platforms.length > 0 ? "another" : "unknown", state: "waiting" };
+}
+
+export function isMovedAway(post: AdaptlyPostProgress | null): boolean {
+  return post?.state === "waiting" && post.place === "another";
 }
 
 export async function deletePost(postId: string): Promise<"deleted" | "publishing"> {

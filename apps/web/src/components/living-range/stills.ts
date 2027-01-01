@@ -9,6 +9,9 @@ const FILL = { height: "100%", inset: "0", position: "absolute", width: "100%" }
 
 const ARRIVAL_FADE_MS = 700;
 
+const FADED_TOP = 0.1;
+const TOP_FADE = `linear-gradient(transparent, black ${100 * FADED_TOP}%)`;
+
 export type StillFile =
   `dark-${Exclude<StillName, "morning">}-${StillShape}` | `light-${StillName}-${StillShape}`;
 
@@ -34,6 +37,11 @@ interface Cover {
   readonly seen: Omit<SeenPicture, "amount">;
 }
 
+interface Sheet {
+  readonly element: HTMLElement;
+  readonly image: HTMLElement;
+}
+
 interface StillBacking {
   readonly mist: number;
   readonly opacity: number;
@@ -49,7 +57,7 @@ interface StillLayerOptions {
 export class StillLayer {
   public readonly element = document.createElement("div");
   private readonly backing = document.createElement("div");
-  private readonly base = document.createElement("div");
+  private readonly base = createSheet();
   private readonly covers = new Set<Cover>();
   private coming: StillPicture | null = null;
   private readonly files: Map<StillFile, boolean>;
@@ -67,9 +75,8 @@ export class StillLayer {
     this.onChange = onChange;
     this.onError = onError;
     Object.assign(this.element.style, FILL);
-    Object.assign(this.base.style, FILL);
     Object.assign(this.backing.style, { opacity: "0", position: "absolute" });
-    this.element.append(this.base, this.backing);
+    this.element.append(this.base.element, this.backing);
   }
 
   public get isFading(): boolean {
@@ -123,7 +130,8 @@ export class StillLayer {
     this.coming = null;
     this.picture = null;
     this.painted = { isBare: true, picture };
-    this.base.style.background = washOf(picture);
+    this.base.element.style.background = washOf(picture);
+    this.base.image.style.backgroundImage = "none";
   }
 
   public fadeTo(picture: StillPicture, duration: number): void {
@@ -207,13 +215,12 @@ export class StillLayer {
   }
 
   private cover(picture: StillPicture, duration: number): void {
-    const next = document.createElement("div");
+    const next = createSheet();
 
-    Object.assign(next.style, FILL);
     this.place(next, picture);
-    this.backing.before(next);
+    this.backing.before(next.element);
 
-    const animation = next.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const animation = next.element.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration,
       easing: "ease-in-out",
     });
@@ -223,7 +230,7 @@ export class StillLayer {
     animation.onfinish = () => {
       this.covers.delete(cover);
       this.paint(picture);
-      next.remove();
+      next.element.remove();
     };
     this.onChange();
   }
@@ -237,21 +244,42 @@ export class StillLayer {
     this.place(this.base, picture);
   }
 
-  private place(element: HTMLElement, picture: StillPicture): void {
+  private place({ element, image }: Sheet, picture: StillPicture): void {
     const { height, width } = this.size;
     const view = frameFor(this.size);
-    const region = stillRegions[stillShapeFor(this.size)];
+    const shape = stillShapeFor(this.size);
+    const region = stillRegions[shape];
     const scale = width / view[2];
     const file = stillFileFor(picture, this.size);
-    const image = this.isHere(picture) ? `url("${this.urls[file]}")` : "none";
+    const top = (region[1] - view[1]) * scale;
+    const tallness = region[3] * scale;
+    const solidFrom = shape === "portrait" ? Math.max(0, top + FADED_TOP * tallness) : 0;
 
     Object.assign(element.style, {
-      backgroundImage: `${image}, ${washOf(picture)}`,
-      backgroundPosition: `${(region[0] - view[0]) * scale}px ${(region[1] - view[1]) * scale}px, 0 0`,
+      backgroundImage: washOf(picture, solidFrom),
       backgroundRepeat: "no-repeat",
-      backgroundSize: `${region[2] * scale}px ${region[3] * scale}px, ${width}px ${height}px`,
+      backgroundSize: `${width}px ${height}px`,
+    });
+    Object.assign(image.style, {
+      backgroundImage: this.isHere(picture) ? `url("${this.urls[file]}")` : "none",
+      height: `${tallness}px`,
+      left: `${(region[0] - view[0]) * scale}px`,
+      maskImage: shape === "portrait" ? TOP_FADE : "none",
+      top: `${top}px`,
+      width: `${region[2] * scale}px`,
     });
   }
+}
+
+function createSheet(): Sheet {
+  const element = document.createElement("div");
+  const image = document.createElement("div");
+
+  Object.assign(element.style, FILL);
+  Object.assign(image.style, { backgroundSize: "100% 100%", position: "absolute" });
+  element.append(image);
+
+  return { element, image };
 }
 
 function patch(colour: string, strength: number): string {

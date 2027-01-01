@@ -324,6 +324,49 @@ describe("people in a new role on D1 (integration)", () => {
     expect(body).not.toHaveProperty("job_title");
   });
 
+  it("names a new decision-maker only when the newest role is a senior one", async () => {
+    const query = await subscribePeople("decision_maker");
+    const earlier = role({ start_date_month: 10 });
+    const roles: Record<string, object[]> = {
+      senior: [role({ title: "VP of Sales" }), role({ title: "Analyst", start_date_month: 10 })],
+      "not-senior": [earlier, role({ title: "Account Executive" })],
+      "no-title": [earlier, role({ title: null })],
+      "blank-title": [role({ title: "" })],
+      "other-language": [role({ title: "Geschäftsführerin" })],
+      "other-language-ceo": [role({ title: "Geschäftsführerin (CEO)" })],
+      "left-the-newest": [earlier, role({ title: "Account Executive", is_current: false })],
+      "same-month": [role({ title: "Board Member" }), role({ title: "CEO" })],
+    };
+    answerPeople(Object.entries(roles).map(([id, experience]) => person(id, { experience })));
+
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    await expect(storedIds()).resolves.toEqual([
+      "role:left-the-newest:2026-10",
+      "role:other-language-ceo:2026-11",
+      "role:same-month:2026-11",
+      "role:senior:2026-11",
+    ]);
+  });
+
+  it("names everybody in a new job, whatever their level", async () => {
+    const query = await subscribePeople();
+    const roles: Record<string, object[]> = {
+      "not-senior": [role({ title: "Account Executive" })],
+      "no-title": [role({ start_date_month: 10 }), role({ title: null })],
+      "other-language": [role({ title: "Geschäftsführerin" })],
+    };
+    answerPeople(Object.entries(roles).map(([id, experience]) => person(id, { experience })));
+
+    await poll(query);
+
+    await expect(storedIds()).resolves.toEqual([
+      "role:no-title:2026-10",
+      "role:not-senior:2026-11",
+      "role:other-language:2026-11",
+    ]);
+  });
+
   it("keeps only a current role with a month of the last 90 days, the newest one", async () => {
     const query = await subscribePeople();
     const roles: Record<string, object[]> = {

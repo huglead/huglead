@@ -267,6 +267,11 @@ describe("ContentVersionRepository on D1", () => {
         post: { id: "cp_1", story: { id: "s_1" } },
       });
       await expect(versions().findWithPost({ adaptlyPostId: "ap_2" })).resolves.toBeNull();
+      await d1.client.contentOldPost.create({ data: { id: "ap_2", versionId: "v_1" } });
+      await expect(versions().findWithPost({ adaptlyPostId: "ap_2" })).resolves.toMatchObject({
+        adaptlyPostId: "ap_1",
+        id: "v_1",
+      });
       await expect(versions().findWithPost({ id: "v_9" })).resolves.toBeNull();
     });
 
@@ -329,15 +334,23 @@ describe("ContentVersionRepository on D1", () => {
       await d1.client.contentVersion.updateMany({
         data: { sendingSince: START, state: "sending" },
       });
-      const list = async (after: string, sendingBefore: Date) =>
-        (await versions().listUnconfirmed({ after, limit: 1, sendingBefore })).map(({ id }) => id);
+      const list = async (
+        after: string,
+        sendingBefore: Date,
+        state: "sending" | "unsure" = "sending",
+      ) => {
+        const page = { after, limit: 1, sendingBefore, state };
+        return (await versions().listUnconfirmed(page)).map(({ id }) => id);
+      };
 
       await expect(list("", START)).resolves.toEqual([]);
       await expect(list("", LATER)).resolves.toEqual(["v_1"]);
       await expect(list("v_1", LATER)).resolves.toEqual(["v_2"]);
       await expect(list("", MONTHS_LATER)).resolves.toEqual(["v_1"]);
+      await expect(list("", LATER, "unsure")).resolves.toEqual([]);
       await d1.client.contentVersion.updateMany({ data: { state: "unsure" } });
       await expect(list("", LATER)).resolves.toEqual([]);
+      await expect(list("", LATER, "unsure")).resolves.toEqual(["v_1"]);
     });
 
     it("is left over when it holds a post, isn't leaving and is discarded, or its organization is gone", async () => {

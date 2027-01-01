@@ -23,6 +23,7 @@ export interface Employer {
   linkedinUrl: string | null;
   name: string | null;
   profileUrl: string;
+  recordedName: string | null;
 }
 
 const NUMBERED_PAGE = /\/\d+$/;

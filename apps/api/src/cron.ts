@@ -3,7 +3,10 @@ import { deleteOldSignals, finishRemovals } from "./engine/cleanup.js";
 import { checkContentAccounts } from "./engine/content-accounts/check-accounts.js";
 import { finishRemovedContentAccounts } from "./engine/content-accounts/removed-accounts.js";
 import { sendDuePosts } from "./engine/content-posts/due-posts.js";
-import { checkUnconfirmedPosts } from "./engine/content-posts/unconfirmed-posts.js";
+import {
+  checkUnconfirmedPosts,
+  checkUnsurePosts,
+} from "./engine/content-posts/unconfirmed-posts.js";
 import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
 import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
@@ -119,6 +122,10 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "content-accounts-check",
       run: () => checkContentAccounts(),
+    },
+    {
+      name: "content-unsure-posts",
+      run: () => checkUnsurePosts(),
     },
     {
       name: "content-cleanup",

@@ -25,7 +25,7 @@ import {
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
-import { sendingClient, setUpSending } from "../helpers/sending.js";
+import { returnedIds, sendingClient, setUpSending } from "../helpers/sending.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession, mockReportError } = vi.hoisted(() => ({
@@ -1100,6 +1100,31 @@ describe("a bounced email (integration)", () => {
     await expect(conversation(member, lead)).resolves.toMatchObject({
       message: { state: "bounced" },
     });
+  });
+
+  it("is recognized after the mailbox was connected again, and not before", async () => {
+    const lead = await seedEmailLead(organization);
+    await send(member, lead);
+    const { name, user_id } = unipile.accountOf(accountId);
+    const mailbox = (await accounts.accounts(member, organization)).find(
+      ({ kind }) => kind === "email",
+    );
+    await accounts.disconnect(member, organization, mailbox?.id ?? "");
+    await settleBackgroundWork();
+    vi.setSystemTime(Date.now() + time.ONE_SECOND);
+    const link = await accounts.link(member, organization, "email");
+    const login = unipile.logIn(link, { name, user_id });
+    await accounts.receive(login);
+    await bounce({ accountId: login.accountId });
+    await expect(conversation(member, lead)).resolves.toMatchObject({ message: { state: "sent" } });
+
+    await accounts.confirm(member, organization, returnedIds(login.returnUrl));
+    await bounce({ accountId: login.accountId });
+
+    await expect(conversation(member, lead)).resolves.toMatchObject({
+      message: { state: "bounced" },
+    });
+    await expect(leadState(lead.id)).resolves.toEqual(UNTOUCHED);
   });
 
   it("is recognized by its address when the provider gave no Message-ID", async () => {

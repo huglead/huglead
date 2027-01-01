@@ -9,6 +9,7 @@ const LEAD = "tobin@example.com";
 const OLIVE = "olive@orbit.example";
 const NOOR = "noor@example.com";
 const OURS: AnswerableMessage = {
+  accountId: "a_1",
   accountName: "ada@example.com",
   accountUserId: null,
   id: "m_1",
@@ -16,6 +17,7 @@ const OURS: AnswerableMessage = {
   leadId: "l_1",
   messageId: "<1@mail.example>",
   occurredAt: new Date("2026-12-28T12:00:00.000Z"),
+  organizationId: "o_1",
   sendTo: LEAD,
   sentFrom: null,
   subject: "Hello",
@@ -69,6 +71,7 @@ describe("receivedJobOf", () => {
 
     expect(job).toEqual({
       type: "message.received",
+      answered: { accountId: "a_1", leadId: "l_1", organizationId: "o_1", sendTo: LEAD },
       folderIds: ["folder_inbox", "label_1"],
       leadMessageId: "m_1",
       message: {
