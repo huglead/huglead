@@ -23,7 +23,7 @@ import { answerGrades } from "../helpers/grader.js";
 import { serveWriter, writes } from "../helpers/lead-writer.js";
 import { mcpTestClient } from "../helpers/mcp-client.js";
 import { oauthTestClient, type Person } from "../helpers/oauth-client.js";
-import { COMPLETIONS_URL } from "../helpers/openrouter.js";
+import { completion, COMPLETIONS_URL } from "../helpers/openrouter.js";
 import { redditPost, SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError } = vi.hoisted(() => {
@@ -58,6 +58,15 @@ const FURTHER_PLAN = {
   x: [],
   linkedin: [],
   web: [],
+};
+
+const EVENT_PLAN = {
+  titles: ["Studio Owner"],
+  industries: ["Design Services"],
+  company_sizes: ["1_10"],
+  locations: [],
+  opening: "Office Manager",
+  funding_news: ["design studio raises funding"],
 };
 
 type RedditPost = ReturnType<typeof redditPost>;
@@ -149,6 +158,7 @@ function answerCompletions() {
     ]),
   );
   byName.set("lead_messages", fetchRouteFor(COMPLETIONS_URL));
+  byName.set("event_plan", async () => completion(EVENT_PLAN, { total_tokens: 900, cost: 0.06 }));
 
   routeFetch(COMPLETIONS_URL, async (request) => {
     const { response_format: format } = NamedCompletionSchema.parse(await request.clone().json());
@@ -237,6 +247,11 @@ describe("from connecting to a recorded outcome (integration)", () => {
     });
     await deliverEveryJob();
     expect(plan).toHaveBeenCalledTimes(1);
+    await expect(
+      prisma.signalQuery.findMany({ where: { kind: "job_change" } }),
+    ).resolves.toMatchObject([
+      { source: "linkedin", spec: { event: "job_change", titles: ["studio owner"] } },
+    ]);
 
     const { leads } = FoundSchema.parse(await answer("list_leads"));
     const [{ lead_id: leadId, signal, why_now: whyNow }] = z

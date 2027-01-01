@@ -240,7 +240,7 @@ describe("planning searches on D1 (integration)", () => {
         ],
         x: [{ phrase: "Doesn't anyone pay?", kind: "asking" }],
         linkedin: [],
-        web: manyPhrases("agency", "hiring"),
+        web: manyPhrases("agency", "launch"),
       },
     );
     await startBuild();
@@ -268,7 +268,7 @@ describe("planning searches on D1 (integration)", () => {
       phrases: [
         { phrase: "clients never pay", source: "reddit", kind: "complaining", leads_found: 2 },
         ...stories(7, { phrase: "studio story", source: "reddit", kind: "describing" }),
-        ...stories(5, { phrase: "agency story", source: "web", kind: "hiring" }),
+        ...stories(5, { phrase: "agency story", source: "web", kind: "launch" }),
         { phrase: "doesn't anyone pay", source: "x", kind: "asking", leads_found: 0 },
       ],
       competitors: [
@@ -322,6 +322,17 @@ describe("planning searches on D1 (integration)", () => {
     });
   });
 
+  it("plans the search for people in a new job for a new account that chose nothing", async () => {
+    answerModel(acmeProfile);
+    await startBuild();
+
+    await expect(deliverBuild()).resolves.toEqual(["acknowledged"]);
+
+    const { id, trackedEvents } = await storedProduct();
+    expect(trackedEvents).toEqual(["job_change", "funding"]);
+    expect(sentJobs).toContainEqual({ type: "events.plan", productId: id, campaignId: id });
+  });
+
   it.each<{ events: BuyingEvent[]; jobs: number; news: string[] }>([
     { events: ["job_change"], jobs: 1, news: ["studio opens online"] },
     { events: [], jobs: 0, news: ["studio opens online"] },
@@ -364,7 +375,7 @@ describe("planning searches on D1 (integration)", () => {
     );
     expect(polled).toHaveLength(2);
     expect(searches).toHaveLength(6);
-    expect(sentJobs.slice(0, -1)).toHaveLength(2);
+    expect(sentJobs.filter(({ type }) => type === "query.poll")).toHaveLength(2);
     expect(sentJobs).toEqual(expect.arrayContaining(polled));
     await expect(
       prisma.productQuery.groupBy({ by: ["origin"], _count: true, orderBy: { origin: "asc" } }),
@@ -445,7 +456,11 @@ describe("planning searches on D1 (integration)", () => {
     );
     await expect(prisma.signalQuery.count()).resolves.toBe(searchCount);
     await expect(gradeJobsOf(await storedProduct())).resolves.toEqual([["recent"]]);
-    expect(sentJobs.map(({ type }) => type)).toEqual(["signals.grade", "searches.extend"]);
+    expect(sentJobs.map(({ type }) => type)).toEqual([
+      "signals.grade",
+      "searches.extend",
+      "events.plan",
+    ]);
   });
 
   it("plans only into the room left, sees what earlier phrases brought, and never takes back a dropped phrase", async () => {
