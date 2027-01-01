@@ -8,6 +8,7 @@ import {
 import type { LeadUsageDto } from "@huglead/shared/dtos";
 import { isOwnInstallation } from "@huglead/shared/utils";
 import { env } from "../env.js";
+import { unlessLicensedAccount } from "../lib/account-license.js";
 import { licenseState } from "../lib/license.js";
 
 export interface LimitedLeadUsage extends LeadUsageDto {
@@ -44,7 +45,7 @@ export async function accountLeadLimit(): Promise<number | null> {
 }
 
 export async function limitedLeadUsageOf(organizationId: string): Promise<LimitedLeadUsage | null> {
-  const current = await currentLeadLimit();
+  const current = await unlessLicensedAccount(organizationId, currentLeadLimit());
 
   return current === null
     ? null

@@ -24,6 +24,7 @@ import {
   otherCampaignsOf,
 } from "../engine/campaign-product.js";
 import { sendCampaignStart, sendNewCampaignStart } from "../engine/campaign-starts.js";
+import { unlessLicensedAccount } from "../lib/account-license.js";
 import { activeCampaignLimit, campaignLimit } from "./campaign-limit.js";
 import {
   assertNotBuilding,
@@ -91,8 +92,8 @@ async function findPlaceFor(organizationId: string, name: string): Promise<Campa
   assertSetUp(first.rows.product);
 
   const [activeLimit, limit, campaigns] = await Promise.all([
-    activeCampaignLimit(),
-    campaignLimit(),
+    unlessLicensedAccount(organizationId, activeCampaignLimit()),
+    unlessLicensedAccount(organizationId, campaignLimit()),
     repositories.campaign.listByProductId(first.id),
   ]);
   const otherNames = campaigns.map((campaign) => campaign.name);
@@ -130,7 +131,7 @@ export class CampaignService {
 
   public async listOfOrganization(organizationId: string): Promise<CampaignListDto> {
     const [activeLimit, campaigns, toDto] = await Promise.all([
-      activeCampaignLimit(),
+      unlessLicensedAccount(organizationId, activeCampaignLimit()),
       repositories.campaign.listByOrganizationId(organizationId),
       dtoMaker(organizationId),
     ]);
@@ -277,7 +278,8 @@ export class CampaignService {
       return campaign;
     }
 
-    const resumed = await repositories.campaign.resumeIfRoom(campaign, await activeCampaignLimit());
+    const limit = await unlessLicensedAccount(organizationId, activeCampaignLimit());
+    const resumed = await repositories.campaign.resumeIfRoom(campaign, limit);
 
     if (resumed === null) {
       const current = await findOwnCampaign(organizationId, campaignId);
