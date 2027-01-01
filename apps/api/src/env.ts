@@ -24,6 +24,7 @@ const optionalTrimmedString = () =>
 
 const schema = z
   .object({
+    ACCOUNT_LICENSE_KEY: optionalTrimmedString(),
     ADAPTLYPOST_API_KEY: optionalTrimmedString(),
     ADAPTLYPOST_BASE_URL: optionalTrimmedUrl(),
     ADAPTLYPOST_WEBHOOK_SECRET: optionalTrimmedString(),

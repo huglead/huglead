@@ -20,7 +20,7 @@ function canonicalBytes(encoded: string): Buffer<ArrayBuffer> {
   return bytes;
 }
 
-export async function openLicenseKey(licenseKey: string, publicKey: string): Promise<License> {
+export async function openSignedContent(licenseKey: string, publicKey: string): Promise<unknown> {
   const [payload = "", signature = "", ...rest] = licenseKey.split(".");
 
   if (rest.length > 0) {
@@ -46,5 +46,9 @@ export async function openLicenseKey(licenseKey: string, publicKey: string): Pro
     throw new Error("Not signed with the private key of this public key");
   }
 
-  return LicenseSchema.parse(JSON.parse(content.toString()));
+  return JSON.parse(content.toString());
+}
+
+export async function openLicenseKey(licenseKey: string, publicKey: string): Promise<License> {
+  return LicenseSchema.parse(await openSignedContent(licenseKey, publicKey));
 }
